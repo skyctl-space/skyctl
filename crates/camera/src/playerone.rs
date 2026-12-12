@@ -108,8 +108,10 @@ impl Camera for PoaCam {
     fn bayer(&self) -> Option<rustflare_core::BayerPattern> {
         use playerone_sdk::BayerPattern as B;
         let p = self.cam.properties();
-        if !p.is_color_camera || self.bin > 1 {
-            return None; // a binned colour picture has no Bayer pattern left
+        // A binned colour frame keeps its Bayer pattern: measured on a Uranus-C Pro (2026-12-12, issue #224) the four Bayer phases keep their ratios to
+        // four decimals at 2x2, 3x3 and 4x4 and the noise within a phase falls as 1/N, so the camera averages pixels of the SAME colour, as the ASI533MC does.
+        if !p.is_color_camera {
+            return None;
         }
         match p.bayer_pattern {
             B::RG => Some(rustflare_core::BayerPattern::Rggb),
