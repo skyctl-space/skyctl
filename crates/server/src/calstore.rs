@@ -59,6 +59,9 @@ impl Side {
     pub fn word(self) -> &'static str { match self { Side::East => "east", Side::West => "west" } }
 }
 
+/// Whether the side of the pier can be read from the mount's hour angle now: not while it is at home or parked, where it points at nothing.
+pub fn side_can_be_judged(at_home: Option<bool>, parked: bool) -> bool { at_home != Some(true) && !parked }
+
 /// Within this many hours (3 minutes) of the meridian the side is not read from the hour angle.
 pub const NEAR_MERIDIAN_H: f64 = 0.05;
 
@@ -125,6 +128,14 @@ mod tests {
         let f = std::env::temp_dir().join(format!("rustflare-calstore-{name}-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&f);
         f
+    }
+
+    #[test]
+    fn the_side_is_not_judged_while_the_mount_is_at_home_or_parked() {
+        assert!(!side_can_be_judged(Some(true), false));
+        assert!(!side_can_be_judged(None, true));
+        assert!(side_can_be_judged(Some(false), false));
+        assert!(side_can_be_judged(None, false)); // a mount that cannot say is judged as before
     }
 
     #[test]

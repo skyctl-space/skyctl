@@ -4262,6 +4262,9 @@ impl Engine {
         if self.calibration.is_some() || !matches!(self.guide, GuideState::Off) { return; }
         let Some(ctx) = self.cal_context() else { return };
         if self.cal_restore_tried.as_ref() == Some(&ctx) { return; }
+        // a mount at home or parked points at nothing: its hour angle says nothing about the side of the pier the picture was made on (a mount
+        // sent home after a flip read "east" and refused the calibration of the west side); wait until it points somewhere, then judge once
+        if self.status.mount.as_ref().is_some_and(|m| !crate::calstore::side_can_be_judged(m.at_home, matches!(m.park, Some(ParkState::Parked)))) { return; }
         // the mount's side comes from its hour angle (issue #304): wait a little for its first position (the site is needed too)
         let waited = *self.cal_restore_since.get_or_insert_with(Instant::now);
         let ha = self.mount_meridian().map(|v| v.0);
