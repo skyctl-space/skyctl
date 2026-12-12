@@ -137,6 +137,8 @@ pub struct Info {
     pub internal: bool,
     /// A partition of the computer's own disks that is not the system one (never ejected).
     pub fixed: bool,
+    /// What the capture folder holds now (only on `info()`, refreshed at most once a minute, counting stops at 200000 files).
+    pub folder_used: Option<u64>,
     /// Bytes kept free on an internal disk (0 for a removable drive).
     pub reserve_bytes: u64,
     /// The drive's USB link speed in Mbit/s (480 = USB 2, 5000 = USB 3), when it is on USB and Linux can tell.
@@ -194,6 +196,7 @@ pub struct Storage {
     config_file: PathBuf,
     /// The Pi's own data folder (the default): recording here is allowed, with a reserve kept free.
     internal_dir: PathBuf,
+    used_cache: Mutex<Option<(PathBuf, std::time::Instant, u64)>>,
 }
 
 impl Storage {
@@ -237,7 +240,7 @@ impl Storage {
         if !dir.exists() && required_mount.is_none() {
             let _ = std::fs::create_dir_all(&dir);
         }
-        Storage { state: Mutex::new(State { dir, required_mount, uuid, rel, checked: None }), config_file, internal_dir }
+        Storage { state: Mutex::new(State { dir, required_mount, uuid, rel, checked: None }), config_file, internal_dir, used_cache: Mutex::new(None) }
     }
 
     pub fn config_file(&self) -> &Path {
@@ -282,16 +285,36 @@ impl Storage {
         let mounts = read_mounts();
         let mut i = describe(&s.dir, s.required_mount.as_deref(), &mounts);
         self.mark_internal(&mut i, &s.dir, &mounts);
+        let dir = s.dir.clone();
+        drop(s);
+        i.folder_used = self.folder_used(&dir);
         i
+    }
+
+    /// The size of what the capture folder holds, from a cache of one minute (a walk of a folder with thousands of recordings is not free).
+    fn folder_used(&self, dir: &Path) -> Option<u64> {
+        let mut c = self.used_cache.lock().unwrap();
+        if let Some((d, at, n)) = c.as_ref() {
+            if d == dir && at.elapsed() < std::time::Duration::from_secs(60) {
+                return Some(*n);
+            }
+        }
+        if !dir.is_dir() {
+            return None;
+        }
+        let n = dir_bytes(dir, 200_000);
+        *c = Some((dir.to_path_buf(), std::time::Instant::now(), n));
+        Some(n)
     }
 
     /// Marks `i` as the Pi's own disk and gives it its reserve (the label says what it is, whatever the folder is called).
     fn mark_internal(&self, i: &mut Info, dir: &Path, mounts: &[Mount]) {
-        if dir == self.internal_dir && i.mount_point.is_none() {
+        if i.mount_point.is_none() {
+            // any folder on the system's own filesystem keeps the reserve, the default one or a folder the user chose
             i.internal = true;
             // never more than a quarter of the disk: a small filesystem (a 4 GB tmpfs, a 16 GB card) would otherwise refuse every recording
             i.reserve_bytes = i.total.map_or(self.reserve_bytes(), |t| self.reserve_bytes().min(t / 4));
-            i.label = internal_label(mounts).into();
+            i.label = if dir == self.internal_dir { internal_label(mounts).into() } else { format!("Folder {}", dir.display()) };
         }
     }
 
@@ -553,6 +576,27 @@ fn drive_trouble(m: &Mount) -> Option<String> {
     None
 }
 
+/// The bytes of the files below `dir` (links not followed); stops after `max_files` files.
+fn dir_bytes(dir: &Path, max_files: usize) -> u64 {
+    let (mut total, mut files, mut stack) = (0u64, 0usize, vec![dir.to_path_buf()]);
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            let Ok(t) = e.file_type() else { continue };
+            if t.is_dir() {
+                stack.push(e.path());
+            } else if t.is_file() {
+                files += 1;
+                total += e.metadata().map(|m| m.len()).unwrap_or(0);
+                if files >= max_files {
+                    return total;
+                }
+            }
+        }
+    }
+    total
+}
+
 /// Where a drive somebody plugged in is mounted.
 fn is_removable_mount(point: &Path) -> bool {
     ["/media", "/mnt", "/run/media", "/Volumes"].iter().any(|p| point.starts_with(p))
@@ -622,6 +666,7 @@ fn describe(dir: &Path, required_mount: Option<&Path>, mounts: &[Mount]) -> Info
         available: problem.is_none(),
         problem,
         internal: false,
+        folder_used: None,
         fixed: mount.is_some_and(|m| !is_removable_mount(&m.point)),
         reserve_bytes: 0,
         link_mbps: mount.and_then(|m| drive_link_mbps(&m.device)),
@@ -702,6 +747,17 @@ mod tests {
     fn eject_is_refused_for_the_computers_own_disks() {
         let st = Storage::load(std::env::temp_dir().join("rf-eject-own.json"), std::env::temp_dir());
         assert!(st.eject(Path::new("/home")).is_err());
+    }
+
+    #[test]
+    fn a_folder_is_measured_by_its_files() {
+        let d = std::env::temp_dir().join(format!("rf-dirbytes-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("a/b")).unwrap();
+        std::fs::write(d.join("x"), vec![0u8; 1000]).unwrap();
+        std::fs::write(d.join("a/b/y"), vec![0u8; 234]).unwrap();
+        assert_eq!(dir_bytes(&d, 100), 1234);
+        assert!(dir_bytes(&d, 1) <= 1000);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

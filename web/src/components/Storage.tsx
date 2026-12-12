@@ -74,6 +74,7 @@ export function StorageLine({ status, onChange }: { status: Status | null; onCha
 export function StorageSettings({ status }: { status: Status | null }) {
   const { data, load } = useStorage()
   const [sel, setSel] = useState('')
+  const [folder, setFolder] = useState('')
   const { err, run } = useAction()
   const [ejected, setEjected] = useState<string | null>(null)
   const busy = status?.capture.state !== 'idle' && status?.capture.state !== undefined
@@ -95,6 +96,7 @@ export function StorageSettings({ status }: { status: Status | null }) {
       {cur.available ? (
         <>
           <progress max={1} value={used} aria-label="Used" />
+          {cur.folder_used != null && <div className="hint-text">This folder holds {gb(cur.folder_used)}.</div>}
           <div className="hint-text">{gb(cur.free)} free of {gb(cur.total)}{cur.fstype ? ` · ${cur.fstype}` : ''}{minutes != null ? ` · ≈ ${minutes >= 120 ? `${(minutes / 60).toFixed(1)} h` : `${minutes.toFixed(0)} min`} of recording at ${cam!.fps.toFixed(0)} fps` : ''}</div>
         </>
       ) : (
@@ -120,6 +122,10 @@ export function StorageSettings({ status }: { status: Status | null }) {
       </div>
       <button type="button" className="wide" disabled={!sel || busy} aria-describedby={!sel || busy ? 'why-use-drive' : undefined} onClick={() => run(async () => { await api('PUT', '/storage', { path: sel }); setSel(''); await load() })}>Use this drive</button>
       {(!sel || busy) && <div className="hint-text gate-why" id="why-use-drive" role="note">{busy ? "Can't change storage while capturing or writing." : 'Choose a drive in the list first.'}</div>}
+      <Field label="Or a folder on this computer" hint="For example /home/rustflare on a big second partition. The service must be allowed to write there; it is created if missing.">
+        {(id) => <input id={id} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="/home/rustflare" value={folder} onChange={(e) => setFolder(e.target.value)} />}
+      </Field>
+      <button type="button" className="wide" disabled={!folder.trim().startsWith('/') || busy} onClick={() => run(async () => { await api('PUT', '/storage', { path: folder.trim() }); setFolder(''); await load() })}>Use this folder</button>
       <Switch label="Write recordings directly to the drive" checked={!!status?.capture.direct_io?.wanted} disabled={busy} onChange={(v) => run(async () => { await api('PUT', '/capture/direct-io', { enabled: v }) })}
         hint="Try it if recordings drop frames on a slow stick. Next recording on." />
       {status?.capture.direct_io?.problem && <div className="warn-text" role="status">Not used for the last recording: {status.capture.direct_io.problem}</div>}
