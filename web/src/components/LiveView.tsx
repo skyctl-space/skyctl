@@ -34,6 +34,19 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
   const inner = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(null)
   const [, force] = useState(0)
+  // Safari drops the MJPEG connection while the page is in the background (the picture turns into a "?" icon): open it again when the page
+  // comes back, when the network does, and after an error (with a growing pause, so a server that is down is not hammered)
+  const [streamTry, setStreamTry] = useState(0)
+  const errors = useRef(0)
+  useEffect(() => {
+    const reopen = () => { if (document.visibilityState !== 'hidden') setStreamTry((n) => n + 1) }
+    document.addEventListener('visibilitychange', reopen)
+    window.addEventListener('pageshow', reopen)
+    window.addEventListener('online', reopen)
+    return () => { document.removeEventListener('visibilitychange', reopen); window.removeEventListener('pageshow', reopen); window.removeEventListener('online', reopen) }
+  }, [])
+  useEffect(() => () => window.clearTimeout(retryTimer.current), [])
+  const retryTimer = useRef(0)
   const cam = status?.camera
   const t = status?.tracking
   const g = status?.guiding
@@ -113,7 +126,9 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
         <filter id="rf-tint-red" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values={matrix(1, 0.12, 0.05)} /></filter>
       </svg>
       <div ref={inner} className="zoomed" style={{ transform: `translate(${d.panX}px, ${d.panY}px) scale(${d.zoom})` }}>
-        <img src={`/stream.mjpg?fps=${d.fps}`} alt="live view" draggable={false} style={{ filter: cssFilter(d) }} onLoad={() => force((n) => n + 1)} />
+        <img src={`/stream.mjpg?fps=${d.fps}${streamTry ? `&r=${streamTry}` : ''}`} alt="live view" draggable={false} style={{ filter: cssFilter(d) }}
+          onLoad={() => { errors.current = 0; force((n) => n + 1) }}
+          onError={() => { window.clearTimeout(retryTimer.current); errors.current += 1; retryTimer.current = window.setTimeout(() => setStreamTry((n) => n + 1), Math.min(10000, 800 * 2 ** Math.min(errors.current, 4))) }} />
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" style={d.overlays ? undefined : { display: 'none' }}>
           <g fill="none" strokeWidth={stroke}>
             {d.grid && <path stroke="#ff3b30" opacity={0.4} d={`M${W / 3} 0V${H}M${(2 * W) / 3} 0V${H}M0 ${H / 3}H${W}M0 ${(2 * H) / 3}H${W}`} />}
