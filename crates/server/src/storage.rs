@@ -135,6 +135,8 @@ pub struct Info {
     pub problem: Option<String>,
     /// The Pi's own disk (the SD card), where recording is allowed but a reserve is always kept free for the system.
     pub internal: bool,
+    /// A partition of the computer's own disks that is not the system one (never ejected).
+    pub fixed: bool,
     /// Bytes kept free on an internal disk (0 for a removable drive).
     pub reserve_bytes: u64,
     /// The drive's USB link speed in Mbit/s (480 = USB 2, 5000 = USB 3), when it is on USB and Linux can tell.
@@ -344,18 +346,23 @@ impl Storage {
         let mut internal = describe(&self.internal_dir, None, &mounts);
         self.mark_internal(&mut internal, &self.internal_dir, &mounts);
         let mut out = vec![internal];
-        out.extend(mounts.iter().filter(|m| ["/media", "/mnt", "/run/media", "/Volumes"].iter().any(|p| m.point.starts_with(p))).map(|m| {
+        out.extend(mounts.iter().filter(|m| is_removable_mount(&m.point)).map(|m| {
             // judged on the drive itself: the `rustflare` folder is created when selected
             let mut i = describe(&m.point, Some(&m.point), &mounts);
             i.path = m.point.join("rustflare").display().to_string();
             i
         }));
+        // another disk or partition of the computer itself (a mini PC with a small system partition and a big `/home`)
+        out.extend(mounts.iter().filter(|m| is_other_internal_disk(m)).map(|m| other_disk_candidate(m, &mounts)));
         out
     }
 
     /// Safely removes a drive: flushes it, unmounts it and (where possible) powers the port down. `mount_point` must
     /// be one of `candidates()`. Returns a message for the user.
     pub fn eject(&self, mount_point: &Path) -> Result<String, String> {
+        if !is_removable_mount(mount_point) {
+            return Err("that is one of the computer's own disks, not a drive to unplug".into());
+        }
         let mounts = read_mounts();
         let m = mounts
             .iter()
@@ -546,6 +553,35 @@ fn drive_trouble(m: &Mount) -> Option<String> {
     None
 }
 
+/// Where a drive somebody plugged in is mounted.
+fn is_removable_mount(point: &Path) -> bool {
+    ["/media", "/mnt", "/run/media", "/Volumes"].iter().any(|p| point.starts_with(p))
+}
+
+/// A mounted partition of the computer's own disks that is neither the root, nor boot, nor a plugged-in drive: for example `/home` or `/data`.
+fn is_other_internal_disk(m: &Mount) -> bool {
+    let p = m.point.as_path();
+    m.device.starts_with("/dev/")
+        && !m.device.starts_with("/dev/loop")
+        && matches!(m.fstype.as_str(), "ext2" | "ext3" | "ext4" | "xfs" | "btrfs" | "f2fs")
+        && p != Path::new("/")
+        && !is_removable_mount(p)
+        && !["/boot", "/snap", "/var/snap", "/sys", "/proc", "/dev", "/run"].iter().any(|x| p.starts_with(x))
+}
+
+/// The entry for another internal disk: captures go in `<mount>/rustflare`. The service runs as its own user, so when the folder cannot
+/// be made the entry says which command makes it (a disk mounted at `/home` belongs to root).
+fn other_disk_candidate(m: &Mount, mounts: &[Mount]) -> Info {
+    let dir = m.point.join("rustflare");
+    let mut i = describe(if dir.is_dir() { &dir } else { &m.point }, Some(&m.point), mounts);
+    i.path = dir.display().to_string();
+    i.label = format!("Internal disk {}", m.point.display());
+    if !dir.is_dir() && i.problem.as_deref().is_some_and(|p| p.starts_with("not writable")) {
+        i.problem = Some(format!("make the folder first: sudo install -d -o rustflare -g rustflare {}", dir.display()));
+    }
+    i
+}
+
 fn describe(dir: &Path, required_mount: Option<&Path>, mounts: &[Mount]) -> Info {
     let label = required_mount
         .and_then(|m| m.file_name())
@@ -586,6 +622,7 @@ fn describe(dir: &Path, required_mount: Option<&Path>, mounts: &[Mount]) -> Info
         available: problem.is_none(),
         problem,
         internal: false,
+        fixed: mount.is_some_and(|m| !is_removable_mount(&m.point)),
         reserve_bytes: 0,
         link_mbps: mount.and_then(|m| drive_link_mbps(&m.device)),
     }
@@ -646,6 +683,25 @@ mod tests {
         assert!(again.ensure_ready().is_ok());
         assert!(st.select(Path::new("relative/path")).is_err());
         std::fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
+    fn another_partition_of_the_computers_own_disk_is_offered_but_the_system_ones_are_not() {
+        let m = |dev: &str, point: &str, fs: &str| Mount { device: dev.into(), point: point.into(), fstype: fs.into(), read_only: false };
+        assert!(is_other_internal_disk(&m("/dev/sda3", "/home", "ext4")));
+        assert!(is_other_internal_disk(&m("/dev/nvme0n1p4", "/data", "xfs")));
+        assert!(!is_other_internal_disk(&m("/dev/sda2", "/", "ext4")));
+        assert!(!is_other_internal_disk(&m("/dev/sda1", "/boot/efi", "vfat")));
+        assert!(!is_other_internal_disk(&m("/dev/sda1", "/boot", "ext4")));
+        assert!(!is_other_internal_disk(&m("/dev/loop3", "/snap/core/1", "squashfs")));
+        assert!(!is_other_internal_disk(&m("/dev/sdb1", "/media/pi/DRIVE", "ext4")));
+        assert!(!is_other_internal_disk(&m("tmpfs", "/tmp", "tmpfs")));
+    }
+
+    #[test]
+    fn eject_is_refused_for_the_computers_own_disks() {
+        let st = Storage::load(std::env::temp_dir().join("rf-eject-own.json"), std::env::temp_dir());
+        assert!(st.eject(Path::new("/home")).is_err());
     }
 
     #[test]
