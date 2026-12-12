@@ -624,14 +624,38 @@ fn service_user() -> String {
         std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned()
     }
 }
+/// The home folder of the account this service runs as (from the password file, never from `$HOME`), if it has one that exists.
+#[cfg(unix)]
+fn service_home() -> Option<PathBuf> {
+    unsafe {
+        let pw = libc::getpwuid(libc::geteuid());
+        if pw.is_null() || (*pw).pw_dir.is_null() {
+            return None;
+        }
+        let h = PathBuf::from(std::ffi::CStr::from_ptr((*pw).pw_dir).to_string_lossy().into_owned());
+        h.is_dir().then_some(h)
+    }
+}
+#[cfg(not(unix))]
+fn service_home() -> Option<PathBuf> { None }
 #[cfg(not(unix))]
 fn service_user() -> String { "rustflare".into() }
+
+/// Where the folder for recordings goes on the partition mounted at `point`, and the folder that must be writable to make it: in the home of the
+/// account the service runs as when that home is on the partition, otherwise at the top of the partition.
+fn candidate_folder(point: &Path, home: Option<&Path>) -> (PathBuf, PathBuf) {
+    match home {
+        Some(h) if h.starts_with(point) && h != point => (h.join("rustflare"), h.to_path_buf()),
+        _ => (point.join("rustflare"), point.to_path_buf()),
+    }
+}
 
 /// The entry for another internal disk: captures go in `<mount>/rustflare`. The service runs as its own user, so when the folder cannot
 /// be made the entry says which command makes it (a disk mounted at `/home` belongs to root).
 fn other_disk_candidate(m: &Mount, mounts: &[Mount]) -> Info {
-    let dir = m.point.join("rustflare");
-    let mut i = describe(if dir.is_dir() { &dir } else { &m.point }, Some(&m.point), mounts);
+    // the home of the account this service runs as, when it is on this partition: that account can make a folder there without any command
+    let (dir, parent) = candidate_folder(&m.point, service_home().as_deref());
+    let mut i = describe(if dir.is_dir() { &dir } else { &parent }, Some(&m.point), mounts);
     i.path = dir.display().to_string();
     i.label = format!("Internal disk {}", m.point.display());
     if !dir.is_dir() && i.problem.as_deref().is_some_and(|p| p.starts_with("not writable")) {
@@ -756,6 +780,16 @@ mod tests {
         assert!(!is_other_internal_disk(&m("/dev/loop3", "/snap/core/1", "squashfs")));
         assert!(!is_other_internal_disk(&m("/dev/sdb1", "/media/pi/DRIVE", "ext4")));
         assert!(!is_other_internal_disk(&m("tmpfs", "/tmp", "tmpfs")));
+    }
+
+    #[test]
+    fn the_folder_goes_in_the_service_accounts_home_when_that_is_on_the_partition() {
+        let (dir, parent) = candidate_folder(Path::new("/home"), Some(Path::new("/home/jose")));
+        assert_eq!((dir, parent), (PathBuf::from("/home/jose/rustflare"), PathBuf::from("/home/jose")));
+        // a home on another partition, no home, or a home that is the mount point itself: the top of the partition
+        assert_eq!(candidate_folder(Path::new("/data"), Some(Path::new("/home/jose"))).0, PathBuf::from("/data/rustflare"));
+        assert_eq!(candidate_folder(Path::new("/data"), None).0, PathBuf::from("/data/rustflare"));
+        assert_eq!(candidate_folder(Path::new("/home"), Some(Path::new("/home"))).0, PathBuf::from("/home/rustflare"));
     }
 
     #[test]

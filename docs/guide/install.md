@@ -125,7 +125,6 @@ At a dark site with no Wi-Fi, use the Pi's own hotspot: [Field networking](hotsp
 
 ## Updating, and when something is wrong
 
-- On a computer with a small system partition and a big second one (a large `/home`, for example) the installer makes an empty `rustflare` folder on the second partition, owned by the account the recorder runs as, and says so on screen. Nothing is written into it until you choose it in More > Storage > Save to.
 - Update with `sudo apt update && sudo apt install rustflare` (or the `apt install ./...deb` command with a newer package), with the Pi idle: [Updating](updating.md). Your settings and recordings stay.
 - The address does not open: check `systemctl status rustflare` on the Pi, and see [Troubleshooting](troubleshooting.md). The log is `journalctl -u rustflare -e`.
 - Remove it with `sudo apt remove rustflare`; `sudo apt purge rustflare` also deletes `/etc/default/rustflare` (the password and addresses you set there). Your settings, the certificate and what is in `/var/lib/rustflare`, and the recordings on your drive, are deliberately kept either way.
