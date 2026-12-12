@@ -82,7 +82,7 @@ export function StorageSettings({ status }: { status: Status | null }) {
   const cam = status?.camera
   const { minutes, limit } = recordingMinutes(cur, status)
   const used = cur.total && cur.free != null ? 1 - cur.free / cur.total : 0
-  const canEject = !!cur.mount_point && cur.available && data.candidates.some((c) => c.mount_point === cur.mount_point)
+  const canEject = !!cur.mount_point && !cur.fixed && cur.available && data.candidates.some((c) => c.mount_point === cur.mount_point)
   const others = data.candidates.filter((c) => c.path !== cur.path)
   return (
     <div>
