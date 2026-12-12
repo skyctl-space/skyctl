@@ -198,6 +198,8 @@ pub mod test_support {
         pub ignore: u32,
         pub stops: u32,
         pub stop_agains: u32,
+        /// The rate the mount says it holds (`None`: it cannot say).
+        pub rate: Option<TrackingRate>,
     }
 
     pub struct Stubborn(pub Arc<Mutex<Script>>);
@@ -220,6 +222,7 @@ pub mod test_support {
         }
         fn set_tracking(&mut self, _enabled: bool) -> Result<()> { Ok(()) }
         fn set_tracking_rate(&mut self, _rate: TrackingRate) -> Result<()> { Ok(()) }
+        fn tracking_rate(&mut self) -> Result<Option<TrackingRate>> { Ok(self.0.lock().unwrap().rate) }
         fn guide(&mut self, _a1: RadPerSec, _a2: RadPerSec) -> Result<()> { Ok(()) }
         fn slew(&mut self, _axis: Axis, speed: SlewSpeed) -> Result<()> {
             if speed.is_zero() {
@@ -309,6 +312,18 @@ mod engine_tests {
         put(&driver, Box::new(Stubborn(s.clone())));
         h.call(Command::ConnectMount { driver, device: None }).await.unwrap();
         s
+    }
+
+    #[tokio::test]
+    async fn a_connected_mount_shows_the_rate_it_holds_not_the_default() {
+        let (h, dir) = engine("rate");
+        connect(&h, "rate", Script { rate: Some(rustflare_core::TrackingRate::Lunar), ..Default::default() }).await;
+        wait_for(10, "the mount shows the lunar rate", || h.status.borrow().mount.as_ref().is_some_and(|m| m.rate == rustflare_core::TrackingRate::Lunar)).await;
+        // a mount that cannot say keeps what the engine last knew (it is no longer reset to solar by a reconnect)
+        connect(&h, "rate2", Script::default()).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(h.status.borrow().mount.as_ref().unwrap().rate, rustflare_core::TrackingRate::Lunar);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]

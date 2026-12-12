@@ -4626,6 +4626,10 @@ impl Engine {
             self.mount_tracking = st.tracking.unwrap_or(false);
             self.mount_state = st;
         }
+        // the rate the mount holds, not the engine's default (a reconnect used to show Solar while the mount was on the lunar rate, #216)
+        if let Some(Ok(Some(r))) = self.mount.as_mut().map(|m| m.tracking_rate()) {
+            self.mount_rate = r;
+        }
         self.mount_site_time = None;
         self.mount_reports_site_time = None;
         self.site_time_sent = None;
@@ -5620,7 +5624,7 @@ impl Engine {
                 // (the black level and the noise do not scale with it), so the light-level test called a planet frame dark whenever the exposure
                 // had changed (the 2026-12-06 Saturn session). The locator's own gate (8 sigma above the sky) is the judge there.
                 let dark = self.status.profile != "planet"
-                    && (picture_is_dark(settled, light_expected(self.bright_ref, sens), mean, self.dark_now) || hold_dark(self.dark_now, sens, self.dark_sens));
+                    && (picture_is_dark_at(settled, light_expected(self.bright_ref, sens), mean, self.dark_now, dark_shares(&self.status.profile)) || hold_dark(self.dark_now, sens, self.dark_sens));
                 if dark && !self.dark_now { self.dark_sens = sens; }
                 self.dark_now = dark;
                 if settled && !dark {
@@ -7691,7 +7695,20 @@ fn hold_dark(was_dark: bool, sens: f64, sens_when_dark: f64) -> bool {
     was_dark && sens_when_dark > 0.0 && sens > 2.0 * sens_when_dark
 }
 
+/// The share of the usual light a picture must fall under to be called dark, and the share it must come back to: (fall, resume). The Sun's are a
+/// quarter and 30 percent. On the Moon at a long focal length the frame is full of lunar surface, and its mean swings with WHAT is in the frame
+/// (a mare against the bright highlands, the terminator, a limb with sky) by a factor of three or more, with nothing over the telescope: a quarter
+/// called such a frame dark and raised `tracking_lost` with the Moon still in the field (#217). A cloud or a shadow takes the light away much
+/// further than that (the 2026-11-26 shadow fell to 5 percent), so the Moon waits for a tenth.
+fn dark_shares(profile: &str) -> (f64, f64) {
+    if profile == "moon" { (0.10, 0.15) } else { (0.25, 0.30) }
+}
+
 fn picture_is_dark(settled: bool, reference: f64, mean: f64, was_dark: bool) -> bool {
+    picture_is_dark_at(settled, reference, mean, was_dark, dark_shares("sun_ha"))
+}
+
+fn picture_is_dark_at(settled: bool, reference: f64, mean: f64, was_dark: bool, shares: (f64, f64)) -> bool {
     // Under a quarter of the usual light the tracker is handed over to dead reckoning on the drift learned before; it takes a bit more (30 percent) to
     // come back. Cloud, a shadow, a tree and an eclipse all take light away, and below this the target is either gone or too thin to fit: in the end-to-end
     // simulation a tracker kept on a bright crescent was 36 px off at 8 percent lit and 66 px at 15 percent, and the guider followed it. (Letting a bright
@@ -7701,13 +7718,13 @@ fn picture_is_dark(settled: bool, reference: f64, mean: f64, was_dark: bool) -> 
     // is still dark when the exposure is lowered again at the end of a corona exposure (before, it was called lit for five seconds, the tracker fitted
     // the faint corona and the Sun model took the fit: 17 to 35 px off the Sun, seen only on a loaded CI runner).
     if !settled { return was_dark; }
-    let thr = if was_dark { 0.30 } else { 0.25 };
+    let thr = if was_dark { shares.1 } else { shares.0 };
     reference > 0.01 && mean < thr * reference
 }
 
 #[cfg(test)]
 mod dark_tests {
-    use super::{hold_dark, picture_is_dark};
+    use super::{dark_shares, hold_dark, picture_is_dark, picture_is_dark_at};
     #[test]
     fn a_picture_that_falls_to_a_quarter_of_its_usual_light_is_dark_but_not_while_the_exposure_just_changed() {
         assert!(picture_is_dark(true, 0.064, 0.003, false), "the 2026-11-26 shadow: 0.064 to 0.003");
@@ -7722,6 +7739,21 @@ mod dark_tests {
         assert!(!picture_is_dark(true, 0.4, 0.11, false));
         assert!(picture_is_dark(true, 0.4, 0.11, true), "27 percent of the light is not enough to resume after being dark");
         assert!(!picture_is_dark(true, 0.4, 0.13, true));
+    }
+
+    #[test]
+    fn a_dim_part_of_the_moon_is_not_darkness_but_a_real_shadow_still_is() {
+        let moon = dark_shares("moon");
+        // a mare after the bright highlands: 20 percent of the usual light, the Moon is still in the field (#217)
+        assert!(!picture_is_dark_at(true, 0.30, 0.06, false, moon));
+        assert!(picture_is_dark(true, 0.30, 0.06, false), "the Sun's rule is unchanged");
+        // cloud or a shadow over the Moon takes it much further
+        assert!(picture_is_dark_at(true, 0.30, 0.01, false, moon));
+        assert!(picture_is_dark_at(true, 0.064, 0.003, false, moon));
+        // and it needs more than 10 percent to come back
+        assert!(picture_is_dark_at(true, 0.30, 0.04, true, moon));
+        assert!(!picture_is_dark_at(true, 0.30, 0.06, true, moon));
+        assert_eq!(dark_shares("sun_ha"), (0.25, 0.30));
     }
 }
 

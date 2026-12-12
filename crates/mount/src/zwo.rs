@@ -269,6 +269,17 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
         })
     }
 
+    /// `:GT#` answers a digit: 0 sidereal, 1 lunar, 2 solar (read on a real AM3, 2026-11-26).
+    fn tracking_rate(&mut self) -> Result<Option<TrackingRate>> {
+        let r = send(&mut self.port, ":GT#", Reply::EndsWith(END_CHAR))?;
+        Ok(match r.first() {
+            Some(b'0') => Some(TrackingRate::Sidereal),
+            Some(b'1') => Some(TrackingRate::Lunar),
+            Some(b'2') => Some(TrackingRate::Solar),
+            _ => None,
+        })
+    }
+
     fn guide(&mut self, a1: RadPerSec, a2: RadPerSec) -> Result<()> {
         let moving = !(a1.is_zero() && a2.is_zero());
         if moving && !self.tracking {
@@ -580,6 +591,15 @@ mod tests {
         assert_eq!((s.tracking, s.slewing, s.park), (Some(false), Some(false), Some(ParkState::Parked)));
         let mut m = mount("nZ#0#");
         assert_eq!(m.state().unwrap().alt_az, Some(true));
+    }
+
+    #[test]
+    fn the_tracking_rate_is_read_back_from_gt() {
+        for (reply, want) in [("0#", Some(TrackingRate::Sidereal)), ("1#", Some(TrackingRate::Lunar)), ("2#", Some(TrackingRate::Solar)), ("7#", None)] {
+            let mut m = mount(reply);
+            assert_eq!(m.tracking_rate().unwrap(), want, "{reply}");
+            assert!(m.port.written.ends_with(":GT#"));
+        }
     }
 
     #[test]
