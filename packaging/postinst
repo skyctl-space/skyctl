@@ -25,6 +25,23 @@ configure)
     # recorder really runs as, which `rustflare-user` may have changed
     RUN_USER=$(systemctl show -p User --value rustflare.service 2>/dev/null || true) # (no systemctl: a container; `set -e` would end the install)
     [ -n "$RUN_USER" ] || RUN_USER=rustflare
+    # A computer whose system partition is small and whose other partition is big (a mini PC with a 48 GB root and a large /home): make an
+    # empty `rustflare` folder on each such partition, owned by the account the recorder runs as, so More > Storage > Save to can use it without
+    # a command in the field. Nothing is written into it, nothing is selected, and an existing folder is left alone.
+    if [ -r /proc/mounts ]; then
+        while read -r dev mp fs rest; do
+            case "$dev" in /dev/loop*) continue ;; /dev/*) ;; *) continue ;; esac
+            case "$fs" in ext2|ext3|ext4|xfs|btrfs|f2fs) ;; *) continue ;; esac
+            case "$mp" in /|/boot|/boot/*|/snap|/snap/*|/var/snap/*|/sys*|/proc*|/dev*|/run|/run/*|/media/*|/mnt/*|/Volumes/*|*\\*) continue ;; esac
+            # at least 20 GB, or it is not a place for recordings
+            blocks=$(stat -f -c '%b' "$mp" 2>/dev/null || echo 0); bs=$(stat -f -c '%S' "$mp" 2>/dev/null || echo 0)
+            [ $((blocks * bs / 1000000000)) -ge 20 ] || continue
+            if [ ! -e "$mp/rustflare" ] && install -d -o "$RUN_USER" -g "$(id -gn "$RUN_USER" 2>/dev/null || echo "$RUN_USER")" -m 0755 "$mp/rustflare" 2>/dev/null; then
+                echo "rustflare: NOTICE: created the empty folder $mp/rustflare, owned by $RUN_USER, so recordings can go to this larger partition." >&2
+                echo "rustflare:         It is not used until you choose it in More > Storage > Save to. Remove it with: sudo rmdir $mp/rustflare" >&2
+            fi
+        done < /proc/mounts
+    fi
     if [ -d /etc/polkit-1/rules.d ]; then
         cat > /etc/polkit-1/rules.d/50-rustflare-stack.rules <<RULE
 // Lets the recorder (account "$RUN_USER") start the stacker service again if it stopped, and nothing else.

@@ -613,6 +613,20 @@ fn is_other_internal_disk(m: &Mount) -> bool {
         && !["/boot", "/snap", "/var/snap", "/sys", "/proc", "/dev", "/run"].iter().any(|x| p.starts_with(x))
 }
 
+/// The account this service runs as (the installing user after `sudo apt install`, or `rustflare`), for the command a hint shows.
+#[cfg(unix)]
+fn service_user() -> String {
+    unsafe {
+        let pw = libc::getpwuid(libc::geteuid());
+        if pw.is_null() {
+            return "rustflare".into();
+        }
+        std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned()
+    }
+}
+#[cfg(not(unix))]
+fn service_user() -> String { "rustflare".into() }
+
 /// The entry for another internal disk: captures go in `<mount>/rustflare`. The service runs as its own user, so when the folder cannot
 /// be made the entry says which command makes it (a disk mounted at `/home` belongs to root).
 fn other_disk_candidate(m: &Mount, mounts: &[Mount]) -> Info {
@@ -621,7 +635,8 @@ fn other_disk_candidate(m: &Mount, mounts: &[Mount]) -> Info {
     i.path = dir.display().to_string();
     i.label = format!("Internal disk {}", m.point.display());
     if !dir.is_dir() && i.problem.as_deref().is_some_and(|p| p.starts_with("not writable")) {
-        i.problem = Some(format!("make the folder first: sudo install -d -o rustflare -g rustflare {}", dir.display()));
+        let user = service_user();
+        i.problem = Some(format!("make the folder first: sudo install -d -o {user} -g {user} {}", dir.display()));
     }
     i
 }
