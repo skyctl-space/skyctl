@@ -26,9 +26,9 @@ pub struct Aligner {
     whiten: f32,
 }
 
-/// The largest size not above `n` whose only prime factors are 2, 3 and 5.
+/// The largest EVEN size not above `n` whose only prime factors are 2, 3 and 5 (the real FFT needs an even width: 142 gave 135 and the stacker crashed on every colour recording of that size).
 fn smooth_size(n: usize) -> usize {
-    (1..=n).rev().find(|&m| { let mut r = m; for p in [2, 3, 5] { while r % p == 0 { r /= p; } } r == 1 }).unwrap_or(n)
+    (1..=n).rev().filter(|m| m % 2 == 0).find(|&m| { let mut r = m; for p in [2, 3, 5] { while r % p == 0 { r /= p; } } r == 1 }).unwrap_or(n)
 }
 
 impl Aligner {
@@ -97,4 +97,18 @@ impl Aligner {
 /// Add `src` shifted by (-dx, -dy) (so content displaced by (dx, dy) lands back on the reference) into `acc`, bilinear.
 pub fn accumulate_shifted(acc: &mut [f32], src: &[f32], w: usize, h: usize, dx: f64, dy: f64) {
     crate::simd::accumulate_shifted(acc, src, w, h, dx, dy)
+}
+
+#[cfg(test)]
+mod smooth_tests {
+    use super::smooth_size;
+
+    #[test]
+    fn the_size_is_always_even_and_smooth() {
+        for n in 2..3000 {
+            let m = smooth_size(n);
+            assert!(m % 2 == 0 && m <= n && m >= 2, "n={n} gave {m}");
+        }
+        assert_eq!(smooth_size(142), 128);
+    }
 }
