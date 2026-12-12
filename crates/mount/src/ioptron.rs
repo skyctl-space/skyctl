@@ -311,6 +311,16 @@ impl<P: Port> Mount for Ioptron<P> {
         Ok(())
     }
 
+    /// The 19th digit of `:GLS#` (the 22 digits after the sign, index 18): 0 sidereal, 1 lunar, 2 solar; 3 (King) and 4 (custom) are not ours.
+    fn tracking_rate(&mut self) -> Result<Option<TrackingRate>> {
+        Ok(match self.gls()?.get(18) {
+            Some(b'0') => Some(TrackingRate::Sidereal),
+            Some(b'1') => Some(TrackingRate::Lunar),
+            Some(b'2') => Some(TrackingRate::Solar),
+            _ => None,
+        })
+    }
+
     fn set_tracking_rate(&mut self, rate: TrackingRate) -> Result<()> {
         self.set(match rate {
             TrackingRate::Sidereal => ":RT0#",
@@ -533,6 +543,16 @@ mod tests {
             let mut m = mount(&gls(digit));
             let s = m.state().unwrap();
             assert_eq!((s.tracking, s.slewing, s.at_home, s.park), (Some(tracking), Some(slewing), Some(home), Some(park)), "status {digit}");
+        }
+    }
+
+    #[test]
+    fn the_tracking_rate_is_the_nineteenth_digit_of_gls() {
+        for (digit, want) in [('0', Some(TrackingRate::Sidereal)), ('1', Some(TrackingRate::Lunar)), ('2', Some(TrackingRate::Solar)), ('3', None)] {
+            let mut r = gls(1).into_bytes();
+            r[1 + 18] = digit as u8; // after the sign
+            let mut m = mount(&String::from_utf8(r).unwrap());
+            assert_eq!(m.tracking_rate().unwrap(), want, "digit {digit}");
         }
     }
 

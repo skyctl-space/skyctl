@@ -148,6 +148,8 @@ pub trait Mount: Send {
     fn set_tracking(&mut self, enabled: bool) -> Result<()>;
     /// Selects the sky tracking rate (the Sun needs `Solar`).
     fn set_tracking_rate(&mut self, rate: TrackingRate) -> Result<()>;
+    /// The rate the mount itself is set to (read-only), so a reconnect shows what the mount holds and not a guess. `None`: this driver cannot read it.
+    fn tracking_rate(&mut self) -> Result<Option<TrackingRate>> { Ok(None) }
     /// Sets guiding speeds on both axes (signed; zero stops). Requires tracking.
     fn guide(&mut self, axis1: RadPerSec, axis2: RadPerSec) -> Result<()>;
     /// As `guide`, for a pulse the caller will end after `duration`. A mount whose command carries the length (the iOptron) is given
