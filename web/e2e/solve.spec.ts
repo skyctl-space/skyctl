@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { resetSimulators } from './reset'
+import { resetSimulators, tool } from './reset'
 
 // Plate solving, over the picture (Moon, planet and Other profiles): a button on the image opens a card that solves, says how far the mount is,
 // and offers Sync and Sync and Go to. On the simulators the answer is made up from the mount's reading, so the flow is what is tested.
@@ -41,17 +41,18 @@ test.describe('Plate solve on the picture', () => {
     test.setTimeout(60_000)
     await page.goto('/')
     const chip = page.getByTestId('solve-open')
+    await tool(page, chip)
     await expect(chip).toBeVisible()
-    await chip.click()
+    await (await tool(page, chip)).click()
     const card = page.getByRole('dialog', { name: 'Plate solve' })
     await expect(card).toBeVisible()
     await expect(card).toContainText('Expose')
     await page.keyboard.press('Escape')
     await expect(card).toHaveCount(0)
-    await chip.click()
+    await (await tool(page, chip)).click()
     await card.getByRole('button', { name: 'Close' }).click()
     await expect(card).toHaveCount(0)
-    await chip.click()
+    await (await tool(page, chip)).click()
     const solve = card.getByRole('button', { name: /^Solve( again)?$/ })
     await expect(solve).toBeEnabled({ timeout: 15_000 })
     await solve.click()
@@ -74,7 +75,7 @@ test.describe('Plate solve on the picture', () => {
     await page.request.put('/api/debug/sim-solve-scale', { data: { scale_arcsec_px: 0.5 } })
     try {
       await page.goto('/')
-      await page.getByTestId('solve-open').click()
+      await (await tool(page, page.getByTestId('solve-open'))).click()
       const card = page.getByRole('dialog', { name: 'Plate solve' })
       await card.getByRole('checkbox', { name: /Solve without the focal length/ }).check()
       const solve = card.getByRole('button', { name: /^Solve( again)?$/ })
@@ -99,7 +100,7 @@ test.describe('Plate solve on the picture', () => {
   test('Sync and go to says that it MOVES the mount, and the Sun profiles have no button', async ({ page }) => {
     test.setTimeout(60_000)
     await page.goto('/')
-    await page.getByTestId('solve-open').click()
+    await (await tool(page, page.getByTestId('solve-open'))).click()
     const card = page.getByRole('dialog', { name: 'Plate solve' })
     await expect(card.getByRole('button', { name: /^Solve( again)?$/ })).toBeEnabled({ timeout: 15_000 })
     await card.getByRole('button', { name: /^Solve( again)?$/ }).click()
@@ -117,7 +118,7 @@ test.describe('Plate solve on the picture', () => {
     await page.request.put('/api/camera/manual-exposure', { data: { enabled: false } })
     await page.addInitScript(() => localStorage.setItem('rf.exposureMode', 'video'))
     await page.goto('/')
-    await page.getByTestId('solve-open').click()
+    await (await tool(page, page.getByTestId('solve-open'))).click()
     const card = page.getByRole('dialog', { name: 'Plate solve' })
     const solve = card.getByRole('button', { name: /^Solve( again)?$/ })
     await expect(solve).toBeDisabled()
@@ -138,7 +139,7 @@ test.describe('Plate solve on the picture', () => {
     await page.request.put('/api/debug/sim-solve-delay', { data: { seconds: 30 } })
     try {
       await page.goto('/')
-      await page.getByTestId('solve-open').click()
+      await (await tool(page, page.getByTestId('solve-open'))).click()
       const card = page.getByRole('dialog', { name: 'Plate solve' })
       const solve = card.getByRole('button', { name: /^Solve( again)?$/ })
       await expect(solve).toBeEnabled({ timeout: 15_000 })

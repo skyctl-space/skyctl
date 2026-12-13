@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { resetSimulators } from './reset'
+import { resetSimulators, tool } from './reset'
 
 // Controls on the picture (docs/project/proposal-picture-controls.md): the slew pad, the Go to card, one card at a time, the mode switch and
 // the record control. On the simulators.
@@ -46,7 +46,7 @@ test.describe('Controls on the picture', () => {
     await page.goto('/')
     await page.getByRole('button', { name: 'Slew pad' }).click()
     await expect(page.getByRole('dialog', { name: 'Slew pad' })).toBeVisible()
-    await page.getByTestId('solve-open').click()
+    await (await tool(page, page.getByTestId('solve-open'))).click()
     await expect(page.getByTestId('solve-card')).toBeVisible()
     await expect(page.getByRole('dialog', { name: 'Slew pad' })).toBeHidden()
   })
@@ -195,7 +195,7 @@ test.describe('Controls on the picture', () => {
     await page.getByRole('radio', { name: 'Video' }).click()
     await page.getByRole('button', { name: 'Hide controls' }).click()
     await expect(page.locator('.tabs')).toBeHidden()
-    await page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Region…' }).click()
+    await (await tool(page, page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Region…' }))).click()
     await expect(page.getByTestId('region-panel')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Hide controls' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
