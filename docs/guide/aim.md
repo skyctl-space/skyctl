@@ -57,9 +57,17 @@ The selector starts where your profile points (never at a target you used before
 
 **Send home** goes to the mount's home (zero) position, with confirmation. Mounts whose driver can do it also show **Search home...** (the iOptron): the mount moves both axes until its home sensors find the mechanical zero and **makes that its new zero**. It is not the same as Send home; use it only when the zero is wrong, with someone at the mount.
 
+## The mount's pointing offset
+
+A mount's own coordinates are not the sky's: its polar alignment shifts them, and a meridian flip shifts them again the other way (about a degree and a half on the AM3 and the Lunt 50, several frames). That is why the first Go to of a morning lands the Sun a little off and why a flip can lose it. With the Sun (or the Moon, or a planet) centred, RustFlare keeps *where the mount says it points minus where the object really is*, for the side of the pier the mount is on. It learns by itself once the object has been centred for a few seconds, or when you press **Remember where it is now** under the Go to button (the object must be within 8 percent of the sensor from its middle and the mount not moving). The next Go to and the meridian flip add the offset to their target, and the line under the button says when one is in use and how old it is. Once both sides of the pier have been learned in one set-up, the part that reverses with the flip is kept as well, and the offset for the other side is worked out from it. **Forget it** clears it, and so does a Sync (a Sync changes the mount's own model). Not tried on a real mount yet; [ADR 0047](../adr/0047-learn-the-mounts-pointing-offset-per-pier-side.md).
+
 ## Watching a Go to
 
-While a Go to runs, a card opens on the stage with **From**, **Now**, **To** and **Left** (how far the mount's own reading is from the target) and a wide **STOP**. **Close** hides the card without stopping the slew; the **Go to** icon in the rail shows the distance left and opens it again. The icon is always there: grey, with its reason when touched, until the mount is connected. A mount that is sent a second time to correct a miss says *step 2 of 2*. When it stops the card says how far from the target it is (*Off by*) and closes by itself after a few seconds. A mount that reads its position slowly (the iOptron, every 30 s) updates *Now* and *Left* that slowly.
+The **Go to** icon in the rail opens the same control as this tab in a card (the target list, the button and the questions it asks), so a Go to can be started with the controls hidden. While a Go to runs, the card opens on the stage with **From**, **Now**, **To** and **Left** (how far the mount's own reading is from the target) and a wide **STOP**. **Close** hides the card without stopping the slew; the **Go to** icon in the rail shows the distance left and opens it again. The icon is always there: grey, with its reason when touched, until the mount is connected. A mount that is sent a second time to correct a miss says *step 2 of 2*. When it stops the card says how far from the target it is (*Off by*) and closes by itself after a few seconds. A mount that reads its position slowly (the iOptron, every 30 s) updates *Now* and *Left* that slowly.
+
+## The tracking rate after a restart
+
+The Tracking switch and the *Solar, Lunar, Sidereal* buttons show the rate the mount holds. A ZWO and an iOptron mount are asked for it when they connect. A Sky-Watcher or OnStep mount cannot say, so RustFlare keeps the last rate it set for that mount and shows it again after a restart, with a note that it is RustFlare's own record: a hand controller may have changed the rate meanwhile. Choose a rate and the note goes. A record older than a week is not used.
 
 ## Move by hand
 

@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test'
+import { expect, Locator, Page } from '@playwright/test'
 
 /**
  * One known starting state for every browser test. The tests share one server and one data folder, so a test that fails halfway must not
@@ -26,4 +26,13 @@ export async function resetSimulators(page: Page) {
   // a camera keeps its exposure and the stretch between sessions: a test that set a long one (Still mode) must not slow every test after it
   await put('/camera/control', { id: 'exposure_us', value: 2000 }); await put('/preview', { stretch: false })
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).camera?.fps ?? 0, { timeout: 10_000 }).toBeGreaterThan(1)
+}
+
+/** On a phone in portrait the rarely used rail items (Display, Overlays, Region, Widgets, Prominence, Solve and the devices) sit under one Tools button: open it when the item is not on the rail. */
+export async function tool(page: Page, item: Locator): Promise<Locator> {
+  if ((await item.count()) === 0) {
+    const t = page.getByTestId('rail-tools')
+    if ((await t.count()) && (await t.getAttribute('aria-expanded')) !== 'true') await t.click()
+  }
+  return item
 }

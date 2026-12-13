@@ -32,7 +32,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
   const done = (f: () => void) => () => { setOpen(false); f() }
   const act = (a: NonNullable<Message['action']>) => done(() => onAction(a))
   return (
-    <div className={`sbar ${shownTone}`} role="status" aria-live="polite">
+    <div className={`sbar ${shownTone}${text ? ' has-msg' : ''}`} role="status" aria-live="polite">
       {text ? (
         <button type="button" className="sbar-btn" aria-expanded={open} data-open={open} aria-label={`${text}. ${count > 1 ? `${count} messages. ` : ''}Tap to read all of it.`} onClick={() => setOpen(!open)}>
           <i aria-hidden="true" /><span aria-hidden="true">{text}</span>

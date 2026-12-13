@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { AfterBurst as AfterBurstState, AfterMode, api, Status } from '../api'
 import { Disclosure, ErrorLine, Field, Switch, useAction } from './ui'
 import { useStackInfo } from './Stacking'
-import { whyStack } from '../profile'
 import { AFTER_MODE_NAME } from '../vocab'
 
 const MODES: { id: AfterMode; title: string; text: string; warn?: string }[] = [
@@ -33,9 +32,9 @@ export function AfterBurst({ bare, status, nFrames, frameBytes, burstSecs, every
   const cam = status.camera
   const set = (patch: Record<string, unknown>) => run(() => api('PUT', '/capture/after-burst', patch))
   const stacking = a.mode !== 'video'
-  const noStack = whyStack(status)
   const rawFrac = a.mode === 'video' || a.mode === 'video_stack' ? 1 : a.mode === 'best_frames' ? a.raw_keep_percent / 100 : 0
-  const stackBytes = stacking && cam ? cam.width * cam.height * 4 : 0
+  // a colour stack is three float planes, a mono one plane (ADR 0041)
+  const stackBytes = stacking && cam ? cam.width * cam.height * 4 * (cam.bayer ? 3 : 1) : 0
   const burstBytes = nFrames * frameBytes * rawFrac + stackBytes
   const perHour = everySecs > 0 && burstSecs > 0 ? (3600 / Math.max(everySecs, burstSecs)) * burstBytes : 0
   const stackSecs = nFrames * a.stack_s_per_frame
@@ -45,13 +44,12 @@ export function AfterBurst({ bare, status, nFrames, frameBytes, burstSecs, every
     <>
       <div className="mode-cards" role="group" aria-label="After each burst">
         {MODES.map((m) => (
-          <button key={m.id} type="button" className="mode-card" aria-pressed={a.mode === m.id} disabled={!!noStack && m.id !== 'video' && a.mode !== m.id} onClick={() => set({ mode: m.id })}>
+          <button key={m.id} type="button" className="mode-card" aria-pressed={a.mode === m.id} onClick={() => set({ mode: m.id })}>
             <b>{m.title}</b><span>{m.text}</span>{m.warn && <em className="mode-warn">{m.warn}</em>}
           </button>
         ))}
       </div>
-      {noStack && <div className="gate-why hint-text" role="note">{noStack}</div>}
-      {!noStack && stacking && sc && !sc.enabled && <div className="gate-why hint-text" role="note">Stacking is switched off (Stacker settings, below), so each burst is written as video and not stacked. Switch it on there to stack from memory.</div>}
+      {stacking && sc && !sc.enabled && <div className="gate-why hint-text" role="note">Stacking is switched off (Stacker settings, below), so each burst is written as video and not stacked. Switch it on there to stack from memory.</div>}
       {stacking && (
         <div className="grid2">
           <Field label="Keep best (%): stacked from memory">{(id) => <input id={id} inputMode="decimal" value={keep} onChange={(e) => setKeep(e.target.value)} onBlur={() => { const v = parseFloat(keep); if (v !== a.stack_keep_percent) void set({ stack_keep_percent: v }) }} />}</Field>

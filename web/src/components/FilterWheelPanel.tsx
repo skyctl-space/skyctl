@@ -47,6 +47,7 @@ export function FilterWheelPanel({ status }: { status: Status | null }) {
 
   return (
     <div className="filterwheel">
+      {w.driver === 'playerone' && <p className="hint-text" role="note">This driver for the Player One filter wheel has not been tried on a real wheel yet. Watch the first turns and tell us how it went.</p>}
       {w.driver === 'toupcam' && <p className="hint-text" role="note">This driver for the ToupTek filter wheel has not been tried on many units yet. Watch the first turns and tell us how it went.</p>}
       <p className="hint-text" aria-live="polite" title={w.identity ? `Serial ${w.identity}: the filter names are kept for this wheel, on any USB port` : undefined}>
         {w.moving ? <>Turning{w.target != null ? <> to <b>{w.filters[w.target]}</b></> : ''}…</> : <>In the light path: <b>{w.filter ?? '?'}</b> (slot {(w.position ?? 0) + 1} of {w.slots})</>}

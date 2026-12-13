@@ -1,5 +1,5 @@
 import { expect, Locator, Page, test } from '@playwright/test'
-import { resetSimulators, stopCapture } from './reset'
+import { resetSimulators, stopCapture, tool } from './reset'
 
 // Choosing a region of interest by dragging on the picture. The simulator camera is 1280 x 960 with steps of 2 (corner), 4 (width) and 2 (height),
 // minimum 64 x 64. Everything asserts on geometry and on numbers, never on pixels: the simulated picture can be black.
@@ -31,7 +31,7 @@ async function enter(page: Page, via: 'tools' | 'camera' = 'tools') {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Camera/ }).click()
   if (via === 'tools') {
-    await page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Region…' }).click()
+    await (await tool(page, page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Region…' }))).click()
   } else {
     await page.getByText('Frame size').first().click()
     await page.getByRole('tabpanel').getByRole('button', { name: 'Region…' }).click()
@@ -302,6 +302,7 @@ test.describe('selection mode', () => {
     await page.goto('/')
     await page.getByRole('tab', { name: /^Camera/ }).click()
     const btn = page.getByRole('button', { name: 'Region…' })
+    await tool(page, btn)
     await expect(btn).toHaveAttribute('aria-disabled', 'true')
     await btn.click({ force: true }) // a greyed icon says why when it is touched
     await expect(page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('status')).toContainText('not while recording')
@@ -323,6 +324,7 @@ test.describe('selection mode', () => {
     })
     await page.goto('/')
     const btn = page.getByRole('button', { name: 'Region…' })
+    await tool(page, btn)
     await expect(btn).toHaveAttribute('aria-disabled', 'true')
     await btn.click({ force: true })
     await expect(page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('status')).toContainText('cannot read out part of its sensor')

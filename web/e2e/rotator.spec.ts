@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { resetSimulators, stopCapture } from './reset'
+import { resetSimulators, stopCapture, tool } from './reset'
 
 // The rotator (ZWO CAA; here the simulated one, 90 degrees a second): the rail button exists only while one is connected, the connection is on the
 // Camera tab, the dial is a floating card, and nothing about it moves the picture (ADR 0022, ADR 0045).
@@ -46,14 +46,14 @@ test('the rail has no Rotator button until one is connected, the Camera tab conn
   await expect(page.getByLabel('Name')).toBeVisible()
 
   // the rail button appears; the rail and the picture did not change size
-  await expect(railButton(page)).toBeVisible()
+  await expect(await tool(page, railButton(page))).toBeVisible()
   const after = await settledLiveBox(page)
   expect([after.width, after.height]).toEqual([before.width, before.height])
   expect((await page.locator('.rail').boundingBox())!.width).toBe(rail.width)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
   // disconnecting takes the button away again
-  await page.getByRole('button', { name: 'Disconnect' }).click()
+  await page.getByRole('button', { name: 'Disconnect', exact: true }).click()
   await expect(railButton(page)).toHaveCount(0)
   expect((await settledLiveBox(page)).width).toBe(before.width)
 })
@@ -61,7 +61,7 @@ test('the rail has no Rotator button until one is connected, the Camera tab conn
 test('the dial card turns the rotator by steps and to an angle, halts it, reverses it and sets the sky angle', async ({ page }) => {
   await openSim(page)
   await page.goto('/')
-  await railButton(page).click()
+  await (await tool(page, railButton(page))).click()
   const card = page.getByRole('dialog', { name: 'Rotator' })
   await expect(card).toBeVisible()
   const angle = card.getByTestId('rotator-angle')
@@ -99,9 +99,9 @@ test('the dial card turns the rotator by steps and to an angle, halts it, revers
   // closing the card keeps the rotator; the button toggles it
   await card.getByRole('button', { name: 'Close' }).click()
   await expect(card).toHaveCount(0)
-  await expect(railButton(page)).toBeVisible()
+  await expect(await tool(page, railButton(page))).toBeVisible()
   // losing the rotator takes the button and the card away
-  await railButton(page).click()
+  await (await tool(page, railButton(page))).click()
   await expect(card).toBeVisible()
   await post(page, '/rotator/close')
   await expect(card).toHaveCount(0)
@@ -113,7 +113,7 @@ test('the rotator does not turn during a recording and says why, but Halt stays'
   await page.goto('/')
   expect((await post(page, '/capture/sequence', { frames: 400, format: 'ser' })).ok()).toBe(true)
   await expect.poll(async () => (await status(page)).capture.state).not.toBe('idle')
-  await railButton(page).click()
+  await (await tool(page, railButton(page))).click()
   const card = page.getByRole('dialog', { name: 'Rotator' })
   await expect(card.getByRole('button', { name: 'Turn by 10 degrees' })).toBeDisabled()
   await expect(card.getByText('The rotator does not turn while a recording runs')).toBeVisible()
@@ -135,10 +135,10 @@ for (const [w, h] of [[320, 556], [360, 640], [412, 780]] as const) {
     test('the rotator card fits the screen, its handle is at its left edge, and its controls are reachable', async ({ page }) => {
       await openSim(page)
       await page.goto('/')
-      await expect(railButton(page)).toBeVisible()
+      await expect(await tool(page, railButton(page))).toBeVisible()
       const rail = (await page.locator('.rail').boundingBox())!
       if (w <= 360) expect(rail.width).toBeLessThanOrEqual(56)
-      await railButton(page).click()
+      await (await tool(page, railButton(page))).click()
       const card = page.getByRole('dialog', { name: 'Rotator' })
       await expect(card).toBeVisible()
       const c = (await card.boundingBox())!

@@ -238,6 +238,8 @@ pub enum Command {
     EclipseNext { days: f64 },
     /// Tell the mount that where it points now is where `target` (`sun`, `moon`, `mars`, `jupiter`, `saturn`) is: the object must be centred in the picture.
     MountSync { target: String, allow_unsynced_clock: bool },
+    /// The mount's pointing offset (ADR 0047): `learn` takes the centred object now, `clear` forgets what was learned.
+    PointingOffset { learn: bool, clear: bool },
     /// Plate solve the picture on the screen (in the background): where does it point, and how far is the mount from that. Moves nothing.
     /// Plate solve the picture on the screen. `blind`: without the optical setup's scale (the focal length is unknown or wrong).
     PlateSolve { blind: bool },
@@ -817,6 +819,14 @@ pub struct Engine {
     rehearsal: Option<Rehearsal>,
     /// The mount's hour angle (hours) when we last positioned it (a Go to or a sync): a sync is refused once the mount has tracked across the meridian since.
     sync_ha_ref: Option<f64>,
+    /// The mount's pointing offset per pier side (ADR 0047), loaded when a mount connects, and the learning state.
+    pointing: crate::pointing::Store,
+    pointing_centred_since: Option<Instant>,
+    pointing_last_learn: Option<Instant>,
+    /// What the last Go to or flip was given, for the status.
+    pointing_used: Option<crate::pointing::Used>,
+    /// From when the screen asks the owner to centre the object and say so (set when a Go to or a flip ends; it ends when an offset is learned, after 10 minutes, or when cleared).
+    pointing_prompt_after: Option<Instant>,
     power_off: Option<PowerOff>,
     /// Switching the cooler off when a recording finishes by itself is armed (since when), and its notice is due when the cooler is off.
     cooler_off_armed: Option<Instant>,
@@ -829,6 +839,10 @@ pub struct Engine {
     mount_tracking: bool,
     /// The rate the mount tracks at (or will when tracking is switched on): the Sun's unless a Go to or the user chose another.
     mount_rate: TrackingRate,
+    /// The rate last written to the record (`persist_mount_rate`), to write it only when it changes.
+    rate_persisted: Option<TrackingRate>,
+    /// The rate and the time of the app's own record it was restored from after a connect, while it still stands.
+    rate_record: Option<(TrackingRate, i64)>,
     /// What the mount itself last reported (it can be changed from outside: its buttons, another app).
     mount_state: MountState,
     last_mount_poll: Instant,
@@ -1190,6 +1204,11 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         eclipse_logged: ("none", false),
         rehearsal: None,
         sync_ha_ref: None,
+        pointing: crate::pointing::Store::default(),
+        pointing_centred_since: None,
+        pointing_last_learn: None,
+        pointing_used: None,
+        pointing_prompt_after: None,
         power_off: None,
         cooler_off_armed: None,
         autofocus: None,
@@ -1200,6 +1219,8 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         mount: None,
         mount_tracking: false,
         mount_rate: TrackingRate::Solar,
+        rate_persisted: None,
+        rate_record: None,
         mount_state: MountState::default(),
         last_mount_poll: Instant::now(),
         mount_pointing: None,
@@ -1782,6 +1803,7 @@ impl Engine {
                     self.mount_tracking = true;
                     self.mount_rate = rate;
                     log::info!("GoTo {target} finished; tracking is on");
+                    self.arm_pointing_prompt();
                 }
                 Err(e) => self.status.error = Some(format!("the mount arrived, but tracking could not be switched on: {e}")),
             }
@@ -2347,6 +2369,7 @@ impl Engine {
                 "mount_flags_before": f.flags_before, "mount_flags_after": flags_after, "mount_hour_angle_h": f.mount_ha_h, "attempt": attempt });
             let _ = crate::config::set(self.storage.config_file(), "last_flip", rec.clone());
             self.event("flip_done", rec.clone());
+            self.arm_pointing_prompt();
             self.last_flip = Some(rec);
             self.flip_summary = Some(summary.clone());
             if f.auto && turned.is_some_and(|t| !t.0) {
@@ -2687,7 +2710,7 @@ impl Engine {
         self.status.seq += 1;
         self.last_publish = Instant::now();
         let ms = self.mount_state;
-        self.status.mount = self.mount.as_ref().map(|m| MountStatus { auto_sync_site_time: self.auto_sync_pref, info: m.info(), tracking: self.mount_tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), rate: self.mount_rate, slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time_sent, site_time: self.mount_site_time.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mount_pointing.map(|((ra, dec), at)| {
+        self.status.mount = self.mount.as_ref().map(|m| MountStatus { auto_sync_site_time: self.auto_sync_pref, info: m.info(), tracking: self.mount_tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), rate: self.mount_rate, rate_record_unix: self.rate_record.map(|(_, at)| at), pointing_offset: self.pointing_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time_sent, site_time: self.mount_site_time.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mount_pointing.map(|((ra, dec), at)| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let sky = self.site.map(|s| {
                 let (alt, az) = rustflare_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
@@ -3482,7 +3505,9 @@ impl Engine {
                 let target_now = self.target_equatorial(Some(pre_body), now_unix).unwrap_or_else(|| rustflare_tracking::solar::sun_equatorial(now_unix));
                 let base = rustflare_tracking::flip::carried_target((f("ra_hours"), f("dec_deg")), (f("sun_ra_hours"), f("sun_dec_deg")), target_now);
                 let mount_ha_h = self.mount_meridian().map(|v| v.0);
-                let target = base;
+                let (target, flip_offset) = self.flip_target_with_offset(base, target_now, now_unix);
+                self.sync_ha_ref = self.site.map(|st| hour_angle_wrapped(rustflare_tracking::solar::local_sidereal_hours(now_unix, st.longitude), target.0)); // the side the mount takes now
+                if let Some(u) = flip_offset { self.event("flip_pointing_offset", json!({ "offset": u })); }
                 let flags_before = self.mount.as_ref().and_then(|m| m.raw_flags());
                 let auto = std::mem::take(&mut self.flip_auto);
                 let was_guiding = matches!(self.guide, GuideState::Guiding(_));
@@ -3653,6 +3678,8 @@ impl Engine {
                     return Err(format!("{name} is below the horizon (altitude {alt:.0} degrees)"));
                 }
                 self.stop_guiding_quietly();
+                // the mount's own coordinates are off the sky's by what was learned for the side it will take (ADR 0047)
+                let ((ra, dec), pointing_used) = self.with_pointing_offset((ra, dec), now);
                 let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
                 let m = self.mount.as_mut().ok_or("no mount connected")?;
                 let from = match self.mount_pointing {
@@ -3670,8 +3697,25 @@ impl Engine {
                 }
                 self.goto = Some(GotoState { started: Instant::now(), moved: false, last_check: Instant::now(), target: id, rate, body, attempt: 0, from, to: (ra, dec) });
                 self.sync_ha_ref = Some(hour_angle_wrapped(rustflare_tracking::solar::local_sidereal_hours(now, site.longitude), ra)); // the side the mount takes for this target
-                self.event("goto", json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt }));
+                self.event("goto", json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt, "pointing_offset": pointing_used }));
                 Ok(json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt }))
+            }
+            Command::PointingOffset { learn, clear } => {
+                if clear {
+                    self.pointing_prompt_after = None;
+                    self.pointing.clear();
+                    self.save_pointing();
+                    self.pointing_used = None;
+                    self.event("pointing_offset_cleared", json!({}));
+                    self.publish();
+                    return Ok(json!({ "cleared": true }));
+                }
+                if learn {
+                    let u = self.learn_pointing(true, Instant::now())?;
+                    self.publish();
+                    return Ok(json!({ "learned": true, "offset": u }));
+                }
+                Err("say learn or clear".into())
             }
             Command::MountSync { target, allow_unsynced_clock } => {
                 self.require_not_parked()?;
@@ -3726,6 +3770,12 @@ impl Engine {
                 let m = self.mount.as_mut().ok_or("no mount connected")?;
                 m.sync_equatorial(ra, dec).map_err(s)?;
                 self.sync_ha_ref = Some(ha_now);
+                // a sync changes the mount's own model: what was learned about its offsets no longer holds
+                if !self.pointing.is_empty() {
+                    self.pointing.clear();
+                    self.save_pointing();
+                    self.pointing_used = None;
+                }
                 std::thread::sleep(Duration::from_millis(400));
                 let after = self.mount.as_mut().and_then(|m| m.equatorial().ok().flatten()).map(|(r, d)| rustflare_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
                 self.event("mount_sync", json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "ra_hours": ra, "dec_deg": dec, "side_known": !unknown_side }));
@@ -4365,6 +4415,8 @@ impl Engine {
 
     fn poll_mount(&mut self) {
         self.check_link();
+        self.persist_mount_rate();
+        self.maybe_learn_pointing();
         self.maybe_restore_calibration();
         // while a stop of ours is being confirmed the mount is read at the shortest gap the HAE69C can take (stopwatch::MIN_GAP), not every 2 s
         let every = if self.stop_watch.is_armed() { crate::stopwatch::MIN_GAP } else { Duration::from_secs(2) };
@@ -4689,6 +4741,191 @@ impl Engine {
         Ok(())
     }
 
+    /// The key the rate record of the connected mount goes under: its model, as the guiding calibration is keyed.
+    fn mount_rate_key(&self) -> Option<String> {
+        self.mount.as_ref().map(|m| crate::calstore::mount_model(&m.info()))
+    }
+
+    /// The rate the app last set for this mount, and when, if the record is not older than a week.
+    fn recorded_mount_rate(&self) -> Option<(TrackingRate, i64)> {
+        let key = self.mount_rate_key()?;
+        let rec = crate::config::read(self.storage.config_file()).get("mount_rates")?.get(&key)?.clone();
+        let rate: TrackingRate = serde_json::from_value(rec.get("rate")?.clone()).ok()?;
+        let at = rec.get("at")?.as_i64()?;
+        ((0..=7 * 86400).contains(&(chrono::Utc::now().timestamp() - at))).then_some((rate, at))
+    }
+
+    /// Writes the rate the app has set to the record when it changed, so that a mount that cannot report it shows it after a restart. A change
+    /// also ends the "this is the app's own record" note, since the owner or the app has just set it again.
+    fn persist_mount_rate(&mut self) {
+        let Some(key) = self.mount_rate_key() else { return };
+        if self.rate_persisted == Some(self.mount_rate) { return; }
+        self.rate_persisted = Some(self.mount_rate);
+        self.rate_record = None;
+        let mut all = crate::config::read(self.storage.config_file()).get("mount_rates").and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        all.insert(key, json!({ "rate": self.mount_rate, "at": chrono::Utc::now().timestamp() }));
+        let _ = crate::config::set(self.storage.config_file(), "mount_rates", Value::Object(all));
+    }
+
+    // ---- the mount's pointing offset per pier side (ADR 0047, issue #280) ----
+
+    fn load_pointing(&mut self) {
+        let key = self.mount_rate_key();
+        self.pointing = key
+            .and_then(|k| crate::config::read(self.storage.config_file()).get("pointing_offsets")?.get(&k).cloned())
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
+        self.pointing_centred_since = None;
+        self.pointing_used = None;
+        self.pointing_prompt_after = None;
+    }
+
+    fn save_pointing(&self) {
+        let Some(key) = self.mount_rate_key() else { return };
+        let mut all = crate::config::read(self.storage.config_file()).get("pointing_offsets").and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        if self.pointing.is_empty() {
+            all.remove(&key);
+        } else {
+            all.insert(key, serde_json::to_value(self.pointing).unwrap_or_default());
+        }
+        let _ = crate::config::set(self.storage.config_file(), "pointing_offsets", Value::Object(all));
+    }
+
+    /// The pier side the mount is on for an offset: the side it took when it was last sent somewhere (the hour angle's sign then), or, when that
+    /// is not known (after a restart), the sign of its hour angle now, away from the meridian. A mount left unflipped past the meridian is still on
+    /// its first side, which is why the current hour angle is not used first.
+    fn pointing_side(&self) -> Option<crate::calstore::Side> {
+        use crate::calstore::Side;
+        if let Some(r) = self.sync_ha_ref {
+            return Side::from_hour_angle_checked(r);
+        }
+        self.mount_meridian().and_then(|v| Side::from_hour_angle_checked(v.0))
+    }
+
+    /// Adds the learned offset for the side the mount takes for a target at `pos` (RA hours, Dec degrees).
+    fn with_pointing_offset(&mut self, pos: (f64, f64), now_unix: f64) -> ((f64, f64), Option<crate::pointing::Used>) {
+        use crate::calstore::Side;
+        let Some(site) = self.site else { return (pos, None) };
+        let ha = hour_angle_wrapped(rustflare_tracking::solar::local_sidereal_hours(now_unix, site.longitude), pos.0);
+        let Some(side) = Side::from_hour_angle_checked(ha) else { return (pos, None) };
+        match self.pointing.offset_for(side, now_unix as i64) {
+            Some(u) => {
+                self.pointing_used = Some(u);
+                (crate::pointing::apply(pos, u.dra_deg, u.ddec_deg), Some(u))
+            }
+            None => {
+                self.pointing_used = None;
+                (pos, None)
+            }
+        }
+    }
+
+    /// The target of a flip: the target's true position now plus the offset of the side the mount is going to (its own, or derived from the side it
+    /// is on and the flip jump); `base` (the recorded pointing carried forward, as before) when no offset is known.
+    fn flip_target_with_offset(&mut self, base: (f64, f64), truth_now: (f64, f64), now_unix: f64) -> ((f64, f64), Option<crate::pointing::Used>) {
+        use crate::calstore::Side;
+        let Some(cur) = self.pointing_side() else { return (base, None) };
+        let new = match cur { Side::East => Side::West, Side::West => Side::East };
+        match self.pointing.offset_for(new, now_unix as i64) {
+            Some(u) => {
+                self.pointing_used = Some(u);
+                (crate::pointing::apply(truth_now, u.dra_deg, u.ddec_deg), Some(u))
+            }
+            None => (base, None),
+        }
+    }
+
+    /// After a Go to or a flip: in a few seconds, if the object has not been learned from yet, the screen asks the owner to centre it and say so.
+    fn arm_pointing_prompt(&mut self) {
+        if self.target_body().is_some() {
+            self.pointing_prompt_after = Some(Instant::now() + Duration::from_secs(8));
+        }
+    }
+
+    fn pointing_prompt(&self) -> Option<String> {
+        let t = self.pointing_prompt_after?;
+        let now = Instant::now();
+        if now < t || now > t + Duration::from_secs(600) || self.goto.is_some() || self.flip.is_some() {
+            return None;
+        }
+        Some(match self.target_body()? { None => "sun".to_string(), Some(b) => b.id().to_string() })
+    }
+
+    fn pointing_status(&self) -> Option<crate::status::PointingOffsetStatus> {
+        let side = self.pointing_side()?;
+        let now = chrono::Utc::now().timestamp();
+        let u = self.pointing.offset_for(side, now)?;
+        let at = match side { crate::calstore::Side::East => self.pointing.east, crate::calstore::Side::West => self.pointing.west }.map_or(now, |o| o.at);
+        Some(crate::status::PointingOffsetStatus { side: side.word().to_string(), dra_deg: u.dra_deg, ddec_deg: u.ddec_deg, age_s: (now - at).max(0), derived: u.derived, old: u.old })
+    }
+
+    /// Whether the object is centred well enough to learn the offset from, and why not when it is not. `force`: the owner pressed the button.
+    fn pointing_ready(&self, force: bool, now: Instant) -> Result<(), String> {
+        if self.site.is_none() { return Err("set your site first: More > Site".into()); }
+        if self.mount.is_none() { return Err("no mount connected".into()); }
+        let moving = self.mount_state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() || self.pulsing
+            || now < self.pulse_settle_until || now < self.manual_slew_until || matches!(self.guide, GuideState::Calibrating(_));
+        if moving { return Err("the mount is moving: learn it when it has stopped".into()); }
+        if self.status.mount.as_ref().is_some_and(|ms| ms.at_home == Some(true) || matches!(ms.park, Some(ParkState::Parked) | Some(ParkState::Parking))) {
+            return Err("the mount is at home or parked: it points at nothing".into());
+        }
+        if !force && !self.mount_tracking { return Err("the mount is not tracking".into()); }
+        if self.target_body().is_none() { return Err("choose the Sun, Moon or Planet profile: there is no target to learn from".into()); }
+        let loc = self.status.sun.as_ref().filter(|_| !self.sun_held).ok_or("the object is not found in the picture")?;
+        if !force && self.status.tracking.as_ref().map_or(true, |t| t.lost) { return Err("the target is lost".into()); }
+        let cam = self.status.camera.as_ref().ok_or("no camera open")?;
+        let (sw, sh, ox, oy, k) = match &self.status.roi {
+            Some(r) => (r.sensor_width as f64, r.sensor_height as f64, r.x as f64, r.y as f64, r.width as f64 / (cam.width.max(1) as f64)),
+            None => (cam.width as f64, cam.height as f64, 0.0, 0.0, 1.0),
+        };
+        let (px, py) = (ox + loc.pos.x * k, oy + loc.pos.y * k);
+        let off_px = ((px - sw / 2.0).powi(2) + (py - sh / 2.0).powi(2)).sqrt();
+        let limit = if force { 0.08 } else { 0.05 };
+        if off_px > limit * sw.min(sh) {
+            return Err(format!("the object is {off_px:.0} px from the middle of the sensor: centre it first"));
+        }
+        match self.mount_pointing {
+            Some((_, at)) if at.elapsed() <= Duration::from_secs(3) => Ok(()),
+            _ => Err("the mount's position has not been read lately".into()),
+        }
+    }
+
+    /// Takes the centred object: `mount position - the object's true position`, for the side the mount is on.
+    fn learn_pointing(&mut self, force: bool, now: Instant) -> Result<crate::pointing::Used, String> {
+        self.pointing_ready(force, now)?;
+        let target = self.target_body().ok_or("no target")?;
+        let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let truth = self.target_equatorial(Some(target), unix).ok_or("the target's position is not known")?;
+        let ((ra, dec), _) = self.mount_pointing.ok_or("the mount's position is not known")?;
+        let side = self.pointing_side().ok_or("which side of the pier the mount is on is not known yet (not within 3 minutes of the meridian, and send it somewhere first)")?;
+        let (dra, ddec) = crate::pointing::measure((ra, dec), truth);
+        // a planet's centroid is rougher than the Sun's or the Moon's limb
+        let weight = match target { Some(b) if b != rustflare_tracking::bodies::Body::Moon => 0.4, _ => 1.0 };
+        if !self.pointing.learn(side, dra, ddec, weight, unix as i64) {
+            return Err(format!("an offset of {dra:+.2} and {ddec:+.2} degrees is too large to be the mount's: the wrong thing is centred"));
+        }
+        self.save_pointing();
+        self.pointing_last_learn = Some(now);
+        self.pointing_prompt_after = None;
+        let used = self.pointing.offset_for(side, unix as i64).ok_or("not stored")?;
+        self.event("pointing_offset_learned", json!({ "side": side.word(), "mount_minus_truth_dra_deg": dra, "mount_minus_truth_ddec_deg": ddec, "weight": weight, "smoothed": used, "n": match side { crate::calstore::Side::East => self.pointing.east, crate::calstore::Side::West => self.pointing.west }.map(|o| o.n) }));
+        Ok(used)
+    }
+
+    /// Learns by itself when the object has been centred for a while (the owner centred it, or the Go to did); quiet when it is not.
+    fn maybe_learn_pointing(&mut self) {
+        let now = Instant::now();
+        if self.pointing_ready(false, now).is_err() {
+            self.pointing_centred_since = None;
+            return;
+        }
+        let since = *self.pointing_centred_since.get_or_insert(now);
+        if now.saturating_duration_since(since) >= Duration::from_secs(5) && self.pointing_last_learn.map_or(true, |t| now.saturating_duration_since(t) >= Duration::from_secs(30)) {
+            let _ = self.learn_pointing(false, now);
+            self.pointing_last_learn = Some(now);
+        }
+    }
+
     fn adopt_mount(&mut self, m: Box<dyn Mount>) {
         self.mount = Some(m);
         // Connecting never changes the mount's tracking; read back what it is actually doing.
@@ -4699,9 +4936,17 @@ impl Engine {
             self.mount_state = st;
         }
         // the rate the mount holds, not the engine's default (a reconnect used to show Solar while the mount was on the lunar rate, #216)
+        self.rate_record = None;
         if let Some(Ok(Some(r))) = self.mount.as_mut().map(|m| m.tracking_rate()) {
             self.mount_rate = r;
+        } else if let Some((r, at)) = self.recorded_mount_rate() {
+            // a mount that cannot report its rate (Sky-Watcher, OnStep): the last rate the app set for it, kept across a restart (#368)
+            self.mount_rate = r;
+            self.rate_record = Some((r, at));
+            self.event("mount_rate_from_record", json!({ "rate": rate_word(r), "at": at }));
         }
+        self.rate_persisted = Some(self.mount_rate); // only a change from here on is written
+        self.load_pointing();
         self.mount_site_time = None;
         self.mount_reports_site_time = None;
         self.site_time_sent = None;
@@ -5955,6 +6200,8 @@ impl Engine {
         }
         let dark = self.status.profile != "planet" && crate::sunmodel::too_dark(self.good_level.map(|g| light_expected(g, sens)), level);
         let meas = if dark { None } else { meas };
+        // dim light (not dark): a circle may confirm the model but never re-lock it (not for a planet, whose light does not follow the Sun's rules)
+        self.sun_model.set_dim(self.status.profile != "planet" && crate::sunmodel::too_dim_to_relock(self.good_level.map(|g| light_expected(g, sens)), level));
         let est = self.sun_model.update(meas, now, dims, free, None);
         let was_held = self.sun_held;
         self.sun_held = est.is_some_and(|e| e.predicted && e.since_measured_s > 1.0);
@@ -8697,6 +8944,75 @@ mod poweroff_tests {
         until(&h, 20.0, "idle", |s| s.capture.state == "idle").await;
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(h.status.borrow().capture.next_in_s, None, "no countdown left after the stop");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A mount that cannot report its tracking rate (the simulated mount, like Sky-Watcher and OnStep) shows the rate the app last set for it after a
+    /// restart, says that it is the app's own record, and stops saying so once the rate is set again (#368).
+    #[tokio::test]
+    async fn a_mount_that_cannot_report_its_rate_shows_the_apps_own_record_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("rustflare-rate-record-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _jh) = spawn(storage.clone(), Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
+        h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+        until(&h, 10.0, "the first mount", |s| s.mount.is_some()).await;
+        assert_eq!(h.status.borrow().mount.as_ref().unwrap().rate_record_unix, None, "nothing recorded yet");
+        h.call(Command::MountTracking { enabled: None, rate: Some(TrackingRate::Lunar) }).await.unwrap();
+        until(&h, 10.0, "the rate is lunar", |s| s.mount.as_ref().is_some_and(|m| m.rate == TrackingRate::Lunar)).await;
+        until(&h, 10.0, "the rate is recorded", |_| crate::config::read(storage.config_file()).contains_key("mount_rates")).await;
+        drop(h);
+        // a restart of the service: a new engine on the same storage and a new connection to the mount
+        let (h2, _jh2) = spawn(storage.clone(), Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
+        h2.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+        until(&h2, 10.0, "the mount again", |s| s.mount.is_some()).await;
+        let m = h2.status.borrow().mount.clone().unwrap();
+        assert_eq!(m.rate, TrackingRate::Lunar, "the screen shows the rate the app set, not the default");
+        assert!(m.rate_record_unix.is_some(), "and says it is the app's own record");
+        // set again: the note goes
+        h2.call(Command::MountTracking { enabled: None, rate: Some(TrackingRate::Sidereal) }).await.unwrap();
+        until(&h2, 10.0, "sidereal and no note", |s| s.mount.as_ref().is_some_and(|m| m.rate == TrackingRate::Sidereal && m.rate_record_unix.is_none())).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ADR 0047: a Go to is sent to the Sun's true position plus the offset learned for the side the mount will take, and plain again once the offset
+    /// is cleared. (The offset is seeded in the settings as if it had been learned earlier; the maths is in pointing.rs.)
+    #[tokio::test]
+    async fn a_go_to_adds_the_learned_pointing_offset_and_a_clear_removes_it() {
+        let dir = std::env::temp_dir().join(format!("rustflare-pointing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = dir.join("cfg.json");
+        let now = chrono::Utc::now().timestamp();
+        let _ = crate::config::set(&cfg, "pointing_offsets", json!({ "Simulated mount": { "east": { "dra_deg": 0.2, "ddec_deg": -1.0, "at": now, "n": 3 }, "west": null, "jump": null } }));
+        let storage = Arc::new(Storage::load(cfg, dir.join("data")));
+        let (h, _jh) = spawn(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
+        // a site where the Sun is two hours before the meridian now: the mount takes its east side
+        let utc_h = (chrono::Utc::now().timestamp() % 86_400) as f64 / 3600.0;
+        let lon = ((((11.0 - utc_h) * 15.0 + 180.0) % 360.0 + 360.0) % 360.0 - 180.0) - 30.0;
+        h.call(Command::SetSite { latitude: 20.0, longitude: ((lon + 540.0) % 360.0) - 180.0 }).await.unwrap();
+        h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+        until(&h, 10.0, "the mount", |s| s.mount.is_some()).await;
+        let go = || Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: false };
+        let truth = || rustflare_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
+        h.call(go()).await.unwrap();
+        until(&h, 10.0, "the Go to", |s| s.goto.is_some()).await;
+        let g = h.status.borrow().goto.clone().unwrap();
+        let (dra, ddec) = crate::pointing::measure((g.ra_hours, g.dec_deg), truth());
+        assert!((dra - 0.2).abs() < 0.01 && (ddec + 1.0).abs() < 0.01, "sent {} h {} deg: offset {dra} {ddec}", g.ra_hours, g.dec_deg);
+        assert!(h.status.borrow().mount.as_ref().unwrap().pointing_offset.is_some(), "the status says an offset is in use");
+        h.call(Command::MountStop).await.unwrap();
+        until(&h, 20.0, "the Go to stopped", |s| s.goto.is_none()).await;
+        // forgotten: the next Go to is the plain position
+        h.call(Command::PointingOffset { learn: false, clear: true }).await.unwrap();
+        assert!(h.status.borrow().mount.as_ref().unwrap().pointing_offset.is_none());
+        h.call(go()).await.unwrap();
+        until(&h, 10.0, "the second Go to", |s| s.goto.is_some()).await;
+        let g = h.status.borrow().goto.clone().unwrap();
+        let (dra, ddec) = crate::pointing::measure((g.ra_hours, g.dec_deg), truth());
+        assert!(dra.abs() < 0.01 && ddec.abs() < 0.01, "plain again: {dra} {ddec}");
+        h.call(Command::MountStop).await.ok();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

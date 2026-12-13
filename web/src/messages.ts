@@ -47,7 +47,7 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   // a camera that is plugged in and cannot be listed for want of its library: the worst kind of silent failure, so it is first
   for (const p of status.camera_sdk ?? []) {
     // ToupTek's cameras and wheels share one library: name what is on the bus
-    const what = p.driver === 'efw' ? 'filter wheel' : p.driver === 'toupcam' ? (/filter ?wheel/i.test(p.product) ? (p.product.split(', ').some((x) => !/filter ?wheel/i.test(x)) ? 'camera or filter wheel' : 'filter wheel') : 'camera') : 'camera'
+    const what = p.driver === 'efw' || p.driver === 'playerone' ? 'filter wheel' : p.driver === 'toupcam' ? (/filter ?wheel/i.test(p.product) ? (p.product.split(', ').some((x) => !/filter ?wheel/i.test(x)) ? 'camera or filter wheel' : 'filter wheel') : 'camera') : 'camera'
     out.push({ id: `sdk.${p.driver}`, sig: `${p.kind}|${p.product}`, severity: 'bad', text: p.kind === 'missing' ? `${p.vendor} ${what} found: its SDK is not installed` : `${p.vendor} ${what} found: its SDK would not load`, detail: p.detail, action: { label: 'Camera', go: 'camera' } })
   }
   if (status.auto_flip?.message && (status.auto_flip.stage === 'flipping' || status.auto_flip.stage === 'done')) out.push({ id: 'flip', sig: status.auto_flip.stage, severity: 'warn', text: status.auto_flip.message }) // an active flip explains everything else

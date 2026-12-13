@@ -78,6 +78,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/mount/disconnect", post(|s| run(s, Command::DisconnectMount)))
         .route("/api/mount/tracking", post(mount_tracking))
         .route("/api/mount/sync", post(mount_sync))
+        .route("/api/mount/pointing-offset", post(pointing_offset))
         .route("/api/camera/binning", put(camera_binning))
         .route("/api/solve", post(plate_solve))
         .route("/api/solve/cancel", post(solve_cancel))
@@ -341,6 +342,13 @@ struct RehearsalBody { action: String, mode: Option<String>, totality_s: Option<
 /// Rehearses an eclipse on the simulated camera (`{"action":"start","mode":"total","totality_s":240,"speed":10}`, or `{"action":"stop"}`).
 async fn eclipse_rehearsal(s: State<AppState>, Json(b): Json<RehearsalBody>) -> Res {
     run(s, Command::EclipseRehearsal { action: b.action, mode: b.mode, totality_s: b.totality_s, depth_pct: b.depth_pct, speed: b.speed }).await
+}
+
+#[derive(Deserialize)]
+struct PointingBody { #[serde(default)] learn: bool, #[serde(default)] clear: bool }
+/// The mount's pointing offset (ADR 0047): `{"learn":true}` takes the centred object now, `{"clear":true}` forgets what was learned. Moves nothing.
+async fn pointing_offset(s: State<AppState>, Json(b): Json<PointingBody>) -> Res {
+    run(s, Command::PointingOffset { learn: b.learn, clear: b.clear }).await
 }
 
 #[derive(Deserialize)]

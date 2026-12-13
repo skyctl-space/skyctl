@@ -1,5 +1,5 @@
 import { expect, Locator, Page, test } from '@playwright/test'
-import { resetSimulators, stopCapture } from './reset'
+import { resetSimulators, stopCapture, tool } from './reset'
 
 // Issue #348, ADR 0046: every card on the picture lives in one shared container (PictureCard). Its title and Close sit in a 40 px strip at the card's
 // left edge, which is also the drag handle; the card floats over the whole page (never off the screen, never over the header, the tab bar or the
@@ -111,7 +111,7 @@ test.describe('the card handle', () => {
     await page.goto('/')
     await page.getByRole('tab', { name: /^Record/ }).click() // the pill is a chip on every tab but Camera
     await expect(page.locator('.setup-pill')).toBeVisible()
-    await page.getByTestId('display-open').evaluate((e: HTMLElement) => e.click())
+    await (await tool(page, page.getByTestId('display-open'))).evaluate((e: HTMLElement) => e.click())
     const card = page.getByRole('dialog', { name: 'Display' })
     await expect(card).toBeVisible()
     await expect(page.locator('.setup-pill')).toHaveCount(0)
@@ -130,7 +130,7 @@ for (const [w, h] of [[320, 556], [360, 640], [412, 915], [800, 360]] as const) 
       expect((await post(page, '/rotator/open', { driver: 'simulator', id: '0' })).ok()).toBe(true)
       await page.goto('/')
       const size = await pageSize(page)
-      await page.getByTestId('rotator-open').evaluate((e: HTMLElement) => e.click())
+      await (await tool(page, page.getByTestId('rotator-open'))).evaluate((e: HTMLElement) => e.click())
       const card = page.getByRole('dialog', { name: 'Rotator' })
       await expect(card).toBeVisible()
       const R = await room(page)
@@ -159,7 +159,7 @@ for (const [w, h] of [[320, 556], [360, 640], [412, 915], [800, 360]] as const) 
       await expect(card).toHaveCount(0)
 
       // the Display card is tall: its content scrolls inside the card down to the last control
-      await page.getByTestId('display-open').evaluate((e: HTMLElement) => e.click())
+      await (await tool(page, page.getByTestId('display-open'))).evaluate((e: HTMLElement) => e.click())
       const disp = page.getByRole('dialog', { name: 'Display' })
       await expect(disp).toBeVisible()
       const body = disp.locator('.card-body')

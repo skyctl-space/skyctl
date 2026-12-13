@@ -119,28 +119,28 @@
       "product": "Filter wheel SDK",
       "sdk_version": "1.2.3",
       "arch": "arm64",
-      "file": "libPlayerOnePW.so.1.2.3",
-      "asset": "playerone-arm64-libPlayerOnePW.so.1.2.3",
+      "file": "libPlayerOnePW.so",
+      "asset": "playerone-arm64-libPlayerOnePW.so",
       "size": 140616,
       "sha256": "f41b883855408dd954e19830fff11be04976c76e74e8ba068daf6e294b46fed0",
       "origin_file": "libPlayerOnePW.so.1.2.3",
       "source": "https://player-one-astronomy.com/service/software/",
       "licence": "Player One SDK licence (use in any product without restriction, notice to be kept), vendor/playerone/LICENSE-PLAYERONE-SDK.txt",
-      "packaged": false
+      "packaged": true
     },
     {
       "vendor": "Player One",
       "product": "Filter wheel SDK",
       "sdk_version": "1.2.3",
       "arch": "amd64",
-      "file": "libPlayerOnePW.so.1.2.3",
-      "asset": "playerone-amd64-libPlayerOnePW.so.1.2.3",
+      "file": "libPlayerOnePW.so",
+      "asset": "playerone-amd64-libPlayerOnePW.so",
       "size": 139640,
       "sha256": "3fe9793528226c6d33f447cd569cf35275733c00a236ed0fcc7b9776230b5b9a",
       "origin_file": "libPlayerOnePW.so.1.2.3",
       "source": "https://player-one-astronomy.com/service/software/",
       "licence": "Player One SDK licence (use in any product without restriction, notice to be kept), vendor/playerone/LICENSE-PLAYERONE-SDK.txt",
-      "packaged": false
+      "packaged": true
     }
   ]
 }

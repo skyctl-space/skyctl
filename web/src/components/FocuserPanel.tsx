@@ -125,8 +125,10 @@ export function FocuserPanel({ status }: { status: Status | null }) {
         <Switch label="Reverse direction" checked={f.reverse} onChange={(v) => run(() => api('PUT', '/focuser/settings', { reverse: v }))} hint="Swaps which way + moves." />
         <Switch label="Beep when it moves" checked={f.beep} onChange={(v) => run(() => api('PUT', '/focuser/settings', { beep: v }))} hint="The focuser's own beeper (on at the factory)." />
         <button type="button" className="wide" disabled={!!off || f.moving} onClick={() => { if (window.confirm(`Call the present position ${f.position} zero? The focuser does not move; every position is counted from here.`)) run(() => api('PUT', '/focuser/settings', { position: 0 })) }}>Set the present position as zero…</button>
-        <button type="button" className="wide" onClick={() => run(() => api('POST', '/focuser/close'))}>Disconnect the focuser</button>
       </Disclosure>
+      <div className="btnrow tight">
+        <button type="button" className="quiet" onClick={() => run(() => api('POST', '/focuser/close'))}>Disconnect</button>
+      </div>
       <ErrorLine error={err} />
     </div>
   )

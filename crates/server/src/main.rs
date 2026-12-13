@@ -13,6 +13,7 @@ mod bench;
 mod calkey;
 mod calmaster;
 mod calstore;
+mod pointing;
 mod catalog;
 mod asynclog;
 mod config;

@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { resetSimulators, stopCapture } from './reset'
+import { resetSimulators, stopCapture, tool } from './reset'
 
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
@@ -422,27 +422,27 @@ test.describe('P2c: failures say what to do', () => {
     await post(page, '/capture/stop')
   })
 
-  test('Close camera asks first while a recording runs, says what it ends, and closes at once when idle', async ({ page }) => {
+  test('Disconnect camera asks first while a recording runs, says what it ends, and closes at once when idle', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/')
     await tab(page, 'Camera')
     await post(page, '/capture/sequence', { frames: 600, format: 'ser' })
     await expect.poll(async () => (await status(page)).capture.state).not.toBe('idle')
     await expect(page.locator('.recbar')).toBeVisible()
-    await page.getByRole('button', { name: 'Close camera' }).click()
-    const ask = page.getByRole('alertdialog', { name: 'Close the camera' })
+    await page.getByRole('button', { name: 'Disconnect camera' }).click()
+    const ask = page.getByRole('alertdialog', { name: 'Disconnect the camera' })
     await expect(ask).toContainText('the recording')
     expect((await status(page)).camera).not.toBeNull()
-    await ask.getByRole('button', { name: 'Keep the camera open' }).click()
+    await ask.getByRole('button', { name: 'Keep the camera connected' }).click()
     await expect(ask).toHaveCount(0)
     expect((await status(page)).camera).not.toBeNull()
-    await page.getByRole('button', { name: 'Close camera' }).click()
-    await ask.getByRole('button', { name: 'Close the camera' }).click()
+    await page.getByRole('button', { name: 'Disconnect camera' }).click()
+    await ask.getByRole('button', { name: 'Disconnect the camera' }).click()
     await expect.poll(async () => (await status(page)).camera).toBeNull()
     // idle: no question
     await post(page, '/camera/open', { driver: 'simulator', id: 'sim0' })
-    await expect(page.getByRole('button', { name: 'Close camera' })).toBeVisible()
-    await page.getByRole('button', { name: 'Close camera' }).click()
+    await expect(page.getByRole('button', { name: 'Disconnect camera' })).toBeVisible()
+    await page.getByRole('button', { name: 'Disconnect camera' }).click()
     await expect.poll(async () => (await status(page)).camera).toBeNull()
   })
 
@@ -510,7 +510,7 @@ test.describe('P3a: the picture tools say what they are', () => {
     await expect(rail.getByRole('status')).toContainText('not zoomed in')
     await rail.getByRole('button', { name: 'Zoom in' }).click()
     await expect(zoomOut).not.toHaveAttribute('aria-disabled', 'true')
-    await rail.getByRole('button', { name: 'Overlay widgets' }).click()
+    await (await tool(page, rail.getByRole('button', { name: 'Overlay widgets' }))).click()
     await expect(page.getByRole('dialog', { name: 'Overlay widgets' })).toBeVisible()
     await expect(page.getByRole('slider', { name: 'Overlay opacity' })).toBeVisible()
   })
@@ -523,7 +523,7 @@ test.describe('P3a: the picture tools say what they are', () => {
       const box = (await rail.boundingBox())!
       expect(box.x + box.width).toBeLessThanOrEqual(v.w + 0.5)
       expect(box.y + box.height).toBeLessThanOrEqual(v.h + 0.5)
-      const last = rail.getByRole('button', { name: 'Overlay widgets' })
+      const last = await tool(page, rail.getByRole('button', { name: 'Overlay widgets' }))
       await last.scrollIntoViewIfNeeded()
       await last.click()
       await expect(page.getByRole('dialog', { name: 'Overlay widgets' })).toBeVisible()

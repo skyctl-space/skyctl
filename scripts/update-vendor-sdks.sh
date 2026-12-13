@@ -9,7 +9,7 @@
 #   --efw     ZWO EFW SDK (EFW_Linux_macOS_SDK_V1.8.6.tar.bz2, or its efw/ folder)
 #   --eaf     ZWO EAF SDK (EAF_Linux_macOS_SDK_V1.8.5.tar.bz2, or its eaf/ folder)
 #   --caa     ZWO CAA rotator SDK (CAA_Linux_macOS_SDK_V1.6.1.tar.bz2, or its caa/ folder; lib/x64 holds libCAA.so.1.6.1, no header copy is needed beyond CAA_API.h)
-#   --poa-fw  Player One filter wheel SDK (PlayerOne_FilterWheel_SDK_Linux_V1.2.3.tar): kept in the manifest, not packaged (no driver yet)
+#   --poa-fw  Player One filter wheel SDK (PlayerOne_FilterWheel_SDK_Linux_V1.2.3.tar): packaged as libPlayerOnePW.so (driver: feature playerone-wheel)
 # A tarball is unpacked into a scratch folder (set TMPDIR to a disk with room; it is removed at the end).
 # Then: update the version table in vendor/zwo/README.md and docs/reference/hardware.md, compare the declarations in
 # crates/*/src/{asi,efw,eaf,caa}.rs with vendor/zwo/include/*.h, run the tests and scripts/build-deb.sh with RUSTFLARE_VENDOR_DIR set to the upload folder.
@@ -90,8 +90,8 @@ if [ -n "$POA" ]; then
   for pair in "arm64:arm64" "amd64:x64"; do
     A=${pair%%:*}; S=${pair##*:}
     f=$(pick "$POA_ROOT" "$S" libPlayerOnePW)
-    add "Player One" "Filter wheel SDK" "$A" "libPlayerOnePW.so.$(version_of "$f")" playerone "$f" "https://player-one-astronomy.com/service/software/" \
-      "Player One SDK licence (use in any product without restriction, notice to be kept), vendor/playerone/LICENSE-PLAYERONE-SDK.txt" false "$(version_of "$f")"
+    add "Player One" "Filter wheel SDK" "$A" libPlayerOnePW.so playerone "$f" "https://player-one-astronomy.com/service/software/" \
+      "Player One SDK licence (use in any product without restriction, notice to be kept), vendor/playerone/LICENSE-PLAYERONE-SDK.txt" true "$(version_of "$f")"
   done
   cp "$POA_ROOT/license.txt" vendor/playerone/LICENSE-PLAYERONE-SDK.txt
   cp "$POA_ROOT/include/PlayerOnePW.h" vendor/playerone/

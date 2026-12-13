@@ -13,7 +13,7 @@ export type TabId = 'camera' | 'focus' | 'aim' | 'track' | 'record' | 'more'
 
 type ChipTone = 'ok' | 'warn' | 'bad' | 'info' | 'off'
 /** `value` is the big numeral (readable at arm's length in sunlight); `label` says what it is. */
-interface ChipSpec { key: string; tone: ChipTone; value?: string; label: string; tab: TabId; title: string }
+interface ChipSpec { key: string; tone: ChipTone; value?: string; label: string; tab: TabId; title: string; /** a tap does this instead of opening the tab */ action?: 'pointing' }
 /**
  * Something worth knowing, collected under one chip. `level` is how serious it is (the chip takes the highest), `short` leads the chip when it is
  * the only one, `word` names it in "2 notes: clock, sun".
@@ -65,6 +65,7 @@ export function chipsFor(status: Status | null): ChipSpec[] {
     const trace = status.eclipse_settings?.trace_running ? 'A debug trace is being collected for the post-mortem: keep it (More, Eclipse).' : status.eclipse_settings?.trace === false ? 'The debug trace is off: switch it on in More, Eclipse, to be able to look back at what happened.' : ''
     chips.push({ key: 'eclipse', tone: ec.warning ? 'warn' : 'info', label, tab: 'more', title: [what, how, ec.warning ?? '', trace].filter(Boolean).join(' ') })
   }
+  if (status.mount?.pointing_prompt) chips.push({ key: 'pointing', tone: 'info', label: `Centre the ${noun(profileOf(status))}, then tap here`, tab: 'aim', action: 'pointing', title: `Centre the ${noun(profileOf(status))} in the picture with the slew pad, then tap: RustFlare keeps how far the mount's own position is from the sky's, so the next Go to and the meridian flip land it in the picture.` })
   if (g.state === 'calibrating') chips.push({ key: 'trk', tone: 'warn', label: 'Calibrating', tab: 'track', title: 'The mount is moving the picture while it calibrates' })
   return chips
 }
@@ -156,7 +157,7 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
             {!!setup && <li>{setup}</li>}
             {shownChips.map((x) => (
               <li key={x.key} className="chip-item">
-                <button type="button" className={`chip ${x.tone} ${x.key}`} title={x.title} onClick={() => goto(x.tab)}>
+                <button type="button" className={`chip ${x.tone} ${x.key}`} title={x.title} onClick={() => x.action === 'pointing' ? void api('POST', '/mount/pointing-offset', { learn: true }).catch((e) => reportError(e, 'Remembering where the object is')) : goto(x.tab)}>
                   <ToneIcon tone={x.tone} />
                   {x.value && <span className="cv">{x.value}</span>}
                   <span className="cl">{x.label}</span>
