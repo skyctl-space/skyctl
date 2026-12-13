@@ -984,6 +984,8 @@ pub struct Engine {
     resume_at: Option<Instant>,
     /// When the guiding calibration in use was saved, if it is one restored from an earlier session (not made now): shown on the Track tab (issue #135).
     cal_restored_from: Option<String>,
+    /// What each guiding correction was expected to do and what the picture did (guidediag.rs): for the event log.
+    gdiag: crate::guidediag::Diag,
     /// What a camera drop took (tracking, guiding), to put back when the picture and the target are back (issue #95).
     resume_after_drop: Option<ResumeAfterDrop>,
     /// When the resume record (what a restart would put back) was last written.
@@ -1312,6 +1314,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         resume_after_flip: None,
         resume_at: None,
         cal_restored_from: None,
+        gdiag: Default::default(),
         resume_after_drop: load_resume(&storage),
         last_resume_save: Instant::now(),
         power_src: if cfg!(test) { Arc::new(Mutex::new(crate::power::Snapshot::default())) } else { crate::power::spawn() },
@@ -3968,6 +3971,7 @@ impl Engine {
             }
             Command::Calibrate => {
                 self.require_ready_to_guide(false)?;
+                self.gdiag.cal_take(); // a fresh trace for this calibration
                 self.guide = GuideState::Calibrating(self.new_calibrator());
                 Ok(json!({}))
             }
@@ -3980,7 +3984,10 @@ impl Engine {
                     self.tracker.as_ref().unwrap().position().pos
                 };
                 self.status.guiding.target = Some((pos.x, pos.y));
-                self.event("guiding_start", json!({ "target": [pos.x, pos.y], "centred": center }));
+                self.gdiag.clear();
+                let (q, ctx) = (self.guide_quality(), self.guide_mount_context());
+                self.event("guiding_start", json!({ "target": [pos.x, pos.y], "centred": center, "quality": q, "mount": ctx,
+                    "calibration": self.calibration.map(|c| json!({ "primary_dir": [c.primary_dir.x, c.primary_dir.y], "secondary_dir": [c.secondary_dir.x, c.secondary_dir.y], "rate": c.rate })) }));
                 self.guide = GuideState::Guiding(Guider::new(pos, self.calibration.unwrap(), self.effective_guide_params()));
                 self.guide_centring = center;
                 self.guide_held_since = None;
@@ -6795,12 +6802,28 @@ impl Engine {
         (true, None)
     }
 
+    /// How good the measurement the guider works from is right now, for the guiding events (a partial limb, a dim picture, a dead-reckoned position).
+    fn guide_quality(&self) -> Value {
+        let s = self.status.sun.as_ref();
+        json!({ "partial": s.map(|s| s.partial), "fit_rms": s.and_then(|s| s.fit_rms), "radius": s.map(|s| s.radius), "dark": self.dark_now, "tracker_lost": self.lost,
+            "radius_from_optics": s.and_then(|s| s.radius_from_optics), "dead_reckoning": self.dead.is_some(), "tracker_mode": self.status.tracking.as_ref().map(|t| t.mode) })
+    }
+
+    /// Where the mount is and which side of the pier it is judged to be on, for the events that start and stop guiding and calibrating.
+    fn guide_mount_context(&self) -> Value {
+        let ha = self.mount_meridian().map(|v| v.0);
+        json!({ "hour_angle_h": ha, "side_judged": self.pointing_side().map(|s| s.word()), "sync_ha_ref_h": self.sync_ha_ref,
+            "slewing": self.status.mount.as_ref().and_then(|m| m.slewing), "mount_tracking": self.mount_tracking, "rate": format!("{:?}", self.mount_rate),
+            "calibration_from": self.cal_restored_from, "calibration_generation": self.cal_generation })
+    }
+
     fn step_guide(&mut self, now: Instant, input: GuideInput) {
         let mut cmd = None;
         let mut failure = None;
         let mut diverged = false;
         let (hold, budget) = self.guide_hold_plan(now);
         if let GuideState::Guiding(g) = &mut self.guide { g.set_hold(hold, budget); }
+        if let Some(ev) = self.gdiag.poll(now) { self.event("guide_response", ev); }
         match &mut self.guide {
             GuideState::Off => {}
             GuideState::Guiding(g) if g.diverged() => {
@@ -6811,6 +6834,7 @@ impl Engine {
             GuideState::Guiding(g) => {
                 match input {
                     GuideInput::Pos(pos) => {
+                        self.gdiag.position(now, pos);
                         cmd = g.step(now, pos);
                         // show the averaged offset the guider acts on (the instantaneous one is mostly seeing)
                         self.status.guiding.error_px = Some(g.filtered_error().map_or((g.target - pos).len(), |e| e.len()));
@@ -6823,7 +6847,7 @@ impl Engine {
                 }
             }
             GuideState::Calibrating(c) => {
-                let action = if let GuideInput::Pos(pos) = input { c.step(now, pos) } else { CalAction::None };
+                let action = if let GuideInput::Pos(pos) = input { self.gdiag.cal_sample(now, pos); c.step(now, pos) } else { CalAction::None };
                 let (cal_events, report) = (c.take_events(), c.report());
                 for ev in cal_events {
                     match ev {
@@ -6840,6 +6864,11 @@ impl Engine {
                     CalAction::Done(cal) => {
                         let mut ev = serde_json::to_value(cal).unwrap_or(json!({}));
                         if let (Some(o), Ok(Value::Object(r))) = (ev.as_object_mut(), serde_json::to_value(&report)) { o.extend(r); }
+                        if let Some(o) = ev.as_object_mut() {
+                            o.insert("trace".into(), json!(self.gdiag.cal_take()));
+                            o.insert("quality".into(), self.guide_quality());
+                            o.insert("mount".into(), self.guide_mount_context());
+                        }
                         self.event("calibration_done", ev);
                         self.calibration = Some(cal);
                         self.cal_restored_from = None;
@@ -6854,7 +6883,9 @@ impl Engine {
                         cmd = Some(GuideCommand::STOP);
                     }
                     CalAction::Failed(msg) => {
-                        self.event("calibration_failed", json!({ "why": msg.to_string(), "moved_px": report.moved_px, "secs": report.secs, "returned": report.returned, "residual_px": report.residual_px }));
+                        let trace = self.gdiag.cal_take();
+                        self.event("calibration_failed", json!({ "why": msg.to_string(), "moved_px": report.moved_px, "secs": report.secs, "returned": report.returned, "residual_px": report.residual_px,
+                            "trace": trace, "quality": self.guide_quality(), "mount": self.guide_mount_context() }));
                         failure = Some(format!("calibration failed: {msg}"));
                         self.guide = GuideState::Off;
                         cmd = Some(GuideCommand::STOP);
@@ -6863,7 +6894,12 @@ impl Engine {
             }
         }
         if diverged {
-            self.event("guiding_diverged", json!({}));
+            let (growing, last_len, trend) = if let GuideState::Guiding(g) = &self.guide { g.divergence_state() } else { (0, None, 0) };
+            let (target, offset) = if let GuideState::Guiding(g) = &self.guide { (Some([g.target.x, g.target.y]), g.filtered_error().map(|e| [e.x, e.y])) } else { (None, None) };
+            let cal = self.calibration.map(|c| json!({ "primary_dir": [c.primary_dir.x, c.primary_dir.y], "secondary_dir": [c.secondary_dir.x, c.secondary_dir.y], "rate": c.rate }));
+            self.event("guiding_diverged", json!({ "growing_judgements": growing, "last_offset_px": last_len, "trend_corrections": trend, "target": target, "offset_px": offset,
+                "last_position": self.status.tracking.as_ref().map(|t| [t.x, t.y]), "deadband_px": self.guide_params.deadband_px, "calibration": cal,
+                "quality": self.guide_quality(), "mount": self.guide_mount_context(), "recent_responses": self.gdiag.recent() }));
             self.guide = GuideState::Off;
             self.guide_hold = None;
             self.status.guiding.target = None;
@@ -6882,6 +6918,17 @@ impl Engine {
             }
             // a pulse the guider just started has a length: a mount that takes it in the command (the HAE69C) ends the pulse itself
             let pulse_for = if c != GuideCommand::STOP { match &self.guide { GuideState::Guiding(g) => g.pulse_remaining(now), GuideState::Calibrating(cal) => cal.pulse_for(), _ => None } } else { None };
+            // the log of what this correction is expected to do (guidediag.rs): the calibration's own prediction, to be set against what the picture does
+            if c != GuideCommand::STOP {
+                if let (GuideState::Guiding(g), Some(cal), Some(d)) = (&self.guide, self.calibration, pulse_for) {
+                    let secs = d.as_secs_f64();
+                    let expected = cal.primary_dir * (cal.rate[0] * c.primary * secs) + cal.secondary_dir * (cal.rate[1] * c.secondary * secs);
+                    let (offset, target) = (g.filtered_error(), g.target);
+                    let q = self.guide_quality();
+                    let ev = self.gdiag.correction(now, c.primary, c.secondary, d, expected, offset, target, q);
+                    self.event("guide_correction", ev);
+                }
+            }
             let r = match self.mount.as_mut() {
                 Some(m) => match pulse_for {
                     Some(d) if d > Duration::ZERO => m.guide_for(RadPerSec(c.primary * SIDEREAL_RATE.0), RadPerSec(c.secondary * SIDEREAL_RATE.0), d).map_err(s),

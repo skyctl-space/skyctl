@@ -1018,3 +1018,43 @@ async fn stop_ends_the_search_for_the_sun_inside_a_flip_at_once() {
     assert!(h.status.borrow().flip.is_none() || { tokio::time::sleep(Duration::from_millis(500)).await; h.status.borrow().flip.is_none() });
     let _ = std::fs::remove_dir_all(dir);
 }
+
+fn named_events(dir: &std::path::Path, name: &str) -> Vec<serde_json::Value> {
+    fn find(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() { find(&p, out) } else if p.file_name().is_some_and(|n| n == "events.jsonl") { out.push(p) }
+        }
+    }
+    let mut files = Vec::new();
+    find(dir, &mut files);
+    files.iter().filter_map(|f| std::fs::read_to_string(f).ok()).flat_map(|t| t.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).collect::<Vec<_>>())
+        .filter(|v| v["event"] == name).map(|v| v["detail"].clone()).collect()
+}
+
+/// The event log carries what a guiding session needs to be judged afterwards: the calibration's measured positions, each correction with what the
+/// calibration expects of it, and what the picture did (gain along the expectation and the angle off it) with the quality of the measurement.
+#[tokio::test]
+async fn guiding_writes_each_correction_and_what_the_picture_did_about_it() {
+    let (h, sky, dir) = start().await;
+    guided_sun(&h).await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let done = named_events(&dir, "calibration_done");
+    assert!(!done.is_empty(), "the calibration was logged");
+    let d = &done[done.len() - 1];
+    assert!(d["trace"].as_array().is_some_and(|t| t.len() > 10), "the calibration's positions are in its event: {}", d["trace"]);
+    assert!(d["quality"].is_object() && d["mount"].is_object(), "{d}");
+    let start_ev = named_events(&dir, "guiding_start");
+    assert!(start_ev.last().is_some_and(|e| e["calibration"]["primary_dir"].is_array() && e["quality"].is_object()), "{start_ev:?}");
+    // push the Sun off its place: the guider answers with corrections
+    sky.nudge(rustflare_core::Vec2::new(70.0, 50.0));
+    let t0 = Instant::now();
+    while t0.elapsed().as_secs() < 90 && named_events(&dir, "guide_response").is_empty() { tokio::time::sleep(Duration::from_millis(500)).await; }
+    let corr = named_events(&dir, "guide_correction");
+    assert!(!corr.is_empty(), "a correction was logged");
+    assert!(corr[0]["pulse"]["expected_px"].is_array() && corr[0]["offset_px"].is_array(), "{}", corr[0]);
+    let resp = named_events(&dir, "guide_response");
+    assert!(!resp.is_empty(), "a response was logged");
+    assert!(resp[0]["gain_along"].is_number() || resp[0]["why"].is_string(), "{}", resp[0]);
+    let _ = std::fs::remove_dir_all(dir);
+}
