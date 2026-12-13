@@ -192,3 +192,40 @@ export function searchText(q: FlipSearch): string {
   if (q.look <= 0) return `Step 0 of ${q.of}: about to look`
   return `Step ${q.look} of ${q.of}${q.radius_deg_now != null ? `, ${q.radius_deg_now.toFixed(1)} degrees from the aim` : ''}`
 }
+
+/** Where to draw the ring on the picture after a flip that did not finish: the framing the object had before the flip, in picture coordinates. */
+export interface FramingMarker { x: number; y: number; w: number; h: number }
+/** How long the ring stays, and how close (as a share of the picture's short side) the object must be to it for the ring to be taken away. */
+export const MARKER_SHOW_MS = 30 * 60_000
+export const MARKER_NEAR = 0.08
+
+/**
+ * The ring for a flip that did not finish, or null: from `last_flip.framing`, while guiding has not started, the object is not already at it, the
+ * flip ended less than 30 minutes ago, the picture is the size the framing was recorded for and the place is inside it. The caller passes it only
+ * while the failed timeline is shown, so hiding the timeline takes the ring away. An arrow for a place outside the picture is not drawn.
+ */
+export function framingMarker(s: Status | null, finishedAt: number | null, now: number): FramingMarker | null {
+  const f = (s?.last_flip as { framing?: { x?: number; y?: number; frame_w?: number; frame_h?: number } | null } | null | undefined)?.framing
+  if (!s || !f || finishedAt == null || now - finishedAt >= MARKER_SHOW_MS) return null
+  const { x, y, frame_w: w, frame_h: h } = f
+  if (typeof x !== 'number' || typeof y !== 'number' || typeof w !== 'number' || typeof h !== 'number') return null
+  if (![x, y, w, h].every(Number.isFinite)) return null
+  const cam = s.camera
+  if (!cam || Math.abs(cam.width - w) > 1 || Math.abs(cam.height - h) > 1) return null
+  if (s.guiding?.state === 'guiding') return null
+  if (x < 0 || x > w || y < 0 || y > h) return null
+  const sun = s.sun?.pos
+  if (sun && Math.hypot(sun.x - x, sun.y - y) <= MARKER_NEAR * Math.min(w, h)) return null
+  return { x, y, w, h }
+}
+
+// the marker is worked out beside the timeline (which knows what was dismissed) and drawn by the live view: one value between them
+let current: FramingMarker | null = null
+const listeners = new Set<() => void>()
+export const setFramingMarker = (m: FramingMarker | null) => {
+  if (JSON.stringify(m) === JSON.stringify(current)) return
+  current = m
+  listeners.forEach((l) => l())
+}
+export const subscribeFramingMarker = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
+export const getFramingMarker = () => current

@@ -2423,10 +2423,23 @@ impl Engine {
                     None => Some(FlipRotation { flip_unix: finished_unix, turned_over_from: turned.unwrap().1 }),
                 };
             }
+            // Where the object was framed before the flip, in picture coordinates: the mirror of the recorded place when the mount turned over
+            // (the picture turned half a turn), else the same place. The page draws a ring there when the flip gave up.
+            let framing = {
+                let g = |k: &str| f.pre.get(k).and_then(|v| v.as_f64());
+                match (g("sun_x"), g("sun_y"), g("frame_w"), g("frame_h")) {
+                    (Some(x), Some(y), Some(w), Some(h)) => {
+                        let over = turned.is_some_and(|t| t.0);
+                        let (fx, fy) = match f.centre { Some((c, _)) => c, None if over => { let p = rustflare_tracking::flip::flipped_position(Vec2::new(x, y), w, h); (p.x, p.y) } None => (x, y) };
+                        json!({ "x": fx, "y": fy, "frame_w": w, "frame_h": h, "turned_over": over })
+                    }
+                    _ => Value::Null,
+                }
+            };
             let rec = json!({ "finished_unix": finished_unix, "pre": f.pre, "slew_s": f.slew_s, "total_s": total, "image_turned_over": f.centre.map(|c| c.1), "turned_over": turned.map(|t| t.0), "turned_over_from": turned.map(|t| t.1),
                 "flip_rotation": self.flip_rotation.map(|r| r.sidecar()),
                 "calibration": cal_txt, "summary": summary, "target_px": f.centre.map(|c| c.0), "post_error_px": post_error_px, "result": result,
-                "ended_in": f.phase, "mount_flags_before": f.flags_before, "mount_flags_after": flags_after, "mount_hour_angle_h": f.mount_ha_h, "attempt": attempt, "search": f.searched });
+                "ended_in": f.phase, "framing": framing, "mount_flags_before": f.flags_before, "mount_flags_after": flags_after, "mount_hour_angle_h": f.mount_ha_h, "attempt": attempt, "search": f.searched });
             let _ = crate::config::set(self.storage.config_file(), "last_flip", rec.clone());
             self.event("flip_done", rec.clone());
             // the chip that asks the owner to centre the object is the LAST resort: a flip that centred it by itself ("done") is learned from

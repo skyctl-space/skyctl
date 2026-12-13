@@ -1,5 +1,5 @@
 import { eclipseShape } from '../eclipseShape'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useStretch } from '../stretch'
 import { api, Status, reportError } from '../api'
 import { Display, cssFilter } from '../display'
@@ -17,6 +17,7 @@ import { SlewPad } from './SlewPad'
 import { FocusCard } from './FocusCard'
 import { RotatorCard } from './RotatorCard'
 import { FlipTimeline } from './FlipTimeline'
+import { getFramingMarker, subscribeFramingMarker } from '../flipTimeline'
 import { FilterWheelCard } from './FilterWheelCard'
 import { FlatCoverCard } from './FlatCoverCard'
 import { Rail } from './Rail'
@@ -60,7 +61,8 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
   // Issue #81: after a flip that turned the mount over, turn the picture (and its frame-coordinate overlays) back,
   // when the option is on. Display only; while choosing a region the picture stays as the sensor sees it, so the
   // selection is in sensor coordinates.
-  const flipRot = !!status?.flip_rotation?.active && !!status?.flip_rotation?.rotate_live && !selecting
+  const marker = useSyncExternalStore(subscribeFramingMarker, getFramingMarker)
+  const flipRot =!!status?.flip_rotation?.active && !!status?.flip_rotation?.rotate_live && !selecting
   // choosing a region needs the picture as it is: no zoom or pan to move the sensor under the selection
   useEffect(() => { if (selecting) setDisplay({ zoom: 1, panX: 0, panY: 0 }) }, [selecting]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -159,6 +161,12 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
                     <line x1={sun.pos.x} y1={sun.pos.y} x2={cx} y2={cy} stroke="#fb923c" strokeWidth={stroke * 2} markerEnd="url(#arrow)" />
                   </>
                 )}
+              </g>
+            )}
+            {marker && (
+              <g aria-hidden="true" data-testid="flip-framing" style={{ stroke: 'var(--warn)' }} strokeWidth={stroke * 2}>
+                <circle cx={marker.x} cy={marker.y} r={H * 0.03} />
+                <path d={`M${marker.x - H * 0.015} ${marker.y}h${H * 0.03}M${marker.x} ${marker.y - H * 0.015}v${H * 0.03}`} />
               </g>
             )}
             {g?.target && (

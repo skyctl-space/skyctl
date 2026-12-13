@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import type { Status } from '../src/api'
-import { flipTimeline, newMemory, remember, stripLabel, searchText, DONE_SHOW_MS, FlipMemory } from '../src/flipTimeline'
+import { flipTimeline, newMemory, remember, stripLabel, searchText, framingMarker, DONE_SHOW_MS, MARKER_SHOW_MS, FlipMemory } from '../src/flipTimeline'
 import { resetSimulators, stopCapture } from './reset'
 
 // The meridian flip as six milestones: a strip over the picture and, behind a tap on it, the list in a card. The derivation is plain TypeScript and is
@@ -132,6 +132,20 @@ test.describe('the milestones of a flip, from the status', () => {
     expect(t.words).toBe('Flip stopped')
     expect(states(t)).toBe('done,done,done,failed,todo,todo')
     expect(t.result).toBe('You stopped the flip (stopped).')
+  })
+
+  test('the ring for the framing: only for a flip that gave up, until guiding starts, the object is back, or half an hour has passed', () => {
+    const framing = { x: 900, y: 300, frame_w: 1280, frame_h: 960, turned_over: true }
+    const base = (over: Record<string, unknown> = {}) => status({ camera: { width: 1280, height: 960 }, sun: { pos: { x: 640, y: 480 }, radius: 300 }, last_flip: { result: 'the Sun was not found', ended_in: 'searching', framing }, ...over })
+    expect(framingMarker(base(), NOW, NOW + 60_000)).toEqual({ x: 900, y: 300, w: 1280, h: 960 })
+    expect(framingMarker(base(), null, NOW)).toBeNull() // no flip ended
+    expect(framingMarker(base(), NOW, NOW + MARKER_SHOW_MS + 1)).toBeNull()
+    expect(framingMarker(base({ guiding: { state: 'guiding' } }), NOW, NOW + 1000)).toBeNull()
+    expect(framingMarker(base({ sun: { pos: { x: 900 + 50, y: 300 }, radius: 300 } }), NOW, NOW + 1000)).toBeNull() // within 8 percent of the short side (77 px)
+    expect(framingMarker(base({ sun: { pos: { x: 900 + 120, y: 300 }, radius: 300 } }), NOW, NOW + 1000)).not.toBeNull()
+    expect(framingMarker(base({ camera: { width: 640, height: 480 } }), NOW, NOW + 1000)).toBeNull() // another frame size
+    expect(framingMarker(base({ last_flip: { framing: { ...framing, x: 1500 } } }), NOW, NOW + 1000)).toBeNull() // outside the picture: no ring
+    expect(framingMarker(base({ last_flip: { framing: null } }), NOW, NOW + 1000)).toBeNull() // an older flip has none
   })
 
   test('the search text says the real numbers', () => {
@@ -300,6 +314,26 @@ test.describe('the flip timeline on the screen', () => {
     await expect(card.getByRole('button', { name: 'STOP' })).toHaveCount(0)
     await card.getByRole('button', { name: 'Hide this timeline' }).click()
     await expect(strip).toHaveCount(0)
+  })
+
+  test('after a flip that gave up a ring marks the framing on the picture until the timeline is hidden', async ({ page }) => {
+    await patchStatusLive(page, { fn: (s) => {
+      s.flip = null
+      s.flip_target = { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: 0.2, minutes_to_meridian: -12, rate: 'solar' }
+      s.auto_flip = { enabled: true, record_min: 5, flip_min: 1, stage: 'done', message: '', resume_pending: false }
+      s.guiding.state = 'off'
+      s.sun = { ...(s.sun ?? { radius: 100, partial: false }), pos: { x: s.camera.width / 2, y: s.camera.height / 2 } }
+      s.last_flip = { result: 'the Sun was not found within 1.8 degrees of where the flip aimed (90 looks)', ended_in: 'searching', finished_unix: Date.now() / 1000 - 20, total_s: 310, pre: { unix: Date.now() / 1000 - 900 },
+        framing: { x: s.camera.width * 0.7, y: s.camera.height * 0.3, frame_w: s.camera.width, frame_h: s.camera.height, turned_over: true } }
+    } })
+    await page.goto('/')
+    const ring = page.getByTestId('flip-framing')
+    await expect(ring).toBeAttached({ timeout: 10_000 })
+    await expect(ring).toHaveAttribute('aria-hidden', 'true')
+    await page.getByTestId('flip-strip').click()
+    await expect(page.getByTestId('flip-card').getByRole('note')).toContainText('Put the Sun where the ring is, then press Hold position.')
+    await page.getByTestId('flip-card').getByRole('button', { name: 'Hide this timeline' }).click()
+    await expect(ring).toHaveCount(0)
   })
 
   test('a flip started here on the simulator shows the milestones, and STOP ends it', async ({ page }) => {
