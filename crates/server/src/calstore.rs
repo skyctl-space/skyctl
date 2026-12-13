@@ -72,9 +72,17 @@ pub enum Judged { Wait, Side(Option<Side>) }
 /// slewing mount is waited for, and a mount at rest is judged by its hour angle, as before. Measured 2026-12-13: a calibration made on the west side was
 /// restored on the east side 0.4 s after a Go to left the home position, and guiding then pushed the Sun the wrong way until it diverged.
 pub fn judge_side(sync_ha_ref: Option<f64>, mount_ha_h: Option<f64>, slewing: bool) -> Judged {
-    if let Some(r) = sync_ha_ref { return Judged::Side(Side::from_hour_angle_checked(r)); }
+    // a Go to or a flip sent within 3 minutes of the meridian (the automatic flip goes one minute after it) names no side: look at the mount itself then
+    if let Some(s) = sync_ha_ref.and_then(Side::from_hour_angle_checked) { return Judged::Side(Some(s)); }
     if slewing { return Judged::Wait; }
     Judged::Side(mount_ha_h.and_then(Side::from_hour_angle_checked))
+}
+
+/// The side of the pier for the pointing offset: where the last Go to or flip SENT the mount when that names a side, else the mount's own hour angle
+/// now (away from the meridian). A flip one minute after the meridian names no side at the moment it is sent, and the old rule then never looked
+/// at the mount, so no offset could be learned after it (found 2026-12-13, before the first real automatic flip with the offset).
+pub fn pointing_side_of(sync_ha_ref: Option<f64>, mount_ha_h: Option<f64>) -> Option<Side> {
+    sync_ha_ref.and_then(Side::from_hour_angle_checked).or_else(|| mount_ha_h.and_then(Side::from_hour_angle_checked))
 }
 
 /// Within this many hours (3 minutes) of the meridian the side is not read from the hour angle.
@@ -143,6 +151,20 @@ mod tests {
         let f = std::env::temp_dir().join(format!("rustflare-calstore-{name}-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&f);
         f
+    }
+
+    #[test]
+    fn a_flip_one_minute_after_the_meridian_is_judged_by_the_mount_once_it_is_past_three_minutes() {
+        // the automatic flip is sent at +1 minute: the Go to names no side, the mount does not yet either, then it does (west)
+        assert_eq!(pointing_side_of(Some(0.017), Some(0.02)), None);
+        assert_eq!(pointing_side_of(Some(0.017), Some(0.06)), Some(Side::West));
+        // a clear Go to wins over the mount's own position (a mount left unflipped past the meridian is still on its first side)
+        assert_eq!(pointing_side_of(Some(-3.0), Some(0.3)), Some(Side::East));
+        assert_eq!(pointing_side_of(None, Some(-2.0)), Some(Side::East));
+        assert_eq!(pointing_side_of(None, None), None);
+        // the restore of a calibration does the same
+        assert_eq!(judge_side(Some(0.017), Some(0.5), false), Judged::Side(Some(Side::West)));
+        assert_eq!(judge_side(Some(0.017), Some(0.5), true), Judged::Wait);
     }
 
     #[test]
