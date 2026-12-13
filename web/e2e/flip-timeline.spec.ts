@@ -37,7 +37,7 @@ test.describe('the milestones of a flip, from the status', () => {
     expect(states(t)).toBe('now,todo,todo,todo,todo,todo')
     expect(t.words).toBe('Saves position in 5 min')
     expect(t.elapsed_s).toBeNull()
-    expect(t.steps.map((s) => s.title)).toEqual(['Position saved', 'The Sun crosses the meridian', 'Flip starts', 'Find the Sun', 'Centre it where it was', 'Flip done'])
+    expect(t.steps.map((s) => s.title)).toEqual(['Position saved', 'The Sun crosses the meridian', 'Flip starts', 'Find the Sun', 'Back to its framing', 'Flip done'])
     expect(t.steps[0].time).not.toBeNull() // planned times are shown from the start
     expect(t.steps[1].time).not.toBeNull()
     expect(t.steps[3].time).toBeNull() // later rows have none until they are reached
@@ -75,6 +75,8 @@ test.describe('the milestones of a flip, from the status', () => {
     expect(s.search?.look).toBe(7)
     for (const p of ['centring', 'recalibrating', 're-centring']) expect(at(p).current).toBe(4)
     expect(states(at('centring'))).toBe('done,done,done,done,now,todo')
+    expect(at('centring').words).toBe('Re-framing')
+    expect(at('re-centring').words).toBe('Re-framing')
   })
 
   test('the guiding line shows only when the flip started with guiding on, and the last row follows the recording', () => {
@@ -294,7 +296,7 @@ test.describe('the flip timeline on the screen', () => {
     await expect(card.locator('li.failed')).toContainText('Find the Sun')
     await expect(card.locator('li.failed > .fbody > .sr-only')).toContainText('Did not finish')
     await expect(card.getByRole('note')).toContainText('The Sun was not found within 1.8 degrees')
-    await expect(card.getByRole('note')).toContainText('Centre the Sun with the slew pad, then press Hold position.')
+    await expect(card.getByRole('note')).toContainText('Put the Sun back as it was framed before the flip with the slew pad, then press Hold position.')
     await expect(card.getByRole('button', { name: 'STOP' })).toHaveCount(0)
     await card.getByRole('button', { name: 'Hide this timeline' }).click()
     await expect(strip).toHaveCount(0)

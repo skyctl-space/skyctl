@@ -108,7 +108,7 @@ function FlipCard({ status, tl, onClose, dismiss }: { status: Status; tl: Timeli
       {tl.view === 'failed' && (
         <div className="flast" role="note">
           {tl.result && <p><b>{tl.result}</b></p>}
-          <p>Centre the {body} with the slew pad, then press Hold position.</p>
+          <p>Put the {body} back as it was framed before the flip with the slew pad, then press Hold position.</p>
         </div>
       )}
       <ol className="ftl" aria-label="Meridian flip steps">

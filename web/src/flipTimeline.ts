@@ -143,7 +143,7 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
     { id: 'cross', title: `The ${body} crosses the meridian`, why: 'The mount cannot track far past the meridian, so soon after it the mount turns over.', state: 'todo', time: time(meridianMs) },
     { id: 'start', title: 'Flip starts', why: record ? 'The recording pauses and the mount turns over to the other side of its pier.' : 'The mount turns over to the other side of its pier.', state: 'todo', time: time(startMs) },
     { id: 'find', title: `Find the ${body}`, why: `The mount aims where the ${body} was. If it is not in the picture, it looks around that spot a step at a time.`, state: 'todo', time: null },
-    { id: 'centre', title: 'Centre it where it was', why: `The ${body} is brought back to its place in the picture; the picture is upside down after the turn, which is allowed for.`, state: 'todo', time: null, sub: guiding ? 'Guiding is calibrated again if it was on' : undefined },
+    { id: 'centre', title: 'Back to its framing', why: 'The guider brings it back to where it was in the picture before the flip.', state: 'todo', time: null, sub: guiding ? 'Guiding is calibrated again if it was on' : undefined },
     record
       ? { id: 'resume', title: 'Recording resumes', why: 'A few seconds after the flip, once the mount and guiding have settled.', state: 'todo', time: null }
       : { id: 'resume', title: 'Flip done', why: `The mount is on the other side and the ${body} is in the picture again.`, state: 'todo', time: null },
@@ -168,9 +168,9 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
   } else if (view === 'running') {
     if (phase === 'searching') { tone = 'warn'; words = search && search.look > 0 ? `Searching, step ${search.look} of ${search.of}` : 'Searching' }
     else if (phase === 'settling') words = `Finding the ${body}`
-    else if (phase === 'centring') words = `Centring the ${body}`
+    else if (phase === 'centring') words = 'Re-framing'
     else if (phase === 'recalibrating') words = 'Calibrating guiding'
-    else if (phase === 're-centring') words = `Centring the ${body} again`
+    else if (phase === 're-centring') words = 'Re-framing'
     else words = 'Turning over'
   } else if (view === 'done') { tone = 'ok'; words = pending && record ? 'Resuming the recording' : 'Flip done' }
   else { tone = 'bad'; words = last?.result?.startsWith('cancelled') ? 'Flip stopped' : 'Flip did not finish' }
