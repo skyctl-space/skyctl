@@ -138,7 +138,7 @@ Focus tab > Focus assist helps you focus by hand, which is hard to judge by eye 
 
 Status: tested on the simulator; the score has not yet been tuned on real solar data (see the hardware checklist).
 
-**Close camera** asks first when a recording, a calibration or guiding is running, and says what closing will end.
+**Disconnect camera** asks first when a recording, a calibration or guiding is running, and says what disconnecting will end. Every device is disconnected the same way: a quiet **Disconnect** in its own section (the filter wheel, rotator and flat cover here, the focuser on the Focus tab, the mount on the Aim tab).
 
 ## Focuser (ZWO EAF, Gemini EAF)
 

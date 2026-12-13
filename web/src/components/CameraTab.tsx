@@ -276,16 +276,16 @@ export function CameraTab({ status, region, next, setup, openOptics, openCalibra
       </div>
       <DeviceCard kind="camera" data={sheet} />
       {askClose && (
-        <div className="confirm" role="alertdialog" aria-label="Close the camera">
-          <p>Closing the camera ends {running.join(' and ')}.</p>
+        <div className="confirm" role="alertdialog" aria-label="Disconnect the camera">
+          <p>Disconnecting the camera ends {running.join(' and ')}.</p>
           <div className="btnrow tight">
-            <button type="button" className="grow" onClick={() => setAskClose(false)}>Keep the camera open</button>
-            <button type="button" className="danger grow" onClick={() => { setAskClose(false); run(closeNow) }}>Close the camera</button>
+            <button type="button" className="grow" onClick={() => setAskClose(false)}>Keep the camera connected</button>
+            <button type="button" className="danger grow" onClick={() => { setAskClose(false); run(closeNow) }}>Disconnect the camera</button>
           </div>
         </div>
       )}
       <div className="btnrow end">
-        <button type="button" className="quiet" onClick={askClosing}>Close camera</button>
+        <button type="button" className="quiet" onClick={askClosing}>Disconnect camera</button>
         <button type="button" className="primary" onClick={next}>Next: Aim →</button>
       </div>
     </>

@@ -53,7 +53,7 @@ test('the rail has no Rotator button until one is connected, the Camera tab conn
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
   // disconnecting takes the button away again
-  await page.getByRole('button', { name: 'Disconnect' }).click()
+  await page.getByRole('button', { name: 'Disconnect', exact: true }).click()
   await expect(railButton(page)).toHaveCount(0)
   expect((await settledLiveBox(page)).width).toBe(before.width)
 })
