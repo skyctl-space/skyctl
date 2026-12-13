@@ -757,6 +757,13 @@
  },
  {
   "method": "PUT",
+  "path": "/api/mount/flip-rotation",
+  "tag": "settings",
+  "summary": "Mount: flip rotation",
+  "description": "Mount: flip rotation. Body: `{\"rotate_recordings\"?,\"rotate_live\"?}`: after a meridian flip that turned the mount over, rotate recorded frames 180 degrees (and optionally the live view) so the session keeps one orientation; both off by default, a second turned-over flip turns it back. `status.flip_rotation` carries the options, `active`, `flip_unix` and `turned_over_from`. Rotated bursts say `details.flip_rotation` in their sidecar (flip time, how the turn-over was known); the SER colour id and the FITS `BAYERPAT` change with the turn"
+ },
+ {
+  "method": "PUT",
   "path": "/api/colour",
   "tag": "settings",
   "summary": "Colour: set",

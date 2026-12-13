@@ -155,6 +155,11 @@
     "short": "The mount turning over to the other side of its pier when the target crosses the meridian. The image rotates 180 degrees afterwards, so it must be recalibrated."
   },
   {
+    "id": "flip-rotation",
+    "term": "Turn over after a flip",
+    "short": "An optional setting (Aim, Meridian flip, off by default): after a flip that turned the mount over, recordings are rotated 180 degrees back, so the whole session keeps one orientation. Turning costs processing time on every frame and may lower the frame rate on a big sensor. The live view can turn with them."
+  },
+  {
     "id": "image-scale",
     "term": "Image scale",
     "short": "How much sky each pixel covers, in arcseconds. It follows from the focal length, any Barlow and the pixel size."

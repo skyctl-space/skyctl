@@ -634,6 +634,23 @@ pub struct FlipStatus {
     pub detail: String,
 }
 
+/// Recording (and optionally live-view) frames turned 180 degrees after a meridian flip turned the mount over
+/// (issue #81): both options off by default, and both only take effect while `active` (a flip that turned the
+/// mount over happened in this run; a second one turns it back and clears `active`).
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct FlipRotationStatus {
+    /// Record frames after the flip rotated 180 degrees, so the session keeps one orientation.
+    pub rotate_recordings: bool,
+    /// Also rotate the live view the same way (the browser turns the picture; tracking keeps sensor coordinates).
+    pub rotate_live: bool,
+    /// The mount has turned over (an odd number of times, by a flip assist) since the app started.
+    pub active: bool,
+    /// When that flip finished (Unix seconds); None while not active.
+    pub flip_unix: Option<i64>,
+    /// How the turn-over was known ("the picture", or "assumed" when the target was not in view).
+    pub turned_over_from: Option<&'static str>,
+}
+
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct AutoFlipStatus {
     pub enabled: bool,
@@ -892,6 +909,8 @@ pub struct Status {
     pub solve: Option<SolveStatus>,
     pub flip: Option<FlipStatus>,
     pub auto_flip: AutoFlipStatus,
+    /// Turning the picture over after a meridian flip (issue #81), its options and whether it is in effect now.
+    pub flip_rotation: FlipRotationStatus,
     /// The last recorded flip (pre-flip pointing and Sun position; after a flip also its duration and result).
     pub last_flip: Option<serde_json::Value>,
     pub startup: StartupStatus,
@@ -961,6 +980,7 @@ impl Default for Status {
             solve: None,
             flip: None,
             auto_flip: AutoFlipStatus { enabled: false, record_min: 5.0, flip_min: 1.0, stage: "off", message: String::new(), resume_pending: false },
+            flip_rotation: FlipRotationStatus { rotate_recordings: false, rotate_live: false, active: false, flip_unix: None, turned_over_from: None },
             last_flip: None,
             startup: StartupStatus::default(),
             optics: OpticsStatus::default(),

@@ -143,7 +143,9 @@ fn burst(state_dir: &Path, v: &Value, rings: &HashMap<u64, Ring>, tlog: &Log, ca
         let darks: Vec<PathBuf> = cfg.darks.iter().map(|d| resolve(&root, d)).collect();
         *cals = Some((key, CalSet::load(&darks, cfg.flat.as_ref().map(|f| resolve(&root, f)).as_deref()).unwrap_or_default()));
     }
-    let settings = Settings { exposure_us: v["exposure_us"].as_f64(), gain: v["gain"].as_f64() };
+    // a burst whose frames were turned over after a meridian flip (issue #81, ADR 0048): the recorder sends the
+    // sidecar fragment it decided at the burst's start, and the dark/flat turn with the frames in the stacker
+    let settings = Settings { exposure_us: v["exposure_us"].as_f64(), gain: v["gain"].as_f64(), rotated180: v["flip_rotation"]["rotated180"].as_bool().unwrap_or(false) || v["rotated180"].as_bool().unwrap_or(false) };
     let _one_at_a_time = WORK.lock().unwrap();
     let (before, t) = (Counters::take(), Instant::now());
     let out = root.join("stacks");

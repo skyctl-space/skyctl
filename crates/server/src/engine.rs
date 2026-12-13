@@ -78,6 +78,26 @@ impl Default for AutoFlip {
     fn default() -> Self { AutoFlip { enabled: false, record_min: 5.0, flip_min: 1.0 } }
 }
 
+/// A flip that turned the mount over, remembered so frames recorded afterwards can be turned back (issue #81):
+/// the picture after the flip is rotated about 180 degrees, so rotating the recorded frames by 180 degrees keeps
+/// the whole session in one orientation. A second turned-over flip clears it (the raw picture is back as it was).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FlipRotation {
+    /// When the flip finished (Unix seconds), written into the sidecar of every burst turned by it.
+    flip_unix: i64,
+    /// How the turn-over was known: "the picture" or "assumed".
+    turned_over_from: &'static str,
+}
+
+impl FlipRotation {
+    /// The sidecar fragment (`details.flip_rotation`) of a burst whose frames were turned by this flip.
+    fn sidecar(&self) -> Value {
+        json!({ "rotated180": true, "flip_unix": self.flip_unix,
+            "flip_utc": chrono::DateTime::from_timestamp(self.flip_unix, 0).map(|t| t.to_rfc3339()),
+            "turned_over_from": self.turned_over_from })
+    }
+}
+
 /// A meridian flip assist in progress: GoTo to the recorded pointing, then re-centre the Sun where it was.
 struct FlipState {
     started: Instant,
@@ -322,6 +342,8 @@ pub enum Command {
     SetKeepCalibrationFrames { enabled: bool },
     /// Automatic meridian flip on/off and its timing (minutes before the meridian to record, minutes after to flip).
     SetAutoFlip { enabled: bool, record_min: f64, flip_min: f64 },
+    /// Turning frames over after a flip that turned the mount over (issue #81); a field left out stays as it is.
+    SetFlipRotation { rotate_recordings: Option<bool>, rotate_live: Option<bool> },
     /// Region of interest: either centred, covering `fraction` of the sensor in each direction (1.0 = full frame), or a custom `region`
     /// in sensor pixels. The engine rounds it to what the camera takes and answers with the effective region.
     SetRoi { fraction: Option<f64>, region: Option<rustflare_core::Roi> },
@@ -508,6 +530,10 @@ struct CaptureJob {
     resumed: Option<(&'static str, f64)>,
     /// The filter of a burst or sequence recording (a lane has its own in its spec); the wheel is turned to it before every burst.
     filter: Option<String>,
+    /// This burst's frames are turned 180 degrees before they reach the disk (issue #81): decided when the burst
+    /// begins, so switching the option mid-burst cannot turn half a burst. `flip_rotation` is its sidecar fragment.
+    rotate180: bool,
+    flip_rotation: Option<Value>,
     /// Since when the next burst has been waiting for the filter wheel to arrive (`None`: it is not turning for this recording), and the
     /// seconds the last turn took (written into the burst's note; the burst's own timing starts after it).
     turn_began: Option<Instant>,
@@ -941,6 +967,14 @@ pub struct Engine {
     dark_sens: f64,
     last_occluder_fit: Instant,
     auto_flip: AutoFlip,
+    /// Turn recordings over after a turned-over flip (issue #81; the saved setting `flip_rotation.rotate_recordings`, off by default).
+    flip_rotate_recordings: bool,
+    /// Also turn the live view over then (the saved setting `flip_rotation.rotate_live`, off by default).
+    flip_rotate_live: bool,
+    /// A flip assist turned the mount over in this run and no second one turned it back: frames recorded while
+    /// this is set (and the matching option is on) are rotated 180 degrees. In memory only, on purpose: a new
+    /// session starts unrotated, whatever yesterday's last flip did.
+    flip_rotation: Option<FlipRotation>,
     /// Pointing and Sun position recorded shortly before the meridian by the automatic flip.
     auto_pre: Option<Value>,
     /// The last capture that was started, and (while an automatic flip has paused one) the one to start again afterwards.
@@ -1238,6 +1272,9 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         focus: None,
         flip: None,
         auto_flip: crate::config::read(storage.config_file()).get("auto_flip").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        flip_rotate_recordings: crate::config::read(storage.config_file()).get("flip_rotation").and_then(|v| v.get("rotate_recordings")).and_then(|v| v.as_bool()).unwrap_or(false),
+        flip_rotate_live: crate::config::read(storage.config_file()).get("flip_rotation").and_then(|v| v.get("rotate_live")).and_then(|v| v.as_bool()).unwrap_or(false),
+        flip_rotation: None,
         cal_generation: 0,
         cal_restore_tried: None,
         cal_restore_since: None,
@@ -2299,6 +2336,22 @@ impl Engine {
         }
     }
 
+    /// The flip whose turn-over a recording made now should undo (issue #81), while its option is on.
+    fn recording_flip_rotation(&self) -> Option<FlipRotation> {
+        if self.flip_rotate_recordings { self.flip_rotation } else { None }
+    }
+
+    /// A turned burst that dropped frames (issue #81, ADR 0048): say so. Turning every frame costs processing time
+    /// on top of saving it, so on a big sensor it can lower the frame rate; whether it caused these drops cannot be
+    /// told from the drop count alone, and the notice does not claim it did — it says the drops happened while the
+    /// turning was on, which is what the user needs to decide whether to switch it off.
+    fn note_turned_drops(&mut self, rotate180: bool, dropped: u64, burst_no: u32) {
+        if rotate180 && dropped > 0 {
+            self.event("flip_rotation_dropped_frames", json!({ "burst": burst_no, "dropped_frames": dropped }));
+            self.notice("warning", format!("Burst {burst_no} was turned over after the flip and dropped {dropped} frames. Turning every frame over costs processing time and may reduce the frame rate on a big sensor, and may have contributed to these drops; switch off \"Turn recordings over after a flip\" (Aim, Meridian flip) if the drops continue."));
+        }
+    }
+
     fn finish_flip(&mut self, result: String, post_error_px: Option<f64>) {
         let mut retry = false;
         let mut gave_up = false;
@@ -2338,7 +2391,17 @@ impl Engine {
             let flags_after = self.mount.as_ref().and_then(|m| m.raw_flags());
             let attempt = if f.auto { self.auto_attempts.max(1) } else { 1 };
             let finished_unix = chrono::Utc::now().timestamp();
+            // Issue #81: a flip that turned the mount over toggles whether what is recorded next is turned back
+            // 180 degrees, so a session keeps one orientation. The options gate the turning, not the toggle: a
+            // second turned-over flip puts the raw picture back as it was, rotation or not.
+            if turned.is_some_and(|t| t.0) {
+                self.flip_rotation = match self.flip_rotation {
+                    Some(_) => None,
+                    None => Some(FlipRotation { flip_unix: finished_unix, turned_over_from: turned.unwrap().1 }),
+                };
+            }
             let rec = json!({ "finished_unix": finished_unix, "pre": f.pre, "slew_s": f.slew_s, "total_s": total, "image_turned_over": f.centre.map(|c| c.1), "turned_over": turned.map(|t| t.0), "turned_over_from": turned.map(|t| t.1),
+                "flip_rotation": self.flip_rotation.map(|r| r.sidecar()),
                 "calibration": cal_txt, "summary": summary, "target_px": f.centre.map(|c| c.0), "post_error_px": post_error_px, "result": result,
                 "mount_flags_before": f.flags_before, "mount_flags_after": flags_after, "mount_hour_angle_h": f.mount_ha_h, "attempt": attempt, "search": f.searched });
             let _ = crate::config::set(self.storage.config_file(), "last_flip", rec.clone());
@@ -2688,6 +2751,11 @@ impl Engine {
         self.status.auto_flip = AutoFlipStatus {
             enabled: self.auto_flip.enabled, record_min: self.auto_flip.record_min, flip_min: self.auto_flip.flip_min,
             stage: flip_stage, message, resume_pending: resume,
+        };
+        self.status.flip_rotation = FlipRotationStatus {
+            rotate_recordings: self.flip_rotate_recordings, rotate_live: self.flip_rotate_live,
+            active: self.flip_rotation.is_some(), flip_unix: self.flip_rotation.map(|r| r.flip_unix),
+            turned_over_from: self.flip_rotation.map(|r| r.turned_over_from),
         };
         self.status.clock = ClockStatus { ntp_synchronized: self.ntp_sync };
         self.status.site = self.site.map(|s| SiteStatus { latitude: s.latitude, longitude: s.longitude });
@@ -3598,6 +3666,14 @@ impl Engine {
                     mount_ha_h, turned: None, cal_gen0: self.cal_generation, not_in_view_since: None, flags_before, auto, sent: target, search: None, searched: None });
                 Ok(json!({ "target_ra_hours": target.0, "target_dec_deg": target.1 }))
             }
+            Command::SetFlipRotation { rotate_recordings, rotate_live } => {
+                if let Some(on) = rotate_recordings { self.flip_rotate_recordings = on; }
+                if let Some(on) = rotate_live { self.flip_rotate_live = on; }
+                crate::config::set(self.storage.config_file(), "flip_rotation", json!({ "rotate_recordings": self.flip_rotate_recordings, "rotate_live": self.flip_rotate_live }))?;
+                self.event("flip_rotation_settings", json!({ "rotate_recordings": self.flip_rotate_recordings, "rotate_live": self.flip_rotate_live, "active": self.flip_rotation.is_some() }));
+                self.publish();
+                Ok(json!({ "rotate_recordings": self.flip_rotate_recordings, "rotate_live": self.flip_rotate_live, "active": self.flip_rotation.is_some() }))
+            }
             Command::SetAutoFlip { enabled, record_min, flip_min } => {
                 if !(1.0..=60.0).contains(&record_min) || !(0.0..=60.0).contains(&flip_min) {
                     return Err("record 1 to 60 minutes before the meridian and flip 0 to 60 minutes after it".into());
@@ -4075,6 +4151,8 @@ impl Engine {
                     burst_time_sum: 0.0,
                     resumed: start.as_ref().map(|r| (r.after, r.gap_s)),
                     filter: filter.clone(),
+                    rotate180: false,
+                    flip_rotation: None,
                     turn_began: None,
                     turn_s: None,
                     wheel_wait: None,
@@ -4180,6 +4258,8 @@ impl Engine {
                     burst_time_sum: 0.0,
                     resumed: start.as_ref().map(|r| (r.after, r.gap_s)),
                     filter: None,
+                    rotate180: false,
+                    flip_rotation: None,
                     turn_began: None,
                     turn_s: None,
                     wheel_wait: None,
@@ -6584,6 +6664,7 @@ impl Engine {
             "dead_reckoning": self.dead.is_some(), "unguided_drift_px_s": self.drift_model.drift().map(|d| [d.x, d.y]), "sun_held": self.sun_held, "learned_drift_px_s": self.sun_model.learned_drift().map(|d| [d.x, d.y]), "sun_for_mask": self.corona.lock().ok().and_then(|c| c.sun),
             "mount_tracking": self.mount_tracking, "fps": self.fps_ema, "save_lost_frames": self.save_lost, "lost_saved": self.lost_saved,
             "auto_flip": { "enabled": self.auto_flip.enabled, "recorded": self.auto_pre.is_some(), "done": self.auto_done, "late": self.auto_late },
+            "flip_rotation": { "rotate_recordings": self.flip_rotate_recordings, "rotate_live": self.flip_rotate_live, "active": self.flip_rotation.map(|r| r.sidecar()) },
             "flip_phase": self.flip.as_ref().map(|f| f.phase), "mount_flags": self.mount.as_ref().and_then(|m| m.raw_flags()), "auto_flip_attempts": self.auto_attempts, "calibration_generation": self.cal_generation,
         })
     }
@@ -7016,11 +7097,12 @@ impl Engine {
             }
             Job::Capture(job) => {
                 self.restore_lanes(&job);
-                let CaptureJob { sink, sink_no, phase, kind, name, burst_no, resumed, .. } = *job;
+                let CaptureJob { sink, sink_no, phase, kind, name, burst_no, resumed, flip_rotation, .. } = *job;
                 if let CapPhase::Capturing { stem, taken, started } = phase {
                     sink.end();
-                    let sc = self.sidecar(if kind == "burst" { "burst" } else { "sequence" }, json!({ "name": name, "burst": burst_no, "frames": taken, "duration_s": started.elapsed().as_secs_f64(), "stopped_early": why, "resumed_after": resumed.map(|r| r.0), "gap_s": resumed.map(|r| r.1) }));
+                    let sc = self.sidecar(if kind == "burst" { "burst" } else { "sequence" }, json!({ "name": name, "burst": burst_no, "frames": taken, "duration_s": started.elapsed().as_secs_f64(), "stopped_early": why, "resumed_after": resumed.map(|r| r.0), "gap_s": resumed.map(|r| r.1), "flip_rotation": flip_rotation.clone() }));
                     self.write_sidecar(&stem, &sc);
+                    self.note_turned_drops(flip_rotation.is_some(), sink.dropped(), burst_no);
                 }
                 sink.close();
                 self.draining_no = sink_no;
@@ -7208,6 +7290,13 @@ impl Engine {
             }
             let instrument = self.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default();
             let ctl = |id: &str| self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
+            // Issue #81: decided once, at the burst's start, whether its frames are turned back after the flip.
+            let rotation = self.recording_flip_rotation();
+            let mut fits_comments = vec![format!("flat applied to preview only: {}", if self.status.flats.applied { "yes" } else { "no" }), "frames are raw".into()];
+            if let Some(r) = rotation {
+                let when = chrono::DateTime::from_timestamp(r.flip_unix, 0).map(|t| t.format("%Y-%m-%dT%H:%M:%SZ").to_string()).unwrap_or_default();
+                fits_comments.push(format!("rotated 180 degrees after a meridian flip at {when}"));
+            }
             let fits_meta = rustflare_capture::FitsMeta {
                 instrument: Some(instrument.clone()),
                 exposure_us: ctl(CTRL_EXPOSURE_US),
@@ -7218,7 +7307,7 @@ impl Engine {
                 rotator_pa_deg: self.rotator_angles().map(|a| a.1),
                 sensor_temp_c: self.sensor_temps().0,
                 set_temp_c: self.sensor_temps().1,
-                comments: vec![format!("flat applied to preview only: {}", if self.status.flats.applied { "yes" } else { "no" }), "frames are raw".into()],
+                comments: fits_comments,
                 wcs: None,
             };
             let spec = BurstSpec { stem: stem.clone(), format: job.format, instrument, max_file_bytes: job.max_file, fits_meta };
@@ -7238,6 +7327,11 @@ impl Engine {
             self.status.capture.file = Some(rel(&self.data_dir(), &stem));
             job.disc_track.clear();
             job.phase = CapPhase::Capturing { stem, started: now, taken: 0 };
+            job.rotate180 = rotation.is_some();
+            job.flip_rotation = rotation.map(|r| r.sidecar());
+            if job.rotate180 {
+                self.event("flip_rotation_applied", json!({ "burst": job.burst_no, "flip_rotation": job.flip_rotation }));
+            }
             self.plan_burst_started(job.burst_no);
         }
         if let Some(l) = job.lanes.as_mut() {
@@ -7252,10 +7346,18 @@ impl Engine {
         }
         // coronagraph lane: the frame is saved raw; remember where the model puts the disc in it (blacked out after stacking)
         let frame_bytes = frame.data.len() as u64;
+        // Issue #81: a turned frame's disc positions turn with it, so the stacker blacks out the right place.
+        let (fw, fh) = (frame.width as f64, frame.height as f64);
         let disc_pos = job.lanes.as_ref().filter(|l| l.specs[l.current].mask_disc).map(|_| match self.status.sun.as_ref() {
-            Some(s) => [(s.pos.x * 10.0).round() as f32 / 10.0, (s.pos.y * 10.0).round() as f32 / 10.0, (s.radius * 10.0).round() as f32 / 10.0],
+            Some(s) => {
+                let (x, y) = if job.rotate180 { (fw - 1.0 - s.pos.x, fh - 1.0 - s.pos.y) } else { (s.pos.x, s.pos.y) };
+                [(x * 10.0).round() as f32 / 10.0, (y * 10.0).round() as f32 / 10.0, (s.radius * 10.0).round() as f32 / 10.0]
+            }
             None => [0.0, 0.0, 0.0],
         });
+        // Issue #81: turn the frame before it reaches the ring, so the file, the SER/FITS Bayer header and a stack
+        // made from memory all see the same (turned) picture. Analysis and guiding above keep sensor coordinates.
+        if job.rotate180 { frame.rotate180(); }
         let CapPhase::Capturing { stem, started, taken } = &mut job.phase else { unreachable!() };
         if job.drop_when_full {
             match job.sink.try_push(frame) {
@@ -7306,13 +7408,16 @@ impl Engine {
                 self.submit_stack(&job, end_id, end_first, end_last, &stem, cur);
             }
         }
+        let dropped = job.sink.dropped();
+        self.note_turned_drops(job.rotate180, dropped, job.burst_no);
         let sc = self.sidecar(
             if job.kind == "burst" { "burst" } else { "sequence" },
             json!({ "name": job.name, "burst": job.burst_no, "of": job.total_bursts, "frames": taken,
                     "format": match job.format { Format::Png => "png", Format::Fits => "fits", Format::Ser => "ser" },
-                    "dropped_frames": job.sink.dropped(),
+                    "dropped_frames": dropped,
                     "duration_s": started.elapsed().as_secs_f64(), "stopped_early": stop,
                     "resumed_after": job.resumed.map(|r| r.0), "gap_s": job.resumed.map(|r| r.1),
+                    "flip_rotation": job.flip_rotation,
                     "filter": self.current_filter(), "filter_turn_s": job.turn_s,
                     "lane": job.lanes.as_ref().map(|l| l.specs[l.current].name.clone()),
                     "disc_track": if job.disc_track.is_empty() { Value::Null } else { json!(job.disc_track) } }),
@@ -8409,6 +8514,8 @@ impl Engine {
             }))
             && self.bridge.send_burst(&json!({ "t": "burst", "ring": job.sink_no, "id": no, "first": first, "count": count, "stem": rel_name,
                 "keep_percent": self.after.stack_keep_percent, "exposure_us": exposure, "gain": gain, "calibration": calibration,
+                // issue #81 (ADR 0048): a turned burst, so the stacker turns its dark and flat with the frames
+                "flip_rotation": job.flip_rotation,
                 "disc": if job.disc_track.is_empty() { Value::Null } else { json!(job.disc_track) } }));
         if !sent {
             self.fallback(no, if count < 4 { "the burst has too few frames" } else { "the stacker could not be reached" }, Some(&job.sink));

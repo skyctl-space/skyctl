@@ -169,6 +169,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Tracking**
 :   The mount turning at the target's own speed so it stays in the frame instead of drifting out.
 
+**Turn over after a flip**
+:   An optional setting (Aim, Meridian flip, off by default): after a flip that turned the mount over, recordings are rotated 180 degrees back, so the whole session keeps one orientation. Turning costs processing time on every frame and may lower the frame rate on a big sensor. The live view can turn with them.
+
 **USB 3**
 :   The fast USB link (the blue ports on a Raspberry Pi). A large camera on USB 2 runs at about a quarter of its speed.
 

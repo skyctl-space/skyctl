@@ -163,6 +163,28 @@ impl Calibration {
         c
     }
 
+    /// The same calibration turned 180 degrees, for a recording whose frames were turned 180 degrees after a meridian
+    /// flip (issue #81, ADR 0048): a dark's hot pixel and a flat's dust shadow are fixed to the sensor, so they must
+    /// turn with the frames or they land on the wrong pixels. A 180-degree turn of a row-major picture is a reversal
+    /// of the pixel order, for the dark, the flat and its inverse alike. The mosaic inverse flat is not carried over:
+    /// it is recomputed from the turned flat by `for_mosaic`, whose per-position means swap with the turn exactly as
+    /// the turned mosaic's pattern does. The calibration in the library/catalog is never altered: this is a copy.
+    pub fn rotated180(&self) -> Calibration {
+        fn turned(a: &Option<Arc<Vec<f32>>>) -> Option<Arc<Vec<f32>>> {
+            a.as_ref().and_then(|v| if v.len() == 0 { None } else { Some(Arc::new(v.iter().rev().copied().collect())) })
+        }
+        Calibration {
+            width: self.width,
+            height: self.height,
+            dark: turned(&self.dark),
+            flat: turned(&self.flat),
+            inv_flat: turned(&self.inv_flat),
+            flat_dark_applied: self.flat_dark_applied,
+            cfa_inv: Arc::new(OnceLock::new()),
+            inv_only: self.inv_only,
+        }
+    }
+
     /// Calibrate and bin a raw frame by `n` in one pass; for n = 2 (what ranking and alignment use) it is a vectorised kernel that
     /// never builds the full-size float frame.
     pub fn bin_calibrated(&self, raw: &[u16], w: usize, h: usize, n: usize) -> crate::image::Img {
@@ -203,6 +225,10 @@ impl Calibration {
 pub struct Settings {
     pub exposure_us: Option<f64>,
     pub gain: Option<f64>,
+    /// The recording's frames were turned 180 degrees after a meridian flip (issue #81, ADR 0048): the sidecar's
+    /// `details.flip_rotation.rotated180`, or the recorder's burst message for a burst stacked from memory. The
+    /// dark and flat are turned with the frames (see `Calibration::rotated180`).
+    pub rotated180: bool,
 }
 
 impl Settings {
@@ -210,7 +236,8 @@ impl Settings {
         let Ok(text) = std::fs::read_to_string(crate::master::note_path(recording)) else { return Settings::default() };
         let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return Settings::default() };
         let num = |a: &str, b: &str| v.get(a).and_then(|c| c.get(b)).and_then(|x| x.as_f64());
-        Settings { exposure_us: num("controls", "exposure_us").or_else(|| num("details", "exposure_us")), gain: num("controls", "gain").or_else(|| num("details", "gain")) }
+        let rotated180 = v.get("details").and_then(|d| d.get("flip_rotation")).and_then(|f| f.get("rotated180")).and_then(|x| x.as_bool()).unwrap_or(false);
+        Settings { exposure_us: num("controls", "exposure_us").or_else(|| num("details", "exposure_us")), gain: num("controls", "gain").or_else(|| num("details", "gain")), rotated180 }
     }
 }
 
@@ -250,6 +277,17 @@ impl CalSet {
                 Some((_, d)) => c.dark = Some(d.clone()),
                 None => notes.push(format!("no dark matches {:?} us at gain {:?}: not applied", s.exposure_us.map(|e| e.round()), s.gain)),
             }
+        }
+        if s.rotated180 {
+            // the frames were turned after a flip, so the calibration turns with them (issue #81, ADR 0048)
+            let (has_dark, has_flat) = (c.dark.is_some(), c.flat.is_some() || c.inv_flat.is_some());
+            c = c.rotated180();
+            notes.push(match (has_dark, has_flat) {
+                (true, true) => "dark and flat: turned 180 degrees with the recording (its frames were turned over after a meridian flip)".into(),
+                (true, false) => "dark: turned 180 degrees with the recording (its frames were turned over after a meridian flip)".into(),
+                (false, true) => "flat: turned 180 degrees with the recording (its frames were turned over after a meridian flip)".into(),
+                (false, false) => "no dark or flat was applied, so nothing was turned with this turned recording".into(),
+            });
         }
         (c, notes)
     }
@@ -445,6 +483,73 @@ mod record_tests {
         let old = choice_from_record(&json!({ "dark": none, "flat": none }), &dir, "catalog.json");
         assert_eq!(old.flat_dark, None);
         assert!(!old.notes.iter().any(|n| n.contains("flat_dark")), "{:?}", old.notes);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod turned_calibration_tests {
+    use super::*;
+
+    /// Issue #81 (ADR 0048): a burst turned 180 degrees after a flip is stacked against the dark and flat turned
+    /// with it, so a hot pixel and a dust shadow that are fixed to the sensor still land on their own pixels.
+    #[test]
+    fn a_turned_burst_is_calibrated_with_a_turned_dark_and_flat() {
+        let (w, h) = (8usize, 6usize);
+        let at = |x: usize, y: usize| y * w + x;
+        let (hot, dust) = (at(2, 1), at(5, 4)); // sensor positions of the hot pixel and the dust shadow
+        let mut dark = vec![100.0f32; w * h];
+        dark[hot] = 5000.0;
+        let mut flat = vec![1.0f32; w * h];
+        flat[dust] = 0.5;
+        let inv_flat: Vec<f32> = flat.iter().map(|v| 1.0 / v).collect();
+        let cal = Calibration { width: w, height: h, dark: Some(Arc::new(dark.clone())), flat: Some(Arc::new(flat.clone())), inv_flat: Some(Arc::new(inv_flat)), ..Default::default() };
+        // what the sensor saw: a flat 1000-unit sky through the flat, plus the dark current (and the hot pixel)
+        let sensor: Vec<u16> = (0..w * h).map(|i| (1000.0 * flat[i] + dark[i]) as u16).collect();
+        // what the turned recording holds: the same pixels, reversed
+        let turned_raw: Vec<u16> = sensor.iter().rev().copied().collect();
+        let (thot, tdust) = (w * h - 1 - hot, w * h - 1 - dust);
+
+        // turned calibration: the hot pixel is taken off and the dust shadow divided out, everywhere flat
+        let out = cal.rotated180().apply(&turned_raw);
+        assert!(out.iter().all(|v| (v - 1000.0).abs() < 0.01), "turned calibration leaves a flat sky: {:?}", &out[..6]);
+        assert_eq!(cal.dark.as_ref().unwrap()[hot], 5000.0, "the library calibration itself is not turned");
+        // as a mosaic (colour) calibration too: the per-photosite inverse flat is recomputed from the turned flat,
+        // whose position means swap with the turn exactly as the turned mosaic's pattern does
+        let out_mosaic = cal.rotated180().for_mosaic().apply(&turned_raw);
+        assert!(out_mosaic.iter().all(|v| (v - 1000.0).abs() < 150.0), "turned mosaic calibration roughly flattens: {:?}", &out_mosaic[..6]);
+        // without the turn the hot pixel survives as a spike on the turned frame, and the dust correction lands wrong
+        let wrong = cal.apply(&turned_raw);
+        assert!(wrong[thot] > 5000.0, "unturned dark leaves the hot pixel: {}", wrong[thot]);
+        assert!((wrong[tdust] - 1000.0).abs() > 100.0, "unturned flat misplaces the dust shadow: {}", wrong[tdust]);
+
+        // through CalSet::for_settings, which is how a stacking run chooses: rotated180 in the settings turns the
+        // dark and the flat it hands out, and says so
+        let mut set = CalSet::default();
+        set.darks.push((Settings { exposure_us: Some(1000.0), gain: Some(10.0), rotated180: false }, Arc::new(dark)));
+        set.flat = Some(Calibration { width: w, height: h, flat: Some(Arc::new(flat)), inv_flat: Some(Arc::new(vec![1.0; w * h])), ..Default::default() });
+        let (c, notes) = set.for_settings(Settings { exposure_us: Some(1000.0), gain: Some(10.0), rotated180: true });
+        assert!(notes.iter().any(|n| n.contains("turned 180 degrees with the recording")), "{notes:?}");
+        let out = c.apply(&turned_raw);
+        assert!(out.iter().all(|v| (v - 1000.0).abs() < 0.01), "for_settings turned calibration leaves a flat sky");
+        // and an unturned burst gets the calibration as it is, with no such note
+        let (c2, notes2) = set.for_settings(Settings { exposure_us: Some(1000.0), gain: Some(10.0), rotated180: false });
+        assert!(!notes2.iter().any(|n| n.contains("turned 180")), "{notes2:?}");
+        assert_eq!(c2.dark.as_ref().unwrap()[hot], 5000.0);
+    }
+
+    #[test]
+    fn a_sidecar_saying_rotated180_makes_the_settings_rotated() {
+        let dir = std::env::temp_dir().join(format!("rf-turned-sidecar-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let rec = dir.join("burst.ser");
+        std::fs::write(dir.join("burst.json"), r#"{"details":{"flip_rotation":{"rotated180":true,"flip_unix":1}}}"#).unwrap();
+        assert!(Settings::from_sidecar(&rec).rotated180);
+        std::fs::write(dir.join("burst.json"), r#"{"details":{"flip_rotation":null}}"#).unwrap();
+        assert!(!Settings::from_sidecar(&rec).rotated180);
+        std::fs::write(dir.join("burst.json"), r#"{"details":{}}"#).unwrap();
+        assert!(!Settings::from_sidecar(&rec).rotated180);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

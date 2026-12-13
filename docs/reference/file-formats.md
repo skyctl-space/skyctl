@@ -58,6 +58,7 @@ Written when a burst ends. Keys: `kind` (`burst`, `sequence`, `lane`, `flat`, `d
 | `filter`, `filter_turn_s`, `lane` | the filter the wheel was at (read back) and the seconds the wheel took to turn to it before the burst (null when it did not turn); a lane's name. `filter` is also at the top level of the note, with `filter_wheel` (model, slot, slots), and in `calibration_key` |
 | `stack` | when the burst was stacked from memory: the stack's file and numbers |
 | `disc_track` | prominence lane with the coronagraph: one `[x, y, radius]` per frame, in pixels of the recorded frame, from the Sun model; radius 0 where the Sun was not in view. Frame *i* of the SER is entry *i* |
+| `flip_rotation` | null, or `{rotated180: true, flip_unix, flip_utc, turned_over_from}` when the burst's frames were turned 180 degrees after a meridian flip turned the mount over (issue #81, the Aim tab option, off by default): the flip's finish time (Unix seconds and UTC) and how the turn-over was known (`the picture`, or `assumed`). The SER colour id and the FITS `BAYERPAT` of a turned colour burst name the turned pattern; a turned FITS burst also carries a COMMENT card saying so |
 
 The stacker reads `controls.exposure_us` and `controls.gain` to pick the matching dark.
 

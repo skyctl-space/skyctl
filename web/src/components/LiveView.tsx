@@ -56,6 +56,10 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
   const d = display
   const hud = useHudLayout()
   const selecting = region.active
+  // Issue #81: after a flip that turned the mount over, turn the picture (and its frame-coordinate overlays) back,
+  // when the option is on. Display only; while choosing a region the picture stays as the sensor sees it, so the
+  // selection is in sensor coordinates.
+  const flipRot = !!status?.flip_rotation?.active && !!status?.flip_rotation?.rotate_live && !selecting
   // choosing a region needs the picture as it is: no zoom or pan to move the sensor under the selection
   useEffect(() => { if (selecting) setDisplay({ zoom: 1, panX: 0, panY: 0 }) }, [selecting]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -82,8 +86,9 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
     drag.current = null
     if (!s || s.moved || !anchorPick || !cam) return
     const r = inner.current!.getBoundingClientRect() // already includes zoom/pan
-    const x = ((e.clientX - r.left) / r.width) * cam.width
-    const y = ((e.clientY - r.top) / r.height) * cam.height
+    let x = ((e.clientX - r.left) / r.width) * cam.width
+    let y = ((e.clientY - r.top) / r.height) * cam.height
+    if (flipRot) { x = cam.width - x; y = cam.height - y } // the picture is turned: the tap is in sensor coordinates
     onPicked()
     try { await api('POST', '/tracking/start', { mode: 'anchor', x, y }) } catch (err) { reportError(err, 'Tracking the feature') }
   }
@@ -126,11 +131,11 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
         <filter id="rf-tint-red" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values={matrix(1, 0.12, 0.05)} /></filter>
       </svg>
       <div ref={inner} className="zoomed" style={{ transform: `translate(${d.panX}px, ${d.panY}px) scale(${d.zoom})` }}>
-        <img src={`/stream.mjpg?fps=${d.fps}${streamTry ? `&r=${streamTry}` : ''}`} alt="live view" draggable={false} style={{ filter: cssFilter(d) }}
+        <img src={`/stream.mjpg?fps=${d.fps}${streamTry ? `&r=${streamTry}` : ''}`} alt="live view" draggable={false} style={{ filter: cssFilter(d), transform: flipRot ? 'rotate(180deg)' : undefined }}
           onLoad={() => { errors.current = 0; force((n) => n + 1) }}
           onError={() => { window.clearTimeout(retryTimer.current); errors.current += 1; retryTimer.current = window.setTimeout(() => setStreamTry((n) => n + 1), Math.min(10000, 800 * 2 ** Math.min(errors.current, 4))) }} />
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" style={d.overlays ? undefined : { display: 'none' }}>
-          <g fill="none" strokeWidth={stroke}>
+          <g fill="none" strokeWidth={stroke} transform={flipRot ? `rotate(180 ${cx} ${cy})` : undefined}>
             {d.grid && <path stroke="#ff3b30" opacity={0.4} d={`M${W / 3} 0V${H}M${(2 * W) / 3} 0V${H}M0 ${H / 3}H${W}M0 ${(2 * H) / 3}H${W}`} />}
             {d.rings > 0 && (
               <g stroke="#ff3b30" opacity={0.9}>

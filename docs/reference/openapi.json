@@ -1300,6 +1300,44 @@
         ],
         "type": "object"
       },
+      "FlipRotationStatus": {
+        "description": "Recording (and optionally live-view) frames turned 180 degrees after a meridian flip turned the mount over (issue #81): both options off by default, and both only take effect while `active` (a flip that turned the mount over happened in this run; a second one turns it back and clears `active`).",
+        "properties": {
+          "active": {
+            "description": "The mount has turned over (an odd number of times, by a flip assist) since the app started.",
+            "type": "boolean"
+          },
+          "flip_unix": {
+            "description": "When that flip finished (Unix seconds); None while not active.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rotate_live": {
+            "description": "Also rotate the live view the same way (the browser turns the picture; tracking keeps sensor coordinates).",
+            "type": "boolean"
+          },
+          "rotate_recordings": {
+            "description": "Record frames after the flip rotated 180 degrees, so the session keeps one orientation.",
+            "type": "boolean"
+          },
+          "turned_over_from": {
+            "description": "How the turn-over was known (\"the picture\", or \"assumed\" when the target was not in view).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "active",
+          "rotate_live",
+          "rotate_recordings"
+        ],
+        "type": "object"
+      },
       "FlipStatus": {
         "properties": {
           "detail": {
@@ -3575,6 +3613,14 @@
               }
             ]
           },
+          "flip_rotation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FlipRotationStatus"
+              }
+            ],
+            "description": "Turning the picture over after a meridian flip (issue #81), its options and whether it is in effect now."
+          },
           "flip_target": {
             "anyOf": [
               {
@@ -3830,6 +3876,7 @@
           "darks",
           "eclipse_settings",
           "flats",
+          "flip_rotation",
           "focus",
           "guide_params",
           "guiding",
@@ -7846,6 +7893,48 @@
           "moves"
         ],
         "x-safety": "moves"
+      }
+    },
+    "/api/mount/flip-rotation": {
+      "put": {
+        "description": "Mount: flip rotation. Body: `{\"rotate_recordings\"?,\"rotate_live\"?}`: after a meridian flip that turned the mount over, rotate recorded frames 180 degrees (and optionally the live view) so the session keeps one orientation; both off by default, a second turned-over flip turns it back. `status.flip_rotation` carries the options, `active`, `flip_unix` and `turned_over_from`. Rotated bursts say `details.flip_rotation` in their sidecar (flip time, how the turn-over was known); the SER colour id and the FITS `BAYERPAT` change with the turn",
+        "operationId": "put_api_mount_flip_rotation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Mount: flip rotation",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings"
       }
     },
     "/api/mount/goto": {
