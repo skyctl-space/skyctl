@@ -107,7 +107,33 @@ struct FlipState {
     flags_before: Option<String>,
     /// Started by the automatic flip (which tries again when the mount did not turn over).
     auto: bool,
+    /// Where the flip sent the mount (RA hours, Dec degrees): the search goes round it and, when it finds nothing, the mount is sent back to it.
+    sent: (f64, f64),
+    /// The search for the target when it is not in view after the slew (ADR 0047, point 6), while it runs.
+    search: Option<FlipSearch>,
+    /// What the search did, for the record of the flip: steps looked at and where it found the target (offset from `sent`, degrees), if it did.
+    searched: Option<Value>,
 }
+
+/// A search round the point a flip sent the mount to: a look at each offset of `steps` in turn, nearest first, for the tracker to find the target.
+struct FlipSearch {
+    steps: Vec<(f64, f64)>,
+    /// The step the mount is at or going to (None before the first look).
+    i: Option<usize>,
+    /// Whether the mount is still slewing to that step (else it is waiting for the tracker).
+    slewing: bool,
+    moved: bool,
+    since: Instant,
+    seen_since: Option<Instant>,
+    state_errors: u32,
+}
+
+/// The target out of view this long after the slew and the flip starts looking for it (ADR 0047).
+const FLIP_SEARCH_AFTER_S: u64 = 8;
+/// How long the search waits at each step for the tracker to find the target.
+const FLIP_SEARCH_WAIT_S: u64 = 3;
+/// The target must stay in view this long at a step to count as found.
+const FLIP_SEARCH_CONFIRM_S: u64 = 2;
 
 /// The target out of view this long after the slew and the flip stops waiting for it.
 /// A camera that opened and failed without one picture this many times in a row is not reconnected any more (issue #329).
@@ -2314,7 +2340,7 @@ impl Engine {
             let finished_unix = chrono::Utc::now().timestamp();
             let rec = json!({ "finished_unix": finished_unix, "pre": f.pre, "slew_s": f.slew_s, "total_s": total, "image_turned_over": f.centre.map(|c| c.1), "turned_over": turned.map(|t| t.0), "turned_over_from": turned.map(|t| t.1),
                 "calibration": cal_txt, "summary": summary, "target_px": f.centre.map(|c| c.0), "post_error_px": post_error_px, "result": result,
-                "mount_flags_before": f.flags_before, "mount_flags_after": flags_after, "mount_hour_angle_h": f.mount_ha_h, "attempt": attempt });
+                "mount_flags_before": f.flags_before, "mount_flags_after": flags_after, "mount_hour_angle_h": f.mount_ha_h, "attempt": attempt, "search": f.searched });
             let _ = crate::config::set(self.storage.config_file(), "last_flip", rec.clone());
             self.event("flip_done", rec.clone());
             self.arm_pointing_prompt();
@@ -2359,7 +2385,8 @@ impl Engine {
         }
         f.last_check = Instant::now();
         let elapsed = f.started.elapsed();
-        self.status.flip = Some(FlipStatus { phase: f.phase, elapsed_s: elapsed.as_secs_f64(), detail: String::new() });
+        let detail = f.search.as_ref().map(|q| format!("step {} of {}", q.i.map_or(0, |i| i + 1), q.steps.len())).unwrap_or_default();
+        self.status.flip = Some(FlipStatus { phase: f.phase, elapsed_s: elapsed.as_secs_f64(), detail });
         if elapsed > Duration::from_secs(1500) {
             self.finish_flip("gave up after 25 minutes".into(), None);
             self.status.error = Some("meridian flip assist timed out".into());
@@ -2395,7 +2422,15 @@ impl Engine {
                         // Never act on the model's position from before the slew: it is frozen where the Sun was. If the picture shows nothing
                         // (the pointing is off by more than the field, a dark frame, cloud), stop waiting and say so.
                         let since = *f.not_in_view_since.get_or_insert_with(Instant::now);
-                        if since.elapsed() >= Duration::from_secs(FLIP_NOT_IN_VIEW_S) {
+                        if f.searched.is_none() && !self.dark_now && since.elapsed() >= Duration::from_secs(FLIP_SEARCH_AFTER_S) {
+                            let steps = crate::pointing::search_offsets(crate::pointing::SEARCH_STEP_DEG, crate::pointing::SEARCH_RADIUS_DEG);
+                            let n = steps.len();
+                            f.searched = Some(json!({ "looks": 0, "of": n, "found": null }));
+                            f.search = Some(FlipSearch { steps, i: None, slewing: false, moved: false, since: Instant::now(), seen_since: None, state_errors: 0 });
+                            f.phase = "searching";
+                            let sent = f.sent;
+                            self.event("flip_search_started", json!({ "looks": n, "sent": sent }));
+                        } else if since.elapsed() >= Duration::from_secs(FLIP_NOT_IN_VIEW_S) && (f.searched.is_some() || self.dark_now) {
                             f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                             self.finish_flip(format!("the {} is not in view after the flip: centre it by hand, then press Hold position (the recording was not resumed)", noun), None);
                         }
@@ -2421,6 +2456,97 @@ impl Engine {
                         }
                     }
                 }
+            }
+            "searching" => {
+                // ADR 0047, point 6: the target is not where the flip sent the mount. Look round that place, nearest first, a short slew and a few seconds
+                // at each step, until the tracker finds it. STOP ends it (it ends the flip), and so does a mount that stops answering, a limit, a dark picture
+                // or the radius being used up.
+                let Some(mut fs) = f.search.take() else { return self.finish_flip("the search lost its state".into(), None) };
+                let sent = f.sent;
+                let rate = f.rate;
+                let n = fs.steps.len();
+                if self.dark_now {
+                    f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
+                    let looks = fs.i.map_or(0, |i| i + 1);
+                    let _ = self.mount.as_mut().map(|m| m.goto_equatorial(sent.0, sent.1));
+                    return self.finish_flip(format!("the picture went dark while looking for the {noun}: the search stopped and the mount was sent back to where the flip aimed it ({looks} of {n} looks made); centre it by hand, then press Hold position (the recording was not resumed)"), None);
+                }
+                let Some(m) = self.mount.as_mut() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
+                let at = |i: usize| crate::pointing::apply(sent, fs.steps[i].0, fs.steps[i].1);
+                match fs.i {
+                    None => {
+                        // the first look
+                        let (ra, dec) = at(0);
+                        if let Err(e) = m.goto_equatorial(ra, dec) {
+                            f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
+                            return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; centre it by hand, then press Hold position (the recording was not resumed)"), None);
+                        }
+                        self.mount_tracking = false;
+                        fs.i = Some(0);
+                        fs.slewing = true;
+                        fs.moved = false;
+                        fs.since = Instant::now();
+                    }
+                    Some(i) if fs.slewing => match m.state() {
+                        Err(_) => {
+                            fs.state_errors += 1;
+                            if fs.state_errors > 10 {
+                                f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
+                                return self.finish_flip(format!("the mount stopped answering during the search for the {noun}; centre it by hand, then press Hold position"), None);
+                            }
+                        }
+                        Ok(st) => {
+                            fs.state_errors = 0;
+                            fs.moved = fs.moved || st.slewing == Some(true);
+                            if st.slewing == Some(false) && (fs.moved || fs.since.elapsed() > Duration::from_secs(8)) {
+                                let r = m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true));
+                                if r.is_ok() { self.mount_tracking = true; self.mount_rate = rate; }
+                                fs.slewing = false;
+                                fs.since = Instant::now();
+                                fs.seen_since = None;
+                                let _ = i;
+                            }
+                        }
+                    },
+                    Some(i) => {
+                        // waiting at a step: found when the tracker holds the target for a moment, else on to the next step
+                        if in_view {
+                            let t = *fs.seen_since.get_or_insert_with(Instant::now);
+                            if t.elapsed() >= Duration::from_secs(FLIP_SEARCH_CONFIRM_S) {
+                                let (dra, ddec) = fs.steps[i];
+                                f.searched = Some(json!({ "looks": i + 1, "of": n, "found": { "dra_deg": dra, "ddec_deg": ddec } }));
+                                f.not_in_view_since = None;
+                                f.phase = "settling";
+                                f.slew_done_at = Some(Instant::now() - Duration::from_secs(6)); // already settled
+                                self.event("flip_search_found", json!({ "look": i + 1, "of": n, "dra_deg": dra, "ddec_deg": ddec }));
+                                return;
+                            }
+                        } else {
+                            fs.seen_since = None;
+                            if fs.since.elapsed() >= Duration::from_secs(FLIP_SEARCH_WAIT_S) {
+                                if i + 1 >= n {
+                                    f.searched = Some(json!({ "looks": n, "of": n, "found": null }));
+                                    f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
+                                    let _ = m.goto_equatorial(sent.0, sent.1);
+                                    self.event("flip_search_exhausted", json!({ "looks": n, "radius_deg": crate::pointing::SEARCH_RADIUS_DEG }));
+                                    return self.finish_flip(format!("the {noun} was not found within {:.1} degrees of where the flip aimed ({n} looks); the mount was sent back to the aim: centre it by hand, then press Hold position (the recording was not resumed)", crate::pointing::SEARCH_RADIUS_DEG), None);
+                                }
+                                let (ra, dec) = at(i + 1);
+                                if let Err(e) = m.goto_equatorial(ra, dec) {
+                                    f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
+                                    return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; centre it by hand, then press Hold position (the recording was not resumed)"), None);
+                                }
+                                self.mount_tracking = false;
+                                fs.i = Some(i + 1);
+                                fs.slewing = true;
+                                fs.moved = false;
+                                fs.since = Instant::now();
+                            }
+                        }
+                    }
+                }
+                if let Some(i) = fs.i { f.searched = Some(json!({ "looks": i + 1, "of": n, "found": null })); }
+                f.search = Some(fs);
             }
             "recalibrating" => {
                 // the flip may have swapped the axes: measure them again, then go back to the target
@@ -2537,6 +2663,10 @@ impl Engine {
                 let what = match phase {
                     "slewing" => "the mount is turning over".to_string(),
                     "settling" => format!("settling, looking for the {}", self.noun()),
+                    "searching" => {
+                        let (i, n) = self.flip.as_ref().and_then(|f| f.search.as_ref()).map(|s| (s.i.map_or(0, |i| i + 1), s.steps.len())).unwrap_or((0, 0));
+                        format!("the {} is not where the mount was sent: looking around it, step {i} of {n}", self.noun())
+                    }
                     "centring" => format!("centring the {} where it was", self.noun()),
                     "recalibrating" => "recalibrating the guider".to_string(),
                     "re-centring" => format!("bringing the {} back to its place", self.noun()),
@@ -3465,7 +3595,7 @@ impl Engine {
                 self.mount_tracking = false;
                 self.last_flip = Some(json!({ "pre": pre, "started_unix": now_unix, "mount_hour_angle_h": mount_ha_h}));
                 self.flip = Some(FlipState { started: Instant::now(), pre, moved: false, last_check: Instant::now(), slew_done_at: None, slew_s: None, phase: "slewing", centre: None, good_since: None, was_guiding, cal_gen: 0, rate,
-                    mount_ha_h, turned: None, cal_gen0: self.cal_generation, not_in_view_since: None, flags_before, auto });
+                    mount_ha_h, turned: None, cal_gen0: self.cal_generation, not_in_view_since: None, flags_before, auto, sent: target, search: None, searched: None });
                 Ok(json!({ "target_ra_hours": target.0, "target_dec_deg": target.1 }))
             }
             Command::SetAutoFlip { enabled, record_min, flip_min } => {
