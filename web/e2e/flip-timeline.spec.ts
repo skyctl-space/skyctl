@@ -280,7 +280,7 @@ test.describe('the flip timeline on the screen', () => {
       s.flip = null
       s.flip_target = { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: 0.2, minutes_to_meridian: -12, rate: 'solar' }
       s.auto_flip = { enabled: true, record_min: 5, flip_min: 1, stage: 'done', message: '', resume_pending: false }
-      s.last_flip = { result: 'the Sun was not found within 1.8 degrees of where the flip aimed (90 looks); the mount was sent back to the aim: centre it by hand, then press Hold position', ended_in: 'searching', finished_unix: Date.now() / 1000 - 20, total_s: 310, pre: { unix: Date.now() / 1000 - 900 } }
+      s.last_flip = { result: 'the Sun was not found within 1.8 degrees of where the flip aimed (90 looks); the mount was sent back to the aim: put it back in its framing by hand, then press Hold position', ended_in: 'searching', finished_unix: Date.now() / 1000 - 20, total_s: 310, pre: { unix: Date.now() / 1000 - 900 } }
       if (s.mount) s.mount.pointing_prompt = 'x'
     } })
     await page.goto('/')

@@ -2531,7 +2531,7 @@ impl Engine {
                             self.event("flip_search_started", json!({ "looks": n, "sent": sent }));
                         } else if since.elapsed() >= Duration::from_secs(FLIP_NOT_IN_VIEW_S) && (f.searched.is_some() || self.dark_now) {
                             f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
-                            self.finish_flip(format!("the {} is not in view after the flip: centre it by hand, then press Hold position (the recording was not resumed)", noun), None);
+                            self.finish_flip(format!("the {} is not in view after the flip: put it back in its framing by hand, then press Hold position (the recording was not resumed)", noun), None);
                         }
                     } else if let Some(sun) = self.status.sun.as_ref() {
                         f.not_in_view_since = None;
@@ -2546,7 +2546,7 @@ impl Engine {
                             f.centre = Some(((target.x, target.y), rotated));
                             f.turned = Some((rotated, "the picture"));
                             match cal {
-                                None => self.finish_flip(format!("the mount {} but there is no guiding calibration: centre the {} by hand and calibrate", if rotated { "turned over" } else { "did not turn over" }, noun), None),
+                                None => self.finish_flip(format!("the mount {} but there is no guiding calibration: frame the {} by hand and calibrate", if rotated { "turned over" } else { "did not turn over" }, noun), None),
                                 Some(cal) => {
                                     self.status.guiding.target = Some((target.x, target.y));
                                     self.guide = GuideState::Guiding(Guider::new(target, cal, gp));
@@ -2571,7 +2571,7 @@ impl Engine {
                     f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                     let looks = fs.i.map_or(0, |i| i + 1);
                     let _ = self.mount.as_mut().map(|m| m.goto_equatorial(sent.0, sent.1));
-                    return self.finish_flip(format!("the picture went dark while looking for the {noun}: the search stopped and the mount was sent back to where the flip aimed it ({looks} of {n} looks made); centre it by hand, then press Hold position (the recording was not resumed)"), None);
+                    return self.finish_flip(format!("the picture went dark while looking for the {noun}: the search stopped and the mount was sent back to where the flip aimed it ({looks} of {n} looks made); put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
                 }
                 let Some(m) = self.mount.as_mut() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
                 let at = |i: usize| crate::pointing::apply(sent, fs.steps[i].0, fs.steps[i].1);
@@ -2581,7 +2581,7 @@ impl Engine {
                         let (ra, dec) = at(0);
                         if let Err(e) = m.goto_equatorial(ra, dec) {
                             f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
-                            return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; centre it by hand, then press Hold position (the recording was not resumed)"), None);
+                            return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
                         }
                         self.mount_tracking = false;
                         fs.i = Some(0);
@@ -2594,7 +2594,7 @@ impl Engine {
                             fs.state_errors += 1;
                             if fs.state_errors > 10 {
                                 f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
-                                return self.finish_flip(format!("the mount stopped answering during the search for the {noun}; centre it by hand, then press Hold position"), None);
+                                return self.finish_flip(format!("the mount stopped answering during the search for the {noun}; put it back in its framing by hand, then press Hold position"), None);
                             }
                         }
                         Ok(st) => {
@@ -2631,12 +2631,12 @@ impl Engine {
                                     f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                                     let _ = m.goto_equatorial(sent.0, sent.1);
                                     self.event("flip_search_exhausted", json!({ "looks": n, "radius_deg": crate::pointing::SEARCH_RADIUS_DEG }));
-                                    return self.finish_flip(format!("the {noun} was not found within {:.1} degrees of where the flip aimed ({n} looks); the mount was sent back to the aim: centre it by hand, then press Hold position (the recording was not resumed)", crate::pointing::SEARCH_RADIUS_DEG), None);
+                                    return self.finish_flip(format!("the {noun} was not found within {:.1} degrees of where the flip aimed ({n} looks); the mount was sent back to the aim: put it back in its framing by hand, then press Hold position (the recording was not resumed)", crate::pointing::SEARCH_RADIUS_DEG), None);
                                 }
                                 let (ra, dec) = at(i + 1);
                                 if let Err(e) = m.goto_equatorial(ra, dec) {
                                     f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
-                                    return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; centre it by hand, then press Hold position (the recording was not resumed)"), None);
+                                    return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
                                 }
                                 self.mount_tracking = false;
                                 fs.i = Some(i + 1);
@@ -2681,7 +2681,7 @@ impl Engine {
                 } else if f.not_in_view_since.get_or_insert_with(Instant::now).elapsed() >= Duration::from_secs(FLIP_NOT_IN_VIEW_S) {
                     // the Sun was seen after the slew and has gone (cloud, a dark frame): do not guide on the model's memory of it
                     self.stop_guiding_quietly();
-                    return self.finish_flip(format!("the {} is not in view any more: centre it by hand, then press Hold position (the recording was not resumed)", noun), None);
+                    return self.finish_flip(format!("the {} is not in view any more: put it back in its framing by hand, then press Hold position (the recording was not resumed)", noun), None);
                 }
                 if small {
                     let t = *f.good_since.get_or_insert_with(Instant::now);
@@ -5106,7 +5106,8 @@ impl Engine {
             .ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and this mount's guide directions on the sky are not known: {centre_it}"))?;
         let scale = self.status.optics.measured_scale_arcsec_px.or(self.status.optics.scale_arcsec_per_px).filter(|s| *s > 0.0)
             .ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and the picture's scale is not known (set the focal length and the pixel size, or plate solve): {centre_it}"))?;
-        let (e, n) = crate::pointing::object_off_axis(d_frame, &cal, scale, signs).ok_or("the guiding calibration could not be used")?;
+        let dec_pier = self.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
+        let (e, n) = crate::pointing::off_centre_correction(d_frame, &cal, scale, signs, dec_pier, side).ok_or("the guiding calibration could not be used")?;
         let deg = (e * e + n * n).sqrt();
         if deg > crate::pointing::OFF_CENTRE_MAX_DEG {
             return Err(format!("the object is {off_px:.0} px ({deg:.2} degrees) from the middle of the sensor: more than {} degrees is too far to correct for, {centre_it}", crate::pointing::OFF_CENTRE_MAX_DEG));

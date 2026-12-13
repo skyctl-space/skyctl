@@ -57,7 +57,7 @@ pub struct Store {
 }
 
 /// The most an off-centre save may correct for (degrees on the sky): more means the picture's orientation or scale is not to be trusted.
-pub const OFF_CENTRE_MAX_DEG: f64 = 0.15;
+pub const OFF_CENTRE_MAX_DEG: f64 = 0.35;
 /// An off-centre value must agree with a centred one learned in the last `FRESH_S` within this (degrees): the safety net against a wrong sign.
 pub const REFERENCE_AGREE_DEG: f64 = 0.1;
 
@@ -78,6 +78,19 @@ pub fn object_off_axis(d_img: Vec2, cal: &Calibration, scale_arcsec_px: f64, sig
     let c = cal.img_to_axes.apply(d_img);
     let (e, n) = (-c.x * signs.0 / k, -c.y * signs.1 / k);
     (e.is_finite() && n.is_finite()).then_some((e, n))
+}
+
+/// The signs for `object_off_axis` on the side of the pier the mount is on. A mount whose declination guide command follows the pier (the ZWO AM3,
+/// like PHD2's "reverse Dec output after meridian flip") moves the pointing north with `:Mgn#` on the east side and SOUTH on the west side, while
+/// `:Mge#` stays east on both: so the Dec sign reverses with the side. East is the side where `:Mgn#` is north (measured on the AM3, 2026-12-13).
+pub fn effective_signs(signs: (f64, f64), dec_follows_pier: bool, side: Side) -> (f64, f64) {
+    (signs.0, if dec_follows_pier && side == Side::West { -signs.1 } else { signs.1 })
+}
+
+/// The correction (east, north degrees) for an object `d_img` pixels from the axis, all of it in one place: the calibration of this side, the scale,
+/// the mount's guide signs and whether its Dec command follows the pier.
+pub fn off_centre_correction(d_img: Vec2, cal: &Calibration, scale_arcsec_px: f64, signs: (f64, f64), dec_follows_pier: bool, side: Side) -> Option<(f64, f64)> {
+    object_off_axis(d_img, cal, scale_arcsec_px, effective_signs(signs, dec_follows_pier, side))
 }
 
 /// The mount's offset (mount minus truth) from an object that is NOT on the optical axis: `measured` is `mount - truth`, `off_axis` where the object is
@@ -373,7 +386,7 @@ mod tests {
                 let signs = (1.0, 1.0);
                 let east = measured_calibration(theta, mirrored, 0.8, signs);
                 // after the flip the picture is turned half a revolution: the calibration is the flipped one (as the flip does it) and measuring it afresh agrees
-                let west = rustflare_tracking::flip::flipped_calibration(&east).unwrap();
+                let west = rustflare_tracking::flip::flipped_calibration(&east, false).unwrap();
                 let fresh = measured_calibration(theta + 180.0, mirrored, 0.8, signs);
                 for (a, b) in [(west.primary_dir, fresh.primary_dir), (west.secondary_dir, fresh.secondary_dir)] {
                     assert!((a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9, "the flipped calibration is the one of a picture turned 180 degrees");
@@ -420,5 +433,51 @@ mod tests {
         // an off-centre one afterwards does not replace it
         s.learn_as(Side::East, 0.3, -1.0, 1.0, T0 + 120, false);
         assert_eq!(s.centred_reference(Side::East, T0 + 130), Some((0.22, -1.1)));
+    }
+
+    #[test]
+    fn an_am3_like_mount_reverses_its_dec_command_with_the_pier_and_both_sides_give_the_true_offset() {
+        let off_true = (-0.03, 0.37);
+        for mirrored in [false, true] {
+            for theta in [0.0, 33.0, 115.0, -70.0] {
+                // east: :Mge east and :Mgn north; the calibration is measured there
+                let east = measured_calibration(theta, mirrored, 0.78, (1.0, 1.0));
+                // west, after the flip: the picture is turned half a revolution, :Mge is still east, :Mgn is now SOUTH
+                let west_signs = (1.0, -1.0);
+                let west = measured_calibration(theta + 180.0, mirrored, 0.78, west_signs);
+                // the flip's own turn-over for such a mount (RA direction only) gives exactly what measuring it there gives
+                let turned = rustflare_tracking::flip::flipped_calibration(&east, true).unwrap();
+                for (a, b) in [(turned.primary_dir, west.primary_dir), (turned.secondary_dir, west.secondary_dir)] {
+                    assert!((a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9, "theta {theta}");
+                }
+                for d_sky in [(0.06, -0.11), (-0.1, 0.05), (0.2, 0.15)] {
+                    let eff_e = effective_signs((1.0, 1.0), true, Side::East);
+                    let eff_w = effective_signs((1.0, 1.0), true, Side::West);
+                    assert_eq!((eff_e, eff_w), ((1.0, 1.0), (1.0, -1.0)));
+                    let (a, b) = recovered(&east, theta, mirrored, 0.78, eff_e, d_sky, off_true);
+                    assert!((a - off_true.0).abs() < 0.01 && (b - off_true.1).abs() < 0.01, "east: ({a}, {b})");
+                    let (a, b) = recovered(&west, theta + 180.0, mirrored, 0.78, eff_w, d_sky, off_true);
+                    assert!((a - off_true.0).abs() < 0.01 && (b - off_true.1).abs() < 0.01, "west: ({a}, {b})");
+                    // with the Dec sign of the east side on the west side the answer is wrong
+                    let (_, b) = recovered(&west, theta + 180.0, mirrored, 0.78, (1.0, 1.0), d_sky, off_true);
+                    assert!((b - off_true.1).abs() > 0.015, "the Dec sign has to follow the pier");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_real_am3_numbers_of_2026_12_13_give_the_offset_measured_with_the_sun_centred() {
+        // west calibration measured after the flip, 0.78 arcsec/px (1172.5 mm, 4.5 um); the Sun 379 px right and 726 px below the frame centre
+        let (p, q) = (Vec2::new(-0.391, -0.921), Vec2::new(-0.813, 0.583));
+        let cal = Calibration { primary_dir: p, secondary_dir: q, img_to_axes: rustflare_core::Mat2::from_cols(p, q).invert().unwrap(), rate: [1.0, 1.0] };
+        // c = img_to_axes * d = (-830.5, -66.7); k = 3600 / 0.78 = 4615 px per degree: east = 830.5 / 4615 = +0.180; north = 66.7 / 4615 * (-1 on the west side) = -0.0145
+        let (e, n) = off_centre_correction(Vec2::new(379.0, 726.0), &cal, 0.78, (1.0, 1.0), true, Side::West).unwrap();
+        assert!((e - 0.180).abs() < 0.002 && (n + 0.0145).abs() < 0.002, "({e}, {n})");
+        let (a, b) = corrected_offset((-0.209, 0.397), (e, n));
+        assert!((a + 0.03).abs() < 0.03 && (b - 0.37).abs() < 0.03, "({a}, {b})");
+        // the Dec sign of the east side would have given the wrong north part here
+        let (_, n2) = off_centre_correction(Vec2::new(379.0, 726.0), &cal, 0.78, (1.0, 1.0), false, Side::West).unwrap();
+        assert!(n2 > 0.0 && n < 0.0);
     }
 }

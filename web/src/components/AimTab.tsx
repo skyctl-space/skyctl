@@ -338,7 +338,7 @@ function PointingNote({ status }: { status: Status }) {
       )}
       <button type="button" className="small" disabled={busy} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>Remember where it is now</button>
       {said && <div className="hint-text" role="status">{said}</div>}
-      <div className="hint-text">With the Sun, Moon or planet centred: the mount's own coordinates differ from the sky's, and this keeps the difference for the next Go to and flip. It is also learned by itself after the object has been centred for a few seconds. Further from the middle, the button still works when a guiding calibration was made on this side of the pier: it corrects for where the object is.</div>
+      <div className="hint-text">With the Sun, Moon or planet framed as you like: the mount's own coordinates differ from the sky's, and this keeps the difference for the next Go to and flip. It is also learned by itself after the object has been centred for a few seconds. On a ZWO mount any framing works once a guiding calibration was made on this side of the pier (the app corrects for the distance from the centre); on other mounts centre the object first.</div>
       <ErrorLine error={err} />
     </div>
   )
