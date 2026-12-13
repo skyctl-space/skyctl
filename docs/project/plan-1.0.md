@@ -22,7 +22,7 @@ All must be closed for 1.0. Each row says the next action and who does it.
 | Issue | What | State | Next action |
 |---|---|---|---|
 | [#96](https://github.com/ddompe/rustflare/issues/96) | The Sun model accepted a false position when the picture went dark | Fixed once; a new variant seen on 2026-12-12: after a dark spell of about 20 s the first dim frames gave a fit about 1700 px outside the frame, accepted for about 12 s. No guide pulse was sent, so the mount did not move | Fix merged (#386): under 15 percent of the good light a measurement can only confirm the model, never re-lock it. Owner: check on the Sun with the dark-spell test ([Sun checklist](session-sun.md)); it closes only after that |
-| [#280](https://github.com/ddompe/rustflare/issues/280) | After a meridian flip the Sun lands about 1.7 degrees away (about four frames) | Verified from the logs of a real flip that our numbers are right; the miss is the optics (see *What we measured*) | Design written (ADR 0047, proposed, #388). Owner: answer its three open questions (may the search move the mount by itself after a flip; is 1.8 degrees the largest miss to look for; do the Moon and planets update the offset too); then code, then a real flip |
+| [#280](https://github.com/ddompe/rustflare/issues/280) | After a meridian flip the Sun lands about 1.7 degrees away (about four frames) | Verified from the logs of a real flip that our numbers are right; the miss is the optics (see *What we measured*) | Design accepted (ADR 0047): learn the offset per side from any centred body, search out to 1.8 degrees, inside the flip. Code next, then a real flip |
 | [#155](https://github.com/ddompe/rustflare/issues/155) | The unattended end of a session: mount home, Pi powered off | Never run on the real Pi (the cooler step cannot be tried: the Apollo-M MINI has no cooler) | Owner: the test in the [Sun checklist](session-sun.md), last item of a session |
 | [#129](https://github.com/ddompe/rustflare/issues/129) | Guiding on the Moon, with #216 (rate after a reconnect) and #217 (false "picture went dark" on the Moon) | Built and tested on frames offline; no real Moon session since | Owner: one session with the [Moon checklist](session-moon.md) |
 | [#283](https://github.com/ddompe/rustflare/issues/283) | Three layout defects on the Record tab on a phone | Fix merged (#389), checked on screenshots at 320, 360, 390 and 412 px on the simulators | Owner: look at it on the phone and close the issue if the three defects are gone |
@@ -48,7 +48,6 @@ All must be closed for 1.0. Each row says the next action and who does it.
 | Contributor with the ToupTek, Gemini, Sky-Watcher and Player One gear (GitHub phil1789) | Optional checks, no deadline; asked for help on #365 to #369. Answered #224 (done) and #341 (no Player One wheel) | the issues |
 | The friend with the x86 mini PC | Update to 0.22.3 and choose the folder on his large partition (More > Storage). We do not know which account his service runs as; the entry and the hint work either way | owner relays |
 | Owner | Decide whether to start step 1 of the Go to card change (the control inside the card when idle, the Aim tab unchanged) | chat |
-| Owner | Read ADR 0047 and answer its three open questions, so #280 can be built | docs/adr/0047-learn-the-mounts-pointing-offset-per-pier-side.md |
 | Owner | Read the UI guidelines page and the consistency critique (#391) and decide, item by item, which picture-time controls still living in the tabs move to the left rail and its cards | #391 |
 | The friend with the Player One Poseidon and filter wheel | The Poseidon works on 0.22.3; the wheel is not found because there was no driver. Test the driver from #390 on his real wheel when it is released (the pull request carries his test sheet) | #341 |
 | Owner | A flip, a Moon session and the end-of-session power-off test, all with the session log on | the checklists |
@@ -66,6 +65,8 @@ All must be closed for 1.0. Each row says the next action and who does it.
 
 Newest first. One line each: date, what, why.
 
+- 2026-12-12: ADR 0047 accepted: the search after a flip may move the mount by itself, out to 1.8 degrees; any centred body (Sun, Moon, planet) updates the pointing offset, planets weighted lower.
+- 2026-12-12: the Aim tab's Go to becomes a launcher for the Go to card once the owner has seen the card on the phone.
 - 2026-12-12: the Go to card holds the Go to control itself when idle (the Aim tab unchanged for now); the Aim tab section may become a launcher later once it has been seen on the phone.
 - 2026-12-12: a UI consistency critique and a written UI guidelines page are being made by an agent (#391); the left rail with its floating cards (controls used while looking at the picture) is the established design principle and is documented as such, with the places that do not follow it yet listed for decision.
 - 2026-12-12: a Player One filter wheel driver is written from the Linux SDK (#390); a release follows its merge so the friend can test it.
