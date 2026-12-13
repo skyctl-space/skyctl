@@ -564,6 +564,20 @@ pub enum CalEvent {
     CutShort { axis: usize, moved_px: f64, secs: f64, planned_secs: f64, margin_px: f64 },
 }
 
+/// A calibration is refused when the target came back further than this fraction of the smaller of the two moves from where it began.
+/// The owner's Sun session of 2026-12-13: a clear calibration returned within 7 percent (2.4 px after 32 px); two made under cloud, with only
+/// a partial limb in view, 61 and 63 percent (19.5 and 21.3 px after 31.8 and 33.6 px) and gave a declination rate a third too low. The sky's
+/// own drift also leaves a residual that is not the picture's fault (the simulated 0.47 px/s of a rough polar alignment gives 37 percent
+/// over the 30 s of a calibration), so the limit sits between that and the cloud cases: half. A mount with an imprecise return (timed
+/// pulses, backlash) comes back within a few tens of percent and passes.
+pub const CAL_MAX_RESIDUAL_FRACTION: f64 = 0.5;
+
+/// The return residual as a fraction of the smaller move (None when a move is missing or zero).
+fn residual_fraction(motion: [Option<Vec2>; 2], residual_px: f64) -> Option<f64> {
+    let smaller = motion[0]?.len().min(motion[1]?.len());
+    (smaller > 0.0).then(|| residual_px / smaller)
+}
+
 /// What a finished calibration moved (for the `calibration_done` event).
 #[derive(Clone, Debug, PartialEq, Default, Serialize)]
 pub struct CalReport {
@@ -578,6 +592,10 @@ pub struct CalReport {
     pub residual_px: Option<f64>,
     pub returned: bool,
     pub cut_short: bool,
+    /// `residual_px` as a fraction of the smaller of the two moves (None when the return was not measured).
+    pub residual_fraction: Option<f64>,
+    /// The fraction above which the calibration is refused (`CAL_MAX_RESIDUAL_FRACTION`).
+    pub residual_limit: f64,
 }
 
 #[derive(Copy, Clone)]
@@ -693,6 +711,8 @@ impl Calibrator {
             residual_px: self.residual,
             returned: self.returning,
             cut_short: self.cut,
+            residual_fraction: self.residual.and_then(|r| residual_fraction(self.motion, r)),
+            residual_limit: CAL_MAX_RESIDUAL_FRACTION,
         }
     }
 
@@ -785,6 +805,13 @@ impl Calibrator {
         if let Some(msg) = self.abort.take() {
             let tail = match self.residual { Some(r) => format!(" The target was moved back to within {r:.0} px of where it started."), None => String::new() };
             return CalAction::Failed(format!("{msg}{tail}"));
+        }
+        if let (Some(_), Some(r)) = (self.result.as_ref(), self.residual) {
+            if let Some(f) = residual_fraction(self.motion, r).filter(|f| *f > CAL_MAX_RESIDUAL_FRACTION) {
+                self.result = None;
+                let moved = self.motion[0].unwrap().len().min(self.motion[1].unwrap().len());
+                return CalAction::Failed(format!("the picture was not steady enough while calibrating (the target came back {r:.0} px from where it started after moving {moved:.0} px, {:.0} percent; up to {:.0} percent is accepted): calibrate again in steadier light, with more of the Sun's edge in view. The calibration in use was kept", f * 100.0, CAL_MAX_RESIDUAL_FRACTION * 100.0));
+            }
         }
         match self.result.take() {
             Some(c) => CalAction::Done(c),
@@ -1449,6 +1476,41 @@ mod tests {
         assert!(cal.is_ok());
         let residual = (w.pos - start).len();
         assert!(residual < 0.47 * 30.0 + 3.0, "ended {residual:.1} px away with the drift");
+    }
+
+    /// The three calibrations of the owner's Sun session of 2026-12-13 (numbers only): the clear one passes, the two under cloud do not.
+    #[test]
+    fn the_residual_gate_judges_the_three_real_calibrations() {
+        let frac = |moved: [f64; 2], r: f64| residual_fraction([Some(Vec2::new(moved[0], 0.0)), Some(Vec2::new(0.0, moved[1]))], r).unwrap();
+        let clear = frac([32.2, 40.0], 2.4);
+        assert!(clear < 0.08 && clear < CAL_MAX_RESIDUAL_FRACTION, "{clear}");
+        let cloud_a = frac([31.8, 45.0], 19.5);
+        let cloud_b = frac([40.0, 33.6], 21.3);
+        assert!(cloud_a > 0.6 && cloud_a > CAL_MAX_RESIDUAL_FRACTION, "{cloud_a}");
+        assert!(cloud_b > 0.6 && cloud_b > CAL_MAX_RESIDUAL_FRACTION, "{cloud_b}");
+        // the smaller move is the yardstick, and a missing move gives no verdict
+        assert_eq!(residual_fraction([Some(Vec2::new(10.0, 0.0)), None], 5.0), None);
+        assert_eq!(residual_fraction([Some(Vec2::new(10.0, 0.0)), Some(Vec2::new(0.0, 40.0))], 5.0), Some(0.5));
+    }
+
+    #[test]
+    fn a_calibration_that_did_not_come_back_is_refused_with_a_plain_message() {
+        // the sky runs away at 1.2 px/s while the mount moves out and back (about 30 s): the target ends far from its start
+        let mut w = World::new(Vec2::new(1.2, 0.0), 0.5);
+        let (cal, c, _) = calibrate_with(&mut w, Calibrator::new());
+        let rep = c.report();
+        let why = cal.expect_err("a calibration that came back this far from its start was accepted");
+        assert!(why.contains("not steady enough") && why.contains("calibrate again"), "{why}");
+        assert!(rep.residual_fraction.unwrap() > CAL_MAX_RESIDUAL_FRACTION, "{rep:?}");
+        assert_eq!(rep.residual_limit, CAL_MAX_RESIDUAL_FRACTION);
+    }
+
+    #[test]
+    fn a_steady_calibration_with_the_sky_drifting_is_still_accepted() {
+        let mut w = World::new(TRACKING_DRIFT, 0.5);
+        let (cal, c, _) = calibrate_with(&mut w, Calibrator::new());
+        assert!(cal.is_ok());
+        assert!(c.report().residual_fraction.unwrap() < CAL_MAX_RESIDUAL_FRACTION);
     }
 
     #[test]
