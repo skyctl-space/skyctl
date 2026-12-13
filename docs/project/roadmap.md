@@ -37,6 +37,24 @@ Still open (see the board for the numbers):
 
 Built since the first plan (all in the releases above): the Bluetooth mount link (verified on the AM3), focus assist, colour (OSC) cameras with a live colour view, white balance and raw Bayer SER, device datasheets with photos, the software coronagraph and prominence lanes, Send home and the mount's real state, the iPhone Home Screen app, the field hotspot, guided flats and darks, FITS output, Playwright browser tests in CI, the signed apt repository, optional password and HTTPS, configurable guiding parameters, the region of interest, the cooler controls and the iOptron driver.
 
+## What 1.0 means
+
+Decided with the owner on 2026-12-12 by going through the board one issue at a time. 1.0 is the Sun workflow on the owner's kit (Raspberry Pi 5, ZWO AM3, Player One Apollo-M MINI, Lunt 50) running a whole session with every claim in the manual seen on real hardware, plus the Moon, planets and eclipse support built and rehearsed as far as the simulators and the owner's sessions allow. Everything else ships labelled as tried by a contributor or not yet tried on real hardware.
+
+**Gates** (the milestone *1.0* on GitHub): the bugs and checks that must be closed.
+
+- Detection: #96, a false position accepted when the picture goes dark.
+- The meridian flip landing the Sun in the frame: #280 (learn the mount's pointing offset per pier side, and search after a flip when none is known). The flip itself was checked against the logs of a real flip on 2026-12-12 (#80).
+- Finishing safely: #155, mount home and the Pi powered off after a recording that finishes by itself (the cooler step cannot be tried on a camera without a cooler).
+- The Moon: one real session (#129) covering guiding, the Moon's radius and phase, the lunar rate (#216, the rate after a reconnect) and the false dark picture (#217).
+- #283, three layout defects of the Record tab on a phone.
+
+**Wanted for 1.0** (the label `wanted-for-1.0`, may slip to 1.1): the image turn-over after a flip (#81), seeing per frame and burst (#122), the scale from a star drift (#125), Sync from a Moon feature (#218), colour stacking on a real colour camera (#369), the stacker's speed while the camera streams (#90), the EAF temperature log (#153), the ASI533MC frame rate (#227), Baily's beads (#134), the ephemeris precision (#144), and the saved tracking rate for Sky-Watcher and OnStep (#368).
+
+**Not gates.** The eclipse support (#141) ships as built and rehearsed on the simulators; the eclipse of 2027-02-06 is its real test. The translations (#335 to #339) are 1.1. Plate solving (#225), the HAE69C flip and Sync (#106, #156), the manual's real-session screenshots (#110) and the hardware checks that depend on a contributor's gear (#365 to #367) are listed as not yet verified.
+
+Closed as verified or as a bug to open if it shows: the Sun model and shadow-proof detection (#79), the Dec slide (#82), the tracking rate after a Go to (#89), the optics radius (#101), the AM3's pier side (#102, the mount does not report it), planet guiding (#154) and the slew pad and Go to cards (#226).
+
 ## Known limitations
 
 - Colour (Bayer) recordings are stacked as three planes by a bilinear demosaic ([ADR 0041](../adr/0041-stack-colour-recordings-as-three-planes.md)); the first colour burst on a real camera has not been stacked here yet.
@@ -57,6 +75,9 @@ Built since the first plan (all in the releases above): the Bluetooth mount link
 
 ## Reading the project board
 
-- **Todo**: not built yet.
-- **In Progress**: built and tested on the simulators, waiting for a check on real hardware (the issues labelled `hardware-verification`; the steps are in [hardware-checklist.md](hardware-checklist.md)).
+- **Todo**: not built yet, or built and waiting for someone to look at it.
+- **In Progress**: being worked on now.
+- **Needs hardware**: built and tested on the simulators, waiting for a check on real hardware (the issues labelled `hardware-verification`; the steps are in [hardware-checklist.md](hardware-checklist.md)).
 - **Done**: built, and verified where it needed hardware.
+
+The milestone *1.0* holds the gates; the label `wanted-for-1.0` marks what is wanted but may slip to 1.1.
