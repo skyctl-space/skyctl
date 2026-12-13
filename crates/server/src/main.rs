@@ -14,6 +14,7 @@ mod calkey;
 mod calmaster;
 mod calstore;
 mod pointing;
+mod guidediag;
 mod catalog;
 mod asynclog;
 mod config;

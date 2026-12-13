@@ -211,6 +211,12 @@ impl Guider {
     }
 
     /// Offset of the *averaged* position from the target (what the guider acts on), once available.
+    /// What the divergence rules were looking at: judgements in a row where the offset grew after a correction, the last offset's length (px)
+    /// and the corrections in the trend window. For the log line that says why guiding stopped.
+    pub fn divergence_state(&self) -> (u32, Option<f64>, usize) {
+        (self.growing, self.last_offset_len, self.trend.len())
+    }
+
     pub fn filtered_error(&self) -> Option<Vec2> {
         self.filtered_error
     }
