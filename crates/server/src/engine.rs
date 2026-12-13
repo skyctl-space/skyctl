@@ -6412,6 +6412,7 @@ impl Engine {
                 self.status.tracking = Some(TrackingStatus { mode, x: sx, y: sy, radius: sr, lost: false });
                 let was_lost = self.lost;
                 self.lost = false;
+                self.gdiag.tracking(now, true);
                 if was_lost { self.event("tracking_found", json!({ "x": sx, "y": sy, "radius": sr, "resuming_guiding": self.guide_hold.is_some(), "dead_reckoned_s": self.dead.as_ref().map(|d| d.age(now).as_secs_f64()) })); }
                 if was_lost && matches!(self.guide, GuideState::Off) && self.mount_tracking {
                     if let Some((target, cal)) = self.guide_hold.take() {
@@ -6431,6 +6432,7 @@ impl Engine {
                     Some(gp) => {
                         if self.dead.take().is_some() {
                             if let GuideState::Guiding(g) = &mut self.guide { g.reset_samples(); }
+                            self.gdiag.dead_reckoning(now, false);
                             self.event("dead_reckoning_end", json!({}));
                             self.status.error = None;
                         }
@@ -6474,11 +6476,13 @@ impl Engine {
                     let held = match (&self.guide, self.calibration) { (GuideState::Guiding(g), Some(c)) => Some((g.target, c)), _ => None };
                     let drift = self.drift_model.drift();
                     log::warn!("tracking lost: {why}");
+                    self.gdiag.tracking(now, false);
                     self.event("tracking_lost", json!({ "why": why, "was_guiding": held.is_some(), "drift_px_s": drift.map(|d| [d.x, d.y]), "seconds_since_exposure_change": self.last_exposure_change.elapsed().as_secs_f64() }));
                     match (&self.guide, drift, self.last_good) {
                         (GuideState::Guiding(_), Some(d), Some((t0, p0, a0))) => {
                             // keep guiding on the learned drift: the framing is what matters
                             self.dead = Some(DeadReckoning::new(t0, p0, a0, d));
+                            self.gdiag.dead_reckoning(now, true);
                             self.event("dead_reckoning_start", json!({ "drift_px_s": [d.x, d.y] }));
                             self.status.error = Some(format!("tracking lost: {why}. Guiding goes on from the measured drift"));
                         }
@@ -6825,6 +6829,8 @@ impl Engine {
         let mut diverged = false;
         let (hold, budget) = self.guide_hold_plan(now);
         if let GuideState::Guiding(g) = &mut self.guide { g.set_hold(hold, budget); }
+        // the other ways dead reckoning ends (guiding resumed, given up) are caught here
+        self.gdiag.dead_reckoning(now, self.dead.is_some());
         if let Some(ev) = self.gdiag.poll(now) { self.event("guide_response", ev); }
         match &mut self.guide {
             GuideState::Off => {}
