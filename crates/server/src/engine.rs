@@ -2445,6 +2445,7 @@ impl Engine {
         let noun = self.noun();
         let gp = self.effective_guide_params();
         let in_view = self.target_in_view();
+        let region = self.region_geometry();
         let Some(f) = self.flip.as_mut() else { return };
         if f.last_check.elapsed() < Duration::from_secs(1) {
             return;
@@ -2505,7 +2506,10 @@ impl Engine {
                         if (w - g("frame_w")).abs() > 1.0 || (h - g("frame_h")).abs() > 1.0 {
                             self.finish_flip("the frame size changed since the position was recorded".into(), None);
                         } else {
-                            let (target, rotated) = rustflare_tracking::flip::choose_target(before, sun.pos, w, h);
+                            // the optics turn the picture about the middle of the SENSOR: with a region of interest that is not centred the Sun lands
+                            // elsewhere than the region's mirror, and that is what it is judged against
+                            let region = region.unwrap_or_else(|| rustflare_tracking::flip::RegionGeometry::whole_frame(w, h));
+                            let (target, rotated) = rustflare_tracking::flip::choose_target_in_region(before, sun.pos, w, h, &region);
                             let cal = self.calibration.and_then(|c| if rotated { rustflare_tracking::flip::flipped_calibration(&c) } else { Some(c) });
                             f.centre = Some(((target.x, target.y), rotated));
                             f.turned = Some((rotated, "the picture"));
@@ -3884,13 +3888,10 @@ impl Engine {
                 if alt < 0.0 { return Err(format!("{name} is below the horizon (altitude {alt:.0} degrees): there is nothing to centre")); }
                 // the object has to be in the picture, and on the optical axis (the middle of the sensor: a region of interest is not the axis)
                 let loc = self.status.sun.ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?;
-                let cam = self.status.camera.as_ref().ok_or("no camera open")?;
-                let (sw, sh, ox, oy, k) = match &self.status.roi {
-                    Some(r) => (r.sensor_width as f64, r.sensor_height as f64, r.x as f64, r.y as f64, r.width as f64 / (cam.width.max(1) as f64)),
-                    None => (cam.width as f64, cam.height as f64, 0.0, 0.0, 1.0),
-                };
-                let (px, py) = (ox + loc.pos.x * k, oy + loc.pos.y * k);
-                let off_px = ((px - sw / 2.0).powi(2) + (py - sh / 2.0).powi(2)).sqrt();
+                let g = self.region_geometry().ok_or("no camera open")?;
+                let (sw, sh) = (g.sensor_w, g.sensor_h);
+                let p = g.to_sensor(loc.pos);
+                let off_px = ((p.x - sw / 2.0).powi(2) + (p.y - sh / 2.0).powi(2)).sqrt();
                 let off_arcmin = self.status.optics.scale_arcsec_per_px.map(|a| off_px * a / 60.0);
                 if off_px > 0.08 * sw.min(sh) {
                     return Err(format!("{name} is {:.0} px{} from the middle of the sensor (the optical axis): centre it first with the pad or Hold position, then sync", off_px, off_arcmin.map_or(String::new(), |a| format!(" ({a:.1}')"))));
@@ -5012,6 +5013,15 @@ impl Engine {
         Some(crate::status::PointingOffsetStatus { side: side.word().to_string(), dra_deg: u.dra_deg, ddec_deg: u.ddec_deg, age_s: (now - at).max(0), derived: u.derived, old: u.old })
     }
 
+    /// Where the camera's frame sits on the sensor (the whole sensor, or the region of interest, binned or not).
+    fn region_geometry(&self) -> Option<rustflare_tracking::flip::RegionGeometry> {
+        let cam = self.status.camera.as_ref()?;
+        Some(match &self.status.roi {
+            Some(r) => rustflare_tracking::flip::RegionGeometry { sensor_w: r.sensor_width as f64, sensor_h: r.sensor_height as f64, origin_x: r.x as f64, origin_y: r.y as f64, scale: r.width as f64 / (cam.width.max(1) as f64) },
+            None => rustflare_tracking::flip::RegionGeometry::whole_frame(cam.width as f64, cam.height as f64),
+        })
+    }
+
     /// Whether the object is centred well enough to learn the offset from, and why not when it is not. `force`: the owner pressed the button.
     fn pointing_ready(&self, force: bool, now: Instant) -> Result<(), String> {
         if self.site.is_none() { return Err("set your site first: More > Site".into()); }
@@ -5026,13 +5036,10 @@ impl Engine {
         if self.target_body().is_none() { return Err("choose the Sun, Moon or Planet profile: there is no target to learn from".into()); }
         let loc = self.status.sun.as_ref().filter(|_| !self.sun_held).ok_or("the object is not found in the picture")?;
         if !force && self.status.tracking.as_ref().map_or(true, |t| t.lost) { return Err("the target is lost".into()); }
-        let cam = self.status.camera.as_ref().ok_or("no camera open")?;
-        let (sw, sh, ox, oy, k) = match &self.status.roi {
-            Some(r) => (r.sensor_width as f64, r.sensor_height as f64, r.x as f64, r.y as f64, r.width as f64 / (cam.width.max(1) as f64)),
-            None => (cam.width as f64, cam.height as f64, 0.0, 0.0, 1.0),
-        };
-        let (px, py) = (ox + loc.pos.x * k, oy + loc.pos.y * k);
-        let off_px = ((px - sw / 2.0).powi(2) + (py - sh / 2.0).powi(2)).sqrt();
+        let g = self.region_geometry().ok_or("no camera open")?;
+        let (sw, sh) = (g.sensor_w, g.sensor_h);
+        let p = g.to_sensor(loc.pos);
+        let off_px = ((p.x - sw / 2.0).powi(2) + (p.y - sh / 2.0).powi(2)).sqrt();
         let limit = if force { 0.08 } else { 0.05 };
         if off_px > limit * sw.min(sh) {
             return Err(format!("the object is {off_px:.0} px from the middle of the sensor: centre it first"));
