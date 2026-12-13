@@ -136,6 +136,18 @@ struct FlipState {
 }
 
 /// A search round the point a flip sent the mount to: a look at each offset of `steps` in turn, nearest first, for the tracker to find the target.
+/// What `pointing_ready` found: the object is on the optical axis (well enough), or off it and the offset has to be corrected for where it is.
+enum Readiness {
+    Centred,
+    OffCentre { d_frame: Vec2, off_px: f64 },
+}
+
+/// What `learn_pointing` did: the offset now in use for the side, and (an object off the axis) how far off in pixels and the correction (east, north) in degrees.
+struct Learned {
+    used: crate::pointing::Used,
+    off_centre: Option<(f64, (f64, f64))>,
+}
+
 struct FlipSearch {
     steps: Vec<(f64, f64)>,
     /// The step the mount is at or going to (None before the first look).
@@ -987,6 +999,8 @@ pub struct Engine {
     resume_at: Option<Instant>,
     /// When the guiding calibration in use was saved, if it is one restored from an earlier session (not made now): shown on the Track tab (issue #135).
     cal_restored_from: Option<String>,
+    /// The side of the pier the guiding calibration in use is for (measured on it, restored for it, or turned over to it): None when that is not known.
+    cal_side: Option<crate::calstore::Side>,
     /// What each guiding correction was expected to do and what the picture did (guidediag.rs): for the event log.
     gdiag: crate::guidediag::Diag,
     /// What a camera drop took (tracking, guiding), to put back when the picture and the target are back (issue #95).
@@ -1317,6 +1331,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         resume_after_flip: None,
         resume_at: None,
         cal_restored_from: None,
+        cal_side: None,
         gdiag: Default::default(),
         resume_after_drop: load_resume(&storage),
         last_resume_save: Instant::now(),
@@ -2376,6 +2391,7 @@ impl Engine {
                 } else if let Some(c) = self.calibration.and_then(|c| rustflare_tracking::flip::flipped_calibration(&c, dec_pier)) {
                     self.calibration = Some(c);
                     self.cal_restored_from = None;
+                    self.cal_side = Some(if f.mount_ha_h.unwrap_or(0.0) > 0.0 { crate::calstore::Side::West } else { crate::calstore::Side::East });
                     cal_txt = if dec_pier { "the guiding calibration was turned over (the right ascension direction reversed; this mount's declination command already follows the pier)" } else { "the guiding calibration was turned over (both directions reversed)" }.into();
                     // saved over the file with the side the mount is on now: the flip is only ever started past the meridian to turn over, so after
                     // it the mount is on the west side (before it, east); a restart then finds this one and not the pre-flip one (issue #304)
@@ -2515,7 +2531,7 @@ impl Engine {
                             self.event("flip_search_started", json!({ "looks": n, "sent": sent }));
                         } else if since.elapsed() >= Duration::from_secs(FLIP_NOT_IN_VIEW_S) && (f.searched.is_some() || self.dark_now) {
                             f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
-                            self.finish_flip(format!("the {} is not in view after the flip: centre it by hand, then press Hold position (the recording was not resumed)", noun), None);
+                            self.finish_flip(format!("the {} is not in view after the flip: put it back in its framing by hand, then press Hold position (the recording was not resumed)", noun), None);
                         }
                     } else if let Some(sun) = self.status.sun.as_ref() {
                         f.not_in_view_since = None;
@@ -2530,7 +2546,7 @@ impl Engine {
                             f.centre = Some(((target.x, target.y), rotated));
                             f.turned = Some((rotated, "the picture"));
                             match cal {
-                                None => self.finish_flip(format!("the mount {} but there is no guiding calibration: centre the {} by hand and calibrate", if rotated { "turned over" } else { "did not turn over" }, noun), None),
+                                None => self.finish_flip(format!("the mount {} but there is no guiding calibration: frame the {} by hand and calibrate", if rotated { "turned over" } else { "did not turn over" }, noun), None),
                                 Some(cal) => {
                                     self.status.guiding.target = Some((target.x, target.y));
                                     self.guide = GuideState::Guiding(Guider::new(target, cal, gp));
@@ -2555,7 +2571,7 @@ impl Engine {
                     f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                     let looks = fs.i.map_or(0, |i| i + 1);
                     let _ = self.mount.as_mut().map(|m| m.goto_equatorial(sent.0, sent.1));
-                    return self.finish_flip(format!("the picture went dark while looking for the {noun}: the search stopped and the mount was sent back to where the flip aimed it ({looks} of {n} looks made); centre it by hand, then press Hold position (the recording was not resumed)"), None);
+                    return self.finish_flip(format!("the picture went dark while looking for the {noun}: the search stopped and the mount was sent back to where the flip aimed it ({looks} of {n} looks made); put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
                 }
                 let Some(m) = self.mount.as_mut() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
                 let at = |i: usize| crate::pointing::apply(sent, fs.steps[i].0, fs.steps[i].1);
@@ -2565,7 +2581,7 @@ impl Engine {
                         let (ra, dec) = at(0);
                         if let Err(e) = m.goto_equatorial(ra, dec) {
                             f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
-                            return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; centre it by hand, then press Hold position (the recording was not resumed)"), None);
+                            return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
                         }
                         self.mount_tracking = false;
                         fs.i = Some(0);
@@ -2578,7 +2594,7 @@ impl Engine {
                             fs.state_errors += 1;
                             if fs.state_errors > 10 {
                                 f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
-                                return self.finish_flip(format!("the mount stopped answering during the search for the {noun}; centre it by hand, then press Hold position"), None);
+                                return self.finish_flip(format!("the mount stopped answering during the search for the {noun}; put it back in its framing by hand, then press Hold position"), None);
                             }
                         }
                         Ok(st) => {
@@ -2615,12 +2631,12 @@ impl Engine {
                                     f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                                     let _ = m.goto_equatorial(sent.0, sent.1);
                                     self.event("flip_search_exhausted", json!({ "looks": n, "radius_deg": crate::pointing::SEARCH_RADIUS_DEG }));
-                                    return self.finish_flip(format!("the {noun} was not found within {:.1} degrees of where the flip aimed ({n} looks); the mount was sent back to the aim: centre it by hand, then press Hold position (the recording was not resumed)", crate::pointing::SEARCH_RADIUS_DEG), None);
+                                    return self.finish_flip(format!("the {noun} was not found within {:.1} degrees of where the flip aimed ({n} looks); the mount was sent back to the aim: put it back in its framing by hand, then press Hold position (the recording was not resumed)", crate::pointing::SEARCH_RADIUS_DEG), None);
                                 }
                                 let (ra, dec) = at(i + 1);
                                 if let Err(e) = m.goto_equatorial(ra, dec) {
                                     f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
-                                    return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; centre it by hand, then press Hold position (the recording was not resumed)"), None);
+                                    return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
                                 }
                                 self.mount_tracking = false;
                                 fs.i = Some(i + 1);
@@ -2665,7 +2681,7 @@ impl Engine {
                 } else if f.not_in_view_since.get_or_insert_with(Instant::now).elapsed() >= Duration::from_secs(FLIP_NOT_IN_VIEW_S) {
                     // the Sun was seen after the slew and has gone (cloud, a dark frame): do not guide on the model's memory of it
                     self.stop_guiding_quietly();
-                    return self.finish_flip(format!("the {} is not in view any more: centre it by hand, then press Hold position (the recording was not resumed)", noun), None);
+                    return self.finish_flip(format!("the {} is not in view any more: put it back in its framing by hand, then press Hold position (the recording was not resumed)", noun), None);
                 }
                 if small {
                     let t = *f.good_since.get_or_insert_with(Instant::now);
@@ -3875,9 +3891,16 @@ impl Engine {
                     return Ok(json!({ "cleared": true }));
                 }
                 if learn {
-                    let u = self.learn_pointing(true, Instant::now())?;
+                    let l = self.learn_pointing(true, Instant::now())?;
                     self.publish();
-                    return Ok(json!({ "learned": true, "offset": u }));
+                    let mut r = json!({ "learned": true, "offset": l.used });
+                    if let (Some(o), Some((px, (e, n)))) = (r.as_object_mut(), l.off_centre) {
+                        let deg = (e * e + n * n).sqrt();
+                        o.insert("off_centre_px".into(), json!(px));
+                        o.insert("corrected_deg".into(), json!(deg));
+                        o.insert("message".into(), json!(format!("The object was {px:.0} px from the middle of the sensor: the offset was corrected for that by {deg:.2} degrees ({:.2} east, {:.2} north) using the guiding calibration.", e, n)));
+                    }
+                    return Ok(r);
                 }
                 Err("say learn or clear".into())
             }
@@ -4570,6 +4593,7 @@ impl Engine {
         match (r.cal, r.plan) {
             (Some(cal), plan) => {
                 self.calibration = Some(cal);
+                self.cal_side = side_now;
                 let turned = plan == crate::calstore::Restore::TurnedOver;
                 self.event("calibration_restored", json!({ "at": r.at, "turned_over": turned }));
                 self.cal_restored_from = Some(when.clone());
@@ -5036,8 +5060,10 @@ impl Engine {
         })
     }
 
-    /// Whether the object is centred well enough to learn the offset from, and why not when it is not. `force`: the owner pressed the button.
-    fn pointing_ready(&self, force: bool, now: Instant) -> Result<(), String> {
+    /// Whether the offset can be learned from the object now, and why not when it cannot. `force`: the owner pressed the button. `Centred`: the
+    /// object is on the optical axis well enough (5 percent of the sensor's short side by itself, 8 percent for the button). `OffCentre` (the button only):
+    /// it is further out and `learn_pointing` has to correct for where it is; `d_frame` is its position minus the optical axis in picture pixels.
+    fn pointing_ready(&self, force: bool, now: Instant) -> Result<Readiness, String> {
         if self.site.is_none() { return Err("set your site first: More > Site".into()); }
         if self.mount.is_none() { return Err("no mount connected".into()); }
         let moving = self.mount_state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() || self.pulsing
@@ -5055,41 +5081,83 @@ impl Engine {
         let p = g.to_sensor(loc.pos);
         let off_px = ((p.x - sw / 2.0).powi(2) + (p.y - sh / 2.0).powi(2)).sqrt();
         let limit = if force { 0.08 } else { 0.05 };
-        if off_px > limit * sw.min(sh) {
+        let off_centre = off_px > limit * sw.min(sh);
+        if off_centre && !force {
             return Err(format!("the object is {off_px:.0} px from the middle of the sensor: centre it first"));
         }
         match self.mount_pointing {
-            Some((_, at)) if at.elapsed() <= Duration::from_secs(3) => Ok(()),
-            _ => Err("the mount's position has not been read lately".into()),
+            Some((_, at)) if at.elapsed() <= Duration::from_secs(3) => {}
+            _ => return Err("the mount's position has not been read lately".into()),
         }
+        // the picture's pixels (the sensor's, divided by the region's scale), not the sensor's: that is what the calibration and the scale are in
+        let d_frame = Vec2::new((p.x - sw / 2.0) / g.scale, (p.y - sh / 2.0) / g.scale);
+        Ok(if off_centre { Readiness::OffCentre { d_frame, off_px } } else { Readiness::Centred })
     }
 
-    /// Takes the centred object: `mount position - the object's true position`, for the side the mount is on.
-    fn learn_pointing(&mut self, force: bool, now: Instant) -> Result<crate::pointing::Used, String> {
-        self.pointing_ready(force, now)?;
+    /// Why an object off the optical axis cannot be used for the offset, or what to correct it by: (east, north) in degrees on the sky, the object
+    /// minus the axis. Only the owner's button gets here, and only with a calibration for this side of the pier (see `pointing::object_off_axis`).
+    fn off_centre_correction(&self, d_frame: Vec2, off_px: f64, side: crate::calstore::Side) -> Result<(f64, f64), String> {
+        let centre_it = "centre the object (within 8 percent of the sensor from its middle) and press it again";
+        let cal = self.calibration.ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and there is no guiding calibration to say which way the picture is turned: calibrate guiding, or {centre_it}"))?;
+        if self.cal_side != Some(side) {
+            return Err(format!("the object is {off_px:.0} px from the middle of the sensor and the guiding calibration is not known to be for the {} side of the pier the mount is on (measure it again on this side, or {centre_it})", side.word()));
+        }
+        let signs = self.mount.as_ref().and_then(|m| m.guide_sky_signs())
+            .ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and this mount's guide directions on the sky are not known: {centre_it}"))?;
+        let scale = self.status.optics.measured_scale_arcsec_px.or(self.status.optics.scale_arcsec_per_px).filter(|s| *s > 0.0)
+            .ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and the picture's scale is not known (set the focal length and the pixel size, or plate solve): {centre_it}"))?;
+        let dec_pier = self.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
+        let (e, n) = crate::pointing::off_centre_correction(d_frame, &cal, scale, signs, dec_pier, side).ok_or("the guiding calibration could not be used")?;
+        let deg = (e * e + n * n).sqrt();
+        if deg > crate::pointing::OFF_CENTRE_MAX_DEG {
+            return Err(format!("the object is {off_px:.0} px ({deg:.2} degrees) from the middle of the sensor: more than {} degrees is too far to correct for, {centre_it}", crate::pointing::OFF_CENTRE_MAX_DEG));
+        }
+        Ok((e, n))
+    }
+
+    /// Takes the object: `mount position - the object's true position`, for the side the mount is on. An object off the optical axis (the button only)
+    /// is corrected for where it is in the picture.
+    fn learn_pointing(&mut self, force: bool, now: Instant) -> Result<Learned, String> {
+        let ready = self.pointing_ready(force, now)?;
         let target = self.target_body().ok_or("no target")?;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let truth = self.target_equatorial(Some(target), unix).ok_or("the target's position is not known")?;
         let ((ra, dec), _) = self.mount_pointing.ok_or("the mount's position is not known")?;
         let side = self.pointing_side().ok_or("which side of the pier the mount is on is not known yet (not within 3 minutes of the meridian, and send it somewhere first)")?;
-        let (dra, ddec) = crate::pointing::measure((ra, dec), truth);
+        let (mut dra, mut ddec) = crate::pointing::measure((ra, dec), truth);
+        let mut off_centre = None;
+        if let Readiness::OffCentre { d_frame, off_px } = ready {
+            let (e, n) = self.off_centre_correction(d_frame, off_px, side)?;
+            let (cra, cdec) = crate::pointing::corrected_offset((dra, ddec), (e, n));
+            // the safety net against a wrong sign: a value learned with the object centred, on this side, in the last 12 hours must agree
+            if let Some(r) = self.pointing.centred_reference(side, unix as i64) {
+                if !crate::pointing::agree((cra, cdec), r, crate::pointing::REFERENCE_AGREE_DEG) {
+                    return Err(format!("the object is {off_px:.0} px from the middle of the sensor; corrected for that the offset is {cra:+.2} and {cdec:+.2} degrees, but with the object centred it was {:+.2} and {:+.2} (more than {} degrees apart): not saved, the picture's orientation may not be what the guiding calibration says; centre the object and press it again", r.0, r.1, crate::pointing::REFERENCE_AGREE_DEG));
+                }
+            }
+            off_centre = Some((off_px, (e, n)));
+            dra = cra;
+            ddec = cdec;
+        }
         // a planet's centroid is rougher than the Sun's or the Moon's limb
         let weight = match target { Some(b) if b != rustflare_tracking::bodies::Body::Moon => 0.4, _ => 1.0 };
-        if !self.pointing.learn(side, dra, ddec, weight, unix as i64) {
+        if !self.pointing.learn_as(side, dra, ddec, weight, unix as i64, off_centre.is_none()) {
             return Err(format!("an offset of {dra:+.2} and {ddec:+.2} degrees is too large to be the mount's: the wrong thing is centred"));
         }
         self.save_pointing();
         self.pointing_last_learn = Some(now);
         self.pointing_prompt_after = None;
         let used = self.pointing.offset_for(side, unix as i64).ok_or("not stored")?;
-        self.event("pointing_offset_learned", json!({ "side": side.word(), "mount_minus_truth_dra_deg": dra, "mount_minus_truth_ddec_deg": ddec, "weight": weight, "smoothed": used, "n": match side { crate::calstore::Side::East => self.pointing.east, crate::calstore::Side::West => self.pointing.west }.map(|o| o.n) }));
-        Ok(used)
+        let (off_px, corrected) = off_centre.map(|(p, (e, n))| (Some(p), Some((e * e + n * n).sqrt()))).unwrap_or((None, None));
+        self.event("pointing_offset_learned", json!({ "side": side.word(), "mount_minus_truth_dra_deg": dra, "mount_minus_truth_ddec_deg": ddec, "weight": weight, "smoothed": used, "n": match side { crate::calstore::Side::East => self.pointing.east, crate::calstore::Side::West => self.pointing.west }.map(|o| o.n),
+            "off_centre_px": off_px, "corrected_deg": corrected, "correction_east_north_deg": off_centre.map(|(_, (e, n))| [e, n]) }));
+        Ok(Learned { used, off_centre })
     }
 
     /// Learns by itself when the object has been centred for a while (the owner centred it, or the Go to did); quiet when it is not.
     fn maybe_learn_pointing(&mut self) {
         let now = Instant::now();
-        if self.pointing_ready(false, now).is_err() {
+        if !matches!(self.pointing_ready(false, now), Ok(Readiness::Centred)) {
             self.pointing_centred_since = None;
             return;
         }
@@ -5680,6 +5748,7 @@ impl Engine {
         self.mount_tracking = false;
         self.mount_state = MountState::default();
         self.calibration = None;
+        self.cal_side = None;
     }
 
     fn stop_guiding_quietly(&mut self) {
@@ -6914,6 +6983,7 @@ impl Engine {
                         self.event("calibration_done", ev);
                         self.calibration = Some(cal);
                         self.cal_restored_from = None;
+                        self.cal_side = self.mount_meridian().and_then(|v| crate::calstore::Side::from_hour_angle_checked(v.0));
                         self.cal_generation += 1;
                         if let Some(ctx) = self.cal_context() {
                             let now = chrono::Utc::now().timestamp();

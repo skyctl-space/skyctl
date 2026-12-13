@@ -998,6 +998,51 @@ async fn a_flip_with_an_off_centre_region_judges_the_turn_against_where_the_opti
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// An object off the optical axis: the button may correct for it, the automatic learning never does, and without what the correction needs the
+/// answer says what is missing (never a silent save of an offset that is wrong by the object's distance from the axis).
+#[tokio::test]
+async fn the_pointing_offset_from_an_off_centre_object_asks_for_what_the_correction_needs() {
+    let (h, sky, dir) = start().await;
+    // a site where the Sun is two hours before the meridian: the mount takes its east side
+    let utc_h = (chrono::Utc::now().timestamp() % 86_400) as f64 / 3600.0;
+    let lon = ((((11.0 - utc_h) * 15.0 + 180.0) % 360.0 + 360.0) % 360.0 - 180.0) - 30.0;
+    h.call(Command::SetSite { latitude: 20.0, longitude: ((lon + 540.0) % 360.0) - 180.0 }).await.unwrap();
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    h.call(Command::SetProfile { id: "sun_ha".into() }).await.unwrap();
+    h.call(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await.unwrap();
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
+    h.call(Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: false }).await.unwrap();
+    wait_for(&h, 15.0, "the Go to starts", |s| s.goto.is_some()).await;
+    wait_for(&h, 120.0, "the Go to is over", |s| s.goto.is_none() && s.mount.as_ref().is_some_and(|m| m.pointing.is_some() && m.slewing != Some(true))).await;
+    sky.nudge(rustflare_core::Vec2::new(200.0, 100.0)); // far outside the 8 percent the button allows without a correction
+    wait_for(&h, 20.0, "the Sun model follows the nudge", |s| s.sun.is_some_and(|p| (p.pos.x - 840.0).abs() < 60.0)).await;
+    // the mount's position is read every few seconds at rest and must be younger than 3 s: press again until it is
+    let press = || async {
+        let t0 = Instant::now();
+        loop {
+            let r = h.call(Command::PointingOffset { learn: true, clear: false }).await;
+            if !matches!(&r, Err(e) if e.contains("not been read lately") || e.contains("is moving")) || t0.elapsed().as_secs() > 30 { return r; }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    };
+    let err = press().await.unwrap_err();
+    assert!(err.contains("px from the middle of the sensor"), "it says how far off the object is: {err}");
+    assert!(err.contains("no guiding calibration"), "and what is missing: {err}");
+    assert!(h.status.borrow().mount.as_ref().unwrap().pointing_offset.is_none(), "nothing was saved");
+    // by itself it never learns from an object off the axis
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    assert!(h.status.borrow().mount.as_ref().unwrap().pointing_offset.is_none(), "automatic learning keeps its strict rule");
+    // back on the axis: the button saves it as before, with no mention of a correction
+    sky.nudge(rustflare_core::Vec2::new(-200.0, -100.0));
+    wait_for(&h, 20.0, "the Sun is centred again", |s| s.sun.is_some_and(|p| (p.pos.x - 640.0).abs() < 50.0 && (p.pos.y - 480.0).abs() < 50.0)).await;
+    let r = press().await.unwrap();
+    assert_eq!(r["learned"], serde_json::json!(true), "{r}");
+    assert!(r.get("corrected_deg").is_none(), "centred: nothing was corrected: {r}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// ADR 0047, point 6: a flip that leaves the Sun out of the picture looks round the place it aimed at, a step at a time, and goes on when the
 /// tracker finds it. The simulated picture does not follow the mount, so the test pushes the Sun out when the flip slews and brings it back
 /// at the third look, as a mount that had pointed there would show it.

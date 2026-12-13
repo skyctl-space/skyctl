@@ -324,6 +324,7 @@ function MountClock({ status, openMore, focus, onOpen }: { status: Status; openM
 /** The mount's pointing offset (ADR 0047): what Go to and the flip add to their target so the object lands in the picture. */
 function PointingNote({ status }: { status: Status }) {
   const { err, busy, run } = useAction()
+  const [said, setSaid] = useState<string | null>(null)
   const o = status.mount?.pointing_offset
   const age = (s: number) => (s < 90 ? 'a moment' : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`)
   const deg = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}°`
@@ -335,8 +336,9 @@ function PointingNote({ status }: { status: Status }) {
           {' '}<button type="button" className="link" disabled={busy} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>Forget it</button>
         </p>
       )}
-      <button type="button" className="small" disabled={busy} onClick={() => run(() => api('POST', '/mount/pointing-offset', { learn: true }))}>Remember where it is now</button>
-      <div className="hint-text">With the Sun, Moon or planet centred: the mount's own coordinates differ from the sky's, and this keeps the difference for the next Go to and flip. It is also learned by itself after the object has been centred for a few seconds.</div>
+      <button type="button" className="small" disabled={busy} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>Remember where it is now</button>
+      {said && <div className="hint-text" role="status">{said}</div>}
+      <div className="hint-text">With the Sun, Moon or planet framed as you like: the mount's own coordinates differ from the sky's, and this keeps the difference for the next Go to and flip. It is also learned by itself after the object has been centred for a few seconds. On a ZWO mount any framing works once a guiding calibration was made on this side of the pier (the app corrects for the distance from the centre); on other mounts centre the object first.</div>
       <ErrorLine error={err} />
     </div>
   )

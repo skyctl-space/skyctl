@@ -65,7 +65,7 @@ export function chipsFor(status: Status | null): ChipSpec[] {
     const trace = status.eclipse_settings?.trace_running ? 'A debug trace is being collected for the post-mortem: keep it (More, Eclipse).' : status.eclipse_settings?.trace === false ? 'The debug trace is off: switch it on in More, Eclipse, to be able to look back at what happened.' : ''
     chips.push({ key: 'eclipse', tone: ec.warning ? 'warn' : 'info', label, tab: 'more', title: [what, how, ec.warning ?? '', trace].filter(Boolean).join(' ') })
   }
-  if (status.mount?.pointing_prompt) chips.push({ key: 'pointing', tone: 'info', label: `Centre the ${noun(profileOf(status))}, then tap here`, tab: 'aim', action: 'pointing', title: `Centre the ${noun(profileOf(status))} in the picture with the slew pad, then tap: RustFlare keeps how far the mount's own position is from the sky's, so the next Go to and the meridian flip land it in the picture.` })
+  if (status.mount?.pointing_prompt) chips.push({ key: 'pointing', tone: 'info', label: `Frame the ${noun(profileOf(status))}, then tap here`, tab: 'aim', action: 'pointing', title: `Frame the ${noun(profileOf(status))} in the picture as you like (the slew pad), then tap: RustFlare keeps how far the mount's own position is from the sky's, so the next Go to and the meridian flip land it in the picture. On a ZWO mount any framing works (the app corrects for the distance from the centre); on other mounts centre it first.` })
   if (g.state === 'calibrating') chips.push({ key: 'trk', tone: 'warn', label: 'Calibrating', tab: 'track', title: 'The mount is moving the picture while it calibrates' })
   return chips
 }
