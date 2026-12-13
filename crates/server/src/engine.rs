@@ -150,6 +150,9 @@ struct FlipSearch {
 
 /// The target out of view this long after the slew and the flip starts looking for it (ADR 0047).
 const FLIP_SEARCH_AFTER_S: u64 = 8;
+/// After a Go to (or a flip that did not centre the object) the screen asks the owner to centre it this long after the mount stops, if nothing was
+/// learned by itself in the meantime (learning needs the object centred for 5 s).
+const POINTING_PROMPT_AFTER_S: u64 = 15;
 /// How long the search waits at each step for the tracker to find the target.
 const FLIP_SEARCH_WAIT_S: u64 = 3;
 /// The target must stay in view this long at a step to count as found.
@@ -2409,7 +2412,9 @@ impl Engine {
                 "mount_flags_before": f.flags_before, "mount_flags_after": flags_after, "mount_hour_angle_h": f.mount_ha_h, "attempt": attempt, "search": f.searched });
             let _ = crate::config::set(self.storage.config_file(), "last_flip", rec.clone());
             self.event("flip_done", rec.clone());
-            self.arm_pointing_prompt();
+            // the chip that asks the owner to centre the object is the LAST resort: a flip that centred it by itself ("done") is learned from
+            // automatically within seconds, so the chip is only for a flip that did not
+            if !result.starts_with("done") { self.arm_pointing_prompt(); }
             self.last_flip = Some(rec);
             self.flip_summary = Some(summary.clone());
             if f.auto && turned.is_some_and(|t| !t.0) {
@@ -4949,10 +4954,7 @@ impl Engine {
     /// its first side, which is why the current hour angle is not used first.
     fn pointing_side(&self) -> Option<crate::calstore::Side> {
         use crate::calstore::Side;
-        if let Some(r) = self.sync_ha_ref {
-            return Side::from_hour_angle_checked(r);
-        }
-        self.mount_meridian().and_then(|v| Side::from_hour_angle_checked(v.0))
+        crate::calstore::pointing_side_of(self.sync_ha_ref, self.mount_meridian().map(|v| v.0))
     }
 
     /// Adds the learned offset for the side the mount takes for a target at `pos` (RA hours, Dec degrees).
@@ -4991,7 +4993,7 @@ impl Engine {
     /// After a Go to or a flip: in a few seconds, if the object has not been learned from yet, the screen asks the owner to centre it and say so.
     fn arm_pointing_prompt(&mut self) {
         if self.target_body().is_some() {
-            self.pointing_prompt_after = Some(Instant::now() + Duration::from_secs(8));
+            self.pointing_prompt_after = Some(Instant::now() + Duration::from_secs(POINTING_PROMPT_AFTER_S));
         }
     }
 
