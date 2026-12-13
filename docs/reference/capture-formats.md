@@ -98,4 +98,4 @@ Colour cameras (Player One and ZWO ASI colour models report their filter layout)
 - **White balance** (Camera tab > Colour): **Auto** makes the bright disc neutral, **Manual** takes red and blue gains (0.25 to 4), **Off** shows the sensor's own colours (`PUT /api/colour`). It applies to the live view and to the debayered single-frame PNG, never to recordings.
 - **Histogram:** a colour camera reports `histogram_rgb` and `saturated_rgb` next to the combined histogram, each channel counted from its own photosites.
 
-Not available yet: a full-resolution interpolating demosaic for the preview (it is half resolution), and a debayered video; the stacker handles mono recordings only.
+Not available yet: a full-resolution interpolating demosaic for the preview (it is half resolution), and a debayered video. The stacker stacks a colour recording as three planes (red, green, blue, not white balanced), see [Stacking](../guide/stacking.md#colour-cameras) in the user guide; not yet run on a real colour camera (issue #369).

@@ -81,7 +81,7 @@ The AM3 stops tracking at its own limit past the meridian (about 19 minutes on 2
 
 **It says "bursts are recorded as video and not stacked from memory".** The stacker was not running or not connected, a burst was too big for the RAM buffer, or a stack could not finish in time. The message in the status bar gives the reason; nothing was lost. Check `systemctl status rustflare-stack`, and More > RAM buffer.
 
-**A colour camera's bursts are always written as video.** Before 0.21 the stacker did not stack colour recordings and said so; now it does ([Stacking](stacking.md#colour-cameras)). If a colour burst still falls back to video, read the message: a colour stack takes about twice the time of a mono one, so "it would not be finished before the next burst overwrote it" is likelier with a big colour frame; use fewer frames per burst or a smaller region of interest.
+**A colour burst fell back to video.** The stacker stacks colour recordings ([Stacking](stacking.md#colour-cameras)) since 0.21; before that every colour burst was written as video. If a colour burst still falls back to video, read the message: a colour stack takes about twice the time of a mono one, so "it would not be finished before the next burst overwrote it" is likelier with a big colour frame; use fewer frames per burst or a smaller region of interest.
 
 **"Stack only" is refused.** It needs the stacker, and there is no stacker connected: `sudo systemctl start rustflare-stack`.
 

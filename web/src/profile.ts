@@ -37,11 +37,6 @@ export function why(p: ProfileId, f: Feature): string | null {
   return WHY[f].not.includes(p) ? WHY[f].text : null
 }
 
-/** The stacker on the Pi handles mono recordings only: a fact about the camera, true for every profile. */
-export function whyStack(status: Status | null | undefined): string | null {
-  return status?.camera?.bayer ? 'The Pi stacker only handles mono recordings. Record the raw colour video and stack it in AutoStakkert, PIPP or Siril.' : null
-}
-
 /** The profile a Go to target belongs to, so Aim can offer the switch. */
 export function profileForTarget(target: string): ProfileId | null {
   return target === 'sun' ? null : target === 'moon' ? 'moon' : 'planet'

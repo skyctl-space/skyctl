@@ -29,7 +29,7 @@
 
 **Recording**
 - **Single frames, sequences and scheduled bursts** ("100 frames every 30 s"), **HDR lanes** and a **+ Prominence** lane recording, as **SER** videos, **PNG** or **FITS** files, through a **RAM buffer** so a slow disk never limits a fast camera; choose to wait for the disk or **drop frames** when the buffer is full. Pause and resume, and an optional "send the mount home when finished".
-- **After each burst**: *Keep video*, *Video + stack*, *Stack only* or *Best frames + stack*, with a separate low-priority stacker program (mono cameras; the stacker restarts itself if it stops).
+- **After each burst**: *Keep video*, *Video + stack*, *Stack only* or *Best frames + stack*, with a separate low-priority stacker program (the stacker restarts itself if it stops); a colour camera stacks as three planes.
 - **Folders that explain themselves**: recordings go to `<date>/<target>_<camera>_<setup>/`, darks and flats to a library per camera with their settings in the name, and every recording folder has a `catalog.json` naming the dark and flat for each recording (read by the stacker, exportable with its calibration). A master dark or flat remembers the settings it was taken with and the app says what differs.
 - **USB drive** selection with free-space and FAT32 safeguards (4 GB files continue in numbered parts), a **safe eject** button, and recording to the Pi's own SD card with a reserve kept free.
 - A full-screen **file manager** (**Files** in the header): a folder tree, stacks as a thumbnail grid, check recordings (frame count, measured fps, brightness; flags *mostly dark* and *incomplete*), download a file or a whole folder as a `.tar`, delete in bulk, re-stack.

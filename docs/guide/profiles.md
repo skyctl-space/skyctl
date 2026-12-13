@@ -16,8 +16,6 @@ What does not apply is **greyed, not hidden**, with the reason written under the
 
 The profile is never changed by itself. **Go to** the Moon (or a planet, or the Sun) while another profile is chosen shows a line with a button to switch.
 
-Things that apply to every profile and are explained where they happen: the Pi's stacker handles mono recordings only, so with a colour camera the stacking modes under *After each burst* are greyed (record the raw colour video and stack it in AutoStakkert, PIPP or Siril).
-
 ## The meridian flip follows the target
 
 The **automatic meridian flip** and the **flip assist** follow what the profile images: the Sun on the Sun profiles, the Moon on the Moon profile (it crosses the meridian about 50 minutes later each day, and the time shown is computed at the Moon's own rate), the planet you last used **Go to** on for the Planet profile (until you have gone to one, the flip is greyed and says so). After the mount has turned over, the tracking rate is put back to the target's (solar, lunar or sidereal), not always solar. The recorded position names its target, so *Restore after a manual flip* keeps working if you change the profile in between. Re-centring needs the target in the picture (the Moon disc, or the planet found by the planet locator) and a calibration. The image still turns by about 180 degrees after a flip: recalibrate if you were guiding.
@@ -28,7 +26,7 @@ A saved [optical setup](more.md#optical-setup-your-telescopes) (a telescope with
 
 ## Moon or planets with a colour camera
 
-Use **Colour** (Camera tab) set to **Manual** or **Off** for a planet, because Auto makes the bright part neutral. Use *Frame size* to crop to the planet for frame rate and record **SER video**: the file is the raw mosaic, which AutoStakkert, PIPP and Siril debayer and stack. The live view is a half-resolution preview.
+Use **Colour** (Camera tab) set to **Manual** or **Off** for a planet, because Auto makes the bright part neutral. Use *Frame size* to crop to the planet for frame rate. The recording is the raw mosaic, either kept as **SER video** (which AutoStakkert, PIPP and Siril debayer and stack) or stacked here as colour under *After each burst* ([Stacking](stacking.md#colour-cameras): three planes, not white balanced). The live view is a half-resolution preview.
 
 ### Tracking a planet
 
