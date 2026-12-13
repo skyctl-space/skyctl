@@ -141,6 +141,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/guiding/params", put(guide_params))
         .route("/api/coronagraph", put(coronagraph))
         .route("/api/mount/autoflip", put(mount_autoflip))
+        .route("/api/mount/flip-rotation", put(mount_flip_rotation))
         .route("/api/colour", put(colour))
         .route("/api/profile", put(profile))
         .route("/api/focus", put(focus))
@@ -1280,6 +1281,14 @@ async fn mount_flip(s: State<AppState>, Json(b): Json<FlipBody>) -> Res {
 struct AutoFlipBody { enabled: bool, record_min: Option<f64>, flip_min: Option<f64> }
 async fn mount_autoflip(s: State<AppState>, Json(b): Json<AutoFlipBody>) -> Res {
     run(s, Command::SetAutoFlip { enabled: b.enabled, record_min: b.record_min.unwrap_or(5.0), flip_min: b.flip_min.unwrap_or(1.0) }).await
+}
+
+#[derive(Deserialize)]
+struct FlipRotationBody { rotate_recordings: Option<bool>, rotate_live: Option<bool> }
+/// Turning frames over after a flip that turned the mount over (issue #81). A setting only: it moves nothing,
+/// and both options are off by default. `status.flip_rotation` carries them and whether it is in effect.
+async fn mount_flip_rotation(s: State<AppState>, Json(b): Json<FlipRotationBody>) -> Res {
+    run(s, Command::SetFlipRotation { rotate_recordings: b.rotate_recordings, rotate_live: b.rotate_live }).await
 }
 
 #[derive(Deserialize)]

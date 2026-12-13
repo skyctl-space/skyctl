@@ -23,6 +23,7 @@ export function MeridianFlip({ status }: { status: Status }) {
       {sky ? <p className="hint-text"><b>{sky.minutes_to_meridian >= 0 ? `The ${body} crosses the meridian in ${mins(sky.minutes_to_meridian)}.` : `The ${body} crossed the meridian ${mins(sky.minutes_to_meridian)} ago.`}</b> The mount's own limits decide how far it keeps tracking past it.</p> : <p className="hint-text">Set your site (More, Site) to see how long until the {body} crosses the meridian.</p>}
       <Why id="why-flip" text={offFlip} subject="Meridian flip" />
       <AutoFlip status={status} off={!!offFlip} />
+      <FlipRotation status={status} />
       <p className="hint-text">Before the flip press <b>Record position</b>: it saves where the mount points, where the {body} is in the picture and the time. <b>Flip and re-centre</b> records, sends the mount to that position (it turns over if the mount decides to), measures how long that took, restores the {status.flip_target?.rate ?? 'solar'} tracking rate, then brings the {body} back to the same place in the picture, allowing for the image turning upside down. If you flip by hand (app or mount buttons), use <b>Restore after a manual flip</b> afterwards. A guiding calibration is needed to re-centre.</p>
       {f && <div className="hint-text" role="status">Flip in progress: {f.phase} ({Math.round(f.elapsed_s)} s). STOP cancels.</div>}
       <div className="btnrow tight">
@@ -59,6 +60,27 @@ const STAGE: Record<string, string> = {
   recorded: 'Position recorded. Flips after the meridian.',
   flipping: 'Flipping now.',
   done: 'Flipped for this crossing.',
+}
+
+/**
+ * Turning the picture back over after a flip (issue #81): after a flip that turned the mount over, frames recorded
+ * from then on are rotated 180 degrees, so the whole session keeps one orientation. Off by default; a second
+ * turned-over flip puts the raw picture back as it was, and the turning stops with it.
+ */
+function FlipRotation({ status }: { status: Status }) {
+  const { err, run } = useAction()
+  const r = status.flip_rotation
+  const put = (patch: { rotate_recordings?: boolean; rotate_live?: boolean }) => run(() => api('PUT', '/mount/flip-rotation', patch))
+  const state = !r?.active ? 'No flip that turned the mount over yet in this run.'
+    : r.rotate_recordings ? `Turned over (flip at ${r.flip_unix ? new Date(r.flip_unix * 1000).toLocaleTimeString() : '?'}${r.turned_over_from === 'assumed' ? ', assumed from the mount being past its meridian' : ''}): recordings made now are rotated 180 degrees.`
+    : 'Turned over, but recordings are not turned: switch the option on to turn them.'
+  return (
+    <div className="autoflip">
+      <Switch label="Turn recordings over after a flip" checked={!!r?.rotate_recordings} onChange={(on) => put({ rotate_recordings: on })} hint={`${state} The turn is a lossless pixel reversal, made before the frames reach the disk: a colour recording's Bayer pattern turns with it (RGGB becomes BGGR) in the SER and FITS headers, and each burst's note says the flip time and that it was turned.`} />
+      <Switch label="Also turn the live view over" checked={!!r?.rotate_live} onChange={(on) => put({ rotate_live: on })} hint="The picture on screen turns the same way (display only: tracking and guiding keep the sensor's coordinates). It only applies while a turned-over flip is in effect." />
+      <ErrorLine error={err} />
+    </div>
+  )
 }
 
 /** Unattended flip: records the position before the meridian, then flips (and recalibrates if it was guiding). */

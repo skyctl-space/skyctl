@@ -870,6 +870,37 @@ mod tests {
     }
 
     #[test]
+    fn a_turned_colour_burst_says_the_turned_pattern_in_its_ser_and_fits_headers() {
+        // Issue #81: frames turned after a flip carry the turned Bayer pattern, and the headers must say so.
+        let mut f = Frame::new(4, 4, PixelFormat::Mono16, (1u16..=16).flat_map(|v| v.to_le_bytes()).collect());
+        f.bayer = Some(rustflare_core::BayerPattern::Rggb);
+        f.rotate180();
+        assert_eq!(f.bayer, Some(rustflare_core::BayerPattern::Bggr));
+        let dir = tmp("turned");
+        let sink = FrameSink::new(4);
+        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+        assert!(sink.push(f.clone()));
+        sink.end();
+        wait_done(&sink);
+        let bytes = std::fs::read(dir.join("b.ser")).unwrap();
+        assert_eq!(u32::from_le_bytes(bytes[18..22].try_into().unwrap()), 11, "SER colour id: BGGR, not the original RGGB (8)");
+        let px: Vec<u16> = bytes[178..178 + 32].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        assert_eq!(px, vec![16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+        sink.begin(BurstSpec { stem: dir.join("f"), format: Format::Fits, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+        assert!(sink.push(f));
+        sink.end();
+        sink.close();
+        while !sink.is_finished() { std::thread::sleep(Duration::from_millis(5)); }
+        let fits = std::fs::read(dir.join("f/frame_000001.fits")).unwrap();
+        let head = std::str::from_utf8(&fits[..2880]).unwrap();
+        assert!(head.contains("BAYERPAT= 'BGGR"), "{head}");
+        // FITS rows run bottom-up: the first row written is the turned frame's last row [4, 3, 2, 1] (offset by 32768)
+        let vals: Vec<i16> = fits[2880..2888].chunks_exact(2).map(|c| i16::from_be_bytes([c[0], c[1]])).collect();
+        assert_eq!(vals, vec![-32764, -32765, -32766, -32767]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn png_burst_makes_a_folder_of_numbered_files() {
         let dir = tmp("png");
         let sink = FrameSink::new(4);

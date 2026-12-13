@@ -156,6 +156,19 @@ mod tests {
     }
 
     #[test]
+    fn a_rotated_mosaic_debayers_to_the_same_colours_with_its_turned_pattern() {
+        // Issue #81: RGGB turned 180 degrees is BGGR. Debayered with the turned pattern the patch keeps its colours;
+        // with the old one red and blue would swap.
+        let mut f = warm_mosaic();
+        f.rotate180();
+        assert_eq!(f.bayer, Some(BayerPattern::Bggr));
+        let img = bilinear(&f, BayerPattern::Bggr, [1.0; 3]);
+        for p in img.data.chunks_exact(3) {
+            assert_eq!(p, &[40000, 30000, 15000]);
+        }
+    }
+
+    #[test]
     fn a_dark_frame_gets_unit_gains() {
         let mut f = warm_mosaic();
         f.data.iter_mut().for_each(|b| *b = 0);

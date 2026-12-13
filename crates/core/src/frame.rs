@@ -43,6 +43,13 @@ impl BayerPattern {
     pub fn name(self) -> &'static str {
         match self { BayerPattern::Rggb => "RGGB", BayerPattern::Bggr => "BGGR", BayerPattern::Grbg => "GRBG", BayerPattern::Gbrg => "GBRG" }
     }
+    /// The pattern of a mosaic turned 180 degrees (a meridian flip, issue #81): what was at the bottom-right is at the
+    /// top-left, so it is the old pattern shifted by the last column and row. For the usual even sizes RGGB becomes BGGR
+    /// and GRBG becomes GBRG; an odd width or height leaves that axis unswapped.
+    pub fn rotated180(self, width: u32, height: u32) -> BayerPattern {
+        if width == 0 || height == 0 { return self; }
+        self.shifted(width - 1, height - 1)
+    }
     /// The pattern after dropping `dx` columns and `dy` rows from the left/top (an odd crop swaps the layout).
     pub fn shifted(self, dx: u32, dy: u32) -> BayerPattern {
         let b = self.block();
@@ -225,6 +232,29 @@ impl Frame {
         h.into_iter().map(|c| c as f32 / n.max(1) as f32).collect()
     }
 
+    /// Turns the picture 180 degrees in place: a lossless reversal of the pixels (each pixel's bytes stay together,
+    /// nothing is resampled). A Bayer mosaic's pattern turns with it, so a recording made from the turned frame says
+    /// the right pattern in its SER/FITS header (issue #81).
+    pub fn rotate180(&mut self) {
+        let bpp = self.format.bytes_per_pixel();
+        if bpp == 0 || self.data.len() != self.width as usize * self.height as usize * bpp {
+            return;
+        }
+        let mut out = vec![0u8; self.data.len()];
+        let (w, h) = (self.width as usize, self.height as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let from = (y * w + x) * bpp;
+                let to = ((h - 1 - y) * w + (w - 1 - x)) * bpp;
+                out[to..to + bpp].copy_from_slice(&self.data[from..from + bpp]);
+            }
+        }
+        self.data = out;
+        if let Some(p) = self.bayer {
+            self.bayer = Some(p.rotated180(self.width, self.height));
+        }
+    }
+
     /// 8-bit copy (16-bit data is shifted down).
     pub fn to_mono8(&self) -> Vec<u8> {
         match self.format {
@@ -252,6 +282,43 @@ mod tests {
         assert_eq!(f.pixel(0, 0), 65535);
         assert_eq!(f.pixel(1, 0), 0);
         assert_eq!(f.to_mono8(), vec![0xff, 0x00]);
+    }
+
+    #[test]
+    fn rotate180_reverses_the_pixels_losslessly_and_twice_is_the_original() {
+        // 16-bit, 3x2: pixels 1..6 in reading order; a turn maps (x, y) to (2-x, 1-y)
+        let mut f = Frame::new(3, 2, PixelFormat::Mono16, [1u16, 2, 3, 4, 5, 6].iter().flat_map(|v| v.to_le_bytes()).collect());
+        let orig = f.data.clone();
+        f.rotate180();
+        let px: Vec<u16> = f.data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        assert_eq!(px, vec![6, 5, 4, 3, 2, 1]);
+        f.rotate180();
+        assert_eq!(f.data, orig);
+        // 8-bit keeps one byte per pixel
+        let mut g = Frame::new(2, 2, PixelFormat::Mono8, vec![10, 20, 30, 40]);
+        g.rotate180();
+        assert_eq!(g.data, vec![40, 30, 20, 10]);
+    }
+
+    #[test]
+    fn rotate180_turns_the_bayer_pattern_with_the_picture() {
+        // even sizes (every real colour sensor): the pattern swaps to its opposite corner
+        assert_eq!(BayerPattern::Rggb.rotated180(1280, 960), BayerPattern::Bggr);
+        assert_eq!(BayerPattern::Bggr.rotated180(1280, 960), BayerPattern::Rggb);
+        assert_eq!(BayerPattern::Grbg.rotated180(1280, 960), BayerPattern::Gbrg);
+        assert_eq!(BayerPattern::Gbrg.rotated180(1280, 960), BayerPattern::Grbg);
+        // odd sizes: only the odd axis stays put
+        assert_eq!(BayerPattern::Rggb.rotated180(1279, 960), BayerPattern::Gbrg);
+        assert_eq!(BayerPattern::Rggb.rotated180(1280, 959), BayerPattern::Grbg);
+        assert_eq!(BayerPattern::Rggb.rotated180(1279, 959), BayerPattern::Rggb);
+        // the frame carries the turned pattern, so SER/FITS headers written from it are right
+        let mut f = Frame::new(4, 4, PixelFormat::Mono16, vec![0; 32]);
+        f.bayer = Some(BayerPattern::Rggb);
+        f.rotate180();
+        assert_eq!(f.bayer, Some(BayerPattern::Bggr));
+        assert_eq!(f.bayer.unwrap().ser_color_id(), 11);
+        f.rotate180();
+        assert_eq!(f.bayer, Some(BayerPattern::Rggb), "a second turn restores the pattern");
     }
 
     #[test]

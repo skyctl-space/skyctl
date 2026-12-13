@@ -880,3 +880,86 @@ async fn the_automatic_flip_follows_the_mounts_hour_angle_and_reports_what_happe
     assert!(l["summary"].as_str().is_some_and(|t| t.contains("guiding calibration")), "{l}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+fn burst_notes(dir: &std::path::Path) -> Vec<serde_json::Value> {
+    fn walk(d: &std::path::Path, out: &mut Vec<serde_json::Value>) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() { walk(&p, out); }
+            else if p.extension().is_some_and(|x| x == "json") {
+                if let Some(v) = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).and_then(|v| v.get("details").cloned()).filter(|d| d.get("burst").is_some()) { out.push(v); }
+            }
+        }
+    }
+    let mut v = vec![];
+    walk(&dir.join("data"), &mut v);
+    v
+}
+
+async fn capture_note(h: &Handle, dir: &std::path::Path, name: &str) -> serde_json::Value {
+    h.call(Command::CaptureBursts { name: Some(name.into()), frames: Some(3), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await.unwrap();
+    wait_for(h, 30.0, "the burst is saved", |s| s.capture.state == "idle" && s.capture.last_file.is_some()).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    burst_notes(dir).into_iter().find(|n| n["name"] == name).unwrap_or_else(|| panic!("no note for {name}"))
+}
+
+/// Issue #81: a flip assist that turns the picture over toggles the recording rotation, and the burst notes after
+/// it say when the flip was and that the frames were turned. The simulated mount does not turn the picture over
+/// by itself, so the test mirrors the Sun during the slew, as a real turned-over mount would show it.
+#[tokio::test]
+async fn a_flip_that_turns_the_picture_over_turns_the_recordings_after_it_and_the_next_one_back() {
+    let (h, sky, dir) = start().await;
+    h.call(Command::SetSite { latitude: 20.0, longitude: 0.0 }).await.unwrap();
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    h.call(Command::SetProfile { id: "sun_ha".into() }).await.unwrap();
+    h.call(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await.unwrap();
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    h.call(Command::SetFlipRotation { rotate_recordings: Some(true), rotate_live: Some(true) }).await.unwrap();
+    {
+        let s = h.status.borrow();
+        assert!(s.flip_rotation.rotate_recordings && s.flip_rotation.rotate_live && !s.flip_rotation.active, "prefs on, not active yet: {:?}", (s.flip_rotation.rotate_recordings, s.flip_rotation.rotate_live, s.flip_rotation.active));
+    }
+    wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
+    // off centre, so a turned-over picture is distinguishable from one that did not turn
+    sky.nudge(rustflare_core::Vec2::new(200.0, 100.0));
+    wait_for(&h, 20.0, "the Sun model follows the nudge", |s| s.sun.is_some_and(|p| (p.pos.x - 840.0).abs() < 60.0 && (p.pos.y - 580.0).abs() < 60.0)).await;
+    // a recording before any flip: nothing turned, the note says so
+    let before = capture_note(&h, &dir, "beforefliprun").await;
+    assert!(before["flip_rotation"].is_null(), "before the flip: {before}");
+
+    for (mirror, expect_active, run) in [(rustflare_core::Vec2::new(-400.0, -200.0), true, "turnedrun"), (rustflare_core::Vec2::new(400.0, 200.0), false, "backrun")] {
+        let flip_unix0 = h.status.borrow().last_flip.as_ref().and_then(|l| l["flip_rotation"]["flip_unix"].as_i64()).unwrap_or(0);
+        h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
+        // while the simulated mount slews, mirror the Sun, as the turned-over picture would show it
+        let t0 = Instant::now();
+        while t0.elapsed().as_secs() < 15 {
+            if h.status.borrow().flip.as_ref().is_some_and(|f| f.phase == "slewing") { break; }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        sky.nudge(mirror);
+        wait_for(&h, 60.0, "the flip finished", |s| {
+            s.flip.is_none() && s.flip_rotation.active == expect_active
+                && s.last_flip.as_ref().and_then(|l| l.get("turned_over")).and_then(|v| v.as_bool()).unwrap_or(false)
+                && (!expect_active || s.flip_rotation.flip_unix.unwrap_or(0) > flip_unix0)
+        }).await;
+        let (l, flip_unix) = { let s = h.status.borrow(); (s.last_flip.clone().unwrap(), s.flip_rotation.flip_unix) };
+        assert_eq!(l["turned_over"], serde_json::json!(true), "{l}");
+        if expect_active {
+            assert_eq!(l["flip_rotation"]["rotated180"], serde_json::json!(true), "{l}");
+            assert!(l["flip_rotation"]["flip_unix"].as_i64().unwrap() > flip_unix0, "{l}");
+        } else {
+            assert!(l["flip_rotation"].is_null(), "the second turn-over puts the picture back: {l}");
+        }
+        // a recording now: turned (with the flip in its note) only while the rotation is active
+        let note = capture_note(&h, &dir, run).await;
+        if expect_active {
+            assert_eq!(note["flip_rotation"]["rotated180"], serde_json::json!(true), "{note}");
+            assert_eq!(note["flip_rotation"]["flip_unix"].as_i64(), flip_unix, "{note}");
+            assert!(note["flip_rotation"]["flip_utc"].as_str().is_some_and(|t| t.contains('T')), "{note}");
+        } else {
+            assert!(note["flip_rotation"].is_null(), "after the second flip nothing is turned: {note}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
