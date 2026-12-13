@@ -16,9 +16,13 @@ The guiding calibration (which way each mount axis moves the picture) was saved 
 ## Alternatives considered
 
 - The pier side from the mount's flags: the AM3 `:GU#` flags changed at the flip (`NGM010000211` to `NGM010000291`) but which character means the pier side is not documented, so nothing decides on it. When it is confirmed, `Side` can come from it with the same file format.
-- Keeping both sides in the file: a second copy adds nothing, the turned-over one is derived exactly (both directions reversed).
+- Keeping both sides in the file: a second copy adds nothing, the turned-over one is derived (both directions reversed, except on a mount whose declination guide command follows the pier side: the ZWO AM3, where only the right ascension direction reverses; measured 2026-12-12 and 2026-12-13, see the addendum).
 - Turning over whenever the sides differ: a mount left unflipped past the meridian has a positive hour angle on its first side; the flip record is the evidence that it really turned.
 
 ## Consequences
 
 An older file (no side) is refused once and the user calibrates again. A manual flip done while the app was off is not known: the side by hour angle then disagrees with the file and, without a flip record, the calibration is refused rather than guessed. The watchdog stops a wrong orientation within about 90 s of corrections.
+
+## Addendum, 2026-12-13: the declination direction on the ZWO AM3
+
+Two real flips of the AM3 show that a half turn of the picture does not reverse both guide directions. Calibrations made before and after the flip of 2026-12-12 (the Sun, the same set-up): the right ascension direction turned by about 154 degrees, the declination direction by about 7. On 2026-12-13, after the automatic flip, the app's turned-over calibration (both reversed) made the declination corrections push the Sun the wrong way: measured against what the calibration predicted, the picture moved +1.20 times along the right ascension pulses and -0.83 times along the declination pulses (six corrections), the guider's gain was negative on every response and its divergence rule stopped it. A calibration the owner made on the new side minutes later agrees: right ascension (-0.39, -0.92) against (+0.61, +0.80) on the first side (reversed, within the noise of a partial limb), declination (-0.81, +0.58) against (-0.83, +0.56) (the same). The AM3's declination guide command changes sense with the pier side, which cancels the half turn of the picture (PHD2 calls the setting "reverse Dec output after meridian flip"). The turn-over of a calibration therefore asks the mount (`Mount::dec_guide_follows_pier`): the ZWO driver says yes (the AM5 is assumed the same, not measured) and only the right ascension direction is reversed; every other mount keeps the rule above until it has been measured. A calibration turned over by the app is still a good first guess, and a fresh calibration on the new side is better.

@@ -3,7 +3,9 @@
 //!
 //! After a flip the camera has turned half a revolution about the optical axis, so the image is rotated by 180 degrees:
 //! a point at (x, y) in a `w` x `h` frame appears at (w - x, h - y), and moving an axis in the same direction as before
-//! now moves the image the opposite way, i.e. both calibration directions are negated.
+//! now moves the image the opposite way, i.e. both calibration directions are negated, EXCEPT on a mount whose declination guide command
+//! follows the pier side (the ZWO AM3, measured 2026-12-12 and 2026-12-13): there the declination command reverses with the pier as
+//! well, which cancels the half turn of the picture, so only the right ascension direction is negated.
 
 use crate::Calibration;
 use rustflare_core::{Mat2, Vec2};
@@ -13,10 +15,12 @@ pub fn flipped_position(p: Vec2, width: f64, height: f64) -> Vec2 {
     Vec2::new(width - p.x, height - p.y)
 }
 
-/// The guiding calibration for the flipped image (both axis directions reversed, rates unchanged).
-pub fn flipped_calibration(c: &Calibration) -> Option<Calibration> {
+/// The guiding calibration for the flipped image (rates unchanged). The right ascension direction is always reversed. The declination direction is
+/// reversed too, unless `dec_follows_pier`: the mount's declination guide command itself changes sense with the pier side (PHD2 calls the setting
+/// "reverse Dec output after meridian flip"), so its picture direction is the same as before the flip.
+pub fn flipped_calibration(c: &Calibration, dec_follows_pier: bool) -> Option<Calibration> {
     let p = Vec2::new(-c.primary_dir.x, -c.primary_dir.y);
-    let s = Vec2::new(-c.secondary_dir.x, -c.secondary_dir.y);
+    let s = if dec_follows_pier { c.secondary_dir } else { Vec2::new(-c.secondary_dir.x, -c.secondary_dir.y) };
     Some(Calibration { primary_dir: p, secondary_dir: s, img_to_axes: Mat2::from_cols(p, s).invert()?, rate: c.rate })
 }
 
@@ -123,7 +127,7 @@ mod tests {
     #[test]
     fn calibration_flips_sign_and_still_inverts() {
         let c = Calibration::from_motion(Vec2::new(10.0, 1.0), Vec2::new(-1.0, 10.0), 4.0, 0.5).unwrap();
-        let f = flipped_calibration(&c).unwrap();
+        let f = flipped_calibration(&c, false).unwrap();
         assert!((f.primary_dir.x + c.primary_dir.x).abs() < 1e-12 && (f.secondary_dir.y + c.secondary_dir.y).abs() < 1e-12);
         // a pixel offset needs the opposite axis command after the flip
         let off = Vec2::new(30.0, -20.0);
@@ -238,5 +242,23 @@ mod tests {
         let t = carried_target((15.80, -19.90), (15.800, -19.900), (15.8005, -19.8995));
         assert!((t.0 - 15.8005).abs() < 1e-9 && (t.1 + 19.8995).abs() < 1e-9);
         assert!((carried_target((23.99, 0.0), (23.99, 0.0), (0.01, 0.0)).0 - 0.0).abs() < 0.03, "wraps");
+    }
+
+    #[test]
+    fn a_mount_whose_dec_command_follows_the_pier_keeps_its_secondary_direction_across_a_flip() {
+        // 2026-12-12 on the ZWO AM3, measured before and after a real flip: the primary direction reversed (about 154 degrees) and the secondary
+        // stayed (about 7 degrees); 2026-12-13 the secondary pushed the Sun the wrong way when it had been reversed too
+        let p = Vec2::new(0.31, 0.95);
+        let s = Vec2::new(-0.82, 0.58);
+        let c = Calibration { primary_dir: p, secondary_dir: s, img_to_axes: Mat2::from_cols(p, s).invert().unwrap(), rate: [16.0, 14.0] };
+        let both = flipped_calibration(&c, false).unwrap();
+        assert_eq!((both.primary_dir.x, both.secondary_dir.x), (-0.31, 0.82));
+        let ra_only = flipped_calibration(&c, true).unwrap();
+        assert_eq!((ra_only.primary_dir.x, ra_only.primary_dir.y), (-0.31, -0.95));
+        assert_eq!((ra_only.secondary_dir.x, ra_only.secondary_dir.y), (-0.82, 0.58));
+        assert_eq!(ra_only.rate, c.rate);
+        // the matrix follows the directions: an image move along the kept secondary direction is all secondary
+        let a = ra_only.img_to_axes.apply(ra_only.secondary_dir * 10.0);
+        assert!(a.x.abs() < 1e-9 && (a.y - 10.0).abs() < 1e-9, "{a:?}");
     }
 }

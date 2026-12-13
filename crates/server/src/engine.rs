@@ -2361,6 +2361,7 @@ impl Engine {
     fn finish_flip(&mut self, result: String, post_error_px: Option<f64>) {
         let mut retry = false;
         let mut gave_up = false;
+        let dec_pier = self.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
         if let Some(f) = self.flip.take() {
             let total = f.started.elapsed().as_secs_f64();
             let turned = f.turned.or(f.centre.map(|c| (c.1, "the picture")));
@@ -2372,10 +2373,10 @@ impl Engine {
                 self.occluder.flipped();
                 if self.cal_generation != f.cal_gen0 {
                     cal_txt = "the guiding calibration was measured again".into();
-                } else if let Some(c) = self.calibration.and_then(|c| rustflare_tracking::flip::flipped_calibration(&c)) {
+                } else if let Some(c) = self.calibration.and_then(|c| rustflare_tracking::flip::flipped_calibration(&c, dec_pier)) {
                     self.calibration = Some(c);
                     self.cal_restored_from = None;
-                    cal_txt = "the guiding calibration was turned over (both directions reversed)".into();
+                    cal_txt = if dec_pier { "the guiding calibration was turned over (the right ascension direction reversed; this mount's declination command already follows the pier)" } else { "the guiding calibration was turned over (both directions reversed)" }.into();
                     // saved over the file with the side the mount is on now: the flip is only ever started past the meridian to turn over, so after
                     // it the mount is on the west side (before it, east); a restart then finds this one and not the pre-flip one (issue #304)
                     if let Some(ctx) = self.cal_context() {
@@ -2447,6 +2448,7 @@ impl Engine {
 
     /// Follows a flip assist: slew, solar tracking back on, then centre the Sun at its pre-flip place.
     fn step_flip(&mut self) {
+        let dec_pier = self.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
         let noun = self.noun();
         let gp = self.effective_guide_params();
         let in_view = self.target_in_view();
@@ -2524,7 +2526,7 @@ impl Engine {
                             // elsewhere than the region's mirror, and that is what it is judged against
                             let region = region.unwrap_or_else(|| rustflare_tracking::flip::RegionGeometry::whole_frame(w, h));
                             let (target, rotated) = rustflare_tracking::flip::choose_target_in_region(before, sun.pos, w, h, &region);
-                            let cal = self.calibration.and_then(|c| if rotated { rustflare_tracking::flip::flipped_calibration(&c) } else { Some(c) });
+                            let cal = self.calibration.and_then(|c| if rotated { rustflare_tracking::flip::flipped_calibration(&c, dec_pier) } else { Some(c) });
                             f.centre = Some(((target.x, target.y), rotated));
                             f.turned = Some((rotated, "the picture"));
                             match cal {
@@ -4562,7 +4564,8 @@ impl Engine {
         let now = chrono::Utc::now().timestamp();
         let flip_turned = crate::config::read(self.storage.config_file()).get("last_flip")
             .filter(|f| f.get("turned_over").and_then(Value::as_bool) == Some(true)).and_then(|f| f.get("finished_unix")?.as_i64());
-        let Some(r) = crate::calstore::restore(self.storage.config_file(), &ctx, now, side_now, flip_turned) else { return };
+        let dec_pier = self.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
+        let Some(r) = crate::calstore::restore(self.storage.config_file(), &ctx, now, side_now, flip_turned, dec_pier) else { return };
         let when = chrono::DateTime::from_timestamp(r.at, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
         match (r.cal, r.plan) {
             (Some(cal), plan) => {
