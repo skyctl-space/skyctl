@@ -5,8 +5,9 @@ import { ErrorLine, Switch, useAction } from './ui'
  * What happens when a recording finishes by itself (a set number of repeats or cycles, or a limit), asked for here and armed for that one recording:
  * the camera's cooler is switched off, and/or the Pi is powered off. A power-off sends
  * the mount home first, waits for the mount and the stacking, then counts down 60 s and can be cancelled. Never after a stop or a failure.
+ * The mount going home is the first of them and sits here with the others (it used to be inside Advanced): one place for what happens at the end.
  */
-export function PowerOffControl({ status }: { status: Status | null }) {
+export function PowerOffControl({ status, home, setHome }: { status: Status | null; home: boolean; setHome: (on: boolean) => void }) {
   const { err, run } = useAction()
   const po = status?.power_off
   const available = !!status?.power_off_available
@@ -14,7 +15,10 @@ export function PowerOffControl({ status }: { status: Status | null }) {
   const hasCooler = !!cooler?.available
   const why = !available ? "Powering the Pi off needs the permission the package installs (a polkit rule): it is not there. Reinstall the package." : null
   return (
-    <div className="poweroff">
+    <div className="poweroff" role="group" aria-label="When the recording finishes by itself">
+      <h3 className="sr-only">When the recording finishes by itself</h3>
+      <Switch label="Send the mount home" checked={home || !!po} disabled={!status?.mount || !!po} onChange={setHome}
+        hint={!status?.mount ? 'Connect the mount first (Aim tab).' : po ? 'The Pi powers off after the mount is home, so this stays on while that is armed.' : 'Guiding stops and the mount slews to its home position, which suits an unattended plan. Not when you press Stop or the recording fails.'} />
       {hasCooler && (
         <Switch label="Switch the camera's cooler off when the recording finishes by itself" checked={!!status?.cooler_off_when_done}
           onChange={(on) => run(() => api('PUT', '/cooler-off-when-done', { enabled: on }))}
