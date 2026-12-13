@@ -2,16 +2,16 @@
 
 The living plan: where the project stands, what is left before 1.0, what is waiting on whom, and what we decided and why. It is kept by hand (the `plan-sync` skill in `.claude/skills/` says how), so nobody has to rebuild it from the board. The board and the issues stay the source of truth for each item; this page is the map. What 1.0 means is written in the [roadmap](roadmap.md#what-1-0-means).
 
-**Last updated:** 2026-12-12 (after the issue-by-issue review and the first round of work from it).
+**Last updated:** 2026-12-13 (0.23.0 released and on the Pi).
 
 ## Snapshot
 
 | | |
 |---|---|
-| Latest release | **0.22.4** (2026-12-12): the Player One filter wheel (confirmed working on a real wheel on 2026-12-13), the stacker fix, the dim-picture fix for the Sun model, the saved tracking rate, the Record tab phone layout, the Go to card |
-| On the owner's Pi | 0.22.3, installed 2026-12-12 (0.22.4 and what follows are not on it yet). Session log must be switched on again after every restart |
-| Merged, not released | the mount's pointing offset learned per pier side and added to Go to and the flip, with the "Centre the Sun, then tap here" chip (#394, #280 part 1); every device disconnected the same way (#395); the rarely used rail items under one Tools button on a phone in portrait (#397); ADR 0021 amended for Plate solve (#396). The next release is **0.23** |
-| Open pull requests | none |
+| Latest release | **0.23.0** (2026-12-13): the mount's pointing offset learned per pier side and added to Go to and the flip, with the "Centre the Sun, then tap here" chip (#280 part 1); every device disconnected the same way; the Tools button on a phone in portrait; Plate solve may be hidden on the Sun profiles. 0.22.4 (2026-12-12) had the Player One filter wheel (confirmed on a real wheel 2026-12-13), the stacker fix, the dim-picture fix, the saved tracking rate and the Go to card |
+| On the owner's Pi | 0.23.0, installed 2026-12-13 with the Pi idle. Session log must be switched on again after every restart |
+| Merged, not released | nothing |
+| Open pull requests | two from an outside contributor, under review: #399 (colour stacking modes no longer greyed, #369) and #400 (turn recordings over after a flip, #81) |
 | Board | Done and Needs hardware are in step with GitHub. Gates are the milestone **1.0**; wanted features carry the label `wanted-for-1.0` |
 | Next real events | translations start the week of 2026-12-14; the annular or partial eclipse of 2027-02-06 (the real test of the eclipse support); a total eclipse on 2027-08-02 |
 
