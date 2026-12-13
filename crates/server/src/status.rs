@@ -105,6 +105,9 @@ pub struct MountStatus {
     pub tracking: bool,
     /// The tracking rate in use or last chosen: solar, lunar or sidereal.
     pub rate: rustflare_core::TrackingRate,
+    /// When the rate shown is the app's own record (unix seconds) and not read from the mount: a mount that cannot report its rate (Sky-Watcher,
+    /// OnStep) shows the last rate the app set, kept across a restart; a hand controller may have changed it since. None when read from the mount.
+    pub rate_record_unix: Option<i64>,
     pub slewing: Option<bool>,
     pub at_home: Option<bool>,
     pub park: Option<rustflare_core::ParkState>,

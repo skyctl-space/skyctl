@@ -431,6 +431,7 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
           ))}
         </div>
         <p className="hint-text" id="rate-note">{m.tracking ? 'Choosing a rate sets how fast the mount tracks.' : 'Tracking is off. Choosing a rate sets it for later and does not switch tracking on.'}</p>
+        {m.rate_record_unix != null && <p className="hint-text" role="note">The {RATE_NAME[m.rate ?? 'solar'].toLowerCase()} rate shown is RustFlare's own record from {new Date(m.rate_record_unix * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}: this mount cannot report its rate, and a hand controller may have changed it since. Choose a rate to be sure.</p>}
         {wantRate && wantRate !== (m.rate ?? 'solar') && !parked && (
           <div className="needs" role="note">
             Tracking is {RATE_NAME[m.rate ?? 'solar']}. Switch to {RATE_FOR[wantRate]}?
