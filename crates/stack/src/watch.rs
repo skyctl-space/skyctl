@@ -97,7 +97,8 @@ pub fn may_work(cfg: &Config, rec: Option<&Recorder>, now_unix: f64) -> (bool, &
         _ if r.busy => (false, "a recording is writing frames"),
         Policy::WhenIdle => if r.state == "idle" { (true, "idle") } else { (false, "a recording is under way") },
         Policy::BetweenBursts => match r.next_in_s {
-            Some(g) if g < cfg.min_gap_s => (false, "the next burst is too close"),
+            // an idle recorder has no next burst, whatever countdown its file still carries (a recording stopped while it waited left one, and the stacker stayed paused for good)
+            Some(g) if g < cfg.min_gap_s && r.state != "idle" => (false, "the next burst is too close"),
             _ => (true, "between bursts"),
         },
     }
@@ -383,6 +384,8 @@ mod tests {
         assert!(!may_work(&c, Some(&rec("sequence", false, Some(5.0), 1.0)), now).0, "a gap shorter than a stack");
         // idle
         assert!(may_work(&c, Some(&rec("idle", false, None, 1.0)), now).0);
+        // idle with a countdown left over from a recording that was stopped while it waited (seen on the Pi, 2026-12-12: 1.1 s, paused for 107 minutes)
+        assert!(may_work(&c, Some(&rec("idle", false, Some(1.1), 1.0)), now).0);
         c.policy = Policy::Always;
         assert!(may_work(&c, Some(&rec("sequence", true, None, 1.0)), now).0);
     }
