@@ -74,6 +74,12 @@ Do this last: it powers the Pi off.
 - [ ] The line under the picture says what happens at the end.
 - **Passed when:** the Pi powers off after the countdown and not after a Stop, and the mount is at home. (The cooler step cannot be tried on this camera.)
 
+## 7a. Sync from an object framed off-centre (first use, 0.25 and later)
+
+Sync now accepts an object anywhere in view on a ZWO mount with a guiding calibration for this side of the pier (it corrects for the object's distance from the centre, with the same sign derivation as the offset save, which has one real-data confirmation so far). A wrong sign would move the mount's own pointing model by up to 0.35 degrees until the next Sync, and the offset save's 'agrees with a centred value' net does not apply to Sync.
+
+- [ ] With the Sun centred, Go to it and note where it lands. Frame it about 0.15 degrees off the middle (a few hundred pixels), Sync, then Go to the Sun again: it should land where the first one did, within about 0.05 degrees. Write down the numbers (`mount_sync` event: `off_centre_px`, `corrected_deg`). If it lands further off than before, the Dec or RA sign is wrong for this mount: Sync again with the Sun centred to restore the model and report it.
+
 ## 7. Polar alignment and the declination drift (optional, 10 minutes)
 
 After the 2026-12-13 flip the Sun drifted about 1 px/s along the declination axis near the meridian, more than a guide pulse corrects at speed 0.2 (the guide speed on the owner's Pi is 0.5 now). The morning offset (Dec -0.96 degrees) also suggests a polar error of about a degree.
