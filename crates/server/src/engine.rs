@@ -6568,6 +6568,10 @@ impl Engine {
         match self.mount.as_mut().map(|m| m.go_home().map_err(s)) {
             Some(Ok(())) => {
                 self.mount_tracking = false; // the mount stops tracking to go home; the next poll confirms
+                // this slew is ours, like the one from the Home button: without it the stop watch took it for a motion of somebody else's
+                // ("mount_moving_not_ours" in the log after every end-of-session home, 2026-12-13)
+                self.stop_watch.disarm();
+                self.manual_slew_until = Instant::now() + Duration::from_secs(60);
                 self.event("home_when_done", json!({}));
                 log::info!("recording finished: sending the mount home");
             }
