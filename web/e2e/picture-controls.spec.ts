@@ -98,10 +98,11 @@ test.describe('Controls on the picture', () => {
       const card = page.getByRole('dialog', { name: 'Go to' })
       await expect(card).toBeVisible()
       await expect(card.getByLabel('Go to target')).toBeVisible()
-      // the card stays below the tab bar and inside the screen
+      // the card stays clear of the tab bar and inside the screen
       const box = (await card.boundingBox())!
       const tabs = (await page.getByRole('tablist').first().boundingBox())!
-      expect(box.y).toBeGreaterThanOrEqual(tabs.y + tabs.height - 1)
+      // no overlap with the tab bar, wherever the layout puts it (top on a phone, bottom on a desktop)
+      expect(box.y >= tabs.y + tabs.height - 1 || box.y + box.height <= tabs.y + 1).toBe(true)
       expect(box.y + box.height).toBeLessThanOrEqual(h + 1)
       expect(box.x).toBeGreaterThanOrEqual(0)
       expect(box.x + box.width).toBeLessThanOrEqual(w + 1)
