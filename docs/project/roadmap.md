@@ -39,6 +39,8 @@ Built since the first plan (all in the releases above): the Bluetooth mount link
 
 ## What 1.0 means
 
+The state of each item, who owes what and the decisions log are in the [plan to 1.0](plan-1.0.md); the checklists for the next sessions are [Sun](session-sun.md), [planet](session-planet.md) and [Moon](session-moon.md).
+
 Decided with the owner on 2026-12-12 by going through the board one issue at a time. 1.0 is the Sun workflow on the owner's kit (Raspberry Pi 5, ZWO AM3, Player One Apollo-M MINI, Lunt 50) running a whole session with every claim in the manual seen on real hardware, plus the Moon, planets and eclipse support built and rehearsed as far as the simulators and the owner's sessions allow. Everything else ships labelled as tried by a contributor or not yet tried on real hardware.
 
 **Gates** (the milestone *1.0* on GitHub): the bugs and checks that must be closed.
