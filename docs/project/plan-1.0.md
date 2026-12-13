@@ -8,10 +8,10 @@ The living plan: where the project stands, what is left before 1.0, what is wait
 
 | | |
 |---|---|
-| Latest release | **0.22.3** (2026-12-12): typed storage folder with its size, the live picture reopening after Safari returns, a binned Player One colour camera keeps its Bayer pattern, the second-partition entry in the owner's home |
-| On the owner's Pi | 0.22.3, installed 2026-12-12. Session log must be switched on again after every restart |
-| Merged, not released | the stacker no longer stays paused after a recording stopped between bursts (#383, #377); a saved guiding calibration is not judged while the mount is at home or parked (#376); a dim picture can no longer re-lock the Sun model (#386, for #96); a mount that cannot report its tracking rate shows the app's own record after a restart (#387, for #368); three phone layout defects of the Record tab (#389, for #283); the Go to card starts a Go to itself (#389); ADR 0047 proposed (#388). Together they are the next release, 0.22.4 |
-| Open pull requests | #390 a Player One filter wheel driver (issue #341, from an agent, not yet verified on a wheel); #391 the UI consistency critique and the UI guidelines page (documentation) |
+| Latest release | **0.22.4** (2026-12-12): the Player One filter wheel (confirmed working on a real wheel on 2026-12-13), the stacker fix, the dim-picture fix for the Sun model, the saved tracking rate, the Record tab phone layout, the Go to card |
+| On the owner's Pi | 0.22.3, installed 2026-12-12 (0.22.4 and what follows are not on it yet). Session log must be switched on again after every restart |
+| Merged, not released | the mount's pointing offset learned per pier side and added to Go to and the flip, with the "Centre the Sun, then tap here" chip (#394, #280 part 1); every device disconnected the same way (#395); the rarely used rail items under one Tools button on a phone in portrait (#397); ADR 0021 amended for Plate solve (#396). The next release is **0.23** |
+| Open pull requests | none |
 | Board | Done and Needs hardware are in step with GitHub. Gates are the milestone **1.0**; wanted features carry the label `wanted-for-1.0` |
 | Next real events | translations start the week of 2026-12-14; the annular or partial eclipse of 2027-02-06 (the real test of the eclipse support); a total eclipse on 2027-08-02 |
 
@@ -49,7 +49,6 @@ All must be closed for 1.0. Each row says the next action and who does it.
 | The friend with the x86 mini PC | Update to 0.22.3 and choose the folder on his large partition (More > Storage). We do not know which account his service runs as; the entry and the hint work either way | owner relays |
 | Owner | Decide whether to start step 1 of the Go to card change (the control inside the card when idle, the Aim tab unchanged) | chat |
 | Owner | Read the UI guidelines page and the consistency critique (#391) and decide, item by item, which picture-time controls still living in the tabs move to the left rail and its cards | #391 |
-| The friend with the Player One Poseidon and filter wheel | The Poseidon works on 0.22.3; the wheel is not found because there was no driver. Test the driver from #390 on his real wheel when it is released (the pull request carries his test sheet) | #341 |
 | Owner | A flip, a Moon session and the end-of-session power-off test, all with the session log on | the checklists |
 
 ## What we measured (keep, it drives the code)
@@ -65,6 +64,8 @@ All must be closed for 1.0. Each row says the next action and who does it.
 
 Newest first. One line each: date, what, why.
 
+- 2026-12-13: the Player One filter wheel is confirmed working on a real wheel (#341 closed); the next release is numbered 0.23, not 0.22.5.
+- 2026-12-12: Plate solve may be hidden on the Sun profiles; it is the one decided exception to ADR 0021 (a Sun user never has stars). Devices are disconnected the same way (a quiet Disconnect in their own section). On a phone in portrait the rarely used rail items sit under one Tools button.
 - 2026-12-12: ADR 0047 accepted: the search after a flip may move the mount by itself, out to 1.8 degrees; any centred body (Sun, Moon, planet) updates the pointing offset, planets weighted lower.
 - 2026-12-12: the Aim tab's Go to becomes a launcher for the Go to card once the owner has seen the card on the phone.
 - 2026-12-12: the Go to card holds the Go to control itself when idle (the Aim tab unchanged for now); the Aim tab section may become a launcher later once it has been seen on the phone.
