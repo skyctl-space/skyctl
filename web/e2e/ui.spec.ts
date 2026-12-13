@@ -578,7 +578,7 @@ test('the mount goes home when a recording finishes, only if asked', async ({ pa
   await page.getByLabel(/Repeat every/).fill('')
   await doneSheet(page)
   // the switch sits with the other things that happen when a recording finishes, on the tab itself (not inside Advanced)
-  const sw = page.getByRole('switch', { name: 'Send the mount home when the recording finishes' })
+  const sw = page.getByRole('switch', { name: 'Send the mount home' })
   await expect(sw).toBeEnabled()
   const mount = async () => (await (await page.request.get('/api/status')).json()).mount
   // off: nothing moves

@@ -1412,7 +1412,7 @@ fieldset.locked:disabled { opacity: .55; }
 
 /* Record tab, summary first: one card that says what Start will do, then one row per decision (each opens a sheet with only its fields). */
 .rec-summary { margin: 0 0 .6rem; padding: .6rem .8rem; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: .2rem; }
-.rec-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.rec-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
 .rec-row { width: 100%; min-height: 52px; display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) auto; align-items: center; gap: .6rem; text-align: left; padding: .4rem .8rem; }
 .rec-row .rr-t { font-weight: 700; }
 .rec-row .rr-v { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -1423,6 +1423,9 @@ fieldset.locked:disabled { opacity: .55; }
 /* the things that happen when a recording finishes sit side by side where there is room (the Record tab must fit a tablet without scrolling), stacked on a phone */
 .poweroff { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); column-gap: 1.5rem; }
 .poweroff > :not(.switch) { grid-column: 1 / -1; }
+/* the Record tab must fit a tablet without scrolling: these switches use the smallest touch height (44 px) */
+.poweroff .switch { min-height: 44px; padding: .1rem 0; }
+.poweroff .sw-label { font-size: .95rem; line-height: 1.2; }
 
 /* file manager: how useful a stack is (ADR 0036) */
 .fm-q { font-size: .8rem; font-variant-numeric: tabular-nums; border: 1px solid var(--line-soft); border-radius: 6px; padding: 0 .35rem; }

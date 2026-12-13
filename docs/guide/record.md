@@ -39,7 +39,7 @@ For both lane kinds your exposure and gain are restored at the end, and the fram
 
 With a number of repeats or cycles set (or a single recording), the summary card shows **Ends about HH:MM (in 1 h 12 min)**, from the frame rate and exposures; while it records, the bar shows the same estimate from what has really happened. It is approximate: a recording that runs until you stop it has no end time.
 
-**Send the mount home when the recording finishes** (the first switch under *When the recording finishes by itself*, below the recording rows on the Record tab, off by default, needs the mount connected; it stays on while *Power off the Pi* is armed, because the Pi powers off only after the mount is home): when the recording ends by itself, guiding stops and the mount slews to its home position, which suits an unattended plan. Stopping the recording, pausing it, or an error never moves the mount, and it does nothing for a recording that runs until stopped. Keep the cables and counterweight clear.
+**Send the mount home** (the first switch under *When the recording finishes by itself*, below the recording rows on the Record tab, off by default, needs the mount connected; it stays on while *Power off the Pi* is armed, because the Pi powers off only after the mount is home): when the recording ends by itself, guiding stops and the mount slews to its home position, which suits an unattended plan. Stopping the recording, pausing it, or an error never moves the mount, and it does nothing for a recording that runs until stopped. Keep the cables and counterweight clear.
 
 ## The recording bar
 
