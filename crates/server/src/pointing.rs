@@ -66,6 +66,29 @@ pub fn apply(truth: (f64, f64), dra_deg: f64, ddec_deg: f64) -> (f64, f64) {
     (ra, (truth.1 + ddec_deg).clamp(-90.0, 90.0))
 }
 
+/// The search after a flip or a Go to that did not bring the object into the picture (ADR 0047, point 6): the offsets from the target to try, in
+/// degrees on the sky (RA already times cos dec), nearest first, on a grid of `step_deg` out to `radius_deg`. The target itself (0, 0) is not in
+/// the list, it was just tried. Ties go round by angle, so the same radius is searched evenly and not along one side.
+pub fn search_offsets(step_deg: f64, radius_deg: f64) -> Vec<(f64, f64)> {
+    let n = (radius_deg / step_deg).floor() as i32;
+    let mut v: Vec<(f64, f64)> = Vec::new();
+    for i in -n..=n {
+        for j in -n..=n {
+            if i == 0 && j == 0 { continue; }
+            let (x, y) = (i as f64 * step_deg, j as f64 * step_deg);
+            if (x * x + y * y).sqrt() <= radius_deg + 1e-9 { v.push((x, y)); }
+        }
+    }
+    let key = |p: &(f64, f64)| ((p.0 * p.0 + p.1 * p.1).sqrt(), (p.1.atan2(p.0) + std::f64::consts::PI * 2.0) % (std::f64::consts::PI * 2.0));
+    v.sort_by(|a, b| { let (ka, kb) = (key(a), key(b)); ka.0.partial_cmp(&kb.0).unwrap().then(ka.1.partial_cmp(&kb.1).unwrap()) });
+    v
+}
+
+/// How far the search goes from the target and the step between looks: under one frame (the frame is about 0.46 degrees wide at the owner's scale),
+/// out to 1.8 degrees, which covers the 1.7 degree miss of the first flip of a new set-up.
+pub const SEARCH_STEP_DEG: f64 = 0.35;
+pub const SEARCH_RADIUS_DEG: f64 = 1.8;
+
 impl Store {
     fn side(&self, s: Side) -> Option<Offset> { match s { Side::East => self.east, Side::West => self.west } }
     fn side_mut(&mut self, s: Side) -> &mut Option<Offset> { match s { Side::East => &mut self.east, Side::West => &mut self.west } }
@@ -216,5 +239,21 @@ mod tests {
         let before = apply(truth, EAST.0, EAST.1);
         let miss = ((measure(before, target).0).powi(2) + (measure(before, target).1).powi(2)).sqrt();
         assert!((miss - 1.71).abs() < 0.05, "{miss}");
+    }
+
+    #[test]
+    fn the_search_goes_out_from_the_target_in_steps_under_a_frame_and_stops_at_the_radius() {
+        let v = search_offsets(SEARCH_STEP_DEG, SEARCH_RADIUS_DEG);
+        assert!(!v.contains(&(0.0, 0.0)));
+        assert!(v.iter().all(|p| (p.0 * p.0 + p.1 * p.1).sqrt() <= SEARCH_RADIUS_DEG + 1e-9));
+        // nearest first
+        let d: Vec<f64> = v.iter().map(|p| (p.0 * p.0 + p.1 * p.1).sqrt()).collect();
+        assert!(d.windows(2).all(|w| w[0] <= w[1] + 1e-12));
+        assert!((d[0] - 0.35).abs() < 1e-9, "{:?}", d[0]);
+        // the real miss of 2026-12-12 (-0.47, +1.62: 1.69 degrees) has a look within half a step of it
+        let near = v.iter().map(|p| ((p.0 + 0.47).powi(2) + (p.1 - 1.62).powi(2)).sqrt()).fold(f64::MAX, f64::min);
+        assert!(near < 0.25, "{near}");
+        // a few dozen looks, not hundreds: about 3 s of waiting and a short slew each
+        assert!(v.len() > 40 && v.len() < 120, "{}", v.len());
     }
 }

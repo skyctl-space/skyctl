@@ -880,3 +880,58 @@ async fn the_automatic_flip_follows_the_mounts_hour_angle_and_reports_what_happe
     assert!(l["summary"].as_str().is_some_and(|t| t.contains("guiding calibration")), "{l}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// ADR 0047, point 6: a flip that leaves the Sun out of the picture looks round the place it aimed at, a step at a time, and goes on when the
+/// tracker finds it. The simulated picture does not follow the mount, so the test pushes the Sun out when the flip slews and brings it back
+/// at the third look, as a mount that had pointed there would show it.
+#[tokio::test]
+async fn a_flip_that_misses_the_sun_looks_round_the_aim_and_goes_on_when_it_finds_it() {
+    let (h, sky, dir) = start().await;
+    h.call(Command::SetSite { latitude: 20.0, longitude: 0.0 }).await.unwrap();
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    h.call(Command::SetProfile { id: "sun_ha".into() }).await.unwrap();
+    h.call(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await.unwrap();
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
+    h.call(Command::StartTracking { mode: "limb".into(), x: None, y: None, radius: None }).await.unwrap();
+    wait_for(&h, 15.0, "the tracker runs", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
+    h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
+    wait_for(&h, 15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    sky.nudge(rustflare_core::Vec2::new(1300.0, 0.0)); // the Sun is far outside the frame
+    wait_for(&h, 60.0, "the search starts", |s| s.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
+    wait_for(&h, 60.0, "the third look", |s| s.flip.as_ref().is_some_and(|f| f.phase == "searching" && f.detail.starts_with("step 3 of"))).await;
+    sky.nudge(rustflare_core::Vec2::new(-1300.0, 0.0)); // the mount has come round to where the Sun is
+    wait_for(&h, 60.0, "the search leaves", |s| s.flip.as_ref().is_none_or(|f| f.phase != "searching")).await;
+    wait_for(&h, 120.0, "the flip is finished", |s| s.flip.is_none() && s.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
+    let l = h.status.borrow().last_flip.clone().unwrap();
+    let found = &l["search"]["found"];
+    assert!(found.is_object(), "the search found it: {l}");
+    assert!(l["search"]["looks"].as_u64().unwrap() >= 3, "{l}");
+    let (dra, ddec) = (found["dra_deg"].as_f64().unwrap(), found["ddec_deg"].as_f64().unwrap());
+    assert!(((dra * dra + ddec * ddec).sqrt() - 0.35).abs() < 0.5, "the look was near the aim: {l}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// STOP ends the search like any flip.
+#[tokio::test]
+async fn stop_ends_the_search_for_the_sun_inside_a_flip_at_once() {
+    let (h, sky, dir) = start().await;
+    h.call(Command::SetSite { latitude: 20.0, longitude: 0.0 }).await.unwrap();
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    h.call(Command::SetProfile { id: "sun_ha".into() }).await.unwrap();
+    h.call(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await.unwrap();
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
+    h.call(Command::StartTracking { mode: "limb".into(), x: None, y: None, radius: None }).await.unwrap();
+    wait_for(&h, 15.0, "the tracker runs", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
+    h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
+    wait_for(&h, 15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    sky.nudge(rustflare_core::Vec2::new(1300.0, 0.0));
+    wait_for(&h, 60.0, "the search starts", |s| s.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
+    // STOP ends it at once, like any flip
+    h.call(Command::MountStop).await.unwrap();
+    assert!(h.status.borrow().flip.is_none() || { tokio::time::sleep(Duration::from_millis(500)).await; h.status.borrow().flip.is_none() });
+    let _ = std::fs::remove_dir_all(dir);
+}
