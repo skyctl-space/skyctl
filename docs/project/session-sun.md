@@ -2,6 +2,13 @@
 
 For a clear day with the Sun, the Pi, the AM3 and the Apollo-M MINI. It serves the 1.0 gates in the [plan](plan-1.0.md). Tick what you did and write what you saw next to it; the `session-debrief` skill reads the logs afterwards and fills in the numbers. An item that passes goes to the issue as a comment; an item that fails becomes a bug with the log.
 
+## What the last session showed (2026-12-13)
+
+- The first Go to of the morning landed off; the app learned the first-side offset (+0.483 degrees RA times cos dec, -0.958 Dec). Guiding held 6 to 12 px for 30 minutes through light cloud once the calibration was right.
+- The automatic flip ran 1 minute after the meridian; the picture was black under cloud, so it ended after 20 s with the Sun not in view and the owner re-framed by hand. The app's turned-over calibration was wrong for the AM3's declination axis (fixed in 0.24.0) and no offset could be learned after the flip (fixed in 0.24.0).
+- The end-of-session test ran its home half: the mount went home, the Pi stayed on.
+- Details and numbers: the *What we measured* section of the [plan](plan-1.0.md).
+
 ## Before you start
 
 - [ ] The status bar shows the version you mean to test (a local build says `(local <commit>)`).
@@ -21,7 +28,7 @@ Since 0.23.0 the app learns the mount's offset from the true Sun (per pier side,
 - **Passed when:** the learned offset is within about 0.05 degrees of the previous day's if the tripod did not move, and the second Go to lands the Sun in the frame. Write down whether the tripod moved.
 - [ ] Press *Clear* on the offset and check the Go to goes back to the plain ephemeris position. A Sync (if you use one) also clears it.
 
-## 2. A dark spell (#96)
+## 2. A dark spell (optional: #96 was closed on 2026-12-13 after 161 natural dark spells)
 
 The case to catch: light returning dimly after the picture was dark for more than 20 seconds. The model must not accept a position outside the frame.
 
@@ -36,6 +43,9 @@ The case to catch: light returning dimly after the picture was dark for more tha
 - [ ] Before the flip, centre the Sun and note it (the debrief reads the position the app saved).
 - [ ] After the flip: where did the Sun land? Centre it by hand and leave it for a minute so the debrief can read the mount's position.
 - [ ] After the flip the chip *Centre the Sun, then tap here* appears: centre the Sun by hand and tap it, so the new side's offset is learned.
+- [ ] (0.24.0) The strip over the picture shows the six steps and the current one; open the list; if the Sun is not in view the list shows the search map and *Step N of M*. Press STOP once during a search (a separate flip) and check it ends at once.
+- [ ] (0.24.0) After the flip put the object back as it was framed before it (the picture is turned half a turn, so the framing is the mirrored one), press Hold position. In `events.jsonl` the first `guide_response` events should have `gain_along` near 1 and `angle_off_deg` within 45 degrees on both axes; a negative gain on the declination pulses would mean the turned-over calibration's Dec sign is wrong for this mount (it was on 2026-12-13, before the fix).
+- [ ] (0.24.0) More than 3 minutes past the meridian the app has learned the new side's offset by itself (the Aim tab shows it, side west); if the object was framed off-centre, press *Remember where it is now* (the off-centre save, once #409 is in) and write down the correction it reports.
 - **Passed when:** the flip happens about a minute after the mount's meridian, the calibration is turned over, the Sun is in the frame, and the recording carries on. With the learned offset (or, on a first flip, the saved jump) the Sun should land well inside 1.7 degrees; write down the actual miss in degrees and in frames (the frame is 0.46 degrees wide).
 - On a first flip of a new set-up there is no offset for the new side: the Sun may land about 1.7 degrees away. The flip then *looks for it* (overlay: *searching, step N of M*) and goes on when it finds it. Write down which case it was, the step number where it was found, and whether the recording resumed. Press STOP once during a search to check it ends at once (a separate flip).
 
@@ -55,12 +65,21 @@ The case to catch: light returning dimly after the picture was dark for more tha
 
 ## 6. The end of the session (#155), last
 
+Half done on 2026-12-13 (a 3-burst recording with *send the mount home when finished*: the mount went home, the stacker finished, the Pi stayed on). Still to do: the countdown and the power-off itself.
+
 Do this last: it powers the Pi off.
 
 - [ ] `pkcheck` for the account the service runs as says the power-off is authorised (`/etc/polkit-1/rules.d/50-rustflare-poweroff.rules` exists).
 - [ ] A short recording with *Power off the Pi when the recording finishes by itself* armed, the mount connected: the mount goes home, the stacking finishes, the 60 second countdown shows, then the Pi powers off. Cancelling in the countdown works (try that first, once).
 - [ ] The line under the picture says what happens at the end.
 - **Passed when:** the Pi powers off after the countdown and not after a Stop, and the mount is at home. (The cooler step cannot be tried on this camera.)
+
+## 7. Polar alignment and the declination drift (optional, 10 minutes)
+
+After the 2026-12-13 flip the Sun drifted about 1 px/s along the declination axis near the meridian, more than a guide pulse corrects at speed 0.2 (the guide speed on the owner's Pi is 0.5 now). The morning offset (Dec -0.96 degrees) also suggests a polar error of about a degree.
+
+- [ ] With guiding off and tracking on, frame the Sun and read its position every minute for 5 minutes (the `track` field of the session log); write down px/s along each axis and the hour angle. Repeat at a different hour angle.
+- [ ] If the drift is above about 0.3 px/s, re-align the polar axis and measure again.
 
 ## After the session
 
