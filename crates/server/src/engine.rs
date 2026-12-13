@@ -2406,7 +2406,7 @@ impl Engine {
             let rec = json!({ "finished_unix": finished_unix, "pre": f.pre, "slew_s": f.slew_s, "total_s": total, "image_turned_over": f.centre.map(|c| c.1), "turned_over": turned.map(|t| t.0), "turned_over_from": turned.map(|t| t.1),
                 "flip_rotation": self.flip_rotation.map(|r| r.sidecar()),
                 "calibration": cal_txt, "summary": summary, "target_px": f.centre.map(|c| c.0), "post_error_px": post_error_px, "result": result,
-                "mount_flags_before": f.flags_before, "mount_flags_after": flags_after, "mount_hour_angle_h": f.mount_ha_h, "attempt": attempt, "search": f.searched });
+                "ended_in": f.phase, "mount_flags_before": f.flags_before, "mount_flags_after": flags_after, "mount_hour_angle_h": f.mount_ha_h, "attempt": attempt, "search": f.searched });
             let _ = crate::config::set(self.storage.config_file(), "last_flip", rec.clone());
             self.event("flip_done", rec.clone());
             self.arm_pointing_prompt();
@@ -2452,7 +2452,16 @@ impl Engine {
         f.last_check = Instant::now();
         let elapsed = f.started.elapsed();
         let detail = f.search.as_ref().map(|q| format!("step {} of {}", q.i.map_or(0, |i| i + 1), q.steps.len())).unwrap_or_default();
-        self.status.flip = Some(FlipStatus { phase: f.phase, elapsed_s: elapsed.as_secs_f64(), detail });
+        let search = f.search.as_ref().map(|q| {
+            let r = |v: f64| (v * 1000.0).round() / 1000.0;
+            FlipSearchStatus {
+                look: q.i.map_or(0, |i| i as u32 + 1), of: q.steps.len() as u32,
+                step_deg: crate::pointing::SEARCH_STEP_DEG, radius_deg: crate::pointing::SEARCH_RADIUS_DEG,
+                radius_deg_now: q.i.and_then(|i| q.steps.get(i)).map(|p| r((p.0 * p.0 + p.1 * p.1).sqrt())),
+                offsets: q.steps.iter().map(|p| [r(p.0), r(p.1)]).collect(),
+            }
+        });
+        self.status.flip = Some(FlipStatus { phase: f.phase, elapsed_s: elapsed.as_secs_f64(), detail, auto: f.auto, guiding_was_on: f.was_guiding, search });
         if elapsed > Duration::from_secs(1500) {
             self.finish_flip("gave up after 25 minutes".into(), None);
             self.status.error = Some("meridian flip assist timed out".into());

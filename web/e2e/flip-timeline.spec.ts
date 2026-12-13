@@ -1,0 +1,347 @@
+import { expect, Page, test } from '@playwright/test'
+import type { Status } from '../src/api'
+import { flipTimeline, newMemory, remember, stripLabel, searchText, DONE_SHOW_MS, FlipMemory } from '../src/flipTimeline'
+import { resetSimulators, stopCapture } from './reset'
+
+// The meridian flip as six milestones: a strip over the picture and, behind a tap on it, the list in a card. The derivation is plain TypeScript and is
+// tested without a browser; the screen is tested against the simulators, with the flip phases that the simulators do not reach by themselves
+// (the search for the Sun, a flip that gave up) put in the status as other specs do.
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Patch = (s: any) => void
+const NOW = Date.UTC(2026, 11, 13, 10, 0, 0)
+
+/** A status with only what the derivation reads. */
+function status(over: Record<string, unknown> = {}): Status {
+  return {
+    profile: 'sun_ha',
+    capture: { state: 'idle' },
+    guiding: { state: 'off' },
+    flip: null,
+    last_flip: null,
+    flip_target: { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: -0.1, minutes_to_meridian: 10, rate: 'solar' },
+    auto_flip: { enabled: true, record_min: 5, flip_min: 1, stage: 'waiting', message: '', resume_pending: false },
+    ...over,
+  } as unknown as Status
+}
+const search = (look: number) => ({ look, of: 90, step_deg: 0.35, radius_deg: 1.8, radius_deg_now: 0.8, offsets: Array.from({ length: 90 }, (_, i) => [Math.cos(i) * 0.7, Math.sin(i) * 0.7] as [number, number]) })
+const running = (phase: string, extra: Record<string, unknown> = {}) => status({ flip: { phase, elapsed_s: 42, detail: '', auto: true, guiding_was_on: false, search: null, ...extra }, auto_flip: { enabled: true, record_min: 5, flip_min: 1, stage: 'flipping', message: '', resume_pending: false }, flip_target: { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: 0.05, minutes_to_meridian: -3, rate: 'solar' } })
+const afterwards = { enabled: true, record_min: 5, flip_min: 1, stage: 'done', message: '', resume_pending: false }
+const states = (t: NonNullable<ReturnType<typeof flipTimeline>>) => t.steps.map((s) => s.state).join(',')
+
+test.describe('the milestones of a flip, from the status', () => {
+  test('before the position is saved the first one is current, and the strip says how long it is to it', () => {
+    const t = flipTimeline(status(), newMemory(), NOW)!
+    expect(t.view).toBe('armed')
+    expect(t.current).toBe(0)
+    expect(states(t)).toBe('now,todo,todo,todo,todo,todo')
+    expect(t.words).toBe('Saves position in 5 min')
+    expect(t.elapsed_s).toBeNull()
+    expect(t.steps.map((s) => s.title)).toEqual(['Position saved', 'The Sun crosses the meridian', 'Flip starts', 'Find the Sun', 'Centre it where it was', 'Flip done'])
+    expect(t.steps[0].time).not.toBeNull() // planned times are shown from the start
+    expect(t.steps[1].time).not.toBeNull()
+    expect(t.steps[3].time).toBeNull() // later rows have none until they are reached
+  })
+
+  test('not shown when the meridian is far off, when the flip is off, or without a site', () => {
+    expect(flipTimeline(status({ flip_target: { ...status().flip_target, minutes_to_meridian: 90 } }), newMemory(), NOW)).toBeNull()
+    expect(flipTimeline(status({ auto_flip: { enabled: false, record_min: 5, flip_min: 1, stage: 'off', message: '', resume_pending: false } }), newMemory(), NOW)).toBeNull()
+    expect(flipTimeline(status({ flip_target: null }), newMemory(), NOW)).toBeNull()
+    // switched on after the meridian with nothing recorded: there is no flip this time
+    expect(flipTimeline(status({ auto_flip: { enabled: true, record_min: 5, flip_min: 1, stage: 'late', message: '', resume_pending: false }, flip_target: { ...status().flip_target, minutes_to_meridian: -30 } }), newMemory(), NOW)).toBeNull()
+  })
+
+  test('once the position is saved the Sun crossing is next, then the flip start', () => {
+    const rec = status({ auto_flip: { enabled: true, record_min: 5, flip_min: 1, stage: 'recorded', message: '', resume_pending: false }, last_flip: { pre: { unix: NOW / 1000 - 60 } }, flip_target: { ...status().flip_target, minutes_to_meridian: 4 } })
+    let t = flipTimeline(rec, newMemory(), NOW)!
+    expect(states(t)).toBe('done,now,todo,todo,todo,todo')
+    expect(t.words).toBe('Sun crosses in 4 min')
+    t = flipTimeline({ ...rec, flip_target: { ...rec.flip_target!, minutes_to_meridian: -0.2 } } as Status, newMemory(), NOW)!
+    expect(states(t)).toBe('done,done,now,todo,todo,todo')
+    expect(t.words).toBe('Flip starts in 1 min')
+  })
+
+  test('the phases of a running flip map to the steps', () => {
+    const at = (phase: string, extra = {}) => flipTimeline(running(phase, extra), remember(newMemory(), running(phase, extra), NOW, true), NOW)!
+    expect(states(at('slewing'))).toBe('done,done,now,todo,todo,todo')
+    expect(at('slewing').words).toBe('Turning over')
+    expect(at('slewing').elapsed_s).toBe(42)
+    expect(stripLabel(at('slewing'), false)).toBe('Meridian flip, step 3 of 6, turning over, 0:42. Open the list')
+    expect(at('settling').current).toBe(3)
+    const s = at('searching', { search: search(7) })
+    expect(s.current).toBe(3)
+    expect(s.tone).toBe('warn')
+    expect(s.words).toBe('Searching, step 7 of 90')
+    expect(s.search?.look).toBe(7)
+    for (const p of ['centring', 'recalibrating', 're-centring']) expect(at(p).current).toBe(4)
+    expect(states(at('centring'))).toBe('done,done,done,done,now,todo')
+  })
+
+  test('the guiding line shows only when the flip started with guiding on, and the last row follows the recording', () => {
+    const plain = flipTimeline(running('centring'), remember(newMemory(), running('centring'), NOW, true), NOW)!
+    expect(plain.steps[4].sub).toBeUndefined()
+    expect(plain.steps[5].title).toBe('Flip done')
+    const g = running('centring', { guiding_was_on: true })
+    const withG = flipTimeline(g, remember(newMemory(), g, NOW, true), NOW)!
+    expect(withG.steps[4].sub).toBe('Guiding is calibrated again if it was on')
+    const rec = { ...running('centring'), capture: { state: 'bursts' } } as Status
+    const t = flipTimeline(rec, remember(newMemory(), rec, NOW, true), NOW)!
+    expect(t.steps[5].title).toBe('Recording resumes')
+  })
+
+  test('a flip that ends well stays 30 s, a recording that resumes keeps it longer; a failed one stays', () => {
+    let m: FlipMemory = remember(newMemory(), { ...running('centring'), capture: { state: 'bursts' } } as Status, NOW, true)
+    const ok = status({ last_flip: { result: 'done: centred', finished_unix: NOW / 1000, total_s: 80 }, auto_flip: { enabled: true, record_min: 5, flip_min: 1, stage: 'done', message: '', resume_pending: true } })
+    m = remember(m, ok, NOW, false)
+    const t = flipTimeline(ok, m, NOW + 5000)!
+    expect(t.view).toBe('done')
+    expect(states(t)).toBe('done,done,done,done,done,now') // the recording has not resumed yet
+    expect(t.words).toBe('Resuming the recording')
+    expect(t.tone).toBe('ok')
+    const resumed = status({ last_flip: ok.last_flip, auto_flip: { enabled: true, record_min: 5, flip_min: 1, stage: 'done', message: '', resume_pending: false } })
+    const d = flipTimeline(resumed, m, NOW + 5000)!
+    expect(states(d)).toBe('done,done,done,done,done,done')
+    expect(d.elapsed_s).toBe(80)
+    expect(flipTimeline(resumed, m, NOW + DONE_SHOW_MS + 1000)).toBeNull()
+    const bad = status({ last_flip: { result: 'the Sun was not found within 1.8 degrees of where the flip aimed (90 looks)', ended_in: 'searching', finished_unix: NOW / 1000, total_s: 300 } })
+    const fail = flipTimeline(bad, { ...newMemory(), finishedAt: NOW }, NOW + 3 * 3600_000)!
+    expect(fail.view).toBe('failed')
+    expect(fail.tone).toBe('bad')
+    expect(states(fail)).toBe('done,done,done,failed,todo,todo')
+    expect(fail.result).toMatch(/^The Sun was not found within 1.8 degrees/)
+  })
+
+  test('a page that loads after an old flip does not show it, but shows a failed one from the last half hour', () => {
+    const old = status({ last_flip: { result: 'done: centred', finished_unix: NOW / 1000 - 3600, total_s: 80 }, auto_flip: afterwards })
+    expect(flipTimeline(old, remember(newMemory(), old, NOW, true), NOW)).toBeNull()
+    const bad = status({ last_flip: { result: 'the mount disconnected', ended_in: 'slewing', finished_unix: NOW / 1000 - 600, total_s: 20 }, auto_flip: afterwards })
+    expect(flipTimeline(bad, remember(newMemory(), bad, NOW, true), NOW)?.view).toBe('failed')
+    const ancient = status({ last_flip: { result: 'the mount disconnected', ended_in: 'slewing', finished_unix: NOW / 1000 - 5 * 3600, total_s: 20 }, auto_flip: afterwards })
+    expect(flipTimeline(ancient, remember(newMemory(), ancient, NOW, true), NOW)).toBeNull()
+  })
+
+  test('the words follow the profile, and a stopped flip says so', () => {
+    const moon = { ...status(), profile: 'moon' } as unknown as Status
+    expect(flipTimeline(moon, newMemory(), NOW)?.steps[1].title).toBe('The Moon crosses the meridian')
+    const m = remember(newMemory(), running('searching'), NOW, true)
+    const stopped = status({ last_flip: { result: 'cancelled: stopped', pre: {} } })
+    const t = flipTimeline(stopped, remember(m, stopped, NOW, false), NOW)!
+    expect(t.view).toBe('failed')
+    expect(t.words).toBe('Flip stopped')
+    expect(states(t)).toBe('done,done,done,failed,todo,todo')
+    expect(t.result).toBe('You stopped the flip (stopped).')
+  })
+
+  test('the search text says the real numbers', () => {
+    expect(searchText(search(7))).toBe('Step 7 of 90, 0.8 degrees from the aim')
+  })
+})
+
+// --- on the screen ------------------------------------------------------------------------------------------------------------------------------
+
+/** What the page is told, patched on the way: the server's own status with the flip put in. */
+async function patchStatusLive(page: Page, patch: { fn: Patch }) {
+  await page.routeWebSocket(/\/api\/ws/, (ws) => {
+    const server = ws.connectToServer()
+    server.onMessage((m) => { try { const s = JSON.parse(String(m)); patch.fn(s); ws.send(JSON.stringify(s)) } catch { ws.send(m) } })
+    ws.onMessage((m) => server.send(m))
+  })
+}
+const runningPatch = (phase: string, extra: Record<string, unknown> = {}): Patch => (s) => {
+  s.flip = { phase, elapsed_s: 42, detail: '', auto: true, guiding_was_on: false, search: null, ...extra }
+  s.flip_target = { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: 0.05, minutes_to_meridian: -3, rate: 'solar' }
+  s.auto_flip = { enabled: true, record_min: 5, flip_min: 1, stage: 'flipping', message: '', resume_pending: false }
+}
+
+test.describe('the flip timeline on the screen', () => {
+  test.beforeEach(async ({ page }) => { await resetSimulators(page) })
+  test.afterEach(async ({ page }) => { await page.request.put('/api/mount/autoflip', { data: { enabled: false, record_min: 5, flip_min: 1 } }); await stopCapture(page) })
+
+  test('an armed automatic flip near the meridian shows the strip, and a far one does not', async ({ page }) => {
+    const get = async () => (await (await page.request.get('/api/status')).json()) as { sky_sun: { minutes_to_meridian: number } }
+    await page.request.put('/api/site', { data: { latitude: 40, longitude: 0 } })
+    const m0 = (await get()).sky_sun.minutes_to_meridian
+    const wrap = (l: number) => ((((l + 180) % 360) + 360) % 360) - 180
+    await page.request.put('/api/site', { data: { latitude: 40, longitude: wrap((m0 - 180) / 4) } }) // three hours away
+    await page.request.put('/api/mount/autoflip', { data: { enabled: true, record_min: 5, flip_min: 1 } })
+    await page.goto('/')
+    await expect.poll(async () => (await (await page.request.get('/api/status')).json()).auto_flip?.enabled).toBe(true)
+    await expect(page.getByTestId('flip-strip')).toHaveCount(0) // absent, not greyed
+    await page.request.put('/api/site', { data: { latitude: 40, longitude: wrap((m0 - 12) / 4) } }) // twelve minutes away
+    const strip = page.getByTestId('flip-strip')
+    await expect(strip).toBeVisible({ timeout: 10_000 })
+    await expect(strip).toContainText(/Saves position in \d+ min/)
+    await expect(strip).toHaveAttribute('aria-label', /^Meridian flip, step 1 of 6, saves position in \d+ min\. Open the list$/)
+    expect((await strip.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    // the list: the same six milestones, the first one now
+    await strip.click()
+    const card = page.getByTestId('flip-card')
+    await expect(card).toBeVisible()
+    await expect(card.getByRole('listitem')).toHaveCount(6)
+    await expect(card.locator('li[aria-current="step"]')).toContainText('Position saved')
+    await expect(card.getByRole('button', { name: 'STOP' })).toHaveCount(0) // nothing moves yet
+    await expect(card).toContainText('Switch off Flip automatically')
+  })
+
+  test('the strip follows the phases, with the time, the tone and a label for a screen reader', async ({ page }) => {
+    const patch = { fn: runningPatch('slewing') }
+    await patchStatusLive(page, patch)
+    await page.goto('/')
+    const strip = page.getByTestId('flip-strip')
+    await expect(strip).toHaveAttribute('data-step', '3')
+    await expect(strip).toHaveAttribute('aria-label', 'Meridian flip, step 3 of 6, turning over, 0:42. Open the list')
+    await expect(strip).toContainText('0:42')
+    patch.fn = runningPatch('searching', { search: search(7) })
+    await expect(strip).toHaveAttribute('data-step', '4', { timeout: 10_000 })
+    await expect(strip).toContainText('Searching, step 7 of 90')
+    expect(await strip.evaluate((e) => getComputedStyle(e).borderTopColor)).not.toBe(await strip.evaluate((e) => getComputedStyle(e).color)) // amber border while searching
+    patch.fn = runningPatch('centring', { guiding_was_on: true })
+    await expect(strip).toHaveAttribute('data-step', '5', { timeout: 10_000 })
+    await strip.click()
+    const card = page.getByTestId('flip-card')
+    await expect(card.locator('li[data-step="centre"]')).toContainText('Guiding is calibrated again if it was on')
+    await expect(card.locator('li[data-step="start"] .sr-only')).toContainText('Done')
+    await expect(card.locator('li[data-step="resume"] .sr-only')).toContainText('Not yet')
+  })
+
+  test('the list opens and closes with the keyboard and the mouse, and has its two links', async ({ page }) => {
+    await patchStatusLive(page, { fn: runningPatch('settling') })
+    await page.goto('/')
+    const strip = page.getByTestId('flip-strip')
+    const card = page.getByTestId('flip-card')
+    await expect(strip).toBeVisible()
+    await strip.focus()
+    await page.keyboard.press('Enter')
+    await expect(card).toBeVisible()
+    await expect(strip).toHaveAttribute('aria-expanded', 'true')
+    const more = card.getByRole('link', { name: 'Read more' })
+    await expect(more).toHaveAttribute('href', 'https://github.com/ddompe/rustflare/blob/main/docs/guide/aim.md#meridian-flip')
+    const web = card.getByRole('link', { name: /^Search the web/ })
+    await expect(web).toHaveAttribute('href', /^https:\/\/www\.google\.com\/search\?q=what%20is%20a%20meridian%20flip%20german%20equatorial%20mount$/)
+    for (const l of [more, web]) { await expect(l).toHaveAttribute('target', '_blank'); await expect(l).toHaveAttribute('rel', 'noopener noreferrer') }
+    await page.keyboard.press('Escape')
+    await expect(card).toHaveCount(0)
+    await expect(strip).toBeFocused()
+    await strip.click()
+    await expect(card).toBeVisible()
+    await card.getByRole('button', { name: 'Close' }).click()
+    await expect(card).toHaveCount(0)
+    await strip.click() // and the strip toggles it
+    await strip.click()
+    await expect(card).toHaveCount(0)
+  })
+
+  test('Hide this timeline hides it for this flip only', async ({ page }) => {
+    const patch = { fn: runningPatch('settling') }
+    await patchStatusLive(page, patch)
+    await page.goto('/')
+    await page.getByTestId('flip-strip').click()
+    await page.getByTestId('flip-card').getByRole('button', { name: 'Hide this timeline' }).click()
+    await expect(page.getByTestId('flip-strip')).toHaveCount(0)
+    patch.fn = runningPatch('centring')
+    await page.waitForTimeout(2500)
+    await expect(page.getByTestId('flip-strip')).toHaveCount(0) // the same flip: still hidden
+    patch.fn = () => undefined // it ended and nothing is armed
+    await page.waitForTimeout(2500)
+    patch.fn = runningPatch('slewing') // the next flip
+    await expect(page.getByTestId('flip-strip')).toBeVisible({ timeout: 10_000 })
+  })
+
+  test('STOP in the list is the mount STOP, and it ends the search', async ({ page }) => {
+    let stops = 0
+    await page.route('**/api/mount/stop', (route) => { stops++; return route.fulfill({ json: {} }) })
+    await patchStatusLive(page, { fn: runningPatch('searching', { search: search(7) }) })
+    await page.goto('/')
+    await page.getByTestId('flip-strip').click()
+    await page.getByTestId('flip-card').getByRole('button', { name: 'STOP' }).click()
+    await expect.poll(() => stops).toBe(1)
+  })
+
+  test('the search map shows only while searching, with the numbers in words and the picture hidden from a screen reader', async ({ page }) => {
+    const patch = { fn: runningPatch('searching', { search: search(7) }) }
+    await patchStatusLive(page, patch)
+    await page.goto('/')
+    await page.getByTestId('flip-strip').click()
+    const card = page.getByTestId('flip-card')
+    const map = card.getByTestId('flip-search-map')
+    await expect(map).toBeVisible()
+    await expect(map).toHaveAttribute('aria-hidden', 'true')
+    await expect(map.locator('circle')).toHaveCount(1 + 89 + 2 + 0 + 0) // the outline, the other looks, the current one (ring and dot)
+    await expect(card.getByTestId('flip-search-text')).toHaveText('Step 7 of 90, 0.8 degrees from the aim')
+    await expect(card.locator('li[data-step="find"]')).toHaveAttribute('aria-current', 'step')
+    patch.fn = runningPatch('centring')
+    await expect(map).toHaveCount(0, { timeout: 10_000 })
+  })
+
+  test('a flip that gave up stays, says why in plain words and what to do, and does not sit on the Centre chip', async ({ page }) => {
+    await patchStatusLive(page, { fn: (s) => {
+      s.flip = null
+      s.flip_target = { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: 0.2, minutes_to_meridian: -12, rate: 'solar' }
+      s.auto_flip = { enabled: true, record_min: 5, flip_min: 1, stage: 'done', message: '', resume_pending: false }
+      s.last_flip = { result: 'the Sun was not found within 1.8 degrees of where the flip aimed (90 looks); the mount was sent back to the aim: centre it by hand, then press Hold position', ended_in: 'searching', finished_unix: Date.now() / 1000 - 20, total_s: 310, pre: { unix: Date.now() / 1000 - 900 } }
+      if (s.mount) s.mount.pointing_prompt = 'x'
+    } })
+    await page.goto('/')
+    const strip = page.getByTestId('flip-strip')
+    await expect(strip).toHaveAttribute('data-view', 'failed')
+    await expect(strip).toContainText('Flip did not finish')
+    const chip = page.locator('.chip.pointing')
+    await expect(chip).toBeVisible()
+    const a = (await strip.boundingBox())!, b = (await chip.boundingBox())!
+    expect(a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1).toBe(true)
+    await strip.click()
+    const card = page.getByTestId('flip-card')
+    await expect(card.locator('li.failed')).toContainText('Find the Sun')
+    await expect(card.locator('li.failed > .fbody > .sr-only')).toContainText('Did not finish')
+    await expect(card.getByRole('note')).toContainText('The Sun was not found within 1.8 degrees')
+    await expect(card.getByRole('note')).toContainText('Centre the Sun with the slew pad, then press Hold position.')
+    await expect(card.getByRole('button', { name: 'STOP' })).toHaveCount(0)
+    await card.getByRole('button', { name: 'Hide this timeline' }).click()
+    await expect(strip).toHaveCount(0)
+  })
+
+  test('a flip started here on the simulator shows the milestones, and STOP ends it', async ({ page }) => {
+    await page.request.put('/api/site', { data: { latitude: 40, longitude: 0 } })
+    await page.goto('/')
+    const r = await page.request.post('/api/mount/flip', { data: { confirm: true } })
+    test.skip(!r.ok(), `the simulator would not start a flip here: ${await r.text()}`)
+    const strip = page.getByTestId('flip-strip')
+    await expect(strip).toBeVisible({ timeout: 10_000 })
+    await strip.click()
+    const card = page.getByTestId('flip-card')
+    await expect(card.locator('li[data-step="saved"] .sr-only')).toContainText('Done')
+    await expect(card.locator('li[data-step="cross"] .sr-only')).toContainText('Done') // a flip you start yourself has no waiting
+    await card.getByRole('button', { name: 'STOP' }).click()
+    await expect.poll(async () => (await (await page.request.get('/api/status')).json()).flip).toBeNull()
+    await expect(strip).toHaveAttribute('data-view', 'failed')
+    await expect(strip).toContainText('Flip stopped')
+  })
+
+  for (const w of [320, 360, 390, 412]) {
+    test(`at ${w} px wide the strip and the list stay clear of the header, the tab bar and the status bar`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: 760 })
+      await patchStatusLive(page, { fn: runningPatch('searching', { search: search(7), guiding_was_on: true }) })
+      await page.goto('/')
+      const strip = page.getByTestId('flip-strip')
+      await expect(strip).toBeVisible()
+      const sb = (await strip.boundingBox())!
+      expect(sb.x).toBeGreaterThanOrEqual(0)
+      expect(sb.x + sb.width).toBeLessThanOrEqual(w)
+      expect(sb.height).toBeGreaterThanOrEqual(44)
+      await strip.click()
+      const card = page.getByTestId('flip-card')
+      await expect(card).toBeVisible()
+      await page.waitForTimeout(300)
+      const c = (await card.boundingBox())!
+      const tabs = (await page.locator('.tabs').boundingBox())!, sbar = (await page.locator('.sbar').boundingBox())!, top = (await page.locator('.top').boundingBox())!
+      expect(c.y).toBeGreaterThanOrEqual(top.y + top.height - 1)
+      expect(c.y + c.height).toBeLessThanOrEqual(Math.min(tabs.y, sbar.y) + 1)
+      expect(c.x).toBeGreaterThanOrEqual(0)
+      expect(c.x + c.width).toBeLessThanOrEqual(w + 1)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+      // STOP is reachable: it is on screen or scrolls into reach inside the card
+      await card.getByRole('button', { name: 'STOP' }).scrollIntoViewIfNeeded()
+      await expect(card.getByRole('button', { name: 'STOP' })).toBeVisible()
+    })
+  }
+})

@@ -631,7 +631,30 @@ pub struct ClockStatus {
 pub struct FlipStatus {
     pub phase: &'static str,
     pub elapsed_s: f64,
+    /// A short text for the phase ("step 7 of 90" while searching). Kept for older pages; read `search` for the numbers.
     pub detail: String,
+    /// Started by the automatic flip (else by Flip and re-centre or Restore).
+    pub auto: bool,
+    /// Guiding was running when the flip started, so it is calibrated again afterwards.
+    pub guiding_was_on: bool,
+    /// The search round the aim, present while the phase is "searching".
+    pub search: Option<FlipSearchStatus>,
+}
+
+/// Where the search after a flip stands (ADR 0047, point 6): the grid of looks, the one the mount is at, and the numbers that make the grid.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct FlipSearchStatus {
+    /// The look the mount is at or going to, counted from 1 (0 before the first look).
+    pub look: u32,
+    /// How many looks the whole search has.
+    pub of: u32,
+    /// The distance between looks and how far from the aim the search goes, in degrees.
+    pub step_deg: f64,
+    pub radius_deg: f64,
+    /// How far the current look is from the aim, in degrees (None before the first look).
+    pub radius_deg_now: Option<f64>,
+    /// Every look in the order they are visited, as (x, y) degrees from the aim on the sky (RA already times cos dec), rounded to 0.001.
+    pub offsets: Vec<[f64; 2]>,
 }
 
 /// Recording (and optionally live-view) frames turned 180 degrees after a meridian flip turned the mount over
