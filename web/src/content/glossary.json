@@ -262,7 +262,7 @@
   {
     "id": "sync",
     "term": "Sync",
-    "short": "Telling the mount that where it points now is where a known object is, with the object centred in the picture. The mount's pointing model is corrected, so later Go to's land closer. It moves nothing."
+    "short": "Telling the mount that where it points now is where a known object is, with the object in the picture (centred, or on a ZWO mount anywhere in view). The mount's pointing model is corrected, so later Go to's land closer. It moves nothing."
   },
   {
     "id": "sampling",

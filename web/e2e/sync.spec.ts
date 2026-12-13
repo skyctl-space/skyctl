@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 
-// Sync the mount to what is in view (Aim tab): with the object centred, the mount's pointing model is corrected there. On the simulators.
+// Sync the mount to what is in view (Aim tab): with the object in view (centred, or anywhere on a ZWO mount), the mount's pointing model is corrected there. On the simulators.
 
 const status = async (page: Page) => (await (await page.request.get('/api/status')).json()) as { goto: unknown; notices: { text: string; acked: boolean }[]; mount: { slewing: boolean | null; can_sync: boolean } | null }
 
