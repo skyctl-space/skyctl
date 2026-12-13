@@ -2004,6 +2004,14 @@
             ],
             "description": "The tracking rate in use or last chosen: solar, lunar or sidereal."
           },
+          "rate_record_unix": {
+            "description": "When the rate shown is the app's own record (unix seconds) and not read from the mount: a mount that cannot report its rate (Sky-Watcher, OnStep) shows the last rate the app set, kept across a restart; a hand controller may have changed it since. None when read from the mount.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "site_time": {
             "anyOf": [
               {

@@ -803,6 +803,10 @@ pub struct Engine {
     mount_tracking: bool,
     /// The rate the mount tracks at (or will when tracking is switched on): the Sun's unless a Go to or the user chose another.
     mount_rate: TrackingRate,
+    /// The rate last written to the record (`persist_mount_rate`), to write it only when it changes.
+    rate_persisted: Option<TrackingRate>,
+    /// The rate and the time of the app's own record it was restored from after a connect, while it still stands.
+    rate_record: Option<(TrackingRate, i64)>,
     /// What the mount itself last reported (it can be changed from outside: its buttons, another app).
     mount_state: MountState,
     last_mount_poll: Instant,
@@ -1166,6 +1170,8 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         mount: None,
         mount_tracking: false,
         mount_rate: TrackingRate::Solar,
+        rate_persisted: None,
+        rate_record: None,
         mount_state: MountState::default(),
         last_mount_poll: Instant::now(),
         mount_pointing: None,
@@ -2630,7 +2636,7 @@ impl Engine {
         self.status.seq += 1;
         self.last_publish = Instant::now();
         let ms = self.mount_state;
-        self.status.mount = self.mount.as_ref().map(|m| MountStatus { auto_sync_site_time: self.auto_sync_pref, info: m.info(), tracking: self.mount_tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), rate: self.mount_rate, slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time_sent, site_time: self.mount_site_time.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mount_pointing.map(|((ra, dec), at)| {
+        self.status.mount = self.mount.as_ref().map(|m| MountStatus { auto_sync_site_time: self.auto_sync_pref, info: m.info(), tracking: self.mount_tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), rate: self.mount_rate, rate_record_unix: self.rate_record.map(|(_, at)| at), slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time_sent, site_time: self.mount_site_time.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mount_pointing.map(|((ra, dec), at)| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let sky = self.site.map(|s| {
                 let (alt, az) = rustflare_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
@@ -4296,6 +4302,7 @@ impl Engine {
 
     fn poll_mount(&mut self) {
         self.check_link();
+        self.persist_mount_rate();
         self.maybe_restore_calibration();
         // while a stop of ours is being confirmed the mount is read at the shortest gap the HAE69C can take (stopwatch::MIN_GAP), not every 2 s
         let every = if self.stop_watch.is_armed() { crate::stopwatch::MIN_GAP } else { Duration::from_secs(2) };
@@ -4620,6 +4627,32 @@ impl Engine {
         Ok(())
     }
 
+    /// The key the rate record of the connected mount goes under: its model, as the guiding calibration is keyed.
+    fn mount_rate_key(&self) -> Option<String> {
+        self.mount.as_ref().map(|m| crate::calstore::mount_model(&m.info()))
+    }
+
+    /// The rate the app last set for this mount, and when, if the record is not older than a week.
+    fn recorded_mount_rate(&self) -> Option<(TrackingRate, i64)> {
+        let key = self.mount_rate_key()?;
+        let rec = crate::config::read(self.storage.config_file()).get("mount_rates")?.get(&key)?.clone();
+        let rate: TrackingRate = serde_json::from_value(rec.get("rate")?.clone()).ok()?;
+        let at = rec.get("at")?.as_i64()?;
+        ((0..=7 * 86400).contains(&(chrono::Utc::now().timestamp() - at))).then_some((rate, at))
+    }
+
+    /// Writes the rate the app has set to the record when it changed, so that a mount that cannot report it shows it after a restart. A change
+    /// also ends the "this is the app's own record" note, since the owner or the app has just set it again.
+    fn persist_mount_rate(&mut self) {
+        let Some(key) = self.mount_rate_key() else { return };
+        if self.rate_persisted == Some(self.mount_rate) { return; }
+        self.rate_persisted = Some(self.mount_rate);
+        self.rate_record = None;
+        let mut all = crate::config::read(self.storage.config_file()).get("mount_rates").and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        all.insert(key, json!({ "rate": self.mount_rate, "at": chrono::Utc::now().timestamp() }));
+        let _ = crate::config::set(self.storage.config_file(), "mount_rates", Value::Object(all));
+    }
+
     fn adopt_mount(&mut self, m: Box<dyn Mount>) {
         self.mount = Some(m);
         // Connecting never changes the mount's tracking; read back what it is actually doing.
@@ -4630,9 +4663,16 @@ impl Engine {
             self.mount_state = st;
         }
         // the rate the mount holds, not the engine's default (a reconnect used to show Solar while the mount was on the lunar rate, #216)
+        self.rate_record = None;
         if let Some(Ok(Some(r))) = self.mount.as_mut().map(|m| m.tracking_rate()) {
             self.mount_rate = r;
+        } else if let Some((r, at)) = self.recorded_mount_rate() {
+            // a mount that cannot report its rate (Sky-Watcher, OnStep): the last rate the app set for it, kept across a restart (#368)
+            self.mount_rate = r;
+            self.rate_record = Some((r, at));
+            self.event("mount_rate_from_record", json!({ "rate": rate_word(r), "at": at }));
         }
+        self.rate_persisted = Some(self.mount_rate); // only a change from here on is written
         self.mount_site_time = None;
         self.mount_reports_site_time = None;
         self.site_time_sent = None;
@@ -8608,6 +8648,35 @@ mod poweroff_tests {
         until(&h, 20.0, "idle", |s| s.capture.state == "idle").await;
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(h.status.borrow().capture.next_in_s, None, "no countdown left after the stop");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A mount that cannot report its tracking rate (the simulated mount, like Sky-Watcher and OnStep) shows the rate the app last set for it after a
+    /// restart, says that it is the app's own record, and stops saying so once the rate is set again (#368).
+    #[tokio::test]
+    async fn a_mount_that_cannot_report_its_rate_shows_the_apps_own_record_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("rustflare-rate-record-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _jh) = spawn(storage.clone(), Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
+        h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+        until(&h, 10.0, "the first mount", |s| s.mount.is_some()).await;
+        assert_eq!(h.status.borrow().mount.as_ref().unwrap().rate_record_unix, None, "nothing recorded yet");
+        h.call(Command::MountTracking { enabled: None, rate: Some(TrackingRate::Lunar) }).await.unwrap();
+        until(&h, 10.0, "the rate is lunar", |s| s.mount.as_ref().is_some_and(|m| m.rate == TrackingRate::Lunar)).await;
+        until(&h, 10.0, "the rate is recorded", |_| crate::config::read(storage.config_file()).contains_key("mount_rates")).await;
+        drop(h);
+        // a restart of the service: a new engine on the same storage and a new connection to the mount
+        let (h2, _jh2) = spawn(storage.clone(), Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
+        h2.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+        until(&h2, 10.0, "the mount again", |s| s.mount.is_some()).await;
+        let m = h2.status.borrow().mount.clone().unwrap();
+        assert_eq!(m.rate, TrackingRate::Lunar, "the screen shows the rate the app set, not the default");
+        assert!(m.rate_record_unix.is_some(), "and says it is the app's own record");
+        // set again: the note goes
+        h2.call(Command::MountTracking { enabled: None, rate: Some(TrackingRate::Sidereal) }).await.unwrap();
+        until(&h2, 10.0, "sidereal and no note", |s| s.mount.as_ref().is_some_and(|m| m.rate == TrackingRate::Sidereal && m.rate_record_unix.is_none())).await;
         let _ = std::fs::remove_dir_all(&dir);
     }
 
