@@ -51,6 +51,27 @@ test.describe('Controls on the picture', () => {
     await expect(page.getByRole('dialog', { name: 'Slew pad' })).toBeHidden()
   })
 
+  test('the Go to card starts a Go to itself: the target list and the button are in it, and the progress takes its place once it runs', async ({ page }) => {
+    test.setTimeout(60_000)
+    expect((await page.request.put('/api/site', { data: noonSite() })).ok()).toBe(true)
+    await page.goto('/')
+    await page.getByTestId('goto-open').click()
+    const card = page.getByRole('dialog', { name: 'Go to' })
+    await expect(card).toBeVisible()
+    // idle: the same control as the Aim tab's, in the card
+    await expect(card.getByRole('button', { name: /^Go to (Sun|\u2026)/ })).toBeVisible()
+    await card.getByRole('button', { name: /^Go to Sun/ }).click()
+    await expect(card.getByRole('alertdialog', { name: 'Go to the Sun' })).toBeVisible()
+    await card.getByRole('button', { name: 'Cancel' }).click()
+    await card.getByRole('button', { name: /^Go to Sun/ }).click()
+    await card.getByRole('alertdialog').getByRole('button', { name: 'Go to Sun' }).click()
+    // running: where it goes, how far is left, STOP
+    await expect(card).toContainText('Going to the Sun', { timeout: 10_000 })
+    await expect(card.getByText('Left')).toBeVisible()
+    await card.getByRole('button', { name: 'STOP' }).first().click()
+    await expect.poll(async () => (await status(page)).goto, { timeout: 10_000 }).toBeNull()
+  })
+
   test('a Go to shows its card with where it goes and how far is left; Close keeps the rail icon with its distance; STOP ends it', async ({ page }) => {
     test.setTimeout(60_000)
     expect((await page.request.put('/api/site', { data: noonSite() })).ok()).toBe(true)
