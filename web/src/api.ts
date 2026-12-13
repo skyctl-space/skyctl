@@ -26,6 +26,9 @@ export interface MountSiteTime {
 export interface Startup { enabled: boolean; camera: string | null; mount: string | null; retrying: boolean }
 export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped'; message: string; step: number; of: number; points: [number, number, number][]; best: number | null; start: number }
 
+/** The search round the aim after a flip (while `flip.phase` is "searching"): the whole grid, the look the mount is at, and the numbers that make the grid. */
+export interface FlipSearch { look: number; of: number; step_deg: number; radius_deg: number; radius_deg_now: number | null; offsets: [number, number][] }
+export interface FlipStatus { phase: string; elapsed_s: number; detail: string; auto?: boolean; guiding_was_on?: boolean; search?: FlipSearch | null }
 export interface Status {
   /** The software version (a local build adds its commit): shown in the corner of the status bar. */
   version?: string
@@ -79,7 +82,7 @@ export interface Status {
   }
   /** The last plate solve: where the picture points and how far the mount is from that. */
   solve?: { phase: 'solving' | 'solved' | 'failed' | 'cancelled'; message: string; at_unix: number; seconds: number | null; limit_seconds?: number | null; stars: number | null; ra_hours: number | null; dec_deg: number | null; ra_j2000_hours: number | null; dec_j2000_deg: number | null; offset_arcmin: number | null; rotation_deg: number | null; scale_arcsec_px: number | null; synced: boolean; simulated: boolean } | null
-  flip?: { phase: string; elapsed_s: number; detail: string } | null
+  flip?: FlipStatus | null
   sun_held?: boolean
   auto_flip?: { enabled: boolean; record_min: number; flip_min: number; stage: 'off' | 'waiting' | 'recorded' | 'flipping' | 'done' | 'late'; message: string; resume_pending: boolean }
   /** Turning recordings (and optionally the live view) over after a flip that turned the mount over (issue #81). */

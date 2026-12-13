@@ -1338,22 +1338,99 @@
         ],
         "type": "object"
       },
+      "FlipSearchStatus": {
+        "description": "Where the search after a flip stands (ADR 0047, point 6): the grid of looks, the one the mount is at, and the numbers that make the grid.",
+        "properties": {
+          "look": {
+            "description": "The look the mount is at or going to, counted from 1 (0 before the first look).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "of": {
+            "description": "How many looks the whole search has.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "offsets": {
+            "description": "Every look in the order they are visited, as (x, y) degrees from the aim on the sky (RA already times cos dec), rounded to 0.001.",
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "radius_deg": {
+            "format": "double",
+            "type": "number"
+          },
+          "radius_deg_now": {
+            "description": "How far the current look is from the aim, in degrees (None before the first look).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "step_deg": {
+            "description": "The distance between looks and how far from the aim the search goes, in degrees.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "look",
+          "of",
+          "offsets",
+          "radius_deg",
+          "step_deg"
+        ],
+        "type": "object"
+      },
       "FlipStatus": {
         "properties": {
+          "auto": {
+            "description": "Started by the automatic flip (else by Flip and re-centre or Restore).",
+            "type": "boolean"
+          },
           "detail": {
+            "description": "A short text for the phase (\"step 7 of 90\" while searching). Kept for older pages; read `search` for the numbers.",
             "type": "string"
           },
           "elapsed_s": {
             "format": "double",
             "type": "number"
           },
+          "guiding_was_on": {
+            "description": "Guiding was running when the flip started, so it is calibrated again afterwards.",
+            "type": "boolean"
+          },
           "phase": {
             "type": "string"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlipSearchStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The search round the aim, present while the phase is \"searching\"."
           }
         },
         "required": [
+          "auto",
           "detail",
           "elapsed_s",
+          "guiding_was_on",
           "phase"
         ],
         "type": "object"

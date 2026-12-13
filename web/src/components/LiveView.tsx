@@ -16,6 +16,7 @@ import { GotoCard } from './GotoCard'
 import { SlewPad } from './SlewPad'
 import { FocusCard } from './FocusCard'
 import { RotatorCard } from './RotatorCard'
+import { FlipTimeline } from './FlipTimeline'
 import { FilterWheelCard } from './FilterWheelCard'
 import { FlatCoverCard } from './FlatCoverCard'
 import { Rail } from './Rail'
@@ -103,7 +104,7 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
       region={{ why: regionWhy(status), start: region.start }} />
   )
   const widgetsCard = <><WidgetsCard hud={hud} /><DisplayCard status={status} display={display} setDisplay={setDisplay} reset={resetDisplay} /></>
-  const cards = <Stage opacity={hud.opacity} full={full}>{!!cam && !selecting && <HudLayer status={status} api={hud} previewFps={d.fps} />}<SolveOverlay status={status} /><GotoCard status={status} /><SlewPad status={status} /><FocusCard status={status} /><RotatorCard status={status} /><FilterWheelCard status={status} /><FlatCoverCard status={status} />{widgetsCard}</Stage>
+  const cards = <><Stage opacity={hud.opacity} full={full}>{!!cam && !selecting && <HudLayer status={status} api={hud} previewFps={d.fps} />}<SolveOverlay status={status} /><GotoCard status={status} /><SlewPad status={status} /><FocusCard status={status} /><RotatorCard status={status} /><FilterWheelCard status={status} /><FlatCoverCard status={status} />{widgetsCard}</Stage><FlipTimeline status={status} /></>
   if (!cam) return <div className="live-row">{rail}<div className="live-main"><div className="placeholder"><div><b>No camera open</b><br />Open a camera to see the {noun(profileOf(status))}.</div></div>{cards}</div></div>
   const W = cam.width, H = cam.height
   const stroke = Math.max(1.5, W / 500) / d.zoom

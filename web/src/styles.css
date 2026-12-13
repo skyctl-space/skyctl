@@ -1491,3 +1491,54 @@ fieldset.locked:disabled { opacity: .55; }
 .app[data-full] .rail { z-index: 21; }
 /* while the Tools menu is open the rail (and so the menu) goes above the chips that float over the bottom of the picture */
 .rail:has(.rail-tools) { z-index: 12; }
+
+/* the meridian flip timeline (ADR 0022 chip rules, ADR 0046 card): a strip over the top of the picture and, behind a tap on it, the list in a card */
+.flipbar-wrap { position: absolute; z-index: 9; top: .4rem; left: .4rem; max-width: min(19rem, calc(100% - .8rem)); pointer-events: none; }
+.flipbar-wrap > * { pointer-events: auto; }
+.flipbar { display: flex; align-items: center; gap: .55rem; min-height: 44px; max-width: 100%; padding: 0 .8rem; border-radius: 999px; background: var(--surface); color: var(--fg); border: 2px solid var(--info); font-size: .85rem; font-weight: 700; text-align: left; font-variant-numeric: tabular-nums; box-shadow: 0 2px 10px #0008; }
+.flipbar.warn { border-color: var(--warn); } .flipbar.ok { border-color: var(--ok); } .flipbar.bad { border-color: var(--bad); }
+.flipbar:focus-visible { outline: none; box-shadow: var(--focus); }
+.fdots { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.fdots i { width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; flex: none; }
+.fdots i.done { background: var(--ok); }
+.fdots i.now { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); margin: 0 2px; }
+.fdots i.todo { border: 2px solid var(--faint); }
+.fdots i.failed { background: var(--warn); border-radius: 2px; transform: rotate(45deg) scale(.9); }
+.fwords { flex: 1 1 auto; min-width: 4.5rem; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.ftimer { flex: none; color: var(--muted); font-weight: 600; }
+.fchev { flex: none; transition: transform .15s; } .fchev.up { transform: rotate(180deg); }
+.ftl { list-style: none; margin: 0; padding: 0; position: relative; }
+.fstep { display: grid; grid-template-columns: 20px 1fr; gap: .6rem; position: relative; padding-bottom: .55rem; }
+.fstep::before { content: ''; position: absolute; left: 9px; top: 22px; bottom: 2px; width: 2px; background: var(--line); }
+.fstep:last-child::before { display: none; }
+.fstep.done::before { background: var(--ok); }
+.fmark { margin-top: 1px; position: relative; }
+.fbody { min-width: 0; }
+.frow { display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; }
+.frow b { font-size: .92rem; }
+.fstep.todo .frow b { color: var(--muted); font-weight: 600; }
+.ftime { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; font-size: .85rem; }
+.fwhy { margin: .1rem 0 0; }
+.fstep:not(.here) .fwhy { font-size: .78rem; }
+.fstep.here .frow b { font-size: 1rem; }
+.fstep.failed .frow b { color: var(--warn); }
+.flinks { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin: .3rem 0 0; }
+.flink { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; color: var(--link); text-decoration: underline; font-size: .9rem; }
+.fsearch { display: flex; align-items: center; gap: .6rem; margin: .4rem 0 0; }
+.fsearch-text { margin: 0; font-size: .85rem; font-weight: 700; }
+.fmap { flex: none; background: var(--plot-bg); border: 1px solid var(--line-soft); border-radius: 6px; }
+.fmap .seen { fill: var(--faint); } .fmap .next { fill: none; stroke: var(--line); stroke-width: .03; }
+.flast { border-left: 3px solid var(--warn); padding: .1rem 0 .1rem .6rem; margin: .3rem 0 .6rem; font-size: .88rem; }
+.flast p { margin: .2rem 0; }
+@media (min-width: 700px) and (min-height: 521px), (min-width: 700px) and (orientation: portrait) {
+  .view:has(.flipbar-wrap) .chips-wrap { top: calc(.4rem + 64px); }
+}
+@media (max-width: 699px) and (orientation: portrait) {
+  .flipbar-wrap { max-width: calc(100% - .8rem); }
+  .view:has(.flipbar-wrap) .hud[data-testid='size-label'] { top: 3.4rem; }
+}
+@media (max-width: 400px) {
+  .flipbar { gap: .4rem; padding: 0 .6rem; }
+  .fdots { gap: 4px; }
+  .fdots i { width: 9px; height: 9px; }
+}

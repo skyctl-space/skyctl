@@ -1,0 +1,153 @@
+import { useEffect, useRef, useState } from 'react'
+import { api, FlipSearch, Status } from '../api'
+import { useCard, closeCard } from '../pictureCard'
+import { flipTimeline, FlipMemory, newMemory, remember, stripLabel, searchText, mmss, Timeline, Step } from '../flipTimeline'
+import { noun, profileOf } from '../profile'
+import { ErrorLine, useAction } from './ui'
+import { PictureCard } from './PictureCard'
+
+/** The manual's section on the flip, and a web search for a person with a connection: the Pi may have none in the field, so the sentences in the list come first. */
+export const MANUAL_URL = 'https://github.com/ddompe/rustflare/blob/main/docs/guide/aim.md#meridian-flip'
+export const SEARCH_URL = 'https://www.google.com/search?q=' + encodeURIComponent('what is a meridian flip german equatorial mount')
+
+/** Remembers what the page saw of the flip, ticks while there is something to show, and keeps what was dismissed. */
+export function useFlipTimeline(status: Status | null) {
+  const mem = useRef<FlipMemory>(newMemory())
+  const first = useRef(true)
+  const [now, setNow] = useState(() => Date.now())
+  const [dismissed, setDismissed] = useState<string | null>(null)
+  const at = Date.now()
+  mem.current = remember(mem.current, status, at, first.current)
+  if (status) first.current = false
+  const tl = flipTimeline(status, mem.current, at)
+  const live = !!tl || mem.current.finishedAt != null
+  useEffect(() => {
+    if (!live) return
+    const t = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(t)
+  }, [live])
+  void now // the tick re-renders so a finished flip leaves after its 30 s
+  // the dismissal of a flip that has not ended carries over to its end (it is the same flip); a new flip is a new key
+  useEffect(() => {
+    if (dismissed === 'live' && tl && tl.key !== 'live') setDismissed(tl.key)
+    else if (dismissed === 'live' && !tl) setDismissed(null)
+  }, [dismissed, tl?.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = tl && tl.key !== dismissed ? tl : null
+  return { tl: shown, dismiss: () => tl && setDismissed(tl.key), memory: mem.current }
+}
+
+/** The strip over the top of the picture and, behind a tap on it, the list in a card. Absent when there is no flip to show. */
+export function FlipTimeline({ status }: { status: Status | null }) {
+  const { tl, dismiss } = useFlipTimeline(status)
+  const [open, openIt, closeIt] = useCard('flip')
+  const btn = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (open && !tl) closeIt() }, [open, !!tl]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!tl || !status) return null
+  const back = () => { closeIt(); btn.current?.focus() }
+  return (
+    <>
+      <div className="flipbar-wrap">
+        <button ref={btn} type="button" className={`flipbar ${tl.tone}`} data-testid="flip-strip" data-view={tl.view} data-step={tl.current + 1} aria-haspopup="dialog" aria-expanded={open}
+          aria-label={stripLabel(tl, open)} title="Meridian flip: the steps" onClick={() => (open ? back() : openIt())}>
+          <span className="fdots" aria-hidden="true">{tl.steps.map((st) => <i key={st.id} className={st.state} />)}</span>
+          <span className="fwords">{tl.words}</span>
+          {tl.elapsed_s != null && <span className="ftimer">{mmss(tl.elapsed_s)}</span>}
+          <svg className={`fchev${open ? ' up' : ''}`} viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
+      </div>
+      {open && <FlipCard status={status} tl={tl} onClose={back} dismiss={() => { dismiss(); closeCard('flip') }} />}
+    </>
+  )
+}
+
+const Mark = ({ state }: { state: Step['state'] }) => (
+  <svg className={`fmark ${state}`} viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
+    {state === 'done' && <><circle cx="10" cy="10" r="9" fill="var(--ok)" /><path d="M5.8 10.3l2.9 2.9 5.5-6" fill="none" stroke="var(--mark-ink, #0e0c0b)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" /></>}
+    {state === 'now' && <><circle cx="10" cy="10" r="9" fill="none" stroke="var(--accent)" strokeOpacity=".4" strokeWidth="2" /><circle cx="10" cy="10" r="5" fill="var(--accent)" /></>}
+    {state === 'failed' && <><path d="M10 1.5L19 17.5H1z" fill="var(--warn)" strokeLinejoin="round" stroke="var(--warn)" strokeWidth="1.4" /><path d="M10 7.5v5M10 14.2v.5" stroke="var(--mark-ink, #0e0c0b)" strokeWidth="2" strokeLinecap="round" /></>}
+    {state === 'todo' && <circle cx="10" cy="10" r="7" fill="none" stroke="var(--faint)" strokeWidth="2" />}
+  </svg>
+)
+
+const STATE_WORD: Record<Step['state'], string> = { done: 'Done', now: 'Now', todo: 'Not yet', failed: 'Did not finish' }
+
+/**
+ * The search that D draws: the grid of looks round the aim (a diamond), the looks made so far in grey, the one the mount is at in the accent colour
+ * with a ring. A picture only: the text under it says the same in words, so the drawing is hidden from a screen reader.
+ */
+export function SearchMap({ q }: { q: FlipSearch }) {
+  const R = q.radius_deg + q.step_deg * 0.6
+  const cur = q.look - 1
+  return (
+    <svg className="fmap" viewBox={`${-R} ${-R} ${2 * R} ${2 * R}`} width="132" height="132" aria-hidden="true" focusable="false" data-testid="flip-search-map">
+      <circle cx="0" cy="0" r={q.radius_deg} fill="none" stroke="var(--line)" strokeWidth={q.step_deg * 0.06} strokeDasharray={`${q.step_deg * 0.2} ${q.step_deg * 0.2}`} />
+      {q.offsets.map(([x, y], i) => i === cur
+        ? <g key={i}><circle cx={x} cy={-y} r={q.step_deg * 0.42} fill="none" stroke="var(--accent)" strokeWidth={q.step_deg * 0.08} /><circle cx={x} cy={-y} r={q.step_deg * 0.2} fill="var(--accent)" /></g>
+        : <circle key={i} cx={x} cy={-y} r={q.step_deg * 0.13} className={i < cur ? 'seen' : 'next'} />)}
+      <path d={`M0 ${-q.step_deg * 0.34}L${q.step_deg * 0.34} 0 0 ${q.step_deg * 0.34} ${-q.step_deg * 0.34} 0z`} fill="var(--fg)" />
+    </svg>
+  )
+}
+
+function Link({ href, children, external }: { href: string; children: React.ReactNode; external?: boolean }) {
+  return (
+    <a className="flink" href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+      {external && <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M5 2H2.5A.5.5 0 002 2.5v7a.5.5 0 00.5.5h7a.5.5 0 00.5-.5V7M7 2h3v3M10 2L5.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+      {external && <span className="sr-only"> (opens in a new tab)</span>}
+    </a>
+  )
+}
+
+function FlipCard({ status, tl, onClose, dismiss }: { status: Status; tl: Timeline; onClose: () => void; dismiss: () => void }) {
+  const { err, run } = useAction()
+  const body = noun(profileOf(status))
+  const running = tl.view === 'running'
+  return (
+    <PictureCard id="flip" home="left" title="Flip" label="Meridian flip steps" testId="flip-card" onClose={onClose}>
+      {tl.view === 'failed' && (
+        <div className="flast" role="note">
+          {tl.result && <p><b>{tl.result}</b></p>}
+          <p>Put the {body} back as it was framed before the flip with the slew pad, then press Hold position.</p>
+        </div>
+      )}
+      <ol className="ftl" aria-label="Meridian flip steps">
+        {tl.steps.map((st, i) => {
+          const here = i === tl.current && tl.view !== 'done' || st.state === 'now' || st.state === 'failed'
+          return (
+            <li key={st.id} className={`fstep ${st.state}${here ? ' here' : ''}`} aria-current={here ? 'step' : undefined} data-step={st.id}>
+              <Mark state={st.state} />
+              <div className="fbody">
+                <div className="frow">
+                  <b>{st.title}</b>
+                  {st.time && <span className="ftime">{st.time}</span>}
+                </div>
+                <span className="sr-only">{STATE_WORD[st.state]}. </span>
+                <p className="hint-text fwhy">{st.why}</p>
+                {here && st.sub && <p className="hint-text fwhy">{st.sub}</p>}
+                {here && st.id === 'find' && tl.search && (
+                  <div className="fsearch">
+                    <SearchMap q={tl.search} />
+                    <p className="fsearch-text" data-testid="flip-search-text">{searchText(tl.search)}</p>
+                  </div>
+                )}
+                {here && (
+                  <p className="flinks">
+                    <Link href={MANUAL_URL}>Read more</Link>
+                    <Link href={SEARCH_URL} external>Search the web</Link>
+                  </p>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+      {tl.view === 'armed' && <p className="hint-text">Nothing moves yet. Switch off Flip automatically (Aim tab, Meridian flip) to cancel.</p>}
+      <div className="btnrow tight">
+        {running && <button type="button" className="danger grow" onClick={() => void run(() => api('POST', '/mount/stop'))}>STOP</button>}
+        <button type="button" className="grow" onClick={dismiss}>Hide this timeline</button>
+      </div>
+      <ErrorLine error={err} />
+    </PictureCard>
+  )
+}
