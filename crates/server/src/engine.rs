@@ -4528,13 +4528,18 @@ impl Engine {
         // the mount's side comes from its hour angle (issue #304): wait a little for its first position (the site is needed too)
         let waited = *self.cal_restore_since.get_or_insert_with(Instant::now);
         let ha = self.mount_meridian().map(|v| v.0);
-        if ha.is_none() && self.site.is_some() && waited.elapsed() < Duration::from_secs(20) { return; }
+        let slewing = self.status.mount.as_ref().is_some_and(|m| m.slewing == Some(true));
+        // the side the mount was SENT to by a Go to or a flip, else (at rest) its hour angle: a slewing mount's hour angle is on the way (judge_side)
+        let side_now = match crate::calstore::judge_side(self.sync_ha_ref, ha, slewing) {
+            crate::calstore::Judged::Wait => return,
+            crate::calstore::Judged::Side(s) => s,
+        };
+        if side_now.is_none() && ha.is_none() && self.site.is_some() && waited.elapsed() < Duration::from_secs(20) { return; }
         self.cal_restore_tried = Some(ctx.clone());
         self.cal_restore_since = None;
         let now = chrono::Utc::now().timestamp();
         let flip_turned = crate::config::read(self.storage.config_file()).get("last_flip")
             .filter(|f| f.get("turned_over").and_then(Value::as_bool) == Some(true)).and_then(|f| f.get("finished_unix")?.as_i64());
-        let side_now = ha.and_then(crate::calstore::Side::from_hour_angle_checked);
         let Some(r) = crate::calstore::restore(self.storage.config_file(), &ctx, now, side_now, flip_turned) else { return };
         let when = chrono::DateTime::from_timestamp(r.at, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
         match (r.cal, r.plan) {

@@ -62,6 +62,21 @@ impl Side {
 /// Whether the side of the pier can be read from the mount's hour angle now: not while it is at home or parked, where it points at nothing.
 pub fn side_can_be_judged(at_home: Option<bool>, parked: bool) -> bool { at_home != Some(true) && !parked }
 
+/// What to take as the side of the pier when a saved calibration is to be restored, or to wait.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Judged { Wait, Side(Option<Side>) }
+
+/// The side the mount is on (or is being sent to), for the restore of a saved calibration. After a Go to or a flip the side the mount was SENT to
+/// (`sync_ha_ref`, the target's hour angle at that moment) is the truth: a mount that is still slewing, above all one that left its home position
+/// (where its RA is the sidereal time and its Dec is 90), reports positions on the way whose hour angle can be of either sign. With no such reference a
+/// slewing mount is waited for, and a mount at rest is judged by its hour angle, as before. Measured 2026-12-13: a calibration made on the west side was
+/// restored on the east side 0.4 s after a Go to left the home position, and guiding then pushed the Sun the wrong way until it diverged.
+pub fn judge_side(sync_ha_ref: Option<f64>, mount_ha_h: Option<f64>, slewing: bool) -> Judged {
+    if let Some(r) = sync_ha_ref { return Judged::Side(Side::from_hour_angle_checked(r)); }
+    if slewing { return Judged::Wait; }
+    Judged::Side(mount_ha_h.and_then(Side::from_hour_angle_checked))
+}
+
 /// Within this many hours (3 minutes) of the meridian the side is not read from the hour angle.
 pub const NEAR_MERIDIAN_H: f64 = 0.05;
 
@@ -128,6 +143,22 @@ mod tests {
         let f = std::env::temp_dir().join(format!("rustflare-calstore-{name}-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&f);
         f
+    }
+
+    #[test]
+    fn a_mount_leaving_home_is_judged_by_where_it_was_sent_and_never_by_the_way() {
+        // 2026-12-13: the Sun was 3.3 hours east; the mount, just sent from home, reported a position whose hour angle read west
+        assert_eq!(judge_side(Some(-3.3), Some(5.0), true), Judged::Side(Some(Side::East)));
+        assert_eq!(judge_side(Some(-3.3), Some(5.0), false), Judged::Side(Some(Side::East)));
+        // no Go to on record: a slewing mount is waited for, a mount at rest is judged by its hour angle, near the meridian not at all
+        assert_eq!(judge_side(None, Some(5.0), true), Judged::Wait);
+        assert_eq!(judge_side(None, Some(5.0), false), Judged::Side(Some(Side::West)));
+        assert_eq!(judge_side(None, Some(-2.0), false), Judged::Side(Some(Side::East)));
+        assert_eq!(judge_side(None, Some(0.01), false), Judged::Side(None));
+        assert_eq!(judge_side(None, None, false), Judged::Side(None));
+        // what that decides: the west calibration is refused for the east side, and used for the west one
+        assert!(matches!(plan_restore(Some(Side::West), Some(Side::East), false), Restore::Refuse(_)));
+        assert_eq!(plan_restore(Some(Side::West), Some(Side::West), false), Restore::AsSaved);
     }
 
     #[test]
