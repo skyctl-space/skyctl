@@ -577,10 +577,9 @@ test('the mount goes home when a recording finishes, only if asked', async ({ pa
   await page.getByLabel('Frames', { exact: true }).fill('3')
   await page.getByLabel(/Repeat every/).fill('')
   await doneSheet(page)
-  await openRow(page, 'Advanced')
+  // the switch sits with the other things that happen when a recording finishes, on the tab itself (not inside Advanced)
   const sw = page.getByRole('switch', { name: 'Send the mount home when the recording finishes' })
   await expect(sw).toBeEnabled()
-  await doneSheet(page)
   const mount = async () => (await (await page.request.get('/api/status')).json()).mount
   // off: nothing moves
   await page.locator('.quick-rec').click()
@@ -588,14 +587,10 @@ test('the mount goes home when a recording finishes, only if asked', async ({ pa
   await page.waitForTimeout(1500)
   expect((await mount()).at_home).toBe(false)
   // on: the mount is sent home after the recording ends by itself
-  await openRow(page, 'Advanced')
   await sw.check()
-  await doneSheet(page)
   await page.locator('.quick-rec').click()
   await expect.poll(async () => (await mount()).at_home, { timeout: 20_000 }).toBe(true)
-  await openRow(page, 'Advanced')
   await sw.uncheck()
-  await doneSheet(page)
   await post(page, '/mount/tracking', { enabled: true })
 })
 

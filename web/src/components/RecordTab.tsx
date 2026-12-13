@@ -123,7 +123,7 @@ export function RecordTab({ status, goto, openFiles, toCamera }: { status: Statu
           <Row title="Advanced" value={`${format === 'ser' ? 'SER' : format.toUpperCase()} · ${onFull === 'wait' ? 'never lose frames' : 'keep camera speed'}${home ? ' · mount goes home' : ''}${status.power_off ? ' · Pi powers off' : ''}`} onClick={open('advanced')} />
           <Row title="Single frame, prominence pair" value="Stills" onClick={open('stills')} />
         </ul>
-        <PowerOffControl status={status} />
+        <PowerOffControl status={status} home={home} setHome={setHome} />
       </Section>
       </fieldset>
       <FileManagerButton status={status} onOpen={openFiles} />
@@ -168,8 +168,6 @@ export function RecordTab({ status, goto, openFiles, toCamera }: { status: Statu
       )}
       {sheet === 'advanced' && (
         <Sheet title="Advanced" onClose={() => setSheet(null)}>
-          <Switch label="Send the mount home when the recording finishes" checked={home} disabled={!status?.mount} onChange={setHome}
-            hint={!status?.mount ? 'Connect the mount first (Aim tab).' : undefined} />
           <Segmented label="File format" value={format} onChange={setFormat} options={lanesMode ? [{ id: 'ser', label: 'SER video' }, { id: 'fits', label: 'FITS' }] : [{ id: 'ser', label: 'SER video' }, { id: 'png', label: 'PNG' }, { id: 'fits', label: 'FITS' }]} />
           <Segmented label="If the storage cannot keep up" value={onFull} onChange={setOnFull} options={[{ id: 'wait', label: 'Never lose frames' }, { id: 'drop', label: 'Keep camera speed' }]} />
         </Sheet>
