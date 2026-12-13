@@ -30,7 +30,7 @@ function WidgetsCard({ hud }: { hud: ReturnType<typeof useHudLayout> }) {
   return <PictureCard id="widgets" title="Widgets" label="Overlay widgets" testId="widgets-card" home="right" onClose={closeIt}><WidgetsPanel api={hud} onClose={closeIt} /></PictureCard>
 }
 
-export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick, onPicked, region, full }: { full?: boolean; status: Status | null; display: Display; setDisplay: (p: Partial<Display>) => void; resetDisplay: () => void; anchorPick: boolean; onPicked: () => void; region: RegionApi }) {
+export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick, onPicked, region, full, openMore }: { openMore?: (focus: string) => void; full?: boolean; status: Status | null; display: Display; setDisplay: (p: Partial<Display>) => void; resetDisplay: () => void; anchorPick: boolean; onPicked: () => void; region: RegionApi }) {
   const [stretch, setStretch] = useStretch()
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -106,7 +106,7 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
       region={{ why: regionWhy(status), start: region.start }} />
   )
   const widgetsCard = <><WidgetsCard hud={hud} /><DisplayCard status={status} display={display} setDisplay={setDisplay} reset={resetDisplay} /></>
-  const cards = <><Stage opacity={hud.opacity} full={full}>{!!cam && !selecting && <HudLayer status={status} api={hud} previewFps={d.fps} />}<SolveOverlay status={status} /><GotoCard status={status} /><SlewPad status={status} /><FocusCard status={status} /><RotatorCard status={status} /><FilterWheelCard status={status} /><FlatCoverCard status={status} />{widgetsCard}</Stage><FlipTimeline status={status} /></>
+  const cards = <><Stage opacity={hud.opacity} full={full}>{!!cam && !selecting && <HudLayer status={status} api={hud} previewFps={d.fps} />}<SolveOverlay status={status} /><GotoCard status={status} openMore={openMore} /><SlewPad status={status} /><FocusCard status={status} /><RotatorCard status={status} /><FilterWheelCard status={status} /><FlatCoverCard status={status} />{widgetsCard}</Stage><FlipTimeline status={status} /></>
   if (!cam) return <div className="live-row">{rail}<div className="live-main"><div className="placeholder"><div><b>No camera open</b><br />Open a camera to see the {noun(profileOf(status))}.</div></div>{cards}</div></div>
   const W = cam.width, H = cam.height
   const stroke = Math.max(1.5, W / 500) / d.zoom

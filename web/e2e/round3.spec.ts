@@ -173,6 +173,7 @@ test.describe('P2b: location needs a secure page', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/')
     await tab(page, 'Aim')
+    await page.getByRole('button', { name: 'Open Go to', exact: true }).click()
     const needs = page.locator('#why-goto-site')
     await expect(needs).toContainText('Set your site first')
     await expect(needs.getByRole('button', { name: 'Use my location' })).toHaveCount(0)
@@ -189,6 +190,7 @@ test.describe('P2b: location needs a secure page', () => {
     await patchStatus(page, (s) => { s.site = null })
     await page.goto('/')
     await tab(page, 'Aim')
+    await page.getByRole('button', { name: 'Open Go to', exact: true }).click()
     await expect(page.locator('#why-goto-site').getByRole('button', { name: 'Use my location' })).toHaveClass(/primary/)
   })
 
@@ -197,6 +199,7 @@ test.describe('P2b: location needs a secure page', () => {
     await patchStatus(page, (s) => { s.site = null })
     await page.goto('/')
     await tab(page, 'Aim')
+    await page.getByRole('button', { name: 'Open Go to', exact: true }).click()
     await page.locator('#why-goto-site').getByRole('button', { name: 'Use my location' }).click()
     await expect(page.locator('#why-goto-site').or(page.locator('.home')).getByRole('alert').first()).toContainText(/Allow location|type the latitude/i)
   })

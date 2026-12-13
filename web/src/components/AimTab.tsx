@@ -227,7 +227,7 @@ function SendHome({ status, disabled, reason }: { status: Status; disabled: bool
   const { err, busy, run } = useAction()
   if (!status.mount) return null
   return (
-    <div className="home" data-tour="goto">
+    <div className="home">
       {!ask ? (
         <button type="button" className="wide" disabled={disabled} aria-describedby={disabled && reason ? 'why-home' : undefined} onClick={() => setAsk(true)}>Send home</button>
       ) : (
@@ -322,7 +322,7 @@ function MountClock({ status, openMore, focus, onOpen }: { status: Status; openM
 }
 
 /** The mount's pointing offset (ADR 0047): what Go to and the flip add to their target so the object lands in the picture. */
-function PointingNote({ status }: { status: Status }) {
+export function PointingNote({ status }: { status: Status }) {
   const { err, busy, run } = useAction()
   const [said, setSaid] = useState<string | null>(null)
   const o = status.mount?.pointing_offset
@@ -414,8 +414,21 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
       )}
       {alt != null && !planet && sky && <div className={below ? 'gate-why hint-text' : 'hint-text'} id={below ? 'why-goto-below' : undefined}>Sun now: altitude {sky.altitude_deg.toFixed(1)}°, azimuth {sky.azimuth_deg.toFixed(0)}°{sky.altitude_deg < 0 ? ' (below the horizon: Go to is off until it rises)' : ''}</div>}
       {planet && <div className={below ? 'gate-why hint-text' : 'hint-text'} id={below ? 'why-goto-below' : undefined}>{planet.name} now: altitude {planet.altitude_deg.toFixed(1)}°, azimuth {planet.azimuth_deg.toFixed(0)}°{below ? ' (below the horizon: Go to is off until it rises)' : ''}</div>}
-      <PointingNote status={status} />
       <ErrorLine error={err} />
+    </div>
+  )
+}
+
+/** The Aim tab's Go to section: the work is done in the Go to card over the picture (where the mount's movement is watched); this says what is running and opens it. */
+function GoToLauncher({ status }: { status: Status }) {
+  const g = status.goto
+  const name = g ? (g.target === 'sun' ? 'the Sun' : (status.sky_targets ?? []).find((b) => b.id === g.target)?.name ?? g.target) : ''
+  const left = g?.distance_deg != null ? ` ${g.distance_deg < 1 ? `${(g.distance_deg * 60).toFixed(1)}′` : `${g.distance_deg.toFixed(1)}°`} left.` : ''
+  return (
+    <div className="home goto-launch" data-tour="goto">
+      <button type="button" className="wide" onClick={() => openCard('goto')} aria-describedby="goto-launch-note">Open Go to</button>
+      <p className="hint-text" id="goto-launch-note" role="status">{g ? `Going to ${name} (${g.phase}).${left} STOP cancels.` : 'The Go to icon in the rail opens it on every tab: pick the Sun, the Moon or a planet and it slews there, then starts tracking.'}</p>
+      <PointingNote status={status} />
     </div>
   )
 }
@@ -441,7 +454,7 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
         <button type="button" className="wide" onClick={() => openCard('slew')} aria-describedby="pad-moved-note">Open the slew pad</button>
         <p className="hint-text" id="pad-moved-note">The Slew icon in the rail at the left of the picture opens it on every tab: hold a direction to move, STOP always on it. The arrow keys work too.</p>
       </div>
-      <GoToSun status={status} disabled={parked || !!status.goto} openMore={openMore} />
+      <GoToLauncher status={status} />
       <SyncPanel status={status} disabled={parked || !!status.goto} />
       <MountClock status={status} openMore={openMore} focus={focus} onOpen={onClockOpen} />
       <Disclosure tour="flip" title="Meridian flip">
