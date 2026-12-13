@@ -1420,7 +1420,9 @@ fieldset.locked:disabled { opacity: .55; }
 @media (max-width: 480px) { .rec-row { grid-template-columns: minmax(0, 1fr) auto; } .rec-row .rr-v { grid-column: 1; grid-row: 2; } .rec-row .rr-chev { grid-column: 2; grid-row: 1 / span 2; } }
 /* the Record tab keeps the switch, not its paragraph (the guide explains what each one does) */
 .poweroff .sw-text .hint-text { display: none; }
-.rec-end-title { margin: .25rem 0 .15rem; font-size: .85rem; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
+/* the things that happen when a recording finishes sit side by side where there is room (the Record tab must fit a tablet without scrolling), stacked on a phone */
+.poweroff { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); column-gap: 1.5rem; }
+.poweroff > :not(.switch) { grid-column: 1 / -1; }
 
 /* file manager: how useful a stack is (ADR 0036) */
 .fm-q { font-size: .8rem; font-variant-numeric: tabular-nums; border: 1px solid var(--line-soft); border-radius: 6px; padding: 0 .35rem; }

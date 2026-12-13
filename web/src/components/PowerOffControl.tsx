@@ -16,7 +16,7 @@ export function PowerOffControl({ status, home, setHome }: { status: Status | nu
   const why = !available ? "Powering the Pi off needs the permission the package installs (a polkit rule): it is not there. Reinstall the package." : null
   return (
     <div className="poweroff" role="group" aria-label="When the recording finishes by itself">
-      <h3 className="rec-end-title">When the recording finishes by itself</h3>
+      <h3 className="sr-only">When the recording finishes by itself</h3>
       <Switch label="Send the mount home when the recording finishes" checked={home || !!po} disabled={!status?.mount || !!po} onChange={setHome}
         hint={!status?.mount ? 'Connect the mount first (Aim tab).' : po ? 'The Pi powers off after the mount is home, so this stays on while that is armed.' : 'Guiding stops and the mount slews to its home position, which suits an unattended plan. Not when you press Stop or the recording fails.'} />
       {hasCooler && (
