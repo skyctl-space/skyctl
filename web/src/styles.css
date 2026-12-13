@@ -1489,3 +1489,5 @@ fieldset.locked:disabled { opacity: .55; }
 .rail-tools .rail-label { display: block; }
 /* Hide controls: the stage is above the rail (so the picture and its readouts fill the screen); the rail and its Tools menu go above the readouts */
 .app[data-full] .rail { z-index: 21; }
+/* while the Tools menu is open the rail (and so the menu) goes above the chips that float over the bottom of the picture */
+.rail:has(.rail-tools) { z-index: 12; }

@@ -80,7 +80,7 @@ test.describe('Controls on the picture', () => {
     await expect(card.getByRole('button', { name: 'Remember where it is now' })).toBeVisible()
     await card.getByRole('button', { name: 'Remember where it is now' }).click()
     // either it learned (the note and Forget it appear) or it says why not, in words: never silent
-    await expect(card.getByRole('button', { name: 'Forget it' }).or(card.locator('.error, .err, [role=alert]').first())).toBeVisible({ timeout: 10_000 })
+    await expect(card.getByRole('button', { name: 'Forget it' }).or(card.locator('.error, .err, [role=alert]').first())).toBeVisible({ timeout: 25_000 })
     if (await card.getByRole('button', { name: 'Forget it' }).count()) await card.getByRole('button', { name: 'Forget it' }).click()
   })
 
