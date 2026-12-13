@@ -1333,6 +1333,16 @@ mod tests {
         World::new(q * drift_px_s, 1.0)
     }
 
+    /// The world with the drift AND its calibration: the mount is calibrated while the sky does not drift (a calibration made through a 1 px/s
+    /// drift does not come back and is refused, CAL_MAX_RESIDUAL_FRACTION), then the drift starts.
+    fn dec_drift_world_calibrated(drift_px_s: f64) -> (World, Calibration) {
+        let mut w = dec_drift_world(0.0);
+        let cal = calibrate(&mut w);
+        let (_, q) = axis_dirs();
+        w.drift = q * drift_px_s;
+        (w, cal)
+    }
+
     /// As the engine runs it: the drift model learns the mount's drift from where the Sun is seen and what the pulses did, and feeds it forward.
     /// Returns the worst true error after the first 90 s and whether the guider gave up.
     fn steady_drift_run(w: &mut World, g: &mut Guider, secs: f64) -> (f64, bool) {
@@ -1352,10 +1362,9 @@ mod tests {
 
     #[test]
     fn a_steady_declination_drift_that_one_pulse_cannot_undo_is_held_by_raising_the_speed() {
-        let mut w = dec_drift_world(1.0);
-        let cal = calibrate(&mut w);
+        let (mut w, cal) = dec_drift_world_calibrated(1.0);
         // the same mount, the same drift, with and without the guider's own speed raise
-        let (mut w0, cal0) = { let mut w0 = dec_drift_world(1.0); let c = calibrate(&mut w0); (w0, c) };
+        let (mut w0, cal0) = dec_drift_world_calibrated(1.0);
         let mut g0 = Guider::new(w0.pos, cal0, GuideParams { self_boost: false, ..GuideParams::default() });
         let (plain_worst, _) = steady_drift_run(&mut w0, &mut g0, 600.0);
         let mut g = Guider::new(w.pos, cal, GuideParams::default());
@@ -1370,8 +1379,7 @@ mod tests {
 
     #[test]
     fn a_raised_speed_falls_back_when_the_drift_stops() {
-        let mut w = dec_drift_world(1.0);
-        let cal = calibrate(&mut w);
+        let (mut w, cal) = dec_drift_world_calibrated(1.0);
         let mut g = Guider::new(w.pos, cal, GuideParams::default());
         run(&mut w, &mut g, 300.0, 0.0);
         assert!(g.axis_speed(1) > GuideParams::default().speed + 1e-9, "no raise to fall back from");
@@ -1417,8 +1425,7 @@ mod tests {
     #[test]
     fn a_boost_does_not_delay_the_stop_on_a_reversed_axis() {
         fn judgements_until_diverged(boost_allowed: bool) -> usize {
-            let mut w = dec_drift_world(1.0);
-            let cal = calibrate(&mut w);
+            let (mut w, cal) = dec_drift_world_calibrated(1.0);
             let mut params = GuideParams::default();
             if !boost_allowed { params.fast_speed = params.speed; }
             let mut g = Guider::new(w.pos, cal, params);
