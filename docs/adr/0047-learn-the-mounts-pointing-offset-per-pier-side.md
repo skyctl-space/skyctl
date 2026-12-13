@@ -1,6 +1,6 @@
 # 0047. Learn the mount's pointing offset per pier side, and search when it is not known
 
-- Status: Proposed (for the owner's review; nothing is built)
+- Status: Accepted by the owner on 2026-12-12 (nothing is built yet)
 - Date: 2026-12-12
 
 ## Context
@@ -46,8 +46,8 @@ The first Go to of a new set-up still needs the owner to centre the Sun once (or
 
 To check on real hardware (the 1.0 gate #280): that a day-to-day offset holds for a tripod that did not move, that the jump holds across days, and that the search finds the limb from a 1.7 degree miss and stops where it should. The numbers above are one day's.
 
-## Open questions for the owner
+## Decided by the owner (2026-12-12)
 
-- The search moves the mount on its own after a flip: acceptable in the unattended flip, or only when the owner presses a button?
-- A search radius of 1.8 degrees covers today's miss; is that the largest miss to look for?
-- Planets and the Moon update the offset too (the error is the mount's): wanted, or only the Sun?
+- The search may move the mount on its own inside the automatic flip (and after a Go to with no usable offset): it is part of the Go to and the flip that were already asked for, and the same STOP ends it.
+- The search looks out to 1.8 degrees from the target.
+- Centring the Moon or a planet updates the offset too, not only the Sun. A planet's centroid is less precise than the Sun's or the Moon's limb, so it is weighted lower when the offset is smoothed.
