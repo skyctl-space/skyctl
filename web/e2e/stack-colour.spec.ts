@@ -67,3 +67,21 @@ test('a colour stack is tagged and its thumbnail is the colour picture', async (
   expect(px.right[2]).toBeGreaterThan(px.right[0] + 100)
   expect(asked.some((p) => p.endsWith('/stack/thumb/2026-12-10/stack_seq_1.fits'))).toBe(true)
 })
+
+test.afterEach(async ({ page }) => {
+  await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim0' } })
+  await page.request.put('/api/capture/after-burst', { data: { mode: 'video' } })
+})
+
+// ADR 0041 / issue #369: the Pi stacker stacks colour recordings as three planes, so a colour camera must be able to
+// choose a stacking mode under After each burst (before, the modes were greyed with the mono-only reason).
+test('a colour camera can choose a stacking mode under After each burst', async ({ page }) => {
+  await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim_osc' } })
+  await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { camera: { bayer?: string } | null }).camera?.bayer, { timeout: 10_000 }).toBe('RGGB')
+  await page.request.put('/api/capture/after-burst', { data: { mode: 'video' } })
+  await page.goto('/')
+  await page.getByRole('tab', { name: /^Record/ }).click()
+  await page.locator('.rec-row', { hasText: 'After each burst' }).click()
+  await expect(page.getByText(/only handles mono/)).toHaveCount(0)
+  for (const name of [/Video \+ stack/, /Stack only/, /Best frames \+ stack/]) await expect(page.getByRole('button', { name })).toBeEnabled()
+})
