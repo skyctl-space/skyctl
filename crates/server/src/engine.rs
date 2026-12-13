@@ -2676,7 +2676,7 @@ impl Engine {
                             f.cal_gen = self.cal_generation;
                             f.phase = "recalibrating";
                             self.status.guiding.error_px = None;
-                            self.guide = GuideState::Calibrating(self.new_calibrator());
+                            self.begin_calibration();
                             return;
                         }
                         let tail = if f.was_guiding { ", recalibrated and guiding" } else { " and held" };
@@ -3989,7 +3989,7 @@ impl Engine {
             Command::Calibrate => {
                 self.require_ready_to_guide(false)?;
                 self.gdiag.cal_take(); // a fresh trace for this calibration
-                self.guide = GuideState::Calibrating(self.new_calibrator());
+                self.begin_calibration();
                 Ok(json!({}))
             }
             Command::StartGuiding { center } => {
@@ -6187,6 +6187,17 @@ impl Engine {
         self.status.perf.frame_ms = ema(self.status.perf.frame_ms, t_frame.elapsed().as_secs_f64() * 1000.0);
     }
 
+    /// Starts a calibration; with only a short arc of the Sun's edge in view it says the result will be poorer (a warning, not a refusal).
+    fn begin_calibration(&mut self) {
+        let short_arc = self.status.sun.as_ref().is_some_and(|s| s.partial && s.radius_from_optics == Some(true));
+        let partial = self.status.sun.as_ref().is_some_and(|s| s.partial);
+        self.event("calibration_started", json!({ "partial": partial, "short_arc": short_arc, "quality": self.guide_quality(), "mount": self.guide_mount_context() }));
+        if short_arc {
+            self.notice("warning", "Calibrating with only part of the Sun's edge in view gives a poorer calibration: frame the Sun with more of its edge visible if you can.".into());
+        }
+        self.guide = GuideState::Calibrating(self.new_calibrator());
+    }
+
     /// A calibrator sized to the picture: the frame, the tracked radius and the optics' expected image speed (issue #246).
     fn new_calibrator(&self) -> Calibrator {
         let Some(f) = self.last_frame.as_ref() else { return Calibrator::new() };
@@ -6912,6 +6923,7 @@ impl Engine {
                     CalAction::Failed(msg) => {
                         let trace = self.gdiag.cal_take();
                         self.event("calibration_failed", json!({ "why": msg.to_string(), "moved_px": report.moved_px, "secs": report.secs, "returned": report.returned, "residual_px": report.residual_px,
+                            "residual_fraction": report.residual_fraction, "residual_limit": report.residual_limit, "kept_calibration": self.calibration.is_some(),
                             "trace": trace, "quality": self.guide_quality(), "mount": self.guide_mount_context() }));
                         failure = Some(format!("calibration failed: {msg}"));
                         self.guide = GuideState::Off;
