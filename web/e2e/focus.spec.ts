@@ -26,6 +26,11 @@ test.describe('the Focus tab', () => {
     await page.getByLabel('Focuser', { exact: true }).selectOption({ label: 'Simulated focuser [simulator]' })
     await page.getByRole('button', { name: 'Connect focuser' }).click()
     await expect(page.getByRole('group', { name: 'Focuser position' })).toContainText('4000 of 8000')
+    // the way out is where the other devices have it: a quiet Disconnect in the open, not inside the collapsed settings
+    const bye = page.getByRole('button', { name: 'Disconnect', exact: true })
+    await expect(bye).toBeVisible()
+    await bye.click()
+    await expect(page.getByText('No focuser is connected.')).toBeVisible()
   })
 
   test('small moves, a position to go to, stop, and the beep setting', async ({ page }) => {
