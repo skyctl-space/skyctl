@@ -5886,6 +5886,8 @@ impl Engine {
         }
         let dark = self.status.profile != "planet" && crate::sunmodel::too_dark(self.good_level.map(|g| light_expected(g, sens)), level);
         let meas = if dark { None } else { meas };
+        // dim light (not dark): a circle may confirm the model but never re-lock it (not for a planet, whose light does not follow the Sun's rules)
+        self.sun_model.set_dim(self.status.profile != "planet" && crate::sunmodel::too_dim_to_relock(self.good_level.map(|g| light_expected(g, sens)), level));
         let est = self.sun_model.update(meas, now, dims, free, None);
         let was_held = self.sun_held;
         self.sun_held = est.is_some_and(|e| e.predicted && e.since_measured_s > 1.0);
