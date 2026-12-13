@@ -249,9 +249,10 @@ jobs:
           if grep -q "opt/rustflare/lib/NOT-BUNDLED.txt" contents.txt && [ "${{ github.event_name }}" = pull_request ]; then
             echo "::warning::arm64 package built WITHOUT the vendor libraries: the vendor release does not exist yet (pull request only)"
           else
-            for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so; do grep -q "opt/rustflare/lib/$f" contents.txt; done
+            for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so; do grep -q "opt/rustflare/lib/$f" contents.txt; done
           fi
           grep -q "usr/share/doc/rustflare/LICENSE-ZWO-SDK.txt" contents.txt
+          grep -q "usr/share/doc/rustflare/LICENSE-PLAYERONE-SDK.txt" contents.txt
       - uses: actions/upload-artifact@v4
         with:
           name: rustflare-arm64-deb
@@ -335,7 +336,7 @@ jobs:
             echo "::warning::package built WITHOUT the vendor libraries: the vendor release does not exist yet (pull request only); bundled-library checks skipped"
             exit 0
           fi
-          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so; do test -s /opt/rustflare/lib/$f; done
+          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so; do test -s /opt/rustflare/lib/$f; done
           # no distro libasi here: the only copy the app can find is the bundled one
           ! dpkg -s libasi >/dev/null 2>&1
           /opt/rustflare/rustflare-server --diag-cameras | tee diag.log || true

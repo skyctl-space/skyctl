@@ -30,6 +30,8 @@ pub struct SdkProblem {
 #[derive(Clone, Debug, PartialEq)]
 pub struct UsbDevice {
     pub vendor: u16,
+    /// The USB product id (`f001` for a Player One filter wheel), 0 when it could not be read.
+    pub product_id: u16,
     pub product: String,
 }
 
@@ -40,7 +42,8 @@ pub fn usb_devices(dir: &Path) -> Vec<UsbDevice> {
         let p = e.path();
         let Some(vendor) = std::fs::read_to_string(p.join("idVendor")).ok().and_then(|v| u16::from_str_radix(v.trim(), 16).ok()) else { continue };
         let product = std::fs::read_to_string(p.join("product")).map(|s| s.trim().to_string()).unwrap_or_default();
-        out.push(UsbDevice { vendor, product });
+        let product_id = std::fs::read_to_string(p.join("idProduct")).ok().and_then(|v| u16::from_str_radix(v.trim(), 16).ok()).unwrap_or(0);
+        out.push(UsbDevice { vendor, product_id, product });
     }
     out
 }
@@ -82,9 +85,34 @@ fn is_efw(d: &UsbDevice) -> bool {
     d.product.to_lowercase().contains("efw")
 }
 
-/// The problems the devices on the bus and the state of the ZWO SDKs add up to. One entry per vendor and library (several cameras of one maker say it once).
-pub fn problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState, toup: &SdkState) -> Vec<SdkProblem> {
+/// USB vendor id a0a0: Player One's cameras (linked in through `playerone-sdk-sys`, nothing to check) and its filter wheel.
+const PLAYER_ONE: u16 = 0xa0a0;
+
+/// A Player One device that is a filter wheel: product id `f001` (the SDK's own udev rule names it) or "wheel" in the product string.
+fn is_poa_wheel(d: &UsbDevice) -> bool {
+    d.vendor == PLAYER_ONE && (d.product_id == 0xf001 || d.product.to_lowercase().contains("wheel"))
+}
+
+fn poa_wheel_problems(devices: &[UsbDevice], sdk: &SdkState) -> Vec<SdkProblem> {
+    let wheels: Vec<&UsbDevice> = devices.iter().filter(|d| is_poa_wheel(d)).collect();
+    let SdkState::Failed(why) = sdk else { return vec![] };
+    if wheels.is_empty() { return vec![]; }
+    let product = wheels.iter().map(|d| d.product.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ");
+    let what = if product.is_empty() { "A Player One filter wheel".to_string() } else { format!("A Player One filter wheel ({product})") };
+    let (kind, text, detail) = if why.contains("not found") {
+        ("missing", format!("{what} is plugged in, but the Player One SDK is not installed"), format!("{what} is on the USB bus, but Player One's filter wheel library (libPlayerOnePW) was not found, so the wheel cannot be listed or used. {POA_STEPS}"))
+    } else {
+        ("cannot_load", format!("{what} is plugged in, but the Player One SDK would not load"), format!("{what} is on the USB bus, but Player One's filter wheel library (libPlayerOnePW) could not be loaded: {why}. {POA_STEPS}"))
+    };
+    vec![SdkProblem { driver: "playerone".into(), vendor: "Player One".into(), product, kind: kind.into(), text, detail }]
+}
+
+const POA_STEPS: &str = "RustFlare's package ships Player One's filter wheel library in /opt/rustflare/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall rustflare) from the project's releases. Or download Player One's filter wheel SDK (player-one-astronomy.com, Software, SDK), copy lib/x64 (lib/arm64 on a Raspberry Pi) libPlayerOnePW.so.1.2.3 to /usr/local/lib as libPlayerOnePW.so and run sudo ldconfig, or set RUSTFLARE_PLAYERONE_WHEEL_LIB to the file (sudo systemctl edit rustflare, then [Service] and Environment=RUSTFLARE_PLAYERONE_WHEEL_LIB=/full/path/libPlayerOnePW.so). Then: sudo systemctl restart rustflare.";
+
+/// The problems the devices on the bus and the state of the vendor SDKs add up to. One entry per vendor and library (several cameras of one maker say it once).
+pub fn problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState, toup: &SdkState, poa_wheel: &SdkState) -> Vec<SdkProblem> {
     let mut out = zwo_problems(devices, zwo, efw);
+    out.extend(poa_wheel_problems(devices, poa_wheel));
     let toup_devices: Vec<&UsbDevice> = devices.iter().filter(|d| d.vendor == TOUPTEK).collect();
     if let (SdkState::Failed(why), false) = (toup, toup_devices.is_empty()) {
         // one message for the cameras and the wheels: both go through libtoupcam
@@ -162,6 +190,20 @@ fn efw_state() -> SdkState {
     SdkState::Loaded
 }
 
+/// The state of Player One's filter wheel library (`libPlayerOnePW`).
+#[cfg(feature = "playerone-wheel")]
+fn poa_wheel_state() -> SdkState {
+    match rustflare_filterwheel::playerone::sdk_error() {
+        None => SdkState::Loaded,
+        Some(e) => SdkState::Failed(e),
+    }
+}
+
+#[cfg(not(feature = "playerone-wheel"))]
+fn poa_wheel_state() -> SdkState {
+    SdkState::Loaded
+}
+
 /// The state of ToupTek's `libtoupcam` (cameras and EFW).
 #[cfg(feature = "toupcam")]
 fn toup_state() -> SdkState {
@@ -184,7 +226,7 @@ pub fn spawn() -> Arc<Mutex<Vec<SdkProblem>>> {
     let _ = std::thread::Builder::new().name("sdkcheck".into()).spawn(move || loop {
         let dir = Path::new("/sys/bus/usb/devices");
         if dir.is_dir() {
-            let found = problems(&usb_devices(dir), &zwo_state(), &efw_state(), &toup_state());
+            let found = problems(&usb_devices(dir), &zwo_state(), &efw_state(), &toup_state(), &poa_wheel_state());
             if let Ok(mut g) = out.lock() {
                 if *g != found {
                     *g = found;
@@ -201,7 +243,7 @@ mod tests {
     use super::*;
 
     fn dev(vendor: u16, product: &str) -> UsbDevice {
-        UsbDevice { vendor, product: product.into() }
+        UsbDevice { vendor, product_id: 0, product: product.into() }
     }
 
     #[test]
@@ -254,12 +296,13 @@ mod tests {
         std::fs::create_dir_all(d.join("2-3")).unwrap();
         std::fs::write(d.join("2-3/idVendor"), "03c3\n").unwrap();
         std::fs::write(d.join("2-3/product"), "ASI715MC\n").unwrap();
+        std::fs::write(d.join("2-3/idProduct"), "0715\n").unwrap();
         std::fs::create_dir_all(d.join("2-3:1.0")).unwrap(); // an interface: no idVendor
         std::fs::create_dir_all(d.join("usb2")).unwrap();
         std::fs::write(d.join("usb2/idVendor"), "1d6b\n").unwrap(); // a root hub with no product string
         let mut found = usb_devices(&d);
         found.sort_by_key(|x| x.vendor);
-        assert_eq!(found, vec![dev(0x03c3, "ASI715MC"), dev(0x1d6b, "")]);
+        assert_eq!(found, vec![UsbDevice { vendor: 0x03c3, product_id: 0x0715, product: "ASI715MC".into() }, dev(0x1d6b, "")]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -268,24 +311,43 @@ mod tests {
         let missing = SdkState::Failed("ToupTek SDK (libtoupcam) not found. RustFlare does not ship it ... (libtoupcam.so: cannot open shared object file)".into());
         let ok = SdkState::Loaded;
         // the camera and the EFW seen on a real bus (2026-12-11): one message, naming both
-        let p = problems(&[dev(TOUPTEK, "USB2.0 Camera"), dev(TOUPTEK, "FILTERWHEEL  "), dev(0x1d6b, "hub")], &ok, &ok, &missing);
+        let p = problems(&[dev(TOUPTEK, "USB2.0 Camera"), dev(TOUPTEK, "FILTERWHEEL  "), dev(0x1d6b, "hub")], &ok, &ok, &missing, &SdkState::Loaded);
         assert_eq!(p.len(), 1);
         assert_eq!((p[0].driver.as_str(), p[0].vendor.as_str(), p[0].kind.as_str()), ("toupcam", "ToupTek", "missing"));
         assert_eq!(p[0].product, "USB2.0 Camera, FILTERWHEEL");
         assert!(p[0].text.contains("ToupTek camera or filter wheel (USB vendor 0547") && p[0].text.contains("libtoupcam"), "{}", p[0].text);
         assert!(p[0].detail.contains("ppa:mutlaqja/ppa") && p[0].detail.contains("RUSTFLARE_TOUPCAM_LIB") && p[0].detail.contains("99-toupcam.rules") && p[0].detail.contains("systemctl restart"), "{}", p[0].detail);
         // the wheel alone is called a wheel
-        assert!(problems(&[dev(TOUPTEK, "FILTERWHEEL")], &ok, &ok, &missing)[0].text.starts_with("A ToupTek filter wheel"));
+        assert!(problems(&[dev(TOUPTEK, "FILTERWHEEL")], &ok, &ok, &missing, &SdkState::Loaded)[0].text.starts_with("A ToupTek filter wheel"));
         // a library there that would not load says why
         let bad = SdkState::Failed("libtoupcam is missing Toupcam_EnumV2 (too old?)".into());
-        let p = problems(&[dev(TOUPTEK, "USB2.0 Camera")], &ok, &ok, &bad);
+        let p = problems(&[dev(TOUPTEK, "USB2.0 Camera")], &ok, &ok, &bad, &SdkState::Loaded);
         assert_eq!(p[0].kind, "cannot_load");
         assert!(p[0].detail.contains("Toupcam_EnumV2"));
         // no ToupTek device, or the library loaded: nothing; a ZWO problem is still said beside it
-        assert!(problems(&[dev(ZWO, "ASI715MC")], &ok, &ok, &missing).is_empty());
-        assert!(problems(&[dev(TOUPTEK, "USB2.0 Camera")], &ok, &ok, &ok).is_empty());
+        assert!(problems(&[dev(ZWO, "ASI715MC")], &ok, &ok, &missing, &SdkState::Loaded).is_empty());
+        assert!(problems(&[dev(TOUPTEK, "USB2.0 Camera")], &ok, &ok, &ok, &SdkState::Loaded).is_empty());
         let zwo_missing = SdkState::Failed("ZWO ASI SDK (libASICamera2) not found".into());
-        let both = problems(&[dev(ZWO, "ASI715MC"), dev(TOUPTEK, "USB2.0 Camera")], &zwo_missing, &ok, &missing);
+        let both = problems(&[dev(ZWO, "ASI715MC"), dev(TOUPTEK, "USB2.0 Camera")], &zwo_missing, &ok, &missing, &SdkState::Loaded);
         assert_eq!(both.iter().map(|x| x.driver.as_str()).collect::<Vec<_>>(), vec!["asi", "toupcam"]);
+    }
+
+    #[test]
+    fn a_player_one_filter_wheel_without_its_library_is_said_and_a_player_one_camera_is_not() {
+        let ok = SdkState::Loaded;
+        let missing = SdkState::Failed("Player One's filter wheel library (libPlayerOnePW.so) was not found (tried libPlayerOnePW.so: cannot open shared object file)".into());
+        let wheel = UsbDevice { vendor: PLAYER_ONE, product_id: 0xf001, product: String::new() };
+        let p = problems(&[wheel.clone(), dev(0x1d6b, "hub")], &ok, &ok, &ok, &missing);
+        assert_eq!(p.len(), 1);
+        assert_eq!((p[0].driver.as_str(), p[0].vendor.as_str(), p[0].kind.as_str()), ("playerone", "Player One", "missing"));
+        assert!(p[0].text.starts_with("A Player One filter wheel is plugged in") && p[0].detail.contains("RUSTFLARE_PLAYERONE_WHEEL_LIB") && p[0].detail.contains("/opt/rustflare/lib"), "{:?}", p[0]);
+        // a camera of the same maker (its library is linked in): nothing
+        assert!(problems(&[UsbDevice { vendor: PLAYER_ONE, product_id: 0x0001, product: "Poseidon-C Pro".into() }], &ok, &ok, &ok, &missing).is_empty());
+        // recognised by its name when the product id is not read
+        assert_eq!(problems(&[UsbDevice { vendor: PLAYER_ONE, product_id: 0, product: "Phoenix Wheel".into() }], &ok, &ok, &ok, &missing).len(), 1);
+        // loaded: nothing; would not load: said differently
+        assert!(problems(&[wheel.clone()], &ok, &ok, &ok, &ok).is_empty());
+        let bad = SdkState::Failed("libPlayerOnePW.so: wrong ELF class".into());
+        assert_eq!(problems(&[wheel], &ok, &ok, &ok, &bad)[0].kind, "cannot_load");
     }
 }

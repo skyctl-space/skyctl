@@ -10,6 +10,8 @@ default = []
 toupcam = ["rustflare-camera/toupcam"]
 # ZWO EFW: libEFWFilter (shipped with the libasi package) is dlopen-ed at run time.
 efw = ["dep:libloading", "dep:log"]
+# Player One filter wheel: libPlayerOnePW (bundled in /opt/rustflare/lib, ADR 0043) is dlopen-ed at run time.
+playerone-wheel = ["dep:libloading", "dep:log"]
 
 [dependencies]
 rustflare-core.workspace = true
