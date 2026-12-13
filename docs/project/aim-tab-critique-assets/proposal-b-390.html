@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aim tab, proposal B (restructure), 390 px wireframe</title>
+<style>
+  body{margin:0;background:#1b1b1b;color:#eee;font:16px/1.4 system-ui,sans-serif}
+  .wrap{display:flex;gap:24px;flex-wrap:wrap;padding:16px;align-items:flex-start}
+  .phone{width:390px;background:#111;border:1px solid #444;padding:0 16px 16px;box-sizing:border-box}
+  .cap{width:390px;font-size:13px;color:#aaa}
+  .strip{height:90px;margin:0 -16px 12px;background:#000;border-bottom:1px solid #444;color:#777;font-size:12px;padding:8px 16px;box-sizing:border-box}
+  h4{margin:14px 0 6px;font-size:14px;letter-spacing:.04em;text-transform:uppercase;color:#bbb}
+  .row{display:flex;gap:8px;align-items:center;min-height:44px}
+  .grow{flex:1}
+  button,.btn{min-height:44px;border:1px solid #666;border-radius:8px;background:#262626;color:#eee;font:inherit;padding:0 14px}
+  .primary{background:#f26a2a;border-color:#f26a2a;color:#111;font-weight:700}
+  .wide{width:100%}
+  .muted{color:#9a9a9a;font-size:14px}
+  .pill{border:1px solid #777;border-radius:99px;padding:2px 10px;font-size:13px}
+  .card{border:1px solid #444;border-radius:10px;padding:10px 12px;margin:10px 0;background:#181818}
+  .disc{border-top:1px solid #333;min-height:48px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .disc b{font-size:16px}
+  .note{border:1px dashed #666;border-radius:6px;padding:6px 10px;font-size:13px;color:#aaa;margin:8px 0}
+  .needs{border:1px solid #e0b030;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px}
+</style></head><body><div class="wrap">
+
+<div><div class="cap">B, screen 1 (Moon profile, mount at home, tracking off). One Mount header with the state and the tracking control; the profile's advice sits directly under it instead of three screens down; one Go to and frame area.</div>
+<div class="phone"><div class="strip">picture, Start strip (unchanged)</div>
+  <div class="card">
+    <div class="row"><b class="grow">ZWO AM3 · USB</b><span class="pill">At home</span><span class="btn" style="padding:0 10px">⚙</span></div>
+    <div class="row"><span class="grow">Tracking</span><span class="pill">Off</span><span class="btn">Lunar ▾</span></div>
+    <div class="needs">Tracking is Solar and the profile is Moon. <button class="wide" style="margin-top:6px">Switch to Lunar and track</button></div>
+  </div>
+  <h4>Go to and frame</h4>
+  <div class="row"><span class="btn grow">Moon · 52° up ▾</span><button class="primary">Go to…</button></div>
+  <div class="row"><span class="grow muted">Frame it with the slew pad (rail).</span><span class="btn">Slew</span></div>
+  <div class="disc"><div><b>Pointing offset</b><div class="muted">+0.48°, −0.96° · east · 8 h ago</div></div><span>›</span></div>
+  <div class="disc"><div><b>Meridian flip</b><div class="muted">auto off · crosses in 38 min</div></div><span>›</span></div>
+  <div class="disc"><div><b>Mount settings</b><div class="muted">time and place, sync, home, datasheet, disconnect</div></div><span>›</span></div>
+  <div class="row" style="margin-top:8px"><span class="grow"></span><button class="primary">Next: Track →</button></div>
+</div></div>
+
+<div><div class="cap">B, Mount settings opened (everything set once or rare, in one place, each with a one-line summary).</div>
+<div class="phone"><div class="strip">picture, Start strip</div>
+  <div class="disc" style="border-top:0"><div><b>Mount settings</b></div><span>⌄</span></div>
+  <div class="disc"><div><b>Time and place</b><div class="muted">matches</div></div><span>›</span></div>
+  <div class="disc"><div><b>Sync the mount</b><div class="muted">needs the object centred</div></div><span>›</span></div>
+  <div class="disc"><div><b>Tracking rate</b><div class="muted">Solar · Lunar · Star</div></div><span>›</span></div>
+  <div class="disc"><div><b>Home</b><div class="muted">Send home · Search home…</div></div><span>›</span></div>
+  <div class="disc"><div><b>Datasheet</b><div class="muted">ZWO AM3</div></div><span>›</span></div>
+  <button class="wide" style="margin-top:8px">Disconnect mount</button>
+</div></div>
+
+<div><div class="cap">B, mount not connected (one remembered mount: one button; the form is behind "Change mount").</div>
+<div class="phone"><div class="strip">picture, Start strip</div>
+  <h4 style="text-transform:none;font-size:20px;color:#eee">Connect the mount</h4>
+  <button class="primary wide">Connect ZWO AM3 (USB cable)</button>
+  <div class="disc" style="margin-top:8px"><div><b>Change mount</b><div class="muted">driver, cable or Bluetooth, find my mount</div></div><span>›</span></div>
+</div></div>
+
+</div></body></html>

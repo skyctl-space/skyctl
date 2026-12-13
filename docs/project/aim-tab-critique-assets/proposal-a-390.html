@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aim tab, proposal A (in place), 390 px wireframe</title>
+<style>
+  body{margin:0;background:#1b1b1b;color:#eee;font:16px/1.4 system-ui,sans-serif}
+  .wrap{display:flex;gap:24px;flex-wrap:wrap;padding:16px;align-items:flex-start}
+  .phone{width:390px;background:#111;border:1px solid #444;padding:0 16px 16px;box-sizing:border-box}
+  .cap{width:390px;font-size:13px;color:#aaa}
+  .strip{height:90px;margin:0 -16px 12px;background:#000;border-bottom:1px solid #444;color:#777;font-size:12px;padding:8px 16px;box-sizing:border-box}
+  h4{margin:14px 0 6px;font-size:14px;letter-spacing:.04em;text-transform:uppercase;color:#bbb}
+  .row{display:flex;gap:8px;align-items:center;min-height:44px}
+  .grow{flex:1}
+  button,.btn{min-height:44px;border:1px solid #666;border-radius:8px;background:#262626;color:#eee;font:inherit;padding:0 14px}
+  .primary{background:#f26a2a;border-color:#f26a2a;color:#111;font-weight:700}
+  .wide{width:100%}
+  .muted{color:#9a9a9a;font-size:14px}
+  .pill{border:1px solid #777;border-radius:99px;padding:2px 10px;font-size:13px}
+  .warn{border-color:#e0b030;color:#e0b030}
+  .disc{border-top:1px solid #333;min-height:48px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .disc b{font-size:16px}
+  .note{border:1px dashed #666;border-radius:6px;padding:6px 10px;font-size:13px;color:#aaa;margin:8px 0}
+  .tag{font-size:11px;color:#f26a2a}
+</style></head><body><div class="wrap">
+
+<div><div class="cap">A, screen 1 (mount connected, at home, no Sun yet). The whole first screen is the mount and the next action. The picture and the Start strip are above, as today (about 347 px of panel on a 390 x 844 phone).</div>
+<div class="phone"><div class="strip">picture, Start strip (unchanged)</div>
+  <div class="row"><b class="grow">ZWO AM3 · USB</b><span class="pill">Stopped</span><span class="pill">At home</span></div>
+  <div class="row"><span class="grow">Tracking</span><span class="btn" style="min-width:56px;text-align:center">Off</span></div>
+  <div class="row"><span class="btn grow" style="text-align:center">Solar</span><span class="btn grow" style="text-align:center">Lunar</span><span class="btn grow" style="text-align:center">Star</span></div>
+  <h4>Go to</h4>
+  <div class="row"><span class="btn grow">Sun · 38° up ▾</span></div>
+  <button class="primary wide">Go to the Sun…</button>
+  <div class="muted" style="margin-top:6px">Sun: not found in the picture yet.</div>
+  <div class="note">After a tap: the Go to card opens over the picture with the confirmation, then the distance left and STOP.</div>
+  <div class="disc"><div><b>Pointing offset</b><div class="muted">+0.48° across, −0.96° up · east · 8 h ago</div></div><span>›</span></div>
+  <div class="disc"><div><b>Sync the mount</b><div class="muted">Sun centred, then sync</div></div><span>›</span></div>
+  <div class="disc"><div><b>Mount time and place</b><div class="muted">matches</div></div><span>›</span></div>
+  <div class="disc"><div><b>Meridian flip</b><div class="muted">auto off · Sun crosses in 38 min</div></div><span>›</span></div>
+  <div class="disc"><div><b>Home</b><div class="muted">Send home · Search home…</div></div><span>›</span></div>
+  <div class="row" style="margin-top:8px"><button class="grow" style="border:0;background:none;text-decoration:underline">Disconnect mount</button><button class="primary">Next: Track →</button></div>
+</div></div>
+
+<div><div class="cap">A, the Pointing offset row opened (a mount fact, one row when closed; the two actions are 44 px buttons that cannot wrap).</div>
+<div class="phone"><div class="strip">picture, Start strip</div>
+  <div class="disc" style="border-top:0"><div><b>Pointing offset</b><div class="muted">+0.48° across, −0.96° up · east · 8 h ago</div></div><span>⌄</span></div>
+  <p class="muted">Go to and the flip add this to land the object in the picture. It is learned by itself after you centre the object for a few seconds.</p>
+  <p class="muted">Frame the Sun as you like, then:</p>
+  <div class="row"><button class="grow">Remember where it is now</button><button>Forget it</button></div>
+  <p class="muted">On a ZWO mount any framing works once a guiding calibration exists for this side of the pier. On other mounts centre it first.</p>
+  <div class="note">When no offset is known: the row says "Pointing offset: not learned yet" and the chip "Frame the Sun, then tap here" stays the prompt.</div>
+</div></div>
+
+<div><div class="cap">A, Sun found and the mount slewing (the readout is one line, not a card; no "Move the image" while slewing).</div>
+<div class="phone"><div class="strip">picture + Go to card over it</div>
+  <div class="row"><b class="grow">ZWO AM3 · USB</b><span class="pill">Tracking</span><span class="pill" style="border-color:#4aa3ff;color:#4aa3ff">Slewing</span></div>
+  <div class="row"><b class="grow">Going to the Sun · 12.4° left</b><button style="background:#b3201a;border-color:#b3201a;font-weight:700">STOP</button></div>
+  <div class="muted">Sun: 33 px from the middle of the picture (a Sun you framed yourself is fine).</div>
+</div></div>
+
+</div></body></html>
