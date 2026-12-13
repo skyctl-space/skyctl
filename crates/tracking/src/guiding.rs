@@ -183,6 +183,8 @@ pub struct Guider {
     /// (1.0 = the user's speed), and the judgements in a row that were capped / were not.
     boost: [f64; 2],
     capped_run: [u32; 2],
+    /// Sign of the error along each axis at the last capped judgement (0 when the last one was not capped).
+    capped_sign: [f64; 2],
     free_run: [u32; 2],
     boosts: Vec<GuideBoost>,
 }
@@ -224,7 +226,7 @@ const TREND_STEP_SLACK_PX: f64 = 3.0;
 
 impl Guider {
     pub fn new(target: Vec2, cal: Calibration, params: GuideParams) -> Guider {
-        Guider { target, cal, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, budget: None, boost: [1.0; 2], capped_run: [0; 2], free_run: [0; 2], boosts: vec![] }
+        Guider { target, cal, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, budget: None, boost: [1.0; 2], capped_run: [0; 2], capped_sign: [0.0; 2], free_run: [0; 2], boosts: vec![] }
     }
 
     /// The error kept growing after corrections, three judgements in a row: the guider should stop, the mount is not doing what the calibration says.
@@ -270,19 +272,23 @@ impl Guider {
     /// made the pulse fit, `None` for an axis that was not capped). Raises the speed of an axis capped twice in a row, brings it back one
     /// step after three judgements without a cap. It never looks at the sign of the error, so a wrong-sign calibration is left to the
     /// divergence rules above, which count the same judgements as before.
-    fn account_caps(&mut self, load: [f64; 2], offset_px: f64) {
+    fn account_caps(&mut self, load: [f64; 2], sign: [f64; 2], offset_px: f64) {
         if !self.params.self_boost { return; }
         let ceiling = self.boost_ceiling() / self.params.speed.max(1e-9);
         for i in 0..2 {
             let from = self.axis_speed(i);
             if load[i] > 1.0 {
                 self.free_run[i] = 0;
-                self.capped_run[i] += 1;
+                // a saturated pulse counts only when the error is still on the same side as at the last one: a drift the pulses cannot
+                // keep up with leaves it there, while a calibration that under-estimates the rate overshoots and the error flips side
+                if self.capped_sign[i] == sign[i] { self.capped_run[i] += 1 } else { self.capped_run[i] = 1 }
+                self.capped_sign[i] = sign[i];
                 if self.capped_run[i] >= BOOST_AFTER && self.boost[i] < ceiling {
                     self.boost[i] = (self.boost[i] * load[i].max(BOOST_STEP)).min(ceiling);
                 }
             } else {
                 self.capped_run[i] = 0;
+                self.capped_sign[i] = 0.0;
                 // counts towards the fall back only when the pulse would still fit at the lower speed with some room to spare (no hunting)
                 if load[i] * BOOST_STEP < BOOST_RELAX_FILL { self.free_run[i] += 1 } else { self.free_run[i] = 0 }
                 if self.free_run[i] >= BOOST_RELAX_AFTER && self.boost[i] > 1.0 {
@@ -415,7 +421,7 @@ impl Guider {
         if err.len() < self.params.deadband_px {
             self.quick = false;
             self.pending_offset = None;
-            self.account_caps([0.0, 0.0], len);
+            self.account_caps([0.0, 0.0], [0.0, 0.0], len);
             if self.sparse { self.samples.clear(); } // the next burst starts a fresh average
             return None;
         }
@@ -481,7 +487,7 @@ impl Guider {
             let dir = if i == 0 { self.cal.primary_dir } else { self.cal.secondary_dir };
             self.applied = self.applied + dir * (self.cal.rate[i] * v * dur.as_secs_f64());
         }
-        if !big { self.account_caps(load, len); }
+        if !big { self.account_caps(load, [a.x.signum(), a.y.signum()], len); }
         let (cmd, dur) = self.pending.pop_front()?;
         self.last_sent = true;
         self.pulse_end = Some(now + dur);
@@ -1348,6 +1354,35 @@ mod tests {
         assert!((g.axis_speed(1) - GuideParams::default().speed).abs() < 1e-9, "still at {}", g.axis_speed(1));
         let back = g.take_boosts();
         assert!(!back.is_empty() && back.iter().all(|b| b.to_speed < b.from_speed), "{back:?}");
+    }
+
+    /// A calibration that under-estimates the declination rate (the world moves 1.8 times what it says) saturates the pulses too, but each
+    /// correction overshoots and the error flips side: that is not a drift, and a faster pulse would overshoot more.
+    #[test]
+    fn a_calibration_that_under_estimates_the_rate_does_not_raise_the_speed() {
+        let mut w = World::new(Vec2::default(), 1.0);
+        let cal = calibrate(&mut w);
+        let (p, q) = axis_dirs();
+        w.axes = Some((p, q * 1.8));
+        // an offset just above what one longest pulse is meant to remove (gain x offset = rate x speed x max_pulse): the pulse is capped, and
+        // being 1.8 times stronger than the calibration says it overshoots, so the error flips side
+        let e = 1.15 * (cal.rate[1] * 0.2 * 1.5) / 0.7;
+        w.pos = w.pos + q * e;
+        let mut g = Guider::new(w.pos - q * e, cal, GuideParams::default());
+        let mut model = DriftModel::default();
+        let start = w.elapsed();
+        let mut worst_late = 0f64;
+        while w.elapsed() - start < 600.0 {
+            let m = w.measured();
+            if let Some(c) = g.step(w.now, m) { w.issue(c); }
+            model.observe(w.now, m, g.applied());
+            g.set_drift(model.drift());
+            w.tick();
+            if w.elapsed() - start > 200.0 { worst_late = worst_late.max((w.pos - g.target).len()); }
+        }
+        assert!(g.take_boosts().is_empty(), "the speed was raised for a calibration that only under-estimates the rate");
+        assert!(!g.diverged(), "the guider gave up");
+        assert!(worst_late < 3.0 * GuideParams::default().deadband_px, "did not converge: {worst_late:.1} px late in the run");
     }
 
     /// A boost must not hide a calibration with the wrong sign: with pulses that were cut short and an axis that moves the other way, the
