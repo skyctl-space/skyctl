@@ -1,6 +1,6 @@
 # Working on RustFlare (for coding agents and new contributors)
 
-RustFlare is a Rust + React solar and planetary imaging server for a Raspberry Pi or an x86-64 Linux computer (a mini PC, a laptop, a virtual machine): a web UI and REST API in front of a camera, a mount (ZWO AM3 family, iOptron CEM70 series and HAE69C, OnStep controllers such as the ML Astro SAL, Sky-Watcher, simulator), a Sun (or Moon, or planet) tracker and guider, a raw recorder and a separate stacker. Read [docs/project/architecture.md](docs/project/architecture.md) and [docs/project/development.md](docs/project/development.md) first; decisions are in [docs/adr/](docs/adr/).
+RustFlare is a Rust + React solar and planetary imaging server for a Raspberry Pi or an x86-64 Linux computer (a mini PC, a laptop, a virtual machine): a web UI and REST API in front of a camera, a mount (ZWO AM3 family, iOptron CEM70 series and HAE69C, OnStep controllers such as the ML Astro SAL, Sky-Watcher, simulator), a Sun (or Moon, or planet) tracker and guider, a raw recorder and a separate stacker. Read [docs/project/architecture.md](docs/project/architecture.md) and [docs/project/development.md](docs/project/development.md) first; decisions are in [docs/adr/](docs/adr/). **Before changing anything in `web/src`, read [docs/project/ui-guidelines.md](docs/project/ui-guidelines.md)**: the screen anatomy, what goes where (tab, rail card, chip, status-bar message), the patterns to copy, the phone rules and the checklist for a UI pull request.
 
 ## Build and test (all of this runs without hardware)
 
