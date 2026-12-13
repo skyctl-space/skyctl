@@ -235,21 +235,26 @@ impl Frame {
     /// Turns the picture 180 degrees in place: a lossless reversal of the pixels (each pixel's bytes stay together,
     /// nothing is resampled). A Bayer mosaic's pattern turns with it, so a recording made from the turned frame says
     /// the right pattern in its SER/FITS header (issue #81).
+    ///
+    /// Cheap on purpose, because this runs on the engine thread for every recorded frame while it is on: a 180-degree
+    /// turn is exactly a reversal of the pixel order. For 8-bit data that is one `reverse` of the byte buffer; for
+    /// 16-bit data the buffer is reversed and each pixel's two bytes swapped back, which is the same pixel reversal
+    /// with the bytes of a pixel kept together. No allocation, two sequential passes, no per-pixel `copy_from_slice`.
+    /// Measured by `bench_rotate180` (ignored test below).
     pub fn rotate180(&mut self) {
         let bpp = self.format.bytes_per_pixel();
         if bpp == 0 || self.data.len() != self.width as usize * self.height as usize * bpp {
             return;
         }
-        let mut out = vec![0u8; self.data.len()];
-        let (w, h) = (self.width as usize, self.height as usize);
-        for y in 0..h {
-            for x in 0..w {
-                let from = (y * w + x) * bpp;
-                let to = ((h - 1 - y) * w + (w - 1 - x)) * bpp;
-                out[to..to + bpp].copy_from_slice(&self.data[from..from + bpp]);
+        match self.format {
+            PixelFormat::Mono8 => self.data.reverse(),
+            PixelFormat::Mono16 => {
+                self.data.reverse();
+                for px in self.data.chunks_exact_mut(2) {
+                    px.swap(0, 1);
+                }
             }
         }
-        self.data = out;
         if let Some(p) = self.bayer {
             self.bayer = Some(p.rotated180(self.width, self.height));
         }
@@ -319,6 +324,25 @@ mod tests {
         assert_eq!(f.bayer.unwrap().ser_color_id(), 11);
         f.rotate180();
         assert_eq!(f.bayer, Some(BayerPattern::Rggb), "a second turn restores the pattern");
+    }
+
+    /// The cost of turning a frame over on the engine thread (issue #81): `cargo test --release -p rustflare-core bench_rotate180 -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn bench_rotate180() {
+        use std::time::Instant;
+        for (w, h, fmt) in [(1280u32, 960u32, PixelFormat::Mono16), (3000, 2000, PixelFormat::Mono16), (1280, 960, PixelFormat::Mono8), (3000, 2000, PixelFormat::Mono8)] {
+            let bpp = fmt.bytes_per_pixel();
+            let mut f = Frame::new(w, h, fmt, (0..w as usize * h as usize * bpp).map(|i| (i % 251) as u8).collect());
+            let n = 20;
+            let t = Instant::now();
+            for _ in 0..n {
+                f.rotate180();
+                std::hint::black_box(&f.data);
+            }
+            let ms = t.elapsed().as_secs_f64() * 1000.0 / n as f64;
+            println!("rotate180 {w}x{h} {fmt:?} ({:.1} MB): {ms:.2} ms/frame, at most {:.0} fps spent turning", f.data.len() as f64 / 1e6, 1000.0 / ms);
+        }
     }
 
     #[test]

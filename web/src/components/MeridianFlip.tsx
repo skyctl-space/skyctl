@@ -76,7 +76,7 @@ function FlipRotation({ status }: { status: Status }) {
     : 'Turned over, but recordings are not turned: switch the option on to turn them.'
   return (
     <div className="autoflip">
-      <Switch label="Turn recordings over after a flip" checked={!!r?.rotate_recordings} onChange={(on) => put({ rotate_recordings: on })} hint={`${state} The turn is a lossless pixel reversal, made before the frames reach the disk: a colour recording's Bayer pattern turns with it (RGGB becomes BGGR) in the SER and FITS headers, and each burst's note says the flip time and that it was turned.`} />
+      <Switch label="Turn recordings over after a flip" checked={!!r?.rotate_recordings} onChange={(on) => put({ rotate_recordings: on })} hint={`${state} The turn is a lossless pixel reversal, made before the frames reach the disk: a colour recording's Bayer pattern turns with it (RGGB becomes BGGR) in the SER and FITS headers, and each burst's note says the flip time and that it was turned. Turning costs processing time on every frame and may reduce the frame rate on a big sensor; if a turned burst drops frames, the app says so in a notice.`} />
       <Switch label="Also turn the live view over" checked={!!r?.rotate_live} onChange={(on) => put({ rotate_live: on })} hint="The picture on screen turns the same way (display only: tracking and guiding keep the sensor's coordinates). It only applies while a turned-over flip is in effect." />
       <ErrorLine error={err} />
     </div>

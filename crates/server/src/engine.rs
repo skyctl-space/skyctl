@@ -2315,6 +2315,17 @@ impl Engine {
         if self.flip_rotate_recordings { self.flip_rotation } else { None }
     }
 
+    /// A turned burst that dropped frames (issue #81, ADR 0048): say so. Turning every frame costs processing time
+    /// on top of saving it, so on a big sensor it can lower the frame rate; whether it caused these drops cannot be
+    /// told from the drop count alone, and the notice does not claim it did — it says the drops happened while the
+    /// turning was on, which is what the user needs to decide whether to switch it off.
+    fn note_turned_drops(&mut self, rotate180: bool, dropped: u64, burst_no: u32) {
+        if rotate180 && dropped > 0 {
+            self.event("flip_rotation_dropped_frames", json!({ "burst": burst_no, "dropped_frames": dropped }));
+            self.notice("warning", format!("Burst {burst_no} was turned over after the flip and dropped {dropped} frames. Turning every frame over costs processing time and may reduce the frame rate on a big sensor, and may have contributed to these drops; switch off \"Turn recordings over after a flip\" (Aim, Meridian flip) if the drops continue."));
+        }
+    }
+
     fn finish_flip(&mut self, result: String, post_error_px: Option<f64>) {
         let mut retry = false;
         let mut gave_up = false;
@@ -6959,8 +6970,9 @@ impl Engine {
                 let CaptureJob { sink, sink_no, phase, kind, name, burst_no, resumed, flip_rotation, .. } = *job;
                 if let CapPhase::Capturing { stem, taken, started } = phase {
                     sink.end();
-                    let sc = self.sidecar(if kind == "burst" { "burst" } else { "sequence" }, json!({ "name": name, "burst": burst_no, "frames": taken, "duration_s": started.elapsed().as_secs_f64(), "stopped_early": why, "resumed_after": resumed.map(|r| r.0), "gap_s": resumed.map(|r| r.1), "flip_rotation": flip_rotation }));
+                    let sc = self.sidecar(if kind == "burst" { "burst" } else { "sequence" }, json!({ "name": name, "burst": burst_no, "frames": taken, "duration_s": started.elapsed().as_secs_f64(), "stopped_early": why, "resumed_after": resumed.map(|r| r.0), "gap_s": resumed.map(|r| r.1), "flip_rotation": flip_rotation.clone() }));
                     self.write_sidecar(&stem, &sc);
+                    self.note_turned_drops(flip_rotation.is_some(), sink.dropped(), burst_no);
                 }
                 sink.close();
                 self.draining_no = sink_no;
@@ -7266,11 +7278,13 @@ impl Engine {
                 self.submit_stack(&job, end_id, end_first, end_last, &stem, cur);
             }
         }
+        let dropped = job.sink.dropped();
+        self.note_turned_drops(job.rotate180, dropped, job.burst_no);
         let sc = self.sidecar(
             if job.kind == "burst" { "burst" } else { "sequence" },
             json!({ "name": job.name, "burst": job.burst_no, "of": job.total_bursts, "frames": taken,
                     "format": match job.format { Format::Png => "png", Format::Fits => "fits", Format::Ser => "ser" },
-                    "dropped_frames": job.sink.dropped(),
+                    "dropped_frames": dropped,
                     "duration_s": started.elapsed().as_secs_f64(), "stopped_early": stop,
                     "resumed_after": job.resumed.map(|r| r.0), "gap_s": job.resumed.map(|r| r.1),
                     "flip_rotation": job.flip_rotation,
@@ -8370,6 +8384,8 @@ impl Engine {
             }))
             && self.bridge.send_burst(&json!({ "t": "burst", "ring": job.sink_no, "id": no, "first": first, "count": count, "stem": rel_name,
                 "keep_percent": self.after.stack_keep_percent, "exposure_us": exposure, "gain": gain, "calibration": calibration,
+                // issue #81 (ADR 0048): a turned burst, so the stacker turns its dark and flat with the frames
+                "flip_rotation": job.flip_rotation,
                 "disc": if job.disc_track.is_empty() { Value::Null } else { json!(job.disc_track) } }));
         if !sent {
             self.fallback(no, if count < 4 { "the burst has too few frames" } else { "the stacker could not be reached" }, Some(&job.sink));

@@ -422,7 +422,7 @@ fn a_flat_dark_makes_the_stack_flatter_than_a_flat_with_its_own_dark_current_lef
         (out.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / out.len() as f32).sqrt() / mean
     };
     // the vignetting itself is in the sky, so compare against what a perfect calibration leaves: a constant
-    let settings = Settings { exposure_us: Some(6767.0), gain: Some(71.0) };
+    let settings = Settings { exposure_us: Some(6767.0), gain: Some(71.0), rotated180: false };
     let choice = |fd: Option<&str>| CatalogChoice { dark: Some(dir.join("dark.ser")), flat: Some(dir.join("flat.ser")), flat_dark: fd.map(|n| dir.join(n)), notes: vec![] };
     let without = CalSet::from_catalog(&choice(None), settings).unwrap();
     let with = CalSet::from_catalog(&choice(Some("flat_dark.ser")), settings).unwrap();

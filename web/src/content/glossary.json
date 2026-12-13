@@ -157,7 +157,7 @@
   {
     "id": "flip-rotation",
     "term": "Turn over after a flip",
-    "short": "An optional setting (Aim, Meridian flip, off by default): after a flip that turned the mount over, recordings are rotated 180 degrees back, so the whole session keeps one orientation. The live view can turn with them."
+    "short": "An optional setting (Aim, Meridian flip, off by default): after a flip that turned the mount over, recordings are rotated 180 degrees back, so the whole session keeps one orientation. Turning costs processing time on every frame and may lower the frame rate on a big sensor. The live view can turn with them."
   },
   {
     "id": "image-scale",
