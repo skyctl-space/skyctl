@@ -964,6 +964,40 @@ async fn a_flip_that_turns_the_picture_over_turns_the_recordings_after_it_and_th
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The picture turns about the middle of the SENSOR. With an off-centre region of interest the Sun lands elsewhere than the region's own
+/// mirror, and the flip has to judge "did the mount turn over" against that place: here the Sun is so close to the optical axis that the
+/// plain rule (against the region's centre) would call a turned-over picture "not turned".
+#[tokio::test]
+async fn a_flip_with_an_off_centre_region_judges_the_turn_against_where_the_optics_put_the_sun() {
+    let (h, sky, dir) = start().await;
+    h.call(Command::SetSite { latitude: 20.0, longitude: 0.0 }).await.unwrap();
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    h.call(Command::SetProfile { id: "sun_ha".into() }).await.unwrap();
+    h.call(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await.unwrap();
+    // a 1000 x 700 region at (100, 100) of the 1280 x 960 sensor: the centred one would start at (140, 130)
+    h.call(Command::SetRoi { fraction: None, region: Some(rustflare_core::Roi { x: 100, y: 100, width: 1000, height: 700 }) }).await.unwrap();
+    wait_for(&h, 15.0, "the region is the picture", |s| s.camera.as_ref().is_some_and(|c| c.width == 1000 && c.height == 700)).await;
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
+    sky.nudge(rustflare_core::Vec2::new(30.0, 0.0)); // 30 px from the optical axis
+    wait_for(&h, 20.0, "the Sun model follows the nudge", |s| s.sun.is_some_and(|p| (p.pos.x - 570.0).abs() < 25.0 && (p.pos.y - 380.0).abs() < 25.0)).await;
+    h.call(Command::StartTracking { mode: "limb".into(), x: None, y: None, radius: None }).await.unwrap();
+    wait_for(&h, 15.0, "the tracker runs", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
+    h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
+    wait_for(&h, 15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    // the simulated sky shifts a little during a slew: once the mount has settled, put the Sun where the optics would show it after the turn
+    // (the sensor is 1280 x 960 and the region starts at (100, 100): the landing is (1080 - x, 760 - y) in the region's pixels)
+    wait_for(&h, 30.0, "the mount has arrived", |s| s.flip.as_ref().is_some_and(|f| f.phase == "settling")).await;
+    let now_at = h.status.borrow().sun.expect("the Sun is in view").pos;
+    sky.nudge(rustflare_core::Vec2::new((1080.0 - 570.0) - now_at.x, (760.0 - 380.0) - now_at.y));
+    wait_for(&h, 90.0, "the flip is finished", |s| s.flip.is_none() && s.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
+    let l = h.status.borrow().last_flip.clone().unwrap();
+    assert_eq!(l["image_turned_over"], serde_json::json!(true), "the picture decided, and it said turned over: {l}");
+    assert_eq!(l["turned_over_from"], serde_json::json!("the picture"), "{l}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// ADR 0047, point 6: a flip that leaves the Sun out of the picture looks round the place it aimed at, a step at a time, and goes on when the
 /// tracker finds it. The simulated picture does not follow the mount, so the test pushes the Sun out when the flip slews and brings it back
 /// at the third look, as a mount that had pointed there would show it.

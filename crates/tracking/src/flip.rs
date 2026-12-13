@@ -24,8 +24,52 @@ pub fn flipped_calibration(c: &Calibration) -> Option<Calibration> {
 /// not have turned over, so the target is whichever of "unchanged" and "rotated" is closer to the observed position.
 /// Returns (target, rotated).
 pub fn choose_target(before: Vec2, observed: Vec2, width: f64, height: f64) -> (Vec2, bool) {
-    let rotated = flipped_position(before, width, height);
-    if (observed - rotated).len() < (observed - before).len() { (rotated, true) } else { (before, false) }
+    choose_target_in_region(before, observed, width, height, &RegionGeometry::whole_frame(width, height))
+}
+
+/// Where the camera's frame sits on the sensor: the frame is the whole sensor, or a region of interest (possibly binned).
+/// A frame position (x, y) is the sensor position (`origin_x + x * scale`, `origin_y + y * scale`), `scale` being the sensor pixels
+/// per frame pixel (the region's width in sensor pixels over the frame's width: 2 with 2x2 binning).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RegionGeometry {
+    pub sensor_w: f64,
+    pub sensor_h: f64,
+    pub origin_x: f64,
+    pub origin_y: f64,
+    pub scale: f64,
+}
+
+impl RegionGeometry {
+    /// No region: the frame is the sensor.
+    pub fn whole_frame(width: f64, height: f64) -> Self {
+        Self { sensor_w: width, sensor_h: height, origin_x: 0.0, origin_y: 0.0, scale: 1.0 }
+    }
+
+    /// The sensor position of a frame position.
+    pub fn to_sensor(&self, p: Vec2) -> Vec2 {
+        Vec2::new(self.origin_x + p.x * self.scale, self.origin_y + p.y * self.scale)
+    }
+
+    /// Where the optics put a point after the camera turns half a revolution about the optical axis, which is the middle of the
+    /// SENSOR, in frame coordinates. It is `(w - x, h - y)` only when the frame is centred on the sensor; with an off-centre region
+    /// it is `((sensor_w - 2 * origin_x) / scale - x, ...)`, and it can lie outside the frame (then the picture does not show it).
+    pub fn landing(&self, p: Vec2) -> Vec2 {
+        Vec2::new((self.sensor_w - 2.0 * self.origin_x) / self.scale - p.x, (self.sensor_h - 2.0 * self.origin_y) / self.scale - p.y)
+    }
+
+    /// Whether a frame position is inside the frame of `width` x `height`.
+    pub fn in_frame(p: Vec2, width: f64, height: f64) -> bool {
+        p.x >= 0.0 && p.y >= 0.0 && p.x <= width && p.y <= height
+    }
+}
+
+/// `choose_target` for a frame that may be a region of interest. Whether the image turned over is decided against where the optics
+/// put the Sun (`region.landing(before)`), not the middle of the region. The TARGET after a turned-over flip is still `(w - x, h - y)`
+/// in frame coordinates: turning the recorded region half a revolution about its own centre then shows the Sun framed as before.
+/// Returns (target, rotated).
+pub fn choose_target_in_region(before: Vec2, observed: Vec2, width: f64, height: f64, region: &RegionGeometry) -> (Vec2, bool) {
+    let landed = region.landing(before);
+    if (observed - landed).len() < (observed - before).len() { (flipped_position(before, width, height), true) } else { (before, false) }
 }
 
 /// Hour angle of the Sun in hours (-12..12; negative = before the meridian) from its right ascension and the local
@@ -95,6 +139,82 @@ mod tests {
         assert!(rot && (t.x, t.y) == (700.0, 600.0));
         let (t, rot) = choose_target(before, Vec2::new(310.0, 190.0), 1000.0, 800.0);
         assert!(!rot && (t.x, t.y) == (300.0, 200.0), "the mount did not turn over: keep the old position");
+    }
+
+    /// A 400 x 300 frame at (100, 50) on a 1000 x 800 sensor, no binning.
+    fn off_centre() -> RegionGeometry {
+        RegionGeometry { sensor_w: 1000.0, sensor_h: 800.0, origin_x: 100.0, origin_y: 50.0, scale: 1.0 }
+    }
+
+    #[test]
+    fn an_off_centre_region_sees_the_sun_land_by_the_sensor_centre_not_the_region_centre() {
+        let g = off_centre();
+        // frame (300, 200) is sensor (400, 250); turned about the sensor centre (500, 400) it is sensor (600, 550), frame (500, 500)
+        let l = g.landing(Vec2::new(300.0, 200.0));
+        assert_eq!((l.x, l.y), (500.0, 500.0));
+        let s = g.to_sensor(Vec2::new(300.0, 200.0));
+        let back = g.to_sensor(l);
+        assert_eq!((s.x + back.x, s.y + back.y), (1000.0, 800.0), "the two sensor positions are mirrored about the sensor centre");
+        // a centred region lands where the plain rotation says
+        let c = RegionGeometry { sensor_w: 1000.0, sensor_h: 800.0, origin_x: 300.0, origin_y: 250.0, scale: 1.0 };
+        let (a, b) = (c.landing(Vec2::new(300.0, 200.0)), flipped_position(Vec2::new(300.0, 200.0), 400.0, 300.0));
+        assert_eq!((a.x, a.y), (b.x, b.y));
+    }
+
+    #[test]
+    fn with_an_off_centre_region_the_decision_follows_where_the_optics_put_the_sun() {
+        // a 600 x 600 region at (100, 50) on a 1000 x 800 sensor: not centred
+        let g = RegionGeometry { sensor_w: 1000.0, sensor_h: 800.0, origin_x: 100.0, origin_y: 50.0, scale: 1.0 };
+        let (w, h) = (600.0, 600.0);
+        let before = Vec2::new(350.0, 150.0);
+        let landed = g.landing(before);
+        assert_eq!((landed.x, landed.y), (450.0, 550.0));
+        let plain = flipped_position(before, w, h);
+        assert_eq!((plain.x, plain.y), (250.0, 450.0), "the region's own mirror is somewhere else");
+        // seen where the optics put it: the mount turned over, and the target is still the region's mirror
+        let (t, rot) = choose_target_in_region(before, Vec2::new(452.0, 548.0), w, h, &g);
+        assert!(rot && (t.x, t.y) == (250.0, 450.0), "{t:?}");
+        // seen nearer the region's mirror than its old place, but nowhere near where the optics put it: the plain rule takes it for a turn
+        let odd = Vec2::new(290.0, 310.0);
+        assert!(choose_target(before, odd, w, h).1);
+        assert!(!choose_target_in_region(before, odd, w, h, &g).1);
+        // not turned over: seen where it was
+        let (t, rot) = choose_target_in_region(before, Vec2::new(348.0, 155.0), w, h, &g);
+        assert!(!rot && (t.x, t.y) == (350.0, 150.0));
+    }
+
+    #[test]
+    fn binning_scales_the_landing_position() {
+        // a 2x2 binned frame of 800 x 600 over the sensor region at (200, 100): a frame pixel is two sensor pixels
+        let g = RegionGeometry { sensor_w: 2000.0, sensor_h: 1500.0, origin_x: 200.0, origin_y: 100.0, scale: 2.0 };
+        let p = Vec2::new(150.0, 100.0);
+        let s = g.to_sensor(p);
+        assert_eq!((s.x, s.y), (500.0, 300.0));
+        let l = g.landing(p);
+        assert_eq!((l.x, l.y), (650.0, 550.0));
+        let ls = g.to_sensor(l);
+        assert_eq!((s.x + ls.x, s.y + ls.y), (2000.0, 1500.0), "mirrored about the sensor centre");
+        let (t, rot) = choose_target_in_region(p, Vec2::new(652.0, 548.0), 800.0, 600.0, &g);
+        assert!(rot && (t.x, t.y) == (650.0, 500.0), "{t:?}");
+    }
+
+    #[test]
+    fn no_region_behaves_as_before() {
+        let before = Vec2::new(300.0, 200.0);
+        for obs in [Vec2::new(690.0, 610.0), Vec2::new(310.0, 190.0), Vec2::new(500.0, 400.0)] {
+            let g = RegionGeometry::whole_frame(1000.0, 800.0);
+            assert_eq!(choose_target(before, obs, 1000.0, 800.0), choose_target_in_region(before, obs, 1000.0, 800.0, &g));
+        }
+        let l = RegionGeometry::whole_frame(1000.0, 800.0).landing(before);
+        let f = flipped_position(before, 1000.0, 800.0);
+        assert_eq!((l.x, l.y), (f.x, f.y));
+    }
+
+    #[test]
+    fn the_landing_can_fall_outside_the_frame() {
+        let g = off_centre(); // a 400 x 300 frame
+        let l = g.landing(Vec2::new(50.0, 50.0));
+        assert!(!RegionGeometry::in_frame(l, 400.0, 300.0), "{l:?}: the picture does not show it, the search has to find it");
     }
 
     #[test]
