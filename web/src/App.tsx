@@ -155,7 +155,7 @@ export function App() {
       </header>
       <section className="view" aria-label="Live view" data-tour="picture">
         <div className="live-slot">
-          <LiveView full={full} status={status} display={display} setDisplay={setDisplay} resetDisplay={resetDisplay} anchorPick={anchorPick} onPicked={() => setAnchorPick(false)} region={region} />
+          <LiveView full={full} status={status} display={display} setDisplay={setDisplay} resetDisplay={resetDisplay} anchorPick={anchorPick} onPicked={() => setAnchorPick(false)} region={region} openMore={openMore} />
         </div>
         <StatusStrip status={status} storage={storage?.current ?? null} goto={goto} onStop={stopCapture} clockOpen={clockOpen && tab === 'aim'} hide={tab === 'aim' ? ['sun'] : []} setup={tab !== 'camera' && !cardOpen ? <SetupStrip status={status} onStep={onSetupStep} variant="pill" /> : undefined} />
       </section>

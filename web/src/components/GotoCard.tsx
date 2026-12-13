@@ -22,7 +22,7 @@ function separation(ra1: number, dec1: number, ra2: number, dec2: number) {
  * A Go to, on the picture: where it is going, where the mount points now, how far is left and a Stop. Close hides the card, the slew goes on and
  * a chip stays on the picture. When the mount arrives the card says how far from the target it stopped, then closes by itself.
  */
-export function GotoCard({ status }: { status: Status | null }) {
+export function GotoCard({ status, openMore }: { status: Status | null; openMore?: (focus: string) => void }) {
   const [open, , closeIt] = useCard('goto')
   const { err, run } = useAction()
   const g = status?.goto ?? null
@@ -60,7 +60,7 @@ export function GotoCard({ status }: { status: Status | null }) {
       {!shown ? (
         status?.mount ? (
           <>
-            <GoToSun status={status} disabled={status.mount.park === 'parked' || status.mount.park === 'parking'} />
+            <GoToSun status={status} disabled={status.mount.park === 'parked' || status.mount.park === 'parking'} openMore={openMore && ((f) => { closeIt(); openMore(f) })} />
             <p className="hint-text" role="status">Where it is going, how far is left and STOP show here once it starts. Close keeps the Go to running.</p>
           </>
         ) : <p className="hint-text" role="status">Connect the mount first (Aim tab).</p>
