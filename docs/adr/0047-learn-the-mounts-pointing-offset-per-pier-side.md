@@ -1,0 +1,53 @@
+# 0047. Learn the mount's pointing offset per pier side, and search when it is not known
+
+- Status: Proposed (for the owner's review; nothing is built)
+- Date: 2026-12-12
+
+## Context
+
+A Go to Sun sends the Sun's true RA and Dec from the ephemeris to the mount as if the mount's own coordinates were true sky coordinates. They are not: the mount's coordinates carry the mount's polar alignment error, and, after a meridian flip, the optical axis not being square to the Dec axis. The app reads the mount's position back every 2 s but keeps the difference nowhere, so:
+
+- the first Go to Sun of the morning lands about a degree off and the owner searches with the hand controller;
+- an automatic meridian flip lands the Sun about 1.7 degrees away, four frames at the owner's scale (the frame is 0.46 degrees wide), so the unattended flip loses the Sun (issues #280, #80).
+
+Measured on the real AM3, the Sun, 2026-12-12 (mount coordinates minus the Sun's true position, with the Sun centred; RA times cos dec):
+
+| | RA | Dec |
+|---|---|---|
+| morning, first side | +0.225 deg | -1.109 deg |
+| before the flip, first side, an hour later | +0.211 deg | -1.085 deg |
+| after the flip, other side | -0.263 deg | +0.533 deg |
+| flip jump (second side minus first) | -0.47 deg | +1.62 deg |
+
+The offset on one side held to about 0.02 degrees over an hour. The saved position before the flip, the Go to target and the elapsed time were all right (the Go to was the saved position to the second, and 181 s moves the Sun under one pixel): the miss is the mount's, not the arithmetic. Split into a part that does not change with the flip (polar alignment, about -0.28 degrees in Dec) and a part that reverses with it (the optical axis against the Dec axis, about 0.8 degrees in Dec and 0.24 in RA). The first part belongs to a set-up (it changes when the tripod moves); the second belongs to the telescope on the mount.
+
+The AM3 reports no pier side (its status flags are identical on both sides in steady state), so the side is the hour angle's sign, as in ADR 0037.
+
+## Decision
+
+1. **Learn.** Whenever the object is centred (tracking on, the mount neither slewing nor pulsing nor flipping, the object's centre within 5 percent of the sensor's short side of its middle, steady for 10 s), keep `offset = mount position - object's true position`, in degrees of RA (times cos dec) and Dec, for the mount and for the pier side it is on (by hour angle, not within 3 minutes of the meridian). It is smoothed over recent values and stored with the time and the number of samples. The object may be the Sun, the Moon or a planet: the error is the mount's, not the body's.
+2. **Keep the flip jump.** After a flip, when the object is centred on the new side, keep `jump = offset(new side) - offset(old side)`, the part that belongs to the telescope. It is the second stored value and the one that survives a new set-up.
+3. **Apply.** A Go to aims at the ephemeris position plus the offset for the side the mount will take for that target (the hour angle's sign, as the mount does). After a flip, the target is the ephemeris position plus the offset of the new side if one is known; otherwise the position before the flip plus the jump; otherwise as today.
+4. **Say so.** The Go to card and the Aim tab say when an offset is in use and how big it is, and the offset can be cleared. An offset older than 12 hours is used and marked, since the polar alignment may have moved; the jump has no age limit.
+5. **A Sync clears it.** A Sync changes the mount's own model (issue #157), so the offsets of that mount are dropped and learned again.
+6. **Search when no offset is known.** After a Go to or a flip with no usable offset or jump, when the limb has not appeared within 8 s of the mount stopping, look for it: a spiral of short slews around the target in steps of about 0.35 degrees (under one frame), out to 1.8 degrees, waiting 3 s at each step for the tracker to find the limb, stopping at the first step where it does. Any Stop, a mount that stops answering, a limit, a dark picture or the radius being exhausted ends it with a notice that says so; it never runs while a recording is being made by hand, and a flip has already stopped the recording. When found, the app centres the object as it does after a Go to and learns the offset (1).
+7. Nothing here moves a mount that the owner did not already ask to move: the Go to and the flip exist; the search is part of them and is stopped by the same STOP.
+
+## Alternatives considered
+
+- **Sync after centring.** The AM3 and iOptron mounts can be told "you are here". It removes the offset of one side in the mount's own model, but not the flip jump, which comes back at every flip, and it changes a model the owner may have set with a hand controller. Offered as it is today; not the answer.
+- **Plate solving the star field after the flip.** The Sun has no stars; at night the solver has not yet solved a real sky.
+- **A larger search only.** It always works but takes longer and moves the mount more; with a learned offset the first look is right.
+- **Ignoring the jump and trusting the owner to recentre.** That is today's behaviour and what 1.0 is meant to remove.
+
+## Consequences
+
+The first Go to of a new set-up still needs the owner to centre the Sun once (or the search to find it), then the offset is known for that side. The first flip of a new telescope on a mount searches; later flips use the jump. Both numbers are the mount's and are stored per mount model and site; a wrongly learned offset (centred on the wrong thing) is cleared by the owner and, if it makes a Go to miss, the search takes over.
+
+To check on real hardware (the 1.0 gate #280): that a day-to-day offset holds for a tripod that did not move, that the jump holds across days, and that the search finds the limb from a 1.7 degree miss and stops where it should. The numbers above are one day's.
+
+## Open questions for the owner
+
+- The search moves the mount on its own after a flip: acceptable in the unattended flip, or only when the owner presses a button?
+- A search radius of 1.8 degrees covers today's miss; is that the largest miss to look for?
+- Planets and the Moon update the offset too (the error is the mount's): wanted, or only the Sun?
