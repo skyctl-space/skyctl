@@ -49,7 +49,7 @@ All must be closed for 1.0. Each row says the next action and who does it.
 | The friend with the x86 mini PC | Update to 0.22.3 and choose the folder on his large partition (More > Storage). We do not know which account his service runs as; the entry and the hint work either way | owner relays |
 | Owner | Decide whether to start step 1 of the Go to card change (the control inside the card when idle, the Aim tab unchanged) | chat |
 | Owner | Read ADR 0047 and answer its three open questions, so #280 can be built | docs/adr/0047-learn-the-mounts-pointing-offset-per-pier-side.md |
-| Owner | Decide the right-rail idea (controls on rails and cards instead of tabs) once the UI guidelines page (#391) lays it out as a proposal | #391 |
+| Owner | Read the UI guidelines page and the consistency critique (#391) and decide, item by item, which picture-time controls still living in the tabs move to the left rail and its cards | #391 |
 | The friend with the Player One Poseidon and filter wheel | The Poseidon works on 0.22.3; the wheel is not found because there was no driver. Test the driver from #390 on his real wheel when it is released (the pull request carries his test sheet) | #341 |
 | Owner | A flip, a Moon session and the end-of-session power-off test, all with the session log on | the checklists |
 
@@ -67,7 +67,7 @@ All must be closed for 1.0. Each row says the next action and who does it.
 Newest first. One line each: date, what, why.
 
 - 2026-12-12: the Go to card holds the Go to control itself when idle (the Aim tab unchanged for now); the Aim tab section may become a launcher later once it has been seen on the phone.
-- 2026-12-12: a UI consistency critique and a written UI guidelines page are being made by an agent (#391); the owner's idea of controls on rails and cards instead of tabs is a proposal there, not a rule.
+- 2026-12-12: a UI consistency critique and a written UI guidelines page are being made by an agent (#391); the left rail with its floating cards (controls used while looking at the picture) is the established design principle and is documented as such, with the places that do not follow it yet listed for decision.
 - 2026-12-12: a Player One filter wheel driver is written from the Linux SDK (#390); a release follows its merge so the friend can test it.
 - 2026-12-12: 1.0 gates are the bugs and hardware checks; features are `wanted-for-1.0` and may slip to 1.1, so 1.0 is not held for new features.
 - 2026-12-12: eclipses are not a 1.0 gate; the first real eclipse (2027-02-06) validates the support after 1.0.
