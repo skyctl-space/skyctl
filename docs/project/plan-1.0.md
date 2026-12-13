@@ -2,16 +2,16 @@
 
 The living plan: where the project stands, what is left before 1.0, what is waiting on whom, and what we decided and why. It is kept by hand (the `plan-sync` skill in `.claude/skills/` says how), so nobody has to rebuild it from the board. The board and the issues stay the source of truth for each item; this page is the map. What 1.0 means is written in the [roadmap](roadmap.md#what-1-0-means).
 
-**Last updated:** 2026-12-13, evening (after the first real flip with the new code and the first full day of the guiding diagnostics).
+**Last updated:** 2026-12-13, late (0.24.0 released and installed on the Pi).
 
 ## Snapshot
 
 | | |
 |---|---|
-| Latest release | **0.23.0** (2026-12-13): the mount's pointing offset learned per pier side and added to Go to and the flip, with the "Centre the Sun, then tap here" chip (#280 part 1); every device disconnected the same way; the Tools button on a phone in portrait; Plate solve may be hidden on the Sun profiles. 0.22.4 (2026-12-12) had the Player One filter wheel (confirmed on a real wheel 2026-12-13), the stacker fix, the dim-picture fix, the saved tracking rate and the Go to card |
-| On the owner's Pi | `0.23.0 (local b209e03)`: 0.23.0 plus the guiding diagnostics, installed mid-session on 2026-12-13. It has the flip search and the pointing offset, but not the side fix (#408), the AM3 Dec fix (#411), the flicker tags or the timeline. The guide speed was raised from 0.2 to 0.5 on the owner's request. The mount is at home and the Pi is idle. Session log must be switched on again after every restart |
-| Merged, not released | The next release is **0.24.0**: the search for the Sun inside a flip when it is not in view (#403), the calibration restore that judges the side the mount was sent to (#404), the guiding diagnostics and their flicker tags (#405, #406), a flip with an off-centre region of interest (#407), the pointing side after a flip sent near the meridian and the centre chip as the last resort (#408), the stacking modes no longer greyed for a colour camera (#399, contributor), turning recordings over after a flip (#400, contributor), the flip milestone timeline (#410) and only the right ascension direction turned over for the AM3's calibration (#411) |
-| Open pull requests | #409 (the pointing offset from an off-centre object): to be adjusted for the AM3's Dec direction on the west side, then merged |
+| Latest release | **0.24.0** (2026-12-13): what the first real flip taught: the search for the Sun inside a flip, the pointing offset on the new side and from any framing (ZWO), only the right ascension direction of the calibration turned over for the AM3, the calibration quality gate, the guider's pulse boost, the flip milestone strip with its framing ring, the Aim tab's Go to as a launcher, the Record tab's end-of-recording switches, the guiding diagnostics, recordings turned over after a flip (a contributor). 0.23.0 had the pointing offset and the Tools button |
+| On the owner's Pi | **0.24.0**, installed from the release with the Pi idle (2026-12-13). The guide speed there is 0.5 (fast 0.8), set by the owner. Session log must be switched on again after every restart |
+| Merged, not released | nothing |
+| Open pull requests | none |
 | Board | Done and Needs hardware are in step with GitHub. Gates are the milestone **1.0**; wanted features carry the label `wanted-for-1.0` |
 | Next real events | translations start the week of 2026-12-14; the annular or partial eclipse of 2027-02-06 (the real test of the eclipse support); a total eclipse on 2027-08-02 |
 
@@ -28,16 +28,12 @@ All must be closed for 1.0. Each row says the next action and who does it.
 
 ## What we can work on now (no hardware needed)
 
-In the order I would take it. Each is a pull request; nothing here needs the Pi.
+Done on 2026-12-13 and released in 0.24.0: the off-centre offset save with the AM3's Dec sign, the calibration quality gate, the guider's pulse boost, the framing ring, the Aim tab launcher, the end-of-recording switches and the go-home log fix. What is left, none of it needs the Pi:
 
-1. **#409, the off-centre offset save**: the AM3's Dec command reverses with the pier side, so on the west side the Dec sign of the correction is the opposite one; rebase on #411 and use `dec_guide_follows_pier`, with a test from the 2026-12-13 numbers. Then the chip and the flip messages say 'frame it as you want it' instead of 'centre it'.
-2. **A quality gate on a calibration**: refuse (or flag) one whose residual is above about a quarter of the distance it moved, and warn when it is made with only a small arc of limb in view (both calibrations made under cloud on 2026-12-13 had residuals of about 20 px and were accepted).
-3. **The guider raises its own pulse capacity** when the learned drift is more than a pulse can deliver, instead of stopping on divergence (a 1 px/s drift against 2.5 px pulses).
-4. **The framing marker** on the picture after a flip that failed (the remembered framing, mirrored), the follow-up of #410.
-5. **Small wording and log fixes**: the `mount_moving_not_ours` note after our own go-home, the flip messages 'centre it by hand' to 'put it back in its framing'.
-6. **The Aim tab's Go to as a launcher** for the Go to card.
-7. **Cut 0.24.0** once 1 to 3 are merged or the owner prefers to cut now; then deploy when the Pi is idle (the Pi is on a local build).
-8. **Wanted for 1.0 that is pure code**: #122 seeing per frame and burst, #125 scale from a star drift, #218 Sync from a Moon feature, #368 the saved rate for Sky-Watcher and OnStep (the OnStep half needs a unit), #144 and #134 for the eclipses.
+1. **Wanted for 1.0, pure code**: #122 seeing per frame and burst, #125 scale from a star drift, #218 Sync from a Moon feature, #368 the saved rate for Sky-Watcher and OnStep (the OnStep half needs a unit), #144 and #134 for the eclipses.
+2. **Translations** (#335 to #339, 1.1, start the week of 2026-12-14): not a gate.
+3. **From the next real flip** (the owner's field day): see the new checks in the [Sun checklist](session-sun.md).
+4. **Tidying**: the leftover agent worktrees and build folders on the external disk.
 
 ## Wanted for 1.0 (label `wanted-for-1.0`, may slip to 1.1)
 
