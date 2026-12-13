@@ -73,6 +73,10 @@ nav:
       - Roadmap and status: project/roadmap.md
       - Next-round plan: project/next-round.md
       - Hardware verification checklist: project/hardware-checklist.md
+      - Plan to 1.0: project/plan-1.0.md
+      - Checklist, next Sun session: project/session-sun.md
+      - Checklist, next planet session: project/session-planet.md
+      - Checklist, next Moon session: project/session-moon.md
       - What to test on the next sunny day: project/next-sunny-day.md
       - ZWO EAF focuser (design and status): project/eaf-design.md
       - How tracking and guiding work (and why): project/tracking-algorithms.md
