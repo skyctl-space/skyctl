@@ -322,7 +322,7 @@ function MountClock({ status, openMore, focus, onOpen }: { status: Status; openM
 }
 
 /** Slew to where the Sun, Moon or a bright planet is now, then switch tracking on at its rate. Needs a saved site and a trustworthy clock. */
-function GoToSun({ status, disabled, openMore }: { status: Status; disabled: boolean; openMore?: (focus: string) => void }) {
+export function GoToSun({ status, disabled, openMore }: { status: Status; disabled: boolean; openMore?: (focus: string) => void }) {
   const [ask, setAsk] = useState(false)
   // what the owner picked in the list; never remembered: a button that moves the mount does not start at an old target
   const [picked, setPicked] = useState<string | null>(null)

@@ -59,7 +59,7 @@ The selector starts where your profile points (never at a target you used before
 
 ## Watching a Go to
 
-While a Go to runs, a card opens on the stage with **From**, **Now**, **To** and **Left** (how far the mount's own reading is from the target) and a wide **STOP**. **Close** hides the card without stopping the slew; the **Go to** icon in the rail shows the distance left and opens it again. The icon is always there: grey, with its reason when touched, until the mount is connected. A mount that is sent a second time to correct a miss says *step 2 of 2*. When it stops the card says how far from the target it is (*Off by*) and closes by itself after a few seconds. A mount that reads its position slowly (the iOptron, every 30 s) updates *Now* and *Left* that slowly.
+The **Go to** icon in the rail opens the same control as this tab in a card (the target list, the button and the questions it asks), so a Go to can be started with the controls hidden. While a Go to runs, the card opens on the stage with **From**, **Now**, **To** and **Left** (how far the mount's own reading is from the target) and a wide **STOP**. **Close** hides the card without stopping the slew; the **Go to** icon in the rail shows the distance left and opens it again. The icon is always there: grey, with its reason when touched, until the mount is connected. A mount that is sent a second time to correct a miss says *step 2 of 2*. When it stops the card says how far from the target it is (*Off by*) and closes by itself after a few seconds. A mount that reads its position slowly (the iOptron, every 30 s) updates *Now* and *Left* that slowly.
 
 ## The tracking rate after a restart
 

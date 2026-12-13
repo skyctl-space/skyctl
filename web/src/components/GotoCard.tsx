@@ -3,6 +3,7 @@ import { api, Status } from '../api'
 import { closeCard, openCard, useCard } from '../pictureCard'
 import { ErrorLine, useAction } from './ui'
 import { PictureCard } from './PictureCard'
+import { GoToSun } from './AimTab'
 
 const hms = (h: number) => { const t = Math.round(h * 3600); return `${Math.floor(t / 3600)}h ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}m ${String(t % 60).padStart(2, '0')}s` }
 const dms = (d: number) => { const a = Math.abs(d), t = Math.round(a * 3600); return `${d < 0 ? '−' : '+'}${Math.floor(t / 3600)}° ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}′ ${String(t % 60).padStart(2, '0')}″` }
@@ -57,7 +58,12 @@ export function GotoCard({ status }: { status: Status | null }) {
   return (
     <PictureCard id="goto" home="right" title={title} label="Go to" testId="goto-card" onClose={closeIt} extra={stopBtn}>
       {!shown ? (
-        <p className="hint-text" role="status">{status?.mount ? 'No Go to is running. Start one on the Aim tab (Go to the Sun, the Moon or a planet); this card then shows where it is and how far is left.' : 'Connect the mount first (Aim tab).'}</p>
+        status?.mount ? (
+          <>
+            <GoToSun status={status} disabled={status.mount.park === 'parked' || status.mount.park === 'parking'} />
+            <p className="hint-text" role="status">Where it is going, how far is left and STOP show here once it starts. Close keeps the Go to running.</p>
+          </>
+        ) : <p className="hint-text" role="status">Connect the mount first (Aim tab).</p>
       ) : (
         <>
           <dl className="goto-rows">
