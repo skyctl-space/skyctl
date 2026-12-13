@@ -223,6 +223,10 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
 
     fn can_sync(&self) -> bool { true }
 
+    /// Measured on a real AM3 across a flip (2026-12-12 calibrations before and after it, 2026-12-13 pulses after another): the right ascension
+    /// direction reverses in the picture and the declination direction does not. The AM5 shares the protocol and is assumed the same (not measured).
+    fn dec_guide_follows_pier(&self) -> bool { true }
+
     fn go_home(&mut self) -> Result<()> {
         self.cmd(":hC#")?;
         self.tracking = false;

@@ -126,13 +126,13 @@ pub struct Restored { pub cal: Option<Calibration>, pub at: i64, pub plan: Resto
 
 /// Looks the saved calibration up and decides what to do with it (`plan_restore`). A turned-over calibration is saved again at once with the
 /// side it now holds for, so the next start finds it as it is. `flip_turned_unix`: when the last meridian flip that turned the mount over finished.
-pub fn restore(file: &Path, ctx: &Context, now_unix: i64, side_now: Option<Side>, flip_turned_unix: Option<i64>) -> Option<Restored> {
+pub fn restore(file: &Path, ctx: &Context, now_unix: i64, side_now: Option<Side>, flip_turned_unix: Option<i64>, dec_follows_pier: bool) -> Option<Restored> {
     let s = load(file, ctx, now_unix)?;
     let flipped_since = flip_turned_unix.is_some_and(|t| t >= s.at);
     let plan = plan_restore(s.side, side_now, flipped_since);
     let cal = match &plan {
         Restore::AsSaved => Some(s.cal),
-        Restore::TurnedOver => rustflare_tracking::flip::flipped_calibration(&s.cal).inspect(|c| { let _ = save(file, ctx, c, s.at, side_now); }),
+        Restore::TurnedOver => rustflare_tracking::flip::flipped_calibration(&s.cal, dec_follows_pier).inspect(|c| { let _ = save(file, ctx, c, s.at, side_now); }),
         Restore::Refuse(_) => None,
     };
     Some(Restored { cal, at: s.at, plan })
@@ -265,22 +265,22 @@ mod tests {
         let f = file("flip");
         let ctx = Context::new("cam", Some(1000.0), Some(3.0), 1, "mount");
         save(&f, &ctx, &cal(), 1_000, Some(East)).unwrap();
-        let turned = rustflare_tracking::flip::flipped_calibration(&cal()).unwrap();
+        let turned = rustflare_tracking::flip::flipped_calibration(&cal(), false).unwrap();
         // the flip finished after the save, the Pi restarted past the meridian
-        let r = restore(&f, &ctx, 1_500, Some(West), Some(1_200)).unwrap();
+        let r = restore(&f, &ctx, 1_500, Some(West), Some(1_200), false).unwrap();
         assert_eq!(r.plan, Restore::TurnedOver);
         assert_eq!(r.cal, Some(turned));
         assert_ne!(r.cal, Some(cal()), "the pre-flip orientation came back");
         // saved again for the new side: the next start takes it as it is
-        let r = restore(&f, &ctx, 1_600, Some(West), Some(1_200)).unwrap();
+        let r = restore(&f, &ctx, 1_600, Some(West), Some(1_200), false).unwrap();
         assert_eq!((r.plan, r.cal), (Restore::AsSaved, Some(turned)));
         // no flip on record: the calibration of the other side is refused
         save(&f, &ctx, &cal(), 1_000, Some(East)).unwrap();
-        let r = restore(&f, &ctx, 1_500, Some(West), None).unwrap();
+        let r = restore(&f, &ctx, 1_500, Some(West), None, false).unwrap();
         assert!(matches!(r.plan, Restore::Refuse(_)) && r.cal.is_none());
-        let r = restore(&f, &ctx, 1_500, Some(West), Some(900)).unwrap();
+        let r = restore(&f, &ctx, 1_500, Some(West), Some(900), false).unwrap();
         assert!(r.cal.is_none(), "a flip from before the calibration was saved explains nothing");
         // the side cannot be told: refused too, whatever the flips
-        assert!(restore(&f, &ctx, 1_500, None, Some(1_200)).unwrap().cal.is_none());
+        assert!(restore(&f, &ctx, 1_500, None, Some(1_200), false).unwrap().cal.is_none());
     }
 }

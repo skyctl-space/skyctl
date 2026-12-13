@@ -118,6 +118,10 @@ pub trait Mount: Send {
     fn sync_equatorial(&mut self, _ra_hours: f64, _dec_deg: f64) -> Result<()> { Err(crate::Error::Unsupported("sync".into())) }
     /// Whether `sync_equatorial` exists on this mount's driver.
     fn can_sync(&self) -> bool { false }
+    /// Whether this mount's declination GUIDE command changes sense with the pier side (so after a meridian flip it moves the picture the same way as
+    /// before, the half turn of the picture and the reversal of the command cancelling). Measured on the ZWO AM3; unknown for the others, which keep
+    /// the plain rule (both directions reversed by the half turn).
+    fn dec_guide_follows_pier(&self) -> bool { false }
     /// The transport and its health; `None` for drivers without a physical link (the simulator).
     fn link(&self) -> Option<LinkInfo> { None }
     /// Asks the mount for its current state (read-only).
