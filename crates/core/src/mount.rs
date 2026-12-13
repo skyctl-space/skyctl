@@ -156,6 +156,9 @@ pub trait Mount: Send {
     fn tracking_rate(&mut self) -> Result<Option<TrackingRate>> { Ok(None) }
     /// Sets guiding speeds on both axes (signed; zero stops). Requires tracking.
     fn guide(&mut self, axis1: RadPerSec, axis2: RadPerSec) -> Result<()>;
+    /// What a positive guide speed does to the pointing on each axis: `+1` moves it east (axis 1) or north (axis 2), `-1` west or south. `None`:
+    /// not known for this driver, and nothing may rely on it (the pointing offset from an off-centre object, ADR 0047).
+    fn guide_sky_signs(&self) -> Option<(f64, f64)> { None }
     /// As `guide`, for a pulse the caller will end after `duration`. A mount whose command carries the length (the iOptron) is given
     /// the real one, so it ends the pulse itself and does not depend on a later stop arriving in time.
     fn guide_for(&mut self, axis1: RadPerSec, axis2: RadPerSec, _duration: std::time::Duration) -> Result<()> { self.guide(axis1, axis2) }

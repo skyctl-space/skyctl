@@ -9,6 +9,8 @@
 //! the meridian is still on its first side.
 
 use crate::calstore::Side;
+use rustflare_core::Vec2;
+use rustflare_tracking::Calibration;
 use serde::{Deserialize, Serialize};
 
 /// A learned offset is used for this long; after `FRESH_S` it is still used but marked as old (the polar alignment may have moved).
@@ -46,6 +48,47 @@ pub struct Store {
     pub east: Option<Offset>,
     pub west: Option<Offset>,
     pub jump: Option<(f64, f64, i64)>,
+    /// The last raw value learned with the object centred (dra, ddec, time), per side: the reference an off-centre save is checked against.
+    /// An off-centre save never becomes a reference.
+    #[serde(default)]
+    pub centred_east: Option<(f64, f64, i64)>,
+    #[serde(default)]
+    pub centred_west: Option<(f64, f64, i64)>,
+}
+
+/// The most an off-centre save may correct for (degrees on the sky): more means the picture's orientation or scale is not to be trusted.
+pub const OFF_CENTRE_MAX_DEG: f64 = 0.15;
+/// An off-centre value must agree with a centred one learned in the last `FRESH_S` within this (degrees): the safety net against a wrong sign.
+pub const REFERENCE_AGREE_DEG: f64 = 0.1;
+
+/// Where an object is relative to the optical axis, on the sky: (east, north) in degrees, object minus axis, the east part an angle on the sky
+/// (not an RA difference).
+///
+/// `d_img`: the object's position minus the optical axis, in picture pixels (x right, y down). `cal`: the guiding calibration for the side of the
+/// pier the mount is on (its directions are the picture's, so a mirrored or turned picture is covered). `signs`: what a positive guide on axis 1 and
+/// on axis 2 does to the pointing (`+1` east / north, `-1` west / south, `Mount::guide_sky_signs`).
+///
+/// Derivation. Pointing the telescope east by `e` moves the object's image by `+primary_dir * k * e` (`k` pixels per degree), and the object's
+/// position relative to the axis changes by `-e`. The same for north with `secondary_dir`. So an object at (E, N) from the axis is at
+/// `d_img = -k * (primary_dir * E + secondary_dir * N)` pixels, and `img_to_axes * d_img = (c1, c2)` with `d_img = c1 * primary_dir + c2 * secondary_dir`
+/// gives `E = -c1 / k`, `N = -c2 / k`. A mount whose positive axis 1 is west (`signs.0 = -1`) has the opposite sign for that axis.
+pub fn object_off_axis(d_img: Vec2, cal: &Calibration, scale_arcsec_px: f64, signs: (f64, f64)) -> Option<(f64, f64)> {
+    if !(scale_arcsec_px.is_finite() && scale_arcsec_px > 0.0) || !(d_img.x.is_finite() && d_img.y.is_finite()) { return None; }
+    let k = 3600.0 / scale_arcsec_px;
+    let c = cal.img_to_axes.apply(d_img);
+    let (e, n) = (-c.x * signs.0 / k, -c.y * signs.1 / k);
+    (e.is_finite() && n.is_finite()).then_some((e, n))
+}
+
+/// The mount's offset (mount minus truth) from an object that is NOT on the optical axis: `measured` is `mount - truth`, `off_axis` where the object is
+/// from the axis (`object_off_axis`). The axis is where the mount really points, `truth - off_axis`, so offset = `mount - axis` = `measured + off_axis`.
+pub fn corrected_offset(measured: (f64, f64), off_axis: (f64, f64)) -> (f64, f64) {
+    (measured.0 + off_axis.0, measured.1 + off_axis.1)
+}
+
+/// Whether two offsets (degrees) agree within `tol` (the distance between them).
+pub fn agree(a: (f64, f64), b: (f64, f64), tol: f64) -> bool {
+    ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt() <= tol
 }
 
 /// `mount - truth`: the RA difference in degrees on the sky (times cos of the object's Dec) and the Dec difference. Positions are
@@ -98,10 +141,19 @@ impl Store {
     /// Takes one centring: `weight` 1 for the Sun and the Moon's limb, lower for a planet. A first value, or one that has gone stale, replaces
     /// what was there; otherwise it moves the smoothed value a third of the way (less for a low weight). Refused beyond `MAX_OFFSET_DEG`.
     pub fn learn(&mut self, side: Side, dra_deg: f64, ddec_deg: f64, weight: f64, now: i64) -> bool {
+        self.learn_as(side, dra_deg, ddec_deg, weight, now, true)
+    }
+
+    /// As `learn`; `centred` false for a value corrected from an off-centre object: it is smoothed in like any other but is not kept as the
+    /// reference that later off-centre values are checked against.
+    pub fn learn_as(&mut self, side: Side, dra_deg: f64, ddec_deg: f64, weight: f64, now: i64, centred: bool) -> bool {
         if !(dra_deg.is_finite() && ddec_deg.is_finite()) || dra_deg.abs() > MAX_OFFSET_DEG || ddec_deg.abs() > MAX_OFFSET_DEG {
             return false;
         }
         let w = weight.clamp(0.05, 1.0);
+        if centred {
+            match side { Side::East => self.centred_east = Some((dra_deg, ddec_deg, now)), Side::West => self.centred_west = Some((dra_deg, ddec_deg, now)) }
+        }
         let slot = self.side_mut(side);
         *slot = Some(match *slot {
             Some(o) if now - o.at <= FRESH_S => {
@@ -131,6 +183,12 @@ impl Store {
         let (jra, jdec, jat) = self.jump.filter(|j| (0..=i64::MAX).contains(&(now - j.2)))?;
         let _ = jat;
         Some(Used { side, dra_deg: o.dra_deg + sign * jra, ddec_deg: o.ddec_deg + sign * jdec, derived: true, old: now - o.at > FRESH_S })
+    }
+
+    /// The last value learned with the object centred on this side, when it is younger than `FRESH_S`.
+    pub fn centred_reference(&self, side: Side, now: i64) -> Option<(f64, f64)> {
+        let r = match side { Side::East => self.centred_east, Side::West => self.centred_west }?;
+        (0..=FRESH_S).contains(&(now - r.2)).then_some((r.0, r.1))
     }
 
     pub fn clear(&mut self) { *self = Store::default(); }
@@ -203,7 +261,7 @@ mod tests {
         let (jra, jdec, _) = s.jump.unwrap();
         assert!((jra - (-0.488)).abs() < 1e-9 && (jdec - 1.642).abs() < 1e-9, "{jra} {jdec}"); // the 1.7 degrees of #280
         // another day: only the east side is learned (the Sun centred in the morning); the west offset for the flip comes from the jump
-        let mut next = Store { east: None, west: None, jump: s.jump };
+        let mut next = Store { jump: s.jump, ..Store::default() };
         next.learn(Side::East, EAST.0 + 0.1, EAST.1 - 0.2, 1.0, T0 + 86_400);
         let w = next.offset_for(Side::West, T0 + 86_400 + 60).unwrap();
         assert!(w.derived && !w.old);
@@ -255,5 +313,112 @@ mod tests {
         assert!(near < 0.25, "{near}");
         // a few dozen looks, not hundreds: about 3 s of waiting and a short slew each
         assert!(v.len() > 40 && v.len() < 120, "{}", v.len());
+    }
+
+    // ---- an object off the optical axis ----
+
+    /// A synthetic camera: the picture shows the sky turned by `theta_deg`, mirrored or not, `scale` arcseconds per pixel, with north up and east to the
+    /// left at theta 0 (the usual view). Sky displacement from the axis (east, north) in degrees -> picture displacement in pixels (x right, y down).
+    /// This is the physics, written without the calibration or the derivation under test.
+    fn image_of(sky: (f64, f64), theta_deg: f64, mirrored: bool, scale: f64) -> Vec2 {
+        let k = 3600.0 / scale;
+        let (x0, y0) = (-sky.0 * k, -sky.1 * k); // east left, north up
+        let y0 = if mirrored { -y0 } else { y0 };
+        let t = theta_deg.to_radians();
+        Vec2::new(t.cos() * x0 - t.sin() * y0, t.sin() * x0 + t.cos() * y0)
+    }
+
+    /// The calibration the guider would measure: pulse axis 1 and axis 2 in the positive direction (east and north for `signs` = (1, 1)) and see where
+    /// the picture of a fixed object goes. Pointing east by `e` makes the object's sky displacement from the axis `-e`.
+    fn measured_calibration(theta_deg: f64, mirrored: bool, scale: f64, signs: (f64, f64)) -> Calibration {
+        let one = 0.01; // degrees of pointing change
+        let (a, b) = (image_of((-signs.0 * one, 0.0), theta_deg, mirrored, scale), image_of((0.0, -signs.1 * one), theta_deg, mirrored, scale));
+        Calibration::from_motion(a, b, 4.0, 0.5).expect("the two directions are independent")
+    }
+
+    /// One saved-off-centre round trip: the axis is at a known place, the object at `d_sky` from it, the mount's reading is wrong by `off_true`.
+    fn recovered(cal: &Calibration, theta: f64, mirrored: bool, scale: f64, signs: (f64, f64), d_sky: (f64, f64), off_true: (f64, f64)) -> (f64, f64) {
+        let truth = (10.0, 20.0);
+        let axis = apply(truth, -d_sky.0, -d_sky.1); // where the telescope really points
+        let mount = apply(axis, off_true.0, off_true.1); // what the mount says
+        let measured = measure(mount, truth);
+        let d_img = image_of(d_sky, theta, mirrored, scale);
+        let seen = object_off_axis(d_img, cal, scale, signs).expect("a usable calibration");
+        corrected_offset(measured, seen)
+    }
+
+    #[test]
+    fn an_off_centre_object_gives_back_the_mounts_true_offset_for_any_orientation_and_parity() {
+        let off_true = (0.21, -0.83);
+        for scale in [0.5, 1.1, 2.3] {
+            for mirrored in [false, true] {
+                for theta in [0.0, 37.0, 90.0, 135.0, -80.0, 180.0, 209.0] {
+                    let signs = (1.0, 1.0);
+                    let cal = measured_calibration(theta, mirrored, scale, signs);
+                    for d_sky in [(0.08, -0.05), (-0.12, 0.03), (0.0, 0.1), (-0.07, -0.09)] {
+                        let (a, b) = recovered(&cal, theta, mirrored, scale, signs, d_sky, off_true);
+                        assert!((a - off_true.0).abs() < 0.01 && (b - off_true.1).abs() < 0.01,
+                            "theta {theta} mirrored {mirrored} scale {scale} object {d_sky:?}: got ({a:.4}, {b:.4}), the mount's own is {off_true:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_other_side_of_the_pier_turns_the_picture_and_its_calibration_and_still_gives_the_same_answer() {
+        let off_true = (-0.26, 0.53);
+        for mirrored in [false, true] {
+            for theta in [0.0, 52.0, 140.0] {
+                let signs = (1.0, 1.0);
+                let east = measured_calibration(theta, mirrored, 0.8, signs);
+                // after the flip the picture is turned half a revolution: the calibration is the flipped one (as the flip does it) and measuring it afresh agrees
+                let west = rustflare_tracking::flip::flipped_calibration(&east).unwrap();
+                let fresh = measured_calibration(theta + 180.0, mirrored, 0.8, signs);
+                for (a, b) in [(west.primary_dir, fresh.primary_dir), (west.secondary_dir, fresh.secondary_dir)] {
+                    assert!((a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9, "the flipped calibration is the one of a picture turned 180 degrees");
+                }
+                let (x, y) = recovered(&west, theta + 180.0, mirrored, 0.8, signs, (0.06, -0.11), off_true);
+                assert!((x - off_true.0).abs() < 0.01 && (y - off_true.1).abs() < 0.01, "({x}, {y})");
+                // the pre-flip calibration used on the turned picture is the wrong-side mistake: the answer is off by about twice the displacement
+                let (wx, wy) = recovered(&east, theta + 180.0, mirrored, 0.8, signs, (0.06, -0.11), off_true);
+                assert!(!agree((wx, wy), off_true, REFERENCE_AGREE_DEG) || (0.06f64).hypot(0.11) < 0.05, "the other side's calibration must not pass unnoticed");
+            }
+        }
+    }
+
+    #[test]
+    fn a_mount_whose_positive_guide_is_west_and_south_is_covered_by_its_signs() {
+        let off_true = (0.1, 0.4);
+        let signs = (-1.0, -1.0);
+        let cal = measured_calibration(25.0, false, 1.0, signs);
+        let (a, b) = recovered(&cal, 25.0, false, 1.0, signs, (0.09, 0.07), off_true);
+        assert!((a - off_true.0).abs() < 0.01 && (b - off_true.1).abs() < 0.01, "({a}, {b})");
+        // with the wrong signs the same picture gives the wrong answer, far outside what the reference check allows
+        let (a, b) = recovered(&cal, 25.0, false, 1.0, (1.0, 1.0), (0.09, 0.07), off_true);
+        assert!(!agree((a, b), off_true, REFERENCE_AGREE_DEG), "({a}, {b})");
+    }
+
+    #[test]
+    fn an_object_on_the_axis_needs_no_correction_and_nonsense_gives_nothing() {
+        let cal = measured_calibration(10.0, false, 1.0, (1.0, 1.0));
+        let (e, n) = object_off_axis(Vec2::new(0.0, 0.0), &cal, 1.0, (1.0, 1.0)).unwrap();
+        assert!(e.abs() < 1e-12 && n.abs() < 1e-12);
+        assert!(object_off_axis(Vec2::new(10.0, 10.0), &cal, 0.0, (1.0, 1.0)).is_none());
+        assert!(object_off_axis(Vec2::new(f64::NAN, 1.0), &cal, 1.0, (1.0, 1.0)).is_none());
+    }
+
+    #[test]
+    fn only_a_centred_value_is_a_reference_and_it_goes_stale() {
+        let mut s = Store::default();
+        assert!(s.learn_as(Side::East, 0.2, -1.0, 1.0, T0, false));
+        assert!(s.centred_reference(Side::East, T0 + 10).is_none(), "an off-centre value is never the reference");
+        assert!(s.learn(Side::East, 0.22, -1.1, 1.0, T0 + 60));
+        assert_eq!(s.centred_reference(Side::East, T0 + 70), Some((0.22, -1.1)));
+        assert!(s.centred_reference(Side::West, T0 + 70).is_none());
+        assert!(s.centred_reference(Side::East, T0 + 60 + FRESH_S + 1).is_none(), "older than 12 hours");
+        // an off-centre one afterwards does not replace it
+        s.learn_as(Side::East, 0.3, -1.0, 1.0, T0 + 120, false);
+        assert_eq!(s.centred_reference(Side::East, T0 + 130), Some((0.22, -1.1)));
     }
 }

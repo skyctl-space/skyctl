@@ -284,6 +284,9 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
         })
     }
 
+    /// Positive axis 1 is `:Mge#` (east) and positive axis 2 is `:Mgn#` (north) below.
+    fn guide_sky_signs(&self) -> Option<(f64, f64)> { Some((1.0, 1.0)) }
+
     fn guide(&mut self, a1: RadPerSec, a2: RadPerSec) -> Result<()> {
         let moving = !(a1.is_zero() && a2.is_zero());
         if moving && !self.tracking {
