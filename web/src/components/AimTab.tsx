@@ -321,6 +321,27 @@ function MountClock({ status, openMore, focus, onOpen }: { status: Status; openM
   )
 }
 
+/** The mount's pointing offset (ADR 0047): what Go to and the flip add to their target so the object lands in the picture. */
+function PointingNote({ status }: { status: Status }) {
+  const { err, busy, run } = useAction()
+  const o = status.mount?.pointing_offset
+  const age = (s: number) => (s < 90 ? 'a moment' : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`)
+  const deg = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}°`
+  return (
+    <div className="pointing-note">
+      {o && (
+        <p className="hint-text" role="note">
+          Go to and the flip add a pointing offset ({deg(o.dra_deg)} across, {deg(o.ddec_deg)} up) to land the object in the picture: {o.derived ? 'worked out from the other side of the pier' : `learned ${age(o.age_s)} ago on the ${o.side} side`}{o.old ? ', and old: centre the object and it is learned again' : ''}.
+          {' '}<button type="button" className="link" disabled={busy} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>Forget it</button>
+        </p>
+      )}
+      <button type="button" className="small" disabled={busy} onClick={() => run(() => api('POST', '/mount/pointing-offset', { learn: true }))}>Remember where it is now</button>
+      <div className="hint-text">With the Sun, Moon or planet centred: the mount's own coordinates differ from the sky's, and this keeps the difference for the next Go to and flip. It is also learned by itself after the object has been centred for a few seconds.</div>
+      <ErrorLine error={err} />
+    </div>
+  )
+}
+
 /** Slew to where the Sun, Moon or a bright planet is now, then switch tracking on at its rate. Needs a saved site and a trustworthy clock. */
 export function GoToSun({ status, disabled, openMore }: { status: Status; disabled: boolean; openMore?: (focus: string) => void }) {
   const [ask, setAsk] = useState(false)
@@ -391,6 +412,7 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
       )}
       {alt != null && !planet && sky && <div className={below ? 'gate-why hint-text' : 'hint-text'} id={below ? 'why-goto-below' : undefined}>Sun now: altitude {sky.altitude_deg.toFixed(1)}°, azimuth {sky.azimuth_deg.toFixed(0)}°{sky.altitude_deg < 0 ? ' (below the horizon: Go to is off until it rises)' : ''}</div>}
       {planet && <div className={below ? 'gate-why hint-text' : 'hint-text'} id={below ? 'why-goto-below' : undefined}>{planet.name} now: altitude {planet.altitude_deg.toFixed(1)}°, azimuth {planet.azimuth_deg.toFixed(0)}°{below ? ' (below the horizon: Go to is off until it rises)' : ''}</div>}
+      <PointingNote status={status} />
       <ErrorLine error={err} />
     </div>
   )
