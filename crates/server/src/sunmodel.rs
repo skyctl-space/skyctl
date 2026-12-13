@@ -57,6 +57,8 @@ pub struct SunModel {
     /// Long-term drift (px/s) learned while the images were good: the starting guess after a re-lock, and what keeps
     /// the prediction honest when clouds or an eclipse hide the Sun for long. Turns over with the image at a meridian flip.
     learned: Option<Vec2>,
+    /// The picture is dim (see `DIM_FRACTION`): a measurement may confirm the model but never re-lock it.
+    dim: bool,
     /// Smallest believable step, pixels. 0 for the Sun: its gates are a fraction of its radius (300 to 1,200 px). A planet 25 px across
     /// would get a gate of 1.5 px, which the seeing alone exceeds, so for it the gates are at least this many pixels (and the radius,
     /// which comes from a handful of pixels, is trusted loosely).
@@ -90,7 +92,26 @@ pub fn too_dark(good: Option<f64>, level: f64) -> bool {
     good.is_some_and(|g| level < DARK_FRACTION * g)
 }
 
+/// Between `DARK_FRACTION` and this fraction of the brightness seen in good light the picture is dim, not dark: a fit is possible but can be
+/// garbage, and a dim cloud scene that does not change gives the same wrong circle frame after frame, which then "agrees with itself" and
+/// re-locks the model there (seen on the real Sun on 2026-12-12: after a dark spell of 20 s a circle 1,700 px from the Sun, outside the frame,
+/// was taken for 12 s). While dim, measurements may only confirm what the model already believes.
+pub const DIM_FRACTION: f64 = 0.15;
+
+/// True when `level` is dim: above the dark limit but under `DIM_FRACTION` of the good light.
+pub fn too_dim_to_relock(good: Option<f64>, level: f64) -> bool {
+    good.is_some_and(|g| level < DIM_FRACTION * g)
+}
+
 impl SunModel {
+    /// The picture is dim: a measurement that disagrees with the model is dropped, not kept to re-lock on later.
+    pub fn set_dim(&mut self, dim: bool) {
+        if dim && !self.dim {
+            self.pending.clear(); // what was gathered in better light is not a witness for this
+        }
+        self.dim = dim;
+    }
+
     /// The absolute floor of the gates in pixels (see `gate_floor_px`); 0 restores the Sun's gates exactly.
     pub fn set_gate_floor(&mut self, px: f64) {
         self.gate_floor_px = px.max(0.0);
@@ -215,7 +236,7 @@ impl SunModel {
                 s.confirmed = s.confirmed.saturating_add(1);
                 predicted = false;
                 self.pending.clear();
-            } else {
+            } else if !self.dim {
                 self.pending.push((now, m));
             }
         }
@@ -435,6 +456,39 @@ mod tests {
             e = m.update(Some(loc(1000.0 + 20.0 * i as f64, 700.0, 1200.0)), t0 + Duration::from_millis(40 * i as u64), D, true, None);
         }
         assert!((e.unwrap().sun.pos.x - (1000.0 + 20.0 * 39.0)).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_dim_scene_that_repeats_the_same_wrong_circle_does_not_relock_the_model() {
+        // 2026-12-12: after about 20 s of dark the first dim frames gave one wrong circle, 1,700 px away, again and again
+        let (mut m, t0) = (SunModel::default(), Instant::now());
+        run(&mut m, t0, 0, 100, |_| Some(loc(1143.0, 1605.0, 1218.0)));
+        run(&mut m, t0, 100, 500, |_| None); // the dark spell: the model predicts
+        m.set_dim(true);
+        let e = run(&mut m, t0, 600, 200, |_| Some(loc(2872.0, 1493.0, 1231.0))); // the same false circle, 8 s of it
+        assert!((e.sun.pos.x - 1143.0).abs() < 200.0 && (e.sun.pos.y - 1605.0).abs() < 200.0, "relocked on the false circle: {:?}", e.sun);
+        // the light comes back: the real Sun is found again, and so is a real move
+        m.set_dim(false);
+        let e = run(&mut m, t0, 800, 60, |_| Some(loc(1160.0, 1590.0, 1231.0)));
+        assert!((e.sun.pos.x - 1160.0).abs() < 60.0 && (e.sun.pos.y - 1590.0).abs() < 60.0, "{:?}", e.sun);
+    }
+
+    #[test]
+    fn in_good_light_the_model_still_relocks_on_a_steady_new_position() {
+        let (mut m, t0) = (SunModel::default(), Instant::now());
+        run(&mut m, t0, 0, 100, |_| Some(loc(1143.0, 1605.0, 1218.0)));
+        m.set_dim(false);
+        let e = run(&mut m, t0, 100, 200, |_| Some(loc(1700.0, 1300.0, 1218.0)));
+        assert!((e.sun.pos.x - 1700.0).abs() < 60.0, "{:?}", e.sun);
+    }
+
+    #[test]
+    fn dim_means_under_a_sixth_of_good_light_but_not_dark() {
+        assert!(too_dim_to_relock(Some(0.3), 0.0156));
+        assert!(too_dim_to_relock(Some(0.3), 0.04));
+        assert!(!too_dim_to_relock(Some(0.3), 0.06));
+        assert!(!too_dim_to_relock(Some(0.3), 0.3));
+        assert!(!too_dim_to_relock(None, 0.0));
     }
 
     #[test]
