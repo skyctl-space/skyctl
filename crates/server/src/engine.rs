@@ -3945,8 +3945,18 @@ impl Engine {
                 let p = g.to_sensor(loc.pos);
                 let off_px = ((p.x - sw / 2.0).powi(2) + (p.y - sh / 2.0).powi(2)).sqrt();
                 let off_arcmin = self.status.optics.scale_arcsec_per_px.map(|a| off_px * a / 60.0);
+                let (mut ra, mut dec) = (ra, dec);
+                let mut off_centre: Option<f64> = None; // degrees the sync was corrected by for an object off the axis
                 if off_px > 0.08 * sw.min(sh) {
-                    return Err(format!("{name} is {:.0} px{} from the middle of the sensor (the optical axis): centre it first with the pad or Hold position, then sync", off_px, off_arcmin.map_or(String::new(), |a| format!(" ({a:.1}')"))));
+                    let refuse = format!("{name} is {:.0} px{} from the middle of the sensor (the optical axis): centre it first with the pad or Hold position, then sync", off_px, off_arcmin.map_or(String::new(), |a| format!(" ({a:.1}')")));
+                    // a mount that reports its guide directions, with a calibration for THIS side of the pier (ADR 0047): the optical axis points at the object's
+                    // true position minus where the object is from the axis, and that is what the mount is told
+                    let can_correct = self.mount.as_ref().is_some_and(|m| m.guide_sky_signs().is_some()) && self.calibration.is_some();
+                    let side = self.pointing_side().filter(|side| can_correct && self.cal_side == Some(*side)).ok_or(refuse)?;
+                    let d_frame = Vec2::new((p.x - sw / 2.0) / g.scale, (p.y - sh / 2.0) / g.scale);
+                    let (e, n) = self.off_centre_correction(d_frame, off_px, side, "centre it first with the pad or Hold position, then sync")?;
+                    (ra, dec) = crate::pointing::apply((ra, dec), -e, -n);
+                    off_centre = Some((e * e + n * n).sqrt());
                 }
                 // the meridian rule of the mount's own protocol: not after it has tracked across the meridian since it was positioned
                 let lst = rustflare_tracking::solar::local_sidereal_hours(now, site.longitude);
@@ -3975,10 +3985,11 @@ impl Engine {
                 }
                 std::thread::sleep(Duration::from_millis(400));
                 let after = self.mount.as_mut().and_then(|m| m.equatorial().ok().flatten()).map(|(r, d)| rustflare_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
-                self.event("mount_sync", json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "ra_hours": ra, "dec_deg": dec, "side_known": !unknown_side }));
-                self.notice("info", format!("The mount is synced to {name}{}.", before.map_or(String::new(), |b| if b >= 120.0 { format!(" (its model was {:.1} degrees off)", b / 60.0) } else { format!(" (its model was {b:.1}' off)") })));
+                self.event("mount_sync", json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "ra_hours": ra, "dec_deg": dec, "side_known": !unknown_side }));
+                let framed = off_centre.map_or(String::new(), |d| format!(", which was {off_px:.0} px off the centre (the sync was corrected by {d:.2} degrees for that)"));
+                self.notice("info", format!("The mount is synced to {name}{framed}{}.", before.map_or(String::new(), |b| if b >= 120.0 { format!(" (its model was {:.1} degrees off)", b / 60.0) } else { format!(" (its model was {b:.1}' off)") })));
                 self.publish();
-                Ok(json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "side_known": !unknown_side }))
+                Ok(json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "side_known": !unknown_side }))
             }
             Command::PlateSolve { blind } => self.cmd_plate_solve(blind),
             Command::SolveCancel => self.cmd_solve_cancel(),
@@ -5109,8 +5120,7 @@ impl Engine {
 
     /// Why an object off the optical axis cannot be used for the offset, or what to correct it by: (east, north) in degrees on the sky, the object
     /// minus the axis. Only the owner's button gets here, and only with a calibration for this side of the pier (see `pointing::object_off_axis`).
-    fn off_centre_correction(&self, d_frame: Vec2, off_px: f64, side: crate::calstore::Side) -> Result<(f64, f64), String> {
-        let centre_it = "centre the object (within 8 percent of the sensor from its middle) and press it again";
+    fn off_centre_correction(&self, d_frame: Vec2, off_px: f64, side: crate::calstore::Side, centre_it: &str) -> Result<(f64, f64), String> {
         let cal = self.calibration.ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and there is no guiding calibration to say which way the picture is turned: calibrate guiding, or {centre_it}"))?;
         if self.cal_side != Some(side) {
             return Err(format!("the object is {off_px:.0} px from the middle of the sensor and the guiding calibration is not known to be for the {} side of the pier the mount is on (measure it again on this side, or {centre_it})", side.word()));
@@ -5140,7 +5150,7 @@ impl Engine {
         let (mut dra, mut ddec) = crate::pointing::measure((ra, dec), truth);
         let mut off_centre = None;
         if let Readiness::OffCentre { d_frame, off_px } = ready {
-            let (e, n) = self.off_centre_correction(d_frame, off_px, side)?;
+            let (e, n) = self.off_centre_correction(d_frame, off_px, side, "centre the object (within 8 percent of the sensor from its middle) and press it again")?;
             let (cra, cdec) = crate::pointing::corrected_offset((dra, ddec), (e, n));
             // the safety net against a wrong sign: a value learned with the object centred, on this side, in the last 12 hours must agree
             if let Some(r) = self.pointing.centred_reference(side, unix as i64) {

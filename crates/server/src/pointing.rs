@@ -466,6 +466,44 @@ mod tests {
         }
     }
 
+    /// What a Sync tells the mount for an object off the axis: the true position minus the object's displacement (what the engine does).
+    fn sync_position(truth: (f64, f64), d_img: Vec2, cal: &Calibration, scale: f64, signs: (f64, f64), dec_pier: bool, side: Side) -> Option<((f64, f64), (f64, f64))> {
+        let (e, n) = off_centre_correction(d_img, cal, scale, signs, dec_pier, side)?;
+        Some((apply(truth, -e, -n), (e, n)))
+    }
+
+    #[test]
+    fn a_sync_off_the_axis_gives_the_mount_the_true_axis_position_on_both_sides_of_the_pier() {
+        let truth = (10.0, 20.0);
+        for mirrored in [false, true] {
+            for theta in [0.0, 33.0, 115.0, -70.0] {
+                let east = measured_calibration(theta, mirrored, 0.78, (1.0, 1.0));
+                let west = measured_calibration(theta + 180.0, mirrored, 0.78, (1.0, -1.0)); // :Mgn# is south there
+                for (cal, th, side) in [(&east, theta, Side::East), (&west, theta + 180.0, Side::West)] {
+                    for d_sky in [(0.06, -0.11), (-0.1, 0.05), (0.2, 0.15), (0.0, 0.0)] {
+                        let axis = apply(truth, -d_sky.0, -d_sky.1); // where the telescope really points
+                        let d_img = image_of(d_sky, th, mirrored, 0.78);
+                        let (pos, (e, n)) = sync_position(truth, d_img, cal, 0.78, (1.0, 1.0), true, side).unwrap();
+                        let off = measure(pos, axis);
+                        assert!(off.0.abs() < 0.01 && off.1.abs() < 0.01, "{side:?} theta {th} mirrored {mirrored} object {d_sky:?}: synced {pos:?}, the axis is {axis:?}");
+                        assert!((e - d_sky.0).abs() < 0.01 && (n - d_sky.1).abs() < 0.01);
+                    }
+                }
+                // the Dec sign of the east side used on the west side puts the sync wrong in Dec
+                let d_sky = (0.0, 0.15);
+                let (pos, _) = sync_position(truth, image_of(d_sky, theta + 180.0, mirrored, 0.78), &west, 0.78, (1.0, 1.0), false, Side::West).unwrap();
+                assert!(measure(pos, apply(truth, -d_sky.0, -d_sky.1)).1.abs() > 0.1);
+            }
+        }
+    }
+
+    #[test]
+    fn a_sync_position_is_refused_for_a_scale_or_picture_that_cannot_be_used() {
+        let cal = measured_calibration(10.0, false, 1.0, (1.0, 1.0));
+        assert!(sync_position((1.0, 2.0), Vec2::new(10.0, 10.0), &cal, 0.0, (1.0, 1.0), true, Side::East).is_none());
+        assert!(sync_position((1.0, 2.0), Vec2::new(f64::NAN, 1.0), &cal, 1.0, (1.0, 1.0), true, Side::East).is_none());
+    }
+
     #[test]
     fn the_real_am3_numbers_of_2026_12_13_give_the_offset_measured_with_the_sun_centred() {
         // west calibration measured after the flip, 0.78 arcsec/px (1172.5 mm, 4.5 um); the Sun 379 px right and 726 px below the frame centre
