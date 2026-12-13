@@ -13,6 +13,7 @@ A clear night with a planet (Saturn or Jupiter, Mars when it is up) on the ASI53
 ## 1. Go to the planet and the rate (#89 is closed; this is a quick look)
 
 - [ ] Aim > Go to > the planet. Tracking switches on at the sidereal rate. Over several minutes the planet stays in the frame.
+- [ ] Pointing offset (0.23.0): centre the planet and tap the chip *Centre the planet, then tap here*. A planet's centroid counts for less than the Sun's or the Moon's limb. Write down the offset shown on the Aim tab.
 - [ ] After a restart of the service the screen still shows the rate the mount holds.
 
 ## 2. Tracking and guiding on the planet

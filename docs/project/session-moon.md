@@ -17,6 +17,7 @@ The Moon by day or night works. Use the telescope and camera you want to keep us
 - [ ] Check the rate on screen says **Lunar**, and over several minutes the Moon stays in the frame without help.
 - [ ] Restart the service (or reconnect the mount) with the mount tracking at the lunar rate. The screen shows **Lunar**, not Solar (the AM3 and iOptron mounts are read back; Sky-Watcher and OnStep keep the last rate the app knew).
 - **Passed when:** the rate shown is the rate the mount holds, before and after the restart.
+- [ ] Pointing offset (0.23.0): after the Go to, centre the Moon and tap *Centre the Moon, then tap here* (or leave it centred 5 seconds). Write down whether the offset shown on the Aim tab is near the Sun's of the same day (the error is the mount's, not the body's).
 
 ## 2. The outline and the radius (#107's Moon half)
 

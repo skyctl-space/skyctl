@@ -2,16 +2,16 @@
 
 The living plan: where the project stands, what is left before 1.0, what is waiting on whom, and what we decided and why. It is kept by hand (the `plan-sync` skill in `.claude/skills/` says how), so nobody has to rebuild it from the board. The board and the issues stay the source of truth for each item; this page is the map. What 1.0 means is written in the [roadmap](roadmap.md#what-1-0-means).
 
-**Last updated:** 2026-12-12 (after the issue-by-issue review and the first round of work from it).
+**Last updated:** 2026-12-13 (0.23.0 released and on the Pi).
 
 ## Snapshot
 
 | | |
 |---|---|
-| Latest release | **0.22.4** (2026-12-12): the Player One filter wheel (confirmed working on a real wheel on 2026-12-13), the stacker fix, the dim-picture fix for the Sun model, the saved tracking rate, the Record tab phone layout, the Go to card |
-| On the owner's Pi | 0.22.3, installed 2026-12-12 (0.22.4 and what follows are not on it yet). Session log must be switched on again after every restart |
-| Merged, not released | the mount's pointing offset learned per pier side and added to Go to and the flip, with the "Centre the Sun, then tap here" chip (#394, #280 part 1); every device disconnected the same way (#395); the rarely used rail items under one Tools button on a phone in portrait (#397); ADR 0021 amended for Plate solve (#396). The next release is **0.23** |
-| Open pull requests | none |
+| Latest release | **0.23.0** (2026-12-13): the mount's pointing offset learned per pier side and added to Go to and the flip, with the "Centre the Sun, then tap here" chip (#280 part 1); every device disconnected the same way; the Tools button on a phone in portrait; Plate solve may be hidden on the Sun profiles. 0.22.4 (2026-12-12) had the Player One filter wheel (confirmed on a real wheel 2026-12-13), the stacker fix, the dim-picture fix, the saved tracking rate and the Go to card |
+| On the owner's Pi | 0.23.0, installed 2026-12-13 with the Pi idle. Session log must be switched on again after every restart |
+| Merged, not released | nothing |
+| Open pull requests | two from an outside contributor, under review: #399 (colour stacking modes no longer greyed, #369) and #400 (turn recordings over after a flip, #81) |
 | Board | Done and Needs hardware are in step with GitHub. Gates are the milestone **1.0**; wanted features carry the label `wanted-for-1.0` |
 | Next real events | translations start the week of 2026-12-14; the annular or partial eclipse of 2027-02-06 (the real test of the eclipse support); a total eclipse on 2027-08-02 |
 
@@ -47,9 +47,8 @@ All must be closed for 1.0. Each row says the next action and who does it.
 |---|---|---|
 | Contributor with the ToupTek, Gemini, Sky-Watcher and Player One gear (GitHub phil1789) | Optional checks, no deadline; asked for help on #365 to #369. Answered #224 (done) and #341 (no Player One wheel) | the issues |
 | The friend with the x86 mini PC | Update to 0.22.3 and choose the folder on his large partition (More > Storage). We do not know which account his service runs as; the entry and the hint work either way | owner relays |
-| Owner | Decide whether to start step 1 of the Go to card change (the control inside the card when idle, the Aim tab unchanged) | chat |
 | Owner | Read the UI guidelines page and the consistency critique (#391) and decide, item by item, which picture-time controls still living in the tabs move to the left rail and its cards | #391 |
-| Owner | A flip, a Moon session and the end-of-session power-off test, all with the session log on | the checklists |
+| Owner | Look at the Record tab and the Go to card on the phone (#283; then the Aim tab's Go to may become a launcher). Field checks with the session log on: the dark spell (#96), a Go to and a flip with the offset chip (#280), a Moon session (#129), the end-of-session power-off (#155) | the checklists |
 
 ## What we measured (keep, it drives the code)
 
@@ -64,6 +63,7 @@ All must be closed for 1.0. Each row says the next action and who does it.
 
 Newest first. One line each: date, what, why.
 
+- 2026-12-13: 0.23 is cut and deployed to the owner's Pi; the next work is #280 part 2 (the search after a flip). The dedicated service account idea is dropped. The session checklists carry the field checks for the pointing offset and its chip.
 - 2026-12-13: the Player One filter wheel is confirmed working on a real wheel (#341 closed); the next release is numbered 0.23, not 0.22.5.
 - 2026-12-12: Plate solve may be hidden on the Sun profiles; it is the one decided exception to ADR 0021 (a Sun user never has stars). Devices are disconnected the same way (a quiet Disconnect in their own section). On a phone in portrait the rarely used rail items sit under one Tools button.
 - 2026-12-12: ADR 0047 accepted: the search after a flip may move the mount by itself, out to 1.8 degrees; any centred body (Sun, Moon, planet) updates the pointing offset, planets weighted lower.
@@ -76,7 +76,7 @@ Newest first. One line each: date, what, why.
 - 2026-12-12: translations are 1.1.
 - 2026-12-12: the Sun model and shadow-proof detection (#79) count as verified by the real sessions; a later problem is a new bug.
 - 2026-12-12: the right-hand settings rail (#282) is dropped; the app stays with tabs and Hide controls.
-- 2026-12-12: the service account stays the installing user for now; a dedicated `rustflare` account with a narrow privileged helper was discussed and parked (a hand-mounted root-owned drive and exFAT sticks are the hard cases). Revisit if the hint shows up in the field.
+- 2026-12-12: the service account stays the installing user; the second-partition storage entry and a hint cover the rest. A dedicated `rustflare` account with a narrow privileged helper was discussed (a hand-mounted root-owned drive and exFAT sticks are the hard cases) and, on 2026-12-13, dropped altogether.
 - 2026-12-12: the second-partition storage entry points at a folder in the service account's home; no installer step that creates folders.
 - 2026-12-12: closed as verified or by decision, with a note on each issue: #79, #80, #82, #89, #101, #102, #107, #132, #154, #224, #226, #281, #282.
 
