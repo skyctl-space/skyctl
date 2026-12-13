@@ -1,5 +1,7 @@
 # What to test on the next sunny day
 
+> Since 2026-12-12 the current checklists are separate pages: [Sun](session-sun.md), [planet](session-planet.md) and [Moon](session-moon.md), tied to the [plan to 1.0](plan-1.0.md). This page keeps the older, longer notes.
+
 Everything below was built and tested on the simulators, and some of it was run once on the Sun on 2026-11-26. Each line says what to do, what to look at and when it counts as passed. The issue numbers are on the [board](https://github.com/ddompe/rustflare/issues). Version 0.8.2 is assumed.
 
 ## A clear night with the ASI533MC on the C11

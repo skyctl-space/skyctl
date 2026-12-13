@@ -1,0 +1,79 @@
+# Plan to 1.0
+
+The living plan: where the project stands, what is left before 1.0, what is waiting on whom, and what we decided and why. It is kept by hand (the `plan-sync` skill in `.claude/skills/` says how), so nobody has to rebuild it from the board. The board and the issues stay the source of truth for each item; this page is the map. What 1.0 means is written in the [roadmap](roadmap.md#what-1-0-means).
+
+**Last updated:** 2026-12-12 (after the issue-by-issue review).
+
+## Snapshot
+
+| | |
+|---|---|
+| Latest release | **0.22.3** (2026-12-12): typed storage folder with its size, the live picture reopening after Safari returns, a binned Player One colour camera keeps its Bayer pattern, the second-partition entry in the owner's home |
+| On the owner's Pi | 0.22.3, installed 2026-12-12. Session log must be switched on again after every restart |
+| Merged, not released | the stacker no longer stays paused after a recording stopped between bursts (#383, #377), a saved guiding calibration is not judged while the mount is at home or parked (#376) |
+| Open pull requests | #384 (this plan's roadmap section) |
+| Board | Done and Needs hardware are in step with GitHub. Gates are the milestone **1.0**; wanted features carry the label `wanted-for-1.0` |
+| Next real events | translations start the week of 2026-12-14; the annular or partial eclipse of 2027-02-06 (the real test of the eclipse support); a total eclipse on 2027-08-02 |
+
+## Gates (milestone 1.0)
+
+All must be closed for 1.0. Each row says the next action and who does it.
+
+| Issue | What | State | Next action |
+|---|---|---|---|
+| [#96](https://github.com/ddompe/rustflare/issues/96) | The Sun model accepted a false position when the picture went dark | Fixed once; a new variant seen on 2026-12-12: after a dark spell of about 20 s the first dim frames gave a fit about 1700 px outside the frame, accepted for about 12 s. No guide pulse was sent, so the mount did not move | Code: refuse a position outside the frame or a jump of more than a fraction of the radius, and require a minimum picture level for the first fit after a dark spell. Then check on the Sun with the cover test ([Sun checklist](session-sun.md)) |
+| [#280](https://github.com/ddompe/rustflare/issues/280) | After a meridian flip the Sun lands about 1.7 degrees away (about four frames) | Verified from the logs of a real flip that our numbers are right; the miss is the optics (see *What we measured*) | Code: learn the pointing offset per pier side and use it for Go to Sun and the flip, search a few frames around the target after the flip when no offset is known. Owner: a flip with the new build |
+| [#155](https://github.com/ddompe/rustflare/issues/155) | The unattended end of a session: mount home, Pi powered off | Never run on the real Pi (the cooler step cannot be tried: the Apollo-M MINI has no cooler) | Owner: the test in the [Sun checklist](session-sun.md), last item of a session |
+| [#129](https://github.com/ddompe/rustflare/issues/129) | Guiding on the Moon, with #216 (rate after a reconnect) and #217 (false "picture went dark" on the Moon) | Built and tested on frames offline; no real Moon session since | Owner: one session with the [Moon checklist](session-moon.md) |
+| [#283](https://github.com/ddompe/rustflare/issues/283) | Three layout defects on the Record tab on a phone | Not started | Code: reproduce at 320, 360, 390 and 412 px, fix, screenshots |
+
+## Wanted for 1.0 (label `wanted-for-1.0`, may slip to 1.1)
+
+[#81](https://github.com/ddompe/rustflare/issues/81) image turn-over after a flip; [#122](https://github.com/ddompe/rustflare/issues/122) seeing per frame and burst; [#125](https://github.com/ddompe/rustflare/issues/125) scale from a star drift; [#218](https://github.com/ddompe/rustflare/issues/218) Sync from a Moon feature; [#369](https://github.com/ddompe/rustflare/issues/369) colour stacking on a real colour camera; [#90](https://github.com/ddompe/rustflare/issues/90) stacker speed while the camera streams; [#153](https://github.com/ddompe/rustflare/issues/153) EAF temperature log; [#227](https://github.com/ddompe/rustflare/issues/227) ASI533MC frame rate; [#134](https://github.com/ddompe/rustflare/issues/134) Baily's beads; [#144](https://github.com/ddompe/rustflare/issues/144) ephemeris precision; [#368](https://github.com/ddompe/rustflare/issues/368) saved tracking rate for Sky-Watcher and OnStep.
+
+## Not gates
+
+- The eclipse support ([#141](https://github.com/ddompe/rustflare/issues/141)) ships as built and rehearsed on the simulators; the eclipse of 2027-02-06 is its real test.
+- Translations ([#335](https://github.com/ddompe/rustflare/issues/335) to #339) are 1.1.
+- Plate solving ([#225](https://github.com/ddompe/rustflare/issues/225)): experimental, never solved on a real sky.
+- The HAE69C meridian flip and Sync ([#106](https://github.com/ddompe/rustflare/issues/106), [#156](https://github.com/ddompe/rustflare/issues/156)): listed as not verified.
+- Real-session screenshots ([#110](https://github.com/ddompe/rustflare/issues/110)).
+- Contributor hardware checks ([#365](https://github.com/ddompe/rustflare/issues/365) Gemini flip-flat, [#366](https://github.com/ddompe/rustflare/issues/366) ToupTek, [#367](https://github.com/ddompe/rustflare/issues/367) Sky-Watcher) and the Player One filter wheel ([#341](https://github.com/ddompe/rustflare/issues/341)): wait for the people with the gear.
+- Verification issues split out of the 2026-12-08 checklist ([#379](https://github.com/ddompe/rustflare/issues/379) to [#382](https://github.com/ddompe/rustflare/issues/382)): drive unmount, pause and resume cycles of the stacker, Files download of 300 items, flat darks and the guide pause option. They ride along in sessions; they do not block.
+
+## Waiting on people
+
+| Who | What | Where |
+|---|---|---|
+| Contributor with the ToupTek, Gemini, Sky-Watcher and Player One gear (GitHub phil1789) | Optional checks, no deadline; asked for help on #365 to #369. Answered #224 (done) and #341 (no Player One wheel) | the issues |
+| The friend with the x86 mini PC | Update to 0.22.3 and choose the folder on his large partition (More > Storage). We do not know which account his service runs as; the entry and the hint work either way | owner relays |
+| Owner | Decide whether to start step 1 of the Go to card change (the control inside the card when idle, the Aim tab unchanged) | chat |
+| Owner | A flip, a Moon session and the end-of-session power-off test, all with the session log on | the checklists |
+
+## What we measured (keep, it drives the code)
+
+- **The meridian flip, 2026-12-12 (AM3, the Sun).** The app's saved position before the flip, the Go to target after it and the time that passed were all right (the Go to was the saved position to the second; 181 s moves the Sun under one pixel). The same mount coordinates land 1.68 degrees apart on the two sides: Dec +1.62 degrees and RA times cos(dec) -0.47 degrees. That fits an optical axis not square to the Dec axis (about 0.8 degrees in Dec, 0.24 in RA) on top of the polar alignment. The frame is 0.46 degrees wide.
+- **The mount's offset from the true Sun, with the Sun centred.** Morning +0.225 degrees RA (times cos dec), -1.109 degrees Dec; before the flip +0.211, -1.085 (stable to about 0.02 degrees over an hour); after the flip, centred by hand, -0.263, +0.533. A Go to Sun sends the ephemeris position as if the mount's coordinates were true, which is why the first Go to of the morning needs a search with the hand controller.
+- **The AM3 does not report its pier side.** The `:GAST#` flags are identical on both sides in steady state (a transient `...291` while slewing). The app derives the side from the hour angle and its own flip record, and does not judge a mount at home or parked.
+- **Cloud and stacks.** Of 204 bursts on 2026-12-12 (0 dropped frames), 127 had the Sun in the frame and none of those stacks had a patchwork above 1 percent; the patchy ones were under thick cloud (patchwork up to about 10 percent), which the grade flags. Level matching takes about 5 percent down to about 0.4 percent.
+- **Binning a colour Player One camera** keeps the mosaic: the four colour phases keep their ratios and the noise falls as 1/N (#224, measured by the contributor).
+- **The Sun's fitted radius** runs 0.3 to 0.8 percent above the optics' (1231 against 1228.5 px). Accepted, no action (#101).
+
+## Decisions log
+
+Newest first. One line each: date, what, why.
+
+- 2026-12-12: 1.0 gates are the bugs and hardware checks; features are `wanted-for-1.0` and may slip to 1.1, so 1.0 is not held for new features.
+- 2026-12-12: eclipses are not a 1.0 gate; the first real eclipse (2027-02-06) validates the support after 1.0.
+- 2026-12-12: translations are 1.1.
+- 2026-12-12: the Sun model and shadow-proof detection (#79) count as verified by the real sessions; a later problem is a new bug.
+- 2026-12-12: the right-hand settings rail (#282) is dropped; the app stays with tabs and Hide controls.
+- 2026-12-12: the service account stays the installing user for now; a dedicated `rustflare` account with a narrow privileged helper was discussed and parked (a hand-mounted root-owned drive and exFAT sticks are the hard cases). Revisit if the hint shows up in the field.
+- 2026-12-12: the second-partition storage entry points at a folder in the service account's home; no installer step that creates folders.
+- 2026-12-12: closed as verified or by decision, with a note on each issue: #79, #80, #82, #89, #101, #102, #107, #132, #154, #224, #226, #281, #282.
+
+## How to keep this page current
+
+Use the `plan-sync` skill (it refreshes the snapshot and the tables from GitHub and asks before it records a decision) and, after a field session, the `session-debrief` skill (it reads the logs, ticks the checklist, comments on the issues and then runs `plan-sync`). Both are local skills in `.claude/skills/` on the owner's machine (that folder is not committed, like `pi-hotpatch`); their text is short, so a copy can be rebuilt from this page's description if the folder is lost.
+
+Rules for this page: dates are absolute; a decision is written down only when the owner has made it; nothing personal goes in (no serial numbers, coordinates, account names or addresses); numbers come with where they were measured.
