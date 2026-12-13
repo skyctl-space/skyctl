@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, FlipSearch, Status } from '../api'
 import { useCard, closeCard } from '../pictureCard'
-import { flipTimeline, FlipMemory, newMemory, remember, stripLabel, searchText, mmss, Timeline, Step } from '../flipTimeline'
+import { flipTimeline, FlipMemory, newMemory, remember, stripLabel, searchText, mmss, framingMarker, setFramingMarker, Timeline, Step } from '../flipTimeline'
 import { noun, profileOf } from '../profile'
 import { ErrorLine, useAction } from './ui'
 import { PictureCard } from './PictureCard'
@@ -38,7 +38,11 @@ export function useFlipTimeline(status: Status | null) {
 
 /** The strip over the top of the picture and, behind a tap on it, the list in a card. Absent when there is no flip to show. */
 export function FlipTimeline({ status }: { status: Status | null }) {
-  const { tl, dismiss } = useFlipTimeline(status)
+  const { tl, dismiss, memory } = useFlipTimeline(status)
+  const marker = tl && tl.view === 'failed' ? framingMarker(status, memory.finishedAt, Date.now()) : null
+  const markerKey = JSON.stringify(marker)
+  useEffect(() => { setFramingMarker(marker) }, [markerKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => setFramingMarker(null), [])
   const [open, openIt, closeIt] = useCard('flip')
   const btn = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (open && !tl) closeIt() }, [open, !!tl]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -55,7 +59,7 @@ export function FlipTimeline({ status }: { status: Status | null }) {
           <svg className={`fchev${open ? ' up' : ''}`} viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
       </div>
-      {open && <FlipCard status={status} tl={tl} onClose={back} dismiss={() => { dismiss(); closeCard('flip') }} />}
+      {open && <FlipCard status={status} tl={tl} ring={!!marker} onClose={back} dismiss={() => { dismiss(); closeCard('flip') }} />}
     </>
   )
 }
@@ -99,7 +103,7 @@ function Link({ href, children, external }: { href: string; children: React.Reac
   )
 }
 
-function FlipCard({ status, tl, onClose, dismiss }: { status: Status; tl: Timeline; onClose: () => void; dismiss: () => void }) {
+function FlipCard({ status, tl, ring, onClose, dismiss }: { status: Status; tl: Timeline; ring: boolean; onClose: () => void; dismiss: () => void }) {
   const { err, run } = useAction()
   const body = noun(profileOf(status))
   const running = tl.view === 'running'
@@ -108,7 +112,7 @@ function FlipCard({ status, tl, onClose, dismiss }: { status: Status; tl: Timeli
       {tl.view === 'failed' && (
         <div className="flast" role="note">
           {tl.result && <p><b>{tl.result}</b></p>}
-          <p>Put the {body} back as it was framed before the flip with the slew pad, then press Hold position.</p>
+          <p>{ring ? `Put the ${body} where the ring is, then press Hold position.` : `Put the ${body} back as it was framed before the flip with the slew pad, then press Hold position.`}</p>
         </div>
       )}
       <ol className="ftl" aria-label="Meridian flip steps">

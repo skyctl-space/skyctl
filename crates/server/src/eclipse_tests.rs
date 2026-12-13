@@ -995,6 +995,11 @@ async fn a_flip_with_an_off_centre_region_judges_the_turn_against_where_the_opti
     let l = h.status.borrow().last_flip.clone().unwrap();
     assert_eq!(l["image_turned_over"], serde_json::json!(true), "the picture decided, and it said turned over: {l}");
     assert_eq!(l["turned_over_from"], serde_json::json!("the picture"), "{l}");
+    // the framing to put the object back to: the mirror of the recorded place, in picture coordinates
+    let (pre, fr) = (&l["pre"], &l["framing"]);
+    assert_eq!(fr["turned_over"], serde_json::json!(true), "{l}");
+    assert!((fr["x"].as_f64().unwrap() - (pre["frame_w"].as_f64().unwrap() - pre["sun_x"].as_f64().unwrap())).abs() < 1.0, "{l}");
+    assert!((fr["y"].as_f64().unwrap() - (pre["frame_h"].as_f64().unwrap() - pre["sun_y"].as_f64().unwrap())).abs() < 1.0, "{l}");
     let _ = std::fs::remove_dir_all(dir);
 }
 
