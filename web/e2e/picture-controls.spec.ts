@@ -72,6 +72,18 @@ test.describe('Controls on the picture', () => {
     await expect.poll(async () => (await status(page)).goto, { timeout: 10_000 }).toBeNull()
   })
 
+  test('the Go to card offers to remember where the object is (the pointing offset), and says plainly when it cannot', async ({ page }) => {
+    expect((await page.request.put('/api/site', { data: noonSite() })).ok()).toBe(true)
+    await page.goto('/')
+    await page.getByTestId('goto-open').click()
+    const card = page.getByRole('dialog', { name: 'Go to' })
+    await expect(card.getByRole('button', { name: 'Remember where it is now' })).toBeVisible()
+    await card.getByRole('button', { name: 'Remember where it is now' }).click()
+    // either it learned (the note and Forget it appear) or it says why not, in words: never silent
+    await expect(card.getByRole('button', { name: 'Forget it' }).or(card.locator('.error, .err, [role=alert]').first())).toBeVisible({ timeout: 10_000 })
+    if (await card.getByRole('button', { name: 'Forget it' }).count()) await card.getByRole('button', { name: 'Forget it' }).click()
+  })
+
   test('a Go to shows its card with where it goes and how far is left; Close keeps the rail icon with its distance; STOP ends it', async ({ page }) => {
     test.setTimeout(60_000)
     expect((await page.request.put('/api/site', { data: noonSite() })).ok()).toBe(true)

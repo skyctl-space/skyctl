@@ -1,0 +1,220 @@
+//! The mount's pointing offset per pier side (ADR 0047, issue #280).
+//!
+//! A mount's own coordinates are not the sky's: its polar alignment error shifts them, and across a meridian flip the optical axis not being
+//! square to the Dec axis shifts them again, the other way. With the object centred, `mount position - the object's true position` is that
+//! offset. It is learned per pier side, kept per mount, and added to the target of the next Go to and flip so the object lands in the frame.
+//!
+//! Units: degrees. The RA part is already multiplied by cos(dec), so it is an angle on the sky. The side is the one the mount took when it was
+//! last sent somewhere (`calstore::Side`, the hour angle's sign at that moment), not the current hour angle, because a mount left unflipped past
+//! the meridian is still on its first side.
+
+use crate::calstore::Side;
+use serde::{Deserialize, Serialize};
+
+/// A learned offset is used for this long; after `FRESH_S` it is still used but marked as old (the polar alignment may have moved).
+pub const MAX_AGE_S: i64 = 3 * 86_400;
+pub const FRESH_S: i64 = 12 * 3600;
+/// The other side's offset and the jump are only combined when the other side was learned this recently.
+const PAIR_WINDOW_S: i64 = 6 * 3600;
+/// No believable offset is larger than this: a bigger one means the wrong thing was centred.
+pub const MAX_OFFSET_DEG: f64 = 5.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Offset {
+    /// RA difference times cos(dec), degrees (mount minus truth).
+    pub dra_deg: f64,
+    pub ddec_deg: f64,
+    pub at: i64,
+    /// How many centrings it is smoothed from.
+    pub n: u32,
+}
+
+/// What a Go to or a flip was given: the offset, which side it is for and whether it was derived from the other side and the flip jump.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Used {
+    pub side: Side,
+    pub dra_deg: f64,
+    pub ddec_deg: f64,
+    pub derived: bool,
+    pub old: bool,
+}
+
+/// The offsets of one mount. `jump` is west minus east: the part that reverses with a flip (it belongs to the telescope on the mount, so it
+/// survives a new set-up while the offsets do not).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Store {
+    pub east: Option<Offset>,
+    pub west: Option<Offset>,
+    pub jump: Option<(f64, f64, i64)>,
+}
+
+/// `mount - truth`: the RA difference in degrees on the sky (times cos of the object's Dec) and the Dec difference. Positions are
+/// (RA hours, Dec degrees); an RA difference across 0 h is wrapped.
+pub fn measure(mount: (f64, f64), truth: (f64, f64)) -> (f64, f64) {
+    let mut dh = mount.0 - truth.0;
+    if dh > 12.0 { dh -= 24.0; }
+    if dh < -12.0 { dh += 24.0; }
+    (dh * 15.0 * truth.1.to_radians().cos(), mount.1 - truth.1)
+}
+
+/// `truth + offset` as a position to send the mount to (RA hours, Dec degrees).
+pub fn apply(truth: (f64, f64), dra_deg: f64, ddec_deg: f64) -> (f64, f64) {
+    let c = truth.1.to_radians().cos().abs().max(0.05);
+    let mut ra = truth.0 + dra_deg / (15.0 * c);
+    if ra < 0.0 { ra += 24.0; }
+    if ra >= 24.0 { ra -= 24.0; }
+    (ra, (truth.1 + ddec_deg).clamp(-90.0, 90.0))
+}
+
+impl Store {
+    fn side(&self, s: Side) -> Option<Offset> { match s { Side::East => self.east, Side::West => self.west } }
+    fn side_mut(&mut self, s: Side) -> &mut Option<Offset> { match s { Side::East => &mut self.east, Side::West => &mut self.west } }
+
+    pub fn is_empty(&self) -> bool { self.east.is_none() && self.west.is_none() && self.jump.is_none() }
+
+    /// Takes one centring: `weight` 1 for the Sun and the Moon's limb, lower for a planet. A first value, or one that has gone stale, replaces
+    /// what was there; otherwise it moves the smoothed value a third of the way (less for a low weight). Refused beyond `MAX_OFFSET_DEG`.
+    pub fn learn(&mut self, side: Side, dra_deg: f64, ddec_deg: f64, weight: f64, now: i64) -> bool {
+        if !(dra_deg.is_finite() && ddec_deg.is_finite()) || dra_deg.abs() > MAX_OFFSET_DEG || ddec_deg.abs() > MAX_OFFSET_DEG {
+            return false;
+        }
+        let w = weight.clamp(0.05, 1.0);
+        let slot = self.side_mut(side);
+        *slot = Some(match *slot {
+            Some(o) if now - o.at <= FRESH_S => {
+                let a = 0.33 * w;
+                Offset { dra_deg: o.dra_deg + (dra_deg - o.dra_deg) * a, ddec_deg: o.ddec_deg + (ddec_deg - o.ddec_deg) * a, at: now, n: o.n.saturating_add(1) }
+            }
+            _ => Offset { dra_deg, ddec_deg, at: now, n: 1 },
+        });
+        // both sides learned in the same set-up: the part that reverses with the flip
+        if let (Some(e), Some(w)) = (self.east, self.west) {
+            if (e.at - w.at).abs() <= PAIR_WINDOW_S {
+                self.jump = Some((w.dra_deg - e.dra_deg, w.ddec_deg - e.ddec_deg, now));
+            }
+        }
+        true
+    }
+
+    /// The offset to add for a target on `side`: its own if known and not older than `MAX_AGE_S`; otherwise the other side's plus or minus the
+    /// jump (west is east plus the jump); otherwise none.
+    pub fn offset_for(&self, side: Side, now: i64) -> Option<Used> {
+        let usable = |o: Option<Offset>| o.filter(|o| (0..=MAX_AGE_S).contains(&(now - o.at)));
+        if let Some(o) = usable(self.side(side)) {
+            return Some(Used { side, dra_deg: o.dra_deg, ddec_deg: o.ddec_deg, derived: false, old: now - o.at > FRESH_S });
+        }
+        let (other, sign) = match side { Side::East => (Side::West, -1.0), Side::West => (Side::East, 1.0) };
+        let o = usable(self.side(other))?;
+        let (jra, jdec, jat) = self.jump.filter(|j| (0..=i64::MAX).contains(&(now - j.2)))?;
+        let _ = jat;
+        Some(Used { side, dra_deg: o.dra_deg + sign * jra, ddec_deg: o.ddec_deg + sign * jdec, derived: true, old: now - o.at > FRESH_S })
+    }
+
+    pub fn clear(&mut self) { *self = Store::default(); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // the numbers measured on the real AM3 on 2026-12-12 (ADR 0047): mount minus the Sun with the Sun centred
+    const EAST: (f64, f64) = (0.225, -1.109);
+    const WEST: (f64, f64) = (-0.263, 0.533);
+    const T0: i64 = 1_800_000_000;
+
+    #[test]
+    fn measuring_then_applying_returns_the_mounts_own_position() {
+        let truth = (17.3254, -23.1118);
+        let mount = apply(truth, EAST.0, EAST.1);
+        let (dra, ddec) = measure(mount, truth);
+        assert!((dra - EAST.0).abs() < 1e-9 && (ddec - EAST.1).abs() < 1e-9, "{dra} {ddec}");
+        assert!((mount.1 - (-24.2208)).abs() < 1e-3, "{mount:?}");
+    }
+
+    #[test]
+    fn ra_is_wrapped_across_zero_hours() {
+        let (dra, _) = measure((0.01, 10.0), (23.99, 10.0));
+        assert!((dra - 0.02 * 15.0 * 10f64.to_radians().cos()).abs() < 1e-9, "{dra}");
+        let (ra, _) = apply((23.99, 10.0), 0.5, 0.0);
+        assert!(ra < 1.0, "{ra}");
+    }
+
+    #[test]
+    fn the_first_centring_is_taken_and_the_next_moves_it_a_third_of_the_way() {
+        let mut s = Store::default();
+        assert!(s.learn(Side::East, EAST.0, EAST.1, 1.0, T0));
+        assert_eq!(s.east.unwrap().n, 1);
+        s.learn(Side::East, EAST.0 + 0.03, EAST.1, 1.0, T0 + 600);
+        let o = s.east.unwrap();
+        assert!((o.dra_deg - (EAST.0 + 0.03 * 0.33)).abs() < 1e-9 && o.n == 2, "{o:?}");
+        // a planet counts for less
+        let mut p = Store::default();
+        p.learn(Side::East, EAST.0, EAST.1, 1.0, T0);
+        p.learn(Side::East, EAST.0 + 0.1, EAST.1, 0.3, T0 + 10);
+        assert!((p.east.unwrap().dra_deg - (EAST.0 + 0.1 * 0.33 * 0.3)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_stale_value_is_replaced_not_smoothed() {
+        let mut s = Store::default();
+        s.learn(Side::East, 0.2, -1.0, 1.0, T0);
+        s.learn(Side::East, 0.5, -0.5, 1.0, T0 + FRESH_S + 10);
+        let o = s.east.unwrap();
+        assert_eq!((o.dra_deg, o.ddec_deg, o.n), (0.5, -0.5, 1));
+    }
+
+    #[test]
+    fn a_wild_offset_is_refused() {
+        let mut s = Store::default();
+        assert!(!s.learn(Side::East, 6.0, 0.0, 1.0, T0));
+        assert!(!s.learn(Side::East, f64::NAN, 0.0, 1.0, T0));
+        assert!(s.is_empty());
+    }
+
+    #[test]
+    fn both_sides_learned_together_give_the_flip_jump_and_one_side_alone_is_derived_from_the_other() {
+        let mut s = Store::default();
+        s.learn(Side::East, EAST.0, EAST.1, 1.0, T0);
+        assert!(s.jump.is_none());
+        s.learn(Side::West, WEST.0, WEST.1, 1.0, T0 + 3600);
+        let (jra, jdec, _) = s.jump.unwrap();
+        assert!((jra - (-0.488)).abs() < 1e-9 && (jdec - 1.642).abs() < 1e-9, "{jra} {jdec}"); // the 1.7 degrees of #280
+        // another day: only the east side is learned (the Sun centred in the morning); the west offset for the flip comes from the jump
+        let mut next = Store { east: None, west: None, jump: s.jump };
+        next.learn(Side::East, EAST.0 + 0.1, EAST.1 - 0.2, 1.0, T0 + 86_400);
+        let w = next.offset_for(Side::West, T0 + 86_400 + 60).unwrap();
+        assert!(w.derived && !w.old);
+        assert!((w.dra_deg - (WEST.0 + 0.1)).abs() < 1e-9 && (w.ddec_deg - (WEST.1 - 0.2)).abs() < 1e-9, "{w:?}");
+        // and back
+        let e = next.offset_for(Side::East, T0 + 86_400 + 60).unwrap();
+        assert!(!e.derived);
+    }
+
+    #[test]
+    fn nothing_is_offered_without_a_known_offset_or_after_three_days() {
+        let mut s = Store::default();
+        assert!(s.offset_for(Side::East, T0).is_none());
+        s.learn(Side::East, EAST.0, EAST.1, 1.0, T0);
+        assert!(s.offset_for(Side::East, T0 + FRESH_S + 1).unwrap().old);
+        assert!(s.offset_for(Side::East, T0 + MAX_AGE_S + 1).is_none());
+        assert!(s.offset_for(Side::West, T0 + 10).is_none(), "no jump known: the other side says nothing");
+    }
+
+    #[test]
+    fn the_flip_lands_within_a_few_hundredths_of_a_degree_with_the_learned_pair() {
+        // the day's flip, replayed: the Sun's true position, the offsets learned on each side, the target the app would now send
+        let truth = (17.3256, -23.1118);
+        let mut s = Store::default();
+        s.learn(Side::East, EAST.0, EAST.1, 1.0, T0);
+        s.learn(Side::West, WEST.0, WEST.1, 1.0, T0 + 3600);
+        let used = s.offset_for(Side::West, T0 + 3700).unwrap();
+        let target = apply(truth, used.dra_deg, used.ddec_deg);
+        // the mount reads (truth + offset) where it really points at the Sun on that side: the Sun is centred
+        let (dra, ddec) = measure(target, truth);
+        assert!((dra - WEST.0).abs() < 1e-9 && (ddec - WEST.1).abs() < 1e-9);
+        // what the app sent before (the pre-flip coordinates): 1.68 degrees from where the Sun is on the new side
+        let before = apply(truth, EAST.0, EAST.1);
+        let miss = ((measure(before, target).0).powi(2) + (measure(before, target).1).powi(2)).sqrt();
+        assert!((miss - 1.71).abs() < 0.05, "{miss}");
+    }
+}

@@ -1996,6 +1996,24 @@
             ],
             "description": "Where the mount says it points, read every few seconds (30 s on a mount with slow replies); `None` when the driver does not report it or nothing was read yet."
           },
+          "pointing_offset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PointingOffsetStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The learned pointing offset for the pier side the mount is on (ADR 0047): mount minus the sky, in degrees on the sky. A Go to and a flip add it to their target. `derived`: worked out from the other side and the flip jump; `old`: learned more than 12 hours ago."
+          },
+          "pointing_prompt": {
+            "description": "The object (`sun`, `moon` or a planet's id) the screen asks the owner to centre and say so, after a Go to or a flip, so that the offset can be learned (`POST /api/mount/pointing-offset {\"learn\":true}`); None when nothing is asked.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rate": {
             "allOf": [
               {
@@ -2444,6 +2462,40 @@
         "required": [
           "burst",
           "kind"
+        ],
+        "type": "object"
+      },
+      "PointingOffsetStatus": {
+        "properties": {
+          "age_s": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ddec_deg": {
+            "format": "double",
+            "type": "number"
+          },
+          "derived": {
+            "type": "boolean"
+          },
+          "dra_deg": {
+            "format": "double",
+            "type": "number"
+          },
+          "old": {
+            "type": "boolean"
+          },
+          "side": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "age_s",
+          "ddec_deg",
+          "derived",
+          "dra_deg",
+          "old",
+          "side"
         ],
         "type": "object"
       },
@@ -7920,6 +7972,48 @@
           "moves"
         ],
         "x-safety": "moves"
+      }
+    },
+    "/api/mount/pointing-offset": {
+      "post": {
+        "description": "Mount: pointing offset (ADR 0047). Body: `{\"learn\":true}` takes the object that is centred now (the Sun, Moon or planet the profile follows, within 8% of the sensor from its middle, the mount not moving) and keeps `mount position minus the object's true position` for the pier side the mount is on; `{\"clear\":true}` forgets what was learned (a Sync clears it too). The app also learns by itself when the object has been centred for 5 s. A Go to and a meridian flip add the offset to their target; `status.mount.pointing_offset` shows the offset in use (`side`, `dra_deg` times cos(dec) and `ddec_deg`, `age_s`, `derived` from the other side and the flip jump, `old`)",
+        "operationId": "post_api_mount_pointing_offset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Learns the mount's pointing offset from the centred object, or forgets it; moves nothing.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings"
       }
     },
     "/api/mount/ports": {

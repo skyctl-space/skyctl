@@ -97,6 +97,16 @@ pub struct CoolerView {
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct PointingOffsetStatus {
+    pub side: String,
+    pub dra_deg: f64,
+    pub ddec_deg: f64,
+    pub age_s: i64,
+    pub derived: bool,
+    pub old: bool,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct MountStatus {
     /// Whether the Pi sends its site and time by itself when it connects to a mount whose clock or place is off (setting `auto_sync_site_time`).
     pub auto_sync_site_time: bool,
@@ -108,6 +118,12 @@ pub struct MountStatus {
     /// When the rate shown is the app's own record (unix seconds) and not read from the mount: a mount that cannot report its rate (Sky-Watcher,
     /// OnStep) shows the last rate the app set, kept across a restart; a hand controller may have changed it since. None when read from the mount.
     pub rate_record_unix: Option<i64>,
+    /// The learned pointing offset for the pier side the mount is on (ADR 0047): mount minus the sky, in degrees on the sky. A Go to and a flip add it to
+    /// their target. `derived`: worked out from the other side and the flip jump; `old`: learned more than 12 hours ago.
+    pub pointing_offset: Option<PointingOffsetStatus>,
+    /// The object (`sun`, `moon` or a planet's id) the screen asks the owner to centre and say so, after a Go to or a flip, so that the offset can be learned
+    /// (`POST /api/mount/pointing-offset {"learn":true}`); None when nothing is asked.
+    pub pointing_prompt: Option<String>,
     pub slewing: Option<bool>,
     pub at_home: Option<bool>,
     pub park: Option<rustflare_core::ParkState>,
