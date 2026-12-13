@@ -4,6 +4,8 @@ Decisions that shape RustFlare, in [MADR](https://adr.github.io/madr/)-style sho
 Add a new record by copying [`template.md`](template.md) to the next number. Never rewrite
 an accepted record: supersede it with a new one and link both ways.
 
+The UI decisions (0003, 0021, 0022, 0028, 0029, 0045, 0046) are gathered, with the patterns they led to, in [UI guidelines](../project/ui-guidelines.md).
+
 | # | Title | Status |
 |---|-------|--------|
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |

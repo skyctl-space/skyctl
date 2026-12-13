@@ -1,0 +1,209 @@
+# UI guidelines for agents and contributors
+
+This page describes the web UI as it is on 2026-12-12 (`web/src`, v0.22.x), so that a change to it keeps the rules that are already there. It was written from the code and from [ADR 0021](../adr/0021-use-profiles.md), [0022](../adr/0022-fixed-view-and-overlay-chips.md), [0029](../adr/0029-rail-and-floating-cards.md), [0045](../adr/0045-rotators.md) and [0046](../adr/0046-cards-float-over-the-page-with-a-left-handle.md), [the screen page of the manual](../guide/screen.md), [the side rail proposal](proposal-side-rail.md), [the picture controls proposal](proposal-picture-controls.md) and [the first UI review](ui-review.md).
+
+The page states the design principle of the UI ([below](#the-principle)), the rules that follow from it, and, in [the last section](#where-the-app-does-not-follow-its-own-principle-yet), the places where today's UI does not follow it yet. Those places are listed for the owner to decide item by item; do not move them on your own, and do not copy them as examples.
+
+## Who it is for, and where
+
+One person at a telescope in bright daylight, mostly on an iPhone held in one hand and added to the Home Screen, sometimes a tablet or a laptop, over Wi-Fi to a Raspberry Pi or a mini PC. The screen is an **Operate** surface: finding the Sun, framing it, recording it. Familiar controls and legibility beat expression. The phone is the design size; the desktop gets the same layout with more room.
+
+## Screen anatomy
+
+```
++---------------------------------------------------------+
+| header: mark, name, Online, camera name | ? Files theme Hide controls
++------+--------------------------------------------------+
+| rail |  picture stage                                   |
+| (L)  |   chips (top left), HUD widgets (drag anywhere), |
+|      |   floating cards (portal, whole page)            |
++------+--------------------------------------------------+
+| Start strip: Video/Still, Start (or recording bar), Snap |
++---------------------------------------------------------+
+| tab panel: the controls of the selected tab (scrolls)    |
++---------------------------------------------------------+
+| tabs: Camera  Focus  Aim  Track  Record  More            |
+| status bar: one line, message, v0.22.x, Change, Dismiss  |
++---------------------------------------------------------+
+```
+
+On a wide screen the picture and the rail are on the left and the tab panel and tab bar on the right; in phone landscape the tab bar goes to the right edge. The page never scrolls. Only the tab panel, a card's own content and a sheet scroll.
+
+| Part | Code | What it holds, and what it does not |
+| --- | --- | --- |
+| Header | `App.tsx` (`.top`) | Name, connection state, camera name; **Guides** (`?`), **Files**, theme, **Hide controls**. No settings. Icon-only at 370 px or less (the words stay for screen readers and tests). |
+| Picture stage | `LiveView.tsx`, `Stage.tsx` | The live picture, its overlays (crosshair, rings, Sun outline), zoom and pan. Nothing here changes size when something appears. |
+| Rail | `Rail.tsx` | Left of the picture, on every tab: one icon and one word per picture tool or panel. Buttons that act at once (Zoom, Stretch, Prominence, Overlays, Region) and buttons that open a card (Slew, Solve, Go to, Focus, Rotator, Filters, Cover, Display, Widgets). It scrolls with an arrow when too tall. |
+| Chips | `StatusStrip.tsx` (`chipsFor`, `notesFor`) | On the picture, top left: warnings that matter (clipping, no Sun, mount parked, calibrating, eclipse) each as a chip that jumps to the fix; everything else folded into one notes chip that is as serious as its worst note; the Set up chip. Each has a 44 px discard cross; a discarded chip returns when its condition ends and happens again. Chips take no height. |
+| HUD widgets | `Hud.tsx` (`HUD_ITEMS`) | Readouts floating on the stage: Status, Histogram, Recording, RAM buffer, Guiding error, Focus score, Prominence mask size, Mount position, Meridian flip, Still exposure. Drag anywhere; tap to shrink to one line; switched on and off in the Widgets card; one opacity slider for all widgets and cards. |
+| Floating cards | `PictureCard.tsx`, `pictureCard.ts` | A panel opened from the rail: Slew, Solve, Go to, Focus, Rotator, Filter wheel, Flat cover, Display, Widgets. One open at a time. Title and Close in a 40 px strip at the card's left edge, which is also the drag handle (arrow keys move it, double tap puts it back). In front of the stage and the panels, behind dialogs and the tour; never over the header, tab bar or status bar. Remembers its place per card. |
+| Start strip | `StatusStrip.tsx`, `LongExposure.tsx` | Under the picture on every tab while the camera is open: the **Video / Still** switch, **Start** (says what it records and how much, and what is kept), **Snap**. While recording, the **recording bar** takes its place on every tab: the ring is Stop (it asks first, then falls back to running after 8 s), Pause beside it. |
+| Tab panel | `*Tab.tsx` | The controls of the selected tab. See [what goes where](#what-goes-where). |
+| Tab bar | `App.tsx` (`TABS`) | Camera, Focus, Aim, Track, Record, More, in the order of a session. A mark on a tab says ready, needs attention, problem or recording, with its reason as the tooltip and for screen readers. |
+| Status bar | `StatusBar.tsx`, `messages.ts` | One reserved line at the bottom, always there: the worst message first, a chevron to read all of them, **Dismiss** (per message, remembered until the condition changes), the software version at the right. Where warnings and advice about the setup live: no tab carries a paragraph of them. Colour: red data may be lost, amber do something, blue-green good to know. |
+| Hide controls | `App.tsx` (`full`) | Hides header, panel, tabs and Start strip; the status bar and, while recording, a red **Recording · Stop** stay. **Show controls** brings everything back. |
+| Dialogs | `Modal.tsx` | A real modal: focus trap, inert page, Escape. A full-screen sheet on a phone, a centred panel on a wide screen. Used for Files, Optical setups, Flats and darks, and the Record tab's sheets. |
+| Guides | `Tour.tsx`, `Term.tsx` | The tour dims the screen and lights one control at a time; a word with an **i** opens a one-sentence meaning. |
+
+## The principle
+
+**Controls you use while looking at the picture live on the left rail and open as floating cards. The tabs hold what you set once or read in passing. A state you must be told about is a chip or a status-bar message. A device that may be absent has its rail item absent, not greyed.**
+
+The decisions behind it:
+
+- [ADR 0022](../adr/0022-fixed-view-and-overlay-chips.md): the screen is fixed (the page never scrolls, the picture keeps its size) and what comes and goes is a chip on the picture, not a line that moves the controls.
+- [ADR 0029](../adr/0029-rail-and-floating-cards.md): a rail at the left, always there, one icon and one word per picture tool or panel; panels open as floating cards, so the picture and the rail never change place.
+- [ADR 0045](../adr/0045-rotators.md): a device most setups lack gets a rail button only while it is connected (absent, not greyed); its connection is in a tab.
+- [ADR 0046](../adr/0046-cards-float-over-the-page-with-a-left-handle.md): one container for every card (`PictureCard`), with the title, Close and the drag handle in a strip at its left edge, over the whole page and never over the header, tab bar or status bar.
+
+Components to copy from: `Rail.tsx` (the items, reasons and badges), `PictureCard.tsx` (the container), `FilterWheelCard.tsx` (the simplest card), `RotatorCard.tsx` (a richer one), `FilterWheelPanel.tsx` (the matching connection section in a tab), `StatusStrip.tsx` (`chipsFor`, `notesFor`), `messages.ts` (status-bar messages).
+
+"Read in passing" means a state or a readout you glance at, not a control you press while watching the picture: a summary line, a mark on a tab, a value in a set-once section.
+
+## What goes where
+
+Ask four questions about the thing you are adding, in this order.
+
+1. **Is it a state the person must be told about, whether or not they are looking?** It is a message, a chip or a mark, never a paragraph in a tab.
+   - Something about the picture they are looking at (clipping, no Sun, parked, calibrating): a **chip** on the picture (`chipsFor`).
+   - A fact that is good to know, with no action: a line in the **notes chip** (`notesFor`).
+   - Advice or a warning about the equipment or the plan (the drive is slow, no stacker, USB trouble): a **status-bar message** (`messages.ts`), with a stable id, a short text that says what to do, and a longer form behind the tap.
+   - Where a step stands: its **tab mark**.
+2. **Is it a control the person uses while looking at the picture, many times in a session?** It goes on the **rail**: acts at once if it is a toggle (Stretch), opens a **floating card** if it needs room (Slew, Focus, Display). The card shows the control and the readout it needs, and nothing that is set once.
+3. **Is it a setting set once, a step of preparation, or something you read in passing?** It goes in a **tab**, as a `Section` or a collapsed `Disclosure` with a one-line summary, in the tab where its step happens (Camera: the camera and what it sees; Focus: focus assist and the focuser; Aim: the mount; Track: what to follow and guiding; Record: the plan; More: everything set once and left alone). A plan with several decisions is a list of rows that each open a sheet (the Record tab).
+4. **May the device be absent?** Its rail button is **absent**, not greyed, while it is not connected ([ADR 0045](../adr/0045-rotators.md)), and its connection (find, connect, disconnect, name) is a section in a tab. A control that exists for everyone but does not apply now is **greyed with its reason** (next section).
+
+A control that appears in a tab and in a card breaks the principle: the control is in the card and the tab holds a readout that points to it. Today the focuser has the same step, move and stop buttons in both (see the last section).
+
+### Greyed or absent
+
+- **Greyed, with its reason written visibly** ([ADR 0021](../adr/0021-use-profiles.md), [0022](../adr/0022-fixed-view-and-overlay-chips.md)): any control that does not apply to the profile (`sun_white`, `sun_ha`, `moon`, `planet`, `other`), to the state of a device (parked, recording, no mount) or to a missing prerequisite. The reason is a line under the control (`gate-why hint-text`, role `note`) that the control points to with `aria-describedby`; `Segmented` does this for you once per group; `Why` (`Profile.tsx`) does it for profile reasons. A `title` alone is not a reason: a phone has no hover. The API refuses nothing because of the profile.
+- **Absent, not greyed**: the rail button of a device most setups lack (rotator, filter wheel, flat cover), while it is not connected. The connection stays in its tab.
+- **Today's exceptions to this rule**, so you do not copy them blindly: the Solve rail button is hidden for the Sun profiles (`Rail.tsx`, `hidden: !solveApplies(status)`), which is a profile rule applied as an absence; the Camera tab shows the three device sections even when no device is connected ("none"); the Focus tab shows the focuser section as "none connected" and the rail's Focus button is greyed, not absent. The owner has not decided which of these stays ([critique, P2-1](ui-consistency-critique-2026-12-12.md)).
+
+### Hardware that moves
+
+- A control that moves a **mount** asks first, in place, with the inline confirmation (`.confirm`, role `alertdialog`, red border): a sentence that says what will move and what to check ("Make sure the telescope and cables are clear"), a Cancel button, and the danger button named for the action. Copy `SendHome` in `AimTab.tsx`. Go to, Send home, Search home, Sync, Sync and go to, and the meridian flip all do this. The hold-to-move slew pad is the exception that proves the rule: it moves only while the finger is down, always stops on release, on losing focus and on leaving the page, and has STOP.
+- Anything that moves while it could spoil a recording (rotator, focuser, filter wheel, flat cover) is **greyed while a recording runs** with the reason ("it would spoil the frames being taken. Stop the recording first"); a rotator or focuser may always be halted. These moves have no confirmation: they cannot hurt the mount. Say so in the card if you add a similar device.
+- A recording's Stop asks first for a sequence or a series of bursts (`StopAsk`) and falls back to "running" after 8 s; a missed answer is never a Stop.
+- A confirmation that is also a native `window.confirm` is a bug (the Home Screen app draws it differently); use `.confirm`.
+- Switching a cooler off is immediate, and nothing in the UI switches a cooler on or changes its target by itself ([ADR 0040](../adr/0040-switch-the-cooler-off-at-once.md)).
+
+## Patterns, with the component to copy
+
+| Need | Use | Copy from |
+| --- | --- | --- |
+| A titled block in a tab | `Section` (hairline, no nested cards) | `ui.tsx` |
+| A collapsed block with a summary | `Disclosure` (native `<details>`); pass `tour` if a guide step points at it | `CameraTab.tsx`, `MoreTab.tsx` (`item`) |
+| A label above a control, with a hint | `Field` | `ui.tsx` |
+| On or off | `Switch` (a checkbox with `role="switch"`, label and hint, `describedBy` for the reason) | `ui.tsx` |
+| One of a few choices, shown at once | `Segmented` (radiogroup; an option can carry `off: reason`) | `TrackTab.tsx`, `FocusCard.tsx` |
+| A slider with a typed value | `RangeField`, or the camera `Slider` for a device control | `ui.tsx`, `CameraTab.tsx` |
+| An error from an action the person started | `useAction()` and `ErrorLine` under the control (role `alert`) | `ui.tsx` |
+| An error from something done in the background | `reportError(e, 'What')`, which shows in the status bar | `api.ts` |
+| An empty state | `Empty` with a button that does the next step | `TrackTab.tsx` ("Open the camera first") |
+| A step that needs something first | the `needs` block: bold what is missing, one sentence, the button that fixes it | `AimTab.tsx` (`GoToSun`) |
+| A guarded action | the inline `.confirm` described above | `AimTab.tsx` (`SendHome`) |
+| A set of decisions that open one by one | rows that open a `Modal` sheet with a Done button | `RecordTab.tsx` (`Row`, `Sheet`) |
+| A panel next to the picture | `PictureCard` with an id, title, label, test id, `home`, `onClose` | `FilterWheelCard.tsx` (simplest), `RotatorCard.tsx` |
+| A state mark that does not rely on colour | `ToneIcon` (check, triangle, diamond, ring, dot) | `ui.tsx` |
+| The meaning of a word | `Term` with an entry in `glossary.json` | `CameraTab.tsx` (`TERMS`) |
+
+Rules that cut across these:
+
+- **Sections are separated by space and a hairline, not nested in cards.** A card on the picture is the only boxed thing.
+- **State lines say what to do.** A reason that only says "off" is half a reason. "Connect the mount first (Aim tab)" is a reason; "Not available" is not.
+- **Colour is never the only signal.** Use `ToneIcon` or a word.
+- **A recording locks the plan**: the Record tab's fields are disabled with a visible line ("Locked while recording. These settings apply to the next recording.").
+- **Everything that comes and goes sits on the picture as a chip**, never in a line that moves the controls ([ADR 0022](../adr/0022-fixed-view-and-overlay-chips.md)).
+
+## Sizes, scrolling and phones
+
+- **The page never scrolls.** `html`, `body` and `#root` fill the viewport and `.app` is a grid of that height; the tab panel scrolls inside itself; a card scrolls inside itself; a sheet scrolls inside itself. Never add `overflow: visible` content that can grow the page.
+- **The picture's height does not depend on what is shown** on that tab (a share of the screen set per tab); a chip, a card or the Start strip never changes it.
+- **Tap targets are at least 44 px** (`--tap` is 48 px; `button.small` is 44). The known exceptions are listed in the critique (P2-9); do not add to them. A control that is only an icon has an `aria-label`. The header's icon buttons are 40 px at 370 px or less, a deliberate choice of #334, and keep their names for screen readers.
+- **Text is at least 12 px** and reads against its background in the night and the daylight theme (round 3 found no text under 12 px; `contrast.spec.ts` checks contrast in both themes).
+- **Narrow portrait phones** ([#334](https://github.com/ddompe/rustflare/pull/334), `narrow-phone.spec.ts`): up to 440 px the Start label reads `Start · 100 frames` (it wraps rather than being cut at 320 px); up to 400 px the rail is 52 px wide (`--rail-w`); up to 370 px the header buttons are 40 px icons and the Set up chip's label is two short lines; the `.strip` grid track is `minmax(0, 1fr)` so a long Start row can never widen the page. Landscape phones keep the tab bar on the right.
+- **Record tab on a phone** ([#283](https://github.com/ddompe/rustflare/issues/283)): the status bar must not cut its message to nothing (Change, Dismiss and the version share the width), the inline "Stop recording?" must not wrap to three lines, and the Set up chip must not sit on a readout. The chip over the Mount position widget is still open.
+- **A card on a small phone** is as tall as the room between the header and the tab bar and scrolls inside; it opens below the Start strip when the picture is too short; it never goes off screen.
+- **Look at it at 320, 360, 390 and 412 px wide and at 1280.** At 390 x 844 the picture is 195 to 293 px high, and only 5 of the 13 rail buttons fit without scrolling the rail: a new rail button is not free.
+- **Daylight theme** (`data-theme="day"`) must work for everything you add: use the CSS variables (`--fg`, `--muted`, `--bad`, `--warn`, `--ok`, `--control-line`), not colours.
+
+## Copy
+
+- **Plain text that says what to do.** "Connect the mount first (Aim tab)", not "Mount unavailable". Name the control, the tab or the rail button the person should use. Short sentences; no jargon without a glossary entry; no apology. Real limits are said honestly ("not yet tried on a real mount") but briefly.
+- **Never the word "beta".** A driver or feature that has been tried on one unit says exactly that ("tried on one Gemini unit, firmware 338").
+- **One word for one thing, everywhere.** Before naming something, search `web/src` for the word and for its neighbours. Today's duplicates are listed in the critique (Stop and Halt, Close and Disconnect, Filters and Filter wheel, Cover and Flat cover, calibration for the guider and for flats). Do not add a new variant.
+- **Names are strings that tests and the manual read.** The Playwright tests find controls by role and name; `web/src/content/tour.json` points at controls by selector; `docs/guide/` quotes the words. Renaming a string means changing all three: `grep -rn "the old words" web/src web/e2e docs/guide`.
+- **Names are local, metadata is UTC** ([ADR 0031](../adr/0031-name-files-in-local-time.md)): a file or folder name shows the Pi's local date and time; times inside files are UTC. Show a UTC time only when it is the thing the person asked for.
+- **Dates and sizes** use the helpers in `saved.ts`, `ui.tsx` (`endsText`) and `Storage.tsx` (`gb`); do not format them again.
+- **English only.** The strings are in the components; there is no translation layer, so keep a string whole (never build a sentence from fragments that another language would reorder).
+
+## The guided tour, the glossary and the manual
+
+- The tour is data: `web/src/content/tour.json` has levels, each with steps `{ id, title, text, target, tab }`. `target` is a CSS selector, usually `[data-tour='name']` on the control (the attribute is in the component, for example `Disclosure tour="..."`, `data-tour="connect"`). A step names the `tab` to open first.
+- **A control a first-time person needs gets a step or a glossary term.** A renamed or removed control keeps its `data-tour` anchor, or the step is updated: `web/e2e/tour.spec.ts` fails when a step points at nothing or at a section that is not open.
+- `glossary.json` holds the jargon: `{ id, term, short }`; use `<Term id="...">` or `[[id]]` in step text; a term with no entry fails the same test.
+- The manual's **walkthrough and glossary pages are generated**: run `node web/scripts/gen-guide-docs.mjs` after editing either JSON file (CI runs it with `--check`).
+- Behaviour a person sees changes `docs/guide/` (the page of that tab, and `screen.md` for the rail, the cards and the chips). The manual's screenshots in `docs/img/manual/` are older than the UI and are not regenerated by every change.
+
+## How to add things
+
+### A new device (a thing that may be absent)
+
+1. The trait, driver and engine code come first (see `docs/project/architecture.md`); the UI renders whatever the driver reports.
+2. **Connection**: a panel in the tab of its step (Camera: filter wheel, rotator and flat cover; Focus: the focuser), shaped like `FilterWheelPanel.tsx`: a `Disclosure` with a summary ("none" or its state), find, Rescan, connect, name, disconnect, the `stuck` recovery. It never moves anything.
+3. **Control**: a `PictureCard` shaped like `FilterWheelCard.tsx`, mounted in `LiveView.tsx` with the other cards, and a rail item in `Rail.tsx` that is `hidden` while the device is absent and carries a badge while it moves. Add its id to `CardId` in `pictureCard.ts`.
+4. Grey its moves while a recording runs, with the reason. Keep a Stop or Halt that always works.
+5. Remember per-device settings by its serial number, not by port (rotator, wheel).
+6. A tour step and a glossary term for the new control; the `data-tour` anchors on the panel and the rail item; a page in `docs/guide/` (`camera.md` for the Camera tab devices); the rail list in `screen.md`.
+7. A Playwright spec on the simulator (`rotator.spec.ts` and `filters.spec.ts` are the models), at the phone and the desktop viewport, covering: absent with no device, present after connecting, greyed while recording.
+
+### A new card
+
+Wrap the content in `PictureCard` (it gives the strip, Close, drag, Escape, the remembered place and the phone limits; write none of that again). Give it an id in `CardId`, a rail item with `testId` `<id>-open`, and a `home` (`left` or `right`). Keep the content short enough for a 320 px phone: the card is about 17 rem wide plus a 40 px strip and scrolls inside itself. Put a Stop in the content, not in the `extra` slot (it is no longer drawn). One card is open at a time; opening another closes the first; a card that something starts (the Go to card opens when a Go to starts) must not hide a Stop the person needs.
+
+### A new rail item
+
+Decide first whether it **acts at once** (a toggle with `aria-pressed`, like Stretch) or **opens a card**. Give it one icon, one word of at most nine letters, an `aria-label` that is the full name, and a reason string when it can be greyed (a tap on a greyed item shows `Label is off: reason`). Check the rail at 390 x 844 and at 1280 x 800: the rail is already taller than the room on both, so say in the pull request what moved out of sight.
+
+### A new setting
+
+Put it where its step happens, collapsed, with a one-line summary in the `Disclosure` title row; or, if it is set once and left alone, in More. Use `Switch`, `Segmented`, `Field` or `RangeField`. If it does not apply to a profile, add the feature to `profile.ts` (`why`) so it is greyed with a reason on every screen that shows it. If the server saves it, use `useSetting` (kept on the Pi); if it is only for this browser, use `localStorage` and say so in the hint. Add the route to `crates/server/data/api-routes.json` and regenerate the OpenAPI file, as AGENTS.md says.
+
+### A new message, chip or mark
+
+A message goes in `messages.ts` with a stable id and a signature; a chip in `chipsFor` (warns about the picture) or `notesFor` (good to know); a tab mark in the `tone()` function of `App.tsx`. Do not add a fourth way to say the same thing: look first whether the status bar already says it.
+
+## Before a UI pull request
+
+1. `cd web && npm ci && npm run build` (type-check and production build).
+2. `cargo build --release -p rustflare-server`, then `PLAYWRIGHT_BROWSERS_PATH=<dir> npx playwright test` from `web/`. Run at least the specs near your change: `ui.spec.ts`, `round2.spec.ts`, `round3.spec.ts` (sizes and clipping at several viewports), `narrow-phone.spec.ts` (320 and 360 px), `cards.spec.ts`, `picture-controls.spec.ts`, `tour.spec.ts`, `contrast.spec.ts`, and the spec of the device or tab you touched. Each runs on a phone and a desktop viewport.
+3. **Look at it** (`web/e2e/record-tab-shots.mjs` shows how to drive the simulators and mock WebSocket states): at 320, 360, 390 and 412 px wide and at 1280, on the tab you changed, with every device connected and with none, in both themes. Check the page does not scroll, nothing is cut, no control is under 44 px, no chip sits on a readout, and the rail still shows what it showed.
+4. Strings: `grep` for any string you renamed in `web/src`, `web/e2e` and `docs/guide`; update the tour (`tour.json`, `glossary.json`) and run `node web/scripts/gen-guide-docs.mjs`.
+5. Docs: `docs/guide/` for what a person sees, `docs/reference/api.md` for the API, an ADR for a cross-cutting decision, and this page if you changed a pattern.
+6. Say in the pull request what you could not test. "Simulators and desktop Chromium emulation only; no real phone" is a normal and welcome statement.
+
+## Where the app does not follow its own principle yet
+
+Measured on the simulators on 2026-12-12 (see [the critique](ui-consistency-critique-2026-12-12.md)): at 390 x 844 the picture is 195 to 293 px high and 5 of the 13 rail buttons fit without scrolling the rail (10 of 13 at 1280 x 800), so every item moved to the rail has a price. The list is for the owner to decide item by item. A pull request that moves one of them updates, each time: `web/e2e` (tests find controls by tab), `web/src/content/tour.json` (`tab` and `target` of the steps), the page of `docs/guide/` for that tab and `screen.md`, `node web/scripts/gen-guide-docs.mjs`, and the screenshots at 320, 360, 390, 412 and 1280 px. Those costs are not repeated below.
+
+| # | Where | What a picture-time control does in a tab | Cost of moving it to the rail and a card |
+| --- | --- | --- | --- |
+| 1 | Aim tab, `AimTab.tsx` (`GoToSun`, `SyncPanel`, `SendHome`, tracking switch and rate) | **Go to** the Sun, Moon or a planet, its confirmation, **Sync**, **Send home**, the tracking switch and rate. The rail's Go to card (`GotoCard.tsx`) shows only the progress and says "Start one on the Aim tab"; Plate solve's Sync and go to is a third copy of the confirmation. | Medium. The card needs the target list, the `needs` block (set your site first) and the confirmation in 336 px; on a 390 px phone the card is nearly full width and covers the picture while you slew. Keep Connect, Mount time and place and Meridian flip settings (set once) in the tab. Merge the three confirmations into one component first. |
+| 2 | Focus tab, `FocuserPanel.tsx` | **Step, move, Stop, Go to position, autofocus** are in the tab; the rail card (`FocusCard.tsx`) has a second copy of step, move and Stop. | Small. The card is already there: delete the tab's copy of step, move and Stop and keep autofocus, the saved position and settings as a short section, or move autofocus into the card. The Focus rail button is greyed when absent; the rule says absent. |
+| 3 | Focus tab, `FocusAssist.tsx` | The **focus assist switch** and its score (the score is also a HUD widget on the picture). | Small. A switch in the Focus card; the score stays the widget. |
+| 4 | Track tab, `TrackTab.tsx` | **Start tracking, Calibrate, Hold position, Stop guiding**: pressed while watching the Sun in the picture; the tab mark and the Guiding widget show the result. | Large. A four-step checklist with several messages (`needs`, failed calibration, off target, pulse counts) does not fit a card on a short phone. A compact card (state and one primary button) with the full checklist kept in the tab is the likely shape. Touches `tour.json` steps `calibrate` and `hold`. |
+| 5 | Camera tab, `CameraTab.tsx` | **Exposure, gain and the histogram** are used while looking at the picture more than anything else. | Not recommended as a card: a card hides the picture and the histogram they are judged against, unless dragged, and only one card is open at a time. If moved, a one-row card (a slider and the fine buttons) is the only shape that works. Decide last, after a real phone has judged the cards. |
+| 6 | Aim tab, "Open the slew pad" button and paragraph (`AimTab.tsx`) | A pointer in a tab to the rail's Slew card. | Trivial. Replace with one line, or nothing. |
+| 7 | Camera tab, filter wheel, rotator and flat cover sections | Connection only (set once): correct for a tab. They show "none" when absent while their rail items are absent: consistent with the rule. | None, apart from one name each (rail label, card title, tab section). |
+
+Suggested order, each step a pull request the owner can stop after:
+
+0. The quick wins of the critique (one Stop, one confirmation style, the repeated switches named once, tap sizes, the Set up chip over the Mount position widget) and the decision on the rail's capacity: no move yet.
+1. Items 6 and 2, then 3: they are small, the cards already exist, and they remove the only control that exists twice.
+2. Item 1: Go to, Sync and Send home into a Go to card, which also ends the three copies of the confirmation. Judge it on a real phone before going on (ADR 0046 says the cards have been tried on simulators and a browser only).
+3. Item 4, as a compact card.
+4. Item 5 only if the earlier steps work on the phone.
+
+Other places the code does not follow the rules above (greyed or absent, one pattern for a thing, 44 px taps, one word for one thing) are listed with file and line in the critique, with ten quick wins.
