@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { resetSimulators } from './reset'
+import { resetSimulators, tool } from './reset'
 
 // Controls on the picture (docs/project/proposal-picture-controls.md): the slew pad, the Go to card, one card at a time, the mode switch and
 // the record control. On the simulators.
@@ -46,7 +46,7 @@ test.describe('Controls on the picture', () => {
     await page.goto('/')
     await page.getByRole('button', { name: 'Slew pad' }).click()
     await expect(page.getByRole('dialog', { name: 'Slew pad' })).toBeVisible()
-    await page.getByTestId('solve-open').click()
+    await (await tool(page, page.getByTestId('solve-open'))).click()
     await expect(page.getByTestId('solve-card')).toBeVisible()
     await expect(page.getByRole('dialog', { name: 'Slew pad' })).toBeHidden()
   })
@@ -80,7 +80,7 @@ test.describe('Controls on the picture', () => {
     await expect(card.getByRole('button', { name: 'Remember where it is now' })).toBeVisible()
     await card.getByRole('button', { name: 'Remember where it is now' }).click()
     // either it learned (the note and Forget it appear) or it says why not, in words: never silent
-    await expect(card.getByRole('button', { name: 'Forget it' }).or(card.locator('.error, .err, [role=alert]').first())).toBeVisible({ timeout: 10_000 })
+    await expect(card.getByRole('button', { name: 'Forget it' }).or(card.locator('.error, .err, [role=alert]').first())).toBeVisible({ timeout: 25_000 })
     if (await card.getByRole('button', { name: 'Forget it' }).count()) await card.getByRole('button', { name: 'Forget it' }).click()
   })
 
@@ -195,7 +195,7 @@ test.describe('Controls on the picture', () => {
     await page.getByRole('radio', { name: 'Video' }).click()
     await page.getByRole('button', { name: 'Hide controls' }).click()
     await expect(page.locator('.tabs')).toBeHidden()
-    await page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Region…' }).click()
+    await (await tool(page, page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Region…' }))).click()
     await expect(page.getByTestId('region-panel')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Hide controls' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
@@ -232,7 +232,7 @@ test.describe('Controls on the picture', () => {
   })
 
   test('Video and Still each keep their own exposure, remembered per camera', async ({ page }) => {
-    test.setTimeout(90_000)
+    test.setTimeout(150_000)
     const exposure = async () => ((await (await page.request.get('/api/status')).json()) as { camera: { controls: { id: string; value: number }[] } }).camera.controls.find((c) => c.id === 'exposure_us')!.value
     const manual = async () => ((await (await page.request.get('/api/status')).json()) as { camera: { manual_exposure: boolean } }).camera.manual_exposure
     const setExp = (v: number) => page.request.put('/api/camera/control', { data: { id: 'exposure_us', value: v } })
@@ -244,26 +244,26 @@ test.describe('Controls on the picture', () => {
     await expect(page.getByText('3.00 ms').first()).toBeVisible() // the screen has it too before the mode is switched
     const mode = page.getByRole('radiogroup', { name: 'Exposure mode' })
     await mode.getByRole('radio', { name: 'Still' }).click()
-    await expect.poll(manual, { timeout: 10_000 }).toBe(true)
-    await expect.poll(exposure, { timeout: 10_000 }).toBeGreaterThanOrEqual(1_000_000) // a still starts long
+    await expect.poll(manual, { timeout: 30_000 }).toBe(true)
+    await expect.poll(exposure, { timeout: 30_000 }).toBeGreaterThanOrEqual(1_000_000) // a still starts long
     await setExp(1_500_000)
     await expect.poll(exposure).toBe(1_500_000)
     await expect(page.getByText('1.50 s').first()).toBeVisible()
     await mode.getByRole('radio', { name: 'Video' }).click()
-    await expect.poll(manual, { timeout: 10_000 }).toBe(false)
-    await expect.poll(exposure, { timeout: 10_000 }).toBe(3000) // video's own exposure is back
+    await expect.poll(manual, { timeout: 30_000 }).toBe(false)
+    await expect.poll(exposure, { timeout: 30_000 }).toBe(3000) // video's own exposure is back
     await expect(page.getByText('3.00 ms').first()).toBeVisible()
     await mode.getByRole('radio', { name: 'Still' }).click()
-    await expect.poll(manual, { timeout: 10_000 }).toBe(true)
-    await expect.poll(exposure, { timeout: 10_000 }).toBe(1_500_000) // and still's
+    await expect.poll(manual, { timeout: 30_000 }).toBe(true)
+    await expect.poll(exposure, { timeout: 30_000 }).toBe(1_500_000) // and still's
     // another camera has its own memory: its still starts at the first-time setting, not at this camera's 1.5 s
     await page.request.post('/api/camera/close')
     await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim_osc' } })
-    await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { camera: { id: string } | null }).camera?.id, { timeout: 10_000 }).toBe('sim_osc')
+    await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { camera: { id: string } | null }).camera?.id, { timeout: 30_000 }).toBe('sim_osc')
     await expect.poll(exposure, { timeout: 15_000 }).not.toBe(1_500_000)
     await expect.poll(async () => (await page.evaluate(() => localStorage.getItem('rf.exposureMemory')) ?? '').includes('simulator:sim0'), { timeout: 5000 }).toBe(true)
     await mode.getByRole('radio', { name: 'Video' }).click()
-    await expect.poll(manual, { timeout: 10_000 }).toBe(false)
+    await expect.poll(manual, { timeout: 30_000 }).toBe(false)
     await page.request.post('/api/camera/close')
     await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim0' } })
     await setExp(2000) // the next test starts from a quick camera

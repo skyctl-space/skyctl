@@ -1,5 +1,5 @@
 import { expect, Locator, Page, test } from '@playwright/test'
-import { resetSimulators, stopCapture } from './reset'
+import { resetSimulators, stopCapture, tool } from './reset'
 
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
@@ -366,7 +366,7 @@ test.describe('one reason line per group, linked to every greyed control (P2b)',
   test('Go to Sun and Display switches point at their reason', async ({ page }) => {
     await put(page, '/profile', { id: 'planet' })
     await page.goto('/')
-    await page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Display' }).click()
+    await (await tool(page, page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Display' }))).click()
     const sw = page.getByRole('switch', { name: /edge circle/ })
     await expect(sw).toBeDisabled()
     const id = await sw.getAttribute('aria-describedby')

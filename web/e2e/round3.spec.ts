@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { resetSimulators, stopCapture } from './reset'
+import { resetSimulators, stopCapture, tool } from './reset'
 
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
@@ -510,7 +510,7 @@ test.describe('P3a: the picture tools say what they are', () => {
     await expect(rail.getByRole('status')).toContainText('not zoomed in')
     await rail.getByRole('button', { name: 'Zoom in' }).click()
     await expect(zoomOut).not.toHaveAttribute('aria-disabled', 'true')
-    await rail.getByRole('button', { name: 'Overlay widgets' }).click()
+    await (await tool(page, rail.getByRole('button', { name: 'Overlay widgets' }))).click()
     await expect(page.getByRole('dialog', { name: 'Overlay widgets' })).toBeVisible()
     await expect(page.getByRole('slider', { name: 'Overlay opacity' })).toBeVisible()
   })
@@ -523,7 +523,7 @@ test.describe('P3a: the picture tools say what they are', () => {
       const box = (await rail.boundingBox())!
       expect(box.x + box.width).toBeLessThanOrEqual(v.w + 0.5)
       expect(box.y + box.height).toBeLessThanOrEqual(v.h + 0.5)
-      const last = rail.getByRole('button', { name: 'Overlay widgets' })
+      const last = await tool(page, rail.getByRole('button', { name: 'Overlay widgets' }))
       await last.scrollIntoViewIfNeeded()
       await last.click()
       await expect(page.getByRole('dialog', { name: 'Overlay widgets' })).toBeVisible()

@@ -25,6 +25,14 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
   const [rect, setRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null)
   const [missing, setMissing] = useState(false) // the control was looked for and is not on the screen (no camera, no mount, tracking off)
   const next = useRef<HTMLButtonElement>(null)
+  // on a phone the rarely used rail items sit under the Tools button: a step that points at one opens it, and keeps it open while the step shows
+  const triedTools = useRef(false)
+  const viaTools = useRef(false)
+  const openTools = () => {
+    const t = document.querySelector<HTMLElement>("[data-testid='rail-tools']")
+    if (t && t.getAttribute('aria-expanded') !== 'true') { t.click(); return true }
+    return false
+  }
   const find = () => (cur.step.target ? document.querySelector<HTMLElement>(cur.step.target) : null)
   // sections the tour opened to show what is inside: put back as they were when the step is left
   const opened = useRef<HTMLDetailsElement[]>([])
@@ -47,10 +55,17 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
     if (cur.step.tab) setTab(cur.step.tab as TabId)
     setRect(null)
     setMissing(false)
+    triedTools.current = false
+    viaTools.current = false
     let tries = 0
     const look = () => {
       const el = find()
+      if (!(el && el.getBoundingClientRect().width > 0) && !triedTools.current) {
+        triedTools.current = true
+        if (openTools()) return false // look again in a moment: the menu has to draw
+      }
       if (el && el.getBoundingClientRect().width > 0) {
+        viaTools.current = triedTools.current
         openIt(el) // a collapsed section opens, so what the step explains is on the screen
         el.scrollIntoView({ block: el.getBoundingClientRect().height > window.innerHeight * 0.5 ? 'start' : 'center' })
         setRect(measure(el))
@@ -68,6 +83,7 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
     const upd = () => {
       const el = find()
       const ok = !!el && el.getBoundingClientRect().width > 0
+      if (!ok && viaTools.current) openTools() // the menu closed (a tap on the caption): open it again
       setRect(ok ? measure(el!) : null)
       if (ok) { openIt(el!); setMissing(false) } // it came late (a slow screen): show it after all
     }

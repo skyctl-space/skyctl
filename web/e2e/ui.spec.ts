@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { resetSimulators, stopCapture } from './reset'
+import { resetSimulators, stopCapture, tool } from './reset'
 
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
@@ -186,9 +186,11 @@ test('Prominence view toggles from the live view tools', async ({ page }) => {
   await page.getByRole('tab', { name: /^Camera/ }).click() // the picture tools sit on the picture of the Camera tab
   await expect.poll(async () => !!(await (await page.request.get('/api/status')).json()).sun, { timeout: 10_000 }).toBe(true).catch(() => {})
   const btn = page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Prominence' })
+  await tool(page, btn)
   if ((await btn.getAttribute('aria-disabled')) === 'true') test.skip(true, 'the simulator scene has no Sun in view')
   await btn.click()
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).coronagraph.enabled).toBe(true)
+  await tool(page, btn) // on a phone the Tools menu closed after the tap
   await expect(btn).toHaveAttribute('aria-pressed', 'true') // the UI follows the server
   await btn.click()
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).coronagraph.enabled).toBe(false)
@@ -970,7 +972,7 @@ test('auto-stretch is a button on the live view and stays in step with the Displ
   await btn.click()
   await expect(btn).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(stretch).toBe(true)
-  await page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Display' }).click() // the Display card holds the switch
+  await (await tool(page, page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Display' }))).click() // the Display card holds the switch
   await expect(page.getByRole('switch', { name: 'Auto-stretch' })).toBeChecked()
   await page.getByRole('switch', { name: 'Auto-stretch' }).uncheck()
   await expect(btn).toHaveAttribute('aria-pressed', 'false')
@@ -1214,7 +1216,7 @@ test.describe('use profiles: the words and the enabled tools follow what is imag
     await expect(page.getByRole('radio', { name: 'Disc edge' })).toBeDisabled()
     await expect(page.getByRole('radio', { name: 'Feature' })).toBeEnabled()
     await expect(page.getByText(/no edge to fit/).first()).toBeVisible()
-    await page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Display' }).click()
+    await (await tool(page, page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Display' }))).click()
     await expect(page.getByRole('switch', { name: 'Prominence view (software coronagraph)' })).toBeDisabled()
     await expect(page.getByRole('switch', { name: 'Planet edge circle' })).toBeDisabled()
   })
@@ -1903,7 +1905,7 @@ test('More has four groups, no Display row, one Advanced row and one Logs and fo
   await openMoreItem(page, 'Advanced')
   await expect(page.getByLabel('RAM buffer in MB')).toBeVisible()
   // the picture's Display button opens a card with the settings
-  await page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Display' }).click()
+  await (await tool(page, page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Display' }))).click()
   await expect(page.getByTestId('display-card').getByRole('switch', { name: 'Auto-stretch' })).toBeVisible()
 })
 

@@ -1482,3 +1482,12 @@ fieldset.locked:disabled { opacity: .55; }
   /* the chips (Set up, notes...) sit over the bottom of the picture: the picture's readouts keep clear of them while there is one */
   .app:has(.chips-wrap .chip) .hud-layer { bottom: 3.3rem; }
 }
+
+/* the rarely used rail items sit under one Tools button on a phone in portrait (a 3 x 3 grid of the same buttons, with their words) */
+.rail-tools { position: absolute; left: calc(100% + .4rem); top: 0; z-index: 10; display: grid; grid-template-columns: repeat(3, 60px); gap: 4px; padding: .35rem; max-height: 100%; overflow-y: auto; background: var(--surface); border: 1.5px solid var(--control-line); border-radius: var(--radius); box-shadow: 0 6px 16px #0008; }
+.rail-tools .rail-btn { min-height: 56px; }
+.rail-tools .rail-label { display: block; }
+/* Hide controls: the stage is above the rail (so the picture and its readouts fill the screen); the rail and its Tools menu go above the readouts */
+.app[data-full] .rail { z-index: 21; }
+/* while the Tools menu is open the rail (and so the menu) goes above the chips that float over the bottom of the picture */
+.rail:has(.rail-tools) { z-index: 12; }

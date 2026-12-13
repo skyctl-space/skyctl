@@ -19,19 +19,44 @@ const ICON = {
   prominence: I(<><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4.6" fill="currentColor" /></>),
   overlays: I(<><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" fill="currentColor" /></>),
   region: I(<><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" /><rect x="8" y="8" width="8" height="8" rx="1" fill="currentColor" /></>),
+  tools: I(<><circle cx="6" cy="6" r="2" /><circle cx="18" cy="6" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /><circle cx="12" cy="12" r="2" /></>),
   display: I(<><path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h10M18 17h2" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="16" cy="17" r="2" /></>),
 }
 
-interface Item { key: string; label: string; name?: string; icon: ReactNode; testId?: string; tour?: string; on?: boolean; why?: string | null; badge?: string | null; hidden?: boolean; press: () => void }
+interface Item { key: string; label: string; name?: string; icon: ReactNode; testId?: string; tour?: string; on?: boolean; why?: string | null; badge?: string | null; hidden?: boolean; /** on a narrow phone it sits under the Tools button, not on the rail */ rare?: boolean; press: () => void }
 
 /**
  * The rail at the left of the picture: always there, one icon (and, where there is room, a word) for each panel and tool. A panel icon opens its
  * floating card or closes it again; Zoom and Stretch act at once. An icon that does not apply stays, greyed, and says why when it is touched.
  * When the rail is taller than its room it scrolls, and an arrow at the edge says that there is more.
  */
+/** A phone in portrait: the rail has room for a handful of icons, so the rarely used ones sit under one Tools button. */
+function useNarrow() {
+  const q = '(max-width: 699px) and (orientation: portrait)'
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
+  useEffect(() => {
+    const m = window.matchMedia(q)
+    const f = () => setNarrow(m.matches)
+    m.addEventListener('change', f)
+    return () => m.removeEventListener('change', f)
+  }, [])
+  return narrow
+}
+
 export function Rail({ status, zoom, zoomIn, zoomOut, stretch, toggleStretch, prominence, overlays, toggleOverlays, region }: { status: Status | null; zoom: number; zoomIn: () => void; zoomOut: () => void; stretch: boolean; toggleStretch: () => void; prominence: { on: boolean; why: string | null; toggle: () => void }; overlays: boolean; toggleOverlays: () => void; region: { why: string | null; start: () => void } }) {
   const [displayOpen] = useCard('display'), [slewOpen] = useCard('slew'), [solveOpen] = useCard('solve'), [gotoOpen] = useCard('goto'), [focusOpen] = useCard('focus'), [widgetsOpen] = useCard('widgets'), [rotatorOpen] = useCard('rotator'), [wheelOpen] = useCard('filterwheel'), [coverOpen] = useCard('flatcover')
   const [note, setNote] = useState<string | null>(null)
+  const narrow = useNarrow()
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const toolsBox = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!toolsOpen) return
+    const out = (e: PointerEvent) => { if (!toolsBox.current?.contains(e.target as Node)) setToolsOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setToolsOpen(false) }
+    document.addEventListener('pointerdown', out)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc) }
+  }, [toolsOpen])
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(null), 5000); return () => clearTimeout(t) }, [note])
   const m = status?.mount
   const parked = m?.park === 'parked' || m?.park === 'parking'
@@ -39,21 +64,21 @@ export function Rail({ status, zoom, zoomIn, zoomOut, stretch, toggleStretch, pr
   const toggle = (id: CardId, open: boolean) => () => { if (open) closeCard(id); else openCard(id) }
   const items: Item[] = [
     { key: 'slew', label: 'Slew', icon: ICON.slew, testId: 'slew-open', tour: 'slew', on: slewOpen, why: !m ? 'Connect the mount first (Aim tab).' : parked ? 'The mount is parked.' : null, press: toggle('slew', slewOpen) },
-    { key: 'solve', label: 'Solve', icon: ICON.solve, testId: 'solve-open', tour: 'solve', on: solveOpen, hidden: !solveApplies(status), badge: status?.solve?.phase === 'solved' && !status.solve.synced ? '✓' : status?.solve?.phase === 'solving' ? '…' : null, why: null, press: toggle('solve', solveOpen) },
+    { key: 'solve', rare: true, label: 'Solve', icon: ICON.solve, testId: 'solve-open', tour: 'solve', on: solveOpen, hidden: !solveApplies(status), badge: status?.solve?.phase === 'solved' && !status.solve.synced ? '✓' : status?.solve?.phase === 'solving' ? '…' : null, why: null, press: toggle('solve', solveOpen) },
     { key: 'goto', label: 'Go to', icon: ICON.goto, testId: 'goto-open', tour: 'goto-rail', on: gotoOpen, why: !m ? 'Connect the mount first (Aim tab).' : null, badge: g ? (g.distance_deg != null ? (g.distance_deg < 1 ? `${(g.distance_deg * 60).toFixed(0)}′` : `${g.distance_deg.toFixed(0)}°`) : '…') : null, press: toggle('goto', gotoOpen) },
     { key: 'focus', label: 'Focus', icon: ICON.focus, testId: 'focus-open', tour: 'focuser-rail', on: focusOpen, why: status?.focuser ? null : 'No focuser (ZWO EAF) is connected: Focus tab.', badge: status?.focuser?.moving ? '…' : null, press: toggle('focus', focusOpen) },
     // only while a rotator is connected: absent, not greyed, so the rail stays short for everyone else (the connection is on the Camera tab)
-    { key: 'rotator', label: 'Rotator', icon: ICON.rotator, testId: 'rotator-open', tour: 'rotator-rail', on: rotatorOpen, hidden: !status?.rotator, badge: status?.rotator?.moving ? '…' : null, why: null, press: toggle('rotator', rotatorOpen) },
-    { key: 'filterwheel', label: 'Filters', name: 'Filter wheel', icon: ICON.filterwheel, testId: 'filterwheel-open', tour: 'filterwheel-rail', on: wheelOpen, hidden: !status?.filter_wheel, badge: status?.filter_wheel?.moving ? '…' : null, why: null, press: toggle('filterwheel', wheelOpen) },
-    { key: 'flatcover', label: 'Cover', name: 'Flat cover', icon: ICON.flatcover, testId: 'flatcover-open', tour: 'flatcover-rail', on: coverOpen, hidden: !status?.flat_cover, badge: status?.flat_cover && (status.flat_cover.cap === 'moving' || status.flat_cover.target_open != null) ? '…' : null, why: null, press: toggle('flatcover', coverOpen) },
+    { key: 'rotator', rare: true, label: 'Rotator', icon: ICON.rotator, testId: 'rotator-open', tour: 'rotator-rail', on: rotatorOpen, hidden: !status?.rotator, badge: status?.rotator?.moving ? '…' : null, why: null, press: toggle('rotator', rotatorOpen) },
+    { key: 'filterwheel', rare: true, label: 'Filters', name: 'Filter wheel', icon: ICON.filterwheel, testId: 'filterwheel-open', tour: 'filterwheel-rail', on: wheelOpen, hidden: !status?.filter_wheel, badge: status?.filter_wheel?.moving ? '…' : null, why: null, press: toggle('filterwheel', wheelOpen) },
+    { key: 'flatcover', rare: true, label: 'Cover', name: 'Flat cover', icon: ICON.flatcover, testId: 'flatcover-open', tour: 'flatcover-rail', on: coverOpen, hidden: !status?.flat_cover, badge: status?.flat_cover && (status.flat_cover.cap === 'moving' || status.flat_cover.target_open != null) ? '…' : null, why: null, press: toggle('flatcover', coverOpen) },
     { key: 'zin', label: 'Zoom +', name: 'Zoom in', icon: ICON.zin, press: zoomIn },
     { key: 'zout', label: 'Zoom −', name: 'Zoom out', icon: ICON.zout, why: zoom <= 1 ? 'The picture is not zoomed in.' : null, press: zoomOut },
     { key: 'stretch', label: 'Stretch', icon: ICON.stretch, on: stretch, press: toggleStretch },
-    { key: 'prominence', label: 'Prominence', icon: ICON.prominence, tour: 'prominence', on: prominence.on, why: prominence.why, press: prominence.toggle },
-    { key: 'overlays', label: 'Overlays', icon: ICON.overlays, on: overlays, press: toggleOverlays },
-    { key: 'region', label: 'Region', name: 'Region…', icon: ICON.region, why: region.why, press: region.start },
-    { key: 'display', label: 'Display', icon: ICON.display, testId: 'display-open', on: displayOpen, press: toggle('display', displayOpen) },
-    { key: 'widgets', label: 'Widgets', name: 'Overlay widgets', icon: ICON.widgets, testId: 'widgets-open', tour: 'widgets', on: widgetsOpen, press: toggle('widgets', widgetsOpen) },
+    { key: 'prominence', rare: true, label: 'Prominence', icon: ICON.prominence, tour: 'prominence', on: prominence.on, why: prominence.why, press: prominence.toggle },
+    { key: 'overlays', rare: true, label: 'Overlays', icon: ICON.overlays, on: overlays, press: toggleOverlays },
+    { key: 'region', rare: true, label: 'Region', name: 'Region…', icon: ICON.region, why: region.why, press: region.start },
+    { key: 'display', rare: true, label: 'Display', icon: ICON.display, testId: 'display-open', on: displayOpen, press: toggle('display', displayOpen) },
+    { key: 'widgets', rare: true, label: 'Widgets', name: 'Overlay widgets', icon: ICON.widgets, testId: 'widgets-open', tour: 'widgets', on: widgetsOpen, press: toggle('widgets', widgetsOpen) },
   ]
   const box = useRef<HTMLDivElement>(null)
   const [more, setMore] = useState({ up: false, down: false })
@@ -66,30 +91,52 @@ export function Rail({ status, zoom, zoomIn, zoomOut, stretch, toggleStretch, pr
     ro.observe(e)
     return () => ro.disconnect()
   }, [solveApplies(status), !!status?.rotator, !!status?.filter_wheel, !!status?.flat_cover]) // eslint-disable-line react-hooks/exhaustive-deps
+  const visible = items.filter((i) => !i.hidden)
+  const main = narrow ? visible.filter((i) => !i.rare) : visible
+  const tools = narrow ? visible.filter((i) => i.rare) : []
+  const toolsActive = tools.some((i) => i.on)
+  const toolsBadge = tools.some((i) => i.badge) ? '…' : null
+  const btn = (i: Item, inMenu: boolean) => (
+    <button
+      key={i.key}
+      type="button"
+      className={`rail-btn${i.on ? ' on' : ''}${i.why ? ' off' : ''}`}
+      data-testid={i.testId}
+      data-tour={i.tour}
+      aria-label={i.key === 'slew' ? 'Slew pad' : i.key === 'solve' ? 'Plate solve' : (i.name ?? i.label)}
+      aria-pressed={['slew', 'solve', 'goto', 'focus', 'rotator', 'filterwheel', 'flatcover', 'stretch', 'widgets', 'prominence', 'overlays'].includes(i.key) ? !!i.on : undefined}
+      aria-disabled={i.why ? true : undefined}
+      title={i.why ? `${i.label}: ${i.why}` : i.label}
+      onClick={() => { if (i.why) setNote(`${i.label} is off: ${i.why}`); else { i.press(); if (inMenu) setToolsOpen(false) } }}
+    >
+      {i.icon}
+      <span className="rail-label">{i.label}</span>
+      {i.badge && <span className="rail-badge" aria-hidden="true">{i.badge}</span>}
+    </button>
+  )
   const scrollBy = (dy: number) => box.current?.scrollBy({ top: dy, behavior: 'smooth' })
   return (
     <nav className="rail" aria-label="Picture panels and tools">
       {more.up && <button type="button" className="rail-more up" aria-label="More above: scroll up" onClick={() => scrollBy(-120)}>▲</button>}
       <div className="rail-list" ref={box} onScroll={measure}>
-        {items.filter((i) => !i.hidden).map((i) => (
+        {main.map((i) => btn(i, false))}
+        {tools.length > 0 && (
           <button
-            key={i.key}
             type="button"
-            className={`rail-btn${i.on ? ' on' : ''}${i.why ? ' off' : ''}`}
-            data-testid={i.testId}
-            data-tour={i.tour}
-            aria-label={i.key === 'slew' ? 'Slew pad' : i.key === 'solve' ? 'Plate solve' : (i.name ?? i.label)}
-            aria-pressed={['slew', 'solve', 'goto', 'focus', 'rotator', 'filterwheel', 'flatcover', 'stretch', 'widgets', 'prominence', 'overlays'].includes(i.key) ? !!i.on : undefined}
-            aria-disabled={i.why ? true : undefined}
-            title={i.why ? `${i.label}: ${i.why}` : i.label}
-            onClick={() => (i.why ? setNote(`${i.label} is off: ${i.why}`) : i.press())}
+            className={`rail-btn${toolsOpen || toolsActive ? ' on' : ''}`}
+            data-testid="rail-tools"
+            aria-label="More tools"
+            aria-expanded={toolsOpen}
+            title="More tools: Display, Overlays, Region, Widgets, Prominence and the devices"
+            onClick={() => setToolsOpen((o) => !o)}
           >
-            {i.icon}
-            <span className="rail-label">{i.label}</span>
-            {i.badge && <span className="rail-badge" aria-hidden="true">{i.badge}</span>}
+            {ICON.tools}
+            <span className="rail-label">Tools</span>
+            {toolsBadge && <span className="rail-badge" aria-hidden="true">{toolsBadge}</span>}
           </button>
-        ))}
+        )}
       </div>
+      {toolsOpen && tools.length > 0 && <div className="rail-tools" ref={toolsBox} role="group" aria-label="More tools">{tools.map((i) => btn(i, true))}</div>}
       {more.down && <button type="button" className="rail-more down" aria-label="More below: scroll down" onClick={() => scrollBy(120)}>▼</button>}
       {note && <div className="rail-note" role="status">{note}</div>}
     </nav>
