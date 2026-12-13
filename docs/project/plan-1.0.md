@@ -2,7 +2,7 @@
 
 The living plan: where the project stands, what is left before 1.0, what is waiting on whom, and what we decided and why. It is kept by hand (the `plan-sync` skill in `.claude/skills/` says how), so nobody has to rebuild it from the board. The board and the issues stay the source of truth for each item; this page is the map. What 1.0 means is written in the [roadmap](roadmap.md#what-1-0-means).
 
-**Last updated:** 2026-12-12 (after the issue-by-issue review).
+**Last updated:** 2026-12-12 (after the issue-by-issue review and the first round of work from it).
 
 ## Snapshot
 
@@ -10,8 +10,8 @@ The living plan: where the project stands, what is left before 1.0, what is wait
 |---|---|
 | Latest release | **0.22.3** (2026-12-12): typed storage folder with its size, the live picture reopening after Safari returns, a binned Player One colour camera keeps its Bayer pattern, the second-partition entry in the owner's home |
 | On the owner's Pi | 0.22.3, installed 2026-12-12. Session log must be switched on again after every restart |
-| Merged, not released | the stacker no longer stays paused after a recording stopped between bursts (#383, #377), a saved guiding calibration is not judged while the mount is at home or parked (#376) |
-| Open pull requests | #384 (this plan's roadmap section) |
+| Merged, not released | the stacker no longer stays paused after a recording stopped between bursts (#383, #377); a saved guiding calibration is not judged while the mount is at home or parked (#376); a dim picture can no longer re-lock the Sun model (#386, for #96); a mount that cannot report its tracking rate shows the app's own record after a restart (#387, for #368); three phone layout defects of the Record tab (#389, for #283); the Go to card starts a Go to itself (#389); ADR 0047 proposed (#388). Together they are the next release, 0.22.4 |
+| Open pull requests | #390 a Player One filter wheel driver (issue #341, from an agent, not yet verified on a wheel); #391 the UI consistency critique and the UI guidelines page (documentation) |
 | Board | Done and Needs hardware are in step with GitHub. Gates are the milestone **1.0**; wanted features carry the label `wanted-for-1.0` |
 | Next real events | translations start the week of 2026-12-14; the annular or partial eclipse of 2027-02-06 (the real test of the eclipse support); a total eclipse on 2027-08-02 |
 
@@ -21,11 +21,11 @@ All must be closed for 1.0. Each row says the next action and who does it.
 
 | Issue | What | State | Next action |
 |---|---|---|---|
-| [#96](https://github.com/ddompe/rustflare/issues/96) | The Sun model accepted a false position when the picture went dark | Fixed once; a new variant seen on 2026-12-12: after a dark spell of about 20 s the first dim frames gave a fit about 1700 px outside the frame, accepted for about 12 s. No guide pulse was sent, so the mount did not move | Code: refuse a position outside the frame or a jump of more than a fraction of the radius, and require a minimum picture level for the first fit after a dark spell. Then check on the Sun with the cover test ([Sun checklist](session-sun.md)) |
-| [#280](https://github.com/ddompe/rustflare/issues/280) | After a meridian flip the Sun lands about 1.7 degrees away (about four frames) | Verified from the logs of a real flip that our numbers are right; the miss is the optics (see *What we measured*) | Code: learn the pointing offset per pier side and use it for Go to Sun and the flip, search a few frames around the target after the flip when no offset is known. Owner: a flip with the new build |
+| [#96](https://github.com/ddompe/rustflare/issues/96) | The Sun model accepted a false position when the picture went dark | Fixed once; a new variant seen on 2026-12-12: after a dark spell of about 20 s the first dim frames gave a fit about 1700 px outside the frame, accepted for about 12 s. No guide pulse was sent, so the mount did not move | Fix merged (#386): under 15 percent of the good light a measurement can only confirm the model, never re-lock it. Owner: check on the Sun with the dark-spell test ([Sun checklist](session-sun.md)); it closes only after that |
+| [#280](https://github.com/ddompe/rustflare/issues/280) | After a meridian flip the Sun lands about 1.7 degrees away (about four frames) | Verified from the logs of a real flip that our numbers are right; the miss is the optics (see *What we measured*) | Design written (ADR 0047, proposed, #388). Owner: answer its three open questions (may the search move the mount by itself after a flip; is 1.8 degrees the largest miss to look for; do the Moon and planets update the offset too); then code, then a real flip |
 | [#155](https://github.com/ddompe/rustflare/issues/155) | The unattended end of a session: mount home, Pi powered off | Never run on the real Pi (the cooler step cannot be tried: the Apollo-M MINI has no cooler) | Owner: the test in the [Sun checklist](session-sun.md), last item of a session |
 | [#129](https://github.com/ddompe/rustflare/issues/129) | Guiding on the Moon, with #216 (rate after a reconnect) and #217 (false "picture went dark" on the Moon) | Built and tested on frames offline; no real Moon session since | Owner: one session with the [Moon checklist](session-moon.md) |
-| [#283](https://github.com/ddompe/rustflare/issues/283) | Three layout defects on the Record tab on a phone | Not started | Code: reproduce at 320, 360, 390 and 412 px, fix, screenshots |
+| [#283](https://github.com/ddompe/rustflare/issues/283) | Three layout defects on the Record tab on a phone | Fix merged (#389), checked on screenshots at 320, 360, 390 and 412 px on the simulators | Owner: look at it on the phone and close the issue if the three defects are gone |
 
 ## Wanted for 1.0 (label `wanted-for-1.0`, may slip to 1.1)
 
@@ -48,6 +48,9 @@ All must be closed for 1.0. Each row says the next action and who does it.
 | Contributor with the ToupTek, Gemini, Sky-Watcher and Player One gear (GitHub phil1789) | Optional checks, no deadline; asked for help on #365 to #369. Answered #224 (done) and #341 (no Player One wheel) | the issues |
 | The friend with the x86 mini PC | Update to 0.22.3 and choose the folder on his large partition (More > Storage). We do not know which account his service runs as; the entry and the hint work either way | owner relays |
 | Owner | Decide whether to start step 1 of the Go to card change (the control inside the card when idle, the Aim tab unchanged) | chat |
+| Owner | Read ADR 0047 and answer its three open questions, so #280 can be built | docs/adr/0047-learn-the-mounts-pointing-offset-per-pier-side.md |
+| Owner | Decide the right-rail idea (controls on rails and cards instead of tabs) once the UI guidelines page (#391) lays it out as a proposal | #391 |
+| The friend with the Player One Poseidon and filter wheel | The Poseidon works on 0.22.3; the wheel is not found because there was no driver. Test the driver from #390 on his real wheel when it is released (the pull request carries his test sheet) | #341 |
 | Owner | A flip, a Moon session and the end-of-session power-off test, all with the session log on | the checklists |
 
 ## What we measured (keep, it drives the code)
@@ -63,6 +66,9 @@ All must be closed for 1.0. Each row says the next action and who does it.
 
 Newest first. One line each: date, what, why.
 
+- 2026-12-12: the Go to card holds the Go to control itself when idle (the Aim tab unchanged for now); the Aim tab section may become a launcher later once it has been seen on the phone.
+- 2026-12-12: a UI consistency critique and a written UI guidelines page are being made by an agent (#391); the owner's idea of controls on rails and cards instead of tabs is a proposal there, not a rule.
+- 2026-12-12: a Player One filter wheel driver is written from the Linux SDK (#390); a release follows its merge so the friend can test it.
 - 2026-12-12: 1.0 gates are the bugs and hardware checks; features are `wanted-for-1.0` and may slip to 1.1, so 1.0 is not held for new features.
 - 2026-12-12: eclipses are not a 1.0 gate; the first real eclipse (2027-02-06) validates the support after 1.0.
 - 2026-12-12: translations are 1.1.
