@@ -13,11 +13,13 @@ For a clear day with the Sun, the Pi, the AM3 and the Apollo-M MINI. It serves t
 
 ## 1. The first Go to Sun of the morning (#280)
 
-Today the Sun lands about a degree off and you search with the hand controller; the app does not remember that offset yet.
+Since 0.23.0 the app learns the mount's offset from the true Sun (per pier side, [ADR 0047](../adr/0047-learn-the-mounts-pointing-offset-per-pier-side.md)) and adds it to the next Go to. The first Go to of a new set-up still lands about a degree off.
 
-- [ ] Go to Sun. Note where the Sun is in the picture when the mount stops (in the frame, out of it, which side).
-- [ ] Centre it by hand. Write down the mount's position now (Aim tab, or `GET /api/debug/mount` and read the `:GAST#` reply). The debrief computes the difference from the Sun's true position; on 2026-12-12 it was +0.225 degrees in RA (times cos dec) and -1.109 degrees in Dec.
-- **Passed when:** the offset is within about 0.05 degrees of the previous day's if the tripod did not move. Write down whether it did.
+- [ ] Go to Sun. Note where the Sun is in the picture when the mount stops (in the frame, out of it, which side). After a few seconds the chip *Centre the Sun, then tap here* appears.
+- [ ] Centre it by hand and tap the chip (or leave it centred for 5 seconds with the mount tracking: it learns by itself). The Aim tab then shows the offset in use and its size. The debrief computes the difference from the Sun's true position; on 2026-12-12 it was +0.225 degrees in RA (times cos dec) and -1.109 degrees in Dec.
+- [ ] Later in the session, or on another day with the tripod untouched: Go to Sun again. Note where the Sun lands this time.
+- **Passed when:** the learned offset is within about 0.05 degrees of the previous day's if the tripod did not move, and the second Go to lands the Sun in the frame. Write down whether the tripod moved.
+- [ ] Press *Clear* on the offset and check the Go to goes back to the plain ephemeris position. A Sync (if you use one) also clears it.
 
 ## 2. A dark spell (#96)
 
@@ -33,8 +35,9 @@ The case to catch: light returning dimly after the picture was dark for more tha
 - [ ] Aim > Meridian flip > Flip automatically, armed 10 to 15 minutes before the meridian, with a recording running.
 - [ ] Before the flip, centre the Sun and note it (the debrief reads the position the app saved).
 - [ ] After the flip: where did the Sun land? Centre it by hand and leave it for a minute so the debrief can read the mount's position.
-- **Passed when:** the flip happens about a minute after the mount's meridian, the calibration is turned over, the Sun is in the frame (or the app searches and finds it, once that exists), and the recording carries on.
-- Today the expected landing is about 1.7 degrees away (the frame is 0.46 degrees wide); write down the actual miss so we can check the number holds from day to day.
+- [ ] After the flip the chip *Centre the Sun, then tap here* appears: centre the Sun by hand and tap it, so the new side's offset is learned.
+- **Passed when:** the flip happens about a minute after the mount's meridian, the calibration is turned over, the Sun is in the frame, and the recording carries on. With the learned offset (or, on a first flip, the saved jump) the Sun should land well inside 1.7 degrees; write down the actual miss in degrees and in frames (the frame is 0.46 degrees wide).
+- On a first flip of a new set-up there is no offset for the new side: the Sun will still land about 1.7 degrees away until the search exists (#280 part 2). Say which case it was.
 
 ## 4. Stopping between bursts (#377 fix, if the release has it)
 
