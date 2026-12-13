@@ -7006,6 +7006,12 @@ impl Engine {
                 }
             }
         }
+        // the guider raised or lowered the speed of an axis by itself (its pulses were cut short by the longest allowed): say so in the log
+        let boosts = if let GuideState::Guiding(g) = &mut self.guide { g.take_boosts() } else { vec![] };
+        for b in boosts {
+            let why = if b.to_speed > b.from_speed { "the pulses needed were longer than the longest allowed, twice in a row" } else { "the pulses fit again at the lower speed" };
+            self.event("guide_boost", json!({ "axis": b.axis, "from_speed": b.from_speed, "to_speed": b.to_speed, "offset_px": b.offset_px, "why": why, "user_speed": self.guide_params.speed, "quality": self.guide_quality() }));
+        }
         if diverged {
             let (growing, last_len, trend) = if let GuideState::Guiding(g) = &self.guide { g.divergence_state() } else { (0, None, 0) };
             let (target, offset) = if let GuideState::Guiding(g) = &self.guide { (Some([g.target.x, g.target.y]), g.filtered_error().map(|e| [e.x, e.y])) } else { (None, None) };
