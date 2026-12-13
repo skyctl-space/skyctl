@@ -1,6 +1,6 @@
 # 0047. Learn the mount's pointing offset per pier side, and search when it is not known
 
-- Status: Accepted by the owner on 2026-12-12. Built in 0.23.0: points 1 to 5 and 7 (learn, keep the jump, apply to Go to and the flip, say so, a Sync clears it) and the Go to prompt chip. Point 6, the search, is not built yet
+- Status: Accepted by the owner on 2026-12-12. Built in 0.23.0: points 1 to 5 and 7 (learn, keep the jump, apply to Go to and the flip, say so, a Sync clears it) and the Go to prompt chip. Point 6, the search, is built for the meridian flip (the same STOP ends it) and not yet for a plain Go to
 - Date: 2026-12-12
 
 ## Context

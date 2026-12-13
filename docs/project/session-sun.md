@@ -37,7 +37,7 @@ The case to catch: light returning dimly after the picture was dark for more tha
 - [ ] After the flip: where did the Sun land? Centre it by hand and leave it for a minute so the debrief can read the mount's position.
 - [ ] After the flip the chip *Centre the Sun, then tap here* appears: centre the Sun by hand and tap it, so the new side's offset is learned.
 - **Passed when:** the flip happens about a minute after the mount's meridian, the calibration is turned over, the Sun is in the frame, and the recording carries on. With the learned offset (or, on a first flip, the saved jump) the Sun should land well inside 1.7 degrees; write down the actual miss in degrees and in frames (the frame is 0.46 degrees wide).
-- On a first flip of a new set-up there is no offset for the new side: the Sun will still land about 1.7 degrees away until the search exists (#280 part 2). Say which case it was.
+- On a first flip of a new set-up there is no offset for the new side: the Sun may land about 1.7 degrees away. The flip then *looks for it* (overlay: *searching, step N of M*) and goes on when it finds it. Write down which case it was, the step number where it was found, and whether the recording resumed. Press STOP once during a search to check it ends at once (a separate flip).
 
 ## 4. Stopping between bursts (#377 fix, if the release has it)
 

@@ -25,7 +25,7 @@ export function MeridianFlip({ status }: { status: Status }) {
       <AutoFlip status={status} off={!!offFlip} />
       <FlipRotation status={status} />
       <p className="hint-text">Before the flip press <b>Record position</b>: it saves where the mount points, where the {body} is in the picture and the time. <b>Flip and re-centre</b> records, sends the mount to that position (it turns over if the mount decides to), measures how long that took, restores the {status.flip_target?.rate ?? 'solar'} tracking rate, then brings the {body} back to the same place in the picture, allowing for the image turning upside down. If you flip by hand (app or mount buttons), use <b>Restore after a manual flip</b> afterwards. A guiding calibration is needed to re-centre.</p>
-      {f && <div className="hint-text" role="status">Flip in progress: {f.phase} ({Math.round(f.elapsed_s)} s). STOP cancels.</div>}
+      {f && <div className="hint-text" role="status">Flip in progress: {f.phase}{f.detail ? `, ${f.detail}` : ''} ({Math.round(f.elapsed_s)} s). STOP cancels.</div>}
       <div className="btnrow tight">
         <button type="button" disabled={busy || !!f || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => run(() => api('POST', '/mount/flip', { record_only: true }))}>Record position</button>
       </div>
