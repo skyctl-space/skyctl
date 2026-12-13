@@ -2,7 +2,7 @@
 
 Method: design review of `web/src` read from the code, plus rendered pages on the simulators at 320x556, 360x740, 390x844, 412x915 and 1280x800 (all six tabs, every rail card, a device-less state, and 667x375 landscape), plus a script that lists every control under 44 px on each tab. The impeccable `detect` scan of `web/src` returned no findings (it judges markup, not consistency); a URL scan timed out because the page keeps a WebSocket open. This run was single-context (no sub-agents were started), so there is no separate detector-blind second opinion.
 
-Scope: consistency across the whole UI (the owner's request of 2026-12-12). Nothing was changed. The owner reviews this first; the proposal at the end ("Needs a decision") is described in [ui-guidelines.md](ui-guidelines.md#proposal-more-on-the-rails-fewer-in-the-tabs).
+Scope: consistency across the whole UI (the owner's request of 2026-12-12). Nothing was changed. The yardstick is the design principle in [ui-guidelines.md](ui-guidelines.md#the-principle): controls used while looking at the picture live on the rail as floating cards, tabs hold what is set once or read in passing, a state you must be told about is a chip or a status-bar message, a device that may be absent has its rail item absent. The owner reviews this first.
 
 Screenshots are outside the repository (`/Volumes/Extreme Pro/sunrust/.local/uicrit-shots/`, 80 files, named `<width>-tab-<tab>.png`, `<width>-card-<card>.png`, `<width>-bare-<tab>.png`). The server was a simulator server with a data folder that did not exist, so "Drive not available" in the status bar and on the Start button is an artefact of the test setup, not a finding.
 
@@ -50,7 +50,7 @@ Severity follows the skill: P0 blocks a task, P1 causes real confusion, P2 is an
 **P1-1. A device has no predictable home: three patterns for the same kind of thing.**
 Camera: connection and controls in the Camera tab. Mount: connection, Go to, sync, clock, flip, tracking in the Aim tab, plus Slew and Go to on the rail. Focuser: its tab (Focus), plus a rail card that repeats the step, move and stop controls of the tab (`FocusCard.tsx:24-35` against `FocuserPanel.tsx:84-95`, two copies of one control), and its rail button is greyed when absent (`Rail.tsx:44`). Rotator, filter wheel, flat cover: connection in a Camera-tab disclosure that is always shown with "none" (`CameraTab.tsx:203-215`), control in a rail card whose button is absent (`Rail.tsx:46-48`). So: absent in one place, present and empty in another; "Focus" means the tab (assist plus focuser) and the rail card (focuser only, titled "Focuser").
 Why it matters: a person who has a filter wheel looks for it in the tab, finds a connect form, then finds the real control on the rail; a person without one sees "Filter wheel none" on the Camera tab and nothing on the rail. The rule is in ADR 0045 for the rotator only.
-Fix: write one rule per kind (a setting you set once: tab; a control you use while looking at the picture: rail card; a device that may be absent: absent in the rail, one "connect" section in a fixed tab) and apply it to all five devices. The guidelines page states what exists today and the rule that would make the five agree. Decision needed (below).
+Fix: apply the principle to all five: connection (set once) is a tab section, the control is a rail card, the rail item is absent while the device is. The focuser is the one that breaks it (two copies of the moves, a greyed rail button); the others follow it. See item 2 of the last section of the guidelines page.
 
 **P1-2. The rail does not fit its own contents on a phone.**
 At 390x844, 5 of 13 items are visible (Slew, Go to, Focus, Rotator, Filters); Zoom in, Zoom out, Stretch, Prominence, Overlays, Region, Display and Widgets are behind a scroll arrow 22 px tall (`Rail.tsx:~89`, measured `rail-more` 52x22). At 412 px: 6 of 13. At 1280x800: 10 of 13, so Region, Display and Widgets are below the fold even on a desktop. With a flat cover connected it is one more.
@@ -59,7 +59,7 @@ Fix: split the rail into two groups with their own rule (always-there picture to
 
 **P1-3. The Go to card is a readout that looks like a control, and the Go to control is in a tab.**
 Rail "Go to" opens a card that says "No Go to is running. Start one on the Aim tab" when idle (`GotoCard.tsx:60`); the control (target list, "Go to Sun", the confirmation) is in `AimTab.tsx:325` (`GoToSun`). The Aim tab also carries an "Open the slew pad" button and a paragraph that explains the rail (`AimTab.tsx:416-419`): a tab pointing to a rail item that does what the tab could do. Plate solve's Sync and go to (`SolveOverlay.tsx:84-96`) is a third Go to with its own copy of the confirmation. So the owner's observation is right, with one correction: the card is not a second Go to control; it is a progress readout named like one.
-Fix, small: name the card for what it shows ("Go to progress", rail label "Going to" or the distance badge only), and drop the "Open the slew pad" button and paragraph in favour of one line. Fix, large: move the Go to control into the card (see the proposal).
+Fix, small: name the card for what it shows ("Go to progress", rail label "Going to" or the distance badge only), and drop the "Open the slew pad" button and paragraph in favour of one line. Fix, large: move the Go to control into the card, which is what the principle asks (item 1 of the last section of the guidelines page).
 
 **P1-4. The same fact is shown in several places, each worded and computed separately.**
 
@@ -142,12 +142,11 @@ Measured: the Video and Still switch 35 to 56 by 41 (`LongExposure.tsx`, `ModeSw
 
 ## Needs a decision
 
-1. **Where does a device live?** Pick the rule for all five (see P1-1 and the proposal). Until then new devices copy whichever pattern the author saw first.
-2. **Greyed or absent, once.** Devices absent when not connected; profile-driven controls greyed with a reason (so Solve becomes greyed); amend ADR 0021 and AGENTS.md to match whichever the owner picks.
-3. **Which place owns each repeated fact** (tracking, calibration, optical setup, site and clock, storage) and which copies become links.
-4. **The rail's capacity** (P1-2): groups, a second row, or fewer items. This gates the proposal.
-5. **Record rows and sheets, or More disclosures,** for set-once content: one pattern.
-6. **The owner's proposal** to move controls from tabs to rails and cards, written fairly in the guidelines page: it would remove P1-1, P1-3 and most of P1-4, and it needs P1-2 decided first.
+1. **Greyed or absent, once.** The principle says a device is absent when not connected; ADR 0021 says profile-driven controls are greyed with a reason. Solve is hidden by profile today: grey it, or amend ADR 0021 and AGENTS.md.
+2. **Which place owns each repeated fact** (tracking, calibration, optical setup, site and clock, storage) and which copies become links.
+3. **The rail's capacity** (P1-2): groups, a second row, or fewer items. Every move toward the rail depends on it.
+4. **Record rows and sheets, or More disclosures,** for set-once content: one pattern.
+5. **The tab-held picture-time controls**, item by item, in the order suggested in the last section of [ui-guidelines.md](ui-guidelines.md#where-the-app-does-not-follow-its-own-principle-yet): Go to and Sync (Aim), the focuser's copy (Focus), Track's buttons, and last exposure and gain.
 
 ## What was not checked
 

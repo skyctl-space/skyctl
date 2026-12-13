@@ -2,10 +2,7 @@
 
 This page describes the web UI as it is on 2026-12-12 (`web/src`, v0.22.x), so that a change to it keeps the rules that are already there. It was written from the code and from [ADR 0021](../adr/0021-use-profiles.md), [0022](../adr/0022-fixed-view-and-overlay-chips.md), [0029](../adr/0029-rail-and-floating-cards.md), [0045](../adr/0045-rotators.md) and [0046](../adr/0046-cards-float-over-the-page-with-a-left-handle.md), [the screen page of the manual](../guide/screen.md), [the side rail proposal](proposal-side-rail.md), [the picture controls proposal](proposal-picture-controls.md) and [the first UI review](ui-review.md).
 
-Two kinds of statement appear here and they are kept apart:
-
-- **Rules** are in the sections up to [the checklist](#before-a-ui-pull-request). They are what the code and the ADRs say today. Where today's UI breaks its own rule, the section says so and points at [the consistency critique](ui-consistency-critique-2026-12-12.md).
-- **A proposal** is in [the last section](#proposal-more-on-the-rails-fewer-in-the-tabs). It is the owner's idea, not a decision. Do not build it, and do not write code as if it were the rule, until the owner decides.
+The page states the design principle of the UI ([below](#the-principle)), the rules that follow from it, and, in [the last section](#where-the-app-does-not-follow-its-own-principle-yet), the places where today's UI does not follow it yet. Those places are listed for the owner to decide item by item; do not move them on your own, and do not copy them as examples.
 
 ## Who it is for, and where
 
@@ -48,6 +45,21 @@ On a wide screen the picture and the rail are on the left and the tab panel and 
 | Dialogs | `Modal.tsx` | A real modal: focus trap, inert page, Escape. A full-screen sheet on a phone, a centred panel on a wide screen. Used for Files, Optical setups, Flats and darks, and the Record tab's sheets. |
 | Guides | `Tour.tsx`, `Term.tsx` | The tour dims the screen and lights one control at a time; a word with an **i** opens a one-sentence meaning. |
 
+## The principle
+
+**Controls you use while looking at the picture live on the left rail and open as floating cards. The tabs hold what you set once or read in passing. A state you must be told about is a chip or a status-bar message. A device that may be absent has its rail item absent, not greyed.**
+
+The decisions behind it:
+
+- [ADR 0022](../adr/0022-fixed-view-and-overlay-chips.md): the screen is fixed (the page never scrolls, the picture keeps its size) and what comes and goes is a chip on the picture, not a line that moves the controls.
+- [ADR 0029](../adr/0029-rail-and-floating-cards.md): a rail at the left, always there, one icon and one word per picture tool or panel; panels open as floating cards, so the picture and the rail never change place.
+- [ADR 0045](../adr/0045-rotators.md): a device most setups lack gets a rail button only while it is connected (absent, not greyed); its connection is in a tab.
+- [ADR 0046](../adr/0046-cards-float-over-the-page-with-a-left-handle.md): one container for every card (`PictureCard`), with the title, Close and the drag handle in a strip at its left edge, over the whole page and never over the header, tab bar or status bar.
+
+Components to copy from: `Rail.tsx` (the items, reasons and badges), `PictureCard.tsx` (the container), `FilterWheelCard.tsx` (the simplest card), `RotatorCard.tsx` (a richer one), `FilterWheelPanel.tsx` (the matching connection section in a tab), `StatusStrip.tsx` (`chipsFor`, `notesFor`), `messages.ts` (status-bar messages).
+
+"Read in passing" means a state or a readout you glance at, not a control you press while watching the picture: a summary line, a mark on a tab, a value in a set-once section.
+
 ## What goes where
 
 Ask four questions about the thing you are adding, in this order.
@@ -58,10 +70,10 @@ Ask four questions about the thing you are adding, in this order.
    - Advice or a warning about the equipment or the plan (the drive is slow, no stacker, USB trouble): a **status-bar message** (`messages.ts`), with a stable id, a short text that says what to do, and a longer form behind the tap.
    - Where a step stands: its **tab mark**.
 2. **Is it a control the person uses while looking at the picture, many times in a session?** It goes on the **rail**: acts at once if it is a toggle (Stretch), opens a **floating card** if it needs room (Slew, Focus, Display). The card shows the control and the readout it needs, and nothing that is set once.
-3. **Is it a setting set once, or a step of preparation?** It goes in a **tab**, as a `Section` or a collapsed `Disclosure` with a one-line summary, in the tab where its step happens (Camera: the camera and what it sees; Focus: focus assist and the focuser; Aim: the mount; Track: what to follow and guiding; Record: the plan; More: everything set once and left alone). A plan with several decisions is a list of rows that each open a sheet (the Record tab).
+3. **Is it a setting set once, a step of preparation, or something you read in passing?** It goes in a **tab**, as a `Section` or a collapsed `Disclosure` with a one-line summary, in the tab where its step happens (Camera: the camera and what it sees; Focus: focus assist and the focuser; Aim: the mount; Track: what to follow and guiding; Record: the plan; More: everything set once and left alone). A plan with several decisions is a list of rows that each open a sheet (the Record tab).
 4. **May the device be absent?** Its rail button is **absent**, not greyed, while it is not connected ([ADR 0045](../adr/0045-rotators.md)), and its connection (find, connect, disconnect, name) is a section in a tab. A control that exists for everyone but does not apply now is **greyed with its reason** (next section).
 
-A control that appears in a tab and in a card is a smell: one of them is the control and the other must be a readout that links to it. Today the focuser has the same step, move and stop buttons in the Focus tab and in its rail card; fix that when you touch it (see the critique, P1-1).
+A control that appears in a tab and in a card breaks the principle: the control is in the card and the tab holds a readout that points to it. Today the focuser has the same step, move and stop buttons in both (see the last section).
 
 ### Greyed or absent
 
@@ -172,61 +184,26 @@ A message goes in `messages.ts` with a stable id and a signature; a chip in `chi
 5. Docs: `docs/guide/` for what a person sees, `docs/reference/api.md` for the API, an ADR for a cross-cutting decision, and this page if you changed a pattern.
 6. Say in the pull request what you could not test. "Simulators and desktop Chromium emulation only; no real phone" is a normal and welcome statement.
 
-## Known gaps in today's UI
+## Where the app does not follow its own principle yet
 
-The consistency critique of 2026-12-12 lists them with file and line. The short version, so you do not copy the wrong example: devices have three homes (focuser in its tab and a card, the others a connection in the Camera tab and a card); the rail does not fit on a phone; the Go to card is a progress readout and the Go to control is in the Aim tab; the same facts (tracking, flats and darks, optical setup, site and clock, drive) are shown in several places with different words; the Set up chip sits on the Mount position widget; there are ten classes for a line of state text; four mechanisms for "why greyed". Do not make them worse; fix them in the small steps the critique lists when you pass them.
+Measured on the simulators on 2026-12-12 (see [the critique](ui-consistency-critique-2026-12-12.md)): at 390 x 844 the picture is 195 to 293 px high and 5 of the 13 rail buttons fit without scrolling the rail (10 of 13 at 1280 x 800), so every item moved to the rail has a price. The list is for the owner to decide item by item. A pull request that moves one of them updates, each time: `web/e2e` (tests find controls by tab), `web/src/content/tour.json` (`tab` and `target` of the steps), the page of `docs/guide/` for that tab and `screen.md`, `node web/scripts/gen-guide-docs.mjs`, and the screenshots at 320, 360, 390, 412 and 1280 px. Those costs are not repeated below.
 
-## Proposal: more on the rails, fewer in the tabs
+| # | Where | What a picture-time control does in a tab | Cost of moving it to the rail and a card |
+| --- | --- | --- | --- |
+| 1 | Aim tab, `AimTab.tsx` (`GoToSun`, `SyncPanel`, `SendHome`, tracking switch and rate) | **Go to** the Sun, Moon or a planet, its confirmation, **Sync**, **Send home**, the tracking switch and rate. The rail's Go to card (`GotoCard.tsx`) shows only the progress and says "Start one on the Aim tab"; Plate solve's Sync and go to is a third copy of the confirmation. | Medium. The card needs the target list, the `needs` block (set your site first) and the confirmation in 336 px; on a 390 px phone the card is nearly full width and covers the picture while you slew. Keep Connect, Mount time and place and Meridian flip settings (set once) in the tab. Merge the three confirmations into one component first. |
+| 2 | Focus tab, `FocuserPanel.tsx` | **Step, move, Stop, Go to position, autofocus** are in the tab; the rail card (`FocusCard.tsx`) has a second copy of step, move and Stop. | Small. The card is already there: delete the tab's copy of step, move and Stop and keep autofocus, the saved position and settings as a short section, or move autofocus into the card. The Focus rail button is greyed when absent; the rule says absent. |
+| 3 | Focus tab, `FocusAssist.tsx` | The **focus assist switch** and its score (the score is also a HUD widget on the picture). | Small. A switch in the Focus card; the score stays the widget. |
+| 4 | Track tab, `TrackTab.tsx` | **Start tracking, Calibrate, Hold position, Stop guiding**: pressed while watching the Sun in the picture; the tab mark and the Guiding widget show the result. | Large. A four-step checklist with several messages (`needs`, failed calibration, off target, pulse counts) does not fit a card on a short phone. A compact card (state and one primary button) with the full checklist kept in the tab is the likely shape. Touches `tour.json` steps `calibrate` and `hold`. |
+| 5 | Camera tab, `CameraTab.tsx` | **Exposure, gain and the histogram** are used while looking at the picture more than anything else. | Not recommended as a card: a card hides the picture and the histogram they are judged against, unless dragged, and only one card is open at a time. If moved, a one-row card (a slider and the fine buttons) is the only shape that works. Decide last, after a real phone has judged the cards. |
+| 6 | Aim tab, "Open the slew pad" button and paragraph (`AimTab.tsx`) | A pointer in a tab to the rail's Slew card. | Trivial. Replace with one line, or nothing. |
+| 7 | Camera tab, filter wheel, rotator and flat cover sections | Connection only (set once): correct for a tab. They show "none" when absent while their rail items are absent: consistent with the rule. | None, apart from one name each (rail label, card title, tab section). |
 
-Status: **a proposal from the owner, 2026-12-12, not decided.** It is described here so that the decision can be made with the facts, and so that nobody builds half of it.
+Suggested order, each step a pull request the owner can stop after:
 
-### The idea
+0. The quick wins of the critique (one Stop, one confirmation style, the repeated switches named once, tap sizes, the Set up chip over the Mount position widget) and the decision on the rail's capacity: no move yet.
+1. Items 6 and 2, then 3: they are small, the cards already exist, and they remove the only control that exists twice.
+2. Item 1: Go to, Sync and Send home into a Go to card, which also ends the three copies of the confirmation. Judge it on a real phone before going on (ADR 0046 says the cards have been tried on simulators and a browser only).
+3. Item 4, as a compact card.
+4. Item 5 only if the earlier steps work on the phone.
 
-The left rail already opens Slew, Solve, Go to, Focus, Rotator, Filter wheel, Flat cover, Display and Widgets as floating cards. The idea is that more of what lives in the tabs becomes a rail item with a card, so that the tabs hold only what is set once.
-
-### What would move
-
-| Today, in a tab | Would become |
-| --- | --- |
-| Camera: exposure, gain, long exposure, cooler, histogram | A Camera or Exposure card (while looking at the picture) |
-| Camera: filter wheel, rotator, flat cover connection | Stays in a tab (a Devices or Setup section), connection only; the control is already a card |
-| Focus: focus assist, focuser | A Focus card (the focuser card grows to hold the assist, autofocus and the saved position); the Focus tab goes |
-| Aim: Go to Sun, sync, tracking rate and switch, Send home, Offset | A Mount card (Go to, tracking, Send home); the Aim tab keeps connection, Mount time and place, meridian flip settings |
-| Track: target, calibrate, hold position | A Track card; the tab keeps Guiding settings |
-| Record: the plan | Stays a tab (Plan), or the Start strip opens it as a card |
-| More | Stays |
-
-The tab bar would shrink from six to about three (Setup, Plan, More), each holding set-once settings.
-
-### What it would fix in the critique
-
-- **P1-1, a device has no predictable home:** one rule would exist: connection is set once (a tab), control is a card (the rail), absent while the device is absent.
-- **P1-3, Go to in two places:** the Go to control and its progress would be one card.
-- **P1-4, facts in several places:** tab marks, which are a second model of state, would become badges on rail items (the rail already carries badges for Go to, focuser, rotator and solve), computed where the card is.
-- **P2-1, greyed versus absent:** the rail would own the rule.
-- The tab panel could be shorter, so the picture could be taller.
-
-### What it would cost
-
-- **Phones are short.** At 390 x 844 the picture is 195 to 293 px and the rail shows 5 of 13 items. Every item added makes the rail longer; the rail's capacity (groups, a second column, a secondary row, fewer items) has to be decided first.
-- **Cards cover the picture**, and a card is about 336 px wide at its widest, nearly the whole width of a 390 px phone. Exposure, gain and focus are used while looking at the picture and the histogram; a card for them hides what they are for, unless the person drags it, and only one card can be open at a time.
-- **Long forms do not fit a card.** Aim has nine sections, Track a four-step checklist, Record a plan with sheets. A card scrolls inside itself; a long scrolling card over a short picture is the case [ADR 0046](../adr/0046-cards-float-over-the-page-with-a-left-handle.md) worked to avoid.
-- **The tabs teach the order of a session** (Camera, Aim, Track, Record; the "Next:" buttons; the Set up strip; the tour). A rail of icons has no order. Something would have to say what comes next.
-- **Tests, tour and manual change.** `web/e2e` finds controls by tab (`getByRole('tab')`), `tour.json` has 66 steps with a `tab` field and selectors inside tab panels, `docs/guide/` has a page for each tab, and `round2`, `round3` and `narrow-phone` check the tab layout. [ADR 0022](../adr/0022-fixed-view-and-overlay-chips.md) says "controls of the selected tab"; a new ADR would supersede parts of it and of [0029](../adr/0029-rail-and-floating-cards.md).
-- **A real phone has not yet judged the cards** ([ADR 0046](../adr/0046-cards-float-over-the-page-with-a-left-handle.md) says: simulators and a browser only). Moving more into them before that is a risk.
-
-### A staged way, each stage a pull request the owner can stop after
-
-0. **Decide the rule and the rail's capacity, and do the quick wins** from the critique (one Stop, one confirmation style, the repeated switches named once, tap sizes, the Set up chip). No move yet.
-1. **Devices only.** Make the focuser match the other three: its tab section becomes connection and settings only, its card holds the moves, its rail button is absent while no focuser is connected. Rename so the rail label, the card title and the tab section are one name. Measure the rail at 390 x 844 again.
-2. **The Go to card becomes a control.** Move the Go to Sun control, its confirmation and the target list into the card; the Aim tab keeps a one-line pointer or nothing. Plate solve's Sync and go to reads the same component.
-3. **One more panel, the one the owner uses most while looking** (probably the tracking and hold controls). Look at it on the real phone before going on.
-4. **Only if 1 to 3 work on the phone:** exposure and gain, and the tab bar. For these, consider a card that is short (a single slider row) rather than a form.
-
-At every stage: update `tour.json` (the `tab` and `target` of every step that moved), `docs/guide/`, the specs, run `node web/scripts/gen-guide-docs.mjs`, and take the 320, 360, 390, 412 and 1280 screenshots. The owner decides at the end of each stage whether to go on.
-
-### Alternatives to weigh
-
-- Keep the tabs and make only the device rule consistent (stage 1) and the Go to card honest (rename it, stage 2 in small form). This fixes the critique's two sharpest findings at the least cost.
-- A hybrid: cards for what is used while looking (Mount, Track), a tab for what is prepared (Camera, Plan), keeping the six-step order as a "Next" path.
-- Docking a card in place of the tab panel (the idea [ADR 0046](../adr/0046-cards-float-over-the-page-with-a-left-handle.md) rejected): it keeps the picture and the rail still but takes the panel's place.
+Other places the code does not follow the rules above (greyed or absent, one pattern for a thing, 44 px taps, one word for one thing) are listed with file and line in the critique, with ten quick wins.
