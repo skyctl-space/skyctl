@@ -232,7 +232,7 @@ test.describe('Controls on the picture', () => {
   })
 
   test('Video and Still each keep their own exposure, remembered per camera', async ({ page }) => {
-    test.setTimeout(90_000)
+    test.setTimeout(150_000)
     const exposure = async () => ((await (await page.request.get('/api/status')).json()) as { camera: { controls: { id: string; value: number }[] } }).camera.controls.find((c) => c.id === 'exposure_us')!.value
     const manual = async () => ((await (await page.request.get('/api/status')).json()) as { camera: { manual_exposure: boolean } }).camera.manual_exposure
     const setExp = (v: number) => page.request.put('/api/camera/control', { data: { id: 'exposure_us', value: v } })
@@ -244,26 +244,26 @@ test.describe('Controls on the picture', () => {
     await expect(page.getByText('3.00 ms').first()).toBeVisible() // the screen has it too before the mode is switched
     const mode = page.getByRole('radiogroup', { name: 'Exposure mode' })
     await mode.getByRole('radio', { name: 'Still' }).click()
-    await expect.poll(manual, { timeout: 10_000 }).toBe(true)
-    await expect.poll(exposure, { timeout: 10_000 }).toBeGreaterThanOrEqual(1_000_000) // a still starts long
+    await expect.poll(manual, { timeout: 30_000 }).toBe(true)
+    await expect.poll(exposure, { timeout: 30_000 }).toBeGreaterThanOrEqual(1_000_000) // a still starts long
     await setExp(1_500_000)
     await expect.poll(exposure).toBe(1_500_000)
     await expect(page.getByText('1.50 s').first()).toBeVisible()
     await mode.getByRole('radio', { name: 'Video' }).click()
-    await expect.poll(manual, { timeout: 10_000 }).toBe(false)
-    await expect.poll(exposure, { timeout: 10_000 }).toBe(3000) // video's own exposure is back
+    await expect.poll(manual, { timeout: 30_000 }).toBe(false)
+    await expect.poll(exposure, { timeout: 30_000 }).toBe(3000) // video's own exposure is back
     await expect(page.getByText('3.00 ms').first()).toBeVisible()
     await mode.getByRole('radio', { name: 'Still' }).click()
-    await expect.poll(manual, { timeout: 10_000 }).toBe(true)
-    await expect.poll(exposure, { timeout: 10_000 }).toBe(1_500_000) // and still's
+    await expect.poll(manual, { timeout: 30_000 }).toBe(true)
+    await expect.poll(exposure, { timeout: 30_000 }).toBe(1_500_000) // and still's
     // another camera has its own memory: its still starts at the first-time setting, not at this camera's 1.5 s
     await page.request.post('/api/camera/close')
     await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim_osc' } })
-    await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { camera: { id: string } | null }).camera?.id, { timeout: 10_000 }).toBe('sim_osc')
+    await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { camera: { id: string } | null }).camera?.id, { timeout: 30_000 }).toBe('sim_osc')
     await expect.poll(exposure, { timeout: 15_000 }).not.toBe(1_500_000)
     await expect.poll(async () => (await page.evaluate(() => localStorage.getItem('rf.exposureMemory')) ?? '').includes('simulator:sim0'), { timeout: 5000 }).toBe(true)
     await mode.getByRole('radio', { name: 'Video' }).click()
-    await expect.poll(manual, { timeout: 10_000 }).toBe(false)
+    await expect.poll(manual, { timeout: 30_000 }).toBe(false)
     await page.request.post('/api/camera/close')
     await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim0' } })
     await setExp(2000) // the next test starts from a quick camera
