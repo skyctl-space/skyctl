@@ -1056,5 +1056,7 @@ async fn guiding_writes_each_correction_and_what_the_picture_did_about_it() {
     let resp = named_events(&dir, "guide_response");
     assert!(!resp.is_empty(), "a response was logged");
     assert!(resp[0]["gain_along"].is_number() || resp[0]["why"].is_string(), "{}", resp[0]);
+    assert!(resp[0]["flicker"]["lost_found_transitions"].is_number() && resp[0]["flicker"]["dead_reckoning_s"].is_number(), "{}", resp[0]);
+    assert!(resp[0]["overlapped_by_next_correction"].is_boolean(), "{}", resp[0]);
     let _ = std::fs::remove_dir_all(dir);
 }

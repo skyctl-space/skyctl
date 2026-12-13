@@ -12,6 +12,8 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 const HISTORY: Duration = Duration::from_secs(40);
+/// Tracker changes and dead reckoning spans are kept this long (a response looks back a few seconds only).
+const FLICKER_KEEP: Duration = Duration::from_secs(120);
 /// Pulses of one correction (the first axis, then the second, or a long one cut into chunks) closer than this are one response.
 const MERGE: Duration = Duration::from_secs(8);
 /// The picture is read this long after the last pulse ended (the mount and the picture settle first).
@@ -29,10 +31,19 @@ struct Pending {
     offset: Option<Vec2>,
     target: Vec2,
     quality: Value,
+    /// Another correction started after the picture had begun to settle from this one.
+    overlapped: bool,
 }
 
 #[derive(Default)]
 pub struct Diag {
+    /// When the tracker lost or found the Sun again (each change of state counts once).
+    flips: VecDeque<Instant>,
+    lost: bool,
+    /// Dead reckoning spans: (start, end), the end is `None` while it goes on.
+    dead: VecDeque<(Instant, Option<Instant>)>,
+    /// A response cut short by the next correction, given out by the next `poll`.
+    early: Option<Value>,
     hist: VecDeque<(Instant, Vec2)>,
     pending: Option<Pending>,
     recent: VecDeque<Value>,
@@ -60,26 +71,61 @@ impl Diag {
     /// A pulse was started: what it is expected to do to the picture, from the calibration. Returns the body of the `guide_correction` event.
     pub fn correction(&mut self, now: Instant, primary: f64, secondary: f64, dur: Duration, expected: Vec2, offset: Option<Vec2>, target: Vec2, quality: Value) -> Value {
         let pulse = json!({ "primary": primary, "secondary": secondary, "secs": dur.as_secs_f64(), "expected_px": [expected.x, expected.y] });
+        let settling = self.pending.as_ref().is_some_and(|p| now > p.end + SETTLE_FROM && now.duration_since(p.end) < MERGE);
+        if settling {
+            // the picture was already being read for the last correction: it ends there, flagged, and this one starts its own response
+            if let Some(mut p) = self.pending.take() {
+                p.overlapped = true;
+                let to = now.min(p.end + SETTLE_TO);
+                self.early = Some(self.finish(p, to));
+            }
+        }
         match self.pending.as_mut() {
             Some(p) if now.duration_since(p.end) < MERGE => {
                 p.end = now + dur;
                 p.expected = p.expected + expected;
                 p.pulses.push(pulse.clone());
             }
-            _ => self.pending = Some(Pending { start: now, end: now + dur, expected, pulses: vec![pulse.clone()], offset, target, quality: quality.clone() }),
+            _ => self.pending = Some(Pending { start: now, end: now + dur, expected, pulses: vec![pulse.clone()], offset, target, quality: quality.clone(), overlapped: false }),
         }
         json!({ "pulse": pulse, "offset_px": offset.map(|o| [o.x, o.y]), "target": [target.x, target.y], "quality": quality })
     }
 
-    /// Call often: when the picture has settled after a correction, the `guide_response` event body.
-    pub fn poll(&mut self, now: Instant) -> Option<Value> {
-        let p = self.pending.as_ref()?;
-        if now < p.end + SETTLE_TO { return None; }
-        let p = self.pending.take()?;
-        let before = self.window(p.start.checked_sub(BEFORE).unwrap_or(p.start), p.start);
-        let after = self.window(p.end + SETTLE_FROM, p.end + SETTLE_TO);
+    /// The tracker has the Sun (`true`) or has lost it (`false`). Call whenever that is known; only a change counts.
+    pub fn tracking(&mut self, now: Instant, found: bool) {
+        if self.lost == !found { return; }
+        self.lost = !found;
+        self.flips.push_back(now);
+        while self.flips.front().is_some_and(|t| now.duration_since(*t) > FLICKER_KEEP) { self.flips.pop_front(); }
+    }
+
+    /// The guider is on dead reckoning (`true`) or on measured positions. Call whenever that is known; only a change counts.
+    pub fn dead_reckoning(&mut self, now: Instant, on: bool) {
+        let open = self.dead.back().is_some_and(|(_, e)| e.is_none());
+        if on && !open { self.dead.push_back((now, None)); }
+        if !on && open { if let Some(last) = self.dead.back_mut() { last.1 = Some(now); } }
+        while self.dead.front().is_some_and(|(_, e)| e.is_some_and(|e| now.duration_since(e) > FLICKER_KEEP)) { self.dead.pop_front(); }
+    }
+
+    /// Changes of the tracker's state and seconds of dead reckoning from `from` to `to`.
+    fn flicker(&self, from: Instant, to: Instant) -> Value {
+        let n = self.flips.iter().filter(|t| **t >= from && **t <= to).count();
+        let secs: f64 = self.dead.iter().map(|(s, e)| {
+            let (s, e) = ((*s).max(from), e.unwrap_or(to).min(to));
+            if e > s { e.duration_since(s).as_secs_f64() } else { 0.0 }
+        }).sum();
+        json!({ "lost_found_transitions": n, "dead_reckoning_s": secs })
+    }
+
+    /// The response of one correction, the picture read up to `after_to` at the latest.
+    fn finish(&mut self, p: Pending, after_to: Instant) -> Value {
+        let b_from = p.start.checked_sub(BEFORE).unwrap_or(p.start);
+        let before = self.window(b_from, p.start);
+        let after = self.window(p.end + SETTLE_FROM, after_to);
         let (b, a) = (median(&before), median(&after));
-        let ev = match (b, a) {
+        let flicker = self.flicker(b_from, after_to);
+        let note = "another correction started before the picture had settled from this one";
+        let mut ev = match (b, a) {
             (Some(b), Some(a)) => {
                 let (m, e) = (a - b, p.expected);
                 let (ml, el) = (m.len(), e.len());
@@ -92,9 +138,24 @@ impl Diag {
             _ => json!({ "measured_px": null, "expected_px": [p.expected.x, p.expected.y], "n_before": before.len(), "n_after": after.len(), "pulses": p.pulses,
                 "why": "too few trusted positions before or after the correction (dark, lost or dead reckoned)", "quality": p.quality }),
         };
+        if let Some(o) = ev.as_object_mut() {
+            o.insert("flicker".into(), flicker);
+            o.insert("overlapped_by_next_correction".into(), json!(p.overlapped));
+            if p.overlapped { o.entry("why").or_insert(json!(note)); }
+        }
         self.recent.push_back(ev.clone());
         while self.recent.len() > KEEP_RESPONSES { self.recent.pop_front(); }
-        Some(ev)
+        ev
+    }
+
+    /// Call often: when the picture has settled after a correction, the `guide_response` event body.
+    pub fn poll(&mut self, now: Instant) -> Option<Value> {
+        if let Some(ev) = self.early.take() { return Some(ev); }
+        let p = self.pending.as_ref()?;
+        if now < p.end + SETTLE_TO { return None; }
+        let p = self.pending.take()?;
+        let to = p.end + SETTLE_TO;
+        Some(self.finish(p, to))
     }
 
     /// The last responses, for the event that says why guiding stopped.
@@ -172,5 +233,62 @@ mod tests {
         let tr = d.cal_take();
         assert!(tr.len() <= 240 && tr.len() > 100, "{}", tr.len());
         assert!(d.cal_take().is_empty());
+    }
+
+    #[test]
+    fn a_response_counts_the_tracker_flicker_and_the_dead_reckoning_around_it() {
+        let t0 = Instant::now();
+        let mut d = Diag::default();
+        let at = |s: f64| t0 + Duration::from_secs_f64(s);
+        d.tracking(at(1.0), false); // before the window of this response (it starts at 6 s): not counted
+        d.tracking(at(2.0), true);
+        feed(&mut d, t0, 0.0, 10.0, |_| Vec2::new(5.0, 5.0));
+        d.tracking(at(7.0), false);
+        d.dead_reckoning(at(7.0), true);
+        d.tracking(at(8.0), false); // not a change: still lost
+        d.tracking(at(9.0), true);
+        d.dead_reckoning(at(9.5), false);
+        d.correction(at(10.0), 0.2, 0.0, Duration::from_secs(1), Vec2::new(3.0, 0.0), None, Vec2::default(), json!({}));
+        d.tracking(at(12.0), false);
+        d.dead_reckoning(at(12.0), true); // goes on past the end of the response (16 s)
+        feed(&mut d, t0, 13.0, 20.0, |_| Vec2::new(5.0, 5.0));
+        let ev = d.poll(at(17.0)).expect("settled");
+        assert_eq!(ev["flicker"]["lost_found_transitions"], json!(3), "{ev}");
+        let dr = ev["flicker"]["dead_reckoning_s"].as_f64().unwrap();
+        assert!((dr - (2.5 + 4.0)).abs() < 1e-9, "{ev}");
+        assert_eq!(ev["overlapped_by_next_correction"], json!(false));
+        assert!(ev.get("why").is_none(), "{ev}");
+    }
+
+    #[test]
+    fn a_calm_response_has_no_flicker() {
+        let t0 = Instant::now();
+        let mut d = Diag::default();
+        feed(&mut d, t0, 0.0, 10.0, |_| Vec2::new(0.0, 0.0));
+        d.correction(t0 + Duration::from_secs(10), 0.2, 0.0, Duration::from_secs(1), Vec2::new(3.0, 0.0), None, Vec2::default(), json!({}));
+        feed(&mut d, t0, 11.0, 20.0, |_| Vec2::new(3.0, 0.0));
+        let ev = d.poll(t0 + Duration::from_secs(17)).unwrap();
+        assert_eq!(ev["flicker"], json!({ "lost_found_transitions": 0, "dead_reckoning_s": 0.0 }));
+    }
+
+    #[test]
+    fn a_correction_that_starts_while_the_picture_is_read_ends_the_response_flagged_with_its_numbers() {
+        let t0 = Instant::now();
+        let at = |s: f64| t0 + Duration::from_secs_f64(s);
+        let mut d = Diag::default();
+        feed(&mut d, t0, 0.0, 10.0, |_| Vec2::new(0.0, 0.0));
+        d.correction(at(10.0), 0.2, 0.0, Duration::from_secs(1), Vec2::new(3.0, 0.0), None, Vec2::default(), json!({}));
+        feed(&mut d, t0, 11.0, 14.0, |_| Vec2::new(3.0, 0.0));
+        // the pulse ended at 11 s; at 14 s (after 11 + 2) the next correction starts, before the window (up to 16 s) is over
+        d.correction(at(14.0), 0.2, 0.0, Duration::from_secs(1), Vec2::new(1.0, 0.0), None, Vec2::default(), json!({}));
+        let ev = d.poll(at(14.1)).expect("the first one is given out at once");
+        assert_eq!(ev["overlapped_by_next_correction"], json!(true));
+        assert!(ev["why"].is_string(), "{ev}");
+        assert_eq!(ev["measured_px"], json!([3.0, 0.0]), "the numbers are still there: {ev}");
+        assert_eq!(ev["expected_px"], json!([3.0, 0.0]), "only its own pulse");
+        assert!(d.poll(at(14.2)).is_none(), "the second one waits to settle");
+        feed(&mut d, t0, 14.5, 25.0, |_| Vec2::new(4.0, 0.0));
+        let ev2 = d.poll(at(20.0)).expect("settled");
+        assert_eq!(ev2["overlapped_by_next_correction"], json!(false));
     }
 }
