@@ -96,6 +96,8 @@ pub struct GuideParams {
     /// Extra dead band per mount axis (pixels of image motion along the axis, primary then secondary): a correction on an axis
     /// whose wanted motion is below it is not sent. 0 leaves the overall `deadband_px` alone.
     pub axis_deadband_px: [f64; 2],
+    /// The guider may raise the speed of an axis by itself when its pulses are cut short by `max_pulse` (see `BOOST_AFTER`). On by default.
+    pub self_boost: bool,
 }
 
 impl Default for GuideParams {
@@ -113,6 +115,7 @@ impl Default for GuideParams {
             ki: 0.0,
             integral_limit_px: 0.0,
             axis_deadband_px: [0.0, 0.0],
+            self_boost: true,
         }
     }
 }
@@ -176,7 +179,37 @@ pub struct Guider {
     hold: bool,
     /// When not held: the longest time the pulses started by one judgement may add up to (the gap before the next burst starts).
     budget: Option<Duration>,
+    /// Per axis: the factor on `params.speed` the guider raised itself to because the pulses it needed were cut short by `max_pulse`
+    /// (1.0 = the user's speed), and the judgements in a row that were capped / were not.
+    boost: [f64; 2],
+    capped_run: [u32; 2],
+    free_run: [u32; 2],
+    boosts: Vec<GuideBoost>,
 }
+
+/// The guider changed the guide speed of one axis (for the `guide_boost` event).
+#[derive(Clone, Debug, PartialEq)]
+pub struct GuideBoost {
+    /// 1 = primary (right ascension), 2 = secondary (declination).
+    pub axis: usize,
+    pub from_speed: f64,
+    pub to_speed: f64,
+    /// The offset (px) at the judgement.
+    pub offset_px: f64,
+}
+
+/// Judgements in a row in which the pulse an axis needed was longer than `max_pulse` allows: after this many the guider raises that
+/// axis's speed. One capped judgement can be a passing excursion; two in a row are a drift the pulses cannot keep up with (the owner's
+/// declination drift after a flip: one 1.5 s pulse at 0.2 times sidereal moved 2.5 px against 9 px of drift between corrections).
+const BOOST_AFTER: u32 = 2;
+/// Judgements in a row without a capped pulse after which a raised speed goes back one step.
+const BOOST_RELAX_AFTER: u32 = 3;
+/// The smallest step of a raise (and the step of a fall back): the speed is raised to what the capped pulse needed, at least this factor.
+const BOOST_STEP: f64 = 1.5;
+/// A fall back needs the pulses to fill less than this share of `max_pulse` at the lower speed.
+const BOOST_RELAX_FILL: f64 = 0.8;
+/// The mount's guide rate limit (the ZWO driver clamps to 0.1-0.9). The ceiling of a raise is `fast_speed`, which is never above this.
+const MOUNT_MAX_SPEED: f64 = 0.9;
 
 /// Judgements in a row with a growing offset after pulses that mean the guider is making it worse.
 const DIVERGE_AFTER: u32 = 3;
@@ -191,7 +224,7 @@ const TREND_STEP_SLACK_PX: f64 = 3.0;
 
 impl Guider {
     pub fn new(target: Vec2, cal: Calibration, params: GuideParams) -> Guider {
-        Guider { target, cal, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, budget: None }
+        Guider { target, cal, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, budget: None, boost: [1.0; 2], capped_run: [0; 2], free_run: [0; 2], boosts: vec![] }
     }
 
     /// The error kept growing after corrections, three judgements in a row: the guider should stop, the mount is not doing what the calibration says.
@@ -215,6 +248,53 @@ impl Guider {
     /// and the corrections in the trend window. For the log line that says why guiding stopped.
     pub fn divergence_state(&self) -> (u32, Option<f64>, usize) {
         (self.growing, self.last_offset_len, self.trend.len())
+    }
+
+    /// Speed changes the guider made since the last call (for the log).
+    pub fn take_boosts(&mut self) -> Vec<GuideBoost> {
+        std::mem::take(&mut self.boosts)
+    }
+
+    /// The speed (times sidereal) the guider uses for pulses on `axis` (0 or 1) now, when the error is small.
+    pub fn axis_speed(&self, axis: usize) -> f64 {
+        self.params.speed * self.boost[axis]
+    }
+
+    /// Highest speed a self-raise may reach: the fast speed (the one already meant for large errors), never above the mount's limit and
+    /// never below the user's own.
+    fn boost_ceiling(&self) -> f64 {
+        self.params.fast_speed.min(MOUNT_MAX_SPEED).max(self.params.speed)
+    }
+
+    /// One judgement's account of which axes needed a longer pulse than `max_pulse` allows (`needed`: the speed factor that would have
+    /// made the pulse fit, `None` for an axis that was not capped). Raises the speed of an axis capped twice in a row, brings it back one
+    /// step after three judgements without a cap. It never looks at the sign of the error, so a wrong-sign calibration is left to the
+    /// divergence rules above, which count the same judgements as before.
+    fn account_caps(&mut self, load: [f64; 2], offset_px: f64) {
+        if !self.params.self_boost { return; }
+        let ceiling = self.boost_ceiling() / self.params.speed.max(1e-9);
+        for i in 0..2 {
+            let from = self.axis_speed(i);
+            if load[i] > 1.0 {
+                self.free_run[i] = 0;
+                self.capped_run[i] += 1;
+                if self.capped_run[i] >= BOOST_AFTER && self.boost[i] < ceiling {
+                    self.boost[i] = (self.boost[i] * load[i].max(BOOST_STEP)).min(ceiling);
+                }
+            } else {
+                self.capped_run[i] = 0;
+                // counts towards the fall back only when the pulse would still fit at the lower speed with some room to spare (no hunting)
+                if load[i] * BOOST_STEP < BOOST_RELAX_FILL { self.free_run[i] += 1 } else { self.free_run[i] = 0 }
+                if self.free_run[i] >= BOOST_RELAX_AFTER && self.boost[i] > 1.0 {
+                    self.boost[i] = (self.boost[i] / BOOST_STEP).max(1.0);
+                    self.free_run[i] = 0;
+                }
+            }
+            let to = self.axis_speed(i);
+            if (to - from).abs() > 1e-9 {
+                self.boosts.push(GuideBoost { axis: i + 1, from_speed: from, to_speed: to, offset_px });
+            }
+        }
     }
 
     pub fn filtered_error(&self) -> Option<Vec2> {
@@ -335,6 +415,7 @@ impl Guider {
         if err.len() < self.params.deadband_px {
             self.quick = false;
             self.pending_offset = None;
+            self.account_caps([0.0, 0.0], len);
             if self.sparse { self.samples.clear(); } // the next burst starts a fresh average
             return None;
         }
@@ -370,12 +451,17 @@ impl Guider {
         }
         let a = self.cal.img_to_axes.apply(err * self.params.gain);
         let mut budget = self.budget;
+        let mut load = [0.0f64; 2];
         for (i, px) in [a.x, a.y].into_iter().enumerate() {
+            // an axis that was raised has its own speed (the large-error speed is the ceiling anyway, so it is left alone)
+            let speed = if big { speed } else { speed * self.boost[i] };
             let rate = self.cal.rate[i] * speed; // image px per second while pulsing
             if rate <= 0.0 || px.abs() < self.params.axis_deadband_px[i] * self.params.gain {
                 continue;
             }
-            let mut dur = Duration::from_secs_f64((px.abs() / rate).min(max_pulse.as_secs_f64()));
+            let wanted = px.abs() / rate;
+            load[i] = wanted / max_pulse.as_secs_f64();
+            let mut dur = Duration::from_secs_f64(wanted.min(max_pulse.as_secs_f64()));
             if let Some(b) = budget.as_mut() {
                 dur = dur.min(*b);
                 *b -= dur;
@@ -395,6 +481,7 @@ impl Guider {
             let dir = if i == 0 { self.cal.primary_dir } else { self.cal.secondary_dir };
             self.applied = self.applied + dir * (self.cal.rate[i] * v * dur.as_secs_f64());
         }
+        if !big { self.account_caps(load, len); }
         let (cmd, dur) = self.pending.pop_front()?;
         self.last_sent = true;
         self.pulse_end = Some(now + dur);
@@ -1205,6 +1292,90 @@ mod tests {
         assert!(worst < 9.0, "harsh drift not held: worst true error {worst:.1} px");
     }
 
+    /// The owner's flip of 2026-12-13: a drift of about 1 px/s along declination (a polar alignment error) was more than one pulse of at most
+    /// 1.5 s at 0.2 times sidereal can undo between two judgements, so the error grew until the guider gave up. The guider now raises the speed
+    /// of an axis whose pulses are cut short by `max_pulse` twice in a row, and holds the Sun.
+    fn dec_drift_world(drift_px_s: f64) -> World {
+        let (_, q) = axis_dirs();
+        World::new(q * drift_px_s, 1.0)
+    }
+
+    /// As the engine runs it: the drift model learns the mount's drift from where the Sun is seen and what the pulses did, and feeds it forward.
+    /// Returns the worst true error after the first 90 s and whether the guider gave up.
+    fn steady_drift_run(w: &mut World, g: &mut Guider, secs: f64) -> (f64, bool) {
+        let (mut model, mut worst, mut diverged) = (DriftModel::default(), 0f64, false);
+        let start = w.elapsed();
+        while w.elapsed() - start < secs {
+            let m = w.measured();
+            if let Some(c) = g.step(w.now, m) { w.issue(c); }
+            model.observe(w.now, m, g.applied());
+            g.set_drift(model.drift());
+            w.tick();
+            diverged |= g.diverged();
+            if w.elapsed() - start > 90.0 { worst = worst.max((w.pos - g.target).len()); }
+        }
+        (worst, diverged)
+    }
+
+    #[test]
+    fn a_steady_declination_drift_that_one_pulse_cannot_undo_is_held_by_raising_the_speed() {
+        let mut w = dec_drift_world(1.0);
+        let cal = calibrate(&mut w);
+        // the same mount, the same drift, with and without the guider's own speed raise
+        let (mut w0, cal0) = { let mut w0 = dec_drift_world(1.0); let c = calibrate(&mut w0); (w0, c) };
+        let mut g0 = Guider::new(w0.pos, cal0, GuideParams { self_boost: false, ..GuideParams::default() });
+        let (plain_worst, _) = steady_drift_run(&mut w0, &mut g0, 600.0);
+        let mut g = Guider::new(w.pos, cal, GuideParams::default());
+        let (worst, diverged) = steady_drift_run(&mut w, &mut g, 600.0);
+        let boosts = g.take_boosts();
+        assert!(!diverged, "the guider gave up on a steady drift (boosts {boosts:?})");
+        assert!(worst < 4.0 * GuideParams::default().deadband_px && worst < 0.7 * plain_worst, "worst true error {worst:.1} px after the first 90 s against {plain_worst:.1} px without the raise (boosts {boosts:?})");
+        assert!(boosts.iter().any(|b| b.axis == 2 && b.to_speed > b.from_speed), "the declination speed was never raised: {boosts:?}");
+        assert!(boosts.iter().all(|b| b.axis == 2), "the right ascension speed was raised too: {boosts:?}");
+        assert!(boosts.iter().all(|b| b.to_speed <= GuideParams::default().fast_speed + 1e-9), "{boosts:?}");
+    }
+
+    #[test]
+    fn a_raised_speed_falls_back_when_the_drift_stops() {
+        let mut w = dec_drift_world(1.0);
+        let cal = calibrate(&mut w);
+        let mut g = Guider::new(w.pos, cal, GuideParams::default());
+        run(&mut w, &mut g, 300.0, 0.0);
+        assert!(g.axis_speed(1) > GuideParams::default().speed + 1e-9, "no raise to fall back from");
+        g.take_boosts();
+        w.drift = Vec2::default();
+        run(&mut w, &mut g, 400.0, 0.0);
+        assert!((g.axis_speed(1) - GuideParams::default().speed).abs() < 1e-9, "still at {}", g.axis_speed(1));
+        let back = g.take_boosts();
+        assert!(!back.is_empty() && back.iter().all(|b| b.to_speed < b.from_speed), "{back:?}");
+    }
+
+    /// A boost must not hide a calibration with the wrong sign: with pulses that were cut short and an axis that moves the other way, the
+    /// divergence rule still stops guiding as quickly as without a boost.
+    #[test]
+    fn a_boost_does_not_delay_the_stop_on_a_reversed_axis() {
+        fn judgements_until_diverged(boost_allowed: bool) -> usize {
+            let mut w = dec_drift_world(1.0);
+            let cal = calibrate(&mut w);
+            let mut params = GuideParams::default();
+            if !boost_allowed { params.fast_speed = params.speed; }
+            let mut g = Guider::new(w.pos, cal, params);
+            let (p, q) = axis_dirs();
+            w.axes = Some((p, q * -1.0)); // declination reversed, as after a flip without a recalibration
+            let (mut sent, start) = (0usize, w.elapsed());
+            while w.elapsed() - start < 600.0 && !g.diverged() {
+                let m = w.measured();
+                if let Some(c) = g.step(w.now, m) { if c != GuideCommand::STOP { sent += 1; } w.issue(c); }
+                w.tick();
+            }
+            assert!(g.diverged(), "a reversed declination axis was not noticed (boost {boost_allowed})");
+            sent
+        }
+        let with = judgements_until_diverged(true);
+        let without = judgements_until_diverged(false);
+        assert!(with <= without + 1, "with the boost it took {with} corrections to stop, without {without}");
+    }
+
     #[test]
     fn large_offsets_are_pulled_back_reasonably_fast() {
         let mut w = World::new(TRACKING_DRIFT, 1.0);
@@ -1357,8 +1528,9 @@ mod tests {
     /// right-ascension dead band sends fewer pulses, and nothing oscillates or diverges. Run with `--nocapture` for the numbers.
     #[test]
     fn planet_tuning_removes_the_steady_offset_without_oscillating() {
-        let sun = GuideParams::default();
-        let planet = GuideParams::default().planet();
+        // the Sun's tuning as the session had it: without the guider's own speed raise (added later), which this scenario would partly cure
+        let sun = GuideParams { self_boost: false, ..GuideParams::default() };
+        let planet = GuideParams { self_boost: false, ..GuideParams::default().planet() };
         for amp in [0.0, 10.0, 15.0] {
             let r = |p: GuideParams, known: bool| planet_run(p, known, amp);
             let (s_k, s_u, p_k, p_u) = (r(sun, true), r(sun, false), r(planet, true), r(planet, false));
