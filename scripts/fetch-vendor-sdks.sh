@@ -3,7 +3,7 @@
 # sha256 against vendor/sdk-manifest.json. Idempotent: a file that is already there and verified is skipped. Fails loudly on a mismatch.
 #
 # Usage: scripts/fetch-vendor-sdks.sh [--arch arm64|amd64|all] [--all-files]
-#   --all-files   also the libraries that are kept but not packaged (a Player One filter wheel library with no driver yet)
+#   --all-files   also the libraries that are kept but not packaged (none at present)
 # Prints the folder of the (last) architecture on stdout; everything else goes to stderr.
 # Environment:
 #   RUSTFLARE_VENDOR_DIR   a folder with the release assets (named as in the manifest) to use instead of downloading: for a local build, or for

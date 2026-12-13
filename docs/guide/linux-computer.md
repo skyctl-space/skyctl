@@ -25,7 +25,7 @@ Then open `http://localhost:8080/` on the computer itself, or `http://<its name>
 
 ### The dependencies, by apt
 
-The package installs what it needs: `libusb-1.0-0`, `libudev1`, `libstdc++6`, `python3`, `curl`, `ca-certificates`. **The camera libraries are part of the package**: ZWO's (cameras, EFW filter wheel, EAF focuser) are in `/opt/rustflare/lib/`, a private folder that is not in the system library path, and Player One's is next to the program. You install nothing for them, and a `libasi` from your distribution is not used (it is older: version 1.27 of December 2022 does not know the ASI462MM, which the bundled 1.42 does). What you may want to add:
+The package installs what it needs: `libusb-1.0-0`, `libudev1`, `libstdc++6`, `python3`, `curl`, `ca-certificates`. **The camera and filter wheel libraries are part of the package** (Player One's filter wheel library too): ZWO's (cameras, EFW filter wheel, EAF focuser) are in `/opt/rustflare/lib/`, a private folder that is not in the system library path, and Player One's is next to the program. You install nothing for them, and a `libasi` from your distribution is not used (it is older: version 1.27 of December 2022 does not know the ASI462MM, which the bundled 1.42 does). What you may want to add:
 
 ```sh
 sudo apt install avahi-daemon        # the <name>.local address (recommended by the package)

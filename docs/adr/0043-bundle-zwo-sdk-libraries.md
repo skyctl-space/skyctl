@@ -55,8 +55,9 @@ pre-release of `ddompe/rustflare` named in the manifest (`release_tag`, now `ven
 - **Player One** (camera SDK 3.11.0, filter wheel SDK 1.2.3): both `license.txt` say "You can use our company's products and this SDK to develop any
   products without any restrictions" and "The above copyright notice and this permission notice shall be included in all copies": redistribution is
   allowed. The camera library already ships in the package through the `playerone-sdk-sys` crate (SDK 3.7.0, [ADR 0006](0006-playerone-via-vendor-sdk.md));
-  moving it to the manifest and to 3.11.0 is a separate step. The filter wheel library (`libPlayerOnePW` 1.2.3, arm64 and amd64, 140 KB) is in the manifest
-  (`"packaged": false`) for a future driver, not installed.
+  moving it to the manifest and to 3.11.0 is a separate step. The filter wheel library (`libPlayerOnePW` 1.2.3, arm64 and amd64, 140 KB) is packaged
+  since the driver exists (issue #341, 2026-12-12): `"packaged": true`, installed as `/opt/rustflare/lib/libPlayerOnePW.so`, its licence shipped in
+  `/usr/share/doc/rustflare/LICENSE-PLAYERONE-SDK.txt`; `RUSTFLARE_PLAYERONE_WHEEL_LIB` overrides it.
 - **ToupTek** (`toupcamsdk`): the SDK has **no licence or terms text** (no `license` file, none in the header or the manual), and the library is 50 to 68 MB
   per architecture. Without a grant we do not redistribute it: the missing-library message says what to install (INDI's `libtoupcam` package, or
   ToupTek's SDK with `RUSTFLARE_TOUPCAM_LIB` set to its `libtoupcam.so`). If ToupTek answers in writing that redistribution is allowed it can join the manifest.

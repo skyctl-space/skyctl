@@ -15,6 +15,8 @@ toupcam = ["rustflare-camera/toupcam", "rustflare-filterwheel/toupcam"]
 eaf = ["rustflare-focuser/eaf"]
 # ZWO EFW filter wheels: libEFWFilter (libasi package) is loaded at run time
 efw = ["rustflare-filterwheel/efw"]
+# Player One filter wheels: libPlayerOnePW (bundled in /opt/rustflare/lib) is loaded at run time
+playerone-wheel = ["rustflare-filterwheel/playerone-wheel"]
 # ZWO CAA rotators: libCAA (bundled in /opt/rustflare/lib) is loaded at run time
 caa = ["rustflare-rotator/caa"]
 ble = ["rustflare-mount/ble"]
@@ -95,5 +97,6 @@ assets = [
   ["../../LICENSE.vidoxide", "usr/share/doc/rustflare/", "644"],
   ["../../packaging/licenses/PlayerOne-SDK-LICENSE.txt", "usr/share/doc/rustflare/", "644"],
   ["../../vendor/zwo/LICENSE-ZWO-SDK.txt", "usr/share/doc/rustflare/", "644"],
+  ["../../vendor/playerone/LICENSE-PLAYERONE-SDK.txt", "usr/share/doc/rustflare/", "644"],
   ["../../vendor/zwo/README.md", "usr/share/doc/rustflare/vendor-zwo-README.md", "644"],
 ]

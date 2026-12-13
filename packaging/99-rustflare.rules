@@ -1,6 +1,9 @@
 # Non-root access to Player One cameras (USB vendor id a0a0), for members of "plugdev".
 # Verify the id with `lsusb` once the camera is connected.
 SUBSYSTEM=="usb", ATTRS{idVendor}=="a0a0", MODE="0664", GROUP="plugdev"
+# The Player One filter wheel (Phoenix Wheel, a0a0:f001 in the SDK's own rule): libPlayerOnePW may read it through /dev/hidraw* (it uses libudev and the
+# changelog speaks of HID devices), so the same group gets that node too; the usb rule above covers a libusb path.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="a0a0", MODE="0664", GROUP="plugdev"
 
 # Non-root access to the ZWO EAF focuser (USB vendor 03c3, product 1f10). It is a HID device that ZWO's library reads through /dev/hidraw*,
 # which only root may open by default: without this rule the focuser is found but cannot be opened.

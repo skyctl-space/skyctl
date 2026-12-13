@@ -46,8 +46,9 @@ fi
 # --features asi: ZWO ASI cameras, loads libASICamera2 (bundled in /opt/rustflare/lib, ADR 0043) at run time, ADR 0014
 # --features ble: Bluetooth mount link over BlueZ/D-Bus (pure Rust zbus, bluez is a Recommends), ADR 0015
 # --features toupcam: ToupTek cameras and EFW filter wheels, loads libtoupcam (INDI's libtoupcam package) at run time, ADR 0038
+# --features playerone-wheel: Player One filter wheels, loads libPlayerOnePW (bundled in /opt/rustflare/lib, ADR 0043) at run time
 # --features playerone: Player One camera support (bundles the vendor library, see ADR 0006)
-cargo zigbuild --release -p rustflare-server --features playerone,asi,eaf,efw,caa,ble,toupcam --target "$TARGET.$GLIBC"
+cargo zigbuild --release -p rustflare-server --features playerone,playerone-wheel,asi,eaf,efw,caa,ble,toupcam --target "$TARGET.$GLIBC"
 # the stacker: no native dependencies, a separate low-priority program (docs/project/proposal-onboard-stacking.md)
 cargo zigbuild --release -p rustflare-stack --target "$TARGET.$GLIBC"
 
