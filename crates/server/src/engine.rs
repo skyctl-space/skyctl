@@ -6604,6 +6604,7 @@ impl Engine {
         c.state = "idle";
         c.phase = note.into();
         c.file = None;
+        c.next_in_s = None; // a stop during the wait between bursts left the countdown running in the state file: the stacker read "next burst in 1 s" for ever
         if file.is_some() {
             c.last_file = file;
         }
@@ -7037,6 +7038,7 @@ impl Engine {
             if matches!(self.job, Job::Idle) {
                 self.status.capture.state = "idle";
                 self.status.capture.phase = "saved".into();
+                self.status.capture.next_in_s = None;
             }
         }
         for f in finished {
@@ -8583,6 +8585,28 @@ mod poweroff_tests {
 
     fn short_recording() -> Command {
         Command::CaptureBursts { name: Some("poweroff".into()), frames: Some(5), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }
+    }
+
+    /// A recording stopped while it waits for its next burst leaves no countdown behind: the stacker reads it from the state file and, with the
+    /// "between bursts" rule, stayed paused for good (the Pi, 2026-12-12: `next_in_s` 1.1 while idle, 275 recordings waiting for 107 minutes).
+    #[tokio::test]
+    async fn a_recording_stopped_between_bursts_leaves_no_countdown() {
+        let (h, dir) = engine("countdown");
+        h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+        let t0 = Instant::now();
+        loop {
+            match h.call(Command::CaptureBursts { name: Some("gap".into()), frames: Some(5), seconds: None, interval_s: Some(30.0), bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }).await {
+                Ok(_) => break,
+                Err(e) if e.contains("no frame received yet") && t0.elapsed().as_secs() < 15 => tokio::time::sleep(Duration::from_millis(200)).await,
+                Err(e) => panic!("starting the recording: {e}"),
+            }
+        }
+        until(&h, 30.0, "the wait for the next burst", |s| s.capture.next_in_s.is_some()).await;
+        h.call(Command::CaptureStop).await.unwrap();
+        until(&h, 20.0, "idle", |s| s.capture.state == "idle").await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(h.status.borrow().capture.next_in_s, None, "no countdown left after the stop");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// One test, because the power-off is counted in one place: it happens after a recording that finishes by itself, and never after a stop, with the
