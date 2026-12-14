@@ -2,7 +2,7 @@
 
 The living plan: where the project stands, what is left before 1.0, what is waiting on whom, and what we decided and why. It is kept by hand (the `plan-sync` skill in `.claude/skills/` says how), so nobody has to rebuild it from the board. The board and the issues stay the source of truth for each item; this page is the map. What 1.0 means is written in the [roadmap](roadmap.md#what-1-0-means).
 
-**Last updated:** 2026-12-13, late (0.24.0 released and installed on the Pi).
+**Last updated:** 2026-12-14 (decisions log only; the snapshot and the gates were not re-read today).
 
 ## Snapshot
 
@@ -79,6 +79,14 @@ Done on 2026-12-13 and released in 0.24.0: the off-centre offset save with the A
 ## Decisions log
 
 Newest first. One line each: date, what, why.
+
+- 2026-12-14: ToupTek's `libtoupcam` is bundled (ADR 0043 addendum): ToupTek support replied that no licence is required and that the SDK and its version are acknowledged in About; arm64 and amd64, SDK 60.33015.20261024, from INDI's official repository at a pinned commit, uploaded to the `vendor-sdks-2026-12` release after the sha256 and the blob hashes were checked. Real-camera checks stay open on #366.
+- 2026-12-14: the private-certificate HTTPS setup (`rustflare-tls`, the 8443 listener, the CA download) is removed (#449): too cumbersome for a regular user. The app serves plain HTTP on 8080; the phone's own location (which needs a secure page) will come back through a helper page on the project's HTTPS site, designed in the first-run setup. The password stays HTTP Basic, said plainly to be unencrypted on http.
+- 2026-12-14: remote use gets a safety net first: a held pad move now carries a lease (#446, merged as #448) so a lost release stops the axis within about a second. Next: the event journal with a position (#447) and, in the security stage, discovery (Bonjour), a password and device pairing, roles and the Tailscale and Cloudflare wizards (research: the local `remote-and-security-proposal`).
+- 2026-12-14: Settings become a gear in the header with a modal (full-screen sheet on a phone, a dialog on a wide screen), reusable by a future deep-sky UI through a section registry. Box-level items move there (Box, Security, Remote access, Language, Site and clock, Storage, Power and computer, Advanced, Logs and diagnostics); the imaging items stay in More. The Set up strip (five fixed first-session steps) is removed as too opinionated; the first-run setup only hints at what to do next.
+- 2026-12-14: translation stage 1 (the machinery for French and Spanish, #445) is merged: a small hand-written lookup, page text by key, server messages as a key plus parameters next to the unchanged English. Stages 2 and 3 (the strings) wait for the owner's word and a native reader.
+- 2026-12-14: deep-sky research done as local notes (not committed): the skyctl repositories are a prototype, PHD2's calibration, flip and pulse code is reproduced byte for byte in a Rust prototype (about 10 person-weeks to a faithful single-star guider), NINA's sequencer has no resume after a crash (our persistent sequences are the opening), a guide-log format with a viewer and log-driven tests is designed. Review with the owner on 2026-12-17.
+- 2026-12-14: QHY support researched (local note): no licence text in the SDK, firmware upload on connect, a cooler that the SDK switches on by itself by default (conflicts with ADR 0040: ship the setting that turns it off); nothing is built until the owner decides on asking QHY.
 
 - 2026-12-13: #96 and #369 closed by the owner (the Sun model: 161 natural dark spells with no false position; colour stacking: clean on real data). #81 stays closed; the next release is 0.24.0.
 - 2026-12-13: the meridian flip gets a milestone timeline: a slim strip over the picture that opens into a list, with the search drawn inside it and a web search link (merged, #410). After a flip the user re-frames the object as it was framed before the flip (mirrored, because the picture turned), not centres it; the wording follows, and the 'Centre the Sun, then tap here' chip is the last resort. The owner at the mount approved: the framing offset from the centre stays the same size and flips sign.
