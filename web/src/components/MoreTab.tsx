@@ -17,7 +17,7 @@ import { PlateSolveSettings } from './PlateSolveSettings'
 import { differs, MeasuredScale } from './MeasuredScale'
 import { canLocate, locate, needsSecurePage } from './SiteHelp'
 import { LanguageSetting } from '../i18n/LanguageSwitch'
-import { LANGUAGES, currentLanguage, t, rich } from '../i18n'
+import { LANGUAGES, currentLanguage, t } from '../i18n'
 
 function SiteSettings({ status }: { status: Status | null }) {
   const [lat, setLat] = useState(status?.site ? String(status.site.latitude) : '')
