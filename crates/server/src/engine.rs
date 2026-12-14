@@ -1198,6 +1198,7 @@ pub struct Engine {
     last_publish: Instant,
     last_temp: Instant,
     fps_ema: f64,
+    rate_meter: crate::ratemeter::RateMeter,
     last_frame_at: Option<Instant>,
 }
 
@@ -1485,6 +1486,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         last_publish: Instant::now(),
         last_temp: Instant::now(),
         fps_ema: 0.0,
+        rate_meter: Default::default(),
         last_frame_at: None,
     };
     let jh = std::thread::Builder::new().name("engine".into()).spawn(move || engine.run(rx)).expect("spawn engine");
@@ -2929,6 +2931,8 @@ impl Engine {
             stacked: self.stacked_count,
             last: self.last_stack_note.clone(),
             stack_s_per_frame: self.stack_s_per_frame,
+            stack_left_s: self.stack_left_s(),
+            stack_frames: if self.stack_jobs.is_empty() { None } else { Some(self.stack_jobs.values().map(|j| j.count).sum()) },
         };
         if matches!(self.job, Job::Idle) && self.draining.is_some() && self.close_when_stacked {
             self.status.capture.phase = format!("stacking {} burst(s) from memory", self.stack_jobs.len());
@@ -6143,9 +6147,9 @@ impl Engine {
                     "prev_frame_work_ms": (self.last_frame_work.as_secs_f64() * 1000.0).round(), "waiting_for_camera_ms": ((gap - self.last_frame_work.as_secs_f64()).max(0.0) * 1000.0).round(),
                     "buffer_queued": c.buffer_queued, "disk_mb_s": c.disk_mb_s, "ram_available_mb": mem_available_mb(), "memory": memory_state(), "load1": load1, "log_lines_dropped": self.alog.dropped() }));
             }
-            let inst = 1.0 / gap.max(1e-3);
-            self.fps_ema = if self.fps_ema == 0.0 { inst } else { 0.9 * self.fps_ema + 0.1 * inst };
         }
+        // frames counted over a window of time, not an average of 1 / gap (ratemeter.rs, issue 429)
+        self.fps_ema = self.rate_meter.frame(now);
         // Analysis (statistics, histogram, Sun location, tracking) runs at ~10 Hz regardless of the camera's
         // frame rate: it is far more than guiding needs, and it keeps fast cameras free for recording.
         let mut mean = self.last_mean;
@@ -8584,6 +8588,38 @@ struct StackJob {
     est_s: f64,
 }
 
+/// Seconds left for stacks handed to the stacker as `(when sent, estimated seconds)`: the estimates add up (the stacker takes one burst after
+/// the other) less the time since the oldest was sent. None when there are none; 0 when it has run longer than expected.
+fn stack_left(jobs: impl Iterator<Item = (Instant, f64)>) -> Option<f64> {
+    let (mut oldest, mut total, mut n) = (None::<Instant>, 0.0, 0);
+    for (sent, est) in jobs {
+        oldest = Some(oldest.map_or(sent, |o| o.min(sent)));
+        total += est;
+        n += 1;
+    }
+    (n > 0).then(|| (total - oldest.unwrap().elapsed().as_secs_f64()).max(0.0))
+}
+
+#[cfg(test)]
+mod stack_left_tests {
+    use super::*;
+
+    #[test]
+    fn the_time_left_of_a_stack_from_memory() {
+        assert_eq!(stack_left(std::iter::empty()), None);
+        let now = Instant::now();
+        // 1000 frames at 0.06 s: 60 s, just sent
+        let left = stack_left([(now, 60.0)].into_iter()).unwrap();
+        assert!((59.0..=60.0).contains(&left), "{left}");
+        // two bursts add up, counted from the oldest
+        let left = stack_left([(now, 60.0), (now, 30.0)].into_iter()).unwrap();
+        assert!((89.0..=90.0).contains(&left), "{left}");
+        // longer than expected: zero, never negative
+        let old = Instant::now() - Duration::from_secs(100);
+        assert_eq!(stack_left([(old, 60.0)].into_iter()), Some(0.0));
+    }
+}
+
 /// Whether the camera will overwrite a burst before its stack is done. `budget` frames can still be captured before the burst's first
 /// frame goes; the next burst will capture `next_frames`; the stack needs `remaining_s` more seconds, planned `margin` times over.
 /// Safe if the next burst leaves the frames alone, or the stack is done before the camera gets there, with the margin.
@@ -8777,6 +8813,12 @@ impl Engine {
                 d.close();
             }
         }
+    }
+
+    /// Seconds left for the bursts the stacker has been handed: the stacker takes them one after the other, so the estimates add up and the
+    /// time since the oldest was sent has already been spent. None when nothing is being stacked.
+    fn stack_left_s(&self) -> Option<f64> {
+        stack_left(self.stack_jobs.values().map(|j| (j.sent, j.est_s)))
     }
 
     fn stack_done(&mut self, v: Value) {

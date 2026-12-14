@@ -21,9 +21,26 @@
             "format": "double",
             "type": "number"
           },
+          "stack_frames": {
+            "description": "How many frames of the bursts being stacked are not yet done (the sum of their frames); null when nothing is being stacked.",
+            "format": "uint",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "stack_keep_percent": {
             "format": "double",
             "type": "number"
+          },
+          "stack_left_s": {
+            "description": "Seconds the stacker is expected to need to finish the bursts handed to it (their frames times `stack_s_per_frame`, less the time they have run; 0 when it has run longer than expected). Null when nothing is being stacked.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "stack_s_per_frame": {
             "description": "Seconds the stacker needs per frame (measured), to plan with.",
@@ -1978,6 +1995,15 @@
           },
           "available_mb": {
             "description": "`MemAvailable`: what a program can still get without the machine swapping. Shared memory (the frame ring) is NOT in it.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "buffer_ceiling_mb": {
+            "description": "The most the frame buffer of a recording started now may take (MB): 70 percent of what is free after setting aside what the stacker may still grow by. The same number the buffer is sized with, so the page can say what the buffer will be before a recording starts.",
             "format": "uint64",
             "minimum": 0.0,
             "type": [

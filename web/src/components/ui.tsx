@@ -189,3 +189,42 @@ export function Snow({ title = 'Cooler on' }: { title?: string }) {
     </svg>
   )
 }
+
+/** "about 40 s left", "about 2 min left": the stacker's own estimate; null when none is known. A stack that has run longer than expected says so. */
+export function stackLeftText(seconds: number | null | undefined): string | null {
+  if (seconds == null) return null
+  if (seconds < 1.5) return 'finishing up'
+  if (seconds < 90) return `about ${Math.round(seconds / 5) * 5 || 5} s left`
+  return `about ${Math.round(seconds / 60)} min left`
+}
+
+/**
+ * What the recorder is doing after the last frame, from the status alone: frames still queued for the drive (`writing`), bursts being stacked
+ * from memory (`stacking`, with the stacker's estimate of what is left), or only the files being closed on the drive (`finishing`).
+ * `stopping` is true when the user pressed Stop; a burst that ended by itself says "Saving", not "Stopping".
+ */
+export type Drain =
+  | { kind: 'writing'; frames: number; stopping: boolean }
+  | { kind: 'stacking'; bursts: number; burst: number | null; left: string | null; stopping: boolean }
+  | { kind: 'finishing'; stopping: boolean }
+
+export function drainOf(status: Status): Drain | null {
+  const c = status.capture
+  const stopping = !!c.stopping
+  const queued = c.stopping?.writing_frames ?? c.buffer_queued
+  const bursts = Math.max(status.after_burst?.stacking ?? 0, c.stopping?.stacks_pending ?? 0)
+  const flushing = c.state === 'flushing'
+  if (!stopping && !flushing) return null
+  // the frames queued for the drive come first: that is the one thing the unplug warning is about
+  if (queued > 0) return { kind: 'writing', frames: queued, stopping }
+  if (bursts > 0) return { kind: 'stacking', bursts, burst: bursts === 1 ? (c.burst ?? null) : null, left: stackLeftText(status.after_burst?.stack_left_s), stopping }
+  return { kind: 'finishing', stopping }
+}
+
+/** The words that say a stack from memory is running while a recording goes on (empty when none is). */
+export function stackingNote(status: Status): string {
+  const n = status.after_burst?.stacking ?? 0
+  if (n <= 0) return ''
+  const left = stackLeftText(status.after_burst?.stack_left_s)
+  return ` · stacking ${n === 1 ? 'a burst' : `${n} bursts`} from memory${left ? `, ${left}` : ''}`
+}

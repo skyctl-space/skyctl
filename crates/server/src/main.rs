@@ -30,6 +30,7 @@ mod files;
 mod layout;
 mod logs;
 mod memory;
+mod ratemeter;
 mod preview;
 mod security;
 mod seqplan;

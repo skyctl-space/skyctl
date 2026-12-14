@@ -188,6 +188,11 @@ pub struct AfterBurstStatus {
     pub last: Option<String>,
     /// Seconds the stacker needs per frame (measured), to plan with.
     pub stack_s_per_frame: f64,
+    /// Seconds the stacker is expected to need to finish the bursts handed to it (their frames times `stack_s_per_frame`, less the time they
+    /// have run; 0 when it has run longer than expected). Null when nothing is being stacked.
+    pub stack_left_s: Option<f64>,
+    /// How many frames of the bursts being stacked are not yet done (the sum of their frames); null when nothing is being stacked.
+    pub stack_frames: Option<usize>,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]

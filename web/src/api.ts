@@ -120,7 +120,7 @@ export interface Status {
     home_when_done?: boolean; dropped?: number; paused?: boolean; paused_reason?: string | null; stopped_early?: string | null; frames_lost?: string | null; eta_s?: number | null; /** set while a stop is being carried out: frames still being written and stacks still queued (absent or null: not stopping) */ stopping?: { writing_frames: number | null; stacks_pending: number; since_s: number } | null; direct_io?: { wanted: boolean; active: boolean; problem: string | null }; /** a sequence that was cut off (camera drop, app restart) and carries on by itself: the plan kept on the app's disk, resumes in the last hour, the last one, one that is pending, the setting */ plan?: { kind: 'bursts' | 'lanes'; name: string | null; burst: number; bursts_total: number | null } | null; resumes?: number; last_resume?: { at: number; after: 'camera_drop' | 'restart'; gap_s: number; burst: number } | null; resume_pending?: { after: 'camera_drop' | 'restart'; in_s: number | null; waiting_for: string | null; burst: number; bursts_total: number | null; attempts: number } | null; auto_resume?: { enabled: boolean; window_min: number }; buffer_queued: number; buffer_capacity: number; buffer_mb: number; drive_mb_s?: number | null; drive_link_mbps?: number | null; ram_available_mb: number | null; disk_mb_s: number
   }
   after_burst?: AfterBurst
-  memory?: { total_mb: number | null; available_mb: number | null; shmem_mb: number | null; app_rss_mb: number | null; app_pss_mb: number | null; stacker_rss_mb: number | null; stacker_peak_mb: number | null; ring_mb: number | null; ring_frames: number | null; psi_some_avg10: number | null }
+  memory?: { total_mb: number | null; available_mb: number | null; shmem_mb: number | null; app_rss_mb: number | null; app_pss_mb: number | null; stacker_rss_mb: number | null; stacker_peak_mb: number | null; ring_mb: number | null; ring_frames: number | null; psi_some_avg10: number | null; /** the most a recording started now may take for its frame buffer (MB): 70 percent of the free memory less the stacker's headroom */ buffer_ceiling_mb?: number | null }
   notices?: Notice[]
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null
@@ -138,7 +138,7 @@ export interface UsbTrouble { camera_drops: number; camera_drops_hour: number; d
 export interface Notice { id: number; level: 'error' | 'warning' | 'info'; text: string; at: string; acked: boolean }
 export type AfterMode = 'video' | 'video_stack' | 'stack_only' | 'best_frames'
 /** What happens after each burst, and whether the stacker is there to do it. */
-export interface AfterBurst { mode: AfterMode; stack_keep_percent: number; raw_keep_percent: number; margin: number; stacker_connected: boolean; stacking: number; stacked: number; last: string | null; stack_s_per_frame: number }
+export interface AfterBurst { mode: AfterMode; stack_keep_percent: number; raw_keep_percent: number; margin: number; stacker_connected: boolean; stacking: number; stacked: number; last: string | null; stack_s_per_frame: number; /** seconds the stacker is expected to need for the bursts handed to it (null: none is being stacked) */ stack_left_s?: number | null; /** frames of those bursts */ stack_frames?: number | null }
 export interface CameraInfo { driver: string; id: string; name: string }
 
 /** Failures of things the user did (or that should have worked) are shown in the status bar until dismissed; nothing fails quietly. */
