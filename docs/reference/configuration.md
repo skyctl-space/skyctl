@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Web UI | `http://<pi-name>.local:8080/` (HTTPS on port 8443 after [setup](../guide/phone-setup.md)) |
+| Web UI | `http://<pi-name>.local:8080/` (plain HTTP only) |
 | Service | `systemctl status rustflare`; log: `journalctl -u rustflare -f` |
 | Environment file | `/etc/default/rustflare` |
 | Program | `/opt/rustflare` |
@@ -12,7 +12,6 @@
 | Saved settings | `/var/lib/rustflare/rustflare.json` (site, optics and optical setups, profile, flats and darks, guiding, colour, coronagraph, storage, startup, UI layout) |
 | Stacker settings | `/var/lib/rustflare/stack.json` and `stack-status.json`, see [Stacking](../guide/stacking.md) |
 | Logs | `/var/lib/rustflare/logs/<date>/` (events, mount) and `logs/<date>/` on the capture drive, see [Debugging](debugging.md) |
-| Certificates | `/var/lib/rustflare/tls/` |
 
 ## The environment file
 
@@ -22,14 +21,12 @@
 |---|---|
 | `RUSTFLARE_BIND` | Address and port for plain HTTP (default `0.0.0.0:8080`) |
 | `RUSTFLARE_DATA_DIR` | Default capture folder on the SD card. A drive chosen in the UI takes precedence |
-| `RUSTFLARE_PASSWORD` | Password for the UI and API (HTTP Basic, any user name). Use with HTTPS |
-| `RUSTFLARE_TLS_BIND` | HTTPS address, for example `0.0.0.0:8443`. Set up by `sudo rustflare-tls` |
-| `RUSTFLARE_CONFIG`, `RUSTFLARE_TLS_DIR`, `RUSTFLARE_WEB_DIR` | The settings file, the certificate folder and the folder of the web UI (the service runs in `/var/lib/rustflare`, so the defaults `rustflare.json` and `tls` land there; the package sets the web folder) |
+| `RUSTFLARE_PASSWORD` | Password for the UI and API (HTTP Basic, any user name). On a plain http page the password is not encrypted: use it on a network you trust |
+| `RUSTFLARE_CONFIG`, `RUSTFLARE_WEB_DIR` | The settings file and the folder of the web UI (the service runs in `/var/lib/rustflare`, so the default `rustflare.json` lands there; the package sets the web folder) |
 
 ## Helper commands
 
 | Command | Purpose |
 |---|---|
-| `rustflare-tls` | Create the private certificate authority and server certificate, see [Phone setup](../guide/phone-setup.md) |
 | `rustflare-hotspot` | Wi-Fi hotspot, see [Field networking](../guide/hotspot.md) |
 | `rustflare-user` | Show or change the login the service runs as (`sudo rustflare-user <login>`). It matters because drives auto-mounted for a login are writable only by that login |

@@ -128,7 +128,7 @@ pub fn document() -> Value {
             "title": "RustFlare API",
             "version": env!("CARGO_PKG_VERSION"),
             "description": "The recorder, mount, tracker and guider of a RustFlare Pi. JSON over HTTP; errors are 400 {\"error\": \"...\"}. The web page uses only this API. \
-                This is an access-controlled LAN service, not an internet service: set a password (and HTTPS) before giving anything outside your network access to it. \
+                This is an access-controlled LAN service, not an internet service: set a password (on a plain http page it is not encrypted: use a network you trust) before giving anything outside your network access to it. \
                 Every operation carries a safety tag (`x-safety`, the first of its `tags`): an agent can be allowed `read` and `debug` freely and asked to confirm the rest. \
                 The state an agent reads most is `GET /api/status` (schema `Status`).",
         },

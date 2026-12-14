@@ -310,7 +310,7 @@ function SearchHome({ disabled }: { disabled: boolean }) {
   )
 }
 
-/** One tap saves where this phone is as the site (the browser only shares its location over HTTPS; the failure is said in the block that asked). */
+/** One tap saves where this phone is as the site (the browser only shares its location on a secure page; the failure is said in the block that asked). */
 function saveMyLocation(run: (f: () => Promise<unknown>) => unknown) {
   void run(async () => { const p = await locate(); await api('PUT', '/site', p) })
 }

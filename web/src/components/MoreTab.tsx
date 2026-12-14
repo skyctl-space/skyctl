@@ -15,7 +15,7 @@ import { SamplingReport } from './SamplingReport'
 import { PowerSettings } from './PowerSettings'
 import { PlateSolveSettings } from './PlateSolveSettings'
 import { differs, MeasuredScale } from './MeasuredScale'
-import { canLocate, locate } from './SiteHelp'
+import { canLocate, locate, needsSecurePage } from './SiteHelp'
 import { LanguageSetting } from '../i18n/LanguageSwitch'
 import { LANGUAGES, currentLanguage, t, rich } from '../i18n'
 
@@ -37,7 +37,7 @@ function SiteSettings({ status }: { status: Status | null }) {
         <button type="button" className="grow" disabled={busy || isNaN(parseFloat(lat)) || isNaN(parseFloat(lon))} onClick={save}>{t('moretab.save')}</button>
       </div>
       {saved && <p className="hint-text" role="status">{t('moretab.saved')}</p>}
-      {!secure && <p className="hint-text" role="note">{rich('moretab.type_the_coordinates_using_this')}</p>}
+      {!secure && <p className="hint-text" role="note">{needsSecurePage()}</p>}
       <div className="hint-text">{t('moretab.clock_site', { state: ntp === true ? t('moretab.synchronised_to_a_time_server') : ntp === false ? t('moretab.not_synchronised_the_sun_position') : t('moretab.clock_unknown') })}</div>
       <ErrorLine error={err} />
     </div>

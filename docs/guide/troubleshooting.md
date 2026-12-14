@@ -94,12 +94,12 @@ The Pi computes where the Sun is from its clock and your site. Without a network
 ## The page will not load
 
 - Use `http://<pi-name>.local:8080`, or the Pi's IP address if `.local` names do not work on your network.
-- After enabling HTTPS, use port 8443 and trust the certificate: see [Phone setup](phone-setup.md).
+- The page is plain `http://` only: an address that starts with `https://` or ends in `:8443` (an old setup) does not answer any more.
 - On the Pi: `systemctl status rustflare` and `journalctl -u rustflare -f` show the service and its log.
 
 ## Location button does nothing
 
-Browsers share location only over HTTPS, and the Pi is normally served over plain `http://pi.local`. On such a page RustFlare does not offer the location button (Aim's *Set your site first* and More > Site say so and make **Type it in** the main action). Type the coordinates, or set up [HTTPS](phone-setup.md) once (`sudo rustflare-tls` on the Pi, then trust the certificate on the phone) and the button appears.
+This page is not a secure page, so the browser will not share this device's location, and RustFlare does not offer the button (Aim's *Set your site first* and More > Site say so and make **Type it in** the main action). Type the latitude and longitude. A remote link (Tailscale or Cloudflare, planned) will serve a secure page.
 
 ## The camera or the drive keeps dropping off
 

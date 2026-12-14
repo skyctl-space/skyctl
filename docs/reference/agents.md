@@ -14,10 +14,10 @@ A RustFlare Pi describes its own API in a machine-readable way, and a small MCP 
 ```sh
 # Claude Code
 claude mcp add rustflare -- python3 /path/to/rustflare/scripts/rustflare-mcp.py \
-    --url https://astropi.local:8443 --ca /path/to/rustflare-ca.crt
+    --url http://astropi.local:8080
 ```
 
-`--ca` is the certificate you trusted on the phone (`http://<pi>.local:8080/rustflare-ca.crt`, see [Phone setup](../guide/phone-setup.md)); `--insecure` skips the check on a LAN without it.
+`--url` is the Pi's plain http address. For an `https://` address (a remote link, planned) `--ca` names a certificate file to trust and `--insecure` skips the check.
 
 **By default it offers only `read` and `debug` tools:** the agent can look at everything and change nothing. To offer more, say so on purpose:
 

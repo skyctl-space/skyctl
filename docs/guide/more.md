@@ -15,7 +15,7 @@ The tab starts with a card of one line per thing that is set once: *Optical setu
 
 Type your latitude and longitude in degrees, east positive (a site west of Greenwich has a negative longitude), and save. It stays on the Pi and is used by **Go to Sun**. The section also shows whether the Pi's clock is synchronised to a time server, which Go to Sun needs.
 
-*Use this device's location* works only over HTTPS (browsers share location only on secure pages), see [Phone setup](phone-setup.md). On a plain `http://` page the button is not offered: type the latitude and longitude instead, and a line says why.
+*Use this device's location* works only on a secure page (browsers share a location only with HTTPS), and RustFlare serves plain `http://`, so the button is not offered: type the latitude and longitude, and a line says so (see [Phone setup](phone-setup.md)). A remote link (Tailscale or Cloudflare, planned) will serve a secure page.
 
 ## Optical setup
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """An MCP (Model Context Protocol) server for a RustFlare Pi: lets an agent monitor and debug a recorder, mount, tracker and guider.
 
-    python3 scripts/rustflare-mcp.py --url https://astropi.local:8443 --ca /path/to/rustflare-ca.crt
+    python3 scripts/rustflare-mcp.py --url http://astropi.local:8080
 
 Needs only the Python 3 standard library. It speaks MCP over stdio (newline-delimited JSON-RPC), so a client such as Claude Code or Claude Desktop
 starts it as a command. Example, for Claude Code:
 
-    claude mcp add rustflare -- python3 /path/to/scripts/rustflare-mcp.py --url https://astropi.local:8443 --ca /path/to/rustflare-ca.crt
+    claude mcp add rustflare -- python3 /path/to/scripts/rustflare-mcp.py --url http://astropi.local:8080
 
 **The tools are generated from the Pi's own API description** (`GET /api/openapi.json`, docs/reference/openapi.json): one tool per operation, named by
 its operation id, so a route added to the recorder appears here after the next start with no change to this file. **Every operation carries a safety
@@ -64,7 +64,7 @@ RESOURCES = {
 
 
 class Pi:
-    """The HTTP side: one Pi, optionally with a password and a certificate authority."""
+    """The HTTP side: one Pi, optionally with a password (and, for an https:// address, a certificate authority)."""
 
     def __init__(self, url, password=None, ca=None, insecure=False, timeout=30):
         self.url = url.rstrip("/")
@@ -220,9 +220,9 @@ class Server:
 
 def main():
     p = argparse.ArgumentParser(description="MCP server for a RustFlare Pi (stdio).")
-    p.add_argument("--url", required=True, help="the Pi, for example https://astropi.local:8443")
-    p.add_argument("--ca", help="the RustFlare local CA certificate (rustflare-ca.crt) to trust")
-    p.add_argument("--insecure", action="store_true", help="do not check the Pi's certificate (a LAN, when no CA file is at hand)")
+    p.add_argument("--url", required=True, help="the Pi, for example http://astropi.local:8080")
+    p.add_argument("--ca", help="a CA certificate file to trust (for an https:// address)")
+    p.add_argument("--insecure", action="store_true", help="do not check the Pi's certificate (an https:// address, when no CA file is at hand)")
     p.add_argument("--password-file", help="a file holding the Pi's password (or set RUSTFLARE_PASSWORD)")
     p.add_argument("--allow", default="", help="more safety tags to offer, comma separated: " + ", ".join(SAFETY[2:]) + " (control = settings and session)")
     a = p.parse_args()
