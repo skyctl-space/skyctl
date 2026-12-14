@@ -41,6 +41,70 @@ pub fn set_nonblocking(port: &serialport::TTYPort) -> std::io::Result<()> {
     Ok(())
 }
 
+/// A serial line the simple text and JSON drivers talk over: `discard` throws away what arrived without being asked for (a late answer must not be read as the answer to
+/// the next question), `set_timeout` changes how long a read or a write waits (every device call has a deadline, ADR 0052). Mocks implement the defaults.
+pub trait Line: std::io::Read + std::io::Write + Send {
+    fn discard(&mut self) {}
+    fn set_timeout(&mut self, _t: Duration) {}
+}
+
+impl Line for Box<dyn serialport::SerialPort> {
+    fn discard(&mut self) {
+        let _ = self.clear(serialport::ClearBuffer::Input);
+    }
+    fn set_timeout(&mut self, t: Duration) {
+        let _ = serialport::SerialPort::set_timeout(self.as_mut(), t);
+    }
+}
+
+/// USB `vendor:product` ids from a list such as `1618:0f01, 1a86:7523` (hex, a comma or a space between). A product of `*` means any product of the vendor. Anything that is
+/// not an id is ignored.
+pub fn parse_usb_ids(text: &str) -> Vec<(u16, Option<u16>)> {
+    text.split(|c: char| c == ',' || c.is_whitespace())
+        .filter_map(|t| {
+            let (v, p) = t.trim().split_once(':')?;
+            let v = u16::from_str_radix(v.trim(), 16).ok()?;
+            let p = if p.trim() == "*" { None } else { Some(u16::from_str_radix(p.trim(), 16).ok()?) };
+            Some((v, p))
+        })
+        .collect()
+}
+
+/// The USB vendor and product id of the device behind a tty (`ttyUSB0`, `ttyACM0`), read from `sys_tty` (`/sys/class/tty`): the folder `device` of the tty leads to the
+/// USB interface (or one level below it), and the USB device with `idVendor` and `idProduct` is within three levels above.
+pub fn usb_ids_of_tty(sys_tty: &std::path::Path, tty: &str) -> Option<(u16, u16)> {
+    let hex = |p: &std::path::Path, f: &str| std::fs::read_to_string(p.join(f)).ok().and_then(|v| u16::from_str_radix(v.trim(), 16).ok());
+    let mut dir = std::fs::canonicalize(sys_tty.join(tty).join("device")).ok()?;
+    for _ in 0..4 {
+        if let (Some(v), Some(p)) = (hex(&dir, "idVendor"), hex(&dir, "idProduct")) {
+            return Some((v, p));
+        }
+        dir = dir.parent()?.to_path_buf();
+    }
+    None
+}
+
+/// The `(path, label)` of the serial ports under `by_id` (`/dev/serial/by-id`) that could be one device of a maker: a link whose name contains one of `needles` (lower case,
+/// compared without case: `qhy`), or whose USB ids (read under `sys_tty`) are in `ids`. A port is listed once. Nothing is opened: the driver confirms the device in `open`.
+pub fn usb_serial_ports(by_id: &std::path::Path, sys_tty: &std::path::Path, needles: &[&str], ids: &[(u16, Option<u16>)]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = vec![];
+    for e in std::fs::read_dir(by_id).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let lower = name.to_lowercase();
+        let by_name = needles.iter().any(|n| lower.contains(n));
+        let by_ids = || {
+            let tty = std::fs::canonicalize(e.path()).ok()?.file_name()?.to_string_lossy().to_string();
+            let (v, p) = usb_ids_of_tty(sys_tty, &tty)?;
+            ids.iter().any(|(iv, ip)| *iv == v && ip.map_or(true, |ip| ip == p)).then_some(())
+        };
+        if by_name || by_ids().is_some() {
+            out.push((by_id.join(&name).to_string_lossy().to_string(), name));
+        }
+    }
+    out.sort();
+    out
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -78,5 +142,49 @@ mod tests {
         let e = slave.read(&mut [0u8; 1]).unwrap_err();
         assert_eq!(e.kind(), ErrorKind::TimedOut);
         assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn usb_ids_are_read_from_a_list() {
+        assert_eq!(parse_usb_ids("1618:0f01, 1A86:7523 0403:*, nonsense, 12:zz"), vec![(0x1618, Some(0x0f01)), (0x1a86, Some(0x7523)), (0x0403, None)]);
+        assert!(parse_usb_ids("").is_empty());
+    }
+
+    /// A made-up /dev/serial/by-id and /sys/class/tty: ports are found by a word in the name or by their USB ids, once each, and a port that is neither is not listed.
+    #[test]
+    fn serial_ports_are_found_by_name_or_by_usb_id() {
+        let root = std::env::temp_dir().join(format!("rf-serial-ports-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (by_id, sys, usb) = (root.join("by-id"), root.join("sys-tty"), root.join("usb"));
+        for d in [&by_id, &sys, &usb] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        // three ttys: ttyUSB0 (named QHY), ttyUSB1 (a CH340, USB ids 1a86:7523), ttyACM0 (something else)
+        let mk = |tty: &str, vid: &str, pid: &str, name: &str| {
+            let dev = usb.join(format!("dev-{tty}"));
+            let iface = dev.join(format!("{tty}-if"));
+            std::fs::create_dir_all(&iface).unwrap();
+            std::fs::write(dev.join("idVendor"), format!("{vid}\n")).unwrap();
+            std::fs::write(dev.join("idProduct"), format!("{pid}\n")).unwrap();
+            let t = sys.join(tty);
+            std::fs::create_dir_all(&t).unwrap();
+            std::os::unix::fs::symlink(&iface, t.join("device")).unwrap();
+            let node = root.join(tty);
+            std::fs::write(&node, b"").unwrap();
+            std::os::unix::fs::symlink(&node, by_id.join(name)).unwrap();
+        };
+        mk("ttyUSB0", "9999", "0001", "usb-QHYCCD_Filter_Wheel-if00");
+        mk("ttyUSB1", "1a86", "7523", "usb-1a86_USB_Serial-if00-port0");
+        mk("ttyACM0", "2341", "0043", "usb-Arduino_Uno-if00");
+        let names = |v: Vec<(String, String)>| v.into_iter().map(|(_, n)| n).collect::<Vec<_>>();
+        assert_eq!(names(usb_serial_ports(&by_id, &sys, &["qhy"], &[])), ["usb-QHYCCD_Filter_Wheel-if00"]);
+        assert_eq!(names(usb_serial_ports(&by_id, &sys, &["qhy"], &[(0x1a86, Some(0x7523))])), ["usb-1a86_USB_Serial-if00-port0", "usb-QHYCCD_Filter_Wheel-if00"]);
+        assert_eq!(names(usb_serial_ports(&by_id, &sys, &[], &[(0x2341, None)])), ["usb-Arduino_Uno-if00"], "any product of a vendor");
+        assert_eq!(names(usb_serial_ports(&by_id, &sys, &["qhy"], &[(0x9999, Some(0x0001))])), ["usb-QHYCCD_Filter_Wheel-if00"], "found by name and by id: listed once");
+        assert!(usb_serial_ports(&by_id, &sys, &[], &[]).is_empty());
+        assert!(usb_serial_ports(&root.join("none"), &sys, &["qhy"], &[]).is_empty());
+        assert_eq!(usb_ids_of_tty(&sys, "ttyUSB1"), Some((0x1a86, 0x7523)));
+        assert_eq!(usb_ids_of_tty(&sys, "ttyZZ"), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

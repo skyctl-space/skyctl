@@ -1513,6 +1513,7 @@ dependencies = [
  "libloading",
  "log",
  "rustflare-core",
+ "serde_json",
  "serialport",
 ]
 

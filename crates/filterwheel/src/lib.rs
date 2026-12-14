@@ -1,10 +1,11 @@
 //! Filter wheel drivers. Add a new wheel by implementing `FilterWheelDriver` / `FilterWheel` from `rustflare-core` and registering it in
-//! [`drivers`]. The Player One wheel (`playerone`) loads libPlayerOnePW. The ToupTek EFW lives in the camera crate's `toupcam` module, as it is driven through the same vendor library.
+//! [`drivers`]. The QHY CFW3 in USB mode (`qhycfw3`) is a serial device and needs no SDK. The Player One wheel (`playerone`) loads libPlayerOnePW. The ToupTek EFW lives in the camera crate's `toupcam` module, as it is driven through the same vendor library.
 
 #[cfg(feature = "efw")]
 pub mod efw;
 #[cfg(feature = "playerone-wheel")]
 pub mod playerone;
+pub mod qhycfw3;
 pub mod simulator;
 
 use rustflare_core::FilterWheelDriver;
@@ -20,6 +21,7 @@ pub fn drivers() -> Vec<Box<dyn FilterWheelDriver>> {
     v.push(Box::new(efw::EfwDriver));
     #[cfg(feature = "playerone-wheel")]
     v.push(Box::new(playerone::PlayerOneWheelDriver));
+    v.push(Box::new(qhycfw3::QhyCfw3Driver));
     v.push(Box::new(simulator::SimulatorDriver));
     v
 }

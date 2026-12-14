@@ -150,9 +150,11 @@ Status: tested on the simulator; the score has not yet been tuned on real solar 
 
 If a device stops answering in the middle of a command (a USB serial adapter on a flat cover, focuser or mount that is pulled out or loses power), RustFlare gives up on it after a moment, says in the status bar that it stopped answering and reconnects it by itself when it is back. If the whole app stops answering instead, the status bar shows "The engine has not answered for N s: the last values below are old" and the values on the page are old: that line cannot be dismissed, goes away by itself when the app turns again, and means a device call is stuck (unplug and replug the device that was just used; restart RustFlare if it stays). It is never restarted for you, so a recording is not cut short by it.
 
-## Focuser (ZWO EAF, Gemini EAF)
+## Focuser (ZWO EAF, Gemini EAF, QHY Q-Focuser)
 
 **Two focusers are supported.** The **ZWO EAF** (a USB HID device; uses ZWO's library, which ships with the package) and the **Gemini Astro focuser** (Gemini EAF, about $75; a USB serial device, a CH340 adapter, found among the serial ports, by its place on the USB bus when two such adapters are plugged in, for example *Gemini EAF (USB port 4.1)*; **tried on one unit, and the Focus tab says so while it is connected**: it beeps as the port opens and answers a few seconds later; it speaks the MyFocuserPro2 protocol that INDI's driver for it uses; if it does not answer, `scripts/probe-gemini-eaf.py` and issue #185 say what to send back). Everything below is the same for both.
+
+**The QHY Q-Focuser** (a USB serial device) is offered as *QHY Q-Focuser (...)* in the same list, and a **QHY CFW3 filter wheel in its USB mode** as *QHY CFW3 in USB mode (...)* in the Filter wheel list (switch the wheel to USB mode first; plugged into the camera's 4-pin cable it is driven through the camera instead, see [QHY cameras](#qhy-cameras-supported-untested)). **Both are supported but untested**: nobody on the project has either, and their serial speed (9600 is assumed) and USB ids are not known; if yours is not listed or does not answer, open an issue and see [Hardware](../reference/hardware.md#focusers) for the settings that name the port and the speed. The Q-Focuser has no backlash or beep setting.
 
 The **Focus** tab also holds the electronic focuser when one is connected (it is found by itself when plugged in; otherwise choose it in the *Focuser* list and press *Connect focuser*, the same as a camera, and *Rescan* looks again).
 
