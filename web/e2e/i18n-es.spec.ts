@@ -58,9 +58,7 @@ test.describe('Spanish', () => {
   })
 
   test('the language buttons and the picker say nothing about the translation being unreviewed (the owner decided so)', async ({ page }) => {
-    await page.goto('/')
-    await page.getByRole('tab', { name: /^Más/ }).click()
-    await page.getByText('Idioma', { exact: true }).first().click()
+    await page.goto('/#settings/language')
     const text = (await page.locator('#lang-pick').locator('xpath=..').innerText()).toLowerCase()
     expect(text).not.toMatch(/automatic translation|traducción automática|not yet reviewed|#452/)
   })
