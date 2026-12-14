@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # a merge queue (planned after the move to the skyctl-space organization) tests the merge group with this workflow; pull requests are unchanged
+  merge_group:
 
 env:
   CARGO_TERM_COLOR: always
@@ -389,3 +391,11 @@ jobs:
           /usr/bin/rustflare-check || true
       - name: Smoke test on the simulators, with the installed binary
         run: scripts/smoke.sh /opt/rustflare/rustflare-server ./data-smoke
+      - name: Removing the package takes the polkit rules it wrote away (the three, the diagnostics one included)
+        run: |
+          # a container has no polkit, so the postinst wrote none: stand in for what it writes on a computer that has it
+          mkdir -p /etc/polkit-1/rules.d
+          for r in stack poweroff diag; do touch /etc/polkit-1/rules.d/50-rustflare-$r.rules; done
+          DEBIAN_FRONTEND=noninteractive apt-get remove -y rustflare
+          ls /etc/polkit-1/rules.d
+          test -z "$(ls /etc/polkit-1/rules.d | grep rustflare)"
