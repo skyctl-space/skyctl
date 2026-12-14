@@ -202,7 +202,7 @@ impl Engine {
             (None, Some(n)) => (0..w.dev.slots())
                 .find(|s| filter_name(&names, *s).eq_ignore_ascii_case(n.trim()))
                 .ok_or_else(|| format!("no filter called {n} in the wheel"))?,
-            (None, None) => return Err("say which slot (slot) or which filter (name)".into()),
+            (None, None) => return Err(crate::msg::keyed("error.say_which_slot_slot_or_which", &[])),
         };
         self.turn_wheel(slot)?;
         Ok(json!({}))
@@ -266,7 +266,7 @@ impl Engine {
         if self.wheel.is_none() {
             let since = *waiting.get_or_insert_with(Instant::now);
             if since.elapsed() >= WHEEL_WAIT {
-                return Err(format!("the filter wheel is not connected and the filter {name} was chosen: it was waited for {} s", WHEEL_WAIT.as_secs()));
+                return Err(crate::msg::keyed("error.the_filter_wheel_is_not_connected", &[("name", name.to_string()), ("wheel_wait", WHEEL_WAIT.as_secs().to_string())]));
             }
             self.poll_wheel(); // tries to reopen the remembered wheel
             return Ok(false);
@@ -301,7 +301,7 @@ impl Engine {
         if let Some(n) = slots {
             let w = self.wheel.as_mut().ok_or("no filter wheel open")?;
             if !w.dev.slot_choices().contains(&n) {
-                return Err(format!("this wheel cannot be set to {n} slots"));
+                return Err(crate::msg::keyed("error.this_wheel_cannot_be_set_to", &[("n", n.to_string())]));
             }
             w.dev.set_slots(n).map_err(s)?;
             self.wheel_settings.slots = Some(n);
@@ -426,7 +426,7 @@ impl Engine {
                 if let Some((name, target)) = overdue {
                     log::warn!("filter wheel {name}: still turning after {} s", WHEEL_MOVE_LIMIT.as_secs());
                     self.event("filter_wheel_stuck", json!({ "target": target, "after_s": WHEEL_MOVE_LIMIT.as_secs() }));
-                    self.notice("error", format!("The filter wheel ({name}) has not said it arrived after {} s. Disconnect it and connect it again: it finds its reference and the filters can be chosen again.", WHEEL_MOVE_LIMIT.as_secs()));
+                    self.notice_key("error", "notice.the_filter_wheel_has_not_said", &[("name", name.to_string()), ("wheel_move_limit", WHEEL_MOVE_LIMIT.as_secs().to_string())]);
                 }
                 if changed {
                     if let Some(at) = p { self.event("filter_wheel_at", json!({ "slot": at, "filter": filter_name(&self.wheel_settings.names, at) })); }
@@ -437,7 +437,7 @@ impl Engine {
             Err(e) => {
                 let name = w.dev.name();
                 self.close_wheel();
-                self.notice("error", format!("The filter wheel ({name}) stopped answering ({e}). It is reconnected by itself when it is back."));
+                self.notice_key("error", "notice.the_filter_wheel_stopped_answering_it", &[("name", name.to_string()), ("e", e.to_string())]);
                 self.publish();
             }
         }

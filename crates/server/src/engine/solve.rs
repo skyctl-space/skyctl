@@ -201,7 +201,7 @@ impl Engine {
                 let plan = self.solver_plan();
                 let dir = self.solver_dir();
                 platesolve_config(&dir, &solverdata::system_dirs())?;
-                if self.solver_program.is_none() { return Err("the solver is not installed: sudo apt install astrometry.net".into()); }
+                if self.solver_program.is_none() { return Err(crate::msg::keyed("error.the_solver_is_not_installed_sudo", &[])); }
                 self.solver_dl.start(&dir, &plan.series, solverdata::BASE_URL, &solverdata::system_dirs());
                 let _ = crate::config::set(self.storage.config_file(), "solver_download", json!(true));
                 self.event("solver_data", json!({ "started": true, "series": plan.series, "bytes": plan.bytes }));
@@ -211,7 +211,7 @@ impl Engine {
                 let _ = crate::config::set(self.storage.config_file(), "solver_download", json!(false));
                 self.event("solver_data", json!({ "stopped": true }));
             }
-            other => return Err(format!("unknown action {other}: use start or stop")),
+            other => return Err(crate::msg::keyed("error.unknown_action_use_start_or_stop", &[("other", other.to_string())])),
         }
         self.refresh_solver_status(true);
         self.publish();
@@ -230,7 +230,7 @@ impl Engine {
 
     /// Solves the picture on the screen in a thread of its own. The answer arrives in `step_solve`.
     pub(super) fn cmd_plate_solve(&mut self, blind: bool) -> Reply {
-        if self.solve_job.is_some() { return Err("a solve is already running".into()); }
+        if self.solve_job.is_some() { return Err(crate::msg::keyed("error.a_solve_is_already_running", &[])); }
         let frame = self.last_frame.clone().ok_or("no picture yet: open the camera")?;
         let frame_at = frame.captured_at;
         let bayer = frame.bayer.is_some();
@@ -254,9 +254,9 @@ impl Engine {
         } else {
             let solver = self.solver_program.clone().ok_or("Plate solving needs the astrometry.net program: sudo apt install astrometry.net")?;
             let installed = solverdata::installed(&self.solver_dirs());
-            if installed.is_empty() { return Err("no index files are installed: choose your longest focal length and storage in More, Plate solving, and download them".into()); }
+            if installed.is_empty() { return Err(crate::msg::keyed("error.no_index_files_are_installed_choose", &[])); }
             let field = if blind { None } else { self.picture_field_arcmin() };
-            if let Some(f) = field { if !solverdata::covers(&installed, f) { return Err(format!("no index files for a picture {f:.0}′ high are installed: More, Plate solving")); } }
+            if let Some(f) = field { if !solverdata::covers(&installed, f) { return Err(crate::msg::keyed("error.no_index_files_for_a_picture", &[("f", format!("{:.0}", f))])); } }
             // blind: no scale hint, the solver finds it (it takes longer, and only the picture sizes the installed index files cover will solve)
             let scale = if blind { None } else { self.solve_scale_range(bayer) };
             let dir = self.solver_dir();
@@ -290,7 +290,7 @@ impl Engine {
                 }
                 return;
             }
-            Err(TryRecvError::Disconnected) => Err("the solver stopped without an answer".into()),
+            Err(TryRecvError::Disconnected) => Err(crate::msg::keyed("error.the_solver_stopped_without_an_answer", &[])),
         };
         let job = self.solve_job.take().unwrap();
         let (now, seconds) = (unix_now(), job.started.elapsed().as_secs_f64());
@@ -332,24 +332,24 @@ impl Engine {
     pub(super) fn cmd_solve_sync(&mut self, goto: Option<String>, allow_unsynced_clock: bool) -> Reply {
         self.require_not_parked()?;
         let can = self.mount.as_ref().ok_or("no mount connected")?.can_sync();
-        if !can { return Err("this mount's driver cannot sync yet".into()); }
+        if !can { return Err(crate::msg::keyed("error.this_mount_s_driver_cannot_sync", &[])); }
         if self.goto.is_some() || self.flip.is_some() || self.mount_state.slewing == Some(true) || Instant::now() < self.manual_slew_until {
-            return Err("the mount is moving: sync when it has stopped (the mount ignores a sync while it slews)".into());
+            return Err(crate::msg::keyed("error.the_mount_is_moving_sync_when", &[]));
         }
         let sol = self.last_solve.as_ref().ok_or("solve the picture first")?;
-        if sol.at.elapsed() > SOLUTION_VALID { return Err("the solution is too old: solve again".into()); }
+        if sol.at.elapsed() > SOLUTION_VALID { return Err(crate::msg::keyed("error.the_solution_is_too_old_solve", &[])); }
         let (ra, dec, then) = (sol.ra_date, sol.dec_date, sol.mount_date);
         let site = self.site.ok_or("set your site first: More > Site (latitude and longitude)")?;
         self.refresh_ntp(true);
         if self.ntp_sync == Some(false) && !allow_unsynced_clock {
-            return Err("the Pi's clock is not synchronised to a time server, so the mount's time may be off: check the clock, or sync anyway".into());
+            return Err(crate::msg::keyed("error.the_pi_s_clock_is_not", &[]));
         }
         let now = unix_now();
         // the mount has not been moved since the picture was taken
         let m = self.mount.as_mut().ok_or("no mount connected")?;
         let before = m.equatorial().ok().flatten();
         if let (Some(b), Some(t)) = (before, then) {
-            if sep_arcmin(b, t) > MOUNT_MOVED_ARCMIN { return Err("the mount has moved since the picture was taken: solve again".into()); }
+            if sep_arcmin(b, t) > MOUNT_MOVED_ARCMIN { return Err(crate::msg::keyed("error.the_mount_has_moved_since_the", &[])); }
         }
         let lst = rustflare_tracking::solar::local_sidereal_hours(now, site.longitude);
         let ha_now = hour_angle_wrapped(lst, ra);
@@ -377,7 +377,7 @@ impl Engine {
         if let Some(target) = goto {
             match self.handle(Command::MountGoto { target: target.clone(), allow_unsynced_clock, allow_below_horizon: false }) {
                 Ok(g) => out["goto"] = g,
-                Err(e) => return Err(format!("the mount is synced, but the Go to {target} was refused: {e}")),
+                Err(e) => return Err(crate::msg::keyed("error.the_mount_is_synced_but_the", &[("target", target.to_string()), ("e", e.to_string())])),
             }
         }
         Ok(out)
