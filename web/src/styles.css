@@ -245,6 +245,9 @@ progress.buf { height: .5rem; accent-color: #38bdf8; }
 /* ---------- iPhone / Home Screen app ---------- */
 html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 body { overscroll-behavior: none; }
+/* the page never scrolls (ADR 0022, #459): whatever sticks out of the app is cut off, and no scroll call can move the document */
+html, body { overflow: hidden; overflow: clip; overscroll-behavior: none; }
+.app { overflow: clip; }
 button, .live, .live *, .pad, .tabs { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .app { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 .top { padding-top: max(.5rem, env(safe-area-inset-top)); }
@@ -720,7 +723,8 @@ code { font-size: max(.875em, 12px); }
 .tabs button { min-height: 52px; }
 .panel { padding: .75rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); }
 .sbar { height: calc(45px + env(safe-area-inset-bottom)); }
-.sbar-btn { min-height: 44px; }
+/* the bar is 40 px (rule near .mount-pos): a taller button stuck out of the bottom of the app and made the document 5 px taller than the window (#459) */
+.sbar-btn { min-height: 0; }
 .sbar-ver { font-size: .78rem; color: var(--muted); }
 .view { overflow: hidden; }
 .strip { flex: none; position: relative; }

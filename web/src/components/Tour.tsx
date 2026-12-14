@@ -33,7 +33,16 @@ export const levelsFor = (ids: string[]): TourLevel[] => ids.map((id) => levels(
  * for the rest of the tour; it stays between the header's bottom and the tab bar and status line, so it never covers the way to another tab.
  */
 const GAP = 10, PAD = 6, STEP = 16
-const rectOf = (sel: string) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && r.width > 0 && r.height > 0 ? r : null }
+/** Scrolls the panels that hold the control (the nearest scrollable ancestors) and never the document: scrollIntoView would also move the page (#459, ADR 0022). */
+function showInScroller(el: HTMLElement, block: 'start' | 'center') {
+  for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+    if (p.scrollHeight <= p.clientHeight + 1 || !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) continue
+    const pr = p.getBoundingClientRect(), r = el.getBoundingClientRect()
+    const delta = block === 'start' ? r.top - pr.top : r.top - pr.top - (p.clientHeight - r.height) / 2
+    p.scrollTo({ top: p.scrollTop + delta })
+  }
+}
+const rectOf =(sel: string) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && r.width > 0 && r.height > 0 ? r : null }
 /** Where the panel may be: the viewport, except the tab bar and the status line (at the top in a landscape phone the room starts below the tab bar). */
 function tourRoom(): Box {
   const vh = window.innerHeight
@@ -102,7 +111,7 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
       if (el && el.getBoundingClientRect().width > 0) {
         viaTools.current = triedTools.current
         openIt(el) // a collapsed section opens, so what the step explains is on the screen
-        el.scrollIntoView({ block: el.getBoundingClientRect().height > window.innerHeight * 0.5 ? 'start' : 'center' })
+        showInScroller(el, el.getBoundingClientRect().height > window.innerHeight * 0.5 ? 'start' : 'center')
         setRect(measure(el))
         return true
       }
@@ -128,7 +137,7 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
     return () => { window.removeEventListener('resize', upd); window.removeEventListener('scroll', upd, true); window.clearInterval(again) }
   }, [i, missing]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { next.current?.focus() }, [i])
+  useEffect(() => { next.current?.focus({ preventScroll: true }) }, [i])
 
   const go = (d: number) => {
     if (d > 0 && cur.last) onLevelDone(cur.level.id)
