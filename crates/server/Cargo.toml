@@ -44,8 +44,6 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 axum = { version = "0.7", features = ["ws"] }
 tower-http = { version = "0.5", features = ["fs"] }
 base64 = "0.22"
-axum-server = { version = "0.7", default-features = false, features = ["tls-rustls-no-provider"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 futures-util = "0.3"
 clap = { version = "4", features = ["derive", "env"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -90,7 +88,6 @@ assets = [
   ["../../packaging/rustflare-diag-collect-quick.service", "lib/systemd/system/", "644"],
   ["../../scripts/pi-check.sh", "usr/bin/rustflare-check", "755"],
   ["../../scripts/pi-enable-memory-cgroup.sh", "usr/bin/rustflare-memcg", "755"],
-  ["../../packaging/rustflare-tls", "usr/bin/", "755"],
   ["../../packaging/rustflare-hotspot", "usr/bin/", "755"],
   ["../../LICENSE", "usr/share/doc/rustflare/", "644"],
   ["../../NOTICE.md", "usr/share/doc/rustflare/", "644"],

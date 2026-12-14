@@ -23,7 +23,7 @@ The UI decisions (0003, 0021, 0022, 0028, 0029, 0045, 0046) are gathered, with t
 | [0013](0013-partial-disc-first-tracking-and-optics.md) | Partial-disc-first tracking, Otsu detection, optics | Accepted |
 | [0014](0014-zwo-asi-cameras.md) | ZWO ASI cameras via a run-time loaded vendor library | Accepted |
 | [0015](0015-ble-mount-transport.md) | Bluetooth LE transport for the ZWO mount | Accepted (verified on a real AM3) |
-| [0016](0016-optional-https-and-password.md) | Optional HTTPS (private CA) and password | Accepted |
+| [0016](0016-optional-https-and-password.md) | Optional HTTPS (private CA) and password (HTTPS removed 2026-12-14, the password stays) | Accepted |
 | [0017](0017-no-updater.md) | No updater: debs and the signed apt repository | Accepted |
 | [0018](0018-storage-by-uuid.md) | Remember the capture drive by its UUID | Accepted |
 | [0019](0019-shared-frame-ring.md) | One shared frame ring for capture, raw writing and stacking | Accepted |

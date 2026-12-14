@@ -61,7 +61,7 @@ status)
   echo "hotspot radio  : $IFACE$( [ "$(radios)" -gt 1 ] && echo " (a second radio: the home network stays connected)")"
   echo "active network : $(active_wifi || true)"
   if exists; then echo "hotspot profile: $PROFILE (ssid $(nmcli -s -g 802-11-wireless.ssid connection show "$PROFILE" 2>/dev/null))"; else echo "hotspot profile: not created (run: sudo rustflare-hotspot create)"; fi
-  [ "$(active_wifi || true)" = "$PROFILE" ] && echo "hotspot is ON: join the Wi-Fi, then open http://10.42.0.1:8080 (or https://10.42.0.1:8443)" || echo "hotspot is off"
+  [ "$(active_wifi || true)" = "$PROFILE" ] && echo "hotspot is ON: join the Wi-Fi, then open http://10.42.0.1:8080" || echo "hotspot is off"
   ;;
 create)
   if [ -z "$PASS" ]; then

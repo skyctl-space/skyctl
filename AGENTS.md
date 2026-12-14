@@ -56,6 +56,8 @@ CI (`.github/workflows/ci.yml`) runs the unit tests, the two real-time eclipse s
 
 ## Debugging a real system
 
+The app serves plain HTTP only, by default on port 8080 (`--bind`, `RUSTFLARE_BIND`); the private-certificate HTTPS setup on port 8443 was removed 2026-12-14, so reach a Pi at `http://<pi-name>.local:8080` (any older note or script that says `https://...:8443` is out of date).
+
 Logs are on the capture drive under `logs/<date>/` and readable over HTTP: see [docs/reference/debugging.md](docs/reference/debugging.md). The useful ones: `GET /api/debug/events`, `GET /api/debug/mount` (every mount command and reply), `GET /api/debug/state`, `POST /api/debug/snapshot`, and the lost-tracking frames. Deploy to a Pi with `scripts/pi-deploy.sh user@host` (it refuses while a recording runs).
 
 ## Picking up work

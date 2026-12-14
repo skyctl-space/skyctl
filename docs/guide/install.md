@@ -79,25 +79,18 @@ sudo apt install ./rustflare_*_$(dpkg --print-architecture).deb
 
 (The release has a package for each architecture: the Pi's is `arm64`, a normal PC's is `amd64`; the command above picks yours.)
 
-The package installs the recorder and the stacker as services that start by themselves at every boot, the camera and mount permissions, and the helper commands `rustflare-check`, `rustflare-tls`, `rustflare-hotspot`, `rustflare-user` and `rustflare-diag` (collects what we need to find a problem: [Sending us diagnostics](sending-diagnostics.md)). If you installed as a normal user, the services run as that user so they can write to the drives the desktop mounts for you.
+The package installs the recorder and the stacker as services that start by themselves at every boot, the camera and mount permissions, and the helper commands `rustflare-check`, `rustflare-hotspot`, `rustflare-user` and `rustflare-diag` (collects what we need to find a problem: [Sending us diagnostics](sending-diagnostics.md)). If you installed as a normal user, the services run as that user so they can write to the drives the desktop mounts for you.
 
 Open `http://<host name>.local:8080/` in a browser on any device on the same network. You should see the live view. Without a camera, open the **Camera** tab and choose the *Simulated solar camera* to look around.
 
 !!! warning
     Out of the box there is **no password** and the server can move a mount. Do the next step before you use it anywhere that is not your own network.
 
-## 4. Secure it: HTTPS, and a password if you want one
+## 4. A password, if you want one
 
-On the Pi:
+The service answers on plain HTTP, `http://<host name>.local:8080`. Adding RustFlare to the Home Screen of a phone is in [Phone setup](phone-setup.md). The page is not a secure page, so a browser will not share a phone's location: type the latitude and longitude.
 
-```sh
-sudo rustflare-tls
-sudo systemctl restart rustflare
-```
-
-This creates a small private certificate authority and a certificate for the Pi, and the service now also answers on `https://<host name>.local:8443`. Your phone must trust that authority once: the step by step for **iPhone and Android** is in [Phone setup](phone-setup.md), together with adding RustFlare to the Home Screen as an app. HTTPS is what makes the *Use this device's location* button, the Home Screen app and a password safe to use.
-
-To set a password, see [Phone setup, Password](phone-setup.md#password).
+To set a password, see [Phone setup, Password](phone-setup.md#password). On a plain http page the password is not encrypted: use it on a network you trust.
 
 ## 5. The drive, the memory and a check (path A)
 
@@ -117,7 +110,7 @@ Plug in the recording drive (a USB 3 SSD is fine here; the Pi's USB 2 advice doe
 
 1. Plug the camera into a **blue USB 3** port and the mount into the Pi (USB, or Bluetooth for a ZWO AM3).
 2. In the app open the **Camera** tab and connect the camera, and the **Aim** tab and choose **Find my mount** (it asks each USB port which mount answers, read-only).
-3. In **More** set your **Site** (latitude and longitude, or the location button once HTTPS works), your **Optical setup** (focal length, Barlow or reducer) and the **Storage** drive. [Getting started](getting-started.md#before-the-first-night) says what each does.
+3. In **More** set your **Site** (type the latitude and longitude), your **Optical setup** (focal length, Barlow or reducer) and the **Storage** drive. [Getting started](getting-started.md#before-the-first-night) says what each does.
 
 ## Away from home
 
@@ -127,4 +120,4 @@ At a dark site with no Wi-Fi, use the Pi's own hotspot: [Field networking](hotsp
 
 - Update with `sudo apt update && sudo apt install rustflare` (or the `apt install ./...deb` command with a newer package), with the Pi idle: [Updating](updating.md). Your settings and recordings stay.
 - The address does not open: check `systemctl status rustflare` on the Pi, and see [Troubleshooting](troubleshooting.md). The log is `journalctl -u rustflare -e`.
-- Remove it with `sudo apt remove rustflare`; `sudo apt purge rustflare` also deletes `/etc/default/rustflare` (the password and addresses you set there). Your settings, the certificate and what is in `/var/lib/rustflare`, and the recordings on your drive, are deliberately kept either way.
+- Remove it with `sudo apt remove rustflare`; `sudo apt purge rustflare` also deletes `/etc/default/rustflare` (the password and addresses you set there). Your settings, what is in `/var/lib/rustflare`, and the recordings on your drive, are deliberately kept either way.

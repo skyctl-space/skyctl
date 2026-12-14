@@ -4,7 +4,7 @@
 # Writes /tmp/baseline-<label>.json and deletes the test recording. Usage: pi-io-baseline.py <label> <seconds> <buffer MB>
 # See docs/project/stall-baseline-2026-11-23.md for what it showed. Keep the live view open (curl the MJPEG stream) to include the preview.
 import json, os, ssl, subprocess, sys, threading, time, urllib.request
-A = "https://localhost:8443/api"; ctx = ssl._create_unverified_context()
+A = "http://localhost:8080/api"; ctx = ssl._create_unverified_context()
 label, secs, buf = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 def call(method, path, body=None):
     req = urllib.request.Request(A + path, method=method, data=json.dumps(body).encode() if body is not None else None, headers={"content-type": "application/json"})

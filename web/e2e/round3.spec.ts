@@ -178,11 +178,11 @@ test.describe('P2b: location needs a secure page', () => {
     await expect(needs).toContainText('Set your site first')
     await expect(needs.getByRole('button', { name: 'Use my location' })).toHaveCount(0)
     await expect(needs.getByRole('button', { name: 'Type it in' })).toHaveClass(/primary/)
-    await expect(needs).toContainText('needs HTTPS')
+    await expect(needs).toContainText('This page is not a secure page')
     await needs.getByRole('button', { name: 'Type it in' }).click()
     await expect(page.getByRole('tab', { name: /^More/ })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('button', { name: "Use this device's location" })).toHaveCount(0)
-    await expect(page.getByText(/needs HTTPS, and this page is plain http/).first()).toBeVisible()
+    await expect(page.getByText(/This page is not a secure page, so the browser will not share this device/).first()).toBeVisible()
     expect(dialog).toBe(false)
   })
 

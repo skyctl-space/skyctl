@@ -102,7 +102,7 @@ This is what a first session looks like. Each step is a tab or a strip on the on
 | **Focusing** | Focus assist for the Sun and for planets, an electronic focuser (ZWO EAF; Gemini), autofocus, and a saved in-focus position per optical setup |
 | **Recording** | SER, PNG and FITS; single frames, sequences, scheduled bursts, HDR lanes and prominence lanes; a RAM buffer; FAT32-safe file splitting; a safe-eject button; folders and a `catalog.json` that explain themselves |
 | **Stacking** | A multi-point, low-priority stacker; keep best frames, with flats and darks; stacks as thumbnails and re-stack from the Files room |
-| **Running it** | Signed apt updates; a field Wi-Fi hotspot; password and HTTPS; a battery and power monitor that stops and saves a recording before a laptop runs flat, and warns a Pi of a weak supply; keep-awake while recording |
+| **Running it** | Signed apt updates; a field Wi-Fi hotspot; password; a battery and power monitor that stops and saves a recording before a laptop runs flat, and warns a Pi of a weak supply; keep-awake while recording |
 | **Working with others** | A documented HTTP API with an OpenAPI description and a small MCP server, so scripts and assistants can read state and, with permission, act |
 
 The complete list is in [What it does](docs/guide/features.md).
@@ -134,7 +134,7 @@ More in [Hardware](docs/reference/hardware.md).
 A package for the **Raspberry Pi** (arm64) and for an **x86-64 Linux computer** (amd64: a mini PC, a laptop or a virtual machine), installable from a signed apt repository, so that updates are `sudo apt update && sudo apt install rustflare`.
 
 - **From a blank card to the screen on your phone:** the [Installation guide](docs/guide/install.md), with a path for a Raspberry Pi and one for a mini PC, laptop or virtual machine.
-- **Connect from a phone** (HTTPS, the Home Screen app, a password): [Phone setup](docs/guide/phone-setup.md).
+- **Connect from a phone** (the Home Screen app, a password): [Phone setup](docs/guide/phone-setup.md).
 - **The user guide:** [docs/index.md](docs/index.md), published at <https://ddompe.github.io/rustflare/manual/>.
 
 ## Status
@@ -146,7 +146,7 @@ Developed against a Raspberry Pi 5, a Player One Apollo-M MINI, a ZWO ASI174MM M
 | ZWO AM3 over USB and Bluetooth: connect, tracking, nudge, send home, Go to Sun | **Verified on the real mount** |
 | Capture path: camera and USB stick on separate USB 3 controllers (~57 fps at 1944x1472, 3.4 GB sequence) | **Verified on the Pi** |
 | Storage, 4 GB FAT32 split, camera settings restore, package install and upgrade | **Verified on the Pi** |
-| Flats, guider on a real sky, prominence tools, USB recovery, iPhone app, HTTPS on the phone | Built and tested on the simulators; **waiting for a real-hardware check** ([checklist](docs/project/hardware-checklist.md)). Tracking on real H-alpha images, safe eject, focus assist and the coronagraph lanes have been run on the Sun and are listed there |
+| Flats, guider on a real sky, prominence tools, USB recovery, iPhone app | Built and tested on the simulators; **waiting for a real-hardware check** ([checklist](docs/project/hardware-checklist.md)). Tracking on real H-alpha images, safe eject, focus assist and the coronagraph lanes have been run on the Sun and are listed there |
 | iOptron HAE69C over USB: connect (model code `0066`), slews, home, search home, tracking, the mount's site and time | **Verified on a real mount**: slews, Send home, Search home, tracking, site and time (replies take 300 to 600 ms). Guiding and Go to Sun after a time sync are still to be checked |
 | ZWO ASI174MM Mini: open, controls, frames | **Verified on the Pi on a USB 2 port** (8.7 fps at 16-bit); the USB 3 frame rate is not measured |
 | x86-64 Linux package (mini PC, laptop, virtual machine) | Built, installed in clean Debian 12, Ubuntu 22.04 and 24.04 containers and smoke-tested there; **nothing with a camera or mount has run on an x86 computer yet** |
@@ -173,7 +173,7 @@ RustFlare is built and tested in the open on one person's telescope. If it is us
 
 ## Security
 
-By default there is **no password** and the server can slew a mount: use a trusted network, or set a password and enable HTTPS ([Phone setup](docs/guide/phone-setup.md)). It is built for a telescope on a LAN, not for exposure to the internet.
+By default there is **no password** and the server can slew a mount: use a trusted network, or set a password (on a plain http page it is not encrypted: use a network you trust, [Phone setup](docs/guide/phone-setup.md)). It is built for a telescope on a LAN, not for exposure to the internet.
 
 ## Credits
 

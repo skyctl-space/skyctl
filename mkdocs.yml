@@ -17,7 +17,7 @@ nav:
       - Track tab: guide/track.md
       - Record tab: guide/record.md
       - More tab: guide/more.md
-      - Phone setup (HTTPS, Home Screen app): guide/phone-setup.md
+      - Phone setup (Home Screen app, password): guide/phone-setup.md
       - Field networking: guide/hotspot.md
       - Setting up the Pi: guide/pi-setup.md
       - Stacking: guide/stacking.md

@@ -66,12 +66,6 @@ struct Args {
     /// Password for the web UI and API (HTTP Basic, any user name). Empty: no password.
     #[arg(long, default_value = "", env = "RUSTFLARE_PASSWORD", hide_env_values = true)]
     password: String,
-    /// Folder with server.crt, server.key (and ca.crt) made by `rustflare-tls`. When present, HTTPS is served too.
-    #[arg(long, default_value = "tls", env = "RUSTFLARE_TLS_DIR")]
-    tls_dir: PathBuf,
-    /// HTTPS listen address.
-    #[arg(long, default_value = "0.0.0.0:8443", env = "RUSTFLARE_TLS_BIND")]
-    tls_bind: String,
     /// Built web UI (web/dist).
     #[arg(long, default_value = "web/dist", env = "RUSTFLARE_WEB_DIR")]
     web_dir: PathBuf,
@@ -128,29 +122,9 @@ async fn main() -> std::io::Result<()> {
         let _ = tokio::signal::ctrl_c().await;
         log::info!("shutting down");
     };
-    match security::tls_files(&args.tls_dir) {
-        Some(tls) => {
-            let _ = rustls::crypto::ring::default_provider().install_default();
-            let cfg = axum_server::tls_rustls::RustlsConfig::from_pem_file(&tls.cert, &tls.key).await?;
-            let https_addr: std::net::SocketAddr = args.tls_bind.parse().map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("--tls-bind: {e}")))?;
-            log::info!("Rustflare listening on https://{https_addr} (plain http on {} only serves the CA and redirects)", args.bind);
-            let handle = axum_server::Handle::new();
-            let h2 = handle.clone();
-            tokio::spawn(async move {
-                shutdown.await;
-                h2.graceful_shutdown(Some(std::time::Duration::from_secs(5)));
-            });
-            let http = tokio::net::TcpListener::bind(&args.bind).await?;
-            let redirect = security::http_redirector(tls.ca.clone(), https_addr.port());
-            tokio::spawn(async move { let _ = axum::serve(http, redirect).await; });
-            axum_server::bind_rustls(https_addr, cfg).handle(handle).serve(app.into_make_service()).await?;
-        }
-        None => {
-            let listener = tokio::net::TcpListener::bind(&args.bind).await?;
-            log::info!("Rustflare listening on http://{}", listener.local_addr()?);
-            axum::serve(listener, app).with_graceful_shutdown(shutdown).await?;
-        }
-    }
+    let listener = tokio::net::TcpListener::bind(&args.bind).await?;
+    log::info!("Rustflare listening on http://{}", listener.local_addr()?);
+    axum::serve(listener, app).with_graceful_shutdown(shutdown).await?;
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
     Ok(())

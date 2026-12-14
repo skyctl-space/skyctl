@@ -1,4 +1,4 @@
-# 16. Optional HTTPS (private CA) and password
+# 16. Optional HTTPS (private CA) and password (HTTPS removed 2026-12-14)
 
 Date: 2026-11-21
 Status: accepted
@@ -18,3 +18,11 @@ The server had no access control and only plain HTTP. Browsers (iOS in particula
 - Default behaviour is unchanged (plain HTTP, no password).
 - The phone must trust the CA once (documented in docs/guide/phone-setup.md).
 - Not an internet-facing design: no rate limiting, one shared password.
+
+## Addendum 2026-12-14: the HTTPS part is removed, the password stays
+
+The private-certificate HTTPS setup (`rustflare-tls`, the HTTPS listener on port 8443, the certificate download and the redirect, and the `axum-server` and `rustls` dependencies) was removed. The owner found it far too cumbersome for a regular user: a script on the Pi, a certificate profile to install and trust on every phone, and different steps on iPhone, Android and computers. Existing installs are not migrated and there is no deprecation period: a folder of old certificates is ignored, and the app serves plain HTTP only, on its normal address (port 8080).
+
+- **The password stays** and does not change: HTTP Basic, any user name. Over plain HTTP it is not encrypted, so the documentation and the setting's hint say so: use it on a network you trust. A session and login design is planned separately.
+- **The phone's location** is not offered: a browser shares it only on a secure page. The screen says so and asks for the latitude and longitude.
+- **A secure page** will come from a remote link (Tailscale or Cloudflare, planned), not from a certificate on the Pi.

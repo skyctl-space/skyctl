@@ -75,7 +75,7 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 | new | Hotspot | At home, in a terminal with an ethernet cable or the Pi's screen if possible: `sudo rustflare-hotspot create`, then `up --yes --minutes 10`; join the Wi-Fi with the iPhone and open http://10.42.0.1:8080; it returns to the home Wi-Fi by itself (tested on the Pi with a 2-minute cycle on 2026-11-21; no phone was available to join it) |
 
 | new | Hotspot with a USB Wi-Fi dongle | Plug a dongle; `sudo rustflare-hotspot status` shows 2 radios; `create` then `up`: the hotspot comes up on the dongle while ssh over the home Wi-Fi keeps working |
-| new | iPhone and HTTPS landing page | Open http://<pi-name>.local:8080 on the phone: the page says whether HTTPS works and lists the three steps; make sure *Certificate Trust Settings* is switched on for RustFlare local CA |
+| new | iPhone Home Screen app on plain http | Open http://<pi-name>.local:8080 on the phone in Safari, Share > Add to Home Screen: the app opens full screen; More > Site says the page is not secure and offers no location button |
 
 | new | Meridian flip assist | Near the meridian with the Sun tracked and calibrated: Record position, Flip and re-centre (watch the mount); check the image turns 180 degrees, the Sun returns to its recorded spot, and `:GAST#` pointing is read correctly. Also try the manual path: flip with the ZWO app then Restore |
 | new | Pause and resume | Record lanes for a minute, press Pause (Record tab or the bar under the picture), then Resume recording: the next cycle starts in the same folder with the numbering carried on (no `-resumed` suffix; the note says `resumed_after: pause`); Discard forgets it |

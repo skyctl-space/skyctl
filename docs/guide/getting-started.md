@@ -24,7 +24,7 @@ That is the whole install. For a Pi that will run unattended at the telescope, f
 
 1. Join the same Wi-Fi as the Pi.
 2. Open `http://<pi-name>.local:8080/` in the browser (`<pi-name>` is the Pi's host name).
-3. Optional but recommended: set up [HTTPS and a password](phone-setup.md), and add the page to the Home Screen.
+3. Optional but recommended: set up [a password](phone-setup.md#password) if you want one, and add the page to the Home Screen.
 
 !!! warning
     By default there is no password and the server can move your mount. Keep it on a trusted network, or set a password.
@@ -35,7 +35,7 @@ The screen has the live view on top and six tabs along the bottom: **Camera, Foc
 
 Do these once, at home (all in the **More** tab, see [More](more.md)):
 
-- **Site**: enter your latitude and longitude (or tap *Use my location* where the page is served over HTTPS).
+- **Site**: enter your latitude and longitude (the page is plain http, so a browser will not share the device's location: see [Phone setup](phone-setup.md)).
 - **Optical setup**: enter the telescope's focal length and any Barlow or reducer, and save it as a named setup if you use more than one telescope. Choose what you are imaging (the [profile](profiles.md), on the Camera tab).
 - **Storage**: choose the USB drive for captures.
 

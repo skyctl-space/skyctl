@@ -4,7 +4,7 @@
 # drops, Sun position, guiding, mount tracking and rate, auto-flip stage, stacking). One JSON line every 2 s to the Pi's SD card
 # (not the capture drive, so it does not disturb what it measures). Usage: nohup python3 pi-sampler.py [hours] &
 import json, os, ssl, subprocess, sys, time, urllib.request
-A = "https://localhost:8443/api/status"; ctx = ssl._create_unverified_context()
+A = "http://localhost:8080/api/status"; ctx = ssl._create_unverified_context()
 out_dir = os.path.expanduser("~/rf-sampler"); os.makedirs(out_dir, exist_ok=True)
 hours = float(sys.argv[1]) if len(sys.argv) > 1 else 36
 def main_pid():
