@@ -62,10 +62,33 @@ impl Options {
     }
 }
 
+/// The routes that exist only for the simulators and the browser tests (ADR 0056). Served only with `RUSTFLARE_TEST_ROUTES=1`; without it each
+/// answers 404, as if it were not there. The package, the service unit and a normal run never set it.
+pub const TEST_ROUTES: &[&str] = &[
+    "/api/debug/sim-mount-clock",
+    "/api/debug/sim-camera-drop",
+    "/api/debug/sim-solve-scale",
+    "/api/debug/sim-solve-delay",
+    "/api/debug/sim-power",
+];
+
+fn test_routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/debug/sim-mount-clock", post(sim_mount_clock))
+        .route("/api/debug/sim-camera-drop", post(sim_camera_drop))
+        .route("/api/debug/sim-solve-scale", put(sim_solve_scale))
+        .route("/api/debug/sim-solve-delay", put(sim_solve_delay))
+        .route("/api/debug/sim-power", post(sim_power))
+}
+
+async fn test_route_off() -> Res {
+    (StatusCode::NOT_FOUND, Json(json!({ "error": "not found" }))).into_response()
+}
+
 pub fn router(state: AppState, web_dir: PathBuf) -> Router {
     let index = web_dir.join("index.html");
     let spa = ServeDir::new(&web_dir).not_found_service(ServeFile::new(index));
-    Router::new()
+    let app = Router::new()
         .route("/api/status", get(status))
         .route("/api/openapi.json", get(openapi_json))
         .route("/api/docs", get(openapi_docs))
@@ -132,8 +155,6 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/site", put(site_put))
         .route("/api/mount/auto-site-time", put(|s, Json(b): Json<AutoSiteBody>| async move { run(s, Command::SetAutoSiteSync { enabled: b.enabled }).await }))
         .route("/api/mount/sync-site-time", post(|s| run(s, Command::SyncSiteTime)))
-        .route("/api/debug/sim-mount-clock", post(sim_mount_clock))
-        .route("/api/debug/sim-camera-drop", post(sim_camera_drop))
         .route("/api/tracking/start", post(tracking_start))
         .route("/api/tracking/stop", post(|s| run(s, Command::StopTracking)))
         .route("/api/guiding/calibrate", post(|s| run(s, Command::Calibrate)))
@@ -167,8 +188,6 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/files/*path", get(download))
         .route("/api/camera/manual-exposure", put(camera_manual_exposure))
         .route("/api/camera/expose", post(camera_expose))
-        .route("/api/debug/sim-solve-scale", put(sim_solve_scale))
-        .route("/api/debug/sim-solve-delay", put(sim_solve_delay))
         .route("/api/capture/last-exposure", post(capture_last_exposure))
         .route("/api/storage", get(storage_get).put(storage_put))
         .route("/api/storage/reserve", put(storage_reserve))
@@ -213,13 +232,17 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/optics/setups", get(setups_list))
         .route("/api/optics/sampling", get(optics_sampling))
         .route("/api/power", put(power_put))
-        .route("/api/debug/sim-power", post(sim_power))
         .route("/api/optics/setups/:name", put(setup_put).delete(setup_delete))
         .route("/api/optics/setups/:name/apply", post(setup_apply))
         .route("/api/startup", put(startup_put))
         .route("/api/ui", get(ui_get).put(ui_put))
-        .route("/api/preview", get(preview_get).put(preview_put))
-        .fallback_service(spa)
+        .route("/api/preview", get(preview_get).put(preview_put));
+    let app = if state.opts.test_routes {
+        app.merge(test_routes())
+    } else {
+        TEST_ROUTES.iter().fold(app, |a, p| a.route(p, axum::routing::any(test_route_off)))
+    };
+    app.fallback_service(spa)
         .layer(axum::middleware::from_fn(no_stale_pages))
         .layer(axum::middleware::from_fn_with_state(crate::idempotency::Store::default(), crate::idempotency::layer))
         .with_state(state)
@@ -1922,8 +1945,8 @@ mod idempotency_tests {
         assert!(h1.get("idempotent-replay").is_none() && h2.get("idempotent-replay").is_none());
         let ev = settings_events(&h);
         assert_eq!(ev.len(), 2, "both ran");
-        assert_eq!(ev[0]["request_id"], h1["x-request-id"]);
-        assert_eq!(ev[1]["request_id"], h2["x-request-id"]);
+        assert_eq!(ev[0]["request_id"], h1["x-request-id"].to_str().unwrap());
+        assert_eq!(ev[1]["request_id"], h2["x-request-id"].to_str().unwrap());
         assert_ne!(h1["x-request-id"], h2["x-request-id"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1933,5 +1956,32 @@ mod idempotency_tests {
         let s = crate::idempotency::Store::default();
         for i in 0..crate::idempotency::CAPACITY + 10 { let _ = s.slot_for_test(&format!("k{i}")); }
         assert!(s.len_for_test() <= crate::idempotency::CAPACITY);
+    }
+}
+
+#[cfg(test)]
+mod test_routes_tests {
+    use super::*;
+
+    async fn status_of(opts: Options, method: &str, path: &str) -> StatusCode {
+        let dir = std::env::temp_dir().join(format!("rf-testroutes-{}-{}", std::process::id(), opts.test_routes));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (engine, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let app = router(AppState { engine, storage, stretch: Default::default(), demand: Default::default(), opts }, dir.clone());
+        let rq = axum::http::Request::builder().method(method).uri(path).header("content-type", "application/json").body(Body::from("{}")).unwrap();
+        let st = app.oneshot(rq).await.unwrap().status();
+        let _ = std::fs::remove_dir_all(&dir);
+        st
+    }
+
+    #[tokio::test]
+    async fn the_simulator_routes_answer_404_unless_the_opt_in_is_set() {
+        for path in TEST_ROUTES {
+            let method = if path.contains("solve") { "PUT" } else { "POST" };
+            assert_eq!(status_of(Options::default(), method, path).await, StatusCode::NOT_FOUND, "{path} must be off in production");
+            assert_ne!(status_of(Options { test_routes: true, ..Default::default() }, method, path).await, StatusCode::NOT_FOUND, "{path} must be served with the opt-in");
+        }
     }
 }

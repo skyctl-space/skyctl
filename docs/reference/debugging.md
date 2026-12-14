@@ -53,3 +53,17 @@ RUSTFLARE_FIXTURES=<logs folder> cargo test -p rustflare-server replay_real -- -
 Nothing identifying is logged: no site, device names or file paths. The mount log holds only mount commands, which include the latitude and longitude only when a Go to Sun or a flip sends them to the mount.
 
 The stacker's own log, `stack.jsonl`, is in the same day folders (limits it was given, every job with CPU, throttling, temperature and what the recorder was doing, state changes with reasons). Summarise it with `scripts/analysis/stack_telemetry.py`; see [Stacking](../guide/stacking.md#telemetry-how-it-behaves-next-to-a-recording).
+
+## Simulator-only routes (ADR 0056)
+
+These routes exist for the simulators and the browser tests and are NOT served by a normal run: each answers 404 unless the server is started with `RUSTFLARE_TEST_ROUTES=1` (the Playwright configuration sets it; the package, the systemd unit and `scripts/smoke.sh` do not, and the smoke test checks that they are off). To use one on a development server: `RUSTFLARE_TEST_ROUTES=1 ./target/release/rustflare-server ...`.
+
+| Route | What it does |
+|---|---|
+| `POST /api/debug/sim-mount-clock` | sets the site and clock the simulated mount holds, to exercise a mismatch |
+| `POST /api/debug/sim-camera-drop` | the simulated camera drops as if unplugged |
+| `PUT /api/debug/sim-solve-scale` | the scale the simulated plate solve answers |
+| `PUT /api/debug/sim-solve-delay` | how long the simulated plate solve takes |
+| `POST /api/debug/sim-power` | the power readings the status reports, instead of the machine's own |
+
+Every answer carries `X-Request-Id`, and the events in `events.jsonl` and `GET /api/events` that a request caused carry it as `request_id`: to find what a click did, take the id from the answer (or send your own in `Idempotency-Key`) and look for it in the events.
