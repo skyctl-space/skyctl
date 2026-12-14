@@ -1759,7 +1759,7 @@ impl Engine {
             }
             let silent_s = ((now.saturating_duration_since(deadline).as_secs_f64() + lease_ms as f64 / 1000.0) * 10.0).round() / 10.0;
             self.event("pad_lease_expired", json!({ "axis": if axis_no == 0 { "primary" } else { "secondary" }, "lease_s": lease_ms as f64 / 1000.0, "silent_s": silent_s, "error": error }));
-            self.notice("warning", "The pad's button was held but the page stopped answering: the move was stopped".into());
+            self.notice_key("warning", "notice.the_pad_button_was_held_but_the_page", &[]);
             self.publish();
         }
     }
@@ -3417,7 +3417,7 @@ impl Engine {
                 let lease_ms = if speed != 0.0 { lease_ms } else { None }; // a release needs no lease
                 if let Some(l) = lease_ms {
                     if !(PAD_LEASE_MIN_MS..=PAD_LEASE_MAX_MS).contains(&l) {
-                        return Err(format!("lease_ms must be between {PAD_LEASE_MIN_MS} and {PAD_LEASE_MAX_MS}"));
+                        return Err(crate::msg::keyed("error.lease_ms_must_be_between_min_and_max", &[("min", PAD_LEASE_MIN_MS.to_string()), ("max", PAD_LEASE_MAX_MS.to_string())]));
                     }
                 }
                 let axis_no = if axis == Axis::Primary { 0 } else { 1 };
