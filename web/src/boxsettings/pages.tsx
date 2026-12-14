@@ -114,7 +114,7 @@ export function SecurityPage() {
     <div data-testid="security-page">
       <p className="hint-text">{t('settings.security_now')}</p>
       <p className="hint-text">{t('settings.security_coming')}</p>
-      <a className="btn-link wide" href="https://ddompe.github.io/rustflare/manual/guide/phone-setup/#password" target="_blank" rel="noopener noreferrer">{t('settings.security_guide')}</a>
+      <a className="btn-link wide" href="https://skyctl-space.github.io/skyctl/manual/guide/phone-setup/#password" target="_blank" rel="noopener noreferrer">{t('settings.security_guide')}</a>
     </div>
   )
 }

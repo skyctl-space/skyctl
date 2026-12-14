@@ -1,6 +1,6 @@
 [Unit]
 Description=SkyCtl stacker (stacks finished recordings at low priority)
-Documentation=https://github.com/ddompe/rustflare
+Documentation=https://github.com/skyctl-space/skyctl
 After=skyctl.service
 
 [Service]

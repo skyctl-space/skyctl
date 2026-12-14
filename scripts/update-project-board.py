@@ -2,7 +2,7 @@
 """Sync the GitHub board with the state recorded in docs/project/roadmap.md (run after a work session).
 Edit the lists below, then run: python3 scripts/update-project-board.py"""
 import json, subprocess, sys
-REPO, OWNER, NUM = "ddompe/rustflare", "ddompe", "1"
+REPO, OWNER, NUM = "skyctl-space/skyctl", "ddompe", "1"
 
 def gh(*a):
     r = subprocess.run(["gh", *a], capture_output=True, text=True)

@@ -12,7 +12,7 @@ SkyCtl runs on a computer at the telescope: a **Raspberry Pi**, or an **x86-64 L
 
 The full walkthrough, from a blank card, is the [Installation guide](install.md) (it also covers the signed apt repository, which makes updates one command). In short:
 
-Download the package from the [latest release](https://github.com/ddompe/rustflare/releases/latest) and install it:
+Download the package from the [latest release](https://github.com/skyctl-space/skyctl/releases/latest) and install it:
 
 ```sh
 sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb      # arm64 on a Pi, amd64 on a PC

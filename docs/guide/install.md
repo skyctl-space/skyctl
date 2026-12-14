@@ -68,12 +68,12 @@ sudo apt update && sudo apt full-upgrade -y
 **From the signed apt repository (recommended: later updates are one command).** On the Pi or the Linux computer (the architecture, arm64 or amd64, is filled in for you):
 
 ```sh
-curl -fsSL https://ddompe.github.io/rustflare/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+curl -fsSL https://skyctl-space.github.io/skyctl/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://skyctl-space.github.io/skyctl stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
 sudo apt update && sudo apt install skyctl
 ```
 
-**Or from a downloaded package** (for a Pi with no internet of its own, or to pick a version). Download the `.deb` and `SHA256SUMS` from the [releases page](https://github.com/ddompe/rustflare/releases/latest) on your computer, copy them to the Pi with `scp`, and on the Pi:
+**Or from a downloaded package** (for a Pi with no internet of its own, or to pick a version). Download the `.deb` and `SHA256SUMS` from the [releases page](https://github.com/skyctl-space/skyctl/releases/latest) on your computer, copy them to the Pi with `scp`, and on the Pi:
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing     # must print OK for the package

@@ -8,7 +8,7 @@ import { PictureCard } from './PictureCard'
 import { t as tx } from '../i18n'
 
 /** The manual's section on the flip, and a web search for a person with a connection: the Pi may have none in the field, so the sentences in the list come first. */
-export const MANUAL_URL = 'https://github.com/ddompe/rustflare/blob/main/docs/guide/aim.md#meridian-flip'
+export const MANUAL_URL = 'https://github.com/skyctl-space/skyctl/blob/main/docs/guide/aim.md#meridian-flip'
 export const SEARCH_URL = 'https://www.google.com/search?q=' + encodeURIComponent('what is a meridian flip german equatorial mount')
 
 /** Remembers what the page saw of the flip, ticks while there is something to show, and keeps what was dismissed. */

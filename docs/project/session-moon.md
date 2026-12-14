@@ -1,6 +1,6 @@
 # Checklist: the next Moon session
 
-One real session on the Moon closes the 1.0 gates [#129](https://github.com/ddompe/rustflare/issues/129) (guiding on the Moon), [#216](https://github.com/ddompe/rustflare/issues/216) (the tracking rate after a reconnect) and [#217](https://github.com/ddompe/rustflare/issues/217) (a false *picture went dark* on the Moon). See the [plan](plan-1.0.md). The Moon logs of 2026-12-03 were not kept; this time **keep them**.
+One real session on the Moon closes the 1.0 gates [#129](https://github.com/skyctl-space/skyctl/issues/129) (guiding on the Moon), [#216](https://github.com/skyctl-space/skyctl/issues/216) (the tracking rate after a reconnect) and [#217](https://github.com/skyctl-space/skyctl/issues/217) (a false *picture went dark* on the Moon). See the [plan](plan-1.0.md). The Moon logs of 2026-12-03 were not kept; this time **keep them**.
 
 The Moon by day or night works. Use the telescope and camera you want to keep using (the 2026-12-03 session was a C11 at 2800 mm with the ASI533MC, which fills much of the frame); write the setup down.
 

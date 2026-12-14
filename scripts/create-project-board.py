@@ -8,7 +8,7 @@ import json
 import subprocess
 import sys
 
-OWNER, REPO = "ddompe", "ddompe/rustflare"
+OWNER, REPO = "ddompe", "skyctl-space/skyctl"
 TITLE = "SkyCtl roadmap"
 
 
