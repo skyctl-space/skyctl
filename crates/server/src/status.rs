@@ -963,7 +963,7 @@ pub struct Status {
     pub notices: Vec<Notice>,
     /// USB trouble that was actually seen this session (a camera that stopped answering, a capture drive that vanished or failed a write): None until it happens.
     pub usb_trouble: Option<UsbTroubleStatus>,
-    /// Seconds since the engine thread last turned, when that is over 5 s (a device call that does not return); None while it is healthy. Set by the HTTP side from the engine's heartbeat, never by the engine (ADR 0051), so every other value in the status is then that old.
+    /// Seconds since the engine thread last turned, when that is over 5 s (a device call that does not return); None while it is healthy. Set by the HTTP side from the engine's heartbeat, never by the engine (ADR 0052), so every other value in the status is then that old.
     pub engine_stalled_s: Option<f64>,
     /// Set when the camera opened but gave no picture several times in a row and the app stopped reconnecting it (issue #329); cleared by opening the camera by hand.
     pub camera_gave_up: Option<CameraGaveUpStatus>,

@@ -8,6 +8,6 @@ license.workspace = true
 serde.workspace = true
 schemars.workspace = true
 thiserror.workspace = true
-# the one place a serial port is opened for the engine (ADR 0051); no libudev, as in the driver crates
+# the one place a serial port is opened for the engine (ADR 0052); no libudev, as in the driver crates
 serialport = { version = "4", default-features = false }
 libc = "0.2"

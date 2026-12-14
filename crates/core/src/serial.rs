@@ -1,4 +1,4 @@
-//! Serial ports that cannot freeze the engine (ADR 0051).
+//! Serial ports that cannot freeze the engine (ADR 0052).
 //!
 //! `serialport` clears `O_NONBLOCK` after it opens a port, so a `write` that follows a successful `poll` is still a blocking call in the kernel. When
 //! a USB serial adapter vanishes in the middle of a command, that call can sleep for good, and with it the engine thread, which owns every device

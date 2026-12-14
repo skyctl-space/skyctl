@@ -1,4 +1,4 @@
-# 0051. No device call may block the engine without a deadline, and a stalled engine says so
+# 0052. No device call may block the engine without a deadline, and a stalled engine says so
 
 - Status: Accepted (pty pairs, mock ports and mocked statuses only; not run with a real adapter that vanishes mid-command)
 - Date: 2026-12-14

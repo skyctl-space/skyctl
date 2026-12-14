@@ -1193,7 +1193,7 @@ pub struct Engine {
     demand: Arc<preview::Demand>,
     slog: crate::sessionlog::SessionLog,
     last_preview: Instant,
-    /// Stamped on every turn of the loop and every publish; the HTTP side reads it to say the engine stalled (ADR 0051).
+    /// Stamped on every turn of the loop and every publish; the HTTP side reads it to say the engine stalled (ADR 0052).
     heartbeat: Arc<crate::heartbeat::Heartbeat>,
     last_publish: Instant,
     last_temp: Instant,

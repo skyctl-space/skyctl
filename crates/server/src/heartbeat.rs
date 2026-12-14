@@ -1,4 +1,4 @@
-//! The engine's heartbeat (ADR 0051, issue #427): the engine thread stamps the time on every turn of its loop and on every publish, and the HTTP side
+//! The engine's heartbeat (ADR 0052, issue #427): the engine thread stamps the time on every turn of its loop and on every publish, and the HTTP side
 //! reads it WITHOUT the engine thread. When the engine sleeps in a device call that never returns, the status keeps its last values and looks fine;
 //! the heartbeat is what says it is old.
 
