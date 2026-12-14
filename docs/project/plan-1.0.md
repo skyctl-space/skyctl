@@ -45,6 +45,7 @@ Done on 2026-12-13 and released in 0.24.0: the off-centre offset save with the A
 - Translations ([#335](https://github.com/ddompe/rustflare/issues/335) to #339) are 1.1.
 - Plate solving ([#225](https://github.com/ddompe/rustflare/issues/225)): experimental, never solved on a real sky.
 - The HAE69C meridian flip and Sync ([#106](https://github.com/ddompe/rustflare/issues/106), [#156](https://github.com/ddompe/rustflare/issues/156)): listed as not verified.
+- Software limits for mount positions per optical setup ([#430](https://github.com/ddompe/rustflare/issues/430)): a proposed design, [ADR 0051](../adr/0051-software-limits-for-mount-positions-per-optical-setup.md), waiting for the owner's answers; nothing is built.
 - Real-session screenshots ([#110](https://github.com/ddompe/rustflare/issues/110)).
 - Contributor hardware checks ([#365](https://github.com/ddompe/rustflare/issues/365) Gemini flip-flat, [#366](https://github.com/ddompe/rustflare/issues/366) ToupTek, [#367](https://github.com/ddompe/rustflare/issues/367) Sky-Watcher) and the Player One filter wheel ([#341](https://github.com/ddompe/rustflare/issues/341)): wait for the people with the gear.
 - Verification issues split out of the 2026-12-08 checklist ([#379](https://github.com/ddompe/rustflare/issues/379) to [#382](https://github.com/ddompe/rustflare/issues/382)): drive unmount, pause and resume cycles of the stacker, Files download of 300 items, flat darks and the guide pause option. They ride along in sessions; they do not block.
