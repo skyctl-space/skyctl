@@ -161,6 +161,7 @@ test.describe('Spanish', () => {
 
   test('the camera controls have Spanish labels by their id, and an id the page does not know keeps the label the driver sent', async ({ page }) => {
     await page.goto('/')
+    await page.getByRole('tab', { name: /^Cámara/ }).click() // the tab last used is kept on the server and may be another one
     await expect.poll(async () => (await page.locator('.ctl-name label').allTextContents()).join('|'), { timeout: 10_000 }).toMatch(/Exposición.*Sim disc size/)
     const labels = await page.locator('.ctl-name label').allTextContents()
     expect(labels).not.toContain('Exposure')
