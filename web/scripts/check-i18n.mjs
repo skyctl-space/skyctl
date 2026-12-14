@@ -30,8 +30,8 @@ const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'))
 
 export const paramsOf = (s) => [...new Set([...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort()
 const tagsOf = (s) => [...s.matchAll(/<\/?(b|strong|i|em|code|kbd|br)\s*\/?>/g)].map((m) => m[0].replace(/\s/g, '')).sort()
-// a thousands group is written "65,536" in English and "65 536" (no-break space) in French: both are 65536
-const ungroup = (s) => s.replace(/(?<![\d.,])([1-9]\d{0,2})[,  ](\d{3})(?!\d)/g, '$1$2')
+// a thousands group is written "65,536" in English and "65 536" (no-break space) in French and "65.536" in Spanish: all are 65536
+const ungroup = (s) => s.replace(/(?<![\d.,])([1-9]\d{0,2})[.,\u00a0\u202f](\d{3})(?!\d)/g, '$1$2')
 const numbersOf = (s) => [...ungroup(s.replace(/\{\w+\}/g, '')).matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => m[0].replace(',', '.')).sort()
 const unitCount = (s, u) => {
   const esc = u.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')

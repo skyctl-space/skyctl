@@ -3711,6 +3711,10 @@
               "null"
             ]
           },
+          "epoch": {
+            "description": "Which run of the server the seqs belong to: it changes when the server restarts (and the seqs start again at 1). Set by the HTTP side.",
+            "type": "string"
+          },
           "error": {
             "description": "Last asynchronous error, shown by the UI until a new action succeeds.",
             "type": [
@@ -3731,6 +3735,12 @@
               "object",
               "null"
             ]
+          },
+          "event_head": {
+            "description": "The seq of the last journalled event (ADR 0054): a client that holds this seq has seen every event. Set by the HTTP side.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
           },
           "filter_wheel": {
             "anyOf": [
@@ -3925,6 +3935,11 @@
             "minimum": 0.0,
             "type": "integer"
           },
+          "server_time_unix_ms": {
+            "description": "The server's clock when this status was sent (Unix ms): the page uses it to see a jump, never to show a time.",
+            "format": "int64",
+            "type": "integer"
+          },
           "session_log": {
             "$ref": "#/components/schemas/SessionLogStatus"
           },
@@ -4037,6 +4052,8 @@
           "coronagraph",
           "darks",
           "eclipse_settings",
+          "epoch",
+          "event_head",
           "flats",
           "flip_rotation",
           "focus",
@@ -4050,6 +4067,7 @@
           "power_off_available",
           "profile",
           "seq",
+          "server_time_unix_ms",
           "session_log",
           "sky_targets",
           "solver",
@@ -6549,6 +6567,37 @@
           "session"
         ],
         "x-safety": "session"
+      }
+    },
+    "/api/events": {
+      "get": {
+        "description": "The event journal (ADR 0054). `since` (a seq, default 0), `limit` (default 200, at most 2000) and `epoch` (the opaque epoch you last saw: when it is not this run of the server the answer is still 200, with a gap whose reason is `epoch_changed`, and starts at the first event). Returns `box_id`, `epoch`, `head`, `more`, `events` (oldest first, each with `seq`, `severity`) and `gap` (null, or `reason` aged_out when the in-memory ring no longer holds events: they are in events.jsonl). Only a gap means events were missed: never infer it from a jump in seq.",
+        "operationId": "get_api_events",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The event journal: events after `since` (a seq), with a gap marker and the server epoch",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read"
       }
     },
     "/api/files": {

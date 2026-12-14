@@ -1145,6 +1145,8 @@ progress.buf { height: .5rem; }
 .tabs button .tabico { width: 18px; height: 18px; flex: none; }
 /* six tabs on a 360 to 430 px wide phone are 60 to 72 px each: the label is smaller there so a wide font (DejaVu Sans, Verdana) does not clip it */
 @media (max-width: 480px) { .tabs button { font-size: .68rem; padding: 0 1px; gap: .05rem; } .tabs button .tone-icon { width: 11px; height: 11px; } }
+/* Spanish names are longer (Enfoque, Apuntar): on the side panel of a desktop (about 57 to 73 px a tab) a wide font would clip them at .8rem */
+@media (min-width: 481px) { html[lang='es'] .tabs button { font-size: .72rem; } }
 @media (max-height: 520px) {
   .tabs button > span:not(.sr-only) { display: none; }
   .tabs button .tabico { width: 22px; height: 22px; }
@@ -1595,3 +1597,5 @@ fieldset.locked:disabled { opacity: .55; }
 .lang-buttons button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 @media (pointer: coarse) { .langsel { min-height: 44px; } }
 .en-term { font-style: italic; }
+/* the link is down (ADR 0054): the values are old, so they are dimmed; opacity changes no size, so nothing moves */
+.app.stale .view, .app.stale .panel, .app.stale .tabs { opacity: .5; filter: saturate(.4); transition: opacity .3s; }

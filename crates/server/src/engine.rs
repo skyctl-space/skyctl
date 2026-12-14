@@ -459,6 +459,8 @@ pub struct Handle {
     pub preview: watch::Receiver<Option<Arc<Vec<u8>>>>,
     /// The engine's last turn: read without the engine thread, so it still works when the engine sleeps in a device call.
     pub heartbeat: Arc<crate::heartbeat::Heartbeat>,
+    /// The event journal (ADR 0054): every `Engine::event`, with a position.
+    pub journal: Arc<crate::journal::Journal>,
 }
 
 impl Handle {
@@ -471,6 +473,9 @@ impl Handle {
 
     /// Sets `engine_stalled_s` on a status (and logs the first sight of a stall).
     pub fn mark_stall(&self, s: &mut Status) {
+        s.event_head = self.journal.head();
+        s.epoch = self.journal.epoch().to_string();
+        s.server_time_unix_ms = chrono::Utc::now().timestamp_millis();
         s.engine_stalled_s = self.heartbeat.stalled_s(crate::heartbeat::STALL_AFTER);
         if let Some(secs) = s.engine_stalled_s {
             if self.heartbeat.first_sight() { log::error!("the engine has not turned for {secs:.0} s: a device call is not returning, and the status below is old"); }
@@ -1218,6 +1223,7 @@ pub struct Engine {
     last_preview: Instant,
     /// Stamped on every turn of the loop and every publish; the HTTP side reads it to say the engine stalled (ADR 0052).
     heartbeat: Arc<crate::heartbeat::Heartbeat>,
+    journal: Arc<crate::journal::Journal>,
     last_publish: Instant,
     last_temp: Instant,
     fps_ema: f64,
@@ -1233,6 +1239,12 @@ pub fn spawn(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::AtomicBool>,
 /// As `spawn`, with the simulated sky given: a test that holds a clone of it can read where the simulated Sun really is.
 pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::AtomicBool>, demand: Arc<preview::Demand>, sky: SimSky) -> (Handle, std::thread::JoinHandle<()>) {
     let heartbeat = Arc::new(crate::heartbeat::Heartbeat::default());
+    // the box's id is made once and kept in the settings file (ADR 0054); it is random, never a serial number or the host name
+    let box_id = match crate::config::read(storage.config_file()).get("box_id").and_then(|v| v.as_str()) {
+        Some(id) if !id.is_empty() => id.to_string(),
+        _ => { let id = crate::journal::new_id("b_"); let _ = crate::config::set(storage.config_file(), "box_id", json!(id)); id }
+    };
+    let journal = Arc::new(crate::journal::Journal::new(box_id, crate::journal::new_id("e_")));
     let (tx, rx) = mpsc::channel();
     let guide_params = load_guide_params(&storage);
     let mut first_status = Status::default();
@@ -1511,6 +1523,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         slog: Default::default(),
         last_preview: Instant::now(),
         heartbeat: heartbeat.clone(),
+        journal: journal.clone(),
         last_publish: Instant::now(),
         last_temp: Instant::now(),
         fps_ema: 0.0,
@@ -1518,7 +1531,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         last_frame_at: None,
     };
     let jh = std::thread::Builder::new().name("engine".into()).spawn(move || engine.run(rx)).expect("spawn engine");
-    (Handle { tx, status: status_rx, preview: jpeg_rx, heartbeat }, jh)
+    (Handle { tx, status: status_rx, preview: jpeg_rx, heartbeat, journal }, jh)
 }
 
 fn s<E: std::fmt::Display>(e: E) -> String { e.to_string() }
@@ -4859,6 +4872,9 @@ impl Engine {
                     }
                 }
                 let changed = st != self.mount_state;
+                if changed {
+                    self.journal_mount_changes(&st);
+                }
                 self.mount_state = st;
                 self.verify_our_stop(st.slewing);
                 if changed {
@@ -4871,6 +4887,7 @@ impl Engine {
                     // A dead link (e.g. the mount re-enumerated on USB and our handle is stale): drop it and keep
                     // retrying the remembered device, instead of showing a mount that no longer answers.
                     log::warn!("lost contact with the mount: {e}");
+                    self.event("mount_link_lost", json!({ "link": "usb_or_serial" }));
                     self.stop_guiding_quietly();
                     self.mount = None;
                     self.mount_tracking = false;
@@ -4927,12 +4944,27 @@ impl Engine {
 
     /// A Bluetooth link that dropped: stop guiding, drop the driver (which sends a stop where the link still allows
     /// it) and let the auto-reconnect retry. The mount is never left believed-connected while the link is gone.
+    /// What the mount's own state changed since the last read, said once each (the journal, ADR 0054): a client that was away learns it.
+    fn journal_mount_changes(&self, st: &MountState) {
+        let old = &self.mount_state;
+        if old.slewing == Some(true) && st.slewing == Some(false) {
+            self.event("mount_slew_finished", json!({}));
+        }
+        if old.tracking.is_some() && st.tracking.is_some() && old.tracking != st.tracking {
+            self.event("mount_tracking_changed", json!({ "tracking": st.tracking, "ours": self.goto.is_some() || self.flip.is_some() || self.pulsing }));
+        }
+        if old.at_home.is_some() && st.at_home.is_some() && old.at_home != st.at_home {
+            self.event("mount_home_changed", json!({ "at_home": st.at_home }));
+        }
+    }
+
     fn check_link(&mut self) {
         let lost = self.mount.as_ref().and_then(|m| m.link()).is_some_and(|l| l.kind == "ble" && !l.up);
         if !lost {
             return;
         }
         log::warn!("Bluetooth link to the mount lost");
+        self.event("mount_link_lost", json!({ "link": "ble" }));
         self.stop_guiding_quietly();
         if let Some(m) = self.mount.as_mut() {
             let _ = m.stop();
@@ -6944,7 +6976,7 @@ impl Engine {
         }
     }
 
-    /// Always-on event log: one JSON line per tracking, guiding, exposure or flip event in `<storage>/logs/<date>/events.jsonl`
+    /// Always-on event log (and the journal, ADR 0054): one JSON line per tracking, guiding, exposure or flip event in `<storage>/logs/<date>/events.jsonl`
     /// (small: events, not frames). Explains afterwards what the software did and when. Capped at 20 MB a day.
     fn event(&self, kind: &str, detail: Value) {
         let now = chrono::Utc::now();
@@ -6954,6 +6986,7 @@ impl Engine {
             "exposure_us": ctl(CTRL_EXPOSURE_US), "gain": ctl("gain"), "capture": self.status.capture.state,
             "guide": match &self.guide { GuideState::Off => "off", GuideState::Calibrating(_) => "calibrating", GuideState::Guiding(_) => "guiding" },
             "mount_tracking": self.mount_tracking });
+        let line = self.journal.append(line); // the one choke point: the journal gives the line its seq, the disk keeps the whole line
         self.alog.append(path, line.to_string(), Some(20 * 1024 * 1024)); // the writer thread does the disk work
     }
 
@@ -10679,6 +10712,43 @@ mod calibration_return_tests {
         let _ = crate::config::set(&cfg, "mount_rates", json!({ "Simulated mount": { "rate": TrackingRate::Lunar, "at": old2 } }));
         h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
         until(&h, 10.0, "the time moves on again", |_| record_at().is_some_and(|a| a > old2 + 2000)).await;
+    }
+
+    /// Every `event(...)` goes through the journal (ADR 0054): the engine's event is in the ring with a seq, the same line on the disk carries the
+    /// same seq and the epoch, the status says where the journal ends, and a client that was at the seq before gets that one event and no other.
+    #[tokio::test]
+    async fn an_engine_event_is_journalled_with_its_seq_and_the_disk_line_carries_it() {
+        let dir = std::env::temp_dir().join(format!("rustflare-journal-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _jh) = spawn(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
+        // the box id is random, made once and kept in the settings file (never a serial number)
+        assert!(h.journal.box_id().starts_with("b_"));
+        assert_eq!(crate::config::read(&dir.join("cfg.json")).get("box_id").and_then(|v| v.as_str()), Some(h.journal.box_id()));
+        let before = h.journal.head();
+        h.call(Command::SetGuideParams { window_s: 10.0, deadband_px: 2.0, gain: 0.5, speed: 0.5, fast_speed: 0.9, fast_above_px: 20.0, pause_while_recording: Some(true) }).await.unwrap();
+        let page = h.journal.since(before, 100);
+        let mine: Vec<_> = page.events.iter().filter(|e| e["event"] == "guide_params_set").collect();
+        assert_eq!(mine.len(), 1, "exactly the event that happened since the client's position: {:?}", page.events);
+        assert!(page.gap.is_none());
+        let seq = mine[0]["seq"].as_u64().unwrap();
+        let mut s = Status::default();
+        h.mark_stall(&mut s);
+        assert!(s.event_head >= seq && s.epoch == h.journal.epoch() && s.server_time_unix_ms > 0);
+        // the long memory: the disk line is the same event, with the same seq and epoch
+        let t0 = Instant::now();
+        loop {
+            let disk = events_named(&dir, "guide_params_set");
+            if let Some(l) = disk.first() {
+                assert_eq!(l["seq"].as_u64(), Some(seq));
+                assert_eq!(l["epoch"], h.journal.epoch());
+                assert!(l.get("exposure_us").is_some() && l.get("mount_tracking").is_some(), "the disk format is as before, with seq and epoch added");
+                break;
+            }
+            assert!(t0.elapsed() < Duration::from_secs(10), "the event reached the disk");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -20,6 +20,7 @@ mod asynclog;
 mod config;
 mod engine;
 mod heartbeat;
+mod journal;
 mod occluder;
 #[cfg(test)]
 mod eclipse_tests;

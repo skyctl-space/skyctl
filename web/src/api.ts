@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Params, t, tr } from './i18n'
+import { journalClosed, journalMessage, journalOpened } from './journal'
 
 export interface Control { id: string; label: string; min: number; max: number; step: number; value: number; unit: string | null; log: boolean }
 export interface Cooler { available: boolean; on: boolean; target_c: number | null; target_min_c: number | null; target_max_c: number | null; power_pct: number | null; temp_c: number | null; fan: boolean | null; heater: boolean | null }
@@ -127,6 +128,10 @@ export interface Status {
   usb_trouble?: UsbTrouble | null
   /** Seconds since the engine last turned, when over 5: a device call is not returning and every value here is old. Absent or null while healthy (ADR 0052). */
   engine_stalled_s?: number | null
+  /** The seq of the last journalled event, which server run it belongs to (`epoch`) and the server's clock in Unix ms (ADR 0054). */
+  event_head?: number
+  epoch?: string
+  server_time_unix_ms?: number
   /** The camera opened but gave no picture several times in a row, so the app stopped reconnecting it; absent until then, cleared by opening the camera again by hand. */
   camera_gave_up?: { last_error: string; tries: number; at: number } | null
   /** A camera on the USB bus that cannot be used because the maker's library is missing or would not load, with what to do. */
@@ -226,10 +231,15 @@ export function useStatus(): { status: Status | null; connected: boolean } {
     let closed = false
     const open = () => {
       ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`)
-      ws.onopen = () => setConnected(true)
-      ws.onmessage = (e) => setStatus(JSON.parse(e.data))
-      ws.onclose = () => {
+      const sock = ws
+      sock.onopen = () => { setConnected(true); journalOpened(sock) }
+      sock.onmessage = (e) => {
+        const msg = JSON.parse(e.data)
+        if (!journalMessage(msg)) setStatus(msg) // events and gaps (only sent after a resume) are not the status
+      }
+      sock.onclose = () => {
         setConnected(false)
+        journalClosed()
         if (!closed) timer = window.setTimeout(open, 1000)
       }
     }

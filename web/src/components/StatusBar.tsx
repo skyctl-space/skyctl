@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, Status, StorageInfo, reportError, useUiError } from '../api'
 import { Message, messagesFor, Severity, useDismissed, usePlanProblem } from '../messages'
 import { Saved } from '../saved'
 import { t, tr } from '../i18n'
+import { dismissMissed, isLost, summarise, useJournal, useStaleSeconds } from '../journal'
 
-type Entry = { key: string; tone: Severity; text: string; detail?: string; action?: Message['action']; at?: string; dismiss: (() => void) | null }
+type Entry = { key: string; tone: Severity; text: string; detail?: string; href?: string; action?: Message['action']; at?: string; dismiss: (() => void) | null }
 const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
 
 /**
@@ -20,7 +21,21 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
   // things the user has to know about from the server stay until dismissed, newest first
   const notices = (status?.notices ?? []).filter((n) => !n.acked).reverse()
   const ack = (id?: number) => api('POST', '/notices/ack', id === undefined ? {} : { id }).catch((e) => reportError(e, t('statusbar.dismissing_the_message')))
+  // the connection (ADR 0054): the values on the page are old while the link is down, and what happened meanwhile is listed once it is back
+  const journal = useJournal()
+  const staleS = useStaleSeconds()
+  const lost = !!status && isLost(journal, staleS)
+  useEffect(() => { document.querySelector('.app')?.classList.toggle('stale', lost) }, [lost])
+  const sum = summarise(journal)
+  const hasMissed = !journal.dismissed && !lost && (sum.total > 0 || journal.restarted)
+  const away: Entry[] = [
+    ...(lost ? [{ key: 'conn.lost', tone: 'warn' as const, text: t('journal.lost_text', { seconds: staleS }), detail: t('journal.lost_detail'), dismiss: null }] : []),
+    ...(hasMissed ? [{ key: 'conn.away', tone: (journal.restarted ? 'warn' : 'info') as Severity, text: journal.restarted ? t('journal.away_restarted') : t('journal.away_events', { count: sum.total }),
+      detail: [journal.restarted ? t('journal.restarted_intro') : '', ...sum.lines, sum.more > 0 ? t('journal.and_n_more', { count: sum.more }) : ''].filter(Boolean).join('\n'),
+      href: '/api/events?limit=500', dismiss: dismissMissed }] : []),
+  ]
   const entries: Entry[] = [
+    ...away,
     ...(uiError ? [{ key: 'ui', tone: 'bad' as const, text: uiError, dismiss: clearUiError }] : []),
     ...notices.map((n) => ({ key: `n${n.id}`, tone: (n.level === 'error' ? 'bad' : 'warn') as Severity, text: tr(n.key, n.params, n.text), at: n.at, dismiss: () => void ack(n.id) })),
     ...messages.filter((m) => !dismissed(m) && (onRecordTab || !m.recordOnly)).map((m) => ({ key: m.id, tone: m.severity, text: m.text, detail: m.detail, action: m.action, dismiss: m.fixed ? null : () => dismissMsg(m) })),
@@ -49,8 +64,9 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
           {entries.map((e) => (
             <div key={e.key} className={t('statusbar.sbar_msg_tone', { tone: e.tone })}>
               <p className={e.tone === 'bad' ? 'error' : e.tone === 'warn' ? 'warning' : 'note'}>{e.at && <b>{e.at} </b>}{e.text}</p>
-              {e.detail && <p className="sbar-detail">{e.detail}</p>}
+              {e.detail && <p className="sbar-detail" style={{ whiteSpace: 'pre-line' }}>{e.detail}</p>}
               <div className="sbar-msg-actions">
+                {e.href && <a className="link" href={e.href} target="_blank" rel="noreferrer">{t('journal.all_events')}</a>}
                 {e.action && <button type="button" className="link" onClick={act(e.action)}>{e.action.label}</button>}
                 {e.dismiss && <button type="button" className="link" onClick={() => { if (entries.length <= 1) setOpen(false); e.dismiss?.() }}>{t('statusbar.dismiss')}</button>}
               </div>

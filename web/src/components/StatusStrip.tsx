@@ -250,7 +250,7 @@ export function StopAsk({ status, discard, onKeep, onConfirm }: { status: Status
     <div className="recbar confirm" role="alertdialog" aria-label={discard ? tx('statusstrip.discard_the_rest_of_the') : tx('statusstrip.stop_recording')}>
       <div className="rec-text">
         <b>{discard ? tx('statusstrip.discard_the_rest') : tx('statusstrip.stop_recording')}</b>
-        <span className="muted rec-sub">{discard ? tx('statusstrip.what_was_recorded_is_kept') : `The frames so far are saved.${left > 0 ? ` The ${left} burst${left === 1 ? '' : 's'} to come ${left === 1 ? 'is' : 'are'} not taken.` : ''}`}{after || c.home_when_done ? tx('statusstrip.a_stop_does_not_do') : ''}</span>
+        <span className="muted rec-sub">{discard ? tx('statusstrip.what_was_recorded_is_kept') : `${tx('statusstrip.frames_so_far_saved')}${left > 0 ? ` ${tx('statusstrip.bursts_to_come_not_taken', { count: left })}` : ''}`}{after || c.home_when_done ? tx('statusstrip.a_stop_does_not_do') : ''}</span>
       </div>
       <button type="button" className="quick-rec" autoFocus onClick={onKeep}>{tx('statusstrip.keep_recording')}</button>
       <button type="button" className="danger" onClick={onConfirm}>{discard ? tx('statusstrip.discard') : tx('statusstrip.stop')}</button>
