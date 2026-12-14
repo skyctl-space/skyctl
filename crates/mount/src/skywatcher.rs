@@ -393,6 +393,25 @@ impl<P: Port> SkyWatcher<P> {
         Err(Error::Mount(format!("axis {ch} did not stop within two seconds")))
     }
 
+    /// Ends everything that moves, tracking included (what `stop` and a dropped driver start from).
+    fn stop_motion(&mut self) {
+        for ch in [1u8, 2] {
+            if self.status(ch).map(|s| s.running).unwrap_or(false) { let _ = self.send_stop(ch); }
+        }
+        self.tracking = false;
+        self.pad = [false; 2];
+        self.guide_dec = false;
+    }
+
+    /// Waits (up to two seconds) for an axis to be at rest.
+    fn wait_at_rest(&mut self, ch: u8) -> Result<()> {
+        for _ in 0..20 {
+            if !self.status(ch)?.running { return Ok(()); }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Err(Error::Mount(format!("axis {ch} did not stop within two seconds")))
+    }
+
     fn send_stop(&mut self, ch: u8) -> Result<()> {
         if self.adv.is_some() { talk(&mut self.port, 'X', ch, "0504").map(|_| ()) } else { talk(&mut self.port, 'K', ch, "").map(|_| ()) }
     }
@@ -508,7 +527,7 @@ impl<P: Port> SkyWatcher<P> {
 impl<P: Port> Drop for SkyWatcher<P> {
     fn drop(&mut self) {
         // leaves the motors as they are for tracking, but ends anything else: a Go to is cancelled, a pad move stops
-        let _ = self.stop();
+        self.stop_motion();
     }
 }
 
@@ -661,14 +680,17 @@ impl<P: Port> Mount for SkyWatcher<P> {
         self.run_speed(ch, deg_s * counts_sign)
     }
 
-    /// Stops both axes; a tracking mount is put back to tracking by the caller (the engine does, after its own moves).
+    /// Stops all motion and keeps the tracking the mount had (the trait's rule, issue #432): the board's stop ends the RA axis too, and its tracking is
+    /// only that axis running at the sidereal rate, so a tracking mount has the rate put back once both axes are at rest. A mount that was not
+    /// tracking (or was in a Go to, which the driver counts as not tracking) stays stopped.
     fn stop(&mut self) -> Result<()> {
-        for ch in [1u8, 2] {
-            if self.status(ch).map(|s| s.running).unwrap_or(false) { let _ = self.send_stop(ch); }
+        let was_tracking = self.tracking;
+        self.stop_motion();
+        if was_tracking {
+            self.wait_at_rest(1)?;
+            self.run_tracking()?;
+            self.tracking = true;
         }
-        self.tracking = false;
-        self.pad = [false; 2];
-        self.guide_dec = false;
         Ok(())
     }
 
@@ -922,6 +944,39 @@ mod tests {
         m.port.written.clear();
         m.slew(Axis::Secondary, SlewSpeed::Specific(RadPerSec(-8.0 * SIDEREAL_RATE.0))).unwrap();
         assert!(m.port.written.starts_with(":j2\r:f2\r:G211\r"), "{}", m.port.written);
+    }
+
+    #[test]
+    fn a_stop_ends_the_motion_and_keeps_the_tracking_the_mount_had() {
+        // classic set, tracking on, the RA axis running: stop = :f1 :K1 :f2, then the rest is waited for (:f1) and the rate is put back (:f1 :G :I :J)
+        let mut m = mount("=101\r=\r=\r=\r");
+        m.set_tracking(true).unwrap();
+        m.port.written.clear();
+        m.port.replies = "=111\r=\r=101\r=101\r=101\r=\r=\r=\r".bytes().collect();
+        m.stop().unwrap();
+        let track = format!(":G110\r:I1{}\r:J1\r", enc24(m.preset(1, m.ra_track_deg_s()).unwrap().0));
+        assert_eq!(m.port.written, format!(":f1\r:K1\r:f2\r:f1\r:f1\r{track}"));
+        assert!(m.tracking);
+        // tracking off, a pad move running: the stop is only the stop, nothing is started
+        let mut m = mount("");
+        m.port.replies = "=111\r=\r=101\r".bytes().collect();
+        m.stop().unwrap();
+        assert_eq!(m.port.written.split(":e1").last().unwrap().split(":f2\r").last().unwrap(), "");
+        assert!(!m.tracking);
+    }
+
+    #[test]
+    fn a_wave_stop_keeps_the_tracking_on_the_advanced_set() {
+        let mut m = wave("");
+        m.port.replies = "=\r=\r=\r".bytes().collect();
+        m.set_tracking(true).unwrap();
+        m.port.written.clear();
+        // both axes asked (the RA one runs), the advanced stop, the rest waited for, then the sidereal velocity again on the fly
+        m.port.replies = "=00000041\r=\r=00000040\r=00000040\r=\r".bytes().collect();
+        m.stop().unwrap();
+        let t = (360.0 / SIDEREAL_DAY_S * 1024.0 * 3_878_400.0 / 360.0_f64).round() as i64 * 4;
+        assert_eq!(m.port.written, format!(":X10001\r:X10504\r:X20001\r:X10001\r:X102{}\r", hex64(t)));
+        assert!(m.tracking);
     }
 
     #[test]
