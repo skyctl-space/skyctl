@@ -90,6 +90,7 @@ fn the_qhy_driver_against_the_fake_library() {
     std::env::set_var("RUSTFLARE_QHY_FIRMWARE", &firmware);
     std::env::set_var("RUSTFLARE_QHY_FIRMWARE_WAIT_MS", "700");
     std::env::set_var("RUSTFLARE_QHY_SILENCE_MS", "300");
+    std::env::set_var("RUSTFLARE_QHY_COOLER_KEEPALIVE_MS", "150");
     let f = Fake { lib: unsafe { Library::new(&so) }.expect("the fake loads"), sysfs: sysfs.clone(), firmware, tmp: tmp.clone() };
     let cwd = std::env::current_dir().unwrap();
     let drv = QhyDriver;
@@ -256,7 +257,11 @@ fn the_qhy_driver_against_the_fake_library() {
     let rep = qhy::open_report(&id268).unwrap();
     assert!(rep.contains("cooler present") && rep.contains("off") && rep.contains("sent no cooler command"), "{rep}");
     assert_eq!(c.temperature_c(), Some(21.5));
-    assert!(c.cooler().is_none(), "stage A reads the temperature only: the cooler is not offered");
+    // the cooler is reported as the camera has it (the user has not touched it): off, the target the SDK holds, its range, a heater control where the SDK lists one
+    let st = c.cooler().expect("a cooled camera reports its cooler");
+    assert_eq!((st.on, st.target_c, st.power_pct, st.fan, st.heater), (false, Some(15.0), Some(0.0), None, Some(false)));
+    assert_eq!((st.target_min_c, st.target_max_c), (Some(-45.0), Some(25.0)));
+    assert!(f.log().iter().all(|x| !x.starts_with("SetQHYCCDParam 18") && !x.starts_with("SetQHYCCDParam 16") && !x.starts_with("SetQHYCCDParam 94")), "reading the cooler writes nothing");
     assert_eq!(c.bayer(), None);
     drop(c);
     // a camera whose cooler runs after opening although we sent nothing (the library's own default): said, as information
@@ -265,6 +270,133 @@ fn the_qhy_driver_against_the_fake_library() {
     let rep = qhy::open_report(&id268).unwrap();
     assert!(rep.contains("RUNNING") && rep.contains("40 %"), "{rep}");
     assert!(f.log().iter().all(|x| !x.starts_with("SetQHYCCDParam 16")), "even then the app writes no cooler parameter");
+    drop(c);
+    f.set("force_pwm", 0.0);
+
+    // ---- L: the cooler is the USER's (ADR 0040, ADR 0055 addendum): nothing is written until the user turns it on; then their own target, once a second; off at once
+    let writes = |l: &[String], ctl: u32| l.iter().filter(|x| x.starts_with(&format!("SetQHYCCDParam {ctl} "))).count();
+    let mut c = drv.open(&id268).unwrap();
+    f.log();
+    // reading, housekeeping, temperature reads and frames write nothing to the cooler while the user has not switched it on
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < Duration::from_millis(500) {
+        c.housekeeping();
+        let _ = c.temperature_c();
+        let _ = c.cooler();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    c.capture(Duration::from_secs(2)).unwrap();
+    let l = f.log();
+    assert_eq!((writes(&l, 18), writes(&l, 16), writes(&l, 94)), (0, 0, 0), "no cooler write without the user: {l:?}");
+    // a user who never chose a target is not given one: switching on without a target is refused, and nothing is written
+    let e = c.set_cooler(&CoolerRequest { on: Some(true), ..Default::default() }).unwrap_err();
+    assert!(matches!(&e, Error::Invalid(m) if m.contains("choose a target")), "{e:?}");
+    // no fan on a QHY camera
+    assert!(matches!(c.set_cooler(&CoolerRequest { fan: Some(true), ..Default::default() }), Err(Error::Unsupported(_))));
+    // a target alone (cooler off) is only remembered, clamped to the range the SDK gives (-45 to 25)
+    c.set_cooler(&CoolerRequest { target_c: Some(-60.4), ..Default::default() }).unwrap();
+    assert_eq!(c.cooler().unwrap().target_c, Some(-45.0));
+    c.set_cooler(&CoolerRequest { target_c: Some(-10.2), ..Default::default() }).unwrap();
+    let st = c.cooler().unwrap();
+    assert_eq!((st.on, st.target_c), (false, Some(-10.0)));
+    let l = f.log();
+    assert_eq!((writes(&l, 18), writes(&l, 16)), (0, 0), "a target while the cooler is off is not written: {l:?}");
+    // the user switches it on: their target is written once, the camera regulates, power is reported
+    c.set_cooler(&CoolerRequest { on: Some(true), ..Default::default() }).unwrap();
+    let l = f.log();
+    assert_eq!(l.iter().filter(|x| *x == "SetQHYCCDParam 18 -10").count(), 1, "{l:?}");
+    let st = c.cooler().unwrap();
+    assert_eq!((st.on, st.target_c, st.power_pct.map(|p| p.round())), (true, Some(-10.0), Some(40.0)));
+    // the keep-alive: the same target about every 150 ms (the test's setting; one second in the app), from the engine's loop...
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < Duration::from_millis(700) {
+        c.housekeeping();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let l = f.log();
+    let n = l.iter().filter(|x| *x == "SetQHYCCDParam 18 -10").count();
+    assert!((3..=5).contains(&n), "about one write per period, nothing but the user's target: {n} in {l:?}");
+    assert_eq!(writes(&l, 18), n, "only the user's target is ever written");
+    // ... and from a capture that waits (the engine is inside it during a long exposure)
+    c.halt_stream(); // (a stream that nobody read for 700 ms would count as silent)
+    c.capture(Duration::from_secs(2)).unwrap();
+    f.log();
+    f.set("not_ready_polls", 100_000.0);
+    assert!(matches!(c.capture(Duration::from_millis(250)), Err(Error::Timeout)));
+    f.set("not_ready_polls", 3.0);
+    let l = f.log();
+    assert!(l.iter().filter(|x| *x == "SetQHYCCDParam 18 -10").count() >= 1, "{l:?}");
+    // the user moves the target: written at once, and it is the one kept alive
+    c.set_cooler(&CoolerRequest { target_c: Some(-15.0), ..Default::default() }).unwrap();
+    assert!(f.log().contains(&"SetQHYCCDParam 18 -15".to_string()));
+    // a mode change re-initialises the camera (the SDK forgets the target): the user's target is sent again, AFTER the init, because the cooler is on
+    c.set_control(CTRL_EXPOSURE_US, 1_200_000.0).unwrap();
+    let _ = c.capture(Duration::from_millis(50));
+    let l = f.log();
+    let init = l.iter().position(|x| x.starts_with("InitQHYCCD mode=0")).unwrap_or_else(|| panic!("re-init in {l:?}"));
+    let again = l.iter().position(|x| x == "SetQHYCCDParam 18 -15").unwrap_or_else(|| panic!("target sent again in {l:?}"));
+    assert!(again > init, "after the init: {l:?}");
+    c.halt_stream();
+    // a heater control the SDK lists is offered and switched by the user only
+    assert_eq!(c.cooler().unwrap().heater, Some(false));
+    c.set_cooler(&CoolerRequest { heater: Some(true), ..Default::default() }).unwrap();
+    assert!(f.log().contains(&"SetQHYCCDParam 94 1".to_string()));
+    assert_eq!(c.cooler().unwrap().heater, Some(true));
+    // a write that fails is a warning, not a broken capture
+    f.set("fail_cooler", 1.0);
+    c.set_control(CTRL_EXPOSURE_US, 10_000.0).unwrap();
+    assert!(c.capture(Duration::from_secs(2)).is_ok());
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(c.capture(Duration::from_secs(2)).is_ok(), "a failing keep-alive does not stop the frames");
+    f.set("fail_cooler", 0.0);
+    // the user switches it off: MANULPWM 0 at once, and the keep-alive stops
+    f.log();
+    c.set_cooler(&CoolerRequest { on: Some(false), ..Default::default() }).unwrap();
+    let l = f.log();
+    assert!(l.contains(&"SetQHYCCDParam 16 0".to_string()), "{l:?}");
+    assert_eq!(f.cooler_pwm(1), 0.0);
+    let st = c.cooler().unwrap();
+    assert_eq!((st.on, st.target_c, st.power_pct), (false, Some(-15.0), Some(0.0)), "the user's last target is kept for the next time");
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < Duration::from_millis(500) {
+        c.housekeeping();
+        let _ = c.temperature_c();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    c.set_control(CTRL_EXPOSURE_US, 1_300_000.0).unwrap(); // another re-initialisation, with the cooler off
+    let _ = c.capture(Duration::from_millis(50));
+    c.halt_stream();
+    let l = f.log();
+    assert_eq!((writes(&l, 18), writes(&l, 16)), (0, 0), "off: no keep-alive and no target after a re-init: {l:?}");
+    // on again, then the camera closes: the keep-alive stops with it
+    c.set_cooler(&CoolerRequest { on: Some(true), ..Default::default() }).unwrap();
+    f.log();
+    drop(c);
+    f.log();
+    std::thread::sleep(Duration::from_millis(500));
+    let l = f.log();
+    assert!(l.is_empty(), "nothing is called into the library after the camera closed: {l:?}");
+    // a camera without a cooler refuses and reports none; a heater the SDK does not list is refused
+    let mut u = drv.open(&id585).unwrap();
+    assert!(u.cooler().is_none());
+    assert!(matches!(u.set_cooler(&CoolerRequest { on: Some(true), target_c: Some(-5.0), ..Default::default() }), Err(Error::Unsupported(_))));
+    drop(u);
+    f.set("no_heater", 1.0);
+    let mut c = drv.open(&id268).unwrap();
+    assert_eq!(c.cooler().unwrap().heater, None, "no heater control in the SDK, none offered");
+    assert!(matches!(c.set_cooler(&CoolerRequest { heater: Some(true), ..Default::default() }), Err(Error::Unsupported(_))));
+    drop(c);
+    f.set("no_heater", 0.0);
+    // the camera's own default: the library started the cooler by itself; the user's Off reaches the camera, and until then nothing of ours is written
+    f.set("force_pwm", 102.0);
+    let mut c = drv.open(&id268).unwrap();
+    f.log();
+    let st = c.cooler().unwrap();
+    assert!(st.on, "a cooler that runs is reported as on, whoever started it");
+    c.housekeeping();
+    assert_eq!(writes(&f.log(), 18), 0);
+    c.set_cooler(&CoolerRequest { on: Some(false), ..Default::default() }).unwrap();
+    assert!(f.log().contains(&"SetQHYCCDParam 16 0".to_string()));
     drop(c);
     f.set("force_pwm", 0.0);
 

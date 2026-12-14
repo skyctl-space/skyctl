@@ -1645,6 +1645,7 @@ impl Engine {
             self.poll_mount();
             self.poll_focuser();
             self.poll_wheel();
+            if let Some(c) = self.camera.as_mut() { c.housekeeping(); } // the driver's small regular chores (the QHY cooler's once-a-second call)
             self.poll_rotator();
             self.poll_cover();
             self.step_autofocus();

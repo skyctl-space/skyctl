@@ -21,6 +21,7 @@ const TRANSFERBIT: c_int = 10;
 const USBTRAFFIC: c_int = 12;
 const CURTEMP: c_int = 14;
 const CURPWM: c_int = 15;
+const MANULPWM: c_int = 16;
 const COOLER: c_int = 18;
 const CAM_COLOR: c_int = 20;
 const BIN1: c_int = 21;
@@ -31,6 +32,7 @@ const CAM_8BITS: c_int = 34;
 const CAM_16BITS: c_int = 35;
 const ACTUAL_BITS: c_int = 55;
 const ALIGNMENT: c_int = 56;
+const HEATING: c_int = 94;
 
 struct Cam {
     id: &'static str,
@@ -67,6 +69,10 @@ struct State {
     unplugged: bool,
     align_high: bool,
     force_pwm: f64,
+    /// The camera has no anti-dew heater control.
+    no_heater: bool,
+    /// A write of the cooler target fails.
+    fail_cooler: bool,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -94,6 +100,8 @@ fn fresh() -> State {
         unplugged: false,
         align_high: false,
         force_pwm: 0.0,
+        no_heater: false,
+        fail_cooler: false,
     }
 }
 
@@ -157,6 +165,8 @@ pub unsafe extern "C" fn fakeqhy_set(name: *const c_char, v: f64) {
         "align_high" => s.align_high = v != 0.0,
         // a camera whose cooler the SDK starts by itself at InitQHYCCD (assumed behaviour of the library default)
         "force_pwm" => s.force_pwm = v,
+        "no_heater" => s.no_heater = v != 0.0,
+        "fail_cooler" => s.fail_cooler = v != 0.0,
         _ => {}
     });
 }
@@ -287,8 +297,10 @@ pub extern "C" fn InitQHYCCD(h: *mut c_void) -> u32 {
     })
 }
 
-fn available(c: &Cam, ctl: c_int) -> u32 {
+fn available(c: &Cam, ctl: c_int, no_heater: bool) -> u32 {
     match ctl {
+        HEATING => if c.cooled && !no_heater { OK } else { ERR },
+        MANULPWM => if c.cooled { OK } else { ERR },
         GAIN | OFFSET | EXPOSURE | USBTRAFFIC | SPEED | TRANSFERBIT | CURTEMP | BIN1 | BIN2 | CAM_8BITS | CAM_16BITS | ACTUAL_BITS | ALIGNMENT => OK,
         BIN3 | BIN4 => ERR,
         COOLER | CURPWM => if c.cooled { OK } else { ERR },
@@ -299,7 +311,7 @@ fn available(c: &Cam, ctl: c_int) -> u32 {
 
 #[no_mangle]
 pub extern "C" fn IsQHYCCDControlAvailable(h: *mut c_void, ctl: c_int) -> u32 {
-    with(|s| match cam(s, h) { Some(c) => available(c, ctl), None => ERR })
+    with(|s| { let nh = s.no_heater; match cam(s, h) { Some(c) => available(c, ctl, nh), None => ERR } })
 }
 
 #[no_mangle]
@@ -313,6 +325,8 @@ pub extern "C" fn GetQHYCCDParamMinMaxStep(h: *mut c_void, ctl: c_int, min: *mut
             OFFSET => (0.0, 255.0, 1.0),
             USBTRAFFIC => (0.0, 60.0, 1.0),
             SPEED => (0.0, 2.0, 1.0),
+            COOLER => (-45.0, 25.0, 1.0),
+            HEATING => (0.0, 1.0, 1.0),
             _ => return ERR,
         };
         unsafe { *min = a; *max = b; *step = st; }
@@ -325,10 +339,15 @@ pub extern "C" fn SetQHYCCDParam(h: *mut c_void, ctl: c_int, v: f64) -> u32 {
     with(|s| {
         let line = format!("SetQHYCCDParam {ctl} {v}");
         say(s, line);
+        let fail_cooler = s.fail_cooler;
         let Some(c) = cam(s, h) else { return ERR };
         // the real library refuses parameters before InitQHYCCD
         if !c.inited { return ERR; }
+        if ctl == COOLER && fail_cooler { return ERR; }
         c.params.insert(ctl, v);
+        // the regulation loop: a target starts the cooler (about 40 % power), the manual power is what it says
+        if ctl == COOLER { c.params.insert(CURPWM, 102.0); }
+        if ctl == MANULPWM { c.params.insert(CURPWM, v); }
         OK
     })
 }

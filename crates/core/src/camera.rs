@@ -129,6 +129,9 @@ pub trait Camera: Send {
     fn set_cooler(&mut self, _req: &CoolerRequest) -> Result<()> {
         Err(crate::Error::Unsupported("cooler on this camera".into()))
     }
+    /// Called by the engine on every turn of its loop (about every 100 ms when idle, and between frames), on the engine thread, so a driver can do the small
+    /// regular chores its SDK needs (the QHY cooler's once-a-second call, ADR 0055) without a thread of its own. It must return at once and never block.
+    fn housekeeping(&mut self) {}
     /// Physical pixel size in micrometres, if the driver knows it (used to compute the image scale).
     fn pixel_size_um(&self) -> Option<f64> { None }
     /// Full sensor size, if the driver can report it (needed for ROI).

@@ -60,7 +60,8 @@ export function CoolerPanel({ cooler }: { cooler: Cooler }) {
       <Switch
         label={tx('coolerpanel.cooler')}
         checked={cooler.on}
-        onChange={(on) => put({ on })}
+        // switching ON carries the target shown on the screen: the user's own choice (a QHY camera never has one picked for it, ADR 0055)
+        onChange={(on) => put(on ? { on, target_c: Math.round(target) } : { on })}
         hint={cooler.on ? tx('coolerpanel.holding_the_sensor_at_the') : tx('coolerpanel.off_switching_on_cools_the')}
       />
       <RangeField label={tx('coolerpanel.target_temperature')} value={target} min={lo} max={hi} step={1} show={`${Math.round(target)} °C`} onChange={changeTarget} />
