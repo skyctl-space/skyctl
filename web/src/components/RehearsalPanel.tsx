@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, Segmented, useAction } from './ui'
+import { t as tx } from '../i18n'
 
 type Mode = 'total' | 'annular' | 'partial'
 const TOTALITY = ['60', '120', '240', '360'] as const
@@ -28,29 +29,29 @@ export function RehearsalPanel({ status }: { status: Status | null }) {
   const [speed, setSpeed] = useState<(typeof SPEED)[number]>('10')
   const r = status?.rehearsal
   const sim = status?.camera?.driver === 'simulator'
-  const why = !status?.camera ? 'Open the simulated solar camera (Camera tab) to rehearse: a rehearsal moves the simulated Moon over the simulated Sun.' : !sim ? 'A rehearsal drives the simulated camera. Close this camera and open the Simulated solar camera to rehearse.' : null
+  const why = !status?.camera ? tx('rehearsalpanel.open_the_simulated_solar_camera') : !sim ? tx('rehearsalpanel.a_rehearsal_drives_the_simulated') : null
   const sp = parseInt(speed, 10)
   const scenario = mode === 'total' ? parseInt(tot, 10) / SPAN : mode === 'annular' ? parseInt(tot, 10) / SPAN_ANNULAR : PARTIAL_S
   const wall = LEAD + scenario / sp + TAIL
   const start = () => run(() => api('POST', '/eclipse/rehearsal', { action: 'start', mode, totality_s: parseInt(tot, 10), depth_pct: parseInt(depth, 10), speed: sp }))
   return (
     <div className="rehearsal">
-      <h3>Rehearse an eclipse</h3>
+      <h3>{tx('rehearsalpanel.rehearse_an_eclipse')}</h3>
       {r ? (
         <div role="status" aria-live="polite">
-          <p><b>{PHASE[r.phase] ?? r.phase}</b> · {r.mode === 'total' ? `a total eclipse, ${Math.round((r.totality_s ?? 0) / 60 * 10) / 10} min of totality` : r.mode === 'annular' ? `an annular eclipse, ${Math.round((r.totality_s ?? 0) / 60 * 10) / 10} min of ring` : `a partial eclipse, ${r.depth_pct}% at the middle`} · {r.speed}× · {mmss(Math.max(0, r.wall_total_s - r.wall_elapsed_s))} left</p>
+          <p><b>{PHASE[r.phase] ?? r.phase}</b> · {r.mode === 'total' ? tx('rehearsalpanel.a_total_eclipse_totality_s', { totality_s: Math.round((r.totality_s ?? 0) / 60 * 10) / 10 }) : r.mode === 'annular' ? tx('rehearsalpanel.an_annular_eclipse_totality_s', { totality_s: Math.round((r.totality_s ?? 0) / 60 * 10) / 10 }) : tx('rehearsalpanel.a_partial_eclipse_depth_pct', { depth_pct: r.depth_pct })} {' '}{tx('rehearsalpanel.speed_value_left', { speed: r.speed, value: mmss(Math.max(0, r.wall_total_s - r.wall_elapsed_s)) })}</p>
           <div className="focuser-bar" aria-hidden="true"><div style={{ width: `${Math.min(100, (r.wall_elapsed_s / r.wall_total_s) * 100)}%` }} /></div>
-          <button type="button" className="wide danger" onClick={() => run(() => api('POST', '/eclipse/rehearsal', { action: 'stop' }))}>Stop the rehearsal</button>
+          <button type="button" className="wide danger" onClick={() => run(() => api('POST', '/eclipse/rehearsal', { action: 'stop' }))}>{tx('rehearsalpanel.stop_the_rehearsal')}</button>
         </div>
       ) : (
         <>
-          <Segmented<Mode> label="Kind of eclipse" value={mode} onChange={setMode} disabled={!!why} options={[{ id: 'total', label: 'Total' }, { id: 'annular', label: 'Annular' }, { id: 'partial', label: 'Partial' }]} />
+          <Segmented<Mode> label={tx('rehearsalpanel.kind_of_eclipse')} value={mode} onChange={setMode} disabled={!!why} options={[{ id: 'total', label: tx('rehearsalpanel.total') }, { id: 'annular', label: tx('rehearsalpanel.annular') }, { id: 'partial', label: tx('rehearsalpanel.partial') }]} />
           {mode !== 'partial'
-            ? <Segmented label={mode === 'annular' ? 'The ring lasts' : 'Totality lasts'} value={tot} onChange={setTot} disabled={!!why} options={TOTALITY.map((t) => ({ id: t, label: `${parseInt(t, 10) / 60} min` }))} />
-            : <Segmented label="Covers at the middle" value={depth} onChange={setDepth} disabled={!!why} options={DEPTH.map((d) => ({ id: d, label: `${d}%` }))} />}
-          <Segmented label="Speed" value={speed} onChange={setSpeed} disabled={!!why} options={SPEED.map((x) => ({ id: x, label: `${x}×` }))} />
-          <p className="hint-text">It takes about {Math.round(wall / 60)} min at this speed{mode !== 'partial' ? `: the Moon moves at one pace, as the real one does, so ${parseInt(tot, 10) / 60} min of ${mode === 'annular' ? 'ring' : 'totality'} has about ${Math.round(scenario / 60)} min between first and last contact` : ''}. The chip, the checklist and the debug trace work as on the day.</p>
-          <button type="button" className="wide" disabled={!!why} aria-describedby={why ? 'reh-why' : undefined} onClick={start}>Start the rehearsal</button>
+            ? <Segmented label={mode === 'annular' ? tx('rehearsalpanel.the_ring_lasts') : tx('rehearsalpanel.totality_lasts')} value={tot} onChange={setTot} disabled={!!why} options={TOTALITY.map((t) => ({ id: t, label: tx('rehearsalpanel.value_min', { value: parseInt(t, 10) / 60 }) }))} />
+            : <Segmented label={tx('rehearsalpanel.covers_at_the_middle')} value={depth} onChange={setDepth} disabled={!!why} options={DEPTH.map((d) => ({ id: d, label: `${d}%` }))} />}
+          <Segmented label={tx('rehearsalpanel.speed')} value={speed} onChange={setSpeed} disabled={!!why} options={SPEED.map((x) => ({ id: x, label: `${x}×` }))} />
+          <p className="hint-text">{tx('rehearsalpanel.it_takes_about_wall_min', { wall: Math.round(wall / 60) })}{mode !== 'partial' ? `: the Moon moves at one pace, as the real one does, so ${parseInt(tot, 10) / 60} min of ${mode === 'annular' ? 'ring' : 'totality'} has about ${Math.round(scenario / 60)} min between first and last contact` : ''}{tx('rehearsalpanel.the_chip_the_checklist_and')}</p>
+          <button type="button" className="wide" disabled={!!why} aria-describedby={why ? 'reh-why' : undefined} onClick={start}>{tx('rehearsalpanel.start_the_rehearsal')}</button>
           {why && <p className="gate-why hint-text" id="reh-why" role="note">{why}</p>}
         </>
       )}

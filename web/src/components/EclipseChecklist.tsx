@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
 import { clockNote } from '../mountclock'
 import { useSetting } from '../settings'
+import { t as tx } from '../i18n'
 
 interface Next { found: boolean; kind?: 'partial' | 'total' | 'annular'; c1?: number; c2?: number | null; max?: number; c3?: number | null; c4?: number; totality_s?: number | null; magnitude?: number; obscuration?: number; sun_altitude_deg?: number; accuracy_s?: number; now?: number; searched_days?: number }
 
@@ -12,9 +13,9 @@ function when(unix: number): string {
   const local = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`
   const off = -d.getTimezoneOffset()
   const tz = `UTC${off >= 0 ? '+' : '-'}${Math.floor(Math.abs(off) / 60)}${Math.abs(off) % 60 ? ':' + two(Math.abs(off) % 60) : ''}`
-  return `${local} (${tz}), ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())} UTC`
+  return tx('eclipsechecklist.local_tz_d_d2_d3', { local, tz, d: two(d.getUTCHours()), d2: two(d.getUTCMinutes()), d3: two(d.getUTCSeconds()) })
 }
-const span = (s: number) => `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`
+const span = (s: number) => tx('eclipsechecklist.seconds_min_seconds2_s', { seconds: Math.floor(s / 60), seconds2: Math.round(s % 60) })
 
 type Item = { key: string; state: 'ok' | 'todo' | 'info'; text: string }
 
@@ -40,43 +41,43 @@ export function EclipseChecklist({ status }: { status: Status | null }) {
   const clock = status ? clockNote(status) : null
   const mountSite = status?.mount?.site_time
   const items: Item[] = [
-    { key: 'site', state: site ? 'ok' : 'todo', text: site ? 'The site is set.' : 'Set the site (More, Site): the times below and the check against the ephemeris need it.' },
-    { key: 'clock', state: status?.mount ? (mountSite && !clock ? 'ok' : 'todo') : 'info', text: status?.mount ? (clock ?? (mountSite ? "The mount's clock and place match the Pi's." : 'The mount has not been asked for its clock yet (Aim, Mount time and place).')) : "No mount is connected: the Pi's clock is used. Check it is right." },
-    { key: 'profile', state: sunProfile ? 'ok' : 'todo', text: sunProfile ? 'The profile is a Sun profile.' : 'Choose a Sun profile (Camera, What are you imaging): the Moon is only fitted across the Sun.' },
-    { key: 'optics', state: status?.optics.effective_focal_mm && status.optics.pixel_size_um ? 'ok' : 'todo', text: status?.optics.effective_focal_mm && status.optics.pixel_size_um ? "The optical setup gives the Sun's size." : "Set the optical setup (More, Optical setup): the Sun's size in the picture is what the Moon is fitted against." },
-    { key: 'camera', state: status?.camera ? 'ok' : 'todo', text: status?.camera ? 'The camera is open.' : 'Open the camera.' },
-    { key: 'tracking', state: status?.guiding.state === 'guiding' ? 'ok' : 'todo', text: status?.guiding.state === 'guiding' ? 'The Sun is held in the picture.' : 'Track the Sun and press Hold position (Track): through totality the model carries on, but only if it was holding the Sun before.' },
-    { key: 'mode', state: status?.eclipse_settings?.mode === 'off' ? 'todo' : 'ok', text: status?.eclipse_settings?.mode === 'off' ? 'Eclipse mode is Off: the Moon is not fitted or drawn. Set it to Auto.' : `Eclipse mode is ${status?.eclipse_settings?.mode ?? 'auto'}.` },
-    { key: 'trace', state: status?.eclipse_settings?.trace === false ? 'todo' : 'ok', text: status?.eclipse_settings?.trace === false ? 'The debug trace is off: switch it on to be able to look back at what the software saw.' : 'The debug trace will start by itself when the eclipse becomes possible.' },
+    { key: 'site', state: site ? 'ok' : 'todo', text: site ? tx('eclipsechecklist.the_site_is_set') : tx('eclipsechecklist.set_the_site_more_site') },
+    { key: 'clock', state: status?.mount ? (mountSite && !clock ? 'ok' : 'todo') : 'info', text: status?.mount ? (clock ?? (mountSite ? tx('eclipsechecklist.the_mount_s_clock_and') : tx('eclipsechecklist.the_mount_has_not_been'))) : tx('eclipsechecklist.no_mount_is_connected_the') },
+    { key: 'profile', state: sunProfile ? 'ok' : 'todo', text: sunProfile ? tx('eclipsechecklist.the_profile_is_a_sun') : tx('eclipsechecklist.choose_a_sun_profile_camera') },
+    { key: 'optics', state: status?.optics.effective_focal_mm && status.optics.pixel_size_um ? 'ok' : 'todo', text: status?.optics.effective_focal_mm && status.optics.pixel_size_um ? tx('eclipsechecklist.the_optical_setup_gives_the') : tx('eclipsechecklist.set_the_optical_setup_more') },
+    { key: 'camera', state: status?.camera ? 'ok' : 'todo', text: status?.camera ? tx('eclipsechecklist.the_camera_is_open') : tx('eclipsechecklist.open_the_camera') },
+    { key: 'tracking', state: status?.guiding.state === 'guiding' ? 'ok' : 'todo', text: status?.guiding.state === 'guiding' ? tx('eclipsechecklist.the_sun_is_held_in') : tx('eclipsechecklist.track_the_sun_and_press') },
+    { key: 'mode', state: status?.eclipse_settings?.mode === 'off' ? 'todo' : 'ok', text: status?.eclipse_settings?.mode === 'off' ? tx('eclipsechecklist.eclipse_mode_is_off_the') : `Eclipse mode is ${status?.eclipse_settings?.mode ?? 'auto'}.` },
+    { key: 'trace', state: status?.eclipse_settings?.trace === false ? 'todo' : 'ok', text: status?.eclipse_settings?.trace === false ? tx('eclipsechecklist.the_debug_trace_is_off') : tx('eclipsechecklist.the_debug_trace_will_start') },
   ]
   const manual: [string, string][] = [
-    ['filter', 'The solar filter is on the telescope. Take it off only for totality and put it back before it ends: never look at the Sun without proper eclipse glasses outside totality.'],
-    ['plan', 'Exposure and gain are decided for the partial phase and for totality (the corona is far dimmer than the Sun), and tried beforehand.'],
-    ['space', 'There is enough free space on the drive for the whole eclipse (Files shows it).'],
-    ['power', 'Power is enough for the whole eclipse: battery, cables, the camera and focuser on their USB link.'],
+    ['filter', tx('eclipsechecklist.the_solar_filter_is_on')],
+    ['plan', tx('eclipsechecklist.exposure_and_gain_are_decided')],
+    ['space', tx('eclipsechecklist.there_is_enough_free_space')],
+    ['power', tx('eclipsechecklist.power_is_enough_for_the')],
   ]
-  const nextTimes: [string, number | null | undefined][] = next?.found ? [['First contact', next.c1], ['Totality begins', next.c2], ['Greatest eclipse', next.max], ['Totality ends', next.c3], ['Last contact', next.c4]] : []
+  const nextTimes: [string, number | null | undefined][] = next?.found ? [[tx('eclipsechecklist.first_contact'), next.c1], [tx('eclipsechecklist.totality_begins'), next.c2], [tx('eclipsechecklist.greatest_eclipse'), next.max], [tx('eclipsechecklist.totality_ends'), next.c3], [tx('eclipsechecklist.last_contact'), next.c4]] : []
   const days = next?.found && next.max && next.now ? Math.round((next.max - next.now) / 86400) : null
   return (
     <div className="eclipse-check">
-      <h3>Next eclipse at your site</h3>
-      {!site && <p className="hint-text">Set the site (More, Site) to see when the next eclipse is, and how deep.</p>}
-      {site && !next && !why && <p className="hint-text">Looking…</p>}
+      <h3>{tx('eclipsechecklist.next_eclipse_at_your_site')}</h3>
+      {!site && <p className="hint-text">{tx('eclipsechecklist.set_the_site_more_site_2')}</p>}
+      {site && !next && !why && <p className="hint-text">{tx('eclipsechecklist.looking')}</p>}
       {why && <p className="hint-text" role="alert">{why}</p>}
-      {next && !next.found && <p className="hint-text">No eclipse of the Sun above the horizon at your site in the next {Math.round((next.searched_days ?? 0) / 365.25 * 10) / 10} years.</p>}
+      {next && !next.found && <p className="hint-text">{tx('eclipsechecklist.no_eclipse_of_the_sun', { searched_days: Math.round((next.searched_days ?? 0) / 365.25 * 10) / 10 })}</p>}
       {next?.found && (
         <div>
-          <p><b>{next.kind === 'total' ? 'Total' : next.kind === 'annular' ? 'Annular' : 'Partial'} eclipse{days != null ? `, in ${days} day${days === 1 ? '' : 's'}` : ''}</b>: the Moon covers {Math.round((next.obscuration ?? 0) * 100)}% of the Sun at the middle{next.totality_s ? `, ${next.kind === 'total' ? 'totality' : 'the ring'} lasts about ${span(next.totality_s)}` : ''}; the Sun is {Math.round(next.sun_altitude_deg ?? 0)}° high then.</p>
+          <p><b>{next.kind === 'total' ? tx('eclipsechecklist.total') : next.kind === 'annular' ? tx('eclipsechecklist.annular') : tx('eclipsechecklist.partial')} {' '}{tx('eclipsechecklist.eclipse')}{days != null ? `, in ${days} day${days === 1 ? '' : 's'}` : ''}</b>{tx('eclipsechecklist.the_moon_covers_obscuration_of', { obscuration: Math.round((next.obscuration ?? 0) * 100) })}{next.totality_s ? `, ${next.kind === 'total' ? 'totality' : tx('eclipsechecklist.the_ring')} lasts about ${span(next.totality_s)}` : ''}{tx('eclipsechecklist.the_sun_is_sun_altitude', { sun_altitude_deg: Math.round(next.sun_altitude_deg ?? 0) })}</p>
           <dl className="specs">{nextTimes.filter(([, t]) => t != null).map(([k, t]) => <div key={k}><dt>{k}</dt><dd>{when(t!)}</dd></div>)}</dl>
-          <p className="hint-text">Good to about a minute (the ephemeris, checked against NASA's published times for 2024), not to the second: for the exact times use a published table for your exact spot.</p>
+          <p className="hint-text">{tx('eclipsechecklist.good_to_about_a_minute')}</p>
         </div>
       )}
-      <h3>Checklist</h3>
-      <ul className="checklist" aria-label="Eclipse checklist">
+      <h3>{tx('eclipsechecklist.checklist')}</h3>
+      <ul className="checklist" aria-label={tx('eclipsechecklist.eclipse_checklist')}>
         {items.map((i) => (
           <li key={i.key} className={`ck-${i.state}`}>
             <span className="ck-mark" aria-hidden="true">{i.state === 'ok' ? '✓' : i.state === 'todo' ? '!' : '○'}</span>
-            <span className="sr-only">{i.state === 'ok' ? 'Done: ' : i.state === 'todo' ? 'To do: ' : 'Note: '}</span>
+            <span className="sr-only">{i.state === 'ok' ? tx('eclipsechecklist.done') : i.state === 'todo' ? tx('eclipsechecklist.to_do') : tx('eclipsechecklist.note')}</span>
             <span>{i.text}</span>
           </li>
         ))}
@@ -86,7 +87,7 @@ export function EclipseChecklist({ status }: { status: Status | null }) {
           </li>
         ))}
       </ul>
-      <button type="button" onClick={() => setTicks({})} disabled={!Object.values(ticks).some(Boolean)}>Clear my ticks (for the next eclipse)</button>
+      <button type="button" onClick={() => setTicks({})} disabled={!Object.values(ticks).some(Boolean)}>{tx('eclipsechecklist.clear_my_ticks_for_the')}</button>
     </div>
   )
 }

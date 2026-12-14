@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, useAction } from './ui'
+import { t, rich } from '../i18n'
 
-const gb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`)
+const gb = (b: number) => (b >= 1e9 ? t('platesolvesettings.b_gb', { b: (b / 1e9).toFixed(1) }) : t('platesolvesettings.b_mb', { b: Math.round(b / 1e6) }))
 const band = (s: number) => `${s}`
 
 /** Plate solving's index files: the longest focal length and the storage the user can give, what that comes to, and the background download. */
@@ -22,35 +23,35 @@ export function PlateSolveSettings({ status }: { status: Status | null }) {
   const pct = d.bytes_total > 0 ? Math.min(100, Math.round((d.bytes_done / d.bytes_total) * 100)) : 0
   return (
     <div className="solver-settings">
-      <p className="hint-text">Plate solving finds where the telescope points from the stars in a picture. It needs the free <code>astrometry.net</code> program and its star index files, which are large: a longer focal length sees a smaller piece of sky and needs bigger index files. Tell it the longest focal length you will solve at, and the storage you can spare.</p>
-      {!sv.program && <p className="gate-why hint-text" role="note"><b>The solver is not installed.</b> On the computer: <code>sudo apt install astrometry.net</code></p>}
+      <p className="hint-text">{rich('platesolvesettings.plate_solving_finds_where_the')}</p>
+      {!sv.program && <p className="gate-why hint-text" role="note">{rich('platesolvesettings.the_solver_is_not_installed')}</p>}
       <div className="solver-fields">
-        <label><span>Longest focal length (mm)</span><input type="number" inputMode="decimal" min={100} max={20000} step={100} value={fl} onChange={(e) => setFl(e.target.value)} aria-label="Longest focal length for plate solving in millimetres" /></label>
-        <label><span>Storage for index files (GB)</span><input type="number" inputMode="decimal" min={0.1} max={200} step={1} value={st} onChange={(e) => setSt(e.target.value)} aria-label="Storage for plate solving index files in gigabytes" /></label>
+        <label><span>{t('platesolvesettings.longest_focal_length_mm')}</span><input type="number" inputMode="decimal" min={100} max={20000} step={100} value={fl} onChange={(e) => setFl(e.target.value)} aria-label={t('platesolvesettings.longest_focal_length_for_plate')} /></label>
+        <label><span>{t('platesolvesettings.storage_for_index_files_gb')}</span><input type="number" inputMode="decimal" min={0.1} max={200} step={1} value={st} onChange={(e) => setSt(e.target.value)} aria-label={t('platesolvesettings.storage_for_plate_solving_index')} /></label>
       </div>
-      <div className="btnrow"><button type="button" disabled={!dirty || !valid || busy} onClick={() => void save()}>Save</button></div>
+      <div className="btnrow"><button type="button" disabled={!dirty || !valid || busy} onClick={() => void save()}>{t('platesolvesettings.save')}</button></div>
       <p className="hint-text" role="status">
-        At {sv.settings.max_focal_length_mm} mm the picture is about <b>{sv.plan.field_arcmin.toFixed(1)}′</b> high. Needs about <b>{gb(sv.plan.bytes)}</b> ({sv.plan.series.length ? `index ${sv.plan.series.map(band).join(', ')}` : 'nothing fits'}).
-        {sv.plan.limited && <> <b>The storage limit leaves out</b> bands that would help: for the best chance, allow about {gb(sv.plan.recommended_bytes)}.</>}
+        {rich('platesolvesettings.at_max_focal_length_mm', { max_focal_length_mm: sv.settings.max_focal_length_mm, field_arcmin: sv.plan.field_arcmin.toFixed(1), bytes: gb(sv.plan.bytes) })}{sv.plan.series.length ? t('platesolvesettings.index_series', { series: sv.plan.series.map(band).join(', ') }) : t('platesolvesettings.nothing_fits')}).
+        {sv.plan.limited && <> {' '}{rich('platesolvesettings.the_storage_limit_leaves_out', { recommended_bytes: gb(sv.plan.recommended_bytes) })}</>}
       </p>
-      <p className="hint-text">Installed: {sv.installed.length ? `${gb(have)}, index ${sv.installed.map((i) => `${i.series}${i.files < i.of ? ` (${i.files}/${i.of})` : ''}`).join(', ')}` : 'nothing yet'}. Folder: <code>{sv.dir}</code></p>
+      <p className="hint-text">{t('platesolvesettings.installed')}{' '}{sv.installed.length ? `${gb(have)}, index ${sv.installed.map((i) => `${i.series}${i.files < i.of ? ` (${i.files}/${i.of})` : ''}`).join(', ')}` : t('platesolvesettings.nothing_yet')}{rich('platesolvesettings.folder_dir', { dir: sv.dir })}</p>
       {d.running || missing.length > 0 ? (
-        <div role="group" aria-label="Download of the index files">
+        <div role="group" aria-label={t('platesolvesettings.download_of_the_index_files')}>
           {d.running && (
             <>
-              <progress max={100} value={pct} aria-label="Download progress" style={{ width: '100%' }} />
-              <p className="hint-text" role="status">{d.paused ? 'Paused while a recording runs. ' : ''}{d.files_done} of {d.files_total} files, {gb(d.bytes_done)} of {gb(d.bytes_total)}{d.file ? ` · ${d.file}` : ''}. It goes on by itself after a restart.</p>
+              <progress max={100} value={pct} aria-label={t('platesolvesettings.download_progress')} style={{ width: '100%' }} />
+              <p className="hint-text" role="status">{d.paused ? t('platesolvesettings.paused_while_a_recording_runs') : ''}{t('platesolvesettings.files_done_of_files_total', { files_done: d.files_done, files_total: d.files_total, bytes_done: gb(d.bytes_done), bytes_total: gb(d.bytes_total) })}{d.file ? ` · ${d.file}` : ''}{t('platesolvesettings.it_goes_on_by_itself')}</p>
             </>
           )}
           {d.error && <p className="solve-fail" role="alert">{d.error}</p>}
           <div className="btnrow">
             {d.running
-              ? <button type="button" disabled={busy} onClick={() => void run(() => api('POST', '/solver/download', { action: 'stop' }))}>Stop the download</button>
-              : <button type="button" disabled={busy || !sv.program || sv.plan.series.length === 0 || dirty} onClick={() => void run(() => api('POST', '/solver/download', { action: 'start' }))}>{have > 0 ? 'Continue the download' : 'Download the index files'}</button>}
+              ? <button type="button" disabled={busy} onClick={() => void run(() => api('POST', '/solver/download', { action: 'stop' }))}>{t('platesolvesettings.stop_the_download')}</button>
+              : <button type="button" disabled={busy || !sv.program || sv.plan.series.length === 0 || dirty} onClick={() => void run(() => api('POST', '/solver/download', { action: 'start' }))}>{have > 0 ? t('platesolvesettings.continue_the_download') : t('platesolvesettings.download_the_index_files')}</button>}
           </div>
-          {!d.running && dirty && <p className="hint-text">Save the numbers first.</p>}
+          {!d.running && dirty && <p className="hint-text">{t('platesolvesettings.save_the_numbers_first')}</p>}
         </div>
-      ) : <p className="hint-text"><b>Everything planned is installed.</b></p>}
+      ) : <p className="hint-text">{rich('platesolvesettings.everything_planned_is_installed')}</p>}
       <ErrorLine error={err} />
     </div>
   )

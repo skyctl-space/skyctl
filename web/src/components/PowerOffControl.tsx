@@ -1,5 +1,6 @@
 import { api, Status } from '../api'
 import { ErrorLine, Switch, useAction } from './ui'
+import { t } from '../i18n'
 
 /**
  * What happens when a recording finishes by itself (a set number of repeats or cycles, or a limit), asked for here and armed for that one recording:
@@ -13,22 +14,22 @@ export function PowerOffControl({ status, home, setHome }: { status: Status | nu
   const available = !!status?.power_off_available
   const cooler = status?.camera?.cooler
   const hasCooler = !!cooler?.available
-  const why = !available ? "Powering the Pi off needs the permission the package installs (a polkit rule): it is not there. Reinstall the package." : null
+  const why = !available ? t('poweroffcontrol.powering_the_pi_off_needs') : null
   return (
-    <div className="poweroff" role="group" aria-label="When the recording finishes by itself">
-      <h3 className="sr-only">When the recording finishes by itself</h3>
-      <Switch label="Send the mount home" checked={home || !!po} disabled={!status?.mount || !!po} onChange={setHome}
-        hint={!status?.mount ? 'Connect the mount first (Aim tab).' : po ? 'The Pi powers off after the mount is home, so this stays on while that is armed.' : 'Guiding stops and the mount slews to its home position, which suits an unattended plan. Not when you press Stop or the recording fails.'} />
+    <div className="poweroff" role="group" aria-label={t('poweroffcontrol.when_the_recording_finishes_by')}>
+      <h3 className="sr-only">{t('poweroffcontrol.when_the_recording_finishes_by')}</h3>
+      <Switch label={t('poweroffcontrol.send_the_mount_home')} checked={home || !!po} disabled={!status?.mount || !!po} onChange={setHome}
+        hint={!status?.mount ? t('poweroffcontrol.connect_the_mount_first_aim') : po ? t('poweroffcontrol.the_pi_powers_off_after') : t('poweroffcontrol.guiding_stops_and_the_mount')} />
       {hasCooler && (
-        <Switch label="Switch the camera's cooler off when the recording finishes by itself" checked={!!status?.cooler_off_when_done}
+        <Switch label={t('poweroffcontrol.switch_the_camera_s_cooler')} checked={!!status?.cooler_off_when_done}
           onChange={(on) => run(() => api('PUT', '/cooler-off-when-done', { enabled: on }))}
-          hint="The cooler is switched off at once. The Pi stays on. Not when you press Stop or the recording fails." />
+          hint={t('poweroffcontrol.the_cooler_is_switched_off')} />
       )}
-      <Switch label="Power off the Pi when the recording finishes by itself" checked={!!po} disabled={!available} describedBy={why ? 'poweroff-why' : undefined}
+      <Switch label={t('poweroffcontrol.power_off_the_pi_when')} checked={!!po} disabled={!available} describedBy={why ? 'poweroff-why' : undefined}
         onChange={(on) => run(() => api('PUT', '/power-off-when-done', { enabled: on }))}
-        hint={`When a recording with a set number of repeats, cycles, frames or time finishes: the mount goes home${hasCooler ? ', a cooler that is on is switched off' : ''}, the stacking finishes, a 60 second countdown (switch this off to cancel) and the Pi powers off. Not when you press Stop or the recording fails. The Pi cannot be switched on again from here: use its power button.`} />
+        hint={t('poweroffcontrol.when_a_recording_with_a', { hasCooler: hasCooler ? t('poweroffcontrol.a_cooler_that_is_on') : '' })} />
       {why && <p className="gate-why hint-text" id="poweroff-why" role="note">{why}</p>}
-      {po && <p role="status" aria-live="polite"><b>{po.phase === 'countdown' ? `Power off in ${po.seconds_left} s` : po.phase === 'armed' ? 'Armed' : 'Waiting to power off'}</b> · {po.message}</p>}
+      {po && <p role="status" aria-live="polite"><b>{po.phase === 'countdown' ? t('poweroffcontrol.power_off_in_seconds_left', { seconds_left: po.seconds_left }) : po.phase === 'armed' ? t('poweroffcontrol.armed') : t('poweroffcontrol.waiting_to_power_off')}</b> · {po.message}</p>}
       <ErrorLine error={err} />
     </div>
   )

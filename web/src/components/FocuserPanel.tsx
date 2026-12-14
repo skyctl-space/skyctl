@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, Autofocus, Status } from '../api'
 import { Disclosure, ErrorLine, Field, Segmented, Switch, useAction } from './ui'
+import { t, rich } from '../i18n'
 
 interface Found { driver: string; id: string; name: string }
 
@@ -40,24 +41,24 @@ export function FocuserPanel({ status }: { status: Status | null }) {
   if (!f) {
     return (
       <div>
-        <p className="hint-text">No focuser is connected. A ZWO EAF on the camera's USB hub is found by itself when it is plugged in; if it is not, press Rescan.</p>
+        <p className="hint-text">{t('focuserpanel.no_focuser_is_connected_a')}</p>
         <div className="field">
-          <label htmlFor="foc-pick">Focuser</label>
+          <label htmlFor="foc-pick">{t('focuserpanel.focuser')}</label>
           <select id="foc-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
-            {list.length === 0 && <option value="">no focusers found</option>}
+            {list.length === 0 && <option value="">{t('focuserpanel.no_focusers_found')}</option>}
             {list.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
           </select>
         </div>
         <div className="btnrow">
-          <button type="button" onClick={rescan}>Rescan</button>
-          <button type="button" className="primary grow" disabled={!sel} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/focuser/open', { driver, id })) }}>Connect focuser</button>
+          <button type="button" onClick={rescan}>{t('focuserpanel.rescan')}</button>
+          <button type="button" className="primary grow" disabled={!sel} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/focuser/open', { driver, id })) }}>{t('focuserpanel.connect_focuser')}</button>
         </div>
         <ErrorLine error={err} />
       </div>
     )
   }
 
-  const off = recording ? 'The focuser does not move while a recording runs: it would spoil the frames being taken. Stop the recording first.' : f.hand_control ? 'The focuser is being turned with its hand controller.' : null
+  const off = recording ? t('focuserpanel.the_focuser_does_not_move') : f.hand_control ? t('focuserpanel.the_focuser_is_being_turned') : null
   const move = (body: { to?: number; by?: number }) => run(() => api('POST', '/focuser/move', body))
   const n = parseInt(step, 10)
   const pct = f.max_step > 0 ? Math.min(100, (f.position / f.max_step) * 100) : 0
@@ -66,68 +67,68 @@ export function FocuserPanel({ status }: { status: Status | null }) {
   const differs = f.setup_position != null && f.setup_position !== f.position
   return (
     <div className="focuser">
-      {f.driver === 'gemini' && <p className="hint-text" role="note">This driver for the Gemini focuser has been tried on one unit only (firmware 338). Try a small move up and back first, with the draw tube free, and tell us how it went (issue #185 on GitHub).</p>}
-      <div className="focuser-pos" role="group" aria-label="Focuser position">
-        <output aria-live="polite"><b>{f.position}</b> of {f.max_step}{f.moving ? <span className="muted"> · moving{f.target != null ? ` to ${f.target}` : ''}…</span> : null}</output>
+      {f.driver === 'gemini' && <p className="hint-text" role="note">{t('focuserpanel.this_driver_for_the_gemini')}</p>}
+      <div className="focuser-pos" role="group" aria-label={t('focuserpanel.focuser_position')}>
+        <output aria-live="polite">{rich('focuserpanel.position_of_max_step', { position: f.position, max_step: f.max_step })}{f.moving ? <span className="muted"> {' '}{t('focuserpanel.moving')}{f.target != null ? t('focuserpanel.to_target', { target: f.target }) : ''}…</span> : null}</output>
         <div className="focuser-bar" aria-hidden="true"><div style={{ width: `${pct}%` }} /></div>
       </div>
-      <Segmented label="Step" value={step} onChange={setStep} options={STEPS.map((s) => ({ id: s, label: s }))} />
+      <Segmented label={t('focuserpanel.step')} value={step} onChange={setStep} options={STEPS.map((s) => ({ id: s, label: s }))} />
       <div className="btnrow tight">
-        <button type="button" className="grow" disabled={!!off || f.position <= 0} aria-describedby={off ? 'focuser-why' : undefined} aria-label={`Move ${n} steps down`} onClick={() => move({ by: -n })}>− {n}</button>
-        <button type="button" className="grow" disabled={!!off || f.position >= f.max_step} aria-describedby={off ? 'focuser-why' : undefined} aria-label={`Move ${n} steps up`} onClick={() => move({ by: n })}>+ {n}</button>
-        <button type="button" className="danger" disabled={!f.moving} onClick={() => run(() => api('POST', '/focuser/halt'))}>Stop</button>
+        <button type="button" className="grow" disabled={!!off || f.position <= 0} aria-describedby={off ? 'focuser-why' : undefined} aria-label={t('focuserpanel.move_number_steps_down', { number: n })} onClick={() => move({ by: -n })}>− {n}</button>
+        <button type="button" className="grow" disabled={!!off || f.position >= f.max_step} aria-describedby={off ? 'focuser-why' : undefined} aria-label={t('focuserpanel.move_number_steps_up', { number: n })} onClick={() => move({ by: n })}>+ {n}</button>
+        <button type="button" className="danger" disabled={!f.moving} onClick={() => run(() => api('POST', '/focuser/halt'))}>{t('focuserpanel.stop')}</button>
       </div>
       <div className="btnrow tight">
-        <Field label="Go to position">{(id) => <input id={id} type="number" inputMode="numeric" min={0} max={f.max_step} value={goto} placeholder={String(f.position)} onChange={(e) => setGoto(e.target.value)} />}</Field>
-        <button type="button" disabled={!!off || !goOk} aria-describedby={off ? 'focuser-why' : undefined} onClick={() => goOk && move({ to: goTo! }).then(() => setGoto(''))}>Go</button>
+        <Field label={t('focuserpanel.go_to_position')}>{(id) => <input id={id} type="number" inputMode="numeric" min={0} max={f.max_step} value={goto} placeholder={String(f.position)} onChange={(e) => setGoto(e.target.value)} />}</Field>
+        <button type="button" disabled={!!off || !goOk} aria-describedby={off ? 'focuser-why' : undefined} onClick={() => goOk && move({ to: goTo! }).then(() => setGoto(''))}>{t('focuserpanel.go')}</button>
       </div>
       {off && <p className="gate-why hint-text" id="focuser-why" role="note">{off}</p>}
       <div className="focuser-setup">
         <p className="hint-text">
-          {f.setup ? <>Optical setup <b>{f.setup}</b>: {f.setup_position != null ? <>in focus at <b>{f.setup_position}</b>{differs ? <>, the focuser is at {f.position}</> : <>, as now</>}</> : 'no focus position saved yet'}.</> : 'No optical setup is active: choose or save one (More, Optical setup) to remember a focus position for it.'}
+          {f.setup ? <>{rich('focuserpanel.optical_setup_setup', { setup: f.setup })}{' '}{f.setup_position != null ? <>{rich('focuserpanel.in_focus_at_setup_position', { setup_position: f.setup_position })}{differs ? <>{t('focuserpanel.the_focuser_is_at_position', { position: f.position })}</> : <>{t('focuserpanel.as_now')}</>}</> : t('focuserpanel.no_focus_position_saved_yet')}.</> : t('focuserpanel.no_optical_setup_is_active')}
         </p>
         <div className="btnrow tight">
-          <button type="button" className="grow" disabled={!f.setup || f.moving} title={f.setup ? undefined : 'Choose or save an optical setup first'} onClick={() => run(() => api('POST', '/focuser/save-position'))}>Save position for this setup</button>
-          <button type="button" className="grow" disabled={!!off || f.setup_position == null || !differs} aria-describedby={off ? 'focuser-why' : undefined} onClick={() => move({ to: f.setup_position! })}>Go to {f.setup_position ?? 'saved'}</button>
+          <button type="button" className="grow" disabled={!f.setup || f.moving} title={f.setup ? undefined : t('focuserpanel.choose_or_save_an_optical')} onClick={() => run(() => api('POST', '/focuser/save-position'))}>{t('focuserpanel.save_position_for_this_setup')}</button>
+          <button type="button" className="grow" disabled={!!off || f.setup_position == null || !differs} aria-describedby={off ? 'focuser-why' : undefined} onClick={() => move({ to: f.setup_position! })}>{t('focuserpanel.go_to')}{' '}{f.setup_position ?? 'saved'}</button>
         </div>
       </div>
       <div className="focuser-af">
-        <h4>Autofocus</h4>
+        <h4>{t('focuserpanel.autofocus')}</h4>
         {(() => {
           const af = f.autofocus
           const running = af?.state === 'running'
           const camera = !!status?.camera
-          const why = recording ? 'Autofocus does not run while a recording runs.' : !camera ? 'Autofocus judges the picture: open the camera first.' : off
+          const why = recording ? t('focuserpanel.autofocus_does_not_run_while') : !camera ? t('focuserpanel.autofocus_judges_the_picture_open') : off
           return (
             <>
-              <Segmented label="Look this far either side" value={range} onChange={setRange} disabled={running} options={RANGES.map((s) => ({ id: s, label: `±${s}` }))} />
+              <Segmented label={t('focuserpanel.look_this_far_either_side')} value={range} onChange={setRange} disabled={running} options={RANGES.map((s) => ({ id: s, label: `±${s}` }))} />
               <div className="btnrow tight">
                 {running
-                  ? <button type="button" className="danger grow" onClick={() => run(() => api('POST', '/focuser/autofocus/stop'))}>Stop autofocus</button>
-                  : <button type="button" className="grow" disabled={!!why} aria-describedby={why ? 'af-why' : undefined} onClick={() => run(() => api('POST', '/focuser/autofocus', { span: parseInt(range, 10) }))}>Start autofocus</button>}
+                  ? <button type="button" className="danger grow" onClick={() => run(() => api('POST', '/focuser/autofocus/stop'))}>{t('focuserpanel.stop_autofocus')}</button>
+                  : <button type="button" className="grow" disabled={!!why} aria-describedby={why ? 'af-why' : undefined} onClick={() => run(() => api('POST', '/focuser/autofocus', { span: parseInt(range, 10) }))}>{t('focuserpanel.start_autofocus')}</button>}
               </div>
               {why && !running && <p className="gate-why hint-text" id="af-why" role="note">{why}</p>}
-              {!why && !af && <p className="hint-text">It moves the focuser through nine positions, scores the picture at each (the focus assist's score), and goes to the sharpest, always arriving from below. Have the Sun or planet in view, tracking, and the exposure right.</p>}
+              {!why && !af && <p className="hint-text">{t('focuserpanel.it_moves_the_focuser_through')}</p>}
               {af && <AutofocusResult af={af} />}
               {af?.state === 'done' && !running && (
-                <button type="button" className="wide" disabled={!!why} onClick={() => run(() => api('POST', '/focuser/autofocus', { span: 100, points: 9, bursts: 6 }))}>Finer pass: ±100 around here, more averaging</button>
+                <button type="button" className="wide" disabled={!!why} onClick={() => run(() => api('POST', '/focuser/autofocus', { span: 100, points: 9, bursts: 6 }))}>{t('focuserpanel.finer_pass_100_around_here')}</button>
               )}
             </>
           )
         })()}
       </div>
-      <Disclosure title="Focuser settings" summary={`maximum ${f.max_step}, backlash ${f.backlash}${f.reverse ? ', reversed' : ''}${f.beep ? '' : ', quiet'}`}>
+      <Disclosure title={t('focuserpanel.focuser_settings')} summary={t('focuserpanel.maximum_max_step_backlash_backlash', { max_step: f.max_step, backlash: f.backlash, reverse: f.reverse ? t('focuserpanel.reversed') : '', beep: f.beep ? '' : t('focuserpanel.quiet') })}>
         <div className="grid2">
-          <Field label="Maximum position" hint={`Up to ${f.hardware_max_step}. The focuser will not be sent further.`}>{(id) => <input id={id} type="number" inputMode="numeric" min={1} max={f.hardware_max_step} value={maxStep} onChange={(e) => setMaxStep(e.target.value)} />}</Field>
-          <Field label="Backlash" hint="Extra steps when the direction changes (0 to 999).">{(id) => <input id={id} type="number" inputMode="numeric" min={0} max={999} value={backlash} onChange={(e) => setBacklash(e.target.value)} />}</Field>
+          <Field label={t('focuserpanel.maximum_position')} hint={t('focuserpanel.up_to_hardware_max_step', { hardware_max_step: f.hardware_max_step })}>{(id) => <input id={id} type="number" inputMode="numeric" min={1} max={f.hardware_max_step} value={maxStep} onChange={(e) => setMaxStep(e.target.value)} />}</Field>
+          <Field label={t('focuserpanel.backlash')} hint={t('focuserpanel.extra_steps_when_the_direction')}>{(id) => <input id={id} type="number" inputMode="numeric" min={0} max={999} value={backlash} onChange={(e) => setBacklash(e.target.value)} />}</Field>
         </div>
-        <button type="button" className="wide" disabled={maxStep === String(f.max_step) && backlash === String(f.backlash)} onClick={() => run(() => api('PUT', '/focuser/settings', { max_step: parseInt(maxStep, 10), backlash: parseInt(backlash, 10) }))}>Apply maximum and backlash</button>
-        <Switch label="Reverse direction" checked={f.reverse} onChange={(v) => run(() => api('PUT', '/focuser/settings', { reverse: v }))} hint="Swaps which way + moves." />
-        <Switch label="Beep when it moves" checked={f.beep} onChange={(v) => run(() => api('PUT', '/focuser/settings', { beep: v }))} hint="The focuser's own beeper (on at the factory)." />
-        <button type="button" className="wide" disabled={!!off || f.moving} onClick={() => { if (window.confirm(`Call the present position ${f.position} zero? The focuser does not move; every position is counted from here.`)) run(() => api('PUT', '/focuser/settings', { position: 0 })) }}>Set the present position as zero…</button>
+        <button type="button" className="wide" disabled={maxStep === String(f.max_step) && backlash === String(f.backlash)} onClick={() => run(() => api('PUT', '/focuser/settings', { max_step: parseInt(maxStep, 10), backlash: parseInt(backlash, 10) }))}>{t('focuserpanel.apply_maximum_and_backlash')}</button>
+        <Switch label={t('focuserpanel.reverse_direction')} checked={f.reverse} onChange={(v) => run(() => api('PUT', '/focuser/settings', { reverse: v }))} hint={t('focuserpanel.swaps_which_way_moves')} />
+        <Switch label={t('focuserpanel.beep_when_it_moves')} checked={f.beep} onChange={(v) => run(() => api('PUT', '/focuser/settings', { beep: v }))} hint={t('focuserpanel.the_focuser_s_own_beeper')} />
+        <button type="button" className="wide" disabled={!!off || f.moving} onClick={() => { if (window.confirm(t('focuserpanel.call_the_present_position_position', { position: f.position }))) run(() => api('PUT', '/focuser/settings', { position: 0 })) }}>{t('focuserpanel.set_the_present_position_as')}</button>
       </Disclosure>
       <div className="btnrow tight">
-        <button type="button" className="quiet" onClick={() => run(() => api('POST', '/focuser/close'))}>Disconnect</button>
+        <button type="button" className="quiet" onClick={() => run(() => api('POST', '/focuser/close'))}>{t('focuserpanel.disconnect')}</button>
       </div>
       <ErrorLine error={err} />
     </div>
@@ -144,11 +145,11 @@ function AutofocusResult({ af }: { af: Autofocus }) {
   const X = (x: number) => P + (x1 > x0 ? ((x - x0) / (x1 - x0)) * (W - 2 * P) : (W - 2 * P) / 2)
   const Y = (y: number) => H - P - (y / y1) * (H - 2 * P)
   return (
-    <div className={`af-result af-${af.state}`} role="status" aria-live="polite">
-      <p><b>{af.state === 'running' ? `Autofocus, point ${Math.min(af.step + 1, af.of)} of ${af.of}` : af.state === 'done' ? 'Autofocus done' : af.state === 'stopped' ? 'Autofocus stopped' : 'Autofocus failed'}</b></p>
+    <div className={t('focuserpanel.af_result_af_state', { state: af.state })} role="status" aria-live="polite">
+      <p><b>{af.state === 'running' ? t('focuserpanel.autofocus_point_step_of_of', { step: Math.min(af.step + 1, af.of), of: af.of }) : af.state === 'done' ? t('focuserpanel.autofocus_done') : af.state === 'stopped' ? t('focuserpanel.autofocus_stopped') : t('focuserpanel.autofocus_failed')}</b></p>
       <p className="hint-text">{af.message}</p>
       {pts.length > 1 && (
-        <svg viewBox={`0 0 ${W} ${H}`} className="af-curve" role="img" aria-label={`Sharpness score at ${pts.length} focuser positions${af.best != null ? `, best at ${af.best}` : ''}`}>
+        <svg viewBox={`0 0 ${W} ${H}`} className="af-curve" role="img" aria-label={`Sharpness score at ${pts.length} focuser positions${af.best != null ? t('focuserpanel.best_at_best', { best: af.best }) : ''}`}>
           <polyline points={pts.map((p) => `${X(p[0])},${Y(p[1])}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="1.5" />
           {pts.map((p, i) => <circle key={i} cx={X(p[0])} cy={Y(p[1])} r="2.5" fill="currentColor" />)}
           {af.best != null && <line x1={X(af.best)} x2={X(af.best)} y1={P} y2={H - P} stroke="var(--accent)" strokeWidth="2" />}

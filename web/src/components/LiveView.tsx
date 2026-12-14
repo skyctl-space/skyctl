@@ -22,12 +22,13 @@ import { FilterWheelCard } from './FilterWheelCard'
 import { FlatCoverCard } from './FlatCoverCard'
 import { Rail } from './Rail'
 import { Stage } from './Stage'
+import { t as tx, rich } from '../i18n'
 
 /** Live image (MJPEG) with display filters, zoom/pan and a measurement overlay in frame-pixel coordinates. */
 function WidgetsCard({ hud }: { hud: ReturnType<typeof useHudLayout> }) {
   const [open, , closeIt] = useCard('widgets')
   if (!open) return null
-  return <PictureCard id="widgets" title="Widgets" label="Overlay widgets" testId="widgets-card" home="right" onClose={closeIt}><WidgetsPanel api={hud} onClose={closeIt} /></PictureCard>
+  return <PictureCard id="widgets" title={tx('liveview.widgets')} label={tx('liveview.overlay_widgets')} testId="widgets-card" home="right" onClose={closeIt}><WidgetsPanel api={hud} onClose={closeIt} /></PictureCard>
 }
 
 export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick, onPicked, region, full, openMore }: { openMore?: (focus: string) => void; full?: boolean; status: Status | null; display: Display; setDisplay: (p: Partial<Display>) => void; resetDisplay: () => void; anchorPick: boolean; onPicked: () => void; region: RegionApi }) {
@@ -93,7 +94,7 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
     let y = ((e.clientY - r.top) / r.height) * cam.height
     if (flipRot) { x = cam.width - x; y = cam.height - y } // the picture is turned: the tap is in sensor coordinates
     onPicked()
-    try { await api('POST', '/tracking/start', { mode: 'anchor', x, y }) } catch (err) { reportError(err, 'Tracking the feature') }
+    try { await api('POST', '/tracking/start', { mode: 'anchor', x, y }) } catch (err) { reportError(err, tx('liveview.tracking_the_feature')) }
   }
 
   const rail = (
@@ -101,13 +102,13 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
       zoomIn={() => { const zoom = Math.min(8, d.zoom * 1.5); setDisplay({ zoom, ...(box.current ? clampPan(zoom, d.panX, d.panY) : {}) }) }}
       zoomOut={() => { const zoom = Math.max(1, d.zoom / 1.5); setDisplay({ zoom, ...(box.current ? clampPan(zoom, d.panX, d.panY) : {}) }) }}
       stretch={stretch} toggleStretch={() => setStretch(!stretch)}
-      prominence={{ on: !!status?.coronagraph?.enabled, why: (!status?.sun && !status?.coronagraph?.enabled) ? (why(profileOf(status), 'corona') ?? 'It needs the Sun in view.') : why(profileOf(status), 'corona'), toggle: () => api('PUT', '/coronagraph', { enabled: !status?.coronagraph?.enabled, scale: status?.coronagraph?.scale ?? 1.03 }).catch((e) => reportError(e, 'Prominence view')) }}
+      prominence={{ on: !!status?.coronagraph?.enabled, why: (!status?.sun && !status?.coronagraph?.enabled) ? (why(profileOf(status), 'corona') ?? tx('liveview.it_needs_the_sun_in')) : why(profileOf(status), 'corona'), toggle: () => api('PUT', '/coronagraph', { enabled: !status?.coronagraph?.enabled, scale: status?.coronagraph?.scale ?? 1.03 }).catch((e) => reportError(e, tx('liveview.prominence_view'))) }}
       overlays={d.overlays} toggleOverlays={() => setDisplay({ overlays: !d.overlays })}
       region={{ why: regionWhy(status), start: region.start }} />
   )
   const widgetsCard = <><WidgetsCard hud={hud} /><DisplayCard status={status} display={display} setDisplay={setDisplay} reset={resetDisplay} /></>
   const cards = <><Stage opacity={hud.opacity} full={full}>{!!cam && !selecting && <HudLayer status={status} api={hud} previewFps={d.fps} />}<SolveOverlay status={status} /><GotoCard status={status} openMore={openMore} /><SlewPad status={status} /><FocusCard status={status} /><RotatorCard status={status} /><FilterWheelCard status={status} /><FlatCoverCard status={status} />{widgetsCard}</Stage><FlipTimeline status={status} /></>
-  if (!cam) return <div className="live-row">{rail}<div className="live-main"><div className="placeholder"><div><b>No camera open</b><br />Open a camera to see the {noun(profileOf(status))}.</div></div>{cards}</div></div>
+  if (!cam) return <div className="live-row">{rail}<div className="live-main"><div className="placeholder"><div>{rich('liveview.no_camera_open')}<br />{tx('liveview.open_a_camera_to_see', { status: noun(profileOf(status)) })}</div></div>{cards}</div></div>
   const W = cam.width, H = cam.height
   const stroke = Math.max(1.5, W / 500) / d.zoom
   const cx = W / 2, cy = H / 2
@@ -133,12 +134,12 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
         <filter id="rf-tint-orange" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values={matrix(1, 0.5, 0.08)} /></filter>
         <filter id="rf-tint-red" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values={matrix(1, 0.12, 0.05)} /></filter>
       </svg>
-      <div ref={inner} className="zoomed" style={{ transform: `translate(${d.panX}px, ${d.panY}px) scale(${d.zoom})` }}>
-        <img src={`/stream.mjpg?fps=${d.fps}${streamTry ? `&r=${streamTry}` : ''}`} alt="live view" draggable={false} style={{ filter: cssFilter(d), transform: flipRot ? 'rotate(180deg)' : undefined }}
+      <div ref={inner} className="zoomed" style={{ transform: tx('liveview.translate_panx_px_pany_px', { panX: d.panX, panY: d.panY, zoom: d.zoom }) }}>
+        <img src={`/stream.mjpg?fps=${d.fps}${streamTry ? `&r=${streamTry}` : ''}`} alt={tx('liveview.live_view')} draggable={false} style={{ filter: cssFilter(d), transform: flipRot ? 'rotate(180deg)' : undefined }}
           onLoad={() => { errors.current = 0; force((n) => n + 1) }}
           onError={() => { window.clearTimeout(retryTimer.current); errors.current += 1; retryTimer.current = window.setTimeout(() => setStreamTry((n) => n + 1), Math.min(10000, 800 * 2 ** Math.min(errors.current, 4))) }} />
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" style={d.overlays ? undefined : { display: 'none' }}>
-          <g fill="none" strokeWidth={stroke} transform={flipRot ? `rotate(180 ${cx} ${cy})` : undefined}>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={tx('liveview.xmidymid_meet')} style={d.overlays ? undefined : { display: 'none' }}>
+          <g fill="none" strokeWidth={stroke} transform={flipRot ? tx('liveview.rotate_180_cx_cy', { cx, cy }) : undefined}>
             {d.grid && <path stroke="#ff3b30" opacity={0.4} d={`M${W / 3} 0V${H}M${(2 * W) / 3} 0V${H}M0 ${H / 3}H${W}M0 ${(2 * H) / 3}H${W}`} />}
             {d.rings > 0 && (
               <g stroke="#ff3b30" opacity={0.9}>
@@ -191,11 +192,11 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
       <div className="hud" data-testid="size-label">{status?.roi ? regionLabel({ x: status.roi.x, y: status.roi.y, w: status.roi.width, h: status.roi.height }, { w: status.roi.sensor_width, h: status.roi.sensor_height }, status.roi.limits, cam.binning ?? 1) : `${W}×${H}`}{hint && ` · ${hint}`}</div>
       {cam.manual_exposure && cam.picture_ready === false && (
         <div className="still-hint" role="status" data-testid="still-hint">
-          <b>{cam.exposing ? 'Exposing…' : 'Still mode: nothing exposed yet'}</b>
-          <span>{cam.exposing ? 'The picture appears here when the exposure ends.' : 'The camera rests until you press Expose (the red button under the picture). The picture stays here until the next one.'}</span>
+          <b>{cam.exposing ? tx('liveview.exposing') : tx('liveview.still_mode_nothing_exposed_yet')}</b>
+          <span>{cam.exposing ? tx('liveview.the_picture_appears_here_when') : tx('liveview.the_camera_rests_until_you')}</span>
         </div>
       )}
-      {anchorPick && <div className="hint" role="status">Tap a feature (sunspot, filament, plage) to track it</div>}
+      {anchorPick && <div className="hint" role="status">{tx('liveview.tap_a_feature_sunspot_filament')}</div>}
     </div>
     </div>
     {!selecting && cards}

@@ -105,20 +105,23 @@ for (const file of listFiles(SRC)) {
   const baseName = (e) => {
     let x = e
     while (ts.isNonNullExpression(x) || ts.isParenthesizedExpression(x) || ts.isAsExpression(x)) x = x.expression
-    let name = 'v'
+    let name = 'value'
     if (ts.isIdentifier(x)) name = x.text
     else if (ts.isPropertyAccessExpression(x)) name = x.name.text
     else if (ts.isCallExpression(x)) {
       const c = x.expression
       if (ts.isPropertyAccessExpression(c)) {
-        const r = baseName(c.expression)
-        name = ['toFixed', 'toString', 'round', 'floor'].includes(c.name.text) && r !== 'v' ? r : /^(Math|String|Number)$/.test(c.expression.getText()) && x.arguments[0] ? baseName(x.arguments[0]) : c.name.text === 'toFixed' ? 'n' : r
-      } else if (x.arguments[0]) name = baseName(x.arguments[0])
-    } else if (ts.isBinaryExpression(x)) name = baseName(x.left)
+        const obj = c.expression.getText()
+        if (/^(Math|Number|String)$/.test(obj) && x.arguments[0]) name = baseName(x.arguments[0])
+        else name = baseName(c.expression)
+      } else if (/^(t|tx)$/.test(c.getText()) && x.arguments[0] && ts.isStringLiteral(x.arguments[0])) name = x.arguments[0].text.split('.').pop().split('_')[0]
+      else if (x.arguments[0]) name = baseName(x.arguments[0])
+    } else if (ts.isConditionalExpression(x)) name = baseName(x.condition)
+    else if (ts.isBinaryExpression(x)) name = baseName(x.left)
     else if (ts.isElementAccessExpression(x)) name = baseName(x.expression)
-    name = name.replace(/[^A-Za-z0-9_]/g, '') || 'v'
-    if (/^\d/.test(name)) name = 'v'
-    return name
+    name = name.replace(/[^A-Za-z0-9_]/g, '') || 'value'
+    if (/^\d/.test(name)) name = 'value'
+    return ({ e: 'error', n: 'number', i: 'number', x: 'value', v: 'value', m: 'value', s: 'seconds', t: 'value' })[name] ?? name
   }
   const nameOf = (e) => {
     const name = baseName(e)
@@ -130,13 +133,14 @@ for (const file of listFiles(SRC)) {
   const simple = (e) => {
     let ok = true
     const walk = (n) => {
-      if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n) || ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n) || ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isConditionalExpression(n) || ts.isObjectLiteralExpression(n)) ok = false
-      if (ts.isBinaryExpression(n) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken].includes(n.operatorToken.kind)) ok = false
-      if (ts.isBinaryExpression(n) && /[=!]==?/.test(n.operatorToken.getText())) ok = false // a plural test, a state test
+      const parentCompare = n.parent && ts.isBinaryExpression(n.parent) && /^(===|!==|==|!=)$/.test(n.parent.operatorToken.getText())
+      if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && !parentCompare && hasLetters(n.text) && !(ts.isCallExpression(n.parent) && /^(t|tx|rich)$/.test(n.parent.expression.getText()))) ok = false
+      if (ts.isTemplateExpression(n) || ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n) || ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isObjectLiteralExpression(n)) ok = false
+      if (ts.isBinaryExpression(n) && /^(===|!==|==|!=|>|>=)$/.test(n.operatorToken.getText()) && ts.isNumericLiteral(n.right) && /^[01]$/.test(n.right.text) && n.parent && ts.isConditionalExpression(n.parent) && n.parent.condition === n) ok = false // a plural test
       if (ok) ts.forEachChild(n, walk)
     }
     walk(e)
-    return ok && e.getText().length < 90
+    return ok && e.getText().length < 140
   }
 
   const call = (key, params, isRich) => {
@@ -170,7 +174,8 @@ for (const file of listFiles(SRC)) {
     if (!r || !hasLetters(r[0]) || ident(r[0])) return false
     if (UNITS.has(r[0].trim())) return false
     const key = keyFor(scope, r[0])
-    edits.push([n.getStart(), n.getEnd(), call(key, r[1], false), tag])
+    const code = call(key, r[1], false)
+    edits.push([n.getStart(), n.getEnd(), ts.isJsxAttribute(n.parent) ? `{${code}}` : code, tag])
     converted++
     return true
   }
@@ -211,7 +216,7 @@ for (const file of listFiles(SRC)) {
     const params = []
     let hasInline = false
     const piece = (c) => {
-      if (ts.isJsxText(c)) { msg += decode(cleanJsx(c.getText())); return true }
+      if (ts.isJsxText(c)) { msg += decode(cleanJsx(c.text)); return true }
       if (ts.isJsxExpression(c) && c.expression && simple(c.expression)) {
         if (ts.isStringLiteral(c.expression) || ts.isNumericLiteral(c.expression)) return false
         const nm = nameOf(c.expression)
@@ -232,7 +237,7 @@ for (const file of listFiles(SRC)) {
       return false
     }
     for (const c of children) {
-      if (ts.isJsxText(c) && !/[^\s]/.test(c.getText()) && !/^[^\n]+$/.test(c.getText())) { nodes.push(c); piece(c); continue }
+      if (ts.isJsxText(c) && !/[^\s]/.test(c.text) && !/^[^\n]+$/.test(c.text)) { nodes.push(c); piece(c); continue }
       if (!piece(c)) return null
       nodes.push(c)
     }
@@ -277,7 +282,7 @@ for (const file of listFiles(SRC)) {
       // children that break a run: look inside for display strings in expressions and nested elements
       if (ts.isJsxExpression(c) && c.expression) displayExpr(c.expression)
       else if (ts.isJsxText(c)) {
-        const s = decode(cleanJsx(c.getText()))
+        const s = decode(cleanJsx(c.text))
         if (hasLetters(s) && !SKIP_PARENT.has(tagName)) flag(c, s)
       }
       i++

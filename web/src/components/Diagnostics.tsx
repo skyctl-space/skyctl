@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, Switch, useAction } from './ui'
+import { t, rich } from '../i18n'
 
 type Diag = {
   available: boolean
@@ -11,7 +12,7 @@ type Diag = {
   crashes?: number
 }
 
-const kb = (b: number) => (b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`)
+const kb = (b: number) => (b >= 1e6 ? t('diagnostics.b_mb', { b: (b / 1e6).toFixed(1) }) : t('diagnostics.value_kb', { value: Math.max(1, Math.round(b / 1e3)) }))
 /** "rustflare-diag-2026-12-08_143000.tgz" to "2026-12-08 14:30" (the name is local time). */
 const madeAt = (n: string) => n.replace(/^rustflare-diag-/, '').replace(/\.tgz$/, '').replace('_', ' ').replace(/(\d\d)(\d\d)(\d\d)$/, '$1:$2')
 
@@ -49,30 +50,28 @@ export function Diagnostics({ status }: { status: Status | null }) {
     try { await api('POST', '/diag/collect', { camera_test: cameraTest && !recording }) } catch (e) { setStarted(false); throw e }
   })
 
-  if (d && !d.available) return <p className="hint-text">{d.reason ?? 'Not available here.'}</p>
+  if (d && !d.available) return <p className="hint-text">{d.reason ?? t('diagnostics.not_available_here')}</p>
   const p = d?.progress
   return (
     <div className="diag">
       <p className="hint-text">
-        If a camera or a mount is not found, or the app crashes, this makes <b>one file</b> with what we need to find out why: the list of USB devices, the
-        computer's messages, the app's logs and a test of each camera. Your site, passwords and serial numbers are removed. Download it and email it to us.
-      </p>
-      <Switch label="Also test the cameras" checked={cameraTest && !recording} disabled={recording || running} onChange={setCameraTest}
-        hint="The app stops for about a minute and starts again; this page reconnects by itself." />
-      {recording && <p className="hint-text">A recording is running, so the camera test is off. Stop the recording to include it.</p>}
-      <button type="button" className="primary wide" disabled={busy || running} onClick={make}>{running ? 'Making the file…' : 'Make the diagnostic file'}</button>
-      {running && <p className="hint-text" role="status">{waiting ? 'The app is restarting after the camera test. This page reconnects by itself.' : (p?.step ? `Working: ${p.step}` : 'Starting…')}</p>}
-      {p?.state === 'failed' && !running && <p className="hint-text" role="alert">It did not finish: {p.error ?? 'unknown reason'}. Try again, and tell us.</p>}
+        {rich('diagnostics.if_a_camera_or_a')}</p>
+      <Switch label={t('diagnostics.also_test_the_cameras')} checked={cameraTest && !recording} disabled={recording || running} onChange={setCameraTest}
+        hint={t('diagnostics.the_app_stops_for_about')} />
+      {recording && <p className="hint-text">{t('diagnostics.a_recording_is_running_so')}</p>}
+      <button type="button" className="primary wide" disabled={busy || running} onClick={make}>{running ? t('diagnostics.making_the_file') : t('diagnostics.make_the_diagnostic_file')}</button>
+      {running && <p className="hint-text" role="status">{waiting ? t('diagnostics.the_app_is_restarting_after') : (p?.step ? t('diagnostics.working_step', { step: p.step }) : t('diagnostics.starting'))}</p>}
+      {p?.state === 'failed' && !running && <p className="hint-text" role="alert">{t('diagnostics.it_did_not_finish')}{' '}{p.error ?? t('diagnostics.unknown_reason')}{t('diagnostics.try_again_and_tell_us')}</p>}
       {d?.file && !running && (
         <div className="diag-file">
-          <a className="btn-link wide" href="/api/diag/download" download={d.file.name}>Download {d.file.name}</a>
-          <p className="hint-text">Made {madeAt(d.file.name)} (the computer's local time), {kb(d.file.bytes)}. Email this file to us.</p>
+          <a className="btn-link wide" href="/api/diag/download" download={d.file.name}>{t('diagnostics.download_name', { name: d.file.name })}</a>
+          <p className="hint-text">{t('diagnostics.made_name_the_computer_s', { name: madeAt(d.file.name), bytes: kb(d.file.bytes) })}</p>
         </div>
       )}
       <p className="hint-text">
         {d?.recorder
-          ? `A crash recorder is running in the background${d.crashes ? `, and it has caught ${d.crashes} crash${d.crashes === 1 ? '' : 'es'}: they are in the file` : '. If the app crashes, make the file afterwards and the crash is in it'}.`
-          : 'The crash recorder is off, so a crash leaves less to look at. (In a terminal: sudo rustflare-diag watch-on.)'}
+          ? `A crash recorder is running in the background${d.crashes ? `, and it has caught ${d.crashes} crash${d.crashes === 1 ? '' : 'es'}: they are in the file` : t('diagnostics.if_the_app_crashes_make')}.`
+          : t('diagnostics.the_crash_recorder_is_off')}
       </p>
       <ErrorLine error={err} />
     </div>

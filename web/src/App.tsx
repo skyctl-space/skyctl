@@ -21,20 +21,25 @@ import { useSaved } from './saved'
 import { useStorage } from './components/Storage'
 import { StatusBar } from './components/StatusBar'
 import { RegionDone, RegionPanel, useRegion } from './components/RegionPanel'
+import { LanguageSwitch } from './i18n/LanguageSwitch'
+import { useLanguage } from './i18n'
 import { FirstRun, GuidesMenu, Tour, TourLevel } from './components/Tour'
+import { t as tx } from './i18n'
 
+// the labels are read when drawn (getters), so a change of language shows at once
 const TABS: { id: TabId; label: string }[] = [
-  { id: 'camera', label: 'Camera' },
-  { id: 'focus', label: 'Focus' },
-  { id: 'aim', label: 'Aim' },
-  { id: 'track', label: 'Track' },
-  { id: 'record', label: 'Record' },
-  { id: 'more', label: 'More' },
+  { id: 'camera', get label() { return tx('app.tab_camera') } },
+  { id: 'focus', get label() { return tx('app.tab_focus') } },
+  { id: 'aim', get label() { return tx('app.tab_aim') } },
+  { id: 'track', get label() { return tx('app.tab_track') } },
+  { id: 'record', get label() { return tx('app.tab_record') } },
+  { id: 'more', get label() { return tx('app.tab_more') } },
 ]
 
 
 
 export function App() {
+  useLanguage() // the whole page renders again when the language changes
   const { status, connected } = useStatus()
   const { data: storage } = useStorage()
   const cardOpen = useAnyCard()
@@ -83,7 +88,7 @@ export function App() {
   const goto = (t: TabId, f?: string) => { if (f && t === 'aim') setAimFocus({ id: f, nonce: Date.now() }); setTab(t) }
   const openMore = (id: string) => { setFocus({ id, nonce: Date.now() }); setTab('more') }
   const onSetupStep = (id: SetupStepId) => { if (id === 'optics') openMore('optics'); else if (id === 'site') openMore('site'); else if (id === 'mount') goto('aim', 'clock'); else goto('camera') }
-  const stopCapture = () => { api('POST', '/capture/stop').catch((e) => reportError(e, 'Stop')) }
+  const stopCapture = () => { api('POST', '/capture/stop').catch((e) => reportError(e, tx('app.stop'))) }
 
   // A mark on each tab says where the session stands without opening anything, and why (it is the tab's title and screen-reader text too).
   // A tab is ok only when its job is done; it warns only for something the user can act on.
@@ -93,31 +98,31 @@ export function App() {
   const tone = (id: TabId): { tone: Tone; reason: string } | null => {
     if (id === 'camera') {
       if (!cam) return null
-      return cam.saturated > 0.001 ? { tone: 'bad', reason: 'the picture is clipping: lower the exposure' } : { tone: 'ok', reason: 'camera open, no clipping' }
+      return cam.saturated > 0.001 ? { tone: 'bad', reason: tx('app.the_picture_is_clipping_lower') } : { tone: 'ok', reason: tx('app.camera_open_no_clipping') }
     }
     if (id === 'aim') {
       const m = status?.mount
       if (!m) return null
       const st = m.site_time
-      if (m.link_up === false) return { tone: 'warn', reason: 'the link to the mount is down' }
-      if (m.park === 'parked' || m.park === 'parking') return { tone: 'warn', reason: 'the mount is parked' }
-      if (st && st.ok === false) return { tone: 'warn', reason: 'the mount clock or place differs from the Pi' }
-      if (!m.tracking) return { tone: 'warn', reason: 'mount tracking is off' }
-      return { tone: 'ok', reason: 'mount connected and tracking, time matches' }
+      if (m.link_up === false) return { tone: 'warn', reason: tx('app.the_link_to_the_mount') }
+      if (m.park === 'parked' || m.park === 'parking') return { tone: 'warn', reason: tx('app.the_mount_is_parked') }
+      if (st && st.ok === false) return { tone: 'warn', reason: tx('app.the_mount_clock_or_place') }
+      if (!m.tracking) return { tone: 'warn', reason: tx('app.mount_tracking_is_off') }
+      return { tone: 'ok', reason: tx('app.mount_connected_and_tracking_time') }
     }
     if (id === 'track') {
-      if (t?.lost) return { tone: 'bad', reason: 'the target is lost' }
-      if (isCalibrationFailure(status?.error) && !g?.calibration) return { tone: 'warn', reason: 'calibration failed' }
+      if (t?.lost) return { tone: 'bad', reason: tx('app.the_target_is_lost') }
+      if (isCalibrationFailure(status?.error) && !g?.calibration) return { tone: 'warn', reason: tx('app.calibration_failed') }
       if (hold.guiding && hold.state !== 'idle') {
         if (hold.ok) return { tone: 'ok', reason: hold.reason }
         return { tone: hold.bad ? 'bad' : 'warn', reason: hold.reason }
       }
       return null
     }
-    if (id === 'record') return status && status.capture.state !== 'idle' ? { tone: 'rec', reason: 'recording' } : null
+    if (id === 'record') return status && status.capture.state !== 'idle' ? { tone: 'rec', reason: tx('app.tone_reason_recording') } : null
     return null
   }
-  const toneText: Record<string, string> = { ok: 'ready', warn: 'needs attention', bad: 'problem', rec: 'recording' }
+  const toneText: Record<string, string> = { ok: tx('app.tone_ready'), warn: tx('app.needs_attention'), bad: tx('app.tone_problem'), rec: tx('app.tone_recording') }
 
   const onKey = (e: KeyboardEvent) => {
     const i = TABS.findIndex((x) => x.id === tab)
@@ -130,37 +135,38 @@ export function App() {
 
   return (
     <div className="app" data-tab={tab} data-full={full ? '1' : undefined} data-nocam={cam ? undefined : '1'}>
-      <a className="skip" href="#panel">Skip to controls</a>
+      <a className="skip" href="#panel">{tx('app.skip_to_controls')}</a>
       <header className="top">
         <img className="mark" src="/logo-mark.svg" alt="" width="26" height="26" />
-        <h1>Rust<span>Flare</span></h1>
-        <span className={`conn ${connected ? 'ok' : 'bad'}`}><i aria-hidden="true" />{connected ? 'Online' : 'Reconnecting…'}</span>
-        {cam && <span className="camname">{cam.name} · {cam.width}×{cam.height} · {cam.bits}-bit{cam.bayer ? ` · colour ${cam.bayer}` : ''}</span>}
+        <h1>{tx('app.rust')}<span>{tx('app.flare')}</span></h1>
+        <span className={`conn ${connected ? 'ok' : 'bad'}`}><i aria-hidden="true" />{connected ? tx('app.online') : tx('app.reconnecting')}</span>
+        {cam && <span className="camname">{tx('app.name_width_height_bits_bit', { name: cam.name, width: cam.width, height: cam.height, bits: cam.bits })}{cam.bayer ? tx('app.colour_bayer', { bayer: cam.bayer }) : ''}</span>}
         <span className="hright">
-          <button type="button" className="helpbtn" onClick={() => setGuide('menu')} aria-label="Guides: a short tour of the app and a glossary">?</button>
-          <button type="button" className="hfiles" onClick={() => setFilesOpen(true)} aria-label="Files: recordings and stacks">
+          <LanguageSwitch />
+          <button type="button" className="helpbtn" onClick={() => setGuide('menu')} aria-label={tx('app.guides_a_short_tour_of')}>?</button>
+          <button type="button" className="hfiles" onClick={() => setFilesOpen(true)} aria-label={tx('app.files_recordings_and_stacks')}>
             <svg className="hico" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.6 2H16a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
-            <span className="hlbl">Files</span>
+            <span className="hlbl">{tx('app.files')}</span>
           </button>
-          <button type="button" className="themebtn" onClick={() => setTheme(theme === 'night' ? 'day' : 'night')} aria-label={theme === 'night' ? 'Switch to the daylight theme' : 'Switch to the night theme'}>
+          <button type="button" className="themebtn" onClick={() => setTheme(theme === 'night' ? 'day' : 'night')} aria-label={theme === 'night' ? tx('app.switch_to_the_daylight_theme') : tx('app.switch_to_the_night_theme')}>
             {theme === 'night'
               ? <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="currentColor" /><path d="M10 1.8v2.4M10 15.8v2.4M1.8 10h2.4M15.8 10h2.4M4.2 4.2l1.7 1.7M14.1 14.1l1.7 1.7M4.2 15.8l1.7-1.7M14.1 5.9l1.7-1.7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" /></svg>
               : <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M16.5 12.2A7 7 0 0 1 7.8 3.5a7 7 0 1 0 8.7 8.7z" fill="currentColor" /></svg>}
           </button>
           <button type="button" className="hidebtn" onClick={() => setFull(true)}>
             <svg className="hico" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 4.5h14M3 15.5h14M6.5 10l3.5-3.5 3.5 3.5M6.5 10l3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" transform="rotate(90 10 10)" /></svg>
-            <span className="hlbl">Hide controls</span>
+            <span className="hlbl">{tx('app.hide_controls')}</span>
           </button>
         </span>
       </header>
-      <section className="view" aria-label="Live view" data-tour="picture">
+      <section className="view" aria-label={tx('app.live_view')} data-tour="picture">
         <div className="live-slot">
           <LiveView full={full} status={status} display={display} setDisplay={setDisplay} resetDisplay={resetDisplay} anchorPick={anchorPick} onPicked={() => setAnchorPick(false)} region={region} openMore={openMore} />
         </div>
         <StatusStrip status={status} storage={storage?.current ?? null} goto={goto} onStop={stopCapture} clockOpen={clockOpen && tab === 'aim'} hide={tab === 'aim' ? ['sun'] : []} setup={tab !== 'camera' && !cardOpen ? <SetupStrip status={status} onStep={onSetupStep} variant="pill" /> : undefined} />
       </section>
 
-      <nav className="tabs" role="tablist" aria-label="Session steps" data-tour="tabs" onKeyDown={onKey}>
+      <nav className="tabs" role="tablist" aria-label={tx('app.session_steps')} data-tour="tabs" onKeyDown={onKey}>
         {TABS.map((x) => {
           const tn = tone(x.id)
           return (
@@ -175,20 +181,20 @@ export function App() {
               aria-controls="panel"
               tabIndex={tab === x.id ? 0 : -1}
               className={tab === x.id ? 'on' : ''}
-              title={tn ? `${x.label}: ${toneText[tn.tone]}, ${tn.reason}` : undefined}
-              aria-label={`${x.label}${tn ? ` (${toneText[tn.tone]}: ${tn.reason})` : ''}`}
+              title={tn ? tx('app.tab_title', { label: x.label, state: toneText[tn.tone], reason: tn.reason }) : undefined}
+              aria-label={tn ? tx('app.tab_aria', { label: x.label, state: toneText[tn.tone], reason: tn.reason }) : x.label}
               onClick={() => setTab(x.id)}
             >
               <TabIcon id={x.id} />
               <span>{x.label}</span>
               {tn && <ToneIcon tone={tn.tone} size={13} />}
-              {tn && <span className="sr-only"> ({toneText[tn.tone]}: {tn.reason})</span>}
+              {tn && <span className="sr-only"> {tx('app.tab_state', { state: toneText[tn.tone], reason: tn.reason })}</span>}
             </button>
           )
         })}
       </nav>
 
-      <main ref={panelRef} className={`panel${region.active ? ' choosing' : ''}`} id="panel" role="tabpanel" aria-label={region.active ? 'Choose the region' : TABS.find((x) => x.id === tab)?.label} tabIndex={-1}>
+      <main ref={panelRef} className={`panel${region.active ? ' choosing' : ''}`} id="panel" role="tabpanel" aria-label={region.active ? tx('app.choose_the_region') : TABS.find((x) => x.id === tab)?.label} tabIndex={-1}>
         {region.active && <RegionPanel region={region} />}
         {!region.active && <RegionDone region={region} />}
         {!region.active && tab === 'camera' && <CameraTab status={status} region={region} next={() => goto('aim')} openOptics={() => setOpticsOpen(true)} openCalibration={() => setCalOpen('flat')} setup={<SetupStrip status={status} onStep={onSetupStep} variant="bar" />} />}
@@ -200,9 +206,9 @@ export function App() {
       </main>
       <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={tab === 'record'} onAction={(a) => { if (a.go === 'files') openFiles(a.path ?? ''); else if (a.go === 'camera') setTab('camera'); else openMore(a.go) }} />
       {full && status && status.capture.state !== 'idle' && (
-        <FullRecStop status={status} onStop={() => api('POST', '/capture/stop').catch((e) => reportError(e, 'Stop'))} />
+        <FullRecStop status={status} onStop={() => api('POST', '/capture/stop').catch((e) => reportError(e, tx('app.stop')))} />
       )}
-      {full && <button type="button" className="fullbtn" aria-pressed onClick={() => setFull(false)}>Show controls</button>}
+      {full && <button type="button" className="fullbtn" aria-pressed onClick={() => setFull(false)}>{tx('app.show_controls')}</button>}
       {guide === 'first' && <FirstRun onPick={startTour} onSkip={() => { markSeen(); setGuide('none') }} />}
       {guide === 'menu' && <GuidesMenu done={tourDone} onStart={startTour} onClose={() => setGuide('none')} />}
       {tour && <Tour levels={tour} setTab={setTab} onLevelDone={finishLevel} onClose={() => setTour(null)} />}

@@ -4,6 +4,7 @@ import { useSetting } from '../settings'
 import { useCard } from '../pictureCard'
 import { ErrorLine } from './ui'
 import { PictureCard } from './PictureCard'
+import { t as tx } from '../i18n'
 
 // Speeds the ZWO AM3/AM5 supports, as multiples of the sidereal rate.
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 20, 60, 720, 1440]
@@ -64,7 +65,7 @@ function Pad({ status, locked }: { status: Status; locked: boolean }) {
       type="button"
       className={`pad-btn pad-${name[0].toLowerCase()} ${active === key ? 'held' : ''}`}
       disabled={locked}
-      aria-label={`${name}: hold to move`}
+      aria-label={tx('slewpad.name_hold_to_move', { name })}
       aria-pressed={active === key}
       onPointerDown={(e) => { e.preventDefault(); try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ } start(key, axis, dir) }}
       onPointerUp={() => stop(key)}
@@ -79,20 +80,20 @@ function Pad({ status, locked }: { status: Status; locked: boolean }) {
 
   return (
     <div>
-      <div className="pad" role="group" aria-label="Slew pad. Hold a direction to move, release to stop.">
-        <span className="pad-gap" />{btn('ArrowUp', 'N', 'North', 'secondary', 1)}<span className="pad-gap" />
-        {btn('ArrowLeft', 'W', 'West', 'primary', -1)}
-        <button type="button" className="pad-stop" onClick={() => { stopAll(); api('POST', '/mount/stop').catch((e: Error) => setErr(e.message)) }}>STOP</button>
-        {btn('ArrowRight', 'E', 'East', 'primary', 1)}
-        <span className="pad-gap" />{btn('ArrowDown', 'S', 'South', 'secondary', -1)}<span className="pad-gap" />
+      <div className="pad" role="group" aria-label={tx('slewpad.slew_pad_hold_a_direction')}>
+        <span className="pad-gap" />{btn(tx('slewpad.arrowup'), 'N', tx('slewpad.north'), 'secondary', 1)}<span className="pad-gap" />
+        {btn(tx('slewpad.arrowleft'), 'W', tx('slewpad.west'), 'primary', -1)}
+        <button type="button" className="pad-stop" onClick={() => { stopAll(); api('POST', '/mount/stop').catch((e: Error) => setErr(e.message)) }}>{tx('slewpad.stop')}</button>
+        {btn(tx('slewpad.arrowright'), 'E', tx('slewpad.east'), 'primary', 1)}
+        <span className="pad-gap" />{btn(tx('slewpad.arrowdown'), 'S', tx('slewpad.south'), 'secondary', -1)}<span className="pad-gap" />
       </div>
       <div className="pad-foot">
-        <label htmlFor="slew-speed">Slew speed</label>
+        <label htmlFor="slew-speed">{tx('slewpad.slew_speed')}</label>
         <select id="slew-speed" value={speed} onChange={(e) => setSpeed(parseFloat(e.target.value))} disabled={!m}>
-          {speeds.map((s) => <option key={s} value={s}>{s}× sidereal</option>)}
+          {speeds.map((s) => <option key={s} value={s}>{tx('slewpad.seconds_sidereal', { seconds: s })}</option>)}
         </select>
       </div>
-      <div className="hint-text">Hold a direction to move, release to stop.</div>
+      <div className="hint-text">{tx('slewpad.hold_a_direction_to_move')}</div>
       <ErrorLine error={err} />
     </div>
   )
@@ -109,10 +110,10 @@ export function SlewPad({ status }: { status: Status | null }) {
   if (!status || !m) return null
   const parked = m.park === 'parked' || m.park === 'parking'
   const going = !!status.goto
-  const why = parked ? 'The mount is parked.' : going ? 'A Go to is running: its card has STOP.' : null
+  const why = parked ? tx('slewpad.the_mount_is_parked') : going ? tx('slewpad.a_go_to_is_running') : null
   return (
     <>
-      <PictureCard id="slew" title="Slew" label="Slew pad" testId="slew-card" home="left" escape={open} hidden={!open} onClose={closeIt}>
+      <PictureCard id="slew" title={tx('slewpad.slew')} label={tx('slewpad.slew_pad')} testId="slew-card" home="left" escape={open} hidden={!open} onClose={closeIt}>
         <Pad status={status} locked={!!why} />
         {why && <p className="gate-why hint-text" role="note">{why}</p>}
       </PictureCard>

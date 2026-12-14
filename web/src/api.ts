@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { t } from './i18n'
 
 export interface Control { id: string; label: string; min: number; max: number; step: number; value: number; unit: string | null; log: boolean }
 export interface Cooler { available: boolean; on: boolean; target_c: number | null; target_min_c: number | null; target_max_c: number | null; power_pct: number | null; temp_c: number | null; fan: boolean | null; heater: boolean | null }
@@ -146,7 +147,7 @@ let uiError: string | null = null
 let uiErrorAt = 0
 const uiErrorListeners = new Set<() => void>()
 export function reportError(e: unknown, what: string) {
-  const msg = `${what} failed: ${e instanceof Error ? e.message : String(e)}`
+  const msg = t('api.what_failed_error', { what, error: e instanceof Error ? e.message : String(e) })
   if (msg === uiError && Date.now() - uiErrorAt < 30_000) return
   uiError = msg
   uiErrorAt = Date.now()

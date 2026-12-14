@@ -3,6 +3,7 @@ import { api, Status } from '../api'
 import { ErrorLine } from './ui'
 import { Modal } from './Modal'
 import { useStorage } from './Storage'
+import { t as tx } from '../i18n'
 
 interface StackInfo { frames: number | null; kept: number | null; seconds: number | null; dark: boolean | null; flat: boolean | null; dark_note?: string | null; flat_note?: string | null; colour?: boolean; bayer?: string | null }
 /** How good a burst was (ADR 0050): the stacker's own ranking of its frames, summarised. `rel` is `top_mean` over the median of the folder's bursts of the same exposure and gain. */
@@ -24,12 +25,12 @@ const QUALITY_SORTS: SortKey[] = ['quality', 'bright', 'sharp']
 const rankValue = (e: Entry, key: SortKey): number | undefined => (key === 'quality' ? e.quality : key === 'bright' ? e.level_rel : e.sharp_rel)
 /** The words for a burst's seeing: its place against the folder's typical burst, the wobble of the picture and how many frames were good. */
 const seeingParts = (s: Seeing) => [
-  s.rel != null ? `seeing ${Math.round(s.rel * 100)} % of this folder's typical burst` : 'not compared yet (fewer than 3 bursts of this exposure and gain)',
-  s.jitter_px != null ? `wobble ${s.jitter_px.toFixed(1)} px` : null,
-  `${s.good_frames} of ${s.frames} frames good`,
+  s.rel != null ? tx('filemanager.seeing_rel_of_this_folder', { rel: Math.round(s.rel * 100) }) : tx('filemanager.not_compared_yet_fewer_than'),
+  s.jitter_px != null ? tx('filemanager.wobble_jitter_px_px', { jitter_px: s.jitter_px.toFixed(1) }) : null,
+  tx('filemanager.good_frames_of_frames_frames', { good_frames: s.good_frames, frames: s.frames }),
 ].filter(Boolean) as string[]
 const settingsKey = (s: Seeing) => `${s.exposure_us ?? '?'}|${s.gain ?? '?'}`
-const settingsWords = (s: Seeing) => `${s.exposure_us != null ? `${+(s.exposure_us / 1000).toFixed(2)} ms` : 'unknown exposure'}, gain ${s.gain ?? 'unknown'}`
+const settingsWords = (s: Seeing) => `${s.exposure_us != null ? tx('filemanager.value_ms', { value: +(s.exposure_us / 1000).toFixed(2) }) : tx('filemanager.unknown_exposure')}, gain ${s.gain ?? 'unknown'}`
 /** Bursts, best first: against the folder's typical burst where that is known, the best frames' score within one setting otherwise. */
 const byBest = (a: Entry, b: Entry) => (b.seeing!.rel ?? -1) - (a.seeing!.rel ?? -1) || b.seeing!.top_mean - a.seeing!.top_mean || a.name.localeCompare(b.name, undefined, { numeric: true })
 interface JobState { queued: number; done: number; failed: number; current: string | null; last_error: string | null }
@@ -46,7 +47,7 @@ export function folderParts(name: string): { target: string; camera: string; set
 
 /** Filter chips for a day's folders when they hold more than one target, camera or optical setup: each fills the name filter. */
 function tagChips(entries: { name: string; dir: boolean }[]) {
-  const groups: { label: string; values: string[] }[] = [{ label: 'Target', values: [] }, { label: 'Camera', values: [] }, { label: 'Setup', values: [] }]
+  const groups: { label: string; values: string[] }[] = [{ label: tx('filemanager.target'), values: [] }, { label: tx('filemanager.camera'), values: [] }, { label: tx('filemanager.setup'), values: [] }]
   for (const e of entries) {
     if (!e.dir) continue
     const p = folderParts(e.name)
@@ -68,7 +69,7 @@ const TYPE_LABEL: Record<string, string> = {
   stacks: 'Stacked images', logs: 'Logs and debug', day: 'Day', hdr: 'HDR lanes', prominence: 'Prominence video', lane: 'Lane', folder: 'Folder',
   recording: 'SER', stack: 'Stack', fits: 'FITS', image: 'Picture', notes: 'Notes', file: 'File',
 }
-const size = (b: number) => (b > 1e12 ? `${(b / 1e12).toFixed(2)} TB` : b > 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : b > 0 ? `${Math.max(1, Math.round(b / 1e3))} kB` : '0 kB')
+const size = (b: number) => (b > 1e12 ? tx('filemanager.b_tb', { b: (b / 1e12).toFixed(2) }) : b > 1e9 ? tx('filemanager.b_gb', { b: (b / 1e9).toFixed(2) }) : b > 1e6 ? tx('filemanager.b_mb', { b: (b / 1e6).toFixed(1) }) : b > 0 ? tx('filemanager.value_kb', { value: Math.max(1, Math.round(b / 1e3)) }) : tx('filemanager.0_kb'))
 /** The modified time in this device's own zone, with the zone named. */
 const when = (s: number | null) => (s ? new Date(s * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) : '')
 /** Names since ADR 0031 are in the Pi's local time and carry no marker. Older ones, "seq_051747Z.ser", are in UTC (05:17:47 UTC) in a folder of
@@ -79,7 +80,7 @@ const utcNote = (name: string, path = ''): string => {
   if (!m) return ''
   const day = /(?:^|\/)(\d{4})-(\d\d)-(\d\d)(?:\/|$)/.exec(path)
   const local = day ? new Date(Date.UTC(+day[1], +day[2] - 1, +day[3], +m[1], +m[2], +m[3])).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' }) : ''
-  return `${local ? `${local} your time · ` : ''}named in UTC: ${m[1]}:${m[2]}:${m[3]} UTC`
+  return `${local ? tx('filemanager.local_your_time', { local }) : ''}named in UTC: ${m[1]}:${m[2]}:${m[3]} UTC`
 }
 /** A folder that holds both old UTC names (`_160901Z`) and new local ones (`_100901`) cannot be ordered by its names: the time of day is not on one clock. */
 const mixedClocks = (names: string[]) => names.some((n) => /_\d{6}Z/.test(n)) && names.some((n) => /_\d{6}(?![\dZ])/.test(n))
@@ -109,14 +110,14 @@ export function FileManagerButton({ status, onOpen }: { status: Status | null; o
   const total = data?.entries.reduce((a, e) => a + e.size, 0) ?? 0
   return (
     <button type="button" className="wide" onClick={onOpen}>
-      Files · {n ? `${plural(n, 'file')}, ${size(total)}` : 'nothing captured yet'}
+      {tx('filemanager.files')}{' '}{n ? `${plural(n, 'file')}, ${size(total)}` : tx('filemanager.nothing_captured_yet')}
     </button>
   )
 }
 
 /** Folder tree for wide screens: the drive's folders, opened on demand. */
 function Tree({ cwd, go, refreshKey }: { cwd: string; go: (p: string) => void; refreshKey: unknown }) {
-  return <nav className="fm-tree" aria-label="Folders"><TreeNode path="" name="Captures" cwd={cwd} go={go} depth={0} refreshKey={refreshKey} /></nav>
+  return <nav className="fm-tree" aria-label={tx('filemanager.folders')}><TreeNode path="" name="Captures" cwd={cwd} go={go} depth={0} refreshKey={refreshKey} /></nav>
 }
 function TreeNode({ path, name, cwd, go, depth, refreshKey }: { path: string; name: string; cwd: string; go: (p: string) => void; depth: number; refreshKey: unknown }) {
   const onPath = cwd === path || cwd.startsWith(path ? path + '/' : '')
@@ -129,7 +130,7 @@ function TreeNode({ path, name, cwd, go, depth, refreshKey }: { path: string; na
   return (
     <div role="group" aria-label={name}>
       <div className={`fm-tnode ${cwd === path ? 'cur' : ''}`} style={{ paddingLeft: `${depth * 0.9}rem` }}>
-        <button type="button" className="fm-tog" aria-label={`${expanded ? 'Collapse' : 'Expand'} ${name}`} aria-expanded={expanded} onClick={() => setOpen(!expanded)}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" style={{ transform: expanded ? 'rotate(90deg)' : undefined }}><path d="M4 2l4.5 4L4 10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+        <button type="button" className="fm-tog" aria-label={`${expanded ? tx('filemanager.collapse') : tx('filemanager.expand')} ${name}`} aria-expanded={expanded} onClick={() => setOpen(!expanded)}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" style={{ transform: expanded ? 'rotate(90deg)' : undefined }}><path d="M4 2l4.5 4L4 10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
         <button type="button" className="fm-tname" aria-current={cwd === path ? 'page' : undefined} onClick={() => go(path)}>{name}</button>
       </div>
       {expanded && dirs.map((d) => <TreeNode key={d.path} path={d.path} name={d.name} cwd={cwd} go={go} depth={depth + 1} refreshKey={refreshKey} />)}
@@ -178,8 +179,8 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
     setErr(null); setNote(null)
     try {
       const r = (await api('POST', '/catalog/export', { path: cwd })) as { copied: number; bytes: number; missing: string[] }
-      setNote(r.copied > 0 ? `Copied ${r.copied} calibration ${r.copied === 1 ? 'file' : 'files'} (${size(r.bytes)}) into calibration/ here.` : 'The calibration files are already in this folder.')
-      if (r.missing.length) setErr(`Not found in the library: ${r.missing.join(', ')}`)
+      setNote(r.copied > 0 ? `Copied ${r.copied} calibration ${r.copied === 1 ? 'file' : 'files'} (${size(r.bytes)}) into calibration/ here.` : tx('filemanager.the_calibration_files_are_already'))
+      if (r.missing.length) setErr(tx('filemanager.not_found_in_the_library', { missing: r.missing.join(', ') }))
       setBump((k) => k + 1)
     } catch (e) { setErr((e as Error).message) }
   }
@@ -193,7 +194,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
 
 
   // a remembered folder that no longer exists (deleted, other drive): say so, and go back to the top
-  useEffect(() => { if (error && cwd) { setErr(`${cwd} is not on the drive any more: showing the top.`); setCwd(''); sessionStorage.removeItem('rf-fm-cwd') } }, [error, cwd])
+  useEffect(() => { if (error && cwd) { setErr(tx('filemanager.cwd_is_not_on_the', { cwd })); setCwd(''); sessionStorage.removeItem('rf-fm-cwd') } }, [error, cwd])
 
   const entries = data?.entries ?? []
   const shown = useMemo(() => {
@@ -254,7 +255,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         if (!alive) return
         if (first) { base = r.measure.done; first = false }
         setMeasure({ ...r.measure, done: r.measure.done - base })
-        if (r.measure.queued === 0 && !r.measure.current) { setMeasuring(false); setBump((k) => k + 1); setNote(r.measure.failed ? 'Measuring is over; some stacks could not be read.' : 'Measuring is over.') }
+        if (r.measure.queued === 0 && !r.measure.current) { setMeasuring(false); setBump((k) => k + 1); setNote(r.measure.failed ? tx('filemanager.measuring_is_over_some_stacks') : tx('filemanager.measuring_is_over')) }
       } catch { /* the next tick tries again */ }
     }, 3000)
     return () => { alive = false; clearInterval(t) }
@@ -280,7 +281,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         if (r.queued > 0) setJob({ kind, base: was, since: Date.now(), state: null })
       } else {
         const r = await api<{ queued: boolean; output: string }>('POST', '/stack/best', { paths: picked.map((e) => e.path) })
-        setNote(`The stacker will stack the best ${picked.length} bursts together into ${r.output.split('/').pop()}. It appears under Stacked images when it is done.`)
+        setNote(tx('filemanager.the_stacker_will_stack_the', { length: picked.length, output: r.output.split('/').pop() }))
         setJob({ kind, base: was, since: Date.now(), state: null })
       }
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
@@ -296,7 +297,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         const st = r[job.kind]
         if (st.queued === 0 && !st.current && st.done + st.failed > job.base) {
           setJob(null); setBump((k) => k + 1)
-          setNote(st.last_error && st.failed > 0 ? `The stacker could not finish: ${st.last_error}` : job.kind === 'seeing' ? 'The bursts have been looked at.' : 'The best bursts are stacked: see Stacked images.')
+          setNote(st.last_error && st.failed > 0 ? tx('filemanager.the_stacker_could_not_finish', { last_error: st.last_error }) : job.kind === 'seeing' ? tx('filemanager.the_bursts_have_been_looked') : tx('filemanager.the_best_bursts_are_stacked'))
         } else if (Date.now() - job.since > 30 * 60 * 1000) setJob(null)
         else setJob((j) => (j ? { ...j, state: st } : j))
       } catch { /* the next tick tries again */ }
@@ -337,57 +338,57 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
     const protectedTop = inSearch || (cwd === '' && ['stacks', 'logs', 'day'].includes(f.type))
     return (
       <li key={f.path} className={`fm-row ${sel.has(f.path) ? 'sel' : ''} ${protectedTop ? 'nocheck' : ''} ${f.type === 'stacks' ? 'hero' : ''}`} data-type={f.type}>
-        {protectedTop ? null : <label className="fm-check"><input type="checkbox" checked={sel.has(f.path)} onChange={() => toggle(f.path)} aria-label={`Select ${f.name}`} /></label>}
+        {protectedTop ? null : <label className="fm-check"><input type="checkbox" checked={sel.has(f.path)} onChange={() => toggle(f.path)} aria-label={tx('filemanager.select_name', { name: f.name })} /></label>}
         <div className="fm-main">
           <div className="fm-head">
             {f.type === 'stack' && <img className="fm-thumb" loading="lazy" alt="" src={`/api/stack/thumb/${f.path.replace(/^stacks\//, '')}`} />}
             {f.dir
-              ? <button type="button" className="fm-open" onClick={() => go(f.path)}><svg className="fm-ico" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4 2l4.5 4L4 10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>{f.type === 'stacks' ? 'Stacked images' : f.name}</button>
+              ? <button type="button" className="fm-open" onClick={() => go(f.path)}><svg className="fm-ico" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4 2l4.5 4L4 10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>{f.type === 'stacks' ? tx('filemanager.stacked_images') : f.name}</button>
               : <span className="fm-name">{f.name}</span>}
             {!['stack', 'recording', 'notes', 'file', 'image', 'fits', 'folder', 'day'].includes(f.type) && <span className="tag">{TYPE_LABEL[f.type] ?? f.type}</span>}
-            {f.stack && <button type="button" className="tag ok linkish" onClick={() => go(parentOf(f.stack!.output))}>Stacked, show</button>}
-            {f.type === 'stack' && info?.colour && <span className="tag fm-colour" title={`A colour stack: three planes (red, green, blue)${info.bayer ? ` made from a ${info.bayer} mosaic` : ''}. The file is not white balanced; the picture here is, for display.`}>Colour</span>}
-            {f.type === 'stack' && f.grade && f.grade !== 'good' && <span className={`tag warn fm-grade ${f.grade}`} title={f.reason}>{GRADE_WORD[f.grade]}</span>}
+            {f.stack && <button type="button" className="tag ok linkish" onClick={() => go(parentOf(f.stack!.output))}>{tx('filemanager.stacked_show')}</button>}
+            {f.type === 'stack' && info?.colour && <span className="tag fm-colour" title={`A colour stack: three planes (red, green, blue)${info.bayer ? tx('filemanager.made_from_a_bayer_mosaic', { bayer: info.bayer }) : ''}. The file is not white balanced; the picture here is, for display.`}>{tx('filemanager.colour')}</span>}
+            {f.type === 'stack' && f.grade && f.grade !== 'good' && <span className={tx('filemanager.tag_warn_fm_grade_grade', { grade: f.grade })} title={f.reason}>{GRADE_WORD[f.grade]}</span>}
             {f.type === 'stack' && f.quality != null && <span className="muted fm-q" title={`Quality ${f.quality} of 100, against the other stacks of this folder${f.reason ? `: ${f.reason}` : ''}`}>{f.quality}</span>}
-            {s?.mostly_dark && <span className="tag warn" title={`${Math.round(s.dark_fraction * 100)}% of sampled frames are dark`}>Mostly dark</span>}
-            {s && !s.complete && <span className="tag warn" title="The file ends early: the recording was cut off">Incomplete</span>}
+            {s?.mostly_dark && <span className="tag warn" title={tx('filemanager.dark_fraction_of_sampled_frames', { dark_fraction: Math.round(s.dark_fraction * 100) })}>{tx('filemanager.mostly_dark')}</span>}
+            {s && !s.complete && <span className="tag warn" title={tx('filemanager.the_file_ends_early_the')}>{tx('filemanager.incomplete')}</span>}
           </div>
           <div className="muted fm-sub">
-            {inSearch && <>in {parentOf(f.path) || 'the top'} · </>}{f.type === 'stacks' && <>Your finished stacks, by day · </>}{when(f.modified)}{f.modified ? ' · ' : ''}{f.dir ? `${plural(f.files, 'file')} · ` : ''}{f.capped ? 'at least ' : ''}{size(f.size)}{utcNote(f.name, f.path) ? ` · ${utcNote(f.name, f.path)}` : ''}
+            {inSearch && <>{tx('filemanager.in')}{' '}{parentOf(f.path) || tx('filemanager.the_top')} · </>}{f.type === 'stacks' && <>{tx('filemanager.your_finished_stacks_by_day')}{' '}</>}{when(f.modified)}{f.modified ? ' · ' : ''}{f.dir ? `${plural(f.files, 'file')} · ` : ''}{f.capped ? tx('filemanager.at_least') : ''}{size(f.size)}{utcNote(f.name, f.path) ? ` · ${utcNote(f.name, f.path)}` : ''}
             {f.type === 'stack' && f.grade && f.grade !== 'good' && f.reason && <> · {f.reason}</>}
-            {f.type === 'recording' && f.seeing && <span className="fm-seeing" title={`The mean detail of the best ${f.seeing.top_percent} % of its frames: ${f.seeing.top_mean.toPrecision(3)}. ${settingsWords(f.seeing)}.`}> · {seeingParts(f.seeing).join(' · ')}</span>}
-            {f.type === 'stack' && info && <> · best {info.kept} of {info.frames} frames{info.seconds ? ` · stacked in ${info.seconds.toFixed(0)} s` : ''}{info.dark || info.flat ? ` · ${[info.dark && 'dark', info.flat && 'flat'].filter(Boolean).join(' + ')} applied` : ' · no dark or flat'}{(info.dark_note || info.flat_note) && <span className="fm-calnote"><br />{info.dark_note ? `Dark: ${info.dark_note}` : 'Dark: none'}<br />{info.flat_note ? `Flat: ${info.flat_note}` : 'Flat: none'}</span>}</>}
-            {s && <> · {s.width}×{s.height} · {s.depth}-bit · {s.frames_present}/{s.frames} frames{s.fps ? ` · ${s.fps.toFixed(1)} fps` : ''}{s.duration_s ? ` · ${s.duration_s.toFixed(1)} s` : ''} · brightness {Math.round(s.mean_avg * 100)}% (min {Math.round(s.mean_min * 100)}, max {Math.round(s.mean_max * 100)})</>}
+            {f.type === 'recording' && f.seeing && <span className="fm-seeing" title={tx('filemanager.the_mean_detail_of_the', { top_percent: f.seeing.top_percent, top_mean: f.seeing.top_mean.toPrecision(3), seeing: settingsWords(f.seeing) })}> · {seeingParts(f.seeing).join(' · ')}</span>}
+            {f.type === 'stack' && info && <> {' '}{tx('filemanager.best_kept_of_frames_frames', { kept: info.kept, frames: info.frames })}{info.seconds ? tx('filemanager.stacked_in_seconds_s', { seconds: info.seconds.toFixed(0) }) : ''}{info.dark || info.flat ? ` · ${[info.dark && 'dark', info.flat && 'flat'].filter(Boolean).join(' + ')} applied` : tx('filemanager.no_dark_or_flat')}{(info.dark_note || info.flat_note) && <span className="fm-calnote"><br />{info.dark_note ? tx('filemanager.dark_dark_note', { dark_note: info.dark_note }) : tx('filemanager.dark_none')}<br />{info.flat_note ? tx('filemanager.flat_flat_note', { flat_note: info.flat_note }) : tx('filemanager.flat_none')}</span>}</>}
+            {s && <> {' '}{tx('filemanager.width_height_depth_bit_frames', { width: s.width, height: s.height, depth: s.depth, frames_present: s.frames_present, frames: s.frames })}{s.fps ? tx('filemanager.fps_fps', { fps: s.fps.toFixed(1) }) : ''}{s.duration_s ? ` · ${s.duration_s.toFixed(1)} s` : ''} {' '}{tx('filemanager.brightness_mean_avg_min_mean', { mean_avg: Math.round(s.mean_avg * 100), mean_min: Math.round(s.mean_min * 100), mean_max: Math.round(s.mean_max * 100) })}</>}
             {st && 'error' in st && <> · {st.error}</>}
           </div>
-          {f.from && <div className="muted fm-sub">From <button type="button" className="linklike" onClick={() => go(parentOf(f.from!.source))}>{f.from.source.split('/').pop()}</button></div>}
+          {f.from && <div className="muted fm-sub">{tx('filemanager.from')}{' '}<button type="button" className="linklike" onClick={() => go(parentOf(f.from!.source))}>{f.from.source.split('/').pop()}</button></div>}
         </div>
         <div className="fm-actions">
-          {f.path.startsWith('stacks/') && f.files > 0 && !busy && <button type="button" className="small" onClick={() => { setRs(f); setErr(null) }}>Re-stack</button>}
-          {f.type === 'recording' && <button type="button" className="small" onClick={() => check(f.path)}>{st ? 'Re-check' : 'Check'}</button>}
+          {f.path.startsWith('stacks/') && f.files > 0 && !busy && <button type="button" className="small" onClick={() => { setRs(f); setErr(null) }}>{tx('filemanager.re_stack')}</button>}
+          {f.type === 'recording' && <button type="button" className="small" onClick={() => check(f.path)}>{st ? tx('filemanager.re_check') : tx('filemanager.check')}</button>}
           {f.dir
-            ? (f.files === 0 ? <span className="muted">Empty</span> : <a className="btn small" href={`/api/files/archive?path=${encodeURIComponent(f.path)}`} download aria-label={`Download ${f.name} as one .tar file, ${size(f.size)}`}>Download all · {size(f.size)}</a>)
-            : <a className="btn small" href={`/files/${f.path}`} download>Download</a>}
+            ? (f.files === 0 ? <span className="muted">{tx('filemanager.empty')}</span> : <a className="btn small" href={`/api/files/archive?path=${encodeURIComponent(f.path)}`} download aria-label={tx('filemanager.download_name_as_one_tar', { name: f.name, size: size(f.size) })}>{tx('filemanager.download_all_size', { size: size(f.size) })}</a>)
+            : <a className="btn small" href={`/files/${f.path}`} download>{tx('filemanager.download')}</a>}
         </div>
       </li>
     )
   }
 
   return (
-    <Modal bare title="Files" className="fm-screen" onClose={onClose} initialFocus={closeRef} canEscape={(e) => !(e.target instanceof HTMLInputElement) && !document.querySelector('.fm-peek')}>
+    <Modal bare title={tx('filemanager.files_2')} className="fm-screen" onClose={onClose} initialFocus={closeRef} canEscape={(e) => !(e.target instanceof HTMLInputElement) && !document.querySelector('.fm-peek')}>
       <header className="fm-top">
-        <h2>Files</h2>
+        <h2>{tx('filemanager.files_2')}</h2>
         <div className="fm-summary muted">
-          {loading && !data ? 'Loading…' : <>{plural(entries.length, 'item')} · {size(total)}{free != null ? ` · ${size(free)} free on the drive` : ''}</>}
-          {dark.length > 0 && <> · <b className="warn-text">{dark.length} mostly dark</b></>}
-          {cut.length > 0 && <> · <b className="warn-text">{cut.length} incomplete</b></>}
+          {loading && !data ? tx('filemanager.loading') : <>{plural(entries.length, 'item')} · {size(total)}{free != null ? tx('filemanager.free_free_on_the_drive', { free: size(free) }) : ''}</>}
+          {dark.length > 0 && <> · <b className="warn-text">{tx('filemanager.length_mostly_dark', { length: dark.length })}</b></>}
+          {cut.length > 0 && <> · <b className="warn-text">{tx('filemanager.length_incomplete', { length: cut.length })}</b></>}
         </div>
-        <button ref={closeRef} type="button" className="fm-close" onClick={onClose} aria-label="Close Files"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
+        <button ref={closeRef} type="button" className="fm-close" onClick={onClose} aria-label={tx('filemanager.close_files')}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
       </header>
 
-      <nav className="fm-crumbs" aria-label="Folder path" ref={crumbsRef}>
-        {cwd && <button type="button" className="fm-up" onClick={() => go(parentOf(cwd))} aria-label="Up one folder"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
-        <button type="button" className="fm-crumb" aria-current={cwd === '' ? 'page' : undefined} onClick={() => go('')}>Captures</button>
+      <nav className="fm-crumbs" aria-label={tx('filemanager.folder_path')} ref={crumbsRef}>
+        {cwd && <button type="button" className="fm-up" onClick={() => go(parentOf(cwd))} aria-label={tx('filemanager.up_one_folder')}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
+        <button type="button" className="fm-crumb" aria-current={cwd === '' ? 'page' : undefined} onClick={() => go('')}>{tx('filemanager.captures')}</button>
         {crumbs.map((c, i) => {
           const p = crumbs.slice(0, i + 1).join('/')
           return <span key={p} className="fm-crumbwrap"><span aria-hidden="true">›</span><button type="button" className="fm-crumb" aria-current={i === crumbs.length - 1 ? 'page' : undefined} onClick={() => go(p)}>{c}</button></span>
@@ -395,44 +396,44 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
       </nav>
 
       {/^\d{4}-\d\d-\d\d$/.test(cwd) && tagChips(entries).map((g) => (
-        <div className="fm-chips" key={g.label} role="group" aria-label={`Filter by ${g.label.toLowerCase()}`}>
+        <div className="fm-chips" key={g.label} role="group" aria-label={tx('filemanager.filter_by_label', { label: g.label.toLowerCase() })}>
           <span className="muted">{g.label}</span>
           {g.values.map((v) => <button type="button" key={v} className="small" aria-pressed={q === v} onClick={() => setQ(q === v ? '' : v)}>{v}</button>)}
         </div>
       ))}
       {hours.length > 0 && !found && (
-        <div className="fm-chips" role="group" aria-label="Jump to an hour">
-          <span className="muted">Hour</span>
+        <div className="fm-chips" role="group" aria-label={tx('filemanager.jump_to_an_hour')}>
+          <span className="muted">{tx('filemanager.hour')}</span>
           {hours.map(([h, n]) => <button type="button" key={h} className="small" aria-pressed={hour === h} onClick={() => setHour(hour === h ? null : h)}>{String(h).padStart(2, '0')}:00 · {n}</button>)}
         </div>
       )}
       <div className="fm-bar">
-        <input type="search" className="fm-find" placeholder="Filter this folder" aria-label="Filter this folder by name" value={q} onChange={(e) => { setQ(e.target.value); setFound(null) }} />
-        {q.trim().length >= 2 && <button type="button" disabled={searching} onClick={search}>{searching ? 'Searching…' : 'Search all folders'}</button>}
-        <label className="fm-sort">Sort <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
-          <option value="name">Name</option><option value="new">Newest first</option><option value="big">Largest first</option>
-          {ranked && <><option value="quality">Quality</option><option value="bright">Brightness</option><option value="sharp">Sharpness</option></>}
+        <input type="search" className="fm-find" placeholder={tx('filemanager.filter_this_folder')} aria-label={tx('filemanager.filter_this_folder_by_name')} value={q} onChange={(e) => { setQ(e.target.value); setFound(null) }} />
+        {q.trim().length >= 2 && <button type="button" disabled={searching} onClick={search}>{searching ? tx('filemanager.searching') : tx('filemanager.search_all_folders')}</button>}
+        <label className="fm-sort">{tx('filemanager.sort')}{' '}<select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+          <option value="name">{tx('filemanager.name')}</option><option value="new">{tx('filemanager.newest_first')}</option><option value="big">{tx('filemanager.largest_first')}</option>
+          {ranked && <><option value="quality">{tx('filemanager.quality')}</option><option value="bright">{tx('filemanager.brightness')}</option><option value="sharp">{tx('filemanager.sharpness')}</option></>}
         </select></label>
-        {QUALITY_SORTS.includes(sort) && <button type="button" aria-pressed={bestFirst} onClick={() => setBestFirst(!bestFirst)}>{bestFirst ? 'Best first' : 'Worst first'}</button>}
-        {poor.length > 0 && <button type="button" title="Picks every stack here graded dark, dim or soft; the usual Delete button then asks before anything goes" onClick={() => { setSel(new Set(poor.map((f) => f.path))); setAsk(false) }}>Select the poor stacks ({poor.length})</button>}
+        {QUALITY_SORTS.includes(sort) && <button type="button" aria-pressed={bestFirst} onClick={() => setBestFirst(!bestFirst)}>{bestFirst ? tx('filemanager.best_first') : tx('filemanager.worst_first')}</button>}
+        {poor.length > 0 && <button type="button" title={tx('filemanager.picks_every_stack_here_graded')} onClick={() => { setSel(new Set(poor.map((f) => f.path))); setAsk(false) }}>{tx('filemanager.select_the_poor_stacks_length', { length: poor.length })}</button>}
         {unmeasured.length > 0 && <span className="hint-text fm-measure" role="status">{measuring && measure
-          ? `Measuring the stacks: ${measure.done} done, ${measure.queued + (measure.current ? 1 : 0)} to go. The stacker does it between jobs.`
-          : <>{plural(unmeasured.length, 'stack')} here {unmeasured.length === 1 ? 'is' : 'are'} not measured yet, so {unmeasured.length === 1 ? 'it' : 'they'} cannot be ranked. </>}
-          {!measuring && <button type="button" className="small" disabled={busy} title={busy ? 'Not while recording or writing' : 'Asks the stacker to measure the old stacks of this folder, one at a time, when nothing is recording. The pictures are not changed.'} onClick={startMeasure}>Measure</button>}</span>}
-        {burstRecs.length > 0 && <button type="button" className="fm-burstsbtn" aria-pressed={bursts} title="Ranks the recordings of this folder by how sharp their best frames were, and stacks the best ones together" onClick={() => setBursts(!bursts)}>Best bursts</button>}
-        {selectable.length > 0 && <button type="button" onClick={() => setSel(sel.size === selectable.length ? new Set() : new Set(selectable.map((f) => f.path)))}>{sel.size === selectable.length && sel.size > 0 ? 'Select none' : 'Select all'}</button>}
-        {recs.length > 0 && <button type="button" disabled={checking || busy} onClick={checkAll}>{checking ? 'Checking…' : `Check ${plural(recs.length, 'recording')}`}</button>}
-        {total > 1e9 && cwd !== '' && <div className="hint-text fm-big">{size(total)} is a long download over Wi-Fi: keep this tab open until it finishes. The file is a .tar, which opens by double-click on a Mac or PC.</div>}
-        {dark.length > 0 && <button type="button" onClick={() => setSel(new Set(dark.map((f) => f.path)))}>Select dark ({dark.length})</button>}
-        {cwd !== '' && total > 0 && <a className="btn" href={`/api/files/archive?path=${encodeURIComponent(cwd)}`} download>Download this folder · {size(total)}</a>}
-        {cwd !== '' && entries.some((e) => e.name === 'catalog.json') && <button type="button" disabled={busy} title="Copies the darks and flats this folder's catalog names into the folder, so it is complete when you copy it to another computer" onClick={() => exportCal()}>Export with calibration</button>}
+          ? tx('filemanager.measuring_the_stacks_done_done', { done: measure.done, queued: measure.queued + (measure.current ? 1 : 0) })
+          : <>{plural(unmeasured.length, 'stack')} {' '}{tx('filemanager.here')}{' '}{unmeasured.length === 1 ? 'is' : 'are'} {' '}{tx('filemanager.not_measured_yet_so')}{' '}{unmeasured.length === 1 ? 'it' : 'they'} {' '}{tx('filemanager.cannot_be_ranked')}{' '}</>}
+          {!measuring && <button type="button" className="small" disabled={busy} title={busy ? tx('filemanager.not_while_recording_or_writing') : tx('filemanager.asks_the_stacker_to_measure')} onClick={startMeasure}>{tx('filemanager.measure')}</button>}</span>}
+        {burstRecs.length > 0 && <button type="button" className="fm-burstsbtn" aria-pressed={bursts} title={tx('filemanager.ranks_the_recordings_of_this')} onClick={() => setBursts(!bursts)}>{tx('filemanager.best_bursts')}</button>}
+        {selectable.length > 0 && <button type="button" onClick={() => setSel(sel.size === selectable.length ? new Set() : new Set(selectable.map((f) => f.path)))}>{sel.size === selectable.length && sel.size > 0 ? tx('filemanager.select_none') : tx('filemanager.select_all')}</button>}
+        {recs.length > 0 && <button type="button" disabled={checking || busy} onClick={checkAll}>{checking ? tx('filemanager.checking') : `Check ${plural(recs.length, 'recording')}`}</button>}
+        {total > 1e9 && cwd !== '' && <div className="hint-text fm-big">{tx('filemanager.total_is_a_long_download', { total: size(total) })}</div>}
+        {dark.length > 0 && <button type="button" onClick={() => setSel(new Set(dark.map((f) => f.path)))}>{tx('filemanager.select_dark_length', { length: dark.length })}</button>}
+        {cwd !== '' && total > 0 && <a className="btn" href={`/api/files/archive?path=${encodeURIComponent(cwd)}`} download>{tx('filemanager.download_this_folder_total', { total: size(total) })}</a>}
+        {cwd !== '' && entries.some((e) => e.name === 'catalog.json') && <button type="button" disabled={busy} title={tx('filemanager.copies_the_darks_and_flats')} onClick={() => exportCal()}>{tx('filemanager.export_with_calibration')}</button>}
         {note && <div className="hint-text" role="status">{note}</div>}
       </div>
 
       <div className="fm-body" style={{ ['--fm-tree-w' as string]: `${treeW}px` }}>
         <Tree cwd={cwd} go={go} refreshKey={refreshKey} />
         <div
-          className="fm-divider" role="separator" aria-orientation="vertical" aria-label="Resize the folder tree" aria-valuemin={150} aria-valuemax={520} aria-valuenow={treeW} tabIndex={0}
+          className="fm-divider" role="separator" aria-orientation="vertical" aria-label={tx('filemanager.resize_the_folder_tree')} aria-valuemin={150} aria-valuemax={520} aria-valuenow={treeW} tabIndex={0}
           onPointerDown={(e) => { drag.current = { x: e.clientX, w: treeW }; e.currentTarget.setPointerCapture(e.pointerId) }}
           onPointerMove={(e) => { if (drag.current) setW(drag.current.w + e.clientX - drag.current.x) }}
           onPointerUp={() => { drag.current = null }}
@@ -443,18 +444,18 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         <div className="fm-list" ref={listRef}>
           {found && (
             <>
-              <div className="hint-text" role="status">{found.entries.length === 0 ? `Nothing on the drive has “${found.query}” in its name.` : `${plural(found.entries.length, 'match')} for “${found.query}” in all folders${found.capped ? ' (the newest are shown)' : ''}, newest first.`} <button type="button" className="linklike" onClick={() => setFound(null)}>Back to this folder</button></div>
-              <ul className="fm" aria-label="Search results">{found.entries.map((f) => row(f, true))}</ul>
+              <div className="hint-text" role="status">{found.entries.length === 0 ? tx('filemanager.nothing_on_the_drive_has', { query: found.query }) : `${plural(found.entries.length, 'match')} for “${found.query}” in all folders${found.capped ? tx('filemanager.the_newest_are_shown') : ''}, newest first.`} <button type="button" className="linklike" onClick={() => setFound(null)}>{tx('filemanager.back_to_this_folder')}</button></div>
+              <ul className="fm" aria-label={tx('filemanager.search_results')}>{found.entries.map((f) => row(f, true))}</ul>
             </>
           )}
           {bursts && burstRecs.length > 0 && !found && (
-            <section className="fm-bursts" aria-label="Best bursts">
-              <h3>Best bursts</h3>
-              <p className="muted">The recordings of this folder, the best first. The score is how much detail the best {scored[0]?.seeing?.top_percent ?? 25} % of a burst's frames had, as the stacker measures it when it ranks the frames; 100 % is a typical burst of this folder taken with the same exposure and gain. Nothing is changed by looking.</p>
+            <section className="fm-bursts" aria-label={tx('filemanager.best_bursts')}>
+              <h3>{tx('filemanager.best_bursts')}</h3>
+              <p className="muted">{tx('filemanager.the_recordings_of_this_folder', { top_percent: scored[0]?.seeing?.top_percent ?? 25 })}</p>
               {unscored > 0 && (
                 <p className="hint-text fm-measure" role="status">{job?.kind === 'seeing'
-                  ? `Looking at the bursts${job.state ? `: ${Math.max(0, job.state.done + job.state.failed - job.base)} done, ${job.state.queued + (job.state.current ? 1 : 0)} to go` : ''}. The stacker does it between jobs.`
-                  : <>{plural(unscored, 'burst')} not looked at yet. <button type="button" className="small" disabled={busy || job != null} title={busy ? 'Not while recording or writing' : 'Asks the stacker to read each of them once, when nothing is recording. Nothing is stacked and no file changes.'} onClick={() => startJob('seeing')}>Look at {unscored === 1 ? 'it' : 'them'}</button></>}</p>
+                  ? `Looking at the bursts${job.state ? tx('filemanager.value_done_queued_to_go', { value: Math.max(0, job.state.done + job.state.failed - job.base), queued: job.state.queued + (job.state.current ? 1 : 0) }) : ''}. The stacker does it between jobs.`
+                  : <>{plural(unscored, 'burst')} {' '}{tx('filemanager.not_looked_at_yet')}{' '}<button type="button" className="small" disabled={busy || job != null} title={busy ? tx('filemanager.not_while_recording_or_writing') : tx('filemanager.asks_the_stacker_to_read')} onClick={() => startJob('seeing')}>{tx('filemanager.look_at')}{' '}{unscored === 1 ? 'it' : 'them'}</button></>}</p>
               )}
               {scored.length > 0 && (
                 <ol className="fm-burstlist">
@@ -464,8 +465,8 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
                       <li key={f.path} className={pick ? 'pick' : ''} data-testid="burst">
                         <span className="fm-rank">{i + 1}</span>
                         <span className="fm-bname">{f.name}</span>
-                        <b className="fm-bscore" title={`Mean detail of the best frames: ${f.seeing!.top_mean.toPrecision(3)}`}>{f.seeing!.rel != null ? `${Math.round(f.seeing!.rel * 100)} %` : '–'}</b>
-                        <span className="muted fm-bsub">{[pick ? 'to stack' : null, ...seeingParts(f.seeing!).filter((p) => !p.startsWith('seeing ')), settingsWords(f.seeing!)].filter(Boolean).join(' · ')}</span>
+                        <b className="fm-bscore" title={tx('filemanager.mean_detail_of_the_best', { top_mean: f.seeing!.top_mean.toPrecision(3) })}>{f.seeing!.rel != null ? `${Math.round(f.seeing!.rel * 100)} %` : '–'}</b>
+                        <span className="muted fm-bsub">{[pick ? tx('filemanager.to_stack') : null, ...seeingParts(f.seeing!).filter((p) => !p.startsWith('seeing ')), settingsWords(f.seeing!)].filter(Boolean).join(' · ')}</span>
                       </li>
                     )
                   })}
@@ -473,38 +474,38 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
               )}
               {topGroup.length >= 2 && (
                 <div className="fm-bestbar">
-                  <label>Stack the best <input type="number" inputMode="numeric" min={2} max={topGroup.length} value={n} onChange={(e) => setBestN(Number(e.target.value) || 2)} aria-label="How many of the best bursts to stack" /> of {topGroup.length}</label>
-                  <button type="button" className="primary" disabled={busy || job != null} title={busy ? 'Not while recording or writing' : 'The stacker ranks the frames of these bursts as one list and stacks the best part into one still. The recordings are not changed.'} onClick={() => startJob('combine')}>{job?.kind === 'combine' ? 'Stacking…' : `Stack the best ${n}`}</button>
-                  {scored.length > topGroup.length && <div className="hint-text">Only bursts taken with the same exposure and gain stack together: these are the {topGroup.length} taken at {settingsWords(scored[0].seeing!)}.</div>}
+                  <label>{tx('filemanager.stack_the_best')}{' '}<input type="number" inputMode="numeric" min={2} max={topGroup.length} value={n} onChange={(e) => setBestN(Number(e.target.value) || 2)} aria-label={tx('filemanager.how_many_of_the_best')} /> {' '}{tx('filemanager.of_length', { length: topGroup.length })}</label>
+                  <button type="button" className="primary" disabled={busy || job != null} title={busy ? tx('filemanager.not_while_recording_or_writing') : tx('filemanager.the_stacker_ranks_the_frames')} onClick={() => startJob('combine')}>{job?.kind === 'combine' ? tx('filemanager.stacking') : tx('filemanager.stack_the_best_number', { number: n })}</button>
+                  {scored.length > topGroup.length && <div className="hint-text">{tx('filemanager.only_bursts_taken_with_the', { length: topGroup.length, seeing: settingsWords(scored[0].seeing!) })}</div>}
                 </div>
               )}
             </section>
           )}
-          {cwd === '' && entries.length === 0 && !loading && <div className="empty">Nothing captured yet. Record something in the Record tab and it appears here.</div>}
-          {cwd !== '' && entries.length === 0 && !loading && !error && <div className="empty">This folder is empty.</div>}
-          {q && shown.length === 0 && entries.length > 0 && <div className="empty">Nothing in this folder matches “{q}”.</div>}
+          {cwd === '' && entries.length === 0 && !loading && <div className="empty">{tx('filemanager.nothing_captured_yet_record_something')}</div>}
+          {cwd !== '' && entries.length === 0 && !loading && !error && <div className="empty">{tx('filemanager.this_folder_is_empty')}</div>}
+          {q && shown.length === 0 && entries.length > 0 && <div className="empty">{tx('filemanager.nothing_in_this_folder_matches', { q })}</div>}
           {stacksShown.length > 0 && (
-            <div className="fm-viewbar" role="group" aria-label="Show the stacks as">
-              <button type="button" aria-pressed={grid} onClick={() => { setView('grid'); localStorage.setItem('rf-fm-view', 'grid') }}>Thumbnails</button>
-              <button type="button" aria-pressed={!grid} onClick={() => { setView('list'); localStorage.setItem('rf-fm-view', 'list') }}>List</button>
+            <div className="fm-viewbar" role="group" aria-label={tx('filemanager.show_the_stacks_as')}>
+              <button type="button" aria-pressed={grid} onClick={() => { setView('grid'); localStorage.setItem('rf-fm-view', 'grid') }}>{tx('filemanager.thumbnails')}</button>
+              <button type="button" aria-pressed={!grid} onClick={() => { setView('list'); localStorage.setItem('rf-fm-view', 'list') }}>{tx('filemanager.list')}</button>
             </div>
           )}
           {!found && <ul className="fm">{(grid ? visible.filter((e) => e.type !== 'stack') : visible).map((f) => row(f))}</ul>}
           {grid && !found && (
-            <ul className="fm-grid" aria-label="Stacks">
+            <ul className="fm-grid" aria-label={tx('filemanager.stacks')}>
               {visible.filter((e) => e.type === 'stack').map((f) => (
                 <li key={f.path} className={sel.has(f.path) ? 'sel' : ''}>
-                  <button type="button" className="fm-cell" aria-label={`Preview ${f.name}`} onClick={() => setPeek(stacksShown.findIndex((x) => x.path === f.path))}>
+                  <button type="button" className="fm-cell" aria-label={tx('filemanager.preview_name', { name: f.name })} onClick={() => setPeek(stacksShown.findIndex((x) => x.path === f.path))}>
                     <img loading="lazy" alt="" src={`/api/stack/thumb/${f.path.replace(/^stacks\//, '')}`} />
-                    {f.quality != null && <span className={`fm-cellq ${f.grade ?? ''}`} title={f.reason || `Quality ${f.quality} of 100`}>{f.grade && f.grade !== 'good' ? `${GRADE_WORD[f.grade]} · ` : ''}{f.quality}</span>}
+                    {f.quality != null && <span className={tx('filemanager.fm_cellq_grade', { grade: f.grade ?? '' })} title={f.reason || tx('filemanager.quality_quality_of_100', { quality: f.quality })}>{f.grade && f.grade !== 'good' ? `${GRADE_WORD[f.grade]} · ` : ''}{f.quality}</span>}
                     <span className="fm-cellname">{f.name.replace(/^stack_/, '').replace(/\.fits$/, '')}</span>
                   </button>
-                  <label className="fm-cellcheck"><input type="checkbox" checked={sel.has(f.path)} onChange={() => toggle(f.path)} aria-label={`Select ${f.name}`} /></label>
+                  <label className="fm-cellcheck"><input type="checkbox" checked={sel.has(f.path)} onChange={() => toggle(f.path)} aria-label={tx('filemanager.select_name', { name: f.name })} /></label>
                 </li>
               ))}
             </ul>
           )}
-          {shown.length > limit && <button type="button" className="wide" onClick={() => setLimit(limit + 120)}>Show {Math.min(120, shown.length - limit)} more ({shown.length - limit} not shown)</button>}
+          {shown.length > limit && <button type="button" className="wide" onClick={() => setLimit(limit + 120)}>{tx('filemanager.show_value_more_length_not', { value: Math.min(120, shown.length - limit), length: shown.length - limit })}</button>}
         </div>
       </div>
 
@@ -514,31 +515,31 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         <ErrorLine error={err} />
         {rsMsg && <div className="hint-text" role="status">{rsMsg}</div>}
         {rs && (
-          <div className="confirm" role="alertdialog" aria-label="Confirm re-stack">
-            <p>Delete {rs.dir ? `the ${plural(rs.files, 'stack')} in ${rs.name}` : rs.name} and make {rs.dir || rs.files > 1 ? 'them' : 'it'} again from the recording with the current stacker settings?</p>
+          <div className="confirm" role="alertdialog" aria-label={tx('filemanager.confirm_re_stack')}>
+            <p>{tx('filemanager.delete')}{' '}{rs.dir ? `the ${plural(rs.files, 'stack')} in ${rs.name}` : rs.name} {' '}{tx('filemanager.and_make')}{' '}{rs.dir || rs.files > 1 ? 'them' : 'it'} {' '}{tx('filemanager.again_from_the_recording_with')}</p>
             <div className="btnrow tight">
-              <button type="button" className="grow" onClick={() => setRs(null)}>Keep</button>
+              <button type="button" className="grow" onClick={() => setRs(null)}>{tx('filemanager.keep')}</button>
               <button type="button" className="danger grow" onClick={async () => {
                 try { const r = await api<{ queued: number }>('POST', '/stack/restack', { path: rs.path, confirm: true }); setRsMsg(`${plural(r.queued, 'stack')} will be made again by the stacker.`); load() }
                 catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
                 setRs(null)
-              }}>Re-stack</button>
+              }}>{tx('filemanager.re_stack')}</button>
             </div>
           </div>
         )}
-        {busy && <div className="hint-text">Deleting is disabled while recording or writing.</div>}
-        {sel.size > 0 && !ask && <button type="button" className="wide" disabled={dl} aria-busy={dl} onClick={downloadSelection}>{dl ? 'Preparing the download…' : `Download ${plural(sel.size, 'selected item')} · ${size(selSize)} (.tar)`}</button>}
+        {busy && <div className="hint-text">{tx('filemanager.deleting_is_disabled_while_recording')}</div>}
+        {sel.size > 0 && !ask && <button type="button" className="wide" disabled={dl} aria-busy={dl} onClick={downloadSelection}>{dl ? tx('filemanager.preparing_the_download') : tx('filemanager.download_size_selsize_tar', { size: plural(sel.size, tx('filemanager.selected_item')), selSize: size(selSize) })}</button>}
         {!ask ? (selectable.length === 0 ? null : <button type="button" className="danger wide" disabled={sel.size === 0 || busy} onClick={() => setAsk(true)}>
-            {sel.size === 0 ? 'Select items to delete' : `Delete ${plural(sel.size, 'item')} (${size(selSize)})…`}
+            {sel.size === 0 ? tx('filemanager.select_items_to_delete') : `Delete ${plural(sel.size, 'item')} (${size(selSize)})…`}
           </button>
         ) : (
-          <div className="confirm" role="alertdialog" aria-label="Confirm delete">
-            <p className="fm-names">{selEntries.slice(0, 3).map((e) => e.name).join(', ')}{selEntries.length > 3 ? ` and ${selEntries.length - 3} more` : ''}</p>
-            {selEntries.some((e) => e.type === 'recording' && !e.stack) && <p className="warn">{plural(selEntries.filter((e) => e.type === 'recording' && !e.stack).length, 'recording')} {selEntries.filter((e) => e.type === 'recording' && !e.stack).length === 1 ? 'has' : 'have'} not been stacked: the raw data is gone for good.</p>}
-            <p>Delete {plural(sel.size, 'item')}{selFiles > sel.size ? `, ${plural(selFiles, 'file')} in all,` : ''} ({size(selSize)}) permanently?{free != null ? ` That frees ${size(selSize)}: ${size(free + selSize)} will be free.` : ''}</p>
+          <div className="confirm" role="alertdialog" aria-label={tx('filemanager.confirm_delete')}>
+            <p className="fm-names">{selEntries.slice(0, 3).map((e) => e.name).join(', ')}{selEntries.length > 3 ? tx('filemanager.and_length_more', { length: selEntries.length - 3 }) : ''}</p>
+            {selEntries.some((e) => e.type === 'recording' && !e.stack) && <p className="warn">{plural(selEntries.filter((e) => e.type === 'recording' && !e.stack).length, 'recording')} {selEntries.filter((e) => e.type === 'recording' && !e.stack).length === 1 ? 'has' : 'have'} {' '}{tx('filemanager.not_been_stacked_the_raw')}</p>}
+            <p>{tx('filemanager.delete')}{' '}{plural(sel.size, 'item')}{selFiles > sel.size ? `, ${plural(selFiles, 'file')} in all,` : ''} {' '}{tx('filemanager.selsize_permanently', { selSize: size(selSize) })}{free != null ? tx('filemanager.that_frees_selsize_free_will', { selSize: size(selSize), free: size(free + selSize) }) : ''}</p>
             <div className="btnrow tight">
-              <button type="button" className="grow" onClick={() => setAsk(false)}>Keep</button>
-              <button type="button" className="danger grow" onClick={del}>Delete</button>
+              <button type="button" className="grow" onClick={() => setAsk(false)}>{tx('filemanager.keep')}</button>
+              <button type="button" className="danger grow" onClick={del}>{tx('filemanager.delete')}</button>
             </div>
           </div>
         )}
@@ -563,19 +564,19 @@ function Peek({ items, index, setIndex }: { items: Entry[]; index: number; setIn
     return () => document.removeEventListener('keydown', key, true)
   }, [index, items.length, setIndex])
   return (
-    <div className="fm-peek" role="dialog" aria-modal="true" aria-label={`Preview of ${f.name}`}>
+    <div className="fm-peek" role="dialog" aria-modal="true" aria-label={tx('filemanager.preview_of_name', { name: f.name })}>
       <header>
         <b>{f.name}</b>
-        <span className="muted">{index + 1} of {items.length}{info ? ` · best ${info.kept} of ${info.frames} frames` : ''}{f.quality != null ? ` · quality ${f.quality}${f.grade && f.grade !== 'good' ? `, ${GRADE_WORD[f.grade].toLowerCase()}: ${f.reason}` : ''}` : ''}</span>
-        <button ref={ref} type="button" onClick={() => setIndex(null)} aria-label="Close preview"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
+        <span className="muted">{tx('filemanager.index_of_length', { index: index + 1, length: items.length })}{info ? tx('filemanager.best_kept_of_frames_frames_2', { kept: info.kept, frames: info.frames }) : ''}{f.quality != null ? ` · quality ${f.quality}${f.grade && f.grade !== 'good' ? `, ${GRADE_WORD[f.grade].toLowerCase()}: ${f.reason}` : ''}` : ''}</span>
+        <button ref={ref} type="button" onClick={() => setIndex(null)} aria-label={tx('filemanager.close_preview')}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
       </header>
-      <img alt={`Preview of ${f.name}, stretched for display`} src={`/api/stack/thumb/${f.path.replace(/^stacks\//, '')}`} />
+      <img alt={tx('filemanager.preview_of_name_stretched_for', { name: f.name })} src={`/api/stack/thumb/${f.path.replace(/^stacks\//, '')}`} />
       <footer>
-        <button type="button" disabled={index === 0} onClick={() => setIndex(index - 1)}>‹ Previous</button>
-        <a className="btn" href={`/files/${f.path}`} download>Download · {size(f.size)}</a>
-        <button type="button" disabled={index === items.length - 1} onClick={() => setIndex(index + 1)}>Next ›</button>
+        <button type="button" disabled={index === 0} onClick={() => setIndex(index - 1)}>{tx('filemanager.previous')}</button>
+        <a className="btn" href={`/files/${f.path}`} download>{tx('filemanager.download_size', { size: size(f.size) })}</a>
+        <button type="button" disabled={index === items.length - 1} onClick={() => setIndex(index + 1)}>{tx('filemanager.next')}</button>
       </footer>
-      <p className="muted fm-peekhint">A preview stretched for display; the FITS file has the data.</p>
+      <p className="muted fm-peekhint">{tx('filemanager.a_preview_stretched_for_display')}</p>
     </div>
   )
 }

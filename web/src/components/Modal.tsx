@@ -1,4 +1,5 @@
 import { ReactNode, RefObject, useEffect, useRef } from 'react'
+import { t } from '../i18n'
 
 /**
  * A real modal: role=dialog and aria-modal, labelled by its title, focus moves in and Tab stays inside, the page behind is inert,
@@ -21,7 +22,7 @@ export function Modal({ title, onClose, children, className = '', canEscape, bar
       if (e.key !== 'Tab' || !boxRef.current) return
       // a dialog on top of the dialog (the file preview) holds the focus until it closes
       const scope = boxRef.current.querySelector<HTMLElement>('[role="dialog"]') ?? boxRef.current
-      const items = Array.from(scope.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary' + (bare ? '' : ', [tabindex="0"]'))).filter((el) => el.getClientRects().length > 0)
+      const items = Array.from(scope.querySelectorAll<HTMLElement>(t('modal.a_href_button_not_disabled') + (bare ? '' : t('modal.tabindex_0')))).filter((el) => el.getClientRects().length > 0)
       if (!items.length) return
       const first = items[0], last = items[items.length - 1]
       const at = document.activeElement
@@ -31,7 +32,7 @@ export function Modal({ title, onClose, children, className = '', canEscape, bar
     }
     document.addEventListener('keydown', esc)
     document.addEventListener('keydown', trap)
-    const behind = Array.from(document.querySelectorAll<HTMLElement>('.app > *')).filter((el) => !el.contains(boxRef.current))
+    const behind = Array.from(document.querySelectorAll<HTMLElement>(t('modal.app'))).filter((el) => !el.contains(boxRef.current))
     behind.forEach((el) => el.setAttribute('inert', ''))
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -46,10 +47,10 @@ export function Modal({ title, onClose, children, className = '', canEscape, bar
   if (bare) return <div ref={boxRef} className={className} role="dialog" aria-modal="true" aria-label={title}>{children}</div>
   return (
     <div className="modal-back">
-      <div ref={boxRef} className={`modal-panel ${className}`} role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div ref={boxRef} className={t('modal.modal_panel_classname', { className })} role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <header className="modal-head">
           <h2 id="modal-title">{title}</h2>
-          <button ref={closeRef} type="button" className="modal-close" onClick={onClose} aria-label={`Close ${title}`}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
+          <button ref={closeRef} type="button" className="modal-close" onClick={onClose} aria-label={t('modal.close_title', { title })}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
         </header>
         {children}
       </div>

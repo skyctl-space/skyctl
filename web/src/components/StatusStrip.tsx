@@ -8,6 +8,7 @@ import { clockNote, clockShort, sendReason } from '../mountclock'
 import { RecordGlyph } from './RecordButton'
 import { ModeSwitch, useExposureProgress } from './LongExposure'
 import { useExposureMode } from '../exposureMode'
+import { t as tx, rich } from '../i18n'
 
 export type TabId = 'camera' | 'focus' | 'aim' | 'track' | 'record' | 'more'
 
@@ -22,7 +23,7 @@ interface NoteSpec { key: string; text: string; short: string; word: string; lev
 
 /** "Resuming in 8 s", or what the sequence waits for first. */
 export function resumeText(rp: NonNullable<Status['capture']['resume_pending']>): string {
-  return rp.in_s != null ? `Resuming in ${Math.ceil(rp.in_s)} s` : `Resuming: waiting for ${rp.waiting_for ?? 'the camera'}`
+  return rp.in_s != null ? tx('statusstrip.resuming_in_in_s_s', { in_s: Math.ceil(rp.in_s) }) : tx('statusstrip.resuming_waiting_for_waiting_for', { waiting_for: rp.waiting_for ?? tx('statusstrip.the_camera') })
 }
 
 /** Warnings that matter, kept visible as chips that jump to the place that fixes them (clipping, no target, parked, calibrating). */
@@ -34,39 +35,39 @@ export function chipsFor(status: Status | null): ChipSpec[] {
   const clip = clipping(cam, profileOf(status))
   if (clip.clipped) chips.push({ key: 'clip', tone: 'bad', value: clip.value, label: clip.label, tab: 'camera', title: clip.help })
   // not finding the Sun is a problem; not finding a planet before anything is aimed or tracked is only a fact
-  if (!status.sun && !status.tracking?.lost && (isSun(profileOf(status)) || !!status.tracking)) chips.push({ key: 'sun', tone: 'warn', label: `No ${noun(profileOf(status))} found`, tab: 'camera', title: 'Too dark? Try more exposure' })
-  if (status.mount?.park === 'parked' || status.mount?.park === 'parking') chips.push({ key: 'park', tone: 'warn', label: 'Mount parked', tab: 'aim', title: 'Parked on the mount: motion is disabled' })
+  if (!status.sun && !status.tracking?.lost && (isSun(profileOf(status)) || !!status.tracking)) chips.push({ key: 'sun', tone: 'warn', label: tx('statusstrip.no_status_found', { status: noun(profileOf(status)) }), tab: 'camera', title: tx('statusstrip.too_dark_try_more_exposure') })
+  if (status.mount?.park === 'parked' || status.mount?.park === 'parking') chips.push({ key: 'park', tone: 'warn', label: tx('statusstrip.mount_parked'), tab: 'aim', title: tx('statusstrip.parked_on_the_mount_motion') })
   // a lost target is shown once, in the status bar at the bottom
   // the Pi is going to power off: always visible, until it is cancelled
   const po = status.power_off
-  if (po) chips.push({ key: 'poweroff', tone: po.phase === 'armed' ? 'info' : 'warn', label: po.phase === 'countdown' ? `Power off in ${po.seconds_left} s` : po.phase === 'armed' ? 'Will power off after the recording' : 'Waiting to power off', tab: 'record', title: `${po.message} Switch it off in the Record tab to cancel.` })
+  if (po) chips.push({ key: 'poweroff', tone: po.phase === 'armed' ? 'info' : 'warn', label: po.phase === 'countdown' ? tx('statusstrip.power_off_in_seconds_left', { seconds_left: po.seconds_left }) : po.phase === 'armed' ? tx('statusstrip.will_power_off_after_the') : tx('statusstrip.waiting_to_power_off'), tab: 'record', title: tx('statusstrip.message_switch_it_off_in', { message: po.message }) })
   // the supply and the battery: shown only when something is wrong or being done about it
   const pw = status.power
-  if (pw?.pi?.undervoltage_now) chips.push({ key: 'undervoltage', tone: 'warn', label: pw.pi.input_v != null ? `Under-voltage ${pw.pi.input_v.toFixed(2)} V` : 'Under-voltage', tab: 'more', title: 'The power supply is too weak right now. Use the official supply and a good cable; recordings made now can be damaged.' })
-  if (pw?.battery && !pw.battery.charging && !pw.battery.on_ac && pw.battery.percent <= 15) chips.push({ key: 'battery', tone: pw.battery.percent <= 10 ? 'bad' : 'warn', label: `Battery ${Math.round(pw.battery.percent)}%`, tab: 'more', title: pw.settings.low_battery_stop ? `Not charging. A recording is stopped and saved at ${pw.settings.low_battery_percent}%.` : 'Not charging. The stop at a low battery is switched off (More, Power and computer).' })
+  if (pw?.pi?.undervoltage_now) chips.push({ key: 'undervoltage', tone: 'warn', label: pw.pi.input_v != null ? tx('statusstrip.under_voltage_input_v_v', { input_v: pw.pi.input_v.toFixed(2) }) : tx('statusstrip.under_voltage'), tab: 'more', title: tx('statusstrip.the_power_supply_is_too') })
+  if (pw?.battery && !pw.battery.charging && !pw.battery.on_ac && pw.battery.percent <= 15) chips.push({ key: 'battery', tone: pw.battery.percent <= 10 ? 'bad' : 'warn', label: tx('statusstrip.battery_percent', { percent: Math.round(pw.battery.percent) }), tab: 'more', title: pw.settings.low_battery_stop ? tx('statusstrip.not_charging_a_recording_is', { low_battery_percent: pw.settings.low_battery_percent }) : tx('statusstrip.not_charging_the_stop_at') })
   // a sequence that was cut off starts again by itself: say so while it waits (the recording bar has the Cancel)
   const rp = status.capture.resume_pending
-  if (rp) chips.push({ key: 'resume', tone: 'info', label: resumeText(rp), tab: 'record', title: `The sequence carries on with burst ${rp.burst}${rp.bursts_total ? ` of ${rp.bursts_total}` : ''}, same name and folder. Cancel it on the recording bar, or switch it off in More, Sequences.` })
-  if (pw?.awake_held) chips.push({ key: 'awake', tone: 'info', label: 'Kept awake', tab: 'more', title: 'The computer is being kept from sleeping while it records, tracks or guides (More, Power and computer).' })
+  if (rp) chips.push({ key: 'resume', tone: 'info', label: resumeText(rp), tab: 'record', title: `The sequence carries on with burst ${rp.burst}${rp.bursts_total ? tx('statusstrip.of_bursts_total', { bursts_total: rp.bursts_total }) : ''}, same name and folder. Cancel it on the recording bar, or switch it off in More, Sequences.` })
+  if (pw?.awake_held) chips.push({ key: 'awake', tone: 'info', label: tx('statusstrip.kept_awake'), tab: 'more', title: tx('statusstrip.the_computer_is_being_kept') })
   // what we believe about an eclipse, and on what grounds (the ephemeris and the picture), so it is never a silent assumption
   const ec = status.eclipse
   if (ec) {
     const pct = (f: number | null) => (f == null ? '' : `${Math.round(f * 100)}%`)
     const how = [
-      ec.separation_deg != null ? `The ephemeris puts the Moon ${ec.separation_deg.toFixed(1)} degrees from the Sun${ec.expected_obscuration ? `, covering about ${pct(ec.expected_obscuration)}` : ''} (good to about 0.01 degree).` : 'The site is not set, so there is no ephemeris check: set it in More, Site.',
-      ec.measured_obscuration != null ? `The picture shows the Moon covering about ${pct(ec.measured_obscuration)} of the Sun.` : '',
+      ec.separation_deg != null ? `The ephemeris puts the Moon ${ec.separation_deg.toFixed(1)} degrees from the Sun${ec.expected_obscuration ? tx('statusstrip.covering_about_expected_obscuration', { expected_obscuration: pct(ec.expected_obscuration) }) : ''} (good to about 0.01 degree).` : tx('statusstrip.the_site_is_not_set'),
+      ec.measured_obscuration != null ? tx('statusstrip.the_picture_shows_the_moon', { measured_obscuration: pct(ec.measured_obscuration) }) : '',
     ].filter(Boolean).join(' ')
     const t = ec.carried_s != null ? `${Math.floor(ec.carried_s / 60)}:${String(Math.floor(ec.carried_s % 60)).padStart(2, '0')}` : ''
-    const label = ec.state === 'possible' ? `Eclipse possible${ec.expected_obscuration ? ` (about ${pct(ec.expected_obscuration)})` : ''}`
-      : ec.state === 'carried' ? `Eclipse: Moon carried on ${t}`
-      : ec.state === 'annular' ? `Annular eclipse ${pct(ec.measured_obscuration)} covered`
-      : `Eclipse ${pct(ec.measured_obscuration)} covered`
-    const what = ec.state === 'carried' ? 'The Moon has not been measured for a while (totality, or the bite is out of sight): its place is carried on at its speed.' : ec.state === 'partial' ? 'The Moon is measured across the Sun.' : ec.state === 'annular' ? 'The Moon is measured inside the Sun\'s outline: a ring of the Sun is left (annular).' : 'An eclipse can be going on, but no Moon is seen across the Sun yet.'
-    const trace = status.eclipse_settings?.trace_running ? 'A debug trace is being collected for the post-mortem: keep it (More, Eclipse).' : status.eclipse_settings?.trace === false ? 'The debug trace is off: switch it on in More, Eclipse, to be able to look back at what happened.' : ''
+    const label = ec.state === 'possible' ? `Eclipse possible${ec.expected_obscuration ? tx('statusstrip.about_expected_obscuration', { expected_obscuration: pct(ec.expected_obscuration) }) : ''}`
+      : ec.state === 'carried' ? tx('statusstrip.eclipse_moon_carried_on_value', { value: t })
+      : ec.state === 'annular' ? tx('statusstrip.annular_eclipse_measured_obscuration_covered', { measured_obscuration: pct(ec.measured_obscuration) })
+      : tx('statusstrip.eclipse_measured_obscuration_covered', { measured_obscuration: pct(ec.measured_obscuration) })
+    const what = ec.state === 'carried' ? tx('statusstrip.the_moon_has_not_been') : ec.state === 'partial' ? tx('statusstrip.the_moon_is_measured_across') : ec.state === 'annular' ? tx('statusstrip.the_moon_is_measured_inside') : tx('statusstrip.an_eclipse_can_be_going')
+    const trace = status.eclipse_settings?.trace_running ? tx('statusstrip.a_debug_trace_is_being') : status.eclipse_settings?.trace === false ? tx('statusstrip.the_debug_trace_is_off') : ''
     chips.push({ key: 'eclipse', tone: ec.warning ? 'warn' : 'info', label, tab: 'more', title: [what, how, ec.warning ?? '', trace].filter(Boolean).join(' ') })
   }
-  if (status.mount?.pointing_prompt) chips.push({ key: 'pointing', tone: 'info', label: `Frame the ${noun(profileOf(status))}, then tap here`, tab: 'aim', action: 'pointing', title: `Frame the ${noun(profileOf(status))} in the picture as you like (the slew pad), then tap: RustFlare keeps how far the mount's own position is from the sky's, so the next Go to and the meridian flip land it in the picture. On a ZWO mount any framing works (the app corrects for the distance from the centre); on other mounts centre it first.` })
-  if (g.state === 'calibrating') chips.push({ key: 'trk', tone: 'warn', label: 'Calibrating', tab: 'track', title: 'The mount is moving the picture while it calibrates' })
+  if (status.mount?.pointing_prompt) chips.push({ key: 'pointing', tone: 'info', label: tx('statusstrip.frame_the_status_then_tap', { status: noun(profileOf(status)) }), tab: 'aim', action: 'pointing', title: tx('statusstrip.frame_the_status_in_the', { status: noun(profileOf(status)) }) })
+  if (g.state === 'calibrating') chips.push({ key: 'trk', tone: 'warn', label: tx('statusstrip.calibrating'), tab: 'track', title: tx('statusstrip.the_mount_is_moving_the') })
   return chips
 }
 
@@ -76,22 +77,22 @@ export function notesFor(status: Status | null): NoteSpec[] {
   if (!status || !cam) return []
   const notes: NoteSpec[] = []
   const p = profileOf(status)
-  if (!status.sun && !status.tracking?.lost && !(isSun(p) || !!status.tracking)) notes.push({ key: 'sun', text: `No ${noun(p)} found yet. Too dark? Try more exposure.`, short: `No ${noun(p)} found yet`, word: noun(p), level: 'info', tab: 'camera', tabLabel: 'Camera' })
+  if (!status.sun && !status.tracking?.lost && !(isSun(p) || !!status.tracking)) notes.push({ key: 'sun', text: tx('statusstrip.no_p_found_yet_too', { p: noun(p) }), short: tx('statusstrip.no_p_found_yet', { p: noun(p) }), word: noun(p), level: 'info', tab: 'camera', tabLabel: tx('statusstrip.camera') })
   const clock = clockNote(status)
-  if (clock) notes.push({ key: 'mountclock', text: clock, short: clockShort(status) ?? 'Mount clock differs', word: 'clock', level: 'warn', tab: 'aim', focus: 'clock', tabLabel: 'Aim', send: true })
+  if (clock) notes.push({ key: 'mountclock', text: clock, short: clockShort(status) ?? tx('statusstrip.mount_clock_differs'), word: 'clock', level: 'warn', tab: 'aim', focus: 'clock', tabLabel: 'Aim', send: true })
   return notes
 }
 
 /** How big the quick recording is, so one tap's consequence is visible: "· 100 frames" or "· 30 s". */
-const quickSize = (r: ReturnType<typeof savedRecipe>) => (r.kind === 'hdr' ? '' : r.frames?.trim() ? ` · ${r.frames.trim()} frames` : r.seconds?.trim() ? ` · ${r.seconds.trim()} s` : '')
+const quickSize = (r: ReturnType<typeof savedRecipe>) => (r.kind === 'hdr' ? '' : r.frames?.trim() ? tx('statusstrip.frames_frames', { frames: r.frames.trim() }) : r.seconds?.trim() ? ` · ${r.seconds.trim()} s` : '')
 
 /** What happens to the frames, said where you press Start: the after-burst mode (same names as the cards), and a stacker that is not there. */
 function keepText(status: Status, storage?: StorageInfo | null): { text: string; warn: boolean } {
   // a drive that needs attention first: the one short reason (the status bar has the rest)
-  if (storage && !storage.available) return { text: 'Drive not available: see the status bar', warn: true }
+  if (storage && !storage.available) return { text: tx('statusstrip.drive_not_available_see_the'), warn: true }
   const a = status.after_burst
   if (!a || a.mode === 'video') return { text: AFTER_MODE_NAME.video, warn: false }
-  if (!a.stacker_connected) return { text: 'Stacker off, saves video', warn: true }
+  if (!a.stacker_connected) return { text: tx('statusstrip.stacker_off_saves_video'), warn: true }
   return { text: AFTER_MODE_NAME[a.mode], warn: a.mode === 'stack_only' }
 }
 
@@ -153,36 +154,36 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
       <span className="sr-only" role="status" aria-live="polite">{alerts}</span>
       {!!status?.camera && (shownChips.length > 0 || showNotes || !!setup) && (
         <div className="chips-wrap">
-          <ul className="chips" aria-label="Warnings and notes">
+          <ul className="chips" aria-label={tx('statusstrip.warnings_and_notes')}>
             {!!setup && <li>{setup}</li>}
             {shownChips.map((x) => (
               <li key={x.key} className="chip-item">
-                <button type="button" className={`chip ${x.tone} ${x.key}`} title={x.title} onClick={() => x.action === 'pointing' ? void api('POST', '/mount/pointing-offset', { learn: true }).catch((e) => reportError(e, 'Remembering where the object is')) : goto(x.tab)}>
+                <button type="button" className={tx('statusstrip.chip_tone_key', { tone: x.tone, key: x.key })} title={x.title} onClick={() => x.action === 'pointing' ? void api('POST', '/mount/pointing-offset', { learn: true }).catch((e) => reportError(e, tx('statusstrip.remembering_where_the_object_is'))) : goto(x.tab)}>
                   <ToneIcon tone={x.tone} />
                   {x.value && <span className="cv">{x.value}</span>}
                   <span className="cl">{x.label}</span>
                 </button>
-                <button type="button" className="chip-x" aria-label={`Hide the ${x.key.replace(/_/g, ' ')} chip`} title="Discard this (it comes back if it happens again)" onClick={() => discard(x.key)}>×</button>
+                <button type="button" className="chip-x" aria-label={tx('statusstrip.hide_the_key_chip', { key: x.key.replace(/_/g, ' ') })} title={tx('statusstrip.discard_this_it_comes_back')} onClick={() => discard(x.key)}>×</button>
               </li>
             ))}
             {showNotes && (
               <li ref={box as React.RefObject<HTMLLIElement>} className="chip-item">
-                <button ref={noteBtn} type="button" className={`chip ${noteLevel} notes`} aria-expanded={sheet} aria-controls="notes-sheet" onClick={() => setSheet(!sheet)}>
+                <button ref={noteBtn} type="button" className={tx('statusstrip.chip_notelevel_notes', { noteLevel })} aria-expanded={sheet} aria-controls="notes-sheet" onClick={() => setSheet(!sheet)}>
                   <ToneIcon tone={noteLevel} />
                   <span className="cl">{noteLabel}</span>
                 </button>
-                <button type="button" className="chip-x" aria-label="Hide the notes chip" title="Discard (a new note brings it back)" onClick={() => discard(noteSig)}>×</button>
+                <button type="button" className="chip-x" aria-label={tx('statusstrip.hide_the_notes_chip')} title={tx('statusstrip.discard_a_new_note_brings')} onClick={() => discard(noteSig)}>×</button>
                 {sheet && notes.length > 0 && (
-            <div className="notes-sheet" id="notes-sheet" role="region" aria-label="Notes">
+            <div className="notes-sheet" id="notes-sheet" role="region" aria-label={tx('statusstrip.notes')}>
               <ul>
                 {notes.map((n) => (
                   <li key={n.key}>
                     <p>{n.text}</p>
                     <div className="btnrow tight wrap">
-                      {n.send && !clockOpen && <button type="button" className="small" disabled={sending || !!sendWhy} aria-describedby={sendWhy ? 'notes-send-why' : undefined} onClick={() => { setSending(true); api('POST', '/mount/sync-site-time').catch((e) => reportError(e, 'Sending the site and time')).finally(() => setSending(false)) }}>{sending ? 'Sending…' : 'Send now'}</button>}
-                      {n.focus && n.tab && !(n.send && clockOpen) && <button type="button" className="small" onClick={() => { setSheet(false); goto(n.tab!, n.focus) }}>{n.focus ? `Show on ${n.tabLabel}` : `Open ${n.tabLabel}`}</button>}
+                      {n.send && !clockOpen && <button type="button" className="small" disabled={sending || !!sendWhy} aria-describedby={sendWhy ? 'notes-send-why' : undefined} onClick={() => { setSending(true); api('POST', '/mount/sync-site-time').catch((e) => reportError(e, tx('statusstrip.sending_the_site_and_time'))).finally(() => setSending(false)) }}>{sending ? tx('statusstrip.sending') : tx('statusstrip.send_now')}</button>}
+                      {n.focus && n.tab && !(n.send && clockOpen) && <button type="button" className="small" onClick={() => { setSheet(false); goto(n.tab!, n.focus) }}>{n.focus ? tx('statusstrip.show_on_tablabel', { tabLabel: n.tabLabel }) : tx('statusstrip.open_tablabel', { tabLabel: n.tabLabel })}</button>}
                     </div>
-                    {n.send && clockOpen && <p className="hint-text">Send the site and time from Mount time and place, open below.</p>}
+                    {n.send && clockOpen && <p className="hint-text">{tx('statusstrip.send_the_site_and_time')}</p>}
                     {n.send && !clockOpen && sendWhy && <p className="hint-text gate-why" id="notes-send-why">{sendWhy}</p>}
                   </li>
                 ))}
@@ -196,27 +197,27 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
       )}
       {qerr && <div className="err" role="alert">{qerr}</div>}
       {quick && keep && (
-        <div className="quick" role="group" aria-label="Quick capture">
+        <div className="quick" role="group" aria-label={tx('statusstrip.quick_capture')}>
           <ModeSwitch status={status} />
           {longExpose ? (
-            <button type="button" className="quick-rec" disabled={exposing || calibrating} title="One picture at the current exposure. It is shown here and used by Plate solve; it is not saved." onClick={() => quickCall('/camera/expose')}>
+            <button type="button" className="quick-rec" disabled={exposing || calibrating} title={tx('statusstrip.one_picture_at_the_current')} onClick={() => quickCall('/camera/expose')}>
               <RecordGlyph fraction={expProgress ? expProgress.into / expProgress.total : null} />
               <span className="qr-text">
-                <span className="qr-main">{exposing ? 'Exposing…' : 'Expose'} <span className="muted">{expSeconds != null ? (expSeconds >= 1e6 ? `${(expSeconds / 1e6).toFixed(expSeconds < 1e7 ? 1 : 0)} s` : `${(expSeconds / 1000).toFixed(0)} ms`) : ''}</span></span>
-                <span className="qr-keep">Shown here, not saved: Save keeps it</span>
+                <span className="qr-main">{exposing ? tx('statusstrip.exposing') : tx('statusstrip.expose')} <span className="muted">{expSeconds != null ? (expSeconds >= 1e6 ? `${(expSeconds / 1e6).toFixed(expSeconds < 1e7 ? 1 : 0)} s` : tx('statusstrip.expseconds_ms', { expSeconds: (expSeconds / 1000).toFixed(0) })) : ''}</span></span>
+                <span className="qr-keep">{tx('statusstrip.shown_here_not_saved_save')}</span>
               </span>
             </button>
           ) : (
-          <button type="button" title={`Start ${recipeLabel(savedRecipe())}${quickSize(savedRecipe())}. ${keep.text}`} className={`quick-rec ${keep.warn && !calibrating ? 'warn' : ''}`} disabled={calibrating} aria-describedby={calibrating ? 'start-why' : undefined} onClick={startQuick}>
+          <button type="button" title={tx('statusstrip.start_value_value2_text', { value: recipeLabel(savedRecipe()), value2: quickSize(savedRecipe()), text: keep.text })} className={`quick-rec ${keep.warn && !calibrating ? 'warn' : ''}`} disabled={calibrating} aria-describedby={calibrating ? 'start-why' : undefined} onClick={startQuick}>
             <RecordGlyph />
             <span className="qr-text">
-              <span className="qr-main">Start <span className="muted">{narrow && quickSize(savedRecipe()) ? quickSize(savedRecipe()).trim() : `${recipeLabel(savedRecipe())}${quickSize(savedRecipe())}`}</span></span>
-              <span className="qr-keep" id={calibrating ? 'start-why' : undefined}>{calibrating ? 'Calibrating: the mount is moving the picture' : keep.text}</span>
+              <span className="qr-main">{tx('statusstrip.start')}{' '}<span className="muted">{narrow && quickSize(savedRecipe()) ? quickSize(savedRecipe()).trim() : `${recipeLabel(savedRecipe())}${quickSize(savedRecipe())}`}</span></span>
+              <span className="qr-keep" id={calibrating ? 'start-why' : undefined}>{calibrating ? tx('statusstrip.calibrating_the_mount_is_moving') : keep.text}</span>
             </span>
           </button>
           )}
-          {mode === 'video' && <button type="button" onClick={() => quickCall('/capture/single', {})}>Snap</button>}
-          {longExpose && <button type="button" disabled={exposing} title="Save the picture of the last exposure as a FITS file (no new exposure)" onClick={() => quickCall('/capture/last-exposure', { format: 'fits' })}>Save</button>}
+          {mode === 'video' && <button type="button" onClick={() => quickCall('/capture/single', {})}>{tx('statusstrip.snap')}</button>}
+          {longExpose && <button type="button" disabled={exposing} title={tx('statusstrip.save_the_picture_of_the')} onClick={() => quickCall('/capture/last-exposure', { format: 'fits' })}>{tx('statusstrip.save')}</button>}
         </div>
       )}
       {c && <RecBar status={status!} onStop={onStop} />}
@@ -246,13 +247,13 @@ export function StopAsk({ status, discard, onKeep, onConfirm }: { status: Status
   const after = afterText(status)
   const left = c.bursts_total && c.burst != null ? c.bursts_total - c.burst : 0
   return (
-    <div className="recbar confirm" role="alertdialog" aria-label={discard ? 'Discard the rest of the recording?' : 'Stop recording?'}>
+    <div className="recbar confirm" role="alertdialog" aria-label={discard ? tx('statusstrip.discard_the_rest_of_the') : tx('statusstrip.stop_recording')}>
       <div className="rec-text">
-        <b>{discard ? 'Discard the rest?' : 'Stop recording?'}</b>
-        <span className="muted rec-sub">{discard ? 'What was recorded is kept; the rest of the plan is dropped.' : `The frames so far are saved.${left > 0 ? ` The ${left} burst${left === 1 ? '' : 's'} to come ${left === 1 ? 'is' : 'are'} not taken.` : ''}`}{after || c.home_when_done ? ' A stop does not do what is set for the end.' : ''}</span>
+        <b>{discard ? tx('statusstrip.discard_the_rest') : tx('statusstrip.stop_recording')}</b>
+        <span className="muted rec-sub">{discard ? tx('statusstrip.what_was_recorded_is_kept') : `The frames so far are saved.${left > 0 ? ` The ${left} burst${left === 1 ? '' : 's'} to come ${left === 1 ? 'is' : 'are'} not taken.` : ''}`}{after || c.home_when_done ? tx('statusstrip.a_stop_does_not_do') : ''}</span>
       </div>
-      <button type="button" className="quick-rec" autoFocus onClick={onKeep}>Keep recording</button>
-      <button type="button" className="danger" onClick={onConfirm}>{discard ? 'Discard' : 'Stop'}</button>
+      <button type="button" className="quick-rec" autoFocus onClick={onKeep}>{tx('statusstrip.keep_recording')}</button>
+      <button type="button" className="danger" onClick={onConfirm}>{discard ? tx('statusstrip.discard') : tx('statusstrip.stop')}</button>
     </div>
   )
 }
@@ -268,7 +269,7 @@ export function FullRecStop({ status, onStop }: { status: Status; onStop: () => 
   useEffect(() => { if (c.state === 'idle') setAsking(false) }, [c.state])
   if (asking) return <div className="fullrec-ask"><StopAsk status={status} discard={false} onKeep={() => setAsking(false)} onConfirm={() => { setAsking(false); onStop() }} /></div>
   return (
-    <button type="button" className="fullrec" onClick={() => (stopAsks(status) ? setAsking(true) : onStop())}><ToneIcon tone="rec" size={12} /> {c.state === 'flushing' ? 'Saving' : 'Recording'}{c.total ? ` ${c.done}/${c.total}` : ` ${c.done}`} · Stop</button>
+    <button type="button" className="fullrec" onClick={() => (stopAsks(status) ? setAsking(true) : onStop())}><ToneIcon tone="rec" size={12} /> {c.state === 'flushing' ? tx('statusstrip.saving') : tx('statusstrip.recording')}{c.total ? ` ${c.done}/${c.total}` : ` ${c.done}`} {' '}{tx('statusstrip.stop_2')}</button>
   )
 }
 
@@ -283,26 +284,26 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   const stopping = c.stopping ?? null
   const running = ['single', 'sequence', 'bursts', 'flats'].includes(c.state)
   useEffect(() => { if (!running && !c.paused) setAsking(null) }, [running, c.paused])
-  const pause = () => { api('POST', '/capture/pause').catch((e) => reportError(e, 'Pause')) }
+  const pause = () => { api('POST', '/capture/pause').catch((e) => reportError(e, tx('statusstrip.pause'))) }
   const after = afterText(status)
-  const burstText = c.burst != null ? `Burst ${c.burst}${c.bursts_total ? ` of ${c.bursts_total}` : ''}` : ''
+  const burstText = c.burst != null ? `Burst ${c.burst}${c.bursts_total ? tx('statusstrip.of_bursts_total', { bursts_total: c.bursts_total }) : ''}` : ''
 
   if (asking) return <StopAsk status={status} discard={asking === 'discard'} onKeep={() => setAsking(null)} onConfirm={() => { setAsking(null); onStop() }} />
   const rp = c.resume_pending
   if (rp && !running && !stopping && c.state !== 'flushing') {
     return (
       <div className="recbar paused" role="status">
-        <div className="rec-text"><b>{resumeText(rp)}</b> <span className="muted rec-sub">{rp.after === 'camera_drop' ? 'The camera dropped' : 'The app restarted'} · burst {rp.burst}{rp.bursts_total ? ` of ${rp.bursts_total}` : ''}, same name</span></div>
-        <button type="button" onClick={() => api('POST', '/capture/resume-pending/cancel').catch((e) => reportError(e, 'Cancel'))}>Cancel</button>
+        <div className="rec-text"><b>{resumeText(rp)}</b> <span className="muted rec-sub">{rp.after === 'camera_drop' ? tx('statusstrip.the_camera_dropped') : tx('statusstrip.the_app_restarted')} {' '}{tx('statusstrip.burst_burst', { burst: rp.burst })}{rp.bursts_total ? tx('statusstrip.of_bursts_total', { bursts_total: rp.bursts_total }) : ''}{tx('statusstrip.same_name')}</span></div>
+        <button type="button" onClick={() => api('POST', '/capture/resume-pending/cancel').catch((e) => reportError(e, tx('statusstrip.cancel')))}>{tx('statusstrip.cancel')}</button>
       </div>
     )
   }
   if (!running && !stopping && c.state !== 'flushing' && c.paused) {
     return (
       <div className="recbar paused" role="status">
-        <div className="rec-text"><b>Recording paused</b> <span className="muted rec-sub">{c.paused_reason ?? ''}{c.paused_reason === 'paused by you' ? ' · Resume carries on with the next burst, same names' : ' · starts again by itself when the flip is done'}</span></div>
-        {c.paused_reason === 'paused by you' && <button type="button" className="quick-rec" onClick={() => api('POST', '/capture/resume').catch((e) => reportError(e, 'Resume'))}>Resume</button>}
-        <button type="button" className="danger" onClick={() => setAsking('discard')}>Discard</button>
+        <div className="rec-text">{rich('statusstrip.recording_paused')}{' '}<span className="muted rec-sub">{c.paused_reason ?? ''}{c.paused_reason === 'paused by you' ? tx('statusstrip.resume_carries_on_with_the') : tx('statusstrip.starts_again_by_itself_when')}</span></div>
+        {c.paused_reason === 'paused by you' && <button type="button" className="quick-rec" onClick={() => api('POST', '/capture/resume').catch((e) => reportError(e, tx('statusstrip.resume')))}>{tx('statusstrip.resume')}</button>}
+        <button type="button" className="danger" onClick={() => setAsking('discard')}>{tx('statusstrip.discard')}</button>
       </div>
     )
   }
@@ -338,16 +339,16 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   const fraction = planFraction(c)
   return (
     <div className="recbar">
-      <button type="button" className="rec-stop" aria-label="Stop" onClick={() => (confirms ? setAsking('stop') : onStop())}><RecordGlyph stop fraction={fraction} pulse /></button>
+      <button type="button" className="rec-stop" aria-label={tx('statusstrip.stop')} onClick={() => (confirms ? setAsking('stop') : onStop())}><RecordGlyph stop fraction={fraction} pulse /></button>
       <div className="rec-text">
-        <b>{c.state === 'flats' ? 'Flats' : 'Recording'}</b>
-        <span className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</span><span className="cl">frames</span>
+        <b>{c.state === 'flats' ? tx('statusstrip.flats') : tx('statusstrip.recording')}</b>
+        <span className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</span><span className="cl">{tx('statusstrip.frames')}</span>
         <span className="muted rec-sub">
           {burstText}{c.resumes ? ` · resumed ${c.resumes}× this hour` : ''}{c.next_in_s != null ? ` · next in ${c.next_in_s.toFixed(0)} s` : ''}{c.eta_s != null && c.eta_s > 0 ? ` · ends ${endsText(c.eta_s)}` : ''}{stackingNote(status)}{after}
         </span>
-        {c.total != null && <progress max={c.total} value={c.done} aria-label="Frames captured" />}
+        {c.total != null && <progress max={c.total} value={c.done} aria-label={tx('statusstrip.frames_captured')} />}
       </div>
-      {['sequence', 'bursts'].includes(c.state) && <button type="button" onClick={pause}>Pause</button>}
+      {['sequence', 'bursts'].includes(c.state) && <button type="button" onClick={pause}>{tx('statusstrip.pause')}</button>}
     </div>
   )
 }

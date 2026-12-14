@@ -1,4 +1,5 @@
 import { CameraCatalog, CameraLive, Datasheets, DeviceKind, FocuserCatalog, FocuserLive, MountCatalog, MountLive, deviceImage } from '../datasheet'
+import { t } from '../i18n'
 
 type Row = [string, string | number | undefined | null]
 const has = (v: unknown) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0)
@@ -16,31 +17,31 @@ function cameraRows(live: CameraLive = {}, cat: CameraCatalog | null | undefined
   const size = live.width && live.height ? `${live.width}×${live.height}` : undefined
   const facts = [size, has(live.pixel_um) ? `${live.pixel_um} µm` : undefined, has(live.bits) ? `${live.bits}-bit` : undefined, live.color === undefined ? undefined : live.color ? 'colour' : 'mono', live.cooled ? 'cooled' : undefined].filter(has).join(' · ')
   return {
-    title: live.model || cat?.model || 'Camera',
+    title: live.model || cat?.model || t('devicecard.camera'),
     facts,
-    unit: [['Model', live.model], ['Sensor', live.sensor], ['Resolution', size], ['Pixel size', has(live.pixel_um) ? `${live.pixel_um} µm` : undefined], ['Bit depth', live.bits], ['Colour', live.color === undefined ? undefined : live.color ? 'colour' : 'mono'], ['Cooled', yn(live.cooled)], ['Serial', live.serial]],
-    spec: cat ? [['Maker', cat.vendor], ['Model', cat.model], ['Sensor', cat.sensor], ['Sensor size', cat.sensor_size_mm], ['Resolution', cat.resolution], ['Pixel size', has(cat.pixel_um) ? `${cat.pixel_um} µm` : undefined], ['ADC', has(cat.adc_bits) ? `${cat.adc_bits}-bit` : undefined], ['Max fps, full frame', cat.max_fps_full_res], ['Full well', has(cat.full_well_e) ? `${cat.full_well_e} e⁻` : undefined], ['Read noise', has(cat.read_noise_e) ? `${cat.read_noise_e} e⁻` : undefined], ['High conversion gain from', cat.hcg_gain ?? undefined], ['Unity gain', cat.unity_gain], ['Peak QE', has(cat.qe_peak_pct) ? `${cat.qe_peak_pct} %` : undefined]] : [],
+    unit: [[t('devicecard.model'), live.model], [t('devicecard.sensor'), live.sensor], [t('devicecard.resolution'), size], [t('devicecard.pixel_size'), has(live.pixel_um) ? `${live.pixel_um} µm` : undefined], [t('devicecard.bit_depth'), live.bits], [t('devicecard.colour'), live.color === undefined ? undefined : live.color ? 'colour' : 'mono'], [t('devicecard.cooled'), yn(live.cooled)], [t('devicecard.serial'), live.serial]],
+    spec: cat ? [[t('devicecard.maker'), cat.vendor], [t('devicecard.model'), cat.model], [t('devicecard.sensor'), cat.sensor], [t('devicecard.sensor_size'), cat.sensor_size_mm], [t('devicecard.resolution'), cat.resolution], [t('devicecard.pixel_size'), has(cat.pixel_um) ? `${cat.pixel_um} µm` : undefined], ['ADC', has(cat.adc_bits) ? `${cat.adc_bits}-bit` : undefined], [t('devicecard.max_fps_full_frame'), cat.max_fps_full_res], [t('devicecard.full_well'), has(cat.full_well_e) ? `${cat.full_well_e} e⁻` : undefined], [t('devicecard.read_noise'), has(cat.read_noise_e) ? `${cat.read_noise_e} e⁻` : undefined], [t('devicecard.high_conversion_gain_from'), cat.hcg_gain ?? undefined], [t('devicecard.unity_gain'), cat.unity_gain], [t('devicecard.peak_qe'), has(cat.qe_peak_pct) ? `${cat.qe_peak_pct} %` : undefined]] : [],
   }
 }
 
 function mountRows(live: MountLive = {}, cat: MountCatalog | null | undefined): { title: string; facts: string; unit: Row[]; spec: Row[] } {
   const facts = [portLabel(live.port)].filter(has).join(' · ') // tracking is the Mount header's: one owner
   return {
-    title: cat?.model ? `${cat.vendor ? cat.vendor + ' ' : ''}${cat.model}` : live.model || 'Mount',
+    title: cat?.model ? `${cat.vendor ? cat.vendor + ' ' : ''}${cat.model}` : live.model || t('devicecard.mount'),
     facts,
-    unit: [['Model', live.model], ['Port', portLabel(live.port)], ['Sky tracking', live.tracking === undefined ? undefined : live.tracking ? 'on' : 'off']],
-    spec: cat ? [['Maker', cat.vendor], ['Model', cat.model], ['Payload', has(cat.payload_kg) ? `${cat.payload_kg} kg${has(cat.payload_with_counterweight_kg) ? ` (${cat.payload_with_counterweight_kg} kg with a counterweight)` : ''}` : undefined], ['Weight', has(cat.weight_kg) ? `${cat.weight_kg} kg` : undefined], ['Modes', list(cat.modes)], ['Guide rates', list(cat.guide_rates)], ['Tracking rates', list(cat.tracking_rates)], ['Power', cat.power], ['Ports', list(cat.ports)]] : [],
+    unit: [[t('devicecard.model'), live.model], [t('devicecard.port'), portLabel(live.port)], [t('devicecard.sky_tracking'), live.tracking === undefined ? undefined : live.tracking ? 'on' : 'off']],
+    spec: cat ? [[t('devicecard.maker'), cat.vendor], [t('devicecard.model'), cat.model], [t('devicecard.payload'), has(cat.payload_kg) ? `${cat.payload_kg} kg${has(cat.payload_with_counterweight_kg) ? t('devicecard.payload_with_counterweight_kg_kg', { payload_with_counterweight_kg: cat.payload_with_counterweight_kg }) : ''}` : undefined], [t('devicecard.weight'), has(cat.weight_kg) ? t('devicecard.weight_kg_kg', { weight_kg: cat.weight_kg }) : undefined], [t('devicecard.modes'), list(cat.modes)], [t('devicecard.guide_rates'), list(cat.guide_rates)], [t('devicecard.tracking_rates'), list(cat.tracking_rates)], [t('devicecard.power'), cat.power], [t('devicecard.ports'), list(cat.ports)]] : [],
   }
 }
 
 function focuserRows(live: FocuserLive = {}, cat: FocuserCatalog | null | undefined): { title: string; facts: string; unit: Row[]; spec: Row[] } {
-  const facts = [has(live.position) && has(live.max_step) ? `${live.position} of ${live.max_step}` : undefined, has(live.temperature_c) ? `${live.temperature_c!.toFixed(1)} °C` : undefined].filter(has).join(' · ')
-  const connection = live.driver === 'eaf' ? 'USB (HID)' : live.driver === 'simulator' ? 'simulated' : live.driver
+  const facts = [has(live.position) && has(live.max_step) ? t('devicecard.position_of_max_step', { position: live.position, max_step: live.max_step }) : undefined, has(live.temperature_c) ? `${live.temperature_c!.toFixed(1)} °C` : undefined].filter(has).join(' · ')
+  const connection = live.driver === 'eaf' ? t('devicecard.usb_hid') : live.driver === 'simulator' ? 'simulated' : live.driver
   return {
-    title: live.model || cat?.model || 'Focuser',
+    title: live.model || cat?.model || t('devicecard.focuser'),
     facts,
-    unit: [['Model', live.model], ['Firmware', live.firmware], ['Connection', connection], ['Position', live.position], ['Maximum position', live.max_step], ['Hardware limit', live.hardware_max_step], ['Backlash', has(live.backlash) ? `${live.backlash} steps` : undefined], ['Direction', live.reverse === undefined ? undefined : live.reverse ? 'reversed' : 'normal'], ['Beep', yn(live.beep)], ['Temperature', has(live.temperature_c) ? `${live.temperature_c!.toFixed(1)} °C (the focuser's own sensor)` : undefined]],
-    spec: cat ? [['Maker', cat.vendor], ['Model', cat.model]] : [],
+    unit: [[t('devicecard.model'), live.model], [t('devicecard.firmware'), live.firmware], [t('devicecard.connection'), connection], [t('devicecard.position'), live.position], [t('devicecard.maximum_position'), live.max_step], [t('devicecard.hardware_limit'), live.hardware_max_step], [t('devicecard.backlash'), has(live.backlash) ? t('devicecard.backlash_steps', { backlash: live.backlash }) : undefined], [t('devicecard.direction'), live.reverse === undefined ? undefined : live.reverse ? 'reversed' : 'normal'], [t('devicecard.beep'), yn(live.beep)], [t('devicecard.temperature'), has(live.temperature_c) ? t('devicecard.temperature_c_c_the_focuser', { temperature_c: live.temperature_c!.toFixed(1) }) : undefined]],
+    spec: cat ? [[t('devicecard.maker'), cat.vendor], [t('devicecard.model'), cat.model]] : [],
   }
 }
 
@@ -73,16 +74,16 @@ export function DeviceCard<K extends DeviceKind>({ kind, data }: { kind: K; data
         <img className={`dev-img ${cat?.image ? '' : 'is-line'}`} src={deviceImage(kind, cat?.image)} alt="" width="84" height="60" />
         <span className="dev-main"><b>{r.title}</b>{r.facts && <span className="dev-facts">{r.facts}</span>}</span>
         <svg className="chev" viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        <span className="sr-only">Datasheet</span>
+        <span className="sr-only">{t('devicecard.datasheet')}</span>
       </summary>
       <div className="devcard-body">
         {cat?.image && <img className="dev-hero" src={deviceImage(kind, cat.image)} alt={r.title} loading="lazy" />}
-        <Spec title="This unit" rows={r.unit} />
-        <Spec title="Datasheet" rows={r.spec} />
-        {!cat && <p className="hint-text">No datasheet is available for this device yet.</p>}
+        <Spec title={t('devicecard.this_unit')} rows={r.unit} />
+        <Spec title={t('devicecard.datasheet')} rows={r.spec} />
+        {!cat && <p className="hint-text">{t('devicecard.no_datasheet_is_available_for')}</p>}
         {has(hcgNote) && <p className="hint-text">{hcgNote}</p>}
         {has(notes) && <p className="hint-text">{notes}</p>}
-        {has(sources) && <p className="hint-text">Sources: {sources!.join('; ')}</p>}
+        {has(sources) && <p className="hint-text">{t('devicecard.sources_sources', { sources: sources!.join('; ') })}</p>}
       </div>
     </details>
   )

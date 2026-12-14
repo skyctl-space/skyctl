@@ -3,9 +3,10 @@ import { api, reportError, Status } from '../api'
 import { adoptMode, applySetting, cameraKey, remember, settingFor, useExposureMode } from '../exposureMode'
 import { useStretch } from '../stretch'
 import { ErrorLine, Segmented, useAction } from './ui'
+import { t as tx, rich } from '../i18n'
 
 const PRESETS = [2, 5, 10, 20, 30, 60]
-const label = (s: number) => (s >= 1 ? `${Number.isInteger(s) ? s : s.toFixed(1)} s` : `${Math.round(s * 1000)} ms`)
+const label = (s: number) => (s >= 1 ? `${Number.isInteger(s) ? s : s.toFixed(1)} s` : tx('longexposure.seconds_ms', { seconds: Math.round(s * 1000) }))
 
 /** Video or long exposure: the presets of the long one, and what it is for. */
 export function LongExposure({ status }: { status: Status | null }) {
@@ -20,12 +21,12 @@ export function LongExposure({ status }: { status: Status | null }) {
     <div className="longexp">
       {mode === 'long' ? (
         <>
-          <Segmented<string> label="Long exposure time" value={PRESETS.includes(Math.round(seconds * 10) / 10) ? String(Math.round(seconds * 10) / 10) : ''} onChange={(v) => void setExposure(parseFloat(v))}
+          <Segmented<string> label={tx('longexposure.long_exposure_time')} value={PRESETS.includes(Math.round(seconds * 10) / 10) ? String(Math.round(seconds * 10) / 10) : ''} onChange={(v) => void setExposure(parseFloat(v))}
             options={PRESETS.map((p) => ({ id: String(p), label: label(p) }))} />
-          <p className="hint-text">Press <b>Expose</b> (the record button) for one {label(seconds)} picture, shown stretched so faint stars show (to focus, or to frame a dim object); <b>Save</b> next to it keeps the last one as a FITS file. Plate solve uses it too. The mount keeps tracking; a longer exposure shows fainter stars but trails if the tracking drifts.</p>
+          <p className="hint-text">{rich('longexposure.press_expose_the_record_button', { seconds: label(seconds) })}</p>
         </>
       ) : (
-        <p className="hint-text">Short exposures, many pictures a second: for the Sun, the Moon and the planets. Choose <b>Still</b> next to the record button for stars.</p>
+        <p className="hint-text">{rich('longexposure.short_exposures_many_pictures_a')}</p>
       )}
       <ErrorLine error={err} />
     </div>
@@ -53,7 +54,7 @@ export function ExposureBar({ p }: { p: { into: number; total: number } }) {
   return (
     <div className="exp-progress-body" role="status" aria-live="off" data-testid="exposure-progress">
       <div className="exp-bar"><div style={{ width: `${(100 * p.into) / p.total}%` }} /></div>
-      <span>{p.into >= p.total ? 'Waiting for the picture…' : `Exposing ${p.into.toFixed(0)} of ${label(p.total)}`}</span>
+      <span>{p.into >= p.total ? tx('longexposure.waiting_for_the_picture') : tx('longexposure.exposing_into_of_total', { into: p.into.toFixed(0), total: label(p.total) })}</span>
     </div>
   )
 }
@@ -90,7 +91,7 @@ export function ModeSwitch({ status }: { status: Status | null }) {
     // a few times; if it stays refused the screen says so (the choice is still kept)
     api('PUT', '/camera/manual-exposure', { enabled: want }).then(() => { tries.current = 0; pushWanted.current = false; pushedAt.current = Date.now(); setTimeout(() => setRetry((n) => n + 1), 2600) }).catch((e) => {
       sent.current = null
-      if (tries.current++ >= 4) reportError(e, want ? 'Switching to Still (the camera was busy; it stays on Still and tries again)' : 'Switching to Video')
+      if (tries.current++ >= 4) reportError(e, want ? tx('longexposure.switching_to_still_the_camera') : tx('longexposure.switching_to_video'))
       setTimeout(() => setRetry((n) => n + 1), 2000)
     })
   }, [want, have, idle, camId, retry]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -120,9 +121,9 @@ export function ModeSwitch({ status }: { status: Status | null }) {
     <button type="button" role="radio" aria-checked={mode === id} aria-label={name} className={mode === id ? 'on' : ''} disabled={!idle} onClick={() => { pushWanted.current = true; setMode(id, { exposureUs: exp.value, stretch }, camKey) }}>{text}</button>
   )
   return (
-    <div className="seg mode-seg" role="radiogroup" aria-label="Exposure mode" data-tour="exposure-mode">
-      {opt('video', 'Video', 'Video')}
-      {opt('long', 'Still', 'Still')}
+    <div className="seg mode-seg" role="radiogroup" aria-label={tx('longexposure.exposure_mode')} data-tour="exposure-mode">
+      {opt('video', tx('longexposure.video'), tx('longexposure.video'))}
+      {opt('long', tx('longexposure.still'), tx('longexposure.still'))}
     </div>
   )
 }

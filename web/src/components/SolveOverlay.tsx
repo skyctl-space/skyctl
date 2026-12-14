@@ -5,6 +5,7 @@ import { ErrorLine, useAction } from './ui'
 import { PictureCard } from './PictureCard'
 import { MeasuredScale } from './MeasuredScale'
 import { useCard } from '../pictureCard'
+import { t as tx, rich } from '../i18n'
 
 const arcmin = (a: number) => (a < 100 ? `${a.toFixed(1)}′` : `${(a / 60).toFixed(2)}°`)
 const hms = (h: number) => { const t = Math.round(h * 3600); return `${Math.floor(t / 3600)}h ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}m ${String(t % 60).padStart(2, '0')}s` }
@@ -40,62 +41,62 @@ export function SolveOverlay({ status }: { status: Status | null }) {
   const expS = exp != null ? exp / 1e6 : null
   const solving = solve?.phase === 'solving'
   const moving = !!status.goto || !!m?.slewing
-  const syncWhy = !m ? 'Connect the mount.' : !m.can_sync ? "This mount's driver cannot sync yet." : m.park === 'parked' || m.park === 'parking' ? 'The mount is parked.' : moving ? 'The mount is moving.' : !status.site ? 'Set your site first (More, Site).' : null
-  const gotoWhy = syncWhy ?? (!body ? 'Choose where to go.' : body.altitude_deg < 0 ? `${body.name} is below the horizon.` : null)
+  const syncWhy = !m ? tx('solveoverlay.connect_the_mount') : !m.can_sync ? tx('solveoverlay.this_mount_s_driver_cannot') : m.park === 'parked' || m.park === 'parking' ? tx('solveoverlay.the_mount_is_parked') : moving ? tx('solveoverlay.the_mount_is_moving') : !status.site ? tx('solveoverlay.set_your_site_first_more') : null
+  const gotoWhy = syncWhy ?? (!body ? tx('solveoverlay.choose_where_to_go') : body.altitude_deg < 0 ? tx('solveoverlay.name_is_below_the_horizon', { name: body.name }) : null)
   const sync = (goto: boolean) => run(async () => { await api('POST', '/solve/sync', goto ? { goto: target, confirm: true } : {}); setAsk(null) })
   // the picture the solver gets is the Still exposure: in Video it is a short one that rarely shows enough stars. The server's own mode is the truth
   // (it is the same after a reload and for every viewer; this browser's choice is sent to it by the Video/Still switch)
   const video = status.camera.manual_exposure === false
   const noPicture = status.camera.manual_exposure === true && status.camera.picture_ready === false
-  const modeWhy = video ? 'Video mode: the picture is a short exposure that rarely solves. Use Still and Expose first.' : noPicture ? 'Press Expose first: there is no Still picture yet.' : null
+  const modeWhy = video ? tx('solveoverlay.video_mode_the_picture_is') : noPicture ? tx('solveoverlay.press_expose_first_there_is') : null
   const solveWhy = modeWhy ?? (!sv?.ready ? sv?.reason ?? null : null)
   const cancel = () => run(async () => { await api('POST', '/solve/cancel') })
   const solveNow = () => run(async () => { setAsk(null); await api('POST', '/solve', { blind }) })
   return (
     <>
       {open && (
-        <PictureCard id="solve" home="right" title="Plate solve" testId="solve-card" onClose={() => { closeIt(); setAsk(null) }}>
-          <p className="hint-text">Solves the picture on the screen against the stars to find where the telescope really points. Choose Still beside the record button and press <b>Expose</b> first (a 5 to 30 second picture){expS != null ? <>; now <b>{expS >= 1 ? `${expS.toFixed(expS < 10 ? 1 : 0)} s` : `${(expS * 1000).toFixed(0)} ms`}</b>{expS < 1 ? ': too short to show stars' : ''}</> : null}.</p>
+        <PictureCard id="solve" home="right" title={tx('solveoverlay.plate_solve')} testId="solve-card" onClose={() => { closeIt(); setAsk(null) }}>
+          <p className="hint-text">{rich('solveoverlay.solves_the_picture_on_the')}{expS != null ? <>{tx('solveoverlay.now')}{' '}<b>{expS >= 1 ? `${expS.toFixed(expS < 10 ? 1 : 0)} s` : tx('solveoverlay.exps_ms', { expS: (expS * 1000).toFixed(0) })}</b>{expS < 1 ? tx('solveoverlay.too_short_to_show_stars') : ''}</> : null}.</p>
           {solving ? (
             <div className="btnrow tight">
-              <button type="button" className="wide grow" disabled aria-live="off">Solving… {Math.floor(solve?.seconds ?? 0)} s{solve?.limit_seconds ? ` of ${solve.limit_seconds} s` : ''}</button>
-              <button type="button" className="danger" disabled={busy} onClick={() => void cancel()}>Cancel</button>
+              <button type="button" className="wide grow" disabled aria-live="off">{tx('solveoverlay.solving_seconds_s', { seconds: Math.floor(solve?.seconds ?? 0) })}{solve?.limit_seconds ? tx('solveoverlay.of_limit_seconds_s', { limit_seconds: solve.limit_seconds }) : ''}</button>
+              <button type="button" className="danger" disabled={busy} onClick={() => void cancel()}>{tx('solveoverlay.cancel')}</button>
             </div>
           ) : (
-            <button type="button" className="wide" disabled={busy || !!solveWhy} onClick={solveNow} aria-describedby={solveWhy ? 'why-solve' : undefined}>{solve?.phase === 'solved' ? 'Solve again' : 'Solve'}</button>
+            <button type="button" className="wide" disabled={busy || !!solveWhy} onClick={solveNow} aria-describedby={solveWhy ? 'why-solve' : undefined}>{solve?.phase === 'solved' ? tx('solveoverlay.solve_again') : tx('solveoverlay.solve')}</button>
           )}
           <label className="switch-line"><input type="checkbox" checked={blind} onChange={(e) => setBlind(e.target.checked)} /> <span>Solve without the focal length (it is unknown or wrong): slower, and the stars tell the scale</span></label>
           {solving && solve?.message && <p className="hint-text" role="status" data-testid="solve-doing">{solve.message}</p>}
           {solveWhy && !solving && <p className="gate-why hint-text" id="why-solve" role="note">{solveWhy}</p>}
-          {solve?.phase === 'cancelled' && !solving && <p className="hint-text" role="status">Cancelled.</p>}
+          {solve?.phase === 'cancelled' && !solving && <p className="hint-text" role="status">{tx('solveoverlay.cancelled')}</p>}
           {solve?.phase === 'failed' && <p className="solve-fail" role="alert">{solve.message}</p>}
           {solve?.phase === 'solved' && solve.ra_hours != null && solve.dec_deg != null && (
             <div className="solve-result" role="status">
-              <p><b>{solve.message}</b>{solve.simulated ? ' (simulated)' : ''}</p>
-              <p className="hint-text">The picture points at {hms(solve.ra_hours)}, {dms(solve.dec_deg)}{solve.stars != null ? ` · ${solve.stars} stars` : ''}{solve.rotation_deg != null ? ` · rotated ${Math.round(solve.rotation_deg)}°` : ''}{solve.scale_arcsec_px != null ? ` · ${solve.scale_arcsec_px.toFixed(3)}″ per pixel` : ''}{solve.offset_arcmin != null ? <> · the mount says it is <b>{arcmin(solve.offset_arcmin)}</b> away</> : null}.</p>
+              <p><b>{solve.message}</b>{solve.simulated ? tx('solveoverlay.simulated') : ''}</p>
+              <p className="hint-text">{tx('solveoverlay.the_picture_points_at_ra', { ra_hours: hms(solve.ra_hours), dec_deg: dms(solve.dec_deg) })}{solve.stars != null ? tx('solveoverlay.stars_stars', { stars: solve.stars }) : ''}{solve.rotation_deg != null ? tx('solveoverlay.rotated_rotation_deg', { rotation_deg: Math.round(solve.rotation_deg) }) : ''}{solve.scale_arcsec_px != null ? tx('solveoverlay.scale_arcsec_px_per_pixel', { scale_arcsec_px: solve.scale_arcsec_px.toFixed(3) }) : ''}{solve.offset_arcmin != null ? <> {' '}{rich('solveoverlay.the_mount_says_it_is', { offset_arcmin: arcmin(solve.offset_arcmin) })}</> : null}.</p>
               {status.optics.measured_source === 'stars' && <MeasuredScale status={status} />}
-              {solve.synced ? <p className="ok">The mount is synced to this position.</p> : !ask && (
+              {solve.synced ? <p className="ok">{tx('solveoverlay.the_mount_is_synced_to')}</p> : !ask && (
                 <>
                   <div className="btnrow wrap">
-                    <button type="button" className="grow" disabled={!!syncWhy || busy} onClick={() => setAsk('sync')}>Sync</button>
-                    <button type="button" className="grow" disabled={!!gotoWhy || busy} onClick={() => setAsk('goto')}>Sync and go to {body?.name ?? '…'}</button>
+                    <button type="button" className="grow" disabled={!!syncWhy || busy} onClick={() => setAsk('sync')}>{tx('solveoverlay.sync')}</button>
+                    <button type="button" className="grow" disabled={!!gotoWhy || busy} onClick={() => setAsk('goto')}>{tx('solveoverlay.sync_and_go_to_name', { name: body?.name ?? '…' })}</button>
                   </div>
-                  <label className="solve-target"><span>Go to</span>
-                    <select aria-label="Go to after the sync" value={target} onChange={(e) => setPicked(e.target.value)}>
-                      {bodies.map((b) => <option key={b.id} value={b.id}>{b.name}{b.altitude_deg < 0 ? ' (below the horizon)' : ''}</option>)}
+                  <label className="solve-target"><span>{tx('solveoverlay.go_to')}</span>
+                    <select aria-label={tx('solveoverlay.go_to_after_the_sync')} value={target} onChange={(e) => setPicked(e.target.value)}>
+                      {bodies.map((b) => <option key={b.id} value={b.id}>{b.name}{b.altitude_deg < 0 ? tx('solveoverlay.below_the_horizon') : ''}</option>)}
                     </select>
                   </label>
                   {(syncWhy || gotoWhy) && <p className="gate-why hint-text" role="note">{syncWhy ?? gotoWhy}</p>}
                 </>
               )}
               {ask && (
-                <div className="confirm" role="alertdialog" aria-label={ask === 'goto' ? 'Sync and Go to' : 'Sync'}>
+                <div className="confirm" role="alertdialog" aria-label={ask === 'goto' ? tx('solveoverlay.sync_and_go_to') : tx('solveoverlay.sync')}>
                   <p>{ask === 'goto'
-                    ? `The mount is told where it really points${solve.offset_arcmin != null ? ` (its model changes by ${arcmin(solve.offset_arcmin)})` : ''}, then it MOVES to ${body?.name}.`
-                    : `The mount is told where it really points${solve.offset_arcmin != null ? `: its model changes by ${arcmin(solve.offset_arcmin)}` : ''}. It moves nothing.`}</p>
+                    ? `The mount is told where it really points${solve.offset_arcmin != null ? tx('solveoverlay.its_model_changes_by_offset', { offset_arcmin: arcmin(solve.offset_arcmin) }) : ''}, then it MOVES to ${body?.name}.`
+                    : `The mount is told where it really points${solve.offset_arcmin != null ? tx('solveoverlay.its_model_changes_by_offset_2', { offset_arcmin: arcmin(solve.offset_arcmin) }) : ''}. It moves nothing.`}</p>
                   <div className="btnrow tight">
-                    <button type="button" className="grow" onClick={() => setAsk(null)}>Cancel</button>
-                    <button type="button" className="danger grow" disabled={busy} onClick={() => void sync(ask === 'goto')}>{ask === 'goto' ? `Sync and go to ${body?.name}` : 'Sync'}</button>
+                    <button type="button" className="grow" onClick={() => setAsk(null)}>{tx('solveoverlay.cancel')}</button>
+                    <button type="button" className="danger grow" disabled={busy} onClick={() => void sync(ask === 'goto')}>{ask === 'goto' ? tx('solveoverlay.sync_and_go_to_name', { name: body?.name }) : tx('solveoverlay.sync')}</button>
                   </div>
                 </div>
               )}

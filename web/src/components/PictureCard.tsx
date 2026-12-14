@@ -1,6 +1,7 @@
 import { ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useStage } from './Stage'
+import { t as tx } from '../i18n'
 
 const KEY = 'rf.card.'
 type Pos = { x: number; y: number }
@@ -152,8 +153,8 @@ export function PictureCard({ id, title, label, testId, onClose, children, home 
   return createPortal(
     <div ref={ref} className={`solve-card pcard-${home}${compact ? ' compact' : ''}`} hidden={hidden} style={{ visibility: 'hidden', ...(opacity != null ? ({ '--hud-a': opacity } as React.CSSProperties) : {}) }} role="dialog" aria-label={label ?? title} data-testid={testId} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
       <div className="card-strip" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-        <button type="button" className="card-x" aria-label="Close" title="Close" onClick={onClose}>✕</button>
-        <div className="card-handle" tabIndex={0} role="button" aria-label={`Move ${label ?? title}`} aria-description="Drag, or use the arrow keys, to move the card. Double tap puts it back." title="Drag to move" onKeyDown={key}>
+        <button type="button" className="card-x" aria-label={tx('picturecard.close')} title={tx('picturecard.close')} onClick={onClose}>✕</button>
+        <div className="card-handle" tabIndex={0} role="button" aria-label={tx('picturecard.move_label', { label: label ?? title })} aria-description={tx('picturecard.drag_or_use_the_arrow')} title={tx('picturecard.drag_to_move')} onKeyDown={key}>
           <span className="grip" aria-hidden="true">⋮⋮</span>
           <b>{title}</b>
         </div>

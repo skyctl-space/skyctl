@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /** The three curves differ in line style as well as hue (solid, dashed, dotted), and each channel has its letter in the legend and on its clip marker.
  *  The colours are theme variables (--hist-r/g/b) so every stroke keeps at least 3:1 against the plot in the night and the day theme. */
 const CH = [
@@ -65,7 +66,7 @@ export function planetScalePct(bins: number[], rgb?: number[][] | null): number 
  * with a stroke so they read in sunlight, and a marker at the right edge for every channel that clips.
  */
 export function HistPlot({ bins, rgb, clipped, className, hidden, planet }: { bins: number[]; rgb?: number[][] | null; saturatedRgb?: number[] | null; clipped: boolean; className?: string; hidden?: boolean; /** the planet's view: the sky left out, log counts, the brightness axis cut where the planet's pixels end */ planet?: boolean }) {
-  const a11y = hidden ? { 'aria-hidden': true as const } : { role: 'img' as const, 'aria-label': rgb ? 'Histogram of pixel brightness per colour channel' : 'Histogram of pixel brightness' }
+  const a11y = hidden ? { 'aria-hidden': true as const } : { role: 'img' as const, 'aria-label': rgb ? t('histogram.histogram_of_pixel_brightness_per') : t('histogram.histogram_of_pixel_brightness') }
   if (rgb && rgb.length === 3 && rgb[0].length) {
     const pv = planet ? planetView(rgb) : null
     const max = pv ? pv.max : Math.max(...rgb.flat().map(Math.sqrt), 1e-6)
@@ -101,7 +102,7 @@ export function Histogram({ bins, saturated, rgb, saturatedRgb, planetClip }: { 
   return (
     <div className="hist">
       <HistPlot bins={bins} rgb={rgb} saturatedRgb={saturatedRgb} clipped={clipped} planet={!!planetClip} />
-      {planetClip && <div className="hint-text hist-scale">The planet's pixels only: brightness from 0 to {planetScalePct(bins, rgb)}% of full scale, counts on a log scale. The black sky is the tall bar at the left.</div>}
+      {planetClip && <div className="hint-text hist-scale">{t('histogram.the_planet_s_pixels_only', { bins: planetScalePct(bins, rgb) })}</div>}
       {rgb && saturatedRgb && (
         <div className="hist-clip" aria-hidden="true">
           {CH.map((c, i) => (saturatedRgb[i] ?? 0) > 0.001 && <b key={c.k} data-clip={c.k} style={{ background: c.fill }}>{c.k}</b>)}
@@ -110,10 +111,10 @@ export function Histogram({ bins, saturated, rgb, saturatedRgb, planetClip }: { 
       <div className="hist-foot">
         <div className={`hist-msg ${clipped ? 'bad' : 'ok'}`} role={clipped ? 'alert' : undefined}>
           {planetClip
-            ? (clipped ? `Clipping: the brightest part of the picture (the planet) is at ${planetClip.value} of full scale. Reduce exposure or gain.` : 'No clipping')
+            ? (clipped ? t('histogram.clipping_the_brightest_part_of', { value: planetClip.value }) : t('histogram.no_clipping'))
             : clipped
-            ? (which ? `Clipping: ${which} of the ${which.includes(',') ? 'channels' : 'channel'}'s pixels at full scale. Reduce exposure or gain.` : `Clipping: ${(saturated * 100).toFixed(1)}% of pixels at full scale. Reduce exposure or gain.`)
-            : 'No clipping'}
+            ? (which ? `Clipping: ${which} of the ${which.includes(',') ? 'channels' : 'channel'}'s pixels at full scale. Reduce exposure or gain.` : t('histogram.clipping_saturated_of_pixels_at', { saturated: (saturated * 100).toFixed(1) }))
+            : t('histogram.no_clipping')}
         </div>
         {rgb && (
           <div className="hist-legend" aria-hidden="true">

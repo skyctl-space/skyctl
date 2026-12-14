@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, reportError } from './api'
+import { t } from './i18n'
 
 /**
  * Video or Still. Video is the live view as it always was: short exposures, many pictures a second. Still is for finding stars (plate solving,
@@ -38,8 +39,8 @@ export const settingFor = (cam: string, m: ExposureMode): ModeSetting | null => 
 
 /** Puts a mode's exposure and stretch on the camera (only what differs from what the screen shows now, or everything when forced: the screen may lag). */
 export function applySetting(s: ModeSetting, now: { exposureUs: number; stretch: boolean }, force = false) {
-  if (force || Math.abs(s.exposureUs - now.exposureUs) > 0.5) api('PUT', '/camera/control', { id: 'exposure_us', value: s.exposureUs }).catch((e) => reportError(e, 'Setting the exposure'))
-  if (force || s.stretch !== now.stretch) api('PUT', '/preview', { stretch: s.stretch }).catch((e) => reportError(e, 'Changing auto-stretch'))
+  if (force || Math.abs(s.exposureUs - now.exposureUs) > 0.5) api('PUT', '/camera/control', { id: 'exposure_us', value: s.exposureUs }).catch((e) => reportError(e, t('exposuremode.setting_the_exposure')))
+  if (force || s.stretch !== now.stretch) api('PUT', '/preview', { stretch: s.stretch }).catch((e) => reportError(e, t('exposuremode.changing_auto_stretch')))
 }
 
 /** The server's mode, taken over by this page (another page changed it): no exposure is put back here and nothing is sent. */

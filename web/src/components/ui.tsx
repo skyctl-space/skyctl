@@ -1,5 +1,6 @@
 import type { Status } from '../api'
 import { ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { t } from '../i18n'
 
 /** A small popover: open state, a ref for the box that holds button and sheet, closes on a tap outside and on Escape (focus returns to the button). */
 export function usePopover() {
@@ -103,7 +104,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, d
           </button>
         ))}
       </div>
-      {reasons.map((r) => <div key={r.text} id={lineId(r.text)} className="gate-why hint-text" role="note"><b>{r.labels.join(' and ')}</b> {r.labels.length > 1 ? 'are' : 'is'} off: {r.text}</div>)}
+      {reasons.map((r) => <div key={r.text} id={lineId(r.text)} className="gate-why hint-text" role="note"><b>{r.labels.join(' and ')}</b> {r.labels.length > 1 ? 'are' : 'is'} {' '}{t('ui.off_text', { text: r.text })}</div>)}
     </>
   )
 }
@@ -112,7 +113,7 @@ export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'off' | 'rec'
 /** A state mark that differs in shape as well as colour: check in a circle (ok), triangle (warn), diamond (bad), ring (info, off), dot (recording). */
 export function ToneIcon({ tone, size = 14 }: { tone: Tone; size?: number }) {
   return (
-    <svg className={`tone-icon t-${tone}`} viewBox="0 0 16 16" width={size} height={size} aria-hidden="true" focusable="false">
+    <svg className={t('ui.tone_icon_t_tone', { tone })} viewBox="0 0 16 16" width={size} height={size} aria-hidden="true" focusable="false">
       {tone === 'ok' && <><circle cx="8" cy="8" r="7" fill="currentColor" /><path d="M4.6 8.2l2.4 2.4 4.4-5" fill="none" stroke="var(--mark-ink, #0e0c0b)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></>}
       {tone === 'warn' && <><path d="M8 1.5L15 14H1z" fill="currentColor" strokeLinejoin="round" stroke="currentColor" strokeWidth="1.2" /><path d="M8 6v4M8 11.6v.4" stroke="var(--mark-ink, #0e0c0b)" strokeWidth="1.8" strokeLinecap="round" /></>}
       {tone === 'bad' && <><path d="M8 .8L15.2 8 8 15.2.8 8z" fill="currentColor" /><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="var(--mark-ink, #0e0c0b)" strokeWidth="1.8" strokeLinecap="round" /></>}
@@ -163,22 +164,22 @@ export function afterText(status: Status | null | undefined): string {
   const home = !!c.home_when_done || (off && !!status?.mount) // powering off sends the mount home first
   const cooler = !!status?.camera?.cooler?.available && status.camera.cooler.on && (off || !!status.cooler_off_when_done) // and switches a cooler that is on off
   if (!home && !off && !cooler) return ''
-  const things = [home && 'the mount goes home', cooler && 'the cooler is switched off', off && 'the Pi powers off'].filter(Boolean) as string[]
+  const things = [home && t('ui.the_mount_goes_home'), cooler && t('ui.the_cooler_is_switched_off'), off && t('ui.the_pi_powers_off')].filter(Boolean) as string[]
   // a sequence ends at its frame count; a series of bursts at its number of bursts (the frames of one burst are not the end of the series)
   const endsBySelf = c.state === 'sequence' ? c.total != null || (c.eta_s != null && c.eta_s > 0) : c.bursts_total != null
-  if (!endsBySelf) return ` · set to do something when it finishes by itself (${things.join(', then ')}), but it runs until you stop it (a stop does none of it)`
-  return ` · then ${things.join(', then ')}`
+  if (!endsBySelf) return t('ui.set_to_do_something_when', { things: things.join(t('ui.then')) })
+  return t('ui.then_things', { things: things.join(t('ui.then')) })
 }
 
 export function endsText(seconds: number): string {
   const when = new Date(Date.now() + seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   const m = Math.round(seconds / 60)
-  const left = seconds < 90 ? `in ${Math.max(1, Math.round(seconds))} s` : m < 90 ? `in ${m} min` : `in ${Math.floor(m / 60)} h ${m % 60} min`
-  return `about ${when} (${left})`
+  const left = seconds < 90 ? t('ui.in_value_s', { value: Math.max(1, Math.round(seconds)) }) : m < 90 ? t('ui.in_value_min', { value: m }) : t('ui.in_value_h_value2_min', { value: Math.floor(m / 60), value2: m % 60 })
+  return t('ui.about_when_left', { when, left })
 }
 
 /** A drawn snowflake: the cooler is on. */
-export function Snow({ title = 'Cooler on' }: { title?: string }) {
+export function Snow({ title = t('ui.cooler_on') }: { title?: string }) {
   return (
     <svg className="snow" viewBox="0 0 20 20" width="14" height="14" role="img" aria-label={title}>
       <title>{title}</title>

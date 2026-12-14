@@ -4,6 +4,7 @@ import tourData from '../content/tour.json'
 import { Modal } from './Modal'
 import { GLOSSARY, Rich } from './Term'
 import type { TabId } from './StatusStrip'
+import { t as tx } from '../i18n'
 
 export interface TourStep { id: string; title: string; text: string; target?: string; tab?: string; /** what has to be true for the control to be on the screen */ needs?: string }
 export interface TourLevel { id: string; title: string; goal: string; needs: string; steps: TourStep[] }
@@ -198,7 +199,7 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
   }
   const pad = PAD
   return (
-    <div className="tour" role="dialog" aria-modal="true" aria-label={`${cur.level.title}, step ${cur.step.title}`}>
+    <div className="tour" role="dialog" aria-modal="true" aria-label={tx('tour.title_step_title2', { title: cur.level.title, title2: cur.step.title })}>
       <div className={`tour-block ${rect ? '' : 'dim'}`} />
       {rect && <div className="tour-hole" style={{ top: rect.top - pad, left: rect.left - pad, width: rect.width + 2 * pad, height: rect.height + 2 * pad }} />}
       <div ref={panel} className="tour-card" style={{ visibility: 'hidden' }}>
@@ -210,12 +211,12 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
         </div>
         <h2>{cur.step.title}</h2>
         <p aria-live="polite"><Rich text={cur.step.text} /></p>
-        {missing && cur.step.target && <p className="tour-missing">Not on the screen right now{cur.step.needs ? `: it appears once ${cur.step.needs}` : ''}.</p>}
+        {missing && cur.step.target && <p className="tour-missing">{tx('tour.not_on_the_screen_right')}{cur.step.needs ? tx('tour.it_appears_once_needs', { needs: cur.step.needs }) : ''}.</p>}
         <div className="tour-btns">
-          <button type="button" className="quiet" onClick={onClose}>Skip</button>
+          <button type="button" className="quiet" onClick={onClose}>{tx('tour.skip')}</button>
           <span className="grow" />
-          <button type="button" disabled={i === 0} onClick={() => go(-1)}>Back</button>
-          <button type="button" ref={next} className="primary" onClick={() => go(1)}>{i === flat.length - 1 ? 'Done' : 'Next'}</button>
+          <button type="button" disabled={i === 0} onClick={() => go(-1)}>{tx('tour.back')}</button>
+          <button type="button" ref={next} className="primary" onClick={() => go(1)}>{i === flat.length - 1 ? tx('tour.done') : tx('tour.next')}</button>
         </div>
       </div>
     </div>
@@ -225,14 +226,14 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
 /** First run: what do you want to do today? Each choice starts the matching levels. */
 export function FirstRun({ onPick, onSkip }: { onPick: (levels: TourLevel[]) => void; onSkip: () => void }) {
   return (
-    <Modal title="Welcome to RustFlare" onClose={onSkip}>
+    <Modal title={tx('tour.welcome_to_rustflare')} onClose={onSkip}>
       <div className="modal-body">
-      <p>{INTRO_TITLE} A short guided tour shows only what you need for it.</p>
+      <p>{tx('tour.intro_title_a_short_guided', { INTRO_TITLE })}</p>
       <div className="tour-choices">
         {CHOICES.map((c) => <button type="button" key={c.id} className={c.id === 'record' ? 'primary' : ''} onClick={() => onPick(levelsFor(c.levels))}>{c.label}</button>)}
       </div>
-      <p className="hint-text">You can start any guide later from the ? in the header.</p>
-      <button type="button" className="quiet" onClick={onSkip}>Not now</button>
+      <p className="hint-text">{tx('tour.you_can_start_any_guide')}</p>
+      <button type="button" className="quiet" onClick={onSkip}>{tx('tour.not_now')}</button>
       </div>
     </Modal>
   )
@@ -244,28 +245,28 @@ export function GuidesMenu({ done, onStart, onClose }: { done: string[]; onStart
   const [glossary, setGlossary] = useState(false)
   const terms = GLOSSARY.filter((g) => !q || (g.term + ' ' + g.short).toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.term.localeCompare(b.term))
   return (
-    <Modal title={glossary ? 'Glossary' : 'Guides'} onClose={onClose}>
+    <Modal title={glossary ? tx('tour.glossary') : tx('tour.guides')} onClose={onClose}>
       <div className="modal-body">
       {!glossary ? (
         <>
-          <p className="hint-text">In order of complexity. Each one needs only the ones it names.</p>
+          <p className="hint-text">{tx('tour.in_order_of_complexity_each')}</p>
           <ol className="guide-list">
             {LEVELS.map((l, n) => (
               <li key={l.id}>
                 <button type="button" onClick={() => onStart([l])}>
                   <span className="g-n" aria-hidden="true">{done.includes(l.id) ? '✓' : n + 1}</span>
-                  <span className="g-main"><b>{l.title}</b><span>{l.goal}</span><span className="muted">Needs {l.needs} · {l.steps.length} steps{done.includes(l.id) ? ' · done' : ''}</span></span>
+                  <span className="g-main"><b>{l.title}</b><span>{l.goal}</span><span className="muted">{tx('tour.needs_needs_length_steps', { needs: l.needs, length: l.steps.length })}{done.includes(l.id) ? tx('tour.done_2') : ''}</span></span>
                 </button>
               </li>
             ))}
           </ol>
-          <button type="button" onClick={() => setGlossary(true)}>Glossary of terms</button>
+          <button type="button" onClick={() => setGlossary(true)}>{tx('tour.glossary_of_terms')}</button>
         </>
       ) : (
         <>
-          <input type="search" className="fm-find" placeholder="Find a term" aria-label="Find a term" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input type="search" className="fm-find" placeholder={tx('tour.find_a_term')} aria-label={tx('tour.find_a_term')} value={q} onChange={(e) => setQ(e.target.value)} />
           <dl className="glossary">{terms.map((g) => <div key={g.id}><dt>{g.term}</dt><dd>{g.short}</dd></div>)}</dl>
-          <button type="button" onClick={() => setGlossary(false)}>Back to the guides</button>
+          <button type="button" onClick={() => setGlossary(false)}>{tx('tour.back_to_the_guides')}</button>
         </>
       )}
       </div>

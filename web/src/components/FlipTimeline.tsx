@@ -5,6 +5,7 @@ import { flipTimeline, FlipMemory, newMemory, remember, stripLabel, searchText, 
 import { noun, profileOf } from '../profile'
 import { ErrorLine, useAction } from './ui'
 import { PictureCard } from './PictureCard'
+import { t as tx } from '../i18n'
 
 /** The manual's section on the flip, and a web search for a person with a connection: the Pi may have none in the field, so the sentences in the list come first. */
 export const MANUAL_URL = 'https://github.com/ddompe/rustflare/blob/main/docs/guide/aim.md#meridian-flip'
@@ -51,8 +52,8 @@ export function FlipTimeline({ status }: { status: Status | null }) {
   return (
     <>
       <div className="flipbar-wrap">
-        <button ref={btn} type="button" className={`flipbar ${tl.tone}`} data-testid="flip-strip" data-view={tl.view} data-step={tl.current + 1} aria-haspopup="dialog" aria-expanded={open}
-          aria-label={stripLabel(tl, open)} title="Meridian flip: the steps" onClick={() => (open ? back() : openIt())}>
+        <button ref={btn} type="button" className={tx('fliptimeline.flipbar_tone', { tone: tl.tone })} data-testid="flip-strip" data-view={tl.view} data-step={tl.current + 1} aria-haspopup="dialog" aria-expanded={open}
+          aria-label={stripLabel(tl, open)} title={tx('fliptimeline.meridian_flip_the_steps')} onClick={() => (open ? back() : openIt())}>
           <span className="fdots" aria-hidden="true">{tl.steps.map((st) => <i key={st.id} className={st.state} />)}</span>
           <span className="fwords">{tl.words}</span>
           {tl.elapsed_s != null && <span className="ftimer">{mmss(tl.elapsed_s)}</span>}
@@ -65,7 +66,7 @@ export function FlipTimeline({ status }: { status: Status | null }) {
 }
 
 const Mark = ({ state }: { state: Step['state'] }) => (
-  <svg className={`fmark ${state}`} viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
+  <svg className={tx('fliptimeline.fmark_state', { state })} viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
     {state === 'done' && <><circle cx="10" cy="10" r="9" fill="var(--ok)" /><path d="M5.8 10.3l2.9 2.9 5.5-6" fill="none" stroke="var(--mark-ink, #0e0c0b)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" /></>}
     {state === 'now' && <><circle cx="10" cy="10" r="9" fill="none" stroke="var(--accent)" strokeOpacity=".4" strokeWidth="2" /><circle cx="10" cy="10" r="5" fill="var(--accent)" /></>}
     {state === 'failed' && <><path d="M10 1.5L19 17.5H1z" fill="var(--warn)" strokeLinejoin="round" stroke="var(--warn)" strokeWidth="1.4" /><path d="M10 7.5v5M10 14.2v.5" stroke="var(--mark-ink, #0e0c0b)" strokeWidth="2" strokeLinecap="round" /></>}
@@ -98,7 +99,7 @@ function Link({ href, children, external }: { href: string; children: React.Reac
     <a className="flink" href={href} target="_blank" rel="noopener noreferrer">
       {children}
       {external && <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M5 2H2.5A.5.5 0 002 2.5v7a.5.5 0 00.5.5h7a.5.5 0 00.5-.5V7M7 2h3v3M10 2L5.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-      {external && <span className="sr-only"> (opens in a new tab)</span>}
+      {external && <span className="sr-only"> {' '}{tx('fliptimeline.opens_in_a_new_tab')}</span>}
     </a>
   )
 }
@@ -108,14 +109,14 @@ function FlipCard({ status, tl, ring, onClose, dismiss }: { status: Status; tl: 
   const body = noun(profileOf(status))
   const running = tl.view === 'running'
   return (
-    <PictureCard id="flip" home="left" title="Flip" label="Meridian flip steps" testId="flip-card" onClose={onClose}>
+    <PictureCard id="flip" home="left" title={tx('fliptimeline.flip')} label={tx('fliptimeline.meridian_flip_steps')} testId="flip-card" onClose={onClose}>
       {tl.view === 'failed' && (
         <div className="flast" role="note">
           {tl.result && <p><b>{tl.result}</b></p>}
-          <p>{ring ? `Put the ${body} where the ring is, then press Hold position.` : `Put the ${body} back as it was framed before the flip with the slew pad, then press Hold position.`}</p>
+          <p>{ring ? tx('fliptimeline.put_the_body_where_the', { body }) : tx('fliptimeline.put_the_body_back_as', { body })}</p>
         </div>
       )}
-      <ol className="ftl" aria-label="Meridian flip steps">
+      <ol className="ftl" aria-label={tx('fliptimeline.meridian_flip_steps')}>
         {tl.steps.map((st, i) => {
           const here = i === tl.current && tl.view !== 'done' || st.state === 'now' || st.state === 'failed'
           return (
@@ -137,8 +138,8 @@ function FlipCard({ status, tl, ring, onClose, dismiss }: { status: Status; tl: 
                 )}
                 {here && (
                   <p className="flinks">
-                    <Link href={MANUAL_URL}>Read more</Link>
-                    <Link href={SEARCH_URL} external>Search the web</Link>
+                    <Link href={MANUAL_URL}>{tx('fliptimeline.read_more')}</Link>
+                    <Link href={SEARCH_URL} external>{tx('fliptimeline.search_the_web')}</Link>
                   </p>
                 )}
               </div>
@@ -146,10 +147,10 @@ function FlipCard({ status, tl, ring, onClose, dismiss }: { status: Status; tl: 
           )
         })}
       </ol>
-      {tl.view === 'armed' && <p className="hint-text">Nothing moves yet. Switch off Flip automatically (Aim tab, Meridian flip, Automatic flip and turning) to cancel.</p>}
+      {tl.view === 'armed' && <p className="hint-text">{tx('fliptimeline.nothing_moves_yet_switch_off')}</p>}
       <div className="btnrow tight">
-        {running && <button type="button" className="danger grow" onClick={() => void run(() => api('POST', '/mount/stop'))}>STOP</button>}
-        <button type="button" className="grow" onClick={dismiss}>Hide this timeline</button>
+        {running && <button type="button" className="danger grow" onClick={() => void run(() => api('POST', '/mount/stop'))}>{tx('fliptimeline.stop')}</button>}
+        <button type="button" className="grow" onClick={dismiss}>{tx('fliptimeline.hide_this_timeline')}</button>
       </div>
       <ErrorLine error={err} />
     </PictureCard>

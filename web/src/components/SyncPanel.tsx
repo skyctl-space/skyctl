@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, Status } from '../api'
 import { profileOf } from '../profile'
 import { ErrorLine, useAction } from './ui'
+import { t } from '../i18n'
 
 /** The angle between two equatorial positions (RA in hours, Dec in degrees), in arcminutes. */
 function separationArcmin(ra1: number, dec1: number, ra2: number, dec2: number): number {
@@ -29,9 +30,9 @@ export function SyncPanel({ status, disabled }: { status: Status; disabled: bool
   const target = picked ?? initial
   const planet = bodies.find((b) => b.id === target)
   const isSky = target === 'sun' ? sky : planet
-  const name = target === '' ? 'the object' : target === 'moon' ? 'the Moon' : planet?.name ?? 'the Sun'
+  const name = target === '' ? t('syncpanel.the_object') : target === 'moon' ? t('syncpanel.the_moon') : planet?.name ?? t('syncpanel.the_sun')
   const alt = target === 'sun' ? sky?.altitude_deg : planet?.altitude_deg
-  const accuracy = target === 'sun' || target === 'moon' ? 'good to under an arcminute' : 'good to a few arcminutes'
+  const accuracy = target === 'sun' || target === 'moon' ? t('syncpanel.good_to_under_an_arcminute') : t('syncpanel.good_to_a_few_arcminutes')
   const point = m.pointing
   const off = isSky && point ? separationArcmin(point.ra_hours, point.dec_deg, isSky.ra_hours, isSky.dec_deg) : null
   // where the object is in the picture, against the optical axis (the middle of the sensor: a region of interest is not the axis)
@@ -45,35 +46,35 @@ export function SyncPanel({ status, disabled }: { status: Status; disabled: bool
     const sc = status.optics.scale_arcsec_per_px
     centre = { px, arcmin: sc ? (px * sc) / 60 : null, ok: px <= 0.08 * Math.min(sw, sh) }
   }
-  const why = !status.site ? 'Set your site first (More, Site).'
-    : disabled || m.slewing ? 'The mount is moving: sync when it has stopped.'
-    : m.park === 'parked' || m.park === 'parking' ? 'The mount is parked.'
-    : target === '' ? 'Choose the object you centred.'
-    : alt != null && alt < 0 ? `${name} is below the horizon.`
-    : !cam ? 'Open the camera.'
-    : !loc ? 'No object is found in the picture: centre it first.'
+  const why = !status.site ? t('syncpanel.set_your_site_first_more')
+    : disabled || m.slewing ? t('syncpanel.the_mount_is_moving_sync')
+    : m.park === 'parked' || m.park === 'parking' ? t('syncpanel.the_mount_is_parked')
+    : target === '' ? t('syncpanel.choose_the_object_you_centred')
+    : alt != null && alt < 0 ? t('syncpanel.name_is_below_the_horizon', { name })
+    : !cam ? t('syncpanel.open_the_camera')
+    : !loc ? t('syncpanel.no_object_is_found_in')
     : null
-  const label = (b: { name: string; altitude_deg: number }) => `${b.name} · ${b.altitude_deg < 0 ? 'not up (below the horizon)' : `${b.altitude_deg.toFixed(0)}° up`}`
+  const label = (b: { name: string; altitude_deg: number }) => `${b.name} · ${b.altitude_deg < 0 ? t('syncpanel.not_up_below_the_horizon') : t('syncpanel.altitude_deg_up', { altitude_deg: b.altitude_deg.toFixed(0) })}`
   const sync = () => run(async () => { await api('POST', '/mount/sync', { target }); setAsk(false) })
   return (
     <div className="sync" data-tour="sync">
-      <h3>Sync the mount to what is in view</h3>
-      <p className="hint-text">Frame the object in the picture, choose it here and sync: the mount's pointing model is corrected there, so later Go to's land closer. On a ZWO mount any framing in view works (the app corrects for the distance from the centre, using the guiding calibration of this side of the pier); on other mounts centre it first (the pad, or Hold position). A sync moves nothing.</p>
-      <select className="goto-target" aria-label="Sync target" value={target} onChange={(e) => { setPicked(e.target.value); setAsk(false) }}>
-        {target === '' && <option value="" disabled>Choose the object…</option>}
-        <option value="sun">{sky ? label({ name: 'Sun', altitude_deg: sky.altitude_deg }) : 'Sun'}</option>
+      <h3>{t('syncpanel.sync_the_mount_to_what')}</h3>
+      <p className="hint-text">{t('syncpanel.frame_the_object_in_the')}</p>
+      <select className="goto-target" aria-label={t('syncpanel.sync_target')} value={target} onChange={(e) => { setPicked(e.target.value); setAsk(false) }}>
+        {target === '' && <option value="" disabled>{t('syncpanel.choose_the_object')}</option>}
+        <option value="sun">{sky ? label({ name: 'Sun', altitude_deg: sky.altitude_deg }) : t('syncpanel.sun')}</option>
         {bodies.map((b) => <option key={b.id} value={b.id}>{label(b)}</option>)}
       </select>
-      {centre && !centre.ok && !why && <p className="hint-text" role="status">{name} is {Math.round(centre.px)} px{centre.arcmin != null ? ` (${centre.arcmin.toFixed(1)}′)` : ''} from the middle of the sensor: a ZWO mount with a guiding calibration for this side of the pier corrects for that, any other mount asks you to centre it first.</p>}
-      {off != null && target !== '' && <p className="hint-text" role="status">The mount says it points {off < 100 ? off.toFixed(1) : (off / 60).toFixed(1)}{off < 100 ? '′' : '°'} from {name} (the position of {name} is {accuracy}).</p>}
+      {centre && !centre.ok && !why && <p className="hint-text" role="status">{t('syncpanel.name_is_px_px', { name, px: Math.round(centre.px) })}{centre.arcmin != null ? ` (${centre.arcmin.toFixed(1)}′)` : ''} {' '}{t('syncpanel.from_the_middle_of_the')}</p>}
+      {off != null && target !== '' && <p className="hint-text" role="status">{t('syncpanel.the_mount_says_it_points', { off: off < 100 ? off.toFixed(1) : (off / 60).toFixed(1), off2: off < 100 ? '′' : '°', name, name2: name, accuracy })}</p>}
       {!ask ? (
-        <button type="button" className="wide" disabled={!!why || busy} aria-describedby={why ? 'why-sync' : undefined} onClick={() => setAsk(true)}>Sync to {name}</button>
+        <button type="button" className="wide" disabled={!!why || busy} aria-describedby={why ? 'why-sync' : undefined} onClick={() => setAsk(true)}>{t('syncpanel.sync_to_name', { name })}</button>
       ) : (
-        <div className="confirm" role="alertdialog" aria-label={`Sync to ${name}`}>
-          <p>This tells the mount that where it points now is where {name} is{off != null ? `: its model changes by about ${off < 100 ? `${off.toFixed(1)}′` : `${(off / 60).toFixed(1)}°`}` : ''}. Do it with {name} in the picture (centred, or on a ZWO mount anywhere in view), and with the mount on the side of the pier it took for {name} (a Go to chooses it). It moves nothing and can be undone by another sync or by searching home.{target !== 'sun' && target !== 'moon' ? ' The planet\'s position is good to a few arcminutes, so this is a rough correction.' : ''}</p>
+        <div className="confirm" role="alertdialog" aria-label={t('syncpanel.sync_to_name', { name })}>
+          <p>{t('syncpanel.this_tells_the_mount_that', { name })}{off != null ? `: its model changes by about ${off < 100 ? `${off.toFixed(1)}′` : `${(off / 60).toFixed(1)}°`}` : ''}{t('syncpanel.do_it_with_name_in', { name, name2: name })}{target !== 'sun' && target !== 'moon' ? t('syncpanel.the_planet_s_position_is') : ''}</p>
           <div className="btnrow tight">
-            <button type="button" className="grow" onClick={() => setAsk(false)}>Cancel</button>
-            <button type="button" className="danger grow" disabled={busy} onClick={sync}>{`Sync to ${name}`}</button>
+            <button type="button" className="grow" onClick={() => setAsk(false)}>{t('syncpanel.cancel')}</button>
+            <button type="button" className="danger grow" disabled={busy} onClick={sync}>{t('syncpanel.sync_to_name', { name })}</button>
           </div>
         </div>
       )}

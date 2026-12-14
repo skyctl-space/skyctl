@@ -3,6 +3,7 @@ import { api, Status } from '../api'
 import { noun, PROFILES, profileOf, ProfileId } from '../profile'
 import { ErrorLine, ToneIcon, useAction } from './ui'
 import { Modal } from './Modal'
+import { t } from '../i18n'
 
 /** A saved optical setup: the telescope with its reducer or Barlow, and the profile it is used for. */
 export interface OpticalSetup {
@@ -43,7 +44,7 @@ const SCALE = 206.265 // arcseconds per pixel = 206.265 × pixel (µm) × binnin
 
 /** "800 mm (400 × 2) · f/16", the optics of a setup in one run. */
 function opticsText(focal: number | null, mult: number, aperture: number | null): string {
-  if (!isNum(focal)) return 'no focal length'
+  if (!isNum(focal)) return t('opticalsetups.no_focal_length')
   const eff = focal * mult
   return `${r0(eff)} mm${mult !== 1 ? ` (${r0(focal)} × ${mult})` : ''}${isNum(aperture) && aperture > 0 ? ` · f/${r1(eff / aperture)}` : ''}`
 }
@@ -55,7 +56,7 @@ export function opticsSummary(status: Status | null, aperture: number | null): s
   const p = profileOf(status)
   const parts = [opticsText(o.focal_length_mm, o.focal_multiplier, aperture)]
   if (o.scale_arcsec_per_px) parts.push(`${r2(o.scale_arcsec_per_px)}″/px`)
-  if (o.expected_radius_px) parts.push(`expected ${noun(p)} radius ${r0(o.expected_radius_px)} px`)
+  if (o.expected_radius_px) parts.push(t('opticalsetups.expected_p_radius_expected_radius', { p: noun(p), expected_radius_px: r0(o.expected_radius_px) }))
   parts.push(profileLabel(p))
   return parts.join(' · ')
 }
@@ -75,11 +76,11 @@ function changes(s: OpticalSetup | undefined, status: Status | null): string {
   const same = (a: number | null, b: number | null) => (a == null || b == null ? a === b : Math.abs(a - b) < 1e-6)
   const v = (x: number | null) => (x == null ? 'none' : String(x))
   const out: string[] = []
-  if (!same(s.focal_length_mm, o.focal_length_mm)) out.push(`focal length ${v(o.focal_length_mm)} mm (saved: ${v(s.focal_length_mm)})`)
-  if (!same(s.focal_multiplier, o.focal_multiplier)) out.push(`Barlow/reducer ${o.focal_multiplier}× (saved: ${s.focal_multiplier}×)`)
-  if (!same(s.pixel_size_um, o.pixel_size_override_um)) out.push(`pixel size ${v(o.pixel_size_override_um)} (saved: ${v(s.pixel_size_um)})`)
-  if (s.binning !== o.binning) out.push(`binning ${o.binning} (saved: ${s.binning})`)
-  if (s.profile && s.profile !== profileOf(status)) out.push(`profile ${profileLabel(profileOf(status))} (saved: ${profileLabel(s.profile as ProfileId)})`)
+  if (!same(s.focal_length_mm, o.focal_length_mm)) out.push(t('opticalsetups.focal_length_focal_length_mm', { focal_length_mm: v(o.focal_length_mm), focal_length_mm2: v(s.focal_length_mm) }))
+  if (!same(s.focal_multiplier, o.focal_multiplier)) out.push(t('opticalsetups.barlow_reducer_focal_multiplier_saved', { focal_multiplier: o.focal_multiplier, focal_multiplier2: s.focal_multiplier }))
+  if (!same(s.pixel_size_um, o.pixel_size_override_um)) out.push(t('opticalsetups.pixel_size_pixel_size_override', { pixel_size_override_um: v(o.pixel_size_override_um), pixel_size_um: v(s.pixel_size_um) }))
+  if (s.binning !== o.binning) out.push(t('opticalsetups.binning_binning_saved_binning2', { binning: o.binning, binning2: s.binning }))
+  if (s.profile && s.profile !== profileOf(status)) out.push(t('opticalsetups.profile_status_saved_profile', { status: profileLabel(profileOf(status)), profile: profileLabel(s.profile as ProfileId) }))
   return out.length ? `: ${out.join(', ')}` : ''
 }
 
@@ -111,8 +112,8 @@ export function OpticalSetupPicker({ status, openManager, modalOpen }: { status:
     const r = await api<Applied>('POST', `${url(name)}/apply`)
     const a = r.after
     setLine({
-      text: `“${r.applied}” ${verb}: ${isNum(a.effective_focal_mm) ? `${r0(a.effective_focal_mm)} mm` : 'no focal length'} · ${a.scale_arcsec_per_px ? `${r2(a.scale_arcsec_per_px)}″/px · ` : ''}${profileLabel(a.profile)}`,
-      warn: r.not_restored.map((n) => `The ${n.what} “${n.name}” could not be restored: ${n.reason}.`),
+      text: `“${r.applied}” ${verb}: ${isNum(a.effective_focal_mm) ? t('opticalsetups.effective_focal_mm_mm', { effective_focal_mm: r0(a.effective_focal_mm) }) : t('opticalsetups.no_focal_length')} · ${a.scale_arcsec_per_px ? t('opticalsetups.scale_arcsec_per_px_px', { scale_arcsec_per_px: r2(a.scale_arcsec_per_px) }) : ''}${profileLabel(a.profile)}`,
+      warn: r.not_restored.map((n) => t('opticalsetups.the_what_name_could_not', { what: n.what, name: n.name, reason: n.reason })),
     })
     await reload()
   })
@@ -121,17 +122,17 @@ export function OpticalSetupPicker({ status, openManager, modalOpen }: { status:
   return (
     <div className="setups">
       <div className="field">
-        <label htmlFor={id}>Optical setup</label>
+        <label htmlFor={id}>{t('opticalsetups.optical_setup')}</label>
         <select id={id} value={value} disabled={recording || busy} aria-describedby={recording ? `${id}-why` : undefined} onChange={(e) => { if (e.target.value) apply(e.target.value, 'applied') }}>
-          {value === '' && <option value="">Custom (not saved)</option>}
-          {names.map((n) => <option key={n} value={n}>{n}{n === active && modified ? ' (modified)' : ''}</option>)}
+          {value === '' && <option value="">{t('opticalsetups.custom_not_saved')}</option>}
+          {names.map((n) => <option key={n} value={n}>{n}{n === active && modified ? t('opticalsetups.modified') : ''}</option>)}
         </select>
         {recording && <p className="gate-why hint-text" id={`${id}-why`} role="note">{RECORDING_WHY}</p>}
       </div>
       {active && modified && (
         <p className="hint-text setup-modified">
-          <ToneIcon tone="warn" size={12} /> Changed since “{active}” was saved{changes(list.find((x) => x.name === active), status)}.{' '}
-          <button type="button" className="quiet" disabled={busy || recording} aria-describedby={recording ? `${id}-why` : undefined} onClick={() => apply(active, 'restored')}>Revert</button>
+          <ToneIcon tone="warn" size={12} /> {' '}{t('opticalsetups.changed_since_active_was_saved', { active })}{changes(list.find((x) => x.name === active), status)}.{' '}
+          <button type="button" className="quiet" disabled={busy || recording} aria-describedby={recording ? `${id}-why` : undefined} onClick={() => apply(active, 'restored')}>{t('opticalsetups.revert')}</button>
         </p>
       )}
       {line && (
@@ -141,8 +142,8 @@ export function OpticalSetupPicker({ status, openManager, modalOpen }: { status:
         </div>
       )}
       <ErrorLine error={err} />
-      <button type="button" className="wide" onClick={openManager}>Manage…</button>
-      <p className="setup-summary" aria-label="In use">{opticsSummary(status, aperture)}</p>
+      <button type="button" className="wide" onClick={openManager}>{t('opticalsetups.manage')}</button>
+      <p className="setup-summary" aria-label={t('opticalsetups.in_use')}>{opticsSummary(status, aperture)}</p>
     </div>
   )
 }
@@ -198,12 +199,12 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: 
   const nm = name.trim()
   const f = num(focal), m = num(mult), px = num(pixel), ap = num(aperture)
   const errors: Record<string, string | null> = {
-    name: nm === '' ? 'Give the setup a name.' : [...nm].length > 40 ? 'The name is at most 40 characters.' : nm.includes('/') ? 'The name cannot contain a slash.' : /[\u0000-\u001f\u007f]/.test(nm) ? 'The name cannot contain control characters.' : list.some((s) => s.name === nm && s.name !== editing?.name) ? `There is already an optical setup called “${nm}”.` : null,
-    focal: f != null && (!Number.isFinite(f) || f < 10 || f > 20000) ? 'The focal length is 10 to 20000 mm.' : null,
-    mult: m == null || !Number.isFinite(m) || m < 0.2 || m > 10 ? 'The factor is 0.2 to 10 (2 for a 2× Barlow, 0.63 for a reducer, 1 for none).' : null,
-    pixel: px != null && (!Number.isFinite(px) || px < 0.5 || px > 50) ? 'The pixel size is 0.5 to 50 µm.' : null,
-    aperture: ap != null && (!Number.isFinite(ap) || ap < 5 || ap > 5000) ? 'The aperture is 5 to 5000 mm.' : null,
-    notes: notes.trim().length > 500 ? 'Notes are at most 500 characters.' : null,
+    name: nm === '' ? t('opticalsetups.give_the_setup_a_name') : [...nm].length > 40 ? t('opticalsetups.the_name_is_at_most') : nm.includes('/') ? t('opticalsetups.the_name_cannot_contain_a') : /[\u0000-\u001f\u007f]/.test(nm) ? t('opticalsetups.the_name_cannot_contain_control') : list.some((s) => s.name === nm && s.name !== editing?.name) ? t('opticalsetups.there_is_already_an_optical', { nm }) : null,
+    focal: f != null && (!Number.isFinite(f) || f < 10 || f > 20000) ? t('opticalsetups.the_focal_length_is_10') : null,
+    mult: m == null || !Number.isFinite(m) || m < 0.2 || m > 10 ? t('opticalsetups.the_factor_is_0_2') : null,
+    pixel: px != null && (!Number.isFinite(px) || px < 0.5 || px > 50) ? t('opticalsetups.the_pixel_size_is_0') : null,
+    aperture: ap != null && (!Number.isFinite(ap) || ap < 5 || ap > 5000) ? t('opticalsetups.the_aperture_is_5_to') : null,
+    notes: notes.trim().length > 500 ? t('opticalsetups.notes_are_at_most_500') : null,
   }
   // an error shows when it is certain (the field has something in it) or once Save was pressed
   const touched: Record<string, boolean> = { name: nm !== '', focal: focal.trim() !== '', mult: true, pixel: pixel.trim() !== '', aperture: aperture.trim() !== '', notes: true }
@@ -239,7 +240,7 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: 
       await api('PUT', url(editing ? editing.name : nm), body)
       const applies = use || isActive
       if (applies && !recording) await api('POST', `${url(nm)}/apply`)
-      onDone(applies && recording ? `Saved “${nm}”. Not applied: a recording is running.` : applies ? `Saved “${nm}” and in use.` : `Saved “${nm}”.`)
+      onDone(applies && recording ? t('opticalsetups.saved_nm_not_applied_a', { nm }) : applies ? t('opticalsetups.saved_nm_and_in_use', { nm }) : t('opticalsetups.saved_nm', { nm }))
     })
   }
   const bins = BINNING.includes(bin) ? BINNING : [...BINNING, bin].sort((a, b) => a - b)
@@ -247,13 +248,13 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: 
   return (
     <form className="modal-view" noValidate onSubmit={(e) => { e.preventDefault(); submit(false) }}>
       <div className="modal-body">
-        <button type="button" className="quiet back" onClick={onCancel}>‹ Back to the list</button>
-        <h3 className="modal-sub" tabIndex={-1} ref={head}>{editing ? `Edit “${editing.name}”` : 'New optical setup'}</h3>
-        {!editing && <p className="hint-text">Starts from the optics in use. Choose a name and save it.</p>}
-        <Row k="name" label="Name" error={shown('name')}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Lunt + Barlow" />}</Row>
+        <button type="button" className="quiet back" onClick={onCancel}>{t('opticalsetups.back_to_the_list')}</button>
+        <h3 className="modal-sub" tabIndex={-1} ref={head}>{editing ? t('opticalsetups.edit_name', { name: editing.name }) : t('opticalsetups.new_optical_setup')}</h3>
+        {!editing && <p className="hint-text">{t('opticalsetups.starts_from_the_optics_in')}</p>}
+        <Row k="name" label={t('opticalsetups.name')} error={shown('name')}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('opticalsetups.e_g_lunt_barlow')} />}</Row>
         <div className="grid2">
-          <Row k="focal" label="Focal length (mm)" error={shown('focal')}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} inputMode="decimal" value={focal} onChange={(e) => setFocal(e.target.value)} placeholder="telescope" />}</Row>
-          <Row k="mult" label="Barlow or reducer (×)" error={shown('mult')}>
+          <Row k="focal" label={t('opticalsetups.focal_length_mm')} error={shown('focal')}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} inputMode="decimal" value={focal} onChange={(e) => setFocal(e.target.value)} placeholder="telescope" />}</Row>
+          <Row k="mult" label={t('opticalsetups.barlow_or_reducer')} error={shown('mult')}>
             {(id, d, bad) => (
               <>
                 <input id={id} aria-describedby={d} aria-invalid={bad} inputMode="decimal" list="barlow-presets" value={mult} onChange={(e) => setMult(e.target.value)} />
@@ -261,43 +262,43 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: 
               </>
             )}
           </Row>
-          <Row k="pixel" label="Pixel size override (µm)" error={shown('pixel')} hint={isNum(camPx) && !isNum(px) ? `blank: the camera’s ${camPx} µm` : 'optional'}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} inputMode="decimal" value={pixel} onChange={(e) => setPixel(e.target.value)} placeholder="µm" />}</Row>
-          <Row label="Binning">{(id) => <select id={id} value={bin} onChange={(e) => setBin(parseInt(e.target.value))}>{bins.map((b) => <option key={b} value={b}>{b}</option>)}</select>}</Row>
+          <Row k="pixel" label={t('opticalsetups.pixel_size_override_m')} error={shown('pixel')} hint={isNum(camPx) && !isNum(px) ? t('opticalsetups.blank_the_camera_s_campx', { camPx }) : 'optional'}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} inputMode="decimal" value={pixel} onChange={(e) => setPixel(e.target.value)} placeholder="µm" />}</Row>
+          <Row label={t('opticalsetups.binning')}>{(id) => <select id={id} value={bin} onChange={(e) => setBin(parseInt(e.target.value))}>{bins.map((b) => <option key={b} value={b}>{b}</option>)}</select>}</Row>
         </div>
-        <Row k="aperture" label="Aperture (mm)" error={shown('aperture')} hint={fratio ? <span className="fratio">f/{r1(fratio)}</span> : 'optional, for the f-ratio'}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} inputMode="decimal" value={aperture} onChange={(e) => setAperture(e.target.value)} placeholder="mm" />}</Row>
-        <Row label="Profile for this setup" hint="Using the setup switches to this profile.">
+        <Row k="aperture" label={t('opticalsetups.aperture_mm')} error={shown('aperture')} hint={fratio ? <span className="fratio">f/{r1(fratio)}</span> : t('opticalsetups.optional_for_the_f_ratio')}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} inputMode="decimal" value={aperture} onChange={(e) => setAperture(e.target.value)} placeholder="mm" />}</Row>
+        <Row label={t('opticalsetups.profile_for_this_setup')} hint={t('opticalsetups.using_the_setup_switches_to')}>
           {(id) => (
             <select id={id} value={profile} onChange={(e) => setProfile(e.target.value)}>
-              <option value="">Keep the current profile</option>
+              <option value="">{t('opticalsetups.keep_the_current_profile')}</option>
               {PROFILES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
             </select>
           )}
         </Row>
-        <Row k="notes" label="Notes" error={shown('notes')}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="optional" />}</Row>
+        <Row k="notes" label={t('opticalsetups.notes')} error={shown('notes')}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="optional" />}</Row>
         <p className="setup-calc" aria-live="polite">
-          {effective ? `${r0(effective)} mm effective` : 'No focal length yet'}{scale ? ` · ${r2(scale)}″/px` : ' · scale not known (needs a focal length and a pixel size)'}{radius ? ` · expected ${noun(profile ? (profile as ProfileId) : cur)} radius ${r0(radius)} px` : ''}
+          {effective ? t('opticalsetups.effective_mm_effective', { effective: r0(effective) }) : t('opticalsetups.no_focal_length_yet')}{scale ? t('opticalsetups.scale_px', { scale: r2(scale) }) : t('opticalsetups.scale_not_known_needs_a')}{radius ? t('opticalsetups.expected_profile_radius_radius_px', { profile: noun(profile ? (profile as ProfileId) : cur), radius: r0(radius) }) : ''}
         </p>
         <div className="setup-stored">
-          <p>Flat: <b>{baseName(flat) ?? 'none'}</b></p>
-          <p>Dark: <b>{baseName(dark) ?? 'none'}</b></p>
+          <p>{t('opticalsetups.flat')}{' '}<b>{baseName(flat) ?? 'none'}</b></p>
+          <p>{t('opticalsetups.dark')}{' '}<b>{baseName(dark) ?? 'none'}</b></p>
           <label className="check">
             <input type="checkbox" checked={useCurrent} onChange={(e) => setUseCurrent(e.target.checked)} />
-            <span>{editing ? 'Replace the stored flat and dark with the current ones' : 'Include the current flat and dark'}</span>
+            <span>{editing ? t('opticalsetups.replace_the_stored_flat_and') : t('opticalsetups.include_the_current_flat_and')}</span>
           </label>
-          {editing && !useCurrent && <p className="hint-text">The stored ones are kept; the current ones are {baseName(curFlat) ?? 'no flat'} and {baseName(curDark) ?? 'no dark'}.</p>}
+          {editing && !useCurrent && <p className="hint-text">{t('opticalsetups.the_stored_ones_are_kept')}{' '}{baseName(curFlat) ?? t('opticalsetups.no_flat')} {' '}{t('opticalsetups.and')}{' '}{baseName(curDark) ?? t('opticalsetups.no_dark')}.</p>}
         </div>
       </div>
       <div className="modal-foot">
         <ErrorLine error={err} />
-        {held && <p className="hint-text" role="status">Escape keeps this form open while it has changes: Save them, or Cancel to drop them.</p>}
-        {tried && firstBad && <div className="err" role="alert">Fix the marked fields before saving.</div>}
+        {held && <p className="hint-text" role="status">{t('opticalsetups.escape_keeps_this_form_open')}</p>}
+        {tried && firstBad && <div className="err" role="alert">{t('opticalsetups.fix_the_marked_fields_before')}</div>}
         <div className="btnrow tight wrap">
-          <button type="button" className="grow" onClick={onCancel}>Cancel</button>
-          {!editing && <button type="button" className="grow" disabled={busy || recording} aria-describedby={recording ? 'setup-use-why' : undefined} onClick={() => submit(true)}>Save and use</button>}
-          <button type="submit" className="primary grow" disabled={busy}>Save</button>
+          <button type="button" className="grow" onClick={onCancel}>{t('opticalsetups.cancel')}</button>
+          {!editing && <button type="button" className="grow" disabled={busy || recording} aria-describedby={recording ? 'setup-use-why' : undefined} onClick={() => submit(true)}>{t('opticalsetups.save_and_use')}</button>}
+          <button type="submit" className="primary grow" disabled={busy}>{t('opticalsetups.save')}</button>
         </div>
-        {recording && !editing && <p className="gate-why hint-text" id="setup-use-why" role="note">Save and use is off while a recording runs: Save keeps it for later.</p>}
-        {recording && isActive && <p className="hint-text">A recording runs: Save keeps the new values, they are put to use afterwards.</p>}
+        {recording && !editing && <p className="gate-why hint-text" id="setup-use-why" role="note">{t('opticalsetups.save_and_use_is_off')}</p>}
+        {recording && isActive && <p className="hint-text">{t('opticalsetups.a_recording_runs_save_keeps')}</p>}
       </div>
     </form>
   )
@@ -321,22 +322,22 @@ export function OpticalSetupsModal({ status, onClose }: { status: Status | null;
 
   const duplicate = (s: OpticalSetup) => run(async () => {
     let n = `${s.name} copy`.slice(0, 40)
-    for (let i = 2; list.some((x) => x.name === n); i++) n = `${s.name.slice(0, 34)} copy ${i}`
+    for (let i = 2; list.some((x) => x.name === n); i++) n = t('opticalsetups.name_copy_number', { name: s.name.slice(0, 34), number: i })
     await api('PUT', url(n), { ...s, name: n, activate: false })
     await reload()
-    setNote(`Duplicated as “${n}”.`)
+    setNote(t('opticalsetups.duplicated_as_number', { number: n }))
     setFocusId(`setup-edit-${n}`)
   })
   const remove = (n: string) => run(async () => {
     await api('DELETE', url(n))
-    setAsk(null); setNote(`Deleted “${n}”.`)
+    setAsk(null); setNote(t('opticalsetups.deleted_number', { number: n }))
     await reload()
     setFocusId('setup-new')
   })
   const editing = view?.editing ? list.find((s) => s.name === view.editing) ?? null : null
 
   return (
-    <Modal title="Optical setups" onClose={onClose} canEscape={() => { if (dirty.current) { setHeld(true); return false } return true }}>
+    <Modal title={t('opticalsetups.optical_setups')} onClose={onClose} canEscape={() => { if (dirty.current) { setHeld(true); return false } return true }}>
       {view && (view.editing == null || editing) ? (
         <SetupForm
           key={view.editing ?? '*new'} dirtyRef={dirty} held={held} status={status} list={list} editing={editing}
@@ -348,7 +349,7 @@ export function OpticalSetupsModal({ status, onClose }: { status: Status | null;
           <div className="modal-body">
             {note && <p className="setup-note" role="status">{note}</p>}
             <ErrorLine error={err} />
-            {list.length === 0 && <p className="hint-text">No saved optical setups yet. “New setup…” starts from the optics in use.</p>}
+            {list.length === 0 && <p className="hint-text">{t('opticalsetups.no_saved_optical_setups_yet')}</p>}
             <ul className="setup-list">
               {list.map((s) => {
                 const aperture = s.aperture_mm
@@ -356,22 +357,22 @@ export function OpticalSetupsModal({ status, onClose }: { status: Status | null;
                   <li key={s.name} className="setup-row">
                     <div className="setup-row-head">
                       <b className="setup-name">{s.name}</b>
-                      {s.name === active && <span className="tag ok"><ToneIcon tone="ok" size={12} /> In use{modified ? ', modified' : ''}</span>}
+                      {s.name === active && <span className="tag ok"><ToneIcon tone="ok" size={12} /> {' '}{t('opticalsetups.in_use')}{modified ? t('opticalsetups.modified_2') : ''}</span>}
                     </div>
-                    <div className="hint-text">{opticsText(s.focal_length_mm, s.focal_multiplier, aperture)} · {profileLabel(s.profile) || 'keeps the current profile'}</div>
+                    <div className="hint-text">{opticsText(s.focal_length_mm, s.focal_multiplier, aperture)} · {profileLabel(s.profile) || t('opticalsetups.keeps_the_current_profile')}</div>
                     {ask === s.name ? (
-                      <div className="confirm" role="group" aria-label={`Delete “${s.name}”?`}>
-                        <p>Delete “{s.name}”? Its values, profile, flat and dark names are forgotten.</p>
+                      <div className="confirm" role="group" aria-label={t('opticalsetups.delete_name', { name: s.name })}>
+                        <p>{t('opticalsetups.delete_name_its_values_profile', { name: s.name })}</p>
                         <div className="btnrow tight">
-                          <button type="button" className="grow" id={`setup-cancel-${s.name}`} autoFocus onClick={() => { setAsk(null); setFocusId(`setup-del-${s.name}`) }}>Cancel</button>
-                          <button type="button" className="danger grow" disabled={busy} onClick={() => remove(s.name)}>Delete</button>
+                          <button type="button" className="grow" id={`setup-cancel-${s.name}`} autoFocus onClick={() => { setAsk(null); setFocusId(`setup-del-${s.name}`) }}>{t('opticalsetups.cancel')}</button>
+                          <button type="button" className="danger grow" disabled={busy} onClick={() => remove(s.name)}>{t('opticalsetups.delete')}</button>
                         </div>
                       </div>
                     ) : (
                       <div className="btnrow tight wrap">
-                        <button type="button" className="small" id={`setup-edit-${s.name}`} aria-label={`Edit “${s.name}”`} onClick={() => { setNote(null); setView({ form: true, editing: s.name }) }}>Edit</button>
-                        <button type="button" className="small" aria-label={`Duplicate “${s.name}”`} disabled={busy} onClick={() => duplicate(s)}>Duplicate</button>
-                        <button type="button" className="small danger-outline" id={`setup-del-${s.name}`} aria-label={`Delete “${s.name}”`} onClick={() => setAsk(s.name)}>Delete</button>
+                        <button type="button" className="small" id={`setup-edit-${s.name}`} aria-label={t('opticalsetups.edit_name', { name: s.name })} onClick={() => { setNote(null); setView({ form: true, editing: s.name }) }}>{t('opticalsetups.edit')}</button>
+                        <button type="button" className="small" aria-label={t('opticalsetups.duplicate_name', { name: s.name })} disabled={busy} onClick={() => duplicate(s)}>{t('opticalsetups.duplicate')}</button>
+                        <button type="button" className="small danger-outline" id={`setup-del-${s.name}`} aria-label={t('opticalsetups.delete_name_2', { name: s.name })} onClick={() => setAsk(s.name)}>{t('opticalsetups.delete')}</button>
                       </div>
                     )}
                   </li>
@@ -380,7 +381,7 @@ export function OpticalSetupsModal({ status, onClose }: { status: Status | null;
             </ul>
           </div>
           <div className="modal-foot">
-            <button type="button" className="primary wide" id="setup-new" onClick={() => { setNote(null); setAsk(null); setView({ form: true, editing: null }) }}>New setup…</button>
+            <button type="button" className="primary wide" id="setup-new" onClick={() => { setNote(null); setAsk(null); setView({ form: true, editing: null }) }}>{t('opticalsetups.new_setup')}</button>
           </div>
         </div>
       )}

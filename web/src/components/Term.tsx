@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import glossary from '../content/glossary.json'
+import { t as tx } from '../i18n'
 
 export interface GlossaryEntry { id: string; term: string; short: string }
 export const GLOSSARY = glossary as GlossaryEntry[]
@@ -48,7 +49,7 @@ export function Term({ id, children }: { id: string; children?: ReactNode }) {
   return (
     <span className="term">
       {children ?? e.term}
-      <button ref={button} type="button" className="term-i" aria-label={`What is ${e.term}?`} aria-expanded={open} onClick={(ev) => { ev.preventDefault(); ev.stopPropagation(); setOpen(!open) }}><span aria-hidden="true">i</span></button>
+      <button ref={button} type="button" className="term-i" aria-label={tx('term.what_is_term', { term: e.term })} aria-expanded={open} onClick={(ev) => { ev.preventDefault(); ev.stopPropagation(); setOpen(!open) }}><span aria-hidden="true">i</span></button>
       {open && createPortal(
         <div ref={bubble} className="term-bubble" role="dialog" aria-label={e.term} style={pos ? { top: pos.top, left: pos.left } : { visibility: 'hidden', top: 0, left: 0 }}>
           <b>{e.term}</b>

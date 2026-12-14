@@ -8,6 +8,7 @@ import { useSetting } from '../settings'
 import { useHold } from '../hold'
 import { dms, hms, meridianText, spanText } from './MountPosition'
 import { ExposureBar, useExposureProgress } from './LongExposure'
+import { t as tx, rich } from '../i18n'
 
 /**
  * Overlay widgets on top of the live view: recording, RAM buffer, guiding (with an error sparkline), histogram, and a
@@ -54,7 +55,7 @@ const defaults = (on: boolean): Layout => ({
   exposure: { on: true, fx: 0.5, fy: 0.8, min: false },
 })
 
-const small = () => typeof matchMedia === 'function' && matchMedia('(max-width: 699px), (max-height: 520px)').matches
+const small = () => typeof matchMedia === 'function' && matchMedia(tx('hud.max_width_699px_max_height')).matches
 
 export interface HudApi {
   get: (id: HudId) => W
@@ -152,17 +153,17 @@ function useErrorHistory(status: Status | null): number[] {
 }
 
 function Spark({ v }: { v: number[] }) {
-  if (v.length < 2) return <div className="spark-empty">collecting…</div>
+  if (v.length < 2) return <div className="spark-empty">{tx('hud.collecting')}</div>
   const max = Math.max(1, ...v)
   const pts = v.map((y, i) => `${((i / 85) * 100).toFixed(1)},${(26 - (y / max) * 24).toFixed(1)}`).join(' ')
   return (
-    <svg className="spark" viewBox="0 0 100 28" preserveAspectRatio="none" role="img" aria-label={`Guiding error over the last minute, up to ${max.toFixed(1)} pixels`}>
+    <svg className="spark" viewBox="0 0 100 28" preserveAspectRatio="none" role="img" aria-label={tx('hud.guiding_error_over_the_last', { max: max.toFixed(1) })}>
       <polyline points={pts} fill="none" stroke="#62e38f" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
     </svg>
   )
 }
 
-const expo = (us: number) => (us >= 1e6 ? `${(us / 1e6).toFixed(2)} s` : us >= 1000 ? `${(us / 1000).toFixed(2)} ms` : `${Math.round(us)} µs`)
+const expo = (us: number) => (us >= 1e6 ? `${(us / 1e6).toFixed(2)} s` : us >= 1000 ? tx('hud.us_ms', { us: (us / 1000).toFixed(2) }) : `${Math.round(us)} µs`)
 
 export function HudLayer({ status, api, previewFps }: { status: Status | null; api: HudApi; previewFps?: number }) {
   const errHist = useErrorHistory(status)
@@ -180,11 +181,11 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
 
   if (w('rec').on && recording) {
     out.push(
-      <Widget key="rec" id="rec" label="Recording" w={w('rec')} api={api}
-        mini={<span><span className="rec-dot" aria-hidden="true" /> REC <b className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</b></span>}>
-        <div><span className="rec-dot" aria-hidden="true" /> <b>{c.state === 'flushing' ? 'Saving' : c.state === 'flats' ? 'Flats' : 'Recording'}</b> <span className="muted">{c.state}</span></div>
-        <div><b className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</b> <span className="cl">frames</span></div>
-        {(c.burst != null || c.next_in_s != null) && <div className="muted">{c.burst != null && `burst ${c.burst}${c.bursts_total ? `/${c.bursts_total}` : ''}`}{c.next_in_s != null && ` · next in ${c.next_in_s.toFixed(0)} s`}</div>}
+      <Widget key="rec" id="rec" label={tx('hud.recording')} w={w('rec')} api={api}
+        mini={<span><span className="rec-dot" aria-hidden="true" /> {' '}{tx('hud.rec')}{' '}<b className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</b></span>}>
+        <div><span className="rec-dot" aria-hidden="true" /> <b>{c.state === 'flushing' ? tx('hud.saving') : c.state === 'flats' ? tx('hud.flats') : tx('hud.recording')}</b> <span className="muted">{c.state}</span></div>
+        <div><b className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</b> <span className="cl">{tx('hud.frames')}</span></div>
+        {(c.burst != null || c.next_in_s != null) && <div className="muted">{c.burst != null && `burst ${c.burst}${c.bursts_total ? `/${c.bursts_total}` : ''}`}{c.next_in_s != null && tx('hud.next_in_next_in_s', { next_in_s: c.next_in_s.toFixed(0) })}</div>}
         {c.file && <div className="hud-file">{c.file}</div>}
       </Widget>,
     )
@@ -205,15 +206,15 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
   }
   if (w('guide').on && tracking) {
     const lost = !!t?.lost
-    const holdWord = hold.ok ? 'Holding' : hold.state === 'off_target' ? 'Off target' : hold.state === 'dead_reckoning' ? 'Dead reckoning' : hold.state === 'paused' ? 'Paused' : 'Lost'
+    const holdWord = hold.ok ? tx('hud.holding') : hold.state === 'off_target' ? tx('hud.off_target') : hold.state === 'dead_reckoning' ? tx('hud.dead_reckoning') : hold.state === 'paused' ? tx('hud.paused') : tx('hud.lost_2')
     const holdTone = hold.ok ? 'ok' : hold.bad ? 'bad' : 'warn'
-    const label = lost && g.state !== 'guiding' ? 'Lost' : g.state === 'guiding' ? holdWord : g.state === 'calibrating' ? 'Calibrating' : t ? `Tracking ${t.mode}` : 'Idle'
+    const label = lost && g.state !== 'guiding' ? tx('hud.lost_2') : g.state === 'guiding' ? holdWord : g.state === 'calibrating' ? tx('hud.calibrating') : t ? tx('hud.tracking_mode', { mode: t.mode }) : tx('hud.idle_2')
     const errPx = g.error_px?.toFixed(1) ?? '–'
     out.push(
-      <Widget key="guide" id="guide" label="Guiding" w={w('guide')} api={api}
-        mini={<span className={lost ? 'bad-text' : ''}>{g.state === 'guiding' ? <><ToneIcon tone={holdTone} size={12} /> {holdWord} <b className="cv">{errPx}</b> px</> : lost ? 'LOST' : label}</span>}>
+      <Widget key="guide" id="guide" label={tx('hud.guiding')} w={w('guide')} api={api}
+        mini={<span className={lost ? 'bad-text' : ''}>{g.state === 'guiding' ? <><ToneIcon tone={holdTone} size={12} /> {holdWord} <b className="cv">{errPx}</b> px</> : lost ? tx('hud.lost') : label}</span>}>
         {g.state === 'guiding'
-          ? <div className={hold.bad ? 'hud-lost' : ''}><ToneIcon tone={holdTone} size={14} /> <b>{holdWord}</b> <b className="cv">{errPx}</b> <span className="cl">px error (averaged)</span></div>
+          ? <div className={hold.bad ? 'hud-lost' : ''}><ToneIcon tone={holdTone} size={14} /> <b>{holdWord}</b> <b className="cv">{errPx}</b> <span className="cl">{tx('hud.px_error_averaged')}</span></div>
           : <div className={lost ? 'hud-lost' : ''}><b>{label}</b></div>}
         {g.state === 'guiding' && <Spark v={errHist} />}
       </Widget>,
@@ -224,32 +225,32 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
     const clipped = pc ? pc.clipped : cam.saturated > 0.001
     const clipWord = pc ? pc.value : clipText(cam.saturated_rgb) || (cam.saturated * 100).toFixed(1) + '%'
     out.push(
-      <Widget key="hist" id="hist" label="Histogram" w={w('hist')} api={api}
-        mini={<span className={clipped ? 'bad-text' : ''}>{clipped ? <>Clip <b className="cv">{clipWord}</b></> : 'No clipping'}</span>}>
+      <Widget key="hist" id="hist" label={tx('hud.histogram')} w={w('hist')} api={api}
+        mini={<span className={clipped ? 'bad-text' : ''}>{clipped ? <>{tx('hud.clip')}{' '}<b className="cv">{clipWord}</b></> : tx('hud.no_clipping')}</span>}>
         <HistPlot className="hud-hist" bins={cam.histogram} rgb={cam.histogram_rgb} saturatedRgb={cam.saturated_rgb} clipped={clipped} planet={status?.profile === 'planet'} hidden />
-        <div className={clipped ? 'bad-text' : 'ok'}>{clipped ? `Clipping ${clipWord}` : 'No clipping'}</div>
+        <div className={clipped ? 'bad-text' : 'ok'}>{clipped ? tx('hud.clipping_clipword', { clipWord }) : tx('hud.no_clipping')}</div>
       </Widget>,
     )
   }
   if (w('strip').on) {
     const e = cam.controls.find((x) => x.id === 'exposure_us'), gn = cam.controls.find((x) => x.id === 'gain')
     const m = status.mount
-    const mountText = !m ? null : m.slewing ? 'slewing' : m.park === 'parked' ? 'parked' : m.tracking ? 'tracking' : m.at_home ? 'at home' : 'stopped'
+    const mountText = !m ? null : m.slewing ? 'slewing' : m.park === 'parked' ? 'parked' : m.tracking ? 'tracking' : m.at_home ? tx('hud.at_home') : 'stopped'
     const flats = status.flats?.applied
     const shown = previewFps ? Math.min(previewFps, cam.fps) : cam.fps
     out.push(
-      <Widget key="strip" id="strip" label="Status" w={w('strip')} api={api}
-        mini={<span><b className="cv">{cam.fps.toFixed(0)}</b> fps{recording && <> · <b className="cv">{c.disk_mb_s.toFixed(0)}</b> MB/s</>}</span>}>
+      <Widget key="strip" id="strip" label={tx('hud.status')} w={w('strip')} api={api}
+        mini={<span><b className="cv">{cam.fps.toFixed(0)}</b> fps{recording && <> · <b className="cv">{c.disk_mb_s.toFixed(0)}</b> {' '}{tx('hud.mb_s')}</>}</span>}>
         <dl className="hud-grid">
-          <dt>Camera</dt><dd><b className="cv">{cam.fps.toFixed(1)}</b> fps</dd>
-          <dt>Screen</dt><dd><b className="cv">{shown.toFixed(0)}</b> fps</dd>
-          <dt>Storage</dt><dd>{recording ? <><b className="cv">{c.disk_mb_s.toFixed(0)}</b> MB/s</> : <span className="muted">idle</span>}</dd>
-          {e && <><dt>Exposure</dt><dd><b>{expo(e.value)}</b></dd></>}
-          {gn && <><dt>Gain</dt><dd><b>{Math.round(gn.value)}</b></dd></>}
-          {cam.temperature_c != null && <><dt>Sensor</dt><dd>{cam.cooler?.on && <Snow />}<b>{cam.temperature_c.toFixed(1)}</b> °C</dd></>}
-          {mountText && <><dt>Mount</dt><dd><b>{mountText}</b></dd></>}
-          <dt>Flat</dt><dd className={flats ? 'ok' : 'muted'}><button type="button" className="hud-link" aria-label="Flat: opens Flats and darks" onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'flat' }))}>{flats ? 'applied' : 'none'}</button></dd>
-          <dt>Dark</dt><dd className={status.darks?.applied ? (status.darks.matches_camera ? 'ok' : 'warn-text') : 'muted'}><button type="button" className="hud-link" aria-label="Dark: opens Flats and darks" onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'dark' }))}>{status.darks?.applied ? (status.darks.matches_camera ? 'applied' : 'mismatch') : 'none'}</button></dd>
+          <dt>{tx('hud.camera')}</dt><dd><b className="cv">{cam.fps.toFixed(1)}</b> fps</dd>
+          <dt>{tx('hud.screen')}</dt><dd><b className="cv">{shown.toFixed(0)}</b> fps</dd>
+          <dt>{tx('hud.storage')}</dt><dd>{recording ? <><b className="cv">{c.disk_mb_s.toFixed(0)}</b> {' '}{tx('hud.mb_s')}</> : <span className="muted">{tx('hud.idle')}</span>}</dd>
+          {e && <><dt>{tx('hud.exposure')}</dt><dd><b>{expo(e.value)}</b></dd></>}
+          {gn && <><dt>{tx('hud.gain')}</dt><dd><b>{Math.round(gn.value)}</b></dd></>}
+          {cam.temperature_c != null && <><dt>{tx('hud.sensor')}</dt><dd>{cam.cooler?.on && <Snow />}<b>{cam.temperature_c.toFixed(1)}</b> °C</dd></>}
+          {mountText && <><dt>{tx('hud.mount')}</dt><dd><b>{mountText}</b></dd></>}
+          <dt>{tx('hud.flat')}</dt><dd className={flats ? 'ok' : 'muted'}><button type="button" className="hud-link" aria-label={tx('hud.flat_opens_flats_and_darks')} onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'flat' }))}>{flats ? 'applied' : 'none'}</button></dd>
+          <dt>{tx('hud.dark')}</dt><dd className={status.darks?.applied ? (status.darks.matches_camera ? 'ok' : 'warn-text') : 'muted'}><button type="button" className="hud-link" aria-label={tx('hud.dark_opens_flats_and_darks')} onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'dark' }))}>{status.darks?.applied ? (status.darks.matches_camera ? 'applied' : 'mismatch') : 'none'}</button></dd>
         </dl>
       </Widget>,
     )
@@ -261,30 +262,30 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
     const mer = meridianText(status)
     const m = pt.minutes_to_meridian
     out.push(
-      <Widget key="mount" id="mount" label="Mount position" w={w('mount')} api={api}
-        mini={m != null ? <span className={mer?.tone === 'warn' ? 'bad-text' : ''}>Meridian <b className="cv">{m < 0 ? '\u2212' : ''}{Math.abs(m) >= 90 ? `${(Math.abs(m) / 60).toFixed(1)} h` : `${Math.round(Math.abs(m))} min`}</b></span> : <span>RA <b className="cv">{hms(pt.ra_hours)}</b></span>}>
+      <Widget key="mount" id="mount" label={tx('hud.mount_position')} w={w('mount')} api={api}
+        mini={m != null ? <span className={mer?.tone === 'warn' ? 'bad-text' : ''}>{tx('hud.meridian')}{' '}<b className="cv">{m < 0 ? '\u2212' : ''}{Math.abs(m) >= 90 ? `${(Math.abs(m) / 60).toFixed(1)} h` : tx('hud.value_min', { value: Math.round(Math.abs(m)) })}</b></span> : <span>{tx('hud.ra')}{' '}<b className="cv">{hms(pt.ra_hours)}</b></span>}>
         <dl className="hud-grid">
-          <dt>RA</dt><dd><b>{hms(pt.ra_hours)}</b></dd>
-          <dt>Dec</dt><dd><b>{dms(pt.dec_deg)}</b></dd>
-          {pt.altitude_deg != null && pt.azimuth_deg != null && <><dt>Alt / Az</dt><dd><b>{pt.altitude_deg.toFixed(0)}°</b> / <b>{pt.azimuth_deg.toFixed(0)}°</b></dd></>}
-          {m != null && <><dt>Meridian</dt><dd className={mer?.tone === 'warn' ? 'bad-text' : ''}>{m >= 0 ? 'in ' : 'passed '}<b>{spanText(m)}</b></dd></>}
+          <dt>{tx('hud.ra')}</dt><dd><b>{hms(pt.ra_hours)}</b></dd>
+          <dt>{tx('hud.dec')}</dt><dd><b>{dms(pt.dec_deg)}</b></dd>
+          {pt.altitude_deg != null && pt.azimuth_deg != null && <><dt>{tx('hud.alt_az')}</dt><dd><b>{pt.altitude_deg.toFixed(0)}°</b> / <b>{pt.azimuth_deg.toFixed(0)}°</b></dd></>}
+          {m != null && <><dt>{tx('hud.meridian')}</dt><dd className={mer?.tone === 'warn' ? 'bad-text' : ''}>{m >= 0 ? tx('hud.in') : tx('hud.passed')}<b>{spanText(m)}</b></dd></>}
         </dl>
       </Widget>,
     )
   }
   if ((w('flip').on || hidden) && af && af.enabled && af.message && af.stage !== 'late' && af.stage !== 'done') { // 'late' and 'done' are said once in the status bar, where they can be dismissed
     out.push(
-      <Widget key="flip" id="flip" label="Meridian flip" w={w('flip')} api={api}
-        mini={<span>Flip <b className="cv">{af.stage === 'flipping' ? 'now' : af.stage}</b></span>}>
-        <div><b>Meridian flip</b></div>
+      <Widget key="flip" id="flip" label={tx('hud.meridian_flip')} w={w('flip')} api={api}
+        mini={<span>{tx('hud.flip')}{' '}<b className="cv">{af.stage === 'flipping' ? 'now' : af.stage}</b></span>}>
+        <div>{rich('hud.meridian_flip_2')}</div>
         <div className="flip-msg">{af.message}</div>
       </Widget>,
     )
   }
   if (w('exposure').on && expProgress) {
     out.push(
-      <Widget key="exposure" id="exposure" label="Long exposure progress" w={w('exposure')} api={api}
-        mini={<span>Exposing <b className="cv">{expProgress.into.toFixed(0)}</b>/{expProgress.total.toFixed(0)} s</span>}>
+      <Widget key="exposure" id="exposure" label={tx('hud.long_exposure_progress')} w={w('exposure')} api={api}
+        mini={<span>{tx('hud.exposing')}{' '}<b className="cv">{expProgress.into.toFixed(0)}</b>/{expProgress.total.toFixed(0)} s</span>}>
         <ExposureBar p={expProgress} />
       </Widget>,
     )
@@ -293,19 +294,19 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
   if (w('mask').on && corona?.enabled) {
     const pct = Math.round(corona.scale * 100)
     out.push(
-      <Widget key="mask" id="mask" label="Prominence mask size" w={w('mask')} api={api}
-        mini={<span>Mask <b className="cv">{pct}%</b></span>}>
-        <div><b>Mask size</b> <b className="cv">{pct}%</b> <span className="cl">of the disc</span></div>
-        <input type="range" className="mask-range" aria-label="Prominence mask size" min={0.9} max={1.2} step={0.005} value={corona.scale}
+      <Widget key="mask" id="mask" label={tx('hud.prominence_mask_size')} w={w('mask')} api={api}
+        mini={<span>{tx('hud.mask')}{' '}<b className="cv">{pct}%</b></span>}>
+        <div>{rich('hud.mask_size')}{' '}<b className="cv">{pct}%</b> <span className="cl">{tx('hud.of_the_disc')}</span></div>
+        <input type="range" className="mask-range" aria-label={tx('hud.prominence_mask_size')} min={0.9} max={1.2} step={0.005} value={corona.scale}
           onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
-          onChange={(e) => callApi('PUT', '/coronagraph', { enabled: true, scale: parseFloat(e.target.value) }).catch((e) => reportError(e, 'Changing the mask size'))} />
+          onChange={(e) => callApi('PUT', '/coronagraph', { enabled: true, scale: parseFloat(e.target.value) }).catch((e) => reportError(e, tx('hud.changing_the_mask_size')))} />
       </Widget>,
     )
   }
   if (w('focus').on && status.focus?.enabled) {
     out.push(
-      <Widget key="focus" id="focus" label="Focus score" w={w('focus')} api={api}
-        mini={<span>Focus <b className="cv">{status.focus.lucky != null ? status.focus.lucky.toFixed(2) : '…'}</b></span>}>
+      <Widget key="focus" id="focus" label={tx('hud.focus_score')} w={w('focus')} api={api}
+        mini={<span>{tx('hud.focus')}{' '}<b className="cv">{status.focus.lucky != null ? status.focus.lucky.toFixed(2) : '…'}</b></span>}>
         <FocusBody status={status} />
       </Widget>,
     )
@@ -326,10 +327,10 @@ export function WidgetsPanel({ api, onClose }: { api: HudApi; onClose: () => voi
         ))}
       </div>
       <TransparencySlider api={api} />
-      <p className="hint-text">Drag to move, tap to shrink to one line. Recording and guiding widgets appear when there is something to show.</p>
+      <p className="hint-text">{tx('hud.drag_to_move_tap_to')}</p>
       <div className="btnrow tight">
-        <button type="button" className="grow" onClick={api.reset}>Reset layout</button>
-        <button type="button" className="grow" onClick={onClose}>Done</button>
+        <button type="button" className="grow" onClick={api.reset}>{tx('hud.reset_layout')}</button>
+        <button type="button" className="grow" onClick={onClose}>{tx('hud.done')}</button>
       </div>
     </div>
   )
@@ -338,8 +339,8 @@ export function WidgetsPanel({ api, onClose }: { api: HudApi; onClose: () => voi
 /** One transparency for every widget and card on the stage. */
 export function TransparencySlider({ api }: { api: HudApi }) {
   return (
-    <div className="ctl"><div className="ctl-head"><label htmlFor="hud-op">Overlay opacity</label><output htmlFor="hud-op" className="ctl-val">{Math.round(api.opacity * 100)}%</output></div>
+    <div className="ctl"><div className="ctl-head"><label htmlFor="hud-op">{tx('hud.overlay_opacity')}</label><output htmlFor="hud-op" className="ctl-val">{Math.round(api.opacity * 100)}%</output></div>
       <input id="hud-op" type="range" min={0.25} max={1} step={0.05} value={api.opacity} onChange={(e) => api.setOpacity(parseFloat(e.target.value))} aria-describedby="hud-op-note" />
-      <p className="hint-text" id="hud-op-note">Applies to the widgets and to every card on the picture.</p></div>
+      <p className="hint-text" id="hud-op-note">{tx('hud.applies_to_the_widgets_and')}</p></div>
   )
 }

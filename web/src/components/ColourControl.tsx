@@ -2,6 +2,7 @@ import { api, Status } from '../api'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ErrorLine, Segmented, useAction } from './ui'
 import { profileOf } from '../profile'
+import { t } from '../i18n'
 
 /** White balance of a one-shot-colour camera. It colours the live view and the single-frame PNG; recordings stay raw. */
 export function ColourControl({ status }: { status: Status | null }) {
@@ -13,17 +14,16 @@ export function ColourControl({ status }: { status: Status | null }) {
   const g = c.applied
   return (
     <div>
-      <Segmented label="White balance" value={c.mode as 'off' | 'auto' | 'manual'} onChange={(m) => set(m)} options={[{ id: 'auto', label: 'Auto' }, { id: 'manual', label: 'Manual' }, { id: 'off', label: 'Off' }]} />
+      <Segmented label={t('colourcontrol.white_balance')} value={c.mode as 'off' | 'auto' | 'manual'} onChange={(m) => set(m)} options={[{ id: 'auto', label: t('colourcontrol.auto') }, { id: 'manual', label: t('colourcontrol.manual') }, { id: 'off', label: t('colourcontrol.off') }]} />
       <p className="hint-text">
-        {c.mode === 'auto' && (profileOf(status) === 'planet' ? 'Makes the bright part of the picture neutral. On a planet that turns its colour grey: use Manual or Off for the real colours.' : profileOf(status) === 'moon' ? 'Makes the bright part of the picture neutral (the Moon is nearly neutral).' : 'Makes the bright part of the picture neutral (the Sun is taken as white).')}
-        {c.mode === 'manual' && 'Red and blue gains are set by you (green is 1).'}
-        {c.mode === 'off' && 'The sensor’s own colours, no balance.'}
-        {' '}Now: red ×{g[0].toFixed(2)}, blue ×{g[2].toFixed(2)}. Applies to the live view and the colour PNG of a single frame; SER and FITS recordings are always the raw {cam.bayer} mosaic.
-      </p>
+        {c.mode === 'auto' && (profileOf(status) === 'planet' ? t('colourcontrol.makes_the_bright_part_of') : profileOf(status) === 'moon' ? t('colourcontrol.makes_the_bright_part_of_2') : t('colourcontrol.makes_the_bright_part_of_3'))}
+        {c.mode === 'manual' && t('colourcontrol.red_and_blue_gains_are')}
+        {c.mode === 'off' && t('colourcontrol.the_sensor_s_own_colours')}
+        {' '}{t('colourcontrol.now_red_g_blue_g2', { g: g[0].toFixed(2), g2: g[2].toFixed(2), bayer: cam.bayer })}</p>
       {c.mode === 'manual' && (
         <div className="grid2">
-          <Gain label="Red gain" value={c.r} onChange={(v) => set('manual', v, c.b)} />
-          <Gain label="Blue gain" value={c.b} onChange={(v) => set('manual', c.r, v)} />
+          <Gain label={t('colourcontrol.red_gain')} value={c.r} onChange={(v) => set('manual', v, c.b)} />
+          <Gain label={t('colourcontrol.blue_gain')} value={c.b} onChange={(v) => set('manual', c.r, v)} />
         </div>
       )}
       <ErrorLine error={err} />
@@ -46,7 +46,7 @@ function Gain({ label, value, onChange }: { label: string; value: number; onChan
   return (
     <div className="ctl">
       <div className="ctl-head"><label htmlFor={id}>{label}</label>
-        <input type="number" className="ctl-num" aria-label={`${label}, value`} min="0.25" max="4" step="0.01" value={Number.isFinite(v) ? v : ''} onChange={(e) => put(parseFloat(e.target.value))} />
+        <input type="number" className="ctl-num" aria-label={t('colourcontrol.label_value', { label })} min="0.25" max="4" step="0.01" value={Number.isFinite(v) ? v : ''} onChange={(e) => put(parseFloat(e.target.value))} />
       </div>
       <input id={id} type="range" min="0.25" max="4" step="0.01" value={Math.min(4, Math.max(0.25, v || 1))} onChange={(e) => put(parseFloat(e.target.value))} />
     </div>

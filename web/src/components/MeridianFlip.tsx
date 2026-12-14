@@ -4,16 +4,17 @@ import { Disclosure, ErrorLine, RangeField, Switch, useAction } from './ui'
 import { useSetting } from '../settings'
 import { noun, profileOf, why } from '../profile'
 import { Why } from './Profile'
+import { t } from '../i18n'
 
-const mins = (m: number) => { const a = Math.abs(m); return a >= 90 ? `${(a / 60).toFixed(1)} h` : `${Math.round(a)} min` }
+const mins = (m: number) => { const a = Math.abs(m); return a >= 90 ? `${(a / 60).toFixed(1)} h` : t('meridianflip.a_min', { a: Math.round(a) }) }
 
 /** The one line a closed Meridian flip row carries: whether the automatic flip is on, and when the object crosses. */
 export function flipSummary(status: Status): string {
   const sky = status.flip_target ?? status.sky_sun
-  const auto = status.auto_flip?.enabled ? 'auto on' : 'auto off'
-  if (!status.site || !sky) return `${auto} · needs your site`
+  const auto = status.auto_flip?.enabled ? t('meridianflip.auto_on') : t('meridianflip.auto_off')
+  if (!status.site || !sky) return t('meridianflip.auto_needs_your_site', { auto })
   const m = sky.minutes_to_meridian
-  return `${auto} · ${m >= 0 ? `crosses in ${mins(m)}` : `crossed ${mins(m)} ago`}`
+  return `${auto} · ${m >= 0 ? t('meridianflip.crosses_in_value', { value: mins(m) }) : t('meridianflip.crossed_value_ago', { value: mins(m) })}`
 }
 
 /** Meridian flip assist: remembers where you pointed and where the Sun was, goes back there after the flip, and re-centres. */
@@ -23,47 +24,46 @@ export function MeridianFlip({ status }: { status: Status }) {
   const sky = status.flip_target ?? status.sky_sun
   const prof = profileOf(status)
   const body = status.flip_target?.name ?? noun(prof)
-  const offFlip = why(prof, 'flip') ?? (prof === 'planet' && !status.target ? 'Go to a planet once (Aim tab) so the flip knows which one to follow.' : null)
+  const offFlip = why(prof, 'flip') ?? (prof === 'planet' && !status.target ? t('meridianflip.go_to_a_planet_once') : null)
   const f = status.flip
   const last = status.last_flip as { pre?: { unix?: number; ra_hours?: number; sun_x?: number; sun_y?: number }; slew_s?: number | null; total_s?: number; image_turned_over?: boolean | null; post_error_px?: number | null; result?: string } | null | undefined
   const go = (restore: boolean) => run(async () => { await api('POST', '/mount/flip', { confirm: true, restore }); setAsk(null) })
   return (
     <div>
-      {sky ? <p className="hint-text"><b>{sky.minutes_to_meridian >= 0 ? `The ${body} crosses the meridian in ${mins(sky.minutes_to_meridian)}.` : `The ${body} crossed the meridian ${mins(sky.minutes_to_meridian)} ago.`}</b> The mount's own limits decide how far it keeps tracking past it.</p> : <p className="hint-text">Needs your site, to say how long until the {body} crosses the meridian.</p>}
-      <Why id="why-flip" text={offFlip} subject="Meridian flip" />
-      {f && <div className="hint-text" role="status">Flip in progress: {f.phase}{f.detail ? `, ${f.detail}` : ''} ({Math.round(f.elapsed_s)} s). STOP cancels.</div>}
+      {sky ? <p className="hint-text"><b>{sky.minutes_to_meridian >= 0 ? t('meridianflip.the_body_crosses_the_meridian', { body, minutes_to_meridian: mins(sky.minutes_to_meridian) }) : t('meridianflip.the_body_crossed_the_meridian', { body, minutes_to_meridian: mins(sky.minutes_to_meridian) })}</b> {' '}{t('meridianflip.the_mount_s_own_limits')}</p> : <p className="hint-text">{t('meridianflip.needs_your_site_to_say', { body })}</p>}
+      <Why id="why-flip" text={offFlip} subject={t('meridianflip.meridian_flip')} />
+      {f && <div className="hint-text" role="status">{t('meridianflip.flip_in_progress_phase', { phase: f.phase })}{f.detail ? `, ${f.detail}` : ''} {' '}{t('meridianflip.elapsed_s_s_stop_cancels', { elapsed_s: Math.round(f.elapsed_s) })}</div>}
       <div className="flip-action">
-        <button type="button" className="wide" disabled={busy || !!f || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => run(() => api('POST', '/mount/flip', { record_only: true }))}>Record position</button>
-        <p className="hint-text">Before the flip: saves where the mount points, where the {body} is in the picture and the time.</p>
+        <button type="button" className="wide" disabled={busy || !!f || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => run(() => api('POST', '/mount/flip', { record_only: true }))}>{t('meridianflip.record_position')}</button>
+        <p className="hint-text">{t('meridianflip.before_the_flip_saves_where', { body })}</p>
       </div>
       {ask === null ? (
         <>
           <div className="flip-action">
-            <button type="button" className="wide" disabled={busy || !!f || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => setAsk('flip')}>Flip and re-centre…</button>
-            <p className="hint-text">Records, flips (the mount turns over if it decides to), restores the {status.flip_target?.rate ?? 'solar'} rate and brings the {body} back to the same place in the picture. It needs a guiding calibration.</p>
+            <button type="button" className="wide" disabled={busy || !!f || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => setAsk('flip')}>{t('meridianflip.flip_and_re_centre')}</button>
+            <p className="hint-text">{t('meridianflip.records_flips_the_mount_turns')}{' '}{status.flip_target?.rate ?? 'solar'} {' '}{t('meridianflip.rate_and_brings_the_body', { body })}</p>
           </div>
           <div className="flip-action">
-            <button type="button" className="wide" disabled={busy || !!f || !last?.pre || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => setAsk('restore')}>Restore after a manual flip…</button>
-            <p className="hint-text">After you flipped by hand (app or mount buttons): goes back to the recorded position.</p>
+            <button type="button" className="wide" disabled={busy || !!f || !last?.pre || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => setAsk('restore')}>{t('meridianflip.restore_after_a_manual_flip')}</button>
+            <p className="hint-text">{t('meridianflip.after_you_flipped_by_hand')}</p>
           </div>
         </>
       ) : (
-        <div className="confirm" role="alertdialog" aria-label="Meridian flip">
-          <p>{ask === 'flip' ? 'The mount will slew (and may turn over). Make sure the telescope, cables and counterweight are clear on both sides.' : 'The mount will slew back to the recorded position. Make sure the telescope and cables are clear.'}</p>
+        <div className="confirm" role="alertdialog" aria-label={t('meridianflip.meridian_flip')}>
+          <p>{ask === 'flip' ? t('meridianflip.the_mount_will_slew_and') : t('meridianflip.the_mount_will_slew_back')}</p>
           <div className="btnrow tight">
-            <button type="button" className="grow" onClick={() => setAsk(null)}>Cancel</button>
-            <button type="button" className="danger grow" disabled={busy} onClick={() => go(ask === 'restore')}>{ask === 'flip' ? 'Flip' : 'Restore'}</button>
+            <button type="button" className="grow" onClick={() => setAsk(null)}>{t('meridianflip.cancel')}</button>
+            <button type="button" className="danger grow" disabled={busy} onClick={() => go(ask === 'restore')}>{ask === 'flip' ? t('meridianflip.flip') : t('meridianflip.restore')}</button>
           </div>
         </div>
       )}
       {last?.pre && (
         <div className="hint-text">
-          Recorded {last.pre.unix ? new Date(last.pre.unix * 1000).toLocaleTimeString() : ''}: {body} at {Math.round(last.pre.sun_x ?? 0)}, {Math.round(last.pre.sun_y ?? 0)} px.
-          {last.total_s != null && <> Last flip: slew {last.slew_s != null ? `${last.slew_s.toFixed(0)} s` : '?'}, total {last.total_s.toFixed(0)} s, image {last.image_turned_over ? 'turned over' : 'not turned over'}{last.post_error_px != null ? `, ${last.post_error_px.toFixed(1)} px off at the end` : ''}.</>}
+          {t('meridianflip.recorded_unix_body_at_sun', { unix: last.pre.unix ? new Date(last.pre.unix * 1000).toLocaleTimeString() : '', body, sun_x: Math.round(last.pre.sun_x ?? 0), sun_y: Math.round(last.pre.sun_y ?? 0) })}{last.total_s != null && <> {' '}{t('meridianflip.last_flip_slew')}{' '}{last.slew_s != null ? `${last.slew_s.toFixed(0)} s` : '?'}{t('meridianflip.total_total_s_s_image', { total_s: last.total_s.toFixed(0) })}{' '}{last.image_turned_over ? t('meridianflip.turned_over') : t('meridianflip.not_turned_over')}{last.post_error_px != null ? t('meridianflip.post_error_px_px_off', { post_error_px: last.post_error_px.toFixed(1) }) : ''}.</>}
           {last.result && <> {last.result}</>}
         </div>
       )}
-      <Disclosure title="Automatic flip and turning" summary={status.auto_flip?.enabled ? 'auto on' : 'auto off'}>
+      <Disclosure title={t('meridianflip.automatic_flip_and_turning')} summary={status.auto_flip?.enabled ? t('meridianflip.auto_on') : t('meridianflip.auto_off')}>
         <AutoFlip status={status} off={!!offFlip} />
         <FlipRotation status={status} />
       </Disclosure>
@@ -88,13 +88,13 @@ function FlipRotation({ status }: { status: Status }) {
   const { err, run } = useAction()
   const r = status.flip_rotation
   const put = (patch: { rotate_recordings?: boolean; rotate_live?: boolean }) => run(() => api('PUT', '/mount/flip-rotation', patch))
-  const state = !r?.active ? 'No flip that turned the mount over yet in this run.'
-    : r.rotate_recordings ? `Turned over (flip at ${r.flip_unix ? new Date(r.flip_unix * 1000).toLocaleTimeString() : '?'}${r.turned_over_from === 'assumed' ? ', assumed from the mount being past its meridian' : ''}): recordings made now are rotated 180 degrees.`
-    : 'Turned over, but recordings are not turned: switch the option on to turn them.'
+  const state = !r?.active ? t('meridianflip.no_flip_that_turned_the')
+    : r.rotate_recordings ? t('meridianflip.turned_over_flip_at_flip', { flip_unix: r.flip_unix ? new Date(r.flip_unix * 1000).toLocaleTimeString() : '?', turned_over_from: r.turned_over_from === 'assumed' ? t('meridianflip.assumed_from_the_mount_being') : '' })
+    : t('meridianflip.turned_over_but_recordings_are')
   return (
     <div className="autoflip">
-      <Switch label="Turn recordings over after a flip" checked={!!r?.rotate_recordings} onChange={(on) => put({ rotate_recordings: on })} hint={`${state} The turn is a lossless pixel reversal, made before the frames reach the disk: a colour recording's Bayer pattern turns with it (RGGB becomes BGGR) in the SER and FITS headers, and each burst's note says the flip time and that it was turned. Turning costs processing time on every frame and may reduce the frame rate on a big sensor; if a turned burst drops frames, the app says so in a notice.`} />
-      <Switch label="Also turn the live view over" checked={!!r?.rotate_live} onChange={(on) => put({ rotate_live: on })} hint="The picture on screen turns the same way (display only: tracking and guiding keep the sensor's coordinates). It only applies while a turned-over flip is in effect." />
+      <Switch label={t('meridianflip.turn_recordings_over_after_a')} checked={!!r?.rotate_recordings} onChange={(on) => put({ rotate_recordings: on })} hint={t('meridianflip.state_the_turn_is_a', { state })} />
+      <Switch label={t('meridianflip.also_turn_the_live_view')} checked={!!r?.rotate_live} onChange={(on) => put({ rotate_live: on })} hint={t('meridianflip.the_picture_on_screen_turns')} />
       <ErrorLine error={err} />
     </div>
   )
@@ -109,12 +109,12 @@ function AutoFlip({ status, off }: { status: Status; off: boolean }) {
   const put = (enabled: boolean, r = a?.record_min ?? record, f = a?.flip_min ?? after) => run(() => api('PUT', '/mount/autoflip', { enabled, record_min: r, flip_min: f }))
   return (
     <div className="autoflip">
-      <Switch label="Flip automatically" checked={!!a?.enabled} disabled={!status.site || !status.mount || (off && !a?.enabled)} describedBy="why-flip" onChange={(on) => put(on)} hint={!status.site ? 'Needs your site.' : !status.mount ? 'Connect the mount first.' : a?.enabled ? STAGE[a.stage] ?? '' : 'Unattended: records the position a few minutes before the meridian and flips just after it, or as soon as the mount stops tracking by itself. It stops a running capture, recalibrates if it was guiding, and does not resume the capture.'} />
+      <Switch label={t('meridianflip.flip_automatically')} checked={!!a?.enabled} disabled={!status.site || !status.mount || (off && !a?.enabled)} describedBy="why-flip" onChange={(on) => put(on)} hint={!status.site ? t('meridianflip.needs_your_site') : !status.mount ? t('meridianflip.connect_the_mount_first') : a?.enabled ? STAGE[a.stage] ?? '' : t('meridianflip.unattended_records_the_position_a')} />
       {a?.enabled && (
         <>
-          <RangeField label="Record before the meridian" value={a.record_min} min={1} max={30} step={1} show={`${a.record_min} min`} onChange={(v) => { setRecord(v); put(true, v, a.flip_min) }} />
-          <RangeField label="Flip after the meridian" value={a.flip_min} min={0} max={20} step={0.5} show={`${a.flip_min} min`} onChange={(v) => { setAfter(v); put(true, a.record_min, v) }} />
-          <p className="hint-text">Set the mount's own meridian limit (ZWO app) so it keeps tracking past the meridian for longer than the flip delay, or leave it: if the mount stops by itself, the flip starts right then. The AM3 flipping on its own is not supported.</p>
+          <RangeField label={t('meridianflip.record_before_the_meridian')} value={a.record_min} min={1} max={30} step={1} show={t('meridianflip.record_min_min', { record_min: a.record_min })} onChange={(v) => { setRecord(v); put(true, v, a.flip_min) }} />
+          <RangeField label={t('meridianflip.flip_after_the_meridian')} value={a.flip_min} min={0} max={20} step={0.5} show={t('meridianflip.flip_min_min', { flip_min: a.flip_min })} onChange={(v) => { setAfter(v); put(true, a.record_min, v) }} />
+          <p className="hint-text">{t('meridianflip.set_the_mount_s_own')}</p>
         </>
       )}
       <ErrorLine error={err} />

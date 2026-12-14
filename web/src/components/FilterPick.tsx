@@ -1,5 +1,6 @@
 import { Status } from '../api'
 import { Field } from './ui'
+import { t } from '../i18n'
 
 /**
  * The filter of a recording or of one lane: one of the filters of the connected wheel, or "no change" (the wheel is left where it is). With no
@@ -11,22 +12,22 @@ export function FilterPick({ status, label, value, onChange }: { status: Status 
   const known = !!w && w.filters.includes(value)
   const why = !w
     ? value
-      ? `No filter wheel is connected, so a recording through ${value} will not start: connect the wheel on the Camera tab (Filter wheel), or choose No change.`
-      : 'No filter wheel is connected: connect one on the Camera tab (Filter wheel) to choose a filter here.'
+      ? t('filterpick.no_filter_wheel_is_connected', { value })
+      : t('filterpick.no_filter_wheel_is_connected_2')
     : value && !known
-      ? `${value} is not a filter of this wheel now: the recording will not start until you choose one that is.`
+      ? t('filterpick.value_is_not_a_filter', { value })
       : w.stuck
-        ? 'The wheel has not said it arrived: reconnect it on the Camera tab.'
+        ? t('filterpick.the_wheel_has_not_said')
         : value
-          ? 'The wheel turns to it and is read back before the first frame; the turn is not part of the recording.'
-          : 'The wheel stays where it is.'
+          ? t('filterpick.the_wheel_turns_to_it')
+          : t('filterpick.the_wheel_stays_where_it')
   return (
     <Field label={label} hint={<span role="note">{why}</span>}>
       {(id) => (
         <select id={id} value={value} disabled={!w && !value} onChange={(e) => onChange(e.target.value)}>
-          <option value="">No change{w?.filter ? ` (now ${w.filter})` : ''}</option>
+          <option value="">{t('filterpick.no_change')}{w?.filter ? t('filterpick.now_filter', { filter: w.filter }) : ''}</option>
           {w?.filters.map((f, i) => <option key={i} value={f}>{f}</option>)}
-          {value && !known && <option value={value}>{value} ({w ? 'not in this wheel' : 'no wheel connected'})</option>}
+          {value && !known && <option value={value}>{value} ({w ? t('filterpick.not_in_this_wheel') : t('filterpick.no_wheel_connected')})</option>}
         </select>
       )}
     </Field>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
 import { useSetting } from '../settings'
 import { Disclosure, Segmented, ToneIcon } from './ui'
+import { t, rich } from '../i18n'
 
 interface Suggestion { kind: string; label: string; new_scale_arcsec: number; new_f_ratio: number | null; pixels_across_detail: number; verdict: string; fits: boolean | null; note: string }
 interface Report {
@@ -48,30 +49,30 @@ export function SamplingReport({ status }: { status: Status | null }) {
   if (!o) return null
   const v = r?.ready && r.verdict ? VERDICT[r.verdict] : null
   return (
-    <Disclosure title="Sampling report" summary={v ? v.word : r && !r.ready ? 'needs more information' : ''}>
-      <p className="hint-text">Are your pixels the right size for the detail the telescope and the air allow? Two to three pixels across the smallest detail is what it needs; a wide range around that is fine.</p>
-      <Segmented<Seeing> label="Seeing tonight" value={seeing} onChange={setSeeing} options={[{ id: 'good', label: 'Good, about 1″' }, { id: 'average', label: 'Average, about 2″' }, { id: 'poor', label: 'Poor, about 3.5″' }]} />
-      {err && <p className="hint-text" role="note">Could not make the report: {err}</p>}
+    <Disclosure title={t('samplingreport.sampling_report')} summary={v ? v.word : r && !r.ready ? t('samplingreport.needs_more_information') : ''}>
+      <p className="hint-text">{t('samplingreport.are_your_pixels_the_right')}</p>
+      <Segmented<Seeing> label={t('samplingreport.seeing_tonight')} value={seeing} onChange={setSeeing} options={[{ id: 'good', label: t('samplingreport.good_about_1') }, { id: 'average', label: t('samplingreport.average_about_2') }, { id: 'poor', label: t('samplingreport.poor_about_3_5') }]} />
+      {err && <p className="hint-text" role="note">{t('samplingreport.could_not_make_the_report', { err })}</p>}
       {r && !r.ready && <p className="hint-text" role="note">{r.message}</p>}
       {r?.ready && v && (
-        <div className="sampling" role="region" aria-label="Sampling report">
+        <div className="sampling" role="region" aria-label={t('samplingreport.sampling_report')}>
           <p className="sampling-head"><ToneIcon tone={v.tone} size={14} /> <b>{r.headline}</b></p>
-          <p className="hint-text">Image scale <b>{r.scale_arcsec_per_px}″ per pixel</b>{r.f_ratio ? <>, f/<b>{r.f_ratio}</b></> : null}; {r.pixels_across_detail} pixels across the smallest detail ({r.detail_arcsec}″).{r.field_of_view_arcmin ? <> Field of view {r.field_of_view_arcmin[0]}′ by {r.field_of_view_arcmin[1]}′.</> : null}</p>
+          <p className="hint-text">{rich('samplingreport.image_scale_scale_arcsec_per', { scale_arcsec_per_px: r.scale_arcsec_per_px })}{r.f_ratio ? <>, f/<b>{r.f_ratio}</b></> : null}{t('samplingreport.pixels_across_detail_pixels_across', { pixels_across_detail: r.pixels_across_detail, detail_arcsec: r.detail_arcsec })}{r.field_of_view_arcmin ? <> {' '}{t('samplingreport.field_of_view_field_of', { field_of_view_arcmin: r.field_of_view_arcmin[0], field_of_view_arcmin2: r.field_of_view_arcmin[1] })}</> : null}</p>
           {r.details?.map((d, i) => <p key={i} className="hint-text">{d}</p>)}
           {(!r.suggestions || r.suggestions.length === 0) && !r.details?.some((d) => /Nothing to change/.test(d)) && (
             <p className="hint-text sampling-none" role="note">
               <ToneIcon tone={r.verdict === 'good' ? 'ok' : 'info'} size={14} /> {r.verdict === 'good' && r.target?.fits !== false
-                ? <b>Nothing to change: this combination is about right for what you are imaging and the seeing.</b>
-                : <b>No option we know of would improve this with the equipment listed here: it is the best this setup can do.</b>}
+                ? <b>{t('samplingreport.nothing_to_change_this_combination')}</b>
+                : <b>{t('samplingreport.no_option_we_know_of')}</b>}
             </p>
           )}
           {r.suggestions && r.suggestions.length > 0 && (
             <>
-              <p className="hint-text"><b>Options that would change it</b> (suggestions, nothing is changed for you):</p>
+              <p className="hint-text">{rich('samplingreport.options_that_would_change_it')}</p>
               <ul className="sampling-sugg">
                 {r.suggestions.map((s, i) => (
                   <li key={i}>
-                    <b>{s.label}</b>: {s.new_scale_arcsec}″ per pixel{s.new_f_ratio ? `, f/${s.new_f_ratio}` : ''}, {s.pixels_across_detail} pixels across the detail ({VERDICT[s.verdict]?.word ?? s.verdict}){s.fits === true ? ', the whole target fits' : s.fits === false ? ', the target still does not fit' : ''}. <span className="muted">{s.note}</span>
+                    {rich('samplingreport.label_new_scale_arcsec_per', { label: s.label, new_scale_arcsec: s.new_scale_arcsec })}{s.new_f_ratio ? `, f/${s.new_f_ratio}` : ''}{t('samplingreport.pixels_across_detail_pixels_across_2', { pixels_across_detail: s.pixels_across_detail, word: VERDICT[s.verdict]?.word ?? s.verdict })}{s.fits === true ? t('samplingreport.the_whole_target_fits') : s.fits === false ? t('samplingreport.the_target_still_does_not') : ''}. <span className="muted">{s.note}</span>
                   </li>
                 ))}
               </ul>

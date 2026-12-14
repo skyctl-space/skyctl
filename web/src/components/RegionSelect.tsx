@@ -1,5 +1,6 @@
 import React, { useRef } from 'react'
 import { Handle, HANDLES, keyRect, Limits, moveRect, Rect, resizeRect, Sensor } from '../region'
+import { t } from '../i18n'
 
 const NAMES: Record<Handle, string> = { nw: 'top left corner', n: 'top edge', ne: 'top right corner', e: 'right edge', se: 'bottom right corner', s: 'bottom edge', sw: 'bottom left corner', w: 'left edge' }
 const POS: Record<Handle, [number, number]> = { nw: [0, 0], n: [0.5, 0], ne: [1, 0], e: [1, 0.5], se: [1, 1], s: [0.5, 1], sw: [0, 1], w: [0, 0.5] }
@@ -58,22 +59,22 @@ export function RegionSelect({ rect, limits, sensor, ratio, onChange, onConfirm,
   const hole = `M0 0H${sensor.w}V${sensor.h}H0Z M${x} ${y}V${y + h}H${x + w}V${y}Z`
   return (
     <div ref={root} className="region-sel" tabIndex={0} role="group" data-testid="region-select"
-      aria-label={`Region ${rect.w} by ${rect.h} pixels at ${rect.x}, ${rect.y}. Arrow keys move it, shift and arrow keys resize it, Enter applies, Escape cancels.`}
+      aria-label={t('regionselect.region_w_by_h_pixels', { w: rect.w, h: rect.h, value: rect.x, y: rect.y })}
       onKeyDown={onKey}>
       <svg viewBox={`0 0 ${sensor.w} ${sensor.h}`} preserveAspectRatio="none" aria-hidden="true">
         <path d={hole} fillRule="evenodd" className="region-dim" />
         <rect x={x} y={y} width={w} height={h} className="region-line-dark" vectorEffect="non-scaling-stroke" />
         <rect x={x} y={y} width={w} height={h} className="region-line" vectorEffect="non-scaling-stroke" />
       </svg>
-      <div className="region-label" aria-hidden="true" data-testid="region-label">{w} × {h} at {x}, {y}</div>
+      <div className="region-label" aria-hidden="true" data-testid="region-label">{t('regionselect.w_h_at_value_y', { w, h, value: x, y })}</div>
       <div className="region-body" data-testid="region-body" style={{ left: pct(x, sensor.w), top: pct(y, sensor.h), width: pct(w, sensor.w), height: pct(h, sensor.h) }}
         onPointerDown={begin('move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
       {HANDLES.map((k) => {
         const [fx, fy] = POS[k]
         // the handle's centre stays 22 px inside the picture so its whole 44 px hit area is on the picture
-        const at = (v: number, of: number) => `clamp(22px, ${pct(v, of)}, calc(100% - 22px))`
+        const at = (v: number, of: number) => t('regionselect.clamp_22px_value_calc_100', { value: pct(v, of) })
         return (
-          <div key={k} className={`region-handle h-${k}`} data-testid={`handle-${k}`} role="presentation" aria-label={NAMES[k]}
+          <div key={k} className={t('regionselect.region_handle_h_k', { k })} data-testid={`handle-${k}`} role="presentation" aria-label={NAMES[k]}
             style={{ left: at(x + fx * w, sensor.w), top: at(y + fy * h, sensor.h) }}
             onPointerDown={begin(k)} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
             <i />
