@@ -39,7 +39,7 @@ pub fn write_planes(path: &Path, w: usize, h: usize, planes: &[&[f32]], float: b
         cards.push(card("BSCALE", "1", ""));
     }
     cards.push(card("ROWORDER", &text("BOTTOM-UP"), "first row is the bottom of the image"));
-    cards.push(card("SWCREATE", &text("rustflare-stack"), ""));
+    cards.push(card("SWCREATE", &text("skyctl-stack"), ""));
     for (k, v, c) in extra {
         cards.push(card(k, v, c));
     }

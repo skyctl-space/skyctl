@@ -1,6 +1,6 @@
-use rustflare_core::{sim::SimSky, CameraDriver};
+use skyctl_core::{sim::SimSky, CameraDriver};
 fn main() {
-    let d = rustflare_camera::simulator::SimulatorDriver::new(SimSky::default());
+    let d = skyctl_camera::simulator::SimulatorDriver::new(SimSky::default());
     let mut cam = d.open("sim0").unwrap();
     cam.set_control("sim_scene", 0.0).unwrap();
     cam.set_control("sim_exposure_us", 2000.0).ok();

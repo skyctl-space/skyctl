@@ -7,20 +7,20 @@
 //!
 //! **Not confirmed (no one has run this):** the baud rate (9600 is INDI's serial default and is assumed), the USB ids of the wheel (not known: any device of QHY's vendor
 //! id 1618 or with `qhy` in its `/dev/serial/by-id` name is offered), the position characters (hex digits of the slot are assumed, as on the camera port), and the greeting
-//! byte. All three can be set by the service's environment: `RUSTFLARE_QHY_CFW3_PORT` (one or more ports, e.g. `/dev/ttyACM0`, comma separated: listed whatever their ids),
-//! `RUSTFLARE_QHY_CFW3_USB_IDS` (`vendor:product` in hex, comma separated, `*` for any product) and `RUSTFLARE_QHY_CFW3_BAUD`.
+//! byte. All three can be set by the service's environment: `SKYCTL_QHY_CFW3_PORT` (one or more ports, e.g. `/dev/ttyACM0`, comma separated: listed whatever their ids),
+//! `SKYCTL_QHY_CFW3_USB_IDS` (`vendor:product` in hex, comma separated, `*` for any product) and `SKYCTL_QHY_CFW3_BAUD`.
 //!
 //! Every read waits at most the port's timeout (ADR 0052), and a turn is polled with a read of a few milliseconds, so the engine never waits for the 30 s.
 
-use rustflare_core::serial::{parse_usb_ids, usb_serial_ports, Line};
-use rustflare_core::{Error, FilterWheel, FilterWheelDriver, FilterWheelInfo, Result};
+use skyctl_core::serial::{parse_usb_ids, usb_serial_ports, Line};
+use skyctl_core::{Error, FilterWheel, FilterWheelDriver, FilterWheelInfo, Result};
 use std::time::Duration;
 
 const DRIVER: &str = "qhycfw3";
-/// UNCONFIRMED: INDI's default serial speed. Override with `RUSTFLARE_QHY_CFW3_BAUD`.
+/// UNCONFIRMED: INDI's default serial speed. Override with `SKYCTL_QHY_CFW3_BAUD`.
 const DEFAULT_BAUD: u32 = 9_600;
 /// UNCONFIRMED: no one has seen this wheel's USB ids. A device of QHY's own vendor id is assumed to be one (any product); a port whose by-id name has `qhy` in it is
-/// offered too. Add the real ones with `RUSTFLARE_QHY_CFW3_USB_IDS`.
+/// offered too. Add the real ones with `SKYCTL_QHY_CFW3_USB_IDS`.
 const USB_IDS: [(u16, Option<u16>); 1] = [(0x1618, None)];
 const NAME_NEEDLES: [&str; 1] = ["qhy"];
 /// The firmware INDI asks for: a year and month (YYYYMM) newer than 2014-09.
@@ -138,11 +138,11 @@ impl<L: Line> FilterWheel for QhyCfw3<L> {
     }
 }
 
-/// The ports to offer: those named in `RUSTFLARE_QHY_CFW3_PORT`, and the serial ports that look like QHY's (by name, by the vendor id, by the configured ids).
+/// The ports to offer: those named in `SKYCTL_QHY_CFW3_PORT`, and the serial ports that look like QHY's (by name, by the vendor id, by the configured ids).
 pub fn candidate_ports() -> Vec<(String, String)> {
     ports_from(
-        std::env::var("RUSTFLARE_QHY_CFW3_PORT").ok().as_deref(),
-        std::env::var("RUSTFLARE_QHY_CFW3_USB_IDS").ok().as_deref(),
+        std::env::var("SKYCTL_QHY_CFW3_PORT").ok().as_deref(),
+        std::env::var("SKYCTL_QHY_CFW3_USB_IDS").ok().as_deref(),
         std::path::Path::new("/dev/serial/by-id"),
         std::path::Path::new("/sys/class/tty"),
     )
@@ -166,7 +166,7 @@ pub(crate) fn ports_from(explicit: Option<&str>, ids_env: Option<&str>, by_id: &
 }
 
 fn baud() -> u32 {
-    std::env::var("RUSTFLARE_QHY_CFW3_BAUD").ok().and_then(|v| v.trim().parse().ok()).filter(|b| *b > 0).unwrap_or(DEFAULT_BAUD)
+    std::env::var("SKYCTL_QHY_CFW3_BAUD").ok().and_then(|v| v.trim().parse().ok()).filter(|b| *b > 0).unwrap_or(DEFAULT_BAUD)
 }
 
 pub struct QhyCfw3Driver;
@@ -183,7 +183,7 @@ impl FilterWheelDriver for QhyCfw3Driver {
     }
 
     fn open(&self, id: &str) -> Result<Box<dyn FilterWheel>> {
-        let port = rustflare_core::serial::open_simple(id, baud(), REPLY_TIMEOUT).map_err(|e| Error::Camera(format!("opening {id}: {e}")))?;
+        let port = skyctl_core::serial::open_simple(id, baud(), REPLY_TIMEOUT).map_err(|e| Error::Camera(format!("opening {id}: {e}")))?;
         let w = QhyCfw3::new(port, id)?;
         Ok(Box::new(w))
     }

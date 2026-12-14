@@ -1,6 +1,6 @@
 //! Does the mount hold the same site and time as the Pi? (Issue #104.) Pure comparison; the engine reads the mount and publishes this.
 
-use rustflare_core::MountSiteTime;
+use skyctl_core::MountSiteTime;
 use serde::Serialize;
 use std::time::Duration;
 

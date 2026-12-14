@@ -1,0 +1,9 @@
+[Unit]
+Description=SkyCtl diagnostic file for the app's Send diagnostics button (stops the app for the camera test, starts it again)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/skyctl-diag collect --yes --out /var/lib/skyctl-diag/bundles --progress /var/lib/skyctl-diag/progress.json
+StateDirectory=skyctl-diag
+StateDirectoryMode=0755
+TimeoutStartSec=600

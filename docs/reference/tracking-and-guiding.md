@@ -1,6 +1,6 @@
 # Tracking & guiding
 
-How RustFlare follows the Sun and corrects drift. Controls: [Track tab](../guide/track.md). Decisions and rationale: [ADR 0008](../adr/0008-solar-tracking-and-guiding.md).
+How SkyCtl follows the Sun and corrects drift. Controls: [Track tab](../guide/track.md). Decisions and rationale: [ADR 0008](../adr/0008-solar-tracking-and-guiding.md).
 
 ## Tracking modes
 
@@ -11,7 +11,7 @@ How RustFlare follows the Sun and corrects drift. Controls: [Track tab](../guide
 | **Full disc** (centroid) | whole disc in frame | centroid of the bright region, plus disc radius | the whole disc must be visible, else the centroid is biased |
 | **Planet centroid** (`planet`) | the Planet [profile](../guide/profiles.md): a small bright disc on a dark sky | centroid of the brightest small disc (`locate_planet`), searched near where it last was | needs the planet clearly above the sky noise; the disc-edge and full-disc modes are greyed in the UI for this profile |
 
-**Finding the disc.** Sky and disc are separated with an Otsu threshold on a log-intensity histogram, which copes with H-alpha images where bright plage and prominences raise the peak and dark filaments lie inside the disc. If the frame does not show two clearly different populations (e.g. a field wholly on the disc) RustFlare says there is no limb in view. See [ADR 0013](../adr/0013-partial-disc-first-tracking-and-optics.md).
+**Finding the disc.** Sky and disc are separated with an Otsu threshold on a log-intensity histogram, which copes with H-alpha images where bright plage and prominences raise the peak and dark filaments lie inside the disc. If the frame does not show two clearly different populations (e.g. a field wholly on the disc) SkyCtl says there is no limb in view. See [ADR 0013](../adr/0013-partial-disc-first-tracking-and-optics.md).
 
 **Optics (the optical setup).** Focal length (with an optional Barlow/reducer factor, so you do not have to work out the effective focal length yourself) and pixel size give the image scale and, with the Sun's apparent size today (≈ 943–976″), the expected radius in pixels, which makes partial-disc fits much more reliable. A measured radius that disagrees by more than 10 % is flagged (wrong focal length, reducer, binning).
 
@@ -19,7 +19,7 @@ Frames where the measurement jumps by more than half a disc radius are treated a
 
 ### What magnification does my Barlow or reducer really give?
 
-The factor printed on a Barlow or reducer is only nominal. It holds for one spacing between the lens and the sensor: extra extension between a Barlow and the camera raises the real factor, and a reducer gives its stated factor only at its specified back-focus distance. Your optical train decides, so RustFlare measures it instead of trusting the label:
+The factor printed on a Barlow or reducer is only nominal. It holds for one spacing between the lens and the sensor: extra extension between a Barlow and the camera raises the real factor, and a reducer gives its stated factor only at its specified back-focus distance. Your optical train decides, so SkyCtl measures it instead of trusting the label:
 
 - Whenever part of the Sun's limb is in view, it fits the limb and compares the Sun's **measured radius in pixels** with the radius your optical setup predicts. If the data disagree, the data win (the fit residual of both radii is compared), and the Optical setup section (More tab) shows the **effective focal length and the real Barlow/reducer factor** that explain what the camera sees, for example *entered 3.0×, measured 3.35× (≈ 1170 mm)*.
 - *Use measured* applies that factor to the optical setup in use, so the image scale, the expected Sun size and the centring aids agree with reality.
@@ -44,7 +44,7 @@ The detector under it is brightness-independent: dim frames are brightened after
 
 ## Calibration
 
-**Yes: the mount's axes have to be mapped to the image once.** Which way "RA+" moves the image depends on how the camera is rotated on the scope, so RustFlare measures it instead of assuming. With solar tracking on, it looks at the Sun for 1.5 s, guides the primary axis at 0.5× sidereal for 4 s, waits 1.5 s, and measures how the position moved; then the same for the secondary axis. Start and end positions are **medians** of the last second or so, so one bad frame cannot spoil it. The two unit vectors give the image→axes matrix and the two rates (image pixels per second at 1× sidereal). It fails with a message if the image moves less than 5 px, or if the axes come out nearly parallel. The result is shown in the Tracking panel.
+**Yes: the mount's axes have to be mapped to the image once.** Which way "RA+" moves the image depends on how the camera is rotated on the scope, so SkyCtl measures it instead of assuming. With solar tracking on, it looks at the Sun for 1.5 s, guides the primary axis at 0.5× sidereal for 4 s, waits 1.5 s, and measures how the position moved; then the same for the secondary axis. Start and end positions are **medians** of the last second or so, so one bad frame cannot spoil it. The two unit vectors give the image→axes matrix and the two rates (image pixels per second at 1× sidereal). It fails with a message if the image moves less than 5 px, or if the axes come out nearly parallel. The result is shown in the Tracking panel.
 
 **The mount ends a guide command by itself after 3 seconds** (the AM3 takes `:Mge3000#`-style timed pulses). The calibrator therefore re-issues its move every 2.5 s; before 2026-11-22 it held one command for 4 s and under-read the rates by a quarter.
 

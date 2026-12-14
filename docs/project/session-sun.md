@@ -69,7 +69,7 @@ Half done on 2026-12-13 (a 3-burst recording with *send the mount home when fini
 
 Do this last: it powers the Pi off.
 
-- [ ] `pkcheck` for the account the service runs as says the power-off is authorised (`/etc/polkit-1/rules.d/50-rustflare-poweroff.rules` exists).
+- [ ] `pkcheck` for the account the service runs as says the power-off is authorised (`/etc/polkit-1/rules.d/50-skyctl-poweroff.rules` exists).
 - [ ] A short recording with *Power off the Pi when the recording finishes by itself* armed, the mount connected: the mount goes home, the stacking finishes, the 60 second countdown shows, then the Pi powers off. Cancelling in the countdown works (try that first, once).
 - [ ] The line under the picture says what happens at the end.
 - **Passed when:** the Pi powers off after the countdown and not after a Stop, and the mount is at home. (The cooler step cannot be tried on this camera.)

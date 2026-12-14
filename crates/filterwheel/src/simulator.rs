@@ -1,6 +1,6 @@
 //! A simulated 5-slot wheel that takes 0.4 s per slot, clockwise like a ToupTek EFW, so the screen can be tried without hardware.
 
-use rustflare_core::{Error, FilterWheel, FilterWheelDriver, FilterWheelInfo, Result};
+use skyctl_core::{Error, FilterWheel, FilterWheelDriver, FilterWheelInfo, Result};
 use std::time::{Duration, Instant};
 
 const PER_SLOT: Duration = Duration::from_millis(400);

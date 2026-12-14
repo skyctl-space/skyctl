@@ -106,3 +106,5 @@ The owner decided on 2026-12-14 to bundle QHY's `libqhyccd` (SDK 26.07.28, arm64
 is drafted and not sent). The manifest entries (vendor `QHY`) say so in their `licence` field and are the removal path. The assets `qhy-<arch>-libqhyccd.so` and `qhy-<arch>-qhy-firmware.tar`
 are ADDED to the release `vendor-sdks-2026-12` (`scripts/update-vendor-sdks.sh --qhy <folder>` prints the `gh release upload` command); `scripts/build-deb.sh` unpacks the firmware tar into
 `/opt/rustflare/lib/qhy-firmware`; the package also carries `NOTICE-QHY-SDK.txt`. RustFlare ships no `qhyccd.ini` and leaves the library's default behaviour (including what it does with a cooler after connecting) alone. Search order as above with `RUSTFLARE_QHY_LIB`.
+
+**Now (ADR 0059):** the libraries are in `/opt/skyctl/lib/` and the variables that point at a library start with `SKYCTL_` (`SKYCTL_ASI_LIB`, and so on; the `RUSTFLARE_` names work until 0.27 with the loader order unchanged). The text above says what it said when it was decided.

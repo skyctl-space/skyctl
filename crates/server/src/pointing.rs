@@ -9,8 +9,8 @@
 //! the meridian is still on its first side.
 
 use crate::calstore::Side;
-use rustflare_core::Vec2;
-use rustflare_tracking::Calibration;
+use skyctl_core::Vec2;
+use skyctl_tracking::Calibration;
 use serde::{Deserialize, Serialize};
 
 /// A learned offset is used for this long; after `FRESH_S` it is still used but marked as old (the polar alignment may have moved).
@@ -386,7 +386,7 @@ mod tests {
                 let signs = (1.0, 1.0);
                 let east = measured_calibration(theta, mirrored, 0.8, signs);
                 // after the flip the picture is turned half a revolution: the calibration is the flipped one (as the flip does it) and measuring it afresh agrees
-                let west = rustflare_tracking::flip::flipped_calibration(&east, false).unwrap();
+                let west = skyctl_tracking::flip::flipped_calibration(&east, false).unwrap();
                 let fresh = measured_calibration(theta + 180.0, mirrored, 0.8, signs);
                 for (a, b) in [(west.primary_dir, fresh.primary_dir), (west.secondary_dir, fresh.secondary_dir)] {
                     assert!((a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9, "the flipped calibration is the one of a picture turned 180 degrees");
@@ -446,7 +446,7 @@ mod tests {
                 let west_signs = (1.0, -1.0);
                 let west = measured_calibration(theta + 180.0, mirrored, 0.78, west_signs);
                 // the flip's own turn-over for such a mount (RA direction only) gives exactly what measuring it there gives
-                let turned = rustflare_tracking::flip::flipped_calibration(&east, true).unwrap();
+                let turned = skyctl_tracking::flip::flipped_calibration(&east, true).unwrap();
                 for (a, b) in [(turned.primary_dir, west.primary_dir), (turned.secondary_dir, west.secondary_dir)] {
                     assert!((a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9, "theta {theta}");
                 }
@@ -508,7 +508,7 @@ mod tests {
     fn the_real_am3_numbers_of_2026_12_13_give_the_offset_measured_with_the_sun_centred() {
         // west calibration measured after the flip, 0.78 arcsec/px (1172.5 mm, 4.5 um); the Sun 379 px right and 726 px below the frame centre
         let (p, q) = (Vec2::new(-0.391, -0.921), Vec2::new(-0.813, 0.583));
-        let cal = Calibration { primary_dir: p, secondary_dir: q, img_to_axes: rustflare_core::Mat2::from_cols(p, q).invert().unwrap(), rate: [1.0, 1.0] };
+        let cal = Calibration { primary_dir: p, secondary_dir: q, img_to_axes: skyctl_core::Mat2::from_cols(p, q).invert().unwrap(), rate: [1.0, 1.0] };
         // c = img_to_axes * d = (-830.5, -66.7); k = 3600 / 0.78 = 4615 px per degree: east = 830.5 / 4615 = +0.180; north = 66.7 / 4615 * (-1 on the west side) = -0.0145
         let (e, n) = off_centre_correction(Vec2::new(379.0, 726.0), &cal, 0.78, (1.0, 1.0), true, Side::West).unwrap();
         assert!((e - 0.180).abs() < 0.002 && (n + 0.0145).abs() < 0.002, "({e}, {n})");

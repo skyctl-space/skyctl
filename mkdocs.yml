@@ -1,4 +1,4 @@
-site_name: RustFlare
+site_name: SkyCtl
 site_description: Headless, web-controlled solar and planetary imaging for Raspberry Pi
 docs_dir: docs
 nav:

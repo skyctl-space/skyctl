@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/rustflare-diag: what it removes, that every step survives a machine without the tools, and that the bundle is made."""
+"""Tests for scripts/skyctl-diag: what it removes, that every step survives a machine without the tools, and that the bundle is made."""
 import importlib.machinery
 import importlib.util
 import json
@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-loader = importlib.machinery.SourceFileLoader("rfdiag", os.path.join(HERE, "rustflare-diag"))
+loader = importlib.machinery.SourceFileLoader("rfdiag", os.path.join(HERE, "skyctl-diag"))
 spec = importlib.util.spec_from_loader("rfdiag", loader)
 d = importlib.util.module_from_spec(spec)
 loader.exec_module(d)

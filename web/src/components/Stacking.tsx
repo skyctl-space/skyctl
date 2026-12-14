@@ -98,7 +98,7 @@ export function Stacking({ info, status, reload, onOpenFiles }: { info: StackInf
         </div>
       ) : (
         <div className="hint-text" role="status">
-          {tx('stacking.the_stacker_is_not_running')}{info.service === 'failed' ? tx('stacking.it_stopped_with_an_error') : ''}{tx('stacking.rustflare_starts_it_again_by')}{info.restart?.attempts ? ` (tried ${info.restart.attempts} time${info.restart.attempts === 1 ? '' : 's'})` : ''}{tx('stacking.until_it_is_back_bursts')}{info.restart?.error && <span className="err">{' '}{tx('stacking.the_restart_failed_error_restarting', { error: info.restart.error })}</span>}
+          {tx('stacking.the_stacker_is_not_running')}{info.service === 'failed' ? tx('stacking.it_stopped_with_an_error') : ''}{tx('stacking.skyctl_starts_it_again_by')}{info.restart?.attempts ? ` (tried ${info.restart.attempts} time${info.restart.attempts === 1 ? '' : 's'})` : ''}{tx('stacking.until_it_is_back_bursts')}{info.restart?.error && <span className="err">{' '}{tx('stacking.the_restart_failed_error_restarting', { error: info.restart.error })}</span>}
         </div>
       )}
       <div className="hint-text">

@@ -1,9 +1,9 @@
 //! The stacker against synthetic recordings with known shifts, blur and noise.
 
-use rustflare_stack::align::{accumulate_shifted, Aligner};
-use rustflare_stack::calib::Calibration;
-use rustflare_stack::image::{bin, box_blur, valid_mask, Img};
-use rustflare_stack::stack::{stack_ser, Options, Rank};
+use skyctl_stack::align::{accumulate_shifted, Aligner};
+use skyctl_stack::calib::Calibration;
+use skyctl_stack::image::{bin, box_blur, valid_mask, Img};
+use skyctl_stack::stack::{stack_ser, Options, Rank};
 
 /// Small deterministic pseudo-random numbers (no dependency).
 struct Rng(u64);
@@ -75,8 +75,8 @@ fn aligning_with_the_measured_shift_puts_the_content_back() {
 }
 
 fn write_ser(path: &std::path::Path, frames: &[Vec<f32>]) {
-    use rustflare_core::{Frame, PixelFormat};
-    let mut w = rustflare_capture::ser::SerWriter::create(path, W as u32, H as u32, PixelFormat::Mono16, "test", "test").unwrap();
+    use skyctl_core::{Frame, PixelFormat};
+    let mut w = skyctl_capture::ser::SerWriter::create(path, W as u32, H as u32, PixelFormat::Mono16, "test", "test").unwrap();
     for f in frames {
         let data: Vec<u8> = f.iter().flat_map(|&v| (v.clamp(0.0, 65535.0) as u16).to_le_bytes()).collect();
         w.write_frame(&Frame::new(W as u32, H as u32, PixelFormat::Mono16, data)).unwrap();
@@ -133,7 +133,7 @@ fn the_best_frames_are_the_sharp_ones_and_stacking_beats_the_mean() {
 
 #[test]
 fn split_files_read_as_one_recording_and_cut_files_report_what_they_hold() {
-    use rustflare_stack::ser::Ser;
+    use skyctl_stack::ser::Ser;
     let dir = std::env::temp_dir().join(format!("rf-stack-ser-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (frames, _) = burst(6);
@@ -282,7 +282,7 @@ fn multipoint_follows_local_distortion_that_one_shift_per_frame_cannot() {
 
 #[test]
 fn local_aligner_measures_the_displacement_at_each_point() {
-    use rustflare_stack::multipoint::LocalAligner;
+    use skyctl_stack::multipoint::LocalAligner;
     let base = scene(17);
     let (a, b, p, q) = (3.0f32, -2.0f32, 1.0f32, 2.0f32);
     let img = warped(&base, a, b, p, q, (0.5, -0.5));
@@ -305,20 +305,20 @@ fn local_aligner_measures_the_displacement_at_each_point() {
 
 fn as_u16(frames: &[Vec<f32>]) -> Vec<Vec<u16>> { frames.iter().map(|f| f.iter().map(|&v| v.clamp(0.0, 65535.0) as u16).collect()).collect() }
 
-fn to_ring(frames: &[Vec<u16>], slots: usize) -> (rustflare_ring::Ring, std::os::fd::OwnedFd) {
-    let (ring, fd) = rustflare_ring::Ring::create(rustflare_ring::Geometry { width: W as u32, height: H as u32, bits: 16, format: 0 }, slots).unwrap();
+fn to_ring(frames: &[Vec<u16>], slots: usize) -> (skyctl_ring::Ring, std::os::fd::OwnedFd) {
+    let (ring, fd) = skyctl_ring::Ring::create(skyctl_ring::Geometry { width: W as u32, height: H as u32, bits: 16, format: 0 }, slots).unwrap();
     let mut p = ring.become_producer();
     for (i, f) in frames.iter().enumerate() {
         let bytes: Vec<u8> = f.iter().flat_map(|v| v.to_le_bytes()).collect();
-        p.push(&bytes, rustflare_ring::FrameMeta { ts_ns: 1_700_000_000_000_000_000 + i as u64 * 1_000_000, ..Default::default() }).unwrap();
+        p.push(&bytes, skyctl_ring::FrameMeta { ts_ns: 1_700_000_000_000_000_000 + i as u64 * 1_000_000, ..Default::default() }).unwrap();
     }
     (ring, fd)
 }
 
 #[test]
 fn a_stack_from_memory_or_from_the_ring_is_the_same_computation_as_from_the_file() {
-    use rustflare_stack::source::{MemFrames, RingFrames};
-    use rustflare_stack::stack::stack_frames;
+    use skyctl_stack::source::{MemFrames, RingFrames};
+    use skyctl_stack::stack::stack_frames;
     let dir = std::env::temp_dir().join(format!("rf-stack-src-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (fl, _) = burst(40);
@@ -346,8 +346,8 @@ fn a_stack_from_memory_or_from_the_ring_is_the_same_computation_as_from_the_file
 
 #[test]
 fn a_ring_frame_overwritten_before_or_during_the_stack_is_an_error_and_never_a_silent_gap() {
-    use rustflare_stack::source::RingFrames;
-    use rustflare_stack::stack::stack_frames;
+    use skyctl_stack::source::RingFrames;
+    use skyctl_stack::stack::stack_frames;
     let (fl, _) = burst(24);
     let frames = as_u16(&fl);
     // a ring too small for the burst: the first frames are already gone when the stacker starts
@@ -370,7 +370,7 @@ fn a_ring_frame_overwritten_before_or_during_the_stack_is_an_error_and_never_a_s
 
 #[test]
 fn a_catalog_in_the_recordings_folder_chooses_the_dark_and_a_nearest_match_is_not_applied() {
-    use rustflare_stack::{calib::CalSet, session};
+    use skyctl_stack::{calib::CalSet, session};
     let dir = std::env::temp_dir().join(format!("rf-stack-catalog-{}", std::process::id()));
     let lib = dir.join("calibration/cam/darks");
     let day = dir.join("2026-11-28/saturn_cam");
@@ -401,7 +401,7 @@ fn a_catalog_in_the_recordings_folder_chooses_the_dark_and_a_nearest_match_is_no
 
 #[test]
 fn a_flat_dark_makes_the_stack_flatter_than_a_flat_with_its_own_dark_current_left_in() {
-    use rustflare_stack::calib::{CalSet, CatalogChoice, Settings};
+    use skyctl_stack::calib::{CalSet, CatalogChoice, Settings};
     let dir = std::env::temp_dir().join(format!("rf-stack-flatdark-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mut r = Rng(11);
@@ -436,8 +436,8 @@ fn a_flat_dark_makes_the_stack_flatter_than_a_flat_with_its_own_dark_current_lef
 }
 
 fn save_master(ser: &std::path::Path) -> std::path::PathBuf {
-    use rustflare_stack::master;
-    let (w, h, mean) = rustflare_stack::calib::mean_of_ser(ser).unwrap();
+    use skyctl_stack::master;
+    let (w, h, mean) = skyctl_stack::calib::mean_of_ser(ser).unwrap();
     let m = master::master_path(&master::stem_of(ser));
     master::write_verified(&m, w, h, &mean, &[master::int("NFRAMES", 6, "frames"), master::int("NREJECT", 0, "")]).unwrap();
     m
@@ -465,7 +465,7 @@ fn a_saved_master_calibrates_exactly_like_the_frames_it_was_made_from_and_replac
     assert_eq!(bits(&Calibration::load(Some(&dir.join("dark_a.ser")), Some(&dir.join("flat_a.ser"))).unwrap()), bits(&old), "a recording that was deleted is read from its master");
     // the note beside the master is the one of the entry (exposure and gain for the dark matching)
     std::fs::write(dir.join("dark_a.json"), r#"{"controls":{"exposure_us":6767.0,"gain":71.0}}"#).unwrap();
-    assert_eq!(rustflare_stack::calib::Settings::from_sidecar(&dm).gain, Some(71.0));
+    assert_eq!(skyctl_stack::calib::Settings::from_sidecar(&dm).gain, Some(71.0));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -477,7 +477,7 @@ fn when_the_frames_and_the_master_are_both_there_the_master_is_used_and_a_librar
     let dark: Vec<Vec<f32>> = (0..4).map(|_| vec![300.0; W * H]).collect();
     write_ser(&dir.join("dark_both.ser"), &dark);
     write_ser(&dir.join("dark_old.ser"), &dark);
-    rustflare_stack::master::write_verified(&rustflare_stack::master::master_path(&dir.join("dark_both")), W, H, &vec![310.5; W * H], &[rustflare_stack::master::int("NFRAMES", 4, "")]).unwrap();
+    skyctl_stack::master::write_verified(&skyctl_stack::master::master_path(&dir.join("dark_both")), W, H, &vec![310.5; W * H], &[skyctl_stack::master::int("NFRAMES", 4, "")]).unwrap();
     let both = Calibration::load(Some(&dir.join("dark_both.ser")), None).unwrap();
     assert_eq!(both.dark.unwrap()[7], 310.5, "the master wins over the frames");
     let old = Calibration::load(Some(&dir.join("dark_old.ser")), None).unwrap();
@@ -490,7 +490,7 @@ fn when_the_frames_and_the_master_are_both_there_the_master_is_used_and_a_librar
 
 #[test]
 fn the_catalog_finds_a_dark_whose_frames_were_deleted_after_its_master_was_saved() {
-    use rustflare_stack::calib::choice_from_record;
+    use skyctl_stack::calib::choice_from_record;
     let dir = std::env::temp_dir().join(format!("rf-stack-gone-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let lib = dir.join("calibration/cam/darks");
@@ -523,8 +523,8 @@ fn small_scene(seed: u64) -> Vec<f32> {
 }
 
 fn write_small_ser(path: &std::path::Path, frames: &[Vec<f32>]) {
-    use rustflare_core::{Frame, PixelFormat};
-    let mut w = rustflare_capture::ser::SerWriter::create(path, SW as u32, SH as u32, PixelFormat::Mono16, "test", "test").unwrap();
+    use skyctl_core::{Frame, PixelFormat};
+    let mut w = skyctl_capture::ser::SerWriter::create(path, SW as u32, SH as u32, PixelFormat::Mono16, "test", "test").unwrap();
     for f in frames {
         let data: Vec<u8> = f.iter().flat_map(|&v| (v.clamp(0.0, 65535.0) as u16).to_le_bytes()).collect();
         w.write_frame(&Frame::new(SW as u32, SH as u32, PixelFormat::Mono16, data)).unwrap();
@@ -594,9 +594,9 @@ fn rank_bench_the_ranking_finds_the_sharp_frames_in_a_burst_with_dim_ones() {
 
 #[test]
 fn rank_bench_a_burst_dark_as_a_whole_is_graded_dark_against_its_folder() {
-    use rustflare_stack::measure::{grade_folder, measure_file, GradeInput};
-    use rustflare_stack::output::write_fits;
-    use rustflare_stack::calib::Settings;
+    use skyctl_stack::measure::{grade_folder, measure_file, GradeInput};
+    use skyctl_stack::output::write_fits;
+    use skyctl_stack::calib::Settings;
     let dir = std::env::temp_dir().join(format!("rf-rank-folder-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let base = small_scene(5);

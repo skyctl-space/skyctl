@@ -12,7 +12,7 @@
 //! rate commands (`:Q#`, `:TQ#`, `:Mgd..#`, `:hC#`) have no answer. `:GVP#` answers `On-Step#`, which is how the controller is recognised.
 
 use crate::ioptron::Port;
-use rustflare_core::{Axis, Error, LinkInfo, Mount, MountSiteTime, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
+use skyctl_core::{Axis, Error, LinkInfo, Mount, MountSiteTime, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
 use std::io::{Read, Write};
 use std::time::Duration;
 
@@ -78,7 +78,7 @@ impl OnStep<Box<dyn serialport::SerialPort>> {
     pub fn open(device: &str) -> Result<Self> {
         let mut last = String::new();
         for baud in BAUDS {
-            let port = rustflare_core::serial::open(serialport::new(device, baud)
+            let port = skyctl_core::serial::open(serialport::new(device, baud)
                 .data_bits(serialport::DataBits::Eight)
                 .flow_control(serialport::FlowControl::None)
                 .parity(serialport::Parity::None)
@@ -98,7 +98,7 @@ impl OnStep<Box<dyn serialport::SerialPort>> {
 /// Asks a serial port whether an OnStep controller is behind it (read-only: `:GVP#`, at 9600 and then 115200 baud). Returns "OnStep" and its version.
 pub fn probe(device: &str) -> Option<String> {
     for baud in BAUDS {
-        let mut port = rustflare_core::serial::open_simple(device, baud, REPLY_TIMEOUT).ok()?;
+        let mut port = skyctl_core::serial::open_simple(device, baud, REPLY_TIMEOUT).ok()?;
         std::thread::sleep(BOOT_WAIT);
         if let Ok(r) = send(&mut port, ":GVP#", Reply::Hash) {
             if is_onstep(&String::from_utf8_lossy(&r)) {

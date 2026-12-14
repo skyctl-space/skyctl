@@ -1,5 +1,5 @@
 [package]
-name = "rustflare-server"
+name = "skyctl-server"
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -9,33 +9,33 @@ description = "Headless web-controlled solar and planetary imaging server"
 
 [features]
 default = []
-playerone = ["rustflare-camera/playerone"]
-asi = ["rustflare-camera/asi"]
+playerone = ["skyctl-camera/playerone"]
+asi = ["skyctl-camera/asi"]
 # ToupTek cameras and EFW filter wheels: libtoupcam (bundled in the package, ADR 0043) is loaded at run time
-toupcam = ["rustflare-camera/toupcam", "rustflare-filterwheel/toupcam"]
+toupcam = ["skyctl-camera/toupcam", "skyctl-filterwheel/toupcam"]
 # QHY cameras: libqhyccd (bundled in the package with its firmware, ADR 0055) is loaded at run time. Never run on a real QHY camera.
-qhy = ["rustflare-camera/qhy", "rustflare-filterwheel/qhy"]
-eaf = ["rustflare-focuser/eaf"]
+qhy = ["skyctl-camera/qhy", "skyctl-filterwheel/qhy"]
+eaf = ["skyctl-focuser/eaf"]
 # ZWO EFW filter wheels: libEFWFilter (libasi package) is loaded at run time
-efw = ["rustflare-filterwheel/efw"]
-# Player One filter wheels: libPlayerOnePW (bundled in /opt/rustflare/lib) is loaded at run time
-playerone-wheel = ["rustflare-filterwheel/playerone-wheel"]
-# ZWO CAA rotators: libCAA (bundled in /opt/rustflare/lib) is loaded at run time
-caa = ["rustflare-rotator/caa"]
-ble = ["rustflare-mount/ble"]
+efw = ["skyctl-filterwheel/efw"]
+# Player One filter wheels: libPlayerOnePW (bundled in /opt/skyctl/lib) is loaded at run time
+playerone-wheel = ["skyctl-filterwheel/playerone-wheel"]
+# ZWO CAA rotators: libCAA (bundled in /opt/skyctl/lib) is loaded at run time
+caa = ["skyctl-rotator/caa"]
+ble = ["skyctl-mount/ble"]
 
 [dependencies]
-rustflare-core.workspace = true
-rustflare-camera.workspace = true
-rustflare-mount.workspace = true
-rustflare-focuser.workspace = true
-rustflare-filterwheel.workspace = true
-rustflare-rotator.workspace = true
-rustflare-cover.workspace = true
-rustflare-tracking.workspace = true
-rustflare-capture.workspace = true
-rustflare-stack.workspace = true
-rustflare-ring.workspace = true
+skyctl-core.workspace = true
+skyctl-camera.workspace = true
+skyctl-mount.workspace = true
+skyctl-focuser.workspace = true
+skyctl-filterwheel.workspace = true
+skyctl-rotator.workspace = true
+skyctl-cover.workspace = true
+skyctl-tracking.workspace = true
+skyctl-capture.workspace = true
+skyctl-stack.workspace = true
+skyctl-ring.workspace = true
 serde.workspace = true
 schemars.workspace = true
 # the awake lock is taken from logind over D-Bus (pure Rust; the Bluetooth mount link uses it too)
@@ -60,50 +60,58 @@ tokio-tungstenite = "0.24"
 
 # ---- Debian package (cargo deb), see docs/adr/0010 ----
 [package.metadata.deb]
-name = "rustflare"
-maintainer = "Rustflare contributors"
-copyright = "2026, Rustflare contributors (portions Filip Szczerek, MIT)"
+name = "skyctl"
+maintainer = "SkyCtl contributors"
+copyright = "2026, SkyCtl contributors (portions Filip Szczerek, MIT)"
 license-file = ["../../LICENSE", "0"]
 extended-description = "Headless web-controlled solar and planetary imaging for a Raspberry Pi or an x86-64 Linux computer: Player One and ZWO cameras, ZWO, iOptron, OnStep and Sky-Watcher mounts, tracking, guiding, flats."
 section = "science"
 priority = "optional"
 depends = "libc6 (>= 2.35), libstdc++6, libgcc-s1, libusb-1.0-0, libudev1, usbutils, python3, curl, ca-certificates"
-# usbutils (lsusb: the first thing a camera that is not found needs) and pciutils (lspci: which USB controller) are read by rustflare-diag; ZWO's libraries (camera, filter wheel, EAF) ship in the package under /opt/rustflare/lib (ADR 0043), so libasi is no longer wanted; libstdc++6 and libudev1 are what those libraries need; bluez is for a Bluetooth mount; avahi-daemon gives the <name>.local address; astrometry.net is the plate solver (its index files are downloaded from More, Plate solving)
+# usbutils (lsusb: the first thing a camera that is not found needs) and pciutils (lspci: which USB controller) are read by skyctl-diag; ZWO's libraries (camera, filter wheel, EAF) ship in the package under /opt/skyctl/lib (ADR 0043), so libasi is no longer wanted; libstdc++6 and libudev1 are what those libraries need; bluez is for a Bluetooth mount; avahi-daemon gives the <name>.local address; astrometry.net is the plate solver (its index files are downloaded from More, Plate solving)
 recommends = "bluez, avahi-daemon, astrometry.net, pciutils"
 maintainer-scripts = "../../packaging/"
-conf-files = ["/etc/default/rustflare"]
+# rustflare-legacy:begin
+# the package of the old name (RustFlare, up to 0.24): this one takes over (ADR 0059). Versioned Breaks and Replaces, as Debian policy has it for a rename; the
+# transitional package `rustflare` 0.25 (scripts/build-transitional-deb.sh) depends on this one and carries the old command names
+breaks = "rustflare (<< 0.25.0~)" # rustflare-legacy
+replaces = "rustflare (<< 0.25.0~)"
+# rustflare-legacy:end
+conf-files = ["/etc/default/skyctl"]
 assets = [
-  ["../../packaging/10-cpu-pinning.conf.example", "usr/share/rustflare/", "644"],
-  ["target/release/rustflare-server", "opt/rustflare/", "755"],
-  ["target/release/libPlayerOneCamera.so.3", "opt/rustflare/", "755"],
+  ["../../packaging/10-cpu-pinning.conf.example", "usr/share/skyctl/", "644"],
+  ["target/release/skyctl-server", "opt/skyctl/", "755"],
+  ["target/release/libPlayerOneCamera.so.3", "opt/skyctl/", "755"],
   # ZWO's, Player One's and ToupTek's libraries for the architecture being built, staged here by scripts/build-deb.sh from vendor/zwo/<arch>/ (a private folder, not in the system library path)
-  ["target/release/vendor-lib/*", "opt/rustflare/lib/", "755"],
+  ["target/release/vendor-lib/*", "opt/skyctl/lib/", "755"],
   # QHY's camera firmware (unpacked by scripts/build-deb.sh from the vendor release; the app uploads it to a camera that waits for it, ADR 0055)
-  ["target/release/vendor-qhy-firmware/*", "opt/rustflare/lib/qhy-firmware/", "644"],
-  ["../../web/dist/**/*", "opt/rustflare/web/", "644"],
-  ["../../packaging/rustflare.service", "lib/systemd/system/", "644"],
-  ["../../packaging/rustflare-stack.service", "lib/systemd/system/", "644"],
-  ["target/release/rustflare-stack", "usr/bin/", "755"],
-  ["../../packaging/rustflare.default", "etc/default/rustflare", "644"],
-  ["../../packaging/99-rustflare.rules", "lib/udev/rules.d/", "644"],
-  ["../../packaging/50-rustflare-persistent-journal.conf", "etc/systemd/journald.conf.d/", "644"],
-  ["../../packaging/rustflare-user", "usr/bin/", "755"],
-  ["../../scripts/rustflare-diag", "usr/bin/", "755"],
-  ["../../packaging/rustflare-diag-watch.service", "lib/systemd/system/", "644"],
-  ["../../packaging/rustflare-diag-collect.service", "lib/systemd/system/", "644"],
-  ["../../packaging/rustflare-diag-collect-quick.service", "lib/systemd/system/", "644"],
-  ["../../scripts/pi-check.sh", "usr/bin/rustflare-check", "755"],
-  ["../../scripts/pi-enable-memory-cgroup.sh", "usr/bin/rustflare-memcg", "755"],
-  ["../../packaging/rustflare-hotspot", "usr/bin/", "755"],
-  ["../../LICENSE", "usr/share/doc/rustflare/", "644"],
-  ["../../NOTICE.md", "usr/share/doc/rustflare/", "644"],
-  ["../../LICENSE.vidoxide", "usr/share/doc/rustflare/", "644"],
-  ["../../packaging/licenses/PlayerOne-SDK-LICENSE.txt", "usr/share/doc/rustflare/", "644"],
-  ["../../vendor/zwo/LICENSE-ZWO-SDK.txt", "usr/share/doc/rustflare/", "644"],
-  ["../../vendor/playerone/LICENSE-PLAYERONE-SDK.txt", "usr/share/doc/rustflare/", "644"],
+  ["target/release/vendor-qhy-firmware/*", "opt/skyctl/lib/qhy-firmware/", "644"],
+  ["../../web/dist/**/*", "opt/skyctl/web/", "644"],
+  ["../../packaging/skyctl.service", "lib/systemd/system/", "644"],
+  ["../../packaging/skyctl-stack.service", "lib/systemd/system/", "644"],
+  ["target/release/skyctl-stack", "usr/bin/", "755"],
+  ["../../packaging/skyctl.default", "etc/default/skyctl", "644"],
+  # the key that signs the apt repository (the same key as before the rename): the migration of the old apt source points at it
+  ["../../packaging/skyctl-archive-keyring.gpg", "usr/share/keyrings/", "644"],
+  ["../../packaging/99-skyctl.rules", "lib/udev/rules.d/", "644"],
+  ["../../packaging/50-skyctl-persistent-journal.conf", "etc/systemd/journald.conf.d/", "644"],
+  ["../../packaging/skyctl-user", "usr/bin/", "755"],
+  ["../../scripts/skyctl-diag", "usr/bin/", "755"],
+  ["../../packaging/skyctl-diag-watch.service", "lib/systemd/system/", "644"],
+  ["../../packaging/skyctl-diag-collect.service", "lib/systemd/system/", "644"],
+  ["../../packaging/skyctl-diag-collect-quick.service", "lib/systemd/system/", "644"],
+  ["../../scripts/pi-check.sh", "usr/bin/skyctl-check", "755"],
+  ["../../scripts/pi-enable-memory-cgroup.sh", "usr/bin/skyctl-memcg", "755"],
+  ["../../packaging/skyctl-hotspot", "usr/bin/", "755"],
+  ["../../LICENSE", "usr/share/doc/skyctl/", "644"],
+  ["../../NOTICE.md", "usr/share/doc/skyctl/", "644"],
+  ["../../LICENSE.vidoxide", "usr/share/doc/skyctl/", "644"],
+  ["../../packaging/licenses/PlayerOne-SDK-LICENSE.txt", "usr/share/doc/skyctl/", "644"],
+  ["../../vendor/zwo/LICENSE-ZWO-SDK.txt", "usr/share/doc/skyctl/", "644"],
+  ["../../vendor/playerone/LICENSE-PLAYERONE-SDK.txt", "usr/share/doc/skyctl/", "644"],
   # ToupTek's SDK has no licence text; ToupTek support asked for an acknowledgement and the SDK version (ADR 0043, addendum): the notice, and About in the app
-  ["../../vendor/toupcam/NOTICE-TOUPTEK-SDK.txt", "usr/share/doc/rustflare/", "644"],
+  ["../../vendor/toupcam/NOTICE-TOUPTEK-SDK.txt", "usr/share/doc/skyctl/", "644"],
   # QHY's SDK has no licence text either: the notice says what is known (ADR 0055), and About in the app acknowledges it
-  ["../../vendor/qhy/NOTICE-QHY-SDK.txt", "usr/share/doc/rustflare/", "644"],
-  ["../../vendor/zwo/README.md", "usr/share/doc/rustflare/vendor-zwo-README.md", "644"],
+  ["../../vendor/qhy/NOTICE-QHY-SDK.txt", "usr/share/doc/skyctl/", "644"],
+  ["../../vendor/zwo/README.md", "usr/share/doc/skyctl/vendor-zwo-README.md", "644"],
 ]

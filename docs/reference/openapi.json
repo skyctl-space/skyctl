@@ -2466,7 +2466,7 @@
         "type": "object"
       },
       "ParkState": {
-        "description": "Park state as reported by the mount itself. Read-only information: RustFlare does not park or unpark (on ZWO mounts that is a different thing from going home); it only knows that a parked mount refuses to move.",
+        "description": "Park state as reported by the mount itself. Read-only information: SkyCtl does not park or unpark (on ZWO mounts that is a different thing from going home); it only knows that a parked mount refuses to move.",
         "enum": [
           "unparked",
           "parking",
@@ -2776,7 +2776,7 @@
         "description": "What the person chose, kept in the settings file (`power`).",
         "properties": {
           "keep_awake": {
-            "description": "When to keep the computer awake: `recording` (while a recording, tracking, guiding or the stacker is busy), `always` (while RustFlare runs), `never`.",
+            "description": "When to keep the computer awake: `recording` (while a recording, tracking, guiding or the stacker is busy), `always` (while SkyCtl runs), `never`.",
             "type": "string"
           },
           "low_battery_percent": {
@@ -2869,7 +2869,7 @@
             "$ref": "#/components/schemas/PowerSettings"
           },
           "undervoltage_events": {
-            "description": "Under-voltage episodes since RustFlare started, and the lowest input voltage seen (a Pi 5).",
+            "description": "Under-voltage episodes since SkyCtl started, and the lowest input voltage seen (a Pi 5).",
             "format": "uint32",
             "minimum": 0.0,
             "type": "integer"
@@ -2889,7 +2889,7 @@
         "description": "The QHY SDK as the About block acknowledges it (ADR 0055). Same meaning as [`ToupSdkInfo`].",
         "properties": {
           "bundled": {
-            "description": "True when the library in use is the copy that ships with RustFlare, or, before it is loaded, when that copy is installed.",
+            "description": "True when the library in use is the copy that ships with SkyCtl, or, before it is loaded, when that copy is installed.",
             "type": "boolean"
           },
           "loaded": {
@@ -3958,7 +3958,7 @@
                 "$ref": "#/components/schemas/PowerStatus"
               }
             ],
-            "description": "What the computer runs on, and what RustFlare is doing about it (the awake lock, a low battery, a Raspberry Pi's under-voltage)."
+            "description": "What the computer runs on, and what SkyCtl is doing about it (the awake lock, a low battery, a Raspberry Pi's under-voltage)."
           },
           "power_off": {
             "anyOf": [
@@ -4265,7 +4265,7 @@
         "description": "The ToupTek SDK as the About block acknowledges it (ToupTek support asked for the acknowledgement and the SDK version, 2026-12-14, ADR 0043 addendum).",
         "properties": {
           "bundled": {
-            "description": "True when the library in use is the copy that ships with RustFlare, or, before it is loaded, when that copy is installed.",
+            "description": "True when the library in use is the copy that ships with SkyCtl, or, before it is loaded, when that copy is installed.",
             "type": "boolean"
           },
           "loaded": {
@@ -4427,15 +4427,15 @@
     },
     "securitySchemes": {
       "basic": {
-        "description": "Only when a password is set (RUSTFLARE_PASSWORD): any user name, the password.",
+        "description": "Only when a password is set (SKYCTL_PASSWORD): any user name, the password.",
         "scheme": "basic",
         "type": "http"
       }
     }
   },
   "info": {
-    "description": "The recorder, mount, tracker and guider of a RustFlare Pi. JSON over HTTP; errors are 400 {\"error\": \"...\"}. The web page uses only this API. This is an access-controlled LAN service, not an internet service: set a password (on a plain http page it is not encrypted: use a network you trust) before giving anything outside your network access to it. Every operation carries a safety tag (`x-safety`, the first of its `tags`): an agent can be allowed `read` and `debug` freely and asked to confirm the rest. The state an agent reads most is `GET /api/status` (schema `Status`).",
-    "title": "RustFlare API",
+    "description": "The recorder, mount, tracker and guider of a SkyCtl Pi. JSON over HTTP; errors are 400 {\"error\": \"...\"}. The web page uses only this API. This is an access-controlled LAN service, not an internet service: set a password (on a plain http page it is not encrypted: use a network you trust) before giving anything outside your network access to it. Every operation carries a safety tag (`x-safety`, the first of its `tags`): an agent can be allowed `read` and `debug` freely and asked to confirm the rest. The state an agent reads most is `GET /api/status` (schema `Status`).",
+    "title": "SkyCtl API",
     "version": "0.24.0"
   },
   "openapi": "3.1.0",
@@ -6494,7 +6494,7 @@
     },
     "/api/diag/collect": {
       "post": {
-        "description": "Starts making the diagnostic file (`rustflare-diag`, run by systemd as root). With `camera_test: true` the app is stopped for about a minute and started again while every camera is tested; refused while a recording runs.",
+        "description": "Starts making the diagnostic file (`skyctl-diag`, run by systemd as root). With `camera_test: true` the app is stopped for about a minute and started again while every camera is tested; refused while a recording runs.",
         "operationId": "post_api_diag_collect",
         "requestBody": {
           "content": {
@@ -9166,7 +9166,7 @@
     },
     "/api/power-off-when-done": {
       "put": {
-        "description": "Power off when done: set. Body: `{\"enabled\": bool}`: arm or disarm powering the Pi off when a recording finishes by itself (never after a stop or a failure; a cooler that is on is warmed up and switched off first; armed for one recording, for a day at most); `status.power_off` (`phase`: `armed`, `waiting_cooler`, `waiting_mount`, `waiting_stacker`, `countdown`, `seconds_left`, `message`) and `status.power_off_available` (the polkit rule is installed). The environment variables `RUSTFLARE_POWER_OFF_DRY_RUN` (announce, do not power off) and `RUSTFLARE_POWER_OFF_COUNTDOWN_S` are for the tests",
+        "description": "Power off when done: set. Body: `{\"enabled\": bool}`: arm or disarm powering the Pi off when a recording finishes by itself (never after a stop or a failure; a cooler that is on is warmed up and switched off first; armed for one recording, for a day at most); `status.power_off` (`phase`: `armed`, `waiting_cooler`, `waiting_mount`, `waiting_stacker`, `countdown`, `seconds_left`, `message`) and `status.power_off_available` (the polkit rule is installed). The environment variables `SKYCTL_POWER_OFF_DRY_RUN` (announce, do not power off) and `SKYCTL_POWER_OFF_COUNTDOWN_S` are for the tests",
         "operationId": "put_api_power_off_when_done",
         "requestBody": {
           "content": {
@@ -9898,7 +9898,7 @@
     },
     "/api/stack": {
       "get": {
-        "description": "Stack: state. Body: `{service, restart, status, config, stacks, total, calibration}`: whether the `rustflare-stack` service is active (`restart` is `{attempts, error}`: how many times the server started it again since it last saw it running, and why the last try failed; the server does this itself every 20 s or longer, only where the unit exists and the stacker is switched on), its `stack-status.json`, its settings, the newest 48 stacks (source, output, frames kept, thumbnail name, `path` to download under `/files/`) and the raw dark and flat recordings on the drive",
+        "description": "Stack: state. Body: `{service, restart, status, config, stacks, total, calibration}`: whether the `skyctl-stack` service is active (`restart` is `{attempts, error}`: how many times the server started it again since it last saw it running, and why the last try failed; the server does this itself every 20 s or longer, only where the unit exists and the stacker is switched on), its `stack-status.json`, its settings, the newest 48 stacks (source, output, frames kept, thumbnail name, `path` to download under `/files/`) and the raw dark and flat recordings on the drive",
         "operationId": "get_api_stack",
         "responses": {
           "200": {

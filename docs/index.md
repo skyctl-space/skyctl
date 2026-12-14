@@ -1,10 +1,13 @@
-# RustFlare
+# SkyCtl
 
 ![The disc lane and the prominence lane of one recording cycle](img/real/disc-and-prominence.jpg)
 
-*One cycle of a prominence recording, straight from a RustFlare session in H-alpha (colour added for display): the disc lane (left) and the long-exposure lane with the coronagraph mask (right).*
+*One cycle of a prominence recording, straight from a SkyCtl session in H-alpha (colour added for display): the disc lane (left) and the long-exposure lane with the coronagraph mask (right).*
 
-RustFlare is headless solar and planetary imaging for a Raspberry Pi or an x86-64 Linux computer (a mini PC, a laptop, a virtual machine) (planetary includes the Moon; the Sun is the best-supported target). It runs next to your telescope and you control it from the web browser on your phone: live view, Go to the Sun, Moon or a planet, tracking and guiding, and recording in SER, FITS or PNG.
+SkyCtl is headless solar and planetary imaging for a Raspberry Pi or an x86-64 Linux computer (a mini PC, a laptop, a virtual machine) (planetary includes the Moon; the Sun is the best-supported target). It runs next to your telescope and you control it from the web browser on your phone: live view, Go to the Sun, Moon or a planet, tracking and guiding, and recording in SER, FITS or PNG.
+
+!!! note "Formerly RustFlare" <!-- rustflare-legacy -->
+    SkyCtl was called RustFlare up to version 0.24. If you installed the old package, [Moving from RustFlare](guide/updating.md#moving-from-rustflare) says what to do once; your settings and recordings are kept. The project's new home on GitHub is the `skyctl-space` organization. GitHub redirects the old repository address, but the old manual address (`ddompe.github.io/rustflare`) stops working after the move: update a bookmark to the address of this manual. <!-- rustflare-legacy -->
 
 This site has three parts.
 
@@ -40,7 +43,7 @@ Look-up material: what hardware works, what the files contain, settings and numb
 
 ## 3. Developer and project
 
-For people working on RustFlare itself. You do not need any of this to use it.
+For people working on SkyCtl itself. You do not need any of this to use it.
 
 - [Architecture](project/architecture.md), [Development guide](project/development.md)
 - [Decisions (ADRs)](adr/README.md)

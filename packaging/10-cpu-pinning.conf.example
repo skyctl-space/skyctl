@@ -1,6 +1,6 @@
-# Which CPU cores the stacker may use (rustflare-stack.service). Copy this file to
-#   /etc/systemd/system/rustflare-stack.service.d/10-cpu-pinning.conf
-# then:  sudo systemctl daemon-reload && sudo systemctl restart rustflare-stack
+# Which CPU cores the stacker may use (skyctl-stack.service). Copy this file to
+#   /etc/systemd/system/skyctl-stack.service.d/10-cpu-pinning.conf
+# then:  sudo systemctl daemon-reload && sudo systemctl restart skyctl-stack
 #
 # On a Raspberry Pi 5 the package installs it with the line below already set: the USB and SD-card interrupts are served by core 0 and the
 # recorder's threads should have cores 0 and 1 to themselves, so the stacker gets 2 and 3. On any other machine (a laptop, a mini PC, a virtual

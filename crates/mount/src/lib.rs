@@ -1,4 +1,4 @@
-//! Mount drivers. Add a new mount by implementing `rustflare_core::Mount`
+//! Mount drivers. Add a new mount by implementing `skyctl_core::Mount`
 //! and adding a case to [`connect`]. Drivers: `zwo` (AM3/AM5, serial or Bluetooth), `ioptron` (CEM70 series and relatives, serial), `onstep` (OnStep controllers such as the ML Astro SAL, serial), `skywatcher` (Sky-Watcher motor controllers, serial), `simulator`.
 
 pub mod ble;
@@ -9,7 +9,7 @@ pub mod simulator;
 pub mod trace;
 pub mod zwo;
 
-use rustflare_core::{sim::SimSky, Error, Mount, Result};
+use skyctl_core::{sim::SimSky, Error, Mount, Result};
 
 /// Names accepted by [`connect`].
 pub const DRIVERS: &[&str] = &["zwo", "ioptron", "onstep", "skywatcher", "simulator"];
@@ -50,7 +50,7 @@ pub fn connect_with(driver: &str, device: Option<&str>, sky: &SimSky, opts: &Con
         "zwo" => {
             let dev = device.ok_or_else(|| Error::Invalid("ZWO mount needs a serial device path or a Bluetooth address".into()))?;
             if let Some(addr) = dev.strip_prefix(BLE_PREFIX) {
-                let env = std::env::var("RUSTFLARE_ZWO_BLE_TOKEN").ok();
+                let env = std::env::var("SKYCTL_ZWO_BLE_TOKEN").ok();
                 let token = ble::resolve_token(env.as_deref(), opts.ble_token.as_deref())?;
                 let (t, alive) = ble::open(addr, &token)?;
                 return Ok(Box::new(zwo::Zwo::with_link(t, "Bluetooth", "ble", Some(alive))?));

@@ -1,6 +1,6 @@
 {
-  "name": "RustFlare",
-  "short_name": "RustFlare",
+  "name": "SkyCtl",
+  "short_name": "SkyCtl",
   "description": "Solar and planetary imaging, tracking and guiding",
   "start_url": "/",
   "scope": "/",

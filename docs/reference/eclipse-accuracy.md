@@ -4,7 +4,7 @@ The eclipse support (More, Eclipse: the next eclipse at your site, the chip on t
 
 **The short answer:** if the Pi's clock is right to a second and the site is right to a kilometre, the contact times come out within about **3 seconds** of NASA's, and usually within one. The API says so in `accuracy_s` of `GET /api/eclipse/next`. Totality's start and end carry something no ephemeris knows, the Moon's mountains and valleys (a few seconds); for the exact moment at your spot, look at the beads, not at a table.
 
-All the numbers below are measured by tests in the repository (`cargo test -p rustflare-tracking`); "old" is the Sun from Meeus chapter 25 and the Moon from the 60 terms of chapter 47 that the app used before, kept as `eclipse::Model::Meeus` for this comparison.
+All the numbers below are measured by tests in the repository (`cargo test -p skyctl-tracking`); "old" is the Sun from Meeus chapter 25 and the Moon from the 60 terms of chapter 47 that the app used before, kept as `eclipse::Model::Meeus` for this comparison.
 
 ## The ephemeris against JPL's DE440
 
@@ -68,6 +68,6 @@ These are the real limits, larger than the ephemeris' own error:
 ## How to reproduce
 
 ```
-cargo test -p rustflare-tracking ephemeris eclipse -- --nocapture
+cargo test -p skyctl-tracking ephemeris eclipse -- --nocapture
 python3 scripts/gen-ephemeris-data.py <folder with the authors' files> --check   # the truncation error, and the authors' own check values
 ```

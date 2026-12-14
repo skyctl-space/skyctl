@@ -109,4 +109,4 @@ export function needsAttention(c: Ctx): boolean {
 }
 
 // a deep-sky UI, or a test, registers its sections through this name before the page is drawn or later; the list draws again
-if (typeof window !== 'undefined') (window as unknown as { rustflareSettings: unknown }).rustflareSettings = { registerSection, registerGroup, unregisterSection }
+if (typeof window !== 'undefined') (window as unknown as { skyctlSettings: unknown }).skyctlSettings = { registerSection, registerGroup, unregisterSection }

@@ -7,7 +7,7 @@
 //! star and is dropped. The list goes to the solver as an `.xyls` file. When the stars are not clearly wider than a hot pixel (a short focal
 //! length), nothing is dropped and the solver is left to do it its own way: [`find_stars`] answers None.
 
-use rustflare_core::Frame;
+use skyctl_core::Frame;
 
 /// A star for the solver: position in FITS pixel numbering (first pixel is 1,1; the first stored row is at the bottom, how `write_fits` writes
 /// it), and a brightness to rank by.
@@ -218,7 +218,7 @@ pub fn xyls_bytes(stars: &[Star], width: u32, height: u32) -> Vec<u8> {
 /// A picture with Gaussian stars (sigma 4 pixels, about 9 wide), noise, and a few hot pixels and tiny spots brighter than most of the stars.
 #[cfg(test)]
 pub(crate) fn test_sky(stars: &[(f64, f64, f64)], defects: &[(usize, usize)], w: usize, h: usize) -> Frame {
-    use rustflare_core::PixelFormat;
+    use skyctl_core::PixelFormat;
     let mut seed = 12345u64;
     let mut rnd = move || { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); ((seed >> 33) as f64 / (1u64 << 31) as f64) - 0.5 };
     let mut v = vec![0f64; w * h];
@@ -235,7 +235,7 @@ pub(crate) fn test_sky(stars: &[(f64, f64, f64)], defects: &[(usize, usize)], w:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustflare_core::PixelFormat;
+    use skyctl_core::PixelFormat;
     use super::test_sky as sky;
 
     #[test]

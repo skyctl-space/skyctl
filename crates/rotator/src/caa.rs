@@ -15,12 +15,12 @@
 //! * Every call is made one at a time (the SDK is not documented as thread-safe) and inside a panic guard.
 
 use libloading::Library;
-use rustflare_core::{Error, Result, Rotator, RotatorDriver, RotatorInfo, RotatorState};
+use skyctl_core::{Error, Result, Rotator, RotatorDriver, RotatorInfo, RotatorState};
 use std::os::raw::{c_char, c_int};
 use std::sync::{Arc, Mutex, OnceLock};
 
 const DRIVER: &str = "caa";
-const INSTALL_HINT: &str = "ZWO's rotator library (libCAA.so) was not found: the copy that ships with RustFlare (/opt/rustflare/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Download ZWO's CAA SDK for Linux, copy lib/x64/libCAA.so (or lib/armv8) to /opt/rustflare/lib or set RUSTFLARE_CAA_LIB to its path, then restart the app";
+const INSTALL_HINT: &str = "ZWO's rotator library (libCAA.so) was not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Download ZWO's CAA SDK for Linux, copy lib/x64/libCAA.so (or lib/armv8) to /opt/skyctl/lib or set SKYCTL_CAA_LIB to its path, then restart the app";
 
 /// `CAA_INFO`: `int ID; char Name[64]; int MaxStep;`
 #[repr(C)]
@@ -112,14 +112,14 @@ fn guard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| Err(Error::Rotator(format!("ZWO CAA SDK: {}", panic_text(p.as_ref())))))
 }
 
-/// The library file names to try: the override, the copy that ships with RustFlare, then the Linux names (the macOS one only on macOS).
+/// The library file names to try: the override, the copy that ships with SkyCtl, then the Linux names (the macOS one only on macOS).
 fn candidate_names(over: Option<String>) -> Vec<String> {
-    candidates_in(over, &rustflare_core::vendorlib::bundled_dirs())
+    candidates_in(over, &skyctl_core::vendorlib::bundled_dirs())
 }
 
 fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
     let system: &[&str] = if cfg!(target_os = "macos") { &["libCAA.dylib", "libCAA.so", "libCAA.so.1"] } else { &["libCAA.so", "libCAA.so.1"] };
-    rustflare_core::vendorlib::candidates(over, dirs, &["libCAA.so"], system)
+    skyctl_core::vendorlib::candidates(over, dirs, &["libCAA.so"], system)
 }
 
 /// True when the loader's words say that the file itself does not exist (as opposed to one that exists and cannot be loaded).
@@ -137,7 +137,7 @@ fn load_error(tried: &[(String, String)]) -> String {
     } else {
         format!(
             "ZWO's rotator library (libCAA) was found but could not be loaded: {all}. This usually means the file is for another architecture, \
-             needs a library that is not installed (libstdc++, libudev), or is too old: if it is not the copy bundled with RustFlare, remove it or unset RUSTFLARE_CAA_LIB"
+             needs a library that is not installed (libstdc++, libudev), or is too old: if it is not the copy bundled with SkyCtl, remove it or unset SKYCTL_CAA_LIB"
         )
     }
 }
@@ -151,7 +151,7 @@ impl Sdk {
             #[cfg(not(unix))]
             { let _ = n; None }
         });
-        Self::load_from(&candidate_names(std::env::var("RUSTFLARE_CAA_LIB").ok()), udev)
+        Self::load_from(&candidate_names(std::env::var("SKYCTL_CAA_LIB").ok()), udev)
     }
 
     fn load_from(names: &[String], udev: Option<Library>) -> std::result::Result<Sdk, String> {
@@ -160,7 +160,7 @@ impl Sdk {
             // SAFETY: loading a vendor shared library runs its initialisers; that is the point.
             match unsafe { Library::new(n) } {
                 Ok(l) => {
-                    log::info!("ZWO rotator library loaded from {n}{}", rustflare_core::vendorlib::origin_note(n));
+                    log::info!("ZWO rotator library loaded from {n}{}", skyctl_core::vendorlib::origin_note(n));
                     return Self::bind(l, udev);
                 }
                 Err(e) => tried.push((n.clone(), e.to_string())),
@@ -638,7 +638,7 @@ mod tests {
     fn a_missing_library_lists_every_path_tried_with_the_install_hint() {
         let names = vec!["/nonexistent/libCAA.so".to_string(), "libCAA-not-here.so".to_string()];
         let e = Sdk::load_from(&names, None).err().unwrap();
-        assert!(e.contains("not found") && e.contains("RUSTFLARE_CAA_LIB") && e.contains("/nonexistent/libCAA.so") && e.contains("libCAA-not-here.so"), "{e}");
+        assert!(e.contains("not found") && e.contains("SKYCTL_CAA_LIB") && e.contains("/nonexistent/libCAA.so") && e.contains("libCAA-not-here.so"), "{e}");
         // a file that exists and is not a library is "found but could not be loaded", with no install hint
         let f = std::env::temp_dir().join(format!("rf-caa-{}.so", std::process::id()));
         std::fs::write(&f, b"not a library").unwrap();
@@ -665,13 +665,13 @@ mod tests {
     #[test]
     fn the_driver_without_the_library_lists_nothing_and_refuses_to_open() {
         let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        std::env::set_var("RUSTFLARE_CAA_LIB", "/nonexistent/libCAA.so");
+        std::env::set_var("SKYCTL_CAA_LIB", "/nonexistent/libCAA.so");
         // (a machine that really has libCAA installed loads it: only test where it does not)
         if sdk().is_err() {
             assert!(CaaDriver.enumerate().unwrap().is_empty());
             assert!(CaaDriver.open("0").is_err());
             assert!(sdk_error().unwrap().contains("/nonexistent/libCAA.so"));
         }
-        std::env::remove_var("RUSTFLARE_CAA_LIB");
+        std::env::remove_var("SKYCTL_CAA_LIB");
     }
 }

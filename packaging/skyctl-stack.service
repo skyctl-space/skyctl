@@ -1,22 +1,22 @@
 [Unit]
-Description=Rustflare stacker (stacks finished recordings at low priority)
+Description=SkyCtl stacker (stacks finished recordings at low priority)
 Documentation=https://github.com/ddompe/rustflare
-After=rustflare.service
+After=skyctl.service
 
 [Service]
-# Enabled by the package. It waits for recordings the recorder has marked finished (<file>.ready). Settings: /var/lib/rustflare/stack.json, or More > Stacking.
-# Same account as the recorder (see `rustflare-user`), or it cannot read the drive.
-User=rustflare
-Group=rustflare
+# Enabled by the package. It waits for recordings the recorder has marked finished (<file>.ready). Settings: /var/lib/skyctl/stack.json, or More > Stacking.
+# Same account as the recorder (see `skyctl-user`), or it cannot read the drive.
+User=skyctl
+Group=skyctl
 # (no StateDirectory=: that would make systemd re-own the folder it shares with the recorder every time this service starts)
-WorkingDirectory=/var/lib/rustflare
-ExecStart=/usr/bin/rustflare-stack watch --state-dir /var/lib/rustflare
+WorkingDirectory=/var/lib/skyctl
+ExecStart=/usr/bin/skyctl-stack watch --state-dir /var/lib/skyctl
 Restart=on-failure
 RestartSec=10
 # It must never get in the way of a recording: lowest CPU and disk priority, a CPU and memory ceiling.
 # Which cores it may use is a per-machine choice, not set here: on a Raspberry Pi the package's postinst writes a drop-in
-# (/etc/systemd/system/rustflare-stack.service.d/10-cpu-pinning.conf, once, never overwritten) that confines it to cores 2 and 3, and elsewhere
-# there is no pinning. Edit or delete that file to change it; an example is in /usr/share/rustflare/.
+# (/etc/systemd/system/skyctl-stack.service.d/10-cpu-pinning.conf, once, never overwritten) that confines it to cores 2 and 3, and elsewhere
+# there is no pinning. Edit or delete that file to change it; an example is in /usr/share/skyctl/.
 OOMScoreAdjust=500
 Nice=19
 CPUWeight=10
@@ -29,7 +29,7 @@ IOWeight=10
 # connection drop and writes the video of every burst that was waiting, and says so in a notice; no stack is lost silently. (The 2.7 to 3.1 GB
 # resident that the stacker showed on a Pi 5 includes the mapped frame ring, 1.5 GB or more; its own part is what these limits count.)
 # Both are only enforced where the kernel has the memory cgroup controller (on Raspberry Pi OS: add `cgroup_enable=memory
-# cgroup_memory=1` to /boot/firmware/cmdline.txt and reboot, `sudo rustflare-memcg`); the telemetry says whether it is.
+# cgroup_memory=1` to /boot/firmware/cmdline.txt and reboot, `sudo skyctl-memcg`); the telemetry says whether it is.
 MemoryHigh=1536M
 MemoryMax=2560M
 

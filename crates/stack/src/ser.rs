@@ -1,7 +1,7 @@
 //! Reading SER video files (the recorder's output), including files split for FAT32 (`name.ser`, `name_part2.ser`, ...).
 //!
-//! Pixel data is taken as little-endian whatever the header's endianness flag says: RustFlare, SharpCap, FireCapture and
-//! most cameras write it so, and the flag is unreliable in practice (see `rustflare-capture`'s writer).
+//! Pixel data is taken as little-endian whatever the header's endianness flag says: SkyCtl, SharpCap, FireCapture and
+//! most cameras write it so, and the flag is unreliable in practice (see `skyctl-capture`'s writer).
 
 use std::fs::File;
 use std::io::Read;

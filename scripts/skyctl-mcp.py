@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""An MCP (Model Context Protocol) server for a RustFlare Pi: lets an agent monitor and debug a recorder, mount, tracker and guider.
+"""An MCP (Model Context Protocol) server for a SkyCtl Pi: lets an agent monitor and debug a recorder, mount, tracker and guider.
 
-    python3 scripts/rustflare-mcp.py --url http://astropi.local:8080
+    python3 scripts/skyctl-mcp.py --url http://astropi.local:8080
 
 Needs only the Python 3 standard library. It speaks MCP over stdio (newline-delimited JSON-RPC), so a client such as Claude Code or Claude Desktop
 starts it as a command. Example, for Claude Code:
 
-    claude mcp add rustflare -- python3 /path/to/scripts/rustflare-mcp.py --url http://astropi.local:8080
+    claude mcp add skyctl -- python3 /path/to/scripts/skyctl-mcp.py --url http://astropi.local:8080
 
 **The tools are generated from the Pi's own API description** (`GET /api/openapi.json`, docs/reference/openapi.json): one tool per operation, named by
 its operation id, so a route added to the recorder appears here after the next start with no change to this file. **Every operation carries a safety
@@ -26,7 +26,7 @@ A tool that is not offered cannot be called either. The tools carry MCP annotati
 a call. With any tag beyond read and debug allowed, and an address that is not this computer, a password is required (or the server refuses to start).
 
 Resources: the status, the recent events, the mount conversation, the API description. Prompts: "why did the recording stop", "is guiding holding",
-"what did the mount do". The password is read from --password-file, or the RUSTFLARE_PASSWORD environment variable (not from the command line, where
+"what did the mount do". The password is read from --password-file, or the SKYCTL_PASSWORD environment variable (not from the command line, where
 other users can see it).
 """
 import argparse, base64, json, os, ssl, sys, urllib.error, urllib.parse, urllib.request
@@ -42,24 +42,24 @@ NOT_TOOLS = {"/api/ws", "/stream.mjpg", "/snapshot.jpg", "/files/{path}", "/api/
 
 PROMPTS = {
     "why-did-the-recording-stop": ("Find out why a recording stopped.",
-        "A RustFlare recording stopped or never finished. Read the status (resource rustflare://status: capture.state, error, notices, camera) and the recent events "
-        "(rustflare://events: look for capture_end, camera errors, buffer overruns, drive trouble, lost_frames, a power-off). Say what happened, when, and what to do about it. "
+        "A SkyCtl recording stopped or never finished. Read the status (resource skyctl://status: capture.state, error, notices, camera) and the recent events "
+        "(skyctl://events: look for capture_end, camera errors, buffer overruns, drive trouble, lost_frames, a power-off). Say what happened, when, and what to do about it. "
         "Do not change anything: call only tools tagged read or debug."),
     "is-guiding-holding": ("Judge whether the guider is holding the target.",
         "Read the status (guiding.state, guiding.error_px, guiding.held, guiding.dead_reckoning, tracking.lost, mount.tracking, sun, notices) and the recent events "
         "(tracking_lost, guiding_start, guiding_stop, dead_reckoning_start). Say whether the Sun or planet is held, how large the error is in pixels and arcseconds "
         "(guiding.error_px times the optics' scale), and what is wrong if it is not. Do not change anything."),
     "what-did-the-mount-do": ("Say what the mount did in the last minutes.",
-        "Read the mount's conversation (rustflare://mount: every command sent and its answer, with times) and the status (mount, slewing, tracking, park, at_home). "
+        "Read the mount's conversation (skyctl://mount: every command sent and its answer, with times) and the status (mount, slewing, tracking, park, at_home). "
         "Say what it was asked to do, what it answered, and whether anything looks wrong (a refused command, a slow reply, a link that dropped). Do not change anything."),
 }
 
 RESOURCES = {
-    "rustflare://status": ("The whole state of the recorder", "/api/status"),
-    "rustflare://events": ("Recent events: captures, tracking, guiding, notices, errors", "/api/debug/events"),
-    "rustflare://mount": ("Every mount command and its answer", "/api/debug/mount"),
-    "rustflare://state": ("The debug state of the engine", "/api/debug/state"),
-    "rustflare://openapi": ("The API description (OpenAPI 3.1)", "/api/openapi.json"),
+    "skyctl://status": ("The whole state of the recorder", "/api/status"),
+    "skyctl://events": ("Recent events: captures, tracking, guiding, notices, errors", "/api/debug/events"),
+    "skyctl://mount": ("Every mount command and its answer", "/api/debug/mount"),
+    "skyctl://state": ("The debug state of the engine", "/api/debug/state"),
+    "skyctl://openapi": ("The API description (OpenAPI 3.1)", "/api/openapi.json"),
 }
 
 
@@ -69,7 +69,7 @@ class Pi:
     def __init__(self, url, password=None, ca=None, insecure=False, timeout=30):
         self.url = url.rstrip("/")
         self.timeout = timeout
-        self.auth = ("Basic " + base64.b64encode(("rustflare:" + password).encode()).decode()) if password else None
+        self.auth = ("Basic " + base64.b64encode(("skyctl:" + password).encode()).decode()) if password else None
         self.ctx = None
         if self.url.startswith("https"):
             self.ctx = ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context()
@@ -192,8 +192,8 @@ class Server:
         if method == "initialize":
             return {"protocolVersion": params.get("protocolVersion") or PROTOCOL,
                     "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
-                    "serverInfo": {"name": "rustflare", "version": "1"},
-                    "instructions": "Monitor and debug a RustFlare recorder. Start with the resource rustflare://status. Tools are tagged: [read] and [debug] never change anything; "
+                    "serverInfo": {"name": "skyctl", "version": "1"},
+                    "instructions": "Monitor and debug a SkyCtl recorder. Start with the resource skyctl://status. Tools are tagged: [read] and [debug] never change anything; "
                                     "[settings], [session], [moves] and [destructive] are offered only when the person who started this server allowed them: ask them before you call one."}
         if method == "ping":
             return {}
@@ -205,6 +205,8 @@ class Server:
             return {"resources": [{"uri": u, "name": u.split("//")[1], "description": d, "mimeType": "application/json"} for u, (d, _) in RESOURCES.items()]}
         if method == "resources/read":
             uri = params["uri"]
+            if uri.startswith("rustflare://"):  # rustflare-legacy: the old scheme is accepted until 0.27
+                uri = "skyctl://" + uri[len("rustflare://"):]  # rustflare-legacy
             _, path = RESOURCES[uri]
             status, text = self.pi.request("GET", path)
             if status != 200:
@@ -219,11 +221,11 @@ class Server:
 
 
 def main():
-    p = argparse.ArgumentParser(description="MCP server for a RustFlare Pi (stdio).")
+    p = argparse.ArgumentParser(description="MCP server for a SkyCtl Pi (stdio).")
     p.add_argument("--url", required=True, help="the Pi, for example http://astropi.local:8080")
     p.add_argument("--ca", help="a CA certificate file to trust (for an https:// address)")
     p.add_argument("--insecure", action="store_true", help="do not check the Pi's certificate (an https:// address, when no CA file is at hand)")
-    p.add_argument("--password-file", help="a file holding the Pi's password (or set RUSTFLARE_PASSWORD)")
+    p.add_argument("--password-file", help="a file holding the Pi's password (or set SKYCTL_PASSWORD)")
     p.add_argument("--allow", default="", help="more safety tags to offer, comma separated: " + ", ".join(SAFETY[2:]) + " (control = settings and session)")
     a = p.parse_args()
     allow = [t.strip() for t in a.allow.split(",") if t.strip()]
@@ -231,10 +233,10 @@ def main():
     allow = expand(allow)
     if bad:
         sys.exit(f"unknown safety tag {bad}: choose from {', '.join(SAFETY)} (or control)")
-    password = open(a.password_file).read().strip() if a.password_file else os.environ.get("RUSTFLARE_PASSWORD")
+    password = open(a.password_file).read().strip() if a.password_file else os.environ.get("SKYCTL_PASSWORD") or os.environ.get("RUSTFLARE_PASSWORD")  # rustflare-legacy: until 0.27
     if set(allow) - set(ALWAYS) and not password and not is_local(a.url):
         sys.exit("refusing to offer settings, session, moves or destructive tools to a Pi that is not on this computer without a password: set one on the Pi "
-                 "(RUSTFLARE_PASSWORD in /etc/default/rustflare) and give it here with --password-file or RUSTFLARE_PASSWORD")
+                 "(SKYCTL_PASSWORD in /etc/default/skyctl) and give it here with --password-file or SKYCTL_PASSWORD")
     server = Server(Pi(a.url, password, a.ca, a.insecure), allow)
     for line in sys.stdin:
         line = line.strip()

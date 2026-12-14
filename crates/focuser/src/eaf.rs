@@ -6,11 +6,11 @@
 //!   package installs one for USB vendor 03c3, product 1f10). Without it `EAFOpen` answers "removed" (4) and every call after it "closed" (9).
 
 use libloading::Library;
-use rustflare_core::{Error, Focuser, FocuserDriver, FocuserInfo, FocuserSettings, FocuserState, Result};
+use skyctl_core::{Error, Focuser, FocuserDriver, FocuserInfo, FocuserSettings, FocuserState, Result};
 use std::os::raw::{c_char, c_float, c_int, c_uchar};
 use std::sync::{Arc, Mutex};
 
-const INSTALL_HINT: &str = "ZWO's EAF library (libEAFFocuser.so) was not found: the copy that ships with RustFlare (/opt/rustflare/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Install the libasi package or set RUSTFLARE_EAF_LIB to the library's path";
+const INSTALL_HINT: &str = "ZWO's EAF library (libEAFFocuser.so) was not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Install the libasi package or set SKYCTL_EAF_LIB to the library's path";
 
 #[repr(C)]
 struct EafInfo {
@@ -84,13 +84,13 @@ impl Sdk {
             #[cfg(not(unix))]
             { let _ = n; None }
         });
-        let names = candidate_names(std::env::var("RUSTFLARE_EAF_LIB").ok(), &rustflare_core::vendorlib::bundled_dirs());
+        let names = candidate_names(std::env::var("SKYCTL_EAF_LIB").ok(), &skyctl_core::vendorlib::bundled_dirs());
         let mut last = String::new();
         for n in &names {
             // SAFETY: loading a vendor shared library runs its initialisers; that is the point.
             match unsafe { Library::new(n) } {
                 Ok(l) => {
-                    log::info!("ZWO EAF library loaded from {n}{}", rustflare_core::vendorlib::origin_note(n));
+                    log::info!("ZWO EAF library loaded from {n}{}", skyctl_core::vendorlib::origin_note(n));
                     return Self::bind(l, udev);
                 }
                 Err(e) => last = format!("{n}: {e}"),
@@ -138,9 +138,9 @@ impl Sdk {
     }
 }
 
-/// The library names to try: the override, the copy that ships with RustFlare, then the system's.
+/// The library names to try: the override, the copy that ships with SkyCtl, then the system's.
 fn candidate_names(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
-    rustflare_core::vendorlib::candidates(over, dirs, &["libEAFFocuser.so"], &["libEAFFocuser.so", "libEAFFocuser.so.1", "libEAFFocuser.dylib"])
+    skyctl_core::vendorlib::candidates(over, dirs, &["libEAFFocuser.so"], &["libEAFFocuser.so", "libEAFFocuser.so.1", "libEAFFocuser.dylib"])
 }
 
 fn sdk() -> Result<Arc<Sdk>> {

@@ -1,10 +1,10 @@
 //! Where the vendor libraries (ZWO's `libASICamera2`, `libEFWFilter`, `libEAFFocuser`) are looked for (ADR 0043).
 //!
-//! The `.deb` ships ZWO's libraries in a private folder, `/opt/rustflare/lib/` (never in the system library path, no `ldconfig`, so they cannot
+//! The `.deb` ships ZWO's libraries in a private folder, `/opt/skyctl/lib/` (never in the system library path, no `ldconfig`, so they cannot
 //! clash with a distro's `libasi`). The drivers `dlopen` them at run time (ADR 0014). The search order, first hit wins:
 //!
-//! 1. the environment override (`RUSTFLARE_ASI_LIB` and friends), a full path, always first;
-//! 2. the bundled copy: `lib/` next to the running binary, then the fixed `/opt/rustflare/lib/`;
+//! 1. the environment override (`SKYCTL_ASI_LIB` and friends), a full path, always first;
+//! 2. the bundled copy: `lib/` next to the running binary, then the fixed `/opt/skyctl/lib/`;
 //! 3. the plain names, left to the system's loader (a distro `libasi`, `/usr/local/lib`, `LD_LIBRARY_PATH`).
 //!
 //! Only bundled files that exist are listed, so a developer build without the folder simply falls through to the system names.
@@ -12,7 +12,7 @@
 use std::path::{Path, PathBuf};
 
 /// The fixed install folder of the package.
-pub const BUNDLED_DIR: &str = "/opt/rustflare/lib";
+pub const BUNDLED_DIR: &str = "/opt/skyctl/lib";
 
 /// The folders that hold bundled libraries: `lib/` beside `exe` first (a package, or a build tree that staged them), then `fixed`.
 pub fn bundled_dirs_for(exe: Option<&Path>, fixed: &Path) -> Vec<PathBuf> {
@@ -53,9 +53,9 @@ pub fn is_bundled(path: &str, dirs: &[PathBuf]) -> bool {
     dirs.iter().any(|d| Path::new(path).starts_with(d))
 }
 
-/// A note for the log and `--diag-cameras`: whether `path` is the copy that ships with RustFlare.
+/// A note for the log and `--diag-cameras`: whether `path` is the copy that ships with SkyCtl.
 pub fn origin_note(path: &str) -> &'static str {
-    if is_bundled(path, &bundled_dirs()) { " (bundled with RustFlare)" } else { " (not the bundled copy)" }
+    if is_bundled(path, &bundled_dirs()) { " (bundled with SkyCtl)" } else { " (not the bundled copy)" }
 }
 
 #[cfg(test)]
@@ -71,10 +71,10 @@ mod tests {
 
     #[test]
     fn the_folder_beside_the_binary_comes_before_the_fixed_one() {
-        let d = bundled_dirs_for(Some(Path::new("/opt/rustflare/rustflare-server")), Path::new("/opt/rustflare/lib"));
-        assert_eq!(d, vec![PathBuf::from("/opt/rustflare/lib")]); // the same folder once
-        let d = bundled_dirs_for(Some(Path::new("/home/me/build/rustflare-server")), Path::new("/opt/rustflare/lib"));
-        assert_eq!(d, vec![PathBuf::from("/home/me/build/lib"), PathBuf::from("/opt/rustflare/lib")]);
+        let d = bundled_dirs_for(Some(Path::new("/opt/skyctl/skyctl-server")), Path::new("/opt/skyctl/lib"));
+        assert_eq!(d, vec![PathBuf::from("/opt/skyctl/lib")]); // the same folder once
+        let d = bundled_dirs_for(Some(Path::new("/home/me/build/skyctl-server")), Path::new("/opt/skyctl/lib"));
+        assert_eq!(d, vec![PathBuf::from("/home/me/build/lib"), PathBuf::from("/opt/skyctl/lib")]);
         assert_eq!(bundled_dirs_for(None, Path::new("/x")), vec![PathBuf::from("/x")]);
     }
 
@@ -114,9 +114,9 @@ mod tests {
 
     #[test]
     fn bundled_is_recognised_by_folder() {
-        let dirs = vec![PathBuf::from("/opt/rustflare/lib")];
-        assert!(is_bundled("/opt/rustflare/lib/libASICamera2.so", &dirs));
+        let dirs = vec![PathBuf::from("/opt/skyctl/lib")];
+        assert!(is_bundled("/opt/skyctl/lib/libASICamera2.so", &dirs));
         assert!(!is_bundled("/usr/lib/aarch64-linux-gnu/libASICamera2.so.1", &dirs));
-        assert!(!is_bundled("/opt/rustflare/library/libX.so", &dirs));
+        assert!(!is_bundled("/opt/skyctl/library/libX.so", &dirs));
     }
 }

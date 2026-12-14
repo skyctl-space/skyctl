@@ -1,5 +1,5 @@
 //! The fast limb extraction against the one before the speed-up (`reference`), on synthetic frames of the real sizes,
-//! and a timing report (`cargo test -p rustflare-tracking --release -- --ignored --nocapture limb_timing`).
+//! and a timing report (`cargo test -p skyctl-tracking --release -- --ignored --nocapture limb_timing`).
 use super::*;
 use std::time::Instant;
 

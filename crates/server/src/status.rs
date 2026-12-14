@@ -1,5 +1,5 @@
-use rustflare_core::ControlDesc;
-use rustflare_tracking::Calibration;
+use skyctl_core::ControlDesc;
+use skyctl_tracking::Calibration;
 use serde::Serialize;
 
 #[derive(Clone, Serialize, Default, schemars::JsonSchema)]
@@ -9,7 +9,7 @@ pub struct CameraStatus {
     pub name: String,
     pub controls: Vec<ControlDesc>,
     /// Choices from a short list the camera offers (the read mode of a QHY CMOS camera): the page shows a labelled select for each; empty for most cameras.
-    pub choices: Vec<rustflare_core::ChoiceDesc>,
+    pub choices: Vec<skyctl_core::ChoiceDesc>,
     pub temperature_c: Option<f64>,
     /// The cooler of a cooled camera (`available: false` and nothing else for an uncooled one).
     pub cooler: CoolerView,
@@ -116,7 +116,7 @@ pub struct MountStatus {
     /// Whether the mount is tracking, as last read back from the mount itself.
     pub tracking: bool,
     /// The tracking rate in use or last chosen: solar, lunar or sidereal.
-    pub rate: rustflare_core::TrackingRate,
+    pub rate: skyctl_core::TrackingRate,
     /// When the rate shown is the app's own record (unix seconds) and not read from the mount: a mount that cannot report its rate (Sky-Watcher,
     /// OnStep) shows the last rate the app set, kept across a restart; a hand controller may have changed it since. None when read from the mount.
     pub rate_record_unix: Option<i64>,
@@ -128,7 +128,7 @@ pub struct MountStatus {
     pub pointing_prompt: Option<String>,
     pub slewing: Option<bool>,
     pub at_home: Option<bool>,
-    pub park: Option<rustflare_core::ParkState>,
+    pub park: Option<skyctl_core::ParkState>,
     pub alt_az: Option<bool>,
     /// `usb` or `ble`, and whether that link is alive (a Bluetooth link can drop; the engine then drops the mount).
     pub link: Option<&'static str>,
@@ -527,7 +527,7 @@ pub struct FlatCoverStatus {
     pub id: String,
     pub name: String,
     /// `closed`, `open`, `moving`, `stuck` (the device gave up on a move) or `unknown`.
-    pub cap: rustflare_core::CapState,
+    pub cap: skyctl_core::CapState,
     /// Where it was last sent (`true` open), until it is there.
     pub target_open: Option<bool>,
     pub has_light: bool,
@@ -622,7 +622,7 @@ pub struct FlipTargetStatus {
     pub hour_angle_h: f64,
     pub minutes_to_meridian: f64,
     /// The tracking rate restored after a flip.
-    pub rate: rustflare_core::TrackingRate,
+    pub rate: skyctl_core::TrackingRate,
 }
 
 /// The Moon and bright planets for the saved site (the targets of Go to besides the Sun).
@@ -838,7 +838,7 @@ pub struct RoiStatus {
     pub sensor_width: u32,
     pub sensor_height: u32,
     /// Multiples and minimum the camera takes, so the UI snaps the same way the engine does.
-    pub limits: rustflare_core::RoiLimits,
+    pub limits: skyctl_core::RoiLimits,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -904,7 +904,7 @@ pub struct PowerStatus {
     /// The computer is being kept awake now (a logind inhibitor lock is held), and why it could not be if it was wanted.
     pub awake_held: bool,
     pub awake_error: Option<String>,
-    /// Under-voltage episodes since RustFlare started, and the lowest input voltage seen (a Pi 5).
+    /// Under-voltage episodes since SkyCtl started, and the lowest input voltage seen (a Pi 5).
     pub undervoltage_events: u32,
     pub lowest_input_v: Option<f64>,
     /// `stopped` after the low-battery stop has run (a recording stopped and flushed), `poweroff` while the computer is about to power off.
@@ -929,7 +929,7 @@ pub struct Status {
     pub eclipse_settings: EclipseSettings,
     /// Power the Pi off when a recording finishes by itself: armed, or waiting for the mount and the stacking, or counting down.
     pub power_off: Option<PowerOffStatus>,
-    /// What the computer runs on, and what RustFlare is doing about it (the awake lock, a low battery, a Raspberry Pi's under-voltage).
+    /// What the computer runs on, and what SkyCtl is doing about it (the awake lock, a low battery, a Raspberry Pi's under-voltage).
     pub power: PowerStatus,
     /// The permission to power the Pi off is installed (the package's polkit rule): without it the switch is greyed with the reason.
     pub power_off_available: bool,
@@ -961,7 +961,7 @@ pub struct Status {
     pub optics: OpticsStatus,
     pub camera: Option<CameraStatus>,
     /// Sun location in the latest frame, whether or not tracking is on (centring aid).
-    pub sun: Option<rustflare_tracking::SunLocation>,
+    pub sun: Option<skyctl_tracking::SunLocation>,
     pub mount: Option<MountStatus>,
     /// The focuser, when one is open.
     pub focuser: Option<FocuserStatus>,
@@ -1081,9 +1081,9 @@ impl Default for Status {
     }
 }
 
-/// `0.7.1`, or `0.7.1 (local 48fb5bc)` when the build script says it is a local build (`RUSTFLARE_BUILD`).
+/// `0.7.1`, or `0.7.1 (local 48fb5bc)` when the build script says it is a local build (`SKYCTL_BUILD`).
 pub fn build_version() -> String {
-    match option_env!("RUSTFLARE_BUILD") {
+    match option_env!("SKYCTL_BUILD") {
         Some(b) if !b.is_empty() => format!("{} ({b})", env!("CARGO_PKG_VERSION")),
         _ => env!("CARGO_PKG_VERSION").to_string(),
     }

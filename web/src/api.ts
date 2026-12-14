@@ -46,7 +46,7 @@ export interface Status {
   /** Powering the Pi off when a recording finishes by itself: armed, waiting for the mount or the stacking, or counting down. */
   power_off?: { phase: 'armed' | 'waiting_mount' | 'waiting_stacker' | 'countdown'; seconds_left: number | null; message: string } | null
   power_off_available?: boolean
-  /** What the computer runs on: the battery, a Raspberry Pi's supply, whether it can sleep, and what RustFlare does about it. */
+  /** What the computer runs on: the battery, a Raspberry Pi's supply, whether it can sleep, and what SkyCtl does about it. */
   power?: {
     is_pi: boolean
     pi: { input_v: number | null; usb_max_current: boolean | null; undervoltage_now: boolean; undervoltage_since_boot: boolean; throttled_now: boolean; throttled_since_boot: boolean; freq_capped_now: boolean; soft_temp_limit_now: boolean } | null

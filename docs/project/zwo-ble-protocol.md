@@ -76,7 +76,7 @@ Same syntax as the USB serial protocol: `:` + command + `#`. Replies are shown a
 | `:hC#` | go to the home (zero) position; the mount slews there and stops tracking |
 | `:TQ#` / `:TL#` / `:TS#` | tracking rate: sidereal / lunar / solar (no reply, per INDIGO) |
 
-For comparison, over USB the RustFlare driver uses `:R<id>#` followed by `:M<dir>#` for slewing and `:Mg<dir><ms>#` pulses with `:Rg<rate>#` for guiding; those worked on this firmware over USB. Whether the BLE link accepts them the same way has not been tested.
+For comparison, over USB the SkyCtl driver uses `:R<id>#` followed by `:M<dir>#` for slewing and `:Mg<dir><ms>#` pulses with `:Rg<rate>#` for guiding; those worked on this firmware over USB. Whether the BLE link accepts them the same way has not been tested.
 
 ## 5. The `:GAST#` reply
 
@@ -128,4 +128,4 @@ Replies show up as `[CHG] Attribute … Value:` lines followed by a hex dump. Al
 
 - ZWO, *ZWO Mount Serial Communication Protocol* v1.8 (linked from INDIGO's `mount_asi` driver documentation).
 - INDIGO's ZWO mount driver: <https://github.com/indigo-astronomy/indigo/blob/master/indigo_drivers/mount_asi/indigo_mount_asi.c>.
-- RustFlare's USB driver: `crates/mount/src/zwo.rs`; the decision record: [ADR 0007](../adr/0007-zwo-mount-serial-driver.md); the tracking issue for a BLE transport is on the project board.
+- SkyCtl's USB driver: `crates/mount/src/zwo.rs`; the decision record: [ADR 0007](../adr/0007-zwo-mount-serial-driver.md); the tracking issue for a BLE transport is on the project board.

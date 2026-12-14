@@ -1,12 +1,12 @@
-//! `rustflare-server --diag-cameras`: a camera self-test that runs in its own process, so a driver that crashes takes down only the test.
+//! `skyctl-server --diag-cameras`: a camera self-test that runs in its own process, so a driver that crashes takes down only the test.
 //!
 //! It prints one line per step, *before* the step starts and again when it ends, flushing every line: if the process dies in a vendor
-//! library the last line says where. `rustflare-diag` runs it (with the app stopped, because a camera can be open in one process only)
+//! library the last line says where. `skyctl-diag` runs it (with the app stopped, because a camera can be open in one process only)
 //! and puts the output in the bundle people send us. Nothing here changes a camera setting that outlives the process, and the cooler is
 //! only read.
 
-use rustflare_core::camera::{CTRL_EXPOSURE_US, CTRL_GAIN};
-use rustflare_core::sim::SimSky;
+use skyctl_core::camera::{CTRL_EXPOSURE_US, CTRL_GAIN};
+use skyctl_core::sim::SimSky;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,7 @@ pub fn run() -> i32 {
     say(format!("diag-cameras version={} os={} arch={}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH));
     let mut problems = 0;
     let mut found = 0;
-    for driver in rustflare_camera::drivers(SimSky::new()) {
+    for driver in skyctl_camera::drivers(SimSky::new()) {
         let name = driver.name();
         if name == "simulator" {
             continue;
@@ -38,23 +38,23 @@ pub fn run() -> i32 {
         say(format!("driver {name}: {} camera(s) listed in {} ms", list.len(), t.elapsed().as_millis()));
         #[cfg(feature = "asi")]
         if name == "asi" {
-            let st = rustflare_camera::asi::sdk_status();
+            let st = skyctl_camera::asi::sdk_status();
             match (&st.error, &st.path) {
                 (Some(e), _) => say(format!("driver asi: ZWO SDK NOT LOADED: {e}")),
                 (None, p) => say(format!(
                     "driver asi: ZWO SDK {} loaded from {}{}",
                     st.version.as_deref().unwrap_or("(version unknown)"),
                     p.as_deref().unwrap_or("?"),
-                    rustflare_core::vendorlib::origin_note(p.as_deref().unwrap_or(""))
+                    skyctl_core::vendorlib::origin_note(p.as_deref().unwrap_or(""))
                 )),
             }
-            if st.error.is_some() && list.is_empty() && rustflare_camera::asi::zwo_usb_present() {
+            if st.error.is_some() && list.is_empty() && skyctl_camera::asi::zwo_usb_present() {
                 say("driver asi: PROBLEM: a ZWO device is plugged in but the ZWO SDK could not be loaded, so no ZWO camera can be listed (the line above says why and what to do)".to_string());
                 problems += 1;
             }
-            if st.error.is_none() && list.is_empty() && rustflare_camera::asi::zwo_usb_present() {
+            if st.error.is_none() && list.is_empty() && skyctl_camera::asi::zwo_usb_present() {
                 say(format!(
-                    "driver asi: a ZWO device is on the USB bus but SDK {} lists 0 cameras: the SDK may be too old for this model (newer cameras are unknown to an old SDK); if this is not the copy bundled with RustFlare (/opt/rustflare/lib), remove it or unset RUSTFLARE_ASI_LIB",
+                    "driver asi: a ZWO device is on the USB bus but SDK {} lists 0 cameras: the SDK may be too old for this model (newer cameras are unknown to an old SDK); if this is not the copy bundled with SkyCtl (/opt/skyctl/lib), remove it or unset SKYCTL_ASI_LIB",
                     st.version.as_deref().unwrap_or("(version unknown)")
                 ));
                 problems += 1;
@@ -62,14 +62,14 @@ pub fn run() -> i32 {
         }
         #[cfg(feature = "toupcam")]
         if name == "toupcam" {
-            let st = rustflare_camera::toupcam::sdk_status();
+            let st = skyctl_camera::toupcam::sdk_status();
             match (&st.error, &st.path) {
                 (Some(e), _) => say(format!("driver toupcam: ToupTek SDK NOT LOADED: {e}")),
                 (None, p) => say(format!(
                     "driver toupcam: ToupTek SDK {} loaded from {}{}",
                     st.version.as_deref().unwrap_or("(version unknown)"),
                     p.as_deref().unwrap_or("?"),
-                    rustflare_core::vendorlib::origin_note(p.as_deref().unwrap_or(""))
+                    skyctl_core::vendorlib::origin_note(p.as_deref().unwrap_or(""))
                 )),
             }
             let on_bus = crate::sdkcheck::usb_devices(std::path::Path::new("/sys/bus/usb/devices")).iter().any(|d| d.vendor == crate::sdkcheck::TOUPTEK);
@@ -81,7 +81,7 @@ pub fn run() -> i32 {
         #[cfg(feature = "qhy")]
         if name == "qhy" {
             // loading the library starts nothing: the SDK is only initialised when a QHY device is on the bus (the listing above)
-            let st = rustflare_camera::qhy::sdk_status();
+            let st = skyctl_camera::qhy::sdk_status();
             match (&st.error, &st.path) {
                 (Some(e), _) => say(format!("driver qhy: QHY SDK NOT LOADED: {e}")),
                 (None, p) => say(format!(
@@ -89,10 +89,10 @@ pub fn run() -> i32 {
                     st.version.as_deref().unwrap_or("(version unknown)"),
                     st.build.as_deref().unwrap_or("build unknown"),
                     p.as_deref().unwrap_or("?"),
-                    rustflare_core::vendorlib::origin_note(p.as_deref().unwrap_or(""))
+                    skyctl_core::vendorlib::origin_note(p.as_deref().unwrap_or(""))
                 )),
             }
-            let on_bus = crate::sdkcheck::usb_devices(&rustflare_camera::qhy::usb_sysfs()).iter().any(|d| d.vendor == crate::sdkcheck::QHY);
+            let on_bus = crate::sdkcheck::usb_devices(&skyctl_camera::qhy::usb_sysfs()).iter().any(|d| d.vendor == crate::sdkcheck::QHY);
             say(format!("driver qhy: a QHY device (USB vendor 1618) is {} on the USB bus; the SDK is started only when one is", if on_bus { "ON" } else { "not" }));
             if st.error.is_some() && on_bus {
                 say("driver qhy: PROBLEM: a QHY device (USB vendor 1618) is plugged in but libqhyccd could not be loaded, so no QHY camera can be listed (the line above says why and what to do)".to_string());
@@ -119,7 +119,7 @@ pub fn run() -> i32 {
             #[cfg(feature = "qhy")]
             if name == "qhy" {
                 // what the cooler (if there is one) did on its own when the camera opened: read, never written
-                say(format!("camera {name}/{}: {}", info.id, rustflare_camera::qhy::open_report(&info.id).unwrap_or_else(|| "no cooler report".into())));
+                say(format!("camera {name}/{}: {}", info.id, skyctl_camera::qhy::open_report(&info.id).unwrap_or_else(|| "no cooler report".into())));
             }
             if let Some((w, h)) = cam.sensor_size() {
                 say(format!("camera {name}/{}: sensor {w} x {h}, pixel {:?} um, bayer {:?}, binning modes {:?}", info.id, cam.pixel_size_um(), cam.bayer(), cam.binning_modes()));

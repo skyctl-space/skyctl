@@ -1,5 +1,5 @@
 [package]
-name = "rustflare-core"
+name = "skyctl-core"
 publish = false
 version.workspace = true
 edition.workspace = true

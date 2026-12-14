@@ -119,7 +119,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   The size of one sensor pixel in micrometres. With the focal length it gives the image scale.
 
 **Plate solving**
-:   Finding where the telescope points by recognising the stars in a picture. RustFlare then says how far the mount is from that, and you can sync the mount to the real position.
+:   Finding where the telescope points by recognising the stars in a picture. SkyCtl then says how far the mount is from that, and you can sync the mount to the real position.
 
 **Pointing offset**
 :   How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier.
@@ -134,7 +134,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   Memory that holds frames on their way to the drive, so a slow drive does not slow the camera.
 
 **Raw**
-:   Unprocessed data straight from the sensor. RustFlare always records raw; any colour or stretch you see is only for display.
+:   Unprocessed data straight from the sensor. SkyCtl always records raw; any colour or stretch you see is only for display.
 
 **Read mode**
 :   A way the camera's sensor is read out, named by the maker (a QHY268 has Photographic, High Gain and Extended Full Well; a QHY294 reads 11.7 or 46.8 megapixels). It changes the noise, the full well and sometimes the frame size, and the camera starts again when you change it; darks and flats must be retaken.

@@ -2,12 +2,12 @@
 set -e
 case "$1" in
 remove|deconfigure)
-    systemctl stop rustflare-stack.service || true
-    systemctl disable rustflare-stack.service >/dev/null 2>&1 || true
-    systemctl stop rustflare-diag-watch.service || true
-    systemctl disable rustflare-diag-watch.service >/dev/null 2>&1 || true
-    systemctl stop rustflare.service || true
-    systemctl disable rustflare.service >/dev/null 2>&1 || true
+    systemctl stop skyctl-stack.service || true
+    systemctl disable skyctl-stack.service >/dev/null 2>&1 || true
+    systemctl stop skyctl-diag-watch.service || true
+    systemctl disable skyctl-diag-watch.service >/dev/null 2>&1 || true
+    systemctl stop skyctl.service || true
+    systemctl disable skyctl.service >/dev/null 2>&1 || true
     ;;
 esac
 exit 0

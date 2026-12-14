@@ -22,7 +22,7 @@ use std::time::Duration;
 /// What the person chose, kept in the settings file (`power`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PowerSettings {
-    /// When to keep the computer awake: `recording` (while a recording, tracking, guiding or the stacker is busy), `always` (while RustFlare runs), `never`.
+    /// When to keep the computer awake: `recording` (while a recording, tracking, guiding or the stacker is busy), `always` (while SkyCtl runs), `never`.
     pub keep_awake: String,
     /// Stop recordings cleanly and flush them when the battery is nearly empty (only where there is a battery, and only while it discharges).
     pub low_battery_stop: bool,
@@ -334,7 +334,7 @@ impl AwakeLock {
         let conn = zbus::blocking::Connection::system().map_err(|e| format!("no system bus: {e}"))?;
         let reply = conn
             .call_method(Some("org.freedesktop.login1"), "/org/freedesktop/login1", Some("org.freedesktop.login1.Manager"), "Inhibit",
-                &("idle:sleep:handle-lid-switch", "RustFlare", why, "block"))
+                &("idle:sleep:handle-lid-switch", "SkyCtl", why, "block"))
             .map_err(|e| format!("logind refused the lock: {e}"))?;
         let fd: zbus::zvariant::OwnedFd = reply.body().deserialize().map_err(|e| format!("logind's answer: {e}"))?;
         Ok(AwakeLock::Held { _fd: fd, _conn: conn })
@@ -388,7 +388,7 @@ mod tests {
     fn fixture(files: &[(&str, &str)]) -> std::path::PathBuf {
         use std::sync::atomic::{AtomicU32, Ordering};
         static N: AtomicU32 = AtomicU32::new(0);
-        let root = std::env::temp_dir().join(format!("rustflare-power-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+        let root = std::env::temp_dir().join(format!("skyctl-power-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
         let _ = std::fs::remove_dir_all(&root);
         for (path, text) in files {
             let p = root.join(path);

@@ -8,7 +8,7 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use rustflare_core::Axis;
+use skyctl_core::Axis;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -40,7 +40,7 @@ pub const WS_MISSED_PINGS: u32 = 3;
 pub struct Options {
     pub ws_ping_interval: Duration,
     pub ws_missed_pings: u32,
-    /// Serve the simulator-only routes ([`TEST_ROUTES`]); off in production, on with `RUSTFLARE_TEST_ROUTES=1`.
+    /// Serve the simulator-only routes ([`TEST_ROUTES`]); off in production, on with `SKYCTL_TEST_ROUTES=1`.
     pub test_routes: bool,
 }
 
@@ -51,18 +51,18 @@ impl Default for Options {
 }
 
 impl Options {
-    /// `RUSTFLARE_WS_PING_MS` (the ping interval, for tests), `RUSTFLARE_TEST_ROUTES=1` (the simulator-only routes).
+    /// `SKYCTL_WS_PING_MS` (the ping interval, for tests), `SKYCTL_TEST_ROUTES=1` (the simulator-only routes).
     pub fn from_env() -> Self {
         let mut o = Options::default();
-        if let Some(ms) = std::env::var("RUSTFLARE_WS_PING_MS").ok().and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms > 0) {
+        if let Some(ms) = std::env::var("SKYCTL_WS_PING_MS").ok().and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms > 0) {
             o.ws_ping_interval = Duration::from_millis(ms);
         }
-        o.test_routes = std::env::var("RUSTFLARE_TEST_ROUTES").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+        o.test_routes = std::env::var("SKYCTL_TEST_ROUTES").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
         o
     }
 }
 
-/// The routes that exist only for the simulators and the browser tests (ADR 0057). Served only with `RUSTFLARE_TEST_ROUTES=1`; without it each
+/// The routes that exist only for the simulators and the browser tests (ADR 0057). Served only with `SKYCTL_TEST_ROUTES=1`; without it each
 /// answers 404, as if it were not there. The package, the service unit and a normal run never set it.
 pub const TEST_ROUTES: &[&str] = &[
     "/api/debug/sim-mount-clock",
@@ -132,7 +132,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/mount/ports", get(mount_ports))
         .route("/api/mount/detect", get(mount_detect))
         .route("/api/mount/scan", get(mount_scan))
-        .route("/api/mount/drivers", get(|| async { Json(json!(rustflare_mount::DRIVERS)) }))
+        .route("/api/mount/drivers", get(|| async { Json(json!(skyctl_mount::DRIVERS)) }))
         .route("/api/mount/connect", post(mount_connect))
         .route("/api/mount/disconnect", post(|s| run(s, Command::DisconnectMount)))
         .route("/api/mount/tracking", post(mount_tracking))
@@ -638,7 +638,7 @@ async fn camera_cooler(s: State<AppState>, Json(b): Json<CoolerBody>) -> Res {
     if b.target_c.is_some_and(|t| !t.is_finite() || !(-100.0..=60.0).contains(&t)) {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "target_c must be a temperature in degrees Celsius" }))).into_response();
     }
-    let req = rustflare_core::CoolerRequest { on: b.on, target_c: b.target_c, fan: b.fan, heater: b.heater };
+    let req = skyctl_core::CoolerRequest { on: b.on, target_c: b.target_c, fan: b.fan, heater: b.heater };
     run(s, Command::SetCooler { req }).await
 }
 
@@ -653,12 +653,12 @@ fn connect_device(transport: Option<&str>, device: Option<String>) -> Result<Opt
         "usb" | "serial" => Ok(device),
         "ble" => {
             let a = device.ok_or("Bluetooth needs the mount's address (scan first)")?;
-            let a = a.strip_prefix(rustflare_mount::BLE_PREFIX).unwrap_or(&a).to_uppercase();
+            let a = a.strip_prefix(skyctl_mount::BLE_PREFIX).unwrap_or(&a).to_uppercase();
             let ok = a.split(':').count() == 6 && a.split(':').all(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_hexdigit()));
             if !ok {
                 return Err(format!("not a Bluetooth address: {a:?}"));
             }
-            Ok(Some(format!("{}{a}", rustflare_mount::BLE_PREFIX)))
+            Ok(Some(format!("{}{a}", skyctl_mount::BLE_PREFIX)))
         }
         other => Err(format!("unknown transport {other:?} (usb or ble)")),
     }
@@ -677,7 +677,7 @@ async fn mount_scan() -> Res {
     if SCANNING.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return (StatusCode::CONFLICT, Json(json!({ "error": "a scan is already running" }))).into_response();
     }
-    let r = tokio::task::spawn_blocking(|| rustflare_mount::ble::scan(Duration::from_secs(6))).await;
+    let r = tokio::task::spawn_blocking(|| skyctl_mount::ble::scan(Duration::from_secs(6))).await;
     SCANNING.store(false, std::sync::atomic::Ordering::SeqCst);
     match r {
         Ok(Ok(devs)) => Json(json!(devs)).into_response(),
@@ -687,7 +687,7 @@ async fn mount_scan() -> Res {
 }
 
 #[derive(Deserialize)]
-struct TrackBody { enabled: Option<bool>, rate: Option<rustflare_core::TrackingRate> }
+struct TrackBody { enabled: Option<bool>, rate: Option<skyctl_core::TrackingRate> }
 async fn mount_tracking(s: State<AppState>, Json(b): Json<TrackBody>) -> Res {
     run(s, Command::MountTracking { enabled: b.enabled, rate: b.rate }).await
 }
@@ -847,7 +847,7 @@ async fn snapshot(State(st): State<AppState>) -> Res {
 
 /// multipart/x-mixed-replace stream; works in a plain <img> tag.
 async fn mjpeg(State(st): State<AppState>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Res {
-    const B: &str = "rustflareframe";
+    const B: &str = "skyctlframe";
     // ?fps=N caps this viewer's frame rate (saves Wi-Fi bandwidth)
     let min_gap = q.get("fps").and_then(|v| v.parse::<f64>().ok()).filter(|f| *f >= 0.5).map(|f| Duration::from_secs_f64(1.0 / f.min(30.0)));
     let rx = st.engine.preview.clone();
@@ -1108,7 +1108,7 @@ struct RoiBody { fraction: Option<f64>, x: Option<u32>, y: Option<u32>, width: O
 fn roi_command(b: RoiBody) -> Result<Command, String> {
     let region = match (b.x, b.y, b.width, b.height) {
         (None, None, None, None) => None,
-        (Some(x), Some(y), Some(width), Some(height)) => Some(rustflare_core::Roi { x, y, width, height }),
+        (Some(x), Some(y), Some(width), Some(height)) => Some(skyctl_core::Roi { x, y, width, height }),
         _ => return Err("a region needs all of x, y, width and height".into()),
     };
     if region.is_some() && b.fraction.is_some() {
@@ -1340,7 +1340,7 @@ async fn mount_detect(State(st): State<AppState>) -> Json<Value> {
     let found = tokio::task::spawn_blocking(move || {
         list.into_iter()
             .map(|mut p| {
-                if let Some((driver, model)) = p["path"].as_str().and_then(rustflare_mount::detect) {
+                if let Some((driver, model)) = p["path"].as_str().and_then(skyctl_mount::detect) {
                     p["driver"] = json!(driver);
                     p["model"] = json!(model);
                 }

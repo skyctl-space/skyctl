@@ -2,7 +2,7 @@
 //! is blown out in it). The composite takes the disc from the short frame, scaled to the long exposure's units, and
 //! everything outside the limb from the long frame.
 
-use rustflare_core::{Error, Frame, PixelFormat, Result};
+use skyctl_core::{Error, Frame, PixelFormat, Result};
 
 /// `factor` is long exposure / short exposure. Both frames must be Mono16 (or Mono8) of the same size.
 pub fn composite(short: &Frame, long: &Frame, cx: f64, cy: f64, r: f64, factor: f64) -> Result<Frame> {

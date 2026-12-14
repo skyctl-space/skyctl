@@ -12,17 +12,17 @@
 //! * Positions run from 0 to `PositionCount - 1`, as in the trait. Opening the wheel does not move it, but the library's changelog says that
 //!   the first time a wheel is seen after it is plugged in (the first `POAGetPWCount`) it checks itself and turns to the first position.
 //! * The wheel keeps its own direction setting (`POAGetOneWay`); this driver leaves it as it finds it and logs it. The filter aliases, the
-//!   focus offsets and the custom name that the wheel stores are not read or written (the names belong to RustFlare's settings, ADR 0044).
+//!   focus offsets and the custom name that the wheel stores are not read or written (the names belong to SkyCtl's settings, ADR 0044).
 //!   `POAResetPW` (for `PW_ERROR_FIRMWARE_ERROR`) is not called by itself, as it turns the wheel: the error says what to do.
 //! * Every call is made one at a time (the SDK is not documented as thread-safe) and inside a panic guard.
 
 use libloading::Library;
-use rustflare_core::{Error, FilterWheel, FilterWheelDriver, FilterWheelInfo, Result};
+use skyctl_core::{Error, FilterWheel, FilterWheelDriver, FilterWheelInfo, Result};
 use std::os::raw::{c_char, c_int};
 use std::sync::{Arc, Mutex, OnceLock};
 
 const DRIVER: &str = "playerone";
-const INSTALL_HINT: &str = "Player One's filter wheel library (libPlayerOnePW.so) was not found: the copy that ships with RustFlare (/opt/rustflare/lib) is missing, so this build has none for this computer (a developer build, or an architecture Player One's SDK does not cover). Reinstall the package, or download Player One's filter wheel SDK (player-one-astronomy.com, Software, SDK), copy lib/x64 (or lib/arm64 on a Raspberry Pi) libPlayerOnePW.so.1.2.3 to /usr/local/lib as libPlayerOnePW.so and run sudo ldconfig, or set RUSTFLARE_PLAYERONE_WHEEL_LIB to the library's path, then restart the app";
+const INSTALL_HINT: &str = "Player One's filter wheel library (libPlayerOnePW.so) was not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture Player One's SDK does not cover). Reinstall the package, or download Player One's filter wheel SDK (player-one-astronomy.com, Software, SDK), copy lib/x64 (or lib/arm64 on a Raspberry Pi) libPlayerOnePW.so.1.2.3 to /usr/local/lib as libPlayerOnePW.so and run sudo ldconfig, or set SKYCTL_PLAYERONE_WHEEL_LIB to the library's path, then restart the app";
 
 /// `PWProperties` (136 bytes): name, handle, number of positions, serial number, reserved.
 #[repr(C)]
@@ -94,14 +94,14 @@ fn guard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| Err(Error::Camera(format!("Player One filter wheel SDK: {}", panic_text(p.as_ref())))))
 }
 
-/// The library file names to try: the override, the copy that ships with RustFlare, then the system names.
+/// The library file names to try: the override, the copy that ships with SkyCtl, then the system names.
 fn candidate_names(over: Option<String>) -> Vec<String> {
-    candidates_in(over, &rustflare_core::vendorlib::bundled_dirs())
+    candidates_in(over, &skyctl_core::vendorlib::bundled_dirs())
 }
 
 fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
     // the SDK's own file is libPlayerOnePW.so.1.2.3 with links .so, .so.1 and .so.1.2: the system names cover them
-    rustflare_core::vendorlib::candidates(over, dirs, &["libPlayerOnePW.so"], &["libPlayerOnePW.so", "libPlayerOnePW.so.1"])
+    skyctl_core::vendorlib::candidates(over, dirs, &["libPlayerOnePW.so"], &["libPlayerOnePW.so", "libPlayerOnePW.so.1"])
 }
 
 /// True when the loader's words say that the file itself does not exist (as opposed to one that exists and cannot be loaded).
@@ -119,7 +119,7 @@ fn load_error(tried: &[(String, String)]) -> String {
     } else {
         format!(
             "Player One's filter wheel library (libPlayerOnePW) was found but could not be loaded: {all}. This usually means the file is for another architecture, \
-             needs a library that is not installed (libstdc++, libudev), or is too old: if it is not the copy bundled with RustFlare, remove it or unset RUSTFLARE_PLAYERONE_WHEEL_LIB"
+             needs a library that is not installed (libstdc++, libudev), or is too old: if it is not the copy bundled with SkyCtl, remove it or unset SKYCTL_PLAYERONE_WHEEL_LIB"
         )
     }
 }
@@ -133,7 +133,7 @@ impl Sdk {
             #[cfg(not(unix))]
             { let _ = n; None }
         });
-        Self::load_from(&candidate_names(std::env::var("RUSTFLARE_PLAYERONE_WHEEL_LIB").ok()), udev)
+        Self::load_from(&candidate_names(std::env::var("SKYCTL_PLAYERONE_WHEEL_LIB").ok()), udev)
     }
 
     fn load_from(names: &[String], udev: Option<Library>) -> std::result::Result<Sdk, String> {
@@ -142,7 +142,7 @@ impl Sdk {
             // SAFETY: loading a vendor shared library runs its initialisers; that is the point.
             match unsafe { Library::new(n) } {
                 Ok(l) => {
-                    log::info!("Player One filter wheel library loaded from {n}{}", rustflare_core::vendorlib::origin_note(n));
+                    log::info!("Player One filter wheel library loaded from {n}{}", skyctl_core::vendorlib::origin_note(n));
                     return Self::bind(l, udev);
                 }
                 Err(e) => tried.push((n.clone(), e.to_string())),
@@ -536,7 +536,7 @@ mod tests {
     fn a_missing_library_lists_every_path_tried_with_the_install_hint() {
         let names = vec!["/nonexistent/libPlayerOnePW.so".to_string(), "libPlayerOnePW-not-here.so".to_string()];
         let e = Sdk::load_from(&names, None).err().unwrap();
-        assert!(e.contains("not found") && e.contains("RUSTFLARE_PLAYERONE_WHEEL_LIB") && e.contains("/nonexistent/libPlayerOnePW.so") && e.contains("libPlayerOnePW-not-here.so"), "{e}");
+        assert!(e.contains("not found") && e.contains("SKYCTL_PLAYERONE_WHEEL_LIB") && e.contains("/nonexistent/libPlayerOnePW.so") && e.contains("libPlayerOnePW-not-here.so"), "{e}");
         // a file that exists and is not a library is "found but could not be loaded", with no install hint
         let f = std::env::temp_dir().join(format!("rf-pw-{}.so", std::process::id()));
         std::fs::write(&f, b"not a library").unwrap();
@@ -563,13 +563,13 @@ mod tests {
     #[test]
     fn the_driver_without_the_library_lists_nothing_and_refuses_to_open() {
         let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        std::env::set_var("RUSTFLARE_PLAYERONE_WHEEL_LIB", "/nonexistent/libPlayerOnePW.so");
+        std::env::set_var("SKYCTL_PLAYERONE_WHEEL_LIB", "/nonexistent/libPlayerOnePW.so");
         // (a machine that really has libPlayerOnePW installed loads it: only test where it does not)
         if sdk().is_err() {
             assert!(PlayerOneWheelDriver.enumerate().unwrap().is_empty());
             assert!(PlayerOneWheelDriver.open("0").is_err());
             assert!(sdk_error().unwrap().contains("/nonexistent/libPlayerOnePW.so"));
         }
-        std::env::remove_var("RUSTFLARE_PLAYERONE_WHEEL_LIB");
+        std::env::remove_var("SKYCTL_PLAYERONE_WHEEL_LIB");
     }
 }

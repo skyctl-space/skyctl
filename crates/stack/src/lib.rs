@@ -1,4 +1,4 @@
-//! Lucky-imaging stacker for RustFlare recordings. See `docs/project/proposal-onboard-stacking.md`.
+//! Lucky-imaging stacker for SkyCtl recordings. See `docs/project/proposal-onboard-stacking.md`.
 
 pub mod align;
 pub mod calib;

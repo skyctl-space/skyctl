@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares a new set of vendor SDK libraries (ADR 0043): picks out ONLY the arm64 and amd64 libraries RustFlare uses from the SDKs you
+# Prepares a new set of vendor SDK libraries (ADR 0043): picks out ONLY the arm64 and amd64 libraries SkyCtl uses from the SDKs you
 # downloaded, computes size and sha256, rewrites vendor/sdk-manifest.json (and the licence texts/headers kept in the repository) and
 # collects the release assets in vendor/.cache/upload-<tag>/. It uploads NOTHING: the last lines print the `gh release create` command
 # that the owner runs after reviewing the diff.
@@ -19,14 +19,14 @@
 #   --qhy     QHY's SDK for Linux, a folder that holds the two downloads of one release, as QHY publishes them (the tarballs sdk_linux_arm64_<v>.tar.gz and
 #             sdk_linux64_<v>.tar.gz, or those unpacked): the library libqhyccd.so.<v> (packaged as libqhyccd.so) and the 111 firmware files of lib/firmware/qhy, which
 #             are collected in ONE tar per architecture (qhy-firmware.tar: sorted, no owner, no date, so the same files always give the same sha256) and unpacked by
-#             scripts/build-deb.sh into /opt/rustflare/lib/qhy-firmware. The headers go to vendor/qhy/include/.
+#             scripts/build-deb.sh into /opt/skyctl/lib/qhy-firmware. The headers go to vendor/qhy/include/.
 #             and the acknowledgement notice to vendor/qhy/NOTICE-QHY-SDK.txt (ADR 0055). The SDK version is read from the file name (26.7.28.10 -> 26.07.28).
 #   --qhy-source <text>   where the files came from, recorded in the manifest (default: QHY's own URLs of the release, built from the version)
 # With --touptek and/or --qhy ALONE (no --asi/--efw/--eaf) the files are ADDED to the release the manifest already names (its tag is kept): the script collects only the
 # new assets and prints `gh release upload <tag> ...` for the existing release instead of `gh release create`. The other manifest entries stay as they were.
 # A tarball is unpacked into a scratch folder (set TMPDIR to a disk with room; it is removed at the end).
 # Then: update the version table in vendor/zwo/README.md and docs/reference/hardware.md, compare the declarations in
-# crates/*/src/{asi,efw,eaf,caa}.rs with vendor/zwo/include/*.h, run the tests and scripts/build-deb.sh with RUSTFLARE_VENDOR_DIR set to the upload folder.
+# crates/*/src/{asi,efw,eaf,caa}.rs with vendor/zwo/include/*.h, run the tests and scripts/build-deb.sh with SKYCTL_VENDOR_DIR set to the upload folder.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -153,12 +153,12 @@ if [ -n "$TOUP" ]; then
   cp "$TOUP/toupcam.h" vendor/toupcam/include/toupcam.h
   cat > vendor/toupcam/NOTICE-TOUPTEK-SDK.txt <<NOTICE
 ToupTek SDK (libtoupcam), version $TOUP_VER
-Copyright ToupTek. libtoupcam.so is ToupTek's library, shipped unmodified in /opt/rustflare/lib/ and used by RustFlare to drive ToupTek
+Copyright ToupTek. libtoupcam.so is ToupTek's library, shipped unmodified in /opt/skyctl/lib/ and used by SkyCtl to drive ToupTek
 cameras, ToupTek filter wheels and the OEM cameras built on the same SDK.
 
 ToupTek's SDK carries no licence text. ToupTek support (2026-12-14): no licence is required to use the ToupTek SDK; if it is integrated in
 your own software, include an acknowledgement of the ToupTek SDK in an appropriate section such as About or Acknowledgements, and say which
-SDK version is used. RustFlare does that in its About block (More tab, Help and records) and in this file.
+SDK version is used. SkyCtl does that in its About block (More tab, Help and records) and in this file.
 
 Source of this copy: $TOUP_URL
 NOTICE
@@ -219,12 +219,12 @@ FW
   for h in qhyccd.h qhyccdstruct.h qhyccderr.h qhyccdcamdef.h config.h; do cp "$QHY_ROOT_LAST/usr/local/include/$h" "vendor/qhy/include/$h"; done
   cat > vendor/qhy/NOTICE-QHY-SDK.txt <<NOTICE
 QHY SDK (libqhyccd), version $QHY_VER
-Copyright QHYCCD. libqhyccd.so and the camera firmware files in /opt/rustflare/lib/qhy-firmware are QHYCCD's, shipped unmodified and used by RustFlare to drive
-QHY cameras. RustFlare changes nothing in them and ships no settings file of its own: the library runs with its own defaults.
+Copyright QHYCCD. libqhyccd.so and the camera firmware files in /opt/skyctl/lib/qhy-firmware are QHYCCD's, shipped unmodified and used by SkyCtl to drive
+QHY cameras. SkyCtl changes nothing in them and ships no settings file of its own: the library runs with its own defaults.
 
 QHY's SDK carries no licence text: none in the SDK package, its headers, or QHY's download and developer pages. The INDI project's Debian packaging of the same
-library (libqhy) says "Copyright 2015 QHY CCD" and Creative Commons Attribution 3.0, without a source at QHY. RustFlare ships the library and the firmware on the
-owner's decision of 2026-12-14; QHY has not been asked yet. RustFlare acknowledges the SDK and its version in its About block (More tab, Help and records) and in
+library (libqhy) says "Copyright 2015 QHY CCD" and Creative Commons Attribution 3.0, without a source at QHY. SkyCtl ships the library and the firmware on the
+owner's decision of 2026-12-14; QHY has not been asked yet. SkyCtl acknowledges the SDK and its version in its About block (More tab, Help and records) and in
 this file. If QHY asks for the files to be removed, remove the QHY entries of vendor/sdk-manifest.json and the packaging lines for them (ADR 0055).
 
 Sources of these copies:$QHY_URLS
@@ -271,4 +271,4 @@ else
   echo "     --target main $OUT/*"
 fi
 echo
-echo "Check it with: RUSTFLARE_VENDOR_DIR= scripts/fetch-vendor-sdks.sh --arch all   (downloads from the release and verifies every sha256)"
+echo "Check it with: SKYCTL_VENDOR_DIR= scripts/fetch-vendor-sdks.sh --arch all   (downloads from the release and verifies every sha256)"

@@ -47,8 +47,18 @@ jobs:
           mkdir -p site/pool/main/arm64 site/pool/main/amd64
           for tag in $(gh release list --limit 100 --json tagName -q '.[].tagName'); do
             for arch in arm64 amd64; do
+              gh release download "$tag" --pattern "skyctl_*_${arch}.deb" --dir "site/pool/main/$arch" || true
+              # rustflare-legacy:begin
+              # the packages of the old name stay in the pool (the old releases: a person can go back to a version, and a box that has them upgrades through
+              # the transitional package, ADR 0057)
               gh release download "$tag" --pattern "rustflare_*_${arch}.deb" --dir "site/pool/main/$arch" || true
+              # rustflare-legacy:end
             done
+            # rustflare-legacy:begin
+            # the transitional package is architecture "all": it is listed in both Packages files
+            gh release download "$tag" --pattern "rustflare_*_all.deb" --dir "site/pool/main/arm64" || true
+            gh release download "$tag" --pattern "rustflare_*_all.deb" --dir "site/pool/main/amd64" || true
+            # rustflare-legacy:end
           done
           ls -la site/pool/main/*
       - name: Build and sign the repository
@@ -63,23 +73,28 @@ jobs:
             apt-ftparchive packages pool/main/$arch > "$D/Packages"
             gzip -9kf "$D/Packages"
           done
-          apt-ftparchive -o APT::FTPArchive::Release::Origin=RustFlare -o APT::FTPArchive::Release::Label=RustFlare \
+          apt-ftparchive -o APT::FTPArchive::Release::Origin=SkyCtl -o APT::FTPArchive::Release::Label=SkyCtl \
             -o APT::FTPArchive::Release::Suite=stable -o APT::FTPArchive::Release::Codename=stable \
             -o APT::FTPArchive::Release::Architectures="arm64 amd64" -o APT::FTPArchive::Release::Components=main \
             release dists/stable > dists/stable/Release
           GPG="gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 -u $KEYID"
           printf '%s' "$GPG_PASSPHRASE" | $GPG --clearsign -o dists/stable/InRelease dists/stable/Release
           printf '%s' "$GPG_PASSPHRASE" | $GPG --armor --detach-sign -o dists/stable/Release.gpg dists/stable/Release
-          gpg --export "$KEYID" > rustflare.gpg
-          gpg --armor --export "$KEYID" > rustflare.asc
+          gpg --export "$KEYID" > skyctl.gpg
+          gpg --armor --export "$KEYID" > skyctl.asc
+          # rustflare-legacy:begin
+          # the key file under its old name too, for one more release: a box that follows the manual of the old name fetches it from here
+          cp skyctl.gpg rustflare.gpg
+          cp skyctl.asc rustflare.asc
+          # rustflare-legacy:end
           cat > index.html <<'HTML'
-          <!doctype html><title>RustFlare apt repository</title>
-          <h1>RustFlare</h1>
+          <!doctype html><title>SkyCtl apt repository</title>
+          <h1>SkyCtl</h1>
           <p><a href="manual/">User manual</a></p>
           <h2>apt repository</h2>
-          <pre>curl -fsSL https://ddompe.github.io/rustflare/rustflare.gpg | sudo tee /usr/share/keyrings/rustflare.gpg >/dev/null
-          echo "deb [signed-by=/usr/share/keyrings/rustflare.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/rustflare.list
-          sudo apt update &amp;&amp; sudo apt install rustflare</pre>
+          <pre>curl -fsSL https://ddompe.github.io/rustflare/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+          echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+          sudo apt update &amp;&amp; sudo apt install skyctl</pre>
           <p>For a Raspberry Pi (arm64) or an x86-64 Linux computer (amd64); the architecture is taken from your system.</p>
           HTML
       - uses: actions/upload-pages-artifact@v3

@@ -77,25 +77,25 @@ struct StackLinks {
     by_source: HashMap<String, Value>,
     by_output: HashMap<String, Value>,
     /// What each stack measured and the settings it was made with, by its path (`stacks/<day>/<name>.fits`): the grade reads these.
-    measures: HashMap<String, rustflare_stack::measure::GradeInput>,
+    measures: HashMap<String, skyctl_stack::measure::GradeInput>,
     /// The seeing of each burst (ADR 0050), by its recording's path: from its stack's manifest entry, else from `stacks/seeing.json`.
-    seeing: HashMap<String, rustflare_stack::seeing::Seeing>,
+    seeing: HashMap<String, skyctl_stack::seeing::Seeing>,
 }
 
 fn stack_links(root: &Path) -> StackLinks {
     let mut l = StackLinks { by_source: HashMap::new(), by_output: HashMap::new(), measures: HashMap::new(), seeing: HashMap::new() };
-    let store = rustflare_stack::seeing::read_store(&root.join("stacks"));
-    for m in rustflare_stack::session::manifest_values(&root.join("stacks")) {
+    let store = skyctl_stack::seeing::read_store(&root.join("stacks"));
+    for m in skyctl_stack::session::manifest_values(&root.join("stacks")) {
         let (Some(src), Some(out)) = (m["source"].as_str(), m["output"].as_str()) else { continue };
         let out = format!("stacks/{out}");
         // the manifest's own words on which dark and flat the stack used and why ("dark: <file> (exact match, from catalog.json)")
         let note = |kind: &str| m["notes"].as_array().and_then(|a| a.iter().filter_map(|n| n.as_str()).find(|n| n.starts_with(&format!("{kind}: ")))).map(|n| n[kind.len() + 2..].to_string());
         let info = json!({ "frames": m["frames"], "kept": m["kept"], "seconds": m["seconds"], "dark": m["dark_applied"], "flat": m["flat_applied"], "dark_note": note("dark"), "flat_note": note("flat"), "seeing": m["seeing"], "colour": m["colour"].as_bool().unwrap_or(false), "bayer": m["bayer"] });
-        let measure: Option<rustflare_stack::measure::Measure> = serde_json::from_value(m["measure"].clone()).ok();
-        if let Ok(sg) = serde_json::from_value::<rustflare_stack::seeing::Seeing>(m["seeing"].clone()) {
+        let measure: Option<skyctl_stack::measure::Measure> = serde_json::from_value(m["measure"].clone()).ok();
+        if let Ok(sg) = serde_json::from_value::<skyctl_stack::seeing::Seeing>(m["seeing"].clone()) {
             l.seeing.insert(src.to_string(), sg);
         }
-        l.measures.insert(out.clone(), rustflare_stack::measure::GradeInput { measure, exposure_us: m["exposure_us"].as_f64(), gain: m["gain"].as_f64() });
+        l.measures.insert(out.clone(), skyctl_stack::measure::GradeInput { measure, exposure_us: m["exposure_us"].as_f64(), gain: m["gain"].as_f64() });
         l.by_source.insert(src.to_string(), json!({ "output": out, "info": info }));
         l.by_output.insert(out, json!({ "source": src, "info": info }));
     }
@@ -109,8 +109,8 @@ fn stack_links(root: &Path) -> StackLinks {
 /// median of the folder's bursts taken with the same exposure and gain (absent until three such bursts are measured). Bursts that were not measured
 /// are left out.
 fn seeing_of_folder(links: &StackLinks, recordings: &[String]) -> HashMap<String, Value> {
-    let known: Vec<(&String, &rustflare_stack::seeing::Seeing)> = recordings.iter().filter_map(|p| links.seeing.get_key_value(p)).collect();
-    let rel = rustflare_stack::seeing::relative_to_folder(&known.iter().map(|(_, s)| **s).collect::<Vec<_>>());
+    let known: Vec<(&String, &skyctl_stack::seeing::Seeing)> = recordings.iter().filter_map(|p| links.seeing.get_key_value(p)).collect();
+    let rel = skyctl_stack::seeing::relative_to_folder(&known.iter().map(|(_, s)| **s).collect::<Vec<_>>());
     known
         .iter()
         .zip(rel)
@@ -128,9 +128,9 @@ fn seeing_of_folder(links: &StackLinks, recordings: &[String]) -> HashMap<String
 /// more of the same exposure and gain, on the drive now) `quality` 0 to 100, `grade` (`good`, `dim`, `soft`, `noisy`, `patchy`, `dark`), `reason`,
 /// `level_rel` and `sharp_rel` (over the folder's median). The grade is made here, when the folder is listed, from the stored measurements.
 fn stack_quality(links: &StackLinks, folder_paths: &[String]) -> HashMap<String, Value> {
-    let known: Vec<(&String, &rustflare_stack::measure::GradeInput)> = folder_paths.iter().filter_map(|p| links.measures.get_key_value(p)).collect();
-    let inputs: Vec<rustflare_stack::measure::GradeInput> = known.iter().map(|(_, i)| **i).collect();
-    let grades = rustflare_stack::measure::grade_folder(&inputs);
+    let known: Vec<(&String, &skyctl_stack::measure::GradeInput)> = folder_paths.iter().filter_map(|p| links.measures.get_key_value(p)).collect();
+    let inputs: Vec<skyctl_stack::measure::GradeInput> = known.iter().map(|(_, i)| **i).collect();
+    let grades = skyctl_stack::measure::grade_folder(&inputs);
     known
         .iter()
         .zip(grades)
@@ -578,7 +578,7 @@ mod tests {
 
     #[test]
     fn a_folders_stacks_are_graded_against_each_other_and_unmeasured_ones_say_so() {
-        use rustflare_stack::measure::Measure;
+        use skyctl_stack::measure::Measure;
         let d = tmp("grades");
         std::fs::create_dir_all(d.join("stacks/2026-12-08")).unwrap();
         let m = |level: f64| Measure { level, sharp: 0.05, noise: 0.02, gradient: 0.02, masked: false, kept_brightness_rel: None, quilt: None, quilt_raw: None, quilt_img: None, border: None, grid: None, border_img: None };
@@ -681,7 +681,7 @@ mod tests {
         let d = tmp("seeing");
         std::fs::create_dir_all(d.join("2026-12-08/cam")).unwrap();
         std::fs::create_dir_all(d.join("stacks/2026-12-08/cam")).unwrap();
-        let sg = |top: f64, jitter: Option<f64>| rustflare_stack::seeing::Seeing { jitter_px: jitter, ..rustflare_stack::seeing::summarise(&[top; 8], None).unwrap() }.with_settings(Some(9000.0), Some(120.0));
+        let sg = |top: f64, jitter: Option<f64>| skyctl_stack::seeing::Seeing { jitter_px: jitter, ..skyctl_stack::seeing::summarise(&[top; 8], None).unwrap() }.with_settings(Some(9000.0), Some(120.0));
         // three bursts with a stack (the summary is in the manifest), one without a stack (in the store), one never looked at
         let mut manifest = vec![];
         for (i, top) in [1.0, 2.0, 4.0].iter().enumerate() {
@@ -692,7 +692,7 @@ mod tests {
         std::fs::write(d.join("stacks/manifest.json"), serde_json::to_vec(&manifest).unwrap()).unwrap();
         std::fs::write(d.join("2026-12-08/cam/seq_3.ser"), b"x").unwrap();
         std::fs::write(d.join("2026-12-08/cam/seq_4.ser"), b"x").unwrap();
-        rustflare_stack::seeing::record(&d.join("stacks"), "2026-12-08/cam/seq_3.ser", &sg(3.0, None)).unwrap();
+        skyctl_stack::seeing::record(&d.join("stacks"), "2026-12-08/cam/seq_3.ser", &sg(3.0, None)).unwrap();
         let v = list(&d, "2026-12-08/cam").unwrap();
         let by = |n: &str| v["entries"].as_array().unwrap().iter().find(|e| e["name"] == n).unwrap().clone();
         assert_eq!(by("seq_0.ser")["seeing"]["top_mean"], 1.0);
@@ -767,7 +767,7 @@ mod tests {
 
     #[test]
     fn search_finds_names_in_every_folder_newest_first_and_refuses_one_letter() {
-        let d = std::env::temp_dir().join(format!("rustflare-search-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("skyctl-search-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("2026-11-22/saturn_cam_setup")).unwrap();
         std::fs::create_dir_all(d.join("2026-11-29/moon_cam_setup")).unwrap();

@@ -50,7 +50,7 @@ impl Drop for Mapping {
 
 #[cfg(target_os = "linux")]
 fn create_fd() -> std::io::Result<OwnedFd> {
-    let name = b"rustflare-frames\0";
+    let name = b"skyctl-frames\0";
     let fd = unsafe { libc::memfd_create(name.as_ptr() as *const libc::c_char, libc::MFD_CLOEXEC) };
     if fd < 0 { return Err(std::io::Error::last_os_error()); }
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
@@ -59,7 +59,7 @@ fn create_fd() -> std::io::Result<OwnedFd> {
 #[cfg(not(target_os = "linux"))]
 fn create_fd() -> std::io::Result<OwnedFd> {
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let path = std::env::temp_dir().join(format!("rustflare-ring-{}-{}-{}", std::process::id(), COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
+    let path = std::env::temp_dir().join(format!("skyctl-ring-{}-{}-{}", std::process::id(), COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
     let f = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path)?;
     std::fs::remove_file(&path)?;
     Ok(f.into())

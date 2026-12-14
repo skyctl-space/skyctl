@@ -3,7 +3,7 @@
 # Usage: scripts/smoke.sh [path-to-server-binary] [data-dir]     starts a local server
 #        SMOKE_URL=http://<pi-name>.local:8080 scripts/smoke.sh     tests an already running server
 set -u
-BIN="${1:-./target/release/rustflare-server}"
+BIN="${1:-./target/release/skyctl-server}"
 DATA="${2:-./data-smoke}"
 PORT=18080
 if [ -n "${SMOKE_URL:-}" ]; then
@@ -72,7 +72,7 @@ echo "== error handling (expect 400s)"
 call POST /capture/flats '{"frames":0}'
 call POST /guiding/start
 if [ "$REMOTE" = 0 ]; then
-  echo "== the simulator-only routes are off without RUSTFLARE_TEST_ROUTES=1 (expect 404)"
+  echo "== the simulator-only routes are off without SKYCTL_TEST_ROUTES=1 (expect 404)"
   code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H 'content-type: application/json' -d '{}' "$A/debug/sim-camera-drop")
   echo "  POST /api/debug/sim-camera-drop: HTTP $code"
   [ "$code" = 404 ] || { echo "  FAIL: a test route is served in production"; exit 1; }

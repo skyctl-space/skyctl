@@ -1,13 +1,13 @@
 //! The stacker against synthetic colour (Bayer mosaic) recordings, ADR 0041: a coloured disc with texture, seen through each of the four
 //! colour-filter patterns, shifted by known sub-pixel amounts, with noise. No real camera data.
 
-use rustflare_core::{BayerPattern, Frame, PixelFormat};
-use rustflare_stack::align::accumulate_shifted;
-use rustflare_stack::calib::Calibration;
-use rustflare_stack::colour::{channel_plane, Bayer, B, G, R};
-use rustflare_stack::image::box_blur;
-use rustflare_stack::source::{MemFrames, RingFrames};
-use rustflare_stack::stack::{stack_frames, stack_ser, Options, Rank};
+use skyctl_core::{BayerPattern, Frame, PixelFormat};
+use skyctl_stack::align::accumulate_shifted;
+use skyctl_stack::calib::Calibration;
+use skyctl_stack::colour::{channel_plane, Bayer, B, G, R};
+use skyctl_stack::image::box_blur;
+use skyctl_stack::source::{MemFrames, RingFrames};
+use skyctl_stack::stack::{stack_frames, stack_ser, Options, Rank};
 
 struct Rng(u64);
 impl Rng {
@@ -69,7 +69,7 @@ fn burst(bayer: Bayer, n: usize, level: [f32; 3], shifts: Option<&[(f64, f64)]>,
 fn mem(bayer: Bayer, frames: Vec<Vec<u16>>) -> MemFrames { MemFrames { width: W, height: H, frames, first_timestamp: None, bayer: Some(bayer) } }
 
 fn write_ser(path: &std::path::Path, bayer: Option<Bayer>, frames: &[Vec<u16>]) {
-    let mut w = rustflare_capture::ser::SerWriter::create_color(path, W as u32, H as u32, PixelFormat::Mono16, bayer.map(to_core), "test", "test").unwrap();
+    let mut w = skyctl_capture::ser::SerWriter::create_color(path, W as u32, H as u32, PixelFormat::Mono16, bayer.map(to_core), "test", "test").unwrap();
     for f in frames {
         w.write_frame(&Frame::new(W as u32, H as u32, PixelFormat::Mono16, f.iter().flat_map(|v| v.to_le_bytes()).collect())).unwrap();
     }
@@ -175,11 +175,11 @@ fn the_ring_and_the_ser_file_give_the_same_colour_stack() {
         let cal = Calibration::default();
         let from_file = stack_ser(&path, &o, &cal).unwrap();
         let from_mem = stack_frames(&mem(bayer, frames.clone()), &o, &cal).unwrap();
-        let (ring, _fd) = rustflare_ring::Ring::create(rustflare_ring::Geometry { width: W as u32, height: H as u32, bits: 16, format: bayer.id() }, 40).unwrap();
+        let (ring, _fd) = skyctl_ring::Ring::create(skyctl_ring::Geometry { width: W as u32, height: H as u32, bits: 16, format: bayer.id() }, 40).unwrap();
         let mut p = ring.become_producer();
         for (i, f) in frames.iter().enumerate() {
             let bytes: Vec<u8> = f.iter().flat_map(|v| v.to_le_bytes()).collect();
-            p.push(&bytes, rustflare_ring::FrameMeta { ts_ns: 1_700_000_000_000_000_000 + i as u64 * 1_000_000, ..Default::default() }).unwrap();
+            p.push(&bytes, skyctl_ring::FrameMeta { ts_ns: 1_700_000_000_000_000_000 + i as u64 * 1_000_000, ..Default::default() }).unwrap();
         }
         let consumer = ring.attach_consumer("stacker", false, false).unwrap();
         let from_ring = stack_frames(&RingFrames::new(consumer, 1, frames.len()).unwrap(), &o, &cal).unwrap();
@@ -201,7 +201,7 @@ fn an_8_bit_colour_recording_stacks_too() {
     let dir = tmp("eight");
     let (frames, _) = burst(Bayer::Gbrg, 16, LEVEL, None, 150.0);
     let path = dir.join("b.ser");
-    let mut w = rustflare_capture::ser::SerWriter::create_color(&path, W as u32, H as u32, PixelFormat::Mono8, Some(BayerPattern::Gbrg), "t", "t").unwrap();
+    let mut w = skyctl_capture::ser::SerWriter::create_color(&path, W as u32, H as u32, PixelFormat::Mono8, Some(BayerPattern::Gbrg), "t", "t").unwrap();
     for f in &frames {
         w.write_frame(&Frame::new(W as u32, H as u32, PixelFormat::Mono8, f.iter().map(|&v| (v / 100).min(255) as u8).collect())).unwrap();
     }
@@ -297,7 +297,7 @@ fn a_mono_flat_and_dark_still_apply_to_mono_and_a_flat_for_a_mosaic_is_made_once
 
 #[test]
 fn a_colour_stack_is_a_three_plane_fits_with_its_cards_and_is_measured_graded_and_shown_on_its_luminance() {
-    use rustflare_stack::{fits, measure, session};
+    use skyctl_stack::{fits, measure, session};
     let bayer = Bayer::Bggr;
     let dir = tmp("fits");
     let root = dir.join("rec");
@@ -345,7 +345,7 @@ fn a_colour_stack_is_a_three_plane_fits_with_its_cards_and_is_measured_graded_an
 
 /// ADR 0041, the measurement behind the choice: align and stack in the Bayer domain with whole-2-pixel shifts (b), or debayer every kept
 /// frame and stack three planes with the sub-pixel shift (a). The truth is the scene itself at the reference position. Run with
-/// `cargo test -p rustflare-stack --test colour --release -- --ignored --nocapture the_design`.
+/// `cargo test -p skyctl-stack --test colour --release -- --ignored --nocapture the_design`.
 #[test]
 #[ignore]
 fn the_design_measurement_debayer_first_or_stack_the_mosaic() {
@@ -400,7 +400,7 @@ fn the_design_measurement_debayer_first_or_stack_the_mosaic() {
 }
 
 /// The cost of a colour stack by frame size, for ADR 0041. `RF_BENCH=WxH:N` (for example 1944x1472:60); the recording is made in the temp folder.
-/// `/usr/bin/time -l cargo test -p rustflare-stack --test colour --release -- --ignored --nocapture the_cost` for the resident size.
+/// `/usr/bin/time -l cargo test -p skyctl-stack --test colour --release -- --ignored --nocapture the_cost` for the resident size.
 #[test]
 #[ignore]
 fn the_cost_of_a_colour_stack_by_frame_size() {
@@ -414,7 +414,7 @@ fn the_cost_of_a_colour_stack_by_frame_size() {
     let mono = std::env::var_os("RF_BENCH_MONO").is_some();
     if !path.exists() {
         // a disc with texture, tiled from a small scene so that making it stays cheap; every frame shifted a little
-        let mut w = rustflare_capture::ser::SerWriter::create_color(&path, bw as u32, bh as u32, PixelFormat::Mono16, if mono { None } else { Some(BayerPattern::Rggb) }, "bench", "bench").unwrap();
+        let mut w = skyctl_capture::ser::SerWriter::create_color(&path, bw as u32, bh as u32, PixelFormat::Mono16, if mono { None } else { Some(BayerPattern::Rggb) }, "bench", "bench").unwrap();
         let mut r = Rng(1);
         let noise: Vec<f32> = (0..bw * bh).map(|_| r.next() - 0.5).collect();
         let tex = box_blur(&box_blur(&noise, bw, bh, 2), bw, bh, 2);
@@ -441,7 +441,7 @@ fn the_cost_of_a_colour_stack_by_frame_size() {
     let threads = std::env::var("RF_BENCH_THREADS").ok().and_then(|t| t.parse().ok()).unwrap_or(2);
     let t = std::time::Instant::now();
     let s = stack_ser(&path, &Options { threads, ..Options::default() }, &Calibration::default()).unwrap();
-    println!("{bw}x{bh} x {n} frames, {} ({} threads): {:.1} s, {:.3} s per frame, kept {}, aps {}", if mono { "mono" } else { "colour" }, rustflare_stack::stack::pass_threads(threads, bw, bh), t.elapsed().as_secs_f64(), t.elapsed().as_secs_f64() / n as f64, s.report.kept, s.report.aps);
+    println!("{bw}x{bh} x {n} frames, {} ({} threads): {:.1} s, {:.3} s per frame, kept {}, aps {}", if mono { "mono" } else { "colour" }, skyctl_stack::stack::pass_threads(threads, bw, bh), t.elapsed().as_secs_f64(), t.elapsed().as_secs_f64() / n as f64, s.report.kept, s.report.aps);
 }
 
 /// The seeing summary of a colour burst is made on the luminance (ADR 0041, ADR 0050): a sharp mosaic scores above a blurred one in every

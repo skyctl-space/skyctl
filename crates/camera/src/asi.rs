@@ -1,8 +1,8 @@
 //! ZWO ASI cameras through the vendor SDK (`libASICamera2`), loaded at run time (ADR 0014).
 //!
 //! The library is opened with `dlopen` (via `libloading`), never linked: the driver builds
-//! without the SDK, and a missing library gives a friendly error. The `.deb` ships ZWO's library in `/opt/rustflare/lib/`
-//! (ADR 0043), looked for after the `RUSTFLARE_ASI_LIB` override and before the system's (a distro `libasi`). Only the handful of
+//! without the SDK, and a missing library gives a friendly error. The `.deb` ships ZWO's library in `/opt/skyctl/lib/`
+//! (ADR 0043), looked for after the `SKYCTL_ASI_LIB` override and before the system's (a distro `libasi`). Only the handful of
 //! entry points we need are declared here.
 //!
 //! Capture uses the SDK's video mode: `ASIStartVideoCapture` once, then `ASIGetVideoData` per frame.
@@ -11,19 +11,19 @@
 //! The SDK logic sits behind the small [`Sdk`] trait so the driver can be unit-tested with a fake.
 
 use libloading::Library;
-use rustflare_core::camera::*;
-use rustflare_core::{Error, Frame, PixelFormat, Result};
+use skyctl_core::camera::*;
+use skyctl_core::{Error, Frame, PixelFormat, Result};
 use std::ffi::{c_char, c_int, c_long, c_uchar};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 const DRIVER: &str = "asi";
-const INSTALL_HINT: &str = "ZWO ASI SDK (libASICamera2) not found: the copy that ships with RustFlare (/opt/rustflare/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover), and no system copy exists. \
+const INSTALL_HINT: &str = "ZWO ASI SDK (libASICamera2) not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover), and no system copy exists. \
 Install the package `libasi` (it is in the section that is off by default: Ubuntu \"multiverse\", Debian \"non-free\"). \
 Ubuntu: sudo apt install software-properties-common && sudo add-apt-repository multiverse && sudo apt update && sudo apt install libasi. \
 Debian 12: sudo sed -i -E '/^deb /{/non-free( |$)/!s/$/ non-free/}' /etc/apt/sources.list && sudo apt update && sudo apt install libasi. \
 Debian 13: sudo sed -i 's/^Components: .*/Components: main contrib non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources && sudo apt update && sudo apt install libasi. \
-Or set RUSTFLARE_ASI_LIB to the path of ZWO's libASICamera2.so. Then restart the app: sudo systemctl restart rustflare";
+Or set SKYCTL_ASI_LIB to the path of ZWO's libASICamera2.so. Then restart the app: sudo systemctl restart skyctl";
 
 // ASI_CONTROL_TYPE values (ASICamera2.h)
 const ASI_GAIN: c_int = 0;
@@ -202,7 +202,7 @@ fn real() -> &'static std::result::Result<Arc<RealSdk>, String> {
     static SDK: OnceLock<std::result::Result<Arc<RealSdk>, String>> = OnceLock::new();
     SDK.get_or_init(|| {
         RealSdk::load().map(|s| {
-            log::info!("ZWO SDK {} loaded from {}{}", s.version.as_deref().unwrap_or("(version unknown)"), s.path, rustflare_core::vendorlib::origin_note(&s.path));
+            log::info!("ZWO SDK {} loaded from {}{}", s.version.as_deref().unwrap_or("(version unknown)"), s.path, skyctl_core::vendorlib::origin_note(&s.path));
             Arc::new(s)
         })
     })
@@ -230,10 +230,10 @@ pub fn zwo_usb_present() -> bool {
     })
 }
 
-/// The library file names to try, in order: the override first, then the copy that ships with RustFlare (`/opt/rustflare/lib`, or `lib/` beside
+/// The library file names to try, in order: the override first, then the copy that ships with SkyCtl (`/opt/skyctl/lib`, or `lib/` beside
 /// the binary), then the system names (the macOS name only on macOS: on Linux a `.dylib` can never load and its error used to hide the real one).
 fn candidate_names(over: Option<String>) -> Vec<String> {
-    candidates_in(over, &rustflare_core::vendorlib::bundled_dirs())
+    candidates_in(over, &skyctl_core::vendorlib::bundled_dirs())
 }
 
 fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
@@ -242,7 +242,7 @@ fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<Strin
     } else {
         &["libASICamera2.so", "libASICamera2.so.1"]
     };
-    rustflare_core::vendorlib::candidates(over, dirs, &["libASICamera2.so"], system)
+    skyctl_core::vendorlib::candidates(over, dirs, &["libASICamera2.so"], system)
 }
 
 /// True when the loader's message says the file `name` itself does not exist (as opposed to a file that exists but cannot be
@@ -261,8 +261,8 @@ fn load_error(tried: &[(String, String)]) -> String {
     } else {
         format!(
             "ZWO ASI SDK found but could not be loaded: {all}. This usually means the file is for another architecture, needs a library \
-             that is not installed (libusb-1.0-0, libstdc++6), or is too old: when it is not the copy bundled with RustFlare (/opt/rustflare/lib), \
-             remove it or unset RUSTFLARE_ASI_LIB"
+             that is not installed (libusb-1.0-0, libstdc++6), or is too old: when it is not the copy bundled with SkyCtl (/opt/skyctl/lib), \
+             remove it or unset SKYCTL_ASI_LIB"
         )
     }
 }
@@ -284,7 +284,7 @@ fn loaded_path(name: &str) -> String {
 
 impl RealSdk {
     fn load() -> std::result::Result<RealSdk, String> {
-        Self::load_from(&candidate_names(std::env::var("RUSTFLARE_ASI_LIB").ok()))
+        Self::load_from(&candidate_names(std::env::var("SKYCTL_ASI_LIB").ok()))
     }
 
     fn load_from(names: &[String]) -> std::result::Result<RealSdk, String> {
@@ -313,7 +313,7 @@ impl RealSdk {
                 // SAFETY: the signatures match ASICamera2.h.
                 *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }.map_err(|e| {
                     format!(
-                        "ZWO ASI SDK loaded from {path} but it has no function {} ({e}): the SDK is too old for this app (the one bundled with RustFlare is current: remove the old copy or unset RUSTFLARE_ASI_LIB)",
+                        "ZWO ASI SDK loaded from {path} but it has no function {} ({e}): the SDK is too old for this app (the one bundled with SkyCtl is current: remove the old copy or unset SKYCTL_ASI_LIB)",
                         $n
                     )
                 })?
@@ -529,8 +529,8 @@ struct AsiCam {
 }
 
 impl AsiCam {
-    fn bayer_pattern(&self) -> Option<rustflare_core::BayerPattern> {
-        use rustflare_core::BayerPattern as B;
+    fn bayer_pattern(&self) -> Option<skyctl_core::BayerPattern> {
+        use skyctl_core::BayerPattern as B;
         // A binned colour frame keeps its Bayer pattern: measured on an ASI533MC Pro, the four Bayer phases keep their own levels at every binning
         // and the noise of one pixel falls as 1/N, so the camera averages the N x N pixels of the SAME colour. Treating it as monochrome showed the
         // colour pattern as a fabric texture.
@@ -560,7 +560,7 @@ impl Drop for AsiCam {
 
 impl Camera for AsiCam {
     fn halt_stream(&mut self) { self.stop_stream() }
-    fn bayer(&self) -> Option<rustflare_core::BayerPattern> { self.bayer_pattern() }
+    fn bayer(&self) -> Option<skyctl_core::BayerPattern> { self.bayer_pattern() }
 
     fn info(&self) -> CameraInfo { info_of(&self.prop) }
 
@@ -1021,8 +1021,8 @@ mod tests {
         assert!(f.state.lock().unwrap().closed);
         let colour = Arc::new(Fake { color: true, ..Default::default() });
         let mut c = open_with(colour, "0").unwrap();
-        assert_eq!(c.bayer(), Some(rustflare_core::BayerPattern::Rggb));
-        assert_eq!(c.capture(Duration::from_secs(1)).unwrap().bayer, Some(rustflare_core::BayerPattern::Rggb));
+        assert_eq!(c.bayer(), Some(skyctl_core::BayerPattern::Rggb));
+        assert_eq!(c.capture(Duration::from_secs(1)).unwrap().bayer, Some(skyctl_core::BayerPattern::Rggb));
     }
 
     #[test]
@@ -1062,7 +1062,7 @@ mod tests {
         // found but not loadable: no install hint, both candidates with the loader's words, and what it usually means
         assert!(e.contains("found but could not be loaded"), "{e}");
         assert!(e.contains(&format!("{gone}: ")) && e.contains(&format!("{bad}: ")), "{e}");
-        assert!(e.contains("unset RUSTFLARE_ASI_LIB"), "{e}");
+        assert!(e.contains("unset SKYCTL_ASI_LIB"), "{e}");
         assert!(!e.contains("sudo apt install"), "{e}");
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -1070,7 +1070,7 @@ mod tests {
     #[test]
     fn not_found_at_all_is_the_install_hint() {
         let e = RealSdk::load_from(&["/nonexistent/a.so".into(), "/nonexistent/b.so".into()]).err().unwrap();
-        assert!(e.contains("sudo apt install libasi") && e.contains("ships with RustFlare") && e.contains("RUSTFLARE_ASI_LIB"), "{e}");
+        assert!(e.contains("sudo apt install libasi") && e.contains("ships with SkyCtl") && e.contains("SKYCTL_ASI_LIB"), "{e}");
         assert!(e.contains("/nonexistent/a.so: ") && e.contains("/nonexistent/b.so: "), "{e}");
         // a missing dependency names the dependency, not the file: that is "found"
         assert!(!is_not_found("libASICamera2.so", "libusb-1.0.so.0: cannot open shared object file: No such file or directory"));
@@ -1080,7 +1080,7 @@ mod tests {
 
     #[test]
     fn missing_library_is_friendly() {
-        std::env::set_var("RUSTFLARE_ASI_LIB", "/nonexistent/libASICamera2.so");
+        std::env::set_var("SKYCTL_ASI_LIB", "/nonexistent/libASICamera2.so");
         // On a machine with libasi this succeeds; otherwise the message must carry the install hint.
         if let Err(e) = AsiDriver.open("0") {
             assert!(e.to_string().contains("sudo apt install libasi"));

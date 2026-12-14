@@ -839,7 +839,7 @@ pub fn pass_threads(asked: usize, w: usize, h: usize) -> usize {
     asked.max(1).min((FULL_SIZE_BUDGET / (PLANES_PER_THREAD * 4 * w.max(1) * h.max(1))).max(1))
 }
 
-/// The most memory the stacker is allowed to need for one stack: the stacker service is killed above `MemoryMax=2560M` (`packaging/rustflare-stack.service`), and the
+/// The most memory the stacker is allowed to need for one stack: the stacker service is killed above `MemoryMax=2560M` (`packaging/skyctl-stack.service`), and the
 /// ring's copy of the burst and the binned frames come on top of what [`memory_needed`] counts.
 pub const STACK_MEMORY_LIMIT: usize = 2_000_000_000;
 

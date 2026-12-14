@@ -5,7 +5,7 @@
 //!
 //! Nothing here touches the mount or the camera: the engine decides when to solve and what to do with the answer.
 
-use rustflare_core::{Frame, PixelFormat};
+use skyctl_core::{Frame, PixelFormat};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -113,7 +113,7 @@ pub fn date_to_j2000(ra_h: f64, dec: f64, unix_secs: f64) -> (f64, f64) {
 /// arcminutes in 2026) is not counted as the mount's error.
 pub fn offset_arcmin(mount_date: (f64, f64), solved_j2000: (f64, f64), unix_secs: f64) -> f64 {
     let s = j2000_to_date(solved_j2000.0, solved_j2000.1, unix_secs);
-    rustflare_tracking::solar::angular_separation_deg(mount_date.0, mount_date.1, s.0, s.1) * 60.0
+    skyctl_tracking::solar::angular_separation_deg(mount_date.0, mount_date.1, s.0, s.1) * 60.0
 }
 
 /// From this far (arcminutes) the answer says in plain words that the mount is lost: it is the case a solve is most needed for.
@@ -346,7 +346,7 @@ pub fn solve(solver: &Path, frame: &Frame, req: &Request, workdir: &Path, cancel
     let mono = mono_for_solving(frame);
     let fits = workdir.join("solve.fits");
     clean_workdir(workdir);
-    rustflare_capture::fits::write_fits(&fits, &mono, &rustflare_capture::fits::FitsMeta::default()).map_err(|e| format!("cannot write the picture for the solver: {e}"))?;
+    skyctl_capture::fits::write_fits(&fits, &mono, &skyctl_capture::fits::FitsMeta::default()).map_err(|e| format!("cannot write the picture for the solver: {e}"))?;
     let stars = crate::starfind::find_stars(&mono, OWN_STARS_MIN);
     let xyls = workdir.join("solve.xyls");
     let have_xyls = stars.is_some_and(|stars| std::fs::write(&xyls, crate::starfind::xyls_bytes(&stars, mono.width, mono.height)).is_ok());
@@ -446,7 +446,7 @@ mod tests {
         let (r2, d2) = date_to_j2000(ra, dec, unix);
         assert!((r2 - 10.139528).abs() < 1e-9 && (d2 - 11.967222).abs() < 1e-9);
         // the whole difference is about 22 arcminutes today, the number that matters for a mount that reads the wrong epoch
-        let sep = rustflare_tracking::solar::angular_separation_deg(10.139528, 11.967222, ra, dec) * 60.0;
+        let sep = skyctl_tracking::solar::angular_separation_deg(10.139528, 11.967222, ra, dec) * 60.0;
         assert!((20.0..24.0).contains(&sep), "{sep}");
     }
 
@@ -464,7 +464,7 @@ mod tests {
     #[test]
     fn a_colour_mosaic_is_added_up_in_blocks() {
         let mut f = Frame::new(4, 2, PixelFormat::Mono16, [100u16, 200, 300, 400, 100, 200, 300, 400].iter().flat_map(|v| v.to_le_bytes()).collect());
-        f.bayer = Some(rustflare_core::BayerPattern::Rggb);
+        f.bayer = Some(skyctl_core::BayerPattern::Rggb);
         let m = mono_for_solving(&f);
         assert_eq!((m.width, m.height, m.bayer), (2, 1, None));
         let v: Vec<u16> = m.data.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
@@ -565,7 +565,7 @@ mod tests {
     #[test]
     fn a_hinted_solve_that_fails_is_run_again_without_the_hint_with_the_real_solver_command() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("rustflare-solve-retry-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-solve-retry-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let script = dir.join("solve-field");
         // a stand-in that finds nothing when it is given a position and solves when it is not (the mount was 6 degrees off), and logs each call
@@ -614,7 +614,7 @@ mod tests {
     #[test]
     fn a_solver_that_answers_is_run_with_the_hint_and_one_that_hangs_is_stopped() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("rustflare-solve-run-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-solve-run-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // a stand-in for solve-field: prints the answer, and records the command line it was given
         let script = dir.join("solve-field");
@@ -654,7 +654,7 @@ mod tests {
     #[test]
     fn at_a_long_focal_length_the_solver_gets_the_stars_found_here_first() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("rustflare-solve-xyls-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-solve-xyls-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let script = dir.join("solve-field");
         let work = dir.join("work");

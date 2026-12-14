@@ -1,9 +1,9 @@
 #!/bin/bash
 # Scenario against the simulators (no hardware): the Moon profile's automatic meridian flip follows the MOON's meridian and
 # restores the LUNAR tracking rate. The simulated camera shows a disc, which stands in for the Moon.
-# Needs `cargo build --release -p rustflare-server` and `cd web && npm run build` first.
-R="$(cd "$(dirname "$0")/../.." && pwd)"; T="${TMPDIR:-/tmp}/rustflare-sim/autoflip-moon"; rm -rf "$T"; mkdir -p "$T"
-"$R/target/release/rustflare-server" --bind 127.0.0.1:18114 --web-dir "$R/web/dist" --data-dir "$T/data" --config-file "$T/c.json" >"$T/log" 2>&1 & PID=$!
+# Needs `cargo build --release -p skyctl-server` and `cd web && npm run build` first.
+R="$(cd "$(dirname "$0")/../.." && pwd)"; T="${TMPDIR:-/tmp}/skyctl-sim/autoflip-moon"; rm -rf "$T"; mkdir -p "$T"
+"$R/target/release/skyctl-server" --bind 127.0.0.1:18114 --web-dir "$R/web/dist" --data-dir "$T/data" --config-file "$T/c.json" >"$T/log" 2>&1 & PID=$!
 trap 'kill $PID 2>/dev/null' EXIT; sleep 1.5
 A=http://127.0.0.1:18114/api; J='content-type: application/json'
 post(){ curl -s -X "$1" -H "$J" -d "${3:-{\}}" "$A$2"; echo; }

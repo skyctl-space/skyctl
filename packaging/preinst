@@ -1,0 +1,19 @@
+#!/bin/sh
+# rustflare-legacy:file (this script looks at the package of the old name, RustFlare, ADR 0059)
+set -e
+case "$1" in
+install|upgrade)
+    # Coming from the package of the old name: did the person switch its service off? The new package's postinst keeps it off then. When apt takes the old
+    # package apart for this one (Breaks), the old prerm has switched all three of its units off, so "the main one off and the crash recorder on" is the only
+    # sign of a choice that can be told from that.
+    if [ -e /lib/systemd/system/rustflare.service ] || [ -e /etc/systemd/system/rustflare.service ]; then
+        if command -v systemctl >/dev/null 2>&1 \
+           && [ "$(systemctl is-enabled rustflare.service 2>/dev/null || true)" = disabled ] \
+           && [ "$(systemctl is-enabled rustflare-diag-watch.service 2>/dev/null || true)" = enabled ]; then
+            mkdir -p /run/skyctl-migration
+            : > /run/skyctl-migration/was-disabled
+        fi
+    fi
+    ;;
+esac
+exit 0

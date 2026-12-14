@@ -14,7 +14,7 @@ fn read(p: impl AsRef<Path>) -> Option<String> { std::fs::read_to_string(p).ok()
 fn num(p: impl AsRef<Path>) -> Option<f64> { read(p)?.trim().parse().ok() }
 pub fn now_unix() -> f64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0) }
 
-/// The cgroup directory this process runs in (cgroup v2), e.g. `/sys/fs/cgroup/system.slice/rustflare-stack.service`.
+/// The cgroup directory this process runs in (cgroup v2), e.g. `/sys/fs/cgroup/system.slice/skyctl-stack.service`.
 fn cgroup_dir() -> Option<PathBuf> {
     let t = read("/proc/self/cgroup")?;
     let line = t.lines().find(|l| l.starts_with("0::"))?;

@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
 
-// Power the Pi off when a recording finishes by itself. The test server runs with RUSTFLARE_POWER_OFF_DRY_RUN (see playwright.config.ts): the power-off is
+// Power the Pi off when a recording finishes by itself. The test server runs with SKYCTL_POWER_OFF_DRY_RUN (see playwright.config.ts): the power-off is
 // announced with a notice and never done, and the countdown is 4 s instead of 60.
 
 const status = async (page: Page) => (await (await page.request.get('/api/status')).json()) as { notices: { text: string; acked: boolean }[]; power_off: { phase: string } | null; capture: { state: string } }

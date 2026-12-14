@@ -1,6 +1,6 @@
 # Monitoring and debugging with an agent
 
-A RustFlare Pi describes its own API in a machine-readable way, and a small MCP server turns that description into tools an AI agent (Claude Code, Claude Desktop, any MCP client) can use to **watch a session and find out what went wrong**, without being able to touch the equipment unless you allow it.
+A SkyCtl Pi describes its own API in a machine-readable way, and a small MCP server turns that description into tools an AI agent (Claude Code, Claude Desktop, any MCP client) can use to **watch a session and find out what went wrong**, without being able to touch the equipment unless you allow it.
 
 ## What the Pi publishes
 
@@ -9,11 +9,11 @@ A RustFlare Pi describes its own API in a machine-readable way, and a small MCP 
 
 ## The MCP server
 
-`scripts/rustflare-mcp.py` (Python 3, nothing to install) speaks MCP over stdio. It reads the Pi's API description when it starts and offers **one tool per operation**, so a route added to the recorder shows up after the next start. Run it on a laptop (it needs to reach the Pi), or on the Pi itself.
+`scripts/skyctl-mcp.py` (Python 3, nothing to install) speaks MCP over stdio. It reads the Pi's API description when it starts and offers **one tool per operation**, so a route added to the recorder shows up after the next start. Run it on a laptop (it needs to reach the Pi), or on the Pi itself.
 
 ```sh
 # Claude Code
-claude mcp add rustflare -- python3 /path/to/rustflare/scripts/rustflare-mcp.py \
+claude mcp add skyctl -- python3 /path/to/skyctl/scripts/skyctl-mcp.py \
     --url http://astropi.local:8080
 ```
 
@@ -28,9 +28,9 @@ claude mcp add rustflare -- python3 /path/to/rustflare/scripts/rustflare-mcp.py 
 ... --allow destructive        # deleting files, arming a power-off
 ```
 
-A tool that is not offered cannot be called. Every tool says its tag in its description and carries MCP's `readOnlyHint` and `destructiveHint`, so a client can ask you before it runs a `moves` or `destructive` one. **With anything beyond read and debug allowed, and a Pi that is not on the same computer, a password is required** (the server refuses to start otherwise): set `RUSTFLARE_PASSWORD` in `/etc/default/rustflare` on the Pi, and give it to the server with `--password-file` or the `RUSTFLARE_PASSWORD` environment variable (not on the command line, where other users can read it). This is a LAN service: do not expose it to the internet.
+A tool that is not offered cannot be called. Every tool says its tag in its description and carries MCP's `readOnlyHint` and `destructiveHint`, so a client can ask you before it runs a `moves` or `destructive` one. **With anything beyond read and debug allowed, and a Pi that is not on the same computer, a password is required** (the server refuses to start otherwise): set `SKYCTL_PASSWORD` in `/etc/default/skyctl` on the Pi, and give it to the server with `--password-file` or the `SKYCTL_PASSWORD` environment variable (not on the command line, where other users can read it). This is a LAN service: do not expose it to the internet.
 
-Resources the agent can read at once: `rustflare://status`, `rustflare://events`, `rustflare://mount` (every command sent to the mount and its answer), `rustflare://state`, `rustflare://openapi`. Prompts: *why did the recording stop*, *is guiding holding*, *what did the mount do*.
+Resources the agent can read at once: `skyctl://status`, `skyctl://events`, `skyctl://mount` (every command sent to the mount and its answer), `skyctl://state`, `skyctl://openapi`. Prompts: *why did the recording stop*, *is guiding holding*, *what did the mount do*.
 
 ## What to look at first
 

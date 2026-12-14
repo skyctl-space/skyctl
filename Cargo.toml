@@ -13,17 +13,17 @@ serde_json = "1"
 schemars = { version = "0.8", default-features = false, features = ["derive"] }
 thiserror = "1"
 log = "0.4"
-rustflare-core = { path = "crates/core" }
-rustflare-camera = { path = "crates/camera" }
-rustflare-mount = { path = "crates/mount" }
-rustflare-focuser = { path = "crates/focuser" }
-rustflare-filterwheel = { path = "crates/filterwheel" }
-rustflare-rotator = { path = "crates/rotator" }
-rustflare-cover = { path = "crates/cover" }
-rustflare-tracking = { path = "crates/tracking" }
-rustflare-capture = { path = "crates/capture" }
-rustflare-stack = { path = "crates/stack" }
-rustflare-ring = { path = "crates/ring" }
+skyctl-core = { path = "crates/core" }
+skyctl-camera = { path = "crates/camera" }
+skyctl-mount = { path = "crates/mount" }
+skyctl-focuser = { path = "crates/focuser" }
+skyctl-filterwheel = { path = "crates/filterwheel" }
+skyctl-rotator = { path = "crates/rotator" }
+skyctl-cover = { path = "crates/cover" }
+skyctl-tracking = { path = "crates/tracking" }
+skyctl-capture = { path = "crates/capture" }
+skyctl-stack = { path = "crates/stack" }
+skyctl-ring = { path = "crates/ring" }
 
 # Do not set `panic = "abort"` here (nor in any other profile): the Player One driver turns a panic inside the vendor wrapper crate into a
 # camera error with `catch_unwind` (crates/camera/src/sdkguard.rs); with abort the app would die instead.

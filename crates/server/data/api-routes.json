@@ -207,7 +207,7 @@
   "path": "/api/power-off-when-done",
   "tag": "destructive",
   "summary": "Arms or disarms powering the Pi off when a recording finishes by itself.",
-  "description": "Power off when done: set. Body: `{\"enabled\": bool}`: arm or disarm powering the Pi off when a recording finishes by itself (never after a stop or a failure; a cooler that is on is warmed up and switched off first; armed for one recording, for a day at most); `status.power_off` (`phase`: `armed`, `waiting_cooler`, `waiting_mount`, `waiting_stacker`, `countdown`, `seconds_left`, `message`) and `status.power_off_available` (the polkit rule is installed). The environment variables `RUSTFLARE_POWER_OFF_DRY_RUN` (announce, do not power off) and `RUSTFLARE_POWER_OFF_COUNTDOWN_S` are for the tests"
+  "description": "Power off when done: set. Body: `{\"enabled\": bool}`: arm or disarm powering the Pi off when a recording finishes by itself (never after a stop or a failure; a cooler that is on is warmed up and switched off first; armed for one recording, for a day at most); `status.power_off` (`phase`: `armed`, `waiting_cooler`, `waiting_mount`, `waiting_stacker`, `countdown`, `seconds_left`, `message`) and `status.power_off_available` (the polkit rule is installed). The environment variables `SKYCTL_POWER_OFF_DRY_RUN` (announce, do not power off) and `SKYCTL_POWER_OFF_COUNTDOWN_S` are for the tests"
  },
  {
   "method": "PUT",
@@ -641,7 +641,7 @@
   "path": "/api/stack",
   "tag": "read",
   "summary": "Stack: state",
-  "description": "Stack: state. Body: `{service, restart, status, config, stacks, total, calibration}`: whether the `rustflare-stack` service is active (`restart` is `{attempts, error}`: how many times the server started it again since it last saw it running, and why the last try failed; the server does this itself every 20 s or longer, only where the unit exists and the stacker is switched on), its `stack-status.json`, its settings, the newest 48 stacks (source, output, frames kept, thumbnail name, `path` to download under `/files/`) and the raw dark and flat recordings on the drive"
+  "description": "Stack: state. Body: `{service, restart, status, config, stacks, total, calibration}`: whether the `skyctl-stack` service is active (`restart` is `{attempts, error}`: how many times the server started it again since it last saw it running, and why the last try failed; the server does this itself every 20 s or longer, only where the unit exists and the stacker is switched on), its `stack-status.json`, its settings, the newest 48 stacks (source, output, frames kept, thumbnail name, `path` to download under `/files/`) and the raw dark and flat recordings on the drive"
  },
  {
   "method": "PUT",
@@ -1124,7 +1124,7 @@
   "path": "/api/diag/collect",
   "tag": "moves",
   "summary": "Starts making the diagnostic file; with camera_test the app stops for about a minute",
-  "description": "Starts making the diagnostic file (`rustflare-diag`, run by systemd as root). With `camera_test: true` the app is stopped for about a minute and started again while every camera is tested; refused while a recording runs."
+  "description": "Starts making the diagnostic file (`skyctl-diag`, run by systemd as root). With `camera_test: true` the app is stopped for about a minute and started again while every camera is tested; refused while a recording runs."
  },
  {
   "method": "GET",

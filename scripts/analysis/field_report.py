@@ -3,7 +3,7 @@
 
     scripts/analysis/field_report.py <folder with the logs, searched recursively> [--day YYYY-MM-DD]
 
-Copy the logs off the Pi first: /var/lib/rustflare/logs (events, mount commands) and <drive>/rustflare/logs (session logs).
+Copy the logs off the Pi first: /var/lib/skyctl/logs (events, mount commands) and <drive>/skyctl/logs (session logs).
 Standard library only. Nothing identifying is printed (the logs hold none).
 """
 import argparse, collections, glob, json, math, os, statistics, sys, time

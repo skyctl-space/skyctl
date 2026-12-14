@@ -1,14 +1,14 @@
-//! `rustflare-stack stack <file.ser>...` and `rustflare-stack session <folder>`: rank, align and stack recordings into FITS stills.
+//! `skyctl-stack stack <file.ser>...` and `skyctl-stack session <folder>`: rank, align and stack recordings into FITS stills.
 
-use rustflare_stack::{calib::{CalSet, Settings}, output::write_fits, session, stack::{stack_ser, Options, Rank}, watch};
+use skyctl_stack::{calib::{CalSet, Settings}, output::write_fits, session, stack::{stack_ser, Options, Rank}, watch};
 use std::path::PathBuf;
 
-const USAGE: &str = "usage: rustflare-stack stack <file.ser>... [options]
-       rustflare-stack watch [--state-dir DIR] [--root DIR] [--once]   stack recordings as they finish (settings: DIR/stack.json)
-       rustflare-stack measure [--dry-run] <stacks folder | stack.fits>...   measure old stacks (how bright, sharp, noisy, patchy): into the FITS header and stacks/manifest.json (--dry-run: only print)
-       rustflare-stack session <folder> [options]       every recording under the folder, into <folder>/stacks/
-       rustflare-stack seeing <folder | file.ser>... [options]   how good the seeing was in each burst (best frames' sharpness, wobble), without stacking: into stacks/manifest.json or stacks/seeing.json
-       rustflare-stack combine <file.ser>... [options]   stack the best frames of several bursts together into one still (--root DIR: the storage folder, default the first file's folder)
+const USAGE: &str = "usage: skyctl-stack stack <file.ser>... [options]
+       skyctl-stack watch [--state-dir DIR] [--root DIR] [--once]   stack recordings as they finish (settings: DIR/stack.json)
+       skyctl-stack measure [--dry-run] <stacks folder | stack.fits>...   measure old stacks (how bright, sharp, noisy, patchy): into the FITS header and stacks/manifest.json (--dry-run: only print)
+       skyctl-stack session <folder> [options]       every recording under the folder, into <folder>/stacks/
+       skyctl-stack seeing <folder | file.ser>... [options]   how good the seeing was in each burst (best frames' sharpness, wobble), without stacking: into stacks/manifest.json or stacks/seeing.json
+       skyctl-stack combine <file.ser>... [options]   stack the best frames of several bursts together into one still (--root DIR: the storage folder, default the first file's folder)
 options:
   --keep PERCENT     frames to keep, the best first (default 25)
   --root DIR         seeing, combine: the storage folder the paths are relative to in the manifest (default: the folder given, or the first file's)
@@ -26,7 +26,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = args.first().cloned().unwrap_or_default();
     if mode == "watch" {
-        let (mut state_dir, mut root, mut once) = (PathBuf::from("/var/lib/rustflare"), None::<PathBuf>, false);
+        let (mut state_dir, mut root, mut once) = (PathBuf::from("/var/lib/skyctl"), None::<PathBuf>, false);
         let mut i = 1;
         while i < args.len() {
             match args[i].as_str() {
@@ -47,7 +47,7 @@ fn main() {
             eprintln!("{USAGE}");
             std::process::exit(2);
         }
-        let n = rustflare_stack::measure::measure_paths_opt(&paths, !dry, &|m| println!("{m}"));
+        let n = skyctl_stack::measure::measure_paths_opt(&paths, !dry, &|m| println!("{m}"));
         println!("{n} stacks measured");
         return;
     }

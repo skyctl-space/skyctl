@@ -10,7 +10,7 @@ use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
-use rustflare_core::{Error, Frame, PixelFormat, Result};
+use skyctl_core::{Error, Frame, PixelFormat, Result};
 
 const HEADER_LEN: usize = 178;
 const FRAME_COUNT_OFFSET: u64 = 38;
@@ -42,7 +42,7 @@ pub fn direct_io() -> bool { DIRECT.load(Ordering::Relaxed) }
 pub fn direct_io_supported(dir: &Path) -> std::result::Result<(), String> {
     #[cfg(target_os = "linux")]
     {
-        let probe = dir.join(format!(".rustflare-direct-test-{}", std::process::id()));
+        let probe = dir.join(format!(".skyctl-direct-test-{}", std::process::id()));
         let r = Direct::open(&probe).and_then(|mut d| {
             d.append(&[0u8; BLOCK])?;
             d.flush_tail()
@@ -190,12 +190,12 @@ impl SerWriter {
     }
 
     /// Like `create`, for a raw Bayer mosaic: the header carries the pattern so stacking software demosaics it.
-    pub fn create_color(path: &Path, width: u32, height: u32, format: PixelFormat, bayer: Option<rustflare_core::BayerPattern>, instrument: &str, telescope: &str) -> Result<SerWriter> {
+    pub fn create_color(path: &Path, width: u32, height: u32, format: PixelFormat, bayer: Option<skyctl_core::BayerPattern>, instrument: &str, telescope: &str) -> Result<SerWriter> {
         Self::create_with(path, width, height, format, bayer, instrument, telescope, direct_io())
     }
 
     /// `create_color` with the choice of direct writes (`O_DIRECT`, Linux only: an error elsewhere or where the filesystem refuses it).
-    pub fn create_with(path: &Path, width: u32, height: u32, format: PixelFormat, bayer: Option<rustflare_core::BayerPattern>, instrument: &str, telescope: &str, direct: bool) -> Result<SerWriter> {
+    pub fn create_with(path: &Path, width: u32, height: u32, format: PixelFormat, bayer: Option<skyctl_core::BayerPattern>, instrument: &str, telescope: &str, direct: bool) -> Result<SerWriter> {
         #[cfg(target_os = "linux")]
         let mut out = if direct { Out::Direct(Direct::open(path)?) } else { Out::Buffered(BufWriter::new(File::create(path)?)) };
         #[cfg(not(target_os = "linux"))]
@@ -342,7 +342,7 @@ mod tests {
     /// (34 frames fit a part, the 35th starts the next file). Nothing is written but the header (audit of 2026-12-14, ADR 0055).
     #[test]
     fn the_size_of_a_file_of_61_megapixel_frames_is_counted_in_64_bits() {
-        let path = std::env::temp_dir().join(format!("rustflare-big-{}.ser", std::process::id()));
+        let path = std::env::temp_dir().join(format!("skyctl-big-{}.ser", std::process::id()));
         let w = SerWriter::create(&path, 9600, 6422, PixelFormat::Mono16, "cam", "scope").unwrap();
         let frame = 9600u64 * 6422 * 2;
         assert_eq!(frame, 123_302_400);
@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn a_file_cut_short_still_declares_the_frames_up_to_the_last_checkpoint() {
-        let path = std::env::temp_dir().join(format!("rustflare-cut-{}.ser", std::process::id()));
+        let path = std::env::temp_dir().join(format!("skyctl-cut-{}.ser", std::process::id()));
         let mut w = SerWriter::create(&path, 4, 2, PixelFormat::Mono16, "cam", "scope").unwrap();
         let f = Frame::new(4, 2, PixelFormat::Mono16, vec![7u8; 16]);
         for _ in 0..130 { w.write_frame(&f).unwrap(); }
@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn writes_valid_ser_layout() {
-        let path = std::env::temp_dir().join(format!("rustflare-test-{}.ser", std::process::id()));
+        let path = std::env::temp_dir().join(format!("skyctl-test-{}.ser", std::process::id()));
         let mut w = SerWriter::create(&path, 4, 2, PixelFormat::Mono16, "cam", "scope").unwrap();
         for _ in 0..3 {
             w.write_frame(&Frame::new(4, 2, PixelFormat::Mono16, vec![1; 16])).unwrap();
@@ -394,7 +394,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rf-ser-bayer-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("c.ser");
-        let mut w = SerWriter::create_color(&path, 4, 2, PixelFormat::Mono8, Some(rustflare_core::BayerPattern::Gbrg), "cam", "scope").unwrap();
+        let mut w = SerWriter::create_color(&path, 4, 2, PixelFormat::Mono8, Some(skyctl_core::BayerPattern::Gbrg), "cam", "scope").unwrap();
         w.write_frame(&Frame::new(4, 2, PixelFormat::Mono8, vec![1; 8])).unwrap();
         w.finalize().unwrap();
         let b = std::fs::read(&path).unwrap();

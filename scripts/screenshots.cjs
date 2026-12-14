@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Takes the README / manual screenshots of a running RustFlare, with the same states every time.
+ * Takes the README / manual screenshots of a running SkyCtl, with the same states every time.
  *
  *   node scripts/screenshots.cjs <base-url> <out-dir> [--only name,name] [--no-drive]
  *

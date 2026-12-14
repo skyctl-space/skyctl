@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 OWNER, REPO = "ddompe", "ddompe/rustflare"
-TITLE = "Rustflare roadmap"
+TITLE = "SkyCtl roadmap"
 
 
 def gh(*args, check=True):
@@ -53,7 +53,7 @@ ITEMS = [
     (False, ["decision", "infra"], "Publish the first release (v0.2.0): decide on redistributing Player One's library",
      "The `.deb` bundles Player One's proprietary `libPlayerOneCamera` (via the `playerone-sdk-sys` crate). Confirm Player One's terms (or ask them) before publishing release assets, then `git tag v0.2.0 && git push origin v0.2.0` (see docs/project/development.md). Alternative: ship a package without the library and download it at install time.\n\nSee ADR 0006 and ADR 0010."),
     (False, ["infra"], "Signed apt repository (GitHub Pages)",
-     "So `apt upgrade` works without `rustflare-update` and updates are signature-verified (SHA-256 alone does not protect against a compromised release). Needs a signing key owned by the maintainer.\n\nSee ADR 0010."),
+     "So `apt upgrade` works without `skyctl-update` and updates are signature-verified (SHA-256 alone does not protect against a compromised release). Needs a signing key owned by the maintainer.\n\nSee ADR 0010."),
     (False, ["feature"], "Streaming capture with the SDK's stream mode",
      "The current capture does one start/stop-exposure call per frame, which limits the frame rate. Use the Player One SDK streaming mode for higher rates."),
     (False, ["feature"], "Drop-frames policy for a full RAM buffer; FITS output; dark frames",
@@ -82,7 +82,7 @@ ITEMS = [
      "Choose a USB drive in the UI, free-space and FAT32 handling, never silently write to the SD card. ADR 0011."),
     (True, ["ui"], "Display controls and centring aids",
      "Bullseye rings, crosshair, Sun outline and offset arrow, zoom/pan, invert, H-alpha tint, brightness/contrast/gamma, auto-stretch, histogram, preview fps cap."),
-    (True, ["infra"], "Debian package, rustflare-update, CI and release workflows",
+    (True, ["infra"], "Debian package, skyctl-update, CI and release workflows",
      "Cross-compiled arm64 .deb, systemd service, udev rule; install, upgrade and update verified on a Raspberry Pi 5; CI (tests, smoke, package) passing. ADR 0010."),
     (True, ["docs"], "Documentation and ADRs",
      "docs/ (MkDocs-ready) and 13 architecture decision records."),
@@ -98,7 +98,7 @@ def main():
     proj = json.loads(gh("project", "create", "--owner", OWNER, "--title", TITLE, "--format", "json"))
     num, pid = str(proj["number"]), proj["id"]
     gh("project", "link", num, "--owner", OWNER, "--repo", REPO)
-    gh("project", "edit", num, "--owner", OWNER, "--description", "Plan and progress for Rustflare. Mirrors docs/project/roadmap.md.")
+    gh("project", "edit", num, "--owner", OWNER, "--description", "Plan and progress for SkyCtl. Mirrors docs/project/roadmap.md.")
 
     fields = json.loads(gh("project", "field-list", num, "--owner", OWNER, "--format", "json"))["fields"]
     status = next(f for f in fields if f["name"] == "Status")

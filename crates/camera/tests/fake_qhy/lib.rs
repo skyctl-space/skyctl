@@ -1,4 +1,4 @@
-//! A fake `libqhyccd`: a cdylib with the exported C functions RustFlare's QHY driver calls, built by `tests/qhy_fake_library.rs` and loaded through the
+//! A fake `libqhyccd`: a cdylib with the exported C functions SkyCtl's QHY driver calls, built by `tests/qhy_fake_library.rs` and loaded through the
 //! driver's real loader. It lists two cameras, enforces the call order the real library needs (the stream mode is set BEFORE `InitQHYCCD`, which forgets every
 //! parameter; no parameter, geometry or frame call before it), can pretend its cooler runs after InitQHYCCD (a knob), hands frames out only after a few "not ready" answers, and errors where the real one would.
 //! Test knobs and the log of every call are exported as `fakeqhy_*`.

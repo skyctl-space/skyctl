@@ -9,7 +9,7 @@
 //! (`:27#`) or a setting. `:00#` position (`P<n>#`), `:01#` moving (`I0#` or `I1#`), `:03#` firmware (`F<n>#`), `:06#` temperature (`Z<degrees>#`), `:08#` the
 //! maximum position (`M<n>#`), `:13#` reversed (`R0#` or `R1#`), `:78#` backlash in steps (`6<n>#`), `:83#` a temperature probe is fitted (`c1#`).
 
-use rustflare_core::{Error, Focuser, FocuserDriver, FocuserInfo, FocuserSettings, FocuserState, Result};
+use skyctl_core::{Error, Focuser, FocuserDriver, FocuserInfo, FocuserSettings, FocuserState, Result};
 use std::io::{Read, Write};
 use std::time::Duration;
 
@@ -207,7 +207,7 @@ impl FocuserDriver for GeminiDriver {
     fn open(&self, id: &str) -> Result<Box<dyn Focuser>> {
         let mut last = String::new();
         for baud in BAUDS {
-            let port = rustflare_core::serial::open_simple(id, baud, TIMEOUT).map_err(|e| Error::Focuser(format!("opening {id}: {e}")))?;
+            let port = skyctl_core::serial::open_simple(id, baud, TIMEOUT).map_err(|e| Error::Focuser(format!("opening {id}: {e}")))?;
             // a CH340 board that resets when the port opens (an Arduino) needs a moment before it listens
             std::thread::sleep(Duration::from_millis(1500));
             match Gemini::new(port, id) {

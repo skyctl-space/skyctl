@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
 // Runs against the real server binary with the simulated camera and mount (never touches hardware).
-//   npm run build && cargo build --release -p rustflare-server && npx playwright test
+//   npm run build && cargo build --release -p skyctl-server && npx playwright test
 // Against a real Pi instead (read-only checks only):  E2E_URL=http://astropi.local:8080 npx playwright test --grep @pi
 const external = process.env.E2E_URL
 // a free port when several test runs share a machine:  E2E_PORT=18123 npx playwright test
@@ -24,8 +24,8 @@ export default defineConfig({
   ],
   webServer: external ? undefined : {
     // the power-off is announced and not done, after a countdown of 4 s (the real one is 60 s)
-    // the simulator-only routes (/api/debug/sim-*) are off in production and on here (RUSTFLARE_TEST_ROUTES, ADR 0057)
-    command: `rm -rf .e2e-data && RUSTFLARE_TEST_ROUTES=1 RUSTFLARE_POWER_OFF_DRY_RUN=1 RUSTFLARE_POWER_OFF_COUNTDOWN_S=4 "${process.env.RUSTFLARE_BIN ?? '../target/release/rustflare-server'}" --bind 127.0.0.1:${port} --web-dir dist --data-dir .e2e-data/data --config-file .e2e-data/cfg.json`,
+    // the simulator-only routes (/api/debug/sim-*) are off in production and on here (SKYCTL_TEST_ROUTES, ADR 0057)
+    command: `rm -rf .e2e-data && SKYCTL_TEST_ROUTES=1 SKYCTL_POWER_OFF_DRY_RUN=1 SKYCTL_POWER_OFF_COUNTDOWN_S=4 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${port} --web-dir dist --data-dir .e2e-data/data --config-file .e2e-data/cfg.json`,
     url: `http://127.0.0.1:${port}/api/status`,
     reuseExistingServer: false,
     timeout: 20_000,

@@ -5,7 +5,7 @@
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
-use rustflare_core::{Mat2, Vec2};
+use skyctl_core::{Mat2, Vec2};
 
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct Calibration {
@@ -1022,7 +1022,7 @@ impl Default for Calibrator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustflare_core::sim::{axis_dirs, PX_PER_SIDEREAL, TRACKING_DRIFT};
+    use skyctl_core::sim::{axis_dirs, PX_PER_SIDEREAL, TRACKING_DRIFT};
 
     /// Fake world: the true image position integrates drift + commanded guide motion in 100 ms steps;
     /// measurements add seeing jitter (deterministic pseudo-random, uniform within +-`jitter` px).

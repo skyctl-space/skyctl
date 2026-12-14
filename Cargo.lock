@@ -1456,155 +1456,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustflare-camera"
-version = "0.24.0"
-dependencies = [
- "libloading",
- "log",
- "playerone-sdk",
- "rustflare-core",
-]
-
-[[package]]
-name = "rustflare-capture"
-version = "0.24.0"
-dependencies = [
- "libc",
- "log",
- "png",
- "rustflare-core",
- "rustflare-ring",
-]
-
-[[package]]
-name = "rustflare-core"
-version = "0.24.0"
-dependencies = [
- "libc",
- "schemars",
- "serde",
- "serialport",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "rustflare-cover"
-version = "0.24.0"
-dependencies = [
- "rustflare-core",
- "rustflare-focuser",
- "serialport",
-]
-
-[[package]]
-name = "rustflare-filterwheel"
-version = "0.24.0"
-dependencies = [
- "libloading",
- "log",
- "rustflare-camera",
- "rustflare-core",
-]
-
-[[package]]
-name = "rustflare-focuser"
-version = "0.24.0"
-dependencies = [
- "libloading",
- "log",
- "rustflare-core",
- "serde_json",
- "serialport",
-]
-
-[[package]]
-name = "rustflare-mount"
-version = "0.24.0"
-dependencies = [
- "chrono",
- "rustflare-core",
- "serde",
- "serialport",
- "zbus",
-]
-
-[[package]]
-name = "rustflare-ring"
-version = "0.24.0"
-dependencies = [
- "libc",
-]
-
-[[package]]
-name = "rustflare-rotator"
-version = "0.24.0"
-dependencies = [
- "libloading",
- "log",
- "rustflare-core",
-]
-
-[[package]]
-name = "rustflare-server"
-version = "0.24.0"
-dependencies = [
- "axum",
- "base64",
- "chrono",
- "chrono-tz",
- "clap",
- "env_logger",
- "futures-util",
- "jpeg-encoder",
- "libc",
- "log",
- "rustflare-camera",
- "rustflare-capture",
- "rustflare-core",
- "rustflare-cover",
- "rustflare-filterwheel",
- "rustflare-focuser",
- "rustflare-mount",
- "rustflare-ring",
- "rustflare-rotator",
- "rustflare-stack",
- "rustflare-tracking",
- "schemars",
- "serde",
- "serde_json",
- "tokio",
- "tokio-tungstenite",
- "tower 0.4.13",
- "tower-http",
- "zbus",
-]
-
-[[package]]
-name = "rustflare-stack"
-version = "0.24.0"
-dependencies = [
- "chrono",
- "libc",
- "realfft",
- "rustfft",
- "rustflare-capture",
- "rustflare-core",
- "rustflare-ring",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rustflare-tracking"
-version = "0.24.0"
-dependencies = [
- "rustflare-core",
- "schemars",
- "serde",
- "thiserror 1.0.69",
-]
-
-[[package]]
 name = "rustix"
 version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1809,6 +1660,155 @@ name = "siphasher"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
+
+[[package]]
+name = "skyctl-camera"
+version = "0.24.0"
+dependencies = [
+ "libloading",
+ "log",
+ "playerone-sdk",
+ "skyctl-core",
+]
+
+[[package]]
+name = "skyctl-capture"
+version = "0.24.0"
+dependencies = [
+ "libc",
+ "log",
+ "png",
+ "skyctl-core",
+ "skyctl-ring",
+]
+
+[[package]]
+name = "skyctl-core"
+version = "0.24.0"
+dependencies = [
+ "libc",
+ "schemars",
+ "serde",
+ "serialport",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "skyctl-cover"
+version = "0.24.0"
+dependencies = [
+ "serialport",
+ "skyctl-core",
+ "skyctl-focuser",
+]
+
+[[package]]
+name = "skyctl-filterwheel"
+version = "0.24.0"
+dependencies = [
+ "libloading",
+ "log",
+ "skyctl-camera",
+ "skyctl-core",
+]
+
+[[package]]
+name = "skyctl-focuser"
+version = "0.24.0"
+dependencies = [
+ "libloading",
+ "log",
+ "serde_json",
+ "serialport",
+ "skyctl-core",
+]
+
+[[package]]
+name = "skyctl-mount"
+version = "0.24.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serialport",
+ "skyctl-core",
+ "zbus",
+]
+
+[[package]]
+name = "skyctl-ring"
+version = "0.24.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "skyctl-rotator"
+version = "0.24.0"
+dependencies = [
+ "libloading",
+ "log",
+ "skyctl-core",
+]
+
+[[package]]
+name = "skyctl-server"
+version = "0.24.0"
+dependencies = [
+ "axum",
+ "base64",
+ "chrono",
+ "chrono-tz",
+ "clap",
+ "env_logger",
+ "futures-util",
+ "jpeg-encoder",
+ "libc",
+ "log",
+ "schemars",
+ "serde",
+ "serde_json",
+ "skyctl-camera",
+ "skyctl-capture",
+ "skyctl-core",
+ "skyctl-cover",
+ "skyctl-filterwheel",
+ "skyctl-focuser",
+ "skyctl-mount",
+ "skyctl-ring",
+ "skyctl-rotator",
+ "skyctl-stack",
+ "skyctl-tracking",
+ "tokio",
+ "tokio-tungstenite",
+ "tower 0.4.13",
+ "tower-http",
+ "zbus",
+]
+
+[[package]]
+name = "skyctl-stack"
+version = "0.24.0"
+dependencies = [
+ "chrono",
+ "libc",
+ "realfft",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "skyctl-capture",
+ "skyctl-core",
+ "skyctl-ring",
+]
+
+[[package]]
+name = "skyctl-tracking"
+version = "0.24.0"
+dependencies = [
+ "schemars",
+ "serde",
+ "skyctl-core",
+ "thiserror 1.0.69",
+]
 
 [[package]]
 name = "slab"

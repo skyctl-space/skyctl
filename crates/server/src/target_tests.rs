@@ -1,11 +1,11 @@
 //! What the detector and the tracker make of the simulated Moon and planet scenes (use profiles, stage 3).
 //! These ran first as an experiment: the proposal inferred from the code that a 25 px planet is not found.
 
-use rustflare_camera::simulator::SimulatorDriver;
-use rustflare_core::camera::CameraDriver;
-use rustflare_core::sim::SimSky;
-use rustflare_core::Frame;
-use rustflare_tracking::{locate_planet, locate_sun, SunLocation};
+use skyctl_camera::simulator::SimulatorDriver;
+use skyctl_core::camera::CameraDriver;
+use skyctl_core::sim::SimSky;
+use skyctl_core::Frame;
+use skyctl_tracking::{locate_planet, locate_sun, SunLocation};
 use std::time::{Duration, Instant};
 
 pub fn scene(id: u8, controls: &[(&str, f64)]) -> Frame {
@@ -51,7 +51,7 @@ fn the_planet_tracker_and_the_model_hold_a_planet_in_the_seeing() {
     cam.set_control("sim_scene", 3.0).unwrap();
     cam.set_control("sim_seeing", 3.0).unwrap();
     let first = cam.capture(Duration::from_secs(1)).unwrap();
-    let mut tracker = rustflare_tracking::Tracker::planet(&first).expect("a planet is in view");
+    let mut tracker = skyctl_tracking::Tracker::planet(&first).expect("a planet is in view");
     assert_eq!(tracker.mode(), "planet");
     let mut model = crate::sunmodel::SunModel::default();
     model.set_gate_floor(8.0);

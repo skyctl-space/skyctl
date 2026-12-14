@@ -125,9 +125,9 @@ pub fn document() -> Value {
     json!({
         "openapi": "3.1.0",
         "info": {
-            "title": "RustFlare API",
+            "title": "SkyCtl API",
             "version": env!("CARGO_PKG_VERSION"),
-            "description": "The recorder, mount, tracker and guider of a RustFlare Pi. JSON over HTTP; errors are 400 {\"error\": \"...\"}. The web page uses only this API. \
+            "description": "The recorder, mount, tracker and guider of a SkyCtl Pi. JSON over HTTP; errors are 400 {\"error\": \"...\"}. The web page uses only this API. \
                 This is an access-controlled LAN service, not an internet service: set a password (on a plain http page it is not encrypted: use a network you trust) before giving anything outside your network access to it. \
                 Every operation carries a safety tag (`x-safety`, the first of its `tags`): an agent can be allowed `read` and `debug` freely and asked to confirm the rest. \
                 The state an agent reads most is `GET /api/status` (schema `Status`).",
@@ -137,7 +137,7 @@ pub fn document() -> Value {
         "tags": TAGS.iter().map(|(n, d)| json!({ "name": n, "description": d })).collect::<Vec<_>>(),
         "paths": paths,
         "components": {
-            "securitySchemes": { "basic": { "type": "http", "scheme": "basic", "description": "Only when a password is set (RUSTFLARE_PASSWORD): any user name, the password." } },
+            "securitySchemes": { "basic": { "type": "http", "scheme": "basic", "description": "Only when a password is set (SKYCTL_PASSWORD): any user name, the password." } },
             "schemas": schemas,
         },
     })
@@ -228,7 +228,7 @@ mod tests {
         assert_eq!(ids.len(), set.len(), "operation ids repeat");
     }
 
-    /// The committed copy for people and tools that read the repository: `UPDATE_OPENAPI=1 cargo test -p rustflare-server openapi` writes it. The version
+    /// The committed copy for people and tools that read the repository: `UPDATE_OPENAPI=1 cargo test -p skyctl-server openapi` writes it. The version
     /// is the release's and is left out of the comparison.
     #[test]
     fn the_committed_copy_is_the_generated_document() {
@@ -238,10 +238,10 @@ mod tests {
             std::fs::write(&path, serde_json::to_string_pretty(&gen).unwrap() + "\n").unwrap();
             return;
         }
-        let on_disk: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("docs/reference/openapi.json exists: UPDATE_OPENAPI=1 cargo test -p rustflare-server openapi")).unwrap();
+        let on_disk: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("docs/reference/openapi.json exists: UPDATE_OPENAPI=1 cargo test -p skyctl-server openapi")).unwrap();
         let (mut a, mut b) = (gen.take(), on_disk);
         a["info"]["version"] = Value::Null;
         b["info"]["version"] = Value::Null;
-        assert!(a == b, "docs/reference/openapi.json is out of date: run  UPDATE_OPENAPI=1 cargo test -p rustflare-server openapi");
+        assert!(a == b, "docs/reference/openapi.json is out of date: run  UPDATE_OPENAPI=1 cargo test -p skyctl-server openapi");
     }
 }

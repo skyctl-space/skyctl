@@ -11,8 +11,8 @@
 //! checked by eye with the fitted circle drawn on each. Two short limbs in a corner of the frame are missed on purpose (nothing is
 //! better than a wrong circle): `p01` and `q01` of the same session are not in the set.
 
-use rustflare_core::{Frame, PixelFormat};
-use rustflare_tracking::tracker::locate_moon;
+use skyctl_core::{Frame, PixelFormat};
+use skyctl_tracking::tracker::locate_moon;
 
 const SIDE: usize = 3008;
 const STEP: usize = 8;

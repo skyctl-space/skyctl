@@ -6,7 +6,7 @@ labels: bug
 
 **What happened, and what you expected**
 
-**Equipment** (camera, mount and how it is connected, Pi model, RustFlare version from `dpkg -s rustflare`)
+**Equipment** (camera, mount and how it is connected, Pi model, SkyCtl version from `dpkg -s skyctl`)
 
 **Logs** (please attach what you can; none of it contains your location)
 - `GET /api/debug/events?n=300`

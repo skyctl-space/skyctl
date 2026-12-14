@@ -1,15 +1,15 @@
 [package]
-name = "rustflare-capture"
+name = "skyctl-capture"
 publish = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-rustflare-core.workspace = true
+skyctl-core.workspace = true
 png = "0.17"
 libc = "0.2"
-rustflare-ring.workspace = true
+skyctl-ring.workspace = true
 log.workspace = true
 
 [dev-dependencies]

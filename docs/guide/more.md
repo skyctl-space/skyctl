@@ -13,7 +13,7 @@ The tab starts with a short, neutral card: *Optical setup* and *Calibration*, ea
 
 ## Optical setup
 
-Choose the optical setup (below), or make one with the telescope's native focal length and, if you use one, the Barlow or reducer factor. RustFlare shows the effective focal length, the image scale and how large the Sun should be in pixels, and tells you when the measured Sun disagrees.
+Choose the optical setup (below), or make one with the telescope's native focal length and, if you use one, the Barlow or reducer factor. SkyCtl shows the effective focal length, the image scale and how large the Sun should be in pixels, and tells you when the measured Sun disagrees.
 
 ### Sampling report
 

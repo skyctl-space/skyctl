@@ -19,7 +19,7 @@ def kv(path, sep=None):
             try: d[p[0]] = int(p[1])
             except ValueError: pass
     return d
-pid = int(subprocess.check_output(["pgrep", "-x", "rustflare-serve"]).split()[0]) if subprocess.run(["pgrep", "-x", "rustflare-serve"], capture_output=True).returncode == 0 else int(subprocess.check_output(["systemctl", "show", "-p", "MainPID", "--value", "rustflare"]).strip())
+pid = int(subprocess.check_output(["pgrep", "-x", "skyctl-serve"]).split()[0]) if subprocess.run(["pgrep", "-x", "skyctl-serve"], capture_output=True).returncode == 0 else int(subprocess.check_output(["systemctl", "show", "-p", "MainPID", "--value", "skyctl"]).strip())
 def threads():
     out = {}
     for t in os.listdir(f"/proc/{pid}/task"):
@@ -63,5 +63,5 @@ lst = call("GET", "/files/list?path=" + day)["entries"]
 mine = [e for e in lst if name in e["name"]]
 frames = sum(call("GET", "/files/stats?path=" + e["path"]).get("frames_present", 0) for e in mine if e["name"].endswith(".ser"))
 for e in mine: call("POST", "/files/delete", {"path": e["path"], "confirm": True})
-json.dump({"label": label, "secs": secs, "buffer_mb": buf, "version": subprocess.check_output(["dpkg-query", "-W", "-f", "${Version}", "rustflare"]).decode(), "t_start": t_start, "t_end": t_end, "frames_written": frames, "events": ev, "samples": samples}, open(f"/tmp/baseline-{label}.json", "w"))
+json.dump({"label": label, "secs": secs, "buffer_mb": buf, "version": subprocess.check_output(["dpkg-query", "-W", "-f", "${Version}", "skyctl"]).decode(), "t_start": t_start, "t_end": t_end, "frames_written": frames, "events": ev, "samples": samples}, open(f"/tmp/baseline-{label}.json", "w"))
 print("done", label, frames, len(samples), len(ev))

@@ -1,7 +1,7 @@
 //! Flat-field capture logic: find an exposure that puts the mean level at a
 //! target fraction of full scale, then average the frames into a master flat.
 
-use rustflare_core::{Error, Frame, PixelFormat, Result};
+use skyctl_core::{Error, Frame, PixelFormat, Result};
 
 #[derive(Clone, Copy, Debug)]
 pub struct FlatTarget {

@@ -1,11 +1,11 @@
 //! Masters in the calibration library (ADR 0033): a dark or flat is saved as the 32-bit float FITS of its mean (`<stem>_master.fits`), and
 //! its raw frames (`<stem>.ser`) are deleted once that file has been written and read back. This module has the header of a master, the
 //! deletion of the frames and the migration that does the same to a library of older recordings. The reading is in
-//! `rustflare_stack::master` (the stacker and the live view read it the same way).
+//! `skyctl_stack::master` (the stacker and the live view read it the same way).
 
 use crate::calkey::{CalKey, Kind};
-use rustflare_stack::fits::Extra;
-use rustflare_stack::master::{self, int, num, text};
+use skyctl_stack::fits::Extra;
+use skyctl_stack::master::{self, int, num, text};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -250,7 +250,7 @@ pub fn migrate(root: &Path, dry_run: bool, remove_frames: bool) -> Result<Report
         let m_path = master::master_path(&stem);
         let fbytes = frame_bytes(&ser);
         let mut item = Item { file: rel, action: "convert", frame_bytes: fbytes, ..Default::default() };
-        let opened = rustflare_stack::ser::Ser::open(&ser);
+        let opened = skyctl_stack::ser::Ser::open(&ser);
         let (sw, sh, sn) = match &opened {
             Ok(s) => (s.width, s.height, s.frames()),
             Err(e) => {
@@ -291,7 +291,7 @@ pub fn migrate(root: &Path, dry_run: bool, remove_frames: bool) -> Result<Report
             item.master_bytes = new_master_bytes;
             report.converted += 1;
             if !dry_run {
-                let built = rustflare_stack::calib::mean_of_ser(&ser).and_then(|(w, h, mean)| {
+                let built = skyctl_stack::calib::mean_of_ser(&ser).and_then(|(w, h, mean)| {
                     let note = std::fs::read(master::note_path(&ser)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
                     let key = note.as_ref().and_then(crate::calkey::read_from_note);
                     let detail = |k: &str| note.as_ref().and_then(|n| n.get("details")).and_then(|d| d.get(k)).cloned();
@@ -346,7 +346,7 @@ pub fn migrate(root: &Path, dry_run: bool, remove_frames: bool) -> Result<Report
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustflare_core::{Frame, PixelFormat};
+    use skyctl_core::{Frame, PixelFormat};
 
     fn dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rf-calmaster-{name}-{}", std::process::id()));
@@ -364,7 +364,7 @@ mod tests {
         let d = root.join("calibration/cam").join(sub);
         std::fs::create_dir_all(&d).unwrap();
         let ser = d.join(format!("{name}.ser"));
-        let mut w = rustflare_capture::ser::SerWriter::create(&ser, 8, 6, PixelFormat::Mono16, "cam", "test").unwrap();
+        let mut w = skyctl_capture::ser::SerWriter::create(&ser, 8, 6, PixelFormat::Mono16, "cam", "test").unwrap();
         for i in 0..n {
             let data: Vec<u8> = (0..48u16).flat_map(|p| (base + p * 3 + i as u16 * 7).to_le_bytes()).collect();
             w.write_frame(&Frame::new(8, 6, PixelFormat::Mono16, data)).unwrap();
@@ -393,14 +393,14 @@ mod tests {
     fn a_master_from_the_capture_equals_the_mean_the_stacker_builds_from_the_frames() {
         let root = dir("equal");
         let ser = entry(&root, "darks", "dark_a", 5, 100);
-        let mut acc = rustflare_capture::FlatAccumulator::new(8, 6, PixelFormat::Mono16);
-        let s = rustflare_stack::ser::Ser::open(&ser).unwrap();
+        let mut acc = skyctl_capture::FlatAccumulator::new(8, 6, PixelFormat::Mono16);
+        let s = skyctl_stack::ser::Ser::open(&ser).unwrap();
         for i in 0..s.frames() {
             let px = s.read_frame(i).unwrap();
             acc.add(&Frame::new(8, 6, PixelFormat::Mono16, px.iter().flat_map(|v| v.to_le_bytes()).collect())).unwrap();
         }
         let from_capture = acc.master_f32().unwrap();
-        let (_, _, from_stacker) = rustflare_stack::calib::mean_of_ser(&ser).unwrap();
+        let (_, _, from_stacker) = skyctl_stack::calib::mean_of_ser(&ser).unwrap();
         assert!(from_capture.iter().zip(&from_stacker).all(|(a, b)| a.to_bits() == b.to_bits()));
         let stem = master::stem_of(&ser);
         let k = key();
@@ -449,7 +449,7 @@ mod tests {
         let root = dir("migrate");
         let a = entry(&root, "darks", "dark_a", 4, 100);
         let b = entry(&root, "flats", "flat_b", 6, 5000);
-        let (_, _, mean_a) = rustflare_stack::calib::mean_of_ser(&a).unwrap();
+        let (_, _, mean_a) = skyctl_stack::calib::mean_of_ser(&a).unwrap();
         let snapshot = |r: &Path| -> Vec<String> {
             let mut v: Vec<String> = walk(r).iter().map(|p| format!("{} {}", p.display(), std::fs::metadata(p).unwrap().len())).collect();
             v.sort();

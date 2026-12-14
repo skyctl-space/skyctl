@@ -50,14 +50,14 @@ for (const wide of [false, true]) test(`every step of every guide points at a co
 test('the first run asks what you want to do and does not come back', async ({ page }) => {
   await put(page, '/ui', { key: 'ui.tour_seen', value: false })
   await page.goto('/')
-  const welcome = page.getByRole('dialog', { name: 'Welcome to RustFlare' })
+  const welcome = page.getByRole('dialog', { name: 'Welcome to SkyCtl' })
   await expect(welcome).toBeVisible()
   await welcome.getByRole('button', { name: 'Just record a video' }).click()
   await expect(page.locator('.tour-head')).toContainText('Capture a video')
   await page.keyboard.press('Escape')
   await expect(page.locator('.tour')).toHaveCount(0)
   await page.reload()
-  await expect(page.getByRole('dialog', { name: 'Welcome to RustFlare' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Welcome to SkyCtl' })).toHaveCount(0)
 })
 
 test('a jargon word opens its meaning and the glossary finds it', async ({ page }) => {

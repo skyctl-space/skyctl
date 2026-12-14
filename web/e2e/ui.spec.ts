@@ -605,7 +605,7 @@ test('Stacking: the stacker, its settings, and the stacks it made are looked at 
   await expect.poll(async () => (await post(page, '/capture/sequence', { name: 'stackme', frames: 12, format: 'ser' })).text(), { timeout: 10_000 }).toContain('buffer_frames')
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).capture.state, { timeout: 20_000 }).toBe('idle')
   await page.waitForTimeout(1500)
-  execFileSync(path.resolve('../target/release/rustflare-stack'), ['session', path.resolve('.e2e-data/data'), '--threads', '2'])
+  execFileSync(path.resolve('../target/release/skyctl-stack'), ['session', path.resolve('.e2e-data/data'), '--threads', '2'])
 
   await page.goto('/')
   await page.getByRole('tab', { name: /^More/ }).click()
@@ -1098,7 +1098,7 @@ test('USB trouble older than an hour is not shown', async ({ page }) => {
 
 test('Settings, Storage: Eject drive sits beside the drive name, says what it does, and "Safe to unplug" stays after it worked', async ({ page }) => {
   const st = { ejected: false }
-  const drive = { path: '/media/x/DRIVE/rustflare', label: 'DRIVE', mount_point: '/media/x/DRIVE', fstype: 'exfat', total: 1e12, free: 5e11, max_file_bytes: null, available: true, problem: null as string | null, internal: false, reserve_bytes: 0, link_mbps: 5000 }
+  const drive = { path: '/media/x/DRIVE/skyctl', label: 'DRIVE', mount_point: '/media/x/DRIVE', fstype: 'exfat', total: 1e12, free: 5e11, max_file_bytes: null, available: true, problem: null as string | null, internal: false, reserve_bytes: 0, link_mbps: 5000 }
   await page.route('**/api/storage', async (route) => {
     if (route.request().method() !== 'GET') return route.continue()
     const gone = { ...drive, available: false, problem: 'not mounted', mount_point: null }

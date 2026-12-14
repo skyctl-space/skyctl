@@ -52,7 +52,7 @@
   {
     "id": "raw",
     "term": "Raw",
-    "short": "Unprocessed data straight from the sensor. RustFlare always records raw; any colour or stretch you see is only for display."
+    "short": "Unprocessed data straight from the sensor. SkyCtl always records raw; any colour or stretch you see is only for display."
   },
   {
     "id": "stretch",
@@ -287,7 +287,7 @@
   {
     "id": "plate-solving",
     "term": "Plate solving",
-    "short": "Finding where the telescope points by recognising the stars in a picture. RustFlare then says how far the mount is from that, and you can sync the mount to the real position."
+    "short": "Finding where the telescope points by recognising the stars in a picture. SkyCtl then says how far the mount is from that, and you can sync the mount to the real position."
   },
   {
     "id": "index-files",

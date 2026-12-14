@@ -30,7 +30,7 @@
 //! So the pad stops at 400x on that board (mount type 0x45, [`top_speed`]); other boards keep 800x.
 
 use crate::ioptron::Port;
-use rustflare_core::{Axis, Error, LinkInfo, Mount, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
+use skyctl_core::{Axis, Error, LinkInfo, Mount, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
@@ -129,7 +129,7 @@ impl SkyWatcher<Box<dyn serialport::SerialPort>> {
     pub fn open(device: &str) -> Result<Self> {
         let mut last = String::new();
         for baud in BAUDS {
-            let port = rustflare_core::serial::open(serialport::new(device, baud)
+            let port = skyctl_core::serial::open(serialport::new(device, baud)
                 .data_bits(serialport::DataBits::Eight)
                 .flow_control(serialport::FlowControl::None)
                 .parity(serialport::Parity::None)
@@ -148,7 +148,7 @@ impl SkyWatcher<Box<dyn serialport::SerialPort>> {
 /// Asks a serial port whether a Sky-Watcher motor controller is behind it (read-only: `:e1`, at 115200 and then 9600 baud). Returns the model.
 pub fn probe(device: &str) -> Option<String> {
     for baud in BAUDS {
-        let mut port = rustflare_core::serial::open_simple(device, baud, Duration::from_millis(500)).ok()?;
+        let mut port = skyctl_core::serial::open_simple(device, baud, Duration::from_millis(500)).ok()?;
         if let Ok(v) = talk(&mut port, 'e', 1, "") {
             if let Some(m) = model_from_version(&v) { return Some(m); }
         }

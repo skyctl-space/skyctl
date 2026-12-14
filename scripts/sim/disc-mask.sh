@@ -1,9 +1,9 @@
 #!/bin/bash
 # Prominence lane with the coronagraph: the recorded frames stay raw (disc not blacked out), the disc position of every frame is in the
 # notes file, and the stacker finds the disc in the stack and draws the black disc after stacking, only if "disc_mask" is on.
-R="$(cd "$(dirname "$0")/../.." && pwd)"; T="${TMPDIR:-/tmp}/rustflare-sim/disc-mask"; rm -rf "$T"; mkdir -p "$T/cfg" "$T/data"
-S="$R/target/release/rustflare-stack"
-"$R/target/release/rustflare-server" --bind 127.0.0.1:18125 --web-dir "$R/web/dist" --data-dir "$T/data" --config-file "$T/cfg/c.json" >"$T/log" 2>&1 & PID=$!
+R="$(cd "$(dirname "$0")/../.." && pwd)"; T="${TMPDIR:-/tmp}/skyctl-sim/disc-mask"; rm -rf "$T"; mkdir -p "$T/cfg" "$T/data"
+S="$R/target/release/skyctl-stack"
+"$R/target/release/skyctl-server" --bind 127.0.0.1:18125 --web-dir "$R/web/dist" --data-dir "$T/data" --config-file "$T/cfg/c.json" >"$T/log" 2>&1 & PID=$!
 SP=""; trap 'kill $PID $SP 2>/dev/null' EXIT; sleep 1.5
 A=http://127.0.0.1:18125/api; J='content-type: application/json'; FAIL=0
 post(){ curl -s -X "${3:-POST}" -H "$J" -d "${2:-{\}}" "$A$1"; }

@@ -1,6 +1,6 @@
 //! A simulated flip-flat whose cap takes 3 s to open or close, with a light of 0 to 255, so the screen can be tried without hardware.
 
-use rustflare_core::{CapState, Error, FlatCover, FlatCoverDriver, FlatCoverInfo, FlatCoverState, Result};
+use skyctl_core::{CapState, Error, FlatCover, FlatCoverDriver, FlatCoverInfo, FlatCoverState, Result};
 use std::time::{Duration, Instant};
 
 const SWING: Duration = Duration::from_secs(3);

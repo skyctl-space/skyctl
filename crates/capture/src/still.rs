@@ -1,7 +1,7 @@
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
-use rustflare_core::{Error, Frame, PixelFormat, Result};
+use skyctl_core::{Error, Frame, PixelFormat, Result};
 
 /// Reads a grayscale 8 or 16-bit PNG (the format `write_png` produces) back into a frame.
 pub fn read_png(path: &Path) -> Result<Frame> {

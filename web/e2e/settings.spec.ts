@@ -79,7 +79,7 @@ test('Box and Security say what they are today, with no invented controls', asyn
   await expect(box).toContainText('when the setup arrives')
   await page.goto('/#settings/security')
   const sec = page.getByTestId('security-page')
-  await expect(sec).toContainText('/etc/default/rustflare')
+  await expect(sec).toContainText('/etc/default/skyctl')
   await expect(sec.getByRole('link', { name: 'Read how to set a password' })).toHaveAttribute('href', /phone-setup/)
   await expect(sec.getByRole('textbox')).toHaveCount(0)
 })
@@ -89,7 +89,7 @@ test('Help and records is one page: diagnostics, session log, folder names, vers
   const help = page.getByTestId('help-page')
   for (const h of ['Send diagnostics', 'Session log', 'Folder names', 'Version and acknowledgements', 'On this phone']) await expect(help.getByRole('heading', { name: h })).toBeVisible()
   await expect(page.getByTestId('help-phone')).toContainText("Auto-Lock to Never")
-  await expect(page.getByTestId('about-version')).toContainText('RustFlare')
+  await expect(page.getByTestId('about-version')).toContainText('SkyCtl')
 })
 
 test('a deep link from the Aim tab: Set your site first opens Settings at Site and clock', async ({ page }) => {
@@ -114,7 +114,7 @@ test('a deep link from the Aim tab: Set your site first opens Settings at Site a
 test('a storage notice in the status bar opens Settings at Storage', async ({ page }) => {
   await page.route('**/api/storage', async (route) => {
     if (route.request().method() !== 'GET') return route.continue()
-    const gone = { path: '/media/x/DRIVE/rustflare', label: 'DRIVE', mount_point: null, fstype: 'exfat', total: 1e12, free: 0, max_file_bytes: null, available: false, problem: 'not mounted', internal: false, reserve_bytes: 0, link_mbps: null }
+    const gone = { path: '/media/x/DRIVE/skyctl', label: 'DRIVE', mount_point: null, fstype: 'exfat', total: 1e12, free: 0, max_file_bytes: null, available: false, problem: 'not mounted', internal: false, reserve_bytes: 0, link_mbps: null }
     await route.fulfill({ json: { current: gone, candidates: [] } })
   })
   await page.goto('/')
@@ -181,8 +181,8 @@ test('Language is in Settings, kept on this phone, and the header has no languag
 test('a section registered by another UI shows up in the list, opens by its hash and can replace a shared one', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => {
-    const w = window as unknown as { rustflareSettings: { registerSection: (s: Record<string, unknown>) => void } }
-    w.rustflareSettings.registerSection({
+    const w = window as unknown as { skyctlSettings: { registerSection: (s: Record<string, unknown>) => void } }
+    w.skyctlSettings.registerSection({
       id: 'fake', title: 'Guide camera', icon: 'sliders', group: 'place', order: 50, scope: 'box', safeDuringRecording: true,
       summary: () => ({ text: 'a made-up section' }),
       render: () => 'The fake page',
@@ -196,8 +196,8 @@ test('a section registered by another UI shows up in the list, opens by its hash
   expect(new URL(page.url()).hash).toBe('#settings/fake')
   // a section may hide itself by mode
   await page.evaluate(() => {
-    const w = window as unknown as { rustflareSettings: { registerSection: (s: Record<string, unknown>) => void } }
-    w.rustflareSettings.registerSection({ id: 'fake', title: 'Guide camera', icon: 'sliders', group: 'place', order: 50, scope: 'box', safeDuringRecording: true, when: () => 'hide', summary: () => ({ text: '' }), render: () => null })
+    const w = window as unknown as { skyctlSettings: { registerSection: (s: Record<string, unknown>) => void } }
+    w.skyctlSettings.registerSection({ id: 'fake', title: 'Guide camera', icon: 'sliders', group: 'place', order: 50, scope: 'box', safeDuringRecording: true, when: () => 'hide', summary: () => ({ text: '' }), render: () => null })
   })
   await expect(page.getByTestId('settings-row-fake')).toHaveCount(0)
 })
@@ -206,8 +206,8 @@ test('a section that needs attention puts the one dot on the gear and changes it
   await page.goto('/')
   await expect(gear(page)).toBeVisible()
   await page.evaluate(() => {
-    const w = window as unknown as { rustflareSettings: { registerSection: (s: Record<string, unknown>) => void } }
-    w.rustflareSettings.registerSection({ id: 'fake-sec', title: 'Fake security', icon: 'lock', group: 'box', order: 90, scope: 'box', safeDuringRecording: true, attention: () => true, summary: () => ({ text: 'no password' }), render: () => null })
+    const w = window as unknown as { skyctlSettings: { registerSection: (s: Record<string, unknown>) => void } }
+    w.skyctlSettings.registerSection({ id: 'fake-sec', title: 'Fake security', icon: 'lock', group: 'box', order: 90, scope: 'box', safeDuringRecording: true, attention: () => true, summary: () => ({ text: 'no password' }), render: () => null })
   })
   await expect(page.getByRole('button', { name: 'Settings. Security needs attention.' })).toBeVisible()
 })

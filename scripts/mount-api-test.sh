@@ -2,8 +2,8 @@
 # Exercises the mount state/home API against the SIMULATOR mount (never touches real hardware).
 #   scripts/mount-api-test.sh [path-to-server-binary]
 set -u
-BIN="${1:-./target/release/rustflare-server}"
-T="${TMPDIR:-/tmp}/rustflare-mount-test-$$"
+BIN="${1:-./target/release/skyctl-server}"
+T="${TMPDIR:-/tmp}/skyctl-mount-test-$$"
 mkdir -p "$T"
 A=http://127.0.0.1:18096/api
 "$BIN" --bind 127.0.0.1:18096 --data-dir "$T/data" --config-file "$T/cfg.json" >"$T/log" 2>&1 &

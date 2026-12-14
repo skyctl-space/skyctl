@@ -1,9 +1,9 @@
 #!/bin/bash
 # The recorder and the stacker together on the simulators: .ready markers, the capture-state file, the stacker pausing while a
 # recording writes frames, then stacking everything once it is idle (and doing nothing the second time).
-R="$(cd "$(dirname "$0")/../.." && pwd)"; T="${TMPDIR:-/tmp}/rustflare-sim/stacker"; rm -rf "$T"; mkdir -p "$T/cfg" "$T/data"
-S="$R/target/release/rustflare-stack"
-"$R/target/release/rustflare-server" --bind 127.0.0.1:18123 --web-dir "$R/web/dist" --data-dir "$T/data" --config-file "$T/cfg/c.json" >"$T/log" 2>&1 & PID=$!
+R="$(cd "$(dirname "$0")/../.." && pwd)"; T="${TMPDIR:-/tmp}/skyctl-sim/stacker"; rm -rf "$T"; mkdir -p "$T/cfg" "$T/data"
+S="$R/target/release/skyctl-stack"
+"$R/target/release/skyctl-server" --bind 127.0.0.1:18123 --web-dir "$R/web/dist" --data-dir "$T/data" --config-file "$T/cfg/c.json" >"$T/log" 2>&1 & PID=$!
 trap 'kill $PID 2>/dev/null' EXIT; sleep 1.5
 A=http://127.0.0.1:18123/api; J='content-type: application/json'; FAIL=0
 post(){ curl -s -X POST -H "$J" -d "${2:-{\}}" "$A$1" >/dev/null; }

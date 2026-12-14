@@ -42,7 +42,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
   ].sort((a, b) => RANK[a.tone] - RANK[b.tone])
   const first = entries[0]
   const tone = first?.tone ?? ''
-  const text = !connected && !status ? t('statusbar.connecting_to_the_rustflare_server') : first?.text ?? ''
+  const text = !connected && !status ? t('statusbar.connecting_to_the_skyctl_server') : first?.text ?? ''
   const shownTone = !connected && !status ? 'warn' : tone
   const count = entries.length
   const done = (f: () => void) => () => { setOpen(false); f() }
@@ -56,7 +56,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
           <svg className="sbar-chev" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path d="M3 10.5l5-5 5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
       ) : <span className="sbar-btn"><span className="sbar-idle">{t('statusbar.ready')}</span></span>}
-      {status?.version && <span className="sbar-ver" title={t('statusbar.rustflare_version')}>v{status.version}</span>}
+      {status?.version && <span className="sbar-ver" title={t('statusbar.skyctl_version')}>v{status.version}</span>}
       {first?.action && <button type="button" className="sbar-dismiss sbar-action" onClick={act(first.action)}>{first.action.label}</button>}
       {first?.dismiss && <button type="button" className="sbar-dismiss" title={t('statusbar.hide_this_message_it_comes')} onClick={done(first.dismiss)}>{t('statusbar.dismiss')}</button>}
       {open && first && (

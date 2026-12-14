@@ -1,6 +1,6 @@
 # Plate solving: where is the telescope really pointing?
 
-A Go to sends the mount to a position it computes from its own model, and the model is only as good as the polar alignment and the last sync. **Plate solving** checks the result against the sky itself: it takes the picture on the screen, recognises the stars in it, and works out exactly where the telescope points. RustFlare then tells you how far the mount is from that, and you decide what to do: **Sync** the mount to the real position, or **Sync and go to** the Moon or a planet.
+A Go to sends the mount to a position it computes from its own model, and the model is only as good as the polar alignment and the last sync. **Plate solving** checks the result against the sky itself: it takes the picture on the screen, recognises the stars in it, and works out exactly where the telescope points. SkyCtl then tells you how far the mount is from that, and you decide what to do: **Sync** the mount to the real position, or **Sync and go to** the Moon or a planet.
 
 Nothing moves by itself. The button is on the picture, for the Moon, Planet and Other profiles (the Sun has no stars to solve with, and it has its own sync).
 
@@ -9,8 +9,8 @@ Nothing moves by itself. The button is on the picture, for the Moon, Planet and 
 
 ## What it needs
 
-1. **The solver program**, `solve-field` from astrometry.net (free, BSD licensed). The RustFlare package recommends it, so `sudo apt install rustflare` brings it in on Debian and Ubuntu; otherwise `sudo apt install astrometry.net`.
-2. **Index files**: the star patterns it matches against. They are big, and the longer your focal length the more you need, because a long focal length sees a small piece of sky. RustFlare downloads them for you in the background, from *More, Plate solving*.
+1. **The solver program**, `solve-field` from astrometry.net (free, BSD licensed). The SkyCtl package recommends it, so `sudo apt install skyctl` brings it in on Debian and Ubuntu; otherwise `sudo apt install astrometry.net`.
+2. **Index files**: the star patterns it matches against. They are big, and the longer your focal length the more you need, because a long focal length sees a small piece of sky. SkyCtl downloads them for you in the background, from *More, Plate solving*.
 3. **Stars in the picture.** Take a **long exposure**, 5 to 30 seconds, with the gain up: the live view at video exposures shows no stars. Aim at a part of the sky with some stars, not at the Moon's glare.
 
 ## Choose how much to install
@@ -49,7 +49,7 @@ A first real sky at about 6500 mm (the edge of M42, a 6 arcminute picture) did n
 - **A shorter focal length for the solve**: with a focal reducer or without the Barlow the picture is 2 to 3 times wider and holds 4 to 10 times the stars. Sync with that, then put the Barlow back.
 - A bright star in the picture does not help by itself: the quads the solver matches need four stars close together.
 
-RustFlare's own star finder helps with one thing: at a long focal length the stars are 8 to 14 pixels wide, and the sensor has fixed bright spots (hot pixels, 2 to 3 pixels wide) that `solve-field` ranks among the best stars. The solver is therefore first given a list of the stars found here, without anything much narrower than the brightest stars, and looks at the picture itself only if that list does not solve (see [the M42 note](../project/2026-12-07-plate-solve-m42-6500mm.md)).
+SkyCtl's own star finder helps with one thing: at a long focal length the stars are 8 to 14 pixels wide, and the sensor has fixed bright spots (hot pixels, 2 to 3 pixels wide) that `solve-field` ranks among the best stars. The solver is therefore first given a list of the stars found here, without anything much narrower than the brightest stars, and looks at the picture itself only if that list does not solve (see [the M42 note](../project/2026-12-07-plate-solve-m42-6500mm.md)).
 
 ## Using it
 

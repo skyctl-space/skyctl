@@ -19,13 +19,14 @@ for (const [w, h] of [[320, 556], [360, 640], [390, 844]] as const) {
       const title = await page.locator('.top h1').boundingBox()
       const firstBtn = await page.locator('.top .helpbtn').boundingBox()
       if (w > 340) {
-        expect(title!.width).toBeGreaterThan(60)
+        // "SkyCtl" is 47 px wide at 15.2 px (52 px at 16.8 px): a title narrower than 40 px would be cut. (It was 60 for the longer old name.)
+        expect(title!.width).toBeGreaterThan(40)
         expect(title!.x + title!.width).toBeLessThanOrEqual(firstBtn!.x + 1)
         expect(await page.locator('.top h1').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
       } else {
         // 340 px or less: the wordmark's text goes (the h1 stays for a screen reader) so the five buttons never wrap
         expect(title!.width).toBeLessThanOrEqual(2)
-        await expect(page.locator('.top h1')).toHaveText('RustFlare')
+        await expect(page.locator('.top h1')).toHaveText('SkyCtl')
       }
       await expect(page.locator('.top .mark')).toBeVisible()
       // the header buttons are icons here, all inside the screen, and still touch sized

@@ -1,6 +1,6 @@
 //! A camera that is plugged in but cannot be used because its vendor library is not installed: said in the status (so in the status bar), not only in a log.
 //!
-//! The libraries are loaded at run time (ADR 0014) and ship with the package in /opt/rustflare/lib (ADR 0043), so a build or machine without them (a developer build, an unsupported architecture) simply lists no ZWO camera, and a person with a camera on the bus
+//! The libraries are loaded at run time (ADR 0014) and ship with the package in /opt/skyctl/lib (ADR 0043), so a build or machine without them (a developer build, an unsupported architecture) simply lists no ZWO camera, and a person with a camera on the bus
 //! has no way to know why. A small thread looks at the USB bus every few seconds (Linux: the files under /sys, no `lsusb`, no SDK) and, for a
 //! device of a vendor whose library is missing, publishes what is wrong and how to fix it. Nothing here opens a camera.
 
@@ -57,11 +57,11 @@ pub enum SdkState {
     Failed(String),
 }
 
-const STEPS: &str = "RustFlare's package ships ZWO's libraries in /opt/rustflare/lib, so this build has none for this computer or they were removed: reinstall the package (sudo apt install --reinstall rustflare) from the project's releases, or, for a developer build, install the package libasi, which is in a section of the archive that is off by default (Ubuntu: multiverse, Debian: non-free). \
+const STEPS: &str = "SkyCtl's package ships ZWO's libraries in /opt/skyctl/lib, so this build has none for this computer or they were removed: reinstall the package (sudo apt install --reinstall skyctl) from the project's releases, or, for a developer build, install the package libasi, which is in a section of the archive that is off by default (Ubuntu: multiverse, Debian: non-free). \
 Ubuntu: sudo apt install software-properties-common && sudo add-apt-repository multiverse && sudo apt update && sudo apt install libasi. \
 Debian 12: sudo sed -i -E '/^deb /{/non-free( |$)/!s/$/ non-free/}' /etc/apt/sources.list && sudo apt update && sudo apt install libasi. \
 Debian 13: sudo sed -i 's/^Components: .*/Components: main contrib non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources && sudo apt update && sudo apt install libasi. \
-Or set RUSTFLARE_ASI_LIB (RUSTFLARE_EFW_LIB) to ZWO's library. Then: sudo systemctl restart rustflare. (An old copy of the SDK put in /usr/lib by hand is not used first any more, but a copy named by RUSTFLARE_ASI_LIB is: unset it if it is too old for a recent camera.)";
+Or set SKYCTL_ASI_LIB (SKYCTL_EFW_LIB) to ZWO's library. Then: sudo systemctl restart skyctl. (An old copy of the SDK put in /usr/lib by hand is not used first any more, but a copy named by SKYCTL_ASI_LIB is: unset it if it is too old for a recent camera.)";
 
 /// USB vendor id 0547. ToupTek's cameras and EFW use it (a 290M answers `0547:1368` "USB2.0 Camera", the EFW `0547:bf10` "FILTERWHEEL", both
 /// made by "TT"), but it was first Anchor Chips', now Cypress's: a Cypress EZ-USB development board has it too, which is why the message says
@@ -70,10 +70,10 @@ pub(crate) const TOUPTEK: u16 = 0x0547;
 
 /// How to get libtoupcam when the package's own copy is not there. The package ships it (ToupTek support allowed it, 2026-12-14: ADR 0043, addendum), so a package for
 /// this computer has it and this build lacks it (built without it, another CPU architecture, removed).
-const TOUPTEK_STEPS: &str = "RustFlare's package ships ToupTek's library in /opt/rustflare/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall rustflare) from the project's releases. \
+const TOUPTEK_STEPS: &str = "SkyCtl's package ships ToupTek's library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall skyctl) from the project's releases. \
 Or on Ubuntu: install the package libtoupcam of the INDI drivers: sudo apt install software-properties-common && sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libtoupcam. \
-Debian, Raspberry Pi OS or any other system: download ToupTek's SDK (toupcamsdk, from touptek-astro.com), copy its libtoupcam.so for this computer (linux/x64, or linux/arm64 on a Raspberry Pi) to /usr/local/lib and run sudo ldconfig, and install the udev rule that comes with it (99-toupcam.rules, in /etc/udev/rules.d); or leave the file where it is and name it in the service: sudo systemctl edit rustflare, then add [Service] and Environment=RUSTFLARE_TOUPCAM_LIB=/full/path/libtoupcam.so. \
-Then: sudo systemctl restart rustflare.";
+Debian, Raspberry Pi OS or any other system: download ToupTek's SDK (toupcamsdk, from touptek-astro.com), copy its libtoupcam.so for this computer (linux/x64, or linux/arm64 on a Raspberry Pi) to /usr/local/lib and run sudo ldconfig, and install the udev rule that comes with it (99-toupcam.rules, in /etc/udev/rules.d); or leave the file where it is and name it in the service: sudo systemctl edit skyctl, then add [Service] and Environment=SKYCTL_TOUPCAM_LIB=/full/path/libtoupcam.so. \
+Then: sudo systemctl restart skyctl.";
 
 /// A ToupTek device that is a filter wheel (the EFW reports "FILTERWHEEL").
 fn is_toup_wheel(d: &UsbDevice) -> bool {
@@ -108,17 +108,17 @@ fn poa_wheel_problems(devices: &[UsbDevice], sdk: &SdkState) -> Vec<SdkProblem> 
     vec![SdkProblem { driver: "playerone".into(), vendor: "Player One".into(), product, kind: kind.into(), text, detail }]
 }
 
-const POA_STEPS: &str = "RustFlare's package ships Player One's filter wheel library in /opt/rustflare/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall rustflare) from the project's releases. Or download Player One's filter wheel SDK (player-one-astronomy.com, Software, SDK), copy lib/x64 (lib/arm64 on a Raspberry Pi) libPlayerOnePW.so.1.2.3 to /usr/local/lib as libPlayerOnePW.so and run sudo ldconfig, or set RUSTFLARE_PLAYERONE_WHEEL_LIB to the file (sudo systemctl edit rustflare, then [Service] and Environment=RUSTFLARE_PLAYERONE_WHEEL_LIB=/full/path/libPlayerOnePW.so). Then: sudo systemctl restart rustflare.";
+const POA_STEPS: &str = "SkyCtl's package ships Player One's filter wheel library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall skyctl) from the project's releases. Or download Player One's filter wheel SDK (player-one-astronomy.com, Software, SDK), copy lib/x64 (lib/arm64 on a Raspberry Pi) libPlayerOnePW.so.1.2.3 to /usr/local/lib as libPlayerOnePW.so and run sudo ldconfig, or set SKYCTL_PLAYERONE_WHEEL_LIB to the file (sudo systemctl edit skyctl, then [Service] and Environment=SKYCTL_PLAYERONE_WHEEL_LIB=/full/path/libPlayerOnePW.so). Then: sudo systemctl restart skyctl.";
 
 /// USB vendor id 1618: QHY's cameras, in the loader state (before the firmware is uploaded) and running.
 pub(crate) const QHY: u16 = 0x1618;
 
 /// How to get libqhyccd when the package's own copy is not there. The package ships it (the owner's decision of 2026-12-14, ADR 0055), so a package for this
 /// computer has it and this build lacks it (built without it, another CPU architecture, removed).
-const QHY_STEPS: &str = "RustFlare's package ships QHY's library in /opt/rustflare/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall rustflare) from the project's releases. \
+const QHY_STEPS: &str = "SkyCtl's package ships QHY's library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall skyctl) from the project's releases. \
 Or on Ubuntu: install the package libqhy of the INDI drivers: sudo apt install software-properties-common && sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libqhy. \
-Debian, Raspberry Pi OS or any other system: download QHY's SDK for Linux (qhyccd.com, Downloads), copy its libqhyccd.so.20 for this computer to /usr/local/lib and run sudo ldconfig (do NOT run the install.sh of that SDK: it replaces the system's fxload), or leave the file where it is and name it in the service: sudo systemctl edit rustflare, then add [Service] and Environment=RUSTFLARE_QHY_LIB=/full/path/libqhyccd.so.20. \
-Then: sudo systemctl restart rustflare.";
+Debian, Raspberry Pi OS or any other system: download QHY's SDK for Linux (qhyccd.com, Downloads), copy its libqhyccd.so.20 for this computer to /usr/local/lib and run sudo ldconfig (do NOT run the install.sh of that SDK: it replaces the system's fxload), or leave the file where it is and name it in the service: sudo systemctl edit skyctl, then add [Service] and Environment=SKYCTL_QHY_LIB=/full/path/libqhyccd.so.20. \
+Then: sudo systemctl restart skyctl.";
 
 /// A QHY device (USB vendor 1618) on the bus while libqhyccd is missing or would not load: one message for all of them.
 pub(crate) fn qhy_problems(devices: &[UsbDevice], qhy: &SdkState) -> Vec<SdkProblem> {
@@ -168,7 +168,7 @@ fn zwo_problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState) -> Vec<Sd
         let (kind, text, detail) = if missing {
             ("missing", format!("{what} is plugged in, but the ZWO SDK is not installed"), format!("{what} is on the USB bus, but the ZWO camera library (libASICamera2) was not found, so the camera cannot be listed or used. {STEPS}"))
         } else {
-            ("cannot_load", format!("{what} is plugged in, but the ZWO SDK would not load"), format!("{what} is on the USB bus, but the ZWO camera library (libASICamera2) could not be loaded: {why}. A library for another architecture, a missing dependency (libusb-1.0-0, libstdc++6) or a copy named by RUSTFLARE_ASI_LIB that is too old for the app or the camera are the usual reasons. {STEPS}"))
+            ("cannot_load", format!("{what} is plugged in, but the ZWO SDK would not load"), format!("{what} is on the USB bus, but the ZWO camera library (libASICamera2) could not be loaded: {why}. A library for another architecture, a missing dependency (libusb-1.0-0, libstdc++6) or a copy named by SKYCTL_ASI_LIB that is too old for the app or the camera are the usual reasons. {STEPS}"))
         };
         out.push(SdkProblem { driver: "asi".into(), vendor: "ZWO".into(), product, kind: kind.into(), text, detail });
     }
@@ -189,7 +189,7 @@ fn zwo_problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState) -> Vec<Sd
 /// The state of the ZWO SDK (this process tries to load it once and keeps the answer).
 #[cfg(feature = "asi")]
 fn zwo_state() -> SdkState {
-    match rustflare_camera::asi::sdk_error() {
+    match skyctl_camera::asi::sdk_error() {
         None => SdkState::Loaded,
         Some(e) => SdkState::Failed(e),
     }
@@ -204,7 +204,7 @@ fn zwo_state() -> SdkState {
 /// The state of the ZWO filter wheel library (`libEFWFilter`, in the same package as `libASICamera2`).
 #[cfg(feature = "efw")]
 fn efw_state() -> SdkState {
-    match rustflare_filterwheel::efw::sdk_error() {
+    match skyctl_filterwheel::efw::sdk_error() {
         None => SdkState::Loaded,
         Some(e) => SdkState::Failed(e),
     }
@@ -218,7 +218,7 @@ fn efw_state() -> SdkState {
 /// The state of Player One's filter wheel library (`libPlayerOnePW`).
 #[cfg(feature = "playerone-wheel")]
 fn poa_wheel_state() -> SdkState {
-    match rustflare_filterwheel::playerone::sdk_error() {
+    match skyctl_filterwheel::playerone::sdk_error() {
         None => SdkState::Loaded,
         Some(e) => SdkState::Failed(e),
     }
@@ -232,7 +232,7 @@ fn poa_wheel_state() -> SdkState {
 /// The state of ToupTek's `libtoupcam` (cameras and EFW).
 #[cfg(feature = "toupcam")]
 fn toup_state() -> SdkState {
-    match rustflare_camera::toupcam::sdk_error() {
+    match skyctl_camera::toupcam::sdk_error() {
         None => SdkState::Loaded,
         Some(e) => SdkState::Failed(e),
     }
@@ -247,7 +247,7 @@ fn toup_state() -> SdkState {
 /// The state of QHY's `libqhyccd`. Only asked while a QHY device (USB vendor 1618) is on the bus, so a computer without one never loads it.
 #[cfg(feature = "qhy")]
 fn qhy_state() -> SdkState {
-    match rustflare_camera::qhy::sdk_error() {
+    match skyctl_camera::qhy::sdk_error() {
         None => SdkState::Loaded,
         Some(e) => SdkState::Failed(e),
     }
@@ -267,7 +267,7 @@ pub struct ToupSdkInfo {
     pub version: Option<String>,
     /// True once the library is loaded (it loads when the cameras are first listed).
     pub loaded: bool,
-    /// True when the library in use is the copy that ships with RustFlare, or, before it is loaded, when that copy is installed.
+    /// True when the library in use is the copy that ships with SkyCtl, or, before it is loaded, when that copy is installed.
     pub bundled: bool,
 }
 
@@ -289,12 +289,12 @@ fn this_arch() -> &'static str { if cfg!(target_arch = "aarch64") { "arm64" } el
 pub fn toupcam_info() -> ToupSdkInfo {
     let packaged = || manifest_toupcam_version(MANIFEST, this_arch());
     #[cfg(feature = "toupcam")]
-    if let Some(st) = rustflare_camera::toupcam::sdk_status_if_loaded() {
+    if let Some(st) = skyctl_camera::toupcam::sdk_status_if_loaded() {
         if let (None, Some(p)) = (&st.error, &st.path) {
-            return ToupSdkInfo { version: st.version.clone().or_else(packaged), loaded: true, bundled: rustflare_core::vendorlib::is_bundled(p, &rustflare_core::vendorlib::bundled_dirs()) };
+            return ToupSdkInfo { version: st.version.clone().or_else(packaged), loaded: true, bundled: skyctl_core::vendorlib::is_bundled(p, &skyctl_core::vendorlib::bundled_dirs()) };
         }
     }
-    let bundled = rustflare_core::vendorlib::bundled_dirs().iter().any(|d| d.join("libtoupcam.so").is_file());
+    let bundled = skyctl_core::vendorlib::bundled_dirs().iter().any(|d| d.join("libtoupcam.so").is_file());
     ToupSdkInfo { version: packaged(), loaded: false, bundled }
 }
 
@@ -305,7 +305,7 @@ pub struct QhySdkInfo {
     pub version: Option<String>,
     /// True once the library is loaded (it loads only when a QHY device is on the USB bus and the cameras are listed).
     pub loaded: bool,
-    /// True when the library in use is the copy that ships with RustFlare, or, before it is loaded, when that copy is installed.
+    /// True when the library in use is the copy that ships with SkyCtl, or, before it is loaded, when that copy is installed.
     pub bundled: bool,
 }
 
@@ -321,12 +321,12 @@ pub fn manifest_sdk_version(manifest: &str, vendor: &str, file: &str, arch: &str
 pub fn qhy_info() -> QhySdkInfo {
     let packaged = || manifest_sdk_version(MANIFEST, "QHY", "libqhyccd.so", this_arch());
     #[cfg(feature = "qhy")]
-    if let Some(st) = rustflare_camera::qhy::sdk_status_if_loaded() {
+    if let Some(st) = skyctl_camera::qhy::sdk_status_if_loaded() {
         if let (None, Some(p)) = (&st.error, &st.path) {
-            return QhySdkInfo { version: st.version.clone().or_else(packaged), loaded: true, bundled: rustflare_core::vendorlib::is_bundled(p, &rustflare_core::vendorlib::bundled_dirs()) };
+            return QhySdkInfo { version: st.version.clone().or_else(packaged), loaded: true, bundled: skyctl_core::vendorlib::is_bundled(p, &skyctl_core::vendorlib::bundled_dirs()) };
         }
     }
-    let bundled = rustflare_core::vendorlib::bundled_dirs().iter().any(|d| d.join("libqhyccd.so").is_file());
+    let bundled = skyctl_core::vendorlib::bundled_dirs().iter().any(|d| d.join("libqhyccd.so").is_file());
     QhySdkInfo { version: packaged(), loaded: false, bundled }
 }
 
@@ -368,7 +368,7 @@ mod tests {
         let p = zwo_problems(&[dev(0x1d6b, "xHCI Host Controller"), dev(ZWO, "ASI715MC")], &missing, &SdkState::Loaded);
         assert_eq!(p.len(), 1);
         assert_eq!((p[0].driver.as_str(), p[0].kind.as_str(), p[0].product.as_str()), ("asi", "missing", "ASI715MC"));
-        assert!(p[0].text.contains("ASI715MC") && p[0].detail.contains("/opt/rustflare/lib") && p[0].detail.contains("multiverse") && p[0].detail.contains("non-free") && p[0].detail.contains("systemctl restart"), "{:?}", p[0]);
+        assert!(p[0].text.contains("ASI715MC") && p[0].detail.contains("/opt/skyctl/lib") && p[0].detail.contains("multiverse") && p[0].detail.contains("non-free") && p[0].detail.contains("systemctl restart"), "{:?}", p[0]);
         // no ZWO device: a machine without a ZWO camera is not told about a library it does not need
         assert!(zwo_problems(&[dev(0x1d6b, "hub")], &missing, &SdkState::Loaded).is_empty());
         // the library loaded: nothing to say
@@ -478,12 +478,12 @@ mod tests {
 
     #[test]
     fn a_qhy_device_without_libqhyccd_is_said_once_with_the_install_steps() {
-        let missing = SdkState::Failed("QHY SDK (libqhyccd) not found. The RustFlare package ships it in /opt/rustflare/lib ... (libqhyccd.so: cannot open shared object file)".into());
+        let missing = SdkState::Failed("QHY SDK (libqhyccd) not found. The SkyCtl package ships it in /opt/skyctl/lib ... (libqhyccd.so: cannot open shared object file)".into());
         let p = qhy_problems(&[dev(QHY, "QHY5III585C"), dev(QHY, ""), dev(0x1d6b, "hub")], &missing);
         assert_eq!(p.len(), 1);
         assert_eq!((p[0].driver.as_str(), p[0].vendor.as_str(), p[0].kind.as_str(), p[0].product.as_str()), ("qhy", "QHY", "missing", "QHY5III585C"));
         assert!(p[0].text.contains("USB vendor 1618") && p[0].text.contains("not installed"), "{:?}", p[0]);
-        for need in ["/opt/rustflare/lib", "ppa:mutlaqja/ppa", "libqhy", "RUSTFLARE_QHY_LIB", "install.sh", "systemctl restart"] {
+        for need in ["/opt/skyctl/lib", "ppa:mutlaqja/ppa", "libqhy", "SKYCTL_QHY_LIB", "install.sh", "systemctl restart"] {
             assert!(p[0].detail.contains(need), "{need} in {:?}", p[0].detail);
         }
         // a library there that would not load says why
@@ -505,7 +505,7 @@ mod tests {
 
     #[test]
     fn a_touptek_device_without_libtoupcam_is_said_once_for_the_camera_and_the_wheel_with_the_install_steps() {
-        let missing = SdkState::Failed("ToupTek SDK (libtoupcam) not found. RustFlare does not ship it ... (libtoupcam.so: cannot open shared object file)".into());
+        let missing = SdkState::Failed("ToupTek SDK (libtoupcam) not found. SkyCtl does not ship it ... (libtoupcam.so: cannot open shared object file)".into());
         let ok = SdkState::Loaded;
         // the camera and the EFW seen on a real bus (2026-12-11): one message, naming both
         let p = problems(&[dev(TOUPTEK, "USB2.0 Camera"), dev(TOUPTEK, "FILTERWHEEL  "), dev(0x1d6b, "hub")], &ok, &ok, &missing, &SdkState::Loaded);
@@ -513,7 +513,7 @@ mod tests {
         assert_eq!((p[0].driver.as_str(), p[0].vendor.as_str(), p[0].kind.as_str()), ("toupcam", "ToupTek", "missing"));
         assert_eq!(p[0].product, "USB2.0 Camera, FILTERWHEEL");
         assert!(p[0].text.contains("ToupTek camera or filter wheel (USB vendor 0547") && p[0].text.contains("libtoupcam"), "{}", p[0].text);
-        assert!(p[0].detail.contains("ppa:mutlaqja/ppa") && p[0].detail.contains("RUSTFLARE_TOUPCAM_LIB") && p[0].detail.contains("99-toupcam.rules") && p[0].detail.contains("systemctl restart"), "{}", p[0].detail);
+        assert!(p[0].detail.contains("ppa:mutlaqja/ppa") && p[0].detail.contains("SKYCTL_TOUPCAM_LIB") && p[0].detail.contains("99-toupcam.rules") && p[0].detail.contains("systemctl restart"), "{}", p[0].detail);
         // the wheel alone is called a wheel
         assert!(problems(&[dev(TOUPTEK, "FILTERWHEEL")], &ok, &ok, &missing, &SdkState::Loaded)[0].text.starts_with("A ToupTek filter wheel"));
         // a library there that would not load says why
@@ -537,7 +537,7 @@ mod tests {
         let p = problems(&[wheel.clone(), dev(0x1d6b, "hub")], &ok, &ok, &ok, &missing);
         assert_eq!(p.len(), 1);
         assert_eq!((p[0].driver.as_str(), p[0].vendor.as_str(), p[0].kind.as_str()), ("playerone", "Player One", "missing"));
-        assert!(p[0].text.starts_with("A Player One filter wheel is plugged in") && p[0].detail.contains("RUSTFLARE_PLAYERONE_WHEEL_LIB") && p[0].detail.contains("/opt/rustflare/lib"), "{:?}", p[0]);
+        assert!(p[0].text.starts_with("A Player One filter wheel is plugged in") && p[0].detail.contains("SKYCTL_PLAYERONE_WHEEL_LIB") && p[0].detail.contains("/opt/skyctl/lib"), "{:?}", p[0]);
         // a camera of the same maker (its library is linked in): nothing
         assert!(problems(&[UsbDevice { vendor: PLAYER_ONE, product_id: 0x0001, product: "Poseidon-C Pro".into() }], &ok, &ok, &ok, &missing).is_empty());
         // recognised by its name when the product id is not read

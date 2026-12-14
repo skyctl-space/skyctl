@@ -1,5 +1,5 @@
 [package]
-name = "rustflare-ring"
+name = "skyctl-ring"
 publish = false
 version.workspace = true
 edition.workspace = true

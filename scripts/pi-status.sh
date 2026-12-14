@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Print a one-screen summary of a running RustFlare server (read-only).
+# Print a one-screen summary of a running SkyCtl server (read-only).
 #   scripts/pi-status.sh [http://astropi.local:8080]
 URL="${1:-http://astropi.local:8080}"
 curl -s "$URL/api/status" | python3 -c '

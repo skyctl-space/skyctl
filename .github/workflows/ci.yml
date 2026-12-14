@@ -61,17 +61,17 @@ jobs:
         run: scripts/ci-rust-tests.sh --workspace
       - name: The QHY driver against a fake libqhyccd, and the status of the QHY SDK (built with the qhy feature; nothing here needs a QHY camera)
         run: |
-          cargo test -p rustflare-camera --features qhy
-          cargo test -p rustflare-server --features qhy sdkcheck
-          cargo test -p rustflare-server --features qhy --test qhy_server
+          cargo test -p skyctl-camera --features qhy
+          cargo test -p skyctl-server --features qhy sdkcheck
+          cargo test -p skyctl-server --features qhy --test qhy_server
       - name: The walkthrough and glossary pages match the app's tour content
         run: node web/scripts/gen-guide-docs.mjs --check
       - name: The translation files (every key used exists, no file has a key English lacks, parameters, numbers and units kept, the server's messages match its catalog)
         run: node web/scripts/check-i18n.mjs
       - name: The MCP server for agents (against a mock Pi that serves the committed API description)
-        run: python3 scripts/test_rustflare_mcp.py
+        run: python3 scripts/test_skyctl_mcp.py
       - name: The diagnostic collector (what it removes, that a bare machine still gives a bundle)
-        run: python3 scripts/test_rustflare_diag.py
+        run: python3 scripts/test_skyctl_diag.py
 
   build:
     name: Build the app (server, stacker and web UI)
@@ -90,13 +90,13 @@ jobs:
       - name: Build web UI
         run: cd web && npm ci && npm run build
       - name: Build the server and the stacker
-        run: cargo build --release -p rustflare-server -p rustflare-stack
+        run: cargo build --release -p skyctl-server -p skyctl-stack
       - uses: actions/upload-artifact@v4
         with:
           name: app
           path: |
-            target/release/rustflare-server
-            target/release/rustflare-stack
+            target/release/skyctl-server
+            target/release/skyctl-stack
             web/dist
           retention-days: 1
 
@@ -125,7 +125,7 @@ jobs:
       - name: The engine tracks and guides a simulated eclipse (real time, a few minutes)
         # the engine tracks and guides a simulated Sun that a simulated Moon crosses, and the Moon through the Earth's shadow; the true positions are
         # known, so the test says how far the outline, the guider and the modeled Moon were from them (docs/project/tracking-algorithms.md)
-        run: cargo test --release -p rustflare-server -- --ignored --test-threads=1 ${{ matrix.test }}
+        run: cargo test --release -p skyctl-server -- --ignored --test-threads=1 ${{ matrix.test }}
 
   smoke:
     name: End-to-end smoke test on the simulators
@@ -138,8 +138,8 @@ jobs:
           name: app
       - name: Smoke test
         run: |
-          chmod +x target/release/rustflare-server target/release/rustflare-stack
-          scripts/smoke.sh ./target/release/rustflare-server ./data-smoke | tee smoke.log
+          chmod +x target/release/skyctl-server target/release/skyctl-stack
+          scripts/smoke.sh ./target/release/skyctl-server ./data-smoke | tee smoke.log
           grep -q "capture=idle/saved" smoke.log
 
   browser:
@@ -162,7 +162,7 @@ jobs:
           name: app
       - name: Browser tests (Playwright, simulators)
         run: |
-          chmod +x target/release/rustflare-server target/release/rustflare-stack
+          chmod +x target/release/skyctl-server target/release/skyctl-stack
           cd web
           npm ci
           npx playwright install --with-deps chromium
@@ -200,10 +200,10 @@ jobs:
           name: app
       # The quarantined Rust tests (#[ignore = "quarantined: ..."]; the list and the reasons: docs/project/test-quarantine.md). Add the name of a new one to this line.
       - name: Rust tests in quarantine
-        run: cargo test -p rustflare-server -- --ignored stop_ends_the_search_for_the_sun_inside_a_flip_at_once a_flip_that_misses_the_sun_looks_round_the_aim_and_goes_on_when_it_finds_it
+        run: cargo test -p skyctl-server -- --ignored stop_ends_the_search_for_the_sun_inside_a_flip_at_once a_flip_that_misses_the_sun_looks_round_the_aim_and_goes_on_when_it_finds_it
       - name: Browser tests in quarantine
         run: |
-          chmod +x target/release/rustflare-server target/release/rustflare-stack
+          chmod +x target/release/skyctl-server target/release/skyctl-stack
           cd web
           npm ci
           npx playwright install --with-deps chromium
@@ -218,7 +218,7 @@ jobs:
   ci:
     name: CI passed
     if: always()
-    needs: [unit, eclipse, smoke, browser, package-arm64, package-amd64, install-amd64] # a skipped eclipse job (nothing it depends on changed) is not a failure
+    needs: [unit, eclipse, smoke, browser, package-arm64, package-amd64, install-amd64, upgrade-from-rustflare] # rustflare-legacy: the job for the move from the old name; a skipped eclipse job (nothing it depends on changed) is not a failure
     runs-on: ubuntu-latest
     steps:
       - name: Every check passed
@@ -256,26 +256,26 @@ jobs:
       - name: Build package
         env:
           # a pull request may build without the libraries while the vendor release does not exist yet; main and tags may not
-          RUSTFLARE_VENDOR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          SKYCTL_VENDOR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh
       - name: The package carries ZWO's arm64 libraries and their licence
         run: |
-          dpkg-deb -c dist/rustflare_*_arm64.deb | tee contents.txt
-          if grep -q "opt/rustflare/lib/NOT-BUNDLED.txt" contents.txt && [ "${{ github.event_name }}" = pull_request ]; then
+          dpkg-deb -c dist/skyctl_*_arm64.deb | tee contents.txt
+          if grep -q "opt/skyctl/lib/NOT-BUNDLED.txt" contents.txt && [ "${{ github.event_name }}" = pull_request ]; then
             echo "::warning::arm64 package built WITHOUT the vendor libraries: the vendor release does not exist yet (pull request only)"
-          elif grep -q "opt/rustflare/lib/PARTIAL-BUNDLE.txt" contents.txt && [ "${{ github.event_name }}" = pull_request ]; then
+          elif grep -q "opt/skyctl/lib/PARTIAL-BUNDLE.txt" contents.txt && [ "${{ github.event_name }}" = pull_request ]; then
             echo "::warning::arm64 package built with an INCOMPLETE set of vendor libraries: some assets are not in the vendor release yet (pull request only)"
-            for f in $(grep -o 'opt/rustflare/lib/lib[A-Za-z0-9]*\.so' contents.txt); do echo "  bundled: $f"; done
+            for f in $(grep -o 'opt/skyctl/lib/lib[A-Za-z0-9]*\.so' contents.txt); do echo "  bundled: $f"; done
           else
-            for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so qhy-firmware/QHY5III585.img; do grep -q "opt/rustflare/lib/$f" contents.txt; done
+            for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so qhy-firmware/QHY5III585.img; do grep -q "opt/skyctl/lib/$f" contents.txt; done
           fi
-          grep -q "usr/share/doc/rustflare/LICENSE-ZWO-SDK.txt" contents.txt
-          grep -q "usr/share/doc/rustflare/LICENSE-PLAYERONE-SDK.txt" contents.txt
-          grep -q "usr/share/doc/rustflare/NOTICE-TOUPTEK-SDK.txt" contents.txt
-          grep -q "usr/share/doc/rustflare/NOTICE-QHY-SDK.txt" contents.txt
+          grep -q "usr/share/doc/skyctl/LICENSE-ZWO-SDK.txt" contents.txt
+          grep -q "usr/share/doc/skyctl/LICENSE-PLAYERONE-SDK.txt" contents.txt
+          grep -q "usr/share/doc/skyctl/NOTICE-TOUPTEK-SDK.txt" contents.txt
+          grep -q "usr/share/doc/skyctl/NOTICE-QHY-SDK.txt" contents.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: rustflare-arm64-deb
+          name: skyctl-arm64-deb
           path: dist/
           retention-days: 7
 
@@ -309,11 +309,11 @@ jobs:
       - name: Build package
         env:
           # a pull request may build without the libraries while the vendor release does not exist yet; main and tags may not
-          RUSTFLARE_VENDOR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          SKYCTL_VENDOR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh --arch amd64
       - uses: actions/upload-artifact@v4
         with:
-          name: rustflare-amd64-deb
+          name: skyctl-amd64-deb
           path: dist/
           retention-days: 7
 
@@ -335,67 +335,108 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: rustflare-amd64-deb
+          name: skyctl-amd64-deb
           path: dist
+      - name: The package holds no path of the old name, and says what it replaces
+        run: |
+          # rustflare-legacy:begin
+          # (a package of the old name's paths would collide with the transitional package's links, and a path left behind is a rename that was missed)
+          if dpkg-deb -c dist/skyctl_*_amd64.deb | awk '{print $NF}' | grep -i rustflare; then echo 'a path of the old name is in the package'; exit 1; fi
+          dpkg-deb -f dist/skyctl_*_amd64.deb Breaks Replaces | grep -c 'rustflare (<< 0.25.0~)' | grep -qx 2
+          dpkg-deb -f dist/rustflare_*_all.deb Package Architecture Depends
+          dpkg-deb -c dist/rustflare_*_all.deb | grep -c 'usr/bin/rustflare-' | grep -qx 6
+          # rustflare-legacy:end
       - name: Install the package
         run: |
-          DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/rustflare_*_amd64.deb
-          dpkg -s rustflare | grep -E '^(Package|Version|Architecture):'
-          test -x /opt/rustflare/rustflare-server && test -x /usr/bin/rustflare-stack
-          test -e /opt/rustflare/libPlayerOneCamera.so.3
-          test -e /usr/share/rustflare/10-cpu-pinning.conf.example
+          DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/skyctl_*_amd64.deb
+          dpkg -s skyctl | grep -E '^(Package|Version|Architecture):'
+          test -x /opt/skyctl/skyctl-server && test -x /usr/bin/skyctl-stack
+          test -e /opt/skyctl/libPlayerOneCamera.so.3
+          test -e /usr/share/skyctl/10-cpu-pinning.conf.example
           # not a Raspberry Pi: no core pinning out of the box
-          test ! -e /etc/systemd/system/rustflare-stack.service.d/10-cpu-pinning.conf
+          test ! -e /etc/systemd/system/skyctl-stack.service.d/10-cpu-pinning.conf
           # the missing library of the Player One SDK or libusb would show here
-          ldd /opt/rustflare/rustflare-server | grep -i "not found" && exit 1 || true
+          ldd /opt/skyctl/skyctl-server | grep -i "not found" && exit 1 || true
       - name: ZWO's libraries ship in the package and the app loads the bundled one (no hardware needed)
         run: |
           # (the Ubuntu images do not unpack /usr/share/doc: ask dpkg, not the disk)
-          dpkg -L rustflare | grep -q "/usr/share/doc/rustflare/LICENSE-ZWO-SDK.txt"
-          dpkg -L rustflare | grep -q "/usr/share/doc/rustflare/NOTICE-TOUPTEK-SDK.txt"
-          dpkg -L rustflare | grep -q "/usr/share/doc/rustflare/NOTICE-QHY-SDK.txt"
-          if [ -e /opt/rustflare/lib/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
+          dpkg -L skyctl | grep -q "/usr/share/doc/skyctl/LICENSE-ZWO-SDK.txt"
+          dpkg -L skyctl | grep -q "/usr/share/doc/skyctl/NOTICE-TOUPTEK-SDK.txt"
+          dpkg -L skyctl | grep -q "/usr/share/doc/skyctl/NOTICE-QHY-SDK.txt"
+          if [ -e /opt/skyctl/lib/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
             echo "::warning::package built WITHOUT the vendor libraries: the vendor release does not exist yet (pull request only); bundled-library checks skipped"
             exit 0
           fi
-          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so; do test -s /opt/rustflare/lib/$f; done
+          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so; do test -s /opt/skyctl/lib/$f; done
           # no distro libasi here: the only copy the app can find is the bundled one
           ! dpkg -s libasi >/dev/null 2>&1
-          /opt/rustflare/rustflare-server --diag-cameras | tee diag.log || true
-          grep -q "driver asi: ZWO SDK .* loaded from /opt/rustflare/lib/libASICamera2.so (bundled with RustFlare)" diag.log
+          /opt/skyctl/skyctl-server --diag-cameras | tee diag.log || true
+          grep -q "driver asi: ZWO SDK .* loaded from /opt/skyctl/lib/libASICamera2.so (bundled with SkyCtl)" diag.log
           # ToupTek's library (ADR 0043, addendum): a pull request may lack it until the owner has uploaded the asset to the vendor release
-          if [ -e /opt/rustflare/lib/libtoupcam.so ]; then
-            test -s /opt/rustflare/lib/libtoupcam.so
-            grep -q "driver toupcam: ToupTek SDK 60\.[0-9]*\.[0-9]* loaded from /opt/rustflare/lib/libtoupcam.so (bundled with RustFlare)" diag.log
-          elif [ -e /opt/rustflare/lib/PARTIAL-BUNDLE.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
+          if [ -e /opt/skyctl/lib/libtoupcam.so ]; then
+            test -s /opt/skyctl/lib/libtoupcam.so
+            grep -q "driver toupcam: ToupTek SDK 60\.[0-9]*\.[0-9]* loaded from /opt/skyctl/lib/libtoupcam.so (bundled with SkyCtl)" diag.log
+          elif [ -e /opt/skyctl/lib/PARTIAL-BUNDLE.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
             echo "::warning::libtoupcam.so is not in the vendor release yet (pull request only); its check is skipped"
           else
             echo "libtoupcam.so is not in the package" && exit 1
           fi
           # QHY's library and firmware (ADR 0055): a pull request may lack them until the owner has uploaded the assets to the vendor release
-          if [ -e /opt/rustflare/lib/libqhyccd.so ]; then
-            test -s /opt/rustflare/lib/libqhyccd.so
-            test -s /opt/rustflare/lib/qhy-firmware/QHY5III585.img
-            test "$(ls /opt/rustflare/lib/qhy-firmware | wc -l)" -ge 100
-            grep -q "driver qhy: QHY SDK 26\.[0-9]*\.[0-9]* .*loaded from /opt/rustflare/lib/libqhyccd.so (bundled with RustFlare)" diag.log
-          elif [ -e /opt/rustflare/lib/PARTIAL-BUNDLE.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
+          if [ -e /opt/skyctl/lib/libqhyccd.so ]; then
+            test -s /opt/skyctl/lib/libqhyccd.so
+            test -s /opt/skyctl/lib/qhy-firmware/QHY5III585.img
+            test "$(ls /opt/skyctl/lib/qhy-firmware | wc -l)" -ge 100
+            grep -q "driver qhy: QHY SDK 26\.[0-9]*\.[0-9]* .*loaded from /opt/skyctl/lib/libqhyccd.so (bundled with SkyCtl)" diag.log
+          elif [ -e /opt/skyctl/lib/PARTIAL-BUNDLE.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
             echo "::warning::libqhyccd.so is not in the vendor release yet (pull request only); its check is skipped"
           else
             echo "libqhyccd.so is not in the package" && exit 1
           fi
           # the libraries' own dependencies (libusb, libstdc++) are all there
-          for f in /opt/rustflare/lib/*.so; do ldd "$f" | grep -i "not found" && exit 1 || true; done
+          for f in /opt/skyctl/lib/*.so; do ldd "$f" | grep -i "not found" && exit 1 || true; done
       - name: The health check and the stacker memory tool do not break on a computer that is not a Pi
         run: |
-          /usr/bin/rustflare-memcg || true
-          /usr/bin/rustflare-check || true
+          /usr/bin/skyctl-memcg || true
+          /usr/bin/skyctl-check || true
       - name: Smoke test on the simulators, with the installed binary
-        run: scripts/smoke.sh /opt/rustflare/rustflare-server ./data-smoke
+        run: scripts/smoke.sh /opt/skyctl/skyctl-server ./data-smoke
       - name: Removing the package takes the polkit rules it wrote away (the three, the diagnostics one included)
         run: |
           # a container has no polkit, so the postinst wrote none: stand in for what it writes on a computer that has it
           mkdir -p /etc/polkit-1/rules.d
-          for r in stack poweroff diag; do touch /etc/polkit-1/rules.d/50-rustflare-$r.rules; done
-          DEBIAN_FRONTEND=noninteractive apt-get remove -y rustflare
+          for r in stack poweroff diag; do touch /etc/polkit-1/rules.d/50-skyctl-$r.rules; done
+          DEBIAN_FRONTEND=noninteractive apt-get remove -y skyctl
           ls /etc/polkit-1/rules.d
-          test -z "$(ls /etc/polkit-1/rules.d | grep rustflare)"
+          test -z "$(ls /etc/polkit-1/rules.d | grep skyctl)"
+
+  # rustflare-legacy:begin
+  # A box that has the last released package of the old name (RustFlare 0.24.0) moves to SkyCtl (ADR 0059): the account is renamed with the same number, the
+  # settings and the folder move, the drop-ins and the polkit rules follow, the old apt source is rewritten, the old commands still work, the old settings names
+  # still work and the log says to change them, and the way back (the recipe of the message to users) works. Three ways in: A the manual's `apt install skyctl`,
+  # B `apt full-upgrade` on a box that never read it (the old source serves the new packages), C a person who had switched the old service off. A CONTAINER HAS NO
+  # systemd: the test uses a stand-in for systemctl, so what it proves is the package scripts and the program, not systemd (scripts/test-upgrade-from-rustflare.sh
+  # says what a real machine must still show; the owner's Pi does).
+  upgrade-from-rustflare:
+    name: Upgrade from RustFlare 0.24.0 (${{ matrix.image }}, way ${{ matrix.way }})
+    needs: package-amd64
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04"]
+        way: ["A", "B"]
+        include:
+          - image: "debian:12"
+            way: "C"
+    container: ${{ matrix.image }}
+    steps:
+      - name: Tools the checkout needs
+        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates git
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: skyctl-amd64-deb
+          path: dist
+      - name: Move a RustFlare 0.24.0 box to SkyCtl, check it, go back
+        run: scripts/test-upgrade-from-rustflare.sh dist ${{ matrix.way }}
+  # rustflare-legacy:end

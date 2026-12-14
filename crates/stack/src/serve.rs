@@ -2,7 +2,7 @@
 //! side connects (and reconnects, whichever restarts), receives the ring's file descriptor, and is told which frames to stack. The
 //! result (a FITS still and a score for every frame) goes back, so that the recorder knows what to keep of the raw video.
 //!
-//! Messages are JSON in the length-prefixed frames of `rustflare_ring::ipc`:
+//! Messages are JSON in the length-prefixed frames of `skyctl_ring::ipc`:
 //!   recorder -> stacker  `{"t":"ring","ring":N}` (with the descriptor), `{"t":"burst","ring":N,"id":B,"first":S,"count":C,"stem":"rel/path.ser","keep_percent":25,"exposure_us":..,"gain":..}`
 //!   stacker -> recorder  `{"t":"hello",...}`, `{"t":"done","id":B,"ok":true,"output":..,"seconds":..,"frames":..,"kept":..,"scores":[..]}` or `{"t":"done","id":B,"ok":false,"error":..}`
 
@@ -11,8 +11,8 @@ use crate::session;
 use crate::source::RingFrames;
 use crate::telemetry::{Counters, Log};
 use crate::watch::{read_recorder, Config};
-use rustflare_ring::ipc::{self, Receiver};
-use rustflare_ring::Ring;
+use skyctl_ring::ipc::{self, Receiver};
+use skyctl_ring::Ring;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::os::unix::net::UnixStream;
@@ -188,7 +188,7 @@ fn resolve(root: &Path, p: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustflare_ring::{Geometry, Ring};
+    use skyctl_ring::{Geometry, Ring};
     use std::os::fd::AsRawFd;
     use std::os::unix::net::UnixListener;
 
@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn a_burst_in_the_ring_is_stacked_and_scored_and_the_answer_comes_back() {
-        let dir = std::env::temp_dir().join(format!("rustflare-serve-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-serve-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("data")).unwrap();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();

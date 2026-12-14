@@ -1,5 +1,5 @@
 //! Camera drivers. Add a new camera by implementing `CameraDriver` / `Camera`
-//! from `rustflare-core` and registering it in [`drivers`].
+//! from `skyctl-core` and registering it in [`drivers`].
 
 pub mod simulator;
 mod sdkguard;
@@ -12,7 +12,7 @@ pub mod toupcam;
 #[cfg(feature = "qhy")]
 pub mod qhy;
 
-use rustflare_core::{sim::SimSky, CameraDriver};
+use skyctl_core::{sim::SimSky, CameraDriver};
 
 /// What to call a camera on the screen and in the logs: its model. The serial number stays out of the screen, the folder names and the logs; only when
 /// two cameras of the same model are plugged in, the last four characters of the serial tell them apart ("Apollo-M MINI (...1109)").

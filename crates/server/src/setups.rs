@@ -265,7 +265,7 @@ mod tests {
         Current { optics: OpticsSettings { focal_length_mm: Some(400.0), focal_multiplier: 2.0, pixel_size_um: None, binning: 1 }, profile: "sun_ha".into(), flat: Some("flats/f.png".into()), dark: None, dark_exposure_us: None, dark_gain: None }
     }
     fn tmp(tag: &str) -> std::path::PathBuf {
-        let f = std::env::temp_dir().join(format!("rustflare-setups-{tag}-{}.json", std::process::id()));
+        let f = std::env::temp_dir().join(format!("skyctl-setups-{tag}-{}.json", std::process::id()));
         std::fs::remove_file(&f).ok();
         f
     }
@@ -436,7 +436,7 @@ mod tests {
     #[test]
     fn the_engine_saves_applies_and_deletes_setups() {
         use crate::engine::Command;
-        let dir = std::env::temp_dir().join(format!("rustflare-setups-engine-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-setups-engine-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("settings.json"), dir.join("data")));

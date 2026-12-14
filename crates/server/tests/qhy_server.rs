@@ -1,5 +1,5 @@
 //! The server with the `qhy` feature against a FAKE libqhyccd (built here from the camera crate's `tests/fake_qhy/lib.rs`): the real binary is started with the fake
-//! named by `RUSTFLARE_QHY_LIB`, a QHY device on a fake USB bus, and the API is asked what a user's page asks: the camera list, opening a camera, its controls, frames,
+//! named by `SKYCTL_QHY_LIB`, a QHY device on a fake USB bus, and the API is asked what a user's page asks: the camera list, opening a camera, its controls, frames,
 //! the SDK status of the About block; and `--diag-cameras` is run as its own process. No QHY camera was involved (ADR 0055).
 #![cfg(feature = "qhy")]
 
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_rustflare-server");
+const BIN: &str = env!("CARGO_BIN_EXE_skyctl-server");
 
 fn build_fake(out: &Path) -> PathBuf {
     std::fs::create_dir_all(out).unwrap();
@@ -70,8 +70,8 @@ fn start(tmp: &Path, so: &Path, sysfs: &Path) -> (Server, u16) {
         .arg(tmp.join("data"))
         .arg("--config-file")
         .arg(tmp.join("config.json"))
-        .env("RUSTFLARE_QHY_LIB", so)
-        .env("RUSTFLARE_USB_SYSFS", sysfs)
+        .env("SKYCTL_QHY_LIB", so)
+        .env("SKYCTL_USB_SYSFS", sysfs)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -164,7 +164,7 @@ fn a_qhy_camera_through_the_server_and_the_diagnostic_tool() {
 
     // ---- the diagnostic tool, in a process of its own: both cameras open, give frames, and the cooler was read, not written
     let run = |lib: &Path| {
-        let out = Command::new(BIN).arg("--diag-cameras").env("RUSTFLARE_QHY_LIB", lib).env("RUSTFLARE_USB_SYSFS", &sysfs).output().unwrap();
+        let out = Command::new(BIN).arg("--diag-cameras").env("SKYCTL_QHY_LIB", lib).env("SKYCTL_USB_SYSFS", &sysfs).output().unwrap();
         (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned())
     };
     let (code, out) = run(&so);

@@ -1,5 +1,5 @@
 [package]
-name = "rustflare-filterwheel"
+name = "skyctl-filterwheel"
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -8,16 +8,16 @@ license.workspace = true
 [features]
 default = []
 # ToupTek EFW: the wheel is driven through libtoupcam, which the camera crate loads at run time.
-toupcam = ["rustflare-camera/toupcam"]
+toupcam = ["skyctl-camera/toupcam"]
 # QHY wheels on a camera's own port: driven through the open QHY camera (ADR 0055), so they come with the camera crate's `qhy` feature.
-qhy = ["rustflare-camera/qhy"]
+qhy = ["skyctl-camera/qhy"]
 # ZWO EFW: libEFWFilter (shipped with the libasi package) is dlopen-ed at run time.
 efw = ["dep:libloading", "dep:log"]
-# Player One filter wheel: libPlayerOnePW (bundled in /opt/rustflare/lib, ADR 0043) is dlopen-ed at run time.
+# Player One filter wheel: libPlayerOnePW (bundled in /opt/skyctl/lib, ADR 0043) is dlopen-ed at run time.
 playerone-wheel = ["dep:libloading", "dep:log"]
 
 [dependencies]
-rustflare-core.workspace = true
-rustflare-camera.workspace = true
+skyctl-core.workspace = true
+skyctl-camera.workspace = true
 libloading = { version = "0.8", optional = true }
 log = { workspace = true, optional = true }

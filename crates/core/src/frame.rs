@@ -326,7 +326,7 @@ mod tests {
         assert_eq!(f.bayer, Some(BayerPattern::Rggb), "a second turn restores the pattern");
     }
 
-    /// The cost of turning a frame over on the engine thread (issue #81): `cargo test --release -p rustflare-core bench_rotate180 -- --ignored --nocapture`
+    /// The cost of turning a frame over on the engine thread (issue #81): `cargo test --release -p skyctl-core bench_rotate180 -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn bench_rotate180() {

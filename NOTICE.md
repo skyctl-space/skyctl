@@ -4,7 +4,7 @@
 
 <https://github.com/GreatAttractor/vidoxide> — Copyright (c) 2020-2024 Filip Szczerek. Licence text: `LICENSE.vidoxide`.
 
-| RustFlare file | Derived from (Vidoxide `src/`) | What changed |
+| SkyCtl file | Derived from (Vidoxide `src/`) | What changed |
 |---|---|---|
 | `crates/mount/src/zwo.rs` | `mount/zwo.rs` (also © 2024 Diego Dompe) | Generic I/O + unit tests; guide-rate clamp fix; solar/lunar/sidereal rate; `stop()` keeps tracking (ADR 0007) |
 | `crates/core/src/mount.rs` | `mount/mod.rs` | `RadPerSec`, `SlewSpeed`, `Axis`, sidereal constants; trait reshaped |
@@ -17,15 +17,15 @@
 
 - Vidoxide `camera/drivers/asi.rs` and `ext/libasicamera-sys` (MIT, see above) — consulted for the ASI SDK call sequence (open, init, video capture). `crates/camera/src/asi.rs` is written from `ASICamera2.h` and declares its own minimal FFI; the vendor library is loaded at run time and not redistributed.
 - INDIGO `indigo_mount_asi.c` (<https://github.com/indigo-astronomy/indigo>) — consulted to confirm the ZWO `:TS#`/`:TQ#`/`:TL#` commands and the 0.1–0.9 guide-rate range.
-- `playerone-sdk` / `playerone-sdk-sys` crates — used as dependencies. `playerone-sdk-sys` bundles Player One's proprietary `libPlayerOneCamera`; redistributed under the SDK's licence ("any products without any restrictions", copyright notice kept): see `packaging/licenses/PlayerOne-SDK-LICENSE.txt`, installed in `/usr/share/doc/rustflare/`.
+- `playerone-sdk` / `playerone-sdk-sys` crates — used as dependencies. `playerone-sdk-sys` bundles Player One's proprietary `libPlayerOneCamera`; redistributed under the SDK's licence ("any products without any restrictions", copyright notice kept): see `packaging/licenses/PlayerOne-SDK-LICENSE.txt`, installed in `/usr/share/doc/skyctl/`.
 
 ## ToupTek SDK (libtoupcam)
 
-ToupTek SDK (libtoupcam), version 60.33015.20261024, (c) ToupTek, used to drive ToupTek and compatible cameras and filter wheels. The library ships unmodified in the package (`/opt/rustflare/lib/libtoupcam.so`). ToupTek's SDK has no licence text; ToupTek support wrote on 2026-12-14 that no licence is required and asked that the SDK and its version be acknowledged, as it is here, in More, *About* in the app and in `/usr/share/doc/rustflare/NOTICE-TOUPTEK-SDK.txt` (source `vendor/toupcam/NOTICE-TOUPTEK-SDK.txt`; [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md), addendum).
+ToupTek SDK (libtoupcam), version 60.33015.20261024, (c) ToupTek, used to drive ToupTek and compatible cameras and filter wheels. The library ships unmodified in the package (`/opt/skyctl/lib/libtoupcam.so`). ToupTek's SDK has no licence text; ToupTek support wrote on 2026-12-14 that no licence is required and asked that the SDK and its version be acknowledged, as it is here, in More, *About* in the app and in `/usr/share/doc/skyctl/NOTICE-TOUPTEK-SDK.txt` (source `vendor/toupcam/NOTICE-TOUPTEK-SDK.txt`; [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md), addendum).
 
 ## QHY SDK (libqhyccd)
 
-QHY SDK (libqhyccd), version 26.07.28, (c) QHYCCD, used to drive QHY cameras. The library and QHY's camera firmware ship unmodified in the package (`/opt/rustflare/lib/libqhyccd.so`, `/opt/rustflare/lib/qhy-firmware/`). **QHY's SDK has no licence text** (none in the SDK package, its headers, or QHY's download and developer pages); INDI's Debian packaging of the same library says "Copyright 2015 QHY CCD" and Creative Commons Attribution 3.0 without a source at QHY. The owner decided on 2026-12-14 to ship it anyway; QHY has not been asked yet. The SDK and its version are acknowledged in More, *About* in the app and in `/usr/share/doc/rustflare/NOTICE-QHY-SDK.txt` (source `vendor/qhy/NOTICE-QHY-SDK.txt`); the risk and how to remove the files are in [ADR 0055](docs/adr/0055-qhy-cameras-filter-wheels-and-focuser.md).
+QHY SDK (libqhyccd), version 26.07.28, (c) QHYCCD, used to drive QHY cameras. The library and QHY's camera firmware ship unmodified in the package (`/opt/skyctl/lib/libqhyccd.so`, `/opt/skyctl/lib/qhy-firmware/`). **QHY's SDK has no licence text** (none in the SDK package, its headers, or QHY's download and developer pages); INDI's Debian packaging of the same library says "Copyright 2015 QHY CCD" and Creative Commons Attribution 3.0 without a source at QHY. The owner decided on 2026-12-14 to ship it anyway; QHY has not been asked yet. The SDK and its version are acknowledged in More, *About* in the app and in `/usr/share/doc/skyctl/NOTICE-QHY-SDK.txt` (source `vendor/qhy/NOTICE-QHY-SDK.txt`); the risk and how to remove the files are in [ADR 0055](docs/adr/0055-qhy-cameras-filter-wheels-and-focuser.md).
 - INDI `indi-qhy` and `libqhy` (<https://github.com/indilib/indi-3rdparty>, LGPL for the driver) — consulted for the SDK's call order, its pitfalls and the filter wheel and focuser protocols (behaviour only, no code taken). `crates/camera/src/qhy.rs` is written from the SDK header `qhyccd.h` (SDK 26.07.28, `vendor/qhy/include/`); `crates/filterwheel/src/qhycfw3.rs` (INDI's `qhycfw3`) and `crates/focuser/src/qfocuser.rs` (INDI's `indi_qhy_focuser`) are our own code, written from what those drivers show of the devices' protocols (INDI's code is LGPL and none of it is copied).
 - INDI `indi-qhy` and `libqhy` (<https://github.com/indilib/indi-3rdparty>, LGPL for the driver) — consulted for the SDK's call order, its pitfalls and the filter wheel and focuser protocols (behaviour only, no code taken). `crates/camera/src/qhy.rs` is written from the SDK header `qhyccd.h` (SDK 26.07.28, `vendor/qhy/include/`).
 

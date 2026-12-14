@@ -47,14 +47,14 @@ impl FrameSource for MemFrames {
 /// of the ring, so the camera never waits for it; a frame that has been overwritten (or is overwritten while it is being read) is
 /// reported as an error and the stack job is abandoned.
 pub struct RingFrames {
-    consumer: rustflare_ring::Consumer,
+    consumer: skyctl_ring::Consumer,
     first_seq: u64,
     count: usize,
 }
 
 impl RingFrames {
     /// Marks the burst as being worked on (an advisory pin, visible to status and telemetry). Fails if its first frame is already gone.
-    pub fn new(consumer: rustflare_ring::Consumer, first_seq: u64, count: usize) -> Result<RingFrames, String> {
+    pub fn new(consumer: skyctl_ring::Consumer, first_seq: u64, count: usize) -> Result<RingFrames, String> {
         if !consumer.pin(first_seq) {
             return Err(format!("the burst's first frame (sequence {first_seq}) has already been overwritten"));
         }

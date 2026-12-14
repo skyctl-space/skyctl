@@ -1,7 +1,7 @@
 //! Demosaicing and white balance for one-shot-colour sensors. Recordings stay raw; this is for the colour preview and
 //! for colour PNG stills.
 
-use rustflare_core::{BayerPattern, Frame, PixelFormat};
+use skyctl_core::{BayerPattern, Frame, PixelFormat};
 
 /// An interleaved RGB image of 16-bit samples (8-bit sources are scaled to 16 bit).
 pub struct Rgb16 {

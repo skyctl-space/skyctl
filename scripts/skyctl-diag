@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""rustflare-diag: collect what we need to find out why a camera or mount is not found, or why the app crashed, into ONE file to mail us.
+"""skyctl-diag: collect what we need to find out why a camera or mount is not found, or why the app crashed, into ONE file to mail us.
 
-    sudo rustflare-diag              collect everything now into rustflare-diag-<date>.tgz (asks before it stops the app for the camera test)
-    sudo rustflare-diag watch-on     start the crash recorder (a small service that keeps running, also after a reboot)
-    sudo rustflare-diag watch-off    stop it
-    rustflare-diag status            is the recorder running, and what it has caught so far
+    sudo skyctl-diag              collect everything now into skyctl-diag-<date>.tgz (asks before it stops the app for the camera test)
+    sudo skyctl-diag watch-on     start the crash recorder (a small service that keeps running, also after a reboot)
+    sudo skyctl-diag watch-off    stop it
+    skyctl-diag status            is the recorder running, and what it has caught so far
 
 Read-only: nothing is changed on the computer except that the app is stopped for about a minute for the camera test (and started again).
 The file has the computer's USB and kernel messages, the app's logs, what the camera driver says for each camera, and the crashes the
@@ -25,12 +25,12 @@ import tempfile
 import time
 import urllib.request
 
-API = os.environ.get("RUSTFLARE_API", "https://localhost:8443")
-STATE_DIR = os.environ.get("RUSTFLARE_DIAG_DIR", "/var/lib/rustflare-diag")
-APP_DIR = os.environ.get("RUSTFLARE_APP_DIR", "/opt/rustflare")
-APP_DATA = os.environ.get("RUSTFLARE_DATA_STATE", "/var/lib/rustflare")
-UNIT = "rustflare"
-WATCH_UNIT = "rustflare-diag-watch"
+API = os.environ.get("SKYCTL_API") or os.environ.get("RUSTFLARE_API", "https://localhost:8443")  # rustflare-legacy: until 0.27
+STATE_DIR = os.environ.get("SKYCTL_DIAG_DIR") or os.environ.get("RUSTFLARE_DIAG_DIR", "/var/lib/skyctl-diag")  # rustflare-legacy: until 0.27
+APP_DIR = os.environ.get("SKYCTL_APP_DIR") or os.environ.get("RUSTFLARE_APP_DIR", "/opt/skyctl")  # rustflare-legacy: until 0.27
+APP_DATA = os.environ.get("SKYCTL_DATA_STATE") or os.environ.get("RUSTFLARE_DATA_STATE", "/var/lib/skyctl")  # rustflare-legacy: until 0.27
+UNIT = "skyctl"
+WATCH_UNIT = "skyctl-diag-watch"
 WATCH_LOG_MAX = 20 * 1024 * 1024
 VENDORS = {"03c3": "ZWO", "a0a0": "Player One", "1bad": "iOptron?", "2341": "Arduino (OnStep boards)", "16c0": "Teensy (OnStep boards)", "10c4": "Silicon Labs serial", "1a86": "WCH serial", "0403": "FTDI serial"}
 
@@ -165,10 +165,10 @@ def system_text():
         ("power and heat (Raspberry Pi)", "vcgencmd get_throttled 2>&1; vcgencmd measure_temp 2>&1"),
         ("Raspberry Pi 5 USB power: current limit, supply rating and input voltage (usb_max_current_enable=0 is the default 600 mA total; 1 only with a verified 5 V / 5 A supply)", "vcgencmd get_config usb_max_current_enable 2>&1; echo 'supply max_current (mA, hex; empty = the supply did not say):'; od -An -tx1 /proc/device-tree/chosen/power/max_current 2>&1; vcgencmd pmic_read_adc 2>&1 | grep -E 'EXT5V_V'; echo 'config.txt:'; grep -h -i -E 'usb_max_current|max_usb' /boot/firmware/config.txt /boot/config.txt 2>&1; echo 'over-current events in the kernel log:'; dmesg -T 2>&1 | grep -i 'over-current' | tail -30"),
         ("disk space", "df -h 2>&1 | head -20"),
-        ("who runs the app and in which groups", f"systemctl show {UNIT} -p User -p SupplementaryGroups -p ExecMainStatus -p ExecMainCode -p NRestarts -p Result -p ActiveState -p SubState 2>&1; id rustflare 2>&1; ls -ld /var/lib/rustflare 2>&1"),
-        ("package versions", "dpkg -l rustflare libasi libusb-1.0-0 2>&1 | tail -5; dpkg -l | grep -i -E 'libasi|asicamera|playerone|zwo|indi|modemmanager' 2>&1"),
-        ("ZWO camera library (libASICamera2) that the app can load", "ldconfig -p 2>/dev/null | grep -i -E 'asi|playerone|usb-1.0'; ls -l /usr/lib/*/libASICamera2* /usr/lib/libASICamera2* /usr/local/lib/libASICamera2* /opt/rustflare/*.so* 2>&1"),
-        ("udev rules about cameras", "ls -l /lib/udev/rules.d/*rustflare* /etc/udev/rules.d/*asi* /etc/udev/rules.d/*zwo* /lib/udev/rules.d/*asi* /lib/udev/rules.d/*zwo* /lib/udev/rules.d/*playerone* /etc/udev/rules.d/*playerone* 2>&1; grep -h -i -E '03c3|a0a0' /lib/udev/rules.d/*.rules /etc/udev/rules.d/*.rules 2>/dev/null | head -40"),
+        ("who runs the app and in which groups", f"systemctl show {UNIT} -p User -p SupplementaryGroups -p ExecMainStatus -p ExecMainCode -p NRestarts -p Result -p ActiveState -p SubState 2>&1; id skyctl 2>&1; ls -ld /var/lib/skyctl 2>&1"),
+        ("package versions", "dpkg -l skyctl libasi libusb-1.0-0 2>&1 | tail -5; dpkg -l | grep -i -E 'libasi|asicamera|playerone|zwo|indi|modemmanager' 2>&1"),
+        ("ZWO camera library (libASICamera2) that the app can load", "ldconfig -p 2>/dev/null | grep -i -E 'asi|playerone|usb-1.0'; ls -l /usr/lib/*/libASICamera2* /usr/lib/libASICamera2* /usr/local/lib/libASICamera2* /opt/skyctl/*.so* 2>&1"),
+        ("udev rules about cameras", "ls -l /lib/udev/rules.d/*skyctl* /etc/udev/rules.d/*asi* /etc/udev/rules.d/*zwo* /lib/udev/rules.d/*asi* /lib/udev/rules.d/*zwo* /lib/udev/rules.d/*playerone* /etc/udev/rules.d/*playerone* 2>&1; grep -h -i -E '03c3|a0a0' /lib/udev/rules.d/*.rules /etc/udev/rules.d/*.rules 2>/dev/null | head -40"),
         ("services that grab serial ports (a mount that is not listed)", "systemctl is-active ModemManager brltty 2>&1; journalctl -b -u ModemManager --no-pager 2>/dev/null | tail -15"),
         ("what is using the cameras and ports now", "lsof /dev/ttyACM* /dev/ttyUSB* 2>&1 | head; fuser -v /dev/bus/usb/*/* 2>&1 | head -20"),
     ]
@@ -202,7 +202,7 @@ def app_internal_logs(dest):
 
 
 def settings_json():
-    p = os.path.join(APP_DATA, "rustflare.json")
+    p = os.path.join(APP_DATA, "skyctl.json")
     try:
         with open(p) as f:
             return json.dumps(redact_json(json.load(f)), indent=2)
@@ -212,7 +212,7 @@ def settings_json():
 
 def camera_test(assume_yes):
     """Stops the app, runs the camera self-test in its own process, starts the app again. Returns the text, or says it was skipped."""
-    exe = os.path.join(APP_DIR, "rustflare-server")
+    exe = os.path.join(APP_DIR, "skyctl-server")
     if not os.path.exists(exe):
         return f"(skipped: {exe} not found)"
     was_active = app_active()
@@ -260,8 +260,8 @@ def collect(assume_yes=False, camera=True, out_dir=None, progress_file=None):
     if not os.path.isdir(out_dir):
         out_dir = os.getcwd()
     progress(progress_file, state="running", step="starting", started=stamp(), camera_test=camera, file=None, error=None)
-    work = tempfile.mkdtemp(prefix="rustflare-diag-")
-    name = f"rustflare-diag-{stamp()}"
+    work = tempfile.mkdtemp(prefix="skyctl-diag-")
+    name = f"skyctl-diag-{stamp()}"
     root = os.path.join(work, name)
     os.makedirs(root)
     steps = [
@@ -272,7 +272,7 @@ def collect(assume_yes=False, camera=True, out_dir=None, progress_file=None):
         ("the app's own event logs", lambda: app_internal_logs(root)),
         ("the app's settings", lambda: write(os.path.join(root, "settings.json"), settings_json())),
         ("the app's view of the cameras and mount", lambda: write(os.path.join(root, "app-api.json"), json.dumps(redact_json({p: api(p) for p in ("/api/status", "/api/cameras", "/api/mount/ports", "/api/debug/state")}), indent=2))),
-        ("the health check", lambda: write(os.path.join(root, "health-check.txt"), redact_text(run(["rustflare-check"], 60)))),
+        ("the health check", lambda: write(os.path.join(root, "health-check.txt"), redact_text(run(["skyctl-check"], 60)))),
         ("crashes the recorder caught", lambda: copy_crashes(root)),
     ]
     for label, fn in steps:
@@ -287,13 +287,13 @@ def collect(assume_yes=False, camera=True, out_dir=None, progress_file=None):
         progress(progress_file, step="the camera test (the app is stopped for it and starts again by itself)")
         write(os.path.join(root, "camera-test.txt"), redact_text(camera_test(assume_yes)))
         write(os.path.join(root, "usb-after-test.txt"), redact_text(run(["lsusb", "-t"]) + "\n" + run(["sh", "-c", "dmesg -T 2>&1 | tail -60"])))
-    write(os.path.join(root, "README.txt"), f"RustFlare diagnostic bundle made {stamp()} (local time) by rustflare-diag.\nSite coordinates, passwords, tokens, MAC addresses and serial numbers were removed.\nSend this one file to the people who asked for it.\n")
+    write(os.path.join(root, "README.txt"), f"SkyCtl diagnostic bundle made {stamp()} (local time) by skyctl-diag.\nSite coordinates, passwords, tokens, MAC addresses and serial numbers were removed.\nSend this one file to the people who asked for it.\n")
     target = os.path.join(out_dir, name + ".tgz")
     with tarfile.open(target, "w:gz") as tar:
         tar.add(root, arcname=name)
     shutil.rmtree(work, ignore_errors=True)
     os.chmod(target, 0o644)
-    for old in sorted(glob.glob(os.path.join(out_dir, "rustflare-diag-*.tgz")))[:-3] if out_dir.startswith(STATE_DIR) else []:
+    for old in sorted(glob.glob(os.path.join(out_dir, "skyctl-diag-*.tgz")))[:-3] if out_dir.startswith(STATE_DIR) else []:
         try:
             os.remove(old)  # the bundles the app made for the page: the newest three are kept
         except OSError:
@@ -316,7 +316,7 @@ def copy_crashes(root):
         with open(wl, errors="replace") as f:
             write(os.path.join(root, "watch.jsonl"), redact_text(f.read()))
     if not os.path.isdir(src) and not os.path.exists(wl):
-        write(os.path.join(root, "crashes", "none.txt"), "The crash recorder was not running (sudo rustflare-diag watch-on), so nothing was caught. The app's journal may still hold older crashes.\n")
+        write(os.path.join(root, "crashes", "none.txt"), "The crash recorder was not running (sudo skyctl-diag watch-on), so nothing was caught. The app's journal may still hold older crashes.\n")
 
 
 # ---------------------------------------------------------------- the crash recorder
@@ -356,7 +356,7 @@ def record_crash(prev_invocation, props, reason):
     write(os.path.join(d, "kernel.txt"), redact_text(sh("dmesg -T 2>&1 | tail -250 || journalctl -k -n 250 --no-pager")))
     write(os.path.join(d, "usb.txt"), redact_text(run(["lsusb", "-t"]) + "\n" + run(["lsusb"])))
     write(os.path.join(d, "machine.txt"), redact_text(sh("uptime; free -m; vcgencmd get_throttled 2>&1; vcgencmd measure_temp 2>&1; vcgencmd get_config usb_max_current_enable 2>&1; df -h / 2>&1 | tail -2")))
-    write(os.path.join(d, "coredump.txt"), redact_text(sh("coredumpctl list --no-pager 2>&1 | tail -5; coredumpctl info rustflare-server --no-pager 2>&1 | head -60")))
+    write(os.path.join(d, "coredump.txt"), redact_text(sh("coredumpctl list --no-pager 2>&1 | tail -5; coredumpctl info skyctl-server --no-pager 2>&1 | head -60")))
     return d
 
 
@@ -369,7 +369,7 @@ def watch():
     last_usb = run(["lsusb"])
     last_line = 0.0
     tick = 0
-    print("rustflare-diag watch started", flush=True)
+    print("skyctl-diag watch started", flush=True)
     while True:
         time.sleep(2)
         p = unit_props()
@@ -406,11 +406,11 @@ def append(path, obj):
 
 
 UNIT_FILE = f"""[Unit]
-Description=RustFlare crash recorder (rustflare-diag): keeps evidence when the app ends or a USB device comes or goes
-After=rustflare.service
+Description=SkyCtl crash recorder (skyctl-diag): keeps evidence when the app ends or a USB device comes or goes
+After=skyctl.service
 
 [Service]
-ExecStart=/usr/bin/rustflare-diag watch
+ExecStart=/usr/bin/skyctl-diag watch
 Restart=always
 RestartSec=5
 Nice=10
@@ -421,7 +421,7 @@ WantedBy=multi-user.target
 
 
 def status():
-    print("Crash recorder:", run(["systemctl", "is-active", WATCH_UNIT]).strip(), "(start it with: sudo rustflare-diag watch-on)")
+    print("Crash recorder:", run(["systemctl", "is-active", WATCH_UNIT]).strip(), "(start it with: sudo skyctl-diag watch-on)")
     crashes = sorted(glob.glob(os.path.join(STATE_DIR, "crashes", "*")))
     print(f"Crashes caught so far: {len(crashes)}")
     for c in crashes[-5:]:
@@ -433,7 +433,7 @@ def status():
 
 def need_root():
     if hasattr(os, "geteuid") and os.geteuid() != 0:
-        print("This needs administrator rights. Run it as:  sudo rustflare-diag " + " ".join(sys.argv[1:]))
+        print("This needs administrator rights. Run it as:  sudo skyctl-diag " + " ".join(sys.argv[1:]))
         sys.exit(1)
 
 
@@ -460,7 +460,7 @@ def main(argv):
             write("/etc/systemd/system/%s.service" % WATCH_UNIT, UNIT_FILE)
         subprocess.run(["systemctl", "daemon-reload"])
         subprocess.run(["systemctl", "enable", "--now", WATCH_UNIT])
-        print("The crash recorder is on. It keeps running after a reboot. When something crashes, make the file in the app (More, Send diagnostics) or run:  sudo rustflare-diag")
+        print("The crash recorder is on. It keeps running after a reboot. When something crashes, make the file in the app (More, Send diagnostics) or run:  sudo skyctl-diag")
     elif cmd == "watch-off":
         need_root()
         subprocess.run(["systemctl", "disable", "--now", WATCH_UNIT])

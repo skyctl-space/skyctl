@@ -1,13 +1,13 @@
 [package]
-name = "rustflare-cover"
+name = "skyctl-cover"
 publish = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-rustflare-core.workspace = true
+skyctl-core.workspace = true
 # the CH340 port listing (a Gemini flip-flat and a Gemini focuser use the same adapter)
-rustflare-focuser.workspace = true
+skyctl-focuser.workspace = true
 # default-features = false: no libudev, as in the focuser crate
 serialport = { version = "4", default-features = false }

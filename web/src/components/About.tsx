@@ -13,6 +13,7 @@ export function About({ status }: { status: Status | null }) {
   return (
     <div data-testid="about">
       <p className="hint-text" data-testid="about-version">{t('about.version', { version: status?.version ?? '' })}</p>
+      <p className="hint-text" data-testid="about-formerly">{t('about.formerly')}</p>
       <h2 className="subhead">{t('about.acknowledgements')}</h2>
       <p className="hint-text" data-testid="about-touptek">
         {sdk?.version ? t('about.touptek_sdk', { version: sdk.version }) : t('about.touptek_sdk_no_version')}

@@ -11,7 +11,7 @@ pub(super) struct OpenRotator {
     pub id: String,
     /// The key its settings are saved under (`rotator_key`).
     pub key: String,
-    pub dev: Box<dyn rustflare_core::Rotator>,
+    pub dev: Box<dyn skyctl_core::Rotator>,
     /// Where it was last read, in its own degrees.
     pub angle: f64,
     pub moving: bool,
@@ -103,11 +103,11 @@ const NOTICE_GAP: Duration = Duration::from_secs(120);
 /// ids are not stable, so with an identity `want` the remembered id is tried first, then every other rotator the driver lists, and the one whose
 /// identity is `want` is kept; without one the remembered id, else the only rotator the driver lists.
 pub(super) fn find_rotator(
-    drivers: &[Box<dyn rustflare_core::RotatorDriver>],
+    drivers: &[Box<dyn skyctl_core::RotatorDriver>],
     driver: &str,
     id: &str,
     want: Option<&str>,
-) -> Result<(String, Box<dyn rustflare_core::Rotator>), String> {
+) -> Result<(String, Box<dyn skyctl_core::Rotator>), String> {
     let d = drivers.iter().find(|d| d.name() == driver).ok_or_else(|| format!("no rotator driver {driver}"))?;
     let listed: Vec<String> = d.enumerate().map(|l| l.into_iter().map(|i| i.id).collect()).unwrap_or_default();
     let mut tries = vec![id.to_string()];
@@ -435,27 +435,27 @@ mod tests {
     type Shelf = Arc<Mutex<Vec<(&'static str, &'static str, Option<&'static str>)>>>;
     struct FakeDriver(Shelf);
     struct FakeRotator(&'static str, Option<&'static str>);
-    impl rustflare_core::Rotator for FakeRotator {
+    impl skyctl_core::Rotator for FakeRotator {
         fn name(&self) -> String { self.0.into() }
         fn identity(&self) -> Option<String> { self.1.map(String::from) }
-        fn state(&mut self) -> rustflare_core::Result<rustflare_core::RotatorState> { Ok(rustflare_core::RotatorState { angle_deg: 0.0, moving: false, hand_control: false }) }
-        fn move_to(&mut self, _: f64) -> rustflare_core::Result<()> { Ok(()) }
-        fn halt(&mut self) -> rustflare_core::Result<()> { Ok(()) }
+        fn state(&mut self) -> skyctl_core::Result<skyctl_core::RotatorState> { Ok(skyctl_core::RotatorState { angle_deg: 0.0, moving: false, hand_control: false }) }
+        fn move_to(&mut self, _: f64) -> skyctl_core::Result<()> { Ok(()) }
+        fn halt(&mut self) -> skyctl_core::Result<()> { Ok(()) }
     }
-    impl rustflare_core::RotatorDriver for FakeDriver {
+    impl skyctl_core::RotatorDriver for FakeDriver {
         fn name(&self) -> &'static str { "caa" }
-        fn enumerate(&self) -> rustflare_core::Result<Vec<rustflare_core::RotatorInfo>> {
-            Ok(self.0.lock().unwrap().iter().map(|w| rustflare_core::RotatorInfo { driver: "caa".into(), id: w.0.into(), name: w.1.into() }).collect())
+        fn enumerate(&self) -> skyctl_core::Result<Vec<skyctl_core::RotatorInfo>> {
+            Ok(self.0.lock().unwrap().iter().map(|w| skyctl_core::RotatorInfo { driver: "caa".into(), id: w.0.into(), name: w.1.into() }).collect())
         }
-        fn open(&self, id: &str) -> rustflare_core::Result<Box<dyn rustflare_core::Rotator>> {
-            self.0.lock().unwrap().iter().find(|w| w.0 == id).map(|w| Box::new(FakeRotator(w.1, w.2)) as Box<dyn rustflare_core::Rotator>).ok_or_else(|| rustflare_core::Error::NotFound(format!("ZWO rotator {id}")))
+        fn open(&self, id: &str) -> skyctl_core::Result<Box<dyn skyctl_core::Rotator>> {
+            self.0.lock().unwrap().iter().find(|w| w.0 == id).map(|w| Box::new(FakeRotator(w.1, w.2)) as Box<dyn skyctl_core::Rotator>).ok_or_else(|| skyctl_core::Error::NotFound(format!("ZWO rotator {id}")))
         }
     }
 
     #[test]
     fn a_rotator_that_was_plugged_in_again_under_another_id_is_found_by_its_serial() {
         let shelf: Shelf = Arc::new(Mutex::new(vec![("0", "ZWO CAA", Some("caa-aa"))]));
-        let drivers: Vec<Box<dyn rustflare_core::RotatorDriver>> = vec![Box::new(FakeDriver(shelf.clone()))];
+        let drivers: Vec<Box<dyn skyctl_core::RotatorDriver>> = vec![Box::new(FakeDriver(shelf.clone()))];
         let (id, dev) = find_rotator(&drivers, "caa", "0", Some("caa-aa")).unwrap();
         assert_eq!((id.as_str(), dev.identity().as_deref()), ("0", Some("caa-aa")));
         // unplugged and plugged in: the library numbers it 1; "caa/0" is not found any more
@@ -475,7 +475,7 @@ mod tests {
     #[test]
     fn a_rotator_with_no_serial_is_found_again_as_the_only_one_of_its_driver_and_two_are_not_guessed() {
         let shelf: Shelf = Arc::new(Mutex::new(vec![("0", "ZWO CAA", None)]));
-        let drivers: Vec<Box<dyn rustflare_core::RotatorDriver>> = vec![Box::new(FakeDriver(shelf.clone()))];
+        let drivers: Vec<Box<dyn skyctl_core::RotatorDriver>> = vec![Box::new(FakeDriver(shelf.clone()))];
         assert_eq!(find_rotator(&drivers, "caa", "0", None).unwrap().0, "0");
         *shelf.lock().unwrap() = vec![("1", "ZWO CAA", None)];
         let (id, dev) = find_rotator(&drivers, "caa", "0", None).unwrap();

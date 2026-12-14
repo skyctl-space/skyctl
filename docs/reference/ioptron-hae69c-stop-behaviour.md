@@ -1,4 +1,4 @@
-# iOptron HAE69C: stops that may not take, and what RustFlare does about it
+# iOptron HAE69C: stops that may not take, and what SkyCtl does about it
 
 Read this before changing `stop()` in `crates/mount/src/ioptron.rs`, `crates/server/src/stopwatch.rs` or `verify_our_stop` in `engine.rs`. Decision: [ADR 0030](../adr/0030-confirm-our-own-stops-never-interfere.md). Issue: #255. Status: **built and tested on mock ports and the simulator only; not yet run on the real mount.**
 
@@ -19,7 +19,7 @@ A line looks like `{"t":"2026-12-07T03:59:08.045Z","cmd":":qR#","reply":"1","ms"
 Two more facts:
 
 * **`:ZS00000#` cut a pulse short badly.** A long guide pulse ended early with `:ZS00000#` moved the picture about four times too far: the mount did not stop when told. Since then `guide_for` sends the pulse with its real length and the mount ends it itself (the guider, and since #253 the calibration, do this).
-* **The owner reports** (2026-12-07) that with ASIAIR, slew commands sent to the HAE69C sometimes do not stop and he pulls the power. This was not seen with RustFlare, but it is the same mount.
+* **The owner reports** (2026-12-07) that with ASIAIR, slew commands sent to the HAE69C sometimes do not stop and he pulls the power. This was not seen with SkyCtl, but it is the same mount.
 
 ## Hypothesis (NOT proven)
 
@@ -27,7 +27,7 @@ The firmware may drop a command that arrives while it is busy with another one (
 
 ## What the code does
 
-Only after **a stop that RustFlare sent itself**: the Stop button (`POST /api/mount/stop`) and the release of a slew pad arrow (`POST /api/mount/slew` with speed 0). It does not touch guide or calibration pulses (they end by the timed pulse itself), and a Go to that finishes by itself needs nothing.
+Only after **a stop that SkyCtl sent itself**: the Stop button (`POST /api/mount/stop`) and the release of a slew pad arrow (`POST /api/mount/slew` with speed 0). It does not touch guide or calibration pulses (they end by the timed pulse itself), and a Go to that finishes by itself needs nothing.
 
 1. The engine remembers when the stop was sent. For 5 s (the window) it reads the mount's state every 700 ms instead of every 2 s (on the HAE69C the state is the 18th digit of `:GLS#`: 2 slewing, 4 flipping).
 2. As soon as the mount reports it is not slewing: event `mount_stop_confirmed` with `latency_ms` (from the moment the stop was sent, so it includes the 0.7 s the three stop commands take) and `retries`.

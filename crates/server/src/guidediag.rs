@@ -6,7 +6,7 @@
 //! `guide_response` (what the tracker saw move, the gain along and the angle off the expectation, with the quality of the measurement). A calibration
 //! also writes the positions it measured. Nothing here moves anything.
 
-use rustflare_core::Vec2;
+use skyctl_core::Vec2;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};

@@ -1,6 +1,6 @@
 # A Linux computer, a mini PC, a laptop or a virtual machine
 
-RustFlare runs on a Raspberry Pi, and equally on an **x86-64 Linux computer**: a mini PC (an Intel NUC or a similar small box), an old laptop, or a virtual machine. They install from the same signed apt repository; the package for them is the **amd64** one. This page is what differs from a Pi. Everything else (the screen, the profiles, tracking, recording) is the same.
+SkyCtl runs on a Raspberry Pi, and equally on an **x86-64 Linux computer**: a mini PC (an Intel NUC or a similar small box), an old laptop, or a virtual machine. They install from the same signed apt repository; the package for them is the **amd64** one. This page is what differs from a Pi. Everything else (the screen, the profiles, tracking, recording) is the same.
 
 !!! note "Status"
     The amd64 package is built and installed in clean Debian and Ubuntu containers by the project's tests, which then run the end-to-end test on the simulators with the installed program. **Nothing with a camera, USB 3 or a mount has been tried on an x86 computer yet.** The first person to do so: please tell us how it went (the [hardware checklist](../project/hardware-checklist.md) says what to look at).
@@ -16,34 +16,34 @@ A mini PC or a laptop is a stronger observatory computer than a Pi: real USB 3 p
 On the computer (the architecture in the sources line is filled in for you):
 
 ```sh
-curl -fsSL https://ddompe.github.io/rustflare/rustflare.gpg | sudo tee /usr/share/keyrings/rustflare.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/rustflare.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/rustflare.list
-sudo apt update && sudo apt install rustflare
+curl -fsSL https://ddompe.github.io/rustflare/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+sudo apt update && sudo apt install skyctl
 ```
 
 Then open `http://localhost:8080/` on the computer itself, or `http://<its name>.local:8080/` from a phone on the same network (the package recommends `avahi-daemon`, which gives the `.local` name). The Home Screen app and the password are in [Phone setup](phone-setup.md); the rest of the [installation guide](install.md) applies from step 3 on.
 
 ### The dependencies, by apt
 
-The package installs what it needs: `libusb-1.0-0`, `libudev1`, `libstdc++6`, `python3`, `curl`, `ca-certificates`. **The camera and filter wheel libraries are part of the package** (Player One's filter wheel library too): ZWO's (cameras, EFW filter wheel, EAF focuser) are in `/opt/rustflare/lib/`, a private folder that is not in the system library path, and Player One's is next to the program. You install nothing for them, and a `libasi` from your distribution is not used (it is older: version 1.27 of December 2022 does not know the ASI462MM, which the bundled 1.42 does). What you may want to add:
+The package installs what it needs: `libusb-1.0-0`, `libudev1`, `libstdc++6`, `python3`, `curl`, `ca-certificates`. **The camera and filter wheel libraries are part of the package** (Player One's filter wheel library too): ZWO's (cameras, EFW filter wheel, EAF focuser) are in `/opt/skyctl/lib/`, a private folder that is not in the system library path, and Player One's is next to the program. You install nothing for them, and a `libasi` from your distribution is not used (it is older: version 1.27 of December 2022 does not know the ASI462MM, which the bundled 1.42 does). What you may want to add:
 
 ```sh
 sudo apt install avahi-daemon        # the <name>.local address (recommended by the package)
 sudo apt install bluez               # a Bluetooth mount (the ZWO AM3 over Bluetooth)
 ```
 
-QHY, ToupTek, Player One and ZWO libraries all ship in the package (`/opt/rustflare/lib`); QHY cameras are supported but untested ([Hardware](../reference/hardware.md#qhy-cameras)). Only if the app says *the ZWO SDK is not installed* (a developer build without the bundled files, or a computer that is neither arm64 nor amd64) install `libasi` yourself (Debian *non-free*, Ubuntu *multiverse*; Raspberry Pi OS has it enabled): `sudo apt install libasi`, then `sudo systemctl restart rustflare`. To try another ZWO library on purpose, set `RUSTFLARE_ASI_LIB` (`RUSTFLARE_EFW_LIB`, `RUSTFLARE_EAF_LIB`) to its full path in `/etc/default/rustflare`: that is looked at before the bundled copy. The log and the camera self-test (`More > Send diagnostics`) say which file was loaded and its version (*ZWO SDK 1.42 loaded from /opt/rustflare/lib/libASICamera2.so (bundled with RustFlare)*). ToupTek's library (`libtoupcam`) is not part of the package (ToupTek's SDK has no licence text that lets us pass it on): see [the ToupTek note](../reference/hardware.md#touptek-cameras-beta). The same holds for ToupTek cameras and filter wheels: ToupTek's `libtoupcam` is in the package too (acknowledged in More, *About*), and only a developer build or another CPU says *the ToupTek SDK is not installed*.
+QHY, ToupTek, Player One and ZWO libraries all ship in the package (`/opt/skyctl/lib`); QHY cameras are supported but untested ([Hardware](../reference/hardware.md#qhy-cameras)). Only if the app says *the ZWO SDK is not installed* (a developer build without the bundled files, or a computer that is neither arm64 nor amd64) install `libasi` yourself (Debian *non-free*, Ubuntu *multiverse*; Raspberry Pi OS has it enabled): `sudo apt install libasi`, then `sudo systemctl restart skyctl`. To try another ZWO library on purpose, set `SKYCTL_ASI_LIB` (`SKYCTL_EFW_LIB`, `SKYCTL_EAF_LIB`) to its full path in `/etc/default/skyctl`: that is looked at before the bundled copy. The log and the camera self-test (`More > Send diagnostics`) say which file was loaded and its version (*ZWO SDK 1.42 loaded from /opt/skyctl/lib/libASICamera2.so (bundled with SkyCtl)*). ToupTek's library (`libtoupcam`) is not part of the package (ToupTek's SDK has no licence text that lets us pass it on): see [the ToupTek note](../reference/hardware.md#touptek-cameras-beta). The same holds for ToupTek cameras and filter wheels: ToupTek's `libtoupcam` is in the package too (acknowledged in More, *About*), and only a developer build or another CPU says *the ToupTek SDK is not installed*.
 
 ## What is different from a Pi
 
-- **Core pinning.** On a Raspberry Pi with four cores the stacker is confined to cores 2 and 3 (the USB and SD-card interrupts are on core 0); on any other machine it is **not pinned**: the stacker already runs at the lowest priority with a CPU ceiling. The choice is a small file, `/etc/systemd/system/rustflare-stack.service.d/10-cpu-pinning.conf`, which the installer writes once, only on a Pi, and never overwrites; delete or edit it to change it, or copy `/usr/share/rustflare/10-cpu-pinning.conf.example` to pin on another machine (not worth it below four CPUs).
+- **Core pinning.** On a Raspberry Pi with four cores the stacker is confined to cores 2 and 3 (the USB and SD-card interrupts are on core 0); on any other machine it is **not pinned**: the stacker already runs at the lowest priority with a CPU ceiling. The choice is a small file, `/etc/systemd/system/skyctl-stack.service.d/10-cpu-pinning.conf`, which the installer writes once, only on a Pi, and never overwrites; delete or edit it to change it, or copy `/usr/share/skyctl/10-cpu-pinning.conf.example` to pin on another machine (not worth it below four CPUs).
 - **Power, battery and sleep.** *Settings, Power and computer* appears on a machine that has a battery or can sleep. **A laptop's battery** is shown, with the time left, and a **safe stop** (on by default) stops and saves a recording at 5 percent (or 10 or 15) while it is discharging, so the file is not lost; it can also power the computer off afterwards. **Keep the computer awake** stops the computer sleeping, or closing the lid putting it to sleep, while a recording, tracking or guiding is busy (the default; or always, or never). A mini PC with no lid does not mention one, and a virtual machine, which has neither a battery nor a lid, shows nothing unless it can be suspended. Limits: it does not stop the power button, a battery that runs flat, or a desktop that darkens its own screen. See [More, Power and computer](settings.md#power-and-computer).
 - **"Power off when done" powers off the computer.** It is the same switch as on a Pi (Record tab); here it is the whole computer.
-- **The Pi tools** (`rustflare-memcg`, which edits the Pi's boot partition, and the Pi's under-voltage readings) do nothing on another machine: `rustflare-memcg` says so and leaves it alone, and a laptop's memory limits are enforced already. `rustflare-check` works everywhere and judges against what is configured.
+- **The Pi tools** (`skyctl-memcg`, which edits the Pi's boot partition, and the Pi's under-voltage readings) do nothing on another machine: `skyctl-memcg` says so and leaves it alone, and a laptop's memory limits are enforced already. `skyctl-check` works everywhere and judges against what is configured.
 
 ## Things that commonly go wrong on a desktop Linux
 
-These are reports about desktop systems in general, not yet seen with RustFlare: look here if a device does not appear.
+These are reports about desktop systems in general, not yet seen with SkyCtl: look here if a device does not appear.
 
 - **A serial device vanishes** (a mount's USB adapter, the Gemini focuser: a CH340 chip). Some desktops run **`brltty`** (a braille-display service), which claims that chip. If `ls /dev/ttyUSB*` shows nothing though `lsusb` lists the adapter, try `sudo apt remove brltty`. **ModemManager** can also probe serial ports for a while after plugging in.
 - **The firewall.** Ubuntu desktops often run `ufw`: `sudo ufw allow 8080/tcp` if the page does not open from the phone (check with `sudo ufw status`).
@@ -56,4 +56,4 @@ It works as far as the equipment can reach it: a virtual machine sees **no camer
 
 ## Updating
 
-`sudo apt update && sudo apt install rustflare`, with nothing recording. See [Updating](updating.md).
+`sudo apt update && sudo apt install skyctl`, with nothing recording. See [Updating](updating.md).

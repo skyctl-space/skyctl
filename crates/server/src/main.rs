@@ -1,4 +1,4 @@
-//! Rustflare server: camera + mount + tracking + capture, controlled from a web page.
+//! SkyCtl server: camera + mount + tracking + capture, controlled from a web page.
 
 mod api;
 mod openapi;
@@ -59,30 +59,38 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(version, about)]
 struct Args {
-    /// Address to listen on (plain HTTP). Without RUSTFLARE_PASSWORD there is no authentication: trusted networks only.
-    #[arg(long, default_value = "0.0.0.0:8080", env = "RUSTFLARE_BIND")]
+    /// Address to listen on (plain HTTP). Without SKYCTL_PASSWORD there is no authentication: trusted networks only.
+    #[arg(long, default_value = "0.0.0.0:8080", env = "SKYCTL_BIND")]
     bind: String,
     /// Default capture directory. A location chosen in the web UI (saved in --config-file) takes precedence.
-    #[arg(long, default_value = "data", env = "RUSTFLARE_DATA_DIR")]
+    #[arg(long, default_value = "data", env = "SKYCTL_DATA_DIR")]
     data_dir: PathBuf,
     /// Where settings chosen in the web UI are saved.
-    #[arg(long, default_value = "rustflare.json", env = "RUSTFLARE_CONFIG")]
+    #[arg(long, default_value = "skyctl.json", env = "SKYCTL_CONFIG")]
     config_file: PathBuf,
     /// Password for the web UI and API (HTTP Basic, any user name). Empty: no password.
-    #[arg(long, default_value = "", env = "RUSTFLARE_PASSWORD", hide_env_values = true)]
+    #[arg(long, default_value = "", env = "SKYCTL_PASSWORD", hide_env_values = true)]
     password: String,
     /// Built web UI (web/dist).
-    #[arg(long, default_value = "web/dist", env = "RUSTFLARE_WEB_DIR")]
+    #[arg(long, default_value = "web/dist", env = "SKYCTL_WEB_DIR")]
     web_dir: PathBuf,
     /// Test every camera that is plugged in (list, open, read the controls, take ten short frames), print what happened and exit. Run by
-    /// `rustflare-diag` with the app stopped; it runs in its own process, so a crashing camera library cannot take the app with it.
+    /// `skyctl-diag` with the app stopped; it runs in its own process, so a crashing camera library cannot take the app with it.
     #[arg(long)]
     diag_cameras: bool,
 }
 
-#[tokio::main]
-async fn main() -> std::io::Result<()> {
+fn main() -> std::io::Result<()> {
+    // the old names of the settings (the variables that began with the old product name) are copied to the new ones before any thread exists (set_var is only safe then), and before clap reads them
+    let old_names = skyctl_core::env::adopt_legacy_names();
+    tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(run(old_names))
+}
+
+async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,zbus=warn,tracing=warn")).init();
+    for line in &old_names {
+        log::warn!("{line}");
+    }
     // Frames are several MB. With glibc's defaults each one is a fresh mmap that is page-faulted in and unmapped again
     // (hundreds of MB/s of kernel work). Keeping big blocks on the heap lets freed frame buffers be reused as they are.
     #[cfg(target_os = "linux")]
@@ -98,6 +106,9 @@ async fn main() -> std::io::Result<()> {
         log::warn!("no web UI at {} (build it with `npm run build` in web/); the API still works", args.web_dir.display());
     }
 
+    if let Some(old) = config::adopt_legacy_settings(&args.config_file) {
+        log::info!("first start under the new name: the settings of {} were copied to {} (the old file is kept)", old.display(), args.config_file.display());
+    }
     let storage = std::sync::Arc::new(storage::Storage::load(args.config_file, args.data_dir));
     log::info!("captures go to {}", storage.dir().display());
     let stretch = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -128,7 +139,7 @@ async fn main() -> std::io::Result<()> {
         log::info!("shutting down");
     };
     let listener = tokio::net::TcpListener::bind(&args.bind).await?;
-    log::info!("Rustflare listening on http://{}", listener.local_addr()?);
+    log::info!("SkyCtl listening on http://{}", listener.local_addr()?);
     axum::serve(listener, app).with_graceful_shutdown(shutdown).await?;
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
