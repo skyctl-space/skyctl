@@ -52,6 +52,8 @@ One line at the bottom of the screen, always there, so a message appearing never
 
 **When the connection to RustFlare is lost** (a tunnel, a Wi-Fi drop, a restart), the picture, the panel and the tabs are dimmed and the bar says *Connection lost: what you see is N s old*: nothing you press is sent while it is dimmed. The page reconnects by itself. When it is back, the bar says *While you were away: N events* and, opened, lists up to eight of them in plain words (the mount stopped tracking, a flip finished, a notice was raised), then *and N more* and a link to the full list; *Dismiss* clears it. If RustFlare itself was restarted meanwhile, the bar says so and lists what it has recorded since.
 
+The connection is built so that RustFlare never depends on the page being there. The Pi stops a pad move by itself if the page stops answering, it sends a small signal down the connection every few seconds so that a tunnel does not cut it for being quiet, and every button press carries a one-time key: when the answer to a press is lost on a bad link, the page sends the press again and the Pi, which already did it, answers without doing it a second time (a lost *Go to* is never sent twice). A request that gets no answer for 20 seconds is given up and the bar says so.
+
 ## Header: guides, Files, theme, Settings and Hide controls
 
 The header has the mark and name, whether the page is online, the camera's name, and then, from left to right: the **?** (guides), **Files**, the theme button, the **gear** (Settings) and **Hide controls**.
