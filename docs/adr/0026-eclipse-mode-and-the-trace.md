@@ -22,4 +22,4 @@ The trace costs disk on the capture drive (a few hundred MB for a long eclipse: 
 
 ## Addendum (2026-12-14)
 
-Decision 3 names Meeus chapters 47 and 25 (10 to 36 arcseconds, contact times a minute out). [ADR 0056](0056-the-sun-from-vsop87-and-the-moon-from-elp2000-82b.md) replaced them with VSOP87 and ELP2000-82B (a fraction of an arcsecond, contact times within about 3 seconds of NASA's). The decision itself stands: the ephemeris is a gate and a prior, never the authority.
+Decision 3 names Meeus chapters 47 and 25 (10 to 36 arcseconds, contact times a minute out). [ADR 0058](0058-the-sun-from-vsop87-and-the-moon-from-elp2000-82b.md) replaced them with VSOP87 and ELP2000-82B (a fraction of an arcsecond, contact times within about 3 seconds of NASA's). The decision itself stands: the ephemeris is a gate and a prior, never the authority.

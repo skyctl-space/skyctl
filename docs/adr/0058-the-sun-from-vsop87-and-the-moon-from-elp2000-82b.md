@@ -1,4 +1,4 @@
-# 0056. The Sun from VSOP87 and the Moon from ELP2000-82B
+# 0058. The Sun from VSOP87 and the Moon from ELP2000-82B
 
 - Status: Accepted (simulators, unit tests and NASA's published numbers; no real eclipse yet)
 - Date: 2026-12-14
