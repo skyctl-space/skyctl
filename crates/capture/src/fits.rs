@@ -145,6 +145,8 @@ pub fn encode(frame: &Frame, meta: &FitsMeta) -> Vec<u8> {
         out.push(b' ');
     }
     let bpp = frame.format.bytes_per_pixel();
+    // one allocation for the whole file: a frame of 61 MP is 123 MB, and doubling a vector that big would peak at twice that (audit of 2026-12-14, ADR 0055)
+    out.reserve(w * h * bpp + 2880);
     for y in (0..h).rev() {
         let row = &frame.data[y * w * bpp..(y + 1) * w * bpp];
         if sixteen {

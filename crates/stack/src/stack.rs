@@ -241,6 +241,15 @@ pub fn stack_frames(src: &dyn FrameSource, opts: &Options, cal: &Calibration) ->
             return Err(format!("the calibration frames are {}x{} but the recording is {w}x{h}", cal.width, cal.height));
         }
     }
+    if memory_needed(w, h) > STACK_MEMORY_LIMIT {
+        return Err(format!(
+            "{}: frames of {w} x {h} ({:.0} MP) need about {} MB to stack, more than the stacker may use ({} MB): record with 2x2 binning or a region, or stack the raw recording with another program",
+            src.describe(),
+            w as f64 * h as f64 / 1e6,
+            memory_needed(w, h) / 1_000_000,
+            STACK_MEMORY_LIMIT / 1_000_000
+        ));
+    }
     let t0 = Instant::now();
     let trace = std::env::var_os("RF_STACK_TRACE").is_some();
     let phase_log = std::cell::RefCell::new(Vec::<(String, f64)>::new());
@@ -829,3 +838,32 @@ const PLANES_PER_THREAD: usize = 7;
 pub fn pass_threads(asked: usize, w: usize, h: usize) -> usize {
     asked.max(1).min((FULL_SIZE_BUDGET / (PLANES_PER_THREAD * 4 * w.max(1) * h.max(1))).max(1))
 }
+
+/// The most memory the stacker is allowed to need for one stack: the stacker service is killed above `MemoryMax=2560M` (`packaging/rustflare-stack.service`), and the
+/// ring's copy of the burst and the binned frames come on top of what [`memory_needed`] counts.
+pub const STACK_MEMORY_LIMIT: usize = 2_000_000_000;
+
+/// What stacking frames of `w` x `h` needs at the least, in bytes: one worker's full-size planes, the mean frame of the probe and the calibration's two f32 masters. It is
+/// 1.0 GB at 26 MP (a QHY268), 1.9 GB at 47 MP and 2.5 GB at 61 MP (a QHY600): the last is refused with the way out instead of letting the service be killed (audit of
+/// 2026-12-14, ADR 0055).
+pub fn memory_needed(w: usize, h: usize) -> usize {
+    (PLANES_PER_THREAD + 1 + 2) * 4 * w * h
+}
+
+#[cfg(test)]
+mod memory_tests {
+    use super::*;
+
+    #[test]
+    fn frames_of_61_megapixels_are_refused_before_the_stacker_is_killed_and_smaller_ones_are_not() {
+        let mb = |b: usize| b / 1_000_000;
+        assert_eq!(mb(memory_needed(9600, 6422)), 2466, "a QHY600 frame");
+        assert!(memory_needed(9600, 6422) > STACK_MEMORY_LIMIT);
+        assert!(memory_needed(6252, 4176) < STACK_MEMORY_LIMIT, "a QHY268 frame (26 MP)");
+        assert!(memory_needed(8288, 5644) < STACK_MEMORY_LIMIT, "a QHY294 in its 46.8 MP read mode");
+        assert!(memory_needed(1944, 1472) < STACK_MEMORY_LIMIT / 10, "the planetary cameras are nowhere near it");
+        // binned 2x2 the same sensor is a quarter of that
+        assert!(memory_needed(9600 / 2, 6422 / 2) < STACK_MEMORY_LIMIT);
+    }
+}
+

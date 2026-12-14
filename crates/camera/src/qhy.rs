@@ -13,20 +13,27 @@
 //!   the system's `/lib/firmware/qhy`. A udev rule with `fxload` is the fallback for a model where this does not work (docs/reference/hardware.md).
 //! * **A cooler that may start by itself.** QHY's library has a setting (`disable_auto_cooler` in its `qhyccd.ini`, default `false`) about a cooler the SDK may
 //!   handle on its own after connecting. RustFlare leaves the library's default behaviour alone (the owner's decision of 2026-12-14, ADR 0055): it ships no
-//!   `qhyccd.ini` and starts the library normally. What the app itself does is unchanged (ADR 0040): it writes no cooler parameter, and after every open it READS the
-//!   cooler state and logs it ([`open_report`]), so a tester can say what the default does.
+//!   `qhyccd.ini` and starts the library normally. What the app itself does is unchanged (ADR 0040): it writes no cooler parameter on its own, and after every open it READS the
+//!   cooler state and logs it ([`open_report`]), so a tester can say what the default does. The cooler is controlled ONLY when the USER turns it on or sets a target
+//!   in the app (stage B): the driver then writes the user's target (`CONTROL_COOLER`) and re-sends THAT target about once a second while the user has the cooler on (the SDK's
+//!   regulation loop needs it; the engine's loop, the capture waits and the temperature read do it, no thread), sends it again after a re-initialisation ONLY IF the user
+//!   has the cooler on, and switches it off at once (`CONTROL_MANULPWM` 0) when the user says so (ADR 0055, addendum).
 //! * **Call order.** The stream mode and the read mode are set BEFORE `InitQHYCCD`, and `InitQHYCCD` resets every parameter, so a change of mode re-applies all of them.
 //!
 //! Capture: live (streaming) mode for exposures up to one second, single-frame mode above (the mode is set before `InitQHYCCD`, so crossing the limit re-initialises
 //! the camera). Changing a setting stops the stream first; the next `capture` re-arms (as the ZWO driver does, ADR 0014: no frame with stale settings).
-//! Stage A (ADR 0055) is for uncooled planetary cameras: the temperature is read, the cooler is not controlled.
+//! Stage A (ADR 0055) was the uncooled planetary cameras; stage B adds the user's cooler control, the read modes and the wheel on the camera's own port.
 
 use libloading::Library;
 use rustflare_core::camera::*;
 use rustflare_core::{BayerPattern, Error, Frame, PixelFormat, Result};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+
+mod wheel;
+pub use wheel::QhyWheelDriver;
 use std::time::{Duration, Instant};
 
 const DRIVER: &str = "qhy";
@@ -50,9 +57,9 @@ pub(crate) mod ctl {
     pub const USBTRAFFIC: i32 = 12;
     pub const CURTEMP: i32 = 14;
     pub const CURPWM: i32 = 15;
-    #[allow(dead_code)] // stage B (the cooler), pinned by the header test now
     pub const MANULPWM: i32 = 16;
     pub const COOLER: i32 = 18;
+    pub const CFWPORT: i32 = 17;
     pub const CAM_COLOR: i32 = 20;
     pub const CAM_BIN1X1MODE: i32 = 21;
     pub const CAM_BIN2X2MODE: i32 = 22;
@@ -60,14 +67,24 @@ pub(crate) mod ctl {
     pub const CAM_BIN4X4MODE: i32 = 24;
     pub const CAM_8BITS: i32 = 34;
     pub const CAM_16BITS: i32 = 35;
+    pub const CFWSLOTSNUM: i32 = 44;
     pub const OUTPUT_ACTUAL_BITS: i32 = 55;
     pub const OUTPUT_ALIGNMENT: i32 = 56;
     pub const CAM_BIN6X6MODE: i32 = 75;
     pub const CAM_BIN8X8MODE: i32 = 76;
+    pub const HEATINGBOARD: i32 = 94;
 }
 
 const CTRL_USB_TRAFFIC: &str = "usb_traffic";
 const CTRL_USB_SPEED: &str = "usb_speed";
+
+/// The SDK's cooler regulation loop is in the library and wants a call about once a second (QHY's temperature manual). The call is the USER's own target, re-sent only
+/// while the user has the cooler on in the app (ADR 0055, addendum: the keep-alive is not the app changing the cooler).
+const COOLER_KEEPALIVE: Duration = Duration::from_secs(1);
+/// The range of the cooler target when the SDK does not say (an ASSUMPTION: QHY's cooled cameras cool about 30 to 45 degrees below the air). A range the SDK reports is
+/// used instead, within `COOLER_RANGE_LIMITS`.
+const COOLER_RANGE_FALLBACK: (f64, f64) = (-50.0, 30.0);
+const COOLER_RANGE_LIMITS: (f64, f64) = (-100.0, 50.0);
 
 /// Live mode up to this exposure, single-frame mode above.
 const LIVE_MAX_EXPOSURE_US: f64 = 1_000_000.0;
@@ -258,6 +275,11 @@ type FnChip = unsafe extern "C" fn(Handle, *mut f64, *mut f64, *mut u32, *mut u3
 type FnArea = unsafe extern "C" fn(Handle, *mut u32, *mut u32, *mut u32, *mut u32) -> u32;
 type FnVersion = unsafe extern "C" fn(*mut u32, *mut u32, *mut u32, *mut u32) -> u32;
 type FnFirmware = unsafe extern "C" fn(*mut c_char) -> u32;
+type FnGetU32 = unsafe extern "C" fn(Handle, *mut u32) -> u32;
+type FnReadName = unsafe extern "C" fn(Handle, u32, *mut c_char) -> u32;
+type FnReadRes = unsafe extern "C" fn(Handle, u32, *mut u32, *mut u32) -> u32;
+type FnCfwSend = unsafe extern "C" fn(Handle, *mut c_char, u32) -> u32;
+type FnCfwStatus = unsafe extern "C" fn(Handle, *mut c_char) -> u32;
 type FnLastError = unsafe extern "C" fn() -> *mut c_char;
 type FnBoolVoid = unsafe extern "C" fn(bool);
 
@@ -296,6 +318,14 @@ pub(crate) struct Api {
     debayer: Option<FnHBool>,
     firmware: Option<FnFirmware>,
     last_error: Option<FnLastError>,
+    cfw_plugged: Option<FnH>,
+    cfw_send: Option<FnCfwSend>,
+    cfw_status: Option<FnCfwStatus>,
+    read_mode_count: Option<FnGetU32>,
+    read_mode_name: Option<FnReadName>,
+    read_mode_res: Option<FnReadRes>,
+    set_read_mode: Option<FnHU32>,
+    get_read_mode: Option<FnGetU32>,
 }
 
 fn cstr(a: &[c_char]) -> String {
@@ -403,6 +433,14 @@ impl Api {
             debayer: opt!("SetQHYCCDDebayerOnOff", FnHBool),
             firmware: opt!("OSXInitQHYCCDFirmware", FnFirmware),
             last_error: opt!("GetQHYCCDLastError", FnLastError),
+            cfw_plugged: opt!("IsQHYCCDCFWPlugged", FnH),
+            cfw_send: opt!("SendOrder2QHYCCDCFW", FnCfwSend),
+            cfw_status: opt!("GetQHYCCDCFWStatus", FnCfwStatus),
+            read_mode_count: opt!("GetQHYCCDNumberOfReadModes", FnGetU32),
+            read_mode_name: opt!("GetQHYCCDReadModeName", FnReadName),
+            read_mode_res: opt!("GetQHYCCDReadModeResolution", FnReadRes),
+            set_read_mode: opt!("SetQHYCCDReadMode", FnHU32),
+            get_read_mode: opt!("GetQHYCCDReadMode", FnGetU32),
             _lib: lib,
         };
         Ok(api)
@@ -463,6 +501,27 @@ impl Api {
         let _g = self.g();
         // SAFETY: `uint32_t OSXInitQHYCCDFirmware(char *path)`: reads the string, appends "/<image>.img" to it in its own buffer of 2 KiB.
         Some(unsafe { f(c.as_ptr() as *mut c_char) })
+    }
+
+    /// The read modes of an opened camera as the SDK lists them (empty when the library or the camera has none): name and the resolution the mode gives.
+    fn read_modes(&self, h: usize) -> Vec<ReadMode> {
+        let (Some(count), Some(name)) = (self.read_mode_count, self.read_mode_name) else { return vec![] };
+        let _g = self.g();
+        let mut n = 0u32;
+        // SAFETY: handle from OpenQHYCCD; one u32 out-parameter.
+        if unsafe { count(h as Handle, &mut n) } != OK || n == 0 || n > 32 {
+            return vec![];
+        }
+        (0..n)
+            .map(|i| {
+                let mut buf = [0 as c_char; 256];
+                let ok = unsafe { name(h as Handle, i, buf.as_mut_ptr()) } == OK;
+                let (mut w, mut ht) = (0u32, 0u32);
+                let res = self.read_mode_res.is_some_and(|f| unsafe { f(h as Handle, i, &mut w, &mut ht) } == OK) && w > 0 && ht > 0;
+                let nm = if ok { cstr(&buf) } else { String::new() };
+                ReadMode { name: if nm.is_empty() { format!("Mode {i}") } else { nm }, width: res.then_some(w), height: res.then_some(ht) }
+            })
+            .collect()
     }
 
     fn avail(&self, h: usize, c: i32) -> bool {
@@ -559,6 +618,32 @@ static OPEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static FW_TRIES: Mutex<Vec<(String, u32, u32)>> = Mutex::new(Vec::new());
 /// The cooler state read right after each camera opened (id -> one line): shown by `--diag-cameras`.
 static OPEN_REPORTS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+/// A camera that is open, as the filter wheel on its own CFW port needs it (ADR 0055, stage B): that wheel is reachable ONLY through the open camera's handle, so the
+/// camera registers a link here when it opens and the wheel driver lists and drives wheels through it. The link outlives the camera object only as a flag: closing the
+/// camera clears `alive` BEFORE the handle is closed, and a wheel call checks it under the library's lock, so a wheel never calls into a closed handle.
+pub(crate) struct CamLink {
+    api: Arc<Api>,
+    h: usize,
+    id: String,
+    model: String,
+    alive: AtomicBool,
+    /// What was found about the wheel (detected when the camera opened, and again when the wheels are listed and none was found).
+    cfw: Mutex<CfwInfo>,
+}
+
+#[derive(Default, Clone, Copy)]
+pub(crate) struct CfwInfo {
+    /// Slots the wheel reported (1 to 16), when a wheel was found.
+    slots: Option<u32>,
+    /// The SDK answered 9: that is also what it answers for a camera that does not know (QHY's page), so the user may correct the count.
+    ambiguous: bool,
+    /// The last time the port was probed without finding a wheel.
+    probed: Option<Instant>,
+}
+
+/// The cameras that are open now, with their links.
+static LINKS: Mutex<Vec<Arc<CamLink>>> = Mutex::new(Vec::new());
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -685,6 +770,9 @@ struct Caps {
     speed: Option<(f64, f64, f64)>,
     temperature: bool,
     cooler: bool,
+    /// `CONTROL_HEATINGBOARD` (the anti-dew heater of some models): its range, only where the SDK lists it.
+    heater: Option<(f64, f64, f64)>,
+    cooler_range: Option<(f64, f64, f64)>,
     transfer_bit: bool,
     bits8: bool,
     bits16: bool,
@@ -717,6 +805,17 @@ struct QhyCam {
     last_ok: Instant,
     align: Option<Align>,
     logged_align: bool,
+    /// What the USER asked of the cooler in the app (ADR 0040, ADR 0055 addendum). Nothing here is ever set by the app itself: a camera starts with `cool_on` false and no target.
+    cool_on: bool,
+    cool_target: Option<f64>,
+    /// When the target was last written to the SDK (the keep-alive's clock).
+    cool_sent: Instant,
+    cool_period: Duration,
+    cool_warned: bool,
+    link: Arc<CamLink>,
+    /// The camera's read modes (QHY268, 294 and others have several), and the one in use.
+    read_modes: Vec<ReadMode>,
+    read_mode: usize,
 }
 
 fn fail(what: &str, rc: u32, a: &Api) -> Error {
@@ -736,6 +835,7 @@ impl QhyCam {
             return Err(fail("open (is another program using the camera?)", ERR, &a));
         }
         lock(&OPEN).push(id.to_string());
+        let link = Arc::new(CamLink { api: a.clone(), h, id: id.to_string(), model: model.to_string(), alive: AtomicBool::new(true), cfw: Mutex::new(CfwInfo::default()) });
         let mut cam = QhyCam {
             api: a,
             h,
@@ -761,20 +861,50 @@ impl QhyCam {
             last_ok: Instant::now(),
             align: None,
             logged_align: false,
+            cool_on: false,
+            cool_target: None,
+            cool_sent: Instant::now(),
+            cool_period: hook_ms("RUSTFLARE_QHY_COOLER_KEEPALIVE_MS", COOLER_KEEPALIVE.as_millis() as u64),
+            cool_warned: false,
+            link: link.clone(),
+            read_modes: vec![],
+            read_mode: 0,
         };
         // on error the camera is dropped here, which stops and closes it
         cam.setup()?;
+        // a wheel on the camera's own port is looked for once, with INDI's three tries; the wheel driver lists it from now on, as long as the camera stays open
+        wheel::detect(&cam.link, 3);
+        lock(&LINKS).push(cam.link.clone());
         Ok(cam)
     }
 
-    /// The first start: stream mode, then `InitQHYCCD`, then what the camera can do, then every setting applied.
+    /// The first start: the read modes the camera lists, stream mode, then `InitQHYCCD`, then what the camera can do, then every setting applied.
     fn setup(&mut self) -> Result<()> {
         let (a, h) = (self.api.clone(), self.h);
         let hp = h as Handle;
+        // the list of read modes is read before the init (as INDI does); the camera starts in the mode it is in
+        self.read_modes = a.read_modes(h);
+        if let Some(f) = a.get_read_mode {
+            let mut m = 0u32;
+            if self.read_modes.len() > 1 && a.call(|| unsafe { f(hp, &mut m) }).is_ok() && (m as usize) < self.read_modes.len() {
+                self.read_mode = m as usize;
+            }
+        }
         a.call(|| unsafe { (a.set_stream_mode)(hp, 1) }).map_err(|rc| fail("stream mode", rc, &a))?;
         self.mode = Mode::Live;
         a.call(|| unsafe { (a.init)(hp) }).map_err(|rc| fail("InitQHYCCD", rc, &a))?;
-        // the geometry: the effective area, not the chip with its overscan
+        self.read_caps(true)?;
+        self.apply_all()?;
+        self.report_cooler();
+        Ok(())
+    }
+
+    /// What the camera says about itself after an `InitQHYCCD`: the geometry (the effective area, not the chip with its overscan), the controls with their ranges, the
+    /// binning factors. `first`: the camera has just opened, so the values it starts with are read; otherwise (a read mode changed) the user's values stay and are clamped to
+    /// the ranges of the new mode, and the region is the whole of the new sensor.
+    fn read_caps(&mut self, first: bool) -> Result<()> {
+        let (a, h) = (self.api.clone(), self.h);
+        let hp = h as Handle;
         let (mut cw, mut ch, mut iw, mut ih, mut pw, mut ph, mut bpp) = (0.0f64, 0.0f64, 0u32, 0u32, 0.0f64, 0.0f64, 0u32);
         let chip_ok = {
             let _g = a.g();
@@ -799,6 +929,8 @@ impl QhyCam {
             speed: if avail(ctl::SPEED) { rg(ctl::SPEED) } else { None },
             temperature: avail(ctl::CURTEMP),
             cooler: avail(ctl::COOLER),
+            heater: if avail(ctl::HEATINGBOARD) { rg(ctl::HEATINGBOARD).or(Some((0.0, 1.0, 1.0))) } else { None },
+            cooler_range: if avail(ctl::COOLER) { rg(ctl::COOLER) } else { None },
             transfer_bit: avail(ctl::TRANSFERBIT),
             bits8: avail(ctl::CAM_8BITS),
             bits16: avail(ctl::CAM_16BITS),
@@ -811,8 +943,8 @@ impl QhyCam {
             .collect();
         self.bin = 1;
         self.roi = full_roi(self.sensor, 1);
-        self.bits16 = self.caps.bits16;
-        // the values the camera starts with
+        self.bits16 = if first { self.caps.bits16 } else { self.bits16 && self.caps.bits16 };
+        // the values the camera starts with, or the user's, kept inside the (new) ranges
         let read = |c: i32, r: Option<(f64, f64, f64)>, d: f64| match r {
             Some((lo, hi, _)) => {
                 let v = a.get(h, c);
@@ -820,14 +952,35 @@ impl QhyCam {
             }
             None => d,
         };
-        self.exposure_us = read(ctl::EXPOSURE, self.caps.exposure, 10_000.0);
-        self.gain = read(ctl::GAIN, self.caps.gain, 0.0);
-        self.offset = read(ctl::OFFSET, self.caps.offset, 0.0);
-        self.usb_traffic = read(ctl::USBTRAFFIC, self.caps.usb_traffic, 0.0);
-        self.speed = read(ctl::SPEED, self.caps.speed, 0.0);
-        self.apply_all()?;
-        self.report_cooler();
+        let keep = |v: f64, r: Option<(f64, f64, f64)>| r.map_or(v, |(lo, hi, _)| v.clamp(lo, hi));
+        if first {
+            self.exposure_us = read(ctl::EXPOSURE, self.caps.exposure, 10_000.0);
+            self.gain = read(ctl::GAIN, self.caps.gain, 0.0);
+            self.offset = read(ctl::OFFSET, self.caps.offset, 0.0);
+            self.usb_traffic = read(ctl::USBTRAFFIC, self.caps.usb_traffic, 0.0);
+            self.speed = read(ctl::SPEED, self.caps.speed, 0.0);
+        } else {
+            self.exposure_us = keep(self.exposure_us, self.caps.exposure);
+            self.gain = keep(self.gain, self.caps.gain);
+            self.offset = keep(self.offset, self.caps.offset);
+            self.usb_traffic = keep(self.usb_traffic, self.caps.usb_traffic);
+            self.speed = keep(self.speed, self.caps.speed);
+        }
         Ok(())
+    }
+
+    /// `SetQHYCCDReadMode(i)`, the stream mode, `InitQHYCCD` (in that order: the SDK reads the read mode at the init), then what the camera says is read again and every
+    /// setting applied again.
+    fn init_in_read_mode(&mut self, i: usize) -> Result<()> {
+        let (a, hp) = (self.api.clone(), self.h as Handle);
+        if let Some(f) = a.set_read_mode {
+            a.call(|| unsafe { f(hp, i as u32) }).map_err(|rc| fail("read mode", rc, &a))?;
+        }
+        let m = if self.mode == Mode::Live { 1 } else { 0 };
+        a.call(|| unsafe { (a.set_stream_mode)(hp, m) }).map_err(|rc| fail("stream mode", rc, &a))?;
+        a.call(|| unsafe { (a.init)(hp) }).map_err(|rc| fail("InitQHYCCD", rc, &a))?;
+        self.read_caps(false)?;
+        self.apply_all()
     }
 
     /// Everything the camera forgets at `InitQHYCCD`.
@@ -849,7 +1002,46 @@ impl QhyCam {
         if self.caps.offset.is_some() { a.set(h, ctl::OFFSET, self.offset).map_err(|rc| fail("offset", rc, &a))?; }
         if self.caps.usb_traffic.is_some() { let _ = a.set(h, ctl::USBTRAFFIC, self.usb_traffic); }
         if self.caps.speed.is_some() { let _ = a.set(h, ctl::SPEED, self.speed); }
+        // InitQHYCCD forgot the target the user set: it is sent again ONLY IF the user has the cooler on in the app; otherwise nothing is written
+        if self.cool_on {
+            if let Err(e) = self.send_cooler_target() {
+                log::warn!("QHY {}: the cooler's target could not be sent again after the re-initialisation: {e}", self.model);
+            }
+        }
         Ok(())
+    }
+
+    /// The range the cooler target may have: the SDK's (within sane limits), else the assumed one.
+    fn cooler_limits(&self) -> (f64, f64) {
+        match self.caps.cooler_range {
+            Some((lo, hi, _)) if lo < hi && hi > COOLER_RANGE_LIMITS.0 && lo < COOLER_RANGE_LIMITS.1 => (lo.max(COOLER_RANGE_LIMITS.0), hi.min(COOLER_RANGE_LIMITS.1)),
+            _ => COOLER_RANGE_FALLBACK,
+        }
+    }
+
+    /// Writes the user's target (`CONTROL_COOLER`, automatic mode) and starts the keep-alive clock. Only ever called while the user has the cooler on.
+    fn send_cooler_target(&mut self) -> Result<()> {
+        let Some(t) = self.cool_target.filter(|_| self.cool_on) else { return Ok(()) };
+        let a = self.api.clone();
+        self.cool_sent = Instant::now();
+        a.set(self.h, ctl::COOLER, t).map_err(|rc| fail("cooler target", rc, &a))
+    }
+
+    /// The once-a-second call the SDK's regulation loop needs: the user's OWN target again, and only while the user has the cooler on in the app. Called from the
+    /// engine's loop, the capture waits and the temperature read; it does nothing otherwise (no thread: it stops when the user switches the cooler off or the camera closes).
+    fn cooler_keepalive(&mut self) {
+        if !self.cool_on || self.cool_sent.elapsed() < self.cool_period {
+            return;
+        }
+        match self.send_cooler_target() {
+            Ok(()) => self.cool_warned = false,
+            Err(e) => {
+                if !self.cool_warned {
+                    self.cool_warned = true;
+                    log::warn!("QHY {}: the cooler keep-alive failed: {e}", self.model);
+                }
+            }
+        }
     }
 
     fn apply_bits(&mut self) -> Result<()> {
@@ -920,6 +1112,13 @@ impl QhyCam {
         self.stop();
         let (a, hp) = (self.api.clone(), self.h as Handle);
         let m = if to == Mode::Live { 1 } else { 0 };
+        if self.read_modes.len() > 1 {
+            // the read mode the user chose stays: it is told to the SDK before every init
+            if let Some(f) = a.set_read_mode {
+                let i = self.read_mode as u32;
+                a.call(|| unsafe { f(hp, i) }).map_err(|rc| fail("read mode", rc, &a))?;
+            }
+        }
         a.call(|| unsafe { (a.set_stream_mode)(hp, m) }).map_err(|rc| fail("stream mode", rc, &a))?;
         a.call(|| unsafe { (a.init)(hp) }).map_err(|rc| fail("InitQHYCCD", rc, &a))?;
         self.mode = to;
@@ -1010,6 +1209,7 @@ impl QhyCam {
         let poll = if self.exposure_us < 50_000.0 { Duration::from_millis(1) } else { Duration::from_millis(5) };
         let mut buf = vec![0u8; self.mem_len];
         loop {
+            self.cooler_keepalive();
             match self.api.frame(true, self.h, &mut buf) {
                 Ok((w, ht, bpp, ch)) => {
                     self.last_ok = Instant::now();
@@ -1049,6 +1249,7 @@ impl QhyCam {
         // the exposure runs in the camera: wait for its end here (in slices, within the caller's time), then the read-out is the one call that blocks
         let end = self.started + Duration::from_secs_f64(self.exposure_us / 1e6);
         while Instant::now() < end {
+            self.cooler_keepalive();
             if Instant::now() >= deadline {
                 return Err(Error::Timeout);
             }
@@ -1071,6 +1272,9 @@ impl QhyCam {
 
 impl Drop for QhyCam {
     fn drop(&mut self) {
+        // the wheel on this camera's port is gone first: nothing may call into the handle once it is closed
+        self.link.alive.store(false, Ordering::SeqCst);
+        lock(&LINKS).retain(|l| !Arc::ptr_eq(l, &self.link));
         self.stop();
         let (a, hp) = (self.api.clone(), self.h as Handle);
         let _ = a.call(|| unsafe { (a.close)(hp) });
@@ -1175,6 +1379,39 @@ impl Camera for QhyCam {
         Ok(())
     }
 
+    fn read_modes(&self) -> Vec<ReadMode> { self.read_modes.clone() }
+
+    fn read_mode(&self) -> usize { self.read_mode }
+
+    /// `SetQHYCCDReadMode` before a new `InitQHYCCD` (a QHY294 changes its resolution with it): the stream stops, everything is applied again, the geometry and the
+    /// ranges are read again and the region is the whole new sensor. On a failure the old mode is put back (as INDI does) and the error returned.
+    fn set_read_mode(&mut self, i: usize) -> Result<()> {
+        if self.read_modes.is_empty() || self.api.set_read_mode.is_none() {
+            return Err(Error::Unsupported("read modes on this camera".into()));
+        }
+        if i >= self.read_modes.len() {
+            return Err(Error::Invalid(format!("this camera has {} read mode(s), not a number {i}", self.read_modes.len())));
+        }
+        if i == self.read_mode {
+            return Ok(());
+        }
+        self.stop();
+        let old = self.read_mode;
+        match self.init_in_read_mode(i) {
+            Ok(()) => {
+                self.read_mode = i;
+                log::info!("QHY {}: read mode {} ({}), frame {} x {}", self.model, i, self.read_modes[i].name, self.sensor.0, self.sensor.1);
+                Ok(())
+            }
+            Err(e) => {
+                if let Err(e2) = self.init_in_read_mode(old) {
+                    log::warn!("QHY {}: the old read mode could not be put back either: {e2}", self.model);
+                }
+                Err(e)
+            }
+        }
+    }
+
     fn binning_modes(&self) -> Vec<u32> { self.bins.clone() }
 
     fn binning(&self) -> u32 { self.bin }
@@ -1205,7 +1442,85 @@ impl Camera for QhyCam {
         }
     }
 
+    fn housekeeping(&mut self) {
+        self.cooler_keepalive();
+    }
+
+    /// The cooler as the camera reports it (nothing is written here). `on` is the user's switch, or a cooler that runs (power above zero) whoever started it; the target is
+    /// the one the SDK holds while the cooler is on (what regulation uses), else the user's last choice, else what the SDK holds.
+    fn cooler(&mut self) -> Option<CoolerStatus> {
+        if !self.caps.cooler {
+            return None;
+        }
+        self.cooler_keepalive();
+        let (a, h) = (self.api.clone(), self.h);
+        let pwm = a.get(h, ctl::CURPWM);
+        let power_pct = if pwm.is_finite() && (0.0..=255.0).contains(&pwm) { Some(pwm * 100.0 / 255.0) } else { None };
+        let held = Some(a.get(h, ctl::COOLER)).filter(|t| t.is_finite() && t.abs() < 150.0);
+        let target_c = if self.cool_on { held.or(self.cool_target) } else { self.cool_target.or(held) };
+        let (lo, hi) = self.cooler_limits();
+        let heater = self.caps.heater.map(|(min, max, _)| { let v = a.get(h, ctl::HEATINGBOARD); v > min && v <= max });
+        Some(CoolerStatus {
+            on: self.cool_on || power_pct.is_some_and(|p| p > 0.5),
+            target_c: target_c.map(|t| t.round()),
+            target_min_c: Some(lo),
+            target_max_c: Some(hi),
+            power_pct,
+            fan: None,
+            heater,
+        })
+    }
+
+    /// The USER's cooler control (ADR 0040, ADR 0055): a target is stored and, if the cooler is on, written; `on` switches the cooler on with that target (a request that
+    /// carries none and a user who never chose one is refused: the app never picks a target) or off at once (`CONTROL_MANULPWM` 0, no gradual warm-up). Nothing is written
+    /// for a target while the cooler is off. There is no fan switch on a QHY camera; the anti-dew heater only where the SDK lists `CONTROL_HEATINGBOARD`.
+    fn set_cooler(&mut self, req: &CoolerRequest) -> Result<()> {
+        if !self.caps.cooler {
+            return Err(Error::Unsupported("cooler on this camera".into()));
+        }
+        if req.fan.is_some() {
+            return Err(Error::Unsupported("fan on this camera".into()));
+        }
+        if req.heater.is_some() && self.caps.heater.is_none() {
+            return Err(Error::Unsupported("anti-dew heater on this camera".into()));
+        }
+        // validate everything before changing anything
+        let (lo, hi) = self.cooler_limits();
+        let target = match req.target_c {
+            Some(t) if !t.is_finite() => return Err(Error::Invalid("the target temperature is not a number".into())),
+            Some(t) => Some(t.round().clamp(lo, hi)),
+            None => None,
+        };
+        if req.on == Some(true) && target.or(self.cool_target).is_none() {
+            return Err(Error::Invalid("choose a target temperature first: RustFlare does not pick one for the cooler".into()));
+        }
+        let a = self.api.clone();
+        if let Some(t) = target {
+            self.cool_target = Some(t);
+        }
+        match req.on {
+            Some(true) => {
+                self.cool_on = true;
+                if let Err(e) = self.send_cooler_target() {
+                    self.cool_on = false; // the camera did not take it: the cooler is not on in the app either
+                    return Err(e);
+                }
+            }
+            Some(false) => {
+                self.cool_on = false; // the keep-alive stops first, whatever the write below says
+                a.set(self.h, ctl::MANULPWM, 0.0).map_err(|rc| fail("cooler off", rc, &a))?;
+            }
+            None if target.is_some() && self.cool_on => self.send_cooler_target()?,
+            None => {}
+        }
+        if let (Some(on), Some((min, max, _))) = (req.heater, self.caps.heater) {
+            a.set(self.h, ctl::HEATINGBOARD, if on { max } else { min }).map_err(|rc| fail("anti-dew heater", rc, &a))?;
+        }
+        Ok(())
+    }
+
     fn temperature_c(&mut self) -> Option<f64> {
+        self.cooler_keepalive();
         if !self.caps.temperature {
             return None;
         }
@@ -1242,7 +1557,7 @@ mod tests {
             ("CONTROL_MANULPWM", ctl::MANULPWM), ("CONTROL_COOLER", ctl::COOLER), ("CAM_COLOR", ctl::CAM_COLOR), ("CAM_BIN1X1MODE", ctl::CAM_BIN1X1MODE),
             ("CAM_BIN2X2MODE", ctl::CAM_BIN2X2MODE), ("CAM_BIN3X3MODE", ctl::CAM_BIN3X3MODE), ("CAM_BIN4X4MODE", ctl::CAM_BIN4X4MODE), ("CAM_8BITS", ctl::CAM_8BITS),
             ("CAM_16BITS", ctl::CAM_16BITS), ("OutputDataActualBits", ctl::OUTPUT_ACTUAL_BITS), ("OutputDataAlignment", ctl::OUTPUT_ALIGNMENT),
-            ("CAM_BIN6X6MODE", ctl::CAM_BIN6X6MODE), ("CAM_BIN8X8MODE", ctl::CAM_BIN8X8MODE),
+            ("CAM_BIN6X6MODE", ctl::CAM_BIN6X6MODE), ("CONTROL_CFWPORT", ctl::CFWPORT), ("CONTROL_CFWSLOTSNUM", ctl::CFWSLOTSNUM), ("CAM_BIN8X8MODE", ctl::CAM_BIN8X8MODE), ("CONTROL_HEATINGBOARD", ctl::HEATINGBOARD),
         ] {
             assert_eq!(ids.get(name).copied(), Some(n), "{name} in qhyccdstruct.h");
         }

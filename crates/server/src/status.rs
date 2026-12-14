@@ -8,6 +8,8 @@ pub struct CameraStatus {
     pub id: String,
     pub name: String,
     pub controls: Vec<ControlDesc>,
+    /// Choices from a short list the camera offers (the read mode of a QHY CMOS camera): the page shows a labelled select for each; empty for most cameras.
+    pub choices: Vec<rustflare_core::ChoiceDesc>,
     pub temperature_c: Option<f64>,
     /// The cooler of a cooled camera (`available: false` and nothing else for an uncooled one).
     pub cooler: CoolerView,

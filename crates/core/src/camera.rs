@@ -29,6 +29,28 @@ pub struct ControlDesc {
     pub log: bool,
 }
 
+/// One read mode of a camera (QHY268 and 294: "Photographic", "High Gain", "Extended Full Well"; "2x2 Locked", "1x1 Unlocked"). The name is the maker's own.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct ReadMode {
+    pub name: String,
+    /// The frame size the mode gives, when the SDK says (a mode can change it).
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+}
+
+/// A choice from a short list that a camera offers (the screen shows a labelled select): the first of them is the read mode. `label` is the English name of the setting
+/// (the page has its own text by `control.<id>`); the options are the driver's own words.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct ChoiceDesc {
+    pub id: String,
+    pub label: String,
+    pub options: Vec<String>,
+    pub value: usize,
+}
+
+/// The id of the read-mode choice.
+pub const CHOICE_READ_MODE: &str = "read_mode";
+
 /// What a cooled camera reports about its thermoelectric cooler. `None` from [`Camera::cooler`] means no cooler.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct CoolerStatus {
@@ -129,6 +151,9 @@ pub trait Camera: Send {
     fn set_cooler(&mut self, _req: &CoolerRequest) -> Result<()> {
         Err(crate::Error::Unsupported("cooler on this camera".into()))
     }
+    /// Called by the engine on every turn of its loop (about every 100 ms when idle, and between frames), on the engine thread, so a driver can do the small
+    /// regular chores its SDK needs (the QHY cooler's once-a-second call, ADR 0055) without a thread of its own. It must return at once and never block.
+    fn housekeeping(&mut self) {}
     /// Physical pixel size in micrometres, if the driver knows it (used to compute the image scale).
     fn pixel_size_um(&self) -> Option<f64> { None }
     /// Full sensor size, if the driver can report it (needed for ROI).
@@ -140,6 +165,15 @@ pub trait Camera: Send {
     /// Stops the camera exposing: the next `capture` starts a fresh exposure (a manually triggered long exposure must not show a frame that began
     /// before the trigger, and must not keep exposing afterwards). A camera that only exposes when asked does nothing.
     fn halt_stream(&mut self) {}
+    /// The read modes of the camera (empty: none, the usual case). A mode may change the frame size, the gain range and the noise (QHY CMOS cameras).
+    fn read_modes(&self) -> Vec<ReadMode> { Vec::new() }
+    /// The read mode in use (an index of `read_modes`).
+    fn read_mode(&self) -> usize { 0 }
+    /// Changes the read mode: the camera starts again (the frame size can change, so the region is the whole sensor and the ranges are read again: ask `controls()`,
+    /// `sensor_size()` and `roi()` afterwards). A camera that went wrong keeps its old mode.
+    fn set_read_mode(&mut self, _i: usize) -> Result<()> {
+        Err(crate::Error::Unsupported("read modes on this camera".into()))
+    }
     /// The hardware binning factors the camera accepts (1 = none). A camera that cannot bin lists only 1.
     fn binning_modes(&self) -> Vec<u32> { vec![1] }
     /// The binning now. Regions stay in sensor pixels whatever the binning is; a frame is the region divided by the binning on each side.

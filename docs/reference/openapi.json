@@ -312,6 +312,13 @@
             "minimum": 0.0,
             "type": "integer"
           },
+          "choices": {
+            "description": "Choices from a short list the camera offers (the read mode of a QHY CMOS camera): the page shows a labelled select for each; empty for most cameras.",
+            "items": {
+              "$ref": "#/components/schemas/ChoiceDesc"
+            },
+            "type": "array"
+          },
           "controls": {
             "items": {
               "$ref": "#/components/schemas/ControlDesc"
@@ -441,6 +448,7 @@
           "binning",
           "binning_modes",
           "bits",
+          "choices",
           "controls",
           "cooler",
           "driver",
@@ -698,6 +706,35 @@
           "phase",
           "resumes",
           "state"
+        ],
+        "type": "object"
+      },
+      "ChoiceDesc": {
+        "description": "A choice from a short list that a camera offers (the screen shows a labelled select): the first of them is the read mode. `label` is the English name of the setting (the page has its own text by `control.<id>`); the options are the driver's own words.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "value": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "options",
+          "value"
         ],
         "type": "object"
       },
@@ -4777,6 +4814,48 @@
           }
         },
         "summary": "Connects a camera: {driver, id}.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session"
+      }
+    },
+    "/api/camera/read-mode": {
+      "put": {
+        "description": "Read mode. Body `{\"index\": 2}`, an index of the list in `status.camera.choices` (the entry with id `read_mode`; each option is the maker's own name of the mode). The camera starts again: the frame size, the gain range and the noise can change, so the region of interest is reset to the whole sensor, binning to 1, and tracking, darks and flats start over. The choice is kept for this camera and applied again when it is opened. Refused while recording or capturing flats, and by a camera that lists fewer than two modes",
+        "operationId": "put_api_camera_read_mode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sets the camera's read mode (QHY CMOS cameras have several).",
         "tags": [
           "session"
         ],

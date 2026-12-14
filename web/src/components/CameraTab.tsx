@@ -3,6 +3,7 @@ import { Term } from './Term'
 import { ProfilePicker } from './Profile'
 import { clipping, profileOf } from '../profile'
 import { api, CameraInfo, Control, Status } from '../api'
+import { ChoiceControl } from './ChoiceControl'
 import { Disclosure, ErrorLine, Section, Switch, useAction } from './ui'
 import { useSetting } from '../settings'
 import { calibrationLine } from './CalibrationModal'
@@ -266,6 +267,7 @@ export function CameraTab({ status, region, next, openOptics, openCalibration }:
         </Disclosure>
       )}
       <Disclosure tour="frame-size" title={t('cameratab.frame_size')} summary={((status?.camera?.binning_modes?.length ?? 0) > 1 ? `binning ${status?.camera?.binning && status.camera.binning > 1 ? `${status.camera.binning}×${status.camera.binning}` : 'off'} · ` : '') + (status?.roi ? regionLabel({ x: status.roi.x, y: status.roi.y, w: status.roi.width, h: status.roi.height }, { w: status.roi.sensor_width, h: status.roi.sensor_height }, status.roi.limits, status.camera?.binning ?? 1) : '')}>
+        <ChoiceControl status={status} />
         <RoiControl status={status} region={region} />
       </Disclosure>
       {devices}

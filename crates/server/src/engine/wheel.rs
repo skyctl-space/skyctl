@@ -18,25 +18,26 @@ pub(super) struct OpenWheel {
     pub position: Option<u32>,
     /// When it started turning, until it is somewhere.
     pub since: Option<Instant>,
-    /// It has been turning for longer than [`WHEEL_MOVE_LIMIT`]: it may never say it arrived.
+    /// It has been turning for longer than the wheel's own limit (`FilterWheel::move_limit`, 15 s unless the wheel says more): it may never say it arrived.
     pub stuck: bool,
 }
 
 /// A turn longer than this is taken as a wheel that will not say it arrived. A ToupTek EFW turns a slot in about 1.2 s and never more than
 /// seven slots (8.5 s); once, on 2026-12-10, one read "turning" for over a minute after a one-slot move and needed a reconnection, as its owner
 /// had seen under NINA and INDI.
+#[cfg(test)]
 pub(super) const WHEEL_MOVE_LIMIT: Duration = Duration::from_secs(15);
 
 /// A recording that needs a wheel that is not connected waits this long for it to come back before it stops.
 pub(super) const WHEEL_WAIT: Duration = Duration::from_secs(120);
 
-pub(super) fn stuck_message(wheel: &str) -> String {
-    format!("the filter wheel ({wheel}) did not arrive at the filter: it has not said it arrived after {} s. Disconnect it and connect it again, then start again", WHEEL_MOVE_LIMIT.as_secs())
+pub(super) fn stuck_message(wheel: &str, limit: Duration) -> String {
+    format!("the filter wheel ({wheel}) did not arrive at the filter: it has not said it arrived after {} s. Disconnect it and connect it again, then start again", limit.as_secs())
 }
 
 /// Whether a wheel still turning should now be reported stuck (once).
-pub(super) fn turn_overdue(since: Option<Instant>, stuck: bool, now: Instant) -> bool {
-    !stuck && since.is_some_and(|t| now.duration_since(t) >= WHEEL_MOVE_LIMIT)
+pub(super) fn turn_overdue(since: Option<Instant>, stuck: bool, now: Instant, limit: Duration) -> bool {
+    !stuck && since.is_some_and(|t| now.duration_since(t) >= limit)
 }
 
 /// What the owner chose for the wheel, saved under `filter_wheel`.
@@ -248,7 +249,7 @@ impl Engine {
             return Err(format!("the filter {} was chosen but no filter wheel is connected: connect it (More, Filter wheel) or choose no filter", wanted[0]));
         };
         if w.stuck {
-            return Err(stuck_message(&w.dev.name()));
+            return Err(stuck_message(&w.dev.name(), w.dev.move_limit()));
         }
         for f in wanted {
             if self.slot_of(f).is_none() {
@@ -275,7 +276,7 @@ impl Engine {
         let slot = self.slot_of(name).ok_or_else(|| format!("no filter called {name} in the wheel"))?;
         let w = self.wheel.as_mut().unwrap();
         if w.stuck {
-            return Err(stuck_message(&w.dev.name()));
+            return Err(stuck_message(&w.dev.name(), w.dev.move_limit()));
         }
         if w.target.is_none() {
             // it says it is somewhere: read it back before the first frame, a wheel moved by hand or reset is not where it was left
@@ -418,15 +419,15 @@ impl Engine {
                     if w.stuck { w.stuck = false; changed = true; }
                 } else if w.since.is_none() {
                     w.since = Some(Instant::now()); // turning without being asked (a reset)
-                } else if turn_overdue(w.since, w.stuck, Instant::now()) {
+                } else if turn_overdue(w.since, w.stuck, Instant::now(), w.dev.move_limit()) {
                     w.stuck = true;
                     changed = true;
-                    overdue = Some((w.dev.name(), w.target));
+                    overdue = Some((w.dev.name(), w.target, w.dev.move_limit()));
                 }
-                if let Some((name, target)) = overdue {
-                    log::warn!("filter wheel {name}: still turning after {} s", WHEEL_MOVE_LIMIT.as_secs());
-                    self.event("filter_wheel_stuck", json!({ "target": target, "after_s": WHEEL_MOVE_LIMIT.as_secs() }));
-                    self.notice_key("error", "notice.the_filter_wheel_has_not_said", &[("name", name.to_string()), ("wheel_move_limit", WHEEL_MOVE_LIMIT.as_secs().to_string())]);
+                if let Some((name, target, limit)) = overdue {
+                    log::warn!("filter wheel {name}: still turning after {} s", limit.as_secs());
+                    self.event("filter_wheel_stuck", json!({ "target": target, "after_s": limit.as_secs() }));
+                    self.notice_key("error", "notice.the_filter_wheel_has_not_said", &[("name", name.to_string()), ("wheel_move_limit", limit.as_secs().to_string())]);
                 }
                 if changed {
                     if let Some(at) = p { self.event("filter_wheel_at", json!({ "slot": at, "filter": filter_name(&self.wheel_settings.names, at) })); }
@@ -555,10 +556,12 @@ mod tests {
     #[test]
     fn a_turn_is_called_stuck_once_after_the_limit() {
         let start = Instant::now();
-        assert!(!turn_overdue(None, false, start + WHEEL_MOVE_LIMIT * 2), "not turning");
-        assert!(!turn_overdue(Some(start), false, start + WHEEL_MOVE_LIMIT - Duration::from_millis(1)), "still in time");
-        assert!(turn_overdue(Some(start), false, start + WHEEL_MOVE_LIMIT), "overdue");
-        assert!(!turn_overdue(Some(start), true, start + WHEEL_MOVE_LIMIT * 4), "already said");
+        assert!(!turn_overdue(None, false, start + WHEEL_MOVE_LIMIT * 2, WHEEL_MOVE_LIMIT), "not turning");
+        assert!(!turn_overdue(Some(start), false, start + WHEEL_MOVE_LIMIT - Duration::from_millis(1), WHEEL_MOVE_LIMIT), "still in time");
+        assert!(turn_overdue(Some(start), false, start + WHEEL_MOVE_LIMIT, WHEEL_MOVE_LIMIT), "overdue");
+        // a wheel with a longer limit (QHY's own is 25 s) is not overdue at 15 s
+        assert!(!turn_overdue(Some(start), false, start + WHEEL_MOVE_LIMIT, Duration::from_secs(30)));
+        assert!(!turn_overdue(Some(start), true, start + WHEEL_MOVE_LIMIT * 4, WHEEL_MOVE_LIMIT), "already said");
     }
 
     #[test]
