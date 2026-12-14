@@ -478,6 +478,7 @@ impl Handle {
         s.event_head = self.journal.head();
         s.epoch = self.journal.epoch().to_string();
         s.server_time_unix_ms = chrono::Utc::now().timestamp_millis();
+        s.server_tz = crate::servertz::current();
         s.engine_stalled_s = self.heartbeat.stalled_s(crate::heartbeat::STALL_AFTER);
         if let Some(secs) = s.engine_stalled_s {
             if self.heartbeat.first_sight() { log::error!("the engine has not turned for {secs:.0} s: a device call is not returning, and the status below is old"); }

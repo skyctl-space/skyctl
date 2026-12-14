@@ -990,6 +990,8 @@ pub struct Status {
     pub epoch: String,
     /// The server's clock when this status was sent (Unix ms): the page uses it to see a jump, never to show a time.
     pub server_time_unix_ms: i64,
+    /// The box's own time zone (IANA name and the UTC offset now), where the system names it, else null. File and folder names are in this local time (ADR 0031). Set by the HTTP side.
+    pub server_tz: Option<crate::servertz::ServerTz>,
     /// Set when the camera opened but gave no picture several times in a row and the app stopped reconnecting it (issue #329); cleared by opening the camera by hand.
     pub camera_gave_up: Option<CameraGaveUpStatus>,
     /// Cameras that are plugged in but cannot be used because the maker's library is not installed (or would not load), with what to do about it: said in the status bar instead of a camera that is silently not listed.
@@ -1064,6 +1066,7 @@ impl Default for Status {
             event_head: 0,
             epoch: String::new(),
             server_time_unix_ms: 0,
+            server_tz: None,
             camera_gave_up: None,
             camera_sdk: vec![],
             toupcam_sdk: crate::sdkcheck::toupcam_info(),

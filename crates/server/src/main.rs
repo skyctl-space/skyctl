@@ -37,6 +37,7 @@ mod msg;
 mod preview;
 mod security;
 mod seqplan;
+mod servertz;
 mod sessionlog;
 mod setups;
 mod sitetime;
