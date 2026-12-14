@@ -208,8 +208,16 @@ export function explainStatus(text: string, key?: string | null, params?: Params
   return isCalibrationFailure(text) ? calibrationFailed() : tr(key, params, text)
 }
 
-/** How long one request may take before the page gives up on it (a dead link would otherwise hang for ever). */
+/** How long a call may take when nothing says otherwise: the settings and switches that the engine answers in one turn. */
 export const API_TIMEOUT_MS = 20_000
+/** The calls that wait for hardware, a drive or a long job (a camera or mount that opens, a focuser, wheel or rotator that moves, a listing or an archive of hundreds of files, a stack, a calibration, a storage scan, the diagnostics): two minutes, never less. See docs/reference/api.md (Timeouts). */
+export const API_SLOW_TIMEOUT_MS = 120_000
+const SLOW = /^\/(camera\/|cameras|capture\/|mount\/(connect|disconnect|scan|detect|ports|home|search-home|goto|flip|sync|pointing-offset|sync-site-time)|filter-wheel|focuser|rotator|flat-cover|solve|solver\/download|calibration|diag|storage|files|stack|catalog|optics\/setups\/[^/?]+\/apply|session-log|eclipse\/next)/
+
+/** The timeout of a call by its path (after `/api`), unless the caller gives one. */
+export function timeoutFor(path: string): number {
+  return SLOW.test(path) ? API_SLOW_TIMEOUT_MS : API_TIMEOUT_MS
+}
 
 /** A fresh random key for one state-changing request. `crypto.randomUUID` needs a secure page; plain http://<pi>.local is not one, `getRandomValues` is. */
 function newRequestKey(): string {
@@ -223,7 +231,7 @@ function newRequestKey(): string {
  * a 4xx or 5xx) is sent once more with the SAME key: the server answers a repeated key with the first answer and does not run the command
  * a second time (ADR 0056), so a retried Go to or Start recording is safe. A request that gets no answer within `timeoutMs` is given up.
  */
-export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeoutMs: number = API_TIMEOUT_MS): Promise<T> {
+export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeoutMs: number = timeoutFor(path)): Promise<T> {
   const changes = method !== 'GET'
   const key = changes ? newRequestKey() : null
   const send = async (): Promise<Response> => {
@@ -247,7 +255,7 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
       r = await send() // a network failure on a state-changing call: once more, with the same key
     }
   } catch (e) {
-    throw new Error((e as Error).name === 'AbortError' ? t('api.timed_out', { seconds: Math.round(timeoutMs / 1000) }) : t('api.no_answer'))
+    throw new Error((e as Error).name === 'AbortError' ? t(changes ? 'api.timed_out' : 'api.read_timed_out', { seconds: Math.round(timeoutMs / 1000) }) : t('api.no_answer'))
   }
   const j = await r.json().catch(() => ({}))
   if (!r.ok) {

@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { API_SLOW_TIMEOUT_MS, API_TIMEOUT_MS, timeoutFor } from '../src/api'
 
 // A command that changes something carries an Idempotency-Key (ADR 0056). When the answer is lost on the way back (the request reached the
 // server, the page saw a network failure) the page sends it again with the SAME key and the server answers from its memory: the command runs once.
@@ -59,4 +60,9 @@ test('every state-changing call has its own fresh key', async ({ page }) => {
   await expect.poll(() => seen.filter((s) => s.method === 'PUT').length).toBe(2)
   const puts = seen.filter((s) => s.method === 'PUT')
   expect(puts[0].key && puts[1].key && puts[0].key !== puts[1].key).toBeTruthy()
+})
+
+test('calls that wait for a device, a drive or a job get the long timeout, settings keep the short one', () => {
+  for (const p of ['/camera/open', '/mount/connect', '/mount/search-home', '/files/list?path=a', '/files/archive', '/stack/measure', '/storage', '/capture/stop', '/focuser/move', '/calibration/masters', '/diag/collect', '/optics/setups/main/apply']) expect(timeoutFor(p), p).toBe(API_SLOW_TIMEOUT_MS)
+  for (const p of ['/ui', '/preview', '/profile', '/tracking/start', '/guiding/stop', '/mount/stop', '/mount/slew', '/site', '/optics', '/optics/setups', '/notices/ack']) expect(timeoutFor(p), p).toBe(API_TIMEOUT_MS)
 })
