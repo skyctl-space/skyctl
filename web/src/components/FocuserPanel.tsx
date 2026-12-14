@@ -69,7 +69,7 @@ export function FocuserPanel({ status }: { status: Status | null }) {
     <div className="focuser">
       {f.driver === 'gemini' && <p className="hint-text" role="note">{t('focuserpanel.this_driver_for_the_gemini')}</p>}
       <div className="focuser-pos" role="group" aria-label={t('focuserpanel.focuser_position')}>
-        <output aria-live="polite">{rich('focuserpanel.position_of_max_step', { position: f.position, max_step: f.max_step })}{f.moving ? <span className="muted"> {' '}{t('focuserpanel.moving')}{f.target != null ? t('focuserpanel.to_target', { target: f.target }) : ''}…</span> : null}</output>
+        <output aria-live="polite">{rich('focuserpanel.position_of_max_step', { position: f.position, max_step: f.max_step })}{f.moving ? <span className="muted">{' '}{t('focuserpanel.moving')}{f.target != null ? t('focuserpanel.to_target', { target: f.target }) : ''}…</span> : null}</output>
         <div className="focuser-bar" aria-hidden="true"><div style={{ width: `${pct}%` }} /></div>
       </div>
       <Segmented label={t('focuserpanel.step')} value={step} onChange={setStep} options={STEPS.map((s) => ({ id: s, label: s }))} />

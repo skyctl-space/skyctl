@@ -32,7 +32,7 @@ export function PlateSolveSettings({ status }: { status: Status | null }) {
       <div className="btnrow"><button type="button" disabled={!dirty || !valid || busy} onClick={() => void save()}>{t('platesolvesettings.save')}</button></div>
       <p className="hint-text" role="status">
         {rich('platesolvesettings.at_max_focal_length_mm', { max_focal_length_mm: sv.settings.max_focal_length_mm, field_arcmin: sv.plan.field_arcmin.toFixed(1), bytes: gb(sv.plan.bytes) })}{sv.plan.series.length ? t('platesolvesettings.index_series', { series: sv.plan.series.map(band).join(', ') }) : t('platesolvesettings.nothing_fits')}).
-        {sv.plan.limited && <> {' '}{rich('platesolvesettings.the_storage_limit_leaves_out', { recommended_bytes: gb(sv.plan.recommended_bytes) })}</>}
+        {sv.plan.limited && <>{' '}{rich('platesolvesettings.the_storage_limit_leaves_out', { recommended_bytes: gb(sv.plan.recommended_bytes) })}</>}
       </p>
       <p className="hint-text">{t('platesolvesettings.installed')}{' '}{sv.installed.length ? `${gb(have)}, index ${sv.installed.map((i) => `${i.series}${i.files < i.of ? ` (${i.files}/${i.of})` : ''}`).join(', ')}` : t('platesolvesettings.nothing_yet')}{rich('platesolvesettings.folder_dir', { dir: sv.dir })}</p>
       {d.running || missing.length > 0 ? (

@@ -182,7 +182,7 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
   if (w('rec').on && recording) {
     out.push(
       <Widget key="rec" id="rec" label={tx('hud.recording')} w={w('rec')} api={api}
-        mini={<span><span className="rec-dot" aria-hidden="true" /> {' '}{tx('hud.rec')}{' '}<b className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</b></span>}>
+        mini={<span><span className="rec-dot" aria-hidden="true" />{' '}{tx('hud.rec')}{' '}<b className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</b></span>}>
         <div><span className="rec-dot" aria-hidden="true" /> <b>{c.state === 'flushing' ? tx('hud.saving') : c.state === 'flats' ? tx('hud.flats') : tx('hud.recording')}</b> <span className="muted">{c.state}</span></div>
         <div><b className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</b> <span className="cl">{tx('hud.frames')}</span></div>
         {(c.burst != null || c.next_in_s != null) && <div className="muted">{c.burst != null && `burst ${c.burst}${c.bursts_total ? `/${c.bursts_total}` : ''}`}{c.next_in_s != null && tx('hud.next_in_next_in_s', { next_in_s: c.next_in_s.toFixed(0) })}</div>}
@@ -240,11 +240,11 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
     const shown = previewFps ? Math.min(previewFps, cam.fps) : cam.fps
     out.push(
       <Widget key="strip" id="strip" label={tx('hud.status')} w={w('strip')} api={api}
-        mini={<span><b className="cv">{cam.fps.toFixed(0)}</b> fps{recording && <> · <b className="cv">{c.disk_mb_s.toFixed(0)}</b> {' '}{tx('hud.mb_s')}</>}</span>}>
+        mini={<span><b className="cv">{cam.fps.toFixed(0)}</b> fps{recording && <> · <b className="cv">{c.disk_mb_s.toFixed(0)}</b>{' '}{tx('hud.mb_s')}</>}</span>}>
         <dl className="hud-grid">
           <dt>{tx('hud.camera')}</dt><dd><b className="cv">{cam.fps.toFixed(1)}</b> fps</dd>
           <dt>{tx('hud.screen')}</dt><dd><b className="cv">{shown.toFixed(0)}</b> fps</dd>
-          <dt>{tx('hud.storage')}</dt><dd>{recording ? <><b className="cv">{c.disk_mb_s.toFixed(0)}</b> {' '}{tx('hud.mb_s')}</> : <span className="muted">{tx('hud.idle')}</span>}</dd>
+          <dt>{tx('hud.storage')}</dt><dd>{recording ? <><b className="cv">{c.disk_mb_s.toFixed(0)}</b>{' '}{tx('hud.mb_s')}</> : <span className="muted">{tx('hud.idle')}</span>}</dd>
           {e && <><dt>{tx('hud.exposure')}</dt><dd><b>{expo(e.value)}</b></dd></>}
           {gn && <><dt>{tx('hud.gain')}</dt><dd><b>{Math.round(gn.value)}</b></dd></>}
           {cam.temperature_c != null && <><dt>{tx('hud.sensor')}</dt><dd>{cam.cooler?.on && <Snow />}<b>{cam.temperature_c.toFixed(1)}</b> °C</dd></>}

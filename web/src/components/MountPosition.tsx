@@ -39,7 +39,7 @@ export function MountPosition({ status }: { status: Status }) {
       <div className="mp-title">{tx('mountposition.mount_points_at')}</div>
       <div className="mp-row">
         {p ? (
-          <>{rich('mountposition.ra_ra_hours_dec_dec', { ra_hours: hms(p.ra_hours), dec_deg: dms(p.dec_deg) })}{p.altitude_deg != null && p.azimuth_deg != null && <> {' '}{rich('mountposition.alt_altitude_deg_az_azimuth', { altitude_deg: p.altitude_deg.toFixed(0), azimuth_deg: p.azimuth_deg.toFixed(0) })}</>}</>
+          <>{rich('mountposition.ra_ra_hours_dec_dec', { ra_hours: hms(p.ra_hours), dec_deg: dms(p.dec_deg) })}{p.altitude_deg != null && p.azimuth_deg != null && <>{' '}{rich('mountposition.alt_altitude_deg_az_azimuth', { altitude_deg: p.altitude_deg.toFixed(0), azimuth_deg: p.azimuth_deg.toFixed(0) })}</>}</>
         ) : <span className="muted">{tx('mountposition.not_reported_yet')}</span>}
       </div>
       <div className={tx('mountposition.mp_row_tone', { tone: mer?.tone ?? '' })}>{mer ? mer.text : <span className="muted">{p ? tx('mountposition.set_your_site_more_to') : ' '}</span>}</div>

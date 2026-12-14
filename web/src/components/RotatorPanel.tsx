@@ -33,7 +33,7 @@ export function RotatorPanel({ status }: { status: Status | null }) {
   if (!r) {
     return (
       <div>
-        <p className="hint-text">A <Term id="rotator">{t('rotatorpanel.rotator')}</Term> {' '}{t('rotatorpanel.a_zwo_caa_camera_angle')}</p>
+        <p className="hint-text">A <Term id="rotator">{t('rotatorpanel.rotator')}</Term>{' '}{t('rotatorpanel.a_zwo_caa_camera_angle')}</p>
         <div className="field">
           <label htmlFor="rot-pick">{t('rotatorpanel.rotator_2')}</label>
           <select id="rot-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
@@ -54,7 +54,7 @@ export function RotatorPanel({ status }: { status: Status | null }) {
   return (
     <div className="rotator-panel">
       <p className="hint-text" aria-live="polite" title={r.identity ? t('rotatorpanel.serial_identity_the_sky_angle', { identity: r.identity }) : undefined}>
-        {r.name}{r.firmware ? <> {' '}{t('rotatorpanel.firmware_firmware', { firmware: r.firmware })}</> : null}: {r.moving ? <>{t('rotatorpanel.turning')}{r.target_deg != null ? <> {' '}{t('rotatorpanel.to_target_deg', { target_deg: r.target_deg.toFixed(1) })}</> : ''}…</> : <>{rich('rotatorpanel.at_sky_pa_deg_sky', { sky_pa_deg: r.sky_pa_deg.toFixed(1), angle_deg: r.angle_deg.toFixed(1) })}</>}
+        {r.name}{r.firmware ? <>{' '}{t('rotatorpanel.firmware_firmware', { firmware: r.firmware })}</> : null}: {r.moving ? <>{t('rotatorpanel.turning')}{r.target_deg != null ? <>{' '}{t('rotatorpanel.to_target_deg', { target_deg: r.target_deg.toFixed(1) })}</> : ''}…</> : <>{rich('rotatorpanel.at_sky_pa_deg_sky', { sky_pa_deg: r.sky_pa_deg.toFixed(1), angle_deg: r.angle_deg.toFixed(1) })}</>}
       </p>
       {r.stuck && (
         <div role="alert">

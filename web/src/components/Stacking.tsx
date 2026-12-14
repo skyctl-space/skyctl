@@ -94,15 +94,15 @@ export function Stacking({ info, status, reload, onOpenFiles }: { info: StackInf
       {info.service === 'active' ? (
         <div className="hint-text" role="status">
           {s?.state === 'working' ? <>{rich('stacking.stacking_current_pending_waiting', { current: s.current, pending: s.pending })}</> : s?.state === 'paused' ? <>{tx('stacking.paused_reason_pending_waiting', { reason: s.reason, pending: s.pending })}</> : s?.state === 'disabled' ? tx('stacking.switched_off_below') : tx('stacking.nothing_to_stack_right_now')}
-          {s?.last_error && <span className="err"> {' '}{tx('stacking.last_problem_last_error', { last_error: s.last_error })}</span>}
+          {s?.last_error && <span className="err">{' '}{tx('stacking.last_problem_last_error', { last_error: s.last_error })}</span>}
         </div>
       ) : (
         <div className="hint-text" role="status">
-          {tx('stacking.the_stacker_is_not_running')}{info.service === 'failed' ? tx('stacking.it_stopped_with_an_error') : ''}{tx('stacking.rustflare_starts_it_again_by')}{info.restart?.attempts ? ` (tried ${info.restart.attempts} time${info.restart.attempts === 1 ? '' : 's'})` : ''}{tx('stacking.until_it_is_back_bursts')}{info.restart?.error && <span className="err"> {' '}{tx('stacking.the_restart_failed_error_restarting', { error: info.restart.error })}</span>}
+          {tx('stacking.the_stacker_is_not_running')}{info.service === 'failed' ? tx('stacking.it_stopped_with_an_error') : ''}{tx('stacking.rustflare_starts_it_again_by')}{info.restart?.attempts ? ` (tried ${info.restart.attempts} time${info.restart.attempts === 1 ? '' : 's'})` : ''}{tx('stacking.until_it_is_back_bursts')}{info.restart?.error && <span className="err">{' '}{tx('stacking.the_restart_failed_error_restarting', { error: info.restart.error })}</span>}
         </div>
       )}
       <div className="hint-text">
-        {info.total ? tx('stacking.total_stacks_so_far', { total: info.total }) : tx('stacking.no_stacks_yet')} {' '}{rich('stacking.they_are_saved_as_fits')}</div>
+        {info.total ? tx('stacking.total_stacks_so_far', { total: info.total }) : tx('stacking.no_stacks_yet')}{' '}{rich('stacking.they_are_saved_as_fits')}</div>
       <button type="button" className="wide" onClick={onOpenFiles}>{tx('stacking.open_the_stacks_in_files')}</button>
       <CalibrationCard info={info} status={status} save={save} busy={busy} />
       <Disclosure title={tx('stacking.stacker_settings')} summary={`${c.keep_percent} % kept · ${c.policy === 'when_idle' ? tx('stacking.when_idle') : c.policy === 'always' ? 'always' : tx('stacking.between_bursts')}${c.enabled ? '' : tx('stacking.off')}`}>
@@ -161,7 +161,7 @@ function CalibrationCard({ info, status, save, busy }: { info: StackInfo; status
       </dl>
       <Disclosure title={tx('stacking.fixed_dark_or_flat')} summary={fixed ? tx('stacking.on_a_fallback_is_set') : tx('stacking.off_the_library_decides')}>
         <p className="hint-text">{tx('stacking.used_only_for_recordings_with')}</p>
-        {fixed && <div className="warn" role="status">{tx('stacking.a_fixed')}{' '}{[c.flat && 'flat', c.darks.length && 'dark'].filter(Boolean).join(' and ')} {' '}{tx('stacking.is_set')}</div>}
+        {fixed && <div className="warn" role="status">{tx('stacking.a_fixed')}{' '}{[c.flat && 'flat', c.darks.length && 'dark'].filter(Boolean).join(' and ')}{' '}{tx('stacking.is_set')}</div>}
         <Field label={tx('stacking.flat')} hint={flats.length ? tx('stacking.a_raw_flat_field_recording') : tx('stacking.no_flat_recordings_on_this')}>
           {(id) => (
             <select id={id} value={c.flat ?? ''} disabled={busy} onChange={(e) => save({ flat: e.target.value || null })}>

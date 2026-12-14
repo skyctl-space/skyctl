@@ -76,7 +76,7 @@ export function GotoCard({ status, openMore }: { status: Status | null; openMore
           {g ? (
             <>
               <button type="button" className="danger wide" onClick={() => void stop()}>{tx('gotocard.stop')}</button>
-              <p className="hint-text">{g.attempt > 0 ? tx('gotocard.the_mount_missed_by_a') : tx('gotocard.the_mount_may_be_sent')} {' '}{tx('gotocard.closing_this_card_does_not')}</p>
+              <p className="hint-text">{g.attempt > 0 ? tx('gotocard.the_mount_missed_by_a') : tx('gotocard.the_mount_may_be_sent')}{' '}{tx('gotocard.closing_this_card_does_not')}</p>
             </>
           ) : <p className="hint-text" role="status">{tx('gotocard.the_mount_has_stopped')}{left != null && left > 0.5 ? tx('gotocard.it_is_not_where_it') : (status?.mount?.tracking ? tx('gotocard.tracking_is_on') : '.')}</p>}
         </>

@@ -567,7 +567,8 @@ test.describe('P3b: Saved, UTC and the recording bar', () => {
 
 test.describe('P3c: one name for each thing', () => {
   const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? walk(p) : p.endsWith('.tsx') || p.endsWith('.ts') ? [p] : [] })
-  const src = () => walk(join(process.cwd(), 'src')).map((p) => ({ p, s: readFileSync(p, 'utf8') }))
+  // the words are in the source and, since the translation work (ADR 0053), in the English resource file
+  const src = () => [...walk(join(process.cwd(), 'src')), join(process.cwd(), 'src', 'i18n', 'en.json')].map((p) => ({ p, s: readFileSync(p, 'utf8') }))
 
   test('the retired phrases are gone from the source', () => {
     const banned = ['Optical setup in use', 'Optical setup of this camera', 'Profile for this optical setup', 'Best frames kept', 'Disk used', 'Open file manager', 'Store on', 'Use this device’s drive']

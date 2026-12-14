@@ -11,6 +11,16 @@ export function LanguageSwitch() {
   )
 }
 
+/** The languages as buttons, by their own names: in the first-run guide, so a person who cannot read English finds theirs on the first screen of all. */
+export function LanguageButtons() {
+  const { lang, setPref } = useLanguage()
+  return (
+    <div className="btnrow tight lang-buttons" role="group" aria-label={t('lang.switch')}>
+      {LANGUAGES.map((l) => <button key={l.id} type="button" lang={l.id} className="quiet" aria-pressed={lang === l.id} onClick={() => { void setPref(l.id) }}>{l.name}</button>)}
+    </div>
+  )
+}
+
 /** The list in More: Automatic (the browser's language) or one of the languages, by its own name. */
 export function LanguageSetting() {
   const { pref, lang, setPref } = useLanguage()

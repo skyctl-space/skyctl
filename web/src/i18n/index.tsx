@@ -1,7 +1,7 @@
 import { Fragment, ReactNode, useSyncExternalStore } from 'react'
-import en from './en.json'
-import tourData from '../content/tour.json'
-import glossaryData from '../content/glossary.json'
+import en from './en.json' with { type: 'json' }
+import tourData from '../content/tour.json' with { type: 'json' }
+import glossaryData from '../content/glossary.json' with { type: 'json' }
 import { contentEntries } from './contentKeys.mjs'
 import { detectLanguage as detect, formatNumber, interpolate as fill, Lang, Params, resolve } from './core'
 

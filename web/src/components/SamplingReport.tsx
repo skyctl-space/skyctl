@@ -57,7 +57,7 @@ export function SamplingReport({ status }: { status: Status | null }) {
       {r?.ready && v && (
         <div className="sampling" role="region" aria-label={t('samplingreport.sampling_report')}>
           <p className="sampling-head"><ToneIcon tone={v.tone} size={14} /> <b>{r.headline}</b></p>
-          <p className="hint-text">{rich('samplingreport.image_scale_scale_arcsec_per', { scale_arcsec_per_px: r.scale_arcsec_per_px })}{r.f_ratio ? <>, f/<b>{r.f_ratio}</b></> : null}{t('samplingreport.pixels_across_detail_pixels_across', { pixels_across_detail: r.pixels_across_detail, detail_arcsec: r.detail_arcsec })}{r.field_of_view_arcmin ? <> {' '}{t('samplingreport.field_of_view_field_of', { field_of_view_arcmin: r.field_of_view_arcmin[0], field_of_view_arcmin2: r.field_of_view_arcmin[1] })}</> : null}</p>
+          <p className="hint-text">{rich('samplingreport.image_scale_scale_arcsec_per', { scale_arcsec_per_px: r.scale_arcsec_per_px })}{r.f_ratio ? <>, f/<b>{r.f_ratio}</b></> : null}{t('samplingreport.pixels_across_detail_pixels_across', { pixels_across_detail: r.pixels_across_detail, detail_arcsec: r.detail_arcsec })}{r.field_of_view_arcmin ? <>{' '}{t('samplingreport.field_of_view_field_of', { field_of_view_arcmin: r.field_of_view_arcmin[0], field_of_view_arcmin2: r.field_of_view_arcmin[1] })}</> : null}</p>
           {r.details?.map((d, i) => <p key={i} className="hint-text">{d}</p>)}
           {(!r.suggestions || r.suggestions.length === 0) && !r.details?.some((d) => /Nothing to change/.test(d)) && (
             <p className="hint-text sampling-none" role="note">

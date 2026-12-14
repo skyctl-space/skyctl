@@ -99,7 +99,7 @@ function Link({ href, children, external }: { href: string; children: React.Reac
     <a className="flink" href={href} target="_blank" rel="noopener noreferrer">
       {children}
       {external && <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M5 2H2.5A.5.5 0 002 2.5v7a.5.5 0 00.5.5h7a.5.5 0 00.5-.5V7M7 2h3v3M10 2L5.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-      {external && <span className="sr-only"> {' '}{tx('fliptimeline.opens_in_a_new_tab')}</span>}
+      {external && <span className="sr-only">{' '}{tx('fliptimeline.opens_in_a_new_tab')}</span>}
     </a>
   )
 }

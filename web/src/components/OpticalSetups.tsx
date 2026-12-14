@@ -131,7 +131,7 @@ export function OpticalSetupPicker({ status, openManager, modalOpen }: { status:
       </div>
       {active && modified && (
         <p className="hint-text setup-modified">
-          <ToneIcon tone="warn" size={12} /> {' '}{t('opticalsetups.changed_since_active_was_saved', { active })}{changes(list.find((x) => x.name === active), status)}.{' '}
+          <ToneIcon tone="warn" size={12} />{' '}{t('opticalsetups.changed_since_active_was_saved', { active })}{changes(list.find((x) => x.name === active), status)}.{' '}
           <button type="button" className="quiet" disabled={busy || recording} aria-describedby={recording ? `${id}-why` : undefined} onClick={() => apply(active, 'restored')}>{t('opticalsetups.revert')}</button>
         </p>
       )}
@@ -285,7 +285,7 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: 
             <input type="checkbox" checked={useCurrent} onChange={(e) => setUseCurrent(e.target.checked)} />
             <span>{editing ? t('opticalsetups.replace_the_stored_flat_and') : t('opticalsetups.include_the_current_flat_and')}</span>
           </label>
-          {editing && !useCurrent && <p className="hint-text">{t('opticalsetups.the_stored_ones_are_kept')}{' '}{baseName(curFlat) ?? t('opticalsetups.no_flat')} {' '}{t('opticalsetups.and')}{' '}{baseName(curDark) ?? t('opticalsetups.no_dark')}.</p>}
+          {editing && !useCurrent && <p className="hint-text">{t('opticalsetups.the_stored_ones_are_kept')}{' '}{baseName(curFlat) ?? t('opticalsetups.no_flat')}{' '}{t('opticalsetups.and')}{' '}{baseName(curDark) ?? t('opticalsetups.no_dark')}.</p>}
         </div>
       </div>
       <div className="modal-foot">
@@ -357,7 +357,7 @@ export function OpticalSetupsModal({ status, onClose }: { status: Status | null;
                   <li key={s.name} className="setup-row">
                     <div className="setup-row-head">
                       <b className="setup-name">{s.name}</b>
-                      {s.name === active && <span className="tag ok"><ToneIcon tone="ok" size={12} /> {' '}{t('opticalsetups.in_use')}{modified ? t('opticalsetups.modified_2') : ''}</span>}
+                      {s.name === active && <span className="tag ok"><ToneIcon tone="ok" size={12} />{' '}{t('opticalsetups.in_use')}{modified ? t('opticalsetups.modified_2') : ''}</span>}
                     </div>
                     <div className="hint-text">{opticsText(s.focal_length_mm, s.focal_multiplier, aperture)} · {profileLabel(s.profile) || t('opticalsetups.keeps_the_current_profile')}</div>
                     {ask === s.name ? (

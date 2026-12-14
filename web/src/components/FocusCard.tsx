@@ -22,7 +22,7 @@ export function FocusCard({ status }: { status: Status | null }) {
   return (
     <PictureCard id="focus" home="left" title={t('focuscard.focuser')} testId="focus-card" onClose={closeIt} extra={halt}>
       {f && (
-        <output className="focus-pos" aria-live="polite">{rich('focuscard.position_of_max_step', { position: f.position, max_step: f.max_step })}{f.moving ? <span className="muted"> {' '}{t('focuscard.moving')}{f.target != null ? t('focuscard.to_target', { target: f.target }) : ''}…</span> : null}</output>
+        <output className="focus-pos" aria-live="polite">{rich('focuscard.position_of_max_step', { position: f.position, max_step: f.max_step })}{f.moving ? <span className="muted">{' '}{t('focuscard.moving')}{f.target != null ? t('focuscard.to_target', { target: f.target }) : ''}…</span> : null}</output>
       )}
       <Segmented label={t('focuscard.focuser_step')} value={step} onChange={setStep} options={STEPS.map((s) => ({ id: s, label: s }))} />
       <div className="btnrow tight">

@@ -92,8 +92,10 @@ const PLURALS: Record<string, (count: number) => string> = {
   stack: (count) => tx('filemanager.n_stacks', { count }),
   match: (count) => tx('filemanager.n_matches', { count }),
   item: (count) => tx('filemanager.n_items', { count }),
+  burst: (count) => tx('filemanager.n_bursts', { count }),
+  'selected item': (count) => tx('filemanager.n_selected_items', { count }),
 }
-const plural = (n: number, w: string) => PLURALS[w](n)
+const plural = (n: number, w: string) => PLURALS[w]?.(n) ?? `${n} ${w}${n === 1 ? '' : 's'}`
 
 function useListing(path: string, refreshKey: unknown, enabled = true) {
   const [data, setData] = useState<Listing | null>(null)
@@ -365,8 +367,8 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
             {inSearch && <>{tx('filemanager.in')}{' '}{parentOf(f.path) || tx('filemanager.the_top')} · </>}{f.type === 'stacks' && <>{tx('filemanager.your_finished_stacks_by_day')}{' '}</>}{when(f.modified)}{f.modified ? ' · ' : ''}{f.dir ? `${plural(f.files, 'file')} · ` : ''}{f.capped ? tx('filemanager.at_least') : ''}{size(f.size)}{utcNote(f.name, f.path) ? ` · ${utcNote(f.name, f.path)}` : ''}
             {f.type === 'stack' && f.grade && f.grade !== 'good' && f.reason && <> · {f.reason}</>}
             {f.type === 'recording' && f.seeing && <span className="fm-seeing" title={tx('filemanager.the_mean_detail_of_the', { top_percent: f.seeing.top_percent, top_mean: f.seeing.top_mean.toPrecision(3), seeing: settingsWords(f.seeing) })}> · {seeingParts(f.seeing).join(' · ')}</span>}
-            {f.type === 'stack' && info && <> {' '}{tx('filemanager.best_kept_of_frames_frames', { kept: info.kept, frames: info.frames })}{info.seconds ? tx('filemanager.stacked_in_seconds_s', { seconds: info.seconds.toFixed(0) }) : ''}{info.dark || info.flat ? ` · ${[info.dark && 'dark', info.flat && 'flat'].filter(Boolean).join(' + ')} applied` : tx('filemanager.no_dark_or_flat')}{(info.dark_note || info.flat_note) && <span className="fm-calnote"><br />{info.dark_note ? tx('filemanager.dark_dark_note', { dark_note: info.dark_note }) : tx('filemanager.dark_none')}<br />{info.flat_note ? tx('filemanager.flat_flat_note', { flat_note: info.flat_note }) : tx('filemanager.flat_none')}</span>}</>}
-            {s && <> {' '}{tx('filemanager.width_height_depth_bit_frames', { width: s.width, height: s.height, depth: s.depth, frames_present: s.frames_present, frames: s.frames })}{s.fps ? tx('filemanager.fps_fps', { fps: s.fps.toFixed(1) }) : ''}{s.duration_s ? ` · ${s.duration_s.toFixed(1)} s` : ''} {' '}{tx('filemanager.brightness_mean_avg_min_mean', { mean_avg: Math.round(s.mean_avg * 100), mean_min: Math.round(s.mean_min * 100), mean_max: Math.round(s.mean_max * 100) })}</>}
+            {f.type === 'stack' && info && <>{' '}{tx('filemanager.best_kept_of_frames_frames', { kept: info.kept, frames: info.frames })}{info.seconds ? tx('filemanager.stacked_in_seconds_s', { seconds: info.seconds.toFixed(0) }) : ''}{info.dark || info.flat ? ` · ${[info.dark && 'dark', info.flat && 'flat'].filter(Boolean).join(' + ')} applied` : tx('filemanager.no_dark_or_flat')}{(info.dark_note || info.flat_note) && <span className="fm-calnote"><br />{info.dark_note ? tx('filemanager.dark_dark_note', { dark_note: info.dark_note }) : tx('filemanager.dark_none')}<br />{info.flat_note ? tx('filemanager.flat_flat_note', { flat_note: info.flat_note }) : tx('filemanager.flat_none')}</span>}</>}
+            {s && <>{' '}{tx('filemanager.width_height_depth_bit_frames', { width: s.width, height: s.height, depth: s.depth, frames_present: s.frames_present, frames: s.frames })}{s.fps ? tx('filemanager.fps_fps', { fps: s.fps.toFixed(1) }) : ''}{s.duration_s ? ` · ${s.duration_s.toFixed(1)} s` : ''}{' '}{tx('filemanager.brightness_mean_avg_min_mean', { mean_avg: Math.round(s.mean_avg * 100), mean_min: Math.round(s.mean_min * 100), mean_max: Math.round(s.mean_max * 100) })}</>}
             {st && 'error' in st && <> · {st.error}</>}
           </div>
           {f.from && <div className="muted fm-sub">{tx('filemanager.from')}{' '}<button type="button" className="linklike" onClick={() => go(parentOf(f.from!.source))}>{f.from.source.split('/').pop()}</button></div>}
@@ -426,7 +428,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         {poor.length > 0 && <button type="button" title={tx('filemanager.picks_every_stack_here_graded')} onClick={() => { setSel(new Set(poor.map((f) => f.path))); setAsk(false) }}>{tx('filemanager.select_the_poor_stacks_length', { length: poor.length })}</button>}
         {unmeasured.length > 0 && <span className="hint-text fm-measure" role="status">{measuring && measure
           ? tx('filemanager.measuring_the_stacks_done_done', { done: measure.done, queued: measure.queued + (measure.current ? 1 : 0) })
-          : <>{plural(unmeasured.length, 'stack')} {' '}{tx('filemanager.here')}{' '}{unmeasured.length === 1 ? 'is' : 'are'} {' '}{tx('filemanager.not_measured_yet_so')}{' '}{unmeasured.length === 1 ? 'it' : 'they'} {' '}{tx('filemanager.cannot_be_ranked')}{' '}</>}
+          : <>{plural(unmeasured.length, 'stack')}{' '}{tx('filemanager.here')}{' '}{unmeasured.length === 1 ? 'is' : 'are'}{' '}{tx('filemanager.not_measured_yet_so')}{' '}{unmeasured.length === 1 ? 'it' : 'they'}{' '}{tx('filemanager.cannot_be_ranked')}{' '}</>}
           {!measuring && <button type="button" className="small" disabled={busy} title={busy ? tx('filemanager.not_while_recording_or_writing') : tx('filemanager.asks_the_stacker_to_measure')} onClick={startMeasure}>{tx('filemanager.measure')}</button>}</span>}
         {burstRecs.length > 0 && <button type="button" className="fm-burstsbtn" aria-pressed={bursts} title={tx('filemanager.ranks_the_recordings_of_this')} onClick={() => setBursts(!bursts)}>{tx('filemanager.best_bursts')}</button>}
         {selectable.length > 0 && <button type="button" onClick={() => setSel(sel.size === selectable.length ? new Set() : new Set(selectable.map((f) => f.path)))}>{sel.size === selectable.length && sel.size > 0 ? tx('filemanager.select_none') : tx('filemanager.select_all')}</button>}
@@ -463,7 +465,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
               {unscored > 0 && (
                 <p className="hint-text fm-measure" role="status">{job?.kind === 'seeing'
                   ? `Looking at the bursts${job.state ? tx('filemanager.value_done_queued_to_go', { value: Math.max(0, job.state.done + job.state.failed - job.base), queued: job.state.queued + (job.state.current ? 1 : 0) }) : ''}. The stacker does it between jobs.`
-                  : <>{plural(unscored, 'burst')} {' '}{tx('filemanager.not_looked_at_yet')}{' '}<button type="button" className="small" disabled={busy || job != null} title={busy ? tx('filemanager.not_while_recording_or_writing') : tx('filemanager.asks_the_stacker_to_read')} onClick={() => startJob('seeing')}>{tx('filemanager.look_at')}{' '}{unscored === 1 ? 'it' : 'them'}</button></>}</p>
+                  : <>{plural(unscored, 'burst')}{' '}{tx('filemanager.not_looked_at_yet')}{' '}<button type="button" className="small" disabled={busy || job != null} title={busy ? tx('filemanager.not_while_recording_or_writing') : tx('filemanager.asks_the_stacker_to_read')} onClick={() => startJob('seeing')}>{tx('filemanager.look_at')}{' '}{unscored === 1 ? 'it' : 'them'}</button></>}</p>
               )}
               {scored.length > 0 && (
                 <ol className="fm-burstlist">
@@ -482,7 +484,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
               )}
               {topGroup.length >= 2 && (
                 <div className="fm-bestbar">
-                  <label>{tx('filemanager.stack_the_best')}{' '}<input type="number" inputMode="numeric" min={2} max={topGroup.length} value={n} onChange={(e) => setBestN(Number(e.target.value) || 2)} aria-label={tx('filemanager.how_many_of_the_best')} /> {' '}{tx('filemanager.of_length', { length: topGroup.length })}</label>
+                  <label>{tx('filemanager.stack_the_best')}{' '}<input type="number" inputMode="numeric" min={2} max={topGroup.length} value={n} onChange={(e) => setBestN(Number(e.target.value) || 2)} aria-label={tx('filemanager.how_many_of_the_best')} />{' '}{tx('filemanager.of_length', { length: topGroup.length })}</label>
                   <button type="button" className="primary" disabled={busy || job != null} title={busy ? tx('filemanager.not_while_recording_or_writing') : tx('filemanager.the_stacker_ranks_the_frames')} onClick={() => startJob('combine')}>{job?.kind === 'combine' ? tx('filemanager.stacking') : tx('filemanager.stack_the_best_number', { number: n })}</button>
                   {scored.length > topGroup.length && <div className="hint-text">{tx('filemanager.only_bursts_taken_with_the', { length: topGroup.length, seeing: settingsWords(scored[0].seeing!) })}</div>}
                 </div>
@@ -524,7 +526,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         {rsMsg && <div className="hint-text" role="status">{rsMsg}</div>}
         {rs && (
           <div className="confirm" role="alertdialog" aria-label={tx('filemanager.confirm_re_stack')}>
-            <p>{tx('filemanager.delete')}{' '}{rs.dir ? `the ${plural(rs.files, 'stack')} in ${rs.name}` : rs.name} {' '}{tx('filemanager.and_make')}{' '}{rs.dir || rs.files > 1 ? 'them' : 'it'} {' '}{tx('filemanager.again_from_the_recording_with')}</p>
+            <p>{tx('filemanager.delete')}{' '}{rs.dir ? `the ${plural(rs.files, 'stack')} in ${rs.name}` : rs.name}{' '}{tx('filemanager.and_make')}{' '}{rs.dir || rs.files > 1 ? 'them' : 'it'}{' '}{tx('filemanager.again_from_the_recording_with')}</p>
             <div className="btnrow tight">
               <button type="button" className="grow" onClick={() => setRs(null)}>{tx('filemanager.keep')}</button>
               <button type="button" className="danger grow" onClick={async () => {
@@ -543,8 +545,8 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         ) : (
           <div className="confirm" role="alertdialog" aria-label={tx('filemanager.confirm_delete')}>
             <p className="fm-names">{selEntries.slice(0, 3).map((e) => e.name).join(', ')}{selEntries.length > 3 ? tx('filemanager.and_length_more', { length: selEntries.length - 3 }) : ''}</p>
-            {selEntries.some((e) => e.type === 'recording' && !e.stack) && <p className="warn">{plural(selEntries.filter((e) => e.type === 'recording' && !e.stack).length, 'recording')} {selEntries.filter((e) => e.type === 'recording' && !e.stack).length === 1 ? 'has' : 'have'} {' '}{tx('filemanager.not_been_stacked_the_raw')}</p>}
-            <p>{tx('filemanager.delete')}{' '}{plural(sel.size, 'item')}{selFiles > sel.size ? `, ${plural(selFiles, 'file')} in all,` : ''} {' '}{tx('filemanager.selsize_permanently', { selSize: size(selSize) })}{free != null ? tx('filemanager.that_frees_selsize_free_will', { selSize: size(selSize), free: size(free + selSize) }) : ''}</p>
+            {selEntries.some((e) => e.type === 'recording' && !e.stack) && <p className="warn">{plural(selEntries.filter((e) => e.type === 'recording' && !e.stack).length, 'recording')} {selEntries.filter((e) => e.type === 'recording' && !e.stack).length === 1 ? 'has' : 'have'}{' '}{tx('filemanager.not_been_stacked_the_raw')}</p>}
+            <p>{tx('filemanager.delete')}{' '}{plural(sel.size, 'item')}{selFiles > sel.size ? `, ${plural(selFiles, 'file')} in all,` : ''}{' '}{tx('filemanager.selsize_permanently', { selSize: size(selSize) })}{free != null ? tx('filemanager.that_frees_selsize_free_will', { selSize: size(selSize), free: size(free + selSize) }) : ''}</p>
             <div className="btnrow tight">
               <button type="button" className="grow" onClick={() => setAsk(false)}>{tx('filemanager.keep')}</button>
               <button type="button" className="danger grow" onClick={del}>{tx('filemanager.delete')}</button>

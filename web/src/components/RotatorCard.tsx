@@ -64,8 +64,8 @@ export function RotatorCard({ status }: { status: Status | null }) {
         <Dial sky={r.sky_pa_deg} onPick={(d) => setTo(String(d))} />
         <output className="rot-read" aria-live="polite" data-testid="rotator-angle">
           <b>{fmt(r.sky_pa_deg)}</b>
-          <span className="muted"> {' '}{tx('rotatorcard.sky_angle')}</span>
-          <span className="muted rot-sub">{r.moving ? <>{tx('rotatorcard.turning')}{target != null ? <> {' '}{tx('rotatorcard.to_target', { target: fmt(target) })}</> : ''}…</> : <>{tx('rotatorcard.rotator_angle_deg', { angle_deg: fmt(r.angle_deg) })}</>}</span>
+          <span className="muted">{' '}{tx('rotatorcard.sky_angle')}</span>
+          <span className="muted rot-sub">{r.moving ? <>{tx('rotatorcard.turning')}{target != null ? <>{' '}{tx('rotatorcard.to_target', { target: fmt(target) })}</> : ''}…</> : <>{tx('rotatorcard.rotator_angle_deg', { angle_deg: fmt(r.angle_deg) })}</>}</span>
         </output>
       </div>
       <div className="rot-steps" role="group" aria-label={tx('rotatorcard.turn_by')}>

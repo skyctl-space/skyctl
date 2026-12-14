@@ -20,11 +20,11 @@ export function PowerSettings({ status }: { status: Status | null }) {
         <div role="group" aria-label={t('powersettings.power_supply')}>
           <p className="hint-text">
             {pi.undervoltage_now
-              ? <><ToneIcon tone="warn" size={14} /> {' '}{rich('powersettings.under_voltage_right_now_the')}</>
-              : <><ToneIcon tone="ok" size={14} /> {' '}{t('powersettings.the_supply_is_fine_now')}</>}
-            {pi.input_v != null ? <> {' '}{rich('powersettings.input_input_v_v', { input_v: pi.input_v.toFixed(2) })}{p.lowest_input_v != null && p.lowest_input_v < pi.input_v - 0.05 ? <> {' '}{t('powersettings.lowest_seen_lowest_input_v', { lowest_input_v: p.lowest_input_v.toFixed(2) })}</> : null}.</> : null}
-            {p.undervoltage_events > 0 ? <> {' '}{t('powersettings.undervoltage_events_under_voltage_episode', { undervoltage_events: p.undervoltage_events })}{p.undervoltage_events === 1 ? '' : 's'} {' '}{t('powersettings.since_rustflare_started')}</> : null}
-            {pi.undervoltage_since_boot && p.undervoltage_events === 0 ? <> {' '}{t('powersettings.under_voltage_has_happened_since')}</> : null}
+              ? <><ToneIcon tone="warn" size={14} />{' '}{rich('powersettings.under_voltage_right_now_the')}</>
+              : <><ToneIcon tone="ok" size={14} />{' '}{t('powersettings.the_supply_is_fine_now')}</>}
+            {pi.input_v != null ? <>{' '}{rich('powersettings.input_input_v_v', { input_v: pi.input_v.toFixed(2) })}{p.lowest_input_v != null && p.lowest_input_v < pi.input_v - 0.05 ? <>{' '}{t('powersettings.lowest_seen_lowest_input_v', { lowest_input_v: p.lowest_input_v.toFixed(2) })}</> : null}.</> : null}
+            {p.undervoltage_events > 0 ? <>{' '}{t('powersettings.undervoltage_events_under_voltage_episode', { undervoltage_events: p.undervoltage_events })}{p.undervoltage_events === 1 ? '' : 's'}{' '}{t('powersettings.since_rustflare_started')}</> : null}
+            {pi.undervoltage_since_boot && p.undervoltage_events === 0 ? <>{' '}{t('powersettings.under_voltage_has_happened_since')}</> : null}
           </p>
           {pi.usb_max_current != null && (
             <p className="hint-text" data-testid="usb-current">
@@ -42,8 +42,8 @@ export function PowerSettings({ status }: { status: Status | null }) {
       {b && (
         <div role="group" aria-label={t('powersettings.battery')}>
           <p className="hint-text">
-            <ToneIcon tone={b.charging || b.on_ac ? 'ok' : b.percent <= 15 ? 'warn' : 'info'} size={14} /> {' '}{rich('powersettings.battery_percent', { percent: Math.round(b.percent) })}{' '}{b.charging ? 'charging' : b.on_ac ? t('powersettings.on_the_mains') : 'discharging'}
-            {b.minutes_left != null ? <>{t('powersettings.about')}{' '}{b.minutes_left >= 90 ? `${(b.minutes_left / 60).toFixed(1)} h` : t('powersettings.minutes_left_min', { minutes_left: Math.round(b.minutes_left) })} {' '}{t('powersettings.left')}</> : null}.
+            <ToneIcon tone={b.charging || b.on_ac ? 'ok' : b.percent <= 15 ? 'warn' : 'info'} size={14} />{' '}{rich('powersettings.battery_percent', { percent: Math.round(b.percent) })}{' '}{b.charging ? 'charging' : b.on_ac ? t('powersettings.on_the_mains') : 'discharging'}
+            {b.minutes_left != null ? <>{t('powersettings.about')}{' '}{b.minutes_left >= 90 ? `${(b.minutes_left / 60).toFixed(1)} h` : t('powersettings.minutes_left_min', { minutes_left: Math.round(b.minutes_left) })}{' '}{t('powersettings.left')}</> : null}.
           </p>
           <Switch label={t('powersettings.stop_and_save_a_recording')} checked={p.settings.low_battery_stop} onChange={(v) => void set({ low_battery_stop: v })}
             hint={t('powersettings.at_low_battery_percent_while', { low_battery_percent: p.settings.low_battery_percent })} />
@@ -63,10 +63,10 @@ export function PowerSettings({ status }: { status: Status | null }) {
           <Segmented<KeepAwake> label={t('powersettings.keep_the_computer_awake')} value={p.settings.keep_awake} onChange={(v) => void set({ keep_awake: v })}
             options={[{ id: 'recording', label: t('powersettings.while_recording_or_tracking') }, { id: 'always', label: t('powersettings.always_while_running') }, { id: 'never', label: t('powersettings.never') }]} />
           <p className="hint-text">
-            {p.awake_held ? <><ToneIcon tone="ok" size={14} /> {' '}{t('powersettings.the_computer_is_being_kept')}</> : t('powersettings.not_holding_the_computer_awake')}
-            {p.awake_error ? <> {' '}{t('powersettings.awake_error_the_computer_may', { awake_error: p.awake_error })}</> : null}
+            {p.awake_held ? <><ToneIcon tone="ok" size={14} />{' '}{t('powersettings.the_computer_is_being_kept')}</> : t('powersettings.not_holding_the_computer_awake')}
+            {p.awake_error ? <>{' '}{t('powersettings.awake_error_the_computer_may', { awake_error: p.awake_error })}</> : null}
           </p>
-          <p className="hint-text">{t('powersettings.stops_the_computer_sleeping')}{p.has_lid ? t('powersettings.or_closing_the_lid_putting') : ''} {' '}{t('powersettings.in_the_middle_of_a')}</p>
+          <p className="hint-text">{t('powersettings.stops_the_computer_sleeping')}{p.has_lid ? t('powersettings.or_closing_the_lid_putting') : ''}{' '}{t('powersettings.in_the_middle_of_a')}</p>
         </div>
       )}
       <ErrorLine error={err} />

@@ -51,7 +51,7 @@ export function FlatCoverPanel({ status }: { status: Status | null }) {
       {c.driver === 'gemini' && <p className="hint-text" role="note">{t('flatcoverpanel.this_driver_for_the_gemini')}</p>}
       <p className="hint-text" aria-live="polite">
         {t('flatcoverpanel.cap')}{' '}<b>{moving && c.target_open != null ? (c.target_open ? t('flatcoverpanel.opening') : t('flatcoverpanel.closing')) : CAP[c.cap] ?? c.cap}</b>
-        {c.has_light && <> {' '}{t('flatcoverpanel.light')}{' '}<b>{c.light_on ? 'on' : 'off'}</b>{c.brightness != null ? <> {' '}{t('flatcoverpanel.brightness_of_brightness_max', { brightness: c.brightness, brightness_max: c.brightness_max })}</> : null}</>}
+        {c.has_light && <>{' '}{t('flatcoverpanel.light')}{' '}<b>{c.light_on ? 'on' : 'off'}</b>{c.brightness != null ? <>{' '}{t('flatcoverpanel.brightness_of_brightness_max', { brightness: c.brightness, brightness_max: c.brightness_max })}</> : null}</>}
       </p>
       <p className="hint-text">{t('flatcoverpanel.the_cap_and_light_buttons')}</p>
       <div className="btnrow tight">

@@ -39,7 +39,7 @@ export function RehearsalPanel({ status }: { status: Status | null }) {
       <h3>{tx('rehearsalpanel.rehearse_an_eclipse')}</h3>
       {r ? (
         <div role="status" aria-live="polite">
-          <p><b>{PHASE[r.phase] ?? r.phase}</b> · {r.mode === 'total' ? tx('rehearsalpanel.a_total_eclipse_totality_s', { totality_s: Math.round((r.totality_s ?? 0) / 60 * 10) / 10 }) : r.mode === 'annular' ? tx('rehearsalpanel.an_annular_eclipse_totality_s', { totality_s: Math.round((r.totality_s ?? 0) / 60 * 10) / 10 }) : tx('rehearsalpanel.a_partial_eclipse_depth_pct', { depth_pct: r.depth_pct })} {' '}{tx('rehearsalpanel.speed_value_left', { speed: r.speed, value: mmss(Math.max(0, r.wall_total_s - r.wall_elapsed_s)) })}</p>
+          <p><b>{PHASE[r.phase] ?? r.phase}</b> · {r.mode === 'total' ? tx('rehearsalpanel.a_total_eclipse_totality_s', { totality_s: Math.round((r.totality_s ?? 0) / 60 * 10) / 10 }) : r.mode === 'annular' ? tx('rehearsalpanel.an_annular_eclipse_totality_s', { totality_s: Math.round((r.totality_s ?? 0) / 60 * 10) / 10 }) : tx('rehearsalpanel.a_partial_eclipse_depth_pct', { depth_pct: r.depth_pct })}{' '}{tx('rehearsalpanel.speed_value_left', { speed: r.speed, value: mmss(Math.max(0, r.wall_total_s - r.wall_elapsed_s)) })}</p>
           <div className="focuser-bar" aria-hidden="true"><div style={{ width: `${Math.min(100, (r.wall_elapsed_s / r.wall_total_s) * 100)}%` }} /></div>
           <button type="button" className="wide danger" onClick={() => run(() => api('POST', '/eclipse/rehearsal', { action: 'stop' }))}>{tx('rehearsalpanel.stop_the_rehearsal')}</button>
         </div>

@@ -65,7 +65,7 @@ export function SyncPanel({ status, disabled }: { status: Status; disabled: bool
         <option value="sun">{sky ? label({ name: 'Sun', altitude_deg: sky.altitude_deg }) : t('syncpanel.sun')}</option>
         {bodies.map((b) => <option key={b.id} value={b.id}>{label(b)}</option>)}
       </select>
-      {centre && !centre.ok && !why && <p className="hint-text" role="status">{t('syncpanel.name_is_px_px', { name, px: Math.round(centre.px) })}{centre.arcmin != null ? ` (${centre.arcmin.toFixed(1)}′)` : ''} {' '}{t('syncpanel.from_the_middle_of_the')}</p>}
+      {centre && !centre.ok && !why && <p className="hint-text" role="status">{t('syncpanel.name_is_px_px', { name, px: Math.round(centre.px) })}{centre.arcmin != null ? ` (${centre.arcmin.toFixed(1)}′)` : ''}{' '}{t('syncpanel.from_the_middle_of_the')}</p>}
       {off != null && target !== '' && <p className="hint-text" role="status">{t('syncpanel.the_mount_says_it_points', { off: off < 100 ? off.toFixed(1) : (off / 60).toFixed(1), off2: off < 100 ? '′' : '°', name, name2: name, accuracy })}</p>}
       {!ask ? (
         <button type="button" className="wide" disabled={!!why || busy} aria-describedby={why ? 'why-sync' : undefined} onClick={() => setAsk(true)}>{t('syncpanel.sync_to_name', { name })}</button>

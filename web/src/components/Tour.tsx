@@ -5,6 +5,7 @@ import { Modal } from './Modal'
 import { glossary as glossaryList, Rich } from './Term'
 import type { TabId } from './StatusStrip'
 import { t as tx } from '../i18n'
+import { LanguageButtons } from '../i18n/LanguageSwitch'
 
 export interface TourStep { id: string; title: string; text: string; target?: string; tab?: string; /** what has to be true for the control to be on the screen */ needs?: string }
 export interface TourLevel { id: string; title: string; goal: string; needs: string; steps: TourStep[] }
@@ -237,6 +238,7 @@ export function FirstRun({ onPick, onSkip }: { onPick: (levels: TourLevel[]) => 
     <Modal title={tx('tour.welcome_to_rustflare')} onClose={onSkip}>
       <div className="modal-body">
       <p>{tx('tour.intro_title_a_short_guided', { INTRO_TITLE: introTitle() })}</p>
+      <LanguageButtons />
       <div className="tour-choices">
         {choices().map((c) => <button type="button" key={c.id} className={c.id === 'record' ? 'primary' : ''} onClick={() => onPick(levelsFor(c.levels))}>{c.label}</button>)}
       </div>

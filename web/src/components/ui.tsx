@@ -104,7 +104,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, d
           </button>
         ))}
       </div>
-      {reasons.map((r) => <div key={r.text} id={lineId(r.text)} className="gate-why hint-text" role="note"><b>{r.labels.join(' and ')}</b> {r.labels.length > 1 ? 'are' : 'is'} {' '}{t('ui.off_text', { text: r.text })}</div>)}
+      {reasons.map((r) => <div key={r.text} id={lineId(r.text)} className="gate-why hint-text" role="note"><b>{r.labels.join(' and ')}</b> {r.labels.length > 1 ? 'are' : 'is'}{' '}{t('ui.off_text', { text: r.text })}</div>)}
     </>
   )
 }

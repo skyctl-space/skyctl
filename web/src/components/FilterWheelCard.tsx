@@ -22,7 +22,7 @@ export function FilterWheelCard({ status }: { status: Status | null }) {
   return (
     <PictureCard id="filterwheel" home="left" title={t('filterwheelcard.filter_wheel')} testId="filterwheel-card" onClose={closeIt}>
       <p className="hint-text" aria-live="polite" title={w.identity ? t('filterwheelcard.serial_identity', { identity: w.identity }) : undefined}>
-        {w.moving ? <>{t('filterwheelcard.turning')}{w.target != null ? <> {' '}{rich('filterwheelcard.to_filters', { filters: w.filters[w.target] })}</> : ''}…</> : <>{rich('filterwheelcard.in_the_light_path_filter', { filter: w.filter ?? '?', position: (w.position ?? 0) + 1, slots: w.slots })}</>}
+        {w.moving ? <>{t('filterwheelcard.turning')}{w.target != null ? <>{' '}{rich('filterwheelcard.to_filters', { filters: w.filters[w.target] })}</> : ''}…</> : <>{rich('filterwheelcard.in_the_light_path_filter', { filter: w.filter ?? '?', position: (w.position ?? 0) + 1, slots: w.slots })}</>}
       </p>
       <div className="btnrow tight wrap" role="group" aria-label={t('filterwheelcard.filters')}>
         {w.filters.map((f, i) => (

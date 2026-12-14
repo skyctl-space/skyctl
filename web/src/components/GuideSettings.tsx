@@ -37,9 +37,9 @@ export function GuideSettings({ status }: { status: Status | null }) {
       <Num label={t('guidesettings.fast_above')} hint={t('guidesettings.errors_larger_than_this_use')} value={p.fast_above_px} min={2} max={200} step={1} unit=" px" onChange={set('fast_above_px')} />
       <div className="ctl">
         <label className="ctl-name">
-          <input type="checkbox" checked={!!p.pause_while_recording && !pauseWhy} disabled={!!pauseWhy} aria-describedby="why-pause" onChange={(e) => setP({ ...p, pause_while_recording: e.target.checked })} /> {' '}{t('guidesettings.pause_corrections_while_recording')}</label>
+          <input type="checkbox" checked={!!p.pause_while_recording && !pauseWhy} disabled={!!pauseWhy} aria-describedby="why-pause" onChange={(e) => setP({ ...p, pause_while_recording: e.target.checked })} />{' '}{t('guidesettings.pause_corrections_while_recording')}</label>
         <div className="hint-text" id="why-pause">
-          {t('guidesettings.corrections_are_sent_between_bursts')}{pauseWhy && <> {' '}{t('guidesettings.not_available_here_pausewhy', { pauseWhy })}</>}
+          {t('guidesettings.corrections_are_sent_between_bursts')}{pauseWhy && <>{' '}{t('guidesettings.not_available_here_pausewhy', { pauseWhy })}</>}
         </div>
       </div>
       <div className="btnrow tight">

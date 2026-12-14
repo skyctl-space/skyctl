@@ -60,7 +60,7 @@ export function StorageLine({ status, onChange }: { status: Status | null; onCha
       <div className="store-main">
         <span>{rich('storage.saving_to_label', { label: cur.label })}{' '}
           {cur.available
-            ? <span className="muted">{cur.link_mbps != null ? <b className="tag">{cur.link_mbps >= 5000 ? tx('storage.usb_3') : cur.link_mbps > 0 ? tx('storage.usb_2') : ''}</b> : null} {' '}{tx('storage.free_free', { free: gb(cur.free) })}{minutes != null ? ` · ≈ ${minutes >= 120 ? `${(minutes / 60).toFixed(1)} h` : tx('storage.minutes_min', { minutes: minutes.toFixed(0) })} at ${cam!.fps.toFixed(0)} fps` : ''}</span>
+            ? <span className="muted">{cur.link_mbps != null ? <b className="tag">{cur.link_mbps >= 5000 ? tx('storage.usb_3') : cur.link_mbps > 0 ? tx('storage.usb_2') : ''}</b> : null}{' '}{tx('storage.free_free', { free: gb(cur.free) })}{minutes != null ? ` · ≈ ${minutes >= 120 ? `${(minutes / 60).toFixed(1)} h` : tx('storage.minutes_min', { minutes: minutes.toFixed(0) })} at ${cam!.fps.toFixed(0)} fps` : ''}</span>
             : <span className="bad-text">{tx('storage.not_available_problem', { problem: cur.problem })}</span>}
         </span>
         <button type="button" className="quiet small" onClick={onChange}>{tx('storage.change')}</button>
@@ -87,7 +87,7 @@ export function StorageSettings({ status }: { status: Status | null }) {
   return (
     <div>
       <div className="store-main">
-        <span><b>{cur.label}</b>{cur.available ? <span className="muted"> {' '}{tx('storage.free_free_2', { free: gb(cur.free) })}</span> : null}{cur.link_mbps != null ? <b className="tag">{cur.link_mbps >= 5000 ? tx('storage.usb_3') : tx('storage.usb_2')}</b> : null}</span>
+        <span><b>{cur.label}</b>{cur.available ? <span className="muted">{' '}{tx('storage.free_free_2', { free: gb(cur.free) })}</span> : null}{cur.link_mbps != null ? <b className="tag">{cur.link_mbps >= 5000 ? tx('storage.usb_3') : tx('storage.usb_2')}</b> : null}</span>
         {canEject && <button type="button" className="small" disabled={busy} aria-describedby="eject-what" onClick={() => run(async () => { const r = await api<{ message: string }>('POST', '/storage/eject', { mount_point: cur.mount_point }); setEjected(r.message); await load() })}>{tx('storage.eject_drive')}</button>}
       </div>
       {canEject && <div className="hint-text" id="eject-what">{busy ? tx('storage.eject_is_off_while_a') : tx('storage.eject_flushes_and_unmounts_the')}</div>}

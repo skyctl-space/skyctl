@@ -164,7 +164,7 @@ function Framing({ status }: { status: Status }) {
   return (
     <Disclosure title={t('aimtab.framing_a_region_of_interest')}>
       <p className="hint-text">
-        {t('aimtab.only_part_of_the_disc')}{' '}{sun.pos.x < 0 || sun.pos.x > cam.width || sun.pos.y < 0 || sun.pos.y > cam.height ? 'outside' : t('aimtab.near_the_edge_of')} {' '}{rich('aimtab.the_frame_slew_the_region')}</p>
+        {t('aimtab.only_part_of_the_disc')}{' '}{sun.pos.x < 0 || sun.pos.x > cam.width || sun.pos.y < 0 || sun.pos.y > cam.height ? 'outside' : t('aimtab.near_the_edge_of')}{' '}{rich('aimtab.the_frame_slew_the_region')}</p>
     </Disclosure>
   )
 }
@@ -366,15 +366,15 @@ export function PointingOffset({ status }: { status: Status }) {
   const deg = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}°`
   const nums = o ? `${deg(o.dra_deg)}, ${deg(o.ddec_deg)}` : ''
   // the age is the part that gives way on a very narrow phone (it is in the open row too), so the summary stays one line
-  const summary = !o ? t('aimtab.not_learned_yet') : <>{o.old ? t('aimtab.old') : ''}{nums}<span className="sum-age"> {' '}{t('aimtab.age_s_ago', { age_s: age(o.age_s) })}</span></>
+  const summary = !o ? t('aimtab.not_learned_yet') : <>{o.old ? t('aimtab.old') : ''}{nums}<span className="sum-age">{' '}{t('aimtab.age_s_ago', { age_s: age(o.age_s) })}</span></>
   return (
     <Disclosure tour="pointing" title={t('aimtab.pointing_offset')} summary={summary}>
       <div className="pointing-note">
-        <p className="hint-text">{t('aimtab.go_to_and_the_flip')}{' '}<Term id="pointing-offset">{t('aimtab.pointing_offset_2')}</Term> {' '}{t('aimtab.so_the_object_lands_in')}</p>
+        <p className="hint-text">{t('aimtab.go_to_and_the_flip')}{' '}<Term id="pointing-offset">{t('aimtab.pointing_offset_2')}</Term>{' '}{t('aimtab.so_the_object_lands_in')}</p>
         {o && (
           <p className="hint-text" role="note">
             {t('aimtab.dra_deg_across_ddec_deg', { dra_deg: deg(o.dra_deg), ddec_deg: deg(o.ddec_deg) })}{' '}{o.derived ? t('aimtab.worked_out_from_the_other') : t('aimtab.learned_age_s_ago_on', { age_s: age(o.age_s), side: o.side })}.
-            {o.old && <> <ToneIcon tone="warn" size={12} /> {' '}{t('aimtab.it_is_old_frame_the')}</>}
+            {o.old && <> <ToneIcon tone="warn" size={12} />{' '}{t('aimtab.it_is_old_frame_the')}</>}
           </p>
         )}
         <div className="btnrow tight">
@@ -417,7 +417,7 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
   // the site is a once-only setting, so the fix is here: one tap saves where this phone is
   const useHere = () => saveMyLocation(run)
   const go = () => run(async () => { await api('POST', '/mount/goto', { target: planet ? planet.id : 'sun', confirm: true, allow_unsynced_clock: clockBad, allow_below_horizon: false }); setAsk(false) })
-  if (status.goto) return <div className="hint-text" role="status">{t('aimtab.going_to')}{' '}{bodies.find((b) => b.id === status.goto?.target)?.name ?? t('aimtab.the_sun')} {' '}{t('aimtab.phase_stop_cancels', { phase: status.goto.phase })}</div>
+  if (status.goto) return <div className="hint-text" role="status">{t('aimtab.going_to')}{' '}{bodies.find((b) => b.id === status.goto?.target)?.name ?? t('aimtab.the_sun')}{' '}{t('aimtab.phase_stop_cancels', { phase: status.goto.phase })}</div>
   const label = (b: { name: string; altitude_deg: number }) => `${b.name} · ${b.altitude_deg < -1 ? t('aimtab.not_up_below_the_horizon') : t('aimtab.altitude_deg_up', { altitude_deg: b.altitude_deg.toFixed(0) })}`
   return (
     <div className="home">
@@ -440,7 +440,7 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
         </>
       ) : (
         <div className="confirm" role="alertdialog" aria-label={t('aimtab.go_to_name', { name })}>
-          <p>{t('aimtab.go_to_sends_the_pi_2', { name })}{' '}{planet ? (planet.id === 'moon' ? 'lunar' : 'sidereal') : 'solar'} {' '}{t('aimtab.tracking_make_sure_the_telescope')}{planet ? t('aimtab.the_position_is_good_to') : ''}</p>
+          <p>{t('aimtab.go_to_sends_the_pi_2', { name })}{' '}{planet ? (planet.id === 'moon' ? 'lunar' : 'sidereal') : 'solar'}{' '}{t('aimtab.tracking_make_sure_the_telescope')}{planet ? t('aimtab.the_position_is_good_to') : ''}</p>
           {mountClockDiffers && <p className="warn">{t('aimtab.the_mount_s_mountclockdiffers_differs', { mountClockDiffers })}</p>}
           {low && <p className="warn">{t('aimtab.name_is_only_alt_up', { name, alt: alt!.toFixed(0) })}</p>}
           {clockBad && <p className="warn">{t('aimtab.the_pi_s_clock_is')}</p>}
@@ -452,7 +452,7 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
       )}
       {offerSwitch && (
         <div className="needs" role="note">
-          {t('aimtab.you_are_on_the')}{' '}<b>{PROFILES.find((x) => x.id === prof)?.label}</b> {' '}{t('aimtab.profile_and_chose_name_switch', { name })}{' '}<b>{PROFILES.find((x) => x.id === offerSwitch)?.label}</b> {' '}{t('aimtab.so_the_words_and_the')}<div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('PUT', '/profile', { id: offerSwitch }))}>{t('aimtab.switch_to')}{' '}{PROFILES.find((x) => x.id === offerSwitch)?.label}</button></div>
+          {t('aimtab.you_are_on_the')}{' '}<b>{PROFILES.find((x) => x.id === prof)?.label}</b>{' '}{t('aimtab.profile_and_chose_name_switch', { name })}{' '}<b>{PROFILES.find((x) => x.id === offerSwitch)?.label}</b>{' '}{t('aimtab.so_the_words_and_the')}<div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('PUT', '/profile', { id: offerSwitch }))}>{t('aimtab.switch_to')}{' '}{PROFILES.find((x) => x.id === offerSwitch)?.label}</button></div>
         </div>
       )}
       {alt != null && !planet && sky && <div className={below ? t('aimtab.gate_why_hint_text') : 'hint-text'} id={below ? 'why-goto-below' : undefined}>{t('aimtab.sun_now_altitude_altitude_deg', { altitude_deg: sky.altitude_deg.toFixed(1), azimuth_deg: sky.azimuth_deg.toFixed(0) })}{sky.altitude_deg < 0 ? t('aimtab.below_the_horizon_go_to') : ''}</div>}

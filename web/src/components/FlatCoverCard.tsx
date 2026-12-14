@@ -25,7 +25,7 @@ export function FlatCoverCard({ status }: { status: Status | null }) {
     <PictureCard id="flatcover" home="left" title={t('flatcovercard.flat_cover')} testId="flatcover-card" onClose={closeIt}>
       <p className="hint-text" aria-live="polite">
         {t('flatcovercard.cap')}{' '}<b>{moving && c.target_open != null ? (c.target_open ? t('flatcovercard.opening') : t('flatcovercard.closing')) : CAP[c.cap] ?? c.cap}</b>
-        {c.has_light && <> {' '}{t('flatcovercard.light')}{' '}<b>{c.light_on ? 'on' : 'off'}</b>{c.brightness != null ? <> {' '}{t('flatcovercard.brightness_of_brightness_max', { brightness: c.brightness, brightness_max: c.brightness_max })}</> : null}</>}
+        {c.has_light && <>{' '}{t('flatcovercard.light')}{' '}<b>{c.light_on ? 'on' : 'off'}</b>{c.brightness != null ? <>{' '}{t('flatcovercard.brightness_of_brightness_max', { brightness: c.brightness, brightness_max: c.brightness_max })}</> : null}</>}
       </p>
       <div className="btnrow tight" role="group" aria-label={t('flatcovercard.cap_2')}>
         <button type="button" className={c.cap === 'open' ? 'primary' : undefined} aria-pressed={c.cap === 'open'} disabled={!!off || moving} aria-describedby={off ? 'cover-why' : undefined} onClick={() => run(() => api('POST', '/flat-cover/cap', { open: true }))}>{t('flatcovercard.open_cap')}</button>

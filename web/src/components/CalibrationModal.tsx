@@ -126,7 +126,7 @@ function Storage({ lib, onChanged }: { lib: Library | null; onChanged: () => voi
         hint={t('calibrationmodal.off_a_new_flat_or')} />
       {old.length > 0 && (
         <div>
-          <p className="hint-text">{old.length} {old.length === 1 ? t('calibrationmodal.entry_still_has') : t('calibrationmodal.entries_still_have')} {' '}{t('calibrationmodal.its_individual_frames_oldbytes_converting', { oldBytes: mb(oldBytes) })}</p>
+          <p className="hint-text">{old.length} {old.length === 1 ? t('calibrationmodal.entry_still_has') : t('calibrationmodal.entries_still_have')}{' '}{t('calibrationmodal.its_individual_frames_oldbytes_converting', { oldBytes: mb(oldBytes) })}</p>
           <div className="btnrow tight">
             <button type="button" className="grow" disabled={busy} onClick={() => run(async () => { setReport(await api<Report>('POST', '/calibration/masters', { dry_run: true, remove_frames: true })) })}>{t('calibrationmodal.check_what_converting_would_free')}</button>
           </div>

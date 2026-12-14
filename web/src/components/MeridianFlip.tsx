@@ -30,9 +30,9 @@ export function MeridianFlip({ status }: { status: Status }) {
   const go = (restore: boolean) => run(async () => { await api('POST', '/mount/flip', { confirm: true, restore }); setAsk(null) })
   return (
     <div>
-      {sky ? <p className="hint-text"><b>{sky.minutes_to_meridian >= 0 ? t('meridianflip.the_body_crosses_the_meridian', { body, minutes_to_meridian: mins(sky.minutes_to_meridian) }) : t('meridianflip.the_body_crossed_the_meridian', { body, minutes_to_meridian: mins(sky.minutes_to_meridian) })}</b> {' '}{t('meridianflip.the_mount_s_own_limits')}</p> : <p className="hint-text">{t('meridianflip.needs_your_site_to_say', { body })}</p>}
+      {sky ? <p className="hint-text"><b>{sky.minutes_to_meridian >= 0 ? t('meridianflip.the_body_crosses_the_meridian', { body, minutes_to_meridian: mins(sky.minutes_to_meridian) }) : t('meridianflip.the_body_crossed_the_meridian', { body, minutes_to_meridian: mins(sky.minutes_to_meridian) })}</b>{' '}{t('meridianflip.the_mount_s_own_limits')}</p> : <p className="hint-text">{t('meridianflip.needs_your_site_to_say', { body })}</p>}
       <Why id="why-flip" text={offFlip} subject={t('meridianflip.meridian_flip')} />
-      {f && <div className="hint-text" role="status">{t('meridianflip.flip_in_progress_phase', { phase: f.phase })}{f.detail ? `, ${f.detail}` : ''} {' '}{t('meridianflip.elapsed_s_s_stop_cancels', { elapsed_s: Math.round(f.elapsed_s) })}</div>}
+      {f && <div className="hint-text" role="status">{t('meridianflip.flip_in_progress_phase', { phase: f.phase })}{f.detail ? `, ${f.detail}` : ''}{' '}{t('meridianflip.elapsed_s_s_stop_cancels', { elapsed_s: Math.round(f.elapsed_s) })}</div>}
       <div className="flip-action">
         <button type="button" className="wide" disabled={busy || !!f || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => run(() => api('POST', '/mount/flip', { record_only: true }))}>{t('meridianflip.record_position')}</button>
         <p className="hint-text">{t('meridianflip.before_the_flip_saves_where', { body })}</p>
@@ -41,7 +41,7 @@ export function MeridianFlip({ status }: { status: Status }) {
         <>
           <div className="flip-action">
             <button type="button" className="wide" disabled={busy || !!f || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => setAsk('flip')}>{t('meridianflip.flip_and_re_centre')}</button>
-            <p className="hint-text">{t('meridianflip.records_flips_the_mount_turns')}{' '}{status.flip_target?.rate ?? 'solar'} {' '}{t('meridianflip.rate_and_brings_the_body', { body })}</p>
+            <p className="hint-text">{t('meridianflip.records_flips_the_mount_turns')}{' '}{status.flip_target?.rate ?? 'solar'}{' '}{t('meridianflip.rate_and_brings_the_body', { body })}</p>
           </div>
           <div className="flip-action">
             <button type="button" className="wide" disabled={busy || !!f || !last?.pre || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => setAsk('restore')}>{t('meridianflip.restore_after_a_manual_flip')}</button>
@@ -59,7 +59,7 @@ export function MeridianFlip({ status }: { status: Status }) {
       )}
       {last?.pre && (
         <div className="hint-text">
-          {t('meridianflip.recorded_unix_body_at_sun', { unix: last.pre.unix ? new Date(last.pre.unix * 1000).toLocaleTimeString() : '', body, sun_x: Math.round(last.pre.sun_x ?? 0), sun_y: Math.round(last.pre.sun_y ?? 0) })}{last.total_s != null && <> {' '}{t('meridianflip.last_flip_slew')}{' '}{last.slew_s != null ? `${last.slew_s.toFixed(0)} s` : '?'}{t('meridianflip.total_total_s_s_image', { total_s: last.total_s.toFixed(0) })}{' '}{last.image_turned_over ? t('meridianflip.turned_over') : t('meridianflip.not_turned_over')}{last.post_error_px != null ? t('meridianflip.post_error_px_px_off', { post_error_px: last.post_error_px.toFixed(1) }) : ''}.</>}
+          {t('meridianflip.recorded_unix_body_at_sun', { unix: last.pre.unix ? new Date(last.pre.unix * 1000).toLocaleTimeString() : '', body, sun_x: Math.round(last.pre.sun_x ?? 0), sun_y: Math.round(last.pre.sun_y ?? 0) })}{last.total_s != null && <>{' '}{t('meridianflip.last_flip_slew')}{' '}{last.slew_s != null ? `${last.slew_s.toFixed(0)} s` : '?'}{t('meridianflip.total_total_s_s_image', { total_s: last.total_s.toFixed(0) })}{' '}{last.image_turned_over ? t('meridianflip.turned_over') : t('meridianflip.not_turned_over')}{last.post_error_px != null ? t('meridianflip.post_error_px_px_off', { post_error_px: last.post_error_px.toFixed(1) }) : ''}.</>}
           {last.result && <> {last.result}</>}
         </div>
       )}

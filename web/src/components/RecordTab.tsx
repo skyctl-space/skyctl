@@ -156,7 +156,7 @@ export function RecordTab({ status, goto, openFiles, toCamera }: { status: Statu
             <Field label={lanesMode ? tx('recordtab.repeat_a_cycle_every_s') : tx('recordtab.repeat_every_s')}>{(id) => <input id={id} inputMode="decimal" value={every} onChange={(e) => setEvery(e.target.value)} placeholder={lanesMode ? tx('recordtab.back_to_back') : tx('recordtab.once_only')} />}</Field>
             {(repeating || lanesMode) && <Field label={lanesMode ? tx('recordtab.number_of_cycles') : tx('recordtab.number_of_repeats')}>{(id) => <input id={id} inputMode="numeric" value={repeats} onChange={(e) => setRepeats(e.target.value)} placeholder={tx('recordtab.until_stopped')} />}</Field>}
           </div>
-          {nFrames > 0 && <p className="hint-text">{tx(lanesMode ? 'recordtab.largest_lane_frames' : repeating ? 'recordtab.each_repeat_frames' : 'recordtab.this_recording_frames', { nFrames: Math.round(nFrames), burstBytes: gb(burstBytes) })}{planSecs > 0 ? <> {' '}{rich('recordtab.ends_plansecs_if_started_now_2', { planSecs: endsText(planSecs) })}</> : (repeating || lanesMode) && !reps ? tx('recordtab.runs_until_you_stop_it') : ''}{problem && <> <span className="plan-warn">{problem}</span></>}</p>}
+          {nFrames > 0 && <p className="hint-text">{tx(lanesMode ? 'recordtab.largest_lane_frames' : repeating ? 'recordtab.each_repeat_frames' : 'recordtab.this_recording_frames', { nFrames: Math.round(nFrames), burstBytes: gb(burstBytes) })}{planSecs > 0 ? <>{' '}{rich('recordtab.ends_plansecs_if_started_now_2', { planSecs: endsText(planSecs) })}</> : (repeating || lanesMode) && !reps ? tx('recordtab.runs_until_you_stop_it') : ''}{problem && <> <span className="plan-warn">{problem}</span></>}</p>}
         </Sheet>
       )}
       {sheet === 'after' && (

@@ -269,7 +269,7 @@ export function FullRecStop({ status, onStop }: { status: Status; onStop: () => 
   useEffect(() => { if (c.state === 'idle') setAsking(false) }, [c.state])
   if (asking) return <div className="fullrec-ask"><StopAsk status={status} discard={false} onKeep={() => setAsking(false)} onConfirm={() => { setAsking(false); onStop() }} /></div>
   return (
-    <button type="button" className="fullrec" onClick={() => (stopAsks(status) ? setAsking(true) : onStop())}><ToneIcon tone="rec" size={12} /> {c.state === 'flushing' ? tx('statusstrip.saving') : tx('statusstrip.recording')}{c.total ? ` ${c.done}/${c.total}` : ` ${c.done}`} {' '}{tx('statusstrip.stop_2')}</button>
+    <button type="button" className="fullrec" onClick={() => (stopAsks(status) ? setAsking(true) : onStop())}><ToneIcon tone="rec" size={12} /> {c.state === 'flushing' ? tx('statusstrip.saving') : tx('statusstrip.recording')}{c.total ? ` ${c.done}/${c.total}` : ` ${c.done}`}{' '}{tx('statusstrip.stop_2')}</button>
   )
 }
 
@@ -293,7 +293,7 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   if (rp && !running && !stopping && c.state !== 'flushing') {
     return (
       <div className="recbar paused" role="status">
-        <div className="rec-text"><b>{resumeText(rp)}</b> <span className="muted rec-sub">{rp.after === 'camera_drop' ? tx('statusstrip.the_camera_dropped') : tx('statusstrip.the_app_restarted')} {' '}{tx('statusstrip.burst_burst', { burst: rp.burst })}{rp.bursts_total ? tx('statusstrip.of_bursts_total', { bursts_total: rp.bursts_total }) : ''}{tx('statusstrip.same_name')}</span></div>
+        <div className="rec-text"><b>{resumeText(rp)}</b> <span className="muted rec-sub">{rp.after === 'camera_drop' ? tx('statusstrip.the_camera_dropped') : tx('statusstrip.the_app_restarted')}{' '}{tx('statusstrip.burst_burst', { burst: rp.burst })}{rp.bursts_total ? tx('statusstrip.of_bursts_total', { bursts_total: rp.bursts_total }) : ''}{tx('statusstrip.same_name')}</span></div>
         <button type="button" onClick={() => api('POST', '/capture/resume-pending/cancel').catch((e) => reportError(e, tx('statusstrip.cancel')))}>{tx('statusstrip.cancel')}</button>
       </div>
     )

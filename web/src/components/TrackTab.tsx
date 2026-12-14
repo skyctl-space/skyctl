@@ -143,7 +143,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
             )}
             {guiding && g?.pulses_capturing != null && ((g.pulses_capturing + (g.pulses_between ?? 0) + (g.pulses_held ?? 0) + (g.pulses_forced ?? 0)) > 0 || g.correction_held) && (
               <div className="hint-text" role="status" data-testid="pulse-counts">
-                {tx('tracktab.since_the_recording_started_pulses', { pulses_capturing: g.pulses_capturing })}{' '}{g.pulses_capturing === 1 ? 'pulse' : 'pulses'} {' '}{tx('tracktab.while_frames_were_captured_pulses', { pulses_between: g.pulses_between ?? 0 })}{g.pulses_held ? tx('tracktab.pulses_held_held_until_a', { pulses_held: g.pulses_held }) : ''}.
+                {tx('tracktab.since_the_recording_started_pulses', { pulses_capturing: g.pulses_capturing })}{' '}{g.pulses_capturing === 1 ? 'pulse' : 'pulses'}{' '}{tx('tracktab.while_frames_were_captured_pulses', { pulses_between: g.pulses_between ?? 0 })}{g.pulses_held ? tx('tracktab.pulses_held_held_until_a', { pulses_held: g.pulses_held }) : ''}.
                 {g.correction_held && tx('tracktab.a_correction_is_waiting_for')}
               </div>
             )}

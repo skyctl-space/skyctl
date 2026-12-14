@@ -273,7 +273,7 @@ for (const file of listFiles(SRC)) {
           const key = keyFor(scope, m)
           const call_ = call(key, run.params, run.hasInline || /<\/?(b|i|em|strong|code|kbd)>|\*[^*]+\*/.test(m))
           const out = `${lead ? "{' '}" : ''}{${call_}}${trail ? "{' '}" : ''}`
-          edits.push([first.getStart(), last.getEnd(), out, 'run'])
+          edits.push([ts.isJsxText(first) ? first.pos : first.getStart(), last.getEnd(), out, 'run']) // a JsxText's own start includes the space before its words
           converted++
         } else { flag(first, m) }
         i = j
