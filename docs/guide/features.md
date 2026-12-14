@@ -44,4 +44,6 @@
 
 Based on ideas and code from [Vidoxide](https://github.com/GreatAttractor/vidoxide) (MIT), see [NOTICE.md](NOTICE.md).
 
+The package includes ToupTek's SDK (libtoupcam, version 60.33015.20261024, (c) ToupTek), used to drive ToupTek and compatible cameras.
+
 The state of each feature on real equipment is in the [hardware checklist](../project/hardware-checklist.md). How to use them is in the [tour of the screen](screen.md).

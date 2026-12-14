@@ -131,6 +131,8 @@ export interface Status {
   camera_gave_up?: { last_error: string; tries: number; at: number } | null
   /** A camera on the USB bus that cannot be used because the maker's library is missing or would not load, with what to do. */
   camera_sdk?: { driver: string; vendor: string; product: string; kind: 'missing' | 'cannot_load'; text: string; detail: string }[]
+  /** The ToupTek SDK (libtoupcam) for the About block's acknowledgement: its version (the loaded library's, else the packaged one) and whether it is the bundled copy (ADR 0043, addendum). */
+  toupcam_sdk?: { version: string | null; loaded: boolean; bundled: boolean }
   error: string | null
   /** the key and parameters of `error` when it has them (ADR 0053) */
   error_key?: string

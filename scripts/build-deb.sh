@@ -45,14 +45,14 @@ fi
 # --features caa: ZWO CAA rotators, loads libCAA (bundled in /opt/rustflare/lib) at run time
 # --features asi: ZWO ASI cameras, loads libASICamera2 (bundled in /opt/rustflare/lib, ADR 0043) at run time, ADR 0014
 # --features ble: Bluetooth mount link over BlueZ/D-Bus (pure Rust zbus, bluez is a Recommends), ADR 0015
-# --features toupcam: ToupTek cameras and EFW filter wheels, loads libtoupcam (INDI's libtoupcam package) at run time, ADR 0038
+# --features toupcam: ToupTek cameras and EFW filter wheels, loads libtoupcam (bundled in /opt/rustflare/lib, ADR 0043 addendum) at run time, ADR 0038
 # --features playerone-wheel: Player One filter wheels, loads libPlayerOnePW (bundled in /opt/rustflare/lib, ADR 0043) at run time
 # --features playerone: Player One camera support (bundles the vendor library, see ADR 0006)
 cargo zigbuild --release -p rustflare-server --features playerone,playerone-wheel,asi,eaf,efw,caa,ble,toupcam --target "$TARGET.$GLIBC"
 # the stacker: no native dependencies, a separate low-priority program (docs/project/proposal-onboard-stacking.md)
 cargo zigbuild --release -p rustflare-stack --target "$TARGET.$GLIBC"
 
-# ZWO's libraries (camera, filter wheel, EAF, rotator) ship in the package, in /opt/rustflare/lib (ADR 0043). They are not in the repository: the fetch script
+# ZWO's libraries (camera, filter wheel, EAF, rotator), Player One's filter wheel and ToupTek's libtoupcam ship in the package, in /opt/rustflare/lib (ADR 0043). They are not in the repository: the fetch script
 # downloads them from the release named in vendor/sdk-manifest.json (or takes them from RUSTFLARE_VENDOR_DIR) and checks every sha256 (it skips
 # what is already in vendor/.cache, verified). Staged where the package's asset list looks for them.
 STAGE="${CARGO_TARGET_DIR:-target}/$TARGET/release/vendor-lib"
@@ -64,9 +64,19 @@ set -e
 if [ "$FETCH" = 0 ]; then
   cp "$VENDOR_DIR"/*.so "$STAGE"/
 elif [ "$FETCH" = 3 ] && [ -n "${RUSTFLARE_VENDOR_OPTIONAL:-}" ]; then
-  # a pull request whose release does not exist yet (CI sets this for pull requests only): a package WITHOUT the libraries, said in it
-  echo "WARNING: building WITHOUT the vendor libraries (RUSTFLARE_VENDOR_OPTIONAL): ZWO cameras will say the SDK is not installed" >&2
-  echo "This package was built without ZWO's libraries (the vendor release was not available)." > "$STAGE/NOT-BUNDLED.txt"
+  # a pull request whose release lacks some assets (CI sets this for pull requests only: the release does not exist yet, or a pull request adds a library
+  # that the owner uploads after review): the files that were fetched and verified go in, and the package says what it lacks
+  cp "$VENDOR_DIR"/*.so "$STAGE"/ 2>/dev/null || true
+  if ls "$STAGE"/*.so >/dev/null 2>&1; then
+    echo "WARNING: some vendor libraries are not in the release yet (RUSTFLARE_VENDOR_OPTIONAL): building with the ones that are" >&2
+    for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so; do
+      [ -e "$STAGE/$f" ] || echo "  not bundled: $f" >&2
+    done
+    echo "This package was built with an incomplete set of vendor libraries (a pull request before the release had them all)." > "$STAGE/PARTIAL-BUNDLE.txt"
+  else
+    echo "WARNING: building WITHOUT the vendor libraries (RUSTFLARE_VENDOR_OPTIONAL): ZWO and ToupTek cameras will say the SDK is not installed" >&2
+    echo "This package was built without the vendor libraries (the vendor release was not available)." > "$STAGE/NOT-BUNDLED.txt"
+  fi
 else
   echo "the vendor libraries could not be fetched or verified (exit $FETCH): see scripts/fetch-vendor-sdks.sh" >&2
   exit 1

@@ -68,9 +68,10 @@ Or set RUSTFLARE_ASI_LIB (RUSTFLARE_EFW_LIB) to ZWO's library. Then: sudo system
 /// "a ToupTek device (USB vendor 0547)" and names what it saw rather than asserting a camera.
 pub(crate) const TOUPTEK: u16 = 0x0547;
 
-/// How to get libtoupcam. ToupTek's SDK carries no licence text that lets RustFlare ship it, so the package cannot.
-const TOUPTEK_STEPS: &str = "RustFlare does not ship ToupTek's library (its SDK has no licence text that lets us pass it on). \
-Ubuntu: install the package libtoupcam of the INDI drivers: sudo apt install software-properties-common && sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libtoupcam. \
+/// How to get libtoupcam when the package's own copy is not there. The package ships it (ToupTek support allowed it, 2026-12-14: ADR 0043, addendum), so a package for
+/// this computer has it and this build lacks it (built without it, another CPU architecture, removed).
+const TOUPTEK_STEPS: &str = "RustFlare's package ships ToupTek's library in /opt/rustflare/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall rustflare) from the project's releases. \
+Or on Ubuntu: install the package libtoupcam of the INDI drivers: sudo apt install software-properties-common && sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libtoupcam. \
 Debian, Raspberry Pi OS or any other system: download ToupTek's SDK (toupcamsdk, from touptek-astro.com), copy its libtoupcam.so for this computer (linux/x64, or linux/arm64 on a Raspberry Pi) to /usr/local/lib and run sudo ldconfig, and install the udev rule that comes with it (99-toupcam.rules, in /etc/udev/rules.d); or leave the file where it is and name it in the service: sudo systemctl edit rustflare, then add [Service] and Environment=RUSTFLARE_TOUPCAM_LIB=/full/path/libtoupcam.so. \
 Then: sudo systemctl restart rustflare.";
 
@@ -219,6 +220,45 @@ fn toup_state() -> SdkState {
     SdkState::Loaded
 }
 
+/// The ToupTek SDK as the About block acknowledges it (ToupTek support asked for the acknowledgement and the SDK version, 2026-12-14, ADR 0043 addendum).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema)]
+pub struct ToupSdkInfo {
+    /// The version of the library in use (`Toupcam_Version()`, for example `60.33015.20261024`) once it is loaded; before that, or when it reports none, the version the
+    /// package ships (`vendor/sdk-manifest.json`, compiled in). `None` where no ToupTek library is packaged for this CPU.
+    pub version: Option<String>,
+    /// True once the library is loaded (it loads when the cameras are first listed).
+    pub loaded: bool,
+    /// True when the library in use is the copy that ships with RustFlare, or, before it is loaded, when that copy is installed.
+    pub bundled: bool,
+}
+
+/// The manifest of the vendor libraries, compiled in so the About block can name the packaged ToupTek version without a file to read at run time.
+const MANIFEST: &str = include_str!("../../../vendor/sdk-manifest.json");
+
+/// The ToupTek SDK version the manifest lists for `arch` (`arm64` or `amd64`).
+pub fn manifest_toupcam_version(manifest: &str, arch: &str) -> Option<String> {
+    let m: serde_json::Value = serde_json::from_str(manifest).ok()?;
+    m["files"].as_array()?.iter()
+        .find(|f| f["vendor"] == "ToupTek" && f["arch"] == arch && f["file"] == "libtoupcam.so" && f["packaged"].as_bool().unwrap_or(true))
+        .and_then(|f| f["sdk_version"].as_str().map(String::from))
+}
+
+/// What this machine's build would package: `arm64` on aarch64, `amd64` on x86-64.
+fn this_arch() -> &'static str { if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" } }
+
+/// The state of the ToupTek SDK for the status. Never loads the library (only looks at what has been loaded).
+pub fn toupcam_info() -> ToupSdkInfo {
+    let packaged = || manifest_toupcam_version(MANIFEST, this_arch());
+    #[cfg(feature = "toupcam")]
+    if let Some(st) = rustflare_camera::toupcam::sdk_status_if_loaded() {
+        if let (None, Some(p)) = (&st.error, &st.path) {
+            return ToupSdkInfo { version: st.version.clone().or_else(packaged), loaded: true, bundled: rustflare_core::vendorlib::is_bundled(p, &rustflare_core::vendorlib::bundled_dirs()) };
+        }
+    }
+    let bundled = rustflare_core::vendorlib::bundled_dirs().iter().any(|d| d.join("libtoupcam.so").is_file());
+    ToupSdkInfo { version: packaged(), loaded: false, bundled }
+}
+
 /// Starts the thread that looks at the bus every 5 s and returns what it publishes.
 pub fn spawn() -> Arc<Mutex<Vec<SdkProblem>>> {
     let shared: Arc<Mutex<Vec<SdkProblem>>> = Arc::new(Mutex::new(vec![]));
@@ -304,6 +344,41 @@ mod tests {
         found.sort_by_key(|x| x.vendor);
         assert_eq!(found, vec![UsbDevice { vendor: 0x03c3, product_id: 0x0715, product: "ASI715MC".into() }, dev(0x1d6b, "")]);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_vendor_manifest_is_well_formed_and_names_the_touptek_sdk_for_both_architectures() {
+        let m: serde_json::Value = serde_json::from_str(MANIFEST).expect("vendor/sdk-manifest.json is JSON");
+        assert!(m["release_tag"].as_str().unwrap().starts_with("vendor-sdks-"));
+        let files = m["files"].as_array().unwrap();
+        let mut seen = std::collections::HashSet::new();
+        for f in files {
+            let s = |k: &str| f[k].as_str().unwrap_or_else(|| panic!("{k} missing in {f}")).to_string();
+            let (arch, asset, sha) = (s("arch"), s("asset"), s("sha256"));
+            assert!(arch == "arm64" || arch == "amd64", "{asset}: arch {arch}");
+            assert!(asset.ends_with(&s("file")), "{asset} is named after the installed file {}", s("file"));
+            assert!(sha.len() == 64 && sha.chars().all(|c| c.is_ascii_hexdigit()), "{asset}: sha256 {sha}");
+            assert!(f["size"].as_u64().unwrap() > 0, "{asset}: size");
+            assert!(!s("sdk_version").is_empty() && !s("source").is_empty() && !s("licence").is_empty() && !s("origin_file").is_empty(), "{asset}");
+            assert!(f["packaged"].is_boolean(), "{asset}: packaged");
+            assert!(seen.insert(asset.clone()), "{asset} listed twice");
+        }
+        for arch in ["arm64", "amd64"] {
+            let v = manifest_toupcam_version(MANIFEST, arch).unwrap_or_else(|| panic!("no ToupTek libtoupcam.so for {arch}"));
+            assert!(v.starts_with("60."), "{v}: Toupcam_Version() reads 60.<build>.<date>");
+            let f = files.iter().find(|f| f["vendor"] == "ToupTek" && f["arch"] == arch).unwrap();
+            assert_eq!(f["asset"], format!("toupcam-{arch}-libtoupcam.so"));
+            assert!(f["licence"].as_str().unwrap().contains("no licence"), "the licence note says there is none: {}", f["licence"]);
+        }
+        assert_eq!(manifest_toupcam_version(MANIFEST, "armhf"), None);
+        assert_eq!(manifest_toupcam_version("not json", "arm64"), None);
+    }
+
+    #[test]
+    fn the_toupcam_info_names_a_version_without_loading_the_library() {
+        let i = toupcam_info();
+        assert!(!i.loaded, "nothing in a unit test has opened libtoupcam");
+        assert!(i.version.is_some(), "the packaged version is the fallback");
     }
 
     #[test]

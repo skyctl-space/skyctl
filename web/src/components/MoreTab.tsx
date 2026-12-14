@@ -8,6 +8,7 @@ import { SequenceSettings } from './SequenceSettings'
 import { ReadyCard } from './ReadyCard'
 import { SessionLog } from './SessionLog'
 import { Diagnostics } from './Diagnostics'
+import { About } from './About'
 import { EclipseSettings } from './EclipseSettings'
 import { useSetting } from '../settings'
 import { OpticalSetupPicker } from './OpticalSetups'
@@ -148,6 +149,7 @@ export function MoreTab({ status, focus, openFiles, openOptics, opticsOpen, open
       {item('guides', t('moretab.guides_and_glossary'), t('moretab.tours_and_the_glossary'), <div><p className="hint-text">{t('moretab.at_the_telescope_set_the_2')}</p><p className="hint-text">{t('moretab.short_tours_that_light_up')}</p><button type="button" className="wide" onClick={openGuides}>{t('moretab.open_the_guides')}</button></div>)}
       {item('diagnostics', t('moretab.send_diagnostics'), t('moretab.when_something_does_not_work'), <Diagnostics status={status} />)}
       {item('foldernames', t('moretab.logs_and_folder_names'), t('moretab.enabled_tags_in_the_names', { enabled: status?.session_log?.enabled ? t('moretab.log_recording') : t('moretab.log_off') }), <div><h2 className="subhead">{t('moretab.session_log')}</h2><SessionLog status={status} /><h2 className="subhead">{t('moretab.folder_names')}</h2><FolderTags /></div>)}
+      {item('about', t('moretab.about'), t('moretab.version_and_acknowledgements'), <About status={status} />)}
     </>
   )
 }

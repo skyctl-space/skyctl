@@ -1,0 +1,9 @@
+ToupTek SDK (libtoupcam), version 60.33015.20261024
+Copyright ToupTek. libtoupcam.so is ToupTek's library, shipped unmodified in /opt/rustflare/lib/ and used by RustFlare to drive ToupTek
+cameras, ToupTek filter wheels and the OEM cameras built on the same SDK.
+
+ToupTek's SDK carries no licence text. ToupTek support (2026-12-14): no licence is required to use the ToupTek SDK; if it is integrated in
+your own software, include an acknowledgement of the ToupTek SDK in an appropriate section such as About or Acknowledgements, and say which
+SDK version is used. RustFlare does that in its About block (More tab, Help and records) and in this file.
+
+Source of this copy: https://github.com/indilib/indi-3rdparty/tree/8275012a5e3293f8289787b0b9fa1fb383a98f26/libtoupcam (INDI redistribution of the ToupTek library, commit 8275012 of 2026-10-25)

@@ -1,9 +1,9 @@
 //! ToupTek cameras (and the OEM brands built on the same SDK) through the vendor library `libtoupcam`, loaded at run time.
 //!
-//! Like the ZWO driver (ADR 0014), the library is opened with `dlopen` (via `libloading`), never linked or bundled: the driver
-//! builds without it, and a missing library gives a friendly error. On Ubuntu and Debian it comes from the `libtoupcam` package
-//! of the INDI third-party drivers (the INDI PPA, or StellarMate's repository), which also installs the udev rule.
-//! `RUSTFLARE_TOUPCAM_LIB` names another file (an SDK unpacked by hand).
+//! Like the ZWO driver (ADR 0014), the library is opened with `dlopen` (via `libloading`), never linked: the driver builds without
+//! it, and a missing library gives a friendly error. The `.deb` ships ToupTek's `libtoupcam.so` in `/opt/rustflare/lib` (ADR 0043,
+//! addendum for ToupTek, 2026-12-14). Search order, first hit wins: `RUSTFLARE_TOUPCAM_LIB` (a full path), the bundled copy, then
+//! the system's names (the `libtoupcam` package of the INDI third-party drivers, `/usr/local/lib`).
 //!
 //! Written from `toupcam.h` (SDK 60, as shipped in indi-3rdparty) and INDI's `indi_toupbase` driver; checked against a fake
 //! library only. The ToupTek filter wheels (EFW) enumerate through the same library: they are left out of the camera list here and
@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 const DRIVER: &str = "toupcam";
 const INSTALL_HINT: &str =
-    "ToupTek SDK (libtoupcam) not found. RustFlare does not ship it (ToupTek's SDK has no licence text that lets us pass it on): install the libtoupcam package of the INDI drivers (on Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt install libtoupcam), or download ToupTek's SDK (toupcamsdk, linux/x64 or linux/arm64/glibc) and set RUSTFLARE_TOUPCAM_LIB to the full path of its libtoupcam.so, then restart the app: sudo systemctl restart rustflare";
+    "ToupTek SDK (libtoupcam) not found. The RustFlare package ships it in /opt/rustflare/lib (a package built without it, a developer build or another CPU architecture has none): install the libtoupcam package of the INDI drivers (on Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt install libtoupcam), or download ToupTek's SDK (toupcamsdk, linux/x64 or linux/arm64/glibc) and set RUSTFLARE_TOUPCAM_LIB to the full path of its libtoupcam.so, then restart the app: sudo systemctl restart rustflare";
 
 pub(crate) const TOUPCAM_MAX: usize = 128;
 // TOUPCAM_FLAG_xxx (toupcam.h)
@@ -278,13 +278,17 @@ fn hr(c: c_int) -> std::result::Result<(), i32> {
     if c >= 0 { Ok(()) } else { Err(c) }
 }
 
-/// The library names to try, in order: the override (`RUSTFLARE_TOUPCAM_LIB`), then the system's names. The macOS name only on macOS: on Linux
-/// a `.dylib` can never load, and as the last name tried its error ("libtoupcam.dylib: cannot open shared object file") was the one reported.
+/// The library names to try, in order: the override (`RUSTFLARE_TOUPCAM_LIB`), the copy that ships with RustFlare (`/opt/rustflare/lib`, or `lib/`
+/// beside the binary), then the system's names. The macOS name only on macOS: on Linux a `.dylib` can never load, and as the last name tried its
+/// error ("libtoupcam.dylib: cannot open shared object file") was the one reported.
 fn candidate_names(over: Option<String>) -> Vec<String> {
-    let mut names: Vec<String> = over.into_iter().filter(|p| !p.trim().is_empty()).collect();
+    candidates_in(over, &rustflare_core::vendorlib::bundled_dirs())
+}
+
+fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
+    let over = over.filter(|p| !p.trim().is_empty());
     let system: &[&str] = if cfg!(target_os = "macos") { &["libtoupcam.dylib"] } else { &["libtoupcam.so", "libtoupcam.so.60", "libtoupcam.so.57", "libtoupcam.so.1"] };
-    names.extend(system.iter().map(|n| n.to_string()));
-    names
+    rustflare_core::vendorlib::candidates(over, dirs, &["libtoupcam.so"], system)
 }
 
 impl RealSdk {
@@ -297,7 +301,7 @@ impl RealSdk {
             match unsafe { Library::new(n) } {
                 Ok(l) => {
                     let s = Self::bind(l, n)?;
-                    log::info!("ToupTek SDK {} loaded from {}", s.version.as_deref().unwrap_or("(version unknown)"), s.path);
+                    log::info!("ToupTek SDK {} loaded from {}{}", s.version.as_deref().unwrap_or("(version unknown)"), s.path, rustflare_core::vendorlib::origin_note(&s.path));
                     return Ok(s);
                 }
                 Err(e) => {
@@ -462,8 +466,17 @@ pub(crate) fn sdk() -> std::result::Result<Arc<dyn Sdk>, String> {
 
 /// The library, loaded once for the whole process.
 fn real() -> &'static std::result::Result<Arc<RealSdk>, String> {
-    static SDK: OnceLock<std::result::Result<Arc<RealSdk>, String>> = OnceLock::new();
-    SDK.get_or_init(|| RealSdk::load().map(Arc::new))
+    SDK_CELL.get_or_init(|| RealSdk::load().map(Arc::new))
+}
+
+static SDK_CELL: OnceLock<std::result::Result<Arc<RealSdk>, String>> = OnceLock::new();
+
+/// What is known without loading anything: `None` while the library has not been opened yet (the status must not be what loads a 70 MB library).
+pub fn sdk_status_if_loaded() -> Option<SdkStatus> {
+    Some(match SDK_CELL.get()? {
+        Ok(s) => SdkStatus { version: s.version.clone(), path: Some(s.path.clone()), error: None },
+        Err(e) => SdkStatus { version: None, path: None, error: Some(e.clone()) },
+    })
 }
 
 /// What the self-test and the status bar say about the ToupTek SDK.
@@ -901,6 +914,24 @@ mod name_tests {
             assert!(!n.iter().any(|x| x.ends_with(".dylib")), "{n:?}");
         }
         assert_eq!(super::candidate_names(Some("  ".into()))[0], if cfg!(target_os = "macos") { "libtoupcam.dylib" } else { "libtoupcam.so" }, "a blank override is none");
+    }
+
+    #[test]
+    fn override_first_then_the_bundled_copy_then_the_system_names() {
+        let d = std::env::temp_dir().join(format!("rf-toupcam-bundled-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("libtoupcam.so"), b"x").unwrap();
+        let bundled = d.join("libtoupcam.so").to_string_lossy().into_owned();
+        let n = super::candidates_in(Some("/opt/sdk/libtoupcam.so".into()), &[d.clone()]);
+        assert_eq!(n[0], "/opt/sdk/libtoupcam.so", "the override leads");
+        assert_eq!(n[1], bundled, "then the bundled copy");
+        assert!(n.len() > 2 && n[2..].iter().all(|x| !x.contains('/')), "then bare names for the system loader: {n:?}");
+        // no override: the bundled copy leads; no bundled file: the system names only
+        assert_eq!(super::candidates_in(None, &[d.clone()])[0], bundled);
+        let none = super::candidates_in(None, &[std::path::PathBuf::from("/nonexistent/lib")]);
+        assert!(none.iter().all(|x| !x.contains('/')), "{none:?}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
 

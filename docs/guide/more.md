@@ -133,6 +133,10 @@ Words about the sky and the camera (*stack*, *flat*, *dark*, *gain*, *seeing*...
 
 There is no Updates section: RustFlare does not update itself. The installed version is shown at the right of the status bar at the bottom of every screen. See [Updating](updating.md).
 
+## About
+
+The last line under *Help and records*, **About**, shows the version and the **acknowledgements**. Today there is one: *ToupTek SDK (libtoupcam), version 60.33015.20261024, (c) ToupTek, used to drive ToupTek and compatible cameras.* ToupTek's library ships in the package; ToupTek asked for this acknowledgement and for the version, and the version shown is the one of the library actually loaded (the packaged one before it is loaded). The licences and notices of the libraries in the package are in `/usr/share/doc/rustflare/` on the computer.
+
 
 ### Folder names
 

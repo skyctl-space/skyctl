@@ -3992,6 +3992,14 @@
             ],
             "description": "What the profile images (None for `other`, and for the planet profile until a planet was gone to)."
           },
+          "toupcam_sdk": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ToupSdkInfo"
+              }
+            ],
+            "description": "The ToupTek SDK (libtoupcam) as the About block acknowledges it: its version (the loaded library's, else the packaged one) and whether it is the bundled copy."
+          },
           "tracking": {
             "anyOf": [
               {
@@ -4046,6 +4054,7 @@
           "sky_targets",
           "solver",
           "startup",
+          "toupcam_sdk",
           "version"
         ],
         "title": "Status",
@@ -4129,6 +4138,31 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "ToupSdkInfo": {
+        "description": "The ToupTek SDK as the About block acknowledges it (ToupTek support asked for the acknowledgement and the SDK version, 2026-12-14, ADR 0043 addendum).",
+        "properties": {
+          "bundled": {
+            "description": "True when the library in use is the copy that ships with RustFlare, or, before it is loaded, when that copy is installed.",
+            "type": "boolean"
+          },
+          "loaded": {
+            "description": "True once the library is loaded (it loads when the cameras are first listed).",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The version of the library in use (`Toupcam_Version()`, for example `60.33015.20261024`) once it is loaded; before that, or when it reports none, the version the package ships (`vendor/sdk-manifest.json`, compiled in). `None` where no ToupTek library is packaged for this CPU.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bundled",
+          "loaded"
         ],
         "type": "object"
       },

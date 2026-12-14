@@ -178,3 +178,5 @@ By default there is **no password** and the server can slew a mount: use a trust
 ## Credits
 
 Based on ideas and code from [Vidoxide](https://github.com/GreatAttractor/vidoxide) (MIT), see [NOTICE.md](NOTICE.md).
+
+The package includes ToupTek's SDK (libtoupcam, version 60.33015.20261024, (c) ToupTek), used to drive ToupTek and compatible cameras. ZWO's and Player One's SDK libraries ship with it under their own licences ([NOTICE.md](NOTICE.md), [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md)).

@@ -65,7 +65,12 @@ pub fn run() -> i32 {
             let st = rustflare_camera::toupcam::sdk_status();
             match (&st.error, &st.path) {
                 (Some(e), _) => say(format!("driver toupcam: ToupTek SDK NOT LOADED: {e}")),
-                (None, p) => say(format!("driver toupcam: ToupTek SDK {} loaded from {}", st.version.as_deref().unwrap_or("(version unknown)"), p.as_deref().unwrap_or("?"))),
+                (None, p) => say(format!(
+                    "driver toupcam: ToupTek SDK {} loaded from {}{}",
+                    st.version.as_deref().unwrap_or("(version unknown)"),
+                    p.as_deref().unwrap_or("?"),
+                    rustflare_core::vendorlib::origin_note(p.as_deref().unwrap_or(""))
+                )),
             }
             let on_bus = crate::sdkcheck::usb_devices(std::path::Path::new("/sys/bus/usb/devices")).iter().any(|d| d.vendor == crate::sdkcheck::TOUPTEK);
             if st.error.is_some() && on_bus {

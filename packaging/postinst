@@ -91,9 +91,9 @@ RULE
     if [ ! -e /opt/rustflare/lib/libASICamera2.so ]; then
         echo "rustflare: this package has no ZWO camera library for this computer; ZWO cameras need the package libasi (see the manual, Linux computer)." >&2
     fi
-    # ToupTek's library cannot be shipped (no licence text): say so when a ToupTek device (USB vendor 0547) is plugged in and libtoupcam is not found
-    if grep -qsx 0547 /sys/bus/usb/devices/*/idVendor && ! ldconfig -p 2>/dev/null | grep -q 'libtoupcam\.so' && [ -z "${RUSTFLARE_TOUPCAM_LIB:-}" ]; then
-        echo "rustflare: a ToupTek device (USB vendor 0547) is plugged in but libtoupcam is not installed; RustFlare cannot ship it. Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libtoupcam. Other systems: ToupTek's SDK (toupcamsdk) and RUSTFLARE_TOUPCAM_LIB (see the manual, Hardware: ToupTek). Then: sudo systemctl restart rustflare." >&2
+    # ToupTek's library (libtoupcam) is in /opt/rustflare/lib too (ADR 0043, addendum): say so only when a ToupTek device (USB vendor 0547) is plugged in and there is none
+    if [ ! -e /opt/rustflare/lib/libtoupcam.so ] && grep -qsx 0547 /sys/bus/usb/devices/*/idVendor && ! ldconfig -p 2>/dev/null | grep -q 'libtoupcam\.so' && [ -z "${RUSTFLARE_TOUPCAM_LIB:-}" ]; then
+        echo "rustflare: a ToupTek device (USB vendor 0547) is plugged in but this package has no libtoupcam for this computer. Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libtoupcam. Other systems: ToupTek's SDK (toupcamsdk) and RUSTFLARE_TOUPCAM_LIB (see the manual, Hardware: ToupTek). Then: sudo systemctl restart rustflare." >&2
     fi
     # restart (not start) so an upgrade runs the new binary
     systemctl restart rustflare.service || true
