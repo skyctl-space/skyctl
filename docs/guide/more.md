@@ -123,6 +123,12 @@ One row for the two things that are about records of a session: the session log 
 
 An opt-in log of what the tracker and guider saw, plus small frames. Useful when reporting a problem. It writes into a `logs` folder on the capture drive and stops at 200 MB. Every guide pulse in it says whether frames were being recorded at that moment (`capturing`) and in which burst. Nothing identifying is logged.
 
+## Language
+
+The language of the page: **Automatic** (the language of the browser on this device, English when it is not one we have), **English**, **Español** or **Français**. The choice is kept in the browser of this device, not on the Pi, so a phone and a laptop on the same Pi can use different languages. A small **EN / ES / FR** control in the header, on every screen, changes it as well. The page changes at once.
+
+Words about the sky and the camera (*stack*, *flat*, *dark*, *gain*, *seeing*...) stay in English in every language, in italics where the language has no word of its own of the same kind. A text that has not been translated yet shows in English. The Pi's logs, the files' notes, the session log and the API stay in English in every language. How the translations are made, and how to help: [Translating the interface](../project/translating.md).
+
 ## Version
 
 There is no Updates section: RustFlare does not update itself. The installed version is shown at the right of the status bar at the bottom of every screen. See [Updating](updating.md).
