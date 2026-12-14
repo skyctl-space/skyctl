@@ -24,6 +24,42 @@ pub struct AppState {
     pub stretch: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Counts live viewers so the preview is only produced while someone watches.
     pub demand: std::sync::Arc<crate::preview::Demand>,
+    /// Settings of the server itself (keep-alive, test routes). `Options::default()` is what production runs with.
+    pub opts: Options,
+}
+
+/// How often the status socket carries a protocol-level ping (ADR 0056). A tunnel (Cloudflare) cuts a connection that is quiet for 100 s;
+/// the status is resent once a second while it is quiet already, and this ping is the second, independent lock that does not depend on
+/// the page (a browser answers a ping by itself, the page never sees it).
+pub const WS_PING_INTERVAL: Duration = Duration::from_secs(15);
+/// A client that has sent nothing at all (no pong, no text) for this many ping intervals is dropped. Three intervals: 45 s.
+pub const WS_MISSED_PINGS: u32 = 3;
+
+/// What the server is started with that tests (and the e2e server) change. `Default` is production: no environment is read.
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub ws_ping_interval: Duration,
+    pub ws_missed_pings: u32,
+    /// Serve the simulator-only routes ([`TEST_ROUTES`]); off in production, on with `RUSTFLARE_TEST_ROUTES=1`.
+    pub test_routes: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false }
+    }
+}
+
+impl Options {
+    /// `RUSTFLARE_WS_PING_MS` (the ping interval, for tests), `RUSTFLARE_TEST_ROUTES=1` (the simulator-only routes).
+    pub fn from_env() -> Self {
+        let mut o = Options::default();
+        if let Some(ms) = std::env::var("RUSTFLARE_WS_PING_MS").ok().and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms > 0) {
+            o.ws_ping_interval = Duration::from_millis(ms);
+        }
+        o.test_routes = std::env::var("RUSTFLARE_TEST_ROUTES").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+        o
+    }
 }
 
 pub fn router(state: AppState, web_dir: PathBuf) -> Router {
@@ -232,7 +268,8 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
 }
 
 async fn ws(State(st): State<AppState>, up: WebSocketUpgrade) -> Res {
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone()))
+    let (every, missed) = (st.opts.ws_ping_interval, st.opts.ws_missed_pings);
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), every, missed))
 }
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
@@ -248,7 +285,11 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": page.events, "gap": gap }))
 }
 
-async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, ping_every: Duration, missed_pings: u32) {
+    // keep-alive: a ping every `ping_every`; a client that has said nothing for `missed_pings` intervals is gone (a dead link that never closed)
+    let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
+    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut last_heard = std::time::Instant::now();
     let mut rx = engine.status.clone();
     let mut jrx = engine.journal.subscribe();
     let mut was_stalled: bool;
@@ -277,14 +318,22 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle) {
                 skip_status = true;
                 continue;
             }
+            _ = ping.tick() => {
+                if last_heard.elapsed() > ping_every * missed_pings { log::info!("status socket dropped: nothing heard for {} pings", missed_pings); return; }
+                if sock.send(Message::Ping(Vec::new())).await.is_err() { return; }
+                skip_status = true;
+                continue;
+            }
             m = sock.recv() => match m {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
                 Some(Ok(Message::Text(t))) => {
+                    last_heard = std::time::Instant::now();
                     if feed.hello(&t, &mut sock, &engine.journal).await.is_err() { return; }
                     skip_status = true;
                     continue;
                 }
-                _ => {}
+                // a pong (the answer to our ping) or anything else a client sends: it is alive
+                _ => { last_heard = std::time::Instant::now(); skip_status = true; continue; }
             },
         }
         // at most ~7 updates/s per client
@@ -1588,7 +1637,7 @@ mod stall_tests {
 
     async fn get_status(engine: crate::engine::Handle, dir: &std::path::Path) -> Value {
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
-        let st = AppState { engine, storage, stretch: Default::default(), demand: Default::default() };
+        let st = AppState { engine, storage, stretch: Default::default(), demand: Default::default(), opts: Default::default() };
         let app = router(st, dir.to_path_buf());
         let r = app.oneshot(axum::http::Request::get("/api/status").body(Body::empty()).unwrap()).await.unwrap();
         let bytes = axum::body::to_bytes(r.into_body(), 10_000_000).await.unwrap();
@@ -1624,12 +1673,18 @@ mod journal_ws_tests {
     use tokio_tungstenite::tungstenite::Message as M;
 
     fn app_for(engine: crate::engine::Handle, dir: &std::path::Path) -> Router {
+        app_with(engine, dir, Options::default())
+    }
+    fn app_with(engine: crate::engine::Handle, dir: &std::path::Path, opts: Options) -> Router {
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
-        router(AppState { engine, storage, stretch: Default::default(), demand: Default::default() }, dir.to_path_buf())
+        router(AppState { engine, storage, stretch: Default::default(), demand: Default::default(), opts }, dir.to_path_buf())
     }
 
     async fn serve(engine: crate::engine::Handle, dir: &std::path::Path) -> std::net::SocketAddr {
-        let app = app_for(engine, dir);
+        serve_with(engine, dir, Options::default()).await
+    }
+    async fn serve_with(engine: crate::engine::Handle, dir: &std::path::Path, opts: Options) -> std::net::SocketAddr {
+        let app = app_with(engine, dir, opts);
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let a = l.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
@@ -1666,6 +1721,39 @@ mod journal_ws_tests {
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
         let (h, _t) = crate::engine::spawn(storage, Default::default(), Default::default());
         (dir, h)
+    }
+
+    fn fast_ping() -> Options { Options { ws_ping_interval: Duration::from_millis(100), ws_missed_pings: 3, ..Default::default() } }
+
+    #[tokio::test]
+    async fn the_server_pings_within_the_interval_and_a_client_that_answers_is_never_dropped() {
+        let (dir, h) = setup("ws-ping");
+        let a = serve_with(h.clone(), &dir, fast_ping()).await;
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{a}/api/ws")).await.unwrap();
+        let (mut pings, started) = (0, std::time::Instant::now());
+        // five times the silence limit (3 intervals): the reading client answers every ping by itself, so it must still be served
+        while started.elapsed() < Duration::from_millis(1500) {
+            match tokio::time::timeout(Duration::from_secs(2), ws.next()).await.expect("the socket stays alive while it answers").expect("not closed").expect("no error") {
+                M::Ping(_) => pings += 1,
+                M::Close(_) => panic!("a client that answers was dropped"),
+                _ => {}
+            }
+        }
+        assert!(pings >= 5, "a ping every interval, got {pings}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_client_that_never_answers_a_ping_is_dropped_after_the_missed_intervals() {
+        let (dir, h) = setup("ws-dead");
+        let a = serve_with(h.clone(), &dir, fast_ping()).await;
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{a}/api/ws")).await.unwrap();
+        // a dead link: nothing is read, so nothing is answered, for much longer than 3 intervals
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        // what the server sent before it gave up is still readable; then the stream ends (answers sent while reading come too late to count)
+        let end = tokio::time::timeout(Duration::from_secs(5), async { while let Some(Ok(_)) = ws.next().await {} }).await;
+        assert!(end.is_ok(), "the server closed the silent client");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
