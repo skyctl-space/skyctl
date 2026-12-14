@@ -269,6 +269,9 @@ type FnChip = unsafe extern "C" fn(Handle, *mut f64, *mut f64, *mut u32, *mut u3
 type FnArea = unsafe extern "C" fn(Handle, *mut u32, *mut u32, *mut u32, *mut u32) -> u32;
 type FnVersion = unsafe extern "C" fn(*mut u32, *mut u32, *mut u32, *mut u32) -> u32;
 type FnFirmware = unsafe extern "C" fn(*mut c_char) -> u32;
+type FnGetU32 = unsafe extern "C" fn(Handle, *mut u32) -> u32;
+type FnReadName = unsafe extern "C" fn(Handle, u32, *mut c_char) -> u32;
+type FnReadRes = unsafe extern "C" fn(Handle, u32, *mut u32, *mut u32) -> u32;
 type FnLastError = unsafe extern "C" fn() -> *mut c_char;
 type FnBoolVoid = unsafe extern "C" fn(bool);
 
@@ -307,6 +310,11 @@ pub(crate) struct Api {
     debayer: Option<FnHBool>,
     firmware: Option<FnFirmware>,
     last_error: Option<FnLastError>,
+    read_mode_count: Option<FnGetU32>,
+    read_mode_name: Option<FnReadName>,
+    read_mode_res: Option<FnReadRes>,
+    set_read_mode: Option<FnHU32>,
+    get_read_mode: Option<FnGetU32>,
 }
 
 fn cstr(a: &[c_char]) -> String {
@@ -414,6 +422,11 @@ impl Api {
             debayer: opt!("SetQHYCCDDebayerOnOff", FnHBool),
             firmware: opt!("OSXInitQHYCCDFirmware", FnFirmware),
             last_error: opt!("GetQHYCCDLastError", FnLastError),
+            read_mode_count: opt!("GetQHYCCDNumberOfReadModes", FnGetU32),
+            read_mode_name: opt!("GetQHYCCDReadModeName", FnReadName),
+            read_mode_res: opt!("GetQHYCCDReadModeResolution", FnReadRes),
+            set_read_mode: opt!("SetQHYCCDReadMode", FnHU32),
+            get_read_mode: opt!("GetQHYCCDReadMode", FnGetU32),
             _lib: lib,
         };
         Ok(api)
@@ -474,6 +487,27 @@ impl Api {
         let _g = self.g();
         // SAFETY: `uint32_t OSXInitQHYCCDFirmware(char *path)`: reads the string, appends "/<image>.img" to it in its own buffer of 2 KiB.
         Some(unsafe { f(c.as_ptr() as *mut c_char) })
+    }
+
+    /// The read modes of an opened camera as the SDK lists them (empty when the library or the camera has none): name and the resolution the mode gives.
+    fn read_modes(&self, h: usize) -> Vec<ReadMode> {
+        let (Some(count), Some(name)) = (self.read_mode_count, self.read_mode_name) else { return vec![] };
+        let _g = self.g();
+        let mut n = 0u32;
+        // SAFETY: handle from OpenQHYCCD; one u32 out-parameter.
+        if unsafe { count(h as Handle, &mut n) } != OK || n == 0 || n > 32 {
+            return vec![];
+        }
+        (0..n)
+            .map(|i| {
+                let mut buf = [0 as c_char; 256];
+                let ok = unsafe { name(h as Handle, i, buf.as_mut_ptr()) } == OK;
+                let (mut w, mut ht) = (0u32, 0u32);
+                let res = self.read_mode_res.is_some_and(|f| unsafe { f(h as Handle, i, &mut w, &mut ht) } == OK) && w > 0 && ht > 0;
+                let nm = if ok { cstr(&buf) } else { String::new() };
+                ReadMode { name: if nm.is_empty() { format!("Mode {i}") } else { nm }, width: res.then_some(w), height: res.then_some(ht) }
+            })
+            .collect()
     }
 
     fn avail(&self, h: usize, c: i32) -> bool {
@@ -738,6 +772,9 @@ struct QhyCam {
     cool_sent: Instant,
     cool_period: Duration,
     cool_warned: bool,
+    /// The camera's read modes (QHY268, 294 and others have several), and the one in use.
+    read_modes: Vec<ReadMode>,
+    read_mode: usize,
 }
 
 fn fail(what: &str, rc: u32, a: &Api) -> Error {
@@ -787,20 +824,41 @@ impl QhyCam {
             cool_sent: Instant::now(),
             cool_period: hook_ms("RUSTFLARE_QHY_COOLER_KEEPALIVE_MS", COOLER_KEEPALIVE.as_millis() as u64),
             cool_warned: false,
+            read_modes: vec![],
+            read_mode: 0,
         };
         // on error the camera is dropped here, which stops and closes it
         cam.setup()?;
         Ok(cam)
     }
 
-    /// The first start: stream mode, then `InitQHYCCD`, then what the camera can do, then every setting applied.
+    /// The first start: the read modes the camera lists, stream mode, then `InitQHYCCD`, then what the camera can do, then every setting applied.
     fn setup(&mut self) -> Result<()> {
         let (a, h) = (self.api.clone(), self.h);
         let hp = h as Handle;
+        // the list of read modes is read before the init (as INDI does); the camera starts in the mode it is in
+        self.read_modes = a.read_modes(h);
+        if let Some(f) = a.get_read_mode {
+            let mut m = 0u32;
+            if self.read_modes.len() > 1 && a.call(|| unsafe { f(hp, &mut m) }).is_ok() && (m as usize) < self.read_modes.len() {
+                self.read_mode = m as usize;
+            }
+        }
         a.call(|| unsafe { (a.set_stream_mode)(hp, 1) }).map_err(|rc| fail("stream mode", rc, &a))?;
         self.mode = Mode::Live;
         a.call(|| unsafe { (a.init)(hp) }).map_err(|rc| fail("InitQHYCCD", rc, &a))?;
-        // the geometry: the effective area, not the chip with its overscan
+        self.read_caps(true)?;
+        self.apply_all()?;
+        self.report_cooler();
+        Ok(())
+    }
+
+    /// What the camera says about itself after an `InitQHYCCD`: the geometry (the effective area, not the chip with its overscan), the controls with their ranges, the
+    /// binning factors. `first`: the camera has just opened, so the values it starts with are read; otherwise (a read mode changed) the user's values stay and are clamped to
+    /// the ranges of the new mode, and the region is the whole of the new sensor.
+    fn read_caps(&mut self, first: bool) -> Result<()> {
+        let (a, h) = (self.api.clone(), self.h);
+        let hp = h as Handle;
         let (mut cw, mut ch, mut iw, mut ih, mut pw, mut ph, mut bpp) = (0.0f64, 0.0f64, 0u32, 0u32, 0.0f64, 0.0f64, 0u32);
         let chip_ok = {
             let _g = a.g();
@@ -839,8 +897,8 @@ impl QhyCam {
             .collect();
         self.bin = 1;
         self.roi = full_roi(self.sensor, 1);
-        self.bits16 = self.caps.bits16;
-        // the values the camera starts with
+        self.bits16 = if first { self.caps.bits16 } else { self.bits16 && self.caps.bits16 };
+        // the values the camera starts with, or the user's, kept inside the (new) ranges
         let read = |c: i32, r: Option<(f64, f64, f64)>, d: f64| match r {
             Some((lo, hi, _)) => {
                 let v = a.get(h, c);
@@ -848,14 +906,35 @@ impl QhyCam {
             }
             None => d,
         };
-        self.exposure_us = read(ctl::EXPOSURE, self.caps.exposure, 10_000.0);
-        self.gain = read(ctl::GAIN, self.caps.gain, 0.0);
-        self.offset = read(ctl::OFFSET, self.caps.offset, 0.0);
-        self.usb_traffic = read(ctl::USBTRAFFIC, self.caps.usb_traffic, 0.0);
-        self.speed = read(ctl::SPEED, self.caps.speed, 0.0);
-        self.apply_all()?;
-        self.report_cooler();
+        let keep = |v: f64, r: Option<(f64, f64, f64)>| r.map_or(v, |(lo, hi, _)| v.clamp(lo, hi));
+        if first {
+            self.exposure_us = read(ctl::EXPOSURE, self.caps.exposure, 10_000.0);
+            self.gain = read(ctl::GAIN, self.caps.gain, 0.0);
+            self.offset = read(ctl::OFFSET, self.caps.offset, 0.0);
+            self.usb_traffic = read(ctl::USBTRAFFIC, self.caps.usb_traffic, 0.0);
+            self.speed = read(ctl::SPEED, self.caps.speed, 0.0);
+        } else {
+            self.exposure_us = keep(self.exposure_us, self.caps.exposure);
+            self.gain = keep(self.gain, self.caps.gain);
+            self.offset = keep(self.offset, self.caps.offset);
+            self.usb_traffic = keep(self.usb_traffic, self.caps.usb_traffic);
+            self.speed = keep(self.speed, self.caps.speed);
+        }
         Ok(())
+    }
+
+    /// `SetQHYCCDReadMode(i)`, the stream mode, `InitQHYCCD` (in that order: the SDK reads the read mode at the init), then what the camera says is read again and every
+    /// setting applied again.
+    fn init_in_read_mode(&mut self, i: usize) -> Result<()> {
+        let (a, hp) = (self.api.clone(), self.h as Handle);
+        if let Some(f) = a.set_read_mode {
+            a.call(|| unsafe { f(hp, i as u32) }).map_err(|rc| fail("read mode", rc, &a))?;
+        }
+        let m = if self.mode == Mode::Live { 1 } else { 0 };
+        a.call(|| unsafe { (a.set_stream_mode)(hp, m) }).map_err(|rc| fail("stream mode", rc, &a))?;
+        a.call(|| unsafe { (a.init)(hp) }).map_err(|rc| fail("InitQHYCCD", rc, &a))?;
+        self.read_caps(false)?;
+        self.apply_all()
     }
 
     /// Everything the camera forgets at `InitQHYCCD`.
@@ -987,6 +1066,13 @@ impl QhyCam {
         self.stop();
         let (a, hp) = (self.api.clone(), self.h as Handle);
         let m = if to == Mode::Live { 1 } else { 0 };
+        if self.read_modes.len() > 1 {
+            // the read mode the user chose stays: it is told to the SDK before every init
+            if let Some(f) = a.set_read_mode {
+                let i = self.read_mode as u32;
+                a.call(|| unsafe { f(hp, i) }).map_err(|rc| fail("read mode", rc, &a))?;
+            }
+        }
         a.call(|| unsafe { (a.set_stream_mode)(hp, m) }).map_err(|rc| fail("stream mode", rc, &a))?;
         a.call(|| unsafe { (a.init)(hp) }).map_err(|rc| fail("InitQHYCCD", rc, &a))?;
         self.mode = to;
@@ -1242,6 +1328,39 @@ impl Camera for QhyCam {
             return Err(e);
         }
         Ok(())
+    }
+
+    fn read_modes(&self) -> Vec<ReadMode> { self.read_modes.clone() }
+
+    fn read_mode(&self) -> usize { self.read_mode }
+
+    /// `SetQHYCCDReadMode` before a new `InitQHYCCD` (a QHY294 changes its resolution with it): the stream stops, everything is applied again, the geometry and the
+    /// ranges are read again and the region is the whole new sensor. On a failure the old mode is put back (as INDI does) and the error returned.
+    fn set_read_mode(&mut self, i: usize) -> Result<()> {
+        if self.read_modes.is_empty() || self.api.set_read_mode.is_none() {
+            return Err(Error::Unsupported("read modes on this camera".into()));
+        }
+        if i >= self.read_modes.len() {
+            return Err(Error::Invalid(format!("this camera has {} read mode(s), not a number {i}", self.read_modes.len())));
+        }
+        if i == self.read_mode {
+            return Ok(());
+        }
+        self.stop();
+        let old = self.read_mode;
+        match self.init_in_read_mode(i) {
+            Ok(()) => {
+                self.read_mode = i;
+                log::info!("QHY {}: read mode {} ({}), frame {} x {}", self.model, i, self.read_modes[i].name, self.sensor.0, self.sensor.1);
+                Ok(())
+            }
+            Err(e) => {
+                if let Err(e2) = self.init_in_read_mode(old) {
+                    log::warn!("QHY {}: the old read mode could not be put back either: {e2}", self.model);
+                }
+                Err(e)
+            }
+        }
     }
 
     fn binning_modes(&self) -> Vec<u32> { self.bins.clone() }

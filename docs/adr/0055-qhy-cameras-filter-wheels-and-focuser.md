@@ -89,6 +89,10 @@ What is known (from the disassembly of the 26.07.28 libraries; nothing was run):
 
 Each part below is built and tested against the fake library only ("supported, untested": a tester opens an issue).
 
+### Read modes (built, stage B)
+
+`Camera::read_modes()`, `read_mode()` and `set_read_mode(i)` (default: none, `Unsupported`) are in the trait; the engine lists them in `status.camera.choices` as a generic select description (`ChoiceDesc`: id, label, options, value; the page has its own label by `control.<id>` and shows the driver's own names as the options, so ZWO and Player One could offer a choice later with no new UI). The QHY driver reads the names and resolutions before `InitQHYCCD`, changes a mode with `SetQHYCCDReadMode`, the stream mode and `InitQHYCCD` in that order (the stream stops first), reads the geometry and the ranges again, applies every setting again (the user's values stay, clamped to the new ranges, and the cooler's target is sent again only if the user has the cooler on), and puts the old mode back if the init fails. The mode is also told to the SDK before the init of a live/single-frame change. `PUT /api/camera/read-mode` is refused while a recording or the flats run; the select is greyed with its reason (a camera with one mode shows it greyed, one with none shows nothing); the choice is saved per camera and applied when it opens. The simulator has two cameras with modes (one with two, one with one) for the browser tests.
+
 ### The cooler is the user's: the keep-alive is the user's own target and not the app changing the cooler
 
 The owner ruled on 2026-12-14: the camera's default behaviour is what we aim for; RustFlare never writes a cooler parameter on its own. What the driver does (`QhyCam::set_cooler`, `cooler_keepalive`):

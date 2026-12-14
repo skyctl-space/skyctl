@@ -16,7 +16,7 @@ pub mod serial;
 pub mod sim;
 pub mod vendorlib;
 
-pub use camera::{centred_roi, fit_roi, Camera, CameraDriver, CameraInfo, ControlDesc, CoolerRequest, CoolerStatus, Roi, RoiLimits};
+pub use camera::{centred_roi, fit_roi, Camera, CameraDriver, CameraInfo, ChoiceDesc, ControlDesc, ReadMode, CoolerRequest, CoolerStatus, Roi, RoiLimits};
 pub use cover::{CapState, FlatCover, FlatCoverDriver, FlatCoverInfo, FlatCoverState};
 pub use error::{Error, Result};
 pub use filterwheel::{FilterWheel, FilterWheelDriver, FilterWheelInfo};

@@ -400,6 +400,62 @@ fn the_qhy_driver_against_the_fake_library() {
     drop(c);
     f.set("force_pwm", 0.0);
 
+    // ---- M: read modes (names and sizes from the SDK; the mode is set BEFORE the init, everything is applied again, the geometry is read again)
+    let mut u = drv.open(&id585).unwrap();
+    assert_eq!(u.read_modes().len(), 1, "a camera with one read mode lists it (the page greys the select with its reason)");
+    assert!(u.set_read_mode(0).is_ok());
+    assert!(matches!(u.set_read_mode(1), Err(Error::Invalid(_))));
+    drop(u);
+    let mut c = drv.open(&id268).unwrap();
+    let modes = c.read_modes();
+    assert_eq!(modes.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["PHOTOGRAPHIC DSO MODE", "HIGH GAIN MODE", "EXTENDED FULL WELL"]);
+    assert_eq!(modes.iter().map(|m| (m.width, m.height)).collect::<Vec<_>>(), [(Some(800), Some(600)), (Some(800), Some(600)), (Some(400), Some(300))]);
+    assert_eq!((c.read_mode(), c.sensor_size()), (0, Some((800, 600))));
+    c.set_control(CTRL_GAIN, 80.0).unwrap();
+    c.capture(Duration::from_secs(2)).unwrap();
+    f.log();
+    c.set_read_mode(2).unwrap();
+    let l = f.log();
+    let pos = |what: &str| l.iter().position(|x| x.starts_with(what)).unwrap_or_else(|| panic!("{what} in {l:?}"));
+    assert!(pos("StopQHYCCDLive") < pos("SetQHYCCDReadMode 2"), "the stream stops first: {l:?}");
+    assert!(pos("SetQHYCCDReadMode 2") < pos("SetQHYCCDStreamMode 1") && pos("SetQHYCCDStreamMode 1") < pos("InitQHYCCD mode=1"), "the read mode is set BEFORE the init: {l:?}");
+    assert!(pos("InitQHYCCD") < pos("SetQHYCCDParam 6 80"), "the settings are applied again after it: {l:?}");
+    assert_eq!((c.read_mode(), c.sensor_size(), c.roi()), (2, Some((400, 300)), Some(Roi { x: 0, y: 0, width: 400, height: 300 })), "the geometry is read again");
+    let fr = c.capture(Duration::from_secs(2)).unwrap();
+    assert_eq!((fr.width, fr.height), (400, 300));
+    // another mode with a smaller gain range: the user's gain is kept inside it
+    c.set_read_mode(1).unwrap();
+    let gain = c.controls().unwrap().into_iter().find(|d| d.id == CTRL_GAIN).unwrap();
+    assert_eq!((gain.max, gain.value), (50.0, 50.0));
+    assert!(matches!(c.set_read_mode(7), Err(Error::Invalid(_))));
+    assert_eq!(c.read_mode(), 1);
+    // an init that fails puts the old mode back, and says so
+    f.set("bad_read_mode", 2.0);
+    f.log();
+    assert!(c.set_read_mode(2).is_err());
+    assert_eq!((c.read_mode(), c.sensor_size()), (1, Some((800, 600))));
+    let l = f.log();
+    let last = l.iter().rposition(|x| x.starts_with("SetQHYCCDReadMode")).unwrap();
+    assert_eq!(l[last], "SetQHYCCDReadMode 1", "the old mode is set again: {l:?}");
+    assert!(c.capture(Duration::from_secs(2)).is_ok(), "the camera still works");
+    f.set("bad_read_mode", -1.0);
+    // the choice survives a change between live and single-frame mode (which re-initialises the camera): it is told to the SDK before that init too
+    c.set_control(CTRL_EXPOSURE_US, 1_200_000.0).unwrap();
+    f.log();
+    let _ = c.capture(Duration::from_millis(50));
+    let l = f.log();
+    let rm = l.iter().position(|x| x == "SetQHYCCDReadMode 1").unwrap_or_else(|| panic!("{l:?}"));
+    assert!(rm < l.iter().position(|x| x.starts_with("InitQHYCCD mode=0")).unwrap());
+    c.halt_stream();
+    drop(c);
+    // a camera whose library lists no read modes
+    f.set("no_read_modes", 1.0);
+    let mut c = drv.open(&id268).unwrap();
+    assert!(c.read_modes().is_empty());
+    assert!(matches!(c.set_read_mode(0), Err(Error::Unsupported(_))));
+    drop(c);
+    f.set("no_read_modes", 0.0);
+
     // ---- K: a camera that waits for firmware: loader on the bus, the library lists none: the firmware is uploaded from the app, then the cameras appear
     f.reset();
     f.log();

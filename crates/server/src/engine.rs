@@ -245,6 +245,18 @@ impl Default for OpticsSettings {
     fn default() -> Self { OpticsSettings { focal_length_mm: None, focal_multiplier: 1.0, pixel_size_um: None, binning: 1 } }
 }
 
+/// The key of the saved read mode in the per-camera settings (`camera_controls`), beside the control values.
+const READ_MODE_KEY: &str = "read_mode";
+
+/// The choices a camera offers for the status: its read modes as one select (none for a camera that has no read mode at all; one mode is listed too, and the page greys it).
+fn choices_of(cam: &dyn rustflare_core::Camera) -> Vec<rustflare_core::ChoiceDesc> {
+    let modes = cam.read_modes();
+    if modes.is_empty() {
+        return vec![];
+    }
+    vec![rustflare_core::ChoiceDesc { id: rustflare_core::camera::CHOICE_READ_MODE.into(), label: "Read mode".into(), options: modes.into_iter().map(|m| m.name).collect(), value: cam.read_mode() }]
+}
+
 pub enum Command {
     ListCameras,
     ListFilterWheels,
@@ -374,6 +386,8 @@ pub enum Command {
     SetRoi { fraction: Option<f64>, region: Option<rustflare_core::Roi> },
     /// The camera's hardware binning (1, 2, 3 or 4 where it accepts them). Reads out the whole sensor again; not while recording.
     SetBinning { bin: u32 },
+    /// Changes the camera's read mode (an index of the list the status gives under `camera.choices`); remembered per camera.
+    SetReadMode { index: usize },
     /// Long exposure mode: the camera exposes only when asked (`Expose`), not continuously. Refused while tracking or guiding runs (they need the live picture).
     SetManualExposure { enabled: bool },
     /// One exposure at the current settings, shown on the live view and kept as the picture a plate solve uses. Needs manual exposure on.
@@ -3850,6 +3864,41 @@ impl Engine {
                 self.publish();
                 Ok(json!({ "binning": bin }))
             }
+            Command::SetReadMode { index } => {
+                self.require_idle()?;
+                self.require_not_flats()?;
+                let cam = self.camera.as_mut().ok_or("no camera open")?;
+                if cam.read_modes().len() < 2 {
+                    return Err(crate::msg::keyed("error.this_camera_has_no_read_mode_to", &[]));
+                }
+                if cam.read_mode() == index { return Ok(json!({ "read_mode": index })); }
+                cam.set_read_mode(index).map_err(s)?;
+                let (controls, choices) = (cam.controls().map_err(s)?, choices_of(cam.as_ref()));
+                let (modes, bayer) = (cam.binning_modes(), cam.bayer().map(|b| b.name()));
+                let name = cam.read_modes().get(index).map(|m| m.name.clone()).unwrap_or_default();
+                // The frame size may have changed: positions, flats and darks no longer line up, so tracking starts over (as for the binning).
+                self.stop_guiding_quietly();
+                self.tracker = None;
+                self.sun_model.reset();
+                self.occluder.reset();
+                self.status.occluder = None;
+                self.status.tracking = None;
+                self.status.sun = None;
+                self.last_frame = None;
+                if let Some(c) = self.status.camera.as_mut() { c.controls = controls; c.choices = choices; c.binning = 1; c.binning_modes = modes; c.bayer = bayer; c.width = 0; c.height = 0; }
+                if let Some(cs) = self.status.camera.as_ref() {
+                    let key = format!("{}/{}", cs.driver, cs.id);
+                    if let Some(o) = self.camera_controls.entry(key).or_insert_with(|| json!({})).as_object_mut() {
+                        o.insert(READ_MODE_KEY.into(), json!(index));
+                    }
+                    self.controls_dirty = Some(Instant::now());
+                }
+                self.refresh_roi();
+                self.event("read_mode", json!({ "read_mode": index, "name": name }));
+                self.load_calibration_for_camera();
+                self.publish();
+                Ok(json!({ "read_mode": index }))
+            }
             Command::StartFlip { record_only, restore } => {
                 self.require_idle()?;
                 self.require_not_parked()?;
@@ -5110,6 +5159,14 @@ impl Engine {
         let d = self.drivers.iter().find(|d| d.name() == driver).ok_or(format!("unknown driver {driver}"))?;
         let mut cam = d.open(id).map_err(s)?;
         let info = cam.info();
+        // The read mode the user chose for this camera comes first: it changes the frame size and the ranges of the controls read next. A refusal is a log line, not a failure.
+        if cam.read_modes().len() > 1 {
+            if let Some(i) = self.camera_controls.get(&format!("{}/{}", info.driver, info.id)).and_then(|v| v.get(READ_MODE_KEY)).and_then(|v| v.as_u64()) {
+                if let Err(e) = cam.set_read_mode(i as usize) {
+                    log::warn!("camera {}: the saved read mode {i} was not applied: {e}", info.name);
+                }
+            }
+        }
         let mut controls = cam.controls().map_err(s)?;
         // Re-apply what was last set on this camera (exposure, gain, ...), so a reboot comes back as it was.
         if let Some(saved) = self.camera_controls.get(&format!("{}/{}", info.driver, info.id)).and_then(|v| v.as_object()) {
@@ -5128,7 +5185,8 @@ impl Engine {
         self.frame_wait = Instant::now();
         let bayer = cam.bayer().map(|b| b.name());
         let (binning, binning_modes) = (cam.binning(), cam.binning_modes());
-        self.status.camera = Some(CameraStatus { driver: info.driver, id: info.id, name: info.name, controls, bayer, binning, binning_modes, ..Default::default() });
+        let choices = choices_of(cam.as_ref());
+        self.status.camera = Some(CameraStatus { driver: info.driver, id: info.id, name: info.name, controls, choices, bayer, binning, binning_modes, ..Default::default() });
         self.load_calibration_for_camera();
         let usb = crate::storage::camera_usb_speed(&self.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default());
         if let Some(c) = self.status.camera.as_mut() {
@@ -9337,6 +9395,45 @@ mod roi_tests {
         h.call(Command::SetBinning { bin: 1 }).await.unwrap();
         assert!(wait_size(&h, 1280, 960).await);
         assert!((h.status.borrow().optics.scale_arcsec_per_px.unwrap() - scale1).abs() < 1e-9);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Read modes through the real engine and the simulator: the select is in the status, a change is remembered per camera and applied when the camera opens again, a camera
+    /// with one mode or none refuses, and a recording refuses it.
+    #[tokio::test]
+    async fn the_read_mode_is_listed_changed_remembered_and_refused_while_recording() {
+        let (h, dir) = engine();
+        assert!(h.call(Command::SetReadMode { index: 1 }).await.unwrap_err().contains("no camera"));
+        // a camera with no read mode lists no choice
+        h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+        assert!(h.status.borrow().camera.as_ref().unwrap().choices.is_empty());
+        assert!(h.call(Command::SetReadMode { index: 1 }).await.unwrap_err().contains("no other read mode"));
+        // one mode: listed (the page greys it), nothing to choose
+        h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim_osc".into() }).await.unwrap();
+        {
+            let s = h.status.borrow();
+            let c = &s.camera.as_ref().unwrap().choices;
+            assert_eq!((c.len(), c[0].id.as_str(), c[0].options.len()), (1, "read_mode", 1));
+        }
+        assert!(h.call(Command::SetReadMode { index: 1 }).await.unwrap_err().contains("no other read mode"));
+        // two modes
+        h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim_cooled".into() }).await.unwrap();
+        {
+            let s = h.status.borrow();
+            let c = &s.camera.as_ref().unwrap().choices[0];
+            assert_eq!((c.options.clone(), c.value), (vec!["Standard".to_string(), "Low noise".to_string()], 0));
+        }
+        assert!(h.call(Command::SetReadMode { index: 5 }).await.is_err());
+        h.call(Command::SetReadMode { index: 1 }).await.unwrap();
+        assert_eq!(h.status.borrow().camera.as_ref().unwrap().choices[0].value, 1);
+        // remembered for this camera and applied again at the next open
+        h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim_cooled".into() }).await.unwrap();
+        assert_eq!(h.status.borrow().camera.as_ref().unwrap().choices[0].value, 1);
+        // not while a recording runs
+        h.call(Command::CaptureBursts { name: None, frames: Some(2000), seconds: None, interval_s: None, bursts: Some(1), format: None, on_full: None, home_when_done: false, filter: None }).await.ok();
+        let err = h.call(Command::SetReadMode { index: 0 }).await.unwrap_err();
+        assert!(err.contains("capture is running"), "{err}");
+        assert_eq!(h.status.borrow().camera.as_ref().unwrap().choices[0].value, 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 

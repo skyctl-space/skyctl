@@ -80,6 +80,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/mount/sync", post(mount_sync))
         .route("/api/mount/pointing-offset", post(pointing_offset))
         .route("/api/camera/binning", put(camera_binning))
+        .route("/api/camera/read-mode", put(camera_read_mode))
         .route("/api/solve", post(plate_solve))
         .route("/api/solve/cancel", post(solve_cancel))
         .route("/api/solve/sync", post(solve_sync))
@@ -491,6 +492,13 @@ struct BinningBody { bin: u32 }
 /// The camera's hardware binning (`{"bin": 2}`): reads out the whole sensor at that binning. Refused while recording, or when the camera does not take it.
 async fn camera_binning(s: State<AppState>, Json(b): Json<BinningBody>) -> Res {
     run(s, Command::SetBinning { bin: b.bin }).await
+}
+
+#[derive(Deserialize)]
+struct ReadModeBody { index: usize }
+/// The camera's read mode (`{"index": 2}`, an index of `status.camera.choices[0].options`): the camera starts again. Refused while recording, and by a camera with fewer than two.
+async fn camera_read_mode(s: State<AppState>, Json(b): Json<ReadModeBody>) -> Res {
+    run(s, Command::SetReadMode { index: b.index }).await
 }
 
 #[derive(Deserialize)]

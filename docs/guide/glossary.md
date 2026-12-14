@@ -136,6 +136,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Raw**
 :   Unprocessed data straight from the sensor. RustFlare always records raw; any colour or stretch you see is only for display.
 
+**Read mode**
+:   A way the camera's sensor is read out, named by the maker (a QHY268 has Photographic, High Gain and Extended Full Well; a QHY294 reads 11.7 or 46.8 megapixels). It changes the noise, the full well and sometimes the frame size, and the camera starts again when you change it; darks and flats must be retaken.
+
 **Reducer**
 :   A lens that shortens the focal length for a wider field.
 

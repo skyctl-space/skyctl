@@ -142,6 +142,7 @@
   "error.this_mount_cannot_search_for_its": "this mount cannot search for its home position",
   "error.this_mount_s_driver_cannot_sync": "this mount's driver cannot sync yet",
   "error.this_saves_the_picture_of_the": "this saves the picture of the last exposure: choose Long mode and press Expose first",
+  "error.this_camera_has_no_read_mode_to": "this camera has no other read mode to choose",
   "error.this_wheel_cannot_be_set_to": "this wheel cannot be set to {n} slots",
   "error.tracking_and_guiding_need_the_live": "tracking and guiding need the live picture: stop tracking first, then use long exposures",
   "error.tracking_lost": "tracking lost: {why}",

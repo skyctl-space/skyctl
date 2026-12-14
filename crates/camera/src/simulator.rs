@@ -53,7 +53,7 @@ impl CameraDriver for SimulatorDriver {
         if !["sim0", "sim_osc", "sim_cooled"].contains(&id) {
             return Err(Error::NotFound(format!("simulator camera {id}")));
         }
-        Ok(Box::new(SimCamera { colour: id != "sim0", cooler: (id == "sim_cooled").then(SimCooler::new), sky: self.sky.clone(), exposure_us: 2000.0, gain: 100.0, offset: 10.0, high_bit: true, scene: 0, roi: None, bin: 1, zoom: 1.0, defocus: 0.0, phase: 0.5, seeing: 0.0, eclipse: 0.0, eclipse_miss: 0.0, moon_ratio: MOON_RADIUS_RATIO, lunar_eclipse: 0.0, rng: 0x9E3779B97F4A7C15 }))
+        Ok(Box::new(SimCamera { colour: id != "sim0", cooler: (id == "sim_cooled").then(SimCooler::new), sky: self.sky.clone(), exposure_us: 2000.0, gain: 100.0, offset: 10.0, high_bit: true, scene: 0, roi: None, bin: 1, zoom: 1.0, defocus: 0.0, phase: 0.5, seeing: 0.0, eclipse: 0.0, eclipse_miss: 0.0, moon_ratio: MOON_RADIUS_RATIO, lunar_eclipse: 0.0, read_mode: 0, read_mode_names: match id { "sim_cooled" => vec!["Standard", "Low noise"], "sim_osc" => vec!["Standard"], _ => vec![] }, rng: 0x9E3779B97F4A7C15 }))
     }
 }
 
@@ -115,6 +115,9 @@ struct SimCamera {
     /// The Moon's radius over the Sun's in this camera's scene: 1.1 (a total eclipse), below 1 an annular one.
     moon_ratio: f64,
     lunar_eclipse: f64,
+    /// The simulated read modes (the cooled camera has two, the colour one has one, the first has none): they only change the setting, which the tests read back.
+    read_mode: usize,
+    read_mode_names: Vec<&'static str>,
     rng: u64,
 }
 
@@ -142,6 +145,18 @@ impl Camera for SimCamera {
     fn bayer(&self) -> Option<rustflare_core::BayerPattern> { (self.colour && self.bin == 1).then_some(rustflare_core::BayerPattern::Rggb) }
 
     fn binning_modes(&self) -> Vec<u32> { vec![1, 2, 4] }
+
+    fn read_modes(&self) -> Vec<ReadMode> { self.read_mode_names.iter().map(|n| ReadMode { name: (*n).into(), width: Some(W), height: Some(H) }).collect() }
+
+    fn read_mode(&self) -> usize { self.read_mode }
+
+    fn set_read_mode(&mut self, i: usize) -> Result<()> {
+        if i >= self.read_mode_names.len() { return Err(Error::Invalid(format!("read mode {i} is not available"))); }
+        self.read_mode = i;
+        self.roi = None;
+        self.bin = 1;
+        Ok(())
+    }
 
     fn binning(&self) -> u32 { self.bin }
 

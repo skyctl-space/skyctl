@@ -869,6 +869,13 @@
  },
  {
   "method": "PUT",
+  "path": "/api/camera/read-mode",
+  "tag": "session",
+  "summary": "Sets the camera's read mode (QHY CMOS cameras have several).",
+  "description": "Read mode. Body `{\"index\": 2}`, an index of the list in `status.camera.choices` (the entry with id `read_mode`; each option is the maker's own name of the mode). The camera starts again: the frame size, the gain range and the noise can change, so the region of interest is reset to the whole sensor, binning to 1, and tracking, darks and flats start over. The choice is kept for this camera and applied again when it is opened. Refused while recording or capturing flats, and by a camera that lists fewer than two modes"
+ },
+ {
+  "method": "PUT",
   "path": "/api/camera/manual-exposure",
   "tag": "session",
   "summary": "Long exposure mode on or off: the camera exposes only when asked, not all the time.",

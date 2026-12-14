@@ -42,6 +42,11 @@ struct Cam {
     cooled: bool,
     w: u32,
     h: u32,
+    /// The read modes: name and the frame size each gives (empty: the camera lists none). A mode takes effect at InitQHYCCD.
+    modes: Vec<(&'static str, u32, u32)>,
+    read: usize,
+    pending_read: usize,
+    base: (u32, u32),
     actual_bits: u32,
     open: bool,
     pending_mode: u8,
@@ -71,6 +76,10 @@ struct State {
     force_pwm: f64,
     /// The camera has no anti-dew heater control.
     no_heater: bool,
+    /// The camera lists no read modes at all.
+    no_read_modes: bool,
+    /// InitQHYCCD fails when this read mode is pending (-1: never).
+    bad_read_mode: i32,
     /// A write of the cooler target fails.
     fail_cooler: bool,
 }
@@ -79,19 +88,22 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 fn mk(id: &'static str, model: &'static str, color: u32, cooled: bool, w: u32, h: u32, bits: u32) -> Cam {
     Cam {
-        id, model, color, cooled, w, h, actual_bits: bits, open: false, pending_mode: 0, mode: None, inited: false, bin: 1, roi: (0, 0, w, h), bits: 8, params: HashMap::new(),
+        id, model, color, cooled, w, h, modes: vec![], read: 0, pending_read: 0, base: (w, h), actual_bits: bits, open: false, pending_mode: 0, mode: None, inited: false, bin: 1, roi: (0, 0, w, h), bits: 8, params: HashMap::new(),
         live: false, exposing: None, polls: 0, frames: 0,
     }
 }
 
 fn fresh() -> State {
+    let mut cams = vec![
+        // an uncooled colour planetary camera (12 bit, one read mode) and a cooled mono one (16 bit, three read modes, the third with a smaller frame)
+        mk("QHY5III585C-1111111111111111", "QHY5III585C", 4, false, 640, 480, 12),
+        mk("QHY268M-2222222222222222", "QHY268M", 0, true, 800, 600, 16),
+    ];
+    cams[0].modes = vec![("STANDARD MODE", 640, 480)];
+    cams[1].modes = vec![("PHOTOGRAPHIC DSO MODE", 800, 600), ("HIGH GAIN MODE", 800, 600), ("EXTENDED FULL WELL", 400, 300)];
     State {
         resource: false,
-        cams: vec![
-            // an uncooled colour planetary camera (12 bit) and a cooled mono one (16 bit)
-            mk("QHY5III585C-1111111111111111", "QHY5III585C", 4, false, 640, 480, 12),
-            mk("QHY268M-2222222222222222", "QHY268M", 0, true, 800, 600, 16),
-        ],
+        cams,
         log: vec![],
         needs_firmware: false,
         never: false,
@@ -101,6 +113,8 @@ fn fresh() -> State {
         align_high: false,
         force_pwm: 0.0,
         no_heater: false,
+        no_read_modes: false,
+        bad_read_mode: -1,
         fail_cooler: false,
     }
 }
@@ -166,6 +180,8 @@ pub unsafe extern "C" fn fakeqhy_set(name: *const c_char, v: f64) {
         // a camera whose cooler the SDK starts by itself at InitQHYCCD (assumed behaviour of the library default)
         "force_pwm" => s.force_pwm = v,
         "no_heater" => s.no_heater = v != 0.0,
+        "no_read_modes" => s.no_read_modes = v != 0.0,
+        "bad_read_mode" => s.bad_read_mode = v as i32,
         "fail_cooler" => s.fail_cooler = v != 0.0,
         _ => {}
     });
@@ -274,10 +290,14 @@ pub extern "C" fn SetQHYCCDStreamMode(h: *mut c_void, mode: u8) -> u32 {
 pub extern "C" fn InitQHYCCD(h: *mut c_void) -> u32 {
     with(|s| {
         let force = s.force_pwm;
+        let bad = s.bad_read_mode;
         let line;
         let r = match cam(s, h) {
             None => { line = "InitQHYCCD (no handle)".to_string(); ERR }
+            Some(c) if bad >= 0 && c.pending_read as i32 == bad => { line = format!("InitQHYCCD failed in read mode {}", c.pending_read); ERR }
             Some(c) => {
+                c.read = c.pending_read;
+                if let Some((_, w, ht)) = c.modes.get(c.read) { c.w = *w; c.h = *ht; } else { c.w = c.base.0; c.h = c.base.1; }
                 c.mode = Some(c.pending_mode);
                 c.inited = true;
                 defaults(c);
@@ -321,7 +341,7 @@ pub extern "C" fn GetQHYCCDParamMinMaxStep(h: *mut c_void, ctl: c_int, min: *mut
         if !c.inited { return ERR; }
         let (a, b, st) = match ctl {
             EXPOSURE => (30.0, 3_600_000_000.0, 1.0),
-            GAIN => (0.0, 100.0, 1.0),
+            GAIN => (0.0, if c.read == 1 { 50.0 } else { 100.0 }, 1.0),
             OFFSET => (0.0, 255.0, 1.0),
             USBTRAFFIC => (0.0, 60.0, 1.0),
             SPEED => (0.0, 2.0, 1.0),
@@ -540,4 +560,35 @@ pub extern "C" fn CancelQHYCCDExposingAndReadout(h: *mut c_void) -> u32 {
 pub extern "C" fn GetQHYCCDLastError() -> *mut c_char {
     static MSG: &[u8] = b"fake qhy error\0";
     MSG.as_ptr() as *mut c_char
+}
+
+#[no_mangle]
+pub extern "C" fn GetQHYCCDNumberOfReadModes(h: *mut c_void, n: *mut u32) -> u32 {
+    with(|s| {
+        let none = s.no_read_modes;
+        match cam(s, h) { Some(c) => { unsafe { *n = if none { 0 } else { c.modes.len() as u32 }; } OK } None => ERR }
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn GetQHYCCDReadModeName(h: *mut c_void, i: u32, name: *mut c_char) -> u32 {
+    with(|s| match cam(s, h).and_then(|c| c.modes.get(i as usize).map(|m| m.0)) { Some(n) => { put(name, n); OK } None => ERR })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn GetQHYCCDReadModeResolution(h: *mut c_void, i: u32, w: *mut u32, ht: *mut u32) -> u32 {
+    with(|s| match cam(s, h).and_then(|c| c.modes.get(i as usize).map(|m| (m.1, m.2))) { Some((a, b)) => { *w = a; *ht = b; OK } None => ERR })
+}
+
+#[no_mangle]
+pub extern "C" fn SetQHYCCDReadMode(h: *mut c_void, i: u32) -> u32 {
+    with(|s| {
+        say(s, format!("SetQHYCCDReadMode {i}"));
+        match cam(s, h) { Some(c) if (i as usize) < c.modes.len() => { c.pending_read = i as usize; OK } _ => ERR }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn GetQHYCCDReadMode(h: *mut c_void, i: *mut u32) -> u32 {
+    with(|s| match cam(s, h) { Some(c) => { unsafe { *i = c.read as u32; } OK } None => ERR })
 }
