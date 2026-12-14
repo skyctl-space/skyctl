@@ -1402,7 +1402,7 @@ fieldset.locked:disabled { opacity: .55; }
 
 /* Record tab, summary first: one card that says what Start will do, then one row per decision (each opens a sheet with only its fields). */
 .rec-summary { margin: 0 0 .6rem; padding: .6rem .8rem; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: .2rem; }
-.rec-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.rec-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; } /* 8 px given back to the 4 px taller status bar (#459): the idle Record tab fits a tablet without scrolling */
 .rec-row { width: 100%; min-height: 52px; display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) auto; align-items: center; gap: .6rem; text-align: left; padding: .4rem .8rem; }
 .rec-row .rr-t { font-weight: 700; }
 .rec-row .rr-v { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
