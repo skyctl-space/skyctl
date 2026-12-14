@@ -155,7 +155,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
             )}
           </Step>
         </ol>
-        {!guiding && !ready && <p className="hint-text">{tx('tracktab.hold_position_needs_mount_solar')}{mountTracking ? 'on' : 'off'}{tx('tracktab.and_a_calibration')}{calibrated ? 'done' : tx('tracktab.not_done_yet')}){t.lost ? tx('tracktab.and_a_target_in_view') : ''}{tx('tracktab.until_then_centre_by_hand')}</p>}
+        {!guiding && !ready && <p className="hint-text">{tx('tracktab.hold_position_needs_mount_solar')}{tx(mountTracking ? 'tracktab.state_on' : 'tracktab.state_off')}{tx('tracktab.and_a_calibration')}{calibrated ? tx('tracktab.state_done') : tx('tracktab.not_done_yet')}){t.lost ? tx('tracktab.and_a_target_in_view') : ''}{tx('tracktab.until_then_centre_by_hand')}</p>}
       </Section>
       <Disclosure title={tx('tracktab.centre_the_disc_instead')}>
         <p className="hint-text">{rich('tracktab.moves_the_disc_centre_to')}</p>

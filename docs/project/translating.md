@@ -162,6 +162,68 @@ A language is released with a machine translation when the owner decides so (Spa
 
 A string changed after the review is listed in the pull request that changes it, and the reader is asked about it before the release.
 
+<!-- BEGIN French (fr): decisions of the machine translation of 2026-12-14. Kept in one block so it merges apart from the other languages. -->
+## French (fr)
+
+**State.** The whole page, the guided tour, the glossary and the server messages are translated (`web/src/i18n/fr.json`). By decision of the owner (2026-12-14) it ships machine translated, **without waiting for a native reader**; contributors read it through issue #453. The interface does not say so (no note in the language picker); this page and the manual's Language paragraph do.
+
+**Review log (French):** fr: machine translated 2026-12-14, unreviewed, see #453.
+
+**Register.** *Vous*, the neutral register of software ("Choisissez", "Indiquez", never "tu"); imperative for what to do ("Vérifiez que le télescope et les câbles sont dégagés"); no "nous" except where the English already says "tell us". Messages about power, USB, the mount, a recording that stopped and data safety are kept literal and short.
+
+**Typography** (applied when `fr.json` was made, and to be kept by whoever edits it): a no-break space (U+00A0) before `:` and `%`, between a number and its unit (`10 MB`, `5 s`) and inside « guillemets »; a narrow no-break space (U+202F) before `;` `!` `?`; decimal comma (the page's own numbers already follow the language); the apostrophe is the plain `'`. The check accepts `65 536` (U+202F) for `65,536`.
+
+**Italics.** Kept English terms are written `*stack*` only in texts the page draws with `rich`, `<T>` or `marked` (the tour's step texts, the glossary's definitions and the keys that already use `rich`); everywhere else (`t()`) they are plain, because the asterisks would show.
+
+**The server's parameters.** The few English words the server puts into a message as parameters (`Sun`, `Moon`, `planet`, `target`, `east`, `west`, `flat dark`) are translated by `srvval.<word>` keys (`en.json` has them as themselves, `fr.json` as the French word); `tr()` applies them. A French sentence that takes one writes it after a noun so no article or gender is needed: "l'objet ({noun})".
+
+### Decisions for French
+
+| English | French | Why |
+|---|---|---|
+| Sun, Moon, planet | Soleil, Lune, planète | common words, capital for the two bodies |
+| exposure | exposition ("temps de pose" is not used) | the word of camera software; the owner's list says exposition |
+| filter, filter wheel | filtre, roue à filtres | |
+| camera | caméra | the word of the astronomy cameras' own software |
+| mount | monture | |
+| focuser, focus | focuseur, mise au point | focuseur is what French amateurs say; the tab is Mise au point |
+| recording, burst | enregistrement, rafale | *burst* is translated: rafale is the established word for a short series of shots |
+| frame (video) / picture (display) | image / image | one word; "cadre"/"champ" for the field of view |
+| frame (verb: "frame the object") | cadrer | |
+| *stack*, *stacking*, *stacker* | stack, stacking, stacker (English, italic where drawn) | the owner's list; the French verb is "stacker" |
+| *flat*, *dark*, *master* (flat, dark) | flat, dark, master | the owner's list; "dark de flat" for *flat dark* |
+| *gain*, *offset*, *seeing*, *binning* | kept in English | the owner's list and proposals |
+| limb | limbe | the French spelling of the same word, so it is not a foreign term |
+| coronagraph | coronographe | idem |
+| histogram | histogramme | idem |
+| clipping | saturation (glossary: "Saturation (clipping)") | the owner's list proposed keeping *clipping*, but "saturation" is the word a user understands in "l'image est saturée : réduisez l'exposition" |
+| meridian flip | retournement au méridien | the established French term; the English one was only a proposal |
+| plate solve, plate solving | plate solve, plate solving | kept; "résoudre" is used for the button's verb (Résoudre) |
+| Go to | Aller à | button and noun ("un Aller à est en cours") |
+| Sync | Synchroniser | |
+| slew | pointer / pointage | Slew pad = Raquette de pointage; the Aim tab is **Visée** (Pointage was too long for the tab bar) |
+| tracking | suivi | |
+| guiding | guidage | "Maintenir la position" for *Hold position* |
+| home, Send home, Search home | origine, Renvoyer à l'origine, Chercher l'origine | *Search home* makes a new zero: "Chercher", not "Renvoyer" |
+| park, parked | parquer, parquée | |
+| pier side | côté de la pile | |
+| drive (storage) | disque | |
+| optical setup | configuration optique | |
+| site | lieu | |
+| tab names | Caméra, Focus, Visée, Suivi, Prise, Plus | shortened from Mise au point, Pointage and Enregistrement, which the tab bar cut at 320 px and on the desktop in a wide font (Linux, the Pi); the words keep their long form in sentences; the rail says Focus and Pointer |
+| Start, Stop, Save, Cancel, Dismiss | Démarrer, Arrêter, Enregistrer, Annuler, Fermer | STOP (the mount's emergency stop) stays "STOP"; the recording's Start button is **Lancer** (one letter less was enough at 320 px with the mode switch) |
+| Still / Video (modes) | Photo / Vidéo | "Image fixe" pushed the Start button over at 320 px; *Keep video* is "Vidéo" ("Vidéo seule" was cut on the Start button); the 15 words list says Image fixe, read it as Photo |
+| lane | voie (*lane* in the HDR sense) | the owner's list kept *lane*; "voie" is clear and short on a 320 px screen |
+| ASCII-like unit `fps` | fps | a unit, kept (the check counts it) |
+| Hide controls / Show controls | Masquer / Afficher | "Masquer les commandes" pushed the header over the phone width (463 px on a 412 px phone in a wide font) |
+| Snap (a single frame) | Image | "Capturer" squeezed the Start button at 320 px |
+| RA / Dec / Alt / Az | AD / Déc / Haut. / Az. | |
+
+**The 15 words that took a decision:** exposition vs pose; clipping (saturation); meridian flip (retournement au méridien); burst (rafale); lane (voie); limb (limbe); focuseur; stack/stacker kept; *Hold position* (Maintenir la position); Home (origine); Park (parquer); *Still* (Photo); *Slew* (pointer); *Go to* (Aller à); *Profile* (Profil; the capital P of the English UI becomes plain Profil).
+
+**Known limits of this translation (to look at when reading it).** (1) Stage 1 left some sentences built from pieces in the code and some English words typed in the code (`on` / `off`, `none`, a few state words): they show in English inside a French sentence; the ones found were made keys (`aimtab.rate_adj_*`, `tracktab.state_*`, `aimtab.outside`), the others are listed by `node web/scripts/i18n-extract.mjs --audit`. (2) A sentence made of several keys (the Aim tab's profile offer, the Track tab's "Hold position needs..." line) is translated so the pieces read in order, but its word order is the English one. (3) Parameters that are free text from the server (`{why}`, `{e}`, `{reason}`) stay English. (4) Nobody has read it: the word choices above are the first thing to review.
+<!-- END French (fr) -->
+
 ## Not translated, on purpose
 
 The Pi's logs, the session log, the event log, the notes written next to files, the API (field names, values and the English `text` and `error`), the file and folder names, the SER and FITS headers, and the reference documents (`docs/reference`, the ADRs, the project notes). The manual (`docs/guide`) is translated last (#339).
