@@ -1,1 +1,18 @@
-{}
+{
+  "app.tab_aim": "Pointage",
+  "app.tab_camera": "Caméra",
+  "app.tab_focus": "Mise au point",
+  "app.tab_more": "Plus",
+  "app.tab_record": "Enregistrement",
+  "app.tab_track": "Suivi",
+  "lang.auto": "Automatique (langue du navigateur : {name})",
+  "lang.hint": "La langue de la page sur cet appareil. Les termes qui restent en anglais (*stack*, *flat*, *dark*, *gain*...) sont écrits en anglais dans toutes les langues. Les journaux du serveur et l'API restent en anglais.",
+  "lang.label": "Langue",
+  "lang.switch": "Langue",
+  "messages.camera_dropped_one": "la caméra s'est déconnectée {count} fois",
+  "messages.camera_dropped_other": "la caméra s'est déconnectée {count} fois",
+  "messages.drive_lost_one": "le disque d'enregistrement a été perdu {count} fois",
+  "messages.drive_lost_other": "le disque d'enregistrement a été perdu {count} fois",
+  "moretab.language": "Langue",
+  "srv.notice.dry_run_the_pi_would_be": "Simulation : le Pi serait éteint maintenant."
+}

@@ -2236,11 +2236,26 @@
             "minimum": 0.0,
             "type": "integer"
           },
+          "key": {
+            "description": "A stable name for this message and its parameters (strings): the page translates by `key` (ADR 0052) and shows `text` when it has no translation. Absent on a notice that has not been given a key yet.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "level": {
             "description": "`error` (data may be lost), `warning` (something did not go as asked, nothing is lost) or `info` (good news worth a line).",
             "type": "string"
           },
+          "params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "text": {
+            "description": "The message in English: for the logs, the API and agents, and the page's fallback.",
             "type": "string"
           }
         },
@@ -3686,6 +3701,20 @@
             "description": "Last asynchronous error, shown by the UI until a new action succeeds.",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "error_key": {
+            "description": "The key and parameters of `error` when it has them (ADR 0052): the page translates by key and shows `error` otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
               "null"
             ]
           },

@@ -128,6 +128,13 @@
           "text": "The ? opens these guides again, from the simplest to the most advanced, and a glossary. A word with a small i after it opens a one-sentence meaning.",
           "target": ".helpbtn",
           "needs": "the screen is wide enough for the ? button (it is also in More)"
+        },
+        {
+          "id": "language",
+          "title": "Language",
+          "text": "The language of the page, kept on this device: English, Spanish or French. Words about the sky and the camera (stack, flat, dark, gain) stay in English. The server's logs and the API stay in English.",
+          "target": "[data-tour='language']",
+          "tab": "camera"
         }
       ]
     },

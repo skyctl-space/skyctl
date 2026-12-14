@@ -16,6 +16,8 @@ import { PowerSettings } from './PowerSettings'
 import { PlateSolveSettings } from './PlateSolveSettings'
 import { differs, MeasuredScale } from './MeasuredScale'
 import { canLocate, locate } from './SiteHelp'
+import { LanguageSetting } from '../i18n/LanguageSwitch'
+import { LANGUAGES, currentLanguage } from '../i18n'
 import { t, rich } from '../i18n'
 
 function SiteSettings({ status }: { status: Status | null }) {
@@ -143,6 +145,7 @@ export function MoreTab({ status, focus, openFiles, openOptics, opticsOpen, open
       {(pw?.battery || pw?.pi || pw?.can_sleep || pw?.has_lid) && item('power', t('moretab.power_and_computer'), pw.battery ? t('moretab.battery_percent_charging', { percent: Math.round(pw.battery.percent), charging: pw.battery.charging || pw.battery.on_ac ? t('moretab.mains') : '' }) : pw.pi?.undervoltage_now ? 'under-voltage' : pw.pi?.input_v != null ? `${pw.pi.input_v.toFixed(2)} V` : pw.awake_held ? t('moretab.keeping_awake') : '', <PowerSettings status={status} />)}
       {item('advanced', t('moretab.advanced'), `RAM buffer ${status?.capture ? t('moretab.buffer_mb_mb', { buffer_mb: status.capture.buffer_mb }) : 'automatic'} · ${status?.startup.enabled ?? true ? t('moretab.reconnects_at_startup') : t('moretab.manual_startup')}`, <div><p className="hint-text">{t('moretab.defaults_that_rarely_need_a')}</p><h2 className="subhead">{t('moretab.ram_buffer')}</h2><BufferSettings status={status} /><h2 className="subhead">{t('moretab.startup')}</h2><Startup status={status} /></div>)}
       <h2 className="more-group">{t('moretab.help_and_records')}</h2>
+      {item('language', t('moretab.language'), LANGUAGES.find((l) => l.id === currentLanguage())?.name ?? 'English', <LanguageSetting />)}
       {item('guides', t('moretab.guides_and_glossary'), t('moretab.tours_and_the_glossary'), <div><p className="hint-text">{t('moretab.at_the_telescope_set_the_2')}</p><p className="hint-text">{t('moretab.short_tours_that_light_up')}</p><button type="button" className="wide" onClick={openGuides}>{t('moretab.open_the_guides')}</button></div>)}
       {item('diagnostics', t('moretab.send_diagnostics'), t('moretab.when_something_does_not_work'), <Diagnostics status={status} />)}
       {item('foldernames', t('moretab.logs_and_folder_names'), t('moretab.enabled_tags_in_the_names', { enabled: status?.session_log?.enabled ? t('moretab.log_recording') : t('moretab.log_off') }), <div><h2 className="subhead">{t('moretab.session_log')}</h2><SessionLog status={status} /><h2 className="subhead">{t('moretab.folder_names')}</h2><FolderTags /></div>)}

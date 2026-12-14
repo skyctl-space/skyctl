@@ -3,14 +3,14 @@ import en from './en.json'
 import tourData from '../content/tour.json'
 import glossaryData from '../content/glossary.json'
 import { contentEntries } from './contentKeys.mjs'
+import { detectLanguage as detect, formatNumber, interpolate as fill, Lang, Params, resolve } from './core'
 
 /**
  * The translation layer (ADR 0052): a key to a string, named `{params}`, plurals by `Intl.PluralRules`, English as the source and the
  * fallback. Keys are stable names (`more.site.latitude`), never the English sentence. See docs/project/translating.md.
  */
-export type Lang = 'en' | 'es' | 'fr' | 'qps'
+export type { Lang, Params }
 export type Pref = 'auto' | Lang
-export type Params = Record<string, string | number | null | undefined>
 
 /** The languages offered, with their own name (a reader who cannot read English must find theirs). `qps` is the pseudo-locale and is never listed. */
 export const LANGUAGES: { id: Exclude<Lang, 'qps'>; name: string }[] = [
@@ -36,11 +36,7 @@ function stored(): Pref {
 
 /** The first of the browser's languages that we have, English otherwise. */
 export function detectLanguage(list: readonly string[] = typeof navigator !== 'undefined' ? (navigator.languages?.length ? navigator.languages : [navigator.language]) : []): Lang {
-  for (const l of list) {
-    const base = (l || '').toLowerCase().split('-')[0]
-    if (base === 'es' || base === 'fr' || base === 'en') return base
-  }
-  return 'en'
+  return detect(list)
 }
 
 let pref: Pref = stored()
@@ -88,30 +84,8 @@ export function useLanguage(): { lang: Lang; pref: Pref; setPref: (p: Pref) => P
   return { lang, pref, setPref: setLanguage }
 }
 
-/** Makes the letters accented and the text about 40 % longer, keeping `{params}` and `*marks*`: the pseudo-locale for the layout tests. */
-export function pseudo(s: string): string {
-  const map: Record<string, string> = { a: 'á', e: 'é', i: 'í', o: 'ö', u: 'ü', c: 'ç', n: 'ñ', y: 'ý', A: 'Å', E: 'É', I: 'Î', O: 'Ö', U: 'Û' }
-  const body = s.replace(/(\{\w+\})|[A-Za-z]/g, (m, p) => (p ? p : map[m] ?? m))
-  const extra = Math.ceil(s.replace(/\{\w+\}/g, '').length * 0.4)
-  return `${body}${'·'.repeat(Math.min(extra, 60))}`
-}
-
-const plurals: Record<string, Intl.PluralRules> = {}
-function category(n: number): string {
-  const l = lang === 'qps' ? 'en' : lang
-  return (plurals[l] ??= new Intl.PluralRules(l)).select(n)
-}
-
 /** The raw string for a key: the language's own (plural variant first), else English. */
-function lookup(key: string, params?: Params): { text: string; own: boolean } | undefined {
-  const cat = params && typeof params.count === 'number' ? category(params.count) : null
-  const keys = cat ? [`${key}_${cat}`, `${key}_other`, key] : [key]
-  const d = lang === 'en' || lang === 'qps' ? undefined : dicts[lang]
-  if (d) for (const k of keys) { if (d[k]) return { text: d[k], own: true } }
-  const encat = cat && lang !== 'en' ? new Intl.PluralRules('en').select((params as Params).count as number) : cat
-  for (const k of encat ? [`${key}_${encat}`, `${key}_other`, key] : [key]) { if (k in EN) return { text: lang === 'qps' ? pseudo(EN[k]) : EN[k], own: false } }
-  return undefined
-}
+const lookup = (key: string, params?: Params) => resolve(lang, dicts[lang], EN, key, params)
 
 function warnMissing(key: string) {
   if (!import.meta.env?.DEV || warned.has(`${lang}:${key}`)) return
@@ -119,9 +93,9 @@ function warnMissing(key: string) {
   console.warn(`[i18n] no ${lang} text for "${key}"`)
 }
 
-/** `{n}` with a number is written with the language's decimal separator and no grouping (English reads as it always did). */
+/** A number in the language's decimal separator, with no grouping (English reads as it always did). */
 export function fmtNumber(n: number, opts?: Intl.NumberFormatOptions): string {
-  return new Intl.NumberFormat(lang === 'qps' ? 'en' : lang, { useGrouping: false, maximumFractionDigits: 20, ...opts }).format(n)
+  return formatNumber(lang, n, opts)
 }
 
 /** A clock time in the language's habit. */
@@ -133,14 +107,7 @@ export function fmtDate(d: Date, opts: Intl.DateTimeFormatOptions = { dateStyle:
   return d.toLocaleDateString(lang === 'qps' ? 'en' : lang, opts)
 }
 
-export function interpolate(text: string, params?: Params): string {
-  if (!params) return text
-  return text.replace(/\{(\w+)\}/g, (m, name: string) => {
-    const v = params[name]
-    if (v === undefined || v === null) return m
-    return typeof v === 'number' ? fmtNumber(v) : String(v)
-  })
-}
+export const interpolate = (text: string, params?: Params): string => fill(lang, text, params)
 
 /** The text for a key in the language of the page, `{params}` filled. A key the language lacks gives the English (logged in development), then the key itself. */
 export function t(key: string, params?: Params): string {

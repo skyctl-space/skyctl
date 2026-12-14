@@ -5,7 +5,7 @@ export function LanguageSwitch() {
   const { lang, setPref } = useLanguage()
   const shown: Exclude<Lang, 'qps'> = lang === 'qps' ? 'en' : lang
   return (
-    <select className="langsel" data-testid="lang-switch" value={shown} aria-label={t('lang.switch')} title={t('lang.switch')} onChange={(e) => { void setPref(e.target.value as Pref) }}>
+    <select className="langsel" data-testid="lang-switch" data-tour="language" value={shown} aria-label={t('lang.switch')} title={t('lang.switch')} onChange={(e) => { void setPref(e.target.value as Pref) }}>
       {LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.id.toUpperCase()}</option>)}
     </select>
   )
