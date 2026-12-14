@@ -576,6 +576,10 @@ struct CaptureJob {
     turn_skip: u32,
 }
 
+/// The range of a flat's target level (a fraction of full scale); a request outside it is moved into it (issue #435).
+const FLAT_LEVEL_MIN: f64 = 0.1;
+const FLAT_LEVEL_MAX: f64 = 0.9;
+
 enum FlatPhase {
     Adjust { iter: u32, skip: u32 },
     Collect { writer: SerWriter, acc: FlatAccumulator },
@@ -1586,6 +1590,7 @@ impl Engine {
     fn run(mut self, rx: Receiver<Request>) {
         // saved settings (site, flat, guiding) are in the status from the first request, not only after the first event
         self.load_solver_settings();
+        self.sweep_calibration_orphans();
         self.publish();
         loop {
             self.beat();
@@ -4432,8 +4437,11 @@ impl Engine {
                     return Err("frame count must be positive".into());
                 }
                 let ctrl = self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).ok_or("camera has no exposure control")?;
+                // the API stays tolerant: a level outside the range is moved into it, and the answer says so (issue #435)
+                let requested = level.unwrap_or(0.5);
+                let effective = requested.clamp(FLAT_LEVEL_MIN, FLAT_LEVEL_MAX);
                 let target = FlatTarget {
-                    level: level.unwrap_or(0.5).clamp(0.1, 0.9),
+                    level: effective,
                     min_exposure_us: ctrl.min,
                     max_exposure_us: ctrl.max,
                     ..Default::default()
@@ -4446,7 +4454,11 @@ impl Engine {
                 let stem = self.new_stem("flat", name.as_deref());
                 self.job = Job::Flats(Box::new(Flats { stem, target, frames, phase: FlatPhase::Adjust { iter: 0, skip: 1 }, original_exposure: exp, exposure_used: exp }));
                 self.set_capture("flats", "finding exposure", Some(frames));
-                Ok(json!({}))
+                let adjusted = (effective - requested).abs() > 1e-9;
+                if adjusted {
+                    self.event("flat_level_adjusted", json!({ "requested": requested, "used": effective }));
+                }
+                Ok(json!({ "level": effective, "requested_level": requested, "level_adjusted": adjusted, "level_min": FLAT_LEVEL_MIN, "level_max": FLAT_LEVEL_MAX }))
             }
             Command::SetOptics { focal_length_mm, focal_multiplier, pixel_size_um, binning } => {
                 self.set_optics(OpticsSettings { focal_length_mm, focal_multiplier, pixel_size_um, binning })?;
@@ -7294,6 +7306,7 @@ impl Engine {
             c.last_file = file;
         }
         self.job = Job::Idle;
+        self.sweep_calibration_orphans();
         if let Some(dir) = self.status.capture.last_file.as_ref().and_then(|f| self.data_dir().join(f).parent().map(|p| p.to_path_buf())) {
             self.refresh_catalog(&dir, true);
         }
@@ -7318,9 +7331,15 @@ impl Engine {
             Job::Idle | Job::Single { .. } => {}
             Job::Prominence(p) => self.set_exposure(p.original_exposure), // never leave the long exposure on the camera
             Job::Darks(d) => {
+                let d = *d;
+                let written = d.raw.map(|w| w.finalize().unwrap_or(0));
                 if let Some(e) = d.restore_exposure {
                     self.set_exposure(e);
                 }
+                let flat_stem = d.flat_for.as_deref().map(|f| crate::calmaster::lib_stem(f).rsplit('/').next().unwrap_or(f).to_string());
+                let what = if d.flat_for.is_some() { "flat dark" } else { "dark" };
+                let extra = json!({ "gain": d.gain, "flat_for": d.flat_for });
+                self.settle_interrupted(&d.stem, written, &d.acc, crate::calkey::Kind::Dark, d.exposure_us, flat_stem.as_deref(), what, extra);
             }
             Job::Capture(job) => {
                 self.restore_lanes(&job);
@@ -7336,13 +7355,75 @@ impl Engine {
                 self.draining = Some(sink);
             }
             Job::Flats(f) => {
-                if let FlatPhase::Collect { writer, .. } = f.phase {
-                    let _ = writer.finalize();
+                let Flats { stem, exposure_used, original_exposure, target, phase, .. } = *f;
+                if let FlatPhase::Collect { writer, acc } = phase {
+                    let written = writer.finalize().unwrap_or(0);
+                    self.set_exposure(original_exposure);
+                    let extra = json!({ "target_level": target.level, "restored_exposure_us": original_exposure });
+                    self.settle_interrupted(&stem, Some(written), &acc, crate::calkey::Kind::Flat, exposure_used, None, "flat", extra);
+                } else {
+                    self.set_exposure(original_exposure);
                 }
-                self.set_exposure(f.original_exposure);
             }
         }
         self.finish_capture(None, why);
+    }
+
+    /// A flat or dark run was stopped (ADR 0033, addendum). With at least `MIN_INTERRUPTED_FRAMES` frames taken, they become a master (marked
+    /// "interrupted, N frames" in its note) by the same save and read back as a finished run, and only then are the raw frames deleted. With fewer
+    /// they are deleted (unless the setting keeps calibration frames), and a file with no frame in it always is. `written` is the frame count of
+    /// the raw file, `None` when there is none. Never deletes a raw file whose master could not be saved.
+    fn settle_interrupted(&mut self, stem: &std::path::Path, written: Option<u32>, acc: &FlatAccumulator, kind: crate::calkey::Kind, exposure_us: f64, flat_for: Option<&str>, what: &str, extra: Value) {
+        let ser = stem.with_extension("ser");
+        let n = acc.count();
+        if n >= crate::calmaster::MIN_INTERRUPTED_FRAMES {
+            let fits_res = self.save_master_fits(stem, kind, acc, exposure_us, flat_for);
+            let mut details = extra;
+            if let Some(o) = details.as_object_mut() {
+                o.insert("frames".into(), json!(n));
+                o.insert("exposure_us".into(), json!(exposure_us));
+                o.insert("interrupted".into(), json!(true));
+                o.insert("interrupted_note".into(), json!(format!("interrupted, {n} frames")));
+                o.insert("master".into(), json!(fits_res.as_ref().ok().and_then(|m| m.file_name()).map(|f| f.to_string_lossy().to_string())));
+            }
+            let sc = self.sidecar(if kind == crate::calkey::Kind::Dark { "darks" } else { "flats" }, details);
+            self.write_sidecar(stem, &sc);
+            let gone = self.finish_calibration_frames(stem, &ser, &fits_res, what);
+            if fits_res.is_ok() {
+                self.notice("info", format!("The {what} run was stopped after {n} frames: a master {what} was made from them (marked as interrupted){}.", if gone { ", and the individual frames were deleted" } else { "" }));
+            }
+            return;
+        }
+        if !ser.exists() {
+            self.notice("info", format!("The {what} run was stopped after {n} frames: too few for a master (at least {} are needed).", crate::calmaster::MIN_INTERRUPTED_FRAMES));
+            return;
+        }
+        let empty = written.unwrap_or(0) == 0 && n == 0;
+        if self.keep_cal_frames && !empty {
+            self.notice("info", format!("The {what} run was stopped after {n} frames, too few for a master; its individual frames are kept as set."));
+            return;
+        }
+        match crate::calmaster::discard_frames(&ser) {
+            Ok(bytes) => {
+                self.event("calibration_frames_discarded", json!({ "kind": what, "master": null, "interrupted_frames": n, "bytes": bytes }));
+                self.notice("info", format!("The {what} run was stopped after {n} frames: too few for a master (at least {} are needed), so the file was removed.", crate::calmaster::MIN_INTERRUPTED_FRAMES));
+            }
+            Err(e) => self.notice("warning", format!("The {what} run was stopped after {n} frames and its file could not be removed: {e}.")),
+        }
+    }
+
+    /// Removes the orphan raw calibration files (see `calmaster::orphans`), after logging an event that lists them. At start-up and after a run.
+    fn sweep_calibration_orphans(&mut self) {
+        let active = match &self.job { Job::Flats(f) => Some(f.stem.clone()), Job::Darks(d) => Some(d.stem.clone()), _ => None };
+        let root = self.data_dir();
+        let list = crate::calmaster::orphans(&root, crate::calmaster::ORPHAN_MIN_AGE, active.as_deref());
+        if list.is_empty() {
+            return;
+        }
+        let files: Vec<String> = list.iter().map(|p| rel(&root, p)).collect();
+        self.event("calibration_orphans_removed", json!({ "files": files, "why": "raw calibration files older than a day with no master and no note (an interrupted run)" }));
+        let gone = crate::calmaster::remove_orphans(&list);
+        log::info!("removed {} orphan raw calibration file(s)", gone.len());
     }
 
     fn set_exposure(&mut self, us: f64) {
@@ -10592,6 +10673,64 @@ mod calibration_load_and_stop_tests {
         let older = darks.iter().find(|f| f["master"].is_null()).unwrap();
         assert_eq!((new["frames"].as_u64(), new["frames_kept"].clone(), new["file"].as_str().unwrap().ends_with("_master.fits")), (Some(3), json!(true), true));
         assert_eq!((older["frames"].as_u64(), older["frames_kept"].clone(), older["file"].as_str().unwrap().ends_with("dark_old.ser")), (Some(3), json!(true), true), "a library of frames alone works as before");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Issue #436: a stopped run with enough frames becomes a master marked as interrupted, one with too few leaves no file, and an
+    /// old raw file with no master and no note is removed at start-up.
+    #[tokio::test]
+    async fn a_stopped_calibration_run_makes_a_master_or_leaves_no_raw_file() {
+        let (h, dir) = engine("stoppedruns");
+        let data = dir.join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+        until(&h, 15.0, "a frame", |s| s.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+        h.call(Command::StopTracking).await.unwrap();
+        let start = |frames: u32| {
+            let h = h.clone();
+            async move {
+                let t0 = Instant::now();
+                loop {
+                    match h.call(Command::CaptureDarks { name: None, frames }).await {
+                        Ok(_) => break,
+                        Err(e) if e.contains("no frame received yet") && t0.elapsed().as_secs() < 15 => tokio::time::sleep(Duration::from_millis(200)).await,
+                        Err(e) => panic!("{e}"),
+                    }
+                }
+            }
+        };
+        // stopped after the first frames: too few, so the raw file is removed and the notice says so
+        start(500).await;
+        until(&h, 30.0, "a first frame", |s| s.capture.state == "flats" && s.capture.done >= 1).await;
+        h.call(Command::CaptureStop).await.unwrap();
+        until(&h, 30.0, "idle", |s| s.capture.state == "idle").await;
+        let cal = |ext: &str| walk(&data).into_iter().filter(|p| p.to_string_lossy().contains("/darks/") && p.to_string_lossy().ends_with(ext)).count();
+        assert_eq!((cal(".ser"), cal("_master.fits")), (0, 0), "a few frames leave nothing: {:?}", walk(&data));
+        assert!(h.status.borrow().notices.iter().any(|n| n.text.contains("too few for a master")), "the notice says so");
+        // stopped with enough frames: a master from them, marked, and the raw frames deleted after the check
+        start(500).await;
+        let need = crate::calmaster::MIN_INTERRUPTED_FRAMES;
+        until(&h, 60.0, "enough frames", |s| s.capture.state == "flats" && s.capture.done >= need).await;
+        h.call(Command::CaptureStop).await.unwrap();
+        until(&h, 30.0, "idle", |s| s.capture.state == "idle").await;
+        assert_eq!((cal(".ser"), cal("_master.fits")), (0, 1), "{:?}", walk(&data));
+        let fits = walk(&data).into_iter().find(|p| p.to_string_lossy().ends_with("_master.fits")).unwrap();
+        let m = rustflare_stack::master::read(&fits).unwrap();
+        assert!(m.frames().unwrap() >= need, "the master is the mean of the frames taken");
+        let note: Value = serde_json::from_slice(&std::fs::read(rustflare_stack::master::note_path(&fits)).unwrap()).unwrap();
+        assert_eq!(note["details"]["interrupted"], json!(true));
+        assert!(note["details"]["interrupted_note"].as_str().unwrap().starts_with("interrupted, "));
+        assert_eq!(note["details"]["frames_kept"], json!(false));
+        // an old orphan raw file is swept when the engine starts, a master-less young one is not
+        let folder = fits.parent().unwrap().to_path_buf();
+        let old = folder.join("dark_old_orphan.ser");
+        let young = folder.join("dark_young_orphan.ser");
+        std::fs::write(&old, b"x").unwrap();
+        std::fs::write(&young, b"x").unwrap();
+        std::fs::File::options().write(true).open(&old).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(3 * 86400)).unwrap();
+        let h2 = spawn_in(&dir);
+        until(&h2, 15.0, "the sweep", |_| !old.exists()).await;
+        assert!(young.exists() && fits.exists());
         let _ = std::fs::remove_dir_all(dir);
     }
 

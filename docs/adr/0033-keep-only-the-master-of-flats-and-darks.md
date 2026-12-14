@@ -30,3 +30,11 @@ A flat or dark was saved as the raw frame sequence (`.ser`, 57 to 114 MB per fla
 - An old reader that looks for `<stem>.ser` of a library entry finds nothing once the frames are deleted: `rustflare-stack` reads the master, other tools must read `_master.fits`.
 - Deleting a `.ser` from the file manager keeps the entry's note when its master exists.
 - Hardware: not run on a camera. The 8-bit path (scaled by 257, as the SER reader does) is covered by the same arithmetic but has no test with real 8-bit frames.
+
+## Addendum: a stopped run, and orphan raw files (issue #436)
+
+A flat, dark or flat-dark run that is stopped (or fails) used to leave its raw `.ser` in the library with no master, and a run stopped before its first frame left a file whose header says 0 frames. Now: with at least `MIN_INTERRUPTED_FRAMES` (8) frames taken, the stop builds the master from them, with the same save and read back as a finished run, and only then deletes the frames; the note says `interrupted: true` and `interrupted, N frames`, and a notice tells the owner. With fewer frames the raw file is deleted at once (a mean of a few frames is a poor flat and a poor dark, and the notice says so); the setting that keeps calibration frames keeps those few frames too, except a file with no frame at all, which is always removed. A master that cannot be saved leaves the frames, as before.
+
+Eight is a judgement: it is enough to average away most of the noise of a flat or dark and few enough that a run stopped early is still worth keeping; a stopped flat or dark is never made the live-view flat or dark (the owner did not finish it), it only enters the library.
+
+A sweep removes orphan raw files, at start-up and after each run: a `.ser` in `calibration/<camera>/darks|flats/` that has no master and no note of the same stem (every finished run, and every library from before the masters, has a note) and was last written more than a day ago, never the entry being written now. Before it removes anything it logs an event `calibration_orphans_removed` listing the files. It never looks outside the calibration library, never touches a `.ser` that has a master or a note (a library from before the masters still needs its frames), and a file in doubt stays.
