@@ -1501,7 +1501,10 @@ impl Camera for QhyCam {
         match req.on {
             Some(true) => {
                 self.cool_on = true;
-                self.send_cooler_target()?;
+                if let Err(e) = self.send_cooler_target() {
+                    self.cool_on = false; // the camera did not take it: the cooler is not on in the app either
+                    return Err(e);
+                }
             }
             Some(false) => {
                 self.cool_on = false; // the keep-alive stops first, whatever the write below says

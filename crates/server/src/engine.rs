@@ -6391,7 +6391,7 @@ impl Engine {
         // Analysis (statistics, histogram, Sun location, tracking) runs at ~10 Hz regardless of the camera's
         // frame rate: it is far more than guiding needs, and it keeps fast cameras free for recording.
         let mut mean = self.last_mean;
-        if now.duration_since(self.last_analysis) >= analysis_gap(self.status.perf.analysis_ms) {
+        if now.duration_since(self.last_analysis) >= analysis_gap(self.status.perf.analysis_ms, frame.width as u64 * frame.height as u64) {
             self.last_analysis = now;
             let t_an = Instant::now();
             let t_st = Instant::now();
@@ -9308,8 +9308,9 @@ fn model_gate_floor(profile: &str) -> f64 {
 /// between frames, so it must not spend more than a quarter of its time on it: a frame of 61 MP (a QHY600) takes about 250 ms to analyse on a fast computer and about a
 /// second on a Pi, and 4 times that is the gap then (never more than 5 s). Frames of the cameras of 12 MP and less take a few milliseconds and see no change. Audit of
 /// 2026-12-14, ADR 0055.
-fn analysis_gap(analysis_ms: f64) -> Duration {
-    let wanted = if analysis_ms.is_finite() && analysis_ms > 0.0 { analysis_ms * 4.0 } else { 0.0 };
+fn analysis_gap(analysis_ms: f64, pixels: u64) -> Duration {
+    // only frames above 16 MP (a debug build, a loaded computer or a slow Pi must not slow the analysis of a planetary camera's frames)
+    let wanted = if pixels > 16_000_000 && analysis_ms.is_finite() && analysis_ms > 0.0 { analysis_ms * 4.0 } else { 0.0 };
     Duration::from_millis(100).max(Duration::from_secs_f64(wanted / 1000.0)).min(Duration::from_secs(5))
 }
 
@@ -9409,13 +9410,13 @@ mod roi_tests {
 
     #[test]
     fn the_analysis_keeps_to_a_quarter_of_the_engines_time_on_huge_frames() {
-        assert_eq!(analysis_gap(0.0), Duration::from_millis(100), "no measurement yet");
-        assert_eq!(analysis_gap(f64::NAN), Duration::from_millis(100));
-        assert_eq!(analysis_gap(8.0), Duration::from_millis(100), "a planetary camera: 10 a second as before");
-        assert_eq!(analysis_gap(25.0), Duration::from_millis(100), "a 12 MP frame");
-        assert_eq!(analysis_gap(250.0), Duration::from_millis(1000), "61 MP on a fast computer");
-        assert_eq!(analysis_gap(1000.0), Duration::from_millis(4000), "61 MP on a Pi");
-        assert_eq!(analysis_gap(60_000.0), Duration::from_secs(5), "never more than 5 s");
+        assert_eq!(analysis_gap(0.0, 61_000_000), Duration::from_millis(100), "no measurement yet");
+        assert_eq!(analysis_gap(f64::NAN, 61_000_000), Duration::from_millis(100));
+        assert_eq!(analysis_gap(8.0, 61_000_000), Duration::from_millis(100), "a planetary camera: 10 a second as before");
+        assert_eq!(analysis_gap(900.0, 2_000_000), Duration::from_millis(100), "a frame of 12 MP or less is never slowed, however long the analysis took (a debug build)");
+        assert_eq!(analysis_gap(250.0, 61_000_000), Duration::from_millis(1000), "61 MP on a fast computer");
+        assert_eq!(analysis_gap(1000.0, 61_000_000), Duration::from_millis(4000), "61 MP on a Pi");
+        assert_eq!(analysis_gap(60_000.0, 61_000_000), Duration::from_secs(5), "never more than 5 s");
     }
 
     /// Read modes through the real engine and the simulator: the select is in the status, a change is remembered per camera and applied when the camera opens again, a camera
