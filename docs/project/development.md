@@ -70,6 +70,8 @@ A flaky test costs everyone a re-run, and a test that is re-run until it passes 
 
 **Branch protection.** Once the repository has moved to the `skyctl-space` organization, the `Main` ruleset is to require the check *CI passed* and a merge queue; the workflow already runs on the `merge_group` event so that is possible. Until then "CI passed" is checked by habit.
 
+**The old name.** <!-- rustflare-legacy -->SkyCtl was called RustFlare up to 0.24 (ADR 0059). The old name stays only as compatibility, each place marked `rustflare-legacy` (a line, a block between `rustflare-legacy:begin` and `rustflare-legacy:end`, or a file), and is removed in 0.27: the `RUSTFLARE_*` aliases (`crates/core/src/env.rs`), the copy of `rustflare.json`, the `rustflare-*` command links and the transitional package (`scripts/build-transitional-deb.sh`), the old hotspot profile, the old `postinst` migration. `scripts/rename-to-skyctl.sh --check` lists anything else that still says it. The test of the move from the old package runs in CI (`scripts/test-upgrade-from-rustflare.sh`, three images, with a stand-in for `systemctl` because a container has no systemd) and by hand on a throwaway Debian or Ubuntu.
+
 ## Releasing
 
 1. Bump `version` under `[workspace.package]` in `Cargo.toml`, commit.

@@ -1,6 +1,7 @@
 {
   "about.acknowledgements": "Remerciements",
   "about.ephemeris": "Positions du Soleil et de la Lune : VSOP87 (Bretagnon et Francou 1988) et ELP2000-82B (Chapront-Touzé et Chapront 1983), tables numériques de l'IMCCE, Observatoire de Paris.",
+  "about.formerly": "SkyCtl s'appelait RustFlare jusqu'à la version 0.24 (le même programme sous un autre nom).",
   "about.notices": "Les mentions et licences des bibliothèques fournies avec SkyCtl se trouvent dans /usr/share/doc/skyctl/ sur l'ordinateur.",
   "about.touptek_sdk": "SDK ToupTek (libtoupcam), version {version}, © ToupTek, utilisé pour piloter les caméras ToupTek et compatibles.",
   "about.touptek_sdk_no_version": "SDK ToupTek (libtoupcam), © ToupTek, utilisé pour piloter les caméras ToupTek et compatibles.",
@@ -2596,7 +2597,7 @@
   "storage.b_gb": "{b} GB",
   "storage.b_tb": "{b} TB",
   "storage.can_t_change_storage_while": "Impossible de changer le stockage pendant un enregistrement ou une écriture.",
-  "storage.captures_go_in_a_skyctl": "Les enregistrements vont dans un dossier <code>skyctl</code> du disque.",
+  "storage.captures_go_in_a_skyctl": "Les enregistrements vont dans un dossier <code>skyctl</code> du disque (un disque qui contient déjà le dossier de l'ancien nom continue de l'utiliser).",
   "storage.change": "Changer",
   "storage.choose_a_drive": "choisir un disque…",
   "storage.choose_a_drive_in_the": "Choisissez d'abord un disque dans la liste.",
@@ -2988,5 +2989,6 @@
   "vocab.best_frames_stack": "Meilleures images + stack",
   "vocab.keep_video": "Vidéo",
   "vocab.stack_only": "Stack seul",
-  "vocab.video_stack": "Vidéo + stack"
+  "vocab.video_stack": "Vidéo + stack",
+  "srv.notice.old_environment_names_are_still_used": "Ces réglages utilisent encore les anciens noms : {names}. Ils fonctionnent pour l'instant ; renommez-les pour qu'ils commencent par SKYCTL_ (les anciens noms cesseront de fonctionner dans la version 0.27)."
 }

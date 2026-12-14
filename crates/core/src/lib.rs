@@ -5,6 +5,7 @@
 
 pub mod camera;
 pub mod cover;
+pub mod env;
 pub mod error;
 pub mod filterwheel;
 pub mod focuser;

@@ -12,6 +12,7 @@
 | Saved settings | `/var/lib/skyctl/skyctl.json` (site, optics and optical setups, profile, flats and darks, guiding, colour, coronagraph, storage, startup, UI layout) |
 | Stacker settings | `/var/lib/skyctl/stack.json` and `stack-status.json`, see [Stacking](../guide/stacking.md) |
 | Logs | `/var/lib/skyctl/logs/<date>/` (events, mount) and `logs/<date>/` on the capture drive, see [Debugging](debugging.md) |
+| Capture folder on a drive | `<drive>/skyctl`; a drive that already holds a `rustflare` folder (made before the program was renamed) keeps using it, as it is | <!-- rustflare-legacy -->
 
 ## The environment file
 
@@ -23,6 +24,10 @@
 | `SKYCTL_DATA_DIR` | Default capture folder on the SD card. A drive chosen in the UI takes precedence |
 | `SKYCTL_PASSWORD` | Password for the UI and API (HTTP Basic, any user name). On a plain http page the password is not encrypted: use it on a network you trust |
 | `SKYCTL_CONFIG`, `SKYCTL_WEB_DIR` | The settings file and the folder of the web UI (the service runs in `/var/lib/skyctl`, so the default `skyctl.json` lands there; the package sets the web folder) |
+
+### Names from before the rename
+
+The program was called RustFlare up to version 0.24 and its settings began with `RUSTFLARE_`. Until version 0.27 every `RUSTFLARE_X` that has no `SKYCTL_X` still works: the program reads it as `SKYCTL_X`, writes one line in the log ("RUSTFLARE_BIND is deprecated, use SKYCTL_BIND (supported until 0.27)") and shows one notice in the status bar. When both are set, the `SKYCTL_` one wins. The package copies the lines of an edited `/etc/default/rustflare` to `/etc/default/skyctl` under the new names, and keeps the old file as `/etc/default/rustflare.migrated-to-skyctl`. The settings file `rustflare.json` is copied to `skyctl.json` on the first start (the old file stays, so going back to the old package finds it). See [Updating](../guide/updating.md#moving-from-rustflare). <!-- rustflare-legacy -->
 
 ## Helper commands
 

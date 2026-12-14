@@ -28,3 +28,5 @@ and the Pi should not need a Rust or Node toolchain (a Pi 5 compiles the workspa
 - Install is `sudo apt install ./rustflare_*.deb`; update is `sudo rustflare-update`; remove is `sudo apt remove rustflare`.
 - The bundled vendor library (`playerone-sdk-sys`) is closed source and redistributed inside the package; check its terms before publishing packages publicly (see [ADR 0006](0006-playerone-via-vendor-sdk.md)).
 - Only arm64 is packaged. An amd64 package would be a second matrix entry.
+
+**Now (ADR 0059):** the package is `skyctl` (`sudo apt install ./skyctl_*.deb`, `sudo apt remove skyctl`), the program is in `/opt/skyctl`, the service is `skyctl`, and the commands are `skyctl-diag`, `skyctl-user`, `skyctl-hotspot` (the old names work as links for one release). The text above says what it said when it was decided.

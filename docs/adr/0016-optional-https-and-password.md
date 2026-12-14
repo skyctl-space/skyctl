@@ -26,3 +26,5 @@ The private-certificate HTTPS setup (`rustflare-tls`, the HTTPS listener on port
 - **The password stays** and does not change: HTTP Basic, any user name. Over plain HTTP it is not encrypted, so the documentation and the setting's hint say so: use it on a network you trust. A session and login design is planned separately.
 - **The phone's location** is not offered: a browser shares it only on a secure page. The screen says so and asks for the latitude and longitude.
 - **A secure page** will come from a remote link (Tailscale or Cloudflare, planned), not from a certificate on the Pi.
+
+**Now (ADR 0059):** the password is set in `/etc/default/skyctl` as `SKYCTL_PASSWORD` (`RUSTFLARE_PASSWORD` still works until 0.27, and a box that had it is migrated by the package). The text above says what it said when it was decided.

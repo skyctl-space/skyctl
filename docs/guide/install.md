@@ -62,6 +62,9 @@ sudo apt update && sudo apt full-upgrade -y
 
 ## 3. Install SkyCtl (both paths)
 
+!!! note "Already running RustFlare?" <!-- rustflare-legacy -->
+    Do not follow this page: [Moving from RustFlare](updating.md#moving-from-rustflare) moves your box in one go and keeps everything. <!-- rustflare-legacy -->
+
 **From the signed apt repository (recommended: later updates are one command).** On the Pi or the Linux computer (the architecture, arm64 or amd64, is filled in for you):
 
 ```sh

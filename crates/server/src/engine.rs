@@ -2237,6 +2237,11 @@ impl Engine {
 
     /// At the first tick after a start: a plan on file was running when the app ended.
     fn load_plan_at_start(&mut self) {
+        // settings still given under their old names (before SkyCtl): they work until 0.27, the log says so once at the start, and so does the status bar
+        let old_names = skyctl_core::env::legacy_names_used();
+        if !old_names.is_empty() {
+            self.notice_key("info", "notice.old_environment_names_are_still_used", &[("names", old_names.join(", "))]);
+        }
         match crate::seqplan::load(&self.plan_file()) {
             crate::seqplan::Loaded::None => {}
             crate::seqplan::Loaded::Ignored(why) => self.notice_key("warning", "notice.it_was_ignored_no_sequence_was", &[("why", why.to_string())]),

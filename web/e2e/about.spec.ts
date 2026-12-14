@@ -15,6 +15,8 @@ test('About acknowledges the ToupTek SDK with its version', async ({ page }) => 
   const status = await (await page.request.get('/api/status')).json()
   expect(status.toupcam_sdk.version, 'the status names the SDK version').toMatch(/^60\.\d+\.\d{8}$/)
   await expect(d.getByTestId('about-version')).toContainText(`SkyCtl ${status.version}`)
+  // the old name, for one release (ADR 0059)
+  await expect(d.getByTestId('about-formerly')).toHaveText('SkyCtl was called RustFlare up to version 0.24 (the same program under a new name).') // rustflare-legacy
   await expect(d.getByTestId('about-touptek')).toHaveText(`ToupTek SDK (libtoupcam), version ${status.toupcam_sdk.version}, © ToupTek, used to drive ToupTek and compatible cameras.`)
   // QHY's SDK (ADR 0055): the same, with the version of the manifest
   expect(status.qhy_sdk.version, 'the status names the QHY SDK version').toMatch(/^\d{2}\.\d{2}\.\d{2}$/)

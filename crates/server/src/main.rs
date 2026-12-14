@@ -80,9 +80,17 @@ struct Args {
     diag_cameras: bool,
 }
 
-#[tokio::main]
-async fn main() -> std::io::Result<()> {
+fn main() -> std::io::Result<()> {
+    // the old names of the settings (the variables that began with the old product name) are copied to the new ones before any thread exists (set_var is only safe then), and before clap reads them
+    let old_names = skyctl_core::env::adopt_legacy_names();
+    tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(run(old_names))
+}
+
+async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,zbus=warn,tracing=warn")).init();
+    for line in &old_names {
+        log::warn!("{line}");
+    }
     // Frames are several MB. With glibc's defaults each one is a fresh mmap that is page-faulted in and unmapped again
     // (hundreds of MB/s of kernel work). Keeping big blocks on the heap lets freed frame buffers be reused as they are.
     #[cfg(target_os = "linux")]
@@ -98,6 +106,9 @@ async fn main() -> std::io::Result<()> {
         log::warn!("no web UI at {} (build it with `npm run build` in web/); the API still works", args.web_dir.display());
     }
 
+    if let Some(old) = config::adopt_legacy_settings(&args.config_file) {
+        log::info!("first start under the new name: the settings of {} were copied to {} (the old file is kept)", old.display(), args.config_file.display());
+    }
     let storage = std::sync::Arc::new(storage::Storage::load(args.config_file, args.data_dir));
     log::info!("captures go to {}", storage.dir().display());
     let stretch = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));

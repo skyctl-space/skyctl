@@ -11,9 +11,9 @@
 # Wi-Fi ends). So `up` asks for --yes and, unless you pass --keep, switches back to the previous network by itself
 # after N minutes (default 30), which also protects you from locking yourself out.
 set -eu
-PROFILE="${SKYCTL_HOTSPOT_PROFILE:-SkyCtl-hotspot}"
-IFACE="${SKYCTL_WIFI_IFACE:-}"
-STATE_DIR="${SKYCTL_STATE_DIR:-/var/lib/skyctl}"
+PROFILE="${SKYCTL_HOTSPOT_PROFILE:-${RUSTFLARE_HOTSPOT_PROFILE:-SkyCtl-hotspot}}" # rustflare-legacy: the old variable names work until 0.27
+IFACE="${SKYCTL_WIFI_IFACE:-${RUSTFLARE_WIFI_IFACE:-}}" # rustflare-legacy
+STATE_DIR="${SKYCTL_STATE_DIR:-${RUSTFLARE_STATE_DIR:-/var/lib/skyctl}}" # rustflare-legacy
 PREV_FILE="$STATE_DIR/hotspot.previous"
 DRY=0
 
@@ -54,6 +54,13 @@ while [ $# -gt 0 ]; do
 done
 
 need_nm
+# rustflare-legacy:begin
+# A profile made under the old name ("RustFlare-hotspot", SSID "RustFlare-<host>") is found and used as it is when there is no profile of the new
+# name: the phone has that Wi-Fi saved, and a renamed network would be a new one it does not know. New profiles are called SkyCtl-<host> (ADR 0059).
+if [ -z "${SKYCTL_HOTSPOT_PROFILE:-${RUSTFLARE_HOTSPOT_PROFILE:-}}" ] && ! exists && nmcli -t -f NAME connection show | grep -qx "RustFlare-hotspot"; then
+  PROFILE="RustFlare-hotspot"
+fi
+# rustflare-legacy:end
 pick_iface
 case "$cmd" in
 status)

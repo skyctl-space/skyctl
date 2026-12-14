@@ -218,7 +218,7 @@ jobs:
   ci:
     name: CI passed
     if: always()
-    needs: [unit, eclipse, smoke, browser, package-arm64, package-amd64, install-amd64] # a skipped eclipse job (nothing it depends on changed) is not a failure
+    needs: [unit, eclipse, smoke, browser, package-arm64, package-amd64, install-amd64, upgrade-from-rustflare] # rustflare-legacy: the job for the move from the old name; a skipped eclipse job (nothing it depends on changed) is not a failure
     runs-on: ubuntu-latest
     steps:
       - name: Every check passed
@@ -337,6 +337,15 @@ jobs:
         with:
           name: skyctl-amd64-deb
           path: dist
+      - name: The package holds no path of the old name, and says what it replaces
+        run: |
+          # rustflare-legacy:begin
+          # (a package of the old name's paths would collide with the transitional package's links, and a path left behind is a rename that was missed)
+          if dpkg-deb -c dist/skyctl_*_amd64.deb | awk '{print $NF}' | grep -i rustflare; then echo 'a path of the old name is in the package'; exit 1; fi
+          dpkg-deb -f dist/skyctl_*_amd64.deb Breaks Replaces | grep -c 'rustflare (<< 0.25.0~)' | grep -qx 2
+          dpkg-deb -f dist/rustflare_*_all.deb Package Architecture Depends
+          dpkg-deb -c dist/rustflare_*_all.deb | grep -c 'usr/bin/rustflare-' | grep -qx 6
+          # rustflare-legacy:end
       - name: Install the package
         run: |
           DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/skyctl_*_amd64.deb
@@ -399,3 +408,35 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get remove -y skyctl
           ls /etc/polkit-1/rules.d
           test -z "$(ls /etc/polkit-1/rules.d | grep skyctl)"
+
+  # rustflare-legacy:begin
+  # A box that has the last released package of the old name (RustFlare 0.24.0) moves to SkyCtl (ADR 0059): the account is renamed with the same number, the
+  # settings and the folder move, the drop-ins and the polkit rules follow, the old apt source is rewritten, the old commands still work, the old settings names
+  # still work and the log says to change them, and the way back (the recipe of the message to users) works. Three ways in: A the manual's `apt install skyctl`,
+  # B `apt full-upgrade` on a box that never read it (the old source serves the new packages), C a person who had switched the old service off. A CONTAINER HAS NO
+  # systemd: the test uses a stand-in for systemctl, so what it proves is the package scripts and the program, not systemd (scripts/test-upgrade-from-rustflare.sh
+  # says what a real machine must still show; the owner's Pi does).
+  upgrade-from-rustflare:
+    name: Upgrade from RustFlare 0.24.0 (${{ matrix.image }}, way ${{ matrix.way }})
+    needs: package-amd64
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04"]
+        way: ["A", "B"]
+        include:
+          - image: "debian:12"
+            way: "C"
+    container: ${{ matrix.image }}
+    steps:
+      - name: Tools the checkout needs
+        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates git
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: skyctl-amd64-deb
+          path: dist
+      - name: Move a RustFlare 0.24.0 box to SkyCtl, check it, go back
+        run: scripts/test-upgrade-from-rustflare.sh dist ${{ matrix.way }}
+  # rustflare-legacy:end

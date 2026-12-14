@@ -25,10 +25,10 @@ import tempfile
 import time
 import urllib.request
 
-API = os.environ.get("SKYCTL_API", "https://localhost:8443")
-STATE_DIR = os.environ.get("SKYCTL_DIAG_DIR", "/var/lib/skyctl-diag")
-APP_DIR = os.environ.get("SKYCTL_APP_DIR", "/opt/skyctl")
-APP_DATA = os.environ.get("SKYCTL_DATA_STATE", "/var/lib/skyctl")
+API = os.environ.get("SKYCTL_API") or os.environ.get("RUSTFLARE_API", "https://localhost:8443")  # rustflare-legacy: until 0.27
+STATE_DIR = os.environ.get("SKYCTL_DIAG_DIR") or os.environ.get("RUSTFLARE_DIAG_DIR", "/var/lib/skyctl-diag")  # rustflare-legacy: until 0.27
+APP_DIR = os.environ.get("SKYCTL_APP_DIR") or os.environ.get("RUSTFLARE_APP_DIR", "/opt/skyctl")  # rustflare-legacy: until 0.27
+APP_DATA = os.environ.get("SKYCTL_DATA_STATE") or os.environ.get("RUSTFLARE_DATA_STATE", "/var/lib/skyctl")  # rustflare-legacy: until 0.27
 UNIT = "skyctl"
 WATCH_UNIT = "skyctl-diag-watch"
 WATCH_LOG_MAX = 20 * 1024 * 1024

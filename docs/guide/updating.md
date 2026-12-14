@@ -13,6 +13,41 @@ sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb      # installs or 
 
 There is no update command on the computer: it only changes when you install a package (or run `apt upgrade` with the repository below).
 
+## Moving from RustFlare <!-- rustflare-legacy -->
+
+<!-- rustflare-legacy:begin -->
+SkyCtl was called RustFlare up to version 0.24. Version 0.25 is the first under the new name, and it is the same program: your settings, the guiding calibration, the pointing offset, the calibration masters and the recordings are kept, and nothing on a capture drive is moved or renamed (a drive that has a `rustflare` folder keeps using it). Do this once, when no recording is running:
+
+```sh
+sudo systemctl stop rustflare rustflare-stack            # stop the old service
+sudo cp -a /etc/default/rustflare /root/rustflare.default.bak 2>/dev/null; sudo tar czf /root/rustflare-state.tgz --exclude=rustflare/captures -C /var/lib rustflare   # a backup of the settings (not the recordings)
+curl -fsSL https://ddompe.github.io/rustflare/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+sudo rm -f /etc/apt/sources.list.d/rustflare.list
+sudo apt update && sudo apt install skyctl
+```
+
+(Someone who never reads this is moved by `sudo apt update && sudo apt full-upgrade` from the old address; that also installs a small package called `rustflare` that only keeps the old command names working.)
+
+**What the package does for you:** the service account `rustflare` is renamed `skyctl` with the same user number (so every file it owns stays its own), `/var/lib/rustflare` becomes `/var/lib/skyctl` (a link is left at the old path), the settings you had in `/etc/default/rustflare` go to `/etc/default/skyctl` under their new names, the login you chose with `rustflare-user` is kept, the permission files are replaced, and the services are switched on again (left off if you had switched the old one off).
+
+**Check:** `systemctl is-active skyctl` says `active`; open `http://<your-pi>.local:8080` as before. The status bar shows the new version, and your drive, site and calibration are there. If you had a password, the browser asks for it once more (the login name changed from RustFlare to SkyCtl). The commands are now `skyctl-diag`, `skyctl-user`, `skyctl-hotspot`, and so on; the old names still work for one release. The settings names start with `SKYCTL_`; the old `RUSTFLARE_` names still work until version 0.27 (the status bar says when one is in use). On an iPhone, delete the Home Screen icon and add it again to see the new name.
+
+**If something is wrong, go back:**
+
+```sh
+sudo systemctl stop skyctl skyctl-stack
+sudo apt remove skyctl
+sudo rm /var/lib/rustflare && sudo mv /var/lib/skyctl /var/lib/rustflare     # only if /var/lib/rustflare is a link
+sudo usermod -l rustflare -d /var/lib/rustflare skyctl && sudo groupmod -n rustflare skyctl   # only if the account was renamed
+sudo apt install --allow-downgrades rustflare=0.24.0-1
+sudo mv /etc/default/rustflare.migrated-to-skyctl /etc/default/rustflare 2>/dev/null     # your old settings, if you had edited them
+sudo systemctl restart rustflare
+```
+
+and tell us what you saw (`sudo skyctl-diag`, or `sudo rustflare-diag` after going back, makes one file to send).
+<!-- rustflare-legacy:end -->
+
 ## Tracking and guiding after an update or a restart
 
 If the service restarts while a real camera is tracking (an update, a crash, a reboot of the Pi), the tracker and then guiding start again by themselves once the camera and the mount are back and the target is found, within 15 minutes of the restart; a notice says so. The Sun is held where it was (the middle of the frame, or the place you held). Pressing **Stop tracking** or **Stop guiding** first means nothing is resumed. A sequence (bursts, lanes) that was recording is started again too ([Record](record.md#a-sequence-that-carries-on-by-itself)); tracking and guiding are not started by that, they come back only as described here. (Tracking and guiding: not for the simulated camera.)

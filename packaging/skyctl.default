@@ -1,7 +1,9 @@
 # SkyCtl settings (systemd EnvironmentFile). Restart after editing:  sudo systemctl restart skyctl
+# The commented lines show what the program does without them: remove the # of a line to change it. The data directory is the one line that is set,
+# because the program's own default is a relative folder. (Migrated settings of the old name are added below by the package, never edited here.)
 
 # Address and port to listen on (plain HTTP). Without a password below there is NO authentication: trusted networks only.
-SKYCTL_BIND=0.0.0.0:8080
+#SKYCTL_BIND=0.0.0.0:8080
 
 # Default capture directory (on the SD card). You normally choose a USB drive in the web UI
 # (Storage panel); that choice is saved in /var/lib/skyctl/skyctl.json and takes precedence over this.

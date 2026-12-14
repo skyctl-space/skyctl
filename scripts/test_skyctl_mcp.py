@@ -158,6 +158,12 @@ class PiTests(unittest.TestCase):
         self.assertIn("Do not change anything", m)
         self.assertEqual(self.rpc(s, "prompts/get", {"name": "nope"})["error"]["code"], -32602)
 
+    def test_the_old_resource_scheme_is_still_read_until_0_27(self):
+        s = self.server()
+        r = self.rpc(s, "resources/read", {"uri": "rustflare://events"})["result"]["contents"][0]  # rustflare-legacy
+        self.assertEqual(r["uri"], "skyctl://events")
+        self.assertIn("capture_end", r["text"])
+
     def test_the_password_is_sent_as_basic_auth(self):
         SEEN.clear()
         self.rpc(self.server(password="s3cret"), "tools/call", {"name": "get_api_status"})

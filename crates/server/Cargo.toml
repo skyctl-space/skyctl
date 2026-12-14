@@ -71,6 +71,12 @@ depends = "libc6 (>= 2.35), libstdc++6, libgcc-s1, libusb-1.0-0, libudev1, usbut
 # usbutils (lsusb: the first thing a camera that is not found needs) and pciutils (lspci: which USB controller) are read by skyctl-diag; ZWO's libraries (camera, filter wheel, EAF) ship in the package under /opt/skyctl/lib (ADR 0043), so libasi is no longer wanted; libstdc++6 and libudev1 are what those libraries need; bluez is for a Bluetooth mount; avahi-daemon gives the <name>.local address; astrometry.net is the plate solver (its index files are downloaded from More, Plate solving)
 recommends = "bluez, avahi-daemon, astrometry.net, pciutils"
 maintainer-scripts = "../../packaging/"
+# rustflare-legacy:begin
+# the package of the old name (RustFlare, up to 0.24): this one takes over (ADR 0059). Versioned Breaks and Replaces, as Debian policy has it for a rename; the
+# transitional package `rustflare` 0.25 (scripts/build-transitional-deb.sh) depends on this one and carries the old command names
+breaks = "rustflare (<< 0.25.0~)" # rustflare-legacy
+replaces = "rustflare (<< 0.25.0~)"
+# rustflare-legacy:end
 conf-files = ["/etc/default/skyctl"]
 assets = [
   ["../../packaging/10-cpu-pinning.conf.example", "usr/share/skyctl/", "644"],
@@ -85,6 +91,8 @@ assets = [
   ["../../packaging/skyctl-stack.service", "lib/systemd/system/", "644"],
   ["target/release/skyctl-stack", "usr/bin/", "755"],
   ["../../packaging/skyctl.default", "etc/default/skyctl", "644"],
+  # the key that signs the apt repository (the same key as before the rename): the migration of the old apt source points at it
+  ["../../packaging/skyctl-archive-keyring.gpg", "usr/share/keyrings/", "644"],
   ["../../packaging/99-skyctl.rules", "lib/udev/rules.d/", "644"],
   ["../../packaging/50-skyctl-persistent-journal.conf", "etc/systemd/journald.conf.d/", "644"],
   ["../../packaging/skyctl-user", "usr/bin/", "755"],

@@ -48,7 +48,17 @@ jobs:
           for tag in $(gh release list --limit 100 --json tagName -q '.[].tagName'); do
             for arch in arm64 amd64; do
               gh release download "$tag" --pattern "skyctl_*_${arch}.deb" --dir "site/pool/main/$arch" || true
+              # rustflare-legacy:begin
+              # the packages of the old name stay in the pool (the old releases: a person can go back to a version, and a box that has them upgrades through
+              # the transitional package, ADR 0057)
+              gh release download "$tag" --pattern "rustflare_*_${arch}.deb" --dir "site/pool/main/$arch" || true
+              # rustflare-legacy:end
             done
+            # rustflare-legacy:begin
+            # the transitional package is architecture "all": it is listed in both Packages files
+            gh release download "$tag" --pattern "rustflare_*_all.deb" --dir "site/pool/main/arm64" || true
+            gh release download "$tag" --pattern "rustflare_*_all.deb" --dir "site/pool/main/amd64" || true
+            # rustflare-legacy:end
           done
           ls -la site/pool/main/*
       - name: Build and sign the repository
@@ -72,6 +82,11 @@ jobs:
           printf '%s' "$GPG_PASSPHRASE" | $GPG --armor --detach-sign -o dists/stable/Release.gpg dists/stable/Release
           gpg --export "$KEYID" > skyctl.gpg
           gpg --armor --export "$KEYID" > skyctl.asc
+          # rustflare-legacy:begin
+          # the key file under its old name too, for one more release: a box that follows the manual of the old name fetches it from here
+          cp skyctl.gpg rustflare.gpg
+          cp skyctl.asc rustflare.asc
+          # rustflare-legacy:end
           cat > index.html <<'HTML'
           <!doctype html><title>SkyCtl apt repository</title>
           <h1>SkyCtl</h1>

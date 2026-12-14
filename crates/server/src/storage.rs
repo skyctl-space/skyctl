@@ -372,7 +372,7 @@ impl Storage {
         out.extend(mounts.iter().filter(|m| is_removable_mount(&m.point)).map(|m| {
             // judged on the drive itself: the `skyctl` folder is created when selected
             let mut i = describe(&m.point, Some(&m.point), &mounts);
-            i.path = m.point.join("skyctl").display().to_string();
+            i.path = capture_folder(&m.point).display().to_string();
             i
         }));
         // another disk or partition of the computer itself (a mini PC with a small system partition and a big `/home`)
@@ -641,12 +641,22 @@ fn service_home() -> Option<PathBuf> { None }
 #[cfg(not(unix))]
 fn service_user() -> String { "skyctl".into() }
 
+// rustflare-legacy:begin
+/// The name of the folder for recordings under `parent`: `skyctl`, unless the drive already holds one called `rustflare` (the name before the
+/// rename to SkyCtl, ADR 0059), which is used as it is: a drive's recordings are never split over two folders, and nothing is moved.
+const OLD_FOLDER_NAME: &str = "rustflare"; // rustflare-legacy
+pub fn capture_folder(parent: &Path) -> PathBuf {
+    let old = parent.join(OLD_FOLDER_NAME);
+    if old.is_dir() { old } else { parent.join("skyctl") }
+}
+// rustflare-legacy:end
+
 /// Where the folder for recordings goes on the partition mounted at `point`, and the folder that must be writable to make it: in the home of the
 /// account the service runs as when that home is on the partition, otherwise at the top of the partition.
 fn candidate_folder(point: &Path, home: Option<&Path>) -> (PathBuf, PathBuf) {
     match home {
-        Some(h) if h.starts_with(point) && h != point => (h.join("skyctl"), h.to_path_buf()),
-        _ => (point.join("skyctl"), point.to_path_buf()),
+        Some(h) if h.starts_with(point) && h != point => (capture_folder(h), h.to_path_buf()),
+        _ => (capture_folder(point), point.to_path_buf()),
     }
 }
 
@@ -745,6 +755,19 @@ mod tests {
         assert!(!usb_link_is_slow("ZWO ASI533MC Pro", 5000));
         assert!(!usb_link_is_slow("ZWO ASI120MM Mini", 480));
     }
+
+    #[test]
+    fn a_drive_that_holds_a_rustflare_folder_keeps_using_it() { // rustflare-legacy:begin
+        let base = std::env::temp_dir().join(format!("skyctl-folder-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (old_drive, new_drive) = (base.join("old"), base.join("new"));
+        std::fs::create_dir_all(old_drive.join("rustflare")).unwrap();
+        std::fs::create_dir_all(&new_drive).unwrap();
+        assert_eq!(capture_folder(&old_drive), old_drive.join("rustflare"), "the existing folder is used, never a second one");
+        assert_eq!(capture_folder(&new_drive), new_drive.join("skyctl"), "a drive chosen fresh gets the new name");
+        assert_eq!(candidate_folder(&old_drive, None).0, old_drive.join("rustflare"));
+        let _ = std::fs::remove_dir_all(&base);
+    } // rustflare-legacy:end
 
     #[test]
     fn fat_has_a_file_limit_others_do_not() {

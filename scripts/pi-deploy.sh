@@ -13,6 +13,12 @@ DEB="$(ls -t dist/skyctl_*_arm64.deb | head -1)"; echo "package: $DEB"
 STATE="$(ssh "$HOST" 'curl -sk -m 10 https://localhost:8443/api/status || curl -s -m 10 http://localhost:8080/api/status' | python3 -c 'import sys,json; print(json.load(sys.stdin)["capture"]["state"])' || echo unknown)"
 echo "capture state on the Pi: $STATE"
 if [ "$STATE" != "idle" ] && [ "$FORCE" != 1 ]; then echo "not idle: stop the recording first, or use --force" >&2; exit 1; fi
-scp -q "$DEB" "$HOST:/tmp/rf.deb"
-ssh "$HOST" 'sudo apt-get install -y --allow-downgrades -o Dpkg::Options::=--force-confold /tmp/rf.deb 2>&1 | tail -2; rm -f /tmp/rf.deb; sleep 8; systemctl is-active skyctl'
+# rustflare-legacy:begin
+# A box that still has the package of the old name needs the transitional package of that name in the same apt call (until 0.27; ADR 0059): it carries the
+# old command names and stops the old units, and without it apt would offer to remove the old package instead
+OLD_DEB="$(ls -t dist/rustflare_*_all.deb 2>/dev/null | head -1 || true)"
+# rustflare-legacy:end
+scp -q "$DEB" "$HOST:/tmp/sc.deb"
+[ -n "$OLD_DEB" ] && scp -q "$OLD_DEB" "$HOST:/tmp/sc-transitional.deb"
+ssh "$HOST" 'sudo apt-get install -y --allow-downgrades -o Dpkg::Options::=--force-confold /tmp/sc.deb $(ls /tmp/sc-transitional.deb 2>/dev/null) 2>&1 | tail -2; rm -f /tmp/sc.deb /tmp/sc-transitional.deb; sleep 8; systemctl is-active skyctl'
 ssh "$HOST" 'curl -sk -m 10 https://localhost:8443/api/status || curl -s -m 10 http://localhost:8080/api/status' | python3 -c 'import sys,json; d=json.load(sys.stdin); print("camera:", d["camera"] and d["camera"]["name"], "| mount:", d["mount"] and d["mount"]["info"])'
