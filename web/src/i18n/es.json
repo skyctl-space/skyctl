@@ -1109,6 +1109,8 @@
   "glossary.ram-buffer.term": "Búfer de RAM",
   "glossary.raw.short": "Datos sin procesar, directamente del sensor. RustFlare siempre graba en bruto; cualquier color o estiramiento que veas es solo para mostrar.",
   "glossary.raw.term": "En bruto (raw)",
+  "glossary.read-mode.short": "Una forma de leer el sensor de la cámara, con el nombre del fabricante (una QHY268 tiene Photographic, High Gain y Extended Full Well; una QHY294 lee 11,7 o 46,8 megapíxeles). Cambia el ruido, la capacidad del pozo y a veces el tamaño de imagen, y la cámara se reinicia al cambiarlo; hay que volver a tomar *darks* y *flats*.",
+  "glossary.read-mode.term": "Modo de lectura",
   "glossary.reducer.short": "Una lente que acorta la distancia focal para un campo más amplio.",
   "glossary.reducer.term": "Reductor",
   "glossary.region.short": "Leer solo una parte del sensor. Da una tasa de fotogramas mucho mayor y archivos más pequeños.",
