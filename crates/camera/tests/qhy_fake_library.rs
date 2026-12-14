@@ -275,7 +275,7 @@ fn the_qhy_driver_against_the_fake_library() {
     drop(c);
     f.set("force_pwm", 0.0);
 
-    // ---- L: the cooler is the USER's (ADR 0040, ADR 0055 addendum): nothing is written until the user turns it on; then their own target, once a second; off at once
+    // ---- L: the cooler is written only when the USER acts (ADR 0055 addendum): nothing is written until the user turns it on; then their own target, once a second; off at once
     let writes = |l: &[String], ctl: u32| l.iter().filter(|x| x.starts_with(&format!("SetQHYCCDParam {ctl} "))).count();
     let mut c = drv.open(&id268).unwrap();
     f.log();

@@ -13,7 +13,7 @@
 //!   the system's `/lib/firmware/qhy`. A udev rule with `fxload` is the fallback for a model where this does not work (docs/reference/hardware.md).
 //! * **A cooler that may start by itself.** QHY's library has a setting (`disable_auto_cooler` in its `qhyccd.ini`, default `false`) about a cooler the SDK may
 //!   handle on its own after connecting. RustFlare leaves the library's default behaviour alone (the owner's decision of 2026-12-14, ADR 0055): it ships no
-//!   `qhyccd.ini` and starts the library normally. What the app itself does is unchanged (ADR 0040): it writes no cooler parameter on its own, and after every open it READS the
+//!   `qhyccd.ini` and starts the library normally. The driver writes no cooler parameter on open, and after every open it READS the
 //!   cooler state and logs it ([`open_report`]), so a tester can say what the default does. The cooler is controlled ONLY when the USER turns it on or sets a target
 //!   in the app (stage B): the driver then writes the user's target (`CONTROL_COOLER`) and re-sends THAT target about once a second while the user has the cooler on (the SDK's
 //!   regulation loop needs it; the engine's loop, the capture waits and the temperature read do it, no thread), sends it again after a re-initialisation ONLY IF the user
@@ -805,7 +805,7 @@ struct QhyCam {
     last_ok: Instant,
     align: Option<Align>,
     logged_align: bool,
-    /// What the USER asked of the cooler in the app (ADR 0040, ADR 0055 addendum). Nothing here is ever set by the app itself: a camera starts with `cool_on` false and no target.
+    /// What the USER asked of the cooler in the app (ADR 0055 addendum). Nothing here is set unless the user acted: a camera starts with `cool_on` false and no target.
     cool_on: bool,
     cool_target: Option<f64>,
     /// When the target was last written to the SDK (the keep-alive's clock).
@@ -1062,7 +1062,7 @@ impl QhyCam {
     }
 
     /// Read-only: what the cooler of this camera reports right after the open. Nothing is sent. A cooler that runs now was switched on by the library's own default
-    /// or was already on; the app only says so (an info line): ADR 0040 is about what the app itself does.
+    /// or was already on; the app only says so (an info line) and does not override it.
     fn report_cooler(&mut self) {
         let a = &self.api;
         let temp = if self.caps.temperature { Some(a.get(self.h, ctl::CURTEMP)).filter(|t| t.abs() < 150.0) } else { None };
@@ -1471,8 +1471,8 @@ impl Camera for QhyCam {
         })
     }
 
-    /// The USER's cooler control (ADR 0040, ADR 0055): a target is stored and, if the cooler is on, written; `on` switches the cooler on with that target (a request that
-    /// carries none and a user who never chose one is refused: the app never picks a target) or off at once (`CONTROL_MANULPWM` 0, no gradual warm-up). Nothing is written
+    /// The USER's cooler control (ADR 0055): a target is stored and, if the cooler is on, written; `on` switches the cooler on with that target (a request that
+    /// carries none and a user who never chose one is refused: the driver never picks a target) or off at once (`CONTROL_MANULPWM` 0, no gradual warm-up). Nothing is written
     /// for a target while the cooler is off. There is no fan switch on a QHY camera; the anti-dew heater only where the SDK lists `CONTROL_HEATINGBOARD`.
     fn set_cooler(&mut self, req: &CoolerRequest) -> Result<()> {
         if !self.caps.cooler {

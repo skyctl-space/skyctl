@@ -1,6 +1,6 @@
 # 0040. Switch the camera's cooler off at once
 
-- Status: Accepted
+- Status: Withdrawn (2026-12-14, owner): the standing rule below no longer applies, nothing replaces it; the decision that switching the cooler off is immediate stays as behaviour
 - Date: 2026-12-10
 
 ## Context
@@ -25,3 +25,7 @@ The API field `immediate` is gone from the documented body; a request that still
 ## Consequences
 
 Less code and a shorter power-off. A sensor that is cold when the cooler goes off warms quickly; the manual says to let it reach room temperature before covering or opening the camera. Not run on a real cooled camera. ADR 0027 tags the cooler route `moves`; that does not change.
+
+## Withdrawn (2026-12-14)
+
+The owner withdrew the standing rule ("the app never switches a cooler on or changes its target by itself, it only reports it") with no replacement: it conflicted with a future deep-sky sequence that cools and warms the camera as part of a plan the user wrote and started. What a camera maker's own library does by default (for example QHY's library switching a cooler on after connecting) is the camera's business and RustFlare does not override it. The text above is kept as history. The other decision, that switching the cooler off is immediate and there is no gradual warm-up, stays as plain behaviour.

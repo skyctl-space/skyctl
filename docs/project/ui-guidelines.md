@@ -89,7 +89,7 @@ A control that appears in a tab and in a card breaks the principle: the control 
 - Anything that moves while it could spoil a recording (rotator, focuser, filter wheel, flat cover) is **greyed while a recording runs** with the reason ("it would spoil the frames being taken. Stop the recording first"); a rotator or focuser may always be halted. These moves have no confirmation: they cannot hurt the mount. Say so in the card if you add a similar device.
 - A recording's Stop asks first for a sequence or a series of bursts (`StopAsk`) and falls back to "running" after 8 s; a missed answer is never a Stop.
 - A confirmation that is also a native `window.confirm` is a bug (the Home Screen app draws it differently); use `.confirm`.
-- Switching a cooler off is immediate, and nothing in the UI switches a cooler on or changes its target by itself ([ADR 0040](../adr/0040-switch-the-cooler-off-at-once.md)).
+- Switching a cooler off is immediate ([ADR 0040](../adr/0040-switch-the-cooler-off-at-once.md); its standing rule that the app never switches a cooler on by itself is withdrawn, 2026-12-14).
 
 ## Patterns, with the component to copy
 

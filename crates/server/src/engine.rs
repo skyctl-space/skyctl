@@ -329,7 +329,7 @@ pub enum Command {
     OpenCamera { driver: String, id: String },
     CloseCamera,
     SetControl { id: String, value: f64 },
-    /// Cooler on/off, target temperature, fan, anti-dew heater. Switching off is immediate (ADR 0040).
+    /// Cooler on/off, target temperature, fan, anti-dew heater. Switching off is immediate.
     SetCooler { req: rustflare_core::CoolerRequest },
     ConnectMount { driver: String, device: Option<String> },
     DisconnectMount,
@@ -5709,7 +5709,7 @@ impl Engine {
     /// A recording finished by itself: if powering off is armed, the mount goes home (once, if the recording was not already asked to), and the Pi waits
     /// for it and for the stacking, then counts down. Not with the camera's cooler on.
     fn power_off_after_capture(&mut self, home_done: bool) {
-        // the cooler: when either the power-off or the cooler switch is armed, a cooler that is on is switched off at once (ADR 0040)
+        // the cooler: when either the power-off or the cooler switch is armed, a cooler that is on is switched off at once
         let cooler_on = self.status.camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on);
         let cooler_only = self.cooler_off_armed.take().is_some();
         if (cooler_only || self.power_off.is_some()) && cooler_on {
