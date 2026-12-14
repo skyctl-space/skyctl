@@ -145,6 +145,11 @@
     "short": "Telling the mount to slew to where a target is now. It needs the correct time and your place."
   },
   {
+    "id": "pointing-offset",
+    "term": "Pointing offset",
+    "short": "How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier."
+  },
+  {
     "id": "meridian",
     "term": "Meridian",
     "short": "The line across the sky running north to south through the point overhead. A German equatorial mount has to flip over when its target crosses it."

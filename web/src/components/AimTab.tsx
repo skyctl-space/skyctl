@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { api, Status, reportError } from '../api'
-import { Disclosure, ErrorLine, Section, Switch, useAction } from './ui'
+import { Disclosure, ErrorLine, Section, Switch, ToneIcon, useAction } from './ui'
 import { useSetting } from '../settings'
-import { openCard } from '../pictureCard'
+import { openCard, useCard } from '../pictureCard'
 import { DeviceCard } from './DeviceCard'
 import { useDatasheet } from '../datasheet'
 import { isSun, noun, profileForTarget, profileOf, PROFILES } from '../profile'
+import { Term } from './Term'
 import { locate, SiteChoices } from './SiteHelp'
 import { SyncPanel } from './SyncPanel'
 import { mountClockSummary, placeText, sendReason, spanWords, timeText } from '../mountclock'
@@ -48,25 +49,34 @@ function MountConnect() {
     } catch (e) { reportError(e as Error, 'Looking for the mount') } finally { setProbing(false) }
   }
   useEffect(() => { void scan() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <Section title="Connect the mount" error={err}>
-      <p className="lead">Connect the mount to slew, track and hold the target in view.</p>
-      <div className="field">
-        <label htmlFor="mount-driver">Mount</label>
-        <select id="mount-driver" value={driver} onChange={(e) => setDriver(e.target.value)}>
-          {(drivers.length ? drivers : ['zwo', 'simulator']).map((d) => <option key={d}>{d}</option>)}
-        </select>
-      </div>
-      {driver === 'zwo' && (
+  const ble = driver === 'zwo' && transport === 'ble'
+  // a mount that was used before and is plugged in again: one button, the form behind "Change mount" (nothing is chosen for anyone: only what the app already remembers)
+  const known = !ble && driver !== 'simulator' ? ports.find((p) => p.path === device && p.driver === driver && p.model) : undefined
+  const connect = () => run(() => api('POST', '/mount/connect', ble ? { driver, transport: 'ble', device: bleAddr } : { driver, device: driver === 'simulator' ? null : device }))
+  const connectLabel = busy && ble ? 'Connecting over Bluetooth...' : known ? `Connect ${known.model}${driver === 'zwo' ? ' (USB cable)' : ''}` : 'Connect mount'
+  const connectBtn = (
+    <button type="button" data-tour="connect" className="primary wide" disabled={busy || scanning || (ble && !bleAddr)} onClick={connect}>{connectLabel}</button>
+  )
+  const form = (
+    <>
+      <div className="field-pair">
         <div className="field">
-          <label htmlFor="mount-transport">Connection</label>
-          <select id="mount-transport" value={transport} onChange={(e) => setTransport(e.target.value as 'usb' | 'ble')}>
-            <option value="usb">USB cable</option>
-            <option value="ble">Bluetooth</option>
+          <label htmlFor="mount-driver">Mount</label>
+          <select id="mount-driver" value={driver} onChange={(e) => setDriver(e.target.value)}>
+            {(drivers.length ? drivers : ['zwo', 'simulator']).map((d) => <option key={d}>{d}</option>)}
           </select>
         </div>
-      )}
-      {driver === 'zwo' && transport === 'ble' && (
+        {driver === 'zwo' && (
+          <div className="field">
+            <label htmlFor="mount-transport">Connection</label>
+            <select id="mount-transport" value={transport} onChange={(e) => setTransport(e.target.value as 'usb' | 'ble')}>
+              <option value="usb">USB cable</option>
+              <option value="ble">Bluetooth</option>
+            </select>
+          </div>
+        )}
+      </div>
+      {ble && (
         <div className="field">
           <div className="btnrow tight">
             <button type="button" className="grow" disabled={busy || scanning} onClick={scanBle}>{scanning ? 'Scanning (about 6 s)...' : 'Scan for mounts'}</button>
@@ -89,10 +99,7 @@ function MountConnect() {
           <div className="hint-text">Press the mount's pairing button, close the ZWO phone app (the mount talks to one device at a time) and keep the mount within a few metres.</div>
         </div>
       )}
-      {driver === 'skywatcher' && <div className="hint-text">Sky-Watcher mounts (tried on one Wave 150i, where the pad stops at 400×): connect the mount's USB port to the Pi. Switch the mount on at its home (counterweight down, the telescope at the pole) or Sync once; send the site and time before a Go to.</div>}
-      {driver === 'onstep' && <div className="hint-text">OnStep mounts (the ML Astro SAL and other OnStep controllers): connect the controller's USB port to the Pi. It appears as a serial port; 9600 baud is tried first, then 115200. Written from the OnStep command reference and not yet tried on a real mount.</div>}
-      {driver === 'ioptron' && <div className="hint-text">iOptron mounts (CEM70 series and relatives, HAE69): connect the mount's USB port to the Pi. It appears as a serial port; the 115200 baud setting is applied for you. A mount with no clock battery starts from a default time at every power-up: RustFlare sends its site and time after connecting (see Mount time and place below). Checked on a HAE69C; Go to and guiding are not yet checked.</div>}
-      {driver !== 'simulator' && !(driver === 'zwo' && transport === 'ble') && (
+      {driver !== 'simulator' && !ble && (
         <div className="field">
           <label id="mount-ports-label">USB mount</label>
           {ports.length > 0 && (
@@ -111,14 +118,40 @@ function MountConnect() {
           <div className="btnrow tight">
             <button type="button" className="grow" disabled={probing} onClick={() => void scan()}>{probing ? 'Looking for the mount…' : 'Find my mount'}</button>
           </div>
-          {ports.length === 0 && !probing && <div className="hint-text">No serial devices found: is the mount's USB cable plugged in and the mount powered?</div>}
-          {ports.length > 0 && !probing && !ports.some((p) => p.driver) && <div className="hint-text">The mount did not answer on any port. Switch it on, check the cable, and pick the driver above: iOptron mounts need their USB-to-serial adapter plugged into the mount's RS-232 or USB socket.</div>}
-          <Disclosure title="Type a device path" summary={device || 'none'}>
-            <input id="mount-device" aria-label="Serial device path" value={device} onChange={(e) => setDevice(e.target.value)} />
-          </Disclosure>
         </div>
       )}
-      <button type="button" data-tour="connect" className="primary wide" disabled={busy || scanning || (driver === 'zwo' && transport === 'ble' && !bleAddr)} onClick={() => run(() => api('POST', '/mount/connect', driver === 'zwo' && transport === 'ble' ? { driver, transport: 'ble', device: bleAddr } : { driver, device: driver === 'simulator' ? null : device }))}>{busy && transport === 'ble' && driver === 'zwo' ? 'Connecting over Bluetooth...' : 'Connect mount'}</button>
+    </>
+  )
+  // under the button, so the button stays on the first screen of a phone
+  const formRest = driver !== 'simulator' && !ble && (
+    <>
+      {ports.length === 0 && !probing && <div className="hint-text">No serial devices found: is the mount's USB cable plugged in and the mount powered?</div>}
+      {ports.length > 0 && !probing && !ports.some((p) => p.driver) && <div className="hint-text">The mount did not answer on any port. Switch it on, check the cable, and pick the driver above: iOptron mounts need their USB-to-serial adapter plugged into the mount's RS-232 or USB socket.</div>}
+      <Disclosure title="Type a device path" summary={device || 'none'}>
+        <input id="mount-device" aria-label="Serial device path" value={device} onChange={(e) => setDevice(e.target.value)} />
+      </Disclosure>
+    </>
+  )
+  const notes = driver === 'skywatcher' ? "Sky-Watcher mounts (tried on one Wave 150i, where the pad stops at 400×): connect the mount's USB port to the Pi. Switch the mount on at its home (counterweight down, the telescope at the pole) or Sync once; send the site and time before a Go to."
+    : driver === 'onstep' ? "OnStep mounts (the ML Astro SAL and other OnStep controllers): connect the controller's USB port to the Pi. It appears as a serial port; 9600 baud is tried first, then 115200. Written from the OnStep command reference and not yet tried on a real mount."
+    : driver === 'ioptron' ? "iOptron mounts (CEM70 series and relatives, HAE69): connect the mount's USB port to the Pi. It appears as a serial port; the 115200 baud setting is applied for you. A mount with no clock battery starts from a default time at every power-up: RustFlare sends its site and time after connecting (see Mount time and place below). Checked on a HAE69C; Go to and guiding are not yet checked."
+    : null
+  return (
+    <Section title="Connect the mount" error={err}>
+      {known ? (
+        <>
+          {connectBtn}
+          <Disclosure title="Change mount" summary={driver === 'zwo' ? 'ZWO · USB cable' : driver}>{form}{formRest}</Disclosure>
+        </>
+      ) : (
+        <>
+          {form}
+          {/* the button that decides it sits right under the fields, above the long driver notes */}
+          {connectBtn}
+          {formRest}
+        </>
+      )}
+      {notes && <Disclosure title="About this driver" summary={driver}><p className="hint-text">{notes}</p></Disclosure>}
     </Section>
   )
 }
@@ -137,44 +170,21 @@ function Framing({ status }: { status: Status }) {
   )
 }
 
-function Offset({ status }: { status: Status }) {
+/**
+ * Where the object is in the picture, as a neutral fact. Framing is the person's choice (and on a ZWO mount the app corrects for the distance from the
+ * middle), so nothing here says "off centre" or what to move. While the mount slews the number means nothing, so it says only that.
+ */
+function FrameReadout({ status }: { status: Status }) {
   const cam = status.camera
   const sun = status.sun
   if (!cam) return null
-  const dx = sun ? cam.width / 2 - sun.pos.x : 0 // image must move by (dx, dy) to centre the Sun
-  const dy = sun ? cam.height / 2 - sun.pos.y : 0
-  const dist = Math.hypot(dx, dy)
-  const centered = !!sun && dist < Math.max(10, sun.radius * 0.03)
-  let pad: string | null = null
-  const cal = status.guiding.calibration
-  if (cal && sun && !centered) {
-    const p = cal.primary_dir, s = cal.secondary_dir
-    const det = p.x * s.y - p.y * s.x
-    if (Math.abs(det) > 1e-6) {
-      const a = (s.y * dx - s.x * dy) / det
-      const b = (-p.y * dx + p.x * dy) / det
-      // the pad's letters are the mount's axes: which ones make the image go where the readout says
-      pad = `${a >= 0 ? 'E' : 'W'} and ${b >= 0 ? 'N' : 'S'}`
-    }
-  }
-  const arrow = (d: number, pos: string, neg: string) => (Math.abs(d) < 1 ? '' : d > 0 ? pos : neg)
+  const word = noun(profileOf(status))
+  const Word = word[0].toUpperCase() + word.slice(1)
+  const slewing = !!status.goto || !!status.mount?.slewing
+  const px = sun ? Math.hypot(cam.width / 2 - sun.pos.x, cam.height / 2 - sun.pos.y) : 0
   return (
-    <div className="offset" aria-live="polite">
-      {/* three fixed rows whatever the state, so the panel never changes size and pushes the pad around */}
-      <div className={`offset-big ${centered ? 'ok' : ''} ${sun ? '' : 'muted'}`}>{!sun ? `No ${noun(profileOf(status))} found` : centered ? 'Centred' : `${dist.toFixed(0)} px off centre`}</div>
-      <div className="offset-move">
-        {!sun ? <span className="muted">Too dark? Try more exposure.</span> : centered ? <span className="muted">Nothing to move.</span> : (
-          <>
-            Move the image <b>{arrow(dx, '→', '←')}{Math.abs(dx) >= 1 ? ` ${Math.abs(dx).toFixed(0)} px` : ''}</b>{' '}
-            <b>{arrow(dy, '↓', '↑')}{Math.abs(dy) >= 1 ? ` ${Math.abs(dy).toFixed(0)} px` : ''}</b>
-          </>
-        )}
-      </div>
-      {/* the pad letter for that move: its own line, so the readout keeps three lines of fixed height whatever the numbers */}
-      <div className="offset-press muted">{sun && !centered ? (pad ? `Press ${pad}` : 'Calibrate to see which button to press') : '\u00a0'}</div>
-      <div className="hint-text offset-info">
-        {sun ? <>{noun(profileOf(status))[0].toUpperCase() + noun(profileOf(status)).slice(1)} centre {sun.pos.x.toFixed(0)}, {sun.pos.y.toFixed(0)} · radius {sun.radius.toFixed(0)} px{sun.partial ? ' (partial, fitted)' : ''} · {((dist / sun.radius) * 100).toFixed(0)}% of radius</> : '\u00a0'}
-      </div>
+    <div className={`frame-readout hint-text ${slewing || !sun ? 'muted' : ''}`} role="status" aria-live="polite">
+      {slewing ? 'Slewing.' : !sun ? `No ${word} in the picture yet.` : `${Word}: ${px.toFixed(0)} px from the middle of the picture.`}
     </div>
   )
 }
@@ -198,26 +208,61 @@ function SignalBars({ rssi }: { rssi: number | null }) {
   )
 }
 
-type MountSt = NonNullable<Status['mount']>
-
 /** "ZWO AM3 on /dev/serial/by-id/usb-ZWO_…" -> "ZWO AM3": the device path is noise on a phone. */
 const shortInfo = (s: string) => s.replace(/ on \/dev\/\S+/, '')
 
-/** What the mount itself reports. The tracking switch above follows the same field, so pressing park or home on the mount flips it. */
-function MountState({ m }: { m: MountSt }) {
-  const tags: { t: string; tone?: string }[] = [
-    ...(m.link ? [{ t: m.link === 'ble' ? 'Bluetooth' : 'USB', tone: m.link_up === false ? 'warn' : undefined }] : []),
-    ...(m.link_up === false ? [{ t: 'Link lost', tone: 'warn' }] : []),
-    { t: m.tracking ? 'Tracking' : 'Stopped', tone: m.tracking ? 'ok' : 'warn' },
-    ...(m.slewing ? [{ t: 'Slewing', tone: 'info' }] : []),
+/**
+ * The Mount header: the one place that owns the mount's name, its link and state, tracking and the rate. The datasheet at the foot and the Track tab read
+ * the same status field; nothing else on the tab says "tracking" again.
+ */
+function MountHeader({ status, parked }: { status: Status; parked: boolean }) {
+  const { err, run } = useAction()
+  const m = status.mount!
+  const wantRate = PROFILES.find((x) => x.id === profileOf(status))?.rate ?? null
+  const rate = m.rate ?? 'solar'
+  const tags: { t: string; tone?: 'ok' | 'warn' | 'info' }[] = [
+    ...(m.link ? [{ t: m.link === 'ble' ? 'Bluetooth' : 'USB', tone: m.link_up === false ? ('warn' as const) : undefined }] : []),
+    ...(m.link_up === false ? [{ t: 'Link lost', tone: 'warn' as const }] : []),
+    ...(m.slewing ? [{ t: 'Slewing', tone: 'info' as const }] : []),
     ...(m.at_home ? [{ t: 'At home' }] : []),
-    ...(m.park === 'parked' ? [{ t: 'Parked', tone: 'warn' }] : m.park === 'parking' ? [{ t: 'Parking', tone: 'warn' }] : []),
+    ...(m.park === 'parked' ? [{ t: 'Parked', tone: 'warn' as const }] : m.park === 'parking' ? [{ t: 'Parking', tone: 'warn' as const }] : []),
     ...(m.alt_az ? [{ t: 'Alt-az' }] : []),
   ]
   return (
-    <ul className="tags" aria-label="Mount state">
-      {tags.map((x) => <li key={x.t} className={`tag ${x.tone ?? ''}`}>{x.t}</li>)}
-    </ul>
+    <Section error={err}>
+      <div className="mount-head" data-tour="mount-head">
+        <div className="mh-name"><b>{shortInfo(m.info)}</b></div>
+        <ul className="mh-state" aria-label="Mount state">
+          {tags.map((x) => <li key={x.t}>{x.tone && x.tone !== 'info' && <ToneIcon tone={x.tone} size={12} />}{x.t}</li>)}
+        </ul>
+      </div>
+      <Switch label={`${RATE_NAME[rate]} tracking`} checked={m.tracking} disabled={parked} onChange={(on) => run(() => api('POST', '/mount/tracking', { enabled: on }))} />
+      <div className="seg" role="group" aria-label="Tracking rate">
+        {(['solar', 'lunar', 'sidereal'] as const).map((r) => (
+          <button key={r} type="button" className={rate === r ? 'on' : ''} aria-pressed={rate === r} disabled={parked} onClick={() => run(() => api('POST', '/mount/tracking', { rate: r }))}>{RATE_NAME[r]}</button>
+        ))}
+      </div>
+      {m.rate_record_unix != null && <p className="hint-text" role="note">The {RATE_NAME[rate].toLowerCase()} rate shown is RustFlare's own record from {new Date(m.rate_record_unix * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}: this mount cannot report its rate, and a hand controller may have changed it since. Choose a rate to be sure.</p>}
+      {wantRate && wantRate !== rate && !parked && (
+        <div className="needs" role="note">
+          Tracking is {RATE_NAME[rate]}. Switch to {RATE_FOR[wantRate]}?
+          <div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('POST', '/mount/tracking', { enabled: true, rate: wantRate }))}>{m.tracking ? `Switch to ${RATE_NAME[wantRate]}` : `Switch to ${RATE_NAME[wantRate]} and track`}</button></div>
+        </div>
+      )}
+    </Section>
+  )
+}
+
+/** The site is asked for once, here, while there is none: Go to, Sync, the clock and the flip all need it and only point at this. */
+function SiteNeeds({ status, openMore }: { status: Status; openMore?: (focus: string) => void }) {
+  const { err, busy, run } = useAction()
+  if (status.site) return null
+  return (
+    <div className="needs" role="note" id="why-site">
+      <b>Set your site first.</b> Go to, Sync and the meridian flip need it.
+      <SiteChoices busy={busy} onUse={() => saveMyLocation(run)} onType={openMore && (() => openMore('site'))} />
+      <ErrorLine error={err} />
+    </div>
   )
 }
 
@@ -274,7 +319,7 @@ function saveMyLocation(run: (f: () => Promise<unknown>) => unknown) {
 }
 
 /** What the mount itself holds as its site and time, next to the Pi's, and a button that sends the Pi's (nothing moves). */
-function MountClock({ status, openMore, focus, onOpen }: { status: Status; openMore?: (focus: string) => void; focus?: { id: string; nonce: number } | null; /** tells the notes sheet whether this section is open, so it does not offer a second Send */ onOpen?: (open: boolean) => void }) {
+function MountClock({ status, focus, onOpen }: { status: Status; focus?: { id: string; nonce: number } | null; /** tells the notes sheet whether this section is open, so it does not offer a second Send */ onOpen?: (open: boolean) => void }) {
   const { err, busy, run } = useAction()
   const [open, setOpen] = useState(focus?.id === 'clock')
   useEffect(() => { if (focus?.id === 'clock') setOpen(true) }, [focus?.nonce]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -309,38 +354,41 @@ function MountClock({ status, openMore, focus, onOpen }: { status: Status; openM
         {reason && <div className="gate-why hint-text" id="why-sendtime">{reason}</div>}
         <Switch label="Send them by themselves when connecting" checked={!!status.mount?.auto_sync_site_time} onChange={(on) => run(() => api('PUT', '/mount/auto-site-time', { enabled: on }))}
           hint="For mounts without a clock battery. After connecting, the Pi sends its site and time if they differ (or always, to a mount that cannot report its own), when its own clock is synchronised, a site is saved and the mount is not moving. It moves nothing." />
-        {(st || m.can_set_site_time) && !status.site && (
-          <div className="needs" role="note">
-            <b>Set your site first.</b> The Pi sends its saved position and clock.
-            <SiteChoices busy={busy} onUse={() => saveMyLocation(run)} onType={openMore && (() => openMore('site'))} />
-          </div>
-        )}
         <ErrorLine error={err} />
       </div>
     </Disclosure>
   )
 }
 
-/** The mount's pointing offset (ADR 0047): what Go to and the flip add to their target so the object lands in the picture. */
-export function PointingNote({ status }: { status: Status }) {
+/** The mount's pointing offset (ADR 0047): what Go to and the flip add to their target so the object lands in the picture. One row; the details open under it. */
+export function PointingOffset({ status }: { status: Status }) {
   const { err, busy, run } = useAction()
   const [said, setSaid] = useState<string | null>(null)
   const o = status.mount?.pointing_offset
   const age = (s: number) => (s < 90 ? 'a moment' : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`)
   const deg = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}°`
+  const nums = o ? `${deg(o.dra_deg)}, ${deg(o.ddec_deg)}` : ''
+  // the age is the part that gives way on a very narrow phone (it is in the open row too), so the summary stays one line
+  const summary = !o ? 'not learned yet' : <>{o.old ? 'old · ' : ''}{nums}<span className="sum-age"> · {age(o.age_s)} ago</span></>
   return (
-    <div className="pointing-note">
-      {o && (
-        <p className="hint-text" role="note">
-          Go to and the flip add a pointing offset ({deg(o.dra_deg)} across, {deg(o.ddec_deg)} up) to land the object in the picture: {o.derived ? 'worked out from the other side of the pier' : `learned ${age(o.age_s)} ago on the ${o.side} side`}{o.old ? ', and old: centre the object and it is learned again' : ''}.
-          {' '}<button type="button" className="link" disabled={busy} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>Forget it</button>
-        </p>
-      )}
-      <button type="button" className="small" disabled={busy} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>Remember where it is now</button>
-      {said && <div className="hint-text" role="status">{said}</div>}
-      <div className="hint-text">With the Sun, Moon or planet framed as you like: the mount's own coordinates differ from the sky's, and this keeps the difference for the next Go to and flip. It is also learned by itself after the object has been centred for a few seconds. On a ZWO mount any framing works once a guiding calibration was made on this side of the pier (the app corrects for the distance from the centre); on other mounts centre the object first.</div>
-      <ErrorLine error={err} />
-    </div>
+    <Disclosure tour="pointing" title="Pointing offset" summary={summary}>
+      <div className="pointing-note">
+        <p className="hint-text">Go to and the flip add the <Term id="pointing-offset">pointing offset</Term> so the object lands in the picture.</p>
+        {o && (
+          <p className="hint-text" role="note">
+            {deg(o.dra_deg)} across, {deg(o.ddec_deg)} up: {o.derived ? 'worked out from the other side of the pier' : `learned ${age(o.age_s)} ago on the ${o.side} side`}.
+            {o.old && <> <ToneIcon tone="warn" size={12} /> It is old: frame the object and tap Remember where it is now.</>}
+          </p>
+        )}
+        <div className="btnrow tight">
+          <button type="button" className="grow" disabled={busy} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>Remember where it is now</button>
+          <button type="button" className="grow" disabled={busy || !o} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>Forget it</button>
+        </div>
+        {said && <div className="hint-text" role="status">{said}</div>}
+        <div className="hint-text">Frame the object as you like first. On a ZWO mount with a guiding calibration for this side of the pier the app corrects for the distance from the centre; on other mounts centre it first. It is also learned by itself once the object has been centred for a few seconds.</div>
+        <ErrorLine error={err} />
+      </div>
+    </Disclosure>
   )
 }
 
@@ -419,21 +467,45 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
   )
 }
 
-/** The Aim tab's Go to section: the work is done in the Go to card over the picture (where the mount's movement is watched); this says what is running and opens it. */
-function GoToLauncher({ status }: { status: Status }) {
+/**
+ * The Aim tab's Go to section: the one primary action of the tab. The work (the target list, the confirmation, the progress) is in the Go to card over the
+ * picture, where the mount's movement is watched; this opens it, and while a Go to runs it is one line with its STOP.
+ */
+function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
+  const [open] = useCard('goto')
+  const { err, run } = useAction()
   const g = status.goto
-  const name = g ? (g.target === 'sun' ? 'the Sun' : (status.sky_targets ?? []).find((b) => b.id === g.target)?.name ?? g.target) : ''
-  const left = g?.distance_deg != null ? ` ${g.distance_deg < 1 ? `${(g.distance_deg * 60).toFixed(1)}′` : `${g.distance_deg.toFixed(1)}°`} left.` : ''
+  const prof = profileOf(status)
+  const bodies = status.sky_targets ?? []
+  // the card starts where the profile points (the same rule as GoToSun): the Sun, the Moon for the Moon profile, none for the planets
+  const id = prof === 'moon' ? 'moon' : prof === 'planet' ? '' : 'sun'
+  const body = id === '' ? null : id === 'sun' ? null : bodies.find((b) => b.id === id)
+  const name = id === '' ? 'a planet' : id === 'sun' ? 'the Sun' : `the ${body?.name ?? 'Moon'}`
+  const alt = id === 'sun' ? status.sky_sun?.altitude_deg : body?.altitude_deg
+  const below = alt != null && alt < -1
+  // below the horizon only says so: the card lists the other bodies too (the Moon can be up when the Sun is not), and its own Go to button is the one that greys
+  const reason = parked ? 'The mount is parked.' : !status.site ? 'Needs your site (above).' : null
+  const runName = g ? (g.target === 'sun' ? 'the Sun' : bodies.find((b) => b.id === g.target)?.name ?? g.target) : ''
+  const left = g?.distance_deg != null ? ` · ${g.distance_deg < 1 ? `${(g.distance_deg * 60).toFixed(1)}′` : `${g.distance_deg.toFixed(1)}°`} left` : ''
   return (
     <div className="home goto-launch" data-tour="goto">
-      <button type="button" className="wide" onClick={() => openCard('goto')} aria-describedby="goto-launch-note">Open Go to</button>
-      <p className="hint-text" id="goto-launch-note" role="status">{g ? `Going to ${name} (${g.phase}).${left} STOP cancels.` : 'The Go to icon in the rail opens it on every tab: pick the Sun, the Moon or a planet and it slews there, then starts tracking.'}</p>
-      <PointingNote status={status} />
+      {g ? (
+        <div className="goto-running" role="status">
+          <span className="gr-text">Going to {runName}{left}</span>
+          <button type="button" className="danger" onClick={() => run(() => api('POST', '/mount/stop'))}>STOP</button>
+        </div>
+      ) : (
+        <button type="button" className="wide primary" data-testid="goto-launch-btn" aria-expanded={open} disabled={!!reason} aria-describedby={reason ? 'why-goto-launch' : undefined} onClick={() => openCard('goto')}>Go to {name}…</button>
+      )}
+      {!g && reason && <div className="gate-why hint-text" id="why-goto-launch" role="note">{reason}</div>}
+      {!g && !reason && alt != null && <div className="hint-text">{name[0].toUpperCase() + name.slice(1)} {below ? 'is below the horizon.' : `is ${alt.toFixed(0)}° up.`}</div>}
+      <FrameReadout status={status} />
+      <ErrorLine error={err} />
     </div>
   )
 }
 
-import { MeridianFlip } from './MeridianFlip'
+import { MeridianFlip, flipSummary } from './MeridianFlip'
 
 const RATE_NAME = { solar: 'Solar', lunar: 'Lunar', sidereal: 'Star' } as const
 const RATE_FOR = { solar: 'Solar (Sun)', lunar: 'Lunar (Moon)', sidereal: 'Star (planets)' } as const
@@ -445,41 +517,25 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
   const sheet = useDatasheet('mount', status, m ? shortInfo(m.info) : null)
   if (!status || !m) return <MountConnect />
   const parked = m.park === 'parked' || m.park === 'parking'
-  const wantRate = PROFILES.find((x) => x.id === profileOf(status))?.rate ?? null
+  const homeOff = parked || status.capture.state !== 'idle'
   return (
     <>
       {parked && <div className="warn" role="alert">{m.park === 'parking' ? 'The mount is parking: motion is disabled.' : 'Parked on the mount: motion is disabled.'}</div>}
-      <Offset status={status} />
-      <div className="pad-moved">
-        <button type="button" className="wide" onClick={() => openCard('slew')} aria-describedby="pad-moved-note">Open the slew pad</button>
-        <p className="hint-text" id="pad-moved-note">The Slew icon in the rail at the left of the picture opens it on every tab: hold a direction to move, STOP always on it. The arrow keys work too.</p>
-      </div>
-      <GoToLauncher status={status} />
+      <MountHeader status={status} parked={parked} />
+      <SiteNeeds status={status} openMore={openMore} />
+      <GoToLauncher status={status} parked={parked} />
+      <PointingOffset status={status} />
       <SyncPanel status={status} disabled={parked || !!status.goto} />
-      <MountClock status={status} openMore={openMore} focus={focus} onOpen={onClockOpen} />
-      <Disclosure tour="flip" title="Meridian flip">
+      <MountClock status={status} focus={focus} onOpen={onClockOpen} />
+      <Disclosure tour="flip" title="Meridian flip" summary={flipSummary(status)}>
         <MeridianFlip status={status} />
       </Disclosure>
-      <Section error={err}>
-        <Switch label={`${RATE_NAME[m.rate ?? 'solar']} tracking`} checked={m.tracking} disabled={parked} onChange={(on) => run(() => api('POST', '/mount/tracking', { enabled: on }))} hint={m.tracking ? shortInfo(m.info) : `${shortInfo(m.info)}. Off: the target will drift out of view.`} />
-        <div className="seg" role="group" aria-label="Tracking rate" aria-describedby="rate-note">
-          {(['solar', 'lunar', 'sidereal'] as const).map((r) => (
-            <button key={r} type="button" className={(m.rate ?? 'solar') === r ? 'on' : ''} aria-pressed={(m.rate ?? 'solar') === r} disabled={parked} onClick={() => run(() => api('POST', '/mount/tracking', { rate: r }))}>{RATE_NAME[r]}</button>
-          ))}
-        </div>
-        <p className="hint-text" id="rate-note">{m.tracking ? 'Choosing a rate sets how fast the mount tracks.' : 'Tracking is off. Choosing a rate sets it for later and does not switch tracking on.'}</p>
-        {m.rate_record_unix != null && <p className="hint-text" role="note">The {RATE_NAME[m.rate ?? 'solar'].toLowerCase()} rate shown is RustFlare's own record from {new Date(m.rate_record_unix * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}: this mount cannot report its rate, and a hand controller may have changed it since. Choose a rate to be sure.</p>}
-        {wantRate && wantRate !== (m.rate ?? 'solar') && !parked && (
-          <div className="needs" role="note">
-            Tracking is {RATE_NAME[m.rate ?? 'solar']}. Switch to {RATE_FOR[wantRate]}?
-            <div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('POST', '/mount/tracking', { enabled: true, rate: wantRate }))}>{m.tracking ? `Switch to ${RATE_NAME[wantRate]}` : `Switch to ${RATE_NAME[wantRate]} and track`}</button></div>
-          </div>
-        )}
-        <MountState m={m} />
-      </Section>
-      <SendHome status={status} disabled={parked || status.capture.state !== 'idle'} reason={parked ? 'The mount is parked.' : status.capture.state !== 'idle' ? 'Not while recording.' : null} />
+      {m && <Disclosure title="Home" summary="Send home, Search home">
+        <SendHome status={status} disabled={homeOff} reason={parked ? 'The mount is parked.' : status.capture.state !== 'idle' ? 'Not while recording.' : null} />
+      </Disclosure>}
       <Framing status={status} />
       <DeviceCard kind="mount" data={sheet} />
+      <ErrorLine error={err} />
       <div className="btnrow end">
         <button type="button" className="quiet" onClick={() => run(() => api('POST', '/mount/disconnect'))}>Disconnect mount</button>
         <button type="button" className="primary" onClick={next}>Next: Track →</button>

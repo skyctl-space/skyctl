@@ -283,7 +283,7 @@ test.describe('notes chip and mount time words (P1b, P2d)', () => {
     const disc = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: 'Mount time and place' }) })
     await expect(disc.locator('.disc-sum')).toContainText(/^time (matches|differs by|not reported) · place (matches|differs by|not reported)$/)
     await post(page, '/debug/sim-mount-clock', { time_offset_s: 192, latitude_deg: 0, longitude_east_deg: lon })
-    await page.getByRole('button', { name: 'Open Go to', exact: true }).click()
+    await page.getByTestId('goto-launch-btn').click()
     await page.getByRole('button', { name: 'Go to Sun' }).click()
     const dialog = page.getByRole('alertdialog', { name: 'Go to the Sun' })
     await expect(dialog).toContainText("Go to sends the Pi's site and time")

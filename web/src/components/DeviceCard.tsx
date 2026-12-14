@@ -24,7 +24,7 @@ function cameraRows(live: CameraLive = {}, cat: CameraCatalog | null | undefined
 }
 
 function mountRows(live: MountLive = {}, cat: MountCatalog | null | undefined): { title: string; facts: string; unit: Row[]; spec: Row[] } {
-  const facts = [live.tracking === undefined ? undefined : live.tracking ? 'tracking on' : 'tracking off', portLabel(live.port)].filter(has).join(' · ')
+  const facts = [portLabel(live.port)].filter(has).join(' · ') // tracking is the Mount header's: one owner
   return {
     title: cat?.model ? `${cat.vendor ? cat.vendor + ' ' : ''}${cat.model}` : live.model || 'Mount',
     facts,

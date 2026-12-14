@@ -1,11 +1,20 @@
 import { useState } from 'react'
 import { api, Status } from '../api'
-import { ErrorLine, RangeField, Switch, useAction } from './ui'
+import { Disclosure, ErrorLine, RangeField, Switch, useAction } from './ui'
 import { useSetting } from '../settings'
 import { noun, profileOf, why } from '../profile'
 import { Why } from './Profile'
 
 const mins = (m: number) => { const a = Math.abs(m); return a >= 90 ? `${(a / 60).toFixed(1)} h` : `${Math.round(a)} min` }
+
+/** The one line a closed Meridian flip row carries: whether the automatic flip is on, and when the object crosses. */
+export function flipSummary(status: Status): string {
+  const sky = status.flip_target ?? status.sky_sun
+  const auto = status.auto_flip?.enabled ? 'auto on' : 'auto off'
+  if (!status.site || !sky) return `${auto} · needs your site`
+  const m = sky.minutes_to_meridian
+  return `${auto} · ${m >= 0 ? `crosses in ${mins(m)}` : `crossed ${mins(m)} ago`}`
+}
 
 /** Meridian flip assist: remembers where you pointed and where the Sun was, goes back there after the flip, and re-centres. */
 export function MeridianFlip({ status }: { status: Status }) {
@@ -20,20 +29,24 @@ export function MeridianFlip({ status }: { status: Status }) {
   const go = (restore: boolean) => run(async () => { await api('POST', '/mount/flip', { confirm: true, restore }); setAsk(null) })
   return (
     <div>
-      {sky ? <p className="hint-text"><b>{sky.minutes_to_meridian >= 0 ? `The ${body} crosses the meridian in ${mins(sky.minutes_to_meridian)}.` : `The ${body} crossed the meridian ${mins(sky.minutes_to_meridian)} ago.`}</b> The mount's own limits decide how far it keeps tracking past it.</p> : <p className="hint-text">Set your site (More, Site) to see how long until the {body} crosses the meridian.</p>}
+      {sky ? <p className="hint-text"><b>{sky.minutes_to_meridian >= 0 ? `The ${body} crosses the meridian in ${mins(sky.minutes_to_meridian)}.` : `The ${body} crossed the meridian ${mins(sky.minutes_to_meridian)} ago.`}</b> The mount's own limits decide how far it keeps tracking past it.</p> : <p className="hint-text">Needs your site, to say how long until the {body} crosses the meridian.</p>}
       <Why id="why-flip" text={offFlip} subject="Meridian flip" />
-      <AutoFlip status={status} off={!!offFlip} />
-      <FlipRotation status={status} />
-      <p className="hint-text">Before the flip press <b>Record position</b>: it saves where the mount points, where the {body} is in the picture and the time. <b>Flip and re-centre</b> records, sends the mount to that position (it turns over if the mount decides to), measures how long that took, restores the {status.flip_target?.rate ?? 'solar'} tracking rate, then brings the {body} back to the same place in the picture, allowing for the image turning upside down. If you flip by hand (app or mount buttons), use <b>Restore after a manual flip</b> afterwards. A guiding calibration is needed to re-centre.</p>
       {f && <div className="hint-text" role="status">Flip in progress: {f.phase}{f.detail ? `, ${f.detail}` : ''} ({Math.round(f.elapsed_s)} s). STOP cancels.</div>}
-      <div className="btnrow tight">
-        <button type="button" disabled={busy || !!f || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => run(() => api('POST', '/mount/flip', { record_only: true }))}>Record position</button>
+      <div className="flip-action">
+        <button type="button" className="wide" disabled={busy || !!f || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => run(() => api('POST', '/mount/flip', { record_only: true }))}>Record position</button>
+        <p className="hint-text">Before the flip: saves where the mount points, where the {body} is in the picture and the time.</p>
       </div>
       {ask === null ? (
-        <div className="btnrow">
-          <button type="button" className="grow" disabled={busy || !!f || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => setAsk('flip')}>Flip and re-centre…</button>
-          <button type="button" className="grow" disabled={busy || !!f || !last?.pre || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => setAsk('restore')}>Restore after a manual flip…</button>
-        </div>
+        <>
+          <div className="flip-action">
+            <button type="button" className="wide" disabled={busy || !!f || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => setAsk('flip')}>Flip and re-centre…</button>
+            <p className="hint-text">Records, flips (the mount turns over if it decides to), restores the {status.flip_target?.rate ?? 'solar'} rate and brings the {body} back to the same place in the picture. It needs a guiding calibration.</p>
+          </div>
+          <div className="flip-action">
+            <button type="button" className="wide" disabled={busy || !!f || !last?.pre || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => setAsk('restore')}>Restore after a manual flip…</button>
+            <p className="hint-text">After you flipped by hand (app or mount buttons): goes back to the recorded position.</p>
+          </div>
+        </>
       ) : (
         <div className="confirm" role="alertdialog" aria-label="Meridian flip">
           <p>{ask === 'flip' ? 'The mount will slew (and may turn over). Make sure the telescope, cables and counterweight are clear on both sides.' : 'The mount will slew back to the recorded position. Make sure the telescope and cables are clear.'}</p>
@@ -50,6 +63,10 @@ export function MeridianFlip({ status }: { status: Status }) {
           {last.result && <> {last.result}</>}
         </div>
       )}
+      <Disclosure title="Automatic flip and turning" summary={status.auto_flip?.enabled ? 'auto on' : 'auto off'}>
+        <AutoFlip status={status} off={!!offFlip} />
+        <FlipRotation status={status} />
+      </Disclosure>
       <ErrorLine error={err} />
     </div>
   )
@@ -92,7 +109,7 @@ function AutoFlip({ status, off }: { status: Status; off: boolean }) {
   const put = (enabled: boolean, r = a?.record_min ?? record, f = a?.flip_min ?? after) => run(() => api('PUT', '/mount/autoflip', { enabled, record_min: r, flip_min: f }))
   return (
     <div className="autoflip">
-      <Switch label="Flip automatically" checked={!!a?.enabled} disabled={!status.site || !status.mount || (off && !a?.enabled)} describedBy="why-flip" onChange={(on) => put(on)} hint={!status.site ? 'Set your site first (More, Site).' : !status.mount ? 'Connect the mount first.' : a?.enabled ? STAGE[a.stage] ?? '' : 'Unattended: records the position a few minutes before the meridian and flips just after it, or as soon as the mount stops tracking by itself. It stops a running capture, recalibrates if it was guiding, and does not resume the capture.'} />
+      <Switch label="Flip automatically" checked={!!a?.enabled} disabled={!status.site || !status.mount || (off && !a?.enabled)} describedBy="why-flip" onChange={(on) => put(on)} hint={!status.site ? 'Needs your site.' : !status.mount ? 'Connect the mount first.' : a?.enabled ? STAGE[a.stage] ?? '' : 'Unattended: records the position a few minutes before the meridian and flips just after it, or as soon as the mount stops tracking by itself. It stops a running capture, recalibrates if it was guiding, and does not resume the capture.'} />
       {a?.enabled && (
         <>
           <RangeField label="Record before the meridian" value={a.record_min} min={1} max={30} step={1} show={`${a.record_min} min`} onChange={(v) => { setRecord(v); put(true, v, a.flip_min) }} />

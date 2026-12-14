@@ -1548,3 +1548,23 @@ fieldset.locked:disabled { opacity: .55; }
   .fdots { gap: 4px; }
   .fdots i { width: 9px; height: 9px; }
 }
+
+/* Aim tab (critique of 2026-12-14, proposal A): the Mount header, the Go to action and the one-line readout */
+.mount-head { display: flex; align-items: baseline; gap: .25rem .6rem; flex-wrap: wrap; margin: 0 0 .1rem; }
+.mh-name { font-size: 1.05rem; }
+.mh-state { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .15rem .6rem; color: var(--muted); font-size: .88rem; }
+.mh-state li { display: inline-flex; align-items: center; gap: .25rem; }
+.mount-head + .switch { margin-top: .25rem; }
+.goto-launch { margin-bottom: .5rem; }
+.goto-launch .hint-text { margin: .3rem 0 0; }
+.goto-running { display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-height: var(--tap); }
+.goto-running .gr-text { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.goto-running button { min-height: var(--tap); min-width: 5.5rem; flex: none; }
+.frame-readout { margin: .4rem 0 0; font-variant-numeric: tabular-nums; }
+.pointing-note .btnrow { margin: .5rem 0; }
+.flip-action { margin: .6rem 0; }
+.flip-action .hint-text { margin: .3rem 0 0; }
+.field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .6rem; }
+.field-pair .field:only-child { grid-column: 1 / -1; }
+.sum-age { white-space: nowrap; }
+@media (max-width: 345px) { .sum-age { display: none; } }

@@ -146,7 +146,7 @@ function FlipCard({ status, tl, ring, onClose, dismiss }: { status: Status; tl: 
           )
         })}
       </ol>
-      {tl.view === 'armed' && <p className="hint-text">Nothing moves yet. Switch off Flip automatically (Aim tab, Meridian flip) to cancel.</p>}
+      {tl.view === 'armed' && <p className="hint-text">Nothing moves yet. Switch off Flip automatically (Aim tab, Meridian flip, Automatic flip and turning) to cancel.</p>}
       <div className="btnrow tight">
         {running && <button type="button" className="danger grow" onClick={() => void run(() => api('POST', '/mount/stop'))}>STOP</button>}
         <button type="button" className="grow" onClick={dismiss}>Hide this timeline</button>
