@@ -152,14 +152,14 @@ A string changed after the review is listed in the pull request that changes it,
 | drive (storage) | disque | |
 | optical setup | configuration optique | |
 | site | lieu | |
-| tab names | Caméra, Mise au point, Pointage, Suivi, Enregistrement, Plus | |
-| Start, Stop, Save, Cancel, Dismiss | Démarrer, Arrêter, Enregistrer, Annuler, Fermer | STOP (the mount's emergency stop) stays "STOP" |
-| Still / Video (modes) | Image fixe / Vidéo | |
+| tab names | Caméra, Focus, Pointage, Suivi, Capture, Plus | shortened from Mise au point and Enregistrement, which the tab bar cut at 320 px and on the desktop; the words keep their long form in sentences |
+| Start, Stop, Save, Cancel, Dismiss | Démarrer, Arrêter, Enregistrer, Annuler, Fermer | STOP (the mount's emergency stop) stays "STOP"; the recording's Start button is **Lancer** (one letter less was enough at 320 px with the mode switch) |
+| Still / Video (modes) | Photo / Vidéo | "Image fixe" pushed the Start button over at 320 px; *Keep video* is "Vidéo seule" in the Record tab and "Vidéo" on the Start button |
 | lane | voie (*lane* in the HDR sense) | the owner's list kept *lane*; "voie" is clear and short on a 320 px screen |
 | ASCII-like unit `fps` | fps | a unit, kept (the check counts it) |
 | RA / Dec / Alt / Az | AD / Déc / Haut. / Az. | |
 
-**The 15 words that took a decision:** exposition vs pose; clipping (saturation); meridian flip (retournement au méridien); burst (rafale); lane (voie); limb (limbe); focuseur; stack/stacker kept; *Hold position* (Maintenir la position); Home (origine); Park (parquer); *Still* (Image fixe); *Slew* (pointer); *Go to* (Aller à); *Profile* (Profil; the capital P of the English UI becomes plain Profil).
+**The 15 words that took a decision:** exposition vs pose; clipping (saturation); meridian flip (retournement au méridien); burst (rafale); lane (voie); limb (limbe); focuseur; stack/stacker kept; *Hold position* (Maintenir la position); Home (origine); Park (parquer); *Still* (Photo); *Slew* (pointer); *Go to* (Aller à); *Profile* (Profil; the capital P of the English UI becomes plain Profil).
 
 **Known limits of this translation (to look at when reading it).** (1) Stage 1 left some sentences built from pieces in the code and some English words typed in the code (`on` / `off`, `none`, a few state words): they show in English inside a French sentence; the ones found were made keys (`aimtab.rate_adj_*`, `tracktab.state_*`, `aimtab.outside`), the others are listed by `node web/scripts/i18n-extract.mjs --audit`. (2) A sentence made of several keys (the Aim tab's profile offer, the Track tab's "Hold position needs..." line) is translated so the pieces read in order, but its word order is the English one. (3) Parameters that are free text from the server (`{why}`, `{e}`, `{reason}`) stay English. (4) Nobody has read it: the word choices above are the first thing to review.
 <!-- END French (fr) -->
