@@ -250,7 +250,7 @@ mod tests {
         assert!(c.set_cap(true).is_err());
     }
 
-    /// A port whose adapter vanished: every write is refused at its deadline (what a non-blocking port gives, ADR 0051).
+    /// A port whose adapter vanished: every write is refused at its deadline (what a non-blocking port gives, ADR 0052).
     struct Vanished;
     impl Line for Vanished {}
     impl Read for Vanished {
