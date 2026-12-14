@@ -154,7 +154,7 @@ A string changed after the review is listed in the pull request that changes it,
 | site | lieu | |
 | tab names | Caméra, Focus, Pointage, Suivi, Capture, Plus | shortened from Mise au point and Enregistrement, which the tab bar cut at 320 px and on the desktop; the words keep their long form in sentences |
 | Start, Stop, Save, Cancel, Dismiss | Démarrer, Arrêter, Enregistrer, Annuler, Fermer | STOP (the mount's emergency stop) stays "STOP"; the recording's Start button is **Lancer** (one letter less was enough at 320 px with the mode switch) |
-| Still / Video (modes) | Photo / Vidéo | "Image fixe" pushed the Start button over at 320 px; *Keep video* is "Vidéo seule" in the Record tab and "Vidéo" on the Start button |
+| Still / Video (modes) | Photo / Vidéo | "Image fixe" pushed the Start button over at 320 px; *Keep video* is "Vidéo" ("Vidéo seule" was cut on the Start button); the 15 words list says Image fixe, read it as Photo |
 | lane | voie (*lane* in the HDR sense) | the owner's list kept *lane*; "voie" is clear and short on a 320 px screen |
 | ASCII-like unit `fps` | fps | a unit, kept (the check counts it) |
 | RA / Dec / Alt / Az | AD / Déc / Haut. / Az. | |
