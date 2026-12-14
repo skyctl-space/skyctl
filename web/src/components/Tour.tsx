@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Box, fitInRoom, placeTourPanel, Pos } from '../tourPlace'
 import tourData from '../content/tour.json'
 import { Modal } from './Modal'
 import { GLOSSARY, Rich } from './Term'
@@ -16,8 +17,22 @@ export const levelsFor = (ids: string[]): TourLevel[] => ids.map((id) => LEVELS.
 /**
  * The guided tour: the screen dims, the control being explained is lit, and a caption sits on the other half of the screen. A step that
  * lives on another tab switches to it first. A target that is not on screen (no camera yet, a section the profile hides) leaves the
- * caption in the middle, still readable. Escape or Skip ends it.
+ * caption in the middle, still readable. Escape, Skip or Close ends it. The panel opens on the side of the lit control that has room (never over it),
+ * can be dragged by its handle (a mouse, a finger, or the arrow keys with the handle focused; a double tap puts it back) and keeps the place the user gave it
+ * for the rest of the tour; it stays between the header's bottom and the tab bar and status line, so it never covers the way to another tab.
  */
+const GAP = 10, PAD = 6, STEP = 16
+const rectOf = (sel: string) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && r.width > 0 && r.height > 0 ? r : null }
+/** Where the panel may be: the viewport, except the tab bar and the status line (at the top in a landscape phone the room starts below the tab bar). */
+function tourRoom(): Box {
+  const vh = window.innerHeight
+  let t = 0, b = vh
+  const tabs = rectOf('.tabs'), sbar = rectOf('.sbar')
+  if (tabs) { if (tabs.top < vh / 2) t = Math.max(t, tabs.bottom); else b = Math.min(b, tabs.top) }
+  if (sbar) b = Math.min(b, sbar.top)
+  return { l: 0, r: document.documentElement.clientWidth, t, b: Math.max(b, t + 160) }
+}
+
 export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLevel[]; setTab: (t: TabId) => void; onLevelDone: (id: string) => void; onClose: () => void }) {
   const flat = useMemo(() => levels.flatMap((l) => l.steps.map((s, i) => ({ level: l, step: s, first: i === 0, last: i === l.steps.length - 1 }))), [levels])
   const [i, setI] = useState(0)
@@ -104,6 +119,7 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if ((e.target as Element | null)?.closest?.('.tour-handle') && e.key.startsWith('Arrow')) return // the handle's arrow keys move the panel
       if (e.key === 'Escape') { e.preventDefault(); onClose() }
       else if (e.key === 'ArrowRight') { e.preventDefault(); go(1) }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1) }
@@ -112,14 +128,86 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
     return () => document.removeEventListener('keydown', key)
   })
 
-  const lower = rect ? rect.top + rect.height / 2 > window.innerHeight / 2 : false
-  const pad = 6
+  // the panel: placed away from the lit control, or where the user put it
+  const panel = useRef<HTMLDivElement>(null)
+  const user = useRef<Pos | null>(null) // where the user dragged it to (kept across steps); null: the default place
+  const drag = useRef<{ dx: number; dy: number; x0: number; y0: number; t0: number; moved: boolean } | null>(null)
+  const lastTap = useRef(0)
+  const latest = useRef({ rect, middle: false })
+  latest.current = { rect, middle: !cur.step.target || missing }
+  const place = useCallback(() => {
+    const el = panel.current
+    if (!el) return
+    const R = tourRoom()
+    el.style.setProperty('--tour-max-h', `${R.b - R.t - 2 * GAP}px`)
+    const c = el.getBoundingClientRect()
+    const size = { w: c.width, h: c.height }
+    const r = latest.current.rect
+    const target: Box | null = r ? { l: r.left - PAD, t: r.top - PAD, r: r.left + r.width + PAD, b: r.top + r.height + PAD } : null
+    const p = user.current ? fitInRoom(user.current, size, R, GAP) : placeTourPanel(target, size, R, GAP, latest.current.middle ? 'middle' : 'bottom')
+    el.style.left = `${p.x}px`
+    el.style.top = `${p.y}px`
+    el.style.visibility = 'visible'
+  }, [])
+  useLayoutEffect(() => { place() }, [place, rect, i, missing])
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(place)
+    if (panel.current) ro.observe(panel.current)
+    window.addEventListener('resize', place)
+    window.visualViewport?.addEventListener('resize', place)
+    return () => { ro.disconnect(); window.removeEventListener('resize', place); window.visualViewport?.removeEventListener('resize', place) }
+  }, [place])
+
+  const down = (e: React.PointerEvent) => {
+    if (e.button > 0) return
+    const c = panel.current?.getBoundingClientRect()
+    if (!c) return
+    drag.current = { dx: e.clientX - c.left, dy: e.clientY - c.top, x0: e.clientX, y0: e.clientY, t0: Date.now(), moved: false }
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ }
+  }
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (!d) return
+    if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 4) return // a tap is not a drag
+    d.moved = true
+    user.current = { x: e.clientX - d.dx, y: e.clientY - d.dy }
+    place()
+  }
+  const up = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (!d) return
+    drag.current = null
+    if (d.moved) { const c = panel.current?.getBoundingClientRect(); if (c) user.current = { x: c.left, y: c.top }; return }
+    // two quick taps: back to the default place
+    if (e.type === 'pointerup' && Date.now() - d.t0 < 400) {
+      const now = Date.now()
+      if (now - lastTap.current < 450) { user.current = null; place(); lastTap.current = 0 } else lastTap.current = now
+    }
+  }
+  const handleKey = (e: React.KeyboardEvent) => {
+    const d = e.shiftKey ? 4 * STEP : STEP
+    const by = e.key === 'ArrowLeft' ? [-d, 0] : e.key === 'ArrowRight' ? [d, 0] : e.key === 'ArrowUp' ? [0, -d] : e.key === 'ArrowDown' ? [0, d] : null
+    if (!by) return
+    e.preventDefault()
+    const c = panel.current?.getBoundingClientRect()
+    if (!c) return
+    user.current = { x: c.left + by[0], y: c.top + by[1] }
+    place()
+    const q = panel.current?.getBoundingClientRect()
+    if (q) user.current = { x: q.left, y: q.top }
+  }
+  const pad = PAD
   return (
     <div className="tour" role="dialog" aria-modal="true" aria-label={`${cur.level.title}, step ${cur.step.title}`}>
       <div className={`tour-block ${rect ? '' : 'dim'}`} />
       {rect && <div className="tour-hole" style={{ top: rect.top - pad, left: rect.left - pad, width: rect.width + 2 * pad, height: rect.height + 2 * pad }} />}
-      <div className={`tour-card ${rect ? (lower ? 'at-top' : 'at-bottom') : cur.step.target ? 'at-bottom' : 'at-mid'}`}>
-        <div className="tour-head"><span>{cur.level.title}</span><span>{i + 1} / {flat.length}</span></div>
+      <div ref={panel} className="tour-card" style={{ visibility: 'hidden' }}>
+        <div className="tour-bar">
+          <button type="button" className="tour-handle tour-head" aria-label="Move this guide panel" aria-description="Drag, or use the arrow keys, to move the panel. Double tap puts it back." title="Drag to move" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={handleKey}>
+            <span className="grip" aria-hidden="true">⋮⋮</span><span className="tour-lvl">{cur.level.title}</span><span>{i + 1} / {flat.length}</span>
+          </button>
+          <button type="button" className="tour-x" aria-label="Close the guide" title="Close the guide" onClick={onClose}>✕</button>
+        </div>
         <h2>{cur.step.title}</h2>
         <p aria-live="polite"><Rich text={cur.step.text} /></p>
         {missing && cur.step.target && <p className="tour-missing">Not on the screen right now{cur.step.needs ? `: it appears once ${cur.step.needs}` : ''}.</p>}

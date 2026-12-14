@@ -69,4 +69,6 @@ On every tab, below the picture, while the camera is open and nothing is recordi
 
 The **?** in the header opens the guides: short tours that dim the screen and light up the control being explained, in order of complexity (start with *Capture a video*; the others build on it). The first time the app opens it asks what you want to do and starts the matching ones. A word with a small **i** after it opens a one-sentence meaning. The same text is in the manual: [walkthrough](walkthrough.md) and [glossary](glossary.md), both generated from the app's content so they stay in step.
 
+The panel that explains each step opens on the side of the lit control that has room, so it does not cover it. You can drag it by the bar at its top (with the keyboard: focus that bar and use the arrow keys; a double tap puts it back), and it keeps the place you gave it for the rest of the guide. The **✕** at its top right closes the guide, like **Skip** and Escape; you can start it again from the **?**.
+
 The bar at the very bottom (messages and the version) keeps its text centred in the part of it you can see: the area under it that the iPad and iPhone keep for the home indicator is only half reserved, and the tabs above it no longer reserve it a second time.
