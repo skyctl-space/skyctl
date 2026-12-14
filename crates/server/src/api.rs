@@ -221,6 +221,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/preview", get(preview_get).put(preview_put))
         .fallback_service(spa)
         .layer(axum::middleware::from_fn(no_stale_pages))
+        .layer(axum::middleware::from_fn_with_state(crate::idempotency::Store::default(), crate::idempotency::layer))
         .with_state(state)
 }
 
@@ -1849,5 +1850,88 @@ mod journal_ws_tests {
         assert_eq!(v["gap"]["reason"], "epoch_changed", "a wrong epoch is a normal answer with a gap, not an error");
         assert_eq!(v["events"][0]["seq"], 1, "a reset starts from the first event of this run");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod idempotency_tests {
+    use super::*;
+
+    fn setup(name: &str) -> (std::path::PathBuf, crate::engine::Handle, Router) {
+        let dir = std::env::temp_dir().join(format!("rf-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), opts: Default::default() }, dir.clone());
+        (dir, h, app)
+    }
+
+    async fn put(app: &Router, path: &str, key: Option<&str>, body: Value) -> (StatusCode, axum::http::HeaderMap, Value) {
+        let mut rq = axum::http::Request::put(path).header("content-type", "application/json");
+        if let Some(k) = key { rq = rq.header("Idempotency-Key", k); }
+        let r = app.clone().oneshot(rq.body(Body::from(body.to_string())).unwrap()).await.unwrap();
+        let (st, hd) = (r.status(), r.headers().clone());
+        let v = serde_json::from_slice(&axum::body::to_bytes(r.into_body(), 1_000_000).await.unwrap()).unwrap_or(Value::Null);
+        (st, hd, v)
+    }
+
+    fn settings_events(h: &crate::engine::Handle) -> Vec<Value> {
+        h.journal.since(0, 2000).events.into_iter().filter(|e| e["event"] == "eclipse_settings").collect()
+    }
+
+    #[tokio::test]
+    async fn a_repeated_key_gets_the_first_answer_and_the_command_runs_once() {
+        let (dir, h, app) = setup("idem-replay");
+        let (s1, h1, v1) = put(&app, "/api/eclipse", Some("key-one"), json!({ "mode": "off" })).await;
+        assert_eq!(s1, StatusCode::OK);
+        assert!(h1.get("idempotent-replay").is_none());
+        assert_eq!(h1["x-request-id"], "key-one");
+        let (s2, h2, v2) = put(&app, "/api/eclipse", Some("key-one"), json!({ "mode": "off" })).await;
+        assert_eq!(s2, s1);
+        assert_eq!(h2["idempotent-replay"], "true");
+        assert_eq!(h2["x-request-id"], "key-one");
+        assert_eq!(v2, v1, "the stored answer");
+        assert_eq!(settings_events(&h).len(), 1, "the command ran once");
+        // the event the request caused carries its id
+        assert_eq!(settings_events(&h)[0]["request_id"], "key-one");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn the_same_key_for_another_body_or_path_is_refused_and_runs_nothing() {
+        let (dir, h, app) = setup("idem-conflict");
+        let (s, ..) = put(&app, "/api/eclipse", Some("k"), json!({ "mode": "off" })).await;
+        assert_eq!(s, StatusCode::OK);
+        let (s, _, v) = put(&app, "/api/eclipse", Some("k"), json!({ "mode": "auto" })).await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+        let (s, ..) = put(&app, "/api/capture/auto-resume", Some("k"), json!({ "mode": "off" })).await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(settings_events(&h).len(), 1);
+        let (s, ..) = put(&app, "/api/eclipse", Some("bad key"), json!({})).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "a key has no spaces");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn without_a_key_every_request_runs_and_has_an_id_of_its_own() {
+        let (dir, h, app) = setup("idem-none");
+        let (s1, h1, _) = put(&app, "/api/eclipse", None, json!({ "mode": "off" })).await;
+        let (s2, h2, _) = put(&app, "/api/eclipse", None, json!({ "mode": "off" })).await;
+        assert_eq!((s1, s2), (StatusCode::OK, StatusCode::OK));
+        assert!(h1.get("idempotent-replay").is_none() && h2.get("idempotent-replay").is_none());
+        let ev = settings_events(&h);
+        assert_eq!(ev.len(), 2, "both ran");
+        assert_eq!(ev[0]["request_id"], h1["x-request-id"]);
+        assert_eq!(ev[1]["request_id"], h2["x-request-id"]);
+        assert_ne!(h1["x-request-id"], h2["x-request-id"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn the_store_keeps_the_last_256_keys_only() {
+        let s = crate::idempotency::Store::default();
+        for i in 0..crate::idempotency::CAPACITY + 10 { let _ = s.slot_for_test(&format!("k{i}")); }
+        assert!(s.len_for_test() <= crate::idempotency::CAPACITY);
     }
 }

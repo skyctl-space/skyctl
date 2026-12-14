@@ -20,6 +20,7 @@ mod asynclog;
 mod config;
 mod engine;
 mod heartbeat;
+mod idempotency;
 mod journal;
 mod occluder;
 #[cfg(test)]

@@ -448,6 +448,8 @@ pub enum Command {
 
 struct Request {
     cmd: Command,
+    /// The id of the HTTP request that sent it (`X-Request-Id`, ADR 0056): the journal events raised while it runs carry it.
+    request_id: Option<String>,
     reply: oneshot::Sender<Reply>,
 }
 
@@ -484,7 +486,8 @@ impl Handle {
 
     pub async fn call(&self, cmd: Command) -> Reply {
         let (reply, rx) = oneshot::channel();
-        self.tx.send(Request { cmd, reply }).map_err(|_| "engine stopped".to_string())?;
+        let request_id = crate::idempotency::REQUEST_ID.try_with(|id| id.clone()).ok();
+        self.tx.send(Request { cmd, request_id, reply }).map_err(|_| "engine stopped".to_string())?;
         rx.await.map_err(|_| "engine stopped".to_string())?
     }
 }
@@ -1796,12 +1799,14 @@ impl Engine {
     }
 
     fn dispatch(&mut self, r: Request) {
+        crate::journal::set_current_request(r.request_id);
         let res = self.handle(r.cmd);
         self.check_link();
         if res.is_ok() {
             self.status.error = None;
         }
         self.publish();
+        crate::journal::set_current_request(None);
         let _ = r.reply.send(res);
     }
 

@@ -206,12 +206,47 @@ export function explainStatus(text: string, key?: string | null, params?: Params
   return isCalibrationFailure(text) ? calibrationFailed() : tr(key, params, text)
 }
 
-export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
-  const r = await fetch('/api' + path, {
-    method,
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+/** How long one request may take before the page gives up on it (a dead link would otherwise hang for ever). */
+export const API_TIMEOUT_MS = 20_000
+
+/** A fresh random key for one state-changing request. `crypto.randomUUID` needs a secure page; plain http://<pi>.local is not one, `getRandomValues` is. */
+function newRequestKey(): string {
+  const b = new Uint8Array(16)
+  crypto.getRandomValues(b)
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * One call of the API. Every POST, PUT and DELETE carries a fresh `Idempotency-Key`, and a call that failed on the network (no answer, not
+ * a 4xx or 5xx) is sent once more with the SAME key: the server answers a repeated key with the first answer and does not run the command
+ * a second time (ADR 0056), so a retried Go to or Start recording is safe. A request that gets no answer within `timeoutMs` is given up.
+ */
+export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeoutMs: number = API_TIMEOUT_MS): Promise<T> {
+  const changes = method !== 'GET'
+  const key = changes ? newRequestKey() : null
+  const send = async (): Promise<Response> => {
+    const ctl = new AbortController()
+    const timer = window.setTimeout(() => ctl.abort(), timeoutMs)
+    try {
+      const headers: Record<string, string> = {}
+      if (body !== undefined) headers['content-type'] = 'application/json'
+      if (key) headers['Idempotency-Key'] = key
+      return await fetch('/api' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal })
+    } finally {
+      window.clearTimeout(timer)
+    }
+  }
+  let r: Response
+  try {
+    try {
+      r = await send()
+    } catch (e) {
+      if (!changes || (e as Error).name === 'AbortError') throw e
+      r = await send() // a network failure on a state-changing call: once more, with the same key
+    }
+  } catch (e) {
+    throw new Error((e as Error).name === 'AbortError' ? t('api.timed_out', { seconds: Math.round(timeoutMs / 1000) }) : t('api.no_answer'))
+  }
   const j = await r.json().catch(() => ({}))
   if (!r.ok) {
     // the page's own hint for a refusal it knows; else the server's message by its key (ADR 0053), else its English text

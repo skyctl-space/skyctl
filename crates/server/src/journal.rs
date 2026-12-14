@@ -24,6 +24,16 @@ pub const WS_EVENTS_PER_SECOND: usize = 50;
 /// Keys that must never leave the machine through the journal (the events avoid them already; this is the second lock).
 const PRIVATE_KEYS: &[&str] = &["latitude", "longitude", "longitude_east", "lat", "lon", "serial", "serial_number", "address", "bluetooth_address", "token", "password"];
 
+thread_local! {
+    /// The id of the HTTP request whose command this thread is running (set by the engine thread around each command, ADR 0056).
+    static CURRENT_REQUEST: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Marks the events this thread appends from now on as caused by the request `id` (`None`: by nothing in particular).
+pub fn set_current_request(id: Option<String>) {
+    CURRENT_REQUEST.with(|c| *c.borrow_mut() = id);
+}
+
 pub struct Journal {
     epoch: String,
     box_id: String,
@@ -102,7 +112,11 @@ impl Journal {
             o.insert("v".into(), json!(1));
             let sev = severity_of(o.get("event").and_then(Value::as_str).unwrap_or(""), o.get("detail").unwrap_or(&Value::Null));
             o.insert("severity".into(), json!(sev));
-            // Reserved and absent for now (filled when requests and roles exist): `actor`, `request_id`, `client_id`, `audience`.
+            // `request_id`: the HTTP request whose command was running on this thread (absent for events nobody asked for).
+            if let Some(id) = CURRENT_REQUEST.with(|c| c.borrow().clone()) {
+                o.insert("request_id".into(), json!(id));
+            }
+            // Reserved and absent for now (filled when roles exist): `actor`, `client_id`, `audience`.
             // Never an IP address or a user agent here (the journal is read by observers).
         }
         let mut copy = line.clone();
