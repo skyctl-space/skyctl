@@ -8,7 +8,7 @@ const isSlew = (r: Request) => r.method() === 'POST' && r.url().endsWith('/api/m
 const leaseNotices = async (page: Page) => ((await (await page.request.get('/api/status')).json()).notices as { text: string }[]).filter((n) => n.text.includes('the page stopped answering')).length
 
 test.beforeEach(async ({ page }) => { await resetSimulators(page) })
-test.afterEach(async ({ page }) => { await page.request.post('/api/mount/stop', { data: {} }); await stopCapture(page) })
+test.afterEach(async ({ page }) => { await page.request.post('/api/mount/stop', { data: {} }); await page.request.post('/api/notices/ack', { data: {} }); await stopCapture(page) }) // the lease notice would stay on the status bar for the tests after this one
 
 async function openPad(page: Page) {
   await page.goto('/')
