@@ -12,11 +12,11 @@ use rustflare_stack::{calib::Settings, session::Entry, ser::Ser, watch::Config};
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
 
-fn state_dir(st: &AppState) -> PathBuf {
+pub(crate) fn state_dir(st: &AppState) -> PathBuf {
     st.storage.config_file().parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn clean_relative(p: &str) -> bool {
+pub(crate) fn clean_relative(p: &str) -> bool {
     !p.is_empty() && Path::new(p).components().all(|c| matches!(c, Component::Normal(_)))
 }
 
@@ -57,7 +57,7 @@ fn calibration_files(root: &Path) -> Vec<Value> {
     out
 }
 
-fn service_state() -> String {
+pub(crate) fn service_state() -> String {
     match std::process::Command::new("systemctl").args(["is-active", "rustflare-stack"]).output() {
         Ok(o) => String::from_utf8_lossy(&o.stdout).trim().to_string(), // active | inactive | failed | activating
         Err(_) => "unknown".into(),

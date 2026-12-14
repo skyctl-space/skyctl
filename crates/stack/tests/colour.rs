@@ -443,3 +443,31 @@ fn the_cost_of_a_colour_stack_by_frame_size() {
     let s = stack_ser(&path, &Options { threads, ..Options::default() }, &Calibration::default()).unwrap();
     println!("{bw}x{bh} x {n} frames, {} ({} threads): {:.1} s, {:.3} s per frame, kept {}, aps {}", if mono { "mono" } else { "colour" }, rustflare_stack::stack::pass_threads(threads, bw, bh), t.elapsed().as_secs_f64(), t.elapsed().as_secs_f64() / n as f64, s.report.kept, s.report.aps);
 }
+
+/// The seeing summary of a colour burst is made on the luminance (ADR 0041, ADR 0050): a sharp mosaic scores above a blurred one in every
+/// colour-filter pattern, and a wobbling one has more jitter.
+#[test]
+fn the_seeing_of_a_colour_burst_ranks_sharp_above_blurred_and_calm_above_wobbly() {
+    let burst_of = |bayer: Bayer, radius: usize, shift_sd: f32| -> MemFrames {
+        let base = scene(5, LEVEL);
+        let mut r = Rng(99);
+        let frames = (0..32)
+            .map(|_| {
+                let (dx, dy) = ((shift_sd * r.gauss()) as f64, (shift_sd * r.gauss()) as f64);
+                let ch = [0, 1, 2].map(|c| {
+                    let s = shifted(&base[c], dx, dy);
+                    if radius > 0 { box_blur(&s, W, H, radius) } else { s }
+                });
+                mosaic(&ch, bayer).iter().map(|&v| (v + 100.0 * r.gauss()).clamp(0.0, 65535.0) as u16).collect()
+            })
+            .collect();
+        mem(bayer, frames)
+    };
+    let sg = |src: &MemFrames| stack_frames(src, &Options { rank_only: true, threads: 2, ..Options::default() }, &Calibration::default()).unwrap().report.seeing.unwrap();
+    for bayer in [Bayer::Rggb, Bayer::Bggr] {
+        let (sharp, soft) = (sg(&burst_of(bayer, 0, 1.5)), sg(&burst_of(bayer, 2, 1.5)));
+        assert!(sharp.top_mean > soft.top_mean * 1.2, "{bayer:?}: sharp {:.5} against blurred {:.5}", sharp.top_mean, soft.top_mean);
+        let (calm, wobbly) = (sg(&burst_of(bayer, 0, 0.3)).jitter_px.unwrap(), sg(&burst_of(bayer, 0, 3.0)).jitter_px.unwrap());
+        assert!(wobbly > 3.0 * calm, "{bayer:?}: calm {calm:.2} px, wobbly {wobbly:.2} px");
+    }
+}

@@ -68,10 +68,13 @@ pub struct Options {
     /// Multi-point: bring every box to the light the kept frames had at that place, so that frames of changing, uneven light (a shadow edge
     /// crossing the picture) do not make a patchwork of tiles of different brightness (ADR 0036, amendment of 2026-12-11).
     pub level_match: bool,
+    /// Only rank: read, align and score every frame (the same passes, the same numbers), then return a `Stacked` with no picture. For the seeing
+    /// summary of a recording that was never stacked (`seeing::summarise`, ADR 0050).
+    pub rank_only: bool,
 }
 
 impl Default for Options {
-    fn default() -> Self { Options { keep: 0.25, align: true, threads: 2, bin: 2, whiten: 0.7, erode: 8, rank: Rank::Reference, cache_mb: 1024, integer_shifts: false, clip: 0.0, refine: 0.10, multipoint: true, ap_half: 24, search: 14, register: 0.5, min_structure: 0.05, disc_mask: true, disc_scale: 1.0, level_match: true } }
+    fn default() -> Self { Options { keep: 0.25, align: true, threads: 2, bin: 2, whiten: 0.7, erode: 8, rank: Rank::Reference, cache_mb: 1024, integer_shifts: false, clip: 0.0, refine: 0.10, multipoint: true, ap_half: 24, search: 14, register: 0.5, min_structure: 0.05, disc_mask: true, disc_scale: 1.0, level_match: true, rank_only: false } }
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -120,6 +123,8 @@ pub struct Report {
     pub grid: Option<f64>,
     /// The colour-filter pattern of a colour (mosaic) recording: the stack has three planes (ADR 0041).
     pub bayer: Option<String>,
+    /// How good the seeing was in this burst (ADR 0050): the summary of the ranking scores and of the wobble between frames.
+    pub seeing: Option<crate::seeing::Seeing>,
 }
 
 /// A box whose light differs from the kept frames' by less than this share is left as it is.
@@ -294,7 +299,7 @@ pub fn stack_frames(src: &dyn FrameSource, opts: &Options, cal: &Calibration) ->
     // alignment against a reference, then scoring against the aligned mean: shifts (binned pixels), score, brightness, aligned mean
     let aligner0 = Aligner::new(bw, bh, &valid, opts.whiten);
     let whole = |v: f64| if opts.integer_shifts { (v * b as f64).round() / b as f64 } else { v };
-    let align_and_score = |reference: &crate::align::Prepared| -> Result<(Vec<(f64, f64)>, Vec<f64>, Vec<f64>, Vec<f32>), String> {
+    let align_and_score = |reference: &crate::align::Prepared| -> Result<(Vec<(f64, f64)>, Vec<f64>, Vec<f64>, f64), String> {
         let b_out = run_parallel(n, opts.threads, |i| {
             let img = get(i)?;
             let (dx, dy) = if !opts.align {
@@ -338,7 +343,8 @@ pub fn stack_frames(src: &dyn FrameSource, opts: &Options, cal: &Calibration) ->
         for (i, r) in c_out.into_iter().enumerate() {
             (score[i], bright[i]) = r.map_err(|e| format!("frame {i}: {e}"))?;
         }
-        Ok((shifts, score, bright, mean_b))
+        // what turns the score into a number two bursts compare on (seeing.rs): the length of the mean's Laplacian over the valid pixels
+        Ok((shifts, score, bright, var_m.sqrt() / nvalid))
     };
     let by = |v: &Vec<f64>, o: &mut Vec<usize>| o.sort_by(|&x, &y| v[y].partial_cmp(&v[x]).unwrap_or(std::cmp::Ordering::Equal));
 
@@ -352,7 +358,7 @@ pub fn stack_frames(src: &dyn FrameSource, opts: &Options, cal: &Calibration) ->
             aligner0.prepare(&img)
         }
     };
-    let (mut shifts_b, mut score, mut bright, _) = align_and_score(&reference)?;
+    let (mut shifts_b, mut score, mut bright, mut detail_scale) = align_and_score(&reference)?;
     lap_t("align and score against the best frame", &mut tp);
     let mut refine_change = 0.0;
     if opts.refine > 0.0 && opts.align && n >= 8 && !fast {
@@ -369,9 +375,9 @@ pub fn stack_frames(src: &dyn FrameSource, opts: &Options, cal: &Calibration) ->
             *v /= top as f32;
         }
         let reference2 = aligner0.prepare(&Img { w: bw, h: bh, d: mean_top });
-        let (shifts2, score2, bright2, _) = align_and_score(&reference2)?;
+        let (shifts2, score2, bright2, scale2) = align_and_score(&reference2)?;
         refine_change = (shifts_b.iter().zip(&shifts2).map(|(a, c)| (a.0 - c.0).powi(2) + (a.1 - c.1).powi(2)).sum::<f64>() / n as f64).sqrt() * b as f64;
-        (shifts_b, score, bright) = (shifts2, score2, bright2);
+        (shifts_b, score, bright, detail_scale) = (shifts2, score2, bright2, scale2);
         lap_t("align and score again against the refined reference", &mut tp);
     }
     let mut order: Vec<usize> = (0..n).collect();
@@ -387,6 +393,16 @@ pub fn stack_frames(src: &dyn FrameSource, opts: &Options, cal: &Calibration) ->
     let kept_n = ((n as f64 * opts.keep).round() as usize).clamp(1, n);
     let kept: Vec<usize> = order[..kept_n].to_vec();
     let rank_seconds = t0.elapsed().as_secs_f64();
+    // the seeing of the burst, from what ranking found (no frame is read again): detail per frame and the wobble of the shifts
+    let seeing = {
+        let detail: Vec<f64> = score.iter().map(|s| s * detail_scale).collect();
+        let px: Vec<(f64, f64)> = shifts_b.iter().map(|s| (s.0 * b as f64, s.1 * b as f64)).collect();
+        crate::seeing::summarise(&detail, if opts.align { Some(&px) } else { None })
+    };
+    if opts.rank_only {
+        let report = Report { frames: n, kept: kept_n, score, kept_frames: kept, rank_seconds, phases: phase_log.into_inner(), first_timestamp: src.first_timestamp(), bayer: bayer.map(|b| b.name().to_string()), seeing, ..Report::default() };
+        return Ok(Stacked { width: w, height: h, data: Vec::new(), colour: None, report, disc: None, measure: None });
+    }
 
     // brightness of every kept frame brought to the median one (light changes during a burst)
     let target = {
@@ -779,6 +795,7 @@ pub fn stack_frames(src: &dyn FrameSource, opts: &Options, cal: &Calibration) ->
         border,
         grid,
         bayer: bayer.map(|b| b.name().to_string()),
+        seeing,
     };
     if let Some(bay) = bayer {
         let mut it = outs.into_iter().map(|o| o.data);

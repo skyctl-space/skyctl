@@ -116,6 +116,9 @@ pub struct Status {
     pub last: Option<Entry>,
     /// Measuring old stacks (`POST /api/stack/measure`): how many wait, how many are done since the stacker started, the one in hand.
     pub measure: MeasureStatus,
+    /// Working out the seeing of recordings (`POST /api/stack/seeing`) and stacking the best bursts together (`POST /api/stack/best`): the same counters.
+    pub seeing: MeasureStatus,
+    pub combine: MeasureStatus,
     pub root: String,
     pub updated: f64,
 }
@@ -150,6 +153,46 @@ fn take_measure_requests(state_dir: &Path, root: &Path, queue: &mut std::collect
             }
         }
         let _ = std::fs::remove_file(&f);
+    }
+}
+
+/// Where the server leaves requests to work out the seeing of recordings (`{"recordings": ["2026-12-08/seq_100000.ser", ...]}`) and to stack the best
+/// of several bursts together (the same shape: one request is one combined stack of the recordings it lists). One small file each, as above.
+pub const SEEING_REQUESTS: &str = "seeing-requests";
+pub const COMBINE_REQUESTS: &str = "combine-requests";
+
+/// The recordings of every request file in `dir/<kind>` (one list per file, the file is deleted), each as a path below `root`: a `.ser`, no `..`,
+/// not inside `stacks/`. A request with a path that does not qualify is dropped whole.
+fn take_recording_requests(state_dir: &Path, kind: &str, root: &Path) -> Vec<Vec<PathBuf>> {
+    let Ok(rd) = std::fs::read_dir(state_dir.join(kind)) else { return vec![] };
+    let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().map_or(false, |e| e == "json")).collect();
+    files.sort();
+    let mut out = Vec::new();
+    for f in files {
+        let v: Option<serde_json::Value> = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok());
+        let list: Vec<PathBuf> = v.as_ref().and_then(|v| v["recordings"].as_array()).into_iter().flatten().filter_map(|p| p.as_str()).map(PathBuf::from).collect();
+        let ok = !list.is_empty() && list.iter().all(|rel| !rel.starts_with("stacks") && rel.extension().map_or(false, |e| e == "ser") && rel.components().all(|c| matches!(c, std::path::Component::Normal(_))));
+        if ok {
+            out.push(list.into_iter().map(|rel| root.join(rel)).collect());
+        }
+        let _ = std::fs::remove_file(&f);
+    }
+    out
+}
+
+/// Loads the dark and flat the settings name (again when they change); without them (or when they cannot be read) stacking goes on without calibration.
+fn ensure_cals(cfg: &Config, root: &Path, cals: &mut Option<(String, CalSet)>, status: &mut Status, log: &dyn Fn(&str)) {
+    let key = format!("{:?}{:?}", cfg.flat, cfg.darks);
+    if cals.as_ref().map(|c| c.0 != key).unwrap_or(true) {
+        let darks: Vec<PathBuf> = cfg.darks.iter().map(|d| resolve(root, d)).collect();
+        match CalSet::load(&darks, cfg.flat.as_ref().map(|f| resolve(root, f)).as_deref()) {
+            Ok(c) => *cals = Some((key, c)),
+            Err(e) => {
+                status.last_error = Some(format!("calibration: {e}"));
+                log(&format!("calibration: {e}"));
+                *cals = Some((key, CalSet::default())); // stack without calibration rather than not at all
+            }
+        }
     }
 }
 
@@ -204,6 +247,8 @@ pub fn watch(state_dir: &Path, fallback_root: Option<&Path>, once: bool, log: &d
     tlog.event("start", json!({ "version": env!("CARGO_PKG_VERSION"), "environment": telemetry::environment(), "unit": telemetry::unit_properties("rustflare-stack"), "config": Config::load(state_dir), "sample": telemetry::sample(state_dir) }));
     let (mut last_key, mut last_idle_beat) = (String::new(), Instant::now());
     let mut measure_queue: std::collections::VecDeque<PathBuf> = std::collections::VecDeque::new();
+    let mut seeing_queue: std::collections::VecDeque<PathBuf> = std::collections::VecDeque::new();
+    let mut combine_queue: std::collections::VecDeque<Vec<PathBuf>> = std::collections::VecDeque::new();
     if !once {
         let dir = state_dir.to_path_buf();
         std::thread::spawn(move || crate::serve::run(&dir, &|m| println!("{m}")));
@@ -232,6 +277,13 @@ pub fn watch(state_dir: &Path, fallback_root: Option<&Path>, once: bool, log: &d
                 let (ok, why) = may_work(&cfg, rec.as_ref(), now_unix());
                 take_measure_requests(state_dir, root, &mut measure_queue);
                 status.measure.queued = measure_queue.len();
+                for list in take_recording_requests(state_dir, SEEING_REQUESTS, root) {
+                    for f in list {
+                        if !seeing_queue.contains(&f) { seeing_queue.push_back(f); }
+                    }
+                }
+                combine_queue.extend(take_recording_requests(state_dir, COMBINE_REQUESTS, root));
+                (status.seeing.queued, status.combine.queued) = (seeing_queue.len(), combine_queue.len());
                 if todo.is_empty() {
                     status.state = "idle".into();
                     status.reason = "nothing to stack".into();
@@ -239,23 +291,57 @@ pub fn watch(state_dir: &Path, fallback_root: Option<&Path>, once: bool, log: &d
                     // measuring old stacks is the lowest priority: only when there is nothing to stack and no recording of any kind under way
                     // (it reads and rewrites an 11 MB file), one stack per turn
                     let recorder_idle = rec.as_ref().filter(|r| now_unix() - r.updated <= STALE_S).map_or(true, |r| r.state == "idle" && !r.busy);
-                    if !once && recorder_idle && !measure_queue.is_empty() {
-                        let file = measure_queue.pop_front().unwrap();
-                        let rel = file.strip_prefix(root).unwrap_or(&file).to_string_lossy().to_string();
-                        status.measure.current = Some(rel.clone());
-                        status.measure.queued = measure_queue.len();
-                        status.state = "working".into();
-                        status.reason = "measuring stacks".into();
-                        status.current = Some(rel.clone());
-                        write_status(state_dir, &status);
+                    // in this order: the stack the user asked for, the seeing of recordings, the measuring of old stacks
+                    if !once && recorder_idle && !(combine_queue.is_empty() && seeing_queue.is_empty() && measure_queue.is_empty()) {
+                        ensure_cals(&cfg, root, &mut cals, &mut status, log);
+                        let calset = &cals.as_ref().unwrap().1;
+                        let rel_of = |f: &Path| f.strip_prefix(root).unwrap_or(f).to_string_lossy().to_string();
+                        let (rel, reason) = if let Some(list) = combine_queue.front() {
+                            (format!("{} recordings together", list.len()), "stacking the best bursts together")
+                        } else if let Some(f) = seeing_queue.front() {
+                            (rel_of(f), "working out the seeing of a recording")
+                        } else {
+                            (rel_of(measure_queue.front().unwrap()), "measuring stacks")
+                        };
+                        let which = if !combine_queue.is_empty() { 0 } else if !seeing_queue.is_empty() { 1 } else { 2 };
                         let _one_at_a_time = crate::serve::WORK.lock().unwrap();
-                        match crate::measure::measure_one(&file) {
-                            Ok(_) => { status.measure.done += 1; status.measure.last_error = None; }
-                            Err(e) => { status.measure.failed += 1; status.measure.last_error = Some(format!("{rel}: {e}")); log(&format!("measure {rel}: {e}")); }
-                        }
+                        let result: Result<(), String> = match which {
+                            0 => {
+                                let list = combine_queue.pop_front().unwrap();
+                                status.combine.current = Some(rel.clone());
+                                status.state = "working".into();
+                                status.reason = reason.into();
+                                status.current = Some(rel.clone());
+                                write_status(state_dir, &status);
+                                session::stack_best(root, &out, &list, &cfg.options(), calset, cfg.float).map(|e| { log(&format!("{}: {} of {} frames from {} recordings", e.output, e.kept, e.frames, list.len())); })
+                            }
+                            1 => {
+                                let f = seeing_queue.pop_front().unwrap();
+                                status.seeing.current = Some(rel.clone());
+                                status.state = "working".into();
+                                status.reason = reason.into();
+                                status.current = Some(rel.clone());
+                                write_status(state_dir, &status);
+                                session::seeing_one(root, &out, &f, &cfg.options(), calset).map(|_| ())
+                            }
+                            _ => {
+                                let f = measure_queue.pop_front().unwrap();
+                                status.measure.current = Some(rel.clone());
+                                status.state = "working".into();
+                                status.reason = reason.into();
+                                status.current = Some(rel.clone());
+                                write_status(state_dir, &status);
+                                crate::measure::measure_one(&f).map(|_| ())
+                            }
+                        };
                         drop(_one_at_a_time);
-                        status.measure.current = None;
-                        status.measure.queued = measure_queue.len();
+                        let counters = match which { 0 => &mut status.combine, 1 => &mut status.seeing, _ => &mut status.measure };
+                        match result {
+                            Ok(()) => { counters.done += 1; counters.last_error = None; }
+                            Err(e) => { counters.failed += 1; counters.last_error = Some(format!("{rel}: {e}")); log(&format!("{reason} {rel}: {e}")); }
+                        }
+                        counters.current = None;
+                        (status.measure.queued, status.seeing.queued, status.combine.queued) = (measure_queue.len(), seeing_queue.len(), combine_queue.len());
                         status.current = None;
                         status.state = "idle".into();
                         status.reason = "nothing to stack".into();
@@ -277,18 +363,7 @@ pub fn watch(state_dir: &Path, fallback_root: Option<&Path>, once: bool, log: &d
                     }
                     sleep = Duration::from_secs(3);
                 } else {
-                    let key = format!("{:?}{:?}", cfg.flat, cfg.darks);
-                    if cals.as_ref().map(|c| c.0 != key).unwrap_or(true) {
-                        let darks: Vec<PathBuf> = cfg.darks.iter().map(|d| resolve(root, d)).collect();
-                        match CalSet::load(&darks, cfg.flat.as_ref().map(|f| resolve(root, f)).as_deref()) {
-                            Ok(c) => cals = Some((key, c)),
-                            Err(e) => {
-                                status.last_error = Some(format!("calibration: {e}"));
-                                log(&format!("calibration: {e}"));
-                                cals = Some((key, CalSet::default())); // stack without calibration rather than not at all
-                            }
-                        }
-                    }
+                    ensure_cals(&cfg, root, &mut cals, &mut status, log);
                     let src = todo[0].clone();
                     let rel = src.strip_prefix(root).unwrap_or(&src).to_string_lossy().to_string();
                     status.state = "working".into();
@@ -402,6 +477,25 @@ mod tests {
         assert_eq!(q.len(), 1, "{q:?}");
         assert_eq!(q[0], Path::new("/drive/stacks/2026-12-08/a.fits"));
         assert_eq!(std::fs::read_dir(d.join(MEASURE_REQUESTS)).unwrap().count(), 0, "the request files are consumed");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn requests_for_seeing_and_for_the_best_bursts_take_recordings_only() {
+        let d = std::env::temp_dir().join(format!("rf-seeing-req-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for k in [SEEING_REQUESTS, COMBINE_REQUESTS] {
+            std::fs::create_dir_all(d.join(k)).unwrap();
+        }
+        std::fs::write(d.join(COMBINE_REQUESTS).join("1.json"), r#"{"recordings":["2026-12-08/a.ser","2026-12-08/b.ser"]}"#).unwrap();
+        std::fs::write(d.join(COMBINE_REQUESTS).join("2.json"), r#"{"recordings":["2026-12-08/a.ser","../etc/passwd.ser"]}"#).unwrap();
+        std::fs::write(d.join(COMBINE_REQUESTS).join("3.json"), r#"{"recordings":["stacks/2026-12-08/stack_a.fits"]}"#).unwrap();
+        std::fs::write(d.join(COMBINE_REQUESTS).join("4.json"), r#"{"recordings":["stacks/x.ser"]}"#).unwrap();
+        std::fs::write(d.join(COMBINE_REQUESTS).join("5.json"), "not json").unwrap();
+        let got = take_recording_requests(&d, COMBINE_REQUESTS, Path::new("/drive"));
+        assert_eq!(got, vec![vec![PathBuf::from("/drive/2026-12-08/a.ser"), PathBuf::from("/drive/2026-12-08/b.ser")]], "one request is one list; a bad path drops the whole request");
+        assert_eq!(std::fs::read_dir(d.join(COMBINE_REQUESTS)).unwrap().count(), 0, "the request files are consumed");
+        assert!(take_recording_requests(&d, SEEING_REQUESTS, Path::new("/drive")).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 

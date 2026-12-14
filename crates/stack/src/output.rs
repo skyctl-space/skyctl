@@ -55,6 +55,9 @@ pub fn write_fits(target: &Path, s: &Stacked, source: &Path, opts: &Options, flo
     if let Some(m) = &s.measure {
         extra.extend(crate::measure::cards(m));
     }
+    if let Some(sg) = &r.seeing {
+        extra.extend(crate::seeing::cards(sg));
+    }
     if let Some(t) = r.first_timestamp {
         extra.push(("DATE-OBS".into(), fits::quoted(&iso_utc(t)), "first frame, UTC".into()));
     }
