@@ -1099,13 +1099,17 @@ progress.buf { height: .5rem; }
 .tour-block { position: absolute; inset: 0; }
 .tour-block.dim { background: rgba(0, 0, 0, .66); }
 .tour-hole { position: absolute; border-radius: 10px; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .66); outline: 2px solid var(--accent); outline-offset: 0; pointer-events: none; }
-.tour-card { position: absolute; left: 50%; transform: translateX(-50%); width: min(30rem, calc(100vw - 20px)); padding: .85rem 1rem 1rem; border-radius: 12px; background: var(--surface); color: var(--fg); border: 1px solid var(--control-line); box-shadow: 0 10px 34px rgba(0, 0, 0, .55); }
-.tour-card.at-top { top: 10px; }
-.tour-card.at-bottom { bottom: 10px; }
-.tour-card.at-mid { top: 50%; transform: translate(-50%, -50%); }
+.tour-card { position: fixed; left: 0; top: 0; width: min(30rem, calc(100vw - 20px)); max-height: var(--tour-max-h, calc(100dvh - 20px)); overflow: auto; overscroll-behavior: contain; padding: .35rem 1rem 1rem; border-radius: 12px; background: var(--surface); color: var(--fg); border: 1px solid var(--control-line); box-shadow: 0 10px 34px rgba(0, 0, 0, .55); }
 .tour-card h2 { margin: .15rem 0 .35rem; font-size: 1.15rem; }
 .tour-card p { margin: 0 0 .8rem; line-height: 1.45; }
+.tour-bar { display: flex; align-items: stretch; gap: .25rem; margin: 0 -.5rem; }
 .tour-head { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); }
+.tour-handle { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: .5rem; justify-content: flex-start; padding: 0 .5rem; border: 0; background: none; color: var(--muted); font-size: .8rem; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; text-align: left; }
+.tour-handle:active { cursor: grabbing; }
+.tour-handle:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.tour-lvl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour-x { flex: none; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.tour-x:hover { background: var(--raised); }
 .tour-btns { display: flex; gap: .5rem; align-items: center; }
 .tour-btns .grow { flex: 1; }
 .tour-choices { display: grid; gap: .5rem; margin: .8rem 0; }

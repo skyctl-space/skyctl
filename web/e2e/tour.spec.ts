@@ -2,6 +2,7 @@ import { expect, Page, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { resetSimulators, stopCapture } from './reset'
+import { fitInRoom, placeTourPanel } from '../src/tourPlace'
 
 const tour = JSON.parse(readFileSync(path.resolve('src/content/tour.json'), 'utf8'))
 const glossary = JSON.parse(readFileSync(path.resolve('src/content/glossary.json'), 'utf8')) as { id: string }[]
@@ -87,4 +88,167 @@ test('every [[term]] in the tour is in the glossary', async () => {
   const ids = new Set(glossary.map((g) => g.id))
   const used = JSON.stringify(tour).match(/\[\[([a-z0-9-]+)/g)!.map((m) => m.slice(2))
   for (const id of used) expect(ids.has(id), `[[${id}]] has no glossary entry`).toBe(true)
+})
+
+// ---- the explanation panel floats: it is dragged, closed, and kept away from what it explains ----
+
+type B = { x: number; y: number; width: number; height: number }
+const panelBox = async (page: Page) => (await page.locator('.tour-card').boundingBox())!
+const startCapture = async (page: Page) => {
+  await openGuides(page)
+  await page.getByRole('dialog', { name: 'Guides' }).getByRole('button', { name: /Capture a video/ }).click()
+  await expect(page.locator('.tour-card')).toBeVisible()
+  await expect(page.locator('.tour-hole')).toBeVisible()
+}
+const intersects = (a: B, b: B) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 1
+const insideViewport = (page: Page, b: B) => {
+  const v = page.viewportSize()!
+  expect(b.x).toBeGreaterThanOrEqual(0); expect(b.y).toBeGreaterThanOrEqual(0)
+  expect(b.x + b.width).toBeLessThanOrEqual(v.width + 0.5); expect(b.y + b.height).toBeLessThanOrEqual(v.height + 0.5)
+}
+
+test.describe('where the panel goes (geometry)', () => {
+  const room = { l: 0, t: 0, r: 400, b: 600 }, size = { w: 300, h: 200 }
+  const hits = (p: { x: number; y: number }, t: { l: number; t: number; r: number; b: number }) => p.x < t.r && p.x + size.w > t.l && p.y < t.b && p.y + size.h > t.t
+  test('a target in the lower half puts the panel above it, one in the upper half below it', () => {
+    const low = { l: 100, t: 450, r: 300, b: 520 }, up = { l: 100, t: 50, r: 300, b: 120 }
+    const a = placeTourPanel(low, size, room), b = placeTourPanel(up, size, room)
+    expect(hits(a, low)).toBe(false); expect(a.y).toBeLessThan(low.t)
+    expect(hits(b, up)).toBe(false); expect(b.y).toBeGreaterThan(up.b)
+  })
+  test('a target the default place would cover moves the panel away from it', () => {
+    const t = { l: 20, t: 380, r: 380, b: 590 } // in the bottom strip, where a panel with no target goes
+    expect(hits(placeTourPanel(null, size, room), t)).toBe(true)
+    expect(hits(placeTourPanel(t, size, room), t)).toBe(false)
+  })
+  test('a tall target leaves the side with room: beside it when above and below are too small', () => {
+    const wide = { l: 150, t: 20, r: 390, b: 590 }
+    const p = placeTourPanel(wide, { w: 140, h: 200 }, room)
+    expect(p.x + 140).toBeLessThanOrEqual(wide.l)
+  })
+  test('with no room at all it covers the least of the target and stays inside the room', () => {
+    const p = placeTourPanel({ l: 0, t: 0, r: 400, b: 600 }, size, room)
+    expect(p.x).toBeGreaterThanOrEqual(room.l); expect(p.y).toBeGreaterThanOrEqual(room.t)
+    expect(p.x + size.w).toBeLessThanOrEqual(room.r); expect(p.y + size.h).toBeLessThanOrEqual(room.b)
+  })
+  test('the panel is never placed outside the room, and a place the user chose is only clamped', () => {
+    expect(fitInRoom({ x: -50, y: 900 }, size, room, 10)).toEqual({ x: 10, y: 390 })
+    expect(fitInRoom({ x: 50, y: 60 }, size, room, 10)).toEqual({ x: 50, y: 60 })
+    expect(placeTourPanel(null, size, room, 10, 'middle')).toEqual({ x: 50, y: 200 })
+    expect(placeTourPanel(null, size, room)).toEqual({ x: 50, y: 390 })
+  })
+})
+
+test('the panel can be dragged by its handle, stays inside the screen, and Next still works after a drag', async ({ page }) => {
+  await startCapture(page)
+  const handle = page.getByRole('button', { name: 'Move this guide panel' })
+  const hb = (await handle.boundingBox())!
+  expect(hb.height).toBeGreaterThanOrEqual(44)
+  const before = await panelBox(page)
+  const v = page.viewportSize()!
+  await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(hb.x + hb.width / 2 - 40, hb.y + hb.height / 2 - 120, { steps: 5 })
+  await page.mouse.up()
+  const moved = await panelBox(page)
+  expect(Math.abs(moved.y - before.y) + Math.abs(moved.x - before.x)).toBeGreaterThan(20)
+  insideViewport(page, moved)
+  // dragged far off the screen: held inside it
+  const hb2 = (await handle.boundingBox())!
+  await page.mouse.move(hb2.x + hb2.width / 2, hb2.y + hb2.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(v.width + 300, -300, { steps: 5 })
+  await page.mouse.up()
+  const edge = await panelBox(page)
+  insideViewport(page, edge)
+  // the place is kept when the step changes
+  const title = await page.locator('.tour-card h2').textContent()
+  await page.locator('.tour-btns .primary').click()
+  await expect(page.locator('.tour-card h2')).not.toHaveText(title!)
+  const after = await panelBox(page)
+  expect(Math.abs(after.x - edge.x)).toBeLessThan(2); expect(Math.abs(after.y - edge.y)).toBeLessThan(2)
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(page.locator('.tour-card h2')).toHaveText(title!)
+})
+
+test('the handle moves the panel with the arrow keys and a double click puts it back; Next keeps working', async ({ page }) => {
+  await startCapture(page)
+  const home = await panelBox(page)
+  const handle = page.getByRole('button', { name: 'Move this guide panel' })
+  await handle.focus()
+  const title = await page.locator('.tour-card h2').textContent()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  const up = await panelBox(page)
+  expect(up.y).toBeLessThan(home.y - 20)
+  await expect(page.locator('.tour-card h2')).toHaveText(title!) // the arrow keys on the handle do not change the step
+  await page.waitForTimeout(500)
+  await handle.click()
+  await handle.click()
+  const back = await panelBox(page)
+  expect(Math.abs(back.y - home.y)).toBeLessThan(2)
+  await page.locator('.tour-btns .primary').click()
+  await expect(page.locator('.tour-card h2')).not.toHaveText(title!)
+})
+
+test('the panel does not cover the control it lights, on every step of the first guide', async ({ page }) => {
+  await startCapture(page)
+  const n = (tour.levels as { steps: unknown[] }[])[0].steps.length
+  let checked = 0
+  for (let i = 0; i < n; i++) {
+    if (await page.locator('.tour-hole').isVisible()) {
+      await page.waitForTimeout(450) // the lit box settles
+      const h = (await page.locator('.tour-hole').boundingBox())!
+      expect(intersects(await panelBox(page), h), `step ${i}: the panel covers the lit control`).toBe(false)
+      checked++
+    }
+    if (i < n - 1) await page.locator('.tour-btns .primary').click()
+  }
+  expect(checked).toBeGreaterThan(0)
+})
+
+test('the panel closes with its Close button and the tour ends', async ({ page }) => {
+  await startCapture(page)
+  await page.getByRole('button', { name: 'Close the guide' }).click()
+  await expect(page.locator('.tour')).toHaveCount(0)
+})
+
+test('Escape still ends the tour, the panel is a dialog and Next has the focus', async ({ page }) => {
+  await startCapture(page)
+  await expect(page.getByRole('dialog', { name: /Capture a video/ })).toBeVisible()
+  await expect(page.locator('.tour-btns .primary')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.tour')).toHaveCount(0)
+})
+
+for (const [w, h] of [[320, 556], [360, 740], [412, 915]]) test(`on a ${w} px wide phone the panel stays clear of the tab bar and the status line, and a finger drags it`, async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'phone widths only')
+  await page.setViewportSize({ width: w, height: h })
+  await startCapture(page)
+  const check = async () => {
+    const c = await panelBox(page)
+    insideViewport(page, c)
+    for (const sel of ['.tabs', '.sbar']) {
+      const b = await page.locator(sel).first().boundingBox()
+      if (b) expect(intersects(c, b), `the panel covers ${sel}`).toBe(false)
+    }
+    return c
+  }
+  await check()
+  const hb = (await page.getByRole('button', { name: 'Move this guide panel' }).boundingBox())!
+  expect(hb.height).toBeGreaterThanOrEqual(44)
+  const before = await panelBox(page)
+  const cx = hb.x + hb.width / 2, cy = hb.y + hb.height / 2
+  const cdp = await page.context().newCDPSession(page)
+  const tabs = (await page.locator('.tabs').first().boundingBox())!, sbar = await page.locator('.sbar').first().boundingBox()
+  const floor = Math.min(tabs.y, sbar?.y ?? h)
+  const slackUp = before.y, slackDown = floor - (before.y + before.height)
+  const dir = slackUp > slackDown ? -1 : 1 // a 320 x 556 phone leaves a tall panel little room: drag towards the larger gap
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx, y: cy }] })
+  for (let s = 1; s <= 6; s++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cx, y: cy + dir * s * 25 }] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  const after = await check()
+  if (Math.max(slackUp, slackDown) > 60) expect(Math.abs(after.y - before.y)).toBeGreaterThan(20) // otherwise the panel fills the room and has nowhere to go
+  await page.getByRole('button', { name: 'Close the guide' }).click()
+  await expect(page.locator('.tour')).toHaveCount(0)
 })
