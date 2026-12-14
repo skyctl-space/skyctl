@@ -1,6 +1,6 @@
 {
   "about.acknowledgements": "Remerciements",
-  "about.ephemeris": "Positions du Soleil et de la Lune : VSOP87 (Bretagnon et Francou 1988) et ELP2000-82B (Chapront-Touzé et Chapront 1983), tables numériques de l'IMCCE, Observatoire de Paris.",
+  "about.ephemeris": "Positions du Soleil et de la Lune : VSOP87 (Bretagnon et Francou 1988) et ELP2000-82B (Chapront-Touzé et Chapront 1983), tables numériques de l'IMCCE, Observatoire de Paris.",
   "about.notices": "Les mentions et licences des bibliothèques fournies avec RustFlare se trouvent dans /usr/share/doc/rustflare/ sur l'ordinateur.",
   "about.touptek_sdk": "SDK ToupTek (libtoupcam), version {version}, © ToupTek, utilisé pour piloter les caméras ToupTek et compatibles.",
   "about.touptek_sdk_no_version": "SDK ToupTek (libtoupcam), © ToupTek, utilisé pour piloter les caméras ToupTek et compatibles.",
