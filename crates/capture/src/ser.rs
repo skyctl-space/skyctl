@@ -338,6 +338,23 @@ impl SerWriter {
 mod tests {
     use super::*;
 
+    /// The size arithmetic for frames of a QHY600 (9600 x 6422, 61.7 MP, 123 MB at 16 bits): done in 64 bits, so the 4 GiB limit of a FAT32 stick is judged right
+    /// (34 frames fit a part, the 35th starts the next file). Nothing is written but the header (audit of 2026-12-14, ADR 0055).
+    #[test]
+    fn the_size_of_a_file_of_61_megapixel_frames_is_counted_in_64_bits() {
+        let path = std::env::temp_dir().join(format!("rustflare-big-{}.ser", std::process::id()));
+        let w = SerWriter::create(&path, 9600, 6422, PixelFormat::Mono16, "cam", "scope").unwrap();
+        let frame = 9600u64 * 6422 * 2;
+        assert_eq!(frame, 123_302_400);
+        assert_eq!(w.projected_size_with_next(), w.projected_size() + frame + 8);
+        let fat32 = 4u64 * 1024 * 1024 * 1024 - 1;
+        let header = w.projected_size();
+        let per_part = (fat32 - header) / (frame + 8);
+        assert_eq!(per_part, 34, "34 frames of 123 MB fit a FAT32 file");
+        drop(w);
+        let _ = std::fs::remove_file(&path);
+    }
+
     #[test]
     fn a_file_cut_short_still_declares_the_frames_up_to_the_last_checkpoint() {
         let path = std::env::temp_dir().join(format!("rustflare-cut-{}.ser", std::process::id()));

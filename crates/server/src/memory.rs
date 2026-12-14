@@ -157,6 +157,23 @@ mod tests {
     }
 
     #[test]
+    fn a_61_megapixel_frame_gets_a_small_buffer_and_the_sentence_says_what_to_change() {
+        // a QHY600 frame: 9600 x 6422 x 2 bytes = 117.6 MB. The default 1024 MB holds 8 of them whatever the computer, and 4 are kept even when memory is short.
+        let qhy600: u64 = 9600 * 6422 * 2;
+        let p = plan_buffer(qhy600, 1024, Some(6000), 0, None);
+        assert_eq!((p.frames, p.limit), (8, ""), "{p:?}");
+        let p = plan_buffer(qhy600, 1024, Some(900), 0, None);
+        assert!(p.frames >= 4 && p.frames < 8 && p.limit == "memory", "a small computer: the memory ceiling ({p:?})");
+        let p = plan_buffer(qhy600, 1024, Some(300), 0, None);
+        assert_eq!(p.frames, 4, "never fewer than 4, even where that is more than the memory allows (472 MB of 300 MB free): the recorder then waits for the drive ({p:?})");
+        // a stacking burst of 100 frames needs two bursts: 207 frames, 24 GB: it does not fit and the text says what to do
+        let p = plan_buffer(qhy600, 1024, Some(6000), 0, Some(100.0));
+        assert!(!p.holds_two, "{p:?}");
+        let text = too_small_text(&p, qhy600, 100.0, Some(6000));
+        assert!(text.contains("cannot hold two bursts") && text.contains("fewer frames per burst"), "{text}");
+    }
+
+    #[test]
     fn the_ceiling_the_status_shows_is_the_one_the_buffer_is_sized_with() {
         // a page that says what the buffer will be must agree with plan_buffer: same ceiling, same frames
         let m = MemoryStatus { available_mb: Some(4033), stacker_peak_mb: Some(900), stacker_rss_mb: Some(300), ..Default::default() };
