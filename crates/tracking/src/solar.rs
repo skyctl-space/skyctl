@@ -1,10 +1,16 @@
 //! Solar angular size and image scale: lets limb tracking know the disc radius in pixels
 //! from the optics (focal length, pixel size) instead of guessing it from a short arc.
 
-/// Apparent equatorial position of the Sun (equinox of date) at `unix_secs`: (right ascension in hours, declination
-/// in degrees). Low-precision formula from the Astronomical Almanac, good to about 0.01 degree, far finer than
-/// the Sun's 0.5 degree disc.
+/// Apparent equatorial position of the Sun (true equator and equinox of date, geocentric) at `unix_secs`: (right ascension in hours, declination
+/// in degrees). From VSOP87 with light time, aberration, precession and nutation (`ephemeris`): good to a fraction of an arcsecond (the error budget
+/// is in `crates/tracking/data/README.md`). The low-precision series of Meeus chapter 25 it replaced is `sun_equatorial_meeus25`.
 pub fn sun_equatorial(unix_secs: f64) -> (f64, f64) {
+    crate::ephemeris::sun_radec(unix_secs)
+}
+
+/// The Sun's apparent place from Meeus chapter 25 (the equation of the centre, no planetary perturbations: about 36 arcseconds). Kept for the
+/// regression comparison against `sun_equatorial` (`eclipse::Model::Meeus`) and nothing else.
+pub fn sun_equatorial_meeus25(unix_secs: f64) -> (f64, f64) {
     let n = unix_secs / 86400.0 + 2440587.5 - 2451545.0; // days since J2000.0
     let t = n / 36525.0;
     // Meeus chapter 25: the equation of the centre with its slow terms, and the apparent place (aberration and the main nutation term), so that

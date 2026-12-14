@@ -173,9 +173,20 @@ pub fn delta_t_seconds(year: f64) -> f64 {
     62.92 + 0.32217 * t + 0.005589 * t * t
 }
 
-/// The Moon at a Unix time (UTC): apparent geocentric ecliptic longitude (the nutation in longitude added, the main term), latitude (degrees) and
-/// distance (km).
+/// The Moon at a Unix time (UTC): apparent geocentric ecliptic longitude (true equinox of date), latitude (degrees) and distance (km), from ELP2000-82B
+/// (`ephemeris`, a fraction of an arcsecond). The 10 arcsecond series of this file is `geocentric_meeus47`.
 pub fn geocentric(unix_secs: f64) -> (f64, f64, f64) {
+    let a = crate::ephemeris::apparent(unix_secs);
+    let t = (unix_secs / 86400.0 + 2440587.5 + crate::ephemeris::tt_minus_utc(unix_secs) / 86400.0 - 2451545.0) / 36525.0;
+    let eps = crate::ephemeris::true_obliquity(t);
+    let [x, y, z] = a.moon;
+    let (ye, ze) = (y * eps.cos() + z * eps.sin(), -y * eps.sin() + z * eps.cos());
+    (ye.atan2(x).to_degrees().rem_euclid(360.0), ze.atan2(x.hypot(ye)).to_degrees(), (x * x + y * y + z * z).sqrt())
+}
+
+/// The Moon from the 60 principal terms of Meeus chapter 47, apparent longitude (the main nutation term added), latitude and distance. About 10
+/// arcseconds; kept for the regression comparison against `geocentric` and nothing else.
+pub fn geocentric_meeus47(unix_secs: f64) -> (f64, f64, f64) {
     let jd = unix_secs / 86400.0 + 2440587.5;
     let year = 2000.0 + (jd - 2451545.0) / 365.25;
     let jde = jd + delta_t_seconds(year) / 86400.0;

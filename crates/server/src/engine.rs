@@ -3284,7 +3284,7 @@ impl Engine {
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
                 let days = days.clamp(1.0, 3700.0);
                 Ok(match rustflare_tracking::eclipse::next_eclipse(now, days, st.latitude, st.longitude) {
-                    Some(c) => json!({ "found": true, "kind": c.kind, "c1": c.c1, "c2": c.c2, "max": c.max, "c3": c.c3, "c4": c.c4, "totality_s": c.totality_s(), "magnitude": c.max_magnitude, "obscuration": c.max_obscuration, "sun_altitude_deg": c.sun_altitude_deg, "accuracy_s": 60, "now": now }),
+                    Some(c) => json!({ "found": true, "kind": c.kind, "c1": c.c1, "c2": c.c2, "max": c.max, "c3": c.c3, "c4": c.c4, "totality_s": c.totality_s(), "magnitude": c.max_magnitude, "obscuration": c.max_obscuration, "sun_altitude_deg": c.sun_altitude_deg, "accuracy_s": rustflare_tracking::eclipse::CONTACT_ACCURACY_S, "now": now }),
                     None => json!({ "found": false, "searched_days": days, "now": now }),
                 })
             }

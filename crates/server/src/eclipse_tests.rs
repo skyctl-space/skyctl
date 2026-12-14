@@ -412,7 +412,7 @@ async fn the_next_eclipse_needs_a_site_and_answers_in_one_shape() {
     assert!(["partial", "total", "annular"].contains(&r["kind"].as_str().unwrap()));
     let (c1, max, c4) = (r["c1"].as_f64().unwrap(), r["max"].as_f64().unwrap(), r["c4"].as_f64().unwrap());
     assert!(c1 < max && max < c4 && c4 - c1 < 4.0 * 3600.0, "{r}");
-    assert!(r["obscuration"].as_f64().unwrap() > 0.0 && r["accuracy_s"].as_f64().unwrap() >= 30.0);
+    assert!(r["obscuration"].as_f64().unwrap() > 0.0 && r["accuracy_s"].as_f64().unwrap() <= 5.0);
     let _ = std::fs::remove_dir_all(dir);
 }
 
