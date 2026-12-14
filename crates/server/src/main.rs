@@ -20,6 +20,7 @@ mod asynclog;
 mod config;
 mod engine;
 mod heartbeat;
+mod idempotency;
 mod journal;
 mod occluder;
 #[cfg(test)]
@@ -36,6 +37,7 @@ mod msg;
 mod preview;
 mod security;
 mod seqplan;
+mod servertz;
 mod sessionlog;
 mod setups;
 mod sitetime;
@@ -113,7 +115,7 @@ async fn main() -> std::io::Result<()> {
             }
         });
     }
-    let app = api::router(api::AppState { engine: handle, storage, stretch, demand }, args.web_dir);
+    let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts: api::Options::from_env() }, args.web_dir);
 
     let app = if args.password.is_empty() {
         app

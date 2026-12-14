@@ -133,6 +133,8 @@ export interface Status {
   event_head?: number
   epoch?: string
   server_time_unix_ms?: number
+  /** The box's own time zone (file and folder names are in its local time, ADR 0031): null where the system does not name it. */
+  server_tz?: { name: string; utc_offset_s: number } | null
   /** The camera opened but gave no picture several times in a row, so the app stopped reconnecting it; absent until then, cleared by opening the camera again by hand. */
   camera_gave_up?: { last_error: string; tries: number; at: number } | null
   /** A camera on the USB bus that cannot be used because the maker's library is missing or would not load, with what to do. */
@@ -207,12 +209,55 @@ export function explainStatus(text: string, key?: string | null, params?: Params
   return isCalibrationFailure(text) ? calibrationFailed() : tr(key, params, text)
 }
 
-export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
-  const r = await fetch('/api' + path, {
-    method,
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+/** How long a call may take when nothing says otherwise: the settings and switches that the engine answers in one turn. */
+export const API_TIMEOUT_MS = 20_000
+/** The calls that wait for hardware, a drive or a long job (a camera or mount that opens, a focuser, wheel or rotator that moves, a listing or an archive of hundreds of files, a stack, a calibration, a storage scan, the diagnostics): two minutes, never less. See docs/reference/api.md (Timeouts). */
+export const API_SLOW_TIMEOUT_MS = 120_000
+const SLOW = /^\/(camera\/|cameras|capture\/|mount\/(connect|disconnect|scan|detect|ports|home|search-home|goto|flip|sync|pointing-offset|sync-site-time)|filter-wheel|focuser|rotator|flat-cover|solve|solver\/download|calibration|diag|storage|files|stack|catalog|optics\/setups\/[^/?]+\/apply|session-log|eclipse\/next)/
+
+/** The timeout of a call by its path (after `/api`), unless the caller gives one. */
+export function timeoutFor(path: string): number {
+  return SLOW.test(path) ? API_SLOW_TIMEOUT_MS : API_TIMEOUT_MS
+}
+
+/** A fresh random key for one state-changing request. `crypto.randomUUID` needs a secure page; plain http://<pi>.local is not one, `getRandomValues` is. */
+function newRequestKey(): string {
+  const b = new Uint8Array(16)
+  crypto.getRandomValues(b)
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * One call of the API. Every POST, PUT and DELETE carries a fresh `Idempotency-Key`, and a call that failed on the network (no answer, not
+ * a 4xx or 5xx) is sent once more with the SAME key: the server answers a repeated key with the first answer and does not run the command
+ * a second time (ADR 0057), so a retried Go to or Start recording is safe. A request that gets no answer within `timeoutMs` is given up.
+ */
+export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeoutMs: number = timeoutFor(path)): Promise<T> {
+  const changes = method !== 'GET'
+  const key = changes ? newRequestKey() : null
+  const send = async (): Promise<Response> => {
+    const ctl = new AbortController()
+    const timer = window.setTimeout(() => ctl.abort(), timeoutMs)
+    try {
+      const headers: Record<string, string> = {}
+      if (body !== undefined) headers['content-type'] = 'application/json'
+      if (key) headers['Idempotency-Key'] = key
+      return await fetch('/api' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal })
+    } finally {
+      window.clearTimeout(timer)
+    }
+  }
+  let r: Response
+  try {
+    try {
+      r = await send()
+    } catch (e) {
+      if (!changes || (e as Error).name === 'AbortError') throw e
+      r = await send() // a network failure on a state-changing call: once more, with the same key
+    }
+  } catch (e) {
+    throw new Error((e as Error).name === 'AbortError' ? t(changes ? 'api.timed_out' : 'api.read_timed_out', { seconds: Math.round(timeoutMs / 1000) }) : t('api.no_answer'))
+  }
   const j = await r.json().catch(() => ({}))
   if (!r.ok) {
     // the page's own hint for a refusal it knows; else the server's message by its key (ADR 0053), else its English text

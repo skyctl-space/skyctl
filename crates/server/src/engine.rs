@@ -462,6 +462,8 @@ pub enum Command {
 
 struct Request {
     cmd: Command,
+    /// The id of the HTTP request that sent it (`X-Request-Id`, ADR 0057): the journal events raised while it runs carry it.
+    request_id: Option<String>,
     reply: oneshot::Sender<Reply>,
 }
 
@@ -490,6 +492,7 @@ impl Handle {
         s.event_head = self.journal.head();
         s.epoch = self.journal.epoch().to_string();
         s.server_time_unix_ms = chrono::Utc::now().timestamp_millis();
+        s.server_tz = crate::servertz::current();
         s.engine_stalled_s = self.heartbeat.stalled_s(crate::heartbeat::STALL_AFTER);
         if let Some(secs) = s.engine_stalled_s {
             if self.heartbeat.first_sight() { log::error!("the engine has not turned for {secs:.0} s: a device call is not returning, and the status below is old"); }
@@ -498,7 +501,8 @@ impl Handle {
 
     pub async fn call(&self, cmd: Command) -> Reply {
         let (reply, rx) = oneshot::channel();
-        self.tx.send(Request { cmd, reply }).map_err(|_| "engine stopped".to_string())?;
+        let request_id = crate::idempotency::REQUEST_ID.try_with(|id| id.clone()).ok();
+        self.tx.send(Request { cmd, request_id, reply }).map_err(|_| "engine stopped".to_string())?;
         rx.await.map_err(|_| "engine stopped".to_string())?
     }
 }
@@ -1811,12 +1815,14 @@ impl Engine {
     }
 
     fn dispatch(&mut self, r: Request) {
+        crate::journal::set_current_request(r.request_id);
         let res = self.handle(r.cmd);
         self.check_link();
         if res.is_ok() {
             self.status.error = None;
         }
         self.publish();
+        crate::journal::set_current_request(None);
         let _ = r.reply.send(res);
     }
 

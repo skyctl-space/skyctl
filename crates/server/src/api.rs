@@ -24,12 +24,71 @@ pub struct AppState {
     pub stretch: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Counts live viewers so the preview is only produced while someone watches.
     pub demand: std::sync::Arc<crate::preview::Demand>,
+    /// Settings of the server itself (keep-alive, test routes). `Options::default()` is what production runs with.
+    pub opts: Options,
+}
+
+/// How often the status socket carries a protocol-level ping (ADR 0057). A tunnel (Cloudflare) cuts a connection that is quiet for 100 s;
+/// the status is resent once a second while it is quiet already, and this ping is the second, independent lock that does not depend on
+/// the page (a browser answers a ping by itself, the page never sees it).
+pub const WS_PING_INTERVAL: Duration = Duration::from_secs(15);
+/// A client that has sent nothing at all (no pong, no text) for this many ping intervals is dropped. Three intervals: 45 s.
+pub const WS_MISSED_PINGS: u32 = 3;
+
+/// What the server is started with that tests (and the e2e server) change. `Default` is production: no environment is read.
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub ws_ping_interval: Duration,
+    pub ws_missed_pings: u32,
+    /// Serve the simulator-only routes ([`TEST_ROUTES`]); off in production, on with `RUSTFLARE_TEST_ROUTES=1`.
+    pub test_routes: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false }
+    }
+}
+
+impl Options {
+    /// `RUSTFLARE_WS_PING_MS` (the ping interval, for tests), `RUSTFLARE_TEST_ROUTES=1` (the simulator-only routes).
+    pub fn from_env() -> Self {
+        let mut o = Options::default();
+        if let Some(ms) = std::env::var("RUSTFLARE_WS_PING_MS").ok().and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms > 0) {
+            o.ws_ping_interval = Duration::from_millis(ms);
+        }
+        o.test_routes = std::env::var("RUSTFLARE_TEST_ROUTES").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+        o
+    }
+}
+
+/// The routes that exist only for the simulators and the browser tests (ADR 0057). Served only with `RUSTFLARE_TEST_ROUTES=1`; without it each
+/// answers 404, as if it were not there. The package, the service unit and a normal run never set it.
+pub const TEST_ROUTES: &[&str] = &[
+    "/api/debug/sim-mount-clock",
+    "/api/debug/sim-camera-drop",
+    "/api/debug/sim-solve-scale",
+    "/api/debug/sim-solve-delay",
+    "/api/debug/sim-power",
+];
+
+fn test_routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/debug/sim-mount-clock", post(sim_mount_clock))
+        .route("/api/debug/sim-camera-drop", post(sim_camera_drop))
+        .route("/api/debug/sim-solve-scale", put(sim_solve_scale))
+        .route("/api/debug/sim-solve-delay", put(sim_solve_delay))
+        .route("/api/debug/sim-power", post(sim_power))
+}
+
+async fn test_route_off() -> Res {
+    (StatusCode::NOT_FOUND, Json(json!({ "error": "not found" }))).into_response()
 }
 
 pub fn router(state: AppState, web_dir: PathBuf) -> Router {
     let index = web_dir.join("index.html");
     let spa = ServeDir::new(&web_dir).not_found_service(ServeFile::new(index));
-    Router::new()
+    let app = Router::new()
         .route("/api/status", get(status))
         .route("/api/openapi.json", get(openapi_json))
         .route("/api/docs", get(openapi_docs))
@@ -97,8 +156,6 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/site", put(site_put))
         .route("/api/mount/auto-site-time", put(|s, Json(b): Json<AutoSiteBody>| async move { run(s, Command::SetAutoSiteSync { enabled: b.enabled }).await }))
         .route("/api/mount/sync-site-time", post(|s| run(s, Command::SyncSiteTime)))
-        .route("/api/debug/sim-mount-clock", post(sim_mount_clock))
-        .route("/api/debug/sim-camera-drop", post(sim_camera_drop))
         .route("/api/tracking/start", post(tracking_start))
         .route("/api/tracking/stop", post(|s| run(s, Command::StopTracking)))
         .route("/api/guiding/calibrate", post(|s| run(s, Command::Calibrate)))
@@ -132,8 +189,6 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/files/*path", get(download))
         .route("/api/camera/manual-exposure", put(camera_manual_exposure))
         .route("/api/camera/expose", post(camera_expose))
-        .route("/api/debug/sim-solve-scale", put(sim_solve_scale))
-        .route("/api/debug/sim-solve-delay", put(sim_solve_delay))
         .route("/api/capture/last-exposure", post(capture_last_exposure))
         .route("/api/storage", get(storage_get).put(storage_put))
         .route("/api/storage/reserve", put(storage_reserve))
@@ -178,14 +233,19 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/optics/setups", get(setups_list))
         .route("/api/optics/sampling", get(optics_sampling))
         .route("/api/power", put(power_put))
-        .route("/api/debug/sim-power", post(sim_power))
         .route("/api/optics/setups/:name", put(setup_put).delete(setup_delete))
         .route("/api/optics/setups/:name/apply", post(setup_apply))
         .route("/api/startup", put(startup_put))
         .route("/api/ui", get(ui_get).put(ui_put))
-        .route("/api/preview", get(preview_get).put(preview_put))
-        .fallback_service(spa)
+        .route("/api/preview", get(preview_get).put(preview_put));
+    let app = if state.opts.test_routes {
+        app.merge(test_routes())
+    } else {
+        TEST_ROUTES.iter().fold(app, |a, p| a.route(p, axum::routing::any(test_route_off)))
+    };
+    app.fallback_service(spa)
         .layer(axum::middleware::from_fn(no_stale_pages))
+        .layer(axum::middleware::from_fn_with_state(crate::idempotency::Store::default(), crate::idempotency::layer))
         .with_state(state)
 }
 
@@ -233,7 +293,8 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
 }
 
 async fn ws(State(st): State<AppState>, up: WebSocketUpgrade) -> Res {
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone()))
+    let (every, missed) = (st.opts.ws_ping_interval, st.opts.ws_missed_pings);
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), every, missed))
 }
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
@@ -249,7 +310,11 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": page.events, "gap": gap }))
 }
 
-async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, ping_every: Duration, missed_pings: u32) {
+    // keep-alive: a ping every `ping_every`; a client that has said nothing for `missed_pings` intervals is gone (a dead link that never closed)
+    let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
+    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut last_heard = std::time::Instant::now();
     let mut rx = engine.status.clone();
     let mut jrx = engine.journal.subscribe();
     let mut was_stalled: bool;
@@ -278,14 +343,22 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle) {
                 skip_status = true;
                 continue;
             }
+            _ = ping.tick() => {
+                if last_heard.elapsed() > ping_every * missed_pings { log::info!("status socket dropped: nothing heard for {} pings", missed_pings); return; }
+                if sock.send(Message::Ping(Vec::new())).await.is_err() { return; }
+                skip_status = true;
+                continue;
+            }
             m = sock.recv() => match m {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
                 Some(Ok(Message::Text(t))) => {
+                    last_heard = std::time::Instant::now();
                     if feed.hello(&t, &mut sock, &engine.journal).await.is_err() { return; }
                     skip_status = true;
                     continue;
                 }
-                _ => {}
+                // a pong (the answer to our ping) or anything else a client sends: it is alive
+                _ => { last_heard = std::time::Instant::now(); skip_status = true; continue; }
             },
         }
         // at most ~7 updates/s per client
@@ -1596,7 +1669,7 @@ mod stall_tests {
 
     async fn get_status(engine: crate::engine::Handle, dir: &std::path::Path) -> Value {
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
-        let st = AppState { engine, storage, stretch: Default::default(), demand: Default::default() };
+        let st = AppState { engine, storage, stretch: Default::default(), demand: Default::default(), opts: Default::default() };
         let app = router(st, dir.to_path_buf());
         let r = app.oneshot(axum::http::Request::get("/api/status").body(Body::empty()).unwrap()).await.unwrap();
         let bytes = axum::body::to_bytes(r.into_body(), 10_000_000).await.unwrap();
@@ -1632,12 +1705,18 @@ mod journal_ws_tests {
     use tokio_tungstenite::tungstenite::Message as M;
 
     fn app_for(engine: crate::engine::Handle, dir: &std::path::Path) -> Router {
+        app_with(engine, dir, Options::default())
+    }
+    fn app_with(engine: crate::engine::Handle, dir: &std::path::Path, opts: Options) -> Router {
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
-        router(AppState { engine, storage, stretch: Default::default(), demand: Default::default() }, dir.to_path_buf())
+        router(AppState { engine, storage, stretch: Default::default(), demand: Default::default(), opts }, dir.to_path_buf())
     }
 
     async fn serve(engine: crate::engine::Handle, dir: &std::path::Path) -> std::net::SocketAddr {
-        let app = app_for(engine, dir);
+        serve_with(engine, dir, Options::default()).await
+    }
+    async fn serve_with(engine: crate::engine::Handle, dir: &std::path::Path, opts: Options) -> std::net::SocketAddr {
+        let app = app_with(engine, dir, opts);
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let a = l.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
@@ -1674,6 +1753,39 @@ mod journal_ws_tests {
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
         let (h, _t) = crate::engine::spawn(storage, Default::default(), Default::default());
         (dir, h)
+    }
+
+    fn fast_ping() -> Options { Options { ws_ping_interval: Duration::from_millis(100), ws_missed_pings: 3, ..Default::default() } }
+
+    #[tokio::test]
+    async fn the_server_pings_within_the_interval_and_a_client_that_answers_is_never_dropped() {
+        let (dir, h) = setup("ws-ping");
+        let a = serve_with(h.clone(), &dir, fast_ping()).await;
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{a}/api/ws")).await.unwrap();
+        let (mut pings, started) = (0, std::time::Instant::now());
+        // five times the silence limit (3 intervals): the reading client answers every ping by itself, so it must still be served
+        while started.elapsed() < Duration::from_millis(1500) {
+            match tokio::time::timeout(Duration::from_secs(2), ws.next()).await.expect("the socket stays alive while it answers").expect("not closed").expect("no error") {
+                M::Ping(_) => pings += 1,
+                M::Close(_) => panic!("a client that answers was dropped"),
+                _ => {}
+            }
+        }
+        assert!(pings >= 5, "a ping every interval, got {pings}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_client_that_never_answers_a_ping_is_dropped_after_the_missed_intervals() {
+        let (dir, h) = setup("ws-dead");
+        let a = serve_with(h.clone(), &dir, fast_ping()).await;
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{a}/api/ws")).await.unwrap();
+        // a dead link: nothing is read, so nothing is answered, for much longer than 3 intervals
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        // what the server sent before it gave up is still readable; then the stream ends (answers sent while reading come too late to count)
+        let end = tokio::time::timeout(Duration::from_secs(5), async { while let Some(Ok(_)) = ws.next().await {} }).await;
+        assert!(end.is_ok(), "the server closed the silent client");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
@@ -1769,5 +1881,115 @@ mod journal_ws_tests {
         assert_eq!(v["gap"]["reason"], "epoch_changed", "a wrong epoch is a normal answer with a gap, not an error");
         assert_eq!(v["events"][0]["seq"], 1, "a reset starts from the first event of this run");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod idempotency_tests {
+    use super::*;
+
+    fn setup(name: &str) -> (std::path::PathBuf, crate::engine::Handle, Router) {
+        let dir = std::env::temp_dir().join(format!("rf-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), opts: Default::default() }, dir.clone());
+        (dir, h, app)
+    }
+
+    async fn put(app: &Router, path: &str, key: Option<&str>, body: Value) -> (StatusCode, axum::http::HeaderMap, Value) {
+        let mut rq = axum::http::Request::put(path).header("content-type", "application/json");
+        if let Some(k) = key { rq = rq.header("Idempotency-Key", k); }
+        let r = app.clone().oneshot(rq.body(Body::from(body.to_string())).unwrap()).await.unwrap();
+        let (st, hd) = (r.status(), r.headers().clone());
+        let v = serde_json::from_slice(&axum::body::to_bytes(r.into_body(), 1_000_000).await.unwrap()).unwrap_or(Value::Null);
+        (st, hd, v)
+    }
+
+    fn settings_events(h: &crate::engine::Handle) -> Vec<Value> {
+        h.journal.since(0, 2000).events.into_iter().filter(|e| e["event"] == "eclipse_settings").collect()
+    }
+
+    #[tokio::test]
+    async fn a_repeated_key_gets_the_first_answer_and_the_command_runs_once() {
+        let (dir, h, app) = setup("idem-replay");
+        let (s1, h1, v1) = put(&app, "/api/eclipse", Some("key-one"), json!({ "mode": "off" })).await;
+        assert_eq!(s1, StatusCode::OK);
+        assert!(h1.get("idempotent-replay").is_none());
+        assert_eq!(h1["x-request-id"], "key-one");
+        let (s2, h2, v2) = put(&app, "/api/eclipse", Some("key-one"), json!({ "mode": "off" })).await;
+        assert_eq!(s2, s1);
+        assert_eq!(h2["idempotent-replay"], "true");
+        assert_eq!(h2["x-request-id"], "key-one");
+        assert_eq!(v2, v1, "the stored answer");
+        assert_eq!(settings_events(&h).len(), 1, "the command ran once");
+        // the event the request caused carries its id
+        assert_eq!(settings_events(&h)[0]["request_id"], "key-one");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn the_same_key_for_another_body_or_path_is_refused_and_runs_nothing() {
+        let (dir, h, app) = setup("idem-conflict");
+        let (s, ..) = put(&app, "/api/eclipse", Some("k"), json!({ "mode": "off" })).await;
+        assert_eq!(s, StatusCode::OK);
+        let (s, _, v) = put(&app, "/api/eclipse", Some("k"), json!({ "mode": "auto" })).await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+        let (s, ..) = put(&app, "/api/capture/auto-resume", Some("k"), json!({ "mode": "off" })).await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(settings_events(&h).len(), 1);
+        let (s, ..) = put(&app, "/api/eclipse", Some("bad key"), json!({})).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "a key has no spaces");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn without_a_key_every_request_runs_and_has_an_id_of_its_own() {
+        let (dir, h, app) = setup("idem-none");
+        let (s1, h1, _) = put(&app, "/api/eclipse", None, json!({ "mode": "off" })).await;
+        let (s2, h2, _) = put(&app, "/api/eclipse", None, json!({ "mode": "off" })).await;
+        assert_eq!((s1, s2), (StatusCode::OK, StatusCode::OK));
+        assert!(h1.get("idempotent-replay").is_none() && h2.get("idempotent-replay").is_none());
+        let ev = settings_events(&h);
+        assert_eq!(ev.len(), 2, "both ran");
+        assert_eq!(ev[0]["request_id"], h1["x-request-id"].to_str().unwrap());
+        assert_eq!(ev[1]["request_id"], h2["x-request-id"].to_str().unwrap());
+        assert_ne!(h1["x-request-id"], h2["x-request-id"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn the_store_keeps_the_last_256_keys_only() {
+        let s = crate::idempotency::Store::default();
+        for i in 0..crate::idempotency::CAPACITY + 10 { let _ = s.slot_for_test(&format!("k{i}")); }
+        assert!(s.len_for_test() <= crate::idempotency::CAPACITY);
+    }
+}
+
+#[cfg(test)]
+mod test_routes_tests {
+    use super::*;
+
+    async fn status_of(opts: Options, method: &str, path: &str) -> StatusCode {
+        let dir = std::env::temp_dir().join(format!("rf-testroutes-{}-{}", std::process::id(), opts.test_routes));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (engine, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let app = router(AppState { engine, storage, stretch: Default::default(), demand: Default::default(), opts }, dir.clone());
+        let rq = axum::http::Request::builder().method(method).uri(path).header("content-type", "application/json").body(Body::from("{}")).unwrap();
+        let st = app.oneshot(rq).await.unwrap().status();
+        let _ = std::fs::remove_dir_all(&dir);
+        st
+    }
+
+    #[tokio::test]
+    async fn the_simulator_routes_answer_404_unless_the_opt_in_is_set() {
+        for path in TEST_ROUTES {
+            let method = if path.contains("solve") { "PUT" } else { "POST" };
+            assert_eq!(status_of(Options::default(), method, path).await, StatusCode::NOT_FOUND, "{path} must be off in production");
+            assert_ne!(status_of(Options { test_routes: true, ..Default::default() }, method, path).await, StatusCode::NOT_FOUND, "{path} must be served with the opt-in");
+        }
     }
 }

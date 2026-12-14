@@ -71,6 +71,12 @@ sleep 8; state
 echo "== error handling (expect 400s)"
 call POST /capture/flats '{"frames":0}'
 call POST /guiding/start
+if [ "$REMOTE" = 0 ]; then
+  echo "== the simulator-only routes are off without RUSTFLARE_TEST_ROUTES=1 (expect 404)"
+  code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H 'content-type: application/json' -d '{}' "$A/debug/sim-camera-drop")
+  echo "  POST /api/debug/sim-camera-drop: HTTP $code"
+  [ "$code" = 404 ] || { echo "  FAIL: a test route is served in production"; exit 1; }
+fi
 echo "== preview"
 curl -s -o /dev/null -w "snapshot: HTTP %{http_code}, %{size_download} bytes\n" "$BASE/snapshot.jpg"
 echo "== files"

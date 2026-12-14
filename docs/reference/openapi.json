@@ -3242,6 +3242,24 @@
         ],
         "type": "object"
       },
+      "ServerTz": {
+        "properties": {
+          "name": {
+            "description": "The IANA name, such as `Europe/Paris`.",
+            "type": "string"
+          },
+          "utc_offset_s": {
+            "description": "Seconds east of UTC now.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "utc_offset_s"
+        ],
+        "type": "object"
+      },
       "SessionLogStatus": {
         "properties": {
           "bytes": {
@@ -4011,6 +4029,17 @@
             "description": "The server's clock when this status was sent (Unix ms): the page uses it to see a jump, never to show a time.",
             "format": "int64",
             "type": "integer"
+          },
+          "server_tz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServerTz"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The box's own time zone (IANA name and the UTC offset now), where the system names it, else null. File and folder names are in this local time (ADR 0031). Set by the HTTP side."
           },
           "session_log": {
             "$ref": "#/components/schemas/SessionLogStatus"
