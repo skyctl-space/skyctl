@@ -1,6 +1,7 @@
 import { Status } from '../api'
 import { FilterPick } from './FilterPick'
 import { Field } from './ui'
+import { t } from '../i18n'
 
 /** `filter`: the lane's filter on the wheel; empty or missing leaves the wheel as it is. */
 export type Lane = { name: string; exposure_ms: string; gain: string; frames: string; filter?: string }
@@ -18,23 +19,23 @@ export function LaneEditor({ lanes, onChange, status }: { lanes: Lane[]; onChang
   const edit = (i: number, k: keyof Lane, v: string) => onChange(lanes.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
   return (
     <div>
-      <div className="btnrow tight" role="group" aria-label="Lane presets">
+      <div className="btnrow tight" role="group" aria-label={t('bracketlanes.lane_presets')}>
         {Object.keys(PRESETS).map((p) => <button key={p} type="button" className="grow" onClick={() => onChange(PRESETS[p])}>{p}</button>)}
       </div>
       {lanes.map((l, i) => (
         <div className="lane" key={i}>
-          <Field label={`Lane ${i + 1} name`}>{(id) => <input id={id} value={l.name} onChange={(e) => edit(i, 'name', e.target.value)} />}</Field>
+          <Field label={t('bracketlanes.lane_number_name', { number: i + 1 })}>{(id) => <input id={id} value={l.name} onChange={(e) => edit(i, 'name', e.target.value)} />}</Field>
           <div className="btnrow tight">
-            <Field label="Exposure, ms">{(id) => <input id={id} inputMode="decimal" value={l.exposure_ms} onChange={(e) => edit(i, 'exposure_ms', e.target.value)} />}</Field>
-            <Field label="Gain (optional)">{(id) => <input id={id} inputMode="decimal" value={l.gain} onChange={(e) => edit(i, 'gain', e.target.value)} />}</Field>
-            <Field label="Frames">{(id) => <input id={id} inputMode="numeric" value={l.frames} onChange={(e) => edit(i, 'frames', e.target.value)} />}</Field>
+            <Field label={t('bracketlanes.exposure_ms')}>{(id) => <input id={id} inputMode="decimal" value={l.exposure_ms} onChange={(e) => edit(i, 'exposure_ms', e.target.value)} />}</Field>
+            <Field label={t('bracketlanes.gain_optional')}>{(id) => <input id={id} inputMode="decimal" value={l.gain} onChange={(e) => edit(i, 'gain', e.target.value)} />}</Field>
+            <Field label={t('bracketlanes.frames')}>{(id) => <input id={id} inputMode="numeric" value={l.frames} onChange={(e) => edit(i, 'frames', e.target.value)} />}</Field>
           </div>
-          <FilterPick status={status} label={`Lane ${i + 1} filter`} value={l.filter ?? ''} onChange={(v) => edit(i, 'filter', v)} />
-          {lanes.length > 2 && <button type="button" onClick={() => onChange(lanes.filter((_, j) => j !== i))}>Remove lane {i + 1}</button>}
+          <FilterPick status={status} label={t('bracketlanes.lane_number_filter', { number: i + 1 })} value={l.filter ?? ''} onChange={(v) => edit(i, 'filter', v)} />
+          {lanes.length > 2 && <button type="button" onClick={() => onChange(lanes.filter((_, j) => j !== i))}>{t('bracketlanes.remove_lane_number', { number: i + 1 })}</button>}
         </div>
       ))}
       <div className="btnrow tight">
-        <button type="button" disabled={lanes.length >= 6} onClick={() => onChange([...lanes, { name: `lane${lanes.length + 1}`, exposure_ms: '1', gain: '', frames: '100', filter: lanes[lanes.length - 1]?.filter ?? '' }])}>Add lane</button>
+        <button type="button" disabled={lanes.length >= 6} onClick={() => onChange([...lanes, { name: `lane${lanes.length + 1}`, exposure_ms: '1', gain: '', frames: '100', filter: lanes[lanes.length - 1]?.filter ?? '' }])}>{t('bracketlanes.add_lane')}</button>
       </div>
     </div>
   )

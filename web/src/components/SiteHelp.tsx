@@ -1,4 +1,5 @@
 import { ReactNode } from 'react'
+import { t, rich } from '../i18n'
 
 /** The browser only shares its location on a secure page (HTTPS or localhost); the Pi is normally served over plain http://pi.local. */
 export const canLocate = () => typeof window !== 'undefined' && window.isSecureContext === true && 'geolocation' in navigator
@@ -11,7 +12,7 @@ export function locate(): Promise<{ latitude: number; longitude: number }> {
     if (!canLocate()) { reject(new Error(NEEDS_HTTPS)); return }
     navigator.geolocation.getCurrentPosition(
       (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude }),
-      (e) => reject(new Error(`The phone did not share its location (${e.message}). Allow location for this page in the browser settings and try again, or type the latitude and longitude.`)),
+      (e) => reject(new Error(t('sitehelp.the_phone_did_not_share', { message: e.message }))),
       { timeout: 15000 },
     )
   })
@@ -21,15 +22,15 @@ export function locate(): Promise<{ latitude: number; longitude: number }> {
  * The two ways to set the site. On a page that cannot ask for the location (plain http) "Type it in" is the main action and the
  * location button is not offered; the line under it says why and how to get it.
  */
-export function SiteChoices({ busy, onUse, onType, label = 'Use my location' }: { busy: boolean; onUse: () => void; onType?: () => void; label?: string }): ReactNode {
+export function SiteChoices({ busy, onUse, onType, label = t('sitehelp.use_my_location') }: { busy: boolean; onUse: () => void; onType?: () => void; label?: string }): ReactNode {
   const secure = canLocate()
   return (
     <>
       <div className="btnrow tight">
         {secure && <button type="button" className="primary grow" disabled={busy} onClick={onUse}>{label}</button>}
-        {onType && <button type="button" className={`grow ${secure ? '' : 'primary'}`} onClick={onType}>Type it in</button>}
+        {onType && <button type="button" className={`grow ${secure ? '' : 'primary'}`} onClick={onType}>{t('sitehelp.type_it_in')}</button>}
       </div>
-      {!secure && <p className="hint-text" role="note">Using this phone’s location needs HTTPS, and this page is plain http. See Phone setup in the guide (run <code>sudo rustflare-tls</code> on the Pi).</p>}
+      {!secure && <p className="hint-text" role="note">{rich('sitehelp.using_this_phone_s_location')}</p>}
     </>
   )
 }

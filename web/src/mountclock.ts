@@ -1,15 +1,16 @@
 import { ClockPlace, MountSiteTime, Status } from './api'
+import { t } from './i18n'
 
 /** "3 min 12 s", "45 s", "2 h 5 min". */
 export function spanWords(secs: number): string {
   const s = Math.round(Math.abs(secs))
   if (s < 60) return `${s} s`
-  if (s < 3600) return s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`
+  if (s < 3600) return s % 60 ? t('mountclock.seconds_min_seconds2_s', { seconds: Math.floor(s / 60), seconds2: s % 60 }) : t('mountclock.seconds_min', { seconds: s / 60 })
   const m = Math.floor((s % 3600) / 60)
-  return m ? `${Math.floor(s / 3600)} h ${m} min` : `${s / 3600} h`
+  return m ? t('mountclock.seconds_h_value_min', { seconds: Math.floor(s / 3600), value: m }) : `${s / 3600} h`
 }
 
-export const placeText = (c: ClockPlace) => (c.latitude_deg == null || c.longitude_east_deg == null ? 'not reported' : `${Math.abs(c.latitude_deg).toFixed(3)}° ${c.latitude_deg >= 0 ? 'N' : 'S'}, ${Math.abs(c.longitude_east_deg).toFixed(3)}° ${c.longitude_east_deg >= 0 ? 'E' : 'W'}`)
+export const placeText = (c: ClockPlace) => (c.latitude_deg == null || c.longitude_east_deg == null ? t('mountclock.not_reported') : `${Math.abs(c.latitude_deg).toFixed(3)}° ${c.latitude_deg >= 0 ? 'N' : 'S'}, ${Math.abs(c.longitude_east_deg).toFixed(3)}° ${c.longitude_east_deg >= 0 ? 'E' : 'W'}`)
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const stamp = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
@@ -17,20 +18,20 @@ const zoneName = (off: number) => `UTC${off < 0 ? '-' : '+'}${Math.floor(Math.ab
 
 /** The clock in the Pi's local time first (its own zone), UTC second: "2026-11-26 21:04:10 (UTC+1) · 20:04:10 UTC". */
 export function timeText(c: ClockPlace, piOffsetMinutes?: number | null): string {
-  if (c.unix_secs == null) return 'not reported'
+  if (c.unix_secs == null) return t('mountclock.not_reported')
   const off = piOffsetMinutes ?? c.utc_offset_minutes ?? null
   const utc = stamp(new Date(c.unix_secs * 1000))
-  if (off == null) return `${utc} UTC`
-  return `${stamp(new Date((c.unix_secs + off * 60) * 1000))} (${zoneName(off)}) · ${utc.slice(11)} UTC`
+  if (off == null) return t('mountclock.utc_utc', { utc })
+  return t('mountclock.value_off_utc_utc', { value: stamp(new Date((c.unix_secs + off * 60) * 1000)), off: zoneName(off), utc: utc.slice(11) })
 }
 
 const km = (deg: number) => Math.round(deg * 111)
 
 /** Exact words: what was compared and what could not be ("time matches · place not reported", "time differs by 3 min · place matches"). */
 export function clockSummary(st: MountSiteTime | null | undefined): string {
-  if (!st) return 'not available'
-  const time = st.time_ok == null ? 'time not reported' : st.time_ok ? 'time matches' : `time differs by ${st.time_diff_s != null ? spanWords(st.time_diff_s) : 'some'}`
-  const place = st.place_ok == null ? 'place not reported' : st.place_ok ? 'place matches' : `place differs by ${st.place_diff_deg != null ? `${km(st.place_diff_deg)} km` : 'some'}`
+  if (!st) return t('mountclock.not_available')
+  const time = st.time_ok == null ? t('mountclock.time_not_reported') : st.time_ok ? t('mountclock.time_matches') : `time differs by ${st.time_diff_s != null ? spanWords(st.time_diff_s) : 'some'}`
+  const place = st.place_ok == null ? t('mountclock.place_not_reported') : st.place_ok ? t('mountclock.place_matches') : `place differs by ${st.place_diff_deg != null ? t('mountclock.place_diff_deg_km', { place_diff_deg: km(st.place_diff_deg) }) : 'some'}`
   return `${time} · ${place}`
 }
 
@@ -43,17 +44,17 @@ export function mountClockSummary(status: Status): string {
   if (m?.site_time || !m?.can_set_site_time) return clockSummary(m?.site_time)
   const sent = m.site_time_sent_unix
   const at = sent != null ? new Date(sent * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null
-  return `${at ? `sent by the Pi at ${at}` : 'not sent yet'} · not reported by the mount`
+  return `${at ? t('mountclock.sent_by_the_pi_at', { at }) : t('mountclock.not_sent_yet')} · not reported by the mount`
 }
 
 /** Why the mount cannot be sent the Pi's site and time right now, or null. */
 export function sendReason(status: Status): string | null {
   const m = status.mount
-  if (!m) return 'No mount is connected.'
-  if (!m.can_set_site_time) return 'This mount cannot be sent a site and time.'
-  if (!status.site) return 'Save your site first: the Pi has nothing to send.'
-  if (m.park === 'parked' || m.park === 'parking') return 'The mount is parked: unpark it first.'
-  if (m.slewing || status.goto || status.flip) return 'The mount is moving: wait until it stops.'
+  if (!m) return t('mountclock.no_mount_is_connected')
+  if (!m.can_set_site_time) return t('mountclock.this_mount_cannot_be_sent')
+  if (!status.site) return t('mountclock.save_your_site_first_the')
+  if (m.park === 'parked' || m.park === 'parking') return t('mountclock.the_mount_is_parked_unpark')
+  if (m.slewing || status.goto || status.flip) return t('mountclock.the_mount_is_moving_wait')
   return null
 }
 
@@ -64,18 +65,18 @@ export function sendReason(status: Status): string | null {
 export function clockNote(status: Status): string | null {
   const st = status.mount?.site_time
   if (!st || !(st.time_ok === false || st.place_ok === false)) return null
-  const what = st.time_ok === false && st.place_ok === false ? 'time and place differ from the Pi' : st.time_ok === false ? `clock is ${st.time_diff_s != null ? spanWords(st.time_diff_s) : 'some time'} off` : `place is ${st.place_diff_deg != null ? `${km(st.place_diff_deg)} km` : 'some distance'} off`
+  const what = st.time_ok === false && st.place_ok === false ? t('mountclock.time_and_place_differ_from') : st.time_ok === false ? t('mountclock.clock_is_time_diff_s', { time_diff_s: st.time_diff_s != null ? spanWords(st.time_diff_s) : t('mountclock.some_time') }) : `place is ${st.place_diff_deg != null ? t('mountclock.place_diff_deg_km', { place_diff_deg: km(st.place_diff_deg) }) : t('mountclock.some_distance')} off`
   const fix = status.mount?.auto_sync_site_time && status.clock?.ntp_synchronized !== false && status.site
-    ? 'The Pi sends the right ones when the mount connects, and Go to sends them too.'
-    : 'Go to sends the Pi’s time and place first. Send them now if you also steer from the mount’s handset.'
-  return `Mount ${what}. ${fix}`
+    ? t('mountclock.the_pi_sends_the_right')
+    : t('mountclock.go_to_sends_the_pi')
+  return t('mountclock.mount_what_fix', { what, fix })
 }
 
 /** The mount-clock difference in a few words, to lead a chip with: "Clock off 3 min", "Place off 120 km", "Clock and place off". */
 export function clockShort(status: Status): string | null {
   const st = status.mount?.site_time
   if (!st || !(st.time_ok === false || st.place_ok === false)) return null
-  if (st.time_ok === false && st.place_ok === false) return 'Clock and place off'
-  if (st.time_ok === false) return `Clock off ${st.time_diff_s != null ? spanWords(st.time_diff_s) : 'some time'}`
-  return `Place off ${st.place_diff_deg != null ? `${km(st.place_diff_deg)} km` : 'some distance'}`
+  if (st.time_ok === false && st.place_ok === false) return t('mountclock.clock_and_place_off')
+  if (st.time_ok === false) return t('mountclock.clock_off_time_diff_s', { time_diff_s: st.time_diff_s != null ? spanWords(st.time_diff_s) : t('mountclock.some_time') })
+  return `Place off ${st.place_diff_deg != null ? t('mountclock.place_diff_deg_km', { place_diff_deg: km(st.place_diff_deg) }) : t('mountclock.some_distance')}`
 }

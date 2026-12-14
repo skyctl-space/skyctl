@@ -1891,7 +1891,7 @@ impl Engine {
         }
         if started.elapsed() > Duration::from_secs(300) {
             self.goto = None;
-            self.status.error = Some("the GoTo did not finish within 5 minutes".into());
+            self.status.error = Some(crate::msg::keyed("error.the_goto_did_not_finish_within", &[]));
             return;
         }
         if st.slewing == Some(false) && (moved || started.elapsed() > Duration::from_secs(8)) {
@@ -1910,7 +1910,7 @@ impl Engine {
                     log::info!("GoTo {target} finished; tracking is on");
                     self.arm_pointing_prompt();
                 }
-                Err(e) => self.status.error = Some(format!("the mount arrived, but tracking could not be switched on: {e}")),
+                Err(e) => self.status.error = Some(crate::msg::keyed("error.the_mount_arrived_but_tracking_could", &[("e", e.to_string())])),
             }
             self.publish();
         }
@@ -2021,7 +2021,7 @@ impl Engine {
         if r.since.elapsed() > Duration::from_secs(600) {
             self.clear_resume();
             self.drop_resume_failed = true;
-            self.notice("warning", "The camera is back too late (or the target was not found) for tracking and guiding to start again by themselves: start them from the Aim tab.".to_string());
+            self.notice_key("warning", "notice.the_camera_is_back_too_late", &[]);
             return;
         }
         if self.camera.is_none() || self.last_frame.is_none() || r.last_try.elapsed() < Duration::from_secs(2) { return; }
@@ -2037,7 +2037,11 @@ impl Engine {
             self.event("guiding_resumed", json!({ "after": "camera drop" }));
         }
         self.resume_after_drop = None;
-        self.notice("info", format!("The camera is back: tracking{} started again.", if guide.is_some() { " and guiding" } else { "" }));
+        if guide.is_some() {
+            self.notice_key("info", "notice.camera_back_tracking_guiding_restarted", &[]);
+        } else {
+            self.notice_key("info", "notice.camera_back_tracking_restarted", &[]);
+        }
         self.publish();
     }
 
@@ -2064,7 +2068,7 @@ impl Engine {
         };
         if let Err(e) = crate::seqplan::save(&self.plan_file(), &plan) {
             log::warn!("{e}");
-            self.notice("warning", format!("{e}: this sequence cannot be resumed by itself after a drop or a restart."));
+            self.notice_key("warning", "notice.this_sequence_cannot_be_resumed_by", &[("e", e.to_string())]);
         }
         self.plan_saved = Instant::now();
         self.plan = Some(plan);
@@ -2136,15 +2140,15 @@ impl Engine {
     fn load_plan_at_start(&mut self) {
         match crate::seqplan::load(&self.plan_file()) {
             crate::seqplan::Loaded::None => {}
-            crate::seqplan::Loaded::Ignored(why) => self.notice("warning", format!("{why}: it was ignored, no sequence was started again.")),
+            crate::seqplan::Loaded::Ignored(why) => self.notice_key("warning", "notice.it_was_ignored_no_sequence_was", &[("why", why.to_string())]),
             crate::seqplan::Loaded::Plan(plan) => {
                 let what = Self::plan_what(&plan);
                 if !self.seq_on {
                     crate::seqplan::clear(&self.plan_file());
-                    self.notice("info", format!("{what} was running when the app ended. It was not started again: resuming an interrupted sequence is switched off (More)."));
+                    self.notice_key("info", "notice.was_running_when_the_app_ended", &[("what", what.to_string())]);
                 } else if let Some(why) = plan.refusal(unix_now(), self.seq_window_min as u64 * 60) {
                     crate::seqplan::clear(&self.plan_file());
-                    self.notice("warning", format!("{what} was running when the app ended. It was not started again: {why}."));
+                    self.notice_key("warning", "notice.was_running_when_the_app_ended_2", &[("what", what.to_string()), ("why", why.to_string())]);
                 } else {
                     self.event("sequence_interrupted", json!({ "after": "restart", "burst": plan.burst_no, "of": plan.bursts_total }));
                     self.drop_resume_failed = false;
@@ -2288,7 +2292,7 @@ impl Engine {
             Ok(_) => self.event("capture_resumed", json!({ "after": "meridian flip" })),
             Err(e) => {
                 self.resume_start = None;
-                self.status.error = Some(format!("could not resume the recording after the flip: {e}"));
+                self.status.error = Some(crate::msg::keyed("error.could_not_resume_the_recording_after", &[("e", e.to_string())]));
             }
         }
         self.publish();
@@ -2347,7 +2351,7 @@ impl Engine {
                         self.last_auto_warn = Some(Instant::now());
                         log::warn!("auto flip: cannot record the position: {e}");
                         self.event("auto_flip_record_failed", json!({ "why": e, "minutes_to_meridian": mins }));
-                        self.status.error = Some(format!("automatic meridian flip cannot record the position: {e}"));
+                        self.status.error = Some(crate::msg::keyed("error.automatic_meridian_flip_cannot_record_the", &[("e", e.to_string())]));
                     }
                 }
             }
@@ -2383,7 +2387,7 @@ impl Engine {
                 log::info!("auto flip: started {mins:.1} min past the mount's meridian (try {attempt})");
                 self.event("auto_flip_started", json!({ "mount_minutes_to_meridian": mins, "attempt": attempt }));
             }
-            Err(e) => self.status.error = Some(format!("automatic meridian flip: {e}")),
+            Err(e) => self.status.error = Some(crate::msg::keyed("error.automatic_meridian_flip", &[("e", e.to_string())])),
         }
         self.flip_auto = false;
         self.auto_done = true;
@@ -2427,7 +2431,7 @@ impl Engine {
     fn note_turned_drops(&mut self, rotate180: bool, dropped: u64, burst_no: u32) {
         if rotate180 && dropped > 0 {
             self.event("flip_rotation_dropped_frames", json!({ "burst": burst_no, "dropped_frames": dropped }));
-            self.notice("warning", format!("Burst {burst_no} was turned over after the flip and dropped {dropped} frames. Turning every frame over costs processing time and may reduce the frame rate on a big sensor, and may have contributed to these drops; switch off \"Turn recordings over after a flip\" (Aim, Meridian flip) if the drops continue."));
+            self.notice_key("warning", "notice.burst_was_turned_over_after_the", &[("burst_no", burst_no.to_string()), ("dropped", dropped.to_string())]);
         }
     }
 
@@ -2510,15 +2514,15 @@ impl Engine {
                     retry = true;
                     self.auto_done = false;
                     self.auto_not_before = Some(Instant::now() + Duration::from_secs(FLIP_RETRY_S));
-                    self.notice("warning", format!("The meridian flip did not turn the mount over (try {} of {FLIP_ATTEMPTS}). Trying again in {} minutes.", self.auto_attempts, FLIP_RETRY_S / 60));
+                    self.notice_key("warning", "notice.meridian_flip_retry", &[("try", self.auto_attempts.to_string()), ("tries", FLIP_ATTEMPTS.to_string()), ("minutes", (FLIP_RETRY_S / 60).to_string())]);
                 } else {
                     gave_up = true;
-                    self.notice("error", format!("The meridian flip did not turn the mount over after {FLIP_ATTEMPTS} tries: flip it by hand. The mount stops tracking soon after its meridian."));
+                    self.notice_key("error", "notice.the_meridian_flip_did_not_turn", &[("FLIP_ATTEMPTS", FLIP_ATTEMPTS.to_string())]);
                 }
             } else if result.starts_with("done") {
-                self.notice("info", format!("Meridian flip done: {summary}."));
+                self.notice_key("info", "notice.meridian_flip_done", &[("summary", summary.to_string())]);
             } else {
-                self.notice("warning", format!("Meridian flip: {result}. Afterwards: {summary}."));
+                self.notice_key("warning", "notice.meridian_flip_afterwards", &[("result", result.to_string()), ("summary", summary.to_string())]);
             }
         }
         self.status.flip = None;
@@ -2528,7 +2532,7 @@ impl Engine {
                 self.resume_at = Some(Instant::now() + Duration::from_secs(5)); // let the mount and guiding settle first
             } else {
                 self.resume_after_flip = None;
-                self.status.error = Some(format!("the meridian flip did not finish cleanly: the recording was NOT resumed, check the {} and restart it", self.noun()));
+                self.status.error = Some(crate::msg::keyed("error.the_meridian_flip_did_not_finish", &[("noun", self.noun().to_string())]));
             }
         }
     }
@@ -2559,7 +2563,7 @@ impl Engine {
         self.status.flip = Some(FlipStatus { phase: f.phase, elapsed_s: elapsed.as_secs_f64(), detail, auto: f.auto, guiding_was_on: f.was_guiding, search });
         if elapsed > Duration::from_secs(1500) {
             self.finish_flip("gave up after 25 minutes".into(), None);
-            self.status.error = Some("meridian flip assist timed out".into());
+            self.status.error = Some(crate::msg::keyed("error.meridian_flip_assist_timed_out", &[]));
             return;
         }
         match f.phase {
@@ -2737,7 +2741,7 @@ impl Engine {
                         f.phase = "re-centring";
                     }
                     _ => {
-                        self.status.error = Some("flip: recalibration failed, guiding is off: calibrate again".into());
+                        self.status.error = Some(crate::msg::keyed("error.flip_recalibration_failed_guiding_is_off", &[]));
                         self.finish_flip(format!("the {} is back at its place but the recalibration failed, so guiding is off", self.noun()), None);
                     }
                 }
@@ -2783,6 +2787,12 @@ impl Engine {
 
     fn publish(&mut self) {
         self.beat();
+        // the key of the error shown (a string made by `msg::keyed` is remembered with its key)
+        let k = self.status.error.as_deref().and_then(crate::msg::lookup);
+        if let Some(s) = self.status.solve.as_mut() {
+            (s.message_key, s.message_params) = match crate::msg::lookup(&s.message) { Some((k, p)) => (Some(k), Some(p)), None => (None, None) };
+        }
+        (self.status.error_key, self.status.error_params) = match k { Some((k, p)) => (Some(k), Some(p)), None => (None, None) };
         self.refresh_focuser_status(); // the active optical setup (and where it was in focus) may have changed
         self.refresh_optics();
         self.refresh_solver_status(false);
@@ -3054,16 +3064,16 @@ impl Engine {
             }
             Command::AutofocusStart { span, points, bursts } => {
                 self.require_no_recording("autofocus does not start")?;
-                if self.autofocus.is_some() { return Err("autofocus is already running".into()); }
-                if self.camera.is_none() { return Err("no camera open: autofocus judges the picture".into()); }
+                if self.autofocus.is_some() { return Err(crate::msg::keyed("error.autofocus_is_already_running", &[])); }
+                if self.camera.is_none() { return Err(crate::msg::keyed("error.no_camera_open_autofocus_judges_the", &[])); }
                 let f = self.focuser.as_mut().ok_or("no focuser open")?;
-                if f.state.hand_control { return Err("the focuser is being turned by its hand controller".into()); }
+                if f.state.hand_control { return Err(crate::msg::keyed("error.the_focuser_is_being_turned_by", &[])); }
                 let span = span.unwrap_or(400).clamp(20, 5000);
                 let n = points.unwrap_or(9).clamp(5, 21) as usize;
                 let pos = f.dev.state().map_err(s)?.position;
                 let lo = pos.saturating_sub(span);
                 let hi = (pos + span).min(f.settings.max_step);
-                if hi <= lo { return Err("there is no room to sweep here: move the focuser away from its end".into()); }
+                if hi <= lo { return Err(crate::msg::keyed("error.there_is_no_room_to_sweep", &[])); }
                 let mut plan: Vec<u32> = (0..n).map(|i| lo + ((hi - lo) as f64 * i as f64 / (n - 1) as f64).round() as u32).collect();
                 plan.dedup();
                 let margin = f.settings.backlash.max(100);
@@ -3084,7 +3094,7 @@ impl Engine {
             }
             Command::SetEclipse { mode, trace } => {
                 if let Some(m) = mode {
-                    self.eclipse_mode = match m.as_str() { "auto" => "auto", "off" => "off", "force" => "force", _ => return Err("the eclipse mode is auto, off or force".into()) };
+                    self.eclipse_mode = match m.as_str() { "auto" => "auto", "off" => "off", "force" => "force", _ => return Err(crate::msg::keyed("error.the_eclipse_mode_is_auto_off", &[])) };
                     self.occluder.reset();
                     self.occluder.set_force(self.eclipse_mode == "force");
                     self.status.occluder = None;
@@ -3100,16 +3110,16 @@ impl Engine {
             Command::EclipseRehearsal { action, mode, totality_s, depth_pct, speed } => {
                 match action.as_str() {
                     "stop" => {
-                        if self.rehearsal.is_none() { return Err("no rehearsal is running".into()); }
+                        if self.rehearsal.is_none() { return Err(crate::msg::keyed("error.no_rehearsal_is_running", &[])); }
                         self.end_rehearsal("stopped");
                         Ok(json!({}))
                     }
                     "start" => {
-                        if self.rehearsal.is_some() { return Err("a rehearsal is already running: stop it first".into()); }
+                        if self.rehearsal.is_some() { return Err(crate::msg::keyed("error.a_rehearsal_is_already_running_stop", &[])); }
                         if !self.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") {
-                            return Err("a rehearsal drives the simulated camera: open the Simulated solar camera (Camera tab) first".into());
+                            return Err(crate::msg::keyed("error.a_rehearsal_drives_the_simulated_camera", &[]));
                         }
-                        let mode: &'static str = match mode.as_deref() { None | Some("total") => "total", Some("partial") => "partial", Some("annular") => "annular", _ => return Err("the mode is total, annular or partial".into()) };
+                        let mode: &'static str = match mode.as_deref() { None | Some("total") => "total", Some("partial") => "partial", Some("annular") => "annular", _ => return Err(crate::msg::keyed("error.the_mode_is_total_annular_or", &[])) };
                         let speed = speed.unwrap_or(10.0).clamp(1.0, 60.0);
                         // the Moon is the larger of the two in a total eclipse, the smaller in an annular one (a ring is left)
                         let ratio = if mode == "annular" { REH_ANNULAR_RATIO } else { rustflare_camera::simulator::MOON_RADIUS_RATIO };
@@ -3138,13 +3148,13 @@ impl Engine {
                         self.step_rehearsal();
                         Ok(json!({ "wall_total_s": REH_LEAD_S + scenario_s / speed + REH_TAIL_S }))
                     }
-                    _ => Err("the action is start or stop".into()),
+                    _ => Err(crate::msg::keyed("error.the_action_is_start_or_stop", &[])),
                 }
             }
             Command::SetPowerOff { enabled } => {
                 if enabled {
                     if !power_off_available() {
-                        return Err("powering the Pi off needs the permission the package installs (/etc/polkit-1/rules.d/50-rustflare-poweroff.rules): it is not there. Reinstall the package.".into());
+                        return Err(crate::msg::keyed("error.powering_the_pi_off_needs_the", &[]));
                     }
                     let now = Instant::now();
                     self.power_off = Some(PowerOff { armed_at: now, phase: PowerOffPhase::Armed, since: now, countdown_until: None });
@@ -3159,7 +3169,7 @@ impl Engine {
             Command::SetCoolerOffWhenDone { enabled } => {
                 if enabled {
                     if !self.status.camera.as_ref().is_some_and(|c| c.cooler.available) {
-                        return Err("the open camera has no cooler".into());
+                        return Err(crate::msg::keyed("error.the_open_camera_has_no_cooler", &[]));
                     }
                     self.cooler_off_armed = Some(Instant::now());
                     self.event("cooler_off_armed", json!({}));
@@ -3180,21 +3190,21 @@ impl Engine {
                 })
             }
             Command::AutofocusStop => {
-                if self.autofocus.is_none() { return Err("autofocus is not running".into()); }
+                if self.autofocus.is_none() { return Err(crate::msg::keyed("error.autofocus_is_not_running", &[])); }
                 self.finish_autofocus("stopped", "Stopped; the focuser stays where it is.");
                 if let Some(f) = self.focuser.as_mut() { let _ = f.dev.halt(); f.target = None; }
                 Ok(json!({}))
             }
             Command::FocuserMove { to, by } => {
                 self.require_no_recording("the focuser does not move")?;
-                if self.autofocus.is_some() { return Err("autofocus is running: stop it first".into()); }
+                if self.autofocus.is_some() { return Err(crate::msg::keyed("error.autofocus_is_running_stop_it_first", &[])); }
                 let f = self.focuser.as_mut().ok_or("no focuser open")?;
-                if f.state.hand_control { return Err("the focuser is being turned by its hand controller".into()); }
+                if f.state.hand_control { return Err(crate::msg::keyed("error.the_focuser_is_being_turned_by", &[])); }
                 let from = f.dev.state().map_err(s)?.position;
                 let target = match (to, by) {
                     (Some(t), None) => t,
                     (None, Some(b)) => (from as i64 + b as i64).clamp(0, f.settings.max_step as i64) as u32,
-                    _ => return Err("say where to (to) or how far (by)".into()),
+                    _ => return Err(crate::msg::keyed("error.say_where_to_to_or_how", &[])),
                 };
                 f.dev.move_to(target).map_err(s)?;
                 f.target = Some(target);
@@ -3311,7 +3321,7 @@ impl Engine {
             }
             Command::MountTracking { enabled: None, rate } => {
                 // only the rate: a mount that is not tracking stays that way
-                let Some(want) = rate else { return Err("say whether tracking is on or off, or which rate".into()) };
+                let Some(want) = rate else { return Err(crate::msg::keyed("error.say_whether_tracking_is_on_or", &[])) };
                 let was_on = self.mount_tracking;
                 let m = self.mount.as_mut().ok_or("no mount connected")?;
                 m.set_tracking_rate(want).map_err(s)?;
@@ -3345,13 +3355,13 @@ impl Engine {
             Command::MountSlew { axis, speed } => {
                 self.manual_slew_until = Instant::now() + Duration::from_secs(if speed != 0.0 { 3600 } else { 3 });
                 if speed != 0.0 && self.goto.is_some() {
-                    return Err("a GoTo is running: press STOP first".into());
+                    return Err(crate::msg::keyed("error.a_goto_is_running_press_stop", &[]));
                 }
                 if speed != 0.0 {
                     self.require_not_parked()?;
                 }
                 if !matches!(self.guide, GuideState::Off) {
-                    return Err("stop guiding before slewing manually".into());
+                    return Err(crate::msg::keyed("error.stop_guiding_before_slewing_manually", &[]));
                 }
                 let m = self.mount.as_mut().ok_or("no mount connected")?;
                 let axis_no = if axis == Axis::Primary { 0 } else { 1 };
@@ -3368,7 +3378,7 @@ impl Engine {
                     self.stop_watch.disarm();
                     let rate = RadPerSec(speed * SIDEREAL_RATE.0);
                     if !m.slewing_speed_supported(RadPerSec(rate.0.abs())) {
-                        return Err(format!("slew speed {}x sidereal not supported by this mount", speed.abs()));
+                        return Err(crate::msg::keyed("error.slew_speed_x_sidereal_not_supported", &[("abs", speed.abs().to_string())]));
                     }
                     m.slew(axis, SlewSpeed::Specific(rate)).map_err(s)?;
                 }
@@ -3404,7 +3414,7 @@ impl Engine {
                 self.stop_watch.disarm();
                 let m = self.mount.as_mut().ok_or("no mount connected")?;
                 if !m.can_search_home() {
-                    return Err("this mount cannot search for its home position".into());
+                    return Err(crate::msg::keyed("error.this_mount_cannot_search_for_its", &[]));
                 }
                 m.search_home().map_err(s)?;
                 self.mount_tracking = false;
@@ -3416,7 +3426,7 @@ impl Engine {
                 {
                     let mut s = self.flat.lock().unwrap();
                     if enabled && s.field.is_none() {
-                        return Err("no master flat yet: capture flats first (Camera tab)".into());
+                        return Err(crate::msg::keyed("error.no_master_flat_yet_capture_flats", &[]));
                     }
                     s.enabled = enabled;
                 }
@@ -3426,7 +3436,7 @@ impl Engine {
             Command::SetGuideParams { window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording } => {
                 let ok = (2.0..=60.0).contains(&window_s) && (0.0..=30.0).contains(&deadband_px) && (0.05..=1.0).contains(&gain) && (0.1..=0.9).contains(&speed) && (0.1..=0.9).contains(&fast_speed) && (2.0..=200.0).contains(&fast_above_px);
                 if !ok {
-                    return Err("out of range: window 2-60 s, dead band 0-30 px, gain 0.05-1, speeds 0.1-0.9, fast above 2-200 px".into());
+                    return Err(crate::msg::keyed("error.out_of_range_window_2_60", &[]));
                 }
                 self.guide_params = GuideParams { window: Duration::from_secs_f64(window_s), deadband_px, gain, speed, fast_speed, fast_above_px, ..self.guide_params };
                 if let Some(p) = pause_while_recording { self.pause_guide_while_recording = p; }
@@ -3476,20 +3486,20 @@ impl Engine {
             }
             Command::SetTag { scope, full, tag } => {
                 if scope != "camera" && scope != "setup" {
-                    return Err("the scope is camera or setup".into());
+                    return Err(crate::msg::keyed("error.the_scope_is_camera_or_setup", &[]));
                 }
                 let tag = tag.trim().to_string();
                 if tag.is_empty() || crate::layout::slug(&tag, 24) != tag {
-                    return Err("a tag is 1 to 24 letters, digits and dashes (no spaces, dots or accents)".into());
+                    return Err(crate::msg::keyed("error.a_tag_is_1_to_24", &[]));
                 }
                 let file = self.storage.config_file();
                 let mut tags = crate::config::read(file).get("tags").and_then(|v| v.as_object().cloned()).unwrap_or_default();
                 let mut book = tags.get(&scope).and_then(|v| v.as_object().cloned()).unwrap_or_default();
                 if !book.contains_key(&full) {
-                    return Err(format!("no {scope} named {full} has a tag yet"));
+                    return Err(crate::msg::keyed("error.no_named_has_a_tag_yet", &[("scope", scope.to_string()), ("full", full.to_string())]));
                 }
                 if book.iter().any(|(k, v)| k != &full && v.as_str() == Some(tag.as_str())) {
-                    return Err(format!("another {scope} already uses the tag {tag}"));
+                    return Err(crate::msg::keyed("error.another_already_uses_the_tag", &[("scope", scope.to_string()), ("tag", tag.to_string())]));
                 }
                 book.insert(full.clone(), Value::String(tag.clone()));
                 tags.insert(scope.clone(), Value::Object(book));
@@ -3548,7 +3558,7 @@ impl Engine {
             Command::SetFocus { enabled, reset } => {
                 if enabled {
                     if self.camera.is_none() {
-                        return Err("no camera open".into());
+                        return Err(crate::msg::keyed("error.no_camera_open", &[]));
                     }
                     if reset || self.focus.is_none() {
                         let now = Instant::now();
@@ -3597,9 +3607,9 @@ impl Engine {
                 Ok(json!({}))
             }
             Command::SetColour { mode, r, b } => {
-                let mode: &'static str = match mode.as_str() { "off" => "off", "auto" => "auto", "manual" => "manual", o => return Err(format!("unknown white balance mode {o} (use off, auto or manual)")) };
+                let mode: &'static str = match mode.as_str() { "off" => "off", "auto" => "auto", "manual" => "manual", o => return Err(crate::msg::keyed("error.unknown_white_balance_mode_use_off", &[("o", o.to_string())])) };
                 if !(0.25..=4.0).contains(&r) || !(0.25..=4.0).contains(&b) {
-                    return Err("gains must be between 0.25 and 4".into());
+                    return Err(crate::msg::keyed("error.gains_must_be_between_0_25", &[]));
                 }
                 {
                     let mut c = self.colour.lock().unwrap();
@@ -3613,7 +3623,7 @@ impl Engine {
             }
             Command::SetCoronagraph { enabled, scale } => {
                 if !(0.8..=1.2).contains(&scale) {
-                    return Err("mask scale must be 0.8 to 1.2 of the Sun's radius".into());
+                    return Err(crate::msg::keyed("error.mask_scale_must_be_0_8", &[]));
                 }
                 {
                     let mut c = self.corona.lock().unwrap();
@@ -3659,11 +3669,11 @@ impl Engine {
                     (_, Some(r)) => r,
                     (Some(f), None) => {
                         if !(0.1..=1.0).contains(&f) {
-                            return Err("region must be 10% to 100% of the sensor".into());
+                            return Err(crate::msg::keyed("error.region_must_be_10_to_100", &[]));
                         }
                         rustflare_core::centred_roi(sensor, f)
                     }
-                    (None, None) => return Err("give a fraction or a region (x, y, width, height)".into()),
+                    (None, None) => return Err(crate::msg::keyed("error.give_a_fraction_or_a_region", &[])),
                 };
                 let roi = rustflare_core::fit_roi(want, sensor, &cam.roi_limits())?;
                 cam.set_roi(roi).map_err(s)?;
@@ -3682,7 +3692,7 @@ impl Engine {
             Command::SetManualExposure { enabled } => {
                 let cam_open = self.camera.is_some();
                 if enabled && cam_open && (self.tracker.is_some() || !matches!(self.guide, GuideState::Off)) {
-                    return Err("tracking and guiding need the live picture: stop tracking first, then use long exposures".into());
+                    return Err(crate::msg::keyed("error.tracking_and_guiding_need_the_live", &[]));
                 }
                 self.manual_exposure = enabled && cam_open;
                 self.expose_pending = false;
@@ -3692,11 +3702,11 @@ impl Engine {
                 Ok(json!({ "manual_exposure": self.manual_exposure }))
             }
             Command::SaveLastExposure { format } => {
-                if !self.manual_exposure { return Err("this saves the picture of the last exposure: choose Long mode and press Expose first".into()); }
+                if !self.manual_exposure { return Err(crate::msg::keyed("error.this_saves_the_picture_of_the", &[])); }
                 let fits = match format.as_deref() {
                     None | Some("fits") => true,
                     Some("png") => false,
-                    Some(o) => return Err(format!("unknown format {o} (use fits or png)")),
+                    Some(o) => return Err(crate::msg::keyed("error.unknown_format_use_fits_or_png", &[("o", o.to_string())])),
                 };
                 let frame = self.last_frame.clone().ok_or("no picture yet: press Expose first")?;
                 self.require_capture_ready()?;
@@ -3707,9 +3717,9 @@ impl Engine {
                 Ok(json!({}))
             }
             Command::Expose => {
-                if self.camera.is_none() { return Err("no camera open".into()); }
-                if !self.manual_exposure { return Err("long exposure mode is off: the camera is exposing all the time".into()); }
-                if !matches!(self.job, Job::Idle) { return Err("a recording is running".into()); }
+                if self.camera.is_none() { return Err(crate::msg::keyed("error.no_camera_open", &[])); }
+                if !self.manual_exposure { return Err(crate::msg::keyed("error.long_exposure_mode_is_off_the", &[])); }
+                if !matches!(self.job, Job::Idle) { return Err(crate::msg::keyed("error.a_recording_is_running", &[])); }
                 if self.expose_pending { return Ok(json!({ "exposing": true })); }
                 if let Some(c) = self.camera.as_mut() { c.halt_stream(); } // a fresh exposure, started now
                 self.expose_pending = true;
@@ -3743,7 +3753,7 @@ impl Engine {
                 self.require_idle()?;
                 self.require_not_parked()?;
                 if self.flip.is_some() || self.goto.is_some() {
-                    return Err("a GoTo or flip is already running: press STOP first".into());
+                    return Err(crate::msg::keyed("error.a_goto_or_flip_is_already", &[]));
                 }
                 let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
                 let pre = if restore {
@@ -3793,7 +3803,7 @@ impl Engine {
             }
             Command::SetAutoFlip { enabled, record_min, flip_min } => {
                 if !(1.0..=60.0).contains(&record_min) || !(0.0..=60.0).contains(&flip_min) {
-                    return Err("record 1 to 60 minutes before the meridian and flip 0 to 60 minutes after it".into());
+                    return Err(crate::msg::keyed("error.record_1_to_60_minutes_before", &[]));
                 }
                 self.auto_flip = AutoFlip { enabled, record_min, flip_min };
                 if !enabled { self.auto_pre = None; }
@@ -3804,7 +3814,7 @@ impl Engine {
             }
             Command::SetSite { latitude, longitude } => {
                 if !(-90.0..=90.0).contains(&latitude) || !(-180.0..=180.0).contains(&longitude) {
-                    return Err("latitude must be -90..90 and longitude -180..180 (east positive)".into());
+                    return Err(crate::msg::keyed("error.latitude_must_be_90_90_and", &[]));
                 }
                 self.site = Some(Site { latitude, longitude });
                 crate::config::set(self.storage.config_file(), "site", json!({ "latitude": latitude, "longitude": longitude }))?;
@@ -3827,7 +3837,7 @@ impl Engine {
             }
             Command::SimPower { battery_percent, charging, on_ac, undervoltage, input_v, can_sleep, has_lid, clear } => {
                 if self.status.camera.as_ref().map(|c| c.driver.as_str()) != Some("simulator") {
-                    return Err("this hook is for the simulated camera only".into());
+                    return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[]));
                 }
                 self.power_override = if clear { None } else {
                     Some(crate::power::Snapshot {
@@ -3850,9 +3860,9 @@ impl Engine {
             Command::SetPowerSettings { patch } => {
                 // the fields sent are merged into the settings in force; anything else is refused
                 let mut cur = serde_json::to_value(&self.power_settings).unwrap_or_default();
-                let Some(p) = patch.as_object() else { return Err("send a JSON object".into()) };
+                let Some(p) = patch.as_object() else { return Err(crate::msg::keyed("error.send_a_json_object", &[])) };
                 for (k, v) in p {
-                    if cur.get(k).is_none() { return Err(format!("{k} is not a power setting (keep_awake, low_battery_stop, low_battery_percent, low_battery_poweroff, undervoltage_stop_s)")); }
+                    if cur.get(k).is_none() { return Err(crate::msg::keyed("error.is_not_a_power_setting_keep", &[("k", k.to_string())])); }
                     cur[k] = v.clone();
                 }
                 let settings: crate::power::PowerSettings = serde_json::from_value(cur).map_err(|e| format!("a power setting has the wrong type: {e}"))?;
@@ -3883,16 +3893,16 @@ impl Engine {
             }
             Command::CancelSequenceResume => {
                 if self.seq_pending.take().is_none() {
-                    return Err("no sequence is waiting to be resumed".into());
+                    return Err(crate::msg::keyed("error.no_sequence_is_waiting_to_be", &[]));
                 }
                 self.clear_plan();
                 self.event("sequence_resume_cancelled", json!({ "by": "user" }));
-                self.notice("info", "The sequence will not be started again.".to_string());
+                self.notice_key("info", "notice.the_sequence_will_not_be_started", &[]);
                 Ok(json!({}))
             }
             Command::SimCameraDrop => {
                 if self.status.camera.as_ref().map(|c| c.driver.as_str()) != Some("simulator") {
-                    return Err("this hook is for the simulated camera only".into());
+                    return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[]));
                 }
                 self.camera_failed(Error::Camera("simulated drop".into()));
                 Ok(json!({}))
@@ -3903,7 +3913,7 @@ impl Engine {
             }
             Command::SimMountClock { time_offset_s, latitude_deg, longitude_east_deg } => {
                 if self.mount.as_ref().map(|m| m.info()).as_deref() != Some("Simulated mount") {
-                    return Err("this hook is for the simulated mount only".into());
+                    return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated_2", &[]));
                 }
                 rustflare_mount::simulator::set_sim_clock(rustflare_mount::simulator::SimClock { time_offset_s, latitude_deg, longitude_east_deg });
                 self.read_mount_site_time();
@@ -3914,7 +3924,7 @@ impl Engine {
                 self.require_idle()?;
                 self.require_not_parked()?;
                 if self.mount.is_none() {
-                    return Err("no mount connected".into());
+                    return Err(crate::msg::keyed("error.no_mount_connected", &[]));
                 }
                 let body = if target == "sun" { None } else { Some(rustflare_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
                 let (name, id, rate) = match body {
@@ -3924,7 +3934,7 @@ impl Engine {
                 let site = self.site.ok_or("set your site first: More > Site (latitude and longitude)")?;
                 self.refresh_ntp(true);
                 if self.ntp_sync == Some(false) && !allow_unsynced_clock {
-                    return Err(format!("the Pi's clock is not synchronised to a time server, so the position of {name} and the time given to the mount may be off: check the clock, or go anyway"));
+                    return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_2", &[("name", name.to_string())]));
                 }
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
                 let (ra, dec) = match body {
@@ -3933,7 +3943,7 @@ impl Engine {
                 };
                 let (alt, _az) = rustflare_tracking::solar::alt_az(ra, dec, now, site.latitude, site.longitude);
                 if alt < -1.0 && (body.is_none() || !allow_below_horizon) {
-                    return Err(format!("{name} is below the horizon (altitude {alt:.0} degrees)"));
+                    return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees", &[("name", name.to_string()), ("alt", format!("{:.0}", alt))]));
                 }
                 self.stop_guiding_quietly();
                 // the mount's own coordinates are off the sky's by what was learned for the side it will take (ADR 0047)
@@ -3980,21 +3990,21 @@ impl Engine {
                     }
                     return Ok(r);
                 }
-                Err("say learn or clear".into())
+                Err(crate::msg::keyed("error.say_learn_or_clear", &[]))
             }
             Command::MountSync { target, allow_unsynced_clock } => {
                 self.require_not_parked()?;
                 let can = self.mount.as_ref().ok_or("no mount connected")?.can_sync();
-                if !can { return Err("this mount's driver cannot sync yet".into()); }
+                if !can { return Err(crate::msg::keyed("error.this_mount_s_driver_cannot_sync", &[])); }
                 if self.goto.is_some() || self.flip.is_some() || self.mount_state.slewing == Some(true) || Instant::now() < self.manual_slew_until {
-                    return Err("the mount is moving: sync when it has stopped (the mount ignores a sync while it slews)".into());
+                    return Err(crate::msg::keyed("error.the_mount_is_moving_sync_when", &[]));
                 }
                 let body = if target == "sun" { None } else { Some(rustflare_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
                 let name = match body { None => "the Sun", Some(rustflare_tracking::bodies::Body::Moon) => "the Moon", Some(b) => b.name() };
                 let site = self.site.ok_or("set your site first: More > Site (latitude and longitude)")?;
                 self.refresh_ntp(true);
                 if self.ntp_sync == Some(false) && !allow_unsynced_clock {
-                    return Err(format!("the Pi's clock is not synchronised to a time server, so the position of {name} may be off: check the clock, or sync anyway"));
+                    return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_3", &[("name", name.to_string())]));
                 }
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
                 let (ra, dec) = match body {
@@ -4002,7 +4012,7 @@ impl Engine {
                     Some(b) => rustflare_tracking::bodies::equatorial(b, now, site.latitude, site.longitude),
                 };
                 let (alt, _) = rustflare_tracking::solar::alt_az(ra, dec, now, site.latitude, site.longitude);
-                if alt < 0.0 { return Err(format!("{name} is below the horizon (altitude {alt:.0} degrees): there is nothing to centre")); }
+                if alt < 0.0 { return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees_2", &[("name", name.to_string()), ("alt", format!("{:.0}", alt))])); }
                 // the object has to be in the picture, and on the optical axis (the middle of the sensor: a region of interest is not the axis)
                 let loc = self.status.sun.ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?;
                 let g = self.region_geometry().ok_or("no camera open")?;
@@ -4059,12 +4069,12 @@ impl Engine {
             Command::PlateSolve { blind } => self.cmd_plate_solve(blind),
             Command::SolveCancel => self.cmd_solve_cancel(),
             Command::SimSolveDelay { seconds } => {
-                if !self.simulated_camera() && self.camera.is_some() { return Err("this hook is for the simulated camera only".into()); }
+                if !self.simulated_camera() && self.camera.is_some() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
                 crate::platesolve::set_sim_delay_ms((seconds.clamp(0.0, 120.0) * 1000.0) as u64);
                 Ok(json!({}))
             }
             Command::SimSolveScale { scale } => {
-                if !self.simulated_camera() && self.camera.is_some() { return Err("this hook is for the simulated camera only".into()); }
+                if !self.simulated_camera() && self.camera.is_some() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
                 crate::platesolve::set_sim_scale(scale);
                 Ok(json!({}))
             }
@@ -4079,7 +4089,7 @@ impl Engine {
                     "limb" => Tracker::limb(f, radius.or(self.radius_hint())),
                     "planet" => Tracker::planet(f),
                     "anchor" => Tracker::anchor(f, Vec2::new(x.ok_or("anchor needs x,y")?, y.ok_or("anchor needs x,y")?)),
-                    other => return Err(format!("unknown tracking mode {other}")),
+                    other => return Err(crate::msg::keyed("error.unknown_tracking_mode", &[("other", other.to_string())])),
                 }
                 .map_err(s)?;
                 self.stop_guiding_quietly();
@@ -4134,11 +4144,11 @@ impl Engine {
             Command::CaptureDarks { name, frames } => {
                 self.require_capture_ready()?;
                 if !(1..=500).contains(&frames) {
-                    return Err("dark frame count must be 1 to 500".into());
+                    return Err(crate::msg::keyed("error.dark_frame_count_must_be_1", &[]));
                 }
                 let cam = self.status.camera.as_ref().ok_or("no camera open")?;
                 if cam.width == 0 {
-                    return Err("no frame received yet".into());
+                    return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
                 }
                 let fmt = if cam.bits > 8 { rustflare_core::PixelFormat::Mono16 } else { rustflare_core::PixelFormat::Mono8 };
                 let gain = cam.controls.iter().find(|c| c.id == "gain").map(|c| c.value).unwrap_or(0.0);
@@ -4152,11 +4162,11 @@ impl Engine {
             Command::CaptureFlatDarks { flat, frames } => {
                 self.require_capture_ready()?;
                 if !(1..=500).contains(&frames) {
-                    return Err("flat dark frame count must be 1 to 500".into());
+                    return Err(crate::msg::keyed("error.flat_dark_frame_count_must_be", &[]));
                 }
                 let cam = self.status.camera.as_ref().ok_or("no camera open")?;
                 if cam.width == 0 {
-                    return Err("no frame received yet".into());
+                    return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
                 }
                 let fmt = if cam.bits > 8 { rustflare_core::PixelFormat::Mono16 } else { rustflare_core::PixelFormat::Mono8 };
                 let (w, h) = (cam.width, cam.height);
@@ -4187,7 +4197,7 @@ impl Engine {
                 {
                     let mut s = self.flat.lock().unwrap();
                     if enabled && s.dark.is_none() {
-                        return Err("no master dark yet: capture darks first (Camera tab)".into());
+                        return Err(crate::msg::keyed("error.no_master_dark_yet_capture_darks", &[]));
                     }
                     s.dark_enabled = enabled;
                 }
@@ -4197,10 +4207,10 @@ impl Engine {
             Command::CaptureProminence { name, factor } => {
                 self.require_capture_ready()?;
                 if !(2.0..=64.0).contains(&factor) {
-                    return Err("exposure factor must be 2 to 64".into());
+                    return Err(crate::msg::keyed("error.exposure_factor_must_be_2_to", &[]));
                 }
                 if self.status.sun.is_none() {
-                    return Err("no Sun found in the frame: the disc position is needed for the composite".into());
+                    return Err(crate::msg::keyed("error.no_sun_found_in_the_frame", &[]));
                 }
                 let exp = self.exposure();
                 self.job = Job::Prominence(Box::new(Prominence { stem: self.new_stem("prom", name.as_deref()), factor, original_exposure: exp, long_exposure: exp, disc: None, skip: 0 }));
@@ -4212,7 +4222,7 @@ impl Engine {
                 let fits = match format.as_deref() {
                     None | Some("png") => false,
                     Some("fits") => true,
-                    Some(o) => return Err(format!("unknown format {o} (use png or fits)")),
+                    Some(o) => return Err(crate::msg::keyed("error.unknown_format_use_png_or_fits", &[("o", o.to_string())])),
                 };
                 self.job = Job::Single { stem: self.new_stem("frame", name.as_deref()), fits };
                 self.set_capture("single", "waiting for frame", None);
@@ -4226,34 +4236,34 @@ impl Engine {
                 self.require_after_burst_ready()?;
                 self.check_filters(&[filter.as_deref()], start.is_some())?;
                 if frames.is_none() && seconds.is_none() {
-                    return Err("give a frame count and/or a duration per burst".into());
+                    return Err(crate::msg::keyed("error.give_a_frame_count_and_or", &[]));
                 }
                 if frames == Some(0) || seconds.is_some_and(|s| s <= 0.0) {
-                    return Err("frame count and duration must be positive".into());
+                    return Err(crate::msg::keyed("error.frame_count_and_duration_must_be", &[]));
                 }
                 let interval = match interval_s {
                     Some(i) if i >= 0.5 => Some(Duration::from_secs_f64(i)),
-                    Some(_) => return Err("interval must be at least 0.5 s".into()),
+                    Some(_) => return Err(crate::msg::keyed("error.interval_must_be_at_least_0", &[])),
                     None => None,
                 };
                 let total_bursts = if interval.is_some() { bursts } else { Some(1) };
                 if total_bursts == Some(0) {
-                    return Err("number of bursts must be positive".into());
+                    return Err(crate::msg::keyed("error.number_of_bursts_must_be_positive", &[]));
                 }
                 let format = match format.as_deref() {
                     None | Some("ser") => Format::Ser,
                     Some("png") => Format::Png,
                     Some("fits") => Format::Fits,
-                    Some(o) => return Err(format!("unknown format {o} (use ser, png or fits)")),
+                    Some(o) => return Err(crate::msg::keyed("error.unknown_format_use_ser_png_or", &[("o", o.to_string())])),
                 };
                 let drop_when_full = match on_full.as_deref() {
                     None | Some("wait") => false,
                     Some("drop") => true,
-                    Some(o) => return Err(format!("unknown buffer policy {o} (use wait or drop)")),
+                    Some(o) => return Err(crate::msg::keyed("error.unknown_buffer_policy_use_wait_or", &[("o", o.to_string())])),
                 };
                 let cam = self.status.camera.as_ref().ok_or("no camera open")?;
                 if cam.width == 0 {
-                    return Err("no frame received yet".into());
+                    return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
                 }
                 let frame_bytes = cam.width as u64 * cam.height as u64 * (cam.bits as u64 / 8).max(1);
                 let burst_hint = frames.map(|f| f as f64).or(seconds.map(|sec| sec * cam.fps.max(1.0)));
@@ -4309,46 +4319,46 @@ impl Engine {
                 }
                 let rs = ResumeSpec::Lanes { name: name.clone(), kind: kind.clone(), cycle_interval_s, lanes: lanes.clone(), cycles, format: format.clone(), on_full: on_full.clone(), home_when_done };
                 if cycle_interval_s.is_some_and(|i| i < 1.0) {
-                    return Err("the time between cycles must be at least 1 s".into());
+                    return Err(crate::msg::keyed("error.the_time_between_cycles_must_be", &[]));
                 }
                 let kind_label: &'static str = match kind.as_deref() {
                     None | Some("hdr") => "hdr",
                     Some("prominence") => "prominence",
-                    Some(o) => return Err(format!("unknown lane kind {o} (use hdr or prominence)")),
+                    Some(o) => return Err(crate::msg::keyed("error.unknown_lane_kind_use_hdr_or", &[("o", o.to_string())])),
                 };
                 self.require_capture_ready()?;
                 self.require_after_burst_ready()?;
                 if !(2..=6).contains(&lanes.len()) {
-                    return Err("give 2 to 6 lanes".into());
+                    return Err(crate::msg::keyed("error.give_2_to_6_lanes", &[]));
                 }
                 let wanted: Vec<Option<&str>> = lanes.iter().map(|l| l.filter.as_deref()).collect();
                 self.check_filters(&wanted, start.is_some())?;
                 let mut seen = std::collections::HashSet::new();
                 for l in &lanes {
                     if sanitize(&l.name).is_empty() || !seen.insert(sanitize(&l.name)) {
-                        return Err("every lane needs its own name".into());
+                        return Err(crate::msg::keyed("error.every_lane_needs_its_own_name", &[]));
                     }
                     if l.exposure_us <= 0.0 || (l.frames.is_none() && l.seconds.is_none()) || l.frames == Some(0) || l.seconds.is_some_and(|s| s <= 0.0) {
-                        return Err(format!("lane {}: give a positive exposure and a frame count and/or duration", l.name));
+                        return Err(crate::msg::keyed("error.lane_give_a_positive_exposure_and", &[("name", l.name.to_string())]));
                     }
                 }
                 if cycles == Some(0) {
-                    return Err("number of cycles must be positive".into());
+                    return Err(crate::msg::keyed("error.number_of_cycles_must_be_positive", &[]));
                 }
                 let format = match format.as_deref() {
                     None | Some("ser") => Format::Ser,
                     Some("png") => Format::Png,
                     Some("fits") => Format::Fits,
-                    Some(o) => return Err(format!("unknown format {o} (use ser, png or fits)")),
+                    Some(o) => return Err(crate::msg::keyed("error.unknown_format_use_ser_png_or", &[("o", o.to_string())])),
                 };
                 let drop_when_full = match on_full.as_deref() {
                     None | Some("wait") => false,
                     Some("drop") => true,
-                    Some(o) => return Err(format!("unknown buffer policy {o} (use wait or drop)")),
+                    Some(o) => return Err(crate::msg::keyed("error.unknown_buffer_policy_use_wait_or", &[("o", o.to_string())])),
                 };
                 let cam = self.status.camera.as_ref().ok_or("no camera open")?;
                 if cam.width == 0 {
-                    return Err("no frame received yet".into());
+                    return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
                 }
                 let frame_bytes = cam.width as u64 * cam.height as u64 * (cam.bits as u64 / 8).max(1);
                 let fps = cam.fps.max(1.0);
@@ -4431,13 +4441,13 @@ impl Engine {
                 for (key, field, lo, hi) in [("stack_keep_percent", &mut a.stack_keep_percent, 1.0, 100.0), ("raw_keep_percent", &mut a.raw_keep_percent, 1.0, 100.0), ("margin", &mut a.margin, 1.0, 5.0)] {
                     if let Some(x) = patch[key].as_f64() {
                         if !(lo..=hi).contains(&x) {
-                            return Err(format!("{key} must be between {lo} and {hi}"));
+                            return Err(crate::msg::keyed("error.must_be_between_and", &[("key", key.to_string()), ("lo", lo.to_string()), ("hi", hi.to_string())]));
                         }
                         *field = x;
                     }
                 }
                 if matches!(a.mode, AfterMode::StackOnly | AfterMode::BestFrames) && !self.bridge.connected() {
-                    return Err(NO_STACKER.into());
+                    return Err(crate::msg::keyed("error.no_stacker", &[]));
                 }
                 crate::config::set(self.storage.config_file(), "after_burst", a.to_json())?;
                 self.after = a;
@@ -4452,7 +4462,7 @@ impl Engine {
             }
             Command::SetBuffer { mb } => {
                 if !(64..=8192).contains(&mb) {
-                    return Err("buffer must be between 64 and 8192 MB".into());
+                    return Err(crate::msg::keyed("error.buffer_must_be_between_64_and", &[]));
                 }
                 self.buffer_mb = mb;
                 crate::config::set(self.storage.config_file(), "capture", json!({ "buffer_mb": mb }))?;
@@ -4461,7 +4471,7 @@ impl Engine {
             Command::CaptureFlats { name, frames, level } => {
                 self.require_capture_ready()?;
                 if frames == 0 {
-                    return Err("frame count must be positive".into());
+                    return Err(crate::msg::keyed("error.frame_count_must_be_positive", &[]));
                 }
                 let ctrl = self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).ok_or("camera has no exposure control")?;
                 // the API stays tolerant: a level outside the range is moved into it, and the answer says so (issue #435)
@@ -4529,7 +4539,7 @@ impl Engine {
             Command::ApplySetup { name } => self.apply_setup(&name),
             Command::CapturePause => {
                 if !matches!(self.job, Job::Capture(_)) {
-                    return Err("only a running sequence or lane recording can be paused".into());
+                    return Err(crate::msg::keyed("error.only_a_running_sequence_or_lane", &[]));
                 }
                 // the burst that is cut off stays as it is; the numbering carries on after it and the name does not change (issue #299)
                 let (spec, start) = self.continuation().ok_or("nothing to resume from this recording")?;
@@ -4565,7 +4575,7 @@ impl Engine {
                     // nothing is capturing, but the buffer may still be written or stacks running: Stop then means "no new bursts" (cancelled
                     // above) and the engine reports what it waits for; nothing is discarded
                     if self.draining.is_none() && self.stack_jobs.is_empty() {
-                        return Err("nothing is being captured".into());
+                        return Err(crate::msg::keyed("error.nothing_is_being_captured", &[]));
                     }
                     let first = self.stopping_since.is_none();
                     self.begin_stopping();
@@ -4616,7 +4626,7 @@ impl Engine {
 
     fn require_not_parked(&self) -> Result<(), String> {
         match self.mount_state.park {
-            Some(ParkState::Parked) | Some(ParkState::Parking) => Err("the mount is parked: unpark it first".into()),
+            Some(ParkState::Parked) | Some(ParkState::Parking) => Err(crate::msg::keyed("error.the_mount_is_parked_unpark_it", &[])),
             _ => Ok(()),
         }
     }
@@ -4701,12 +4711,12 @@ impl Engine {
                 self.event("calibration_restored", json!({ "at": r.at, "turned_over": turned }));
                 self.cal_restored_from = Some(when.clone());
                 let extra = if turned { " It was turned over because the mount is on the other side of the pier than when it was made (a meridian flip since)." } else { "" };
-                self.notice("info", format!("The guiding calibration from {when} is in use again (same camera, telescope and mount).{extra} Calibrate again if the camera was turned since."));
+                self.notice_key("info", "notice.the_guiding_calibration_from_is_in", &[("when", when.to_string()), ("extra", extra.to_string())]);
             }
             (None, plan) => {
                 let why = match plan { crate::calstore::Restore::Refuse(w) => w, _ => "it could not be used".into() };
                 self.event("calibration_not_restored", json!({ "at": r.at, "why": why }));
-                self.notice("warning", format!("The guiding calibration from {when} was not used: {why}. Calibrate again before guiding."));
+                self.notice_key("warning", "notice.the_guiding_calibration_from_was_not", &[("when", when.to_string()), ("why", why.to_string())]);
             }
         }
     }
@@ -4757,9 +4767,9 @@ impl Engine {
                                 self.event("mount_stopped_tracking", json!({ "why": why }));
                                 if !matches!(self.guide, GuideState::Off) {
                                     self.stop_guiding_quietly();
-                                    self.status.error = Some("the mount stopped tracking (changed on the mount itself): guiding stopped".into());
+                                    self.status.error = Some(crate::msg::keyed("error.the_mount_stopped_tracking_changed_on", &[]));
                                 }
-                                self.notice("warning", format!("The mount stopped tracking by itself: {}.", why.unwrap_or_else(|| "it gave no reason".into())));
+                                self.notice_key("warning", "notice.mount_stopped_tracking", &[("reason", why.unwrap_or_else(|| "it gave no reason".into()))]);
                                 self.mount_tracking = false;
                             }
                         }
@@ -4783,7 +4793,7 @@ impl Engine {
                     self.mount_tracking = false;
                     self.mount_state = MountState::default();
                     self.mount_poll_failures = 0;
-                    self.status.error = Some(format!("lost contact with the mount ({e}); reconnecting"));
+                    self.status.error = Some(crate::msg::keyed("error.lost_contact_with_the_mount_reconnecting", &[("e", e.to_string())]));
                     if self.startup.enabled && self.startup.mount.is_some() {
                         self.auto_until = Some(Instant::now() + Duration::from_secs(600));
                     }
@@ -4818,7 +4828,7 @@ impl Engine {
             }
             Verdict::Unconfirmed { retries, since_ms } => {
                 self.event("mount_stop_unconfirmed", json!({ "retries": retries, "since_stop_ms": since_ms }));
-                self.notice("warning", "The mount still reports moving after the stop was sent several times. Stop it by hand (the hand controller) or with its power switch before it hits something.".into());
+                self.notice_key("warning", "notice.the_mount_still_reports_moving_after", &[]);
                 self.publish();
             }
             Verdict::NotOurs => self.event("mount_moving_not_ours", json!({ "note": "the mount reports slewing and nothing of ours is moving it: nothing is sent" })),
@@ -4845,7 +4855,7 @@ impl Engine {
             let _ = m.stop();
         }
         self.disconnect_mount();
-        self.status.error = Some("the Bluetooth link to the mount was lost; the mount may still be moving until its own limits: check it. Reconnecting".into());
+        self.status.error = Some(crate::msg::keyed("error.the_bluetooth_link_to_the_mount", &[]));
         if self.startup.enabled && self.startup.mount.is_some() {
             self.auto_until = Some(Instant::now() + Duration::from_secs(600));
             self.last_auto_try = Instant::now() - Duration::from_secs(5);
@@ -4855,9 +4865,9 @@ impl Engine {
 
     fn require_idle(&self) -> Result<(), String> {
         if !matches!(self.job, Job::Idle) {
-            Err("a capture is running".into())
+            Err(crate::msg::keyed("error.a_capture_is_running", &[]))
         } else if let Some(d) = &self.draining {
-            Err(format!("still writing {} buffered frames to disk", d.queued()))
+            Err(crate::msg::keyed("error.still_writing_buffered_frames_to_disk", &[("queued", d.queued().to_string())]))
         } else {
             Ok(())
         }
@@ -4928,14 +4938,14 @@ impl Engine {
     }
 
     fn require_not_flats(&self) -> Result<(), String> {
-        if matches!(self.job, Job::Flats(_)) { Err("not while capturing flats".into()) } else { Ok(()) }
+        if matches!(self.job, Job::Flats(_)) { Err(crate::msg::keyed("error.not_while_capturing_flats", &[])) } else { Ok(()) }
     }
     fn data_dir(&self) -> PathBuf {
         self.storage.dir()
     }
     fn require_capture_ready(&mut self) -> Result<(), String> {
         if self.camera.is_none() {
-            return Err("no camera open".into());
+            return Err(crate::msg::keyed("error.no_camera_open", &[]));
         }
         self.require_idle()?;
         let dir = self.storage.ensure_ready()?;
@@ -4944,7 +4954,7 @@ impl Engine {
         rustflare_capture::set_direct_io(self.direct_io && problem.is_none());
         if let Some(p) = &problem {
             self.event("direct_io_unavailable", json!({ "why": p }));
-            self.notice("warning", format!("Direct writes are switched on but this drive does not allow them ({p}): recording the normal way, through the page cache."));
+            self.notice_key("warning", "notice.direct_writes_are_switched_on_but", &[("p", p.to_string())]);
         }
         self.status.capture.direct_io = self.direct_io_state(problem);
         Ok(())
@@ -4955,22 +4965,22 @@ impl Engine {
     fn require_ready_to_guide(&self, need_cal: bool) -> Result<(), String> {
         self.require_not_parked()?;
         if self.tracker.is_none() {
-            return Err("start tracking first".into());
+            return Err(crate::msg::keyed("error.start_tracking_first", &[]));
         }
         if self.lost {
-            return Err("target is lost".into());
+            return Err(crate::msg::keyed("error.target_is_lost", &[]));
         }
         if self.mount.is_none() {
-            return Err("no mount connected".into());
+            return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
         if !self.mount_tracking {
-            return Err("enable the mount's sky tracking first".into());
+            return Err(crate::msg::keyed("error.enable_the_mount_s_sky_tracking", &[]));
         }
         if need_cal && self.calibration.is_none() {
-            return Err("calibrate first".into());
+            return Err(crate::msg::keyed("error.calibrate_first", &[]));
         }
         if !matches!(self.guide, GuideState::Off) {
-            return Err("already calibrating/guiding".into());
+            return Err(crate::msg::keyed("error.already_calibrating_guiding", &[]));
         }
         Ok(())
     }
@@ -5168,18 +5178,18 @@ impl Engine {
     /// object is on the optical axis well enough (5 percent of the sensor's short side by itself, 8 percent for the button). `OffCentre` (the button only):
     /// it is further out and `learn_pointing` has to correct for where it is; `d_frame` is its position minus the optical axis in picture pixels.
     fn pointing_ready(&self, force: bool, now: Instant) -> Result<Readiness, String> {
-        if self.site.is_none() { return Err("set your site first: More > Site".into()); }
-        if self.mount.is_none() { return Err("no mount connected".into()); }
+        if self.site.is_none() { return Err(crate::msg::keyed("error.set_your_site_first_more_site", &[])); }
+        if self.mount.is_none() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
         let moving = self.mount_state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() || self.pulsing
             || now < self.pulse_settle_until || now < self.manual_slew_until || matches!(self.guide, GuideState::Calibrating(_));
-        if moving { return Err("the mount is moving: learn it when it has stopped".into()); }
+        if moving { return Err(crate::msg::keyed("error.the_mount_is_moving_learn_it", &[])); }
         if self.status.mount.as_ref().is_some_and(|ms| ms.at_home == Some(true) || matches!(ms.park, Some(ParkState::Parked) | Some(ParkState::Parking))) {
-            return Err("the mount is at home or parked: it points at nothing".into());
+            return Err(crate::msg::keyed("error.the_mount_is_at_home_or", &[]));
         }
-        if !force && !self.mount_tracking { return Err("the mount is not tracking".into()); }
-        if self.target_body().is_none() { return Err("choose the Sun, Moon or Planet profile: there is no target to learn from".into()); }
+        if !force && !self.mount_tracking { return Err(crate::msg::keyed("error.the_mount_is_not_tracking", &[])); }
+        if self.target_body().is_none() { return Err(crate::msg::keyed("error.choose_the_sun_moon_or_planet", &[])); }
         let loc = self.status.sun.as_ref().filter(|_| !self.sun_held).ok_or("the object is not found in the picture")?;
-        if !force && self.status.tracking.as_ref().map_or(true, |t| t.lost) { return Err("the target is lost".into()); }
+        if !force && self.status.tracking.as_ref().map_or(true, |t| t.lost) { return Err(crate::msg::keyed("error.the_target_is_lost", &[])); }
         let g = self.region_geometry().ok_or("no camera open")?;
         let (sw, sh) = (g.sensor_w, g.sensor_h);
         let p = g.to_sensor(loc.pos);
@@ -5187,15 +5197,15 @@ impl Engine {
         let limit = if force { 0.08 } else { 0.05 };
         let off_centre = off_px > limit * sw.min(sh);
         if off_centre && !force {
-            return Err(format!("the object is {off_px:.0} px from the middle of the sensor: centre it first"));
+            return Err(crate::msg::keyed("error.the_object_is_px_from_the", &[("off_px", format!("{:.0}", off_px))]));
         }
         // a mount that is read every 5 s (a Sky-Watcher) or every 10 s at rest (an iOptron) has a position as old as that: the limit follows the
         // interval the engine reads at (twice it, never under 3 s), and the reading must not be one taken while the mount still moved
         match self.mount_pointing {
             Some((_, at)) if at.elapsed() <= pointing_max_age(self.pointing_every_ms()) => {}
-            _ => return Err("the mount's position has not been read lately".into()),
+            _ => return Err(crate::msg::keyed("error.the_mount_s_position_has_not", &[])),
         }
-        if self.pointing_read_moving { return Err("the mount's position was read while it moved: waiting for the next reading".into()); }
+        if self.pointing_read_moving { return Err(crate::msg::keyed("error.the_mount_s_position_was_read", &[])); }
         // the picture's pixels (the sensor's, divided by the region's scale), not the sensor's: that is what the calibration and the scale are in
         let d_frame = Vec2::new((p.x - sw / 2.0) / g.scale, (p.y - sh / 2.0) / g.scale);
         Ok(if off_centre { Readiness::OffCentre { d_frame, off_px } } else { Readiness::Centred })
@@ -5206,7 +5216,7 @@ impl Engine {
     fn off_centre_correction(&self, d_frame: Vec2, off_px: f64, side: crate::calstore::Side, centre_it: &str) -> Result<(f64, f64), String> {
         let cal = self.calibration.ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and there is no guiding calibration to say which way the picture is turned: calibrate guiding, or {centre_it}"))?;
         if self.cal_side != Some(side) {
-            return Err(format!("the object is {off_px:.0} px from the middle of the sensor and the guiding calibration is not known to be for the {} side of the pier the mount is on (measure it again on this side, or {centre_it})", side.word()));
+            return Err(crate::msg::keyed("error.the_object_is_px_from_the_2", &[("off_px", format!("{:.0}", off_px)), ("word", side.word().to_string()), ("centre_it", centre_it.to_string())]));
         }
         let signs = self.mount.as_ref().and_then(|m| m.guide_sky_signs())
             .ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and this mount's guide directions on the sky are not known: {centre_it}"))?;
@@ -5307,12 +5317,12 @@ impl Engine {
     /// Sends the Pi's saved site and clock to the mount and reads them back. Moves nothing. `auto`: the engine did it by itself on connecting.
     fn sync_site_time_now(&mut self, auto: bool) -> Result<(), String> {
         if self.mount.is_none() {
-            return Err("no mount connected".into());
+            return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
         let site = self.site.ok_or("set your site first: More > Site (latitude and longitude), or Use my location on the Aim tab")?;
         self.require_not_parked()?;
         if self.mount_state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() {
-            return Err("the mount is slewing: wait until it stops, then send the site and time".into());
+            return Err(crate::msg::keyed("error.the_mount_is_slewing_wait_until", &[]));
         }
         let now = unix_now_f64();
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: local_offset_minutes() };
@@ -5350,7 +5360,7 @@ impl Engine {
         let Some(why) = auto_send_why(compared) else { return };
         match self.sync_site_time_now(true) {
             Ok(()) => log::info!("mount: sent the Pi's site and time ({why})"),
-            Err(e) => self.status.error = Some(format!("could not send the site and time to the mount: {e}")),
+            Err(e) => self.status.error = Some(crate::msg::keyed("error.could_not_send_the_site_and", &[("e", e.to_string())])),
         }
     }
 
@@ -5458,7 +5468,7 @@ impl Engine {
     /// The focuser must not turn while frames are being taken (the focus would change under them).
     fn require_no_recording(&self, what: &str) -> Result<(), String> {
         match &self.job {
-            Job::Capture(_) | Job::Darks(_) | Job::Flats(_) | Job::Prominence(_) => Err(format!("{what} while a recording runs: it would spoil the frames being taken (stop the recording first)")),
+            Job::Capture(_) | Job::Darks(_) | Job::Flats(_) | Job::Prominence(_) => Err(crate::msg::keyed("error.while_a_recording_runs_it_would", &[("what", what.to_string())])),
             _ => Ok(()),
         }
     }
@@ -5523,10 +5533,10 @@ impl Engine {
             match r {
                 Ok(_) => {
                     self.event("cooler_off_when_done", json!({}));
-                    self.notice("info", "The recording is finished: the camera's cooler is switched off.".to_string());
+                    self.notice_key("info", "notice.the_recording_is_finished_the_camera", &[]);
                 }
                 Err(e) => {
-                    self.notice("error", format!("The recording is finished but the cooler could not be switched off: {e}"));
+                    self.notice_key("error", "notice.the_recording_is_finished_but_the", &[("e", e.to_string())]);
                     if self.power_off.is_some() { self.power_off_disarm(Some("The Pi was not powered off: the cooler is still on.")); }
                     return;
                 }
@@ -5549,7 +5559,7 @@ impl Engine {
     fn step_power_off(&mut self) {
         if self.cooler_off_armed.is_some_and(|t| t.elapsed() > POWER_OFF_ARMED_FOR) {
             self.cooler_off_armed = None;
-            self.notice("warning", "Switching the cooler off was armed for 24 hours and no recording finished: it is switched off again.".to_string());
+            self.notice_key("warning", "notice.switching_the_cooler_off_was_armed", &[]);
         }
         let cooler_armed = self.cooler_off_armed.is_some();
         if self.status.cooler_off_when_done != cooler_armed { self.status.cooler_off_when_done = cooler_armed; self.publish(); }
@@ -5580,7 +5590,7 @@ impl Engine {
                 let idle = matches!(self.job, Job::Idle) && self.draining.is_none() && self.stack_jobs.is_empty();
                 if idle {
                     if let Some(p) = self.power_off.as_mut() { p.phase = PowerOffPhase::Countdown; p.countdown_until = Some(now + power_off_countdown()); }
-                    self.notice("warning", format!("The recording is finished, the mount is home and the stacking is done: the Pi powers off in {} s. Switch off \"Power off the Pi\" (Record tab) to cancel.", power_off_countdown().as_secs()));
+                    self.notice_key("warning", "notice.pi_powers_off_countdown", &[("seconds", power_off_countdown().as_secs().to_string())]);
                 } else if now.duration_since(since) > POWER_OFF_STACKER_WAIT {
                     self.power_off_disarm(Some("The stacking did not finish in 3 hours, so the Pi was not powered off."));
                     return;
@@ -5624,12 +5634,12 @@ impl Engine {
         { POWER_OFF_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst); }
         #[cfg(not(test))]
         if power_off_dry_run() {
-            self.notice("warning", "Dry run: the Pi would be powered off now.".to_string());
+            self.notice_key("warning", "notice.dry_run_the_pi_would_be", &[]);
         } else {
             match std::process::Command::new("systemctl").arg("poweroff").output() {
                 Ok(o) if o.status.success() => {}
-                Ok(o) => self.notice("error", format!("The Pi could not be powered off: {}", String::from_utf8_lossy(&o.stderr).trim())),
-                Err(e) => self.notice("error", format!("The Pi could not be powered off: {e}")),
+                Ok(o) => self.notice_key("error", "notice.pi_power_off_failed", &[("reason", String::from_utf8_lossy(&o.stderr).trim().to_string())]),
+                Err(e) => self.notice_key("error", "notice.the_pi_could_not_be_powered", &[("e", e.to_string())]),
             }
         }
         self.publish();
@@ -5822,7 +5832,7 @@ impl Engine {
             Err(e) => {
                 let name = f.dev.name();
                 self.close_focuser();
-                self.notice("error", format!("The focuser ({name}) stopped answering ({e}). It is reconnected by itself when it is back."));
+                self.notice_key("error", "notice.the_focuser_stopped_answering_it_is", &[("name", name.to_string()), ("e", e.to_string())]);
                 self.publish();
             }
         }
@@ -5909,7 +5919,7 @@ impl Engine {
             self.uv_since = Some(now);
             self.uv_stopped = false;
             self.event("undervoltage_start", json!({ "input_v": snap.pi.as_ref().and_then(|p| p.input_v), "recording": recording }));
-            self.notice("warning", "The power supply is too weak right now (under-voltage). Use the official power supply and a good cable; a camera and a drive on the same supply make it worse, and a powered USB hub helps. A recording made now can be damaged.".to_string());
+            self.notice_key("warning", "notice.the_power_supply_is_too_weak", &[]);
         } else if !uv && self.uv_prev {
             self.event("undervoltage_end", json!({ "seconds": self.uv_since.map(|t| t.elapsed().as_secs()) }));
             self.uv_since = None;
@@ -5921,7 +5931,7 @@ impl Engine {
             self.uv_stopped = true;
             self.event("undervoltage_stop", json!({ "after_s": uv_stop_s }));
             self.abort_job("under-voltage");
-            self.notice("error", format!("The power supply stayed too weak for {uv_stop_s:.0} seconds: the recording was stopped and flushed, as you asked, to protect it."));
+            self.notice_key("error", "notice.the_power_supply_stayed_too_weak", &[("uv_stop_s", format!("{:.0}", uv_stop_s))]);
         }
 
         // the battery
@@ -5944,7 +5954,7 @@ impl Engine {
             // power is back: a power-off that was scheduled is cancelled, and a second fall can stop again
             if self.low_stop.as_ref().is_some_and(|l| l.poweroff_at.is_some()) {
                 self.event("power_off_cancelled", json!({ "why": "power is back" }));
-                self.notice("info", "Power is back: the computer will not be powered off.".to_string());
+                self.notice_key("info", "notice.power_is_back_the_computer_will", &[]);
             }
             self.low_stop = None;
         }
@@ -5993,14 +6003,14 @@ impl Engine {
         { POWER_OFF_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst); }
         #[cfg(not(test))]
         if power_off_dry_run() {
-            self.notice("warning", "Dry run: the computer would be powered off now (the battery is nearly empty).".to_string());
+            self.notice_key("warning", "notice.dry_run_the_computer_would_be", &[]);
         } else if !power_off_available() {
-            self.notice("error", "The battery is nearly empty and the computer cannot power itself off here (no permission: reinstall the package).".to_string());
+            self.notice_key("error", "notice.the_battery_is_nearly_empty_and", &[]);
         } else {
             match std::process::Command::new("systemctl").arg("poweroff").output() {
                 Ok(o) if o.status.success() => {}
-                Ok(o) => self.notice("error", format!("The computer could not be powered off: {}", String::from_utf8_lossy(&o.stderr).trim())),
-                Err(e) => self.notice("error", format!("The computer could not be powered off: {e}")),
+                Ok(o) => self.notice_key("error", "notice.computer_power_off_failed", &[("reason", String::from_utf8_lossy(&o.stderr).trim().to_string())]),
+                Err(e) => self.notice_key("error", "notice.the_computer_could_not_be_powered", &[("e", e.to_string())]),
             }
         }
     }
@@ -6058,7 +6068,7 @@ impl Engine {
         self.status.camera_gave_up = Some(crate::status::CameraGaveUpStatus { last_error: format!("{e}"), tries, at: unix_now() });
         self.event("camera_gave_up", json!({ "tries": tries, "last_error": format!("{e}") }));
         self.seq_give_up("error", "the camera opened but sent no picture, so it was not reconnected".into());
-        self.status.error = Some(format!("camera error: {e}"));
+        self.status.error = Some(crate::msg::keyed("error.camera_error", &[("e", e.to_string())]));
         self.notice("error", format!(
             "The camera opened {tries} times in a row but sent no picture ({e}), so it is not reconnected any more.{} Check the USB cable, the port and any hub; on Linux a frame over 8 MiB also needs usbfs_memory_mb raised. The kernel log (dmesg) says what the USB link did. Open the camera again (Camera tab) to try again.",
             if stopped.is_empty() { String::new() } else { format!(" Stopped with it: {}.", stopped.join(", ")) },
@@ -6099,7 +6109,7 @@ impl Engine {
         if self.startup.enabled && self.startup.camera.is_some() {
             self.auto_until = Some(Instant::now() + Duration::from_secs(60));
         }
-        self.status.error = Some(format!("camera error: {e}"));
+        self.status.error = Some(crate::msg::keyed("error.camera_error", &[("e", e.to_string())]));
         self.notice("error", text);
         self.publish();
     }
@@ -6368,7 +6378,7 @@ impl Engine {
         let partial = self.status.sun.as_ref().is_some_and(|s| s.partial);
         self.event("calibration_started", json!({ "partial": partial, "short_arc": short_arc, "quality": self.guide_quality(), "mount": self.guide_mount_context() }));
         if short_arc {
-            self.notice("warning", "Calibrating with only part of the Sun's edge in view gives a poorer calibration: frame the Sun with more of its edge visible if you can.".into());
+            self.notice_key("warning", "notice.calibrating_with_only_part_of_the", &[]);
         }
         self.guide = GuideState::Calibrating(self.new_calibrator());
         self.cal_fed = Instant::now();
@@ -6383,18 +6393,20 @@ impl Engine {
         let moved = report.secs.iter().any(|s| *s > 0.0) || c.pulse_for().is_some();
         let kept = self.calibration.is_some();
         let blind = now.saturating_duration_since(self.cal_fed).as_secs();
-        let mut msg = format!("The {} was lost for {blind} s while calibrating, so the calibration was stopped and the mount too.", self.noun());
-        if moved {
-            msg.push_str(&format!(" The mount had been moved for the calibration and the {} was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate.", self.noun()));
-        }
-        msg.push_str(if kept { " The calibration in use was kept." } else { " Calibrate again when the target is back." });
+        let key = match (moved, kept) {
+            (false, false) => "notice.calibration_lost_blind",
+            (false, true) => "notice.calibration_lost_blind_kept",
+            (true, false) => "notice.calibration_lost_moved",
+            (true, true) => "notice.calibration_lost_moved_kept",
+        };
+        let msg = crate::msg::keyed(key, &[("noun", self.noun().to_string()), ("blind", blind.to_string())]);
         let trace = self.gdiag.cal_take();
         self.event("calibration_failed", json!({ "why": msg, "lost_s": blind, "target_back": false, "moved_mount": moved, "moved_px": report.moved_px, "secs": report.secs, "returned": false,
             "kept_calibration": kept, "trace": trace, "quality": self.guide_quality(), "mount": self.guide_mount_context() }));
         self.stop_guiding_quietly(); // ends the pulse in progress too
         self.pulsing = false;
         self.pulse_settle_until = now + Duration::from_millis(1500);
-        self.status.error = Some(format!("calibration failed: {msg}"));
+        self.status.error = Some(crate::msg::keyed("error.calibration_failed", &[("msg", msg.to_string())]));
         self.notice("warning", msg);
     }
 
@@ -6537,11 +6549,11 @@ impl Engine {
                     Ok(()) => {
                         self.trace_by_us = true;
                         self.event("eclipse_trace_started", json!({ "state": state, "file": self.slog.file_name() }));
-                        self.notice("info", "An eclipse is possible: collecting a debug trace for the post-mortem (a session log with a small picture every 5 s, and key frames kept at full resolution at the important moments, in the logs folder on the drive). Keep it and send it if anything looks wrong. It can be switched off in More, Eclipse.".into());
+                        self.notice_key("info", "notice.an_eclipse_is_possible_collecting_a", &[]);
                     }
                     Err(e) => {
                         self.trace_failed = true;
-                        self.notice("warning", format!("The eclipse trace could not start: {e}. Is the drive in?"));
+                        self.notice_key("warning", "notice.the_eclipse_trace_could_not_start", &[("e", e.to_string())]);
                     }
                 }
             }
@@ -6718,12 +6730,12 @@ impl Engine {
                             self.dead = Some(DeadReckoning::new(t0, p0, a0, d));
                             self.gdiag.dead_reckoning(now, true);
                             self.event("dead_reckoning_start", json!({ "drift_px_s": [d.x, d.y] }));
-                            self.status.error = Some(format!("tracking lost: {why}. Guiding goes on from the measured drift"));
+                            self.status.error = Some(crate::msg::keyed("error.tracking_lost_guiding_goes_on_from", &[("why", why.to_string())]));
                         }
                         // a calibration rides out blinks of the tracker (it works from medians); only a long loss ends it
                         (GuideState::Calibrating(_), _, _) if now.duration_since(since) < Duration::from_secs(30) => {}
                         _ => {
-                            self.status.error = Some(format!("tracking lost: {why}"));
+                            self.status.error = Some(crate::msg::keyed("error.tracking_lost", &[("why", why.to_string())]));
                             self.stop_guiding_quietly();
                             self.guide_hold = held; // pulses stop while blind; the mount keeps tracking on its own
                         }
@@ -6751,7 +6763,7 @@ impl Engine {
             self.event("dead_reckoning_gave_up", json!({ "age_s": dr.age(now).as_secs_f64(), "moved_px": dr.moved_px(applied) }));
             self.stop_guiding_quietly();
             self.guide_hold = held;
-            self.status.error = Some(format!("tracking lost for too long: guiding paused until the {} is back", self.noun()));
+            self.status.error = Some(crate::msg::keyed("error.tracking_lost_for_too_long_guiding", &[("noun", self.noun().to_string())]));
             return;
         }
         let virt = dr.position(now, applied);
@@ -6772,7 +6784,7 @@ impl Engine {
             return;
         }
         if self.flip.is_some() || self.goto.is_some() {
-            self.status.error = Some("the recording finished but a flip or GoTo is running: the mount was not sent home".into());
+            self.status.error = Some(crate::msg::keyed("error.the_recording_finished_but_a_flip", &[]));
             return;
         }
         if let Err(e) = self.require_not_parked() {
@@ -6792,7 +6804,7 @@ impl Engine {
             }
             Some(Err(e)) => {
                 self.event("home_when_done_failed", json!({ "why": e }));
-                self.status.error = Some(format!("the recording finished but the mount could not be sent home: {e}"));
+                self.status.error = Some(crate::msg::keyed("error.the_recording_finished_but_the_mount", &[("e", e.to_string())]));
             }
             None => {}
         }
@@ -6960,11 +6972,11 @@ impl Engine {
         }
         if let Some(e) = self.slog.error.take() {
             self.event("session_log_stopped", json!({ "why": e }));
-            self.status.error = Some(format!("the session log stopped: {e} (was the drive removed?)"));
+            self.status.error = Some(crate::msg::keyed("error.the_session_log_stopped_was_the", &[("e", e.to_string())]));
         }
         if self.slog.capped {
             self.slog.capped = false;
-            self.status.error = Some("session log stopped: it reached its 200 MB size cap".into());
+            self.status.error = Some(crate::msg::keyed("error.session_log_stopped_it_reached_its", &[]));
         }
     }
 
@@ -7188,7 +7200,7 @@ impl Engine {
                     Some(d) if d > Duration::ZERO => m.guide_for(RadPerSec(c.primary * SIDEREAL_RATE.0), RadPerSec(c.secondary * SIDEREAL_RATE.0), d).map_err(s),
                     _ => m.guide(RadPerSec(c.primary * SIDEREAL_RATE.0), RadPerSec(c.secondary * SIDEREAL_RATE.0)).map_err(s),
                 },
-                None => Err("mount disconnected".to_string()),
+                None => Err(crate::msg::keyed("error.mount_disconnected", &[])),
             };
             if let Err(e) = r {
                 failure = Some(format!("guiding stopped: {e}"));
@@ -7385,7 +7397,7 @@ impl Engine {
             if self.power_off.is_some() {
                 self.power_off_disarm(Some(if cooler { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off, and the cooler is left as it is." } else { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off." }));
             } else if cooler {
-                self.notice("warning", "The recording was stopped or failed before it finished by itself: the cooler is left as it is.".to_string());
+                self.notice_key("warning", "notice.the_recording_was_stopped_or_failed", &[]);
                 self.event("cooler_off_cancelled", json!({ "why": "the recording did not finish by itself" }));
             }
         }
@@ -7457,25 +7469,25 @@ impl Engine {
             self.write_sidecar(stem, &sc);
             let gone = self.finish_calibration_frames(stem, &ser, &fits_res, what);
             if fits_res.is_ok() {
-                self.notice("info", format!("The {what} run was stopped after {n} frames: a master {what} was made from them (marked as interrupted){}.", if gone { ", and the individual frames were deleted" } else { "" }));
+                self.notice("info", crate::msg::keyed(if gone { "notice.interrupted_run_master_frames_deleted" } else { "notice.interrupted_run_master" }, &[("what", what.to_string()), ("n", n.to_string())]));
             }
             return;
         }
         if !ser.exists() {
-            self.notice("info", format!("The {what} run was stopped after {n} frames: too few for a master (at least {} are needed).", crate::calmaster::MIN_INTERRUPTED_FRAMES));
+            self.notice("info", crate::msg::keyed("notice.interrupted_run_too_few", &[("what", what.to_string()), ("n", n.to_string()), ("min", crate::calmaster::MIN_INTERRUPTED_FRAMES.to_string())]));
             return;
         }
         let empty = written.unwrap_or(0) == 0 && n == 0;
         if self.keep_cal_frames && !empty {
-            self.notice("info", format!("The {what} run was stopped after {n} frames, too few for a master; its individual frames are kept as set."));
+            self.notice_key("info", "notice.the_run_was_stopped_after_frames", &[("what", what.to_string()), ("n", n.to_string())]);
             return;
         }
         match crate::calmaster::discard_frames(&ser) {
             Ok(bytes) => {
                 self.event("calibration_frames_discarded", json!({ "kind": what, "master": null, "interrupted_frames": n, "bytes": bytes }));
-                self.notice("info", format!("The {what} run was stopped after {n} frames: too few for a master (at least {} are needed), so the file was removed.", crate::calmaster::MIN_INTERRUPTED_FRAMES));
+                self.notice("info", crate::msg::keyed("notice.interrupted_run_too_few_removed", &[("what", what.to_string()), ("n", n.to_string()), ("min", crate::calmaster::MIN_INTERRUPTED_FRAMES.to_string())]));
             }
-            Err(e) => self.notice("warning", format!("The {what} run was stopped after {n} frames and its file could not be removed: {e}.")),
+            Err(e) => self.notice_key("warning", "notice.the_run_was_stopped_after_frames_2", &[("what", what.to_string()), ("n", n.to_string()), ("e", e.to_string())]),
         }
     }
 
@@ -7582,7 +7594,7 @@ impl Engine {
                         self.finish_capture(Some(rel(&self.data_dir(), &path)), "saved");
                     }
                     Err(e) => {
-                        self.status.error = Some(format!("saving frame failed: {e}"));
+                        self.status.error = Some(crate::msg::keyed("error.saving_frame_failed", &[("e", e.to_string())]));
                         self.finish_capture(None, "failed");
                     }
                 }
@@ -7627,7 +7639,7 @@ impl Engine {
                     }
                     Err(why) => {
                         self.event("filter_wheel_recording_failed", json!({ "filter": f, "why": why }));
-                        self.notice("error", format!("The recording stopped before its next burst: {why}"));
+                        self.notice_key("error", "notice.the_recording_stopped_before_its_next", &[("why", why.to_string())]);
                         return self.fail_capture(job, why);
                     }
                 }
@@ -7804,7 +7816,7 @@ impl Engine {
             if why.starts_with("storage not available") || why.starts_with("writing failed") { self.note_usb_trouble("drive", &why); }
             self.notice("error", note.clone());
             self.status.capture.stopped_early = Some(note);
-            self.status.error = Some(format!("recording stopped: {why} ({taken} frames in this burst)"));
+            self.status.error = Some(crate::msg::keyed("error.recording_stopped_frames_in_this_burst", &[("why", why.to_string()), ("taken", taken.to_string())]));
             return self.fail_capture_keep(job);
         }
         job.bursts_done += 1;
@@ -7937,7 +7949,7 @@ impl Engine {
         }
         if let Some(e) = err {
             if self.status.error.is_none() {
-                self.status.error = Some(format!("writing to disk failed: {e}"));
+                self.status.error = Some(crate::msg::keyed("error.writing_to_disk_failed", &[("e", e.to_string())]));
             }
         }
     }
@@ -8001,7 +8013,7 @@ impl Engine {
                     self.install_flat(m, rel_png);
                 }
                 if let (Err(e), Err(_)) = (&master_res, &fits_res) {
-                    self.status.error = Some(format!("master flat failed: {e}"));
+                    self.status.error = Some(crate::msg::keyed("error.master_flat_failed", &[("e", e.to_string())]));
                 }
                 let sc = self.sidecar("flats", json!({ "frames": n, "exposure_us": exposure_used, "target_level": target.level, "final_mean": mean, "master": master.file_name().map(|n| n.to_string_lossy().to_string()), "restored_exposure_us": original_exposure, "calibration_key": self.cal_key() }));
                 self.write_sidecar(&stem, &sc);
@@ -8045,7 +8057,7 @@ impl Engine {
             }
         }
         if let Err(e) = d.acc.add(&frame) {
-            self.status.error = Some(format!("darks: {e}"));
+            self.status.error = Some(crate::msg::keyed("error.darks", &[("e", e.to_string())]));
             self.finish_capture(None, "failed");
             return Job::Idle;
         }
@@ -8093,13 +8105,13 @@ impl Engine {
                         self.finish_capture(Some(rel_png), "saved");
                     }
                     Err(e) => {
-                        self.status.error = Some(format!("master dark unusable: {e}"));
+                        self.status.error = Some(crate::msg::keyed("error.master_dark_unusable", &[("e", e.to_string())]));
                         self.finish_capture(None, "failed");
                     }
                 }
             }
             Err(e) => {
-                self.status.error = Some(format!("saving the master dark failed: {e}"));
+                self.status.error = Some(crate::msg::keyed("error.saving_the_master_dark_failed", &[("e", e.to_string())]));
                 self.finish_capture(None, "failed");
             }
         }
@@ -8109,14 +8121,14 @@ impl Engine {
     fn step_prominence(&mut self, mut p: Box<Prominence>, frame: Frame) -> Job {
         let dir_ok = std::fs::create_dir_all(p.stem.parent().unwrap());
         if let Err(e) = dir_ok {
-            self.status.error = Some(format!("prominence: {e}"));
+            self.status.error = Some(crate::msg::keyed("error.prominence", &[("e", e.to_string())]));
             self.finish_capture(None, "failed");
             return Job::Idle;
         }
         match p.disc.take() {
             None => {
                 let Some(sun) = self.status.sun.as_ref().map(|s| (s.pos.x, s.pos.y, s.radius)) else {
-                    self.status.error = Some("prominence: the Sun was lost from the frame".into());
+                    self.status.error = Some(crate::msg::keyed("error.prominence_the_sun_was_lost_from", &[]));
                     self.finish_capture(None, "failed");
                     return Job::Idle;
                 };
@@ -8153,7 +8165,7 @@ impl Engine {
                         self.finish_capture(Some(rel_path), "saved");
                     }
                     Err(e) => {
-                        self.status.error = Some(format!("prominence capture failed: {e}"));
+                        self.status.error = Some(crate::msg::keyed("error.prominence_capture_failed", &[("e", e.to_string())]));
                         self.finish_capture(None, "failed");
                     }
                 }
@@ -8183,7 +8195,7 @@ impl Engine {
     fn apply_setup(&mut self, name: &str) -> Reply {
         // the optics and the profile end up in the headers of the frames being written: not while capturing
         if !matches!(self.job, Job::Idle) {
-            return Err("stop the recording first: applying a setup changes the optics and the profile, which are written into the files being recorded".into());
+            return Err(crate::msg::keyed("error.stop_the_recording_first_applying_a", &[]));
         }
         let setup = self.setups.get(name)?.clone();
         let summary = |s: &Status| json!({ "profile": s.profile, "focal_length_mm": s.optics.focal_length_mm, "focal_multiplier": s.optics.focal_multiplier, "effective_focal_mm": s.optics.effective_focal_mm, "binning": s.optics.binning, "scale_arcsec_per_px": s.optics.scale_arcsec_per_px, "expected_radius_px": s.optics.expected_radius_px });
@@ -8198,7 +8210,7 @@ impl Engine {
         let mut not_restored = vec![];
         if let Some(rel) = &setup.flat {
             let fd = self.flat_dark_png_for(rel);
-            let blocked = if matches!(self.job, Job::Flats(_)) { Err("flats are being captured".to_string()) } else { load_flat(&self.storage, &self.flat, rel, true, fd.as_deref()) };
+            let blocked = if matches!(self.job, Job::Flats(_)) { Err(crate::msg::keyed("error.flats_are_being_captured", &[])) } else { load_flat(&self.storage, &self.flat, rel, true, fd.as_deref()) };
             if let Err(e) = blocked {
                 not_restored.push(json!({ "what": "flat", "name": rel, "reason": e }));
             }
@@ -8207,7 +8219,7 @@ impl Engine {
             let keep = { let f = self.flat.lock().unwrap(); (f.dark_name.as_deref() == Some(rel.as_str())).then_some((f.dark_exposure_us, f.dark_gain)) };
             // the exposure and gain saved with the setup, else those of the dark already loaded
             let (exp, gain) = match (setup.dark_exposure_us, setup.dark_gain) { (None, None) => keep.unwrap_or((None, None)), saved => saved };
-            let blocked = if matches!(self.job, Job::Darks(_)) { Err("darks are being captured".to_string()) } else { load_dark(&self.storage, &self.flat, rel, true, exp, gain) };
+            let blocked = if matches!(self.job, Job::Darks(_)) { Err(crate::msg::keyed("error.darks_are_being_captured", &[])) } else { load_dark(&self.storage, &self.flat, rel, true, exp, gain) };
             if let Err(e) = blocked {
                 not_restored.push(json!({ "what": "dark", "name": rel, "reason": e }));
             }
@@ -8395,7 +8407,7 @@ impl Engine {
                 log::info!("{label}: loaded {} for {key}", p.rel);
                 if let Some(i) = was {
                     self.pending_cal.remove(i);
-                    self.notice("info", format!("Your {label} was loaded: {}.", p.rel));
+                    self.notice_key("info", "notice.your_was_loaded", &[("label", label.to_string()), ("rel", p.rel.to_string())]);
                     self.event("calibration_loaded", json!({ "kind": label, "master": p.rel, "camera": key }));
                 }
             }
@@ -8411,7 +8423,7 @@ impl Engine {
                 if let Some(i) = was { self.pending_cal.remove(i); }
                 if !told {
                     log::warn!("{label}: cannot load {}: {}", p.rel, p.why);
-                    self.notice("warning", format!("Your {label} could not be loaded: {}. It is retried when the drive is back.", p.why));
+                    self.notice_key("warning", "notice.your_could_not_be_loaded_it", &[("label", label.to_string()), ("why", p.why.to_string())]);
                     self.event("calibration_load_failed", json!({ "kind": label, "master": p.rel, "camera": key, "why": p.why }));
                 }
                 self.pending_cal.push(p);
@@ -8451,7 +8463,7 @@ impl Engine {
         match saved {
             Err(e) => {
                 if ser.exists() {
-                    self.notice("warning", format!("The master {what} could not be saved ({e}), so its individual frames are kept."));
+                    self.notice_key("warning", "notice.the_master_could_not_be_saved", &[("what", what.to_string()), ("e", e.to_string())]);
                 }
                 false
             }
@@ -8468,7 +8480,7 @@ impl Engine {
                         true
                     }
                     Err(e) => {
-                        self.notice("warning", format!("The master {what} is saved, but its individual frames could not be deleted: {e}."));
+                        self.notice_key("warning", "notice.the_master_is_saved_but_its", &[("what", what.to_string()), ("e", e.to_string())]);
                         false
                     }
                 }
@@ -8490,7 +8502,7 @@ impl Engine {
                 self.save_flat_choice();
                 self.refresh_flat_dark(); // a flat dark of the same settings may already be in the library
             }
-            Err(e) => self.status.error = Some(format!("master flat unusable: {e}")),
+            Err(e) => self.status.error = Some(crate::msg::keyed("error.master_flat_unusable", &[("e", e.to_string())])),
         }
     }
 
@@ -8637,7 +8649,6 @@ fn rel(base: &std::path::Path, p: &std::path::Path) -> String {
 
 // ---------------------------------------------------------------- after each burst: stacking from memory (ADR 0019)
 
-const NO_STACKER: &str = "this recording is set to make stacks and not keep all the video, but the stacker is not running (systemctl status rustflare-stack). Start it, or choose \"Keep the video\" under Record > After each burst.";
 
 /// What the recorder does with a burst once it is captured.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -8782,11 +8793,30 @@ impl Engine {
 
     /// Something the user must see, and that stays until they dismiss it. Also an event in the log.
     fn notice(&mut self, level: &'static str, text: String) {
+        // a text made by `msg::keyed` (an `Err` or a message built earlier) brings its key along
+        match crate::msg::lookup(&text) {
+            Some((k, p)) => self.push_notice(level, text, Some(k), Some(p)),
+            None => self.push_notice(level, text, None, None),
+        }
+    }
+
+    /// A notice with a key and parameters (ADR 0053): the English text is made from the catalog (`data/messages.en.json`), the page translates by key.
+    fn notice_key(&mut self, level: &'static str, key: &'static str, params: &[(&str, String)]) {
+        let text = crate::msg::render(key, params);
+        self.push_notice(level, text, Some(key.to_string()), Some(crate::msg::params_object(params)));
+    }
+
+    fn push_notice(&mut self, level: &'static str, text: String, key: Option<String>, params: Option<serde_json::Map<String, Value>>) {
         self.notice_id += 1;
-        self.event("notice", json!({ "level": level, "text": text }));
+        let mut detail = json!({ "level": level, "text": text });
+        if let (Some(k), Some(p)) = (&key, &params) {
+            detail["key"] = json!(k);
+            detail["params"] = json!(p);
+        }
+        self.event("notice", detail);
         log::warn!("{text}");
         let at = chrono::Local::now().format("%H:%M:%S").to_string();
-        self.status.notices.push(crate::status::Notice { id: self.notice_id, level, text, at, acked: false });
+        self.status.notices.push(crate::status::Notice { id: self.notice_id, level, text, key, params, at, acked: false });
         let n = self.status.notices.len();
         if n > 50 {
             self.status.notices.drain(..n - 50);
@@ -8795,7 +8825,7 @@ impl Engine {
 
     fn require_after_burst_ready(&self) -> Result<(), String> {
         if self.after.mode.defers() && !self.bridge.connected() {
-            return Err(NO_STACKER.into());
+            return Err(crate::msg::keyed("error.no_stacker", &[]));
         }
         Ok(())
     }
@@ -8834,7 +8864,7 @@ impl Engine {
             Some(w) => {
                 if !job.warned_no_stacker {
                     job.warned_no_stacker = true;
-                    self.notice("warning", format!("Bursts are being recorded as video and not stacked from memory: {w}."));
+                    self.notice_key("warning", "notice.bursts_are_being_recorded_as_video", &[("w", w.to_string())]);
                 }
                 false
             }
@@ -8868,7 +8898,7 @@ impl Engine {
             }
         }
         let what = if j.deferred { "Its video is being written instead." } else { "Its video is safe." };
-        self.notice("warning", format!("The stack of {} was not made: {why}. {what}", j.rel));
+        self.notice_key("warning", "notice.the_stack_of_was_not_made", &[("rel", j.rel.to_string()), ("why", why.to_string()), ("what", what.to_string())]);
     }
 
     /// The burst has ended: hand it to the stacker.
@@ -8901,7 +8931,7 @@ impl Engine {
                 uncalibrated = Some(why.join("; "));
             } else if !self.no_library_noted && !lib.iter().any(|f| f.key.camera == k.camera) {
                 self.no_library_noted = true;
-                self.notice("info", "Stacks are made without a dark or flat: the library has none for this camera. Take them in the Camera tab to calibrate stacks.".into());
+                self.notice_key("info", "notice.stacks_are_made_without_a_dark", &[]);
             }
             v
         });
@@ -8945,7 +8975,7 @@ impl Engine {
                         self.fallback(no, "the stacker stopped or lost its connection", None);
                     }
                     if self.after.mode != AfterMode::Video && !matches!(self.job, Job::Idle) {
-                        self.notice("warning", "The stacker stopped during a recording: the rest of it is recorded as video.".into());
+                        self.notice_key("warning", "notice.the_stacker_stopped_during_a_recording", &[]);
                     }
                 }
                 BridgeEvent::Done(v) => self.stack_done(v),
@@ -9004,7 +9034,7 @@ impl Engine {
             if let Some(w) = &j.uncalibrated {
                 if self.uncalibrated_warned.get(w).map_or(true, |t| t.elapsed() >= Duration::from_secs(600)) {
                     self.uncalibrated_warned.insert(w.clone(), Instant::now());
-                    self.notice("warning", format!("Stacks are being made without a dark/flat: {w}. Take a dark/flat for these settings in the Camera tab."));
+                    self.notice_key("warning", "notice.stacks_are_being_made_without_a", &[("w", w.to_string())]);
                 }
             }
             let side = j.stem.with_extension("json");
@@ -9015,7 +9045,7 @@ impl Engine {
         } else {
             let err = v["error"].as_str().unwrap_or("unknown error").to_string();
             let what = if j.deferred { "Its video is being written instead." } else { "Its video is safe." };
-            self.notice("warning", format!("The stack of {} was not made: {err}. {what}", j.rel));
+            self.notice_key("warning", "notice.the_stack_of_was_not_made_2", &[("rel", j.rel.to_string()), ("err", err.to_string()), ("what", what.to_string())]);
         }
     }
 }

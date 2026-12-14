@@ -18,21 +18,22 @@ import { RotatorPanel } from './RotatorPanel'
 import { FlatCoverPanel } from './FlatCoverPanel'
 import { CameraCatalog, useDatasheet } from '../datasheet'
 import { regionLabel } from '../region'
+import { t, rich } from '../i18n'
 
 const fmt = (c: Control, v: number) => {
   if (c.unit !== 'µs') return `${Math.round(v)}${c.unit ? ` ${c.unit}` : ''}`
-  return v >= 1e6 ? `${(v / 1e6).toFixed(2)} s` : v >= 1000 ? `${(v / 1000).toFixed(2)} ms` : `${Math.round(v)} µs`
+  return v >= 1e6 ? `${(v / 1e6).toFixed(2)} s` : v >= 1000 ? t('cameratab.value_ms', { value: (v / 1000).toFixed(2) }) : `${Math.round(v)} µs`
 }
 
 /** Exposure slider windows: a full-width drag covers only two decades, so fine control is possible. */
 const EXP_RANGES = [
-  { label: '10 µs – 1 ms', min: 10, max: 1_000 },
-  { label: '0.1 – 10 ms', min: 100, max: 10_000 },
-  { label: '1 – 100 ms', min: 1_000, max: 100_000 },
-  { label: '10 ms – 1 s', min: 10_000, max: 1_000_000 },
+  { get label() { return t('cameratab.10_s_1_ms') }, min: 10, max: 1_000 },
+  { get label() { return t('cameratab.0_1_10_ms') }, min: 100, max: 10_000 },
+  { get label() { return t('cameratab.1_100_ms') }, min: 1_000, max: 100_000 },
+  { get label() { return t('cameratab.10_ms_1_s') }, min: 10_000, max: 1_000_000 },
   { label: '0.1 – 10 s', min: 100_000, max: 10_000_000 },
   { label: '1 – 100 s', min: 1_000_000, max: 100_000_000 },
-  { label: 'Full range', min: 0, max: Infinity },
+  { get label() { return t('cameratab.full_range') }, min: 0, max: Infinity },
 ]
 
 /** The window in which the current value sits closest to the middle of the slider. */
@@ -48,9 +49,9 @@ function bestRange(v: number): number {
 
 /** The marks under the gain slider. HCG and unity gain at the same gain (the ASI533) are one mark: two labels at one place print over each other. */
 function gainMarks(cat: CameraCatalog): { v: number; label: string; title: string }[] {
-  const hcg = cat.hcg_gain != null ? { v: cat.hcg_gain, label: 'HCG', title: cat.hcg_note ?? 'High conversion gain starts here' } : null
-  const unity = cat.unity_gain != null ? { v: cat.unity_gain, label: 'Unity', title: 'Unity gain' } : null
-  if (hcg && unity && hcg.v === unity.v) return [{ v: hcg.v, label: 'HCG · Unity', title: `${hcg.title} Unity gain is at the same setting.` }]
+  const hcg = cat.hcg_gain != null ? { v: cat.hcg_gain, label: t('cameratab.hcg'), title: cat.hcg_note ?? t('cameratab.high_conversion_gain_starts_here') } : null
+  const unity = cat.unity_gain != null ? { v: cat.unity_gain, label: t('cameratab.unity'), title: t('cameratab.unity_gain') } : null
+  if (hcg && unity && hcg.v === unity.v) return [{ v: hcg.v, label: t('cameratab.hcg_unity'), title: t('cameratab.title_unity_gain_is_at', { title: hcg.title }) }]
   return [hcg, unity].filter((m): m is { v: number; label: string; title: string } => !!m)
 }
 
@@ -102,7 +103,7 @@ function Slider({ c, marks }: { c: Control; marks?: { v: number; label: string; 
         id={`${id}-n`}
         className="num"
         inputMode="decimal"
-        aria-label={`${c.label}${c.unit ? ` in ${c.unit}` : ''}, type a value`}
+        aria-label={`${c.label}${c.unit ? t('cameratab.in_unit', { unit: c.unit }) : ''}, type a value`}
         value={text ?? String(Math.round(value))}
         onFocus={(e) => { setText(String(Math.round(value))); e.currentTarget.select() }}
         onChange={(e) => setText(e.target.value)}
@@ -124,24 +125,24 @@ function Slider({ c, marks }: { c: Control; marks?: { v: number; label: string; 
         <div className="marks" aria-hidden="true">
           {marks.map((m) => {
             const f = (toPos(m.v) - (c.log ? Math.log(lo) : c.min)) / ((c.log ? Math.log(hi) : c.max) - (c.log ? Math.log(lo) : c.min))
-            return f >= 0 && f <= 1 ? <span key={m.label} title={m.title} style={{ left: `calc(16px + (100% - 32px) * ${f})` }}><i />{m.label}</span> : null
+            return f >= 0 && f <= 1 ? <span key={m.label} title={m.title} style={{ left: t('cameratab.calc_16px_100_32px_f', { f }) }}><i />{m.label}</span> : null
           })}
         </div>
       )}
       {isExp ? (
         <>
           <div className="fine fine5">
-            <button type="button" onClick={() => send(value / 2)} aria-label="Halve exposure">½×</button>
-            <button type="button" onClick={() => send(value * 0.95)} aria-label="Decrease exposure by 5 percent">−5%</button>
+            <button type="button" onClick={() => send(value / 2)} aria-label={t('cameratab.halve_exposure')}>½×</button>
+            <button type="button" onClick={() => send(value * 0.95)} aria-label={t('cameratab.decrease_exposure_by_5_percent')}>−5%</button>
             {entry}
-            <button type="button" onClick={() => send(value * 1.05)} aria-label="Increase exposure by 5 percent">+5%</button>
-            <button type="button" onClick={() => send(value * 2)} aria-label="Double exposure">2×</button>
+            <button type="button" onClick={() => send(value * 1.05)} aria-label={t('cameratab.increase_exposure_by_5_percent')}>+5%</button>
+            <button type="button" onClick={() => send(value * 2)} aria-label={t('cameratab.double_exposure')}>2×</button>
           </div>
           <details className="range-more">
-            <summary>Slider range: {EXP_RANGES[range]?.label}</summary>
+            <summary>{t('cameratab.slider_range_label', { label: EXP_RANGES[range]?.label })}</summary>
           <div className="range-pick">
-            <label htmlFor={`${id}-r`}>Slider range</label>
-            <select id={`${id}-r`} value={range} onChange={(e) => setRange(parseInt(e.target.value))} title="A narrower range gives finer control">
+            <label htmlFor={`${id}-r`}>{t('cameratab.slider_range')}</label>
+            <select id={`${id}-r`} value={range} onChange={(e) => setRange(parseInt(e.target.value))} title={t('cameratab.a_narrower_range_gives_finer')}>
               {EXP_RANGES.map((r, i) => <option key={r.label} value={i}>{r.label}</option>)}
             </select>
           </div>
@@ -175,9 +176,9 @@ export function CameraTab({ status, region, next, setup, openOptics, openCalibra
   // what closing the camera would cut short: said before it happens
   const [running, setRunning] = useState<string[]>([])
   const whatRuns = (s: Status | null) => [
-    ...(s && s.capture.state !== 'idle' ? ['the recording (what is already written stays on the drive)'] : []),
-    ...(s?.guiding.state === 'calibrating' ? ['the calibration'] : []),
-    ...(s?.guiding.state === 'guiding' ? ['guiding (the mount keeps tracking, but is no longer corrected)'] : []),
+    ...(s && s.capture.state !== 'idle' ? [t('cameratab.the_recording_what_is_already')] : []),
+    ...(s?.guiding.state === 'calibrating' ? [t('cameratab.the_calibration')] : []),
+    ...(s?.guiding.state === 'guiding' ? [t('cameratab.guiding_the_mount_keeps_tracking')] : []),
   ]
   // asked of the server, not of the last picture of its state: the answer must be the truth at the moment of the tap
   // the engine only closes an idle camera: end what runs, wait until it has, then close
@@ -202,13 +203,13 @@ export function CameraTab({ status, region, next, setup, openOptics, openCalibra
   // the filter wheel, the rotator and the flat cover connect on their own: they are shown with or without a camera
   const devices = (
     <>
-      <Disclosure tour="filter-wheel" title="Filter wheel" summary={status?.filter_wheel ? (status.filter_wheel.moving ? 'turning…' : status.filter_wheel.filter ?? '') : 'none'}>
+      <Disclosure tour="filter-wheel" title={t('cameratab.filter_wheel')} summary={status?.filter_wheel ? (status.filter_wheel.moving ? t('cameratab.turning') : status.filter_wheel.filter ?? '') : 'none'}>
         <FilterWheelPanel status={status} />
       </Disclosure>
-      <Disclosure tour="rotator" title="Rotator" summary={status?.rotator ? (status.rotator.moving ? 'turning…' : `${status.rotator.sky_pa_deg.toFixed(0)}°`) : 'none'}>
+      <Disclosure tour="rotator" title={t('cameratab.rotator')} summary={status?.rotator ? (status.rotator.moving ? t('cameratab.turning') : `${status.rotator.sky_pa_deg.toFixed(0)}°`) : 'none'}>
         <RotatorPanel status={status} />
       </Disclosure>
-      <Disclosure tour="flat-cover" title="Flat cover" summary={status?.flat_cover ? (status.flat_cover.cap === 'moving' || status.flat_cover.target_open != null ? 'moving…' : `${status.flat_cover.cap}${status.flat_cover.light_on ? ' · light on' : ''}`) : 'none'}>
+      <Disclosure tour="flat-cover" title={t('cameratab.flat_cover')} summary={status?.flat_cover ? (status.flat_cover.cap === 'moving' || status.flat_cover.target_open != null ? t('cameratab.moving') : `${status.flat_cover.cap}${status.flat_cover.light_on ? t('cameratab.light_on') : ''}`) : 'none'}>
         <FlatCoverPanel status={status} />
       </Disclosure>
     </>
@@ -218,21 +219,21 @@ export function CameraTab({ status, region, next, setup, openOptics, openCalibra
     return (
       <>
       {setup}
-      <h2 className="sr-only">What are you imaging?</h2>
+      <h2 className="sr-only">{t('cameratab.what_are_you_imaging')}</h2>
       <ProfilePicker status={status} />
-      <Section title="Open the camera" error={err}>
+      <Section title={t('cameratab.open_the_camera')} error={err}>
         <div className="field">
-          <label htmlFor="cam-pick">Camera</label>
+          <label htmlFor="cam-pick">{t('cameratab.camera')}</label>
           <select id="cam-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
-            {list.length === 0 && <option value="">no cameras found</option>}
+            {list.length === 0 && <option value="">{t('cameratab.no_cameras_found')}</option>}
             {list.map((c) => <option key={c.driver + c.id} value={`${c.driver}|${c.id}`}>{c.name} [{c.driver}]</option>)}
           </select>
         </div>
         <div className="btnrow">
-          <button type="button" onClick={refresh}>Rescan</button>
-          <button type="button" className="primary grow" disabled={!sel || busy} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/camera/open', { driver, id })) }}>Open camera</button>
+          <button type="button" onClick={refresh}>{t('cameratab.rescan')}</button>
+          <button type="button" className="primary grow" disabled={!sel || busy} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/camera/open', { driver, id })) }}>{t('cameratab.open_camera')}</button>
         </div>
-        {status?.startup.retrying && <p className="hint-text">Reconnecting {status.startup.camera ?? ''} {status.startup.mount ?? ''}… (mount tracking is never switched on automatically)</p>}
+        {status?.startup.retrying && <p className="hint-text">{t('cameratab.reconnecting_camera_mount_mount_tracking', { camera: status.startup.camera ?? '', mount: status.startup.mount ?? '' })}</p>}
       </Section>
       {devices}
       </>
@@ -244,10 +245,10 @@ export function CameraTab({ status, region, next, setup, openOptics, openCalibra
   return (
     <>
       {setup}
-      <h2 className="sr-only">What are you imaging?</h2>
+      <h2 className="sr-only">{t('cameratab.what_are_you_imaging')}</h2>
       <ProfilePicker status={status} />
       <Section error={err}>
-        {status?.optics?.setup?.active && <button type="button" className="setup-line quiet" aria-label={`Optical setup, in use: ${status.optics.setup.active}. Opens the optical setups.`} onClick={openOptics}>In use: {status.optics.setup.active}{status.optics.setup.modified ? ' (modified)' : ''}{status.optics.scale_arcsec_per_px ? ` · ${status.optics.scale_arcsec_per_px.toFixed(2)}″/px` : ''}</button>}
+        {status?.optics?.setup?.active && <button type="button" className="setup-line quiet" aria-label={t('cameratab.optical_setup_in_use_active', { active: status.optics.setup.active })} onClick={openOptics}>{t('cameratab.in_use_active', { active: status.optics.setup.active })}{status.optics.setup.modified ? t('cameratab.modified') : ''}{status.optics.scale_arcsec_per_px ? t('cameratab.scale_arcsec_per_px_px', { scale_arcsec_per_px: status.optics.scale_arcsec_per_px.toFixed(2) }) : ''}</button>}
         {cam.histogram.length > 0 && <div data-tour="histogram"><Histogram bins={cam.histogram} saturated={cam.saturated} rgb={cam.histogram_rgb} saturatedRgb={cam.saturated_rgb} planetClip={profileOf(status) === 'planet' ? clipping(cam, 'planet') : null} /></div>}
         {primary.map((c) => {
           const marks = c.id === 'gain' && cat ? gainMarks(cat) : undefined
@@ -257,36 +258,36 @@ export function CameraTab({ status, region, next, setup, openOptics, openCalibra
       </Section>
       {cam.cooler?.available && <CoolerPanel cooler={cam.cooler} />}
       {rest.length > 0 && (
-        <Disclosure tour="extra-controls" title="Extra controls" summary={rest.map((c) => c.label.split(' (')[0]).join(', ')}>
+        <Disclosure tour="extra-controls" title={t('cameratab.extra_controls')} summary={rest.map((c) => c.label.split(' (')[0]).join(', ')}>
           {rest.map((c) => <Slider key={c.id} c={c} />)}
         </Disclosure>
       )}
       {status?.camera?.bayer && (
-        <Disclosure title="Colour" summary={`white balance ${status.colour?.mode ?? ""}`}>
+        <Disclosure title={t('cameratab.colour')} summary={t('cameratab.white_balance_mode', { mode: status.colour?.mode ?? "" })}>
           <ColourControl status={status} />
         </Disclosure>
       )}
-      <Disclosure tour="frame-size" title="Frame size" summary={((status?.camera?.binning_modes?.length ?? 0) > 1 ? `binning ${status?.camera?.binning && status.camera.binning > 1 ? `${status.camera.binning}×${status.camera.binning}` : 'off'} · ` : '') + (status?.roi ? regionLabel({ x: status.roi.x, y: status.roi.y, w: status.roi.width, h: status.roi.height }, { w: status.roi.sensor_width, h: status.roi.sensor_height }, status.roi.limits, status.camera?.binning ?? 1) : '')}>
+      <Disclosure tour="frame-size" title={t('cameratab.frame_size')} summary={((status?.camera?.binning_modes?.length ?? 0) > 1 ? `binning ${status?.camera?.binning && status.camera.binning > 1 ? `${status.camera.binning}×${status.camera.binning}` : 'off'} · ` : '') + (status?.roi ? regionLabel({ x: status.roi.x, y: status.roi.y, w: status.roi.width, h: status.roi.height }, { w: status.roi.sensor_width, h: status.roi.sensor_height }, status.roi.limits, status.camera?.binning ?? 1) : '')}>
         <RoiControl status={status} region={region} />
       </Disclosure>
       {devices}
       <div className="cal-row" data-tour="flats-darks">
-        <div className="cal-line"><b>Flats and darks</b><span className="hint-text" role="status">{calibrationLine(status)}</span></div>
-        <button type="button" onClick={openCalibration}>Manage</button>
+        <div className="cal-line">{rich('cameratab.flats_and_darks')}<span className="hint-text" role="status">{calibrationLine(status)}</span></div>
+        <button type="button" onClick={openCalibration}>{t('cameratab.manage')}</button>
       </div>
       <DeviceCard kind="camera" data={sheet} />
       {askClose && (
-        <div className="confirm" role="alertdialog" aria-label="Disconnect the camera">
-          <p>Disconnecting the camera ends {running.join(' and ')}.</p>
+        <div className="confirm" role="alertdialog" aria-label={t('cameratab.disconnect_the_camera')}>
+          <p>{t('cameratab.disconnecting_the_camera_ends')}{' '}{running.join(' and ')}.</p>
           <div className="btnrow tight">
-            <button type="button" className="grow" onClick={() => setAskClose(false)}>Keep the camera connected</button>
-            <button type="button" className="danger grow" onClick={() => { setAskClose(false); run(closeNow) }}>Disconnect the camera</button>
+            <button type="button" className="grow" onClick={() => setAskClose(false)}>{t('cameratab.keep_the_camera_connected')}</button>
+            <button type="button" className="danger grow" onClick={() => { setAskClose(false); run(closeNow) }}>{t('cameratab.disconnect_the_camera')}</button>
           </div>
         </div>
       )}
       <div className="btnrow end">
-        <button type="button" className="quiet" onClick={askClosing}>Disconnect camera</button>
-        <button type="button" className="primary" onClick={next}>Next: Aim →</button>
+        <button type="button" className="quiet" onClick={askClosing}>{t('cameratab.disconnect_camera')}</button>
+        <button type="button" className="primary" onClick={next}>{t('cameratab.next_aim')}</button>
       </div>
     </>
   )

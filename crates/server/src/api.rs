@@ -212,8 +212,18 @@ type Res = Response;
 async fn run(State(st): State<AppState>, cmd: Command) -> Res {
     match st.engine.call(cmd).await {
         Ok(v) => Json(v).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(error_body(&e))).into_response(),
     }
+}
+
+/// `{"error": "<English>"}`, and `key` and `params` next to it when the error has a key (ADR 0053): the page translates by key.
+pub fn error_body(e: &str) -> Value {
+    let mut b = json!({ "error": e });
+    if let Some((k, p)) = crate::msg::lookup(e) {
+        b["key"] = json!(k);
+        b["params"] = Value::Object(p);
+    }
+    b
 }
 
 async fn status(State(st): State<AppState>) -> Json<Value> {

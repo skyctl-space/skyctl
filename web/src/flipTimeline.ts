@@ -1,5 +1,6 @@
 import type { FlipSearch, Status } from './api'
 import { noun, profileOf } from './profile'
+import { t as tx } from './i18n'
 
 /**
  * The meridian flip as six milestones, so a person can see what is going on and what is next (the strip over the picture and the list in its card).
@@ -139,14 +140,14 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
   const pending = !!a?.resume_pending
   const time = (ms: number | null) => (ms != null ? clock(ms) : null)
   const steps: Step[] = [
-    { id: 'saved', title: 'Position saved', why: `Where the mount points and where the ${body} sits in the picture are recorded, so the flip can come back to them.`, state: 'todo', time: time(savedMs) },
-    { id: 'cross', title: `The ${body} crosses the meridian`, why: 'The mount cannot track far past the meridian, so soon after it the mount turns over.', state: 'todo', time: time(meridianMs) },
-    { id: 'start', title: 'Flip starts', why: record ? 'The recording pauses and the mount turns over to the other side of its pier.' : 'The mount turns over to the other side of its pier.', state: 'todo', time: time(startMs) },
-    { id: 'find', title: `Find the ${body}`, why: `The mount aims where the ${body} was. If it is not in the picture, it looks around that spot a step at a time.`, state: 'todo', time: null },
-    { id: 'centre', title: 'Back to its framing', why: 'The guider brings it back to where it was in the picture before the flip.', state: 'todo', time: null, sub: guiding ? 'Guiding is calibrated again if it was on' : undefined },
+    { id: 'saved', title: tx('fliptimeline.position_saved'), why: tx('fliptimeline.where_the_mount_points_and', { body }), state: 'todo', time: time(savedMs) },
+    { id: 'cross', title: tx('fliptimeline.the_body_crosses_the_meridian', { body }), why: tx('fliptimeline.the_mount_cannot_track_far'), state: 'todo', time: time(meridianMs) },
+    { id: 'start', title: tx('fliptimeline.flip_starts'), why: record ? tx('fliptimeline.the_recording_pauses_and_the') : tx('fliptimeline.the_mount_turns_over_to'), state: 'todo', time: time(startMs) },
+    { id: 'find', title: tx('fliptimeline.find_the_body', { body }), why: tx('fliptimeline.the_mount_aims_where_the', { body }), state: 'todo', time: null },
+    { id: 'centre', title: tx('fliptimeline.back_to_its_framing'), why: tx('fliptimeline.the_guider_brings_it_back'), state: 'todo', time: null, sub: guiding ? tx('fliptimeline.guiding_is_calibrated_again_if') : undefined },
     record
-      ? { id: 'resume', title: 'Recording resumes', why: 'A few seconds after the flip, once the mount and guiding have settled.', state: 'todo', time: null }
-      : { id: 'resume', title: 'Flip done', why: `The mount is on the other side and the ${body} is in the picture again.`, state: 'todo', time: null },
+      ? { id: 'resume', title: tx('fliptimeline.recording_resumes'), why: tx('fliptimeline.a_few_seconds_after_the'), state: 'todo', time: null }
+      : { id: 'resume', title: tx('fliptimeline.flip_done'), why: tx('fliptimeline.the_mount_is_on_the', { body }), state: 'todo', time: null },
   ]
   steps.forEach((st, i) => { st.state = i < current ? 'done' : i === current ? 'now' : 'todo' })
   const finishedMs = last?.finished_unix ? last.finished_unix * 1000 : m.finishedAt
@@ -162,21 +163,21 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
   let words: string
   let tone: FlipTone = 'info'
   if (view === 'armed') {
-    if (current === 0) { const m0 = Math.ceil((mins ?? 0) - (a?.record_min ?? 0)); words = m0 > 0 ? `Saves position in ${m0} min` : 'Saving the position' }
-    else if (current === 1) words = `${body} crosses in ${Math.max(1, Math.ceil(mins ?? 0))} min`
-    else { const m2 = (mins ?? 0) + (a?.flip_min ?? 0); words = m2 > 0.5 ? `Flip starts in ${Math.ceil(m2)} min` : 'Flip starts any moment' }
+    if (current === 0) { const m0 = Math.ceil((mins ?? 0) - (a?.record_min ?? 0)); words = m0 > 0 ? tx('fliptimeline.saves_position_in_m0_min', { m0 }) : tx('fliptimeline.saving_the_position') }
+    else if (current === 1) words = tx('fliptimeline.body_crosses_in_value_min', { body, value: Math.max(1, Math.ceil(mins ?? 0)) })
+    else { const m2 = (mins ?? 0) + (a?.flip_min ?? 0); words = m2 > 0.5 ? tx('fliptimeline.flip_starts_in_m2_min', { m2: Math.ceil(m2) }) : tx('fliptimeline.flip_starts_any_moment') }
   } else if (view === 'running') {
-    if (phase === 'searching') { tone = 'warn'; words = search && search.look > 0 ? `Searching, step ${search.look} of ${search.of}` : 'Searching' }
-    else if (phase === 'settling') words = `Finding the ${body}`
+    if (phase === 'searching') { tone = 'warn'; words = search && search.look > 0 ? tx('fliptimeline.searching_step_look_of_of', { look: search.look, of: search.of }) : tx('fliptimeline.searching') }
+    else if (phase === 'settling') words = tx('fliptimeline.finding_the_body', { body })
     else if (phase === 'centring') words = 'Re-framing'
-    else if (phase === 'recalibrating') words = 'Calibrating guiding'
+    else if (phase === 'recalibrating') words = tx('fliptimeline.calibrating_guiding')
     else if (phase === 're-centring') words = 'Re-framing'
-    else words = 'Turning over'
-  } else if (view === 'done') { tone = 'ok'; words = pending && record ? 'Resuming the recording' : 'Flip done' }
-  else { tone = 'bad'; words = last?.result?.startsWith('cancelled') ? 'Flip stopped' : 'Flip did not finish' }
+    else words = tx('fliptimeline.turning_over')
+  } else if (view === 'done') { tone = 'ok'; words = pending && record ? tx('fliptimeline.resuming_the_recording') : tx('fliptimeline.flip_done') }
+  else { tone = 'bad'; words = last?.result?.startsWith('cancelled') ? tx('fliptimeline.flip_stopped') : tx('fliptimeline.flip_did_not_finish') }
 
   const raw = view === 'failed' ? last?.result ?? '' : ''
-  const result = view === 'failed' ? (raw.startsWith('cancelled') ? `You stopped the flip (${raw.replace(/^cancelled:\s*/, '')}).` : cap(raw.replace(/\s+/g, ' ').trim())) || null : null
+  const result = view === 'failed' ? (raw.startsWith('cancelled') ? tx('fliptimeline.you_stopped_the_flip_raw', { raw: raw.replace(/^cancelled:\s*/, '') }) : cap(raw.replace(/\s+/g, ' ').trim())) || null : null
   const elapsed = view === 'running' ? f!.elapsed_s : view === 'armed' ? null : last?.total_s ?? null
   return { view, steps, current, words, tone, elapsed_s: elapsed, search, result, key: view === 'done' || view === 'failed' ? `fin:${m.finishedAt}` : 'live' }
 }
@@ -184,13 +185,13 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
 /** The label a screen reader gets for the strip: "Meridian flip, step 3 of 6, turning over, 0:42. Open the list". */
 export function stripLabel(t: Timeline, open: boolean): string {
   const time = t.elapsed_s != null ? `, ${mmss(t.elapsed_s)}` : ''
-  return `Meridian flip, step ${t.current + 1} of ${t.steps.length}, ${lower(t.words)}${time}. ${open ? 'Close the list' : 'Open the list'}`
+  return tx('fliptimeline.meridian_flip_step_current_of', { current: t.current + 1, length: t.steps.length, words: lower(t.words), time, open: open ? tx('fliptimeline.close_the_list') : tx('fliptimeline.open_the_list') })
 }
 
 /** "Step 7 of 90, 0.8 degrees from the aim" while searching. */
 export function searchText(q: FlipSearch): string {
-  if (q.look <= 0) return `Step 0 of ${q.of}: about to look`
-  return `Step ${q.look} of ${q.of}${q.radius_deg_now != null ? `, ${q.radius_deg_now.toFixed(1)} degrees from the aim` : ''}`
+  if (q.look <= 0) return tx('fliptimeline.step_0_of_of_about', { of: q.of })
+  return `Step ${q.look} of ${q.of}${q.radius_deg_now != null ? tx('fliptimeline.radius_deg_now_degrees_from', { radius_deg_now: q.radius_deg_now.toFixed(1) }) : ''}`
 }
 
 /** Where to draw the ring on the picture after a flip that did not finish: the framing the object had before the flip, in picture coordinates. */

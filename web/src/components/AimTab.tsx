@@ -32,7 +32,7 @@ function MountConnect() {
       if (d.length && !d.some((x) => x.address === bleAddr)) setBleAddr(d[0].address)
     } finally { setScanning(false) }
   })
-  useEffect(() => { api<string[]>('GET', '/mount/drivers').then(setDrivers).catch((e) => reportError(e, 'Listing the mount drivers')) }, [])
+  useEffect(() => { api<string[]>('GET', '/mount/drivers').then(setDrivers).catch((e) => reportError(e, t('aimtab.listing_the_mount_drivers'))) }, [])
   // Lists the serial ports at once, then asks each one (read-only) which mount is behind it, so nobody has to know a device path or a driver name.
   const scan = async () => {
     setProbing(true)
@@ -46,14 +46,14 @@ function MountConnect() {
       // adopt a recognised mount; otherwise keep a saved path that still exists, or take the first port
       if (known?.driver && (known.path !== device || driver !== known.driver)) { setDevice(known.path); setDriver(known.driver) }
       else if (!saved) setDevice(p[0]?.path ?? '')
-    } catch (e) { reportError(e as Error, 'Looking for the mount') } finally { setProbing(false) }
+    } catch (e) { reportError(e as Error, t('aimtab.looking_for_the_mount')) } finally { setProbing(false) }
   }
   useEffect(() => { void scan() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const ble = driver === 'zwo' && transport === 'ble'
   // a mount that was used before and is plugged in again: one button, the form behind "Change mount" (nothing is chosen for anyone: only what the app already remembers)
   const known = !ble && driver !== 'simulator' ? ports.find((p) => p.path === device && p.driver === driver && p.model) : undefined
   const connect = () => run(() => api('POST', '/mount/connect', ble ? { driver, transport: 'ble', device: bleAddr } : { driver, device: driver === 'simulator' ? null : device }))
-  const connectLabel = busy && ble ? 'Connecting over Bluetooth...' : known ? `Connect ${known.model}${driver === 'zwo' ? ' (USB cable)' : ''}` : 'Connect mount'
+  const connectLabel = busy && ble ? t('aimtab.connecting_over_bluetooth') : known ? t('aimtab.connect_model_driver', { model: known.model, driver: driver === 'zwo' ? t('aimtab.usb_cable_2') : '' }) : t('aimtab.connect_mount')
   const connectBtn = (
     <button type="button" data-tour="connect" className="primary wide" disabled={busy || scanning || (ble && !bleAddr)} onClick={connect}>{connectLabel}</button>
   )
@@ -61,17 +61,17 @@ function MountConnect() {
     <>
       <div className="field-pair">
         <div className="field">
-          <label htmlFor="mount-driver">Mount</label>
+          <label htmlFor="mount-driver">{t('aimtab.mount')}</label>
           <select id="mount-driver" value={driver} onChange={(e) => setDriver(e.target.value)}>
             {(drivers.length ? drivers : ['zwo', 'simulator']).map((d) => <option key={d}>{d}</option>)}
           </select>
         </div>
         {driver === 'zwo' && (
           <div className="field">
-            <label htmlFor="mount-transport">Connection</label>
+            <label htmlFor="mount-transport">{t('aimtab.connection')}</label>
             <select id="mount-transport" value={transport} onChange={(e) => setTransport(e.target.value as 'usb' | 'ble')}>
-              <option value="usb">USB cable</option>
-              <option value="ble">Bluetooth</option>
+              <option value="usb">{t('aimtab.usb_cable')}</option>
+              <option value="ble">{t('aimtab.bluetooth')}</option>
             </select>
           </div>
         )}
@@ -79,44 +79,44 @@ function MountConnect() {
       {ble && (
         <div className="field">
           <div className="btnrow tight">
-            <button type="button" className="grow" disabled={busy || scanning} onClick={scanBle}>{scanning ? 'Scanning (about 6 s)...' : 'Scan for mounts'}</button>
+            <button type="button" className="grow" disabled={busy || scanning} onClick={scanBle}>{scanning ? t('aimtab.scanning_about_6_s') : t('aimtab.scan_for_mounts')}</button>
           </div>
           {found && found.length > 0 && (
-            <ul className="mount-found" role="radiogroup" aria-label="Mounts found">
+            <ul className="mount-found" role="radiogroup" aria-label={t('aimtab.mounts_found')}>
               {found.map((d) => (
                 <li key={d.address}>
                   <button type="button" role="radio" aria-checked={bleAddr === d.address} className="mount-pick" onClick={() => setBleAddr(d.address)}>
                     <MountMark />
                     <span className="mp-name">{d.name}</span>
                     <SignalBars rssi={d.rssi} />
-                    <span className="mp-state">{bleAddr === d.address ? 'Selected' : 'Select'}</span>
+                    <span className="mp-state">{bleAddr === d.address ? t('aimtab.selected') : t('aimtab.select')}</span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          {found && found.length === 0 && <div className="hint-text">No mount found.</div>}
-          <div className="hint-text">Press the mount's pairing button, close the ZWO phone app (the mount talks to one device at a time) and keep the mount within a few metres.</div>
+          {found && found.length === 0 && <div className="hint-text">{t('aimtab.no_mount_found')}</div>}
+          <div className="hint-text">{t('aimtab.press_the_mount_s_pairing')}</div>
         </div>
       )}
       {driver !== 'simulator' && !ble && (
         <div className="field">
-          <label id="mount-ports-label">USB mount</label>
+          <label id="mount-ports-label">{t('aimtab.usb_mount')}</label>
           {ports.length > 0 && (
             <ul className="mount-found" role="radiogroup" aria-labelledby="mount-ports-label">
               {ports.map((p) => (
                 <li key={p.path}>
                   <button type="button" role="radio" aria-checked={device === p.path} className="mount-pick" onClick={() => { setDevice(p.path); if (p.driver) setDriver(p.driver) }}>
                     <MountMark />
-                    <span className="mp-name">{p.model ?? (probing ? 'looking…' : 'a serial device (no mount answered)')}<span className="mp-sub">{p.label.replace(/^usb-/, '').replace(/-if00.*$/, '')}</span></span>
-                    <span className="mp-state">{device === p.path ? 'Selected' : 'Select'}</span>
+                    <span className="mp-name">{p.model ?? (probing ? t('aimtab.looking') : t('aimtab.a_serial_device_no_mount'))}<span className="mp-sub">{p.label.replace(/^usb-/, '').replace(/-if00.*$/, '')}</span></span>
+                    <span className="mp-state">{device === p.path ? t('aimtab.selected') : t('aimtab.select')}</span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
           <div className="btnrow tight">
-            <button type="button" className="grow" disabled={probing} onClick={() => void scan()}>{probing ? 'Looking for the mount…' : 'Find my mount'}</button>
+            <button type="button" className="grow" disabled={probing} onClick={() => void scan()}>{probing ? t('aimtab.looking_for_the_mount_2') : t('aimtab.find_my_mount')}</button>
           </div>
         </div>
       )}
@@ -125,23 +125,23 @@ function MountConnect() {
   // under the button, so the button stays on the first screen of a phone
   const formRest = driver !== 'simulator' && !ble && (
     <>
-      {ports.length === 0 && !probing && <div className="hint-text">No serial devices found: is the mount's USB cable plugged in and the mount powered?</div>}
-      {ports.length > 0 && !probing && !ports.some((p) => p.driver) && <div className="hint-text">The mount did not answer on any port. Switch it on, check the cable, and pick the driver above: iOptron mounts need their USB-to-serial adapter plugged into the mount's RS-232 or USB socket.</div>}
-      <Disclosure title="Type a device path" summary={device || 'none'}>
-        <input id="mount-device" aria-label="Serial device path" value={device} onChange={(e) => setDevice(e.target.value)} />
+      {ports.length === 0 && !probing && <div className="hint-text">{t('aimtab.no_serial_devices_found_is')}</div>}
+      {ports.length > 0 && !probing && !ports.some((p) => p.driver) && <div className="hint-text">{t('aimtab.the_mount_did_not_answer')}</div>}
+      <Disclosure title={t('aimtab.type_a_device_path')} summary={device || 'none'}>
+        <input id="mount-device" aria-label={t('aimtab.serial_device_path')} value={device} onChange={(e) => setDevice(e.target.value)} />
       </Disclosure>
     </>
   )
-  const notes = driver === 'skywatcher' ? "Sky-Watcher mounts (tried on one Wave 150i, where the pad stops at 400×): connect the mount's USB port to the Pi. Switch the mount on at its home (counterweight down, the telescope at the pole) or Sync once; send the site and time before a Go to."
-    : driver === 'onstep' ? "OnStep mounts (the ML Astro SAL and other OnStep controllers): connect the controller's USB port to the Pi. It appears as a serial port; 9600 baud is tried first, then 115200. Written from the OnStep command reference and not yet tried on a real mount."
-    : driver === 'ioptron' ? "iOptron mounts (CEM70 series and relatives, HAE69): connect the mount's USB port to the Pi. It appears as a serial port; the 115200 baud setting is applied for you. A mount with no clock battery starts from a default time at every power-up: RustFlare sends its site and time after connecting (see Mount time and place below). Checked on a HAE69C; Go to and guiding are not yet checked."
+  const notes = driver === 'skywatcher' ? t('aimtab.sky_watcher_mounts_tried_on')
+    : driver === 'onstep' ? t('aimtab.onstep_mounts_the_ml_astro')
+    : driver === 'ioptron' ? t('aimtab.ioptron_mounts_cem70_series_and')
     : null
   return (
-    <Section title="Connect the mount" error={err}>
+    <Section title={t('aimtab.connect_the_mount')} error={err}>
       {known ? (
         <>
           {connectBtn}
-          <Disclosure title="Change mount" summary={driver === 'zwo' ? 'ZWO · USB cable' : driver}>{form}{formRest}</Disclosure>
+          <Disclosure title={t('aimtab.change_mount')} summary={driver === 'zwo' ? t('aimtab.zwo_usb_cable') : driver}>{form}{formRest}</Disclosure>
         </>
       ) : (
         <>
@@ -151,7 +151,7 @@ function MountConnect() {
           {formRest}
         </>
       )}
-      {notes && <Disclosure title="About this driver" summary={driver}><p className="hint-text">{notes}</p></Disclosure>}
+      {notes && <Disclosure title={t('aimtab.about_this_driver')} summary={driver}><p className="hint-text">{notes}</p></Disclosure>}
     </Section>
   )
 }
@@ -162,10 +162,9 @@ function Framing({ status }: { status: Status }) {
   const sun = status.sun
   if (!cam || !sun?.partial || sun.radius <= Math.min(cam.width, cam.height) / 2) return null
   return (
-    <Disclosure title="Framing a region of interest">
+    <Disclosure title={t('aimtab.framing_a_region_of_interest')}>
       <p className="hint-text">
-        Only part of the disc is in view and its centre is {sun.pos.x < 0 || sun.pos.x > cam.width || sun.pos.y < 0 || sun.pos.y > cam.height ? 'outside' : 'near the edge of'} the frame. Slew the region you want into view, then go to Track and press <b>Hold position</b> (limb tracking keeps it there). "Centre and hold" moves the disc <i>centre</i> to the middle of the frame, which is only useful if you want that.
-      </p>
+        {t('aimtab.only_part_of_the_disc')}{' '}{sun.pos.x < 0 || sun.pos.x > cam.width || sun.pos.y < 0 || sun.pos.y > cam.height ? 'outside' : t('aimtab.near_the_edge_of')}{' '}{rich('aimtab.the_frame_slew_the_region')}</p>
     </Disclosure>
   )
 }
@@ -184,7 +183,7 @@ function FrameReadout({ status }: { status: Status }) {
   const px = sun ? Math.hypot(cam.width / 2 - sun.pos.x, cam.height / 2 - sun.pos.y) : 0
   return (
     <div className={`frame-readout hint-text ${slewing || !sun ? 'muted' : ''}`} role="status" aria-live="polite">
-      {slewing ? 'Slewing.' : !sun ? `No ${word} in the picture yet.` : `${Word}: ${px.toFixed(0)} px from the middle of the picture.`}
+      {slewing ? t('aimtab.slewing') : !sun ? t('aimtab.no_word_in_the_picture', { word }) : t('aimtab.word_px_px_from_the', { Word, px: px.toFixed(0) })}
     </div>
   )
 }
@@ -202,7 +201,7 @@ function MountMark() {
 function SignalBars({ rssi }: { rssi: number | null }) {
   const n = rssi == null ? 0 : rssi >= -60 ? 4 : rssi >= -70 ? 3 : rssi >= -80 ? 2 : 1
   return (
-    <span className="mp-bars" role="img" aria-label={rssi == null ? 'signal unknown' : `signal ${rssi} dBm, ${n} of 4`}>
+    <span className="mp-bars" role="img" aria-label={rssi == null ? t('aimtab.signal_unknown') : t('aimtab.signal_rssi_dbm_number_of', { rssi, number: n })}>
       {[1, 2, 3, 4].map((i) => <i key={i} className={i <= n ? 'on' : ''} style={{ height: `${i * 4 + 2}px` }} />)}
     </span>
   )
@@ -221,32 +220,31 @@ function MountHeader({ status, parked }: { status: Status; parked: boolean }) {
   const wantRate = PROFILES.find((x) => x.id === profileOf(status))?.rate ?? null
   const rate = m.rate ?? 'solar'
   const tags: { t: string; tone?: 'ok' | 'warn' | 'info' }[] = [
-    ...(m.link ? [{ t: m.link === 'ble' ? 'Bluetooth' : 'USB', tone: m.link_up === false ? ('warn' as const) : undefined }] : []),
-    ...(m.link_up === false ? [{ t: 'Link lost', tone: 'warn' as const }] : []),
-    ...(m.slewing ? [{ t: 'Slewing', tone: 'info' as const }] : []),
-    ...(m.at_home ? [{ t: 'At home' }] : []),
-    ...(m.park === 'parked' ? [{ t: 'Parked', tone: 'warn' as const }] : m.park === 'parking' ? [{ t: 'Parking', tone: 'warn' as const }] : []),
+    ...(m.link ? [{ t: m.link === 'ble' ? t('aimtab.bluetooth') : 'USB', tone: m.link_up === false ? ('warn' as const) : undefined }] : []),
+    ...(m.link_up === false ? [{ t: t('aimtab.link_lost'), tone: 'warn' as const }] : []),
+    ...(m.slewing ? [{ t: t('aimtab.slewing_2'), tone: 'info' as const }] : []),
+    ...(m.at_home ? [{ t: t('aimtab.at_home') }] : []),
+    ...(m.park === 'parked' ? [{ t: t('aimtab.parked'), tone: 'warn' as const }] : m.park === 'parking' ? [{ t: t('aimtab.parking'), tone: 'warn' as const }] : []),
     ...(m.alt_az ? [{ t: 'Alt-az' }] : []),
   ]
   return (
     <Section error={err}>
       <div className="mount-head" data-tour="mount-head">
         <div className="mh-name"><b>{shortInfo(m.info)}</b></div>
-        <ul className="mh-state" aria-label="Mount state">
+        <ul className="mh-state" aria-label={t('aimtab.mount_state')}>
           {tags.map((x) => <li key={x.t}>{x.tone && x.tone !== 'info' && <ToneIcon tone={x.tone} size={12} />}{x.t}</li>)}
         </ul>
       </div>
-      <Switch label={`${RATE_NAME[rate]} tracking`} checked={m.tracking} disabled={parked} onChange={(on) => run(() => api('POST', '/mount/tracking', { enabled: on }))} />
-      <div className="seg" role="group" aria-label="Tracking rate">
+      <Switch label={t('aimtab.rate_name_tracking', { RATE_NAME: RATE_NAME[rate] })} checked={m.tracking} disabled={parked} onChange={(on) => run(() => api('POST', '/mount/tracking', { enabled: on }))} />
+      <div className="seg" role="group" aria-label={t('aimtab.tracking_rate')}>
         {(['solar', 'lunar', 'sidereal'] as const).map((r) => (
           <button key={r} type="button" className={rate === r ? 'on' : ''} aria-pressed={rate === r} disabled={parked} onClick={() => run(() => api('POST', '/mount/tracking', { rate: r }))}>{RATE_NAME[r]}</button>
         ))}
       </div>
-      {m.rate_record_unix != null && <p className="hint-text" role="note">The {RATE_NAME[rate].toLowerCase()} rate shown is RustFlare's own record from {new Date(m.rate_record_unix * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}: this mount cannot report its rate, and a hand controller may have changed it since. Choose a rate to be sure.</p>}
+      {m.rate_record_unix != null && <p className="hint-text" role="note">{t('aimtab.the_rate_name_rate_shown', { RATE_NAME: RATE_NAME[rate].toLowerCase() })}{' '}{new Date(m.rate_record_unix * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}{t('aimtab.this_mount_cannot_report_its')}</p>}
       {wantRate && wantRate !== rate && !parked && (
         <div className="needs" role="note">
-          Tracking is {RATE_NAME[rate]}. Switch to {RATE_FOR[wantRate]}?
-          <div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('POST', '/mount/tracking', { enabled: true, rate: wantRate }))}>{m.tracking ? `Switch to ${RATE_NAME[wantRate]}` : `Switch to ${RATE_NAME[wantRate]} and track`}</button></div>
+          {t('aimtab.tracking_is_rate_name_switch', { RATE_NAME: RATE_NAME[rate], RATE_FOR: RATE_FOR[wantRate] })}<div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('POST', '/mount/tracking', { enabled: true, rate: wantRate }))}>{m.tracking ? t('aimtab.switch_to_rate_name', { RATE_NAME: RATE_NAME[wantRate] }) : t('aimtab.switch_to_rate_name_and', { RATE_NAME: RATE_NAME[wantRate] })}</button></div>
         </div>
       )}
     </Section>
@@ -259,8 +257,7 @@ function SiteNeeds({ status, openMore }: { status: Status; openMore?: (focus: st
   if (status.site) return null
   return (
     <div className="needs" role="note" id="why-site">
-      <b>Set your site first.</b> Go to, Sync and the meridian flip need it.
-      <SiteChoices busy={busy} onUse={() => saveMyLocation(run)} onType={openMore && (() => openMore('site'))} />
+      {rich('aimtab.set_your_site_first_go')}<SiteChoices busy={busy} onUse={() => saveMyLocation(run)} onType={openMore && (() => openMore('site'))} />
       <ErrorLine error={err} />
     </div>
   )
@@ -274,13 +271,13 @@ function SendHome({ status, disabled, reason }: { status: Status; disabled: bool
   return (
     <div className="home">
       {!ask ? (
-        <button type="button" className="wide" disabled={disabled} aria-describedby={disabled && reason ? 'why-home' : undefined} onClick={() => setAsk(true)}>Send home</button>
+        <button type="button" className="wide" disabled={disabled} aria-describedby={disabled && reason ? 'why-home' : undefined} onClick={() => setAsk(true)}>{t('aimtab.send_home')}</button>
       ) : (
-        <div className="confirm" role="alertdialog" aria-label="Send the mount home">
-          <p>The mount will slew to its home position. Make sure the telescope and cables are clear.</p>
+        <div className="confirm" role="alertdialog" aria-label={t('aimtab.send_the_mount_home')}>
+          <p>{t('aimtab.the_mount_will_slew_to')}</p>
           <div className="btnrow tight">
-            <button type="button" className="grow" onClick={() => setAsk(false)}>Cancel</button>
-            <button type="button" className="danger grow" disabled={busy || disabled} onClick={() => run(async () => { await api('POST', '/mount/home', { confirm: true }); setAsk(false) })}>Send home</button>
+            <button type="button" className="grow" onClick={() => setAsk(false)}>{t('aimtab.cancel')}</button>
+            <button type="button" className="danger grow" disabled={busy || disabled} onClick={() => run(async () => { await api('POST', '/mount/home', { confirm: true }); setAsk(false) })}>{t('aimtab.send_home')}</button>
           </div>
         </div>
       )}
@@ -298,13 +295,13 @@ function SearchHome({ disabled }: { disabled: boolean }) {
   return (
     <div className="home">
       {!ask ? (
-        <button type="button" className="wide" disabled={disabled} onClick={() => setAsk(true)}>Search home…</button>
+        <button type="button" className="wide" disabled={disabled} onClick={() => setAsk(true)}>{t('aimtab.search_home')}</button>
       ) : (
-        <div className="confirm" role="alertdialog" aria-label="Search for the home position">
-          <p>The mount will move both axes until its home sensors find the mechanical zero position, and <b>make that its new zero</b>. Send home only goes to the zero it already has. Use this when the zero is wrong; make sure the telescope and cables are clear, with someone at the mount.</p>
+        <div className="confirm" role="alertdialog" aria-label={t('aimtab.search_for_the_home_position')}>
+          <p>{rich('aimtab.the_mount_will_move_both')}</p>
           <div className="btnrow tight">
-            <button type="button" className="grow" onClick={() => setAsk(false)}>Cancel</button>
-            <button type="button" className="danger grow" disabled={busy || disabled} onClick={() => run(async () => { await api('POST', '/mount/search-home', { confirm: true }); setAsk(false) })}>Search home</button>
+            <button type="button" className="grow" onClick={() => setAsk(false)}>{t('aimtab.cancel')}</button>
+            <button type="button" className="danger grow" disabled={busy || disabled} onClick={() => run(async () => { await api('POST', '/mount/search-home', { confirm: true }); setAsk(false) })}>{t('aimtab.search_home_2')}</button>
           </div>
         </div>
       )}
@@ -333,27 +330,27 @@ function MountClock({ status, focus, onOpen }: { status: Status; focus?: { id: s
     <tr><th scope="row">{label}</th><td>{mine}</td><td>{pi}</td></tr>
   )
   return (
-    <Disclosure tour="clock" title="Mount time and place" open={open} onToggle={setOpen} summary={<span className="mc-sum">{mountClockSummary(status)}</span>}>
+    <Disclosure tour="clock" title={t('aimtab.mount_time_and_place')} open={open} onToggle={setOpen} summary={<span className="mc-sum">{mountClockSummary(status)}</span>}>
       <div className="mountclock">
         {!st ? (
-          <p className="hint-text">This mount cannot report its site and time, so RustFlare cannot compare them with the Pi's.{m.can_set_site_time && ' It keeps the ones the Pi sends: after connecting (the switch below), at each Go to, or with the button.'}</p>
+          <p className="hint-text">{t('aimtab.this_mount_cannot_report_its_2')}{m.can_set_site_time && t('aimtab.it_keeps_the_ones_the')}</p>
         ) : (
           <>
             <table className="clocktable">
-              <thead><tr><td /><th scope="col">Mount</th><th scope="col">Pi</th></tr></thead>
+              <thead><tr><td /><th scope="col">{t('aimtab.mount')}</th><th scope="col">{t('aimtab.pi')}</th></tr></thead>
               <tbody>
-                {row('Time', timeText(st.mount, zone), timeText(st.pi, zone))}
-                {row('Place', placeText(st.mount), placeText(st.pi))}
+                {row(t('aimtab.time'), timeText(st.mount, zone), timeText(st.pi, zone))}
+                {row(t('aimtab.place'), placeText(st.mount), placeText(st.pi))}
               </tbody>
             </table>
             <p className="hint-text" role="status">{st.why}</p>
           </>
         )}
-        <p className="hint-text">The Pi's clock: {ntp === true ? 'synchronised to a time server' : ntp === false ? 'NOT synchronised to a time server: fix the Pi first, or what it sends the mount is wrong too' : 'synchronisation unknown'}. Go to sends the Pi's site and time to the mount first, so this matters most if you also steer from the mount's own handset.</p>
-        <button type="button" className="wide" disabled={busy || !!reason} aria-describedby={reason ? 'why-sendtime' : undefined} onClick={() => run(() => api('POST', '/mount/sync-site-time'))}>{busy ? 'Sending…' : 'Send site and time to the mount'}</button>
+        <p className="hint-text">{t('aimtab.pi_clock_goto', { state: ntp === true ? t('aimtab.synchronised_to_a_time_server') : ntp === false ? t('aimtab.not_synchronised_to_a_time') : t('aimtab.synchronisation_unknown') })}</p>
+        <button type="button" className="wide" disabled={busy || !!reason} aria-describedby={reason ? 'why-sendtime' : undefined} onClick={() => run(() => api('POST', '/mount/sync-site-time'))}>{busy ? t('aimtab.sending') : t('aimtab.send_site_and_time_to')}</button>
         {reason && <div className="gate-why hint-text" id="why-sendtime">{reason}</div>}
-        <Switch label="Send them by themselves when connecting" checked={!!status.mount?.auto_sync_site_time} onChange={(on) => run(() => api('PUT', '/mount/auto-site-time', { enabled: on }))}
-          hint="For mounts without a clock battery. After connecting, the Pi sends its site and time if they differ (or always, to a mount that cannot report its own), when its own clock is synchronised, a site is saved and the mount is not moving. It moves nothing." />
+        <Switch label={t('aimtab.send_them_by_themselves_when')} checked={!!status.mount?.auto_sync_site_time} onChange={(on) => run(() => api('PUT', '/mount/auto-site-time', { enabled: on }))}
+          hint={t('aimtab.for_mounts_without_a_clock')} />
         <ErrorLine error={err} />
       </div>
     </Disclosure>
@@ -365,27 +362,27 @@ export function PointingOffset({ status }: { status: Status }) {
   const { err, busy, run } = useAction()
   const [said, setSaid] = useState<string | null>(null)
   const o = status.mount?.pointing_offset
-  const age = (s: number) => (s < 90 ? 'a moment' : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`)
+  const age = (s: number) => (s < 90 ? t('aimtab.a_moment') : s < 5400 ? t('aimtab.seconds_min', { seconds: Math.round(s / 60) }) : s < 172800 ? `${Math.round(s / 3600)} h` : t('aimtab.seconds_days', { seconds: Math.round(s / 86400) }))
   const deg = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}°`
   const nums = o ? `${deg(o.dra_deg)}, ${deg(o.ddec_deg)}` : ''
   // the age is the part that gives way on a very narrow phone (it is in the open row too), so the summary stays one line
-  const summary = !o ? 'not learned yet' : <>{o.old ? 'old · ' : ''}{nums}<span className="sum-age"> · {age(o.age_s)} ago</span></>
+  const summary = !o ? t('aimtab.not_learned_yet') : <>{o.old ? t('aimtab.old') : ''}{nums}<span className="sum-age">{' '}{t('aimtab.age_s_ago', { age_s: age(o.age_s) })}</span></>
   return (
-    <Disclosure tour="pointing" title="Pointing offset" summary={summary}>
+    <Disclosure tour="pointing" title={t('aimtab.pointing_offset')} summary={summary}>
       <div className="pointing-note">
-        <p className="hint-text">Go to and the flip add the <Term id="pointing-offset">pointing offset</Term> so the object lands in the picture.</p>
+        <p className="hint-text">{t('aimtab.go_to_and_the_flip')}{' '}<Term id="pointing-offset">{t('aimtab.pointing_offset_2')}</Term>{' '}{t('aimtab.so_the_object_lands_in')}</p>
         {o && (
           <p className="hint-text" role="note">
-            {deg(o.dra_deg)} across, {deg(o.ddec_deg)} up: {o.derived ? 'worked out from the other side of the pier' : `learned ${age(o.age_s)} ago on the ${o.side} side`}.
-            {o.old && <> <ToneIcon tone="warn" size={12} /> It is old: frame the object and tap Remember where it is now.</>}
+            {t('aimtab.dra_deg_across_ddec_deg', { dra_deg: deg(o.dra_deg), ddec_deg: deg(o.ddec_deg) })}{' '}{o.derived ? t('aimtab.worked_out_from_the_other') : t('aimtab.learned_age_s_ago_on', { age_s: age(o.age_s), side: o.side })}.
+            {o.old && <> <ToneIcon tone="warn" size={12} />{' '}{t('aimtab.it_is_old_frame_the')}</>}
           </p>
         )}
         <div className="btnrow tight">
-          <button type="button" className="grow" disabled={busy} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>Remember where it is now</button>
-          <button type="button" className="grow" disabled={busy || !o} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>Forget it</button>
+          <button type="button" className="grow" disabled={busy} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>{t('aimtab.remember_where_it_is_now')}</button>
+          <button type="button" className="grow" disabled={busy || !o} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>{t('aimtab.forget_it')}</button>
         </div>
         {said && <div className="hint-text" role="status">{said}</div>}
-        <div className="hint-text">Frame the object as you like first. On a ZWO mount with a guiding calibration for this side of the pier the app corrects for the distance from the centre; on other mounts centre it first. It is also learned by itself once the object has been centred for a few seconds.</div>
+        <div className="hint-text">{t('aimtab.frame_the_object_as_you')}</div>
         <ErrorLine error={err} />
       </div>
     </Disclosure>
@@ -408,60 +405,58 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
   const noTarget = target === ''
   const planet = bodies.find((b) => b.id === target)
   const sky = status.sky_sun
-  const name = noTarget ? 'a target' : planet?.name ?? 'the Sun'
+  const name = noTarget ? t('aimtab.a_target') : planet?.name ?? t('aimtab.the_sun')
   const alt = noTarget ? undefined : planet ? planet.altitude_deg : sky?.altitude_deg
   const wantProfile = profileForTarget(target)
   // advice to switch profile only follows something the owner chose: a default that matches the profile never nags
   const offerSwitch = picked == null || noTarget ? null : wantProfile ? (prof !== wantProfile ? wantProfile : null) : (isSun(prof) ? null : 'sun_ha')
   const below = alt != null && alt < -1
   const st = status.mount?.site_time
-  const mountClockDiffers = st?.time_ok === false && st?.place_ok === false ? 'clock and place' : st?.time_ok === false ? `clock (${st.time_diff_s != null ? spanWords(st.time_diff_s) : 'off'})` : st?.place_ok === false ? 'place' : ''
+  const mountClockDiffers = st?.time_ok === false && st?.place_ok === false ? t('aimtab.clock_and_place') : st?.time_ok === false ? `clock (${st.time_diff_s != null ? spanWords(st.time_diff_s) : 'off'})` : st?.place_ok === false ? 'place' : ''
   const low = alt != null && alt >= -1 && alt < 15
   // the site is a once-only setting, so the fix is here: one tap saves where this phone is
   const useHere = () => saveMyLocation(run)
   const go = () => run(async () => { await api('POST', '/mount/goto', { target: planet ? planet.id : 'sun', confirm: true, allow_unsynced_clock: clockBad, allow_below_horizon: false }); setAsk(false) })
-  if (status.goto) return <div className="hint-text" role="status">Going to {bodies.find((b) => b.id === status.goto?.target)?.name ?? 'the Sun'} ({status.goto.phase}). STOP cancels.</div>
-  const label = (b: { name: string; altitude_deg: number }) => `${b.name} · ${b.altitude_deg < -1 ? 'not up (below the horizon)' : `${b.altitude_deg.toFixed(0)}° up`}`
+  if (status.goto) return <div className="hint-text" role="status">{t('aimtab.going_to')}{' '}{bodies.find((b) => b.id === status.goto?.target)?.name ?? t('aimtab.the_sun')}{' '}{t('aimtab.phase_stop_cancels', { phase: status.goto.phase })}</div>
+  const label = (b: { name: string; altitude_deg: number }) => `${b.name} · ${b.altitude_deg < -1 ? t('aimtab.not_up_below_the_horizon') : t('aimtab.altitude_deg_up', { altitude_deg: b.altitude_deg.toFixed(0) })}`
   return (
     <div className="home">
       {!ask ? (
         <>
           {bodies.length > 0 && (
-            <select className="goto-target" aria-label="Go to target" value={noTarget ? '' : planet ? planet.id : 'sun'} onChange={(e) => setPicked(e.target.value)}>
-              {noTarget && <option value="" disabled>Choose a planet…</option>}
-              <option value="sun">{sky ? label({ name: 'Sun', altitude_deg: sky.altitude_deg }) : 'Sun'}</option>
+            <select className="goto-target" aria-label={t('aimtab.go_to_target')} value={noTarget ? '' : planet ? planet.id : 'sun'} onChange={(e) => setPicked(e.target.value)}>
+              {noTarget && <option value="" disabled>{t('aimtab.choose_a_planet')}</option>}
+              <option value="sun">{sky ? label({ name: 'Sun', altitude_deg: sky.altitude_deg }) : t('aimtab.sun')}</option>
               {bodies.map((b) => <option key={b.id} value={b.id}>{label(b)}</option>)}
             </select>
           )}
-          <button type="button" className="wide primary" disabled={disabled || !status.site || below || noTarget} aria-describedby={!status.site ? 'why-goto-site' : noTarget ? 'why-goto-pick' : below ? 'why-goto-below' : undefined} title={below ? `${planet ? planet.name : 'The Sun'} is below the horizon` : undefined} onClick={() => setAsk(true)}>Go to {noTarget ? '…' : planet ? planet.name : 'Sun'}</button>
-          {noTarget && !!status.site && <div className="gate-why hint-text" id="why-goto-pick" role="note">Choose the Moon or a planet in the list: you are on the Planets profile, so the Sun is not assumed.</div>}
+          <button type="button" className="wide primary" disabled={disabled || !status.site || below || noTarget} aria-describedby={!status.site ? 'why-goto-site' : noTarget ? 'why-goto-pick' : below ? 'why-goto-below' : undefined} title={below ? t('aimtab.planet_is_below_the_horizon', { planet: planet ? planet.name : t('aimtab.the_sun_2') }) : undefined} onClick={() => setAsk(true)}>{t('aimtab.go_to')}{' '}{noTarget ? '…' : planet ? planet.name : t('aimtab.sun')}</button>
+          {noTarget && !!status.site && <div className="gate-why hint-text" id="why-goto-pick" role="note">{t('aimtab.choose_the_moon_or_a')}</div>}
           {!status.site && (
             <div className="needs" role="note" id="why-goto-site">
-              <b>Set your site first.</b> Go to works out where the Sun is from your position and the clock.
-              <SiteChoices busy={busy} onUse={useHere} onType={openMore && (() => openMore('site'))} />
+              {rich('aimtab.set_your_site_first_go_2')}<SiteChoices busy={busy} onUse={useHere} onType={openMore && (() => openMore('site'))} />
             </div>
           )}
         </>
       ) : (
-        <div className="confirm" role="alertdialog" aria-label={`Go to ${name}`}>
-          <p>Go to sends the Pi's site and time to the mount first, slews to where {name} is now, then starts {planet ? (planet.id === 'moon' ? 'lunar' : 'sidereal') : 'solar'} tracking. Make sure the telescope and cables are clear.{planet ? ' The position is good to a few arcminutes: centre it by hand.' : ''}</p>
-          {mountClockDiffers && <p className="warn">The mount's {mountClockDiffers} differs from the Pi's; the Pi's values are sent first.</p>}
-          {low && <p className="warn">{name} is only {alt!.toFixed(0)}° up: expect trees, buildings and poor seeing.</p>}
-          {clockBad && <p className="warn">The Pi's clock is not synchronised, so the position may be off.</p>}
+        <div className="confirm" role="alertdialog" aria-label={t('aimtab.go_to_name', { name })}>
+          <p>{t('aimtab.go_to_sends_the_pi_2', { name })}{' '}{planet ? (planet.id === 'moon' ? 'lunar' : 'sidereal') : 'solar'}{' '}{t('aimtab.tracking_make_sure_the_telescope')}{planet ? t('aimtab.the_position_is_good_to') : ''}</p>
+          {mountClockDiffers && <p className="warn">{t('aimtab.the_mount_s_mountclockdiffers_differs', { mountClockDiffers })}</p>}
+          {low && <p className="warn">{t('aimtab.name_is_only_alt_up', { name, alt: alt!.toFixed(0) })}</p>}
+          {clockBad && <p className="warn">{t('aimtab.the_pi_s_clock_is')}</p>}
           <div className="btnrow tight">
-            <button type="button" className="grow" onClick={() => setAsk(false)}>Cancel</button>
+            <button type="button" className="grow" onClick={() => setAsk(false)}>{t('aimtab.cancel')}</button>
             <button type="button" className="danger grow" disabled={busy} onClick={go}>{`Go to ${planet ? planet.name : 'Sun'}`}</button>
           </div>
         </div>
       )}
       {offerSwitch && (
         <div className="needs" role="note">
-          You are on the <b>{PROFILES.find((x) => x.id === prof)?.label}</b> profile and chose {name}. Switch to <b>{PROFILES.find((x) => x.id === offerSwitch)?.label}</b> so the words and the tools match?
-          <div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('PUT', '/profile', { id: offerSwitch }))}>Switch to {PROFILES.find((x) => x.id === offerSwitch)?.label}</button></div>
+          {t('aimtab.you_are_on_the')}{' '}<b>{PROFILES.find((x) => x.id === prof)?.label}</b>{' '}{t('aimtab.profile_and_chose_name_switch', { name })}{' '}<b>{PROFILES.find((x) => x.id === offerSwitch)?.label}</b>{' '}{t('aimtab.so_the_words_and_the')}<div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('PUT', '/profile', { id: offerSwitch }))}>{t('aimtab.switch_to')}{' '}{PROFILES.find((x) => x.id === offerSwitch)?.label}</button></div>
         </div>
       )}
-      {alt != null && !planet && sky && <div className={below ? 'gate-why hint-text' : 'hint-text'} id={below ? 'why-goto-below' : undefined}>Sun now: altitude {sky.altitude_deg.toFixed(1)}°, azimuth {sky.azimuth_deg.toFixed(0)}°{sky.altitude_deg < 0 ? ' (below the horizon: Go to is off until it rises)' : ''}</div>}
-      {planet && <div className={below ? 'gate-why hint-text' : 'hint-text'} id={below ? 'why-goto-below' : undefined}>{planet.name} now: altitude {planet.altitude_deg.toFixed(1)}°, azimuth {planet.azimuth_deg.toFixed(0)}°{below ? ' (below the horizon: Go to is off until it rises)' : ''}</div>}
+      {alt != null && !planet && sky && <div className={below ? t('aimtab.gate_why_hint_text') : 'hint-text'} id={below ? 'why-goto-below' : undefined}>{t('aimtab.sun_now_altitude_altitude_deg', { altitude_deg: sky.altitude_deg.toFixed(1), azimuth_deg: sky.azimuth_deg.toFixed(0) })}{sky.altitude_deg < 0 ? t('aimtab.below_the_horizon_go_to') : ''}</div>}
+      {planet && <div className={below ? t('aimtab.gate_why_hint_text') : 'hint-text'} id={below ? 'why-goto-below' : undefined}>{t('aimtab.name_now_altitude_altitude_deg', { name: planet.name, altitude_deg: planet.altitude_deg.toFixed(1), azimuth_deg: planet.azimuth_deg.toFixed(0) })}{below ? t('aimtab.below_the_horizon_go_to') : ''}</div>}
       <ErrorLine error={err} />
     </div>
   )
@@ -480,25 +475,25 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
   // the card starts where the profile points (the same rule as GoToSun): the Sun, the Moon for the Moon profile, none for the planets
   const id = prof === 'moon' ? 'moon' : prof === 'planet' ? '' : 'sun'
   const body = id === '' ? null : id === 'sun' ? null : bodies.find((b) => b.id === id)
-  const name = id === '' ? 'a planet' : id === 'sun' ? 'the Sun' : `the ${body?.name ?? 'Moon'}`
+  const name = id === '' ? t('aimtab.a_planet') : id === 'sun' ? t('aimtab.the_sun') : t('aimtab.the_name', { name: body?.name ?? t('aimtab.moon') })
   const alt = id === 'sun' ? status.sky_sun?.altitude_deg : body?.altitude_deg
   const below = alt != null && alt < -1
   // below the horizon only says so: the card lists the other bodies too (the Moon can be up when the Sun is not), and its own Go to button is the one that greys
-  const reason = parked ? 'The mount is parked.' : !status.site ? 'Needs your site (above).' : null
-  const runName = g ? (g.target === 'sun' ? 'the Sun' : bodies.find((b) => b.id === g.target)?.name ?? g.target) : ''
+  const reason = parked ? t('aimtab.the_mount_is_parked') : !status.site ? t('aimtab.needs_your_site_above') : null
+  const runName = g ? (g.target === 'sun' ? t('aimtab.the_sun') : bodies.find((b) => b.id === g.target)?.name ?? g.target) : ''
   const left = g?.distance_deg != null ? ` · ${g.distance_deg < 1 ? `${(g.distance_deg * 60).toFixed(1)}′` : `${g.distance_deg.toFixed(1)}°`} left` : ''
   return (
     <div className="home goto-launch" data-tour="goto">
       {g ? (
         <div className="goto-running" role="status">
-          <span className="gr-text">Going to {runName}{left}</span>
-          <button type="button" className="danger" onClick={() => run(() => api('POST', '/mount/stop'))}>STOP</button>
+          <span className="gr-text">{t('aimtab.going_to_runname_left', { runName, left })}</span>
+          <button type="button" className="danger" onClick={() => run(() => api('POST', '/mount/stop'))}>{t('aimtab.stop')}</button>
         </div>
       ) : (
-        <button type="button" className="wide primary" data-testid="goto-launch-btn" aria-expanded={open} disabled={!!reason} aria-describedby={reason ? 'why-goto-launch' : undefined} onClick={() => openCard('goto')}>Go to {name}…</button>
+        <button type="button" className="wide primary" data-testid="goto-launch-btn" aria-expanded={open} disabled={!!reason} aria-describedby={reason ? 'why-goto-launch' : undefined} onClick={() => openCard('goto')}>{t('aimtab.go_to_name_2', { name })}</button>
       )}
       {!g && reason && <div className="gate-why hint-text" id="why-goto-launch" role="note">{reason}</div>}
-      {!g && !reason && alt != null && <div className="hint-text">{name[0].toUpperCase() + name.slice(1)} {below ? 'is below the horizon.' : `is ${alt.toFixed(0)}° up.`}</div>}
+      {!g && !reason && alt != null && <div className="hint-text">{name[0].toUpperCase() + name.slice(1)} {below ? t('aimtab.is_below_the_horizon') : t('aimtab.is_alt_up', { alt: alt.toFixed(0) })}</div>}
       <FrameReadout status={status} />
       <ErrorLine error={err} />
     </div>
@@ -506,9 +501,10 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
 }
 
 import { MeridianFlip, flipSummary } from './MeridianFlip'
+import { t, rich } from '../i18n'
 
-const RATE_NAME = { solar: 'Solar', lunar: 'Lunar', sidereal: 'Star' } as const
-const RATE_FOR = { solar: 'Solar (Sun)', lunar: 'Lunar (Moon)', sidereal: 'Star (planets)' } as const
+const RATE_NAME = { get solar() { return t('aimtab.solar') }, get lunar() { return t('aimtab.lunar') }, get sidereal() { return t('aimtab.star') } } as const
+const RATE_FOR = { get solar() { return t('aimtab.solar_sun') }, get lunar() { return t('aimtab.lunar_moon') }, get sidereal() { return t('aimtab.star_planets') } } as const
 
 /** Step 2: connect the mount, switch on solar tracking, slew the region of interest into view. */
 export function AimTab({ status, next, openMore, focus, onClockOpen }: { status: Status | null; next: () => void; openMore?: (focus: string) => void; focus?: { id: string; nonce: number } | null; onClockOpen?: (open: boolean) => void }) {
@@ -520,25 +516,25 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
   const homeOff = parked || status.capture.state !== 'idle'
   return (
     <>
-      {parked && <div className="warn" role="alert">{m.park === 'parking' ? 'The mount is parking: motion is disabled.' : 'Parked on the mount: motion is disabled.'}</div>}
+      {parked && <div className="warn" role="alert">{m.park === 'parking' ? t('aimtab.the_mount_is_parking_motion') : t('aimtab.parked_on_the_mount_motion')}</div>}
       <MountHeader status={status} parked={parked} />
       <SiteNeeds status={status} openMore={openMore} />
       <GoToLauncher status={status} parked={parked} />
       <PointingOffset status={status} />
       <SyncPanel status={status} disabled={parked || !!status.goto} />
       <MountClock status={status} focus={focus} onOpen={onClockOpen} />
-      <Disclosure tour="flip" title="Meridian flip" summary={flipSummary(status)}>
+      <Disclosure tour="flip" title={t('aimtab.meridian_flip')} summary={flipSummary(status)}>
         <MeridianFlip status={status} />
       </Disclosure>
-      {m && <Disclosure title="Home" summary="Send home, Search home">
-        <SendHome status={status} disabled={homeOff} reason={parked ? 'The mount is parked.' : status.capture.state !== 'idle' ? 'Not while recording.' : null} />
+      {m && <Disclosure title={t('aimtab.home')} summary={t('aimtab.send_home_search_home')}>
+        <SendHome status={status} disabled={homeOff} reason={parked ? t('aimtab.the_mount_is_parked') : status.capture.state !== 'idle' ? t('aimtab.not_while_recording') : null} />
       </Disclosure>}
       <Framing status={status} />
       <DeviceCard kind="mount" data={sheet} />
       <ErrorLine error={err} />
       <div className="btnrow end">
-        <button type="button" className="quiet" onClick={() => run(() => api('POST', '/mount/disconnect'))}>Disconnect mount</button>
-        <button type="button" className="primary" onClick={next}>Next: Track →</button>
+        <button type="button" className="quiet" onClick={() => run(() => api('POST', '/mount/disconnect'))}>{t('aimtab.disconnect_mount')}</button>
+        <button type="button" className="primary" onClick={next}>{t('aimtab.next_track')}</button>
       </div>
     </>
   )

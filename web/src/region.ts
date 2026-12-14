@@ -1,3 +1,4 @@
+import { t } from './i18n'
 /**
  * The geometry of choosing a region of interest, in sensor pixels. Pure functions, no DOM: the selection overlay and the numeric fields both
  * call these, so a dragged corner and a typed number land on the same grid, and the grid is the one the engine rounds to
@@ -12,9 +13,9 @@ export const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
 export type LockId = 'free' | 'current' | 'sensor' | '1:1' | '4:3' | '3:2' | '16:9' | '2:1'
 export const LOCKS: { id: LockId; label: string }[] = [
-  { id: 'free', label: 'Free' },
-  { id: 'current', label: 'Keep current shape' },
-  { id: 'sensor', label: 'Sensor shape' },
+  { id: 'free', get label() { return t('region.free') } },
+  { id: 'current', get label() { return t('region.keep_current_shape') } },
+  { id: 'sensor', get label() { return t('region.sensor_shape') } },
   { id: '1:1', label: '1:1' },
   { id: '4:3', label: '4:3' },
   { id: '3:2', label: '3:2' },
@@ -158,13 +159,13 @@ export function setField(cur: Rect, field: Field, raw: number, ratio: number | n
   const v = Math.round(raw)
   let next: Rect
   let note: string | null = null
-  if (!Number.isFinite(raw)) return { rect: cur, note: 'Enter a whole number of pixels.' }
+  if (!Number.isFinite(raw)) return { rect: cur, note: t('region.enter_a_whole_number_of') }
   if (field === 'x' || field === 'y') {
     const max = field === 'x' ? down(s.w - cur.w, l.step_x) : down(s.h - cur.h, l.step_y)
     const step = field === 'x' ? l.step_x : l.step_y
     const val = clamp(nearest(v, step), 0, Math.max(0, max))
-    if (v < 0 || v > max) note = `${field.toUpperCase()} is limited to 0 to ${max} for this size.`
-    else if (val !== v) note = `${field.toUpperCase()} snaps to ${val} (steps of ${step}).`
+    if (v < 0 || v > max) note = t('region.field_is_limited_to_0', { field: field.toUpperCase(), max })
+    else if (val !== v) note = t('region.field_snaps_to_val_steps', { field: field.toUpperCase(), val, step })
     next = { ...cur, [field]: val }
     return { rect: snapRect(next, l, s), note }
   }
@@ -172,19 +173,19 @@ export function setField(cur: Rect, field: Field, raw: number, ratio: number | n
     const step = field === 'w' ? l.step_w : l.step_h
     const lo = field === 'w' ? mn.w : mn.h, hi = field === 'w' ? mx.w : mx.h
     const val = clamp(down(v, step), Math.min(lo, hi), hi)
-    const label = field === 'w' ? 'Width' : 'Height'
-    if (v < lo) note = `${label} is at least ${lo} pixels.`
-    else if (v > hi) note = `${label} is at most ${hi} pixels on this sensor.`
-    else if (val !== v) note = `${label} snaps down to ${val} (steps of ${step}).`
+    const label = field === 'w' ? t('region.width') : t('region.height')
+    if (v < lo) note = t('region.label_is_at_least_lo', { label, lo })
+    else if (v > hi) note = t('region.label_is_at_most_hi', { label, hi })
+    else if (val !== v) note = t('region.label_snaps_down_to_val', { label, val, step })
     next = { ...cur, [field]: val }
     return { rect: snapRect(next, l, s), note }
   }
   // locked: the typed side decides, the other follows
   const wantW = field === 'w' ? v : v * ratio
   const sz = lockedSize(wantW, ratio, l, s)
-  const label = field === 'w' ? 'Width' : 'Height'
+  const label = field === 'w' ? t('region.width') : t('region.height')
   const got = field === 'w' ? sz.w : sz.h
-  if (got !== v) note = `${label} became ${got} to keep the shape and the camera's steps.`
+  if (got !== v) note = t('region.label_became_got_to_keep', { label, got })
   return { rect: snapRect({ ...cur, w: sz.w, h: sz.h }, l, s), note }
 }
 
@@ -223,14 +224,14 @@ export function regionLabel(r: Rect, s: Sensor, l?: Limits, bin = 1): string {
   const b = Math.max(1, bin)
   const size = `${Math.floor(r.w / b)}×${Math.floor(r.h / b)}`
   if (isFull(r, s, l) || isCentred(r, s, l)) return size
-  return `${size} at ${Math.round(r.x / b)}, ${Math.round(r.y / b)}`
+  return t('region.size_at_value_y', { size, value: Math.round(r.x / b), y: Math.round(r.y / b) })
 }
 
 /** How much less data a frame carries than a full frame, as words: "about 4× less data per frame". */
 export function dataNote(r: Rect, s: Sensor): string {
   const ratio = (s.w * s.h) / (r.w * r.h)
-  if (ratio < 1.05) return 'the whole sensor, no saving'
-  return `about ${ratio >= 10 ? Math.round(ratio) : Math.round(ratio * 10) / 10}× less data per frame`
+  if (ratio < 1.05) return t('region.the_whole_sensor_no_saving')
+  return t('region.about_ratio_less_data_per', { ratio: ratio >= 10 ? Math.round(ratio) : Math.round(ratio * 10) / 10 })
 }
 
 /** Client pixels on the picture to sensor pixels (the picture fills its box). */

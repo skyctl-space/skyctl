@@ -58,11 +58,11 @@ impl Engine {
         self.require_no_recording("the flat light does not change")?;
         let c = self.cover.as_mut().ok_or("no flat cover connected")?;
         if !c.dev.has_light() {
-            return Err("this flat cover has no light".into());
+            return Err(crate::msg::keyed("error.this_flat_cover_has_no_light", &[]));
         }
         if let Some(b) = brightness {
             if b > c.dev.brightness_max() {
-                return Err(format!("brightness 0 to {}, not {b}", c.dev.brightness_max()));
+                return Err(crate::msg::keyed("error.brightness_0_to_not", &[("brightness_max", c.dev.brightness_max().to_string()), ("b", b.to_string())]));
             }
             c.dev.set_brightness(b).map_err(s)?;
             c.state.brightness = Some(b);
@@ -135,7 +135,7 @@ impl Engine {
                     c.target_open = None;
                     self.event("flat_cover_at", json!({ "cap": st.cap }));
                     if st.cap == Stuck {
-                        self.notice("error", format!("The flat cover ({name}) says its cap did not get there. Look at it before going on."));
+                        self.notice_key("error", "notice.the_flat_cover_says_its_cap", &[("name", name.to_string())]);
                     }
                 }
                 if changed || arrived {
@@ -146,7 +146,7 @@ impl Engine {
             Err(e) => {
                 let name = c.dev.name();
                 self.close_cover();
-                self.notice("error", format!("The flat cover ({name}) stopped answering ({e}). It is reconnected by itself when it is back."));
+                self.notice_key("error", "notice.the_flat_cover_stopped_answering_it", &[("name", name.to_string()), ("e", e.to_string())]);
                 self.publish();
             }
         }

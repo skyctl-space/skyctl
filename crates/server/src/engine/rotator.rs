@@ -192,10 +192,10 @@ impl Engine {
         let offset = self.rotator_settings.offset_deg;
         let r = self.rotator.as_ref().ok_or("no rotator open")?;
         if [to, by, sky].iter().filter(|v| v.is_some()).count() != 1 {
-            return Err("say where to: an angle (to), a sky angle (sky) or an amount (by), one of them".into());
+            return Err(crate::msg::keyed("error.say_where_to_an_angle_to", &[]));
         }
-        if [to, by, sky].iter().flatten().any(|v| !v.is_finite()) { return Err("the angle must be a number".into()); }
-        if r.hand_control { return Err("the rotator is being turned with its hand control".into()); }
+        if [to, by, sky].iter().flatten().any(|v| !v.is_finite()) { return Err(crate::msg::keyed("error.the_angle_must_be_a_number", &[])); }
+        if r.hand_control { return Err(crate::msg::keyed("error.the_rotator_is_being_turned_with", &[])); }
         if r.stuck { return Err(stuck_message(&r.dev.name(), r.limit)); }
         let from = r.target.unwrap_or(r.angle); // several presses of +10 in a row add up
         let target = match (to, by, sky) {
@@ -206,7 +206,7 @@ impl Engine {
         };
         let (lo, hi) = r.range;
         if target < lo - 0.05 || target > hi + 0.05 {
-            return Err(format!("{target:.1} degrees is outside the range of this rotator ({lo:.1} to {hi:.1}; it cannot turn through the stop)"));
+            return Err(crate::msg::keyed("error.degrees_is_outside_the_range_of", &[("target", format!("{:.1}", target)), ("lo", format!("{:.1}", lo)), ("hi", format!("{:.1}", hi))]));
         }
         self.turn_rotator(target.clamp(lo, hi))?;
         Ok(json!({}))
@@ -246,7 +246,7 @@ impl Engine {
         if reverse.is_none() && label.is_none() { return Ok(json!({})); }
         let r = self.rotator.as_mut().ok_or("no rotator open")?;
         if let Some(on) = reverse {
-            if r.moving { return Err("the direction cannot be changed while the rotator moves".into()); }
+            if r.moving { return Err(crate::msg::keyed("error.the_direction_cannot_be_changed_while", &[])); }
             r.dev.set_reverse(on).map_err(s)?;
             r.reverse = Some(on);
             self.rotator_settings.reverse = Some(on);
@@ -263,9 +263,9 @@ impl Engine {
     /// The picture is at the sky position angle `sky_deg` NOW: the offset from the rotator's angle is kept (under its identity), and every angle
     /// the screen shows and every recording's note says follows it.
     pub(super) fn cmd_rotator_sync(&mut self, sky_deg: f64) -> Reply {
-        if !sky_deg.is_finite() { return Err("the sky angle must be a number".into()); }
+        if !sky_deg.is_finite() { return Err(crate::msg::keyed("error.the_sky_angle_must_be_a", &[])); }
         let r = self.rotator.as_ref().ok_or("no rotator open")?;
-        if r.moving { return Err("wait until the rotator has stopped, then set the sky angle".into()); }
+        if r.moving { return Err(crate::msg::keyed("error.wait_until_the_rotator_has_stopped", &[])); }
         let offset = norm360(sky_deg - r.angle);
         self.rotator_settings.offset_deg = offset;
         self.save_rotator_settings()?;
@@ -400,7 +400,7 @@ impl Engine {
                 if let Some((name, target, limit)) = overdue {
                     log::warn!("rotator {name}: still moving after {} s", limit.as_secs());
                     self.event("rotator_stuck", json!({ "target_deg": target, "after_s": limit.as_secs() }));
-                    self.notice("error", format!("The rotator ({name}) has not said it arrived after {} s. Halt it, or disconnect it and connect it again.", limit.as_secs()));
+                    self.notice_key("error", "notice.the_rotator_has_not_said_it", &[("name", name.to_string()), ("limit", limit.as_secs().to_string())]);
                 }
                 if changed {
                     if !st.moving { let a = st.angle_deg; self.event("rotator_at", json!({ "angle_deg": a, "sky_pa_deg": norm360(a + self.rotator_settings.offset_deg) })); }
@@ -416,7 +416,7 @@ impl Engine {
                 // a rotator that comes and goes (a USB link that keeps resetting) says it once, not every time
                 if self.last_rotator_notice.map_or(true, |t| t.elapsed() >= NOTICE_GAP) {
                     self.last_rotator_notice = Some(Instant::now());
-                    self.notice("error", format!("The rotator ({name}) stopped answering ({e}). It is reconnected by itself when it is back."));
+                    self.notice_key("error", "notice.the_rotator_stopped_answering_it_is", &[("name", name.to_string()), ("e", e.to_string())]);
                 } else {
                     log::warn!("rotator {name} stopped answering again ({e})");
                 }

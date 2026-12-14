@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, useAction } from './ui'
+import { t, rich } from '../i18n'
 
 interface Found { driver: string; id: string; name: string }
 
@@ -28,17 +29,17 @@ export function FilterWheelPanel({ status }: { status: Status | null }) {
   if (!w) {
     return (
       <div>
-        <p className="hint-text">No filter wheel is connected. A ToupTek EFW is found through the ToupTek library when it is plugged in; if it is not, press Rescan.</p>
+        <p className="hint-text">{t('filterwheelpanel.no_filter_wheel_is_connected')}</p>
         <div className="field">
-          <label htmlFor="efw-pick">Filter wheel</label>
+          <label htmlFor="efw-pick">{t('filterwheelpanel.filter_wheel')}</label>
           <select id="efw-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
-            {list.length === 0 && <option value="">no filter wheels found</option>}
+            {list.length === 0 && <option value="">{t('filterwheelpanel.no_filter_wheels_found')}</option>}
             {list.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
           </select>
         </div>
         <div className="btnrow">
-          <button type="button" onClick={rescan}>Rescan</button>
-          <button type="button" className="primary grow" disabled={!sel} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/filter-wheel/open', { driver, id })) }}>Connect filter wheel</button>
+          <button type="button" onClick={rescan}>{t('filterwheelpanel.rescan')}</button>
+          <button type="button" className="primary grow" disabled={!sel} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/filter-wheel/open', { driver, id })) }}>{t('filterwheelpanel.connect_filter_wheel')}</button>
         </div>
         <ErrorLine error={err} />
       </div>
@@ -47,17 +48,17 @@ export function FilterWheelPanel({ status }: { status: Status | null }) {
 
   return (
     <div className="filterwheel">
-      {w.driver === 'playerone' && <p className="hint-text" role="note">This driver for the Player One filter wheel has not been tried on a real wheel yet. Watch the first turns and tell us how it went.</p>}
-      {w.driver === 'toupcam' && <p className="hint-text" role="note">This driver for the ToupTek filter wheel has not been tried on many units yet. Watch the first turns and tell us how it went.</p>}
-      <p className="hint-text" aria-live="polite" title={w.identity ? `Serial ${w.identity}: the filter names are kept for this wheel, on any USB port` : undefined}>
-        {w.moving ? <>Turning{w.target != null ? <> to <b>{w.filters[w.target]}</b></> : ''}…</> : <>In the light path: <b>{w.filter ?? '?'}</b> (slot {(w.position ?? 0) + 1} of {w.slots})</>}
+      {w.driver === 'playerone' && <p className="hint-text" role="note">{t('filterwheelpanel.this_driver_for_the_player')}</p>}
+      {w.driver === 'toupcam' && <p className="hint-text" role="note">{t('filterwheelpanel.this_driver_for_the_touptek')}</p>}
+      <p className="hint-text" aria-live="polite" title={w.identity ? t('filterwheelpanel.serial_identity_the_filter_names', { identity: w.identity }) : undefined}>
+        {w.moving ? <>{t('filterwheelpanel.turning')}{w.target != null ? <>{' '}{rich('filterwheelpanel.to_filters', { filters: w.filters[w.target] })}</> : ''}…</> : <>{rich('filterwheelpanel.in_the_light_path_filter', { filter: w.filter ?? '?', position: (w.position ?? 0) + 1, slots: w.slots })}</>}
       </p>
-      <p className="hint-text">The filter buttons are in the rail beside the picture (Filter wheel).</p>
+      <p className="hint-text">{t('filterwheelpanel.the_filter_buttons_are_in')}</p>
       {w.stuck && (
         <div role="alert">
-          <p className="hint-text">The wheel has not said it arrived after 15 s. Reconnect it: it turns to find its reference, then the filters can be chosen again.</p>
+          <p className="hint-text">{t('filterwheelpanel.the_wheel_has_not_said')}</p>
           <div className="btnrow tight">
-            <button type="button" className="primary grow" onClick={() => run(async () => { await api('POST', '/filter-wheel/close'); await api('POST', '/filter-wheel/open', { driver: w.driver, id: w.id }) })}>Reconnect filter wheel</button>
+            <button type="button" className="primary grow" onClick={() => run(async () => { await api('POST', '/filter-wheel/close'); await api('POST', '/filter-wheel/open', { driver: w.driver, id: w.id }) })}>{t('filterwheelpanel.reconnect_filter_wheel')}</button>
           </div>
         </div>
       )}
@@ -66,29 +67,29 @@ export function FilterWheelPanel({ status }: { status: Status | null }) {
           <div className="grid2">
             {Array.from({ length: w.slots }, (_, i) => (
               <div className="field" key={i}>
-                <label htmlFor={`efw-name-${i}`}>Slot {i + 1}</label>
-                <input id={`efw-name-${i}`} maxLength={24} value={names[i] ?? ''} placeholder={`Slot ${i + 1}`} onChange={(e) => setNames((n) => { const c = [...n]; c[i] = e.target.value; return c })} />
+                <label htmlFor={`efw-name-${i}`}>{t('filterwheelpanel.slot_number', { number: i + 1 })}</label>
+                <input id={`efw-name-${i}`} maxLength={24} value={names[i] ?? ''} placeholder={t('filterwheelpanel.slot_number', { number: i + 1 })} onChange={(e) => setNames((n) => { const c = [...n]; c[i] = e.target.value; return c })} />
               </div>
             ))}
           </div>
           <div className="btnrow tight">
-            <button type="button" className="grow" onClick={() => setEditing(false)}>Cancel</button>
-            <button type="button" className="primary grow" onClick={() => run(async () => { await api('PUT', '/filter-wheel/settings', { names: Array.from({ length: w.slots }, (_, i) => names[i] ?? '') }); setEditing(false) })}>Save names</button>
+            <button type="button" className="grow" onClick={() => setEditing(false)}>{t('filterwheelpanel.cancel')}</button>
+            <button type="button" className="primary grow" onClick={() => run(async () => { await api('PUT', '/filter-wheel/settings', { names: Array.from({ length: w.slots }, (_, i) => names[i] ?? '') }); setEditing(false) })}>{t('filterwheelpanel.save_names')}</button>
           </div>
         </div>
       ) : (
         <>
           {w.slot_choices.length > 0 && (
             <div className="field">
-              <label htmlFor="efw-slots">Slots in the wheel</label>
+              <label htmlFor="efw-slots">{t('filterwheelpanel.slots_in_the_wheel')}</label>
               <select id="efw-slots" value={w.slots} disabled={w.moving} onChange={(e) => run(() => api('PUT', '/filter-wheel/settings', { slots: parseInt(e.target.value, 10) }))}>
-                {w.slot_choices.map((n) => <option key={n} value={n}>{n} slots</option>)}
+                {w.slot_choices.map((n) => <option key={n} value={n}>{t('filterwheelpanel.number_slots', { number: n })}</option>)}
               </select>
             </div>
           )}
           <div className="btnrow tight">
-            <button type="button" className="grow" onClick={() => setEditing(true)}>Name the filters…</button>
-            <button type="button" className="quiet" onClick={() => run(() => api('POST', '/filter-wheel/close'))}>Disconnect</button>
+            <button type="button" className="grow" onClick={() => setEditing(true)}>{t('filterwheelpanel.name_the_filters')}</button>
+            <button type="button" className="quiet" onClick={() => run(() => api('POST', '/filter-wheel/close'))}>{t('filterwheelpanel.disconnect')}</button>
           </div>
         </>
       )}

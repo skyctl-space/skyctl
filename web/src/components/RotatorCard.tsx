@@ -3,6 +3,7 @@ import { api, Status } from '../api'
 import { useCard } from '../pictureCard'
 import { ErrorLine, Switch, useAction } from './ui'
 import { PictureCard } from './PictureCard'
+import { t as tx } from '../i18n'
 
 const STEPS = [-90, -10, -1, 1, 10, 90] as const
 
@@ -19,12 +20,12 @@ function Dial({ sky, onPick }: { sky: number; onPick: (deg: number) => void }) {
     onPick(Math.round(norm((Math.atan2(dx, -dy) * 180) / Math.PI)))
   }
   return (
-    <svg className="rot-dial" viewBox="-60 -60 120 120" role="img" aria-label={`Rotator dial at ${fmt(sky)}`} onClick={pick}>
+    <svg className="rot-dial" viewBox="-60 -60 120 120" role="img" aria-label={tx('rotatorcard.rotator_dial_at_sky', { sky: fmt(sky) })} onClick={pick}>
       <circle r="54" className="rot-ring" />
       {ticks.map((t) => (
         <g key={t} transform={`rotate(${t})`}>
           <line y1="-54" y2={t % 90 === 0 ? -44 : -49} className="rot-tick" />
-          {t % 90 === 0 && <text y="-34" textAnchor="middle" className="rot-num" transform={`rotate(${-t} 0 -34)`}>{t}</text>}
+          {t % 90 === 0 && <text y="-34" textAnchor="middle" className="rot-num" transform={tx('rotatorcard.rotate_value_0_34', { value: -t })}>{t}</text>}
         </g>
       ))}
       <g transform={`rotate(${norm(sky)})`}>
@@ -52,42 +53,42 @@ export function RotatorCard({ status }: { status: Status | null }) {
   if (!open || !r) return null
   const recording = !!status && status.capture.state !== 'idle'
   const from = r.target_deg ?? r.angle_deg
-  const off = recording ? 'The rotator does not turn while a recording runs: it would spoil the frames being taken. Stop the recording first.' : r.hand_control ? 'The rotator is being turned with its hand control.' : r.stuck ? 'The rotator has not said it arrived. Halt it, or disconnect and connect it again on the Camera tab.' : null
+  const off = recording ? tx('rotatorcard.the_rotator_does_not_turn') : r.hand_control ? tx('rotatorcard.the_rotator_is_being_turned') : r.stuck ? tx('rotatorcard.the_rotator_has_not_said') : null
   const reachable = (by: number) => from + by >= r.min_deg - 0.05 && from + by <= r.max_deg + 0.05
   const toNum = parseFloat(to)
   const target = r.target_deg != null ? norm(r.target_deg + r.offset_deg) : null
-  const halt = r.moving ? <button type="button" className="danger solve-stop" onClick={() => run(() => api('POST', '/rotator/halt'))}>Halt</button> : null
+  const halt = r.moving ? <button type="button" className="danger solve-stop" onClick={() => run(() => api('POST', '/rotator/halt'))}>{tx('rotatorcard.halt')}</button> : null
   return (
-    <PictureCard id="rotator" home="left" title={r.label ?? 'Rotator'} label="Rotator" testId="rotator-card" onClose={closeIt} extra={halt}>
+    <PictureCard id="rotator" home="left" title={r.label ?? tx('rotatorcard.rotator')} label={tx('rotatorcard.rotator')} testId="rotator-card" onClose={closeIt} extra={halt}>
       <div className="rot-top">
         <Dial sky={r.sky_pa_deg} onPick={(d) => setTo(String(d))} />
         <output className="rot-read" aria-live="polite" data-testid="rotator-angle">
           <b>{fmt(r.sky_pa_deg)}</b>
-          <span className="muted"> sky angle</span>
-          <span className="muted rot-sub">{r.moving ? <>turning{target != null ? <> to {fmt(target)}</> : ''}…</> : <>rotator {fmt(r.angle_deg)}</>}</span>
+          <span className="muted">{' '}{tx('rotatorcard.sky_angle')}</span>
+          <span className="muted rot-sub">{r.moving ? <>{tx('rotatorcard.turning')}{target != null ? <>{' '}{tx('rotatorcard.to_target', { target: fmt(target) })}</> : ''}…</> : <>{tx('rotatorcard.rotator_angle_deg', { angle_deg: fmt(r.angle_deg) })}</>}</span>
         </output>
       </div>
-      <div className="rot-steps" role="group" aria-label="Turn by">
+      <div className="rot-steps" role="group" aria-label={tx('rotatorcard.turn_by')}>
         {STEPS.map((s) => (
-          <button key={s} type="button" disabled={!!off || !reachable(s)} aria-label={`Turn by ${s} degrees`} onClick={() => run(() => api('POST', '/rotator/move', { by: s }))}>{s < 0 ? '−' : '+'}{Math.abs(s)}</button>
+          <button key={s} type="button" disabled={!!off || !reachable(s)} aria-label={tx('rotatorcard.turn_by_seconds_degrees', { seconds: s })} onClick={() => run(() => api('POST', '/rotator/move', { by: s }))}>{s < 0 ? '−' : '+'}{Math.abs(s)}</button>
         ))}
       </div>
       <form className="rot-go" onSubmit={(e) => { e.preventDefault(); if (Number.isFinite(toNum)) run(() => api('POST', '/rotator/move', { sky: norm(toNum) })) }}>
-        <label htmlFor="rot-to">Angle (degrees)</label>
+        <label htmlFor="rot-to">{tx('rotatorcard.angle_degrees')}</label>
         <input id="rot-to" type="number" inputMode="decimal" step="0.1" min={0} max={360} value={to} placeholder={r.sky_pa_deg.toFixed(1)} onChange={(e) => setTo(e.target.value)} />
-        <button type="submit" className="primary" disabled={!!off || !Number.isFinite(toNum)}>Go to angle</button>
-        <button type="button" className="danger" disabled={!r.moving} onClick={() => run(() => api('POST', '/rotator/halt'))}>Halt</button>
+        <button type="submit" className="primary" disabled={!!off || !Number.isFinite(toNum)}>{tx('rotatorcard.go_to_angle')}</button>
+        <button type="button" className="danger" disabled={!r.moving} onClick={() => run(() => api('POST', '/rotator/halt'))}>{tx('rotatorcard.halt')}</button>
       </form>
       {off && <p className="gate-why hint-text" role="note">{off}</p>}
-      {r.reverse != null && <Switch checked={r.reverse} disabled={r.moving} label="Reverse direction" hint="Check which way the picture turns after changing it, and set the sky angle again." onChange={(v) => run(() => api('PUT', '/rotator/settings', { reverse: v }))} />}
+      {r.reverse != null && <Switch checked={r.reverse} disabled={r.moving} label={tx('rotatorcard.reverse_direction')} hint={tx('rotatorcard.check_which_way_the_picture')} onChange={(v) => run(() => api('PUT', '/rotator/settings', { reverse: v }))} />}
       <details className="rot-sync">
-        <summary>Set sky angle…</summary>
+        <summary>{tx('rotatorcard.set_sky_angle')}</summary>
         <form onSubmit={(e) => { e.preventDefault(); const v = parseFloat(sync); if (Number.isFinite(v)) run(async () => { await api('POST', '/rotator/sync', { sky: norm(v) }); setSync('') }) }}>
-          <p className="hint-text">Tell the app which sky position angle the picture is at right now (nothing turns). It is kept for this rotator and written into every recording.</p>
-          <label htmlFor="rot-sync">Sky angle now (degrees)</label>
+          <p className="hint-text">{tx('rotatorcard.tell_the_app_which_sky')}</p>
+          <label htmlFor="rot-sync">{tx('rotatorcard.sky_angle_now_degrees')}</label>
           <div className="btnrow tight">
             <input id="rot-sync" type="number" inputMode="decimal" step="0.1" min={0} max={360} value={sync} onChange={(e) => setSync(e.target.value)} />
-            <button type="submit" disabled={r.moving || !Number.isFinite(parseFloat(sync))}>Set sky angle</button>
+            <button type="submit" disabled={r.moving || !Number.isFinite(parseFloat(sync))}>{tx('rotatorcard.set_sky_angle_2')}</button>
           </div>
         </form>
       </details>

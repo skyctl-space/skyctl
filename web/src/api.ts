@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Params, t, tr } from './i18n'
 
 export interface Control { id: string; label: string; min: number; max: number; step: number; value: number; unit: string | null; log: boolean }
 export interface Cooler { available: boolean; on: boolean; target_c: number | null; target_min_c: number | null; target_max_c: number | null; power_pct: number | null; temp_c: number | null; fan: boolean | null; heater: boolean | null }
@@ -81,7 +82,7 @@ export interface Status {
     dir: string
   }
   /** The last plate solve: where the picture points and how far the mount is from that. */
-  solve?: { phase: 'solving' | 'solved' | 'failed' | 'cancelled'; message: string; at_unix: number; seconds: number | null; limit_seconds?: number | null; stars: number | null; ra_hours: number | null; dec_deg: number | null; ra_j2000_hours: number | null; dec_j2000_deg: number | null; offset_arcmin: number | null; rotation_deg: number | null; scale_arcsec_px: number | null; synced: boolean; simulated: boolean } | null
+  solve?: { phase: 'solving' | 'solved' | 'failed' | 'cancelled'; message: string; message_key?: string; message_params?: Params; at_unix: number; seconds: number | null; limit_seconds?: number | null; stars: number | null; ra_hours: number | null; dec_deg: number | null; ra_j2000_hours: number | null; dec_j2000_deg: number | null; offset_arcmin: number | null; rotation_deg: number | null; scale_arcsec_px: number | null; synced: boolean; simulated: boolean } | null
   flip?: FlipStatus | null
   sun_held?: boolean
   auto_flip?: { enabled: boolean; record_min: number; flip_min: number; stage: 'off' | 'waiting' | 'recorded' | 'flipping' | 'done' | 'late'; message: string; resume_pending: boolean }
@@ -131,11 +132,14 @@ export interface Status {
   /** A camera on the USB bus that cannot be used because the maker's library is missing or would not load, with what to do. */
   camera_sdk?: { driver: string; vendor: string; product: string; kind: 'missing' | 'cannot_load'; text: string; detail: string }[]
   error: string | null
+  /** the key and parameters of `error` when it has them (ADR 0053) */
+  error_key?: string
+  error_params?: Params
   seq: number
 }
 export interface UsbTrouble { camera_drops: number; camera_drops_hour: number; drive_losses: number; drive_losses_hour: number; last_at: number; last_what: string; drive_link_mbps?: number | null; camera_link_mbps?: number | null }
 /** Something to know about, shown until dismissed. */
-export interface Notice { id: number; level: 'error' | 'warning' | 'info'; text: string; at: string; acked: boolean }
+export interface Notice { id: number; level: 'error' | 'warning' | 'info'; text: string; /** the message's stable name and parameters (ADR 0053): the page translates by key and shows `text` otherwise */ key?: string; params?: Params; at: string; acked: boolean }
 export type AfterMode = 'video' | 'video_stack' | 'stack_only' | 'best_frames'
 /** What happens after each burst, and whether the stacker is there to do it. */
 export interface AfterBurst { mode: AfterMode; stack_keep_percent: number; raw_keep_percent: number; margin: number; stacker_connected: boolean; stacking: number; stacked: number; last: string | null; stack_s_per_frame: number; /** seconds the stacker is expected to need for the bursts handed to it (null: none is being stacked) */ stack_left_s?: number | null; /** frames of those bursts */ stack_frames?: number | null }
@@ -146,7 +150,7 @@ let uiError: string | null = null
 let uiErrorAt = 0
 const uiErrorListeners = new Set<() => void>()
 export function reportError(e: unknown, what: string) {
-  const msg = `${what} failed: ${e instanceof Error ? e.message : String(e)}`
+  const msg = t('api.what_failed_error', { what, error: e instanceof Error ? e.message : String(e) })
   if (msg === uiError && Date.now() - uiErrorAt < 30_000) return
   uiError = msg
   uiErrorAt = Date.now()
@@ -162,33 +166,35 @@ export function useUiError(): [string | null, () => void] {
  * The server's refusals are short ("a capture is running"). The UI adds what to do next, in the words of the tabs, so no refusal is a dead end.
  * Matched on the start of the message (lower case); unknown messages pass through unchanged.
  */
+/** What the UI says for a refusal it knows: matched on the server's English (lower case), said by key so it is translated. */
 const HINTS: [RegExp, string][] = [
-  [/^a capture is running$/, 'A capture is running. Stop it first (Record tab), then try again.'],
-  [/^already calibrating\/guiding$/, 'Already calibrating or guiding. Press Stop guiding on the Track tab first.'],
-  [/^calibrate first$/, 'Calibrate first: open the Track tab and press Calibrate.'],
-  [/^start tracking first$/, 'Start tracking first: open the Track tab and press Start tracking.'],
-  [/^target is lost$/, 'The target is lost. Slew it back into view (Aim tab) or start tracking again (Track tab).'],
-  [/^no mount connected$/, 'No mount is connected. Connect it on the Aim tab.'],
-  [/^no camera open$/, 'No camera is open. Open one on the Camera tab.'],
-  [/^enable the mount's sky tracking first$/, "Turn on the mount's solar tracking first (Aim tab, or the button on the Track tab)."],
-  [/^stop guiding before slewing manually$/, 'Stop guiding before slewing by hand: press Stop guiding on the Track tab.'],
-  [/^no frame received yet$/, 'No picture has arrived yet. Wait until the live view shows one, then try again.'],
-  [/^not while capturing flats$/, 'Not while flats are being captured. Wait until they finish or stop them (Record tab).'],
-  [/^nothing is being captured$/, 'Nothing is being captured, so there is nothing to stop or pause.'],
-  [/^a goto is running: press stop first$/, 'A Go to is running. Press STOP on the Aim tab first, then try again.'],
+  [/^a capture is running$/, 'hint.capture_running'],
+  [/^already calibrating\/guiding$/, 'hint.already_guiding'],
+  [/^calibrate first$/, 'hint.calibrate_first'],
+  [/^start tracking first$/, 'hint.start_tracking_first'],
+  [/^target is lost$/, 'hint.target_lost'],
+  [/^no mount connected$/, 'hint.no_mount'],
+  [/^no camera open$/, 'hint.no_camera'],
+  [/^enable the mount's sky tracking first$/, 'hint.enable_tracking_first'],
+  [/^stop guiding before slewing manually$/, 'hint.stop_guiding_first'],
+  [/^no frame received yet$/, 'hint.no_frame'],
+  [/^not while capturing flats$/, 'hint.not_while_flats'],
+  [/^nothing is being captured$/, 'hint.nothing_captured'],
+  [/^a goto is running: press stop first$/, 'hint.goto_running'],
 ]
+
 export function withHint(message: string): string {
   const m = message.trim().toLowerCase()
   const h = HINTS.find(([re]) => re.test(m))
-  return h ? h[1] : message
+  return h ? t(h[1]) : message
 }
 
 /** The text of a calibration failure, said as what to do (the engine's own wording is for the log). */
-export const CALIBRATION_FAILED = 'Calibration failed: the picture did not move along two different directions. Check that the Sun is in view and the mount is tracking, then Calibrate again.'
+export const calibrationFailed = () => t('api.calibration_failed')
 export const isCalibrationFailure = (e: string | null | undefined) => !!e && /^calibration failed/i.test(e)
 /** Engine messages in the status bar, with what to do where the engine only says what happened. */
-export function explainStatus(text: string): string {
-  return isCalibrationFailure(text) ? CALIBRATION_FAILED : text
+export function explainStatus(text: string, key?: string | null, params?: Params | null): string {
+  return isCalibrationFailure(text) ? calibrationFailed() : tr(key, params, text)
 }
 
 export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
@@ -198,7 +204,13 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(withHint((j as { error?: string }).error ?? r.statusText))
+  if (!r.ok) {
+    // the page's own hint for a refusal it knows; else the server's message by its key (ADR 0053), else its English text
+    const e = j as { error?: string; key?: string; params?: Params }
+    const english = e.error ?? r.statusText
+    const hinted = withHint(english)
+    throw new Error(hinted !== english ? hinted : tr(e.key, e.params, english))
+  }
   return j as T
 }
 

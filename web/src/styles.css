@@ -1587,3 +1587,11 @@ fieldset.locked:disabled { opacity: .55; }
 .field-pair .field:only-child { grid-column: 1 / -1; }
 .sum-age { white-space: nowrap; }
 @media (max-width: 345px) { .sum-age { display: none; } }
+
+/* the language: a small control in the header (codes) and a list in More (names); terms kept in English are italic */
+.langsel { width: auto; min-width: 44px; min-height: 36px; padding: 0 .35rem; background-image: none; text-align: center; text-align-last: center; font-size: .85rem; font-weight: 700; border-radius: var(--radius); }
+/* the header has no room for it on a narrow phone or a phone on its side: the first-run guide and More have the language (and the guide opens on first use) */
+@media (max-width: 400px), (max-height: 520px) and (max-width: 700px) { .langsel { display: none; } }
+.lang-buttons button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+@media (pointer: coarse) { .langsel { min-height: 44px; } }
+.en-term { font-style: italic; }

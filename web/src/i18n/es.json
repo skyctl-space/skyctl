@@ -1,0 +1,18 @@
+{
+  "app.tab_aim": "Apuntado",
+  "app.tab_camera": "Cámara",
+  "app.tab_focus": "Enfoque",
+  "app.tab_more": "Más",
+  "app.tab_record": "Grabación",
+  "app.tab_track": "Seguimiento",
+  "lang.auto": "Automático (el idioma del navegador: {name})",
+  "lang.hint": "El idioma de la página en este dispositivo. Los términos que se quedan en inglés (*stack*, *flat*, *dark*, *gain*...) se escriben en inglés en todos los idiomas. Los registros del servidor y la API siguen en inglés.",
+  "lang.label": "Idioma",
+  "lang.switch": "Idioma",
+  "messages.camera_dropped_one": "la cámara se desconectó {count} vez",
+  "messages.camera_dropped_other": "la cámara se desconectó {count} veces",
+  "messages.drive_lost_one": "se perdió la unidad de grabación {count} vez",
+  "messages.drive_lost_other": "se perdió la unidad de grabación {count} veces",
+  "moretab.language": "Idioma",
+  "srv.notice.dry_run_the_pi_would_be": "Simulacro: el Pi se apagaría ahora."
+}

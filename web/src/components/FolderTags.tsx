@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { ErrorLine } from './ui'
+import { t as tx, rich } from '../i18n'
 
 interface Tag { full: string; tag: string }
 interface Tags { camera: Tag[]; setup: Tag[] }
@@ -20,7 +21,7 @@ export function FolderTags() {
     setErr(null); setSaved(null)
     try {
       await api('PUT', '/tags', { scope, full: t.full, tag: next })
-      setSaved(`${t.full}: new folders and files use ${next}.`)
+      setSaved(tx('foldertags.full_new_folders_and_files', { full: t.full, next }))
       setDraft((d) => { const c = { ...d }; delete c[key]; return c })
       load()
     } catch (e) { setErr((e as Error).message) }
@@ -32,17 +33,17 @@ export function FolderTags() {
         <label htmlFor={`tag-${key}`}>{t.full}</label>
         <div className="btnrow tight">
           <input id={`tag-${key}`} className="grow" value={draft[key] ?? t.tag} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') save(scope, t) }} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-          <button type="button" disabled={(draft[key] ?? t.tag).trim() === t.tag} onClick={() => save(scope, t)}>Save</button>
+          <button type="button" disabled={(draft[key] ?? t.tag).trim() === t.tag} onClick={() => save(scope, t)}>{tx('foldertags.save')}</button>
         </div>
       </div>
     )
   })
   return (
     <div>
-      <p className="hint-text">Folders and files are named <b>target_camera_setup</b>, for example saturn_ASI533MC-Pro_c11-barlow2x. These are the camera and setup parts. Use letters, digits and dashes (up to 24). A rename applies to new folders and files; the ones already on the drive keep their names.</p>
-      {tags && tags.camera.length > 0 && <><h4>Cameras</h4>{rows('camera', tags.camera)}</>}
-      {tags && tags.setup.length > 0 && <><h4>Optical setups</h4>{rows('setup', tags.setup)}</>}
-      {tags && tags.camera.length === 0 && tags.setup.length === 0 && <p className="hint-text">Open a camera or save an optical setup and it appears here.</p>}
+      <p className="hint-text">{rich('foldertags.folders_and_files_are_named')}</p>
+      {tags && tags.camera.length > 0 && <><h4>{tx('foldertags.cameras')}</h4>{rows('camera', tags.camera)}</>}
+      {tags && tags.setup.length > 0 && <><h4>{tx('foldertags.optical_setups')}</h4>{rows('setup', tags.setup)}</>}
+      {tags && tags.camera.length === 0 && tags.setup.length === 0 && <p className="hint-text">{tx('foldertags.open_a_camera_or_save')}</p>}
       {saved && <div className="hint-text" role="status">{saved}</div>}
       <ErrorLine error={err} />
     </div>

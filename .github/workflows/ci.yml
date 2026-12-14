@@ -59,6 +59,8 @@ jobs:
         run: cargo test --workspace
       - name: The walkthrough and glossary pages match the app's tour content
         run: node web/scripts/gen-guide-docs.mjs --check
+      - name: The translation files (every key used exists, no file has a key English lacks, parameters, numbers and units kept, the server's messages match its catalog)
+        run: node web/scripts/check-i18n.mjs
       - name: The MCP server for agents (against a mock Pi that serves the committed API description)
         run: python3 scripts/test_rustflare_mcp.py
       - name: The diagnostic collector (what it removes, that a bare machine still gives a bundle)

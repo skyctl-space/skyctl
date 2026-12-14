@@ -6,6 +6,7 @@ import { noun, profileOf, why } from '../profile'
 import { Why } from './Profile'
 import { PictureCard } from './PictureCard'
 import { useCard } from '../pictureCard'
+import { t } from '../i18n'
 
 /** How the picture is shown (display only: recordings are untouched). Opened from the picture's rail; it used to be a row in More. */
 function DisplaySettings({ d, set, reset, status }: { d: Display; set: (p: Partial<Display>) => void; reset: () => void; status: Status | null }) {
@@ -16,37 +17,37 @@ function DisplaySettings({ d, set, reset, status }: { d: Display; set: (p: Parti
   const Nn = noun(prof)[0].toUpperCase() + noun(prof).slice(1)
   return (
     <div>
-      <h2 className="subhead">Image</h2>
-      <Switch label="Auto-stretch" checked={stretch} onChange={setStretch} hint="Brightens dim 16-bit frames (everyone's preview)." />
-      <Switch label="Prominence view (software coronagraph)" checked={!!status?.coronagraph?.enabled} disabled={!status?.sun || !!noCorona} describedBy="why-corona" onChange={(on) => api('PUT', '/coronagraph', { enabled: on, scale: status?.coronagraph?.scale ?? 1.03 }).catch((e) => reportError(e, 'Prominence view'))} hint={status?.sun ? 'Blacks out the Sun disc in the live view so the faint prominences and limb show. Viewing only: recordings are untouched.' : 'Needs the Sun in view.'} />
-      <Why id="why-corona" text={noCorona} subject="Prominence view" />
-      {status?.coronagraph?.enabled && <RangeField label="Mask size" value={status.coronagraph.scale} min={0.9} max={1.2} step={0.005} show={`${Math.round(status.coronagraph.scale * 100)}% of the disc`} onChange={(v) => api('PUT', '/coronagraph', { enabled: true, scale: v }).catch((e) => reportError(e, 'Prominence view'))} />}
-      <RangeField label="Brightness" value={d.brightness} min={0.3} max={4} step={0.05} show={d.brightness.toFixed(2)} onChange={(v) => set({ brightness: v })} />
-      <RangeField label="Contrast" value={d.contrast} min={0.3} max={4} step={0.05} show={d.contrast.toFixed(2)} onChange={(v) => set({ contrast: v })} />
-      <RangeField label="Gamma" value={d.gamma} min={0.3} max={3} step={0.05} show={d.gamma.toFixed(2)} onChange={(v) => set({ gamma: v })} />
-      <Field label="Colour">
+      <h2 className="subhead">{t('displaycard.image')}</h2>
+      <Switch label={t('displaycard.auto_stretch')} checked={stretch} onChange={setStretch} hint={t('displaycard.brightens_dim_16_bit_frames')} />
+      <Switch label={t('displaycard.prominence_view_software_coronagraph')} checked={!!status?.coronagraph?.enabled} disabled={!status?.sun || !!noCorona} describedBy="why-corona" onChange={(on) => api('PUT', '/coronagraph', { enabled: on, scale: status?.coronagraph?.scale ?? 1.03 }).catch((e) => reportError(e, t('displaycard.prominence_view')))} hint={status?.sun ? t('displaycard.blacks_out_the_sun_disc') : t('displaycard.needs_the_sun_in_view')} />
+      <Why id="why-corona" text={noCorona} subject={t('displaycard.prominence_view')} />
+      {status?.coronagraph?.enabled && <RangeField label={t('displaycard.mask_size')} value={status.coronagraph.scale} min={0.9} max={1.2} step={0.005} show={t('displaycard.scale_of_the_disc', { scale: Math.round(status.coronagraph.scale * 100) })} onChange={(v) => api('PUT', '/coronagraph', { enabled: true, scale: v }).catch((e) => reportError(e, t('displaycard.prominence_view')))} />}
+      <RangeField label={t('displaycard.brightness')} value={d.brightness} min={0.3} max={4} step={0.05} show={d.brightness.toFixed(2)} onChange={(v) => set({ brightness: v })} />
+      <RangeField label={t('displaycard.contrast')} value={d.contrast} min={0.3} max={4} step={0.05} show={d.contrast.toFixed(2)} onChange={(v) => set({ contrast: v })} />
+      <RangeField label={t('displaycard.gamma')} value={d.gamma} min={0.3} max={3} step={0.05} show={d.gamma.toFixed(2)} onChange={(v) => set({ gamma: v })} />
+      <Field label={t('displaycard.colour')}>
         {(id) => (
           <select id={id} value={d.tint} onChange={(e) => set({ tint: e.target.value as Display['tint'] })}>
-            <option value="none">Grayscale</option><option value="orange">H-alpha orange</option><option value="red">Deep red</option>
+            <option value="none">{t('displaycard.grayscale')}</option><option value="orange">{t('displaycard.h_alpha_orange')}</option><option value="red">{t('displaycard.deep_red')}</option>
           </select>
         )}
       </Field>
-      <Switch label="Invert" checked={d.invert} onChange={(on) => set({ invert: on })} />
-      <h2 className="subhead">Overlays</h2>
-      <Switch label="Crosshair" checked={d.crosshair} onChange={(on) => set({ crosshair: on })} />
-      <Switch label="Rule-of-thirds grid" checked={d.grid} onChange={(on) => set({ grid: on })} />
-      <Switch label="Show overlays" checked={d.overlays} onChange={(on) => set({ overlays: on })} hint="Off shows the bare image (also the eye button on the live view)." />
-      <Switch label={`${Nn} edge circle`} checked={d.sunOutline} disabled={!!noCircle} describedBy="why-circle" onChange={(on) => set({ sunOutline: on })} />
-      <Why id="why-circle" text={noCircle} subject={`${Nn} edge circle`} />
-      <Switch label={`${Nn} centre dot and arrow`} checked={d.sunCentre} onChange={(on) => set({ sunCentre: on })} />
-      <RangeField label="Bullseye rings" value={d.rings} min={0} max={8} step={1} show={d.rings ? String(d.rings) : 'off'} onChange={(v) => set({ rings: Math.round(v) })} />
-      <RangeField label="Ring size" value={d.ringSize} min={3} max={50} step={1} show={`${d.ringSize}%`} onChange={(v) => set({ ringSize: Math.round(v) })} />
-      <h2 className="subhead">Stream</h2>
-      <Field label="Preview fps" hint="Lower saves Wi-Fi.">
+      <Switch label={t('displaycard.invert')} checked={d.invert} onChange={(on) => set({ invert: on })} />
+      <h2 className="subhead">{t('displaycard.overlays')}</h2>
+      <Switch label={t('displaycard.crosshair')} checked={d.crosshair} onChange={(on) => set({ crosshair: on })} />
+      <Switch label={t('displaycard.rule_of_thirds_grid')} checked={d.grid} onChange={(on) => set({ grid: on })} />
+      <Switch label={t('displaycard.show_overlays')} checked={d.overlays} onChange={(on) => set({ overlays: on })} hint={t('displaycard.off_shows_the_bare_image')} />
+      <Switch label={t('displaycard.nn_edge_circle', { Nn })} checked={d.sunOutline} disabled={!!noCircle} describedBy="why-circle" onChange={(on) => set({ sunOutline: on })} />
+      <Why id="why-circle" text={noCircle} subject={t('displaycard.nn_edge_circle', { Nn })} />
+      <Switch label={t('displaycard.nn_centre_dot_and_arrow', { Nn })} checked={d.sunCentre} onChange={(on) => set({ sunCentre: on })} />
+      <RangeField label={t('displaycard.bullseye_rings')} value={d.rings} min={0} max={8} step={1} show={d.rings ? String(d.rings) : 'off'} onChange={(v) => set({ rings: Math.round(v) })} />
+      <RangeField label={t('displaycard.ring_size')} value={d.ringSize} min={3} max={50} step={1} show={`${d.ringSize}%`} onChange={(v) => set({ ringSize: Math.round(v) })} />
+      <h2 className="subhead">{t('displaycard.stream')}</h2>
+      <Field label={t('displaycard.preview_fps')} hint={t('displaycard.lower_saves_wi_fi')}>
         {(id) => <select id={id} value={d.fps} onChange={(e) => set({ fps: parseInt(e.target.value) })}>{[2, 5, 10, 15, 30].map((f) => <option key={f} value={f}>{f}</option>)}</select>}
       </Field>
-      <p className="hint-text">Zoom: use the + and − buttons on the live view, or wheel to zoom, drag to pan, double-click to reset ({d.zoom.toFixed(1)}×).</p>
-      <button type="button" className="wide" onClick={reset}>Reset display</button>
+      <p className="hint-text">{t('displaycard.zoom_use_the_and_buttons', { zoom: d.zoom.toFixed(1) })}</p>
+      <button type="button" className="wide" onClick={reset}>{t('displaycard.reset_display')}</button>
     </div>
   )
 }
@@ -56,7 +57,7 @@ export function DisplayCard({ status, display, setDisplay, reset }: { status: St
   const [open, , closeIt] = useCard('display')
   if (!open) return null
   return (
-    <PictureCard id="display" title="Display" label="Display" testId="display-card" home="right" onClose={closeIt}>
+    <PictureCard id="display" title={t('displaycard.display')} label={t('displaycard.display')} testId="display-card" home="right" onClose={closeIt}>
       <DisplaySettings d={display} set={setDisplay} reset={reset} status={status} />
     </PictureCard>
   )

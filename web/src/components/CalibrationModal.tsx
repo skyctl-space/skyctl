@@ -4,6 +4,7 @@ import { ErrorLine, Segmented, Switch, useAction } from './ui'
 import { Modal } from './Modal'
 import { Flats } from './Flats'
 import { Darks } from './Darks'
+import { t, rich } from '../i18n'
 
 interface LibraryFile {
   file: string
@@ -38,37 +39,37 @@ export function useLibrary(status: Status | null, live = true, reload = 0): Libr
   useEffect(() => {
     if (!live || !status?.camera) { setLib(null); return }
     let on = true
-    api<Library>('GET', '/calibration').then((l) => on && setLib(l)).catch((e) => reportError(e, 'Reading the calibration library'))
+    api<Library>('GET', '/calibration').then((l) => on && setLib(l)).catch((e) => reportError(e, t('calibrationmodal.reading_the_calibration_library')))
     return () => { on = false }
   }, [live, key, exp, reload]) // eslint-disable-line react-hooks/exhaustive-deps
   return lib
 }
 
 const baseName = (p: string) => p.split('/').slice(-1)[0].replace(/(_master\.fits|\.ser)$/, '')
-const mb = (b: number) => `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`
+const mb = (b: number) => t('calibrationmodal.b_mb', { b: (b / 1e6).toFixed(b < 1e7 ? 1 : 0) })
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-const ms = (us: number | null) => (us == null ? null : `${(us / 1000).toFixed(us < 10000 ? 2 : 0)} ms`)
+const ms = (us: number | null) => (us == null ? null : t('calibrationmodal.us_ms', { us: (us / 1000).toFixed(us < 10000 ? 2 : 0) }))
 
 /** The one line of the Camera tab's row: what is applied to the live view and whether it fits the camera now. */
 export function calibrationLine(status: Status | null): string {
   const f = status?.flats, d = status?.darks
   const parts: string[] = []
-  parts.push(f?.available ? (f.applied ? 'Flat applied' : 'Flat off') : 'No flat')
-  parts.push(d?.available ? (d.applied ? 'Dark applied' : 'Dark off') : 'No dark')
+  parts.push(f?.available ? (f.applied ? t('calibrationmodal.flat_applied') : t('calibrationmodal.flat_off')) : t('calibrationmodal.no_flat'))
+  parts.push(d?.available ? (d.applied ? t('calibrationmodal.dark_applied') : t('calibrationmodal.dark_off')) : t('calibrationmodal.no_dark'))
   const bad: string[] = []
-  if (f?.available && f.applied && f.differs.length) bad.push(`flat differs: ${f.differs.join(', ')}`)
-  if (d?.available && d.applied && !d.matches_camera) bad.push(`dark differs: ${d.differs.join(', ') || 'a setting'}`)
+  if (f?.available && f.applied && f.differs.length) bad.push(t('calibrationmodal.flat_differs_differs', { differs: f.differs.join(', ') }))
+  if (d?.available && d.applied && !d.matches_camera) bad.push(t('calibrationmodal.dark_differs_differs', { differs: d.differs.join(', ') || t('calibrationmodal.a_setting') }))
   if (bad.length) return `${parts.join(' · ')} · ${bad.join(' · ')}`
-  if (f?.available && d?.available && f.applied && d.applied) return `${parts.join(' · ')} · both match`
+  if (f?.available && d?.available && f.applied && d.applied) return t('calibrationmodal.parts_both_match', { parts: parts.join(' · ') })
   return parts.join(' · ')
 }
 
 /** What a flat row says about its flat dark: the dark at the flat's own exposure, or that the flat carries its dark current. */
 function FlatDarkLine({ f }: { f: LibraryFile }) {
   const d = f.flat_dark
-  if (d?.file && d.match === 'exact') return <div className="hint-text" data-testid="flat-dark-line">Flat dark: matches ({baseName(d.file)}). It is taken off the flat first.</div>
-  if (d?.file) return <div className="hint-text" data-testid="flat-dark-line">Flat dark: none that fits (nearest {baseName(d.file)} differs in {d.differs.join(', ')}). The flat carries its dark current.</div>
-  return <div className="hint-text" data-testid="flat-dark-line">Flat dark: none: the flat carries its dark current.</div>
+  if (d?.file && d.match === 'exact') return <div className="hint-text" data-testid="flat-dark-line">{t('calibrationmodal.flat_dark_matches_file_it', { file: baseName(d.file) })}</div>
+  if (d?.file) return <div className="hint-text" data-testid="flat-dark-line">{t('calibrationmodal.flat_dark_none_that_fits', { file: baseName(d.file), differs: d.differs.join(', ') })}</div>
+  return <div className="hint-text" data-testid="flat-dark-line">{t('calibrationmodal.flat_dark_none_the_flat')}</div>
 }
 
 function Rows({ kind, lib }: { kind: 'dark' | 'flat'; lib: Library | null }) {
@@ -78,25 +79,25 @@ function Rows({ kind, lib }: { kind: 'dark' | 'flat'; lib: Library | null }) {
   return (
     <div>
       <div className="cal-auto" role="status">
-        <b>{kind === 'flat' ? 'Automatic: newest flat that fits' : 'Automatic: best match'}</b>
+        <b>{kind === 'flat' ? t('calibrationmodal.automatic_newest_flat_that_fits') : t('calibrationmodal.automatic_best_match')}</b>
         <div className="hint-text">
-          {!lib ? 'Reading the library…'
-            : pick?.file ? <>The recorder uses <b>{baseName(pick.file)}</b>{pick.match === 'exact' ? ' (settings match)' : pick.match === 'temperature' ? ' (taken at another sensor temperature: still applied)' : ` (nearest: differs in ${pick.differs.join(', ')}, so it is not applied to stacks)`}.</>
-            : <>No {word} in this camera's library yet. Recordings are stacked without one.</>}
+          {!lib ? t('calibrationmodal.reading_the_library')
+            : pick?.file ? <>{rich('calibrationmodal.the_recorder_uses_file', { file: baseName(pick.file) })}{pick.match === 'exact' ? t('calibrationmodal.settings_match') : pick.match === 'temperature' ? t('calibrationmodal.taken_at_another_sensor_temperature') : t('calibrationmodal.nearest_differs_in_differs_so', { differs: pick.differs.join(', ') })}.</>
+            : <>{t('calibrationmodal.no_word_in_this_camera', { word })}</>}
         </div>
       </div>
       {files.length > 0 && (
-        <ul className="setup-list cal-list" aria-label={`${cap(word)}s in the library`}>
+        <ul className="setup-list cal-list" aria-label={t('calibrationmodal.word_s_in_the_library', { word: cap(word) })}>
           {files.map((f) => (
             <li key={f.file} className="setup-row">
               <div className="setup-row-head">
                 <b>{baseName(f.file)}</b>
-                <span className={`tag ${f.matches ? 'ok' : 'warn'}`}>{f.matches ? 'Matches' : `Differs: ${f.differs.join(', ')}`}</span>
-                {f.chosen && <span className="tag">{kind === 'flat' ? 'Newest that fits' : 'Automatic pick'}</span>}
-                {f.in_live_view && <span className="tag">In the live view</span>}
-                {kind === 'dark' && f.flat_for && <span className="tag">Flat dark</span>}
+                <span className={`tag ${f.matches ? 'ok' : 'warn'}`}>{f.matches ? t('calibrationmodal.matches') : t('calibrationmodal.differs_differs', { differs: f.differs.join(', ') })}</span>
+                {f.chosen && <span className="tag">{kind === 'flat' ? t('calibrationmodal.newest_that_fits') : t('calibrationmodal.automatic_pick')}</span>}
+                {f.in_live_view && <span className="tag">{t('calibrationmodal.in_the_live_view')}</span>}
+                {kind === 'dark' && f.flat_for && <span className="tag">{t('calibrationmodal.flat_dark')}</span>}
               </div>
-              <div className="hint-text">{f.written_utc ? f.written_utc.slice(0, 10) : ''}{f.frames != null ? (f.master ? ` · master of ${f.frames} frames` : ` · ${f.frames} frames, not yet saved as a master`) : ''}{f.master && f.frames_kept ? ` · the frames are kept too (${mb(f.frame_bytes ?? 0)})` : ''}{kind === 'dark' && ms(f.settings.exposure_us) ? ` · ${ms(f.settings.exposure_us)}` : ''}{f.settings.gain != null ? ` · gain ${Math.round(f.settings.gain)}` : ''}{kind === 'flat' && f.settings.setup ? ` · ${f.settings.setup}` : ''}{kind === 'flat' ? (f.settings.filter ? ` · through ${f.settings.filter}` : ' · no filter recorded') : ''}{kind === 'flat' && ms(f.flat_exposure_us ?? null) ? ` · taken at ${ms(f.flat_exposure_us ?? null)}` : ''}</div>
+              <div className="hint-text">{f.written_utc ? f.written_utc.slice(0, 10) : ''}{f.frames != null ? (f.master ? t('calibrationmodal.master_of_frames_frames', { frames: f.frames }) : t('calibrationmodal.frames_frames_not_yet_saved', { frames: f.frames })) : ''}{f.master && f.frames_kept ? t('calibrationmodal.the_frames_are_kept_too', { frame_bytes: mb(f.frame_bytes ?? 0) }) : ''}{kind === 'dark' && ms(f.settings.exposure_us) ? ` · ${ms(f.settings.exposure_us)}` : ''}{f.settings.gain != null ? t('calibrationmodal.gain_gain', { gain: Math.round(f.settings.gain) }) : ''}{kind === 'flat' && f.settings.setup ? ` · ${f.settings.setup}` : ''}{kind === 'flat' ? (f.settings.filter ? t('calibrationmodal.through_filter', { filter: f.settings.filter }) : t('calibrationmodal.no_filter_recorded')) : ''}{kind === 'flat' && ms(f.flat_exposure_us ?? null) ? t('calibrationmodal.taken_at_flat_exposure_us', { flat_exposure_us: ms(f.flat_exposure_us ?? null) }) : ''}</div>
               {kind === 'flat' && <FlatDarkLine f={f} />}
             </li>
           ))}
@@ -119,33 +120,32 @@ function Storage({ lib, onChanged }: { lib: Library | null; onChanged: () => voi
   const convert = (remove: boolean) => run(async () => { await api('POST', '/calibration/masters', { dry_run: false, remove_frames: remove }); setReport(null); setConfirm(false); onChanged() })
   return (
     <div data-testid="cal-storage">
-      <h3 className="cal-h">Storage</h3>
-      <Switch label="Keep the individual frames of new flats and darks" checked={!!lib?.keep_frames} disabled={!lib}
+      <h3 className="cal-h">{t('calibrationmodal.storage')}</h3>
+      <Switch label={t('calibrationmodal.keep_the_individual_frames_of')} checked={!!lib?.keep_frames} disabled={!lib}
         onChange={(on) => run(async () => { await api('PUT', '/calibration/keep-frames', { enabled: on }); onChanged() })}
-        hint="Off: a new flat or dark is saved as its stacked master only, and its frames are deleted once the master is saved and checked. If saving the master fails, the frames stay. On: the frames are kept next to it (for finding a problem)." />
+        hint={t('calibrationmodal.off_a_new_flat_or')} />
       {old.length > 0 && (
         <div>
-          <p className="hint-text">{old.length} {old.length === 1 ? 'entry still has' : 'entries still have'} its individual frames ({mb(oldBytes)}). Converting makes the stacked master of each; it never runs by itself.</p>
+          <p className="hint-text">{old.length} {old.length === 1 ? t('calibrationmodal.entry_still_has') : t('calibrationmodal.entries_still_have')}{' '}{t('calibrationmodal.its_individual_frames_oldbytes_converting', { oldBytes: mb(oldBytes) })}</p>
           <div className="btnrow tight">
-            <button type="button" className="grow" disabled={busy} onClick={() => run(async () => { setReport(await api<Report>('POST', '/calibration/masters', { dry_run: true, remove_frames: true })) })}>Check what converting would free</button>
+            <button type="button" className="grow" disabled={busy} onClick={() => run(async () => { setReport(await api<Report>('POST', '/calibration/masters', { dry_run: true, remove_frames: true })) })}>{t('calibrationmodal.check_what_converting_would_free')}</button>
           </div>
           {report && (
             <p className="hint-text" role="status" data-testid="cal-convert-report">
-              {report.converted} to convert, {report.already_masters} already have a master{report.skipped ? `, ${report.skipped} left alone` : ''}. Deleting the frames would free {mb(Math.max(0, report.freed))} (frames {mb(report.frame_bytes)}, masters {mb(report.master_bytes_new)}). Nothing has been changed.
-            </p>
+              {t('calibrationmodal.converted_to_convert_already_masters', { converted: report.converted, already_masters: report.already_masters })}{report.skipped ? t('calibrationmodal.skipped_left_alone', { skipped: report.skipped }) : ''}{t('calibrationmodal.deleting_the_frames_would_free', { value: mb(Math.max(0, report.freed)), frame_bytes: mb(report.frame_bytes), master_bytes_new: mb(report.master_bytes_new) })}</p>
           )}
           {report && !confirm && (
             <div className="btnrow tight">
-              <button type="button" className="grow" disabled={busy} onClick={() => convert(false)}>Make masters, keep the frames</button>
-              <button type="button" className="grow" disabled={busy} onClick={() => setConfirm(true)}>Make masters and delete the frames</button>
+              <button type="button" className="grow" disabled={busy} onClick={() => convert(false)}>{t('calibrationmodal.make_masters_keep_the_frames')}</button>
+              <button type="button" className="grow" disabled={busy} onClick={() => setConfirm(true)}>{t('calibrationmodal.make_masters_and_delete_the')}</button>
             </div>
           )}
           {confirm && (
-            <div className="confirm" role="alertdialog" aria-label="Delete the frames">
-              <p>Each master is saved and read back first; the frames of an entry whose master fails are kept. The deleted frames cannot be brought back.</p>
+            <div className="confirm" role="alertdialog" aria-label={t('calibrationmodal.delete_the_frames')}>
+              <p>{t('calibrationmodal.each_master_is_saved_and')}</p>
               <div className="btnrow tight">
-                <button type="button" className="grow" onClick={() => setConfirm(false)}>Cancel</button>
-                <button type="button" className="primary grow" disabled={busy} onClick={() => convert(true)}>Delete the frames</button>
+                <button type="button" className="grow" onClick={() => setConfirm(false)}>{t('calibrationmodal.cancel')}</button>
+                <button type="button" className="primary grow" disabled={busy} onClick={() => convert(true)}>{t('calibrationmodal.delete_the_frames')}</button>
               </div>
             </div>
           )}
@@ -164,16 +164,16 @@ export function CalibrationModal({ status, onClose, start = 'flat' }: { status: 
   // while flats or darks run the picture is needed free: the bar shows the progress
   useEffect(() => { if (status?.capture.state === 'flats') onClose() }, [status?.capture.state]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Modal title="Flats and darks" onClose={onClose}>
+    <Modal title={t('calibrationmodal.flats_and_darks')} onClose={onClose}>
       <div className="modal-view">
         <div className="modal-body">
           <p className="hint-text" role="status">{calibrationLine(status)}</p>
-          <Segmented label="Flats or darks" value={seg} options={[{ id: 'flat', label: 'Flats' }, { id: 'dark', label: 'Darks' }]} onChange={setSeg} />
+          <Segmented label={t('calibrationmodal.flats_or_darks')} value={seg} options={[{ id: 'flat', label: t('calibrationmodal.flats') }, { id: 'dark', label: t('calibrationmodal.darks') }]} onChange={setSeg} />
           <Rows kind={seg} lib={lib} />
-          <h3 className="cal-h">Live view and new ones</h3>
+          <h3 className="cal-h">{t('calibrationmodal.live_view_and_new_ones')}</h3>
           {seg === 'flat' ? <Flats status={status} /> : <Darks status={status} />}
           <Storage lib={lib} onChanged={() => setReload((n) => n + 1)} />
-          <p className="hint-text">Recordings stay raw. Stacking picks the best match from this library by itself; a fixed pick is only a fallback (More &gt; Stacking).</p>
+          <p className="hint-text">{t('calibrationmodal.recordings_stay_raw_stacking_picks')}</p>
         </div>
       </div>
     </Modal>

@@ -4,6 +4,7 @@ import { closeCard, openCard, useCard } from '../pictureCard'
 import { ErrorLine, useAction } from './ui'
 import { PictureCard } from './PictureCard'
 import { GoToSun } from './AimTab'
+import { t as tx } from '../i18n'
 
 const hms = (h: number) => { const t = Math.round(h * 3600); return `${Math.floor(t / 3600)}h ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}m ${String(t % 60).padStart(2, '0')}s` }
 const dms = (d: number) => { const a = Math.abs(d), t = Math.round(a * 3600); return `${d < 0 ? '−' : '+'}${Math.floor(t / 3600)}° ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}′ ${String(t % 60).padStart(2, '0')}″` }
@@ -27,7 +28,7 @@ export function GotoCard({ status, openMore }: { status: Status | null; openMore
   const { err, run } = useAction()
   const g = status?.goto ?? null
   const bodies = status?.sky_targets ?? []
-  const name = (id: string) => (id === 'sun' ? 'the Sun' : bodies.find((b) => b.id === id)?.name ?? id)
+  const name = (id: string) => (id === 'sun' ? tx('gotocard.the_sun') : bodies.find((b) => b.id === id)?.name ?? id)
   // the Go to as it was last seen, to say how it ended
   const last = useRef<NonNullable<Status['goto']> | null>(null)
   const [ended, setEnded] = useState<NonNullable<Status['goto']> | null>(null)
@@ -52,32 +53,32 @@ export function GotoCard({ status, openMore }: { status: Status | null; openMore
   if (!open) return null
   const p = status?.mount?.pointing
   const left = shown ? (g ? g.distance_deg : p ? separation(p.ra_hours, p.dec_deg, shown.ra_hours, shown.dec_deg) : null) : null
-  const title = shown ? `${g ? 'Going to' : 'Arrived at'} ${name(shown.target)}` : 'Go to'
+  const title = shown ? `${g ? tx('gotocard.going_to') : tx('gotocard.arrived_at')} ${name(shown.target)}` : tx('gotocard.go_to')
   const stop = () => run(() => api('POST', '/mount/stop'))
-  const stopBtn = g ? <button type="button" className="danger solve-stop" onClick={() => void stop()}>STOP</button> : null
+  const stopBtn = g ? <button type="button" className="danger solve-stop" onClick={() => void stop()}>{tx('gotocard.stop')}</button> : null
   return (
-    <PictureCard id="goto" home="right" title={title} label="Go to" testId="goto-card" onClose={closeIt} extra={stopBtn}>
+    <PictureCard id="goto" home="right" title={title} label={tx('gotocard.go_to')} testId="goto-card" onClose={closeIt} extra={stopBtn}>
       {!shown ? (
         status?.mount ? (
           <>
             <GoToSun status={status} disabled={status.mount.park === 'parked' || status.mount.park === 'parking'} openMore={openMore && ((f) => { closeIt(); openMore(f) })} />
-            <p className="hint-text" role="status">Where it is going, how far is left and STOP show here once it starts. Close keeps the Go to running.</p>
+            <p className="hint-text" role="status">{tx('gotocard.where_it_is_going_how')}</p>
           </>
-        ) : <p className="hint-text" role="status">Connect the mount first (Aim tab).</p>
+        ) : <p className="hint-text" role="status">{tx('gotocard.connect_the_mount_first_aim')}</p>
       ) : (
         <>
           <dl className="goto-rows">
-            {g?.from_ra_hours != null && g.from_dec_deg != null && <><dt>From</dt><dd>{pos(g.from_ra_hours, g.from_dec_deg)}</dd></>}
-            {p && <><dt>Now</dt><dd>{pos(p.ra_hours, p.dec_deg)}</dd></>}
-            <dt>To</dt><dd>{pos(shown.ra_hours, shown.dec_deg)}</dd>
-            <dt>{g ? 'Left' : 'Off by'}</dt><dd><b>{left != null ? dist(left) : 'not read yet'}</b>{g ? (g.phase === 'starting' ? ' · starting' : g.attempt > 0 ? ' · step 2 of 2, the final move' : ' · slewing') : ' from the target'}</dd>
+            {g?.from_ra_hours != null && g.from_dec_deg != null && <><dt>{tx('gotocard.from')}</dt><dd>{pos(g.from_ra_hours, g.from_dec_deg)}</dd></>}
+            {p && <><dt>{tx('gotocard.now')}</dt><dd>{pos(p.ra_hours, p.dec_deg)}</dd></>}
+            <dt>{tx('gotocard.to')}</dt><dd>{pos(shown.ra_hours, shown.dec_deg)}</dd>
+            <dt>{g ? tx('gotocard.left') : tx('gotocard.off_by')}</dt><dd><b>{left != null ? dist(left) : tx('gotocard.not_read_yet')}</b>{g ? (g.phase === 'starting' ? tx('gotocard.starting') : g.attempt > 0 ? tx('gotocard.step_2_of_2_the') : tx('gotocard.slewing')) : tx('gotocard.from_the_target')}</dd>
           </dl>
           {g ? (
             <>
-              <button type="button" className="danger wide" onClick={() => void stop()}>STOP</button>
-              <p className="hint-text">{g.attempt > 0 ? 'The mount missed by a little and was sent again.' : 'The mount may be sent once more after it arrives, to correct a miss.'} Closing this card does not stop the slew.</p>
+              <button type="button" className="danger wide" onClick={() => void stop()}>{tx('gotocard.stop')}</button>
+              <p className="hint-text">{g.attempt > 0 ? tx('gotocard.the_mount_missed_by_a') : tx('gotocard.the_mount_may_be_sent')}{' '}{tx('gotocard.closing_this_card_does_not')}</p>
             </>
-          ) : <p className="hint-text" role="status">The mount has stopped{left != null && left > 0.5 ? ': it is not where it was asked to go. Check it before you trust the position.' : (status?.mount?.tracking ? '. Tracking is on.' : '.')}</p>}
+          ) : <p className="hint-text" role="status">{tx('gotocard.the_mount_has_stopped')}{left != null && left > 0.5 ? tx('gotocard.it_is_not_where_it') : (status?.mount?.tracking ? tx('gotocard.tracking_is_on') : '.')}</p>}
         </>
       )}
       <ErrorLine error={err} />

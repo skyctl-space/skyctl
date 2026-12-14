@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, Cooler } from '../api'
 import { Disclosure, ErrorLine, RangeField, Snow, Switch, useAction } from './ui'
+import { t as tx } from '../i18n'
 
 type Sample = { t: number; temp: number | null; power: number | null }
 
@@ -8,7 +9,7 @@ type Sample = { t: number; temp: number | null; power: number | null }
 function History({ samples }: { samples: Sample[] }) {
   const W = 300, H = 70, PAD = 4
   const pts = samples.filter((s) => s.temp != null)
-  if (pts.length < 2) return <div className="focus-graph small empty" role="img" aria-label="Temperature history: collecting">Collecting…</div>
+  if (pts.length < 2) return <div className="focus-graph small empty" role="img" aria-label={tx('coolerpanel.temperature_history_collecting')}>{tx('coolerpanel.collecting')}</div>
   const t1 = pts[pts.length - 1].t, t0 = pts[0].t
   const temps = pts.map((s) => s.temp as number)
   let lo = Math.min(...temps), hi = Math.max(...temps)
@@ -19,7 +20,7 @@ function History({ samples }: { samples: Sample[] }) {
   const pw = samples.filter((s) => s.power != null).map((s) => `${x(s.t).toFixed(1)},${(H - PAD - ((s.power as number) / 100) * (H - 2 * PAD)).toFixed(1)}`).join(' ')
   const last = pts[pts.length - 1].temp as number
   return (
-    <svg className="focus-graph small" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Sensor temperature history, now ${last.toFixed(1)} degrees, from ${lo.toFixed(0)} to ${hi.toFixed(0)}`}>
+    <svg className="focus-graph small" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tx('coolerpanel.sensor_temperature_history_now_last', { last: last.toFixed(1), lo: lo.toFixed(0), hi: hi.toFixed(0) })}>
       {pw && <polyline points={pw} fill="none" stroke="var(--muted)" strokeWidth="1.5" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
       <polyline points={line} className="fg-line" fill="none" />
     </svg>
@@ -55,26 +56,24 @@ export function CoolerPanel({ cooler }: { cooler: Cooler }) {
   const cold = cooler.temp_c != null && cooler.temp_c < 15
 
   return (
-    <Disclosure title="Cooler" open={cooler.on || undefined} summary={<>{cooler.on && <Snow />}{cooler.on ? `on, target ${Math.round(target)} °C` : 'off'}{cooler.temp_c != null ? ` · ${cooler.temp_c.toFixed(1)} °C` : ''}{cooler.on && cooler.power_pct != null ? ` · ${Math.round(cooler.power_pct)} %` : ''}</>}>
+    <Disclosure title={tx('coolerpanel.cooler')} open={cooler.on || undefined} summary={<>{cooler.on && <Snow />}{cooler.on ? tx('coolerpanel.on_target_target_c', { target: Math.round(target) }) : 'off'}{cooler.temp_c != null ? ` · ${cooler.temp_c.toFixed(1)} °C` : ''}{cooler.on && cooler.power_pct != null ? ` · ${Math.round(cooler.power_pct)} %` : ''}</>}>
       <Switch
-        label="Cooler"
+        label={tx('coolerpanel.cooler')}
         checked={cooler.on}
         onChange={(on) => put({ on })}
-        hint={cooler.on ? 'Holding the sensor at the target.' : 'Off. Switching on cools the sensor towards the target.'}
+        hint={cooler.on ? tx('coolerpanel.holding_the_sensor_at_the') : tx('coolerpanel.off_switching_on_cools_the')}
       />
-      <RangeField label="Target temperature" value={target} min={lo} max={hi} step={1} show={`${Math.round(target)} °C`} onChange={changeTarget} />
+      <RangeField label={tx('coolerpanel.target_temperature')} value={target} min={lo} max={hi} step={1} show={`${Math.round(target)} °C`} onChange={changeTarget} />
       <dl className="specs">
-        <div><dt>Sensor</dt><dd data-testid="cooler-temp">{cooler.temp_c != null ? `${cooler.temp_c.toFixed(1)} °C` : 'n/a'}</dd></div>
-        {cooler.power_pct != null && <div><dt>Cooler power</dt><dd data-testid="cooler-power">{Math.round(cooler.power_pct)} %</dd></div>}
+        <div><dt>{tx('coolerpanel.sensor')}</dt><dd data-testid="cooler-temp">{cooler.temp_c != null ? `${cooler.temp_c.toFixed(1)} °C` : 'n/a'}</dd></div>
+        {cooler.power_pct != null && <div><dt>{tx('coolerpanel.cooler_power')}</dt><dd data-testid="cooler-power">{Math.round(cooler.power_pct)} %</dd></div>}
       </dl>
       <History samples={hist.current} />
-      {cooler.fan != null && <Switch label="Fan" checked={cooler.fan} onChange={(fan) => put({ fan })} />}
-      {cooler.heater != null && <Switch label="Anti-dew heater" checked={cooler.heater} onChange={(heater) => put({ heater })} hint="Warms the window so it does not mist up." />}
+      {cooler.fan != null && <Switch label={tx('coolerpanel.fan')} checked={cooler.fan} onChange={(fan) => put({ fan })} />}
+      {cooler.heater != null && <Switch label={tx('coolerpanel.anti_dew_heater')} checked={cooler.heater} onChange={(heater) => put({ heater })} hint={tx('coolerpanel.warms_the_window_so_it')} />}
       <p className="hint-text">
-        Switching the cooler off is immediate. If your camera's maker recommends warming the sensor gradually, raise the target in steps by hand first.
-        Cooling does little for short planet or Sun exposures (a few milliseconds), so you may leave it off for those.
-      </p>
-      {cold && !cooler.on && <p className="hint-text">The sensor is still cold: let it reach room temperature before opening the case or covering it, or the window will mist.</p>}
+        {tx('coolerpanel.switching_the_cooler_off_is')}</p>
+      {cold && !cooler.on && <p className="hint-text">{tx('coolerpanel.the_sensor_is_still_cold')}</p>}
       <ErrorLine error={err} />
     </Disclosure>
   )

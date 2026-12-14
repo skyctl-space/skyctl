@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, Status } from './api'
+import { t as tx } from './i18n'
 
 /** What the last capture left behind, remembered for a few minutes after it ends so "did it save?" always has an answer. */
 export interface Saved { file: string; name: string; dir: string; size: number | null; early: string | null }
@@ -40,4 +41,4 @@ export function useSaved(status: Status | null): [Saved | null, () => void] {
   return [saved, () => setSaved(null)]
 }
 
-export const sizeText = (b: number | null) => (b == null ? '' : b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(1)} MB`)
+export const sizeText = (b: number | null) => (b == null ? '' : b >= 1e9 ? tx('saved.b_gb', { b: (b / 1e9).toFixed(1) }) : tx('saved.b_mb', { b: (b / 1e6).toFixed(1) }))

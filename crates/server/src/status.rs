@@ -168,7 +168,14 @@ pub struct Notice {
     pub id: u64,
     /// `error` (data may be lost), `warning` (something did not go as asked, nothing is lost) or `info` (good news worth a line).
     pub level: &'static str,
+    /// The message in English: for the logs, the API and agents, and the page's fallback.
     pub text: String,
+    /// A stable name for this message and its parameters (strings): the page translates by `key` (ADR 0053) and shows `text` when it has no
+    /// translation. Absent on a notice that has not been given a key yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<serde_json::Map<String, serde_json::Value>>,
     pub at: String,
     pub acked: bool,
 }
@@ -718,6 +725,11 @@ pub struct SolveStatus {
     /// "solving", "solved", "failed" or "cancelled" (the user pressed Cancel).
     pub phase: &'static str,
     pub message: String,
+    /// The key and parameters of `message` when it has them (ADR 0053).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_params: Option<serde_json::Map<String, serde_json::Value>>,
     pub at_unix: f64,
     /// While solving: the seconds since it started (updated every second); after: how long it took.
     pub seconds: Option<f64>,
@@ -976,6 +988,11 @@ pub struct Status {
     pub camera_sdk: Vec<crate::sdkcheck::SdkProblem>,
     /// Last asynchronous error, shown by the UI until a new action succeeds.
     pub error: Option<String>,
+    /// The key and parameters of `error` when it has them (ADR 0053): the page translates by key and shows `error` otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_params: Option<serde_json::Map<String, serde_json::Value>>,
     pub seq: u64,
 }
 
@@ -1034,6 +1051,8 @@ impl Default for Status {
             camera_gave_up: None,
             camera_sdk: vec![],
             error: None,
+            error_key: None,
+            error_params: None,
             seq: 0,
         }
     }

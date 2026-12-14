@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
 import { api, Status, StorageInfo, reportError } from '../api'
 import { ErrorLine, Field, Switch, useAction } from './ui'
+import { t as tx, rich } from '../i18n'
 
-export const gb = (b: number | null) => (b == null ? '?' : b >= 1e12 ? `${(b / 1e12).toFixed(2)} TB` : `${(b / 1e9).toFixed(b >= 1e10 ? 0 : 1)} GB`)
+export const gb = (b: number | null) => (b == null ? '?' : b >= 1e12 ? tx('storage.b_tb', { b: (b / 1e12).toFixed(2) }) : tx('storage.b_gb', { b: (b / 1e9).toFixed(b >= 1e10 ? 0 : 1) }))
 
 export interface StorageData { current: StorageInfo; candidates: StorageInfo[] }
 
 /** Current storage location and candidate drives, refreshed every few seconds while mounted. */
 export function useStorage() {
   const [data, setData] = useState<StorageData | null>(null)
-  const load = () => api<StorageData>('GET', '/storage').then(setData).catch((e) => reportError(e, 'Reading the storage state'))
+  const load = () => api<StorageData>('GET', '/storage').then(setData).catch((e) => reportError(e, tx('storage.reading_the_storage_state')))
   useEffect(() => {
     load()
     const t = window.setInterval(load, 4000)
@@ -34,9 +35,8 @@ function InternalNote({ cur }: { cur: StorageInfo }) {
   if (!cur.internal) return null
   return (
     <details className="hint-text" role="note">
-      <summary>SD card: short bursts only. More</summary>
-      It writes at roughly 30 to 90 MB/s, so a full-rate recording fills the RAM buffer in seconds and then drops frames (or slows the camera, if you chose to wait for the disk). It suits a short, fast event up to the buffer size, and the stack-only and best-frames modes. {gb(cur.reserve_bytes ?? 0)} always stay free for the system: a recording stops before it would use them.
-    </details>
+      <summary>{tx('storage.sd_card_short_bursts_only')}</summary>
+      {tx('storage.it_writes_at_roughly_30', { reserve_bytes: gb(cur.reserve_bytes ?? 0) })}</details>
   )
 }
 
@@ -44,8 +44,7 @@ function Fat32Warning({ cur, limit }: { cur: StorageInfo; limit: number | null }
   if (cur.max_file_bytes == null) return null
   return (
     <div className="warn" role="alert">
-      FAT32: files split at 4 GB{limit != null ? ` (≈ ${limit.toFixed(1)} min at this rate)` : ''}. exFAT or ext4 avoids it.
-    </div>
+      {tx('storage.fat32_files_split_at_4')}{limit != null ? tx('storage.limit_min_at_this_rate', { limit: limit.toFixed(1) }) : ''}{tx('storage.exfat_or_ext4_avoids_it')}</div>
   )
 }
 
@@ -59,12 +58,12 @@ export function StorageLine({ status, onChange }: { status: Status | null; onCha
   return (
     <div className="store-line">
       <div className="store-main">
-        <span><b>Saving to {cur.label}</b>{' '}
+        <span>{rich('storage.saving_to_label', { label: cur.label })}{' '}
           {cur.available
-            ? <span className="muted">{cur.link_mbps != null ? <b className="tag">{cur.link_mbps >= 5000 ? 'USB 3' : cur.link_mbps > 0 ? 'USB 2' : ''}</b> : null} {gb(cur.free)} free{minutes != null ? ` · ≈ ${minutes >= 120 ? `${(minutes / 60).toFixed(1)} h` : `${minutes.toFixed(0)} min`} at ${cam!.fps.toFixed(0)} fps` : ''}</span>
-            : <span className="bad-text">not available: {cur.problem}</span>}
+            ? <span className="muted">{cur.link_mbps != null ? <b className="tag">{cur.link_mbps >= 5000 ? tx('storage.usb_3') : cur.link_mbps > 0 ? tx('storage.usb_2') : ''}</b> : null}{' '}{tx('storage.free_free', { free: gb(cur.free) })}{minutes != null ? ` · ≈ ${minutes >= 120 ? `${(minutes / 60).toFixed(1)} h` : tx('storage.minutes_min', { minutes: minutes.toFixed(0) })} at ${cam!.fps.toFixed(0)} fps` : ''}</span>
+            : <span className="bad-text">{tx('storage.not_available_problem', { problem: cur.problem })}</span>}
         </span>
-        <button type="button" className="quiet small" onClick={onChange}>Change</button>
+        <button type="button" className="quiet small" onClick={onChange}>{tx('storage.change')}</button>
       </div>
     </div>
   )
@@ -78,7 +77,7 @@ export function StorageSettings({ status }: { status: Status | null }) {
   const { err, run } = useAction()
   const [ejected, setEjected] = useState<string | null>(null)
   const busy = status?.capture.state !== 'idle' && status?.capture.state !== undefined
-  if (!data) return <div className="muted">Loading…</div>
+  if (!data) return <div className="muted">{tx('storage.loading')}</div>
   const cur = data.current
   const cam = status?.camera
   const { minutes, limit } = recordingMinutes(cur, status)
@@ -88,48 +87,48 @@ export function StorageSettings({ status }: { status: Status | null }) {
   return (
     <div>
       <div className="store-main">
-        <span><b>{cur.label}</b>{cur.available ? <span className="muted"> · {gb(cur.free)} free</span> : null}{cur.link_mbps != null ? <b className="tag">{cur.link_mbps >= 5000 ? 'USB 3' : 'USB 2'}</b> : null}</span>
-        {canEject && <button type="button" className="small" disabled={busy} aria-describedby="eject-what" onClick={() => run(async () => { const r = await api<{ message: string }>('POST', '/storage/eject', { mount_point: cur.mount_point }); setEjected(r.message); await load() })}>Eject drive</button>}
+        <span><b>{cur.label}</b>{cur.available ? <span className="muted">{' '}{tx('storage.free_free_2', { free: gb(cur.free) })}</span> : null}{cur.link_mbps != null ? <b className="tag">{cur.link_mbps >= 5000 ? tx('storage.usb_3') : tx('storage.usb_2')}</b> : null}</span>
+        {canEject && <button type="button" className="small" disabled={busy} aria-describedby="eject-what" onClick={() => run(async () => { const r = await api<{ message: string }>('POST', '/storage/eject', { mount_point: cur.mount_point }); setEjected(r.message); await load() })}>{tx('storage.eject_drive')}</button>}
       </div>
-      {canEject && <div className="hint-text" id="eject-what">{busy ? 'Eject is off while a recording or stacking runs.' : 'Eject flushes and unmounts the drive so you can unplug it.'}</div>}
-      {ejected && !cur.available && <div className="hint-text" role="status"><b>Safe to unplug.</b> {ejected.replace(/^Safe to remove the drive\.|^Unmounted: safe to remove the drive\./, '').trim()} Storage stays on this drive: plug it in again, or choose another below.</div>}
+      {canEject && <div className="hint-text" id="eject-what">{busy ? tx('storage.eject_is_off_while_a') : tx('storage.eject_flushes_and_unmounts_the')}</div>}
+      {ejected && !cur.available && <div className="hint-text" role="status">{rich('storage.safe_to_unplug_ejected_storage', { ejected: ejected.replace(/^Safe to remove the drive\.|^Unmounted: safe to remove the drive\./, '').trim() })}</div>}
       {cur.available ? (
         <>
-          <progress max={1} value={used} aria-label="Used" />
-          {cur.folder_used != null && <div className="hint-text">This folder holds {gb(cur.folder_used)}.</div>}
-          <div className="hint-text">{gb(cur.free)} free of {gb(cur.total)}{cur.fstype ? ` · ${cur.fstype}` : ''}{minutes != null ? ` · ≈ ${minutes >= 120 ? `${(minutes / 60).toFixed(1)} h` : `${minutes.toFixed(0)} min`} of recording at ${cam!.fps.toFixed(0)} fps` : ''}</div>
+          <progress max={1} value={used} aria-label={tx('storage.used')} />
+          {cur.folder_used != null && <div className="hint-text">{tx('storage.this_folder_holds_folder_used', { folder_used: gb(cur.folder_used) })}</div>}
+          <div className="hint-text">{tx('storage.free_free_of_total', { free: gb(cur.free), total: gb(cur.total) })}{cur.fstype ? ` · ${cur.fstype}` : ''}{minutes != null ? ` · ≈ ${minutes >= 120 ? `${(minutes / 60).toFixed(1)} h` : tx('storage.minutes_min', { minutes: minutes.toFixed(0) })} of recording at ${cam!.fps.toFixed(0)} fps` : ''}</div>
         </>
       ) : (
-        !ejected && <div className="err">Not available: {cur.problem}</div>
+        !ejected && <div className="err">{tx('storage.not_available_problem_2', { problem: cur.problem })}</div>
       )}
       <Fat32Warning cur={cur} limit={limit} />
       <InternalNote cur={cur} />
       {cur.internal && (
-        <Field label="Keep this much free (GB)" hint="What a recording to the SD card may never use: the system, the logs and the settings live there too.">
+        <Field label={tx('storage.keep_this_much_free_gb')} hint={tx('storage.what_a_recording_to_the')}>
           {(id) => <input id={id} type="number" inputMode="numeric" min={2} max={100} step={1} defaultValue={Math.round((cur.reserve_bytes ?? 8e9) / 1e9)} key={cur.reserve_bytes} onBlur={(e) => { const n = parseFloat(e.target.value); if (n >= 2 && n <= 100 && Math.abs(n * 1e9 - (cur.reserve_bytes ?? 0)) > 1e6) run(async () => { await api('PUT', '/storage/reserve', { gb: n }); await load() }) }} />}
         </Field>
       )}
       <div className="field">
-        <label htmlFor="store-sel">Save to</label>
+        <label htmlFor="store-sel">{tx('storage.save_to')}</label>
         <select id="store-sel" value={sel} onChange={(e) => setSel(e.target.value)}>
-          <option value="">{others.length ? 'choose a drive…' : 'no other drives found'}</option>
+          <option value="">{others.length ? tx('storage.choose_a_drive') : tx('storage.no_other_drives_found')}</option>
           {others.map((c) => (
             <option key={c.path} value={c.path} disabled={!c.available}>
-              {c.label} · {c.fstype ?? '?'} · {gb(c.free)} free{c.internal ? ` (${gb(c.reserve_bytes ?? 0)} kept)` : ''}{c.problem ? ` · ${c.problem}` : ''}
+              {tx('storage.label_fstype_free_free', { label: c.label, fstype: c.fstype ?? '?', free: gb(c.free) })}{c.internal ? tx('storage.reserve_bytes_kept', { reserve_bytes: gb(c.reserve_bytes ?? 0) }) : ''}{c.problem ? ` · ${c.problem}` : ''}
             </option>
           ))}
         </select>
       </div>
-      <button type="button" className="wide" disabled={!sel || busy} aria-describedby={!sel || busy ? 'why-use-drive' : undefined} onClick={() => run(async () => { await api('PUT', '/storage', { path: sel }); setSel(''); await load() })}>Use this drive</button>
-      {(!sel || busy) && <div className="hint-text gate-why" id="why-use-drive" role="note">{busy ? "Can't change storage while capturing or writing." : 'Choose a drive in the list first.'}</div>}
-      <Field label="Or a folder on this computer" hint="For example /home/rustflare on a big second partition. The service must be allowed to write there; it is created if missing.">
+      <button type="button" className="wide" disabled={!sel || busy} aria-describedby={!sel || busy ? 'why-use-drive' : undefined} onClick={() => run(async () => { await api('PUT', '/storage', { path: sel }); setSel(''); await load() })}>{tx('storage.use_this_drive')}</button>
+      {(!sel || busy) && <div className="hint-text gate-why" id="why-use-drive" role="note">{busy ? tx('storage.can_t_change_storage_while') : tx('storage.choose_a_drive_in_the')}</div>}
+      <Field label={tx('storage.or_a_folder_on_this')} hint={tx('storage.for_example_home_rustflare_on')}>
         {(id) => <input id={id} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="/home/rustflare" value={folder} onChange={(e) => setFolder(e.target.value)} />}
       </Field>
-      <button type="button" className="wide" disabled={!folder.trim().startsWith('/') || busy} onClick={() => run(async () => { await api('PUT', '/storage', { path: folder.trim() }); setFolder(''); await load() })}>Use this folder</button>
-      <Switch label="Write recordings directly to the drive" checked={!!status?.capture.direct_io?.wanted} disabled={busy} onChange={(v) => run(async () => { await api('PUT', '/capture/direct-io', { enabled: v }) })}
-        hint="Try it if recordings drop frames on a slow stick. Next recording on." />
-      {status?.capture.direct_io?.problem && <div className="warn-text" role="status">Not used for the last recording: {status.capture.direct_io.problem}</div>}
-      <div className="hint-text">Captures go in a <code>rustflare</code> folder on the drive.</div>
+      <button type="button" className="wide" disabled={!folder.trim().startsWith('/') || busy} onClick={() => run(async () => { await api('PUT', '/storage', { path: folder.trim() }); setFolder(''); await load() })}>{tx('storage.use_this_folder')}</button>
+      <Switch label={tx('storage.write_recordings_directly_to_the')} checked={!!status?.capture.direct_io?.wanted} disabled={busy} onChange={(v) => run(async () => { await api('PUT', '/capture/direct-io', { enabled: v }) })}
+        hint={tx('storage.try_it_if_recordings_drop')} />
+      {status?.capture.direct_io?.problem && <div className="warn-text" role="status">{tx('storage.not_used_for_the_last', { problem: status.capture.direct_io.problem })}</div>}
+      <div className="hint-text">{rich('storage.captures_go_in_a_rustflare')}</div>
       <ErrorLine error={err} />
     </div>
   )

@@ -1,4 +1,5 @@
 import { Status } from '../api'
+import { t as tx, rich } from '../i18n'
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 /** Right ascension in hours as 05h 12m 03s. */
@@ -13,7 +14,7 @@ export const dms = (d: number) => {
 }
 export const spanText = (m: number) => {
   const a = Math.abs(m)
-  return a >= 90 ? `${Math.floor(a / 60)} h ${pad2(Math.round(a % 60))} min` : `${Math.round(a)} min`
+  return a >= 90 ? tx('mountposition.a_h_a2_min', { a: Math.floor(a / 60), a2: pad2(Math.round(a % 60)) }) : tx('mountposition.a_min', { a: Math.round(a) })
 }
 
 /** How long until the mount's own pointing crosses the meridian, and what the automatic flip will do about it. Null without a reading and a saved site. */
@@ -23,10 +24,10 @@ export function meridianText(status: Status | null): { text: string; tone: 'warn
   const af = status?.auto_flip
   const armed = !!af?.enabled && af.stage !== 'off'
   if (m >= 0) {
-    const flipAt = armed ? ` · automatic flip ${spanText(m + (af?.flip_min ?? 0))} from now` : ''
-    return { text: `Meridian in ${spanText(m)}${flipAt}`, tone: m < 10 && !armed ? 'warn' : '' }
+    const flipAt = armed ? tx('mountposition.automatic_flip_value_from_now', { value: spanText(m + (af?.flip_min ?? 0)) }) : ''
+    return { text: tx('mountposition.meridian_in_value_flipat', { value: spanText(m), flipAt }), tone: m < 10 && !armed ? 'warn' : '' }
   }
-  return { text: `Past the meridian by ${spanText(m)}${armed ? '' : ': flip soon, most mounts stop tracking a little past it'}`, tone: armed ? '' : 'warn' }
+  return { text: tx('mountposition.past_the_meridian_by_value', { value: spanText(m), armed: armed ? '' : tx('mountposition.flip_soon_most_mounts_stop') }), tone: armed ? '' : 'warn' }
 }
 
 /** Where the mount says it points and how long until the meridian flip, with fixed rows so nothing moves under the thumb (ADR 0022). */
@@ -35,13 +36,13 @@ export function MountPosition({ status }: { status: Status }) {
   const mer = meridianText(status)
   return (
     <div className="mount-pos" data-tour="mount-position" aria-live="polite">
-      <div className="mp-title">Mount points at</div>
+      <div className="mp-title">{tx('mountposition.mount_points_at')}</div>
       <div className="mp-row">
         {p ? (
-          <>RA <b>{hms(p.ra_hours)}</b> · Dec <b>{dms(p.dec_deg)}</b>{p.altitude_deg != null && p.azimuth_deg != null && <> · Alt <b>{p.altitude_deg.toFixed(0)}°</b> Az <b>{p.azimuth_deg.toFixed(0)}°</b></>}</>
-        ) : <span className="muted">Not reported yet</span>}
+          <>{rich('mountposition.ra_ra_hours_dec_dec', { ra_hours: hms(p.ra_hours), dec_deg: dms(p.dec_deg) })}{p.altitude_deg != null && p.azimuth_deg != null && <>{' '}{rich('mountposition.alt_altitude_deg_az_azimuth', { altitude_deg: p.altitude_deg.toFixed(0), azimuth_deg: p.azimuth_deg.toFixed(0) })}</>}</>
+        ) : <span className="muted">{tx('mountposition.not_reported_yet')}</span>}
       </div>
-      <div className={`mp-row ${mer?.tone ?? ''}`}>{mer ? mer.text : <span className="muted">{p ? 'Set your site (More) to see the time to the meridian' : ' '}</span>}</div>
+      <div className={tx('mountposition.mp_row_tone', { tone: mer?.tone ?? '' })}>{mer ? mer.text : <span className="muted">{p ? tx('mountposition.set_your_site_more_to') : ' '}</span>}</div>
     </div>
   )
 }

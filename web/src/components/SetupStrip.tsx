@@ -2,6 +2,7 @@ import { Status } from '../api'
 import { useSetting } from '../settings'
 import { ToneIcon, usePopover } from './ui'
 import { profileOf, PROFILES } from '../profile'
+import { t } from '../i18n'
 
 export type SetupStepId = 'camera' | 'profile' | 'optics' | 'site' | 'mount'
 
@@ -24,8 +25,8 @@ export function setupDone(status: Status | null, profileConfirmed: boolean): Rec
 
 const STEPS: SetupStepId[] = ['camera', 'profile', 'optics', 'site', 'mount']
 const stepLabel = (id: SetupStepId, status: Status | null): string => ({
-  camera: 'Open the camera', profile: 'Profile', optics: 'Optical setup', site: 'Site',
-  mount: status?.mount ? 'Mount time' : 'Connect the mount',
+  camera: t('setupstrip.open_the_camera'), profile: t('setupstrip.profile'), optics: t('setupstrip.optical_setup'), site: t('setupstrip.site'),
+  mount: status?.mount ? t('setupstrip.mount_time') : t('setupstrip.connect_the_mount'),
 })[id]
 
 /** Where the first-session set-up stands: how many of the 5 steps are done and which are left, in order. Null when finished or dismissed. */
@@ -48,7 +49,7 @@ export function SetupStrip({ status, onStep, variant }: { status: Status | null;
   const setup = useSetup(status)
   const pop = usePopover()
   if (!setup || !status) return null
-  const label = `Set up ${setup.count} of ${setup.total}`
+  const label = t('setupstrip.set_up_count_of_total', { count: setup.count, total: setup.total })
   const hide = () => { pop.setOpen(false); setup.dismiss() }
   const profile = PROFILES.find((x) => x.id === profileOf(status))?.label ?? ''
   const steps = setup.todo.map((s) => {
@@ -56,16 +57,16 @@ export function SetupStrip({ status, onStep, variant }: { status: Status | null;
     const keep = s === 'profile' && variant === 'bar'
     return (
       <button key={s} type="button" className={s === setup.next ? 'primary' : ''} onClick={() => { pop.setOpen(false); if (keep) setup.confirmProfile(); else onStep(s) }}>
-        <span className="ss-n" aria-hidden="true">{STEPS.indexOf(s) + 1}</span>{keep ? `Keep ${profile}` : stepLabel(s, status)}
+        <span className="ss-n" aria-hidden="true">{STEPS.indexOf(s) + 1}</span>{keep ? t('setupstrip.keep_profile', { profile }) : stepLabel(s, status)}
       </button>
     )
   })
   if (variant === 'bar') {
     return (
-      <nav className="setup-strip" aria-label="First session set up">
+      <nav className="setup-strip" aria-label={t('setupstrip.first_session_set_up')}>
         <span className="ss-label">{label}</span>
         <div className="ss-steps">{steps}</div>
-        <button type="button" className="quiet ss-x" aria-label="Hide the set up steps" onClick={hide}>
+        <button type="button" className="quiet ss-x" aria-label={t('setupstrip.hide_the_set_up_steps')} onClick={hide}>
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
         </button>
       </nav>
@@ -77,10 +78,10 @@ export function SetupStrip({ status, onStep, variant }: { status: Status | null;
         <ToneIcon tone="off" /><span className="cl">{label}</span>
       </button>
       {pop.open && (
-        <div className="notes-sheet" id="setup-sheet" role="region" aria-label="Set up steps">
-          <p>Still to do, in order. Nothing is blocked: do them when you need them.</p>
+        <div className="notes-sheet" id="setup-sheet" role="region" aria-label={t('setupstrip.set_up_steps')}>
+          <p>{t('setupstrip.still_to_do_in_order')}</p>
           <div className="ss-list">{steps}</div>
-          <div className="btnrow tight"><button type="button" className="small" onClick={hide}>Hide the set up steps</button></div>
+          <div className="btnrow tight"><button type="button" className="small" onClick={hide}>{t('setupstrip.hide_the_set_up_steps')}</button></div>
         </div>
       )}
     </div>

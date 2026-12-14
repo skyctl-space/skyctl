@@ -14,8 +14,9 @@ import { useSetting } from '../settings'
 import { profileOf, why } from '../profile'
 import { setPlanProblem } from '../messages'
 import { bufferFrames } from '../buffer'
+import { t as tx, rich } from '../i18n'
 
-const gb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(0)} MB`)
+const gb = (b: number) => (b >= 1e9 ? tx('recordtab.b_gb', { b: (b / 1e9).toFixed(1) }) : tx('recordtab.b_mb', { b: (b / 1e6).toFixed(0) }))
 
 /** Step 4: record. One recording form: what to record (plain, with a prominence lane, or HDR lanes), then how much and how often. */
 export function RecordTab({ status, goto, openFiles, toCamera }: { status: Status | null; goto: (t: 'more', focus: string) => void; openFiles: (path?: string) => void; toCamera: () => void }) {
@@ -43,7 +44,7 @@ export function RecordTab({ status, goto, openFiles, toCamera }: { status: Statu
 
   const busyNow = !!status && status.capture.state !== 'idle'
   useEffect(() => { if (busyNow) setSheet(null) }, [busyNow])
-  if (!cam || !status || !c) return <Empty>Open the camera first, then record here.<div className="btnrow"><button type="button" className="primary grow" onClick={toCamera}>Open the camera (Camera tab)</button></div></Empty>
+  if (!cam || !status || !c) return <Empty>{tx('recordtab.open_the_camera_first_then')}<div className="btnrow"><button type="button" className="primary grow" onClick={toCamera}>{tx('recordtab.open_the_camera_camera_tab')}</button></div></Empty>
 
   const lanes = parseLanes(lanesJson)
   const exp = cam.controls.find((x) => x.id === 'exposure_us')?.value
@@ -87,15 +88,15 @@ export function RecordTab({ status, goto, openFiles, toCamera }: { status: Statu
 
   // the one problem the plan line names (the rest is a message in the status bar): the drive cannot keep up, or a burst is bigger than the RAM buffer
   // a drive too slow is a message in the status bar (plan.slow_drive); the plan line only says so shortly
-  const problem = fullSpeedLimit ? 'Drive is slow: see the status bar.' : bufFrames > 0 && nFrames > bufFrames ? `Larger than the RAM buffer (${bufFrames} frames).` : ''
+  const problem = fullSpeedLimit ? tx('recordtab.drive_is_slow_see_the') : bufFrames > 0 && nFrames > bufFrames ? tx('recordtab.larger_than_the_ram_buffer', { bufFrames }) : ''
 
   // the plain words for each decision: the summary card and the rows say them, the sheets change them
   const lanesPerCycle = kind === 'hdr' ? lanes.length : 2
-  const perBurst = kind === 'hdr' ? `${lanes.length} lanes` : n(frames) == null && n(seconds) ? `${seconds.trim()} s` : `${frames.trim() || '0'} frames${kind === 'prominence' ? ' per lane' : ''}`
+  const perBurst = kind === 'hdr' ? tx('recordtab.length_lanes', { length: lanes.length }) : n(frames) == null && n(seconds) ? `${seconds.trim()} s` : tx('recordtab.frames_frames_kind', { frames: frames.trim() || '0', kind: kind === 'prominence' ? tx('recordtab.per_lane') : '' })
   const howOften = lanesMode
-    ? `${every.trim() ? `a cycle every ${every.trim()} s` : 'cycles back to back'}, ${reps ? `${reps} cycles` : 'until stopped'}`
-    : repeating ? `every ${every.trim()} s, ${reps ? `${reps} times` : 'until stopped'}` : 'once'
-  const kindName = kind === 'plain' ? 'Sequence' : kind === 'prominence' ? '+ Prominence' : `HDR lanes (${lanes.length})`
+    ? `${every.trim() ? tx('recordtab.a_cycle_every_every_s', { every: every.trim() }) : tx('recordtab.cycles_back_to_back')}, ${reps ? tx('recordtab.reps_cycles', { reps }) : tx('recordtab.until_stopped')}`
+    : repeating ? `every ${every.trim()} s, ${reps ? tx('recordtab.reps_times', { reps }) : tx('recordtab.until_stopped')}` : 'once'
+  const kindName = kind === 'plain' ? tx('recordtab.sequence') : kind === 'prominence' ? tx('recordtab.prominence') : tx('recordtab.hdr_lanes_length', { length: lanes.length })
   const laneFilters = [...new Set(lanes.map((l) => l.filter?.trim()).filter(Boolean))].join(' / ')
   const filterText = kind === 'hdr' ? laneFilters : filter.trim()
   const afterName = status.after_burst ? AFTER_MODE_NAME[status.after_burst.mode] : '—'
@@ -106,78 +107,78 @@ export function RecordTab({ status, goto, openFiles, toCamera }: { status: Statu
   return (
     <>
       <PlanSignal slowDriveSecs={fullSpeedLimit ? fullSpeedLimit.secs : null} />
-      {busy && <div className="locked-line" role="status">Locked while recording. These settings apply to the next recording.</div>}
+      {busy && <div className="locked-line" role="status">{tx('recordtab.locked_while_recording_these_settings')}</div>}
       <fieldset className="locked" disabled={busy}>
-      <Section title="Record" error={err}>
+      <Section title={tx('recordtab.record')} error={err}>
         {nFrames > 0 && (
           <div className="rec-summary plan">
-            <div><span className="muted">Start will record:</span> <b>{perBurst}, {howOften}</b></div>
+            <div><span className="muted">{tx('recordtab.start_will_record')}</span> <b>{perBurst}, {howOften}</b></div>
             <div className="hint-text">
-              {planSecs > 0 ? <><b>Ends {endsText(planSecs)}</b> if started now · </> : null}{lanesMode ? 'Largest lane' : 'Each burst'}: {gb(burstBytes)}{burstSecs ? `, ≈ ${burstSecs.toFixed(1)} s at ${cam.fps.toFixed(0)} fps` : ''}
+              {planSecs > 0 ? <>{rich('recordtab.ends_plansecs_if_started_now', { planSecs: endsText(planSecs) })}{' '}</> : null}{lanesMode ? tx('recordtab.largest_lane') : tx('recordtab.each_burst')}: {gb(burstBytes)}{burstSecs ? tx('recordtab.burstsecs_s_at_fps_fps', { burstSecs: burstSecs.toFixed(1), fps: cam.fps.toFixed(0) }) : ''}
               {problem && <> <span className="plan-warn">{problem}</span></>}
             </div>
           </div>
         )}
-        <ul className="rec-rows" aria-label="Recording setup">
-          <Row title="What to record" value={`${kindName}${nm ? ` · ${nm}` : ''}${filterText ? ` · ${filterText}` : ''}`} tour="row-what" onClick={open('what')} />
-          <Row title="How much and how often" value={`${perBurst} · ${howOften}`} tour="row-amount" onClick={open('amount')} />
-          <Row title="After each burst" value={afterName} tour="after-burst" onClick={open('after')} />
-          <Row title="Saving to" value={drive ? (drive.available ? `${drive.label} · ${drive.free != null ? `${(drive.free / 1e9).toFixed(drive.free >= 1e10 ? 0 : 1)} GB free` : ''}` : `${drive.label} · not available`) : '…'} tag={drive?.link_mbps != null && drive.link_mbps >= 5000 ? 'USB 3' : drive?.link_mbps != null ? 'USB 2' : undefined} onClick={open('saving')} />
-          <Row title="Advanced" value={`${format === 'ser' ? 'SER' : format.toUpperCase()} · ${onFull === 'wait' ? 'never lose frames' : 'keep camera speed'}${home ? ' · mount goes home' : ''}${status.power_off ? ' · Pi powers off' : ''}`} onClick={open('advanced')} />
-          <Row title="Single frame, prominence pair" value="Stills" onClick={open('stills')} />
+        <ul className="rec-rows" aria-label={tx('recordtab.recording_setup')}>
+          <Row title={tx('recordtab.what_to_record')} value={`${kindName}${nm ? ` · ${nm}` : ''}${filterText ? ` · ${filterText}` : ''}`} tour="row-what" onClick={open('what')} />
+          <Row title={tx('recordtab.how_much_and_how_often')} value={`${perBurst} · ${howOften}`} tour="row-amount" onClick={open('amount')} />
+          <Row title={tx('recordtab.after_each_burst')} value={afterName} tour="after-burst" onClick={open('after')} />
+          <Row title={tx('recordtab.saving_to')} value={drive ? (drive.available ? `${drive.label} · ${drive.free != null ? tx('recordtab.free_gb_free', { free: (drive.free / 1e9).toFixed(drive.free >= 1e10 ? 0 : 1) }) : ''}` : tx('recordtab.label_not_available', { label: drive.label })) : '…'} tag={drive?.link_mbps != null && drive.link_mbps >= 5000 ? tx('recordtab.usb_3') : drive?.link_mbps != null ? tx('recordtab.usb_2') : undefined} onClick={open('saving')} />
+          <Row title={tx('recordtab.advanced')} value={`${format === 'ser' ? 'SER' : format.toUpperCase()} · ${onFull === 'wait' ? tx('recordtab.never_lose_frames_2') : tx('recordtab.keep_camera_speed_2')}${home ? tx('recordtab.mount_goes_home') : ''}${status.power_off ? tx('recordtab.pi_powers_off') : ''}`} onClick={open('advanced')} />
+          <Row title={tx('recordtab.single_frame_prominence_pair')} value={tx('recordtab.stills')} onClick={open('stills')} />
         </ul>
         <PowerOffControl status={status} home={home} setHome={setHome} />
       </Section>
       </fieldset>
       <FileManagerButton status={status} onOpen={openFiles} />
       {sheet === 'what' && (
-        <Sheet title="What to record" onClose={() => setSheet(null)}>
-          <Segmented label="What to record" value={kind} onChange={setKind} options={[{ id: 'plain', label: 'Sequence' }, { id: 'prominence', label: '+ Prominence', off: why(profileOf(status), 'prominence') }, { id: 'hdr', label: 'HDR lanes', off: why(profileOf(status), 'lanes') }]} />
-          <Field label="Name (optional)">{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. AR3842" />}</Field>
-          {kind !== 'hdr' && <FilterPick status={status} label="Filter" value={filter} onChange={setFilter} />}
+        <Sheet title={tx('recordtab.what_to_record')} onClose={() => setSheet(null)}>
+          <Segmented label={tx('recordtab.what_to_record')} value={kind} onChange={setKind} options={[{ id: 'plain', label: tx('recordtab.sequence') }, { id: 'prominence', label: tx('recordtab.prominence'), off: why(profileOf(status), 'prominence') }, { id: 'hdr', label: tx('recordtab.hdr_lanes'), off: why(profileOf(status), 'lanes') }]} />
+          <Field label={tx('recordtab.name_optional')}>{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder={tx('recordtab.e_g_ar3842')} />}</Field>
+          {kind !== 'hdr' && <FilterPick status={status} label={tx('recordtab.filter')} value={filter} onChange={setFilter} />}
           {kind === 'hdr' && <LaneEditor lanes={lanes} status={status} onChange={(l) => setLanesJson(JSON.stringify(l))} />}
           {kind === 'prominence' && (
             <>
-              <Field label="Prominence exposure (times the disc exposure)">{(id) => <input id={id} inputMode="decimal" value={factor} onChange={(e) => setFactor(e.target.value)} />}</Field>
-              <Switch label="Save the disc position with every prominence frame" checked={mask} onChange={setMask} />
+              <Field label={tx('recordtab.prominence_exposure_times_the_disc')}>{(id) => <input id={id} inputMode="decimal" value={factor} onChange={(e) => setFactor(e.target.value)} />}</Field>
+              <Switch label={tx('recordtab.save_the_disc_position_with')} checked={mask} onChange={setMask} />
             </>
           )}
         </Sheet>
       )}
       {sheet === 'amount' && (
-        <Sheet title="How much and how often" onClose={() => setSheet(null)}>
+        <Sheet title={tx('recordtab.how_much_and_how_often')} onClose={() => setSheet(null)}>
           {kind !== 'hdr' && (
             <div className="grid2">
-              <Field label={kind === 'prominence' ? 'Frames per lane' : 'Frames'}>{(id) => <input id={id} inputMode="numeric" value={frames} onChange={(e) => setFrames(e.target.value)} />}</Field>
-              <Field label="or seconds">{(id) => <input id={id} inputMode="decimal" value={seconds} onChange={(e) => setSeconds(e.target.value)} placeholder="stop after…" />}</Field>
+              <Field label={kind === 'prominence' ? tx('recordtab.frames_per_lane') : tx('recordtab.frames')}>{(id) => <input id={id} inputMode="numeric" value={frames} onChange={(e) => setFrames(e.target.value)} />}</Field>
+              <Field label={tx('recordtab.or_seconds')}>{(id) => <input id={id} inputMode="decimal" value={seconds} onChange={(e) => setSeconds(e.target.value)} placeholder={tx('recordtab.stop_after')} />}</Field>
             </div>
           )}
           <div className="grid2">
-            <Field label={lanesMode ? 'Repeat a cycle every (s)' : 'Repeat every (s)'}>{(id) => <input id={id} inputMode="decimal" value={every} onChange={(e) => setEvery(e.target.value)} placeholder={lanesMode ? 'back to back' : 'once only'} />}</Field>
-            {(repeating || lanesMode) && <Field label={lanesMode ? 'Number of cycles' : 'Number of repeats'}>{(id) => <input id={id} inputMode="numeric" value={repeats} onChange={(e) => setRepeats(e.target.value)} placeholder="until stopped" />}</Field>}
+            <Field label={lanesMode ? tx('recordtab.repeat_a_cycle_every_s') : tx('recordtab.repeat_every_s')}>{(id) => <input id={id} inputMode="decimal" value={every} onChange={(e) => setEvery(e.target.value)} placeholder={lanesMode ? tx('recordtab.back_to_back') : tx('recordtab.once_only')} />}</Field>
+            {(repeating || lanesMode) && <Field label={lanesMode ? tx('recordtab.number_of_cycles') : tx('recordtab.number_of_repeats')}>{(id) => <input id={id} inputMode="numeric" value={repeats} onChange={(e) => setRepeats(e.target.value)} placeholder={tx('recordtab.until_stopped')} />}</Field>}
           </div>
-          {nFrames > 0 && <p className="hint-text">{lanesMode ? 'Largest lane' : repeating ? 'Each repeat' : 'This recording'}: ≈ {Math.round(nFrames)} frames, {gb(burstBytes)}.{planSecs > 0 ? <> <b>Ends {endsText(planSecs)}</b> if started now.</> : (repeating || lanesMode) && !reps ? ' Runs until you stop it.' : ''}{problem && <> <span className="plan-warn">{problem}</span></>}</p>}
+          {nFrames > 0 && <p className="hint-text">{tx(lanesMode ? 'recordtab.largest_lane_frames' : repeating ? 'recordtab.each_repeat_frames' : 'recordtab.this_recording_frames', { nFrames: Math.round(nFrames), burstBytes: gb(burstBytes) })}{planSecs > 0 ? <>{' '}{rich('recordtab.ends_plansecs_if_started_now_2', { planSecs: endsText(planSecs) })}</> : (repeating || lanesMode) && !reps ? tx('recordtab.runs_until_you_stop_it') : ''}{problem && <> <span className="plan-warn">{problem}</span></>}</p>}
         </Sheet>
       )}
       {sheet === 'after' && (
-        <Sheet title="After each burst" onClose={() => setSheet(null)}>
+        <Sheet title={tx('recordtab.after_each_burst')} onClose={() => setSheet(null)}>
           <AfterBurst bare status={status} nFrames={nFrames} frameBytes={frameBytes} burstSecs={burstSecs} everySecs={every_s} bufFrames={bufFrames} onMoreStacking={() => { setSheet(null); goto('more', 'stacking') }} />
         </Sheet>
       )}
       {sheet === 'saving' && (
-        <Sheet title="Saving to" onClose={() => setSheet(null)}>
+        <Sheet title={tx('recordtab.saving_to')} onClose={() => setSheet(null)}>
           <StorageLine status={status} onChange={() => { setSheet(null); goto('more', 'storage') }} />
         </Sheet>
       )}
       {sheet === 'advanced' && (
-        <Sheet title="Advanced" onClose={() => setSheet(null)}>
-          <Segmented label="File format" value={format} onChange={setFormat} options={lanesMode ? [{ id: 'ser', label: 'SER video' }, { id: 'fits', label: 'FITS' }] : [{ id: 'ser', label: 'SER video' }, { id: 'png', label: 'PNG' }, { id: 'fits', label: 'FITS' }]} />
-          <Segmented label="If the storage cannot keep up" value={onFull} onChange={setOnFull} options={[{ id: 'wait', label: 'Never lose frames' }, { id: 'drop', label: 'Keep camera speed' }]} />
+        <Sheet title={tx('recordtab.advanced')} onClose={() => setSheet(null)}>
+          <Segmented label={tx('recordtab.file_format')} value={format} onChange={setFormat} options={lanesMode ? [{ id: 'ser', label: tx('recordtab.ser_video') }, { id: 'fits', label: 'FITS' }] : [{ id: 'ser', label: tx('recordtab.ser_video') }, { id: 'png', label: 'PNG' }, { id: 'fits', label: 'FITS' }]} />
+          <Segmented label={tx('recordtab.if_the_storage_cannot_keep')} value={onFull} onChange={setOnFull} options={[{ id: 'wait', label: tx('recordtab.never_lose_frames') }, { id: 'drop', label: tx('recordtab.keep_camera_speed') }]} />
         </Sheet>
       )}
       {sheet === 'stills' && (
-        <Sheet title="Single frame, prominence pair" onClose={() => setSheet(null)}>
-          <button type="button" className="wide" onClick={() => run(() => api('POST', '/capture/single', { name: nm }))}>Snap a single frame (PNG)</button>
+        <Sheet title={tx('recordtab.single_frame_prominence_pair')} onClose={() => setSheet(null)}>
+          <button type="button" className="wide" onClick={() => run(() => api('POST', '/capture/single', { name: nm }))}>{tx('recordtab.snap_a_single_frame_png')}</button>
           <ProminencePair status={status} />
         </Sheet>
       )}
@@ -213,7 +214,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
     <Modal title={title} onClose={onClose}>
       <div className="modal-view">
         <div className="modal-body">{children}</div>
-        <div className="modal-foot"><button type="button" className="primary wide" onClick={onClose}>Done</button></div>
+        <div className="modal-foot"><button type="button" className="primary wide" onClick={onClose}>{tx('recordtab.done')}</button></div>
       </div>
     </Modal>
   )

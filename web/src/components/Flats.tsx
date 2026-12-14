@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, Field, Switch, useAction } from './ui'
 import { useSetting } from '../settings'
+import { t, rich } from '../i18n'
 
 /** The range of the target level, in percent. The server moves a request outside it into it (and says so in its answer); the screen does it first and says so. */
 const LEVEL_MIN = 10
@@ -25,55 +26,55 @@ export function Flats({ status }: { status: Status | null }) {
     const c = Math.min(LEVEL_MAX, Math.max(LEVEL_MIN, v))
     if (c !== v) {
       setLevel(String(c))
-      setLevelNote(`${v} % is ${v < LEVEL_MIN ? 'below the lowest' : 'above the highest'} target level (${LEVEL_MIN} to ${LEVEL_MAX} %): ${v < LEVEL_MIN ? 'raised' : 'lowered'} to ${c} %.`)
+      setLevelNote(`${v} % is ${v < LEVEL_MIN ? t('flats.below_the_lowest') : t('flats.above_the_highest')} target level (${LEVEL_MIN} to ${LEVEL_MAX} %): ${v < LEVEL_MIN ? 'raised' : 'lowered'} to ${c} %.`)
     }
     return c
   }
-  if (!status?.camera) return <p className="hint-text">Open a camera first.</p>
+  if (!status?.camera) return <p className="hint-text">{t('flats.open_a_camera_first')}</p>
   return (
     <div>
-      <Switch label="Apply flat to the live view" checked={!!status.flats?.applied} disabled={!status.flats?.available} onChange={(on) => run(() => api('PUT', '/flats/applied', { enabled: on }))} hint={status.flats?.available ? `Master flat: ${status.flats.name}. Recordings stay raw.` : 'No master flat yet: capture flats below.'} />
-      {status.flats?.available && (status.flats.differs?.length ?? 0) > 0 && <div className="warn" role="status">This flat was taken with a different {status.flats.differs.join(', ')}, so it will not correct this picture. Capture a new flat.</div>}
+      <Switch label={t('flats.apply_flat_to_the_live')} checked={!!status.flats?.applied} disabled={!status.flats?.available} onChange={(on) => run(() => api('PUT', '/flats/applied', { enabled: on }))} hint={status.flats?.available ? t('flats.master_flat_name_recordings_stay', { name: status.flats.name }) : t('flats.no_master_flat_yet_capture')} />
+      {status.flats?.available && (status.flats.differs?.length ?? 0) > 0 && <div className="warn" role="status">{t('flats.this_flat_was_taken_with', { differs: status.flats.differs.join(', ') })}</div>}
       {status.capture.state === 'flats' ? (
-        <div className="confirm" role="status"><p>{status.capture.phase.startsWith('flat dark') ? 'Capturing flat darks' : 'Capturing flats'}: {status.capture.phase}</p><div className="hint-text">Keep the cap or diffuser on until this finishes. Exposure is adjusted automatically and restored afterwards.</div></div>
+        <div className="confirm" role="status"><p>{status.capture.phase.startsWith(t('flats.flat_dark')) ? t('flats.capturing_flat_darks') : t('flats.capturing_flats')}: {status.capture.phase}</p><div className="hint-text">{t('flats.keep_the_cap_or_diffuser')}</div></div>
       ) : step === 'idle' ? (
         <>
           <div className="grid2">
-            <Field label="Flat frames">{(id) => <input id={id} inputMode="numeric" value={flatFrames} onChange={(e) => setFlatFrames(e.target.value)} />}</Field>
-            <Field label="Target level (%)" hint={`At least ${LEVEL_MIN} %, at most ${LEVEL_MAX} %.`}>{(id) => <input id={id} inputMode="numeric" placeholder={`${LEVEL_MIN} to ${LEVEL_MAX}`} value={level} onChange={(e) => { setLevel(e.target.value); setLevelNote('') }} onBlur={settleLevel} />}</Field>
+            <Field label={t('flats.flat_frames')}>{(id) => <input id={id} inputMode="numeric" value={flatFrames} onChange={(e) => setFlatFrames(e.target.value)} />}</Field>
+            <Field label={t('flats.target_level')} hint={t('flats.at_least_level_min_at', { LEVEL_MIN, LEVEL_MAX })}>{(id) => <input id={id} inputMode="numeric" placeholder={t('flats.level_min_to_level_max', { LEVEL_MIN, LEVEL_MAX })} value={level} onChange={(e) => { setLevel(e.target.value); setLevelNote('') }} onBlur={settleLevel} />}</Field>
           </div>
           {levelNote && <div className="warn" role="status" data-testid="flat-level-note">{levelNote}</div>}
-          <Field label="Name (optional)">{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. flats-2026-11" />}</Field>
-          <button type="button" className="wide" disabled={busy} onClick={() => { settleLevel(); setStep('cap') }}>Start flats…</button>
+          <Field label={t('flats.name_optional')}>{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('flats.e_g_flats_2026_11')} />}</Field>
+          <button type="button" className="wide" disabled={busy} onClick={() => { settleLevel(); setStep('cap') }}>{t('flats.start_flats')}</button>
           {status.flats?.available && status.flats.name && (
             <>
-              <p className="hint-text" role="status">{status.flats.flat_dark ? `Flat dark in use: ${status.flats.flat_dark.split('/').slice(-1)[0].replace(/_master\.png$/, '')}. It is taken off the flat before the gains are made.` : 'No flat dark: this flat carries the dark current of its own exposure. Optional: a dark at the flat\'s exposure, gain and offset removes it.'}</p>
-              <button type="button" className="wide" disabled={busy} onClick={() => setStep('fdcap')}>Take flat darks (cap on)…</button>
+              <p className="hint-text" role="status">{status.flats.flat_dark ? t('flats.flat_dark_in_use_flat', { flat_dark: status.flats.flat_dark.split('/').slice(-1)[0].replace(/_master\.png$/, '') }) : t('flats.no_flat_dark_this_flat')}</p>
+              <button type="button" className="wide" disabled={busy} onClick={() => setStep('fdcap')}>{t('flats.take_flat_darks_cap_on')}</button>
             </>
           )}
         </>
       ) : step === 'fdcap' ? (
-        <div className="confirm" role="alertdialog" aria-label="Flat darks">
-          <p>1. Put the cap on the telescope.<br />2. The exposure is set to the flat's own, with the same gain and offset, and put back afterwards. Tracking is stopped meanwhile.<br />3. Press Capture. 20 frames are enough for a dark.</p>
-          <Field label="Flat dark frames">{(id) => <input id={id} inputMode="numeric" value={fdFrames} onChange={(e) => setFdFrames(e.target.value)} />}</Field>
+        <div className="confirm" role="alertdialog" aria-label={t('flats.flat_darks')}>
+          <p>{t('flats.1_put_the_cap_on')}<br />{t('flats.2_the_exposure_is_set')}<br />{t('flats.3_press_capture_20_frames')}</p>
+          <Field label={t('flats.flat_dark_frames')}>{(id) => <input id={id} inputMode="numeric" value={fdFrames} onChange={(e) => setFdFrames(e.target.value)} />}</Field>
           <div className="btnrow tight">
-            <button type="button" className="grow" onClick={() => setStep('idle')}>Cancel</button>
-            <button type="button" className="primary grow" disabled={busy} onClick={() => run(async () => { await api('POST', '/capture/flat-darks', { frames: n(fdFrames) ?? 20 }); setStep('idle') })}>Capture</button>
+            <button type="button" className="grow" onClick={() => setStep('idle')}>{t('flats.cancel')}</button>
+            <button type="button" className="primary grow" disabled={busy} onClick={() => run(async () => { await api('POST', '/capture/flat-darks', { frames: n(fdFrames) ?? 20 }); setStep('idle') })}>{t('flats.capture')}</button>
           </div>
         </div>
       ) : (
-        <div className="confirm" role="alertdialog" aria-label="Flats">
-          <p>1. Put the flat cap or diffuser on the telescope.<br />2. Check the picture is evenly lit (no Sun disc). Current level: <b>{Math.round(status.camera.mean * 100)}%</b>; the target is {level}% and the exposure is adjusted for you.<br />3. Press Capture. Tracking is stopped while flats are taken.</p>
+        <div className="confirm" role="alertdialog" aria-label={t('flats.flats')}>
+          <p>{t('flats.1_put_the_flat_cap')}<br />{rich('flats.2_check_the_picture_is', { mean: Math.round(status.camera.mean * 100), level })}<br />{t('flats.3_press_capture_tracking_is')}</p>
           {levelNote && <div className="warn" role="status">{levelNote}</div>}
           <div className="btnrow tight">
-            <button type="button" className="grow" onClick={() => setStep('idle')}>Cancel</button>
+            <button type="button" className="grow" onClick={() => setStep('idle')}>{t('flats.cancel')}</button>
             <button type="button" className="primary grow" disabled={busy} onClick={() => run(async () => {
               const used = settleLevel()
               const r = await api<{ level?: number; level_adjusted?: boolean }>('POST', '/capture/flats', { name: name.trim() || undefined, frames: n(flatFrames), level: used / 100 })
               // the answer carries the level the run really uses: if the server moved it, say so
-              if (r.level != null && Math.round(r.level * 100) !== Math.round(used)) { setLevel(String(Math.round(r.level * 100))); setLevelNote(`The target level was set to ${Math.round(r.level * 100)} %.`) }
+              if (r.level != null && Math.round(r.level * 100) !== Math.round(used)) { setLevel(String(Math.round(r.level * 100))); setLevelNote(t('flats.the_target_level_was_set', { level: Math.round(r.level * 100) })) }
               setStep('idle')
-            })}>Capture</button>
+            })}>{t('flats.capture')}</button>
           </div>
         </div>
       )}

@@ -2,6 +2,7 @@ import { api, Status } from '../api'
 import { ErrorLine, Segmented, Switch, useAction } from './ui'
 import { EclipseChecklist } from './EclipseChecklist'
 import { RehearsalPanel } from './RehearsalPanel'
+import { t, rich } from '../i18n'
 
 type Mode = 'auto' | 'off' | 'force'
 
@@ -21,27 +22,26 @@ export function EclipseSettings({ status }: { status: Status | null }) {
     <div>
       <EclipseChecklist status={status} />
       <RehearsalPanel status={status} />
-      <h3>Settings</h3>
+      <h3>{t('eclipsesettings.settings')}</h3>
       <p className="hint-text">
-        {now ? `An eclipse is ${now.state === 'possible' ? 'possible now' : now.state === 'carried' ? 'on: the Moon is being carried on' : now.state === 'annular' ? 'on, annular: the Moon is inside the Sun, a ring is left' : 'on: the Moon is measured across the Sun'}.` : 'No eclipse is going on.'}{' '}
-        The ephemeris needs the site (More, Site) and the clock to be right.
-      </p>
-      <Segmented<Mode> label="Eclipse mode" value={mode} onChange={(m) => set({ mode: m })} options={[
-        { id: 'auto', label: 'Auto' },
-        { id: 'off', label: 'Off' },
-        { id: 'force', label: 'Force' },
+        {now ? `An eclipse is ${now.state === 'possible' ? t('eclipsesettings.possible_now') : now.state === 'carried' ? t('eclipsesettings.on_the_moon_is_being') : now.state === 'annular' ? t('eclipsesettings.on_annular_the_moon_is') : t('eclipsesettings.on_the_moon_is_measured')}.` : t('eclipsesettings.no_eclipse_is_going_on')}{' '}
+        {t('eclipsesettings.the_ephemeris_needs_the_site')}</p>
+      <Segmented<Mode> label={t('eclipsesettings.eclipse_mode')} value={mode} onChange={(m) => set({ mode: m })} options={[
+        { id: 'auto', label: t('eclipsesettings.auto') },
+        { id: 'off', label: t('eclipsesettings.off') },
+        { id: 'force', label: t('eclipsesettings.force') },
       ]} />
       <p className="hint-text">
-        {mode === 'auto' && 'Auto: the Moon is fitted across the Sun and drawn once three fits agree, so one bad frame (a cloud edge, a shadow) never starts an eclipse.'}
-        {mode === 'off' && 'Off: the Moon is never fitted or drawn and no eclipse chip is shown. The safe choice on an ordinary day.'}
-        {mode === 'force' && 'Force: the Moon is drawn from the first fit, with any profile but the planets. For a filter, a partial Moon or a test.'}
+        {mode === 'auto' && t('eclipsesettings.auto_the_moon_is_fitted')}
+        {mode === 'off' && t('eclipsesettings.off_the_moon_is_never')}
+        {mode === 'force' && t('eclipsesettings.force_the_moon_is_drawn')}
       </p>
-      <Switch label="Collect a debug trace for the post-mortem (recommended)" checked={e?.trace ?? true} onChange={(on) => set({ trace: on })}
+      <Switch label={t('eclipsesettings.collect_a_debug_trace_for')} checked={e?.trace ?? true} onChange={(on) => set({ trace: on })}
         hint={e?.trace_running
           ? `Collecting now: a session log with a picture every 5 s and ${e.keyframes} key frame${e.keyframes === 1 ? '' : 's'} kept at full resolution.`
-          : 'On by default. When an eclipse becomes possible it starts a session log (what the tracker, the guider, the Moon model and the darkness rule saw and believed, once a second, with a small picture every 5 s) and keeps key frames at full resolution, each with a note, at first contact, when the Moon is carried on, when it is measured again and every 90 s. It stops by itself 5 minutes after the eclipse.'} />
+          : t('eclipsesettings.on_by_default_when_an')} />
       <div className="hint-text">
-        <p><b>After an eclipse, keep the trace and send it if anything looked wrong.</b> It is in the <code>logs</code> folder on the capture drive, in the folder of the day: the <code>session_…jsonl</code> file with its pictures and the <code>eclipse</code> folder of key frames. Files, then the drive, then <code>logs</code> downloads the day as a zip. Nothing identifying is logged (no site, device names or paths). The events log on the Pi, <code>GET /api/debug/events</code>, has the <code>eclipse_state</code> changes with their numbers.</p>
+        <p>{rich('eclipsesettings.after_an_eclipse_keep_the')}</p>
       </div>
       <ErrorLine error={err} />
     </div>

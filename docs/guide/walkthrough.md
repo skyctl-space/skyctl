@@ -25,6 +25,7 @@ All you need to record: the camera and a drive. No mount, no optics. Needs a cam
 6. **Messages.** Warnings and advice (USB trouble that was seen, a stacker that is off, frames lost) appear here, short. Tap the bar to read all of it; Dismiss hides one until it changes.
 7. **Your files.** Files shows the drive. Open a folder to download it, or copy the whole drive to your computer.
 8. **Help is always here.** The ? opens these guides again, from the simplest to the most advanced, and a glossary. A word with a small i after it opens a one-sentence meaning.
+9. **Language.** The language of the page, kept on this device: English, Spanish or French. Words about the sky and the camera (stack, flat, dark, gain) stay in English. The server's logs and the API stay in English.
 
 ## 2. A sharper, cleaner picture
 

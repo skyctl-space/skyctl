@@ -1,6 +1,7 @@
 import { CameraStatus } from './api'
 import { Lane, PRESETS, parseLanes } from './components/BracketLanes'
 import { getSetting } from './settings'
+import { t } from './i18n'
 
 export type RecordKind = 'plain' | 'prominence' | 'hdr'
 export interface Recipe {
@@ -41,4 +42,4 @@ export function recordRequest(r: Recipe, cam: CameraStatus): { path: string; bod
   return { path: '/capture/lanes', body: { name: nm, kind: r.kind === 'hdr' ? 'hdr' : 'prominence', cycles: n(r.repeats), cycle_interval_s: n(r.every), format: r.format === 'png' ? 'ser' : r.format, on_full: r.onFull, home_when_done: r.home, lanes: list } }
 }
 
-export const recipeLabel = (r: Recipe) => (r.kind === 'plain' ? (r.every.trim() ? 'repeating recording' : 'recording') : r.kind === 'prominence' ? 'prominence recording' : 'HDR lanes')
+export const recipeLabel = (r: Recipe) => (r.kind === 'plain' ? (r.every.trim() ? t('recipe.repeating_recording') : 'recording') : r.kind === 'prominence' ? t('recipe.prominence_recording') : t('recipe.hdr_lanes'))

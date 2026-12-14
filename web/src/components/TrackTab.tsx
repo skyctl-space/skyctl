@@ -1,25 +1,25 @@
 import { ReactNode } from 'react'
-import { api, Status, CALIBRATION_FAILED, isCalibrationFailure } from '../api'
+import { api, Status, calibrationFailed, isCalibrationFailure } from '../api'
 import { Disclosure, Empty, Section, Segmented, ToneIcon, useAction } from './ui'
 import { useHold } from '../hold'
 import { noun, profileOf, why } from '../profile'
 import { useSetting } from '../settings'
 import { GuideSettings } from './GuideSettings'
+import { t as tx, rich } from '../i18n'
 
 type Mode = 'limb' | 'anchor' | 'sun_disc' | 'planet'
 const MODES: { id: Mode; label: string; help: string }[] = [
-  { id: 'limb', label: 'Disc edge', help: 'Fits the visible edge (limb): works when only part of the disc is in frame, typical for H-alpha. Needs some limb in view.' },
-  { id: 'anchor', label: 'Feature', help: 'Follow a sunspot, filament or plage. Use this when the field is entirely on the disc, with no limb in view.' },
-  { id: 'sun_disc', label: 'Full disc', help: 'Centroid of the whole disc. Only when the whole disc is in frame.' },
-  { id: 'planet', label: 'Planet centroid', help: 'Follows the brightest small disc on a dark sky. Put the planet in the frame with the slew pad, then start.' },
+  { id: 'limb', get label() { return tx('tracktab.disc_edge') }, get help() { return tx('tracktab.fits_the_visible_edge_limb') } },
+  { id: 'anchor', get label() { return tx('tracktab.feature') }, get help() { return tx('tracktab.follow_a_sunspot_filament_or') } },
+  { id: 'sun_disc', get label() { return tx('tracktab.full_disc') }, get help() { return tx('tracktab.centroid_of_the_whole_disc') } },
+  { id: 'planet', get label() { return tx('tracktab.planet_centroid') }, get help() { return tx('tracktab.follows_the_brightest_small_disc') } },
 ]
 
-/** The mode help in the words of the profile: the texts are written for the Sun. */
-function modeHelp(t: string, p: ReturnType<typeof profileOf>): string {
-  if (p === 'moon') return t.replace('visible solar edge (limb)', 'bright edge of the Moon (the terminator is not used)').replace('a sunspot, filament or plage', 'a crater or the edge of a mare').replace('typical for H-alpha. ', '')
-  if (p === 'planet') return t.replace('a sunspot, filament or plage', 'a bright spot on the planet or a moon')
-  if (p === 'other') return t.replace('visible solar edge (limb)', 'visible edge').replace('a sunspot, filament or plage', 'a feature')
-  return t
+/** The mode help in the words of the profile (the texts are written for the Sun; one whole sentence per case, so a translation can word each). */
+function modeHelp(id: Mode, p: ReturnType<typeof profileOf>): string {
+  if (id === 'limb') return tx(p === 'moon' ? 'tracktab.help_limb_moon' : 'tracktab.help_limb')
+  if (id === 'anchor') return tx(p === 'moon' ? 'tracktab.help_anchor_moon' : p === 'planet' ? 'tracktab.help_anchor_planet' : p === 'other' ? 'tracktab.help_anchor_other' : 'tracktab.help_anchor')
+  return MODES.find((m) => m.id === id)?.help ?? ''
 }
 
 const angle = (v: { x: number; y: number }) => `${((Math.atan2(v.y, v.x) * 180) / Math.PI).toFixed(0)}°`
@@ -60,7 +60,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
   const g = status?.guiding
   const hold = useHold(status)
   const cam = status?.camera
-  if (!cam || !status) return <Empty>Open the camera first: tracking follows the {noun(profileOf(status))} in the live view.<div className="btnrow"><button type="button" className="primary grow" onClick={toCamera}>Open the camera (Camera tab)</button></div></Empty>
+  if (!cam || !status) return <Empty>{tx('tracktab.open_the_camera_first_tracking', { status: noun(profileOf(status)) })}<div className="btnrow"><button type="button" className="primary grow" onClick={toCamera}>{tx('tracktab.open_the_camera_camera_tab')}</button></div></Empty>
 
   const o = status.optics
   const sun = status.sun
@@ -76,28 +76,28 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
   const ready = !!t && !t.lost && calibrated && mountTracking && g?.state === 'off'
   // a failed calibration stays visible where it happened, says what to do, and offers the retry
   const calFailed = isCalibrationFailure(status.error) && g?.state === 'off'
-  const calWhy = guiding ? 'Recalibrate is off while guiding: press Stop guiding below first.' : calibrating ? null : !mountTracking ? "Calibrate is off until the mount's solar tracking is on (the step above)." : null
+  const calWhy = guiding ? tx('tracktab.recalibrate_is_off_while_guiding') : calibrating ? null : !mountTracking ? tx('tracktab.calibrate_is_off_until_the') : null
   const offBy = g?.error_px != null ? Math.round(g.error_px) : null
 
   if (!t) {
     return (
       <>
-        <Section title="What should it follow?" error={err}>
-          <Segmented label="Tracking target" value={mode} options={MODES.map((m) => ({ id: m.id, label: m.label, off: offFor(m.id) }))} onChange={(m) => { setMode(m); setAnchorPick(false) }} />
-          <p className="hint-text">{modeHelp(MODES.find((m) => m.id === mode)?.help ?? '', profileOf(status))}</p>
+        <Section title={tx('tracktab.what_should_it_follow')} error={err}>
+          <Segmented label={tx('tracktab.tracking_target')} value={mode} options={MODES.map((m) => ({ id: m.id, label: m.label, off: offFor(m.id) }))} onChange={(m) => { setMode(m); setAnchorPick(false) }} />
+          <p className="hint-text">{modeHelp(mode, profileOf(status))}</p>
           {mode === 'limb' && (
-            <Disclosure title="Disc radius" summary={radius ? `${radius} px` : status.optics.expected_radius_px ? `${status.optics.expected_radius_px.toFixed(0)} px from the optical setup` : 'automatic'}>
+            <Disclosure title={tx('tracktab.disc_radius')} summary={radius ? tx('tracktab.radius_px', { radius }) : status.optics.expected_radius_px ? tx('tracktab.expected_radius_px_px_from', { expected_radius_px: status.optics.expected_radius_px.toFixed(0) }) : 'automatic'}>
               <div className="field">
-                <label htmlFor="trk-radius">Radius (px), leave blank to use the optical setup</label>
-                <input id="trk-radius" inputMode="decimal" value={radius} onChange={(e) => setRadius(e.target.value)} placeholder={status.optics.expected_radius_px ? `${status.optics.expected_radius_px.toFixed(0)} (from the optical setup)` : 'set the optical setup, or fit from first frame'} />
+                <label htmlFor="trk-radius">{tx('tracktab.radius_px_leave_blank_to')}</label>
+                <input id="trk-radius" inputMode="decimal" value={radius} onChange={(e) => setRadius(e.target.value)} placeholder={status.optics.expected_radius_px ? tx('tracktab.expected_radius_px_from_the', { expected_radius_px: status.optics.expected_radius_px.toFixed(0) }) : tx('tracktab.set_the_optical_setup_or')} />
               </div>
             </Disclosure>
           )}
-          {mismatch && <div className="warn">Measured radius {sun!.radius.toFixed(0)} px differs from the {o.expected_radius_px!.toFixed(0)} px expected from the optical setup: check focal length, Barlow/reducer and binning (More, Optical setup).</div>}
+          {mismatch && <div className="warn">{tx('tracktab.measured_radius_radius_px_differs', { radius: sun!.radius.toFixed(0), expected_radius_px: o.expected_radius_px!.toFixed(0) })}</div>}
           <button type="button" className={`wide ${anchorPick ? '' : 'primary'}`} onClick={start}>
-            {mode === 'anchor' ? (anchorPick ? 'Cancel picking' : 'Pick a feature…') : 'Start tracking'}
+            {mode === 'anchor' ? (anchorPick ? tx('tracktab.cancel_picking') : tx('tracktab.pick_a_feature')) : tx('tracktab.start_tracking')}
           </button>
-          {anchorPick && <p className="lead">Tap a sunspot, filament or plage on the live view.</p>}
+          {anchorPick && <p className="lead">{tx('tracktab.tap_a_sunspot_filament_or')}</p>}
         </Section>
       </>
     )
@@ -107,70 +107,69 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
     <>
       <Section error={err}>
         <ol className="steps">
-          <Step done title="Tracking" bad={t.lost} state={t.lost ? 'TARGET LOST' : 'following'}>
-            <div className="hint-text">{t.mode} @ {t.x.toFixed(0)}, {t.y.toFixed(0)}{t.radius ? ` · r ${t.radius.toFixed(0)} px` : ''}</div>
+          <Step done title={tx('tracktab.tracking')} bad={t.lost} state={t.lost ? tx('tracktab.target_lost_2') : 'following'}>
+            <div className="hint-text">{t.mode} @ {t.x.toFixed(0)}, {t.y.toFixed(0)}{t.radius ? tx('tracktab.r_radius_px', { radius: t.radius.toFixed(0) }) : ''}</div>
           </Step>
           {!mountTracking && (
-            <Step done={false} warn title="Mount solar tracking" state="off" action={<button type="button" className="small primary" onClick={() => run(() => api('POST', '/mount/tracking', { enabled: true }))}>Turn on solar tracking</button>}>
-              <div className="hint-text">Calibration and guiding need the mount's solar tracking on.</div>
+            <Step done={false} warn title={tx('tracktab.mount_solar_tracking')} state="off" action={<button type="button" className="small primary" onClick={() => run(() => api('POST', '/mount/tracking', { enabled: true }))}>{tx('tracktab.turn_on_solar_tracking')}</button>}>
+              <div className="hint-text">{tx('tracktab.calibration_and_guiding_need_the')}</div>
             </Step>
           )}
           <Step
             done={calibrated && !calFailed}
             bad={calFailed}
             tour="calibrate"
-            title="Calibrate"
-            state={calibrating ? 'calibrating…' : calFailed ? 'failed' : calibrated ? 'done' : 'needed once'}
+            title={tx('tracktab.calibrate')}
+            state={calibrating ? 'calibrating…' : calFailed ? 'failed' : calibrated ? 'done' : tx('tracktab.needed_once')}
             action={calibrating ? (
-              <button type="button" className="small danger" onClick={() => run(() => api('POST', '/guiding/stop'))}>Stop calibration</button>
+              <button type="button" className="small danger" onClick={() => run(() => api('POST', '/guiding/stop'))}>{tx('tracktab.stop_calibration')}</button>
             ) : (
               <button type="button" className={`small ${(!calibrated || calFailed) && mountTracking ? 'primary' : calibrated ? 'quiet' : ''}`} disabled={g?.state !== 'off' || !mountTracking} aria-describedby={calWhy ? 'why-cal' : undefined} onClick={() => run(() => api('POST', '/guiding/calibrate'))}>
-                {calFailed ? 'Retry' : calibrated ? 'Recalibrate' : 'Calibrate'}
+                {calFailed ? tx('tracktab.retry') : calibrated ? tx('tracktab.recalibrate') : tx('tracktab.calibrate')}
               </button>
             )}
           >
-            {calFailed && <div className="err" role="alert">{CALIBRATION_FAILED}</div>}
-            {calibrating && <div className="hint-text" role="status">The mount is moving each axis for a few seconds. Stop calibration ends it and stops the mount at once.</div>}
+            {calFailed && <div className="err" role="alert">{calibrationFailed()}</div>}
+            {calibrating && <div className="hint-text" role="status">{tx('tracktab.the_mount_is_moving_each')}</div>}
             {calWhy && <div className="gate-why hint-text" id="why-cal">{calWhy}</div>}
-            {g?.calibration_from && <div className="hint-text" role="note">This calibration is from {g.calibration_from}, restored from an earlier session. Calibrate again if the camera was turned, or after a meridian flip.</div>}
-            <div className="hint-text">{calibrated ? `Calibrated. Mount directions: RA+ moves the image ${angle(g!.calibration!.primary_dir)}, Dec+ ${angle(g!.calibration!.secondary_dir)}.` : 'Teaches RustFlare which way each mount axis moves the image. Takes a few seconds per axis.'}</div>
+            {g?.calibration_from && <div className="hint-text" role="note">{tx('tracktab.this_calibration_is_from_calibration', { calibration_from: g.calibration_from })}</div>}
+            <div className="hint-text">{calibrated ? tx('tracktab.calibrated_mount_directions_ra_moves', { primary_dir: angle(g!.calibration!.primary_dir), secondary_dir: angle(g!.calibration!.secondary_dir) }) : tx('tracktab.teaches_rustflare_which_way_each')}</div>
           </Step>
-          <Step tour="hold" done={guiding && hold.ok} warn={guiding && hold.warn} bad={guiding && hold.bad} title="Hold position" state={guiding ? <><ToneIcon tone={hold.ok ? 'ok' : hold.bad ? 'bad' : 'warn'} size={12} /> {hold.ok ? 'Holding' : hold.state === 'off_target' ? 'Off target' : hold.state === 'dead_reckoning' ? 'Dead reckoning' : hold.state === 'paused' ? 'Paused' : 'Target lost'} · <b className="bignum">{g?.error_px?.toFixed(1) ?? '–'}</b> px</> : 'not holding'}>
+          <Step tour="hold" done={guiding && hold.ok} warn={guiding && hold.warn} bad={guiding && hold.bad} title={tx('tracktab.hold_position')} state={guiding ? <><ToneIcon tone={hold.ok ? 'ok' : hold.bad ? 'bad' : 'warn'} size={12} /> {hold.ok ? tx('tracktab.holding') : hold.state === 'off_target' ? tx('tracktab.off_target') : hold.state === 'dead_reckoning' ? tx('tracktab.dead_reckoning') : hold.state === 'paused' ? tx('tracktab.paused') : tx('tracktab.target_lost')} · <b className="bignum">{g?.error_px?.toFixed(1) ?? '–'}</b> px</> : tx('tracktab.not_holding')}>
             {guiding && hold.state === 'off_target' && (
               <div className="err" role="alert">
-                Off target by {offBy} px for more than 30 s. If it stays this far off, recalibrate (after rotating the camera or a meridian flip) and check that the mount is tracking.
-                <div className="btnrow tight"><button type="button" className="small" onClick={() => run(async () => { await api('POST', '/guiding/stop'); await api('POST', '/guiding/calibrate') })}>Stop guiding and recalibrate</button></div>
+                {tx('tracktab.off_target_by_offby_px', { offBy })}<div className="btnrow tight"><button type="button" className="small" onClick={() => run(async () => { await api('POST', '/guiding/stop'); await api('POST', '/guiding/calibrate') })}>{tx('tracktab.stop_guiding_and_recalibrate')}</button></div>
               </div>
             )}
             {guiding && g?.pulses_capturing != null && ((g.pulses_capturing + (g.pulses_between ?? 0) + (g.pulses_held ?? 0) + (g.pulses_forced ?? 0)) > 0 || g.correction_held) && (
               <div className="hint-text" role="status" data-testid="pulse-counts">
-                Since the recording started: {g.pulses_capturing} {g.pulses_capturing === 1 ? 'pulse' : 'pulses'} while frames were captured, {g.pulses_between ?? 0} between bursts{g.pulses_held ? `, ${g.pulses_held} held until a burst ended` : ''}.
-                {g.correction_held && ' A correction is waiting for the burst to end.'}
+                {tx('tracktab.since_the_recording_started_pulses', { pulses_capturing: g.pulses_capturing })}{' '}{g.pulses_capturing === 1 ? 'pulse' : 'pulses'}{' '}{tx('tracktab.while_frames_were_captured_pulses', { pulses_between: g.pulses_between ?? 0 })}{g.pulses_held ? tx('tracktab.pulses_held_held_until_a', { pulses_held: g.pulses_held }) : ''}.
+                {g.correction_held && tx('tracktab.a_correction_is_waiting_for')}
               </div>
             )}
-            {guiding && !!g?.pulses_forced && <div className="err" role="status" data-testid="pulse-forced">A correction was sent during a recording anyway ({g.pulses_forced}×; last {g.last_forced}). The error had grown too large to wait.</div>}
+            {guiding && !!g?.pulses_forced && <div className="err" role="status" data-testid="pulse-forced">{tx('tracktab.a_correction_was_sent_during', { pulses_forced: g.pulses_forced, last_forced: g.last_forced })}</div>}
             {guiding ? (
-              <button type="button" className="danger wide big" onClick={() => run(() => api('POST', '/guiding/stop'))}>Stop guiding</button>
+              <button type="button" className="danger wide big" onClick={() => run(() => api('POST', '/guiding/stop'))}>{tx('tracktab.stop_guiding')}</button>
             ) : (
-              <button type="button" className={`wide big ${ready ? 'primary' : ''}`} disabled={!ready} onClick={() => run(() => api('POST', '/guiding/start', { center: false }))}>Hold position</button>
+              <button type="button" className={`wide big ${ready ? 'primary' : ''}`} disabled={!ready} onClick={() => run(() => api('POST', '/guiding/start', { center: false }))}>{tx('tracktab.hold_position')}</button>
             )}
           </Step>
         </ol>
-        {!guiding && !ready && <p className="hint-text">Hold position needs mount solar tracking ({mountTracking ? 'on' : 'off'}) and a calibration ({calibrated ? 'done' : 'not done yet'}){t.lost ? ' and a target in view' : ''}. Until then, centre by hand with the slew pad.</p>}
+        {!guiding && !ready && <p className="hint-text">{tx('tracktab.hold_position_needs_mount_solar')}{mountTracking ? 'on' : 'off'}{tx('tracktab.and_a_calibration')}{calibrated ? 'done' : tx('tracktab.not_done_yet')}){t.lost ? tx('tracktab.and_a_target_in_view') : ''}{tx('tracktab.until_then_centre_by_hand')}</p>}
       </Section>
-      <Disclosure title="Centre the disc instead">
-        <p className="hint-text">Moves the disc centre to the middle of the frame and holds it there. For a partial disc you usually want <b>Hold position</b> instead.</p>
-        <button type="button" className="wide" disabled={!ready} onClick={() => run(() => api('POST', '/guiding/start', { center: true }))}>Centre and hold</button>
+      <Disclosure title={tx('tracktab.centre_the_disc_instead')}>
+        <p className="hint-text">{rich('tracktab.moves_the_disc_centre_to')}</p>
+        <button type="button" className="wide" disabled={!ready} onClick={() => run(() => api('POST', '/guiding/start', { center: true }))}>{tx('tracktab.centre_and_hold')}</button>
       </Disclosure>
-      <Disclosure tour="guiding-settings" title="Guiding settings" summary="drift only, not seeing">
+      <Disclosure tour="guiding-settings" title={tx('tracktab.guiding_settings')} summary={tx('tracktab.drift_only_not_seeing')}>
         <GuideSettings status={status} />
       </Disclosure>
-      <Disclosure title="When to recalibrate">
-        <p className="hint-text">Redo it after rotating the camera, after a meridian flip, or (alt-az) as the Sun moves. It needs the mount's solar tracking on and moves each axis for a few seconds.</p>
+      <Disclosure title={tx('tracktab.when_to_recalibrate')}>
+        <p className="hint-text">{tx('tracktab.redo_it_after_rotating_the')}</p>
       </Disclosure>
       <div className="btnrow end">
-        <button type="button" className="quiet" onClick={() => run(() => api('POST', '/tracking/stop'))}>Stop tracking</button>
-        <button type="button" className="primary" onClick={next}>Next: Record →</button>
+        <button type="button" className="quiet" onClick={() => run(() => api('POST', '/tracking/stop'))}>{tx('tracktab.stop_tracking')}</button>
+        <button type="button" className="primary" onClick={next}>{tx('tracktab.next_record')}</button>
       </div>
     </>
   )

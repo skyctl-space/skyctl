@@ -1,5 +1,6 @@
 import { api, Status } from '../api'
 import { ErrorLine, Segmented, Switch, ToneIcon, useAction } from './ui'
+import { t, rich } from '../i18n'
 
 type KeepAwake = 'recording' | 'always' | 'never'
 
@@ -16,56 +17,56 @@ export function PowerSettings({ status }: { status: Status | null }) {
   return (
     <div className="power">
       {pi && (
-        <div role="group" aria-label="Power supply">
+        <div role="group" aria-label={t('powersettings.power_supply')}>
           <p className="hint-text">
             {pi.undervoltage_now
-              ? <><ToneIcon tone="warn" size={14} /> <b>Under-voltage right now.</b> The power supply is too weak: use the official supply and a good cable, and a powered USB hub for the camera and the drive.</>
-              : <><ToneIcon tone="ok" size={14} /> The supply is fine now.</>}
-            {pi.input_v != null ? <> Input <b>{pi.input_v.toFixed(2)} V</b>{p.lowest_input_v != null && p.lowest_input_v < pi.input_v - 0.05 ? <> (lowest seen {p.lowest_input_v.toFixed(2)} V)</> : null}.</> : null}
-            {p.undervoltage_events > 0 ? <> {p.undervoltage_events} under-voltage episode{p.undervoltage_events === 1 ? '' : 's'} since RustFlare started.</> : null}
-            {pi.undervoltage_since_boot && p.undervoltage_events === 0 ? <> Under-voltage has happened since the Pi booted.</> : null}
+              ? <><ToneIcon tone="warn" size={14} />{' '}{rich('powersettings.under_voltage_right_now_the')}</>
+              : <><ToneIcon tone="ok" size={14} />{' '}{t('powersettings.the_supply_is_fine_now')}</>}
+            {pi.input_v != null ? <>{' '}{rich('powersettings.input_input_v_v', { input_v: pi.input_v.toFixed(2) })}{p.lowest_input_v != null && p.lowest_input_v < pi.input_v - 0.05 ? <>{' '}{t('powersettings.lowest_seen_lowest_input_v', { lowest_input_v: p.lowest_input_v.toFixed(2) })}</> : null}.</> : null}
+            {p.undervoltage_events > 0 ? <>{' '}{t('powersettings.undervoltage_events_under_voltage_episode', { undervoltage_events: p.undervoltage_events })}{p.undervoltage_events === 1 ? '' : 's'}{' '}{t('powersettings.since_rustflare_started')}</> : null}
+            {pi.undervoltage_since_boot && p.undervoltage_events === 0 ? <>{' '}{t('powersettings.under_voltage_has_happened_since')}</> : null}
           </p>
           {pi.usb_max_current != null && (
             <p className="hint-text" data-testid="usb-current">
-              USB current limit: <b>{pi.usb_max_current ? 'lifted (usb_max_current_enable=1)' : 'default'}</b>.{' '}
+              {t('powersettings.usb_current_limit')}{' '}<b>{pi.usb_max_current ? t('powersettings.lifted_usb_max_current_enable') : 'default'}</b>.{' '}
               {pi.usb_max_current
-                ? 'The USB ports may draw up to 1.6 A in total. That is only safe on a supply that really delivers 5 V at 5 A.'
-                : 'A Raspberry Pi 5 keeps the USB ports to 600 mA in total unless it knows the supply can deliver 5 A. If the camera or the drive drops off under load, see Troubleshooting before changing it: it is only safe with a verified 5 V / 5 A supply.'}
+                ? t('powersettings.the_usb_ports_may_draw')
+                : t('powersettings.a_raspberry_pi_5_keeps')}
             </p>
           )}
-          <Segmented<string> label="If the supply stays too weak during a recording" value={String(uvStop)} onChange={(v) => void set({ undervoltage_stop_s: parseFloat(v) })}
-            options={[{ id: '0', label: 'Only warn' }, { id: '10', label: 'Stop after 10 s' }, { id: '60', label: 'Stop after 60 s' }]} />
-          <p className="hint-text">Stopping saves what was recorded, but does not make a weak supply safer, so the default is to warn.</p>
+          <Segmented<string> label={t('powersettings.if_the_supply_stays_too')} value={String(uvStop)} onChange={(v) => void set({ undervoltage_stop_s: parseFloat(v) })}
+            options={[{ id: '0', label: t('powersettings.only_warn') }, { id: '10', label: t('powersettings.stop_after_10_s') }, { id: '60', label: t('powersettings.stop_after_60_s') }]} />
+          <p className="hint-text">{t('powersettings.stopping_saves_what_was_recorded')}</p>
         </div>
       )}
       {b && (
-        <div role="group" aria-label="Battery">
+        <div role="group" aria-label={t('powersettings.battery')}>
           <p className="hint-text">
-            <ToneIcon tone={b.charging || b.on_ac ? 'ok' : b.percent <= 15 ? 'warn' : 'info'} size={14} /> Battery <b>{Math.round(b.percent)}%</b>, {b.charging ? 'charging' : b.on_ac ? 'on the mains' : 'discharging'}
-            {b.minutes_left != null ? <>, about {b.minutes_left >= 90 ? `${(b.minutes_left / 60).toFixed(1)} h` : `${Math.round(b.minutes_left)} min`} left</> : null}.
+            <ToneIcon tone={b.charging || b.on_ac ? 'ok' : b.percent <= 15 ? 'warn' : 'info'} size={14} />{' '}{rich('powersettings.battery_percent', { percent: Math.round(b.percent) })}{' '}{b.charging ? 'charging' : b.on_ac ? t('powersettings.on_the_mains') : 'discharging'}
+            {b.minutes_left != null ? <>{t('powersettings.about')}{' '}{b.minutes_left >= 90 ? `${(b.minutes_left / 60).toFixed(1)} h` : t('powersettings.minutes_left_min', { minutes_left: Math.round(b.minutes_left) })}{' '}{t('powersettings.left')}</> : null}.
           </p>
-          <Switch label="Stop and save a recording when the battery is nearly empty" checked={p.settings.low_battery_stop} onChange={(v) => void set({ low_battery_stop: v })}
-            hint={`At ${p.settings.low_battery_percent}% while it is discharging (never on the mains): the recording is stopped and flushed to the drive, so the file is not lost.`} />
+          <Switch label={t('powersettings.stop_and_save_a_recording')} checked={p.settings.low_battery_stop} onChange={(v) => void set({ low_battery_stop: v })}
+            hint={t('powersettings.at_low_battery_percent_while', { low_battery_percent: p.settings.low_battery_percent })} />
           {p.settings.low_battery_stop && (
             <>
-              <Segmented<string> label="Stop at" value={String(p.settings.low_battery_percent)} onChange={(v) => void set({ low_battery_percent: parseFloat(v) })}
+              <Segmented<string> label={t('powersettings.stop_at')} value={String(p.settings.low_battery_percent)} onChange={(v) => void set({ low_battery_percent: parseFloat(v) })}
                 options={['5', '10', '15'].map((x) => ({ id: x, label: `${x}%` }))} />
-              <Switch label="Then power the computer off" checked={p.settings.low_battery_poweroff} onChange={(v) => void set({ low_battery_poweroff: v })}
-                hint="After 20 seconds, once the recording is saved; it is cancelled if the power comes back." />
+              <Switch label={t('powersettings.then_power_the_computer_off')} checked={p.settings.low_battery_poweroff} onChange={(v) => void set({ low_battery_poweroff: v })}
+                hint={t('powersettings.after_20_seconds_once_the')} />
             </>
           )}
-          {p.low_battery_action && <p className="hint-text" role="status">{p.low_battery_action === 'poweroff' ? 'The recording was stopped and saved: the computer powers off in a few seconds unless the power returns.' : 'The recording was stopped and saved because the battery is nearly empty.'}</p>}
+          {p.low_battery_action && <p className="hint-text" role="status">{p.low_battery_action === 'poweroff' ? t('powersettings.the_recording_was_stopped_and') : t('powersettings.the_recording_was_stopped_and_2')}</p>}
         </div>
       )}
       {canSleep && (
-        <div role="group" aria-label="Keep the computer awake">
-          <Segmented<KeepAwake> label="Keep the computer awake" value={p.settings.keep_awake} onChange={(v) => void set({ keep_awake: v })}
-            options={[{ id: 'recording', label: 'While recording or tracking' }, { id: 'always', label: 'Always while running' }, { id: 'never', label: 'Never' }]} />
+        <div role="group" aria-label={t('powersettings.keep_the_computer_awake')}>
+          <Segmented<KeepAwake> label={t('powersettings.keep_the_computer_awake')} value={p.settings.keep_awake} onChange={(v) => void set({ keep_awake: v })}
+            options={[{ id: 'recording', label: t('powersettings.while_recording_or_tracking') }, { id: 'always', label: t('powersettings.always_while_running') }, { id: 'never', label: t('powersettings.never') }]} />
           <p className="hint-text">
-            {p.awake_held ? <><ToneIcon tone="ok" size={14} /> The computer is being kept awake now.</> : 'Not holding the computer awake now.'}
-            {p.awake_error ? <> {p.awake_error}: the computer may sleep.</> : null}
+            {p.awake_held ? <><ToneIcon tone="ok" size={14} />{' '}{t('powersettings.the_computer_is_being_kept')}</> : t('powersettings.not_holding_the_computer_awake')}
+            {p.awake_error ? <>{' '}{t('powersettings.awake_error_the_computer_may', { awake_error: p.awake_error })}</> : null}
           </p>
-          <p className="hint-text">Stops the computer sleeping{p.has_lid ? ', or closing the lid putting it to sleep,' : ''} in the middle of a recording. It does not stop the power button, a battery that runs flat, or a desktop that darkens its own screen.</p>
+          <p className="hint-text">{t('powersettings.stops_the_computer_sleeping')}{p.has_lid ? t('powersettings.or_closing_the_lid_putting') : ''}{' '}{t('powersettings.in_the_middle_of_a')}</p>
         </div>
       )}
       <ErrorLine error={err} />

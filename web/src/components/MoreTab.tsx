@@ -16,6 +16,8 @@ import { PowerSettings } from './PowerSettings'
 import { PlateSolveSettings } from './PlateSolveSettings'
 import { differs, MeasuredScale } from './MeasuredScale'
 import { canLocate, locate } from './SiteHelp'
+import { LanguageSetting } from '../i18n/LanguageSwitch'
+import { LANGUAGES, currentLanguage, t, rich } from '../i18n'
 
 function SiteSettings({ status }: { status: Status | null }) {
   const [lat, setLat] = useState(status?.site ? String(status.site.latitude) : '')
@@ -28,15 +30,15 @@ function SiteSettings({ status }: { status: Status | null }) {
   const ntp = status?.clock?.ntp_synchronized
   return (
     <div>
-      <Field label="Latitude (degrees, north positive)">{(id) => <input id={id} inputMode="decimal" value={lat} onChange={(e) => { setLat(e.target.value); setSaved(false) }} />}</Field>
-      <Field label="Longitude (degrees, east positive)">{(id) => <input id={id} inputMode="decimal" value={lon} onChange={(e) => { setLon(e.target.value); setSaved(false) }} />}</Field>
+      <Field label={t('moretab.latitude_degrees_north_positive')}>{(id) => <input id={id} inputMode="decimal" value={lat} onChange={(e) => { setLat(e.target.value); setSaved(false) }} />}</Field>
+      <Field label={t('moretab.longitude_degrees_east_positive')}>{(id) => <input id={id} inputMode="decimal" value={lon} onChange={(e) => { setLon(e.target.value); setSaved(false) }} />}</Field>
       <div className="btnrow tight">
-        {secure && <button type="button" onClick={here}>Use this device's location</button>}
-        <button type="button" className="grow" disabled={busy || isNaN(parseFloat(lat)) || isNaN(parseFloat(lon))} onClick={save}>Save</button>
+        {secure && <button type="button" onClick={here}>{t('moretab.use_this_device_s_location')}</button>}
+        <button type="button" className="grow" disabled={busy || isNaN(parseFloat(lat)) || isNaN(parseFloat(lon))} onClick={save}>{t('moretab.save')}</button>
       </div>
-      {saved && <p className="hint-text" role="status">Saved</p>}
-      {!secure && <p className="hint-text" role="note">Type the coordinates: using this device’s location needs HTTPS, and this page is plain http. See Phone setup in the guide (run <code>sudo rustflare-tls</code> on the Pi).</p>}
-      <div className="hint-text">Clock: {ntp === true ? 'synchronised to a time server' : ntp === false ? 'NOT synchronised: the Sun position may be off' : 'unknown'}. The site stays on the Pi and is used for Go to Sun.</div>
+      {saved && <p className="hint-text" role="status">{t('moretab.saved')}</p>}
+      {!secure && <p className="hint-text" role="note">{rich('moretab.type_the_coordinates_using_this')}</p>}
+      <div className="hint-text">{t('moretab.clock_site', { state: ntp === true ? t('moretab.synchronised_to_a_time_server') : ntp === false ? t('moretab.not_synchronised_the_sun_position') : t('moretab.clock_unknown') })}</div>
       <ErrorLine error={err} />
     </div>
   )
@@ -52,10 +54,10 @@ function OpticsSettings({ status, openOptics, opticsOpen }: { status: Status | n
   return (
     <div>
       <OpticalSetupPicker status={status} openManager={openOptics} modalOpen={opticsOpen} />
-      {!o.expected_radius_px && <p className="hint-text">Choose or create an optical setup with the telescope's focal length (and the pixel size if the camera does not report it) so partial-disc tracking knows how big the Sun is.</p>}
+      {!o.expected_radius_px && <p className="hint-text">{t('moretab.choose_or_create_an_optical')}</p>}
       <MeasuredScale status={status} />
       <SamplingReport status={status} />
-      {mismatch && <div className="warn">Measured radius {sun!.radius.toFixed(0)} px differs from expected {o.expected_radius_px!.toFixed(0)} px: check focal length, reducer/barlow and binning.</div>}
+      {mismatch && <div className="warn">{t('moretab.measured_radius_radius_px_differs', { radius: sun!.radius.toFixed(0), expected_radius_px: o.expected_radius_px!.toFixed(0) })}</div>}
       <ErrorLine error={err} />
     </div>
   )
@@ -73,24 +75,23 @@ function BufferSettings({ status }: { status: Status | null }) {
   return (
     <div>
       <div className="btnrow tight">
-        <div className="numwrap grow"><input className="num" inputMode="numeric" aria-label="RAM buffer in MB" value={bufMb || String(c?.buffer_mb ?? 1024)} onChange={(e) => { setBufMb(e.target.value); setSaved(false) }} /><span className="unit" aria-hidden="true">MB</span></div>
-        <button type="button" disabled={busy || !bufMb} aria-describedby={busy || !bufMb ? 'why-set-buffer' : undefined} onClick={() => run(async () => { await api('PUT', '/capture/buffer', { mb: parseFloat(bufMb) }); setBufMb(''); setSaved(true) })}>Save</button>
+        <div className="numwrap grow"><input className="num" inputMode="numeric" aria-label={t('moretab.ram_buffer_in_mb')} value={bufMb || String(c?.buffer_mb ?? 1024)} onChange={(e) => { setBufMb(e.target.value); setSaved(false) }} /><span className="unit" aria-hidden="true">MB</span></div>
+        <button type="button" disabled={busy || !bufMb} aria-describedby={busy || !bufMb ? 'why-set-buffer' : undefined} onClick={() => run(async () => { await api('PUT', '/capture/buffer', { mb: parseFloat(bufMb) }); setBufMb(''); setSaved(true) })}>{t('moretab.save')}</button>
       </div>
-      {(busy || !bufMb) && <p className="hint-text gate-why" id="why-set-buffer" role="note">{busy ? 'Save is off while a recording runs.' : 'Save is off until you type a new size in MB.'}</p>}
-      {saved && <p className="hint-text" role="status">Saved</p>}
+      {(busy || !bufMb) && <p className="hint-text gate-why" id="why-set-buffer" role="note">{busy ? t('moretab.save_is_off_while_a') : t('moretab.save_is_off_until_you')}</p>}
+      {saved && <p className="hint-text" role="status">{t('moretab.saved')}</p>}
       <p className="hint-text">
-        Frames are captured into memory and written to storage in the background. {c?.ram_available_mb ? `${c.ram_available_mb} MB of RAM free; the buffer is capped to 70% of that. ` : ''}
-        {bufFrames > 0 && `Holds ≈ ${bufFrames} frames at the current size.`}
+        {t('moretab.frames_are_captured_into_memory')}{' '}{c?.ram_available_mb ? t('moretab.ram_available_mb_mb_of', { ram_available_mb: c.ram_available_mb }) : ''}
+        {bufFrames > 0 && t('moretab.holds_bufframes_frames_at_the', { bufFrames })}
       </p>
       {status?.memory?.app_rss_mb != null && (
         <p className="hint-text" data-testid="memory-line">
-          Memory now: the recorder holds {status.memory.app_rss_mb} MB{status.memory.stacker_rss_mb != null ? `, the stacker ${status.memory.stacker_rss_mb} MB` : ''}{status.memory.ring_mb != null ? `, the frame ring ${status.memory.ring_mb} MB (${status.memory.ring_frames} frames, sized when the recording started)` : ''}.
+          {t('moretab.memory_now_the_recorder_holds', { app_rss_mb: status.memory.app_rss_mb })}{status.memory.stacker_rss_mb != null ? t('moretab.the_stacker_stacker_rss_mb', { stacker_rss_mb: status.memory.stacker_rss_mb }) : ''}{status.memory.ring_mb != null ? t('moretab.the_frame_ring_ring_mb', { ring_mb: status.memory.ring_mb, ring_frames: status.memory.ring_frames }) : ''}.
         </p>
       )}
       {status?.after_burst && (
         <p className="hint-text">
-          Frames wait in a ring in shared memory, so the stacker can read a burst while the camera keeps going. Stacker: {status.after_burst.stacker_connected ? 'connected' : 'not running'}{status.after_burst.stacking ? `, ${status.after_burst.stacking} burst(s) being stacked` : ''}. After each burst: {status.after_burst.mode.replace('_', ' ')}.
-        </p>
+          {t('moretab.frames_wait_in_a_ring')}{' '}{status.after_burst.stacker_connected ? 'connected' : t('moretab.not_running')}{status.after_burst.stacking ? t('moretab.stacking_burst_s_being_stacked', { stacking: status.after_burst.stacking }) : ''}{t('moretab.after_each_burst_mode', { mode: status.after_burst.mode.replace('_', ' ') })}</p>
       )}
       <ErrorLine error={err} />
     </div>
@@ -101,8 +102,8 @@ function Startup({ status }: { status: Status | null }) {
   const { err, run } = useAction()
   return (
     <div>
-      <Switch label="Reconnect camera and mount at startup" checked={status?.startup.enabled ?? true} onChange={(on) => run(() => api('PUT', '/startup', { enabled: on }))} hint="Mount tracking is never switched on automatically." />
-      {status?.startup.retrying && <div className="hint-text">Reconnecting {status.startup.camera ?? ''} {status.startup.mount ?? ''}…</div>}
+      <Switch label={t('moretab.reconnect_camera_and_mount_at')} checked={status?.startup.enabled ?? true} onChange={(on) => run(() => api('PUT', '/startup', { enabled: on }))} hint={t('moretab.mount_tracking_is_never_switched')} />
+      {status?.startup.retrying && <div className="hint-text">{t('moretab.reconnecting_camera_mount', { camera: status.startup.camera ?? '', mount: status.startup.mount ?? '' })}</div>}
       <ErrorLine error={err} />
     </div>
   )
@@ -129,23 +130,24 @@ export function MoreTab({ status, focus, openFiles, openOptics, opticsOpen, open
   )
   return (
     <>
-      <ReadyCard status={status} storage={storage} open={setOpen} extra={!lockSeen && <div className="ready-note" role="note">At the telescope: set the phone's Auto-Lock to Never for the session. <button type="button" className="quiet" onClick={() => setLockSeen(true)}>Got it</button></div>} />
-      <h2 className="more-group">Before you start (set once)</h2>
-      {item('optics', 'Optical setup', (o?.setup?.active ? `${o.setup.active}${o.setup.modified ? ' (modified)' : ''} · ` : '') + (o && differs(o) ? `size check suggests ${o.suggested_multiplier!.toFixed(2)}× (entered ${o.focal_multiplier}×)` : mismatch ? 'check radius' : o?.focal_length_mm ? `${o.focal_length_mm}${o.focal_multiplier !== 1 ? ` × ${o.focal_multiplier}` : ''} mm${o.scale_arcsec_per_px ? ` · ${o.scale_arcsec_per_px.toFixed(2)}″/px` : ''}` : 'not set'), <OpticsSettings status={status} openOptics={openOptics} opticsOpen={opticsOpen} />)}
-      {item('site', 'Site and clock', status?.site ? `${status.site.latitude.toFixed(2)}°, ${status.site.longitude.toFixed(2)}°` : 'not set', <SiteSettings status={status} />)}
-      {item('storage', 'Storage', storage ? `${gb(storage.current.free)} free${storage.current.problem || storage.current.max_file_bytes != null ? ' · check' : ''}` : '', <StorageSettings status={status} />)}
-      {item('stacking', 'Stacking', stackSummary(stackInfo), <Stacking info={stackInfo} status={status} reload={reloadStack} onOpenFiles={() => openFiles('stacks')} />)}
-      {item('platesolve', 'Plate solving', status?.solver ? (status.solver.download.running ? `downloading ${Math.round(100 * status.solver.download.bytes_done / Math.max(1, status.solver.download.bytes_total))}%` : status.solver.ready ? 'ready' : status.solver.program ? 'needs index files' : 'solver not installed') : '', <PlateSolveSettings status={status} />)}
-      <h2 className="more-group">This session</h2>
-      {item('eclipse', 'Eclipse', `${status?.eclipse_settings?.mode ?? 'auto'}${status?.eclipse ? ' · eclipse now' : ''}${status?.eclipse_settings?.trace_running ? ' · tracing' : ''}`, <EclipseSettings status={status} />)}
-      {item('sequences', 'Sequences', status?.capture.auto_resume ? `resume by itself: ${status.capture.auto_resume.enabled ? 'on' : 'off'}` : '', <SequenceSettings status={status} />)}
-      <h2 className="more-group">Computer</h2>
-      {(pw?.battery || pw?.pi || pw?.can_sleep || pw?.has_lid) && item('power', 'Power and computer', pw.battery ? `battery ${Math.round(pw.battery.percent)}%${pw.battery.charging || pw.battery.on_ac ? ' · mains' : ''}` : pw.pi?.undervoltage_now ? 'under-voltage' : pw.pi?.input_v != null ? `${pw.pi.input_v.toFixed(2)} V` : pw.awake_held ? 'keeping awake' : '', <PowerSettings status={status} />)}
-      {item('advanced', 'Advanced', `RAM buffer ${status?.capture ? `${status.capture.buffer_mb} MB` : 'automatic'} · ${status?.startup.enabled ?? true ? 'reconnects at startup' : 'manual startup'}`, <div><p className="hint-text">Defaults that rarely need a change. A change applies when you press Save or leave the field.</p><h2 className="subhead">RAM buffer</h2><BufferSettings status={status} /><h2 className="subhead">Startup</h2><Startup status={status} /></div>)}
-      <h2 className="more-group">Help and records</h2>
-      {item('guides', 'Guides and glossary', 'tours and the glossary', <div><p className="hint-text">At the telescope: set the phone's Auto-Lock to Never (Settings, Display and Brightness) for the session, and use Share, Add to Home Screen for a full-screen app.</p><p className="hint-text">Short tours that light up the control being explained, in order of complexity, and a glossary of the words the app uses. The ? in the header opens the same list.</p><button type="button" className="wide" onClick={openGuides}>Open the guides</button></div>)}
-      {item('diagnostics', 'Send diagnostics', 'when something does not work', <Diagnostics status={status} />)}
-      {item('foldernames', 'Logs and folder names', `${status?.session_log?.enabled ? 'log recording' : 'log off'} · tags in the names`, <div><h2 className="subhead">Session log</h2><SessionLog status={status} /><h2 className="subhead">Folder names</h2><FolderTags /></div>)}
+      <ReadyCard status={status} storage={storage} open={setOpen} extra={!lockSeen && <div className="ready-note" role="note">{t('moretab.at_the_telescope_set_the')}{' '}<button type="button" className="quiet" onClick={() => setLockSeen(true)}>{t('moretab.got_it')}</button></div>} />
+      <h2 className="more-group">{t('moretab.before_you_start_set_once')}</h2>
+      {item('optics', t('moretab.optical_setup'), (o?.setup?.active ? `${o.setup.active}${o.setup.modified ? ' (modified)' : ''} · ` : '') + (o && differs(o) ? t('moretab.size_check_suggests_suggested_multiplier', { suggested_multiplier: o.suggested_multiplier!.toFixed(2), focal_multiplier: o.focal_multiplier }) : mismatch ? t('moretab.check_radius') : o?.focal_length_mm ? `${o.focal_length_mm}${o.focal_multiplier !== 1 ? ` × ${o.focal_multiplier}` : ''} mm${o.scale_arcsec_per_px ? t('moretab.scale_arcsec_per_px_px', { scale_arcsec_per_px: o.scale_arcsec_per_px.toFixed(2) }) : ''}` : t('moretab.not_set')), <OpticsSettings status={status} openOptics={openOptics} opticsOpen={opticsOpen} />)}
+      {item('site', t('moretab.site_and_clock'), status?.site ? `${status.site.latitude.toFixed(2)}°, ${status.site.longitude.toFixed(2)}°` : t('moretab.not_set'), <SiteSettings status={status} />)}
+      {item('storage', t('moretab.storage'), storage ? t('moretab.free_free_problem', { free: gb(storage.current.free), problem: storage.current.problem || storage.current.max_file_bytes != null ? t('moretab.check') : '' }) : '', <StorageSettings status={status} />)}
+      {item('stacking', t('moretab.stacking'), stackSummary(stackInfo), <Stacking info={stackInfo} status={status} reload={reloadStack} onOpenFiles={() => openFiles('stacks')} />)}
+      {item('platesolve', t('moretab.plate_solving'), status?.solver ? (status.solver.download.running ? t('moretab.downloading_value', { value: Math.round(100 * status.solver.download.bytes_done / Math.max(1, status.solver.download.bytes_total)) }) : status.solver.ready ? 'ready' : status.solver.program ? t('moretab.needs_index_files') : t('moretab.solver_not_installed')) : '', <PlateSolveSettings status={status} />)}
+      <h2 className="more-group">{t('moretab.this_session')}</h2>
+      {item('eclipse', t('moretab.eclipse'), `${status?.eclipse_settings?.mode ?? 'auto'}${status?.eclipse ? t('moretab.eclipse_now') : ''}${status?.eclipse_settings?.trace_running ? t('moretab.tracing') : ''}`, <EclipseSettings status={status} />)}
+      {item('sequences', t('moretab.sequences'), status?.capture.auto_resume ? `resume by itself: ${status.capture.auto_resume.enabled ? 'on' : 'off'}` : '', <SequenceSettings status={status} />)}
+      <h2 className="more-group">{t('moretab.computer')}</h2>
+      {(pw?.battery || pw?.pi || pw?.can_sleep || pw?.has_lid) && item('power', t('moretab.power_and_computer'), pw.battery ? t('moretab.battery_percent_charging', { percent: Math.round(pw.battery.percent), charging: pw.battery.charging || pw.battery.on_ac ? t('moretab.mains') : '' }) : pw.pi?.undervoltage_now ? 'under-voltage' : pw.pi?.input_v != null ? `${pw.pi.input_v.toFixed(2)} V` : pw.awake_held ? t('moretab.keeping_awake') : '', <PowerSettings status={status} />)}
+      {item('advanced', t('moretab.advanced'), `RAM buffer ${status?.capture ? t('moretab.buffer_mb_mb', { buffer_mb: status.capture.buffer_mb }) : 'automatic'} · ${status?.startup.enabled ?? true ? t('moretab.reconnects_at_startup') : t('moretab.manual_startup')}`, <div><p className="hint-text">{t('moretab.defaults_that_rarely_need_a')}</p><h2 className="subhead">{t('moretab.ram_buffer')}</h2><BufferSettings status={status} /><h2 className="subhead">{t('moretab.startup')}</h2><Startup status={status} /></div>)}
+      <h2 className="more-group">{t('moretab.help_and_records')}</h2>
+      {item('language', t('moretab.language'), LANGUAGES.find((l) => l.id === currentLanguage())?.name ?? t('moretab.english'), <LanguageSetting />)}
+      {item('guides', t('moretab.guides_and_glossary'), t('moretab.tours_and_the_glossary'), <div><p className="hint-text">{t('moretab.at_the_telescope_set_the_2')}</p><p className="hint-text">{t('moretab.short_tours_that_light_up')}</p><button type="button" className="wide" onClick={openGuides}>{t('moretab.open_the_guides')}</button></div>)}
+      {item('diagnostics', t('moretab.send_diagnostics'), t('moretab.when_something_does_not_work'), <Diagnostics status={status} />)}
+      {item('foldernames', t('moretab.logs_and_folder_names'), t('moretab.enabled_tags_in_the_names', { enabled: status?.session_log?.enabled ? t('moretab.log_recording') : t('moretab.log_off') }), <div><h2 className="subhead">{t('moretab.session_log')}</h2><SessionLog status={status} /><h2 className="subhead">{t('moretab.folder_names')}</h2><FolderTags /></div>)}
     </>
   )
 }

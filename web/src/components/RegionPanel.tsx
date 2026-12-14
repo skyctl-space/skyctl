@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, Status } from '../api'
 import { centreRect, dataNote, Field, fullRect, halfRect, isFull, LockId, LOCKS, lockRatio, Limits, Rect, reshape, Sensor, setField } from '../region'
+import { t as tx, rich } from '../i18n'
 
 /** Why choosing a region is not possible right now, or null when it is. Shared by every button that starts it. */
 export function regionWhy(status: Status | null): string | null {
-  if (!status?.camera) return 'open a camera first.'
-  if (!status.roi) return 'this camera cannot read out part of its sensor.'
-  if (status.capture.state !== 'idle') return 'not while recording or capturing.'
-  if (status.guiding?.state === 'calibrating') return 'not while calibrating.'
+  if (!status?.camera) return tx('regionpanel.open_a_camera_first')
+  if (!status.roi) return tx('regionpanel.this_camera_cannot_read_out')
+  if (status.capture.state !== 'idle') return tx('regionpanel.not_while_recording_or_capturing')
+  if (status.guiding?.state === 'calibrating') return tx('regionpanel.not_while_calibrating')
   return null
 }
 
@@ -106,7 +107,7 @@ export function useRegion(status: Status | null): RegionApi {
     try {
       const eff = await api<{ x: number; y: number; width: number; height: number }>('PUT', '/camera/roi', toRoiBody(sel.rect, bin))
       const r: Rect = { x: Math.round(eff.x / bin), y: Math.round(eff.y / bin), w: Math.round(eff.width / bin), h: Math.round(eff.height / bin) }
-      setDone(`Region set: ${r.w}×${r.h}${isFull(r, sensor!, limits!) ? '' : ` at ${r.x}, ${r.y}`}, ${dataNote(r, sensor!)}.`)
+      setDone(`Region set: ${r.w}×${r.h}${isFull(r, sensor!, limits!) ? '' : tx('regionpanel.at_value_y', { value: r.x, y: r.y })}, ${dataNote(r, sensor!)}.`)
       setSel(null); setErr(null)
     } catch (e) {
       setErr((e as Error).message)
@@ -154,16 +155,16 @@ export function RegionPanel({ region }: { region: RegionApi }) {
   }
   const FIELDS: { f: Field; label: string; step: number }[] = [
     { f: 'x', label: 'X', step: limits.step_x }, { f: 'y', label: 'Y', step: limits.step_y },
-    { f: 'w', label: 'Width', step: limits.step_w }, { f: 'h', label: 'Height', step: limits.step_h },
+    { f: 'w', label: tx('regionpanel.width'), step: limits.step_w }, { f: 'h', label: tx('regionpanel.height'), step: limits.step_h },
   ]
   const notes = FIELDS.map((x) => sel.notes[x.f]).filter((n): n is string => !!n)
   const onKey = (e: React.KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); region.cancel() } }
   const waiting = !region.ready
   return (
     <div className="region-panel" ref={panel} onKeyDown={onKey} data-testid="region-panel">
-      <h2 className="region-title">Choose the region</h2>
-      <p className="hint-text region-help">{waiting ? 'Switching to the whole sensor…' : 'Drag the box to move it, a handle to resize it.'}</p>
-      <div className="region-fields" role="group" aria-label="Region in picture pixels">
+      <h2 className="region-title">{tx('regionpanel.choose_the_region')}</h2>
+      <p className="hint-text region-help">{waiting ? tx('regionpanel.switching_to_the_whole_sensor') : tx('regionpanel.drag_the_box_to_move')}</p>
+      <div className="region-fields" role="group" aria-label={tx('regionpanel.region_in_picture_pixels')}>
         {FIELDS.map(({ f, label, step }) => (
           <div key={f} className="region-field">
             <label htmlFor={`region-${f}`}>{label}</label>
@@ -176,23 +177,23 @@ export function RegionPanel({ region }: { region: RegionApi }) {
           </div>
         ))}
       </div>
-      <div id="region-notes" className="region-notes" role="status" aria-live="polite">{notes.map((n) => <p key={n} className="warn-line"><b>Adjusted:</b> {n}</p>)}</div>
+      <div id="region-notes" className="region-notes" role="status" aria-live="polite">{notes.map((n) => <p key={n} className="warn-line">{rich('regionpanel.adjusted_number', { number: n })}</p>)}</div>
       <div className="region-lock">
-        <label htmlFor="region-lock">Aspect lock</label>
+        <label htmlFor="region-lock">{tx('regionpanel.aspect_lock')}</label>
         <select id="region-lock" value={sel.lock} onChange={(e) => region.setLock(e.target.value as LockId)}>
           {LOCKS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
         </select>
       </div>
       <div className="region-btns">
-        <button type="button" onClick={region.centre}>Centre</button>
-        <button type="button" onClick={region.full}>Full frame</button>
-        <button type="button" onClick={region.cancel} disabled={region.busy}>Cancel</button>
+        <button type="button" onClick={region.centre}>{tx('regionpanel.centre')}</button>
+        <button type="button" onClick={region.full}>{tx('regionpanel.full_frame')}</button>
+        <button type="button" onClick={region.cancel} disabled={region.busy}>{tx('regionpanel.cancel')}</button>
       </div>
       <div className="region-apply">
-        <p className="region-result" data-testid="region-result" role="status">Will read <b>{rect.w} × {rect.h}</b> at {rect.x}, {rect.y}; {dataNote(rect, sensor)}.</p>
+        <p className="region-result" data-testid="region-result" role="status">{rich('regionpanel.will_read_w_h_at', { w: rect.w, h: rect.h, value: rect.x, y: rect.y, rect: dataNote(rect, sensor) })}</p>
         {region.err && <div className="err" role="alert">{region.err}</div>}
-        <button type="button" className="primary" onClick={region.apply} disabled={waiting || region.busy} aria-describedby={waiting ? 'region-help-wait' : undefined}>Apply region</button>
-        {waiting && <span id="region-help-wait" className="sr-only">Waiting for the whole-sensor picture.</span>}
+        <button type="button" className="primary" onClick={region.apply} disabled={waiting || region.busy} aria-describedby={waiting ? 'region-help-wait' : undefined}>{tx('regionpanel.apply_region')}</button>
+        {waiting && <span id="region-help-wait" className="sr-only">{tx('regionpanel.waiting_for_the_whole_sensor')}</span>}
       </div>
     </div>
   )
@@ -204,8 +205,8 @@ export function RegionDone({ region }: { region: RegionApi }) {
   return (
     <div className="region-done" role="status" data-testid="region-done">
       <span>{region.done}</span>
-      <button type="button" onClick={region.fullFrameNow}>Full frame</button>
-      <button type="button" className="quiet" onClick={region.dismissDone} aria-label="Dismiss the message">Dismiss</button>
+      <button type="button" onClick={region.fullFrameNow}>{tx('regionpanel.full_frame')}</button>
+      <button type="button" className="quiet" onClick={region.dismissDone} aria-label={tx('regionpanel.dismiss_the_message')}>{tx('regionpanel.dismiss')}</button>
     </div>
   )
 }

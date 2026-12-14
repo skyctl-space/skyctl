@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { Status } from './api'
+import { t } from './i18n'
 
 /**
  * What the guiding looks like on screen. While the target is held (guiding on, target found) it is one steady state, `holding`, with the error as a
@@ -37,11 +38,11 @@ export function useHold(status: Status | null | undefined): Hold {
   let state: HoldState = 'idle'
   let reason = ''
   if (guiding) {
-    if (status?.tracking?.lost && g?.dead_reckoning) { state = 'dead_reckoning'; reason = 'the target is out of sight: guiding goes on from the measured drift' }
-    else if (status?.tracking?.lost) { state = 'lost'; reason = 'the target is lost' }
-    else if (g?.held) { state = 'paused'; reason = 'guiding is paused until the target is found again' }
-    else if (offLong) { state = 'off_target'; reason = `off target by ${errorPx?.toFixed(0)} px for more than ${OFF_TARGET_S} s` }
-    else { state = 'holding'; reason = 'holding the target' }
+    if (status?.tracking?.lost && g?.dead_reckoning) { state = 'dead_reckoning'; reason = t('hold.the_target_is_out_of') }
+    else if (status?.tracking?.lost) { state = 'lost'; reason = t('hold.the_target_is_lost') }
+    else if (g?.held) { state = 'paused'; reason = t('hold.guiding_is_paused_until_the') }
+    else if (offLong) { state = 'off_target'; reason = t('hold.off_target_by_errorpx_px', { errorPx: errorPx?.toFixed(0), OFF_TARGET_S }) }
+    else { state = 'holding'; reason = t('hold.holding_the_target') }
   }
   return { state, guiding, errorPx, limitPx, ok: state === 'holding', warn: state === 'off_target' || state === 'dead_reckoning' || state === 'paused', bad: state === 'lost', reason }
 }
