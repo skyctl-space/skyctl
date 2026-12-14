@@ -4,7 +4,7 @@ import tourData from '../content/tour.json'
 import { Modal } from './Modal'
 import { glossary as glossaryList, Rich } from './Term'
 import type { TabId } from './StatusStrip'
-import { t as tx } from '../i18n'
+import { marked, t as tx } from '../i18n'
 import { LanguageButtons } from '../i18n/LanguageSwitch'
 
 export interface TourStep { id: string; title: string; text: string; target?: string; tab?: string; /** what has to be true for the control to be on the screen */ needs?: string }
@@ -275,7 +275,7 @@ export function GuidesMenu({ done, onStart, onClose }: { done: string[]; onStart
       ) : (
         <>
           <input type="search" className="fm-find" placeholder={tx('tour.find_a_term')} aria-label={tx('tour.find_a_term')} value={q} onChange={(e) => setQ(e.target.value)} />
-          <dl className="glossary">{terms.map((g) => <div key={g.id}><dt>{g.term}</dt><dd>{g.short}</dd></div>)}</dl>
+          <dl className="glossary">{terms.map((g) => <div key={g.id}><dt>{g.term}</dt><dd>{marked(g.short)}</dd></div>)}</dl>
           <button type="button" onClick={() => setGlossary(false)}>{tx('tour.back_to_the_guides')}</button>
         </>
       )}

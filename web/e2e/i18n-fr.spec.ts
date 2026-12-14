@@ -1,11 +1,18 @@
-import { expect, test } from '@playwright/test'
+import { expect, Page, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { resetSimulators } from './reset'
+import { interpolate, resolve } from '../src/i18n/core'
 
-// French and the pseudo-locale (ADR 0053). The French texts in fr.json are a starter set for this test until stage 2 (#337) translates the
-// whole page and a native speaker reads it. The pseudo-locale (`qps`: every text longer and accented) is how the layout is checked for the
-// 20 to 30 % that French and Spanish take over English: the fixed screen and the narrow phone must still hold.
+// French (ADR 0053, #453). The whole page is machine translated (2026-12-14) and not yet read by a native speaker: these tests do not judge the
+// words, they hold the machinery (the switch, the tabs, a notice and an error in French, the plural rules, the tour and the glossary) and the
+// layout: French is 20 to 30 % longer than English, and the fixed screen (ADR 0022) and the narrow phone must still hold at 320 and 360 px.
+// The other specs run in English (playwright.config.ts sets the browser's locale); the describes below ask for French.
 
-test.describe('French', () => {
+const fr = JSON.parse(readFileSync(path.resolve('src/i18n/fr.json'), 'utf8')) as Record<string, string>
+const en = JSON.parse(readFileSync(path.resolve('src/i18n/en.json'), 'utf8')) as Record<string, string>
+
+test.describe('French, chosen by hand', () => {
   test.beforeEach(async ({ page }) => { await resetSimulators(page) })
 
   test('chosen in the header from an English browser: the tabs change at once and the choice is kept', async ({ page }) => {
@@ -13,10 +20,10 @@ test.describe('French', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await page.getByTestId('lang-switch').selectOption('fr')
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
-    for (const tab of ['Caméra', 'Mise au point', 'Pointage', 'Suivi', 'Enregistrement', 'Plus']) await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeVisible()
+    for (const tab of ['Caméra', 'Focus', 'Pointage', 'Suivi', 'Capture', 'Plus']) await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeVisible()
     await expect(page.getByTestId('lang-switch')).toHaveAttribute('title', 'Langue')
     await page.reload()
-    await expect(page.getByRole('tab', { name: /^Enregistrement/ })).toBeVisible()
+    await expect(page.getByRole('tab', { name: /^Capture/ })).toBeVisible()
     // Automatic goes back to the browser's language (English here)
     await page.getByRole('tab', { name: /^Plus/ }).click()
     await page.getByText('Langue', { exact: true }).first().click()
@@ -37,9 +44,130 @@ test.describe('French', () => {
         return { x: e.scrollWidth - e.clientWidth, y: e.scrollHeight - e.clientHeight }
       })
       expect(over.x, `${tab}: the page grew sideways`).toBeLessThanOrEqual(1)
-      // Found with this locale (2026-12-14), left for stage 2 (#337) to fix by shortening the texts: with every text 40 % longer the Camera tab
-      // makes the whole page scroll vertically (ADR 0022 says it never does). Sideways is held already.
+      // with every text 40 % longer the Camera tab makes the whole page scroll vertically (ADR 0022 says it never does); sideways is held.
       void over.y
     }
   })
 })
+
+test.describe('French, the browser\'s language', () => {
+  test.use({ locale: 'fr-FR' })
+  test.beforeEach(async ({ page }) => { await resetSimulators(page) })
+
+  test('the language follows the browser and every tab has its French name', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
+    await expect(page.getByTestId('lang-switch')).toHaveValue('fr')
+    for (const tab of ['Caméra', 'Focus', 'Pointage', 'Suivi', 'Capture', 'Plus']) await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeVisible()
+    // a whole screen is French: the Record tab's headings and buttons
+    await page.getByRole('tab', { name: /^Capture/ }).click()
+    await expect(page.getByText('Quoi enregistrer')).toBeVisible()
+  })
+
+  // the screens a person meets first, at the two narrow phone widths: nothing wider than the screen, nothing cut short with an ellipsis
+  for (const width of [320, 360]) {
+    test(`${width} px: the tabs do not overflow sideways and no text is cut`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 })
+      await page.goto('/')
+      await expect(page.getByRole('tab', { name: /^Caméra/ })).toBeVisible()
+      for (const tab of ['tab-camera', 'tab-focus', 'tab-aim', 'tab-track', 'tab-record', 'tab-more']) {
+        await page.locator(`#${tab}`).click()
+        await page.waitForTimeout(150)
+        const o = await overflow(page)
+        expect(o.x, `${tab} at ${width}: the page grew sideways`).toBeLessThanOrEqual(1)
+        expect(o.cut, `${tab} at ${width}: text cut with an ellipsis`).toEqual([])
+        // every section open: the longest texts are inside
+        await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true }))
+        const all = await overflow(page)
+        expect(all.x, `${tab} at ${width} with every section open: the page grew sideways`).toBeLessThanOrEqual(1)
+        expect(all.cut, `${tab} at ${width} with every section open: text cut`).toEqual([])
+      }
+    })
+  }
+
+  test('desktop: the tabs do not overflow and the page does not grow sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/')
+    for (const tab of ['tab-camera', 'tab-aim', 'tab-track', 'tab-record', 'tab-more']) {
+      await page.locator(`#${tab}`).click()
+      const o = await overflow(page)
+      expect(o.x, `${tab}: the page grew sideways`).toBeLessThanOrEqual(1)
+      expect(o.cut, `${tab}: text cut with an ellipsis`).toEqual([])
+    }
+  })
+
+  test('a server notice is shown in French, and the API still says it in English with its key', async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.goto('/')
+    await page.request.post('/api/notices/ack', { data: {} })
+    await page.request.put('/api/power-off-when-done', { data: { enabled: true } })
+    expect((await page.request.post('/api/capture/sequence', { data: { name: 'i18n-notice-fr', frames: 5, format: 'ser' } })).ok()).toBe(true)
+    const found = async () => ((await (await page.request.get('/api/status')).json()).notices as { text: string; key?: string; acked: boolean }[]).find((x) => !x.acked && x.key === 'notice.dry_run_the_pi_would_be')
+    await expect.poll(async () => !!(await found()), { timeout: 60_000 }).toBe(true)
+    expect((await found())!.text).toBe('Dry run: the Pi would be powered off now.') // English on the wire
+    await expect(page.getByText(/Simulation\s:?\s?le Pi serait éteint maintenant/).first()).toBeVisible({ timeout: 10_000 })
+    await page.request.post('/api/notices/ack', { data: {} })
+    await page.request.put('/api/power-off-when-done', { data: { enabled: false } })
+  })
+
+  test('a server error is shown in French, with its parameters and the words the server sends in English', async ({ page }) => {
+    // the server's answer is made up here (the keys and parameters are the real ones): what is checked is how the page says it
+    await page.route('**/api/mount/tracking', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'the meridian flip did not finish cleanly: the recording was NOT resumed, check the Sun and restart it', key: 'error.the_meridian_flip_did_not_finish', params: { noun: 'Sun' } }) }))
+    await page.goto('/')
+    await page.getByRole('tab', { name: /^Pointage/ }).click()
+    await page.getByRole('switch', { name: /^Suivi/ }).click()
+    await expect(page.getByText(/le retournement au méridien ne s.est pas terminé correctement/)).toBeVisible()
+    await expect(page.getByText(/vérifiez l.objet \(Soleil\)/)).toBeVisible()
+  })
+
+  test('the guided tour opens in French on its first step, and the glossary opens', async ({ page }) => {
+    await page.request.put('/api/ui', { data: { key: 'ui.tour_seen', value: true } })
+    await page.goto('/')
+    await page.getByRole('button', { name: /^Guides/ }).click()
+    const guides = page.getByRole('dialog', { name: 'Guides' })
+    await expect(guides).toBeVisible()
+    await guides.getByRole('button', { name: /Enregistrer une vidéo/ }).click()
+    await expect(page.locator('.tour-card').getByRole('heading', { name: "L'image en direct" })).toBeVisible()
+    await expect(page.locator('.tour-card')).toContainText("C'est ce que voit la caméra")
+    await expect(page.locator('.tour-card').getByRole('button', { name: 'Suivant' })).toBeVisible()
+    await page.locator('.tour-card').getByRole('button', { name: 'Passer' }).click()
+    // the glossary: French terms, and a kept English term drawn in italics
+    await page.getByRole('button', { name: /^Guides/ }).click()
+    await page.getByRole('dialog', { name: 'Guides' }).getByRole('button', { name: 'Glossaire des termes' }).click()
+    const dl = page.locator('dl.glossary')
+    await expect(dl.getByText('Exposition', { exact: true })).toBeVisible()
+    await expect(dl.locator('em.en-term').first()).toBeVisible()
+    await page.getByPlaceholder('Chercher un terme').fill('rafale')
+    await expect(dl.getByText('Rafale (burst)')).toBeVisible()
+  })
+
+  test('the typography: no-break spaces before the double punctuation, and the plural rules of French', async () => {
+    // a no-break space (U+00A0) before ":" and "%" and inside guillemets, a narrow one (U+202F) before ";" "!" "?"
+    for (const [k, v] of Object.entries(fr)) {
+      expect(v, `${k}: a plain space before : ; ! ?`).not.toMatch(/ [:;!?](\s|$)/)
+      expect(v, `${k}: a plain space inside guillemets`).not.toMatch(/« | »/)
+    }
+    // 0 and 1 are singular in French, 2 is plural (Intl.PluralRules('fr'))
+    const text = (n: number) => { const r = resolve('fr', fr, en, 'filemanager.n_files', { count: n })!; return interpolate('fr', r.text, { count: n }) }
+    expect(text(0)).toBe('0 fichier')
+    expect(text(1)).toBe('1 fichier')
+    expect(text(2)).toBe('2 fichiers')
+    const bursts = (n: number) => interpolate('fr', resolve('fr', fr, en, 'filemanager.n_bursts', { count: n })!.text, { count: n })
+    expect([bursts(0), bursts(1), bursts(2)]).toEqual(['0 rafale', '1 rafale', '2 rafales'])
+  })
+})
+
+/** How far the page is wider than the screen, and the visible texts that an ellipsis cuts (not the summaries `.disc-sum` and `.rr-v`: they are cut by design, in English too). */
+async function overflow(page: Page) {
+  return page.evaluate(() => {
+    const e = document.scrollingElement!
+    const cut: string[] = []
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('button, [role=tab], label, h1, h2, h3, p, span, a'))) {
+      const r = el.getBoundingClientRect()
+      if (r.width === 0 || r.height === 0 || el.closest('.disc-sum, .rr-v')) continue
+      const cs = getComputedStyle(el)
+      if (cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) cut.push((el.innerText || el.textContent || '').trim().slice(0, 60))
+    }
+    return { x: e.scrollWidth - e.clientWidth, cut }
+  })
+}

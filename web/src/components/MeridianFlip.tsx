@@ -41,7 +41,7 @@ export function MeridianFlip({ status }: { status: Status }) {
         <>
           <div className="flip-action">
             <button type="button" className="wide" disabled={busy || !!f || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => setAsk('flip')}>{t('meridianflip.flip_and_re_centre')}</button>
-            <p className="hint-text">{t('meridianflip.records_flips_the_mount_turns')}{' '}{status.flip_target?.rate ?? 'solar'}{' '}{t('meridianflip.rate_and_brings_the_body', { body })}</p>
+            <p className="hint-text">{t('meridianflip.records_flips_the_mount_turns')}{' '}{t(status.flip_target?.rate === 'lunar' ? 'aimtab.rate_adj_lunar' : status.flip_target?.rate === 'sidereal' ? 'aimtab.rate_adj_sidereal' : 'aimtab.rate_adj_solar')}{' '}{t('meridianflip.rate_and_brings_the_body', { body })}</p>
           </div>
           <div className="flip-action">
             <button type="button" className="wide" disabled={busy || !!f || !last?.pre || !!offFlip} aria-describedby={offFlip ? 'why-flip' : undefined} onClick={() => setAsk('restore')}>{t('meridianflip.restore_after_a_manual_flip')}</button>

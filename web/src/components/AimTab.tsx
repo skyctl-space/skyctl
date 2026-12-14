@@ -164,7 +164,7 @@ function Framing({ status }: { status: Status }) {
   return (
     <Disclosure title={t('aimtab.framing_a_region_of_interest')}>
       <p className="hint-text">
-        {t('aimtab.only_part_of_the_disc')}{' '}{sun.pos.x < 0 || sun.pos.x > cam.width || sun.pos.y < 0 || sun.pos.y > cam.height ? 'outside' : t('aimtab.near_the_edge_of')}{' '}{rich('aimtab.the_frame_slew_the_region')}</p>
+        {t('aimtab.only_part_of_the_disc')}{' '}{sun.pos.x < 0 || sun.pos.x > cam.width || sun.pos.y < 0 || sun.pos.y > cam.height ? t('aimtab.outside') : t('aimtab.near_the_edge_of')}{' '}{rich('aimtab.the_frame_slew_the_region')}</p>
     </Disclosure>
   )
 }
@@ -440,7 +440,7 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
         </>
       ) : (
         <div className="confirm" role="alertdialog" aria-label={t('aimtab.go_to_name', { name })}>
-          <p>{t('aimtab.go_to_sends_the_pi_2', { name })}{' '}{planet ? (planet.id === 'moon' ? 'lunar' : 'sidereal') : 'solar'}{' '}{t('aimtab.tracking_make_sure_the_telescope')}{planet ? t('aimtab.the_position_is_good_to') : ''}</p>
+          <p>{t('aimtab.go_to_sends_the_pi_2', { name })}{' '}{t(planet ? (planet.id === 'moon' ? 'aimtab.rate_adj_lunar' : 'aimtab.rate_adj_sidereal') : 'aimtab.rate_adj_solar')}{' '}{t('aimtab.tracking_make_sure_the_telescope')}{planet ? t('aimtab.the_position_is_good_to') : ''}</p>
           {mountClockDiffers && <p className="warn">{t('aimtab.the_mount_s_mountclockdiffers_differs', { mountClockDiffers })}</p>}
           {low && <p className="warn">{t('aimtab.name_is_only_alt_up', { name, alt: alt!.toFixed(0) })}</p>}
           {clockBad && <p className="warn">{t('aimtab.the_pi_s_clock_is')}</p>}

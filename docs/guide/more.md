@@ -127,7 +127,7 @@ An opt-in log of what the tracker and guider saw, plus small frames. Useful when
 
 The language of the page: **Automatic** (the language of the browser on this device, English when it is not one we have), **English**, **Español** or **Français**. The choice is kept in the browser of this device, not on the Pi, so a phone and a laptop on the same Pi can use different languages. A small **EN / ES / FR** control in the header, on every screen, changes it as well. The page changes at once.
 
-Words about the sky and the camera (*stack*, *flat*, *dark*, *gain*, *seeing*...) stay in English in every language, in italics where the language has no word of its own of the same kind. A text that has not been translated yet shows in English. The Pi's logs, the files' notes, the session log and the API stay in English in every language. How the translations are made, and how to help: [Translating the interface](../project/translating.md).
+Words about the sky and the camera (*stack*, *flat*, *dark*, *gain*, *seeing*...) stay in English in every language, in italics where the language has no word of its own of the same kind. A text that has not been translated yet shows in English. The Pi's logs, the files' notes, the session log and the API stay in English in every language. How the translations are made, and how to help: [Translating the interface](../project/translating.md). The French translation is an automatic (machine) translation, made on 2026-12-14 and not yet read by a native speaker: corrections are welcome in [issue #453](https://github.com/ddompe/rustflare/issues/453).
 
 ## Version
 

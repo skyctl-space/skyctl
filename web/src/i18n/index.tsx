@@ -124,9 +124,21 @@ export function t(key: string, params?: Params): string {
 export function tr(key: string | null | undefined, params: Params | null | undefined, text: string): string {
   if (key && lang !== 'en') {
     const r = lookup(`srv.${key}`, params ?? undefined)
-    if (r && (r.own || lang === 'qps')) return interpolate(r.text, params ?? undefined)
+    if (r && (r.own || lang === 'qps')) return interpolate(r.text, params ? srvValues(params) : undefined)
   }
   return text
+}
+
+/**
+ * The few words the server puts into a message as parameters (`Sun`, `east`, `flat dark`...) are English; a language that has a word for one
+ * says so under `srvval.<the English word>`, so the sentence around it is not half in English.
+ */
+function srvValues(params: Params): Params {
+  const d = dicts[lang]
+  if (!d) return params
+  const out: Params = {}
+  for (const [k, v] of Object.entries(params)) out[k] = typeof v === 'string' && d[`srvval.${v}`] ? d[`srvval.${v}`] : v
+  return out
 }
 
 /** Renders `*term*` marks as italics: the terms that stay in English in a translation (docs/project/translating.md). */
