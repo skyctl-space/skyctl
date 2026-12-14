@@ -19,5 +19,7 @@ test('About acknowledges the ToupTek SDK with its version', async ({ page }) => 
   // QHY's SDK (ADR 0055): the same, with the version of the manifest
   expect(status.qhy_sdk.version, 'the status names the QHY SDK version').toMatch(/^\d{2}\.\d{2}\.\d{2}$/)
   await expect(d.getByTestId('about-qhy')).toHaveText(`QHY SDK (libqhyccd), version ${status.qhy_sdk.version}, © QHYCCD, used to drive QHY cameras (not yet tried on a real QHY camera).`)
+  // the Sun and Moon tables of the eclipse support are credited to their authors and to IMCCE
+  await expect(d.getByTestId('about-ephemeris')).toHaveText('Sun and Moon positions: VSOP87 (Bretagnon and Francou 1988) and ELP2000-82B (Chapront-Touzé and Chapront 1983), numeric tables from IMCCE, Observatoire de Paris.')
   await expect(d).toContainText('Acknowledgements')
 })

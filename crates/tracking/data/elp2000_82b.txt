@@ -1,3 +1,5 @@
+# Credit: ELP2000-82B (Chapront-Touze M., Chapront J., Astronomy and Astrophysics 124, 50, 1983; A&A 190, 342, 1988), numeric tables ELP1 to ELP36 as distributed by IMCCE,
+# Observatoire de Paris / Bureau des longitudes (https://ftp.imcce.fr/pub/ephem/moon/elp82b/). Truncated by amplitude; only the numbers were taken.
 # ELP2000-82B, truncated; see README.md. Constant corrections to the DE200 fit are already applied to the main problem amplitudes.
 # Terms with an amplitude of at least 0.002 arcsecond (longitude, latitude) or 0.00372 km (distance) kept.
 # M coord amp i1 i2 i3 i4                    main problem: amp (arcsec or km) * sin(i.(D,l',l,F)); the distance is a cosine (+ pi/2 here)

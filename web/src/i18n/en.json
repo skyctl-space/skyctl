@@ -1,5 +1,6 @@
 {
   "about.acknowledgements": "Acknowledgements",
+  "about.ephemeris": "Sun and Moon positions: VSOP87 (Bretagnon and Francou 1988) and ELP2000-82B (Chapront-Touzé and Chapront 1983), numeric tables from IMCCE, Observatoire de Paris.",
   "about.notices": "The notices and licences of the libraries that ship with RustFlare are in /usr/share/doc/rustflare/ on the computer.",
   "about.qhy_sdk": "QHY SDK (libqhyccd), version {version}, © QHYCCD, used to drive QHY cameras (not yet tried on a real QHY camera).",
   "about.qhy_sdk_no_version": "QHY SDK (libqhyccd), © QHYCCD, used to drive QHY cameras (not yet tried on a real QHY camera).",

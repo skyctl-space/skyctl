@@ -1,3 +1,5 @@
+# Credit: VSOP87 (Bretagnon P., Francou G., Astronomy and Astrophysics 202, 309, 1988), numeric tables VSOP87A.ear as distributed by IMCCE, Observatoire de Paris /
+# Bureau des longitudes (https://ftp.imcce.fr/pub/ephem/planets/vsop87/). Truncated by amplitude; only the numbers were taken.
 # VSOP87A Earth, heliocentric dynamical ecliptic and equinox J2000, truncated; see README.md. Columns: variable (1 X, 2 Y, 3 Z), power of T (Julian
 # millennia from J2000.0 TDB), A (AU), B (rad), C (rad per millennium): X = sum A T^p cos(B + C T). Terms with |A| >= 1e-08 AU kept.
 1 0 0.99982928844 1.753485685 6283.075849991

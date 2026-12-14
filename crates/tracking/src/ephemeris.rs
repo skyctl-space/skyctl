@@ -1,7 +1,7 @@
 //! The Sun and the Moon to a fraction of an arcsecond: VSOP87 (Bretagnon and Francou 1988) for the Earth and ELP2000-82B (Chapront-Touze and Chapront
 //! 1983, 1988) for the Moon, both truncated, then the apparent place for an observer: light time, aberration, precession, nutation, parallax.
 //!
-//! Where the numbers come from, the licence and the error budget are in `crates/tracking/data/README.md`; the two data files are rebuilt from the authors'
+//! Where the numbers come from, the credit and the error budget are in `crates/tracking/data/README.md`; the two data files are rebuilt from the authors'
 //! full series by `scripts/gen-ephemeris-data.py`. The code here is written from the published formulas (the authors' notices, Meeus' "Astronomical
 //! Algorithms" chapters 21, 22, 11 and 12), not from anyone's program.
 //!

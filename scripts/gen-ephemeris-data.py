@@ -146,9 +146,18 @@ def elp_eval(terms, t):
     return sums
 
 
+CREDIT = {
+    "vsop": "# Credit: VSOP87 (Bretagnon P., Francou G., Astronomy and Astrophysics 202, 309, 1988), numeric tables VSOP87A.ear as distributed by IMCCE, Observatoire de Paris /\n"
+            "# Bureau des longitudes (https://ftp.imcce.fr/pub/ephem/planets/vsop87/). Truncated by amplitude; only the numbers were taken.\n",
+    "elp": "# Credit: ELP2000-82B (Chapront-Touze M., Chapront J., Astronomy and Astrophysics 124, 50, 1983; A&A 190, 342, 1988), numeric tables ELP1 to ELP36 as distributed by IMCCE,\n"
+           "# Observatoire de Paris / Bureau des longitudes (https://ftp.imcce.fr/pub/ephem/moon/elp82b/). Truncated by amplitude; only the numbers were taken.\n",
+}
+
+
 def write_vsop(series, path, threshold):
     n = 0
     with open(path, "w") as f:
+        f.write(CREDIT["vsop"])
         f.write("# VSOP87A Earth, heliocentric dynamical ecliptic and equinox J2000, truncated; see README.md. Columns: variable (1 X, 2 Y, 3 Z), power of T (Julian\n"
                 f"# millennia from J2000.0 TDB), A (AU), B (rad), C (rad per millennium): X = sum A T^p cos(B + C T). Terms with |A| >= {threshold:g} AU kept.\n")
         for (var, p), terms in sorted(series.items()):
@@ -160,6 +169,7 @@ def write_vsop(series, path, threshold):
 
 def write_elp(terms, path, threshold):
     with open(path, "w") as f:
+        f.write(CREDIT["elp"])
         f.write("# ELP2000-82B, truncated; see README.md. Constant corrections to the DE200 fit are already applied to the main problem amplitudes.\n"
                 f"# Terms with an amplitude of at least {threshold:g} arcsecond (longitude, latitude) or {threshold * 1.86:.4g} km (distance) kept.\n"
                 "# M coord amp i1 i2 i3 i4                    main problem: amp (arcsec or km) * sin(i.(D,l',l,F)); the distance is a cosine (+ pi/2 here)\n"
