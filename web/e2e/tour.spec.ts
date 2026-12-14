@@ -77,11 +77,11 @@ test('a jargon word opens its meaning and the glossary finds it', async ({ page 
   await expect(page.locator('.glossary dt')).toHaveText(['Dead band'])
 })
 
-test('the guides can be opened again from More as well as from the ? in the header', async ({ page }) => {
+test('the guides open from the ? in the header, and More has no row for them', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^More/ }).click()
-  await page.getByText('Guides and glossary', { exact: true }).first().click()
-  await page.getByRole('button', { name: 'Open the guides' }).click()
+  await expect(page.getByText('Guides and glossary', { exact: true })).toHaveCount(0)
+  await openGuides(page)
   await expect(page.getByRole('dialog', { name: 'Guides' })).toBeVisible()
 })
 

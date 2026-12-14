@@ -8,7 +8,7 @@
 | Service | `systemctl status rustflare`; log: `journalctl -u rustflare -f` |
 | Environment file | `/etc/default/rustflare` |
 | Program | `/opt/rustflare` |
-| Captures | `/var/lib/rustflare/captures`, or the drive you choose in More > Storage |
+| Captures | `/var/lib/rustflare/captures`, or the drive you choose in Settings > Storage |
 | Saved settings | `/var/lib/rustflare/rustflare.json` (site, optics and optical setups, profile, flats and darks, guiding, colour, coronagraph, storage, startup, UI layout) |
 | Stacker settings | `/var/lib/rustflare/stack.json` and `stack-status.json`, see [Stacking](../guide/stacking.md) |
 | Logs | `/var/lib/rustflare/logs/<date>/` (events, mount) and `logs/<date>/` on the capture drive, see [Debugging](debugging.md) |

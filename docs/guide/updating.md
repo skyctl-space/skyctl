@@ -35,7 +35,7 @@ After that, `sudo apt update && sudo apt upgrade` updates RustFlare along with t
 
 ## Checking the version
 
-The installed version is shown at the right of the status bar at the bottom of every screen (a package built on a computer with `scripts/pi-deploy.sh` says `local` and the commit it was built from), or run `dpkg -s rustflare`. See [More](more.md#version).
+The installed version is shown at the right of the status bar at the bottom of every screen (a package built on a computer with `scripts/pi-deploy.sh` says `local` and the commit it was built from), or run `dpkg -s rustflare`. See [Settings](settings.md#version-and-acknowledgements).
 
 ## Release packages and local builds
 

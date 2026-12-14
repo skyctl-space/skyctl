@@ -3,7 +3,7 @@ import { resetSimulators, stopCapture } from './reset'
 
 // Issue #326: a small phone or an enlarged Android display (320 x 556 CSS px) squeezed the title, cut the record button and left the picture a
 // quarter of the width. The rail is narrower, the header buttons are icons, and the Start label shortens or wraps; nothing goes off screen.
-for (const [w, h] of [[320, 556], [360, 640]] as const) {
+for (const [w, h] of [[320, 556], [360, 640], [390, 844]] as const) {
   test.describe(`${w} x ${h} portrait phone`, () => {
     test.use({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true })
     test.beforeEach(async ({ page }, info) => { test.skip(info.project.name !== 'phone', 'the phone layout only'); await resetSimulators(page) })
@@ -17,19 +17,35 @@ for (const [w, h] of [[320, 556], [360, 640]] as const) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
       // the title (and the logo) is on screen and not under a button
       const title = await page.locator('.top h1').boundingBox()
-      expect(title!.width).toBeGreaterThan(60)
       const firstBtn = await page.locator('.top .helpbtn').boundingBox()
-      expect(title!.x + title!.width).toBeLessThanOrEqual(firstBtn!.x + 1)
-      expect(await page.locator('.top h1').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+      if (w > 340) {
+        expect(title!.width).toBeGreaterThan(60)
+        expect(title!.x + title!.width).toBeLessThanOrEqual(firstBtn!.x + 1)
+        expect(await page.locator('.top h1').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+      } else {
+        // 340 px or less: the wordmark's text goes (the h1 stays for a screen reader) so the five buttons never wrap
+        expect(title!.width).toBeLessThanOrEqual(2)
+        await expect(page.locator('.top h1')).toHaveText('RustFlare')
+      }
       await expect(page.locator('.top .mark')).toBeVisible()
       // the header buttons are icons here, all inside the screen, and still touch sized
-      for (const sel of ['.top .helpbtn', '.top .hfiles', '.top .themebtn', '.top .hidebtn']) {
+      for (const sel of ['.top .helpbtn', '.top .hfiles', '.top .themebtn', '.top .gearbtn', '.top .hidebtn']) {
         const b = await page.locator(sel).boundingBox()
         expect(b!.x + b!.width, sel).toBeLessThanOrEqual(w)
         expect(b!.x, sel).toBeGreaterThanOrEqual(0)
         expect(b!.width, sel).toBeGreaterThanOrEqual(40)
         expect(b!.height, sel).toBeGreaterThanOrEqual(40)
       }
+      // the gear is an icon with its name for a screen reader, after the theme button and before Hide controls
+      const gear = await page.getByRole('button', { name: 'Settings', exact: true }).boundingBox()
+      const theme = await page.locator('.top .themebtn').boundingBox()
+      const hide = await page.locator('.top .hidebtn').boundingBox()
+      expect(gear!.x).toBeGreaterThan(theme!.x)
+      expect(gear!.x).toBeLessThan(hide!.x)
+      // the five buttons are on one row
+      expect(new Set([firstBtn!.y, theme!.y, gear!.y, hide!.y].map((y) => Math.round(y))).size).toBe(1)
+      // the language switch is not in the header (it is in Settings)
+      await expect(page.getByTestId('lang-switch')).toHaveCount(0)
       // the rail is 52 px, not 72
       const rail = await page.locator('.rail').boundingBox()
       expect(rail!.width).toBeLessThanOrEqual(56)

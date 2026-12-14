@@ -6,8 +6,9 @@ import { glossary as glossaryList, Rich } from './Term'
 import type { TabId } from './StatusStrip'
 import { marked, t as tx } from '../i18n'
 import { LanguageButtons } from '../i18n/LanguageSwitch'
+import { closeSettings, openSettings, parseHash } from '../boxsettings/route'
 
-export interface TourStep { id: string; title: string; text: string; target?: string; tab?: string; /** what has to be true for the control to be on the screen */ needs?: string }
+export interface TourStep { id: string; title: string; text: string; target?: string; tab?: string; /** a step inside Settings: the section to open on entering (the dialog is closed again when the step is left, and at the end of the tour) */ settings?: string; /** what has to be true for the control to be on the screen */ needs?: string }
 export interface TourLevel { id: string; title: string; goal: string; needs: string; steps: TourStep[] }
 export interface TourChoice { id: string; label: string; levels: string[] }
 const localLevel = (l: TourLevel): TourLevel => ({
@@ -73,10 +74,19 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
     return { top: r.top, left: r.left, width: r.width, height: Math.min(r.height, Math.round(window.innerHeight * 0.55)) }
   }
   useEffect(() => restore, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // a step inside Settings opens it at its section and closes it again when the step is left; the tour never leaves Settings open at its end
+  const settingsByTour = useRef(false)
+  const closeTourSettings = () => { if (settingsByTour.current) { settingsByTour.current = false; closeSettings() } }
+  useEffect(() => closeTourSettings, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // a step on another tab switches to it, then waits for the control to appear
   useEffect(() => {
     restore()
+    if (cur.step.settings) {
+      const open = parseHash(window.location.hash) !== null
+      if (!settingsByTour.current && open) { /* Settings was open before the tour: leave it as it is */ }
+      else { openSettings(cur.step.settings, null, { replace: open }); settingsByTour.current = true }
+    } else closeTourSettings()
     if (cur.step.tab) setTab(cur.step.tab as TabId)
     setRect(null)
     setMissing(false)

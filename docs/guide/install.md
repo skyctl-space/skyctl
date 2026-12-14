@@ -104,13 +104,13 @@ It changes nothing and prints OK, WARN or FAIL for each item, with what to do ab
 
 ## 5B. The drive and a check (path B)
 
-Plug in the recording drive (a USB 3 SSD is fine here; the Pi's USB 2 advice does not apply), select it in *More, Storage* and set the RAM buffer in *More, Advanced* (4 to 8 GB on a 16 GB machine). Then run `rustflare-check`, which prints OK, WARN or FAIL for each item. The Pi-specific lines (the supply) only appear where `vcgencmd` exists; a warning about a Pi-only setting can be ignored. More in [A Linux computer](linux-computer.md).
+Plug in the recording drive (a USB 3 SSD is fine here; the Pi's USB 2 advice does not apply), select it in *Settings, Storage* and set the RAM buffer in *Settings, Advanced* (4 to 8 GB on a 16 GB machine). Then run `rustflare-check`, which prints OK, WARN or FAIL for each item. The Pi-specific lines (the supply) only appear where `vcgencmd` exists; a warning about a Pi-only setting can be ignored. More in [A Linux computer](linux-computer.md).
 
 ## 6. Connect the equipment and set up the site
 
 1. Plug the camera into a **blue USB 3** port and the mount into the Pi (USB, or Bluetooth for a ZWO AM3).
 2. In the app open the **Camera** tab and connect the camera, and the **Aim** tab and choose **Find my mount** (it asks each USB port which mount answers, read-only).
-3. In **More** set your **Site** (type the latitude and longitude), your **Optical setup** (focal length, Barlow or reducer) and the **Storage** drive. [Getting started](getting-started.md#before-the-first-night) says what each does.
+3. In **Settings** (the gear at the top right) set your **Site and clock** (type the latitude and longitude) and the **Storage** drive, and in **More** your **Optical setup** (focal length, Barlow or reducer). [Getting started](getting-started.md#before-the-first-night) says what each does.
 
 ## Away from home
 

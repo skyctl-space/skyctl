@@ -33,19 +33,19 @@ The screen has the live view on top and six tabs along the bottom: **Camera, Foc
 
 ## Before the first night
 
-Do these once, at home (all in the **More** tab, see [More](more.md)):
+Do these once, at home (the site and the storage in [Settings](settings.md), the gear at the top right; the optical setup in the **More** tab, see [More](more.md)):
 
-- **Site**: enter your latitude and longitude (the page is plain http, so a browser will not share the device's location: see [Phone setup](phone-setup.md)).
+- **Site and clock** (Settings): enter your latitude and longitude (the page is plain http, so a browser will not share the device's location: see [Phone setup](phone-setup.md)).
 - **Optical setup**: enter the telescope's focal length and any Barlow or reducer, and save it as a named setup if you use more than one telescope. Choose what you are imaging (the [profile](profiles.md), on the Camera tab).
-- **Storage**: choose the USB drive for captures.
+- **Storage** (Settings): choose the USB drive for captures.
 
-The first time the app opens it asks **what you want to do today** (just record a video, record and follow with a mount, many recordings and stacking, or everything) and starts the matching [guides](walkthrough.md): short tours that dim the screen and light up the control being explained, in order of complexity. The **?** in the header (and More > Guides and glossary) opens them again at any time, and words with a small **i** after them explain themselves; the [glossary](glossary.md) lists them all.
+The first time the app opens it asks **what you want to do today** (just record a video, record and follow with a mount, many recordings and stacking, or everything) and starts the matching [guides](walkthrough.md): short tours that dim the screen and light up the control being explained, in order of complexity. The **?** in the header opens them again at any time, and words with a small **i** after them explain themselves; the [glossary](glossary.md) lists them all.
 
 There is no checklist and no required order: connect a camera, a mount, your optical setup and your site in whatever order fits the session. The card at the top of More only reports what is set.
 
 ## What the service does by itself
 
-The service starts at boot; there is nothing to launch. It reconnects the last camera and mount automatically, retrying for a couple of minutes while USB devices come up. Untick *Reconnect camera and mount at startup* (More > Startup) to turn that off. Closing the camera or disconnecting the mount on purpose makes it forget them.
+The service starts at boot; there is nothing to launch. It reconnects the last camera and mount automatically, retrying for a couple of minutes while USB devices come up. Untick *Reconnect camera and mount at startup* (Settings > Advanced > Startup) to turn that off. Closing the camera or disconnecting the mount on purpose makes it forget them.
 
 It never switches on the mount's tracking by itself, because that moves the mount. After a restart, use **Go to Sun** or tick the tracking switch again (Aim tab; the rate buttons under it choose solar, lunar or star). Tracking targets and the guider calibration are not remembered between sessions.
 

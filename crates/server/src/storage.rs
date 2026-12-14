@@ -341,7 +341,7 @@ impl Storage {
         if i.internal {
             if let Some(f) = i.free {
                 if f < i.reserve_bytes + MIN_FREE_BYTES {
-                    return Err(format!("the internal disk has {:.1} GB free and RustFlare keeps {:.0} GB of it free for the system: free some space, or lower the reserve in More > Storage", f as f64 / 1e9, i.reserve_bytes as f64 / 1e9));
+                    return Err(format!("the internal disk has {:.1} GB free and RustFlare keeps {:.0} GB of it free for the system: free some space, or lower the reserve in Settings > Storage", f as f64 / 1e9, i.reserve_bytes as f64 / 1e9));
                 }
             }
         }
@@ -568,7 +568,7 @@ pub fn usb_link_is_slow(camera_name: &str, speed_mbps: u32) -> bool {
 fn drive_trouble(m: &Mount) -> Option<String> {
     let gone = m.device.starts_with("/dev/") && !Path::new(&m.device).exists();
     if gone {
-        return Some(format!("{} was unplugged without being ejected: its mount is left over and cannot be written. Plug the drive in again; if it comes back under a new name the app finds it by its label, otherwise choose it in More > Storage. Eject before unplugging next time.", m.point.display()));
+        return Some(format!("{} was unplugged without being ejected: its mount is left over and cannot be written. Plug the drive in again; if it comes back under a new name the app finds it by its label, otherwise choose it in Settings > Storage. Eject before unplugging next time.", m.point.display()));
     }
     if m.read_only && !matches!(m.fstype.as_str(), "iso9660" | "squashfs" | "erofs") {
         return Some(format!("{} is mounted read-only: the filesystem has errors, usually after the drive was pulled without ejecting. Nothing can be recorded to it until it is checked: unmount it and run `sudo fsck.vfat -a {}` (or `fsck -fy`) on the Pi, then plug it in again.", m.point.display(), if m.device.is_empty() { "<device>" } else { &m.device }));

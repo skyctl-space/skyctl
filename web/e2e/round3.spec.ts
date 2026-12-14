@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { resetSimulators, stopCapture, tool } from './reset'
+import { openSettings, resetSimulators, stopCapture, tool } from './reset'
 
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
@@ -51,7 +51,9 @@ test.describe('P1a: the header never covers the tab bar', () => {
       const top = (await page.locator('header.top').boundingBox())!
       for (const name of ['Files', 'Hide controls']) {
         const b = (await page.locator('header.top').getByRole('button', { name: new RegExp('^' + name) }).boundingBox())!
-        expect(b.height, `${name} height`).toBeGreaterThanOrEqual(43.5)
+        // up to 480 px (portrait) and on a short phone on its side up to 740 px the header buttons are 40 px icons (ADR 0056)
+        const icons = (v.w <= 480 && v.h > v.w) || (v.h <= 520 && v.w <= 740)
+        expect(b.height, `${name} height`).toBeGreaterThanOrEqual(icons ? 39.5 : 43.5)
         expect(b.x + b.width, `${name} inside the header`).toBeLessThanOrEqual(top.x + top.width + 0.5)
         expect(b.x + b.width, `${name} on the screen`).toBeLessThanOrEqual(v.w)
       }
@@ -62,7 +64,7 @@ test.describe('P1a: the header never covers the tab bar', () => {
         expect(ok, `Hide controls hit-tests to itself at ${f * 100}%`).toBe(true)
       }
       const theme = (await page.locator('.themebtn').boundingBox())!
-      expect(theme.width).toBeGreaterThanOrEqual(43.5)
+      expect(theme.width).toBeGreaterThanOrEqual((v.w <= 480 && v.h > v.w) || (v.h <= 520 && v.w <= 740) ? 39.5 : 43.5)
       const labels = await page.locator('.tabs button > span:not(.sr-only)').evaluateAll((els) => els.map((e) => ({ text: e.textContent, clipped: e.scrollWidth > e.clientWidth + 1 })))
       expect(labels.map((l) => l.text)).toEqual(['Camera', 'Focus', 'Aim', 'Track', 'Record', 'More'])
       expect(labels.filter((l) => l.clipped), 'clipped tab labels').toEqual([])
@@ -132,7 +134,7 @@ test.describe('P2b: location needs a secure page', () => {
     await expect(needs.getByRole('button', { name: 'Type it in' })).toHaveClass(/primary/)
     await expect(needs).toContainText('This page is not a secure page')
     await needs.getByRole('button', { name: 'Type it in' }).click()
-    await expect(page.getByRole('tab', { name: /^More/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId('settings-page')).toHaveAttribute('data-section', 'site')
     await expect(page.getByRole('button', { name: "Use this device's location" })).toHaveCount(0)
     await expect(page.getByText(/This page is not a secure page, so the browser will not share this device/).first()).toBeVisible()
     expect(dialog).toBe(false)
@@ -538,11 +540,10 @@ test.describe('P3c: one name for each thing', () => {
   test('the file manager root and the storage setting have their words', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/')
-    await tab(page, 'More')
-    const storage = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: /^Storage$/ }) })
-    if (!(await storage.evaluate((e) => (e as HTMLDetailsElement).open))) await storage.locator('summary').click()
+    await openSettings(page, 'storage')
     await expect(page.getByLabel('Save to')).toBeVisible()
     await expect(page.getByLabel('Used')).toBeVisible()
+    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Files: recordings and stacks' }).click()
     await expect(page.getByRole('button', { name: 'Captures' }).first()).toBeVisible()
   })
@@ -550,7 +551,6 @@ test.describe('P3c: one name for each thing', () => {
   test('greyed buttons point at their reason (aria-describedby)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/')
-    await tab(page, 'More')
     const reasoned = async (name: string | RegExp) => {
       const b = page.getByRole('button', { name }).first()
       await expect(b, String(name)).toBeDisabled()
@@ -558,14 +558,9 @@ test.describe('P3c: one name for each thing', () => {
       expect(id, `${name} has aria-describedby`).toBeTruthy()
       await expect(page.locator(`#${id}`), `${name} reason`).not.toBeEmpty()
     }
-    // the open section is remembered between tests: open it only when it is closed (a click on an open one would close it)
-    const open = async (title: string) => {
-      const d = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: new RegExp(`^${title}$`) }) })
-      if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').click()
-    }
-    await open('Advanced')
+    await openSettings(page, 'advanced')
     await reasoned(/^Save$/)
-    await open('Storage')
+    await openSettings(page, 'storage')
     await reasoned('Use this drive')
   })
 
@@ -578,7 +573,7 @@ test.describe('P3c: one name for each thing', () => {
     await page.goto('/')
     await tab(page, 'More')
     await expect(page.getByText(/set the phone's Auto-Lock to Never/)).toBeVisible()
-    await page.getByRole('button', { name: 'Got it' }).click()
+    await page.getByRole('region', { name: 'What is set' }).getByRole('button', { name: 'Got it' }).click()
     await expect(page.getByText(/set the phone's Auto-Lock to Never/)).toHaveCount(0)
     await expect.poll(async () => (await (await page.request.get('/api/ui')).json())['ui.autolock_seen']).toBe(true)
     await page.reload()

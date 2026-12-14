@@ -20,6 +20,7 @@ export function Modal({ title, onClose, children, className = '', canEscape, bar
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); if (escFn.current && !escFn.current(e)) return; closeFn.current() } }
     const trap = (e: KeyboardEvent) => {
       if (e.key !== 'Tab' || !boxRef.current) return
+      if ((document.activeElement as Element | null)?.closest?.('.tour')) return // the guided tour is on top of a dialog it opened (Settings): its own buttons keep the focus
       // a dialog on top of the dialog (the file preview) holds the focus until it closes
       const scope = boxRef.current.querySelector<HTMLElement>('[role="dialog"]') ?? boxRef.current
       const items = Array.from(scope.querySelectorAll<HTMLElement>(t('modal.a_href_button_not_disabled') + (bare ? '' : t('modal.tabindex_0')))).filter((el) => el.getClientRects().length > 0)
@@ -32,7 +33,7 @@ export function Modal({ title, onClose, children, className = '', canEscape, bar
     }
     document.addEventListener('keydown', esc)
     document.addEventListener('keydown', trap)
-    const behind = Array.from(document.querySelectorAll<HTMLElement>(t('modal.app'))).filter((el) => !el.contains(boxRef.current))
+    const behind = Array.from(document.querySelectorAll<HTMLElement>(t('modal.app'))).filter((el) => !el.contains(boxRef.current) && !el.classList.contains('tour'))
     behind.forEach((el) => el.setAttribute('inert', ''))
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'

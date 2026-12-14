@@ -1,0 +1,86 @@
+import { gb, StorageSettings } from '../components/Storage'
+import { PowerSettings } from '../components/PowerSettings'
+import { LANGUAGES, currentLanguage, t } from '../i18n'
+import { registerGroup, registerSection } from './registry'
+import { AdvancedPage, BoxPage, HelpPage, LanguagePage, SecurityPage, SiteSettings } from './pages'
+
+/**
+ * The sections of the solar UI (ADR 0056), in the order of the list. The pages are the components that More used to hold, unchanged; a
+ * section only wraps one. A deep-sky UI calls `registerSection` for its own, in the same way, and may register an id of these to replace it.
+ *
+ * Not registered yet: Remote access (it is shown when it exists, owner's decision of 2026-12-14).
+ */
+export function registerSolarSections(): void {
+  registerGroup({ id: 'box', title: () => t('settings.group_box'), order: 10 })
+  registerGroup({ id: 'place', title: () => t('settings.group_place'), order: 20 })
+  registerGroup({ id: 'help', title: () => t('settings.group_help'), order: 30 })
+
+  registerSection({
+    id: 'box', title: () => t('settings.box'), icon: 'box', group: 'box', order: 10, scope: 'box',
+    summary: () => ({ text: t('settings.box_summary', { mode: t('settings.mode_solar') }) }),
+    safeDuringRecording: 'partly', keywords: ['name', 'mode', 'version'],
+    render: (c) => <BoxPage c={c} />,
+  })
+  registerSection({
+    id: 'security', title: () => t('settings.security'), icon: 'lock', group: 'box', order: 20, scope: 'box',
+    // no API tells whether a password is set, so the line says where it is set; a later `attention` marks "no password" with one dot
+    summary: () => ({ text: t('settings.security_summary') }),
+    safeDuringRecording: true, danger: true, keywords: ['password', 'pin', 'devices', 'tokens', 'sign in'],
+    render: () => <SecurityPage />,
+  })
+  registerSection({
+    id: 'language', title: () => t('moretab.language'), icon: 'globe', group: 'box', order: 30, scope: 'device',
+    summary: () => ({ text: LANGUAGES.find((l) => l.id === currentLanguage())?.name ?? t('moretab.english') }),
+    safeDuringRecording: true, keywords: ['language', 'english', 'espanol', 'francais', 'idioma', 'langue'],
+    render: () => <LanguagePage />,
+  })
+
+  registerSection({
+    id: 'site', title: () => t('moretab.site_and_clock'), icon: 'pin', group: 'place', order: 10, scope: 'box',
+    summary: (c) => {
+      const s = c.status?.site
+      const ntp = c.status?.clock?.ntp_synchronized
+      if (!s) return { text: t('moretab.not_set'), tone: 'warn', tag: t('settings.tag_set_it') }
+      return { text: `${s.latitude.toFixed(2)}°, ${s.longitude.toFixed(2)}°`, tone: ntp === false ? 'warn' : undefined }
+    },
+    safeDuringRecording: 'partly', keywords: ['latitude', 'longitude', 'place', 'clock', 'time'],
+    render: (c) => <SiteSettings status={c.status} />,
+  })
+  registerSection({
+    id: 'storage', title: () => t('moretab.storage'), icon: 'drive', group: 'place', order: 20, scope: 'box',
+    summary: (c) => {
+      const cur = c.storage?.current
+      if (!cur) return { text: '' }
+      const bad = !!cur.problem || cur.max_file_bytes != null || !cur.available
+      return { text: t('moretab.free_free_problem', { free: gb(cur.free), problem: cur.problem || cur.max_file_bytes != null ? t('moretab.check') : '' }), tone: bad ? 'warn' : undefined }
+    },
+    safeDuringRecording: 'partly', keywords: ['drive', 'folder', 'eject', 'usb', 'disk', 'free space'],
+    render: (c) => <StorageSettings status={c.status} />,
+  })
+  registerSection({
+    id: 'power', title: () => t('moretab.power_and_computer'), icon: 'power', group: 'place', order: 30, scope: 'box',
+    // absent, not greyed, where the machine has nothing to show (a Pi 4 has no battery): the one exception of ADR 0021 that More already had
+    when: (c) => { const pw = c.status?.power; return pw && (pw.battery || pw.pi || pw.can_sleep || pw.has_lid) ? 'show' : 'hide' },
+    summary: (c) => {
+      const pw = c.status?.power
+      if (!pw) return { text: '' }
+      const text = pw.battery ? t('moretab.battery_percent_charging', { percent: Math.round(pw.battery.percent), charging: pw.battery.charging || pw.battery.on_ac ? t('moretab.mains') : '' }) : pw.pi?.undervoltage_now ? 'under-voltage' : pw.pi?.input_v != null ? `${pw.pi.input_v.toFixed(2)} V` : pw.awake_held ? t('moretab.keeping_awake') : ''
+      return { text, tone: pw.pi?.undervoltage_now ? 'warn' : undefined }
+    },
+    safeDuringRecording: 'partly', keywords: ['battery', 'supply', 'sleep', 'awake', 'lid', 'voltage'],
+    render: (c) => <PowerSettings status={c.status} />,
+  })
+  registerSection({
+    id: 'advanced', title: () => t('moretab.advanced'), icon: 'sliders', group: 'place', order: 40, scope: 'box',
+    summary: (c) => ({ text: `RAM buffer ${c.status?.capture ? t('moretab.buffer_mb_mb', { buffer_mb: c.status.capture.buffer_mb }) : 'automatic'} · ${c.status?.startup.enabled ?? true ? t('moretab.reconnects_at_startup') : t('moretab.manual_startup')}` }),
+    safeDuringRecording: 'partly', keywords: ['buffer', 'ram', 'startup', 'memory'],
+    render: (c) => <AdvancedPage status={c.status} />,
+  })
+
+  registerSection({
+    id: 'help', title: () => t('moretab.help_and_records'), icon: 'help', group: 'help', order: 10, scope: 'box',
+    summary: (c) => ({ text: t('moretab.enabled_tags_in_the_names', { enabled: c.status?.session_log?.enabled ? t('moretab.log_recording') : t('moretab.log_off') }) }),
+    safeDuringRecording: true, keywords: ['diagnostics', 'log', 'folder names', 'tags', 'version', 'about', 'acknowledgements', 'auto-lock', 'home screen'],
+    render: (c) => <HelpPage c={c} />,
+  })
+}

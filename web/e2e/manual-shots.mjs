@@ -19,5 +19,9 @@ for (const [tab, name] of [['Camera', 'camera'], ['Aim', 'aim'], ['Track', 'trac
 }
 await p.getByRole('tab', { name: /^Aim/ }).click()
 await p.getByText('Meridian flip').first().click().catch(() => {}); await p.waitForTimeout(400); await shot('meridian-flip')
+// Settings: the list (the phone's first level) and the Storage page
+await p.getByRole('button', { name: 'Settings', exact: true }).click(); await p.waitForTimeout(500); await shot('settings')
+await p.getByTestId('settings-row-storage').click(); await p.waitForTimeout(500); await shot('settings-storage')
+await p.keyboard.press('Escape'); await p.waitForTimeout(300)
 await p.getByRole('button', { name: 'Hide controls' }).click(); await p.waitForTimeout(500); await shot('hide-controls')
 await b.close()

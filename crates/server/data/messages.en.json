@@ -89,7 +89,7 @@
   "error.say_which_slot_slot_or_which": "say which slot (slot) or which filter (name)",
   "error.send_a_json_object": "send a JSON object",
   "error.session_log_stopped_it_reached_its": "session log stopped: it reached its 200 MB size cap",
-  "error.set_your_site_first_more_site": "set your site first: More > Site",
+  "error.set_your_site_first_more_site": "set your site first: Settings > Site and clock",
   "error.slew_speed_x_sidereal_not_supported": "slew speed {abs}x sidereal not supported by this mount",
   "error.start_tracking_first": "start tracking first",
   "error.still_writing_buffered_frames_to_disk": "still writing {queued} buffered frames to disk",

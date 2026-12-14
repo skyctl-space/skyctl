@@ -1,12 +1,11 @@
 import { expect, Page, test } from '@playwright/test'
-import { resetSimulators, stopCapture } from './reset'
+import { openSettings, resetSimulators, stopCapture } from './reset'
 
 // Power and computer (issue #206): shown only where the machine has something to show, with a chip on the picture for a weak supply or a low battery.
 // The readings are the simulator's hook (`/api/debug/sim-power`), so the tests do not depend on the machine they run on.
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
 const sim = (page: Page, body: Record<string, unknown>) => post(page, '/debug/sim-power', body)
-const summaryOf = (page: Page, title: string) => page.locator('details.disc > summary', { has: page.locator('.disc-title', { hasText: new RegExp(`^${title}$`) }) })
 
 test.beforeEach(async ({ page }) => {
   await resetSimulators(page)
@@ -25,26 +24,26 @@ test.afterEach(async ({ page }) => {
 
 async function openPower(page: Page) {
   await page.goto('/')
-  await page.getByRole('tab', { name: /^More/ }).click()
-  const sum = summaryOf(page, 'Power and computer')
-  if (!(await sum.evaluate((e) => (e.parentElement as HTMLDetailsElement).open))) await sum.click()
+  await openSettings(page, 'power')
 }
 
 test('a machine with no battery, no sleep and no Pi supply has no Power section', async ({ page }) => {
   await sim(page, { can_sleep: false, has_lid: false })
   await page.goto('/')
-  await page.getByRole('tab', { name: /^More/ }).click()
-  await expect(page.locator('details.disc > summary .disc-title', { hasText: /^Advanced$/ })).toBeVisible()
-  await expect(summaryOf(page, 'Power and computer')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(page.getByTestId('settings-row-advanced')).toBeVisible()
+  await expect(page.getByTestId('settings-row-power')).toHaveCount(0)
 })
 
 test('a laptop on its battery: the battery and the choices, a chip when it is low, and the stop level is a setting', async ({ page }) => {
   await sim(page, { battery_percent: 42, can_sleep: true, has_lid: true })
-  await openPower(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(page.getByTestId('settings-sum-power')).toContainText('battery 42%')
+  await page.getByTestId('settings-row-power').click()
   const region = page.getByRole('group', { name: 'Battery' })
   await expect(region).toContainText('Battery 42%')
   await expect(region).toContainText('discharging')
-  await expect(summaryOf(page, 'Power and computer')).toContainText('battery 42%')
   // the stop is on by default; choosing another level is saved
   await page.getByRole('radio', { name: '10%' }).click()
   await expect(page.getByRole('radio', { name: '10%' })).toBeChecked()
@@ -57,6 +56,7 @@ test('a laptop on its battery: the battery and the choices, a chip when it is lo
   await expect.poll(async () => ((await (await page.request.get('/api/status')).json()).power.settings.keep_awake)).toBe('always')
   await expect(awake).toContainText('being kept awake now')
   // at 12 percent and falling the picture says so
+  await page.keyboard.press('Escape')
   await sim(page, { battery_percent: 12, can_sleep: true, has_lid: true })
   await page.getByRole('tab', { name: /^Camera/ }).click()
   await expect(page.getByText('Battery 12%')).toBeVisible()
@@ -69,10 +69,9 @@ test('a mini PC with no lid does not mention one, and a Pi shows its supply and 
   await sim(page, { undervoltage: true, input_v: 4.5, can_sleep: false, has_lid: false })
   await page.goto('/')
   await expect(page.getByText('Under-voltage 4.50 V')).toBeVisible()
-  await page.getByRole('tab', { name: /^More/ }).click()
-  const sum = summaryOf(page, 'Power and computer')
-  await expect(sum).toContainText('under-voltage')
-  if (!(await sum.evaluate((e) => (e.parentElement as HTMLDetailsElement).open))) await sum.click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(page.getByTestId('settings-sum-power')).toContainText('under-voltage')
+  await page.getByTestId('settings-row-power').click()
   const supply = page.getByRole('group', { name: 'Power supply' })
   await expect(supply).toContainText('Under-voltage right now')
   await expect(supply).toContainText('4.50 V')

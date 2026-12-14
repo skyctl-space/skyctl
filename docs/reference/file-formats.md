@@ -5,7 +5,7 @@ Every file RustFlare writes or reads, what is in it and what reads it. Written f
 ## Where things are
 
 ```
-<storage>/                           the drive's rustflare/ folder (More > Storage)
+<storage>/                           the drive's rustflare/ folder (Settings > Storage)
   <local date>/                      2026-11-22
     seq_<local time>[_name].ser        a sequence (or burst_<time>_<name>_b001.ser, one per burst)
     seq_<local time>[_name].json       its notes (sidecar)

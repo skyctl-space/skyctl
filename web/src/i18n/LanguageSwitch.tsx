@@ -1,15 +1,4 @@
-import { LANGUAGES, Lang, Pref, t, useLanguage } from './index'
-
-/** The small control on the first screen: the two-letter code of the language in use, a list of the languages (always overridable). */
-export function LanguageSwitch() {
-  const { lang, setPref } = useLanguage()
-  const shown: Exclude<Lang, 'qps'> = lang === 'qps' ? 'en' : lang
-  return (
-    <select className="langsel" data-testid="lang-switch" data-tour="language" value={shown} aria-label={t('lang.switch')} title={t('lang.switch')} onChange={(e) => { void setPref(e.target.value as Pref) }}>
-      {LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.id.toUpperCase()}</option>)}
-    </select>
-  )
-}
+import { LANGUAGES, Pref, t, useLanguage } from './index'
 
 /** The languages as buttons, by their own names: in the first-run guide, so a person who cannot read English finds theirs on the first screen of all. */
 export function LanguageButtons() {
@@ -21,7 +10,7 @@ export function LanguageButtons() {
   )
 }
 
-/** The list in More: Automatic (the browser's language) or one of the languages, by its own name. */
+/** The list in Settings, Language: Automatic (the browser's language) or one of the languages, by its own name. */
 export function LanguageSetting() {
   const { pref, lang, setPref } = useLanguage()
   const name = LANGUAGES.find((l) => l.id === (lang === 'qps' ? 'en' : lang))?.name ?? ''
