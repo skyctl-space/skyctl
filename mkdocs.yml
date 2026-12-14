@@ -34,6 +34,7 @@ nav:
       - File formats: reference/file-formats.md
       - Device images: reference/device-images.md
       - Tracking and guiding: reference/tracking-and-guiding.md
+      - How accurate the eclipse times are: reference/eclipse-accuracy.md
       - Configuration: reference/configuration.md
       - HTTP API: reference/api.md
       - Debugging and logs: reference/debugging.md

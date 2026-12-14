@@ -522,7 +522,7 @@
   "eclipsechecklist.eclipse_mode_is_off_the": "El modo eclipse está Desactivado: la Luna no se ajusta ni se dibuja. Ponlo en Auto.",
   "eclipsechecklist.exposure_and_gain_are_decided": "La exposición y el gain están decididos para la fase parcial y para la totalidad (la corona es mucho más tenue que el Sol), y probados de antemano.",
   "eclipsechecklist.first_contact": "Primer contacto",
-  "eclipsechecklist.good_to_about_a_minute": "Preciso hasta aproximadamente un minuto (la efeméride, comparada con los horarios publicados por la NASA para 2024), no al segundo: para los horarios exactos usa una tabla publicada para tu lugar exacto.",
+  "eclipsechecklist.good_to_about_a_minute": "Preciso hasta unos 3 segundos si el reloj y el lugar son correctos (la efeméride, comparada con los horarios publicados por la NASA para 2024 y 2027), no al segundo: para los horarios exactos usa una tabla publicada para tu lugar exacto.",
   "eclipsechecklist.greatest_eclipse": "Máximo del eclipse",
   "eclipsechecklist.last_contact": "Último contacto",
   "eclipsechecklist.local_tz_d_d2_d3": "{local} ({tz}), {d}:{d2}:{d3} UTC",

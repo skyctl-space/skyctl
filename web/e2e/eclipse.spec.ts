@@ -176,7 +176,7 @@ test.describe('an eclipse in the live view (simulated Moon crossing the simulate
     await expect(page.getByRole('heading', { name: 'Next eclipse at your site' })).toBeVisible()
     await expect(page.getByText(/(Total|Annular|Partial) eclipse, in \d+ days?/)).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText('First contact', { exact: true })).toBeVisible()
-    await expect(page.getByText(/Good to about a minute/)).toBeVisible()
+    await expect(page.getByText(/Good to about 3 seconds/)).toBeVisible()
     // what the app checks itself
     const list = page.getByRole('list', { name: 'Eclipse checklist' })
     await expect(list.getByText('The site is set.')).toBeVisible()

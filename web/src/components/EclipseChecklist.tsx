@@ -20,7 +20,7 @@ const span = (s: number) => tx('eclipsechecklist.seconds_min_seconds2_s', { seco
 type Item = { key: string; state: 'ok' | 'todo' | 'info'; text: string }
 
 /**
- * The next eclipse at the site, with its contact times (good to about a minute), and a checklist: what the app can check itself (site, clock, profile,
+ * The next eclipse at the site, with its contact times (good to about 3 seconds), and a checklist: what the app can check itself (site, clock, profile,
  * optics, tracking, mode, trace) and what only the owner can (the filter, the exposure plan, space, power). The ticks are kept on the Pi.
  */
 export function EclipseChecklist({ status }: { status: Status | null }) {
