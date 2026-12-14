@@ -54,7 +54,7 @@ Nothing identifying is logged: no site, device names or file paths. The mount lo
 
 The stacker's own log, `stack.jsonl`, is in the same day folders (limits it was given, every job with CPU, throttling, temperature and what the recorder was doing, state changes with reasons). Summarise it with `scripts/analysis/stack_telemetry.py`; see [Stacking](../guide/stacking.md#telemetry-how-it-behaves-next-to-a-recording).
 
-## Simulator-only routes (ADR 0056)
+## Simulator-only routes (ADR 0057)
 
 These routes exist for the simulators and the browser tests and are NOT served by a normal run: each answers 404 unless the server is started with `RUSTFLARE_TEST_ROUTES=1` (the Playwright configuration sets it; the package, the systemd unit and `scripts/smoke.sh` do not, and the smoke test checks that they are off). To use one on a development server: `RUSTFLARE_TEST_ROUTES=1 ./target/release/rustflare-server ...`.
 

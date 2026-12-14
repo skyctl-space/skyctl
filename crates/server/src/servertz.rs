@@ -1,4 +1,4 @@
-//! The box's own time zone, for `status.server_tz` (ADR 0056).
+//! The box's own time zone, for `status.server_tz` (ADR 0057).
 //!
 //! File and folder names use the box's LOCAL date and time (ADR 0031), and everything inside a file is UTC. A client that is somewhere else
 //! (through a tunnel, on a phone abroad) needs the box's zone to turn a name into a moment: the name of the IANA zone and the UTC offset now.

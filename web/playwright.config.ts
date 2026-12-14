@@ -23,7 +23,7 @@ export default defineConfig({
   ],
   webServer: external ? undefined : {
     // the power-off is announced and not done, after a countdown of 4 s (the real one is 60 s)
-    // the simulator-only routes (/api/debug/sim-*) are off in production and on here (RUSTFLARE_TEST_ROUTES, ADR 0056)
+    // the simulator-only routes (/api/debug/sim-*) are off in production and on here (RUSTFLARE_TEST_ROUTES, ADR 0057)
     command: `rm -rf .e2e-data && RUSTFLARE_TEST_ROUTES=1 RUSTFLARE_POWER_OFF_DRY_RUN=1 RUSTFLARE_POWER_OFF_COUNTDOWN_S=4 "${process.env.RUSTFLARE_BIN ?? '../target/release/rustflare-server'}" --bind 127.0.0.1:${port} --web-dir dist --data-dir .e2e-data/data --config-file .e2e-data/cfg.json`,
     url: `http://127.0.0.1:${port}/api/status`,
     reuseExistingServer: false,

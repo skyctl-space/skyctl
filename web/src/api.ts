@@ -229,7 +229,7 @@ function newRequestKey(): string {
 /**
  * One call of the API. Every POST, PUT and DELETE carries a fresh `Idempotency-Key`, and a call that failed on the network (no answer, not
  * a 4xx or 5xx) is sent once more with the SAME key: the server answers a repeated key with the first answer and does not run the command
- * a second time (ADR 0056), so a retried Go to or Start recording is safe. A request that gets no answer within `timeoutMs` is given up.
+ * a second time (ADR 0057), so a retried Go to or Start recording is safe. A request that gets no answer within `timeoutMs` is given up.
  */
 export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeoutMs: number = timeoutFor(path)): Promise<T> {
   const changes = method !== 'GET'

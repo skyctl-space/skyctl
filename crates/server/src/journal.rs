@@ -25,7 +25,7 @@ pub const WS_EVENTS_PER_SECOND: usize = 50;
 const PRIVATE_KEYS: &[&str] = &["latitude", "longitude", "longitude_east", "lat", "lon", "serial", "serial_number", "address", "bluetooth_address", "token", "password"];
 
 thread_local! {
-    /// The id of the HTTP request whose command this thread is running (set by the engine thread around each command, ADR 0056).
+    /// The id of the HTTP request whose command this thread is running (set by the engine thread around each command, ADR 0057).
     static CURRENT_REQUEST: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 

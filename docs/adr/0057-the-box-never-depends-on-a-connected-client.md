@@ -1,4 +1,4 @@
-# 0056. The box never depends on a connected client
+# 0057. The box never depends on a connected client
 
 - Status: Accepted (simulators, mock sockets and a local WebSocket test only; not run through a real tunnel)
 - Date: 2026-12-14

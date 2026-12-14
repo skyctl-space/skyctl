@@ -2,7 +2,7 @@ import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 import { API_SLOW_TIMEOUT_MS, API_TIMEOUT_MS, timeoutFor } from '../src/api'
 
-// A command that changes something carries an Idempotency-Key (ADR 0056). When the answer is lost on the way back (the request reached the
+// A command that changes something carries an Idempotency-Key (ADR 0057). When the answer is lost on the way back (the request reached the
 // server, the page saw a network failure) the page sends it again with the SAME key and the server answers from its memory: the command runs once.
 
 test.beforeEach(async ({ page }) => { await resetSimulators(page) })

@@ -448,7 +448,7 @@ pub enum Command {
 
 struct Request {
     cmd: Command,
-    /// The id of the HTTP request that sent it (`X-Request-Id`, ADR 0056): the journal events raised while it runs carry it.
+    /// The id of the HTTP request that sent it (`X-Request-Id`, ADR 0057): the journal events raised while it runs carry it.
     request_id: Option<String>,
     reply: oneshot::Sender<Reply>,
 }

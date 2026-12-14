@@ -1,4 +1,4 @@
-//! Request ids and idempotency keys (ADR 0056).
+//! Request ids and idempotency keys (ADR 0057).
 //!
 //! Every request that changes something (POST, PUT, DELETE) may carry a header `Idempotency-Key` (or `X-Request-Id`: the same thing). The
 //! server remembers the answer of the last [`CAPACITY`] keys for [`WINDOW`]; a request that repeats a key gets the stored answer with the

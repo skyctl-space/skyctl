@@ -28,7 +28,7 @@ pub struct AppState {
     pub opts: Options,
 }
 
-/// How often the status socket carries a protocol-level ping (ADR 0056). A tunnel (Cloudflare) cuts a connection that is quiet for 100 s;
+/// How often the status socket carries a protocol-level ping (ADR 0057). A tunnel (Cloudflare) cuts a connection that is quiet for 100 s;
 /// the status is resent once a second while it is quiet already, and this ping is the second, independent lock that does not depend on
 /// the page (a browser answers a ping by itself, the page never sees it).
 pub const WS_PING_INTERVAL: Duration = Duration::from_secs(15);
@@ -62,7 +62,7 @@ impl Options {
     }
 }
 
-/// The routes that exist only for the simulators and the browser tests (ADR 0056). Served only with `RUSTFLARE_TEST_ROUTES=1`; without it each
+/// The routes that exist only for the simulators and the browser tests (ADR 0057). Served only with `RUSTFLARE_TEST_ROUTES=1`; without it each
 /// answers 404, as if it were not there. The package, the service unit and a normal run never set it.
 pub const TEST_ROUTES: &[&str] = &[
     "/api/debug/sim-mount-clock",
