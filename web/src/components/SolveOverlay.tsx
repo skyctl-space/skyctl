@@ -65,6 +65,7 @@ export function SolveOverlay({ status }: { status: Status | null }) {
             <button type="button" className="wide" disabled={busy || !!solveWhy} onClick={solveNow} aria-describedby={solveWhy ? 'why-solve' : undefined}>{solve?.phase === 'solved' ? 'Solve again' : 'Solve'}</button>
           )}
           <label className="switch-line"><input type="checkbox" checked={blind} onChange={(e) => setBlind(e.target.checked)} /> <span>Solve without the focal length (it is unknown or wrong): slower, and the stars tell the scale</span></label>
+          {solving && solve?.message && <p className="hint-text" role="status" data-testid="solve-doing">{solve.message}</p>}
           {solveWhy && !solving && <p className="gate-why hint-text" id="why-solve" role="note">{solveWhy}</p>}
           {solve?.phase === 'cancelled' && !solving && <p className="hint-text" role="status">Cancelled.</p>}
           {solve?.phase === 'failed' && <p className="solve-fail" role="alert">{solve.message}</p>}
