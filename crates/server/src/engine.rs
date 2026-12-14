@@ -1893,6 +1893,7 @@ impl Engine {
                 Ok(()) => {
                     self.mount_tracking = true;
                     self.mount_rate = rate;
+                    self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
                     log::info!("GoTo {target} finished; tracking is on");
                     self.arm_pointing_prompt();
                 }
@@ -2562,7 +2563,8 @@ impl Engine {
                         Ok(()) => {
                             self.mount_tracking = true;
                             self.mount_rate = rate;
-                                }
+                            self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
+                        }
                         Err(e) => self.status.error = Some(format!("flip: arrived, but {} tracking could not be switched on: {e}", rate_word(rate))),
                     }
                     f.phase = "settling";
@@ -2659,7 +2661,7 @@ impl Engine {
                             fs.moved = fs.moved || st.slewing == Some(true);
                             if st.slewing == Some(false) && (fs.moved || fs.since.elapsed() > Duration::from_secs(8)) {
                                 let r = m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true));
-                                if r.is_ok() { self.mount_tracking = true; self.mount_rate = rate; }
+                                if r.is_ok() { self.mount_tracking = true; self.mount_rate = rate; self.rate_persisted = None; }
                                 fs.slewing = false;
                                 fs.since = Instant::now();
                                 fs.seen_since = None;
@@ -3299,6 +3301,7 @@ impl Engine {
                 let m = self.mount.as_mut().ok_or("no mount connected")?;
                 m.set_tracking_rate(want).map_err(s)?;
                 self.mount_rate = want;
+                self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
                 // some mounts start tracking when given a rate: put it back
                 if !was_on && m.state().ok().and_then(|st| st.tracking) == Some(true) {
                     m.set_tracking(false).map_err(s)?;
@@ -3318,6 +3321,7 @@ impl Engine {
                 }
                 m.set_tracking(enabled).map_err(s)?;
                 self.mount_tracking = enabled;
+                if enabled { self.rate_persisted = None; }
                 if !enabled {
                     self.stop_guiding_quietly();
                 }
@@ -10373,6 +10377,33 @@ mod calibration_return_tests {
         }
         assert!(!calibration_blind(t0, t0 + CAL_LOST_LIMIT - Duration::from_millis(1)));
         assert!(calibration_blind(t0, t0 + CAL_LOST_LIMIT));
+    }
+
+    /// #437: setting the same rate again, or switching tracking on again with it, refreshes the time of the app's own record of the rate.
+    #[tokio::test]
+    async fn setting_the_same_rate_again_refreshes_the_time_of_the_rate_record() {
+        let dir = std::env::temp_dir().join(format!("rustflare-rate-refresh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = dir.join("cfg.json");
+        let storage = Arc::new(Storage::load(cfg.clone(), dir.join("data")));
+        let (h, _jh) = spawn(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
+        h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+        until(&h, 10.0, "the mount", |s| s.mount.is_some()).await;
+        let record_at = || crate::config::read(&cfg).get("mount_rates").and_then(|m| m.get("Simulated mount")).and_then(|r| r.get("at")).and_then(|a| a.as_i64());
+        h.call(Command::MountTracking { enabled: None, rate: Some(TrackingRate::Lunar) }).await.unwrap();
+        until(&h, 10.0, "the rate is recorded", |_| record_at().is_some()).await;
+        let old = chrono::Utc::now().timestamp() - 3000;
+        let _ = crate::config::set(&cfg, "mount_rates", json!({ "Simulated mount": { "rate": TrackingRate::Lunar, "at": old } }));
+        h.call(Command::MountTracking { enabled: None, rate: Some(TrackingRate::Lunar) }).await.unwrap(); // the same rate again
+        until(&h, 10.0, "the time of the record moves on", |_| record_at().is_some_and(|a| a > old + 2000)).await;
+        // and tracking switched on again with it, after a stop
+        h.call(Command::MountTracking { enabled: Some(false), rate: None }).await.unwrap();
+        let old2 = chrono::Utc::now().timestamp() - 3000;
+        let _ = crate::config::set(&cfg, "mount_rates", json!({ "Simulated mount": { "rate": TrackingRate::Lunar, "at": old2 } }));
+        h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+        until(&h, 10.0, "the time moves on again", |_| record_at().is_some_and(|a| a > old2 + 2000)).await;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The calibration through the real engine on the simulators: it moves out on both axes, brings the target back with equal and opposite
