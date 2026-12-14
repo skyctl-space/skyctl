@@ -39,7 +39,7 @@ export function ReadyCard({ status, storage: data, open, extra }: { status: Stat
   else {
     const word = (name: string, p: { file: string | null; match: string } | null) => (!p || !p.file ? t('readycard.no_name', { name }) : p.match === 'exact' ? t('readycard.name_matches', { name }) : t('readycard.name_differs', { name }))
     const d = word('dark', lib.dark), f = word('flat', lib.flat)
-    checks.push({ id: 'stacking', label: t('readycard.calibration'), state: `${d}, ${f}`, tone: d.startsWith(t('readycard.dark_matches')) && f.startsWith(t('readycard.flat_matches')) ? 'ok' : 'warn' })
+    checks.push({ id: 'stacking', label: t('readycard.calibration'), state: `${d}, ${f}`, tone: lib.dark?.file && lib.dark.match === 'exact' && lib.flat?.file && lib.flat.match === 'exact' ? 'ok' : 'warn' })
   }
 
   const todo = checks.filter((c) => c.tone === 'warn').length

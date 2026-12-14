@@ -1,4 +1,4 @@
-# 0052. Translate the interface by key, with a small lookup of our own, and let the server send a key and parameters next to its English text
+# 0053. Translate the interface by key, with a small lookup of our own, and let the server send a key and parameters next to its English text
 
 - Status: Accepted (simulators and unit tests only; no native speaker has read a translation yet)
 - Date: 2026-12-14

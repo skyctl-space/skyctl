@@ -2237,7 +2237,7 @@
             "type": "integer"
           },
           "key": {
-            "description": "A stable name for this message and its parameters (strings): the page translates by `key` (ADR 0052) and shows `text` when it has no translation. Absent on a notice that has not been given a key yet.",
+            "description": "A stable name for this message and its parameters (strings): the page translates by `key` (ADR 0053) and shows `text` when it has no translation. Absent on a notice that has not been given a key yet.",
             "type": [
               "string",
               "null"
@@ -3705,7 +3705,7 @@
             ]
           },
           "error_key": {
-            "description": "The key and parameters of `error` when it has them (ADR 0052): the page translates by key and shows `error` otherwise.",
+            "description": "The key and parameters of `error` when it has them (ADR 0053): the page translates by key and shows `error` otherwise.",
             "type": [
               "string",
               "null"

@@ -223,7 +223,7 @@ The stacker (`rustflare-stack`, see [Stacking](../guide/stacking.md)) is a separ
 
 ## Messages with a key
 
-The server's notices (`status.notices[]`), its status error (`status.error`) and the error answers (`400 {"error": ...}`) are English sentences, as they always were: for the logs, for scripts and agents, and for the page when it has no translation. Since the translation work ([ADR 0052](../adr/0052-translate-the-interface-by-key-and-let-the-server-send-keys.md)) a message that has been given a stable name carries it next to the text, so the page can show it in the language of the person (Spanish or French) and everything else keeps reading the English:
+The server's notices (`status.notices[]`), its status error (`status.error`) and the error answers (`400 {"error": ...}`) are English sentences, as they always were: for the logs, for scripts and agents, and for the page when it has no translation. Since the translation work ([ADR 0053](../adr/0053-translate-the-interface-by-key-and-let-the-server-send-keys.md)) a message that has been given a stable name carries it next to the text, so the page can show it in the language of the person (Spanish or French) and everything else keeps reading the English:
 
 | Where | English text | Added when the message has a key |
 |---|---|---|

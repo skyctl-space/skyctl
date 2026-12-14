@@ -216,7 +216,7 @@ async fn run(State(st): State<AppState>, cmd: Command) -> Res {
     }
 }
 
-/// `{"error": "<English>"}`, and `key` and `params` next to it when the error has a key (ADR 0052): the page translates by key.
+/// `{"error": "<English>"}`, and `key` and `params` next to it when the error has a key (ADR 0053): the page translates by key.
 pub fn error_body(e: &str) -> Value {
     let mut b = json!({ "error": e });
     if let Some((k, p)) = crate::msg::lookup(e) {

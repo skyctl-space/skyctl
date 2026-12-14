@@ -3,7 +3,7 @@ import { detectLanguage, formatNumber, interpolate, paramsOf, pluralCategory, ps
 import { compareText, englishFor } from '../scripts/check-i18n.mjs'
 import { contentEntries } from '../src/i18n/contentKeys.mjs'
 
-// The translation layer's rules (ADR 0052), without a browser: lookup, plurals, interpolation, the fallback, the check of a translation.
+// The translation layer's rules (ADR 0053), without a browser: lookup, plurals, interpolation, the fallback, the check of a translation.
 
 const en = {
   'a.hello': 'Hello {name}, {count} left',

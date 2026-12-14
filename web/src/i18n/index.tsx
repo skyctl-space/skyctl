@@ -6,7 +6,7 @@ import { contentEntries } from './contentKeys.mjs'
 import { detectLanguage as detect, formatNumber, interpolate as fill, Lang, Params, resolve } from './core'
 
 /**
- * The translation layer (ADR 0052): a key to a string, named `{params}`, plurals by `Intl.PluralRules`, English as the source and the
+ * The translation layer (ADR 0053): a key to a string, named `{params}`, plurals by `Intl.PluralRules`, English as the source and the
  * fallback. Keys are stable names (`more.site.latitude`), never the English sentence. See docs/project/translating.md.
  */
 export type { Lang, Params }

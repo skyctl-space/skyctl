@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The translation check (ADR 0052, docs/project/translating.md). Run by CI in the unit job; run it before a commit that adds or renames a string.
+// The translation check (ADR 0053, docs/project/translating.md). Run by CI in the unit job; run it before a commit that adds or renames a string.
 //
 //   node web/scripts/check-i18n.mjs            check (exit 1 on a problem)
 //   node web/scripts/check-i18n.mjs --sync     copy the server's catalog (crates/server/data/messages.en.json) into en.json as `srv.*`

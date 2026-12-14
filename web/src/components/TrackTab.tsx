@@ -15,12 +15,11 @@ const MODES: { id: Mode; label: string; help: string }[] = [
   { id: 'planet', get label() { return tx('tracktab.planet_centroid') }, get help() { return tx('tracktab.follows_the_brightest_small_disc') } },
 ]
 
-/** The mode help in the words of the profile: the texts are written for the Sun. */
-function modeHelp(t: string, p: ReturnType<typeof profileOf>): string {
-  if (p === 'moon') return t.replace(tx('tracktab.visible_solar_edge_limb'), tx('tracktab.bright_edge_of_the_moon')).replace(tx('tracktab.a_sunspot_filament_or_plage'), tx('tracktab.a_crater_or_the_edge')).replace(tx('tracktab.typical_for_h_alpha'), '')
-  if (p === 'planet') return t.replace(tx('tracktab.a_sunspot_filament_or_plage'), tx('tracktab.a_bright_spot_on_the'))
-  if (p === 'other') return t.replace(tx('tracktab.visible_solar_edge_limb'), tx('tracktab.visible_edge')).replace(tx('tracktab.a_sunspot_filament_or_plage'), tx('tracktab.a_feature'))
-  return t
+/** The mode help in the words of the profile (the texts are written for the Sun; one whole sentence per case, so a translation can word each). */
+function modeHelp(id: Mode, p: ReturnType<typeof profileOf>): string {
+  if (id === 'limb') return tx(p === 'moon' ? 'tracktab.help_limb_moon' : 'tracktab.help_limb')
+  if (id === 'anchor') return tx(p === 'moon' ? 'tracktab.help_anchor_moon' : p === 'planet' ? 'tracktab.help_anchor_planet' : p === 'other' ? 'tracktab.help_anchor_other' : 'tracktab.help_anchor')
+  return MODES.find((m) => m.id === id)?.help ?? ''
 }
 
 const angle = (v: { x: number; y: number }) => `${((Math.atan2(v.y, v.x) * 180) / Math.PI).toFixed(0)}°`
@@ -85,7 +84,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
       <>
         <Section title={tx('tracktab.what_should_it_follow')} error={err}>
           <Segmented label={tx('tracktab.tracking_target')} value={mode} options={MODES.map((m) => ({ id: m.id, label: m.label, off: offFor(m.id) }))} onChange={(m) => { setMode(m); setAnchorPick(false) }} />
-          <p className="hint-text">{modeHelp(MODES.find((m) => m.id === mode)?.help ?? '', profileOf(status))}</p>
+          <p className="hint-text">{modeHelp(mode, profileOf(status))}</p>
           {mode === 'limb' && (
             <Disclosure title={tx('tracktab.disc_radius')} summary={radius ? tx('tracktab.radius_px', { radius }) : status.optics.expected_radius_px ? tx('tracktab.expected_radius_px_px_from', { expected_radius_px: status.optics.expected_radius_px.toFixed(0) }) : 'automatic'}>
               <div className="field">

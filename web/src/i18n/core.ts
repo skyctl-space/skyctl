@@ -1,4 +1,4 @@
-// The pure part of the translation layer (no React, no JSON, no browser): what the unit tests and the page share. See index.tsx and ADR 0052.
+// The pure part of the translation layer (no React, no JSON, no browser): what the unit tests and the page share. See index.tsx and ADR 0053.
 export type Lang = 'en' | 'es' | 'fr' | 'qps'
 export type Params = Record<string, string | number | null | undefined>
 type Dict = Record<string, string>

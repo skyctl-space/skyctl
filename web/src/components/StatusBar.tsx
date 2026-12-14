@@ -43,7 +43,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
       ) : <span className="sbar-btn"><span className="sbar-idle">{t('statusbar.ready')}</span></span>}
       {status?.version && <span className="sbar-ver" title={t('statusbar.rustflare_version')}>v{status.version}</span>}
       {first?.action && <button type="button" className="sbar-dismiss sbar-action" onClick={act(first.action)}>{first.action.label}</button>}
-      {first?.dismiss && <button type="button" className="sbar-dismiss" title="Hide this message (it comes back if it happens again)" onClick={done(first.dismiss)}>Dismiss</button>}
+      {first?.dismiss && <button type="button" className="sbar-dismiss" title={t('statusbar.hide_this_message_it_comes')} onClick={done(first.dismiss)}>{t('statusbar.dismiss')}</button>}
       {open && first && (
         <div className="sbar-pop">
           {entries.map((e) => (
@@ -52,7 +52,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
               {e.detail && <p className="sbar-detail">{e.detail}</p>}
               <div className="sbar-msg-actions">
                 {e.action && <button type="button" className="link" onClick={act(e.action)}>{e.action.label}</button>}
-                {e.dismiss && <button type="button" className="link" onClick={() => { if (entries.length <= 1) setOpen(false); e.dismiss?.() }}>Dismiss</button>}
+                {e.dismiss && <button type="button" className="link" onClick={() => { if (entries.length <= 1) setOpen(false); e.dismiss?.() }}>{t('statusbar.dismiss')}</button>}
               </div>
             </div>
           ))}

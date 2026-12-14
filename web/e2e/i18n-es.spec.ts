@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 
-// Spanish (ADR 0052): the language follows the browser's, can always be changed, is kept on this device, and a server notice is shown in it.
+// Spanish (ADR 0053): the language follows the browser's, can always be changed, is kept on this device, and a server notice is shown in it.
 // The other specs run in English (playwright.config.ts sets the browser's locale); this one asks for Spanish by its own browser locale.
 // The Spanish texts in es.json are a starter set for this test until stage 2 (#337) translates the whole page and a native speaker reads it.
 

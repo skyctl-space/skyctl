@@ -132,14 +132,14 @@ export interface Status {
   /** A camera on the USB bus that cannot be used because the maker's library is missing or would not load, with what to do. */
   camera_sdk?: { driver: string; vendor: string; product: string; kind: 'missing' | 'cannot_load'; text: string; detail: string }[]
   error: string | null
-  /** the key and parameters of `error` when it has them (ADR 0052) */
+  /** the key and parameters of `error` when it has them (ADR 0053) */
   error_key?: string
   error_params?: Params
   seq: number
 }
 export interface UsbTrouble { camera_drops: number; camera_drops_hour: number; drive_losses: number; drive_losses_hour: number; last_at: number; last_what: string; drive_link_mbps?: number | null; camera_link_mbps?: number | null }
 /** Something to know about, shown until dismissed. */
-export interface Notice { id: number; level: 'error' | 'warning' | 'info'; text: string; /** the message's stable name and parameters (ADR 0052): the page translates by key and shows `text` otherwise */ key?: string; params?: Params; at: string; acked: boolean }
+export interface Notice { id: number; level: 'error' | 'warning' | 'info'; text: string; /** the message's stable name and parameters (ADR 0053): the page translates by key and shows `text` otherwise */ key?: string; params?: Params; at: string; acked: boolean }
 export type AfterMode = 'video' | 'video_stack' | 'stack_only' | 'best_frames'
 /** What happens after each burst, and whether the stacker is there to do it. */
 export interface AfterBurst { mode: AfterMode; stack_keep_percent: number; raw_keep_percent: number; margin: number; stacker_connected: boolean; stacking: number; stacked: number; last: string | null; stack_s_per_frame: number; /** seconds the stacker is expected to need for the bursts handed to it (null: none is being stacked) */ stack_left_s?: number | null; /** frames of those bursts */ stack_frames?: number | null }
@@ -205,7 +205,7 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) {
-    // the page's own hint for a refusal it knows; else the server's message by its key (ADR 0052), else its English text
+    // the page's own hint for a refusal it knows; else the server's message by its key (ADR 0053), else its English text
     const e = j as { error?: string; key?: string; params?: Params }
     const english = e.error ?? r.statusText
     const hinted = withHint(english)

@@ -47,8 +47,8 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const c = status.capture
   const cam = status.camera
   const stalled = status.engine_stalled_s
-  if (stalled != null) out.push({ id: 'engine.stalled', sig: 'stalled', severity: 'bad', fixed: true, text: `The engine has not answered for ${Math.round(stalled)} s: the last values below are old`,
-    detail: 'A device call is not returning (a USB serial adapter that vanished in the middle of a command is the usual cause), so the engine has stopped updating and nothing you press is carried out. Check the USB cables and unplug and replug the device that has just been used. If it does not come back, restart RustFlare. The event log (GET /api/debug/events) says what it was doing last.' })
+  if (stalled != null) out.push({ id: 'engine.stalled', sig: 'stalled', severity: 'bad', fixed: true, text: tx('messages.the_engine_has_not_answered', { stalled: Math.round(stalled) }),
+    detail: tx('messages.a_device_call_is_not') })
   if (status.error && !(lost && /^tracking lost/i.test(status.error))) out.push({ id: 'error', sig: status.error, severity: 'bad', text: explainStatus(status.error, status.error_key, status.error_params) })
   // a camera that is plugged in and cannot be listed for want of its library: the worst kind of silent failure, so it is first
   for (const p of status.camera_sdk ?? []) {

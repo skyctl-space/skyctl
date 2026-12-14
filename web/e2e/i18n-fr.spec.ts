@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 
-// French and the pseudo-locale (ADR 0052). The French texts in fr.json are a starter set for this test until stage 2 (#337) translates the
+// French and the pseudo-locale (ADR 0053). The French texts in fr.json are a starter set for this test until stage 2 (#337) translates the
 // whole page and a native speaker reads it. The pseudo-locale (`qps`: every text longer and accented) is how the layout is checked for the
 // 20 to 30 % that French and Spanish take over English: the fixed screen and the narrow phone must still hold.
 

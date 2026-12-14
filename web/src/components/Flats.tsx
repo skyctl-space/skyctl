@@ -36,7 +36,7 @@ export function Flats({ status }: { status: Status | null }) {
       <Switch label={t('flats.apply_flat_to_the_live')} checked={!!status.flats?.applied} disabled={!status.flats?.available} onChange={(on) => run(() => api('PUT', '/flats/applied', { enabled: on }))} hint={status.flats?.available ? t('flats.master_flat_name_recordings_stay', { name: status.flats.name }) : t('flats.no_master_flat_yet_capture')} />
       {status.flats?.available && (status.flats.differs?.length ?? 0) > 0 && <div className="warn" role="status">{t('flats.this_flat_was_taken_with', { differs: status.flats.differs.join(', ') })}</div>}
       {status.capture.state === 'flats' ? (
-        <div className="confirm" role="status"><p>{status.capture.phase.startsWith(t('flats.flat_dark')) ? t('flats.capturing_flat_darks') : t('flats.capturing_flats')}: {status.capture.phase}</p><div className="hint-text">{t('flats.keep_the_cap_or_diffuser')}</div></div>
+        <div className="confirm" role="status"><p>{status.capture.phase.startsWith('flat dark') ? t('flats.capturing_flat_darks') : t('flats.capturing_flats')}: {status.capture.phase}</p><div className="hint-text">{t('flats.keep_the_cap_or_diffuser')}</div></div>
       ) : step === 'idle' ? (
         <>
           <div className="grid2">

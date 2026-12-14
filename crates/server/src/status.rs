@@ -170,7 +170,7 @@ pub struct Notice {
     pub level: &'static str,
     /// The message in English: for the logs, the API and agents, and the page's fallback.
     pub text: String,
-    /// A stable name for this message and its parameters (strings): the page translates by `key` (ADR 0052) and shows `text` when it has no
+    /// A stable name for this message and its parameters (strings): the page translates by `key` (ADR 0053) and shows `text` when it has no
     /// translation. Absent on a notice that has not been given a key yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
@@ -983,7 +983,7 @@ pub struct Status {
     pub camera_sdk: Vec<crate::sdkcheck::SdkProblem>,
     /// Last asynchronous error, shown by the UI until a new action succeeds.
     pub error: Option<String>,
-    /// The key and parameters of `error` when it has them (ADR 0052): the page translates by key and shows `error` otherwise.
+    /// The key and parameters of `error` when it has them (ADR 0053): the page translates by key and shows `error` otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -1,6 +1,6 @@
 # Translating the interface
 
-RustFlare's page is translated into **Spanish** and **French** (epic #335). English is the source and the fallback. This page is for the person who adds a string, the person who translates, and the person who reads the translation before a release. The decisions behind it are in [ADR 0052](../adr/0052-translate-the-interface-by-key-and-let-the-server-send-keys.md).
+RustFlare's page is translated into **Spanish** and **French** (epic #335). English is the source and the fallback. This page is for the person who adds a string, the person who translates, and the person who reads the translation before a release. The decisions behind it are in [ADR 0053](../adr/0053-translate-the-interface-by-key-and-let-the-server-send-keys.md).
 
 **The rule of the owner (2026-12-11):** astronomical and imaging terms stay in English (in italics where the language has no word of its own); a native speaker reads each language before it is released; nothing is machine-translated and forgotten; the tests stay in English.
 

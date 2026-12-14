@@ -8791,7 +8791,7 @@ impl Engine {
         self.push_notice(level, text, None, None);
     }
 
-    /// A notice with a key and parameters (ADR 0052): the English text is made from the catalog (`data/messages.en.json`), the page translates by key.
+    /// A notice with a key and parameters (ADR 0053): the English text is made from the catalog (`data/messages.en.json`), the page translates by key.
     fn notice_key(&mut self, level: &'static str, key: &'static str, params: &[(&str, String)]) {
         let text = crate::msg::render(key, params);
         self.push_notice(level, text, Some(key.to_string()), Some(crate::msg::params_object(params)));

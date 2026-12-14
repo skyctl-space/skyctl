@@ -212,10 +212,10 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
       {rect && <div className="tour-hole" style={{ top: rect.top - pad, left: rect.left - pad, width: rect.width + 2 * pad, height: rect.height + 2 * pad }} />}
       <div ref={panel} className="tour-card" style={{ visibility: 'hidden' }}>
         <div className="tour-bar">
-          <button type="button" className="tour-handle tour-head" aria-label="Move this guide panel" aria-description="Drag, or use the arrow keys, to move the panel. Double tap puts it back." title="Drag to move" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={handleKey}>
+          <button type="button" className="tour-handle tour-head" aria-label={tx('tour.move_this_guide_panel')} aria-description={tx('tour.drag_or_use_the_arrow')} title={tx('tour.drag_to_move')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={handleKey}>
             <span className="grip" aria-hidden="true">⋮⋮</span><span className="tour-lvl">{cur.level.title}</span><span>{i + 1} / {flat.length}</span>
           </button>
-          <button type="button" className="tour-x" aria-label="Close the guide" title="Close the guide" onClick={onClose}>✕</button>
+          <button type="button" className="tour-x" aria-label={tx('tour.close_the_guide')} title={tx('tour.close_the_guide')} onClick={onClose}>✕</button>
         </div>
         <h2>{cur.step.title}</h2>
         <p aria-live="polite"><Rich text={cur.step.text} /></p>

@@ -1,4 +1,4 @@
-//! The server's messages as a key, parameters and English text (ADR 0052).
+//! The server's messages as a key, parameters and English text (ADR 0053).
 //!
 //! The server never translates. A notice, a status error or an error response may carry a stable `key` and `params` next to its English
 //! `text`; the page translates by key and falls back to the text. The English comes from ONE catalog (`data/messages.en.json`: key to a
