@@ -906,6 +906,10 @@ pub struct Engine {
     last_mount_poll: Instant,
     /// Where the mount said it points, and when it was asked.
     mount_pointing: Option<((f64, f64), Instant)>,
+    /// The mount was moving (or just had) when `mount_pointing` was read: such a position says nothing about where it stopped.
+    pointing_read_moving: bool,
+    /// After a stop of ours the mount's tracking flag may change (a board that ends its tracking with the stop): followed without a notice until then.
+    own_stop_until: Option<Instant>,
     last_pointing_read: Option<Instant>,
     /// How long the last position read took (ms): a mount that answers `:GEP#` in tens of milliseconds can be asked every second while the pad moves it.
     pointing_read_ms: Option<u128>,
@@ -1290,6 +1294,8 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         mount_state: MountState::default(),
         last_mount_poll: Instant::now(),
         mount_pointing: None,
+        pointing_read_moving: false,
+        own_stop_until: None,
         last_pointing_read: None,
         pointing_read_ms: None,
         mount_site_time: None,
@@ -3353,6 +3359,7 @@ impl Engine {
                 self.stop_guiding_quietly();
                 let sent = Instant::now();
                 self.mount.as_mut().ok_or("no mount connected")?.stop().map_err(s)?;
+                self.own_stop_until = Some(Instant::now() + Duration::from_secs(10)); // a mount whose stop also ends its tracking is not "stopped by itself"
                 self.pad_axes = [false; 2];
                 self.stop_watch.arm(sent, Instant::now()); // read the slewing flag shortly after and resend if the stop did not take (stopwatch.rs)
                 Ok(json!({}))
@@ -4592,20 +4599,27 @@ impl Engine {
     /// read (`:GEP#`) answered in 14 to 30 ms on a real HAE69C (2026-12-10): it is asked every second while the pad moves it (and for 3 s after
     /// the stop), every 5 s while it slews and every 10 s at rest, and every 30 s only if a read takes longer than 150 ms, because the engine
     /// thread waits for the reply. (Every 30 s it showed a stale position: a 1 degree pad move looked like no move at all.)
-    fn read_mount_pointing(&mut self) {
+    fn pointing_every_ms(&self) -> u64 {
         let ioptron = self.mount.as_ref().is_some_and(|m| m.info().to_lowercase().contains("ioptron"));
         let pad = self.pad_axes.iter().any(|a| *a) || Instant::now() < self.manual_slew_until;
         let slewing = self.mount_state.slewing == Some(true);
         let slow_reply = self.pointing_read_ms.is_some_and(|ms| ms > 150);
-        let every_ms = pointing_every_ms(ioptron, pad, slewing, slow_reply);
+        pointing_every_ms(ioptron, pad, slewing, slow_reply)
+    }
+
+    fn read_mount_pointing(&mut self) {
+        let pad = self.pad_axes.iter().any(|a| *a) || Instant::now() < self.manual_slew_until;
+        let slewing = self.mount_state.slewing == Some(true);
+        let every_ms = self.pointing_every_ms();
         if self.last_pointing_read.is_some_and(|t| t.elapsed() < Duration::from_millis(every_ms)) {
             return;
         }
         self.last_pointing_read = Some(Instant::now());
         // one failed read (a slow mount that answered late) keeps the last position, whose age grows; a driver that has none reports nothing
         let t = Instant::now();
+        let moving_now = slewing || pad || self.goto.is_some() || self.flip.is_some() || self.pulsing || t < self.pulse_settle_until || self.stop_watch.is_armed();
         match self.mount.as_mut().map(|m| m.equatorial()) {
-            Some(Ok(p)) => self.mount_pointing = p.map(|p| (p, Instant::now())),
+            Some(Ok(p)) => { self.mount_pointing = p.map(|p| (p, Instant::now())); self.pointing_read_moving = moving_now; }
             Some(Err(_)) => {}
             None => self.mount_pointing = None,
         }
@@ -4693,11 +4707,12 @@ impl Engine {
                     // "not tracking" for as long as it lasts, and it tracks again by itself afterwards. That is not "the mount stopped":
                     // follow it silently. A stop with no move of ours behind it is reported after a few seconds, with the mount's reason.
                     let now = Instant::now();
+                    let own_stop = self.own_stop_until.is_some_and(|u| now < u);
                     let moving = now < self.manual_slew_until || self.goto.is_some() || self.flip.is_some() || self.pulsing || now < self.pulse_settle_until
-                        || matches!(self.guide, GuideState::Calibrating(_));
+                        || matches!(self.guide, GuideState::Calibrating(_)) || own_stop;
                     if t == self.mount_tracking || t || moving {
                         if t != self.mount_tracking {
-                            log::info!("mount tracking is now {}{}", if t { "on" } else { "off" }, if moving { " (it is moving)" } else { " (changed outside RustFlare)" });
+                            log::info!("mount tracking is now {}{}", if t { "on" } else { "off" }, if own_stop { " (after our own stop)" } else if moving { " (it is moving)" } else { " (changed outside RustFlare)" });
                         }
                         self.mount_tracking = t;
                         self.tracking_off_since = None;
@@ -5146,10 +5161,13 @@ impl Engine {
         if off_centre && !force {
             return Err(format!("the object is {off_px:.0} px from the middle of the sensor: centre it first"));
         }
+        // a mount that is read every 5 s (a Sky-Watcher) or every 10 s at rest (an iOptron) has a position as old as that: the limit follows the
+        // interval the engine reads at (twice it, never under 3 s), and the reading must not be one taken while the mount still moved
         match self.mount_pointing {
-            Some((_, at)) if at.elapsed() <= Duration::from_secs(3) => {}
+            Some((_, at)) if at.elapsed() <= pointing_max_age(self.pointing_every_ms()) => {}
             _ => return Err("the mount's position has not been read lately".into()),
         }
+        if self.pointing_read_moving { return Err("the mount's position was read while it moved: waiting for the next reading".into()); }
         // the picture's pixels (the sensor's, divided by the region's scale), not the sensor's: that is what the calibration and the scale are in
         let d_frame = Vec2::new((p.x - sw / 2.0) / g.scale, (p.y - sh / 2.0) / g.scale);
         Ok(if off_centre { Readiness::OffCentre { d_frame, off_px } } else { Readiness::Centred })
@@ -10054,6 +10072,11 @@ mod sequence_resume_tests {
     }
 }
 
+/// How old the mount's position may be for learning the pointing offset: twice the interval it is read at, never under 3 s.
+fn pointing_max_age(every_ms: u64) -> Duration {
+    Duration::from_millis((2 * every_ms).max(3_000))
+}
+
 /// How often the mount is asked where it points, in ms (see `Engine::read_mount_pointing`): an iOptron whose position reads answer quickly is asked
 /// every second while the pad moves it, every 2 s while it slews and every 10 s at rest; one that is slow to answer every 5 s and 30 s; any other mount every 2 s while it slews and 5 s otherwise.
 fn pointing_every_ms(ioptron: bool, pad: bool, slewing: bool, slow_reply: bool) -> u64 {
@@ -10072,7 +10095,22 @@ fn pointing_every_ms(ioptron: bool, pad: bool, slewing: bool, slow_reply: bool) 
 
 #[cfg(test)]
 mod pointing_rate_tests {
-    use super::pointing_every_ms;
+    use super::{pointing_every_ms, pointing_max_age};
+    use std::time::Duration;
+
+    #[test]
+    fn the_age_a_position_may_have_follows_the_interval_it_is_read_at() {
+        // a mount read every 5 s (a Sky-Watcher, any non-iOptron at rest): a reading up to 10 s old is a reading, not a refusal half the time
+        let every = pointing_every_ms(false, false, false, false);
+        assert_eq!(every, 5_000);
+        assert_eq!(pointing_max_age(every), Duration::from_secs(10));
+        // never under 3 s, also for a mount read every second or every 2 s
+        assert_eq!(pointing_max_age(pointing_every_ms(true, true, false, false)), Duration::from_secs(3));
+        assert_eq!(pointing_max_age(2_000), Duration::from_secs(4));
+        // an iOptron at rest (10 s) and a slow one (30 s)
+        assert_eq!(pointing_max_age(pointing_every_ms(true, false, false, false)), Duration::from_secs(20));
+        assert_eq!(pointing_max_age(pointing_every_ms(true, false, false, true)), Duration::from_secs(60));
+    }
 
     #[test]
     fn an_ioptron_that_answers_fast_is_asked_every_second_while_the_pad_moves_it_and_a_slow_one_is_spared() {

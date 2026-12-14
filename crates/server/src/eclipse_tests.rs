@@ -1023,12 +1023,12 @@ async fn the_pointing_offset_from_an_off_centre_object_asks_for_what_the_correct
     wait_for(&h, 120.0, "the Go to is over", |s| s.goto.is_none() && s.mount.as_ref().is_some_and(|m| m.pointing.is_some() && m.slewing != Some(true))).await;
     sky.nudge(rustflare_core::Vec2::new(200.0, 100.0)); // far outside the 8 percent the button allows without a correction
     wait_for(&h, 20.0, "the Sun model follows the nudge", |s| s.sun.is_some_and(|p| (p.pos.x - 840.0).abs() < 60.0)).await;
-    // the mount's position is read every few seconds at rest and must be younger than 3 s: press again until it is
+    // the mount's position is read every few seconds at rest (a reading taken while it still moved is not used): press again until there is one
     let press = || async {
         let t0 = Instant::now();
         loop {
             let r = h.call(Command::PointingOffset { learn: true, clear: false }).await;
-            if !matches!(&r, Err(e) if e.contains("not been read lately") || e.contains("is moving")) || t0.elapsed().as_secs() > 30 { return r; }
+            if !matches!(&r, Err(e) if e.contains("not been read lately") || e.contains("read while it moved") || e.contains("is moving")) || t0.elapsed().as_secs() > 30 { return r; }
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
     };
