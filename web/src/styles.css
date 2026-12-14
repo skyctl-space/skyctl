@@ -723,8 +723,8 @@ code { font-size: max(.875em, 12px); }
 .tabs button { min-height: 52px; }
 .panel { padding: .75rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); }
 .sbar { height: calc(45px + env(safe-area-inset-bottom)); }
-/* the bar is 40 px (rule near .mount-pos): a taller button stuck out of the bottom of the app and made the document 5 px taller than the window (#459) */
-.sbar-btn { min-height: 0; }
+/* the bar must be as tall as its 44 px button (rule near .mount-pos): a 40 px bar let the button stick out of the app and made the document 5 px taller than the window (#459) */
+.sbar-btn { min-height: 44px; }
 .sbar-ver { font-size: .78rem; color: var(--muted); }
 .view { overflow: hidden; }
 .strip { flex: none; position: relative; }
@@ -1118,7 +1118,7 @@ progress.buf { height: .5rem; }
 .mp-row.warn { color: var(--warn); font-weight: 600; }
 .ctl-name { display: inline-flex; align-items: center; }
 /* the bottom bar: the safe area under it is for the home indicator, which is thin: keep the text centred in the part you see, and do not reserve the area twice (the tabs sit above the bar) */
-.sbar { height: calc(2.5rem + env(safe-area-inset-bottom) * .5); padding-bottom: calc(env(safe-area-inset-bottom) * .5); }
+.sbar { height: calc(44px + env(safe-area-inset-bottom) * .5); padding-bottom: calc(env(safe-area-inset-bottom) * .5); }
 .tabs { padding-bottom: 0; }
 
 /* a landscape phone has no room for another header button: the guides are also in More */
