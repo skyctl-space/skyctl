@@ -14,7 +14,7 @@ fn engine_in(name: &str, pre: impl FnOnce(&std::path::Path)) -> (Handle, PathBuf
 
 async fn until(h: &Handle, secs: f64, what: &str, f: impl Fn(&Status) -> bool) {
     let t0 = Instant::now();
-    while t0.elapsed().as_secs_f64() < secs {
+    while t0.elapsed().as_secs_f64() < secs * crate::engine::test_slack() {
         if f(&h.status.borrow()) { return; }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }

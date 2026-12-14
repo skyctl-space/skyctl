@@ -9329,6 +9329,23 @@ fn detect_target(profile: &str, frame: &Frame, hint: Option<f64>, prev: Option<&
     }
 }
 
+/// Timing rules for the engine's tests (docs/project/development.md, "Flaky tests: the rules"). A test waits for a CONDITION with a deadline that is only
+/// there to end a hung test; the deadline is multiplied by `test_slack()` so that a loaded CI runner or a laptop with two builds running does not fail it
+/// (`RUSTFLARE_TEST_SLACK`, default 4). The wait returns the moment the condition holds, so a generous deadline costs nothing when it passes.
+#[cfg(test)]
+pub(crate) fn test_slack() -> f64 {
+    std::env::var("RUSTFLARE_TEST_SLACK").ok().and_then(|v| v.parse::<f64>().ok()).filter(|v| *v >= 1.0).unwrap_or(4.0)
+}
+
+/// The tests that play on the wall clock (a calibration, a flip, a recording, a rehearsal) take their turn: at most two at a time, whatever the
+/// number of test threads, so that on a small runner each one gets the CPU its simulated camera needs (about 25 frames a second). Hold the permit
+/// for the whole test: `let _turn = crate::engine::real_time_turn().await;`.
+#[cfg(test)]
+pub(crate) async fn real_time_turn() -> tokio::sync::SemaphorePermit<'static> {
+    static TURNS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    TURNS.acquire().await.expect("the semaphore is never closed")
+}
+
 #[cfg(test)]
 mod roi_tests {
     use super::*;
@@ -9343,8 +9360,17 @@ mod roi_tests {
         (h, dir)
     }
 
+    async fn until<F: Fn(&Status) -> bool>(h: &Handle, secs: f64, what: &str, f: F) {
+        let t0 = Instant::now();
+        while t0.elapsed().as_secs_f64() < secs * test_slack() {
+            if f(&h.status.borrow()) { return; }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("{what}: not within {secs} s");
+    }
+
     async fn wait_size(h: &Handle, w: u32, ht: u32) -> bool {
-        for _ in 0..100 {
+        for _ in 0..(100.0 * test_slack()) as u32 {
             if h.status.borrow().camera.as_ref().map_or(false, |c| c.width == w && c.height == ht) { return true; }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -9355,15 +9381,17 @@ mod roi_tests {
     /// and a binning the camera does not list is refused.
     #[tokio::test]
     async fn manual_exposure_takes_one_picture_per_trigger_and_not_continuously() {
+        let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
         let (h, dir) = engine();
         assert!(h.call(Command::Expose).await.unwrap_err().contains("no camera"));
         h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
         assert!(h.call(Command::Expose).await.unwrap_err().contains("exposing all the time"));
         let frames = |h: &Handle| h.status.borrow().camera.as_ref().map(|c| c.frames).unwrap_or(0);
-        tokio::time::sleep(Duration::from_millis(600)).await;
-        assert!(frames(&h) > 0, "continuous by default");
+        until(&h, 10.0, "a first picture (continuous by default)", |s| s.camera.as_ref().is_some_and(|c| c.frames > 0)).await;
         h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(400)).await;
+        // an exposure that was already running when the switch was made still lands: wait for the camera to be idle, then count
+        until(&h, 10.0, "the running exposure is over", |s| s.camera.as_ref().is_some_and(|c| c.manual_exposure && !c.exposing)).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
         let n = frames(&h);
         tokio::time::sleep(Duration::from_millis(800)).await;
         assert_eq!(frames(&h), n, "nothing is exposed until asked");
@@ -9384,8 +9412,7 @@ mod roi_tests {
         assert!(found, "a FITS file of the exposure is on disk");
         assert!(!h.status.borrow().camera.as_ref().unwrap().exposing);
         h.call(Command::SetManualExposure { enabled: false }).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(600)).await;
-        assert!(frames(&h) > n + 1, "continuous again");
+        until(&h, 10.0, "continuous again", |s| s.camera.as_ref().is_some_and(|c| c.frames > n + 1)).await;
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -9471,6 +9498,7 @@ mod roi_tests {
     /// `status.roi`, the picture size following it, and tracking starting over.
     #[tokio::test]
     async fn a_custom_region_is_rounded_applied_and_resets_tracking() {
+        let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
         let (h, dir) = engine();
         assert!(h.call(Command::SetRoi { fraction: None, region: Some(rustflare_core::Roi { x: 0, y: 0, width: 640, height: 480 }) }).await.unwrap_err().contains("no camera"));
         h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
@@ -9743,7 +9771,7 @@ mod poweroff_tests {
 
     async fn until<F: Fn(&Status) -> bool>(h: &Handle, secs: f64, what: &str, f: F) {
         let t0 = Instant::now();
-        while t0.elapsed().as_secs_f64() < secs {
+        while t0.elapsed().as_secs_f64() < secs * test_slack() {
             if f(&h.status.borrow()) { return; }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -9770,6 +9798,7 @@ mod poweroff_tests {
     /// "between bursts" rule, stayed paused for good (the Pi, 2026-12-12: `next_in_s` 1.1 while idle, 275 recordings waiting for 107 minutes).
     #[tokio::test]
     async fn a_recording_stopped_between_bursts_leaves_no_countdown() {
+        let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
         let (h, dir) = engine("countdown");
         h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
         let t0 = Instant::now();
@@ -9861,6 +9890,7 @@ mod poweroff_tests {
     /// camera's cooler on, or when cancelled in the countdown.
     #[tokio::test]
     async fn the_pi_powers_off_only_after_a_recording_that_finishes_by_itself() {
+        let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
         let (h, dir) = engine("all");
         h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim_cooled".into() }).await.unwrap();
         let start = calls();
@@ -9912,7 +9942,8 @@ mod poweroff_tests {
         assert!(h.status.borrow().cooler_off_when_done);
         record(&h).await;
         until(&h, 20.0, "the cooler is switched off", |s| s.camera.as_ref().is_some_and(|c| !c.cooler.on)).await;
-        assert!(!h.status.borrow().cooler_off_when_done, "armed for one recording");
+        // the switch is armed for one recording: the status drops it on the engine's next step after the cooler went off, not in the same instant
+        until(&h, 10.0, "the switch is disarmed (armed for one recording)", |s| !s.cooler_off_when_done).await;
         tokio::time::sleep(Duration::from_secs(4)).await;
         assert_eq!(calls(), start + 2, "the Pi is left on");
 
@@ -9936,7 +9967,7 @@ mod camera_drop_tests {
 
     async fn until(h: &Handle, secs: f64, what: &str, f: impl Fn(&Status) -> bool) {
         let t0 = Instant::now();
-        while t0.elapsed().as_secs_f64() < secs {
+        while t0.elapsed().as_secs_f64() < secs * test_slack() {
             if f(&h.status.borrow()) { return; }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -10019,7 +10050,7 @@ mod sequence_resume_tests {
 
     async fn until(h: &Handle, secs: f64, what: &str, f: impl Fn(&Status) -> bool) {
         let t0 = Instant::now();
-        while t0.elapsed().as_secs_f64() < secs {
+        while t0.elapsed().as_secs_f64() < secs * test_slack() {
             if f(&h.status.borrow()) { return; }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -10148,6 +10179,7 @@ mod sequence_resume_tests {
 
     #[tokio::test]
     async fn a_recording_through_a_filter_is_refused_without_a_wheel_or_with_a_filter_it_does_not_have() {
+        let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
         let (h, _dir) = engine_in("filter-refuse", |_| {});
         open(&h).await;
         let go = |f: &str| Command::CaptureBursts { name: None, frames: Some(3), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: Some(f.into()) };
@@ -10161,6 +10193,7 @@ mod sequence_resume_tests {
 
     #[tokio::test]
     async fn a_sequence_turns_the_wheel_before_its_first_frame_and_says_so_in_the_note_and_the_name() {
+        let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
         let (h, dir) = engine_in("filter-seq", |_| {});
         open(&h).await;
         open_wheel_named(&h).await;
@@ -10568,7 +10601,7 @@ mod power_tests {
 
     async fn until<F: Fn(&Status) -> bool>(h: &Handle, secs: f64, what: &str, f: F) {
         let t0 = Instant::now();
-        while t0.elapsed().as_secs_f64() < secs {
+        while t0.elapsed().as_secs_f64() < secs * test_slack() {
             if f(&h.status.borrow()) { return; }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -10759,7 +10792,7 @@ mod calibration_return_tests {
 
     async fn until<F: Fn(&Status) -> bool>(h: &Handle, secs: f64, what: &str, f: F) {
         let t0 = Instant::now();
-        while t0.elapsed().as_secs_f64() < secs {
+        while t0.elapsed().as_secs_f64() < secs * test_slack() {
             if f(&h.status.borrow()) { return; }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -10770,6 +10803,7 @@ mod calibration_return_tests {
     /// `calibration_failed` event, instead of waiting for ever; the mount is stopped and the message says the target was not back.
     #[tokio::test]
     async fn a_calibration_that_loses_its_target_ends_after_a_bounded_time_with_a_message() {
+        let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
         let dir = std::env::temp_dir().join(format!("rustflare-callost-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -10891,6 +10925,7 @@ mod calibration_return_tests {
     /// tracker's position (the Saturn session of 2026-12-07 had none after 02:43).
     #[tokio::test]
     async fn the_calibration_returns_the_target_and_the_session_log_survives_a_recording() {
+        let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
         let dir = std::env::temp_dir().join(format!("rustflare-calret-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -10919,13 +10954,20 @@ mod calibration_return_tests {
         assert_eq!(done.len(), 1, "calibration_done");
         assert_eq!(done[0]["detail"]["returned"], json!(true), "{}", done[0]);
         assert!(done[0]["detail"]["moved_px"][0].as_f64().unwrap() > 5.0);
-        assert!(done[0]["detail"]["residual_px"].as_f64().is_some());
+        // the residual needs three pictures in the settling window: a slow machine may not have them, and then it is null (not measured), not wrong
+        if let Some(r) = done[0]["detail"]["residual_px"].as_f64() { assert!(r < 25.0, "the target came back to within {r:.1} px"); }
         assert!(h.status.borrow().error.is_none(), "{:?}", h.status.borrow().error);
 
         // a recording runs: the session log still gets its line a second, with the tracker's position
         let n0 = session_lines(&dir).len();
         h.call(Command::CaptureBursts { name: Some("slog".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await.unwrap();
-        tokio::time::sleep(Duration::from_secs(6)).await;
+        // the log gets a line a second (the file is flushed every few lines): wait for three lines of the recording instead of timing six seconds
+        let t_rec = Instant::now();
+        loop {
+            let during = session_lines(&dir).iter().skip(n0).filter(|l| l["capture"] != json!("idle")).count();
+            if during >= 3 || t_rec.elapsed().as_secs_f64() > 60.0 * test_slack() { break; }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
         assert_ne!(h.status.borrow().capture.state, "idle");
         h.call(Command::SetSessionLog { enabled: false, frame_every_s: None }).await.unwrap(); // flushes
         let lines = session_lines(&dir);
@@ -10941,6 +10983,7 @@ mod calibration_return_tests {
     /// counts both. Setting it persists, and the API field is optional (an older client keeps the setting).
     #[tokio::test]
     async fn pausing_corrections_while_recording_sends_them_between_bursts_and_the_session_log_says_so() {
+        let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
         let dir = std::env::temp_dir().join(format!("rustflare-pause-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -10973,7 +11016,7 @@ mod calibration_return_tests {
         let t0 = Instant::now();
         let mut n = 0u32;
         while h.status.borrow().guiding.pulses_between < 1 || n < 4 {
-            assert!(t0.elapsed().as_secs() < 240, "no correction was sent between bursts within 240 s");
+            assert!(t0.elapsed().as_secs_f64() < 240.0 * test_slack(), "no correction was sent between bursts within {:.0} s", 240.0 * test_slack());
             sky.nudge(Vec2::new(if n % 2 == 0 { 25.0 } else { -25.0 }, 0.0));
             n += 1;
             tokio::time::sleep(Duration::from_secs(6)).await;
@@ -11011,7 +11054,7 @@ mod calibration_load_and_stop_tests {
 
     async fn until<F: Fn(&Status) -> bool>(h: &Handle, secs: f64, what: &str, f: F) {
         let t0 = Instant::now();
-        while t0.elapsed().as_secs_f64() < secs {
+        while t0.elapsed().as_secs_f64() < secs * test_slack() {
             if f(&h.status.borrow()) { return; }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -11081,6 +11124,7 @@ mod calibration_load_and_stop_tests {
     /// Stop with nothing capturing, writing or stacking is still an error; while the buffer drains it is accepted, nothing is lost.
     #[tokio::test]
     async fn stop_works_while_the_buffer_drains_and_answers_when_idle() {
+        let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
         let (h, dir) = engine("stop");
         h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
         assert!(h.call(Command::CaptureStop).await.unwrap_err().contains("nothing is being captured"));

@@ -5,7 +5,18 @@ import { resetSimulators, stopCapture, tool } from './reset'
 // left edge, which is also the drag handle; the card floats over the whole page (never off the screen, never over the header, the tab bar or the
 // status line), its content scrolls inside it, its place is remembered, and the page never scrolls.
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
-const box = async (l: Locator) => (await l.boundingBox())!
+// a card is placed after it shows (and moves while the page loads or the font arrives): a box is read when two readings 50 ms apart agree, so a layout rule is
+// judged on the card where it stays and not half way
+const box = async (l: Locator) => {
+  let a = await l.boundingBox()
+  for (let i = 0; i < 30; i++) {
+    await l.page().waitForTimeout(50)
+    const b = await l.boundingBox()
+    if (a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height) return b
+    a = b
+  }
+  return a!
+}
 const slew = (page: Page) => page.getByRole('dialog', { name: 'Slew pad' })
 const openSlew = async (page: Page) => { await page.getByRole('button', { name: 'Slew pad', exact: true }).click(); await expect(slew(page)).toBeVisible() }
 const handleOf = (card: Locator) => card.getByRole('button', { name: /^Move / })

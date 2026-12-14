@@ -13,6 +13,9 @@ export async function stopCapture(page: Page) {
 export async function resetSimulators(page: Page) {
   const post = (path: string, data: unknown = {}) => page.request.post(`/api${path}`, { data })
   const put = (path: string, data: unknown) => page.request.put(`/api${path}`, { data })
+  // a pad button still held when the last test's page closed has a lease that runs out a second later and says so in the status bar ("the page stopped
+  // answering"): stopping the mount cancels the lease, so that notice cannot arrive in the middle of this test
+  await post('/mount/stop')
   await stopCapture(page)
   // a calibration, guiding or a tracker left running by an earlier (possibly failed) test disturbs every test after it
   await post('/guiding/stop'); await post('/tracking/stop')
@@ -27,6 +30,10 @@ export async function resetSimulators(page: Page) {
   // a camera keeps its exposure and the stretch between sessions: a test that set a long one (Still mode) must not slow every test after it
   await put('/camera/control', { id: 'exposure_us', value: 2000 }); await put('/preview', { stretch: false })
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).camera?.fps ?? 0, { timeout: 10_000 }).toBeGreaterThan(1)
+  // what an earlier test left in the status bar (a notice nobody dismissed, "bursts are recorded as video" from a test that failed before its cleanup) must not
+  // be this test's starting state: the status-bar tests look for their own message and for "Ready"
+  await put('/capture/after-burst', { mode: 'video' })
+  await post('/notices/ack')
 }
 
 /** On a phone in portrait the rarely used rail items (Display, Overlays, Region, Widgets, Prominence, Solve and the devices) sit under one Tools button: open it when the item is not on the rail. */
