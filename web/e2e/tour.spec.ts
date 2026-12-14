@@ -166,7 +166,7 @@ test('the panel can be dragged by its handle, stays inside the screen, and Next 
   const title = await page.locator('.tour-card h2').textContent()
   await page.locator('.tour-btns .primary').click()
   await expect(page.locator('.tour-card h2')).not.toHaveText(title!)
-  await expect.poll(async () => { const a = await panelBox(page); return Math.abs(a.x - edge.x) < 2 && Math.abs(a.y - edge.y) < 2 }, { message: 'the dragged place is kept when the step changes (once the panel has settled)' }).toBe(true)
+  await expect.poll(async () => { const a = await panelBox(page); return Math.abs(a.x - edge.x) < 2 && Math.abs(a.y - edge.y) < 2 ? 'kept' : `moved: edge ${JSON.stringify(edge)} after ${JSON.stringify(a)} viewport ${JSON.stringify(v)}` }, { message: 'the dragged place is kept when the step changes (once the panel has settled)' }).toBe('kept')
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.locator('.tour-card h2')).toHaveText(title!)
 })
