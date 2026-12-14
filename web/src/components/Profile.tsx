@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { api, Status } from '../api'
 import { PROFILES, profileOf } from '../profile'
 import { useAction, ErrorLine } from './ui'
-import { useSetting } from '../settings'
 import { setupLine } from './OpticalSetups'
 import { t, rich } from '../i18n'
 
@@ -15,14 +14,12 @@ export function Why({ id, text, subject }: { id: string; text: string | null; /*
 export function ProfilePicker({ status }: { status: Status | null }) {
   const { err, run } = useAction()
   const [what, setWhat] = useState(false)
-  // the set-up count only believes a profile the user chose or confirmed: never one that merely happened to be the default
-  const [, setConfirmed] = useSetting('ui.profile_confirmed', false)
   const p = profileOf(status)
   const cur = PROFILES.find((x) => x.id === p)
   return (
     <div className="profile-pick">
       <div className="profile-row">
-        <select aria-label={t('profile.what_are_you_imaging')} value={p} onChange={(e) => { setConfirmed(true); run(() => api('PUT', '/profile', { id: e.target.value })) }}>
+        <select aria-label={t('profile.what_are_you_imaging')} value={p} onChange={(e) => { run(() => api('PUT', '/profile', { id: e.target.value })) }}>
           {PROFILES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
         </select>
         <button type="button" className="quiet" aria-expanded={what} aria-controls="profile-what" onClick={() => setWhat(!what)}>{t('profile.what_is_this')}</button>

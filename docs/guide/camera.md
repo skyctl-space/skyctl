@@ -3,7 +3,7 @@
 ![Camera tab](../img/manual/camera.png)
 
 !!! note "Screenshot"
-    The picture is from 2026-11-21: it has no profile picker, optical setup line, *Set up N of 5* strip, colour histogram, HCG marks or cooler section. The text is current.
+    The picture is from 2026-11-21: it has no profile picker, optical setup line, colour histogram, HCG marks or cooler section. The text is current.
 
 At the top of the tab (once the camera is open) is the profile picker, *What are you imaging?* (see [profiles](profiles.md)), and, when an optical setup is in use, a line naming it that opens the setups dialog.
 

@@ -26,6 +26,7 @@ Released: 0.3.0 (first release), 0.3.1, 0.4.0 (field fixes from the first day on
 
 ### Unreleased
 
+- The "Set up N of 5" strip (bar on Camera, chip on the other tabs) and its settings `ui.setup_dismissed` and `ui.profile_confirmed` are removed: too opinionated for the many ways to use the app. The Ready card in More is now a neutral read-out ("What is set": optical setup and calibration, no warning tone); its Site and Storage lines move to Settings.
 - The private-certificate HTTPS setup is removed (`rustflare-tls`, port 8443, the certificate download and redirect): it was too cumbersome for a regular user. The app serves plain HTTP on its normal address (port 8080) only, and a folder of old certificates is simply ignored. The phone's own location is therefore not offered (type the latitude and longitude); the password stays and is not encrypted over plain HTTP. A remote link (Tailscale or Cloudflare) is planned for a secure page.
 
 ## Planned

@@ -105,19 +105,6 @@ test.describe('the card handle', () => {
     await page.keyboard.press('Escape')
     await expect(card).toBeHidden()
   })
-
-  test('the Set up pill steps aside while a card is open', async ({ page }) => {
-    await post(page, '/mount/disconnect') // the set-up is not finished without a mount
-    await page.goto('/')
-    await page.getByRole('tab', { name: /^Record/ }).click() // the pill is a chip on every tab but Camera
-    await expect(page.locator('.setup-pill')).toBeVisible()
-    await (await tool(page, page.getByTestId('display-open'))).evaluate((e: HTMLElement) => e.click())
-    const card = page.getByRole('dialog', { name: 'Display' })
-    await expect(card).toBeVisible()
-    await expect(page.locator('.setup-pill')).toHaveCount(0)
-    await card.getByRole('button', { name: 'Close' }).click()
-    await expect(page.locator('.setup-pill')).toBeVisible()
-  })
 })
 
 // The short picture of a narrow phone: the card is as tall as the room, its content scrolls inside it, and every control is reachable.

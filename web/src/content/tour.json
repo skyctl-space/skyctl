@@ -218,8 +218,8 @@
         },
         {
           "id": "ready",
-          "title": "Ready to record?",
-          "text": "More starts with one line per thing that is set once: optical setup, site and clock, storage and calibration, each with its state. Tap a line to open it.",
+          "title": "What is set",
+          "text": "More starts with a short read-out: the optical setup and the calibration, each with its state. It only reports; tap a line to open it.",
           "target": "[data-tour='more-ready']",
           "tab": "more"
         },

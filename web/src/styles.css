@@ -853,11 +853,6 @@ button.quiet:disabled { background: none; border-color: transparent; }
 .profile-what summary { list-style: none; cursor: pointer; color: var(--link); text-decoration: underline; text-underline-offset: 3px; min-height: 44px; display: inline-flex; align-items: center; padding: 0 .4rem; font-weight: 650; }
 .profile-what summary::-webkit-details-marker { display: none; }
 .profile-what p { margin: .1rem 0 .5rem; }
-.setup-strip { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0 0 .6rem; }
-.setup-strip .ss-label { font-size: .85rem; font-weight: 700; color: var(--muted); padding-right: .1rem; }
-.setup-strip button { min-height: 44px; padding: 0 .65rem; font-size: .88rem; }
-.ss-n { display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%; border: 1.5px solid currentColor; font-size: .75rem; margin-right: .4rem; font-weight: 750; }
-.setup-strip .ss-x { margin-left: auto; width: 44px; padding: 0; }
 .needs-camera .btnrow { margin-top: .5rem; }
 
 /* ---------- disclosures: one-line titles, summaries that ellipsise ---------- */
@@ -949,9 +944,6 @@ summary { min-height: 44px; }
 .chip .cl { overflow-wrap: anywhere; text-align: left; }
 .notes-sheet { top: calc(100% + .35rem); bottom: auto; right: auto; width: min(22rem, calc(100vw - 1rem)); }
 .chips li { position: static; }
-.setup-pill { position: static; }
-.ss-list { display: grid; gap: .35rem; margin: .35rem 0; }
-.ss-list button { justify-content: flex-start; }
 .notes-sheet p { color: var(--fg); }
 
 /* Aim keeps its picture: as big as the width allows (a 4:3 frame cannot be taller than width / 1.33), fixed for every state */
@@ -983,14 +975,6 @@ summary { min-height: 44px; }
   .offset-move { font-size: .95rem; }
   .panel { padding-top: .5rem; }
 }
-
-/* the one line of set-up steps on the Camera tab: steps scroll sideways rather than wrap */
-.setup-strip { flex-wrap: nowrap; margin: 0 0 .5rem; }
-.setup-strip .ss-label { flex: none; white-space: nowrap; padding-right: .1rem; }
-.ss-steps { display: flex; gap: .35rem; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; padding: 2px; }
-.ss-steps::-webkit-scrollbar { display: none; }
-.ss-steps button { flex: none; white-space: nowrap; }
-.setup-strip .ss-x { margin-left: 0; flex: none; }
 
 /* the status bar: two lines before it cuts a message, and the sheet it opens has all of it */
 .sbar-btn span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2; font-size: .85rem; }
@@ -1031,7 +1015,6 @@ progress.buf { height: .5rem; }
   .tabs button { min-height: 48px; }
   .pad > * { min-height: 48px; }
 }
-.ss-steps { padding-right: 1.5rem; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent); }
 
 /* a narrow phone held upright with a wide font: the header (brand, Files, theme, Hide controls) is shaved until it fits and nothing is cut */
 @media (max-width: 440px) and (orientation: portrait) {
@@ -1375,7 +1358,6 @@ button.hud-link { background: none; border: 0; padding: 0; min-height: 0; font: 
 .cal-notes { margin: .15rem 0 0; padding-left: 1.1rem; color: var(--muted); }
 .ready-card { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: .5rem .75rem; margin-bottom: .5rem; }
 .ready-h { font-size: 1rem; margin: .1rem 0 .25rem; display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; }
-.ready-sum { font-size: .85rem; font-weight: 500; color: var(--muted); }
 .ready-list { list-style: none; margin: 0; padding: 0; }
 button.ready-row { display: grid; grid-template-columns: .7rem 7.5rem 1fr; gap: .5rem; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; padding: .35rem 0; min-height: var(--tap); color: var(--fg); font-weight: 400; }
 .ready-list li:first-child button.ready-row { border-top: 0; }
@@ -1383,8 +1365,6 @@ button.ready-row { display: grid; grid-template-columns: .7rem 7.5rem 1fr; gap: 
 .ready-state { overflow-wrap: anywhere; color: var(--muted); }
 .ready-dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--muted); align-self: center; }
 .ready-row.ok .ready-dot { background: #62e38f; }
-.ready-row.warn .ready-dot { background: #e0a030; }
-.ready-row.warn .ready-state { color: var(--fg); }
 .more-group { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .9rem 0 .25rem; font-weight: 650; }
 
 /* Record tab: setup only. Locked while a recording runs (one line says why); the live state is on the bar. */
@@ -1468,8 +1448,6 @@ fieldset.locked:disabled { opacity: .55; }
   .helpbtn, .hfiles, .themebtn, .hidebtn { display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; padding: 0; }
   .hico { display: block; }
   .hlbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .setup-strip { gap: .2rem; }
-  .setup-strip .ss-label { font-size: .78rem; white-space: normal; line-height: 1.1; max-width: 3.4rem; }
 }
 @media (max-width: 440px) and (orientation: portrait) {
   .strip { grid-template-columns: minmax(0, 1fr); }

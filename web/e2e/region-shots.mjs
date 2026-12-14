@@ -5,8 +5,6 @@ const out = process.argv[2] ?? '.'
 const WIDE = '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; letter-spacing: .02em !important }'
 const api = (m, p, b) => fetch(base + '/api' + p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined })
 await api('POST', '/camera/open', { driver: 'simulator', id: 'sim0' })
-await api('PUT', '/ui', { key: 'ui.setup_dismissed', value: true })
-await api('PUT', '/ui', { key: 'ui.profile_confirmed', value: true })
 const browser = await chromium.launch()
 for (const [name, w, h, theme, wide] of [['phone', 390, 844, 'night', false], ['small', 375, 667, 'night', true], ['land', 667, 375, 'night', false], ['desk', 1280, 800, 'day', false], ['phone-day', 390, 844, 'day', true]]) {
   await api('PUT', '/ui', { key: 'ui.theme', value: theme })

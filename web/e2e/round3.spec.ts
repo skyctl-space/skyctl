@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }, info) => {
   await resetSimulators(page)
   await put(page, '/site', { latitude: 40, longitude: -105 })
   await post(page, '/debug/sim-mount-clock', { time_offset_s: 0, latitude_deg: 40, longitude_east_deg: -105 })
-  for (const [key, value] of [['ui.setup_dismissed', false], ['ui.profile_confirmed', false], ['ui.theme', 'night'], ['ui.autolock_seen', false], ['tracking.mode', '']] as const) await put(page, '/ui', { key, value })
+  for (const [key, value] of [['ui.theme', 'night'], ['ui.autolock_seen', false], ['tracking.mode', '']] as const) await put(page, '/ui', { key, value })
   await expect.poll(async () => (await status(page)).camera?.fps ?? 0, { timeout: 10_000 }).toBeGreaterThan(1)
 })
 
@@ -112,54 +112,6 @@ test.describe('P1b: the Aim picture keeps its size', () => {
       await put(page, '/mount/auto-site-time', { enabled: true })
     })
   }
-})
-
-test.describe('P2a: set up N of 5', () => {
-  test('counts only what is confirmed, sits under the Start strip on one line, and stays as a chip on the other tabs', async ({ page }) => {
-    await post(page, '/mount/disconnect')
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/')
-    await tab(page, 'Camera')
-    const strip = page.getByRole('navigation', { name: 'First session set up' })
-    const s = await status(page)
-    const done = (s.camera ? 1 : 0) + 0 /* profile not confirmed */ + (s.optics?.focal_length_mm != null || s.optics?.setup?.active ? 1 : 0) + (s.site ? 1 : 0) + 0 /* no mount */
-    await expect(strip).toContainText(`Set up ${done} of 5`)
-    await expect(strip.getByRole('button', { name: /Connect the mount/ })).toBeVisible()
-    await expect(strip.getByRole('button', { name: /^Keep / })).toBeVisible()
-    const sb = (await strip.boundingBox())!
-    const start = (await page.locator('.strip').boundingBox())!
-    expect(sb.y, 'right under the Start strip').toBeGreaterThanOrEqual(start.y + start.height - 1)
-    expect(sb.y + sb.height, 'on the first screen').toBeLessThan(844 - 100)
-    expect(sb.height, 'one line').toBeLessThanOrEqual(64)
-    // the x is on the same line as the label
-    const x = (await strip.getByRole('button', { name: 'Hide the set up steps' }).boundingBox())!
-    const label = (await strip.locator('.ss-label').boundingBox())!
-    expect(Math.abs(x.y + x.height / 2 - (label.y + label.height / 2))).toBeLessThan(20)
-    // confirming the profile counts
-    await page.getByRole('button', { name: /^Keep / }).click()
-    await expect(strip).toContainText(`Set up ${done + 1} of 5`)
-    // on the other tabs it is one chip that opens the same steps
-    await tab(page, 'Track')
-    const chip = page.getByRole('button', { name: `Set up ${done + 1} of 5` })
-    await expect(chip).toBeVisible()
-    await chip.click()
-    await expect(page.getByRole('region', { name: 'Set up steps' }).getByRole('button', { name: /Connect the mount/ })).toBeVisible()
-    await page.getByRole('region', { name: 'Set up steps' }).getByRole('button', { name: /Connect the mount/ }).click()
-    await expect(page.getByRole('tab', { name: /^Aim/ })).toHaveAttribute('aria-selected', 'true')
-  })
-
-  test('a connected mount with a matching clock counts; a differing one does not', async ({ page }) => {
-    await put(page, '/ui', { key: 'ui.profile_confirmed', value: true })
-    await put(page, '/mount/auto-site-time', { enabled: false })
-    await post(page, '/debug/sim-mount-clock', { time_offset_s: 600, latitude_deg: 40, longitude_east_deg: -105 })
-    await page.goto('/')
-    await tab(page, 'Camera')
-    const strip = page.getByRole('navigation', { name: 'First session set up' })
-    await expect(strip.getByRole('button', { name: /Mount time/ })).toBeVisible()
-    await post(page, '/mount/sync-site-time')
-    await expect(strip.getByRole('button', { name: /Mount time/ })).toHaveCount(0)
-    await put(page, '/mount/auto-site-time', { enabled: true })
-  })
 })
 
 test.describe('P2b: location needs a secure page', () => {
