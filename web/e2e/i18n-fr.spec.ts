@@ -65,7 +65,7 @@ test.describe('French, the browser\'s language', () => {
   })
 
   // the screens a person meets first, at the two narrow phone widths: nothing wider than the screen, nothing cut short with an ellipsis
-  for (const width of [320, 360]) {
+  for (const width of [320, 360, 412]) {
     test(`${width} px: the tabs do not overflow sideways and no text is cut`, async ({ page }) => {
       await wideFonts(page)
       await page.setViewportSize({ width, height: 700 })
@@ -82,6 +82,14 @@ test.describe('French, the browser\'s language', () => {
         const all = await overflow(page)
         expect(all.x, `${tab} at ${width} with every section open: the page grew sideways`).toBeLessThanOrEqual(1)
         expect(all.cut, `${tab} at ${width} with every section open: text cut`).toEqual([])
+      }
+      // the two sheets a first-time person opens: the guides and the files
+      for (const name of [/^Guides/, /^Fichiers/]) {
+        await page.getByRole('button', { name }).first().click()
+        await page.waitForTimeout(300)
+        const sheet = await overflow(page)
+        expect(sheet.x, `${name} at ${width}: the page grew sideways`).toBeLessThanOrEqual(1)
+        await page.keyboard.press('Escape')
       }
     })
   }
@@ -123,6 +131,7 @@ test.describe('French, the browser\'s language', () => {
   })
 
   test('the guided tour opens in French on its first step, and the glossary opens', async ({ page }) => {
+    await wideFonts(page)
     await page.request.put('/api/ui', { data: { key: 'ui.tour_seen', value: true } })
     await page.goto('/')
     await page.getByRole('button', { name: /^Guides/ }).click()
@@ -168,7 +177,8 @@ async function wideFonts(page: Page) {
 
 /** How far the page is wider than the screen, and the visible texts that an ellipsis cuts (not the summaries `.disc-sum` and `.rr-v`: they are cut by design, in English too). */
 async function overflow(page: Page) {
-  return page.evaluate(() => {
+  const expected = page.viewportSize()!.width // a phone widens its layout viewport when the page is wider: only the width we asked for says how wide the page should be
+  return page.evaluate((expected) => {
     const e = document.scrollingElement!
     const cut: string[] = []
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('button, [role=tab], label, h1, h2, h3, p, span, a'))) {
@@ -177,6 +187,6 @@ async function overflow(page: Page) {
       const cs = getComputedStyle(el)
       if (cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) cut.push((el.innerText || el.textContent || '').trim().slice(0, 60))
     }
-    return { x: e.scrollWidth - e.clientWidth, cut }
-  })
+    return { x: e.scrollWidth - expected, cut }
+  }, expected)
 }

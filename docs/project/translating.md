@@ -157,6 +157,7 @@ A string changed after the review is listed in the pull request that changes it,
 | Still / Video (modes) | Photo / Vidéo | "Image fixe" pushed the Start button over at 320 px; *Keep video* is "Vidéo" ("Vidéo seule" was cut on the Start button); the 15 words list says Image fixe, read it as Photo |
 | lane | voie (*lane* in the HDR sense) | the owner's list kept *lane*; "voie" is clear and short on a 320 px screen |
 | ASCII-like unit `fps` | fps | a unit, kept (the check counts it) |
+| Hide controls / Show controls | Masquer / Afficher | "Masquer les commandes" pushed the header over the phone width (463 px on a 412 px phone in a wide font) |
 | Snap (a single frame) | Image | "Capturer" squeezed the Start button at 320 px |
 | RA / Dec / Alt / Az | AD / Déc / Haut. / Az. | |
 
