@@ -37,19 +37,19 @@ test.describe('Spanish', () => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'es')
     for (const tab of TABS) await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeVisible()
-    // the first screen has the switch, set to the language in use
-    await expect(page.getByTestId('lang-switch')).toHaveValue('es')
-    await expect(page.getByTestId('lang-switch')).toHaveAttribute('aria-label', 'Idioma')
-    // More: the Language row, by its own name, with Automatic first
-    await page.getByRole('tab', { name: /^Más/ }).click()
-    await page.getByText('Idioma', { exact: true }).first().click()
+    // the header has no language switch: the language is in Settings, by its own name, with Automatic first
+    await expect(page.getByTestId('lang-switch')).toHaveCount(0)
+    await page.goto('/#settings/language')
     await expect(page.getByTestId('lang-pick')).toHaveValue('auto')
     await expect(page.getByTestId('lang-pick').locator('option').first()).toHaveText('Automático (el idioma del navegador: Español)')
+    await page.keyboard.press('Escape')
     // the whole page is translated now: a text that used to fall back to English is in Spanish
+    await page.getByRole('tab', { name: /^Más/ }).click()
     await expect(page.getByText('Antes de empezar (se hace una vez)')).toBeVisible()
     await expect(page.getByText('Before you start (set once)')).toHaveCount(0)
-    // overridable: choose English in the header, the page changes at once and keeps the choice after a reload
-    await page.getByTestId('lang-switch').selectOption('en')
+    // overridable: choose English in Settings, the page changes at once and keeps the choice after a reload
+    await page.goto('/#settings/language')
+    await page.getByTestId('lang-pick').selectOption('en')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await expect(page.getByRole('tab', { name: /^Camera/ })).toBeVisible()
     await page.reload()

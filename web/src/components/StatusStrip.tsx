@@ -9,12 +9,13 @@ import { RecordGlyph } from './RecordButton'
 import { ModeSwitch, useExposureProgress } from './LongExposure'
 import { useExposureMode } from '../exposureMode'
 import { t as tx, rich } from '../i18n'
+import { openSettings } from '../boxsettings/route'
 
 export type TabId = 'camera' | 'focus' | 'aim' | 'track' | 'record' | 'more'
 
 type ChipTone = 'ok' | 'warn' | 'bad' | 'info' | 'off'
 /** `value` is the big numeral (readable at arm's length in sunlight); `label` says what it is. */
-interface ChipSpec { key: string; tone: ChipTone; value?: string; label: string; tab: TabId; title: string; /** a tap does this instead of opening the tab */ action?: 'pointing' }
+interface ChipSpec { key: string; tone: ChipTone; value?: string; label: string; tab: TabId; title: string; /** a tap opens this section of Settings instead of a tab */ settings?: string; /** a tap does this instead of opening the tab */ action?: 'pointing' }
 /**
  * Something worth knowing, collected under one chip. `level` is how serious it is (the chip takes the highest), `short` leads the chip when it is
  * the only one, `word` names it in "2 notes: clock, sun".
@@ -43,12 +44,12 @@ export function chipsFor(status: Status | null): ChipSpec[] {
   if (po) chips.push({ key: 'poweroff', tone: po.phase === 'armed' ? 'info' : 'warn', label: po.phase === 'countdown' ? tx('statusstrip.power_off_in_seconds_left', { seconds_left: po.seconds_left }) : po.phase === 'armed' ? tx('statusstrip.will_power_off_after_the') : tx('statusstrip.waiting_to_power_off'), tab: 'record', title: tx('statusstrip.message_switch_it_off_in', { message: po.message }) })
   // the supply and the battery: shown only when something is wrong or being done about it
   const pw = status.power
-  if (pw?.pi?.undervoltage_now) chips.push({ key: 'undervoltage', tone: 'warn', label: pw.pi.input_v != null ? tx('statusstrip.under_voltage_input_v_v', { input_v: pw.pi.input_v.toFixed(2) }) : tx('statusstrip.under_voltage'), tab: 'more', title: tx('statusstrip.the_power_supply_is_too') })
-  if (pw?.battery && !pw.battery.charging && !pw.battery.on_ac && pw.battery.percent <= 15) chips.push({ key: 'battery', tone: pw.battery.percent <= 10 ? 'bad' : 'warn', label: tx('statusstrip.battery_percent', { percent: Math.round(pw.battery.percent) }), tab: 'more', title: pw.settings.low_battery_stop ? tx('statusstrip.not_charging_a_recording_is', { low_battery_percent: pw.settings.low_battery_percent }) : tx('statusstrip.not_charging_the_stop_at') })
+  if (pw?.pi?.undervoltage_now) chips.push({ key: 'undervoltage', tone: 'warn', label: pw.pi.input_v != null ? tx('statusstrip.under_voltage_input_v_v', { input_v: pw.pi.input_v.toFixed(2) }) : tx('statusstrip.under_voltage'), tab: 'more', settings: 'power', title: tx('statusstrip.the_power_supply_is_too') })
+  if (pw?.battery && !pw.battery.charging && !pw.battery.on_ac && pw.battery.percent <= 15) chips.push({ key: 'battery', tone: pw.battery.percent <= 10 ? 'bad' : 'warn', label: tx('statusstrip.battery_percent', { percent: Math.round(pw.battery.percent) }), tab: 'more', settings: 'power', title: pw.settings.low_battery_stop ? tx('statusstrip.not_charging_a_recording_is', { low_battery_percent: pw.settings.low_battery_percent }) : tx('statusstrip.not_charging_the_stop_at') })
   // a sequence that was cut off starts again by itself: say so while it waits (the recording bar has the Cancel)
   const rp = status.capture.resume_pending
   if (rp) chips.push({ key: 'resume', tone: 'info', label: resumeText(rp), tab: 'record', title: `The sequence carries on with burst ${rp.burst}${rp.bursts_total ? tx('statusstrip.of_bursts_total', { bursts_total: rp.bursts_total }) : ''}, same name and folder. Cancel it on the recording bar, or switch it off in More, Sequences.` })
-  if (pw?.awake_held) chips.push({ key: 'awake', tone: 'info', label: tx('statusstrip.kept_awake'), tab: 'more', title: tx('statusstrip.the_computer_is_being_kept') })
+  if (pw?.awake_held) chips.push({ key: 'awake', tone: 'info', label: tx('statusstrip.kept_awake'), tab: 'more', settings: 'power', title: tx('statusstrip.the_computer_is_being_kept') })
   // what we believe about an eclipse, and on what grounds (the ephemeris and the picture), so it is never a silent assumption
   const ec = status.eclipse
   if (ec) {
@@ -157,7 +158,7 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
           <ul className="chips" aria-label={tx('statusstrip.warnings_and_notes')}>
             {shownChips.map((x) => (
               <li key={x.key} className="chip-item">
-                <button type="button" className={tx('statusstrip.chip_tone_key', { tone: x.tone, key: x.key })} title={x.title} onClick={() => x.action === 'pointing' ? void api('POST', '/mount/pointing-offset', { learn: true }).catch((e) => reportError(e, tx('statusstrip.remembering_where_the_object_is'))) : goto(x.tab)}>
+                <button type="button" className={tx('statusstrip.chip_tone_key', { tone: x.tone, key: x.key })} title={x.title} onClick={() => x.action === 'pointing' ? void api('POST', '/mount/pointing-offset', { learn: true }).catch((e) => reportError(e, tx('statusstrip.remembering_where_the_object_is'))) : x.settings ? openSettings(x.settings) : goto(x.tab)}>
                   <ToneIcon tone={x.tone} />
                   {x.value && <span className="cv">{x.value}</span>}
                   <span className="cl">{x.label}</span>

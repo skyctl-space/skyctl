@@ -13,18 +13,18 @@ It changes nothing; it prints OK, WARN or FAIL for each item below and tells you
 
 ## 1. The capture drive
 
-- **Use a drive, not the SD card.** Select it in More > Storage. RustFlare remembers the drive by its filesystem **UUID** and the folder on it, so it finds the drive again however the desktop names the mount (`LABEL`, then `LABEL1` after a replug). You never need to reselect it.
+- **Use a drive, not the SD card.** Select it in Settings > Storage. RustFlare remembers the drive by its filesystem **UUID** and the folder on it, so it finds the drive again however the desktop names the mount (`LABEL`, then `LABEL1` after a replug). You never need to reselect it.
 - **Filesystem.** FAT32 (most factory-formatted sticks) works: RustFlare splits a recording into `_part2`, `_part3` files before 4 GB. exFAT or ext4 avoids the splitting; format a drive with the same label if you want one.
 - **Speed matters more than size.** The stick tested here wrote about 70 MB/s and paused for up to 1.2 s a few times a minute even with nothing else running. The RAM buffer (section 2) hides those pauses from the camera; a faster stick or an SSD makes them rarer. The Apollo-M Mini at full rate produces about 325 MB/s, far more than any stick takes, so a buffer fills during a long burst whatever you use (see *Keep camera speed* under Record > Advanced).
 - **Which port: the camera on a blue USB 3 port; the drive on the other blue port if it is fast, on a black USB 2.0 port only for light use.** The two blue ports are on different USB controllers (`lsusb -t` shows buses 2 and 4). On the Raspberry Pi 5 a USB 3 camera and a USB 3 drive sharing one controller dropped off the bus under load (issue #105); with the camera on one blue port and the drive on the other, 5 hours of bursts ran with no USB trouble and the drive wrote 75 MB/s. A black USB 2.0 port writes about 28 MB/s, which cannot keep up with bursts of 300 frames every 40 s, though it is enough for the stack-only and best-frames modes. RustFlare does not warn about the arrangement in advance; the *Saving to* line shows the drive's link speed, and if trouble is actually seen (the camera or the drive dropping) the status bar says so. If the cause turns out to be power rather than the port, a powered USB hub or a 27 W supply with `usb_max_current_enable=1` are the things to try (not established). For long full-rate recordings the stick is the limit anyway (60 to 100 MB/s): see [recording to the SD card](record.md#recording-to-the-pis-own-sd-card).
-- **Eject before you unplug** (More > Storage), so the stick is flushed. A pulled stick leaves a recording that can be repaired with `scripts/ser-repair.py`.
+- **Eject before you unplug** (Settings > Storage), so the stick is flushed. A pulled stick leaves a recording that can be repaired with `scripts/ser-repair.py`.
 - **A fixed mount point is optional.** If you want `/mnt/astrodrive` always, add `UUID=<your uuid> /mnt/astrodrive vfat nofail,x-systemd.automount,uid=<your login>,gid=<your login> 0 0` to `/etc/fstab` (the UUID is in `rustflare-check`'s output and in `lsblk -f`) and select that folder once. Not needed otherwise.
 
 ## 2. Memory: the RAM buffer
 
 Frames go into a RAM buffer and a separate thread writes them to the drive, so a slow drive does not slow the camera.
 
-| Pi | Buffer (More > Advanced > RAM buffer) | Why |
+| Pi | Buffer (Settings > Advanced > RAM buffer) | Why |
 |---|---|---|
 | 8 GB | **4096 MB** | leaves about 3.5 GB for the system, the stacker (up to about 1 GB) and the page cache. At the camera's full rate it holds about 12 seconds of video |
 | 4 GB | 2048 MB | the same reasoning |

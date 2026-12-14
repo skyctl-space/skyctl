@@ -126,7 +126,7 @@ The **Flat cover** section connects a motorised cap such as a **Gemini flip-flat
 
 ## Reconnecting
 
-*Reconnect camera and mount at startup* (More > Advanced > Startup) makes RustFlare reopen the last devices after a restart. See [Getting started](getting-started.md#what-the-service-does-by-itself).
+*Reconnect camera and mount at startup* (Settings > Advanced > Startup) makes RustFlare reopen the last devices after a restart. See [Getting started](getting-started.md#what-the-service-does-by-itself).
 
 ## USB link
 

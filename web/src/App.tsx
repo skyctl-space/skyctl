@@ -19,10 +19,18 @@ import { useSaved } from './saved'
 import { useStorage } from './components/Storage'
 import { StatusBar } from './components/StatusBar'
 import { RegionDone, RegionPanel, useRegion } from './components/RegionPanel'
-import { LanguageSwitch } from './i18n/LanguageSwitch'
+import { SettingsShell } from './boxsettings/SettingsShell'
+import { registerSolarSections } from './boxsettings/sections'
+import { needsAttention, useRegistry } from './boxsettings/registry'
+import { MOVED_TO_SETTINGS } from './boxsettings/moved'
+import { closeSettings, openSettings, parseHash, useSettingsHash } from './boxsettings/route'
+import { GearIcon } from './boxsettings/icons'
 import { useLanguage } from './i18n'
 import { FirstRun, GuidesMenu, Tour, TourLevel } from './components/Tour'
 import { t as tx } from './i18n'
+
+// the sections of Settings (a deep-sky UI registers its own the same way)
+registerSolarSections()
 
 // the labels are read when drawn (getters), so a change of language shows at once
 const TABS: { id: TabId; label: string }[] = [
@@ -50,7 +58,11 @@ export function App() {
     return () => window.removeEventListener('rf:calibration', open)
   }, [])
   // Files opens in the folder it was last in, or in `path` when a screen sends you to one (the stacks)
-  const openFiles = (path?: string) => { if (typeof path === 'string') sessionStorage.setItem('rf-fm-cwd', path); setFilesOpen(true) }
+  const openFiles = (path?: string) => { if (typeof path === 'string') sessionStorage.setItem('rf-fm-cwd', path); closeSettings(); setFilesOpen(true) }
+  // Files and Settings are never open at once (opening one replaces the other)
+  const settingsHash = useSettingsHash()
+  const settingsOpen = parseHash(settingsHash) !== null
+  useEffect(() => { if (settingsOpen) setFilesOpen(false) }, [settingsOpen])
   const [display, setDisplay, resetDisplay] = useDisplay()
   const [savedTab, setSavedTab] = useSetting<TabId>('ui.tab', 'camera')
   const [tab, setTabState] = useState<TabId>(TABS.some((x) => x.id === savedTab) ? savedTab : 'camera')
@@ -81,9 +93,17 @@ export function App() {
   useEffect(() => { panelRef.current?.scrollTo(0, 0) }, [tab])
   const cam = status?.camera
   const [saved] = useSaved(status)
+  useRegistry() // a section registered later (a deep-sky UI) can ask for the gear's dot
+  const attention = !settingsOpen && needsAttention({ status, mode: 'solar', role: 'admin', recording: !!status && status.capture.state !== 'idle', storage, openFiles, openSettings: (id, task) => openSettings(id, task) })
 
   const goto = (t: TabId, f?: string) => { if (f && t === 'aim') setAimFocus({ id: f, nonce: Date.now() }); setTab(t) }
-  const openMore = (id: string) => { setFocus({ id, nonce: Date.now() }); setTab('more') }
+  // what More used to hold now lives in Settings: a request for it (an old id, a notice's action, a chip) opens Settings there
+  const openMore = (id: string) => {
+    if (id === 'guides') { setGuide('menu'); return }
+    const to = MOVED_TO_SETTINGS[id]
+    if (to) { openSettings(to); return }
+    setFocus({ id, nonce: Date.now() }); setTab('more')
+  }
   const stopCapture = () => { api('POST', '/capture/stop').catch((e) => reportError(e, tx('app.stop'))) }
 
   // A mark on each tab says where the session stands without opening anything, and why (it is the tab's title and screen-reader text too).
@@ -138,7 +158,6 @@ export function App() {
         <span className={`conn ${connected ? 'ok' : 'bad'}`}><i aria-hidden="true" />{connected ? tx('app.online') : tx('app.reconnecting')}</span>
         {cam && <span className="camname">{tx('app.name_width_height_bits_bit', { name: cam.name, width: cam.width, height: cam.height, bits: cam.bits })}{cam.bayer ? tx('app.colour_bayer', { bayer: cam.bayer }) : ''}</span>}
         <span className="hright">
-          <LanguageSwitch />
           <button type="button" className="helpbtn" onClick={() => setGuide('menu')} aria-label={tx('app.guides_a_short_tour_of')}>?</button>
           <button type="button" className="hfiles" onClick={() => setFilesOpen(true)} aria-label={tx('app.files_recordings_and_stacks')}>
             <svg className="hico" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.6 2H16a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
@@ -148,6 +167,10 @@ export function App() {
             {theme === 'night'
               ? <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="currentColor" /><path d="M10 1.8v2.4M10 15.8v2.4M1.8 10h2.4M15.8 10h2.4M4.2 4.2l1.7 1.7M14.1 14.1l1.7 1.7M4.2 15.8l1.7-1.7M14.1 5.9l1.7-1.7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" /></svg>
               : <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M16.5 12.2A7 7 0 0 1 7.8 3.5a7 7 0 1 0 8.7 8.7z" fill="currentColor" /></svg>}
+          </button>
+          <button type="button" className="gearbtn" data-tour="settings-gear" data-testid="settings-gear" onClick={() => openSettings()} aria-label={attention ? tx('app.settings_attention') : tx('app.settings')} title={tx('app.settings')} aria-haspopup="dialog">
+            <GearIcon />
+            {attention && <i className="gear-dot" aria-hidden="true" />}
           </button>
           <button type="button" className="hidebtn" onClick={() => setFull(true)}>
             <svg className="hico" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 4.5h14M3 15.5h14M6.5 10l3.5-3.5 3.5 3.5M6.5 10l3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" transform="rotate(90 10 10)" /></svg>
@@ -198,7 +221,7 @@ export function App() {
         {!region.active && tab === 'aim' && <AimTab status={status} next={() => goto('track')} openMore={openMore} focus={aimFocus} onClockOpen={setClockOpen} />}
         {!region.active && tab === 'track' && <TrackTab status={status} anchorPick={anchorPick} setAnchorPick={setAnchorPick} goto={() => goto('aim')} next={() => goto('record')} toCamera={() => setTab('camera')} />}
         {!region.active && tab === 'record' && <RecordTab status={status} goto={(_t, f) => openMore(f)} openFiles={openFiles} toCamera={() => setTab('camera')} />}
-        {!region.active && tab === 'more' && <MoreTab status={status} focus={focus} openFiles={openFiles} openOptics={() => setOpticsOpen(true)} opticsOpen={opticsOpen} openGuides={() => setGuide('menu')} />}
+        {!region.active && tab === 'more' && <MoreTab status={status} focus={focus} openFiles={openFiles} openOptics={() => setOpticsOpen(true)} opticsOpen={opticsOpen} />}
       </main>
       <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={tab === 'record'} onAction={(a) => { if (a.go === 'files') openFiles(a.path ?? ''); else if (a.go === 'camera') setTab('camera'); else openMore(a.go) }} />
       {full && status && status.capture.state !== 'idle' && (
@@ -208,6 +231,7 @@ export function App() {
       {guide === 'first' && <FirstRun onPick={startTour} onSkip={() => { markSeen(); setGuide('none') }} />}
       {guide === 'menu' && <GuidesMenu done={tourDone} onStart={startTour} onClose={() => setGuide('none')} />}
       {tour && <Tour levels={tour} setTab={setTab} onLevelDone={finishLevel} onClose={() => setTour(null)} />}
+      <SettingsShell mode="solar" status={status} storage={storage} openFiles={openFiles} />
       {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
       {calOpen && <CalibrationModal status={status} start={calOpen} onClose={() => setCalOpen(null)} />}
       {opticsOpen && <OpticalSetupsModal status={status} onClose={() => setOpticsOpen(false)} />}

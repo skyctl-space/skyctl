@@ -339,7 +339,7 @@ impl Engine {
         let sol = self.last_solve.as_ref().ok_or("solve the picture first")?;
         if sol.at.elapsed() > SOLUTION_VALID { return Err(crate::msg::keyed("error.the_solution_is_too_old_solve", &[])); }
         let (ra, dec, then) = (sol.ra_date, sol.dec_date, sol.mount_date);
-        let site = self.site.ok_or("set your site first: More > Site (latitude and longitude)")?;
+        let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
         self.refresh_ntp(true);
         if self.ntp_sync == Some(false) && !allow_unsynced_clock {
             return Err(crate::msg::keyed("error.the_pi_s_clock_is_not", &[]));

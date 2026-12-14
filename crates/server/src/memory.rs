@@ -136,7 +136,7 @@ pub fn too_small_text(plan: &BufferPlan, frame_bytes: u64, burst_frames: f64, av
         plan.frames, mb(plan.frames), burst_frames, mb(need));
     match (plan.limit, available_mb) {
         ("memory", Some(a)) => s.push_str(&format!("Free memory is the limit ({a} MB free, the buffer may take 70 percent of it): close other programs, restart the recorder and the stacker, or take fewer frames per burst (at most {}), a smaller region or binning.", plan.frames.saturating_sub(SPARE_FRAMES) / 2)),
-        _ => s.push_str(&format!("Raise the RAM buffer in More to at least {} MB, or take fewer frames per burst (at most {}).", mb(need), plan.frames.saturating_sub(SPARE_FRAMES) / 2)),
+        _ => s.push_str(&format!("Raise the RAM buffer in Settings, Advanced to at least {} MB, or take fewer frames per burst (at most {}).", mb(need), plan.frames.saturating_sub(SPARE_FRAMES) / 2)),
     }
     s
 }

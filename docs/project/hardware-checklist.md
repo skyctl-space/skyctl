@@ -55,7 +55,7 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 
 | Issue | Check | How |
 |---|---|---|
-| #66, #70 | Safe eject | More > Storage > *Eject drive safely* while idle ("Safe to remove"); try it while recording (refused); replug the stick, storage re-detects it |
+| #66, #70 | Safe eject | Settings > Storage > *Eject drive safely* while idle ("Safe to remove"); try it while recording (refused); replug the stick, storage re-detects it |
 | #57 | USB mount recovery | With the mount on USB: `echo 1-2 \| sudo tee /sys/bus/usb/drivers/usb/unbind` then `bind`; the banner clears and tracking state is read back within ~10 s |
 | #289 | Flat darks | Real flats on the dim diffuser (seconds), cap on, then *Take flat darks (cap on)...* in Camera > Flats and darks: the exposure goes to the flat's own and comes back, 20 frames, a `dark_..._flatdark` master in `calibration/<camera>/darks/` whose note has `details.flat_for`; the flat row says *Flat dark: matches*; the live view flattens without the glow; stack a recording: FITS `FLATDARK = T` and the fixed pattern that moved with the Sun is gone. Simulator only so far |
 | #68 | Flats | Diffuser on, Record > Flats > *Start flats...*: exposure converges to ~50 %, master flat written, the live view evens out, overlay shows *Flat: applied*; restart the service, it is remembered |
@@ -68,14 +68,14 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 | new | Buffer reuse | With the phone tab closed and then open, `top -H -p $(pgrep -x rustflare-serve)`: compare CPU with the ~55 % measured before ([performance audit](performance-audit.md)) |
 | #72 | HTTPS on the iPhone | The Pi already serves HTTPS: install and trust the CA ([phone setup](../guide/phone-setup.md)), open https://<pi-name>.local:8443, Home Screen, location button |
 
-| new | Session log | More > Session log on during a tracking/guiding session (20+ min on the Sun): the log appears under `<drive>/logs/`; copy it off and run the replay test ([development guide](development.md#real-data-regression-fixtures-session-log)); it should pass |
+| new | Session log | Settings > Help and records > Session log on during a tracking/guiding session (20+ min on the Sun): the log appears under `<drive>/logs/`; copy it off and run the replay test ([development guide](development.md#real-data-regression-fixtures-session-log)); it should pass |
 
 | new | ROI | Camera > Frame size: 50 % and 25 % in the phone UI; fps overlay jumps; tracking restarts; back to Full (measured via the API on 2026-11-21: 57 -> 153 fps) |
 
 | new | Hotspot | At home, in a terminal with an ethernet cable or the Pi's screen if possible: `sudo rustflare-hotspot create`, then `up --yes --minutes 10`; join the Wi-Fi with the iPhone and open http://10.42.0.1:8080; it returns to the home Wi-Fi by itself (tested on the Pi with a 2-minute cycle on 2026-11-21; no phone was available to join it) |
 
 | new | Hotspot with a USB Wi-Fi dongle | Plug a dongle; `sudo rustflare-hotspot status` shows 2 radios; `create` then `up`: the hotspot comes up on the dongle while ssh over the home Wi-Fi keeps working |
-| new | iPhone Home Screen app on plain http | Open http://<pi-name>.local:8080 on the phone in Safari, Share > Add to Home Screen: the app opens full screen; More > Site says the page is not secure and offers no location button |
+| new | iPhone Home Screen app on plain http | Open http://<pi-name>.local:8080 on the phone in Safari, Share > Add to Home Screen: the app opens full screen; Settings > Site and clock says the page is not secure and offers no location button |
 
 | new | Meridian flip assist | Near the meridian with the Sun tracked and calibrated: Record position, Flip and re-centre (watch the mount); check the image turns 180 degrees, the Sun returns to its recorded spot, and `:GAST#` pointing is read correctly. Also try the manual path: flip with the ZWO app then Restore |
 | new | Pause and resume | Record lanes for a minute, press Pause (Record tab or the bar under the picture), then Resume recording: the next cycle starts in the same folder with the numbering carried on (no `-resumed` suffix; the note says `resumed_after: pause`); Discard forgets it |
@@ -106,7 +106,7 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 
 | Check | How |
 |---|---|
-| A renamed mount is followed | Eject the stick (More > Storage), replug it; if the desktop mounts it under another name (`...1`), More > Storage still shows it available with the same folder and a recording starts (checked once on 2026-11-22: `ASTRODRIVE` became `ASTRODRIVE1` and the saved choice followed it after the upgrade) |
+| A renamed mount is followed | Eject the stick (Settings > Storage), replug it; if the desktop mounts it under another name (`...1`), Settings > Storage still shows it available with the same folder and a recording starts (checked once on 2026-11-22: `ASTRODRIVE` became `ASTRODRIVE1` and the saved choice followed it after the upgrade) |
 
 ## Frame ring and raw writer (ADR 0019, stage 3)
 

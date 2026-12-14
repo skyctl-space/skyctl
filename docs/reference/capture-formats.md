@@ -41,14 +41,14 @@ Download from the **Files** screen (see [Record](../guide/record.md#files-file-m
 
 Frames are captured at camera speed into a **RAM buffer** and written to disk by a separate thread, so a slow USB stick does not limit the frame rate. **Record > Sequence > Repeat every (s)** schedules "100 frames every 30 s": *frames or seconds* per burst, *every* = start-to-start spacing, *bursts* = how many (blank = until you press Stop). Live view, tracking and guiding keep running between bursts.
 
-- Buffer size (default 1 GB) is set in More > RAM buffer and capped to 70 % of free memory. The Record tab shows whether a burst fits and the average disk load of the schedule; while recording it shows buffer fill and measured disk speed.
+- Buffer size (default 1 GB) is set in Settings > Advanced > RAM buffer and capped to 70 % of free memory. The Record tab shows whether a burst fits and the average disk load of the schedule; while recording it shows buffer fill and measured disk speed.
 - If a burst is larger than the buffer, then once it is full capture either slows to disk speed (*Never lose frames*, no frame is lost) or keeps full speed and drops frames (*Keep camera speed*; Record > Advanced > *If the storage cannot keep up*): the oldest frames still waiting for the disk are overwritten by the camera and counted. A recording that lost frames says so in four places: the live count in the recording status, a note on the Record tab until the next recording starts, an entry in the event log (`frames_dropped`) and the burst's `.json` (`dropped_frames`, and `frames_written` next to the number captured).
 - After the last burst the state is *flushing* until everything is on disk; storage changes and closing the camera wait for it. Stopping the service flushes first.
 - **Formats:** *SER* (one file per burst), *PNG* or *FITS* images (a folder per burst). Each burst also gets a `.json` sidecar.
 
 ## Storage
 
-Choose where captures go in **More > Storage** (*Save to*): detected USB drives are listed with free space and the recording time left at the current frame rate. The choice is saved.
+Choose where captures go in **Settings > Storage** (*Save to*): detected USB drives are listed with free space and the recording time left at the current frame rate. The choice is saved.
 
 - **The Pi's own SD card** is offered in the Storage panel as *Internal storage (SD card)* (*Keep this much free*). Use it for a short, fast event or for the stack-only and best-frames modes, not for long full-rate recordings: it writes at roughly 30 to 90 MB/s, so the RAM buffer fills in seconds. A **reserve** (8 GB by default, 2 to 100 GB, *Keep this much free* in the panel) is always kept free for the system, its logs and settings: a recording will not start without it and stops cleanly before it would use it, counting the frames still in memory that have yet to be written (`PUT /api/storage/reserve`).
 - A removed drive is **never silently replaced by the SD card**: captures refuse to start until it is back, and a running capture stops cleanly and keeps its frames.

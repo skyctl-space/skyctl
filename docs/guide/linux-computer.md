@@ -9,7 +9,7 @@ RustFlare runs on a Raspberry Pi, and equally on an **x86-64 Linux computer**: a
 
 **Debian 12 or newer, Ubuntu 22.04 or newer** (and Raspberry Pi OS Bookworm or newer for a Pi): any Debian-family system with glibc 2.35 or later. The packages are for **amd64** (a normal PC) and **arm64** (a Pi and other 64-bit ARM boards). Another distribution (Fedora, Arch) has no package: build from source ([development guide](../project/development.md)).
 
-A mini PC or a laptop is a stronger observatory computer than a Pi: real USB 3 ports, a fast internal drive, more memory. The RAM buffer is set in *More, Advanced* (the default is 1 GB, capped at 70 percent of the free memory); with 16 GB, 4 to 8 GB is comfortable.
+A mini PC or a laptop is a stronger observatory computer than a Pi: real USB 3 ports, a fast internal drive, more memory. The RAM buffer is set in *Settings, Advanced* (the default is 1 GB, capped at 70 percent of the free memory); with 16 GB, 4 to 8 GB is comfortable.
 
 ## Install
 
@@ -37,7 +37,7 @@ QHY, ToupTek, Player One and ZWO libraries all ship in the package (`/opt/rustfl
 ## What is different from a Pi
 
 - **Core pinning.** On a Raspberry Pi with four cores the stacker is confined to cores 2 and 3 (the USB and SD-card interrupts are on core 0); on any other machine it is **not pinned**: the stacker already runs at the lowest priority with a CPU ceiling. The choice is a small file, `/etc/systemd/system/rustflare-stack.service.d/10-cpu-pinning.conf`, which the installer writes once, only on a Pi, and never overwrites; delete or edit it to change it, or copy `/usr/share/rustflare/10-cpu-pinning.conf.example` to pin on another machine (not worth it below four CPUs).
-- **Power, battery and sleep.** *More, Power and computer* appears on a machine that has a battery or can sleep. **A laptop's battery** is shown, with the time left, and a **safe stop** (on by default) stops and saves a recording at 5 percent (or 10 or 15) while it is discharging, so the file is not lost; it can also power the computer off afterwards. **Keep the computer awake** stops the computer sleeping, or closing the lid putting it to sleep, while a recording, tracking or guiding is busy (the default; or always, or never). A mini PC with no lid does not mention one, and a virtual machine, which has neither a battery nor a lid, shows nothing unless it can be suspended. Limits: it does not stop the power button, a battery that runs flat, or a desktop that darkens its own screen. See [More, Power and computer](more.md#power-and-computer).
+- **Power, battery and sleep.** *Settings, Power and computer* appears on a machine that has a battery or can sleep. **A laptop's battery** is shown, with the time left, and a **safe stop** (on by default) stops and saves a recording at 5 percent (or 10 or 15) while it is discharging, so the file is not lost; it can also power the computer off afterwards. **Keep the computer awake** stops the computer sleeping, or closing the lid putting it to sleep, while a recording, tracking or guiding is busy (the default; or always, or never). A mini PC with no lid does not mention one, and a virtual machine, which has neither a battery nor a lid, shows nothing unless it can be suspended. Limits: it does not stop the power button, a battery that runs flat, or a desktop that darkens its own screen. See [More, Power and computer](settings.md#power-and-computer).
 - **"Power off when done" powers off the computer.** It is the same switch as on a Pi (Record tab); here it is the whole computer.
 - **The Pi tools** (`rustflare-memcg`, which edits the Pi's boot partition, and the Pi's under-voltage readings) do nothing on another machine: `rustflare-memcg` says so and leaves it alone, and a laptop's memory limits are enforced already. `rustflare-check` works everywhere and judges against what is configured.
 
@@ -48,7 +48,7 @@ These are reports about desktop systems in general, not yet seen with RustFlare:
 - **A serial device vanishes** (a mount's USB adapter, the Gemini focuser: a CH340 chip). Some desktops run **`brltty`** (a braille-display service), which claims that chip. If `ls /dev/ttyUSB*` shows nothing though `lsusb` lists the adapter, try `sudo apt remove brltty`. **ModemManager** can also probe serial ports for a while after plugging in.
 - **The firewall.** Ubuntu desktops often run `ufw`: `sudo ufw allow 8080/tcp` if the page does not open from the phone (check with `sudo ufw status`).
 - **Suspend and the lid.** Use *Keep the computer awake* as above, or turn off automatic suspend in the desktop's power settings. Whether the recorder may take the lid-switch lock is decided by polkit: if the section says *logind refused the lock*, the [hardware checklist](../project/hardware-checklist.md) says what to add.
-- **The drive.** A desktop mounts USB drives under your login (`/media/<you>/...`), which is why the installer runs the recorder as the person who installed it. Select the drive in *More, Storage*; eject it there before unplugging.
+- **The drive.** A desktop mounts USB drives under your login (`/media/<you>/...`), which is why the installer runs the recorder as the person who installed it. Select the drive in *Settings, Storage*; eject it there before unplugging.
 
 ## A virtual machine
 

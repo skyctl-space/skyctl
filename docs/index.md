@@ -16,7 +16,7 @@ For the person using the app at the telescope. Task by task, in plain language. 
 - [A Linux computer, a mini PC, a laptop or a virtual machine](guide/linux-computer.md): what differs from a Pi
 - [What it does](guide/features.md): the full list of features
 - [The screen](guide/screen.md): the live view, the Tools sheet, overlays, the Start strip and **Hide controls**
-- The tabs: [Camera](guide/camera.md), [Focus](guide/camera.md#focus-assist), [Aim](guide/aim.md), [Track](guide/track.md), [Record](guide/record.md), [More](guide/more.md)
+- The tabs: [Camera](guide/camera.md), [Focus](guide/camera.md#focus-assist), [Aim](guide/aim.md), [Track](guide/track.md), [Record](guide/record.md), [More](guide/more.md), and [Settings](guide/settings.md) behind the gear in the header
 - [What are you imaging (profiles)](guide/profiles.md): Sun, Moon, planets
 - [After each burst](guide/recording-modes.md) and [Stacking](guide/stacking.md): video, stacks, or both
 - [Setting up the Pi](guide/pi-setup.md): the capture drive, memory, services

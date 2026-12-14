@@ -15,18 +15,18 @@ const en = JSON.parse(readFileSync(path.resolve('src/i18n/en.json'), 'utf8')) as
 test.describe('French, chosen by hand', () => {
   test.beforeEach(async ({ page }) => { await resetSimulators(page) })
 
-  test('chosen in the header from an English browser: the tabs change at once and the choice is kept', async ({ page }) => {
-    await page.goto('/')
+  test('chosen in Settings from an English browser: the tabs change at once and the choice is kept', async ({ page }) => {
+    await page.goto('/#settings/language')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-    await page.getByTestId('lang-switch').selectOption('fr')
+    await page.getByTestId('lang-pick').selectOption('fr')
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
     for (const tab of ['Caméra', 'Focus', 'Visée', 'Suivi', 'Prise', 'Plus']) await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeVisible()
-    await expect(page.getByTestId('lang-switch')).toHaveAttribute('title', 'Langue')
+    await expect(page.getByTestId('lang-switch')).toHaveCount(0)
+    await page.keyboard.press('Escape')
     await page.reload()
     await expect(page.getByRole('tab', { name: /^Prise/ })).toBeVisible()
     // Automatic goes back to the browser's language (English here)
-    await page.getByRole('tab', { name: /^Plus/ }).click()
-    await page.getByText('Langue', { exact: true }).first().click()
+    await page.goto('/#settings/language')
     await page.getByTestId('lang-pick').selectOption('auto')
     await expect(page.getByRole('tab', { name: /^Record/ })).toBeVisible()
   })

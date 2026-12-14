@@ -7,7 +7,9 @@ The **live view** is on top with its overlays. The six **tabs** are at the botto
 3. [Aim](aim.md): connect the mount, Go to Sun, meridian flip.
 4. [Track](track.md): follow the Sun and correct drift.
 5. [Record](record.md): single frames, sequences, bursts, files.
-6. [More](more.md): the *What is set* card, optical setup, site and clock, storage, stacking, eclipse, advanced settings, logs and folder names.
+6. [More](more.md): the *What is set* card, optical setup, stacking, plate solving, eclipse and sequences.
+
+The box-level items (site and clock, storage, power, language, advanced settings, help and records) are in [Settings](settings.md), behind the gear in the header.
 
 A mark on a tab shows whether that step is ready (a check), needs attention (a warning) or has a problem; a recording shows on the Record tab. See [Under the picture](#under-the-picture).
 
@@ -50,9 +52,13 @@ One line at the bottom of the screen, always there, so a message appearing never
 
 **When the connection to RustFlare is lost** (a tunnel, a Wi-Fi drop, a restart), the picture, the panel and the tabs are dimmed and the bar says *Connection lost: what you see is N s old*: nothing you press is sent while it is dimmed. The page reconnects by itself. When it is back, the bar says *While you were away: N events* and, opened, lists up to eight of them in plain words (the mount stopped tracking, a flip finished, a notice was raised), then *and N more* and a link to the full list; *Dismiss* clears it. If RustFlare itself was restarted meanwhile, the bar says so and lists what it has recorded since.
 
-## Header: Files, theme and Hide controls
+## Header: guides, Files, theme, Settings and Hide controls
 
-**Files** opens the [file manager](record.md#files-file-manager) from any tab. The sun or moon button switches between the night theme (dark, easy on dark-adapted eyes) and a **daylight theme** (light, high contrast, for bright sun on a phone screen); the image stays black in both. **Hide controls** shows the image only. On a narrow portrait phone (a small phone, or an enlarged display setting) the left rail is narrower (400 px wide or less), the Start button reads *Start · 100 frames* (440 px or less; it wraps rather than being cut at 320 px), and at 370 px or less the **?**, **Files**, theme and **Hide controls** buttons are icons without words.
+The header has the mark and name, whether the page is online, the camera's name, and then, from left to right: the **?** (guides), **Files**, the theme button, the **gear** (Settings) and **Hide controls**.
+
+**Files** opens the [file manager](record.md#files-file-manager) from any tab. The sun or moon button switches between the night theme (dark, easy on dark-adapted eyes) and a **daylight theme** (light, high contrast, for bright sun on a phone screen); the image stays black in both. The **gear** opens [Settings](settings.md): the box-level items (site and clock, storage, language, power, advanced settings, help and records). It is an icon at every width; its name for a screen reader is *Settings*. **Hide controls** shows the image only. On a narrow portrait phone (a small phone, or an enlarged display setting) the left rail is narrower (400 px wide or less), the Start button reads *Start · 100 frames* (440 px or less; it wraps rather than being cut at 320 px), at 480 px or less the **?**, **Files**, theme, gear and **Hide controls** buttons are 40 px icons without words, and at 340 px or less the wordmark's text goes as well, so the five buttons always fit.
+
+Hide controls hides the header, so the gear is hidden with it; Settings still opens from a message in the status bar (a drive notice) and then closes back to the full-screen picture.
 
 ## The Start strip and the recording bar
 

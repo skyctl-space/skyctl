@@ -6,11 +6,11 @@ The status bar at the bottom of the screen shows the last problem (tap it to rea
 
 ### The camera is not found
 
-- Still stuck, or the app crashes with a camera: open More, Send diagnostics, make the file and email it to us ([Sending us what we need](sending-diagnostics.md)).
+- Still stuck, or the app crashes with a camera: open Settings, Help and records, Send diagnostics, make the file and email it to us ([Sending us what we need](sending-diagnostics.md)).
 - Check the USB cable and port, then look at the camera list in the Camera tab. A Player One or ZWO ASI camera appears by its name.
 - ZWO's libraries (ASI cameras, EFW filter wheel, EAF focuser) ship in the package, in `/opt/rustflare/lib/`: there is nothing to install. If the status bar says *a ZWO camera is plugged in, but the ZWO SDK is not installed* the bundled file is missing (a developer build, a computer that is not arm64 or amd64, or a file deleted): reinstall the package, or install `libasi` (Debian *non-free*, Ubuntu *multiverse*, already on in Raspberry Pi OS) or point `RUSTFLARE_ASI_LIB` at ZWO's library. Player One's filter wheel library (`libPlayerOnePW.so`) ships there too: if the status bar says *Player One filter wheel found: its SDK is not installed*, reinstall the package, or copy `libPlayerOnePW.so` from Player One's filter wheel SDK to `/usr/local/lib` (and run `sudo ldconfig`), or set `RUSTFLARE_PLAYERONE_WHEEL_LIB` to it. A ZWO filter wheel gives *ZWO filter wheel found: its SDK is not installed*; the diagnostics file says "a ZWO device is plugged in but the ZWO SDK is not installed".
 - A ZWO SDK that "could not be loaded" is not the same as one that is missing: the message lists what the system said for every file name tried (wrong architecture, a library it needs that is not installed such as `libusb-1.0-0`). A camera that is on the USB bus but not listed, with an SDK that loaded, means an SDK too old for that model: the bundled 1.42 knows the ASI462MM, an older one named by `RUSTFLARE_ASI_LIB` (or the distribution's 1.27 when the bundled file is absent) does not. The camera self-test in the diagnostics file (`rustflare-diag`) says which SDK version was loaded, and from where.
-- ToupTek cameras and filter wheels use ToupTek's `libtoupcam`, which the package ships in `/opt/rustflare/lib` (SDK 60.33015.20261024; ToupTek is acknowledged in More, *About*). If the app says the ToupTek SDK is not installed, this package has no copy for your computer (a developer build, or a CPU that is neither arm64 nor amd64): reinstall the package, or install INDI's `libtoupcam` package, or set `RUSTFLARE_TOUPCAM_LIB` to the `libtoupcam.so` of ToupTek's SDK (`linux/x64`, or `linux/arm64/glibc` on a Pi).
+- ToupTek cameras and filter wheels use ToupTek's `libtoupcam`, which the package ships in `/opt/rustflare/lib` (SDK 60.33015.20261024; ToupTek is acknowledged in Settings, *Help and records*). If the app says the ToupTek SDK is not installed, this package has no copy for your computer (a developer build, or a CPU that is neither arm64 nor amd64): reinstall the package, or install INDI's `libtoupcam` package, or set `RUSTFLARE_TOUPCAM_LIB` to the `libtoupcam.so` of ToupTek's SDK (`linux/x64`, or `linux/arm64/glibc` on a Pi).
 - QHY cameras are **supported but untested**: nobody on the project has had one yet, so the first real report decides. QHY's library and its camera firmware ship in `/opt/rustflare/lib`; a blank QHY camera (USB vendor `1618` in `lsusb`) first has its firmware uploaded by the app (the log says *QHY: uploading firmware*; the camera appears in the list a few seconds later). If it does not appear, or the status bar says *QHY camera found: its SDK is not installed*, follow [Hardware, QHY cameras](../reference/hardware.md#qhy-cameras) (the udev and `fxload` route for a model where the upload does not work) and open an issue with the output of `rustflare-server --diag-cameras` (stop the app first: `sudo systemctl stop rustflare`). Never run the `install.sh` of QHY's SDK: it replaces the system's `fxload`.
 - A Player One SDK error that used to stop the whole app (after the camera dropped off the bus) now shows as a camera error beginning "Player One SDK:"; the app treats it as a dropped camera and reconnects.
 - The simulated camera is always there. If only that appears, the real camera is not visible to the computer (`lsusb` shows whether it is; in a virtual machine the USB device must be passed through).
@@ -36,7 +36,7 @@ The notes chip on the picture says so (*Clock off 3 min*). The iOptron HAE69C ha
 
 ### Go to Sun refuses
 
-Set your site (More > Site), check that the Sun is above the horizon, and check the clock (below). It also refuses while a recording is running.
+Set your site (Settings > Site and clock), check that the Sun is above the horizon, and check the clock (below). It also refuses while a recording is running.
 
 ### Tracking is off after a restart
 
@@ -72,7 +72,7 @@ The AM3 stops tracking at its own limit past the meridian (about 19 minutes on 2
 
 ## Recording and storage
 
-- *Storage not available*: the drive is not mounted. Reconnect it or choose another in More > Storage.
+- *Storage not available*: the drive is not mounted. Reconnect it or choose another in Settings > Storage.
 - **Disk full**: recording stops cleanly below 50 MB free, keeping the frames, and will not start below 200 MB. Free up space or pick another drive.
 - **The drive cannot be written**: after `sudo apt install` the service runs as the installing user. If another user owns the drive, run `sudo rustflare-user <your-login>`.
 - **The recording stops at 4 GB**: not a stop. FAT32 sticks cannot hold bigger files, so the recording continues in `_part2`, `_part3` files. exFAT or ext4 avoids the split (RustFlare never formats a drive).
@@ -80,7 +80,7 @@ The AM3 stops tracking at its own limit past the meridian (about 19 minutes on 2
 
 ## Stacking from memory
 
-**It says "bursts are recorded as video and not stacked from memory".** The stacker was not running or not connected, a burst was too big for the RAM buffer, or a stack could not finish in time. The message in the status bar gives the reason; nothing was lost. Check `systemctl status rustflare-stack`, and More > RAM buffer.
+**It says "bursts are recorded as video and not stacked from memory".** The stacker was not running or not connected, a burst was too big for the RAM buffer, or a stack could not finish in time. The message in the status bar gives the reason; nothing was lost. Check `systemctl status rustflare-stack`, and Settings > Advanced > RAM buffer.
 
 **A colour burst fell back to video.** The stacker stacks colour recordings ([Stacking](stacking.md#colour-cameras)) since 0.21; before that every colour burst was written as video. If a colour burst still falls back to video, read the message: a colour stack takes about twice the time of a mono one, so "it would not be finished before the next burst overwrote it" is likelier with a big colour frame; use fewer frames per burst or a smaller region of interest.
 
@@ -90,7 +90,7 @@ The AM3 stops tracking at its own limit past the meridian (about 19 minutes on 2
 
 ## Clock and site
 
-The Pi computes where the Sun is from its clock and your site. Without a network the clock may be wrong, and Go to Sun then points the wrong way. More > Site shows whether the clock is synchronised. A Pi with no network and no battery-backed clock needs a network connection at least once to set it.
+The Pi computes where the Sun is from its clock and your site. Without a network the clock may be wrong, and Go to Sun then points the wrong way. Settings > Site and clock shows whether the clock is synchronised. A Pi with no network and no battery-backed clock needs a network connection at least once to set it.
 
 ## The page will not load
 
@@ -100,7 +100,7 @@ The Pi computes where the Sun is from its clock and your site. Without a network
 
 ## Location button does nothing
 
-This page is not a secure page, so the browser will not share this device's location, and RustFlare does not offer the button (Aim's *Set your site first* and More > Site say so and make **Type it in** the main action). Type the latitude and longitude. A remote link (Tailscale or Cloudflare, planned) will serve a secure page.
+This page is not a secure page, so the browser will not share this device's location, and RustFlare does not offer the button (Aim's *Set your site first* and Settings > Site and clock say so and make **Type it in** the main action). Type the latitude and longitude. A remote link (Tailscale or Cloudflare, planned) will serve a secure page.
 
 ## The camera or the drive keeps dropping off
 
@@ -118,7 +118,7 @@ Likely causes: the USB link, cable, port or hub (`dmesg` or `journalctl -k` show
 
 Signs: the camera (or the capture drive) disconnects and comes back under load, sometimes every few minutes, while the Pi's input voltage looks normal; `usb usbN-portM: over-current change` lines in `journalctl -k` or `dmesg` (all ports at once means the Pi cut their power); `clear halt failed` from libusb; the camera dropping with a short cable and a good port.
 
-Why: a Raspberry Pi 5 gives its USB ports **600 mA in total** unless it knows that the power supply can deliver 5 A. With a supply it does not recognise as 5 V / 5 A (many good adapters that deliver 5 A are not recognised), the limit stays at 600 mA, and a camera plus a bus-powered drive can ask for more. **More > Power and computer** says *USB current limit: default* or *lifted*, and the diagnostics file (**More > Send diagnostics**) records it with the supply's input voltage and any over-current lines.
+Why: a Raspberry Pi 5 gives its USB ports **600 mA in total** unless it knows that the power supply can deliver 5 A. With a supply it does not recognise as 5 V / 5 A (many good adapters that deliver 5 A are not recognised), the limit stays at 600 mA, and a camera plus a bus-powered drive can ask for more. **Settings > Power and computer** says *USB current limit: default* or *lifted*, and the diagnostics file (**Settings > Help and records > Send diagnostics**) records it with the supply's input voltage and any over-current lines.
 
 What to do, in this order:
 
@@ -126,13 +126,13 @@ What to do, in this order:
 2. **A powered USB 3 hub** for the camera or the drive is the safe fix whatever the supply: they draw their power from the hub and not from the Pi.
 3. **Only if the supply is verified,** the Pi can be told to allow its ports the full 1.6 A: add `usb_max_current_enable=1` under `[all]` in `/boot/firmware/config.txt` (keep a copy of the file first) and reboot. `vcgencmd get_config usb_max_current_enable` then says `1`.
 
-**Do not lift the limit without verifying the supply.** With a supply that cannot deliver 5 A at 5 V the ports can then draw more than the supply gives: the Pi browns out under load (under-voltage, resets, a camera that disappears, a drive that comes back read-only or corrupted, a damaged SD card), and a cheap adapter can overheat. If you are not sure, leave it at the default and use a powered hub. After changing it, watch the input voltage in More > Power and computer during a long recording: it should stay above about 4.9 V, with no *under-voltage* and `vcgencmd get_throttled` at `0x0`.
+**Do not lift the limit without verifying the supply.** With a supply that cannot deliver 5 A at 5 V the ports can then draw more than the supply gives: the Pi browns out under load (under-voltage, resets, a camera that disappears, a drive that comes back read-only or corrupted, a damaged SD card), and a cheap adapter can overheat. If you are not sure, leave it at the default and use a powered hub. After changing it, watch the input voltage in Settings > Power and computer during a long recording: it should stay above about 4.9 V, with no *under-voltage* and `vcgencmd get_throttled` at `0x0`.
 
 On the maintainer's Pi 5, a 5.1 V / 5 A adapter with `usb_max_current_enable=1` ended camera drops that had happened every 2 to 23 minutes (an hour and more without one afterwards); it is one rig, so treat it as an example and not as a guarantee.
 
 ### A small x86 computer, a laptop or a virtual machine: the camera is not found, or drops off
 
-Check these first (More > Send diagnostics collects them for you; `usb.txt` and `system.txt`):
+Check these first (Settings > Help and records > Send diagnostics collects them for you; `usb.txt` and `system.txt`):
 
 1. **Is the camera on the bus at all?** `lsusb` (package `usbutils`, installed with RustFlare) lists it: a ZWO camera as `03c3:`, a Player One as `a0a0:`. Not listed: another cable, another port (a USB 3 port directly on the computer, not a hub or a front-panel extension), and for a virtual machine pass the USB device through to it.
 2. **At USB 3 speed?** `lsusb -t` should say `5000M` for a USB 3 camera. `480M` means it fell back to USB 2 (cable, port or hub).
@@ -144,9 +144,9 @@ The kernel's `dmesg.txt` shows a camera that resets (`USB disconnect`, then `new
 
 ## The drive was pulled without ejecting
 
-Pulling the USB drive during a recording stops the recording cleanly and keeps what was already written (the SER header is updated every 50 frames, so the file opens; `scripts/ser-repair.py` repairs a file that was cut earlier). The frames still in memory are lost, and the app says so until you dismiss it. Afterwards More > Storage names the problem in words:
+Pulling the USB drive during a recording stops the recording cleanly and keeps what was already written (the SER header is updated every 50 frames, so the file opens; `scripts/ser-repair.py` repairs a file that was cut earlier). The frames still in memory are lost, and the app says so until you dismiss it. Afterwards Settings > Storage names the problem in words:
 
-- **"was unplugged without being ejected"**: the mount is left over from the removed drive. Plug the drive in again; if it appears under a new name the app finds it by its label, otherwise choose it in More > Storage.
+- **"was unplugged without being ejected"**: the mount is left over from the removed drive. Plug the drive in again; if it appears under a new name the app finds it by its label, otherwise choose it in Settings > Storage.
 - **"is mounted read-only: the filesystem has errors"**: the kernel found errors in the drive's filesystem, which is what a pulled drive comes back as. Nothing can be recorded to it until it is checked: unmount it and run `sudo fsck.vfat -a /dev/sdX1` on the Pi (the message gives the device), then plug it in again.
 
-Use **Eject drive** (More > Storage) to avoid all of this.
+Use **Eject drive** (Settings > Storage) to avoid all of this.

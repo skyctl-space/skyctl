@@ -86,7 +86,7 @@ test.describe('Aim tab', () => {
     await expect(page.locator('#why-site').getByRole('button', { name: 'Type it in' })).toBeVisible()
     await page.locator('summary', { hasText: 'Meridian flip' }).first().click()
     await expect(panel(page).getByRole('button', { name: 'Use my location' })).toHaveCount(1)
-    await expect(panel(page).getByText('Set your site (More, Site)')).toHaveCount(0)
+    await expect(panel(page).getByText('Set your site (Settings, Site and clock)')).toHaveCount(0)
     await expect(page.locator('details.disc', { has: page.locator('.disc-title', { hasText: 'Meridian flip' }) }).locator('.disc-sum').first()).toContainText('needs your site')
   })
 

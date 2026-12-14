@@ -60,7 +60,7 @@ The camera's controls arrive from the driver with an English label. The page sho
 2. **Keep every `{parameter}`** (the names are English; move them where the sentence wants them), **every number and every unit**, and every `<b>`, `<code>` tag. The check fails otherwise, and says which.
 3. **Terms that stay in English** (the list below): write them as in English; put `*stars*` around them where the language's decision says italics. The page draws them in italics (`<em lang="en">`).
 4. Follow the glossary of decisions below; if a term is not in it, **decide once and add it to the list** in the same pull request, so the next string uses the same word. Do not decide per string.
-5. Check the screen: switch the language (the **EN / ES / FR** control in the header, or More, Language), look at every place the string appears at 320, 360 and desktop width with `qps` (below). French and Spanish run 20 to 30 % longer than English: **shorten the translation before changing the CSS**.
+5. Check the screen: switch the language (Settings, Language, behind the gear in the header; or open `#settings/language`), look at every place the string appears at 320, 360 and desktop width with `qps` (below). French and Spanish run 20 to 30 % longer than English: **shorten the translation before changing the CSS**.
 6. `node web/scripts/check-i18n.mjs` must pass.
 
 **The pseudo-locale.** `localStorage.setItem('rf-lang', 'qps')` (a test, or the browser's console) shows every English text accented and about 40 % longer: it is how the fixed screen (ADR 0022) and the narrow phone layout are checked without a translation. It is not offered in the language list.

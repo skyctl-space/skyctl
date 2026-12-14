@@ -3259,7 +3259,7 @@ impl Engine {
                 Ok(json!({ "armed": self.cooler_off_armed.is_some() }))
             }
             Command::EclipseNext { days } => {
-                let st = self.site.ok_or("the site is not set (More, Site): the eclipse times need to know where you are")?;
+                let st = self.site.ok_or("the site is not set (Settings, Site and clock): the eclipse times need to know where you are")?;
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
                 let days = days.clamp(1.0, 3700.0);
                 Ok(match rustflare_tracking::eclipse::next_eclipse(now, days, st.latitude, st.longitude) {
@@ -4031,7 +4031,7 @@ impl Engine {
                     None => ("the Sun", "sun", TrackingRate::Solar),
                     Some(b) => (b.name(), b.id(), if b == rustflare_tracking::bodies::Body::Moon { TrackingRate::Lunar } else { TrackingRate::Sidereal }),
                 };
-                let site = self.site.ok_or("set your site first: More > Site (latitude and longitude)")?;
+                let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
                 self.refresh_ntp(true);
                 if self.ntp_sync == Some(false) && !allow_unsynced_clock {
                     return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_2", &[("name", crate::msg::term(id))]));
@@ -4101,7 +4101,7 @@ impl Engine {
                 }
                 let body = if target == "sun" { None } else { Some(rustflare_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
                 let name = match body { None => "the Sun", Some(rustflare_tracking::bodies::Body::Moon) => "the Moon", Some(b) => b.name() };
-                let site = self.site.ok_or("set your site first: More > Site (latitude and longitude)")?;
+                let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
                 self.refresh_ntp(true);
                 if self.ntp_sync == Some(false) && !allow_unsynced_clock {
                     return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_3", &[("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() }))]));
@@ -5045,7 +5045,7 @@ impl Engine {
         if busy && low && self.low_mem_noticed.map_or(true, |t| t.elapsed() >= Duration::from_secs(1800)) {
             self.low_mem_noticed = Some(Instant::now());
             let f = |v: Option<u64>| v.map_or("unknown".to_string(), |v| format!("{v} MB"));
-            self.notice("warning", format!("Memory is running low: {} free; the recorder holds {}, the stacker {}, the frame buffer {}. The kernel may stop the stacker, or the recorder, to get memory back. Stop the recording and start it again to give memory back, or lower the RAM buffer in More.", f(m.available_mb), f(m.app_rss_mb), f(m.stacker_rss_mb), f(m.ring_mb)));
+            self.notice("warning", format!("Memory is running low: {} free; the recorder holds {}, the stacker {}, the frame buffer {}. The kernel may stop the stacker, or the recorder, to get memory back. Stop the recording and start it again to give memory back, or lower the RAM buffer in Settings, Advanced.", f(m.available_mb), f(m.app_rss_mb), f(m.stacker_rss_mb), f(m.ring_mb)));
         }
     }
     /// Re-reads the region of interest from the camera into the status.
@@ -5438,7 +5438,7 @@ impl Engine {
         if self.mount.is_none() {
             return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
-        let site = self.site.ok_or("set your site first: More > Site (latitude and longitude), or Use my location on the Aim tab")?;
+        let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude), or Use my location on the Aim tab")?;
         self.require_not_parked()?;
         if self.mount_state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() {
             return Err(crate::msg::keyed("error.the_mount_is_slewing_wait_until", &[]));
@@ -8975,7 +8975,7 @@ impl Engine {
         if !self.bridge.connected() {
             why = Some("the stacker is not connected".into());
         } else if expected + 8.0 > self.buffer_cap as f64 {
-            why = Some(format!("a burst of about {expected:.0} frames does not fit in the RAM buffer ({} frames): raise the buffer in More > RAM buffer", self.buffer_cap));
+            why = Some(format!("a burst of about {expected:.0} frames does not fit in the RAM buffer ({} frames): raise the buffer in Settings, Advanced > RAM buffer", self.buffer_cap));
         }
         if why.is_none() {
             self.guard_outstanding(&job.sink, job.sink_no, expected, fps);

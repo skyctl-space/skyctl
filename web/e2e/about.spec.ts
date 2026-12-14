@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { resetSimulators } from './reset'
+import { openSettings, resetSimulators } from './reset'
 
-// More, About: the version and the acknowledgement of ToupTek's SDK that ToupTek support asked for when it allowed us to ship libtoupcam (ADR 0043,
+// Settings, Help and records, Version and acknowledgements: the version and the acknowledgement of ToupTek's SDK that ToupTek support asked for when it allowed us to ship libtoupcam (ADR 0043,
 // addendum, 2026-12-14): the name of the SDK, its version and who it belongs to. On the test server nothing is loaded, so the version is the packaged one
 // from vendor/sdk-manifest.json.
 
@@ -9,10 +9,9 @@ test.beforeEach(async ({ page }) => { await resetSimulators(page) })
 
 test('About acknowledges the ToupTek SDK with its version', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('tab', { name: /^More/ }).click()
-  const d = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: /^About$/ }) })
+  await openSettings(page, 'help')
+  const d = page.getByTestId('help-about')
   await expect(d).toBeVisible()
-  if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').click()
   const status = await (await page.request.get('/api/status')).json()
   expect(status.toupcam_sdk.version, 'the status names the SDK version').toMatch(/^60\.\d+\.\d{8}$/)
   await expect(d.getByTestId('about-version')).toContainText(`RustFlare ${status.version}`)

@@ -37,3 +37,20 @@ export async function tool(page: Page, item: Locator): Promise<Locator> {
   }
   return item
 }
+
+/**
+ * Opens a section of Settings through the gear (the way a person does it): the gear, then the section's row. Works on a phone (the sheet's list, then the
+ * page) and on a desktop (the dialog's list). Returns the page's locator. A section that is already open is left as it is.
+ */
+export async function openSettings(page: Page, id: string): Promise<Locator> {
+  const dlg = page.getByRole('dialog', { name: 'Settings', exact: true })
+  if (!(await dlg.count())) await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(dlg).toBeVisible()
+  const pg = page.getByTestId('settings-page')
+  if ((await pg.count()) && (await pg.getAttribute('data-section')) === id) return pg
+  const back = page.getByRole('button', { name: 'Back to the list of settings' })
+  if (await back.count()) await back.click()
+  await page.getByTestId(`settings-row-${id}`).click()
+  await expect(pg).toHaveAttribute('data-section', id)
+  return pg
+}

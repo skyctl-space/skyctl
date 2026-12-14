@@ -8,7 +8,7 @@
  * want first (camera open, mount connected, Sun in view and tracked, calibrated, holding; a few finished stacks), then run it.
  * Works on the simulators too, which is how to try it. Needs Playwright: run it from web/ (`cd web && node ../scripts/screenshots.cjs ...`)
  * with PLAYWRIGHT_BROWSERS_PATH set as for the e2e tests. Output: PNG at 3x for phones; convert with `cwebp -q 88` before committing.
- * Privacy: it never opens More > Site or the device cards' "This unit" rows (site coordinates, serial numbers) and blurs any text that
+ * Privacy: it never opens Settings > Site and clock or the device cards' "This unit" rows (site coordinates, serial numbers) and blurs any text that
  * matches a coordinate, a serial or an address, as a second guard. Look at every picture before it goes into git.
  */
 const path = require('path')

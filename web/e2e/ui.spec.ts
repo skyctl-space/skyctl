@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { resetSimulators, stopCapture, tool } from './reset'
+import { openSettings, resetSimulators, stopCapture, tool } from './reset'
 
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
@@ -378,10 +378,9 @@ test('the tags in folder names are listed, can be renamed, and a bad one is refu
     expect((await put(page, '/tags', { scope: 'camera', full: cam.full, tag: 'camx' })).ok()).toBe(true)
     await expect.poll(async () => (await post(page, '/capture/sequence', { name: 'tagtest', frames: 4, format: 'ser' })).text(), { timeout: 10_000 }).toContain('buffer_frames')
     await expect.poll(async () => (await (await page.request.get('/api/status')).json()).capture.last_file as string | null ?? '', { timeout: 20_000 }).toMatch(/sun_ha_camx(_[^/]+)?\/seq_\d{6}_tagtest\.ser$/)
-    // the editor in More shows it
+    // the editor in Settings, Help and records shows it
     await page.goto('/')
-    await page.getByRole('tab', { name: /^More/ }).click()
-    await openMoreItem(page, 'Logs and folder names')
+    await openSettings(page, 'help')
     await expect(page.getByLabel(cam.full)).toHaveValue('camx')
   } finally {
     await put(page, '/tags', { scope: 'camera', full: cam.full, tag: cam.tag })
@@ -990,8 +989,7 @@ test('the Pi\'s own disk can be recorded to, and always keeps a reserve free', a
   expect((await put(page, '/storage/reserve', { gb: 5 })).status()).toBe(200)
   expect((await get()).current.reserve_bytes).toBe(5_000_000_000)
   await page.goto('/')
-  await page.getByRole('tab', { name: /^More/ }).click()
-  await openMoreItem(page, 'Storage')
+  await openSettings(page, 'storage')
   await expect(page.locator('summary', { hasText: 'SD card: short bursts only' })).toBeVisible()
   await expect(page.getByLabel('Keep this much free (GB)')).toHaveValue('5')
   await put(page, '/storage/reserve', { gb: 2 })
@@ -1089,7 +1087,7 @@ test('USB trouble older than an hour is not shown', async ({ page }) => {
 })
 
 
-test('More, Storage: Eject drive sits beside the drive name, says what it does, and "Safe to unplug" stays after it worked', async ({ page }) => {
+test('Settings, Storage: Eject drive sits beside the drive name, says what it does, and "Safe to unplug" stays after it worked', async ({ page }) => {
   const st = { ejected: false }
   const drive = { path: '/media/x/DRIVE/rustflare', label: 'DRIVE', mount_point: '/media/x/DRIVE', fstype: 'exfat', total: 1e12, free: 5e11, max_file_bytes: null, available: true, problem: null as string | null, internal: false, reserve_bytes: 0, link_mbps: 5000 }
   await page.route('**/api/storage', async (route) => {
@@ -1099,8 +1097,7 @@ test('More, Storage: Eject drive sits beside the drive name, says what it does, 
   })
   await page.route('**/api/storage/eject', async (route) => { st.ejected = true; await route.fulfill({ json: { message: 'Safe to remove the drive.' } }) })
   await page.goto('/')
-  await page.getByRole('tab', { name: /^More/ }).click()
-  await openMoreItem(page, 'Storage')
+  await openSettings(page, 'storage')
   const eject = page.getByRole('button', { name: 'Eject drive', exact: true })
   await expect(eject).toBeVisible()
   await expect(page.getByText('flushes and unmounts the drive so you can unplug it')).toBeVisible()
@@ -1935,16 +1932,19 @@ test('the Record tab opens with what Start will record and one row per decision,
   await doneSheet(page)
 })
 
-test('More has four groups, no Display row, one Advanced row and one Logs and folder names row; Display is a card on the picture', async ({ page }) => {
+test('More has two groups and no row for what moved to Settings; Advanced is a Settings page; Display is a card on the picture', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^More/ }).click()
-  for (const g of ['Before you start (set once)', 'This session', 'Help and records']) await expect(page.getByRole('heading', { name: g })).toBeVisible()
+  for (const g of ['Before you start (set once)', 'This session']) await expect(page.getByRole('heading', { name: g })).toBeVisible()
+  for (const g of ['Computer', 'Help and records']) await expect(page.getByRole('heading', { name: g })).toHaveCount(0)
   const titles = page.locator('details.disc > summary .disc-title')
   await expect(titles.filter({ hasText: /^Display$/ })).toHaveCount(0)
-  for (const t of ['Advanced', 'Logs and folder names']) await expect(titles.filter({ hasText: new RegExp(`^${t}$`) })).toHaveCount(1)
-  for (const t of ['RAM buffer', 'Startup', 'Session log', 'Folder names']) await expect(titles.filter({ hasText: new RegExp(`^${t}$`) })).toHaveCount(0)
-  await openMoreItem(page, 'Advanced')
+  for (const t of ['Advanced', 'Logs and folder names', 'Site and clock', 'Storage', 'Power and computer', 'Send diagnostics', 'Guides and glossary', 'Language', 'About']) await expect(titles.filter({ hasText: new RegExp(`^${t}$`) }), t).toHaveCount(0)
+  for (const t of ['Optical setup', 'Stacking', 'Plate solving', 'Eclipse', 'Sequences']) await expect(titles.filter({ hasText: new RegExp(`^${t}$`) }), t).toHaveCount(1)
+  await openSettings(page, 'advanced')
+  for (const t of ['RAM buffer', 'Startup']) await expect(page.getByRole('heading', { name: t })).toBeVisible()
   await expect(page.getByLabel('RAM buffer in MB')).toBeVisible()
+  await page.keyboard.press('Escape')
   // the picture's Display button opens a card with the settings
   await (await tool(page, page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Display' }))).click()
   await expect(page.getByTestId('display-card').getByRole('switch', { name: 'Auto-stretch' })).toBeVisible()
