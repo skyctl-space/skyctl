@@ -122,9 +122,9 @@ pub const FAR_FROM_MOUNT_ARCMIN: f64 = 60.0;
 /// The line on the card after a solve.
 pub fn solved_message(seconds: f64, offset_arcmin: Option<f64>) -> String {
     match offset_arcmin {
-        Some(o) if o >= FAR_FROM_MOUNT_ARCMIN => format!("Solved in {seconds:.0} s: the mount is {:.1}° from where it believes it points. Sync it to the solved position (or Sync and go to a target) to correct it.", o / 60.0),
-        Some(o) => format!("Solved in {seconds:.0} s: the mount is {o:.1}′ from where the picture points."),
-        None => format!("Solved in {seconds:.0} s."),
+        Some(o) if o >= FAR_FROM_MOUNT_ARCMIN => crate::msg::keyed("solve.solved_far", &[("seconds", format!("{seconds:.0}")), ("degrees", format!("{:.1}", o / 60.0))]),
+        Some(o) => crate::msg::keyed("solve.solved_offset", &[("seconds", format!("{seconds:.0}")), ("arcmin", format!("{o:.1}"))]),
+        None => crate::msg::keyed("solve.solved", &[("seconds", format!("{seconds:.0}"))]),
     }
 }
 

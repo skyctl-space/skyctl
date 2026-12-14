@@ -266,7 +266,7 @@ impl Engine {
             std::thread::Builder::new().name("plate-solve".into()).spawn({ let cancel = cancel.clone(); move || { let _ = tx.send(platesolve::solve(&solver, &frame, &req, &work, &cancel)); } }).map_err(|e| format!("cannot start the solver: {e}"))?;
         }
         self.solve_job = Some(SolveJob { rx, scale_divisor: if !simulated && bayer { 2.0 } else { 1.0 }, blind, progress, frame_at, started: Instant::now(), mount_date, simulated, cancel });
-        self.status.solve = Some(SolveStatus { phase: "solving", message: "Solving the picture…".into(), at_unix: now, seconds: Some(0.0), limit_seconds: Some(SOLVE_LIMIT.as_secs() as u32), stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated });
+        self.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "solving", message: crate::msg::keyed("solve.solving", &[]), at_unix: now, seconds: Some(0.0), limit_seconds: Some(SOLVE_LIMIT.as_secs() as u32), stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated });
         self.last_solve = None;
         self.exposure_astrometry = None;
         self.event("plate_solve", json!({ "started": true, "simulated": simulated, "mount_date": mount_date }));
@@ -313,16 +313,16 @@ impl Engine {
                 self.last_solve = Some(SolvedPosition { ra_date: ra, dec_date: dec, mount_date: job.mount_date, at: Instant::now() });
                 self.exposure_astrometry = Some(ExposureAstrometry { frame_at: job.frame_at, wcs: sol.wcs.clone(), mount_date: job.mount_date, solved_date: (ra, dec), stars: sol.stars, offset_arcmin: offset });
                 let message = platesolve::solved_message(seconds, offset);
-                self.status.solve = Some(SolveStatus { phase: "solved", message, at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: sol.stars, ra_hours: Some(ra), dec_deg: Some(dec), ra_j2000_hours: Some(sol.ra_j2000_hours), dec_j2000_deg: Some(sol.dec_j2000_deg),
+                self.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "solved", message, at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: sol.stars, ra_hours: Some(ra), dec_deg: Some(dec), ra_j2000_hours: Some(sol.ra_j2000_hours), dec_j2000_deg: Some(sol.dec_j2000_deg),
                     offset_arcmin: offset, rotation_deg: sol.rotation_deg, scale_arcsec_px: true_scale, synced: false, simulated: job.simulated });
             }
             Err(e) if e == platesolve::CANCELLED => {
                 self.event("plate_solve", json!({ "cancelled": true, "seconds": (seconds * 10.0).round() / 10.0, "simulated": job.simulated }));
-                self.status.solve = Some(SolveStatus { phase: "cancelled", message: "Cancelled.".into(), at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated: job.simulated });
+                self.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "cancelled", message: crate::msg::keyed("solve.cancelled", &[]), at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated: job.simulated });
             }
             Err(e) => {
                 self.event("plate_solve", json!({ "solved": false, "seconds": (seconds * 10.0).round() / 10.0, "error": e }));
-                self.status.solve = Some(SolveStatus { phase: "failed", message: e, at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated: job.simulated });
+                self.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "failed", message: e, at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated: job.simulated });
             }
         }
         self.publish();

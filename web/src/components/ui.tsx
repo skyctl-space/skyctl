@@ -194,9 +194,9 @@ export function Snow({ title = t('ui.cooler_on') }: { title?: string }) {
 /** "about 40 s left", "about 2 min left": the stacker's own estimate; null when none is known. A stack that has run longer than expected says so. */
 export function stackLeftText(seconds: number | null | undefined): string | null {
   if (seconds == null) return null
-  if (seconds < 1.5) return 'finishing up'
-  if (seconds < 90) return `about ${Math.round(seconds / 5) * 5 || 5} s left`
-  return `about ${Math.round(seconds / 60)} min left`
+  if (seconds < 1.5) return t('ui.finishing_up')
+  if (seconds < 90) return t('ui.about_seconds_s_left', { seconds: Math.round(seconds / 5) * 5 || 5 })
+  return t('ui.about_seconds_min_left', { seconds: Math.round(seconds / 60) })
 }
 
 /**
@@ -227,5 +227,5 @@ export function stackingNote(status: Status): string {
   const n = status.after_burst?.stacking ?? 0
   if (n <= 0) return ''
   const left = stackLeftText(status.after_burst?.stack_left_s)
-  return ` · stacking ${n === 1 ? 'a burst' : `${n} bursts`} from memory${left ? `, ${left}` : ''}`
+  return ` · stacking ${n === 1 ? t('ui.a_burst') : t('ui.number_bursts', { number: n })} from memory${left ? `, ${left}` : ''}`
 }

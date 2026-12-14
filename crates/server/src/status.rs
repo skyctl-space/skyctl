@@ -725,6 +725,11 @@ pub struct SolveStatus {
     /// "solving", "solved", "failed" or "cancelled" (the user pressed Cancel).
     pub phase: &'static str,
     pub message: String,
+    /// The key and parameters of `message` when it has them (ADR 0053).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_params: Option<serde_json::Map<String, serde_json::Value>>,
     pub at_unix: f64,
     /// While solving: the seconds since it started (updated every second); after: how long it took.
     pub seconds: Option<f64>,

@@ -82,7 +82,7 @@ export interface Status {
     dir: string
   }
   /** The last plate solve: where the picture points and how far the mount is from that. */
-  solve?: { phase: 'solving' | 'solved' | 'failed' | 'cancelled'; message: string; at_unix: number; seconds: number | null; limit_seconds?: number | null; stars: number | null; ra_hours: number | null; dec_deg: number | null; ra_j2000_hours: number | null; dec_j2000_deg: number | null; offset_arcmin: number | null; rotation_deg: number | null; scale_arcsec_px: number | null; synced: boolean; simulated: boolean } | null
+  solve?: { phase: 'solving' | 'solved' | 'failed' | 'cancelled'; message: string; message_key?: string; message_params?: Params; at_unix: number; seconds: number | null; limit_seconds?: number | null; stars: number | null; ra_hours: number | null; dec_deg: number | null; ra_j2000_hours: number | null; dec_j2000_deg: number | null; offset_arcmin: number | null; rotation_deg: number | null; scale_arcsec_px: number | null; synced: boolean; simulated: boolean } | null
   flip?: FlipStatus | null
   sun_held?: boolean
   auto_flip?: { enabled: boolean; record_min: number; flip_min: number; stage: 'off' | 'waiting' | 'recorded' | 'flipping' | 'done' | 'late'; message: string; resume_pending: boolean }

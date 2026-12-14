@@ -194,13 +194,13 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
     const pct = c.buffer_capacity ? Math.round((c.buffer_queued / c.buffer_capacity) * 100) : 0
     const drain = drainOf(status)
     out.push(
-      <Widget key="buffer" id="buffer" label="RAM buffer" w={w('buffer')} api={api}
-        mini={<span>Buffer <b className="cv">{pct}%</b></span>}>
-        <div><b>Buffer</b> {drain?.kind === 'writing' ? <span className="warn-text">flushing</span> : drain?.kind === 'stacking' ? <span className="warn-text">stacking from memory{drain.left ? `, ${drain.left}` : ''}</span> : drain?.kind === 'finishing' ? <span className="warn-text">finishing the files</span> : null}</div>
-        <progress max={c.buffer_capacity || 1} value={c.buffer_queued} className="buf" aria-label="RAM buffer in use" />
-        <div className="muted">{c.buffer_queued}/{c.buffer_capacity} frames</div>
-        {(c.dropped ?? 0) > 0 && <div className="bad-text"><b>{c.dropped}</b> dropped</div>}
-        {(c.state !== 'flushing' || c.buffer_queued > 0) && <div><b className="cv">{c.disk_mb_s.toFixed(0)}</b> <span className="cl">MB/s to storage</span></div>}
+      <Widget key="buffer" id="buffer" label={tx('hud.ram_buffer')} w={w('buffer')} api={api}
+        mini={<span>{tx('hud.buffer')}{' '}<b className="cv">{pct}%</b></span>}>
+        <div>{rich('hud.buffer_2')}{' '}{drain?.kind === 'writing' ? <span className="warn-text">{tx('hud.flushing')}</span> : drain?.kind === 'stacking' ? <span className="warn-text">{tx('hud.stacking_from_memory')}{drain.left ? `, ${drain.left}` : ''}</span> : drain?.kind === 'finishing' ? <span className="warn-text">{tx('hud.finishing_the_files')}</span> : null}</div>
+        <progress max={c.buffer_capacity || 1} value={c.buffer_queued} className="buf" aria-label={tx('hud.ram_buffer_in_use')} />
+        <div className="muted">{tx('hud.buffer_queued_buffer_capacity_frames', { buffer_queued: c.buffer_queued, buffer_capacity: c.buffer_capacity })}</div>
+        {(c.dropped ?? 0) > 0 && <div className="bad-text">{rich('hud.dropped_dropped', { dropped: c.dropped })}</div>}
+        {(c.state !== 'flushing' || c.buffer_queued > 0) && <div><b className="cv">{c.disk_mb_s.toFixed(0)}</b> <span className="cl">{tx('hud.mb_s_to_storage')}</span></div>}
       </Widget>,
     )
   }

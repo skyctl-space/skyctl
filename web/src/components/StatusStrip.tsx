@@ -286,7 +286,7 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   useEffect(() => { if (!running && !c.paused) setAsking(null) }, [running, c.paused])
   const pause = () => { api('POST', '/capture/pause').catch((e) => reportError(e, tx('statusstrip.pause'))) }
   const after = afterText(status)
-  const burstText = c.burst != null ? `Burst ${c.burst}${c.bursts_total ? tx('statusstrip.of_bursts_total', { bursts_total: c.bursts_total }) : ''}` : ''
+  const burstText = c.burst != null ? (c.bursts_total ? tx('statusstrip.burst_of_total', { burst: c.burst, total: c.bursts_total }) : tx('statusstrip.burst_n', { burst: c.burst })) : ''
 
   if (asking) return <StopAsk status={status} discard={asking === 'discard'} onKeep={() => setAsking(null)} onConfirm={() => { setAsking(null); onStop() }} />
   const rp = c.resume_pending
@@ -310,20 +310,20 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   if (!running && !stopping && c.state !== 'flushing') return null
   const drain = drainOf(status)
   if (drain) {
-    const lead = drain.stopping ? 'Stopping: ' : 'Saving: '
+    const lead = drain.stopping ? tx('statusstrip.stopping') : tx('statusstrip.saving_2')
     let line: string
     let sub: string
     if (drain.kind === 'writing') {
       line = `${lead}writing ${drain.frames} frame${drain.frames === 1 ? '' : 's'}`
-      sub = 'Finishing the files · nothing is lost · safe to unplug when this is done'
+      sub = tx('statusstrip.finishing_the_files_nothing_is')
     } else if (drain.kind === 'stacking') {
       // a stack from memory is running: say so, with what is left when the stacker can estimate it (the drive is not safe to unplug before the stack is saved)
-      const what = drain.stopping ? `stacking ${drain.bursts} burst${drain.bursts === 1 ? '' : 's'}` : drain.burst != null ? `Stacking burst ${drain.burst} from memory` : `Stacking ${drain.bursts} burst${drain.bursts === 1 ? '' : 's'} from memory`
+      const what = drain.stopping ? tx('statusstrip.stacking_n_bursts_lower', { count: drain.bursts }) : drain.burst != null ? tx('statusstrip.stacking_burst_burst_from_memory', { burst: drain.burst }) : tx('statusstrip.stacking_n_bursts_from_memory', { count: drain.bursts })
       line = `${drain.stopping ? lead : ''}${what}${drain.left ? ` · ${drain.left}` : ''}`
-      sub = drain.stopping ? 'The video is written · no new bursts will start · wait before unplugging, the stack is still being made' : 'The video is written · nothing is lost · wait before unplugging, the stack is still being made'
+      sub = drain.stopping ? tx('statusstrip.the_video_is_written_no_2') : tx('statusstrip.the_video_is_written_nothing')
     } else {
-      line = `${lead}finishing the files`
-      sub = 'Nothing is queued · nothing is lost · safe to unplug when this is done'
+      line = tx('statusstrip.lead_finishing_the_files', { lead })
+      sub = tx('statusstrip.nothing_is_queued_nothing_is')
     }
     return (
       <div className="recbar stopping" role="status">
@@ -344,7 +344,7 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
         <b>{c.state === 'flats' ? tx('statusstrip.flats') : tx('statusstrip.recording')}</b>
         <span className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</span><span className="cl">{tx('statusstrip.frames')}</span>
         <span className="muted rec-sub">
-          {burstText}{c.resumes ? ` · resumed ${c.resumes}× this hour` : ''}{c.next_in_s != null ? ` · next in ${c.next_in_s.toFixed(0)} s` : ''}{c.eta_s != null && c.eta_s > 0 ? ` · ends ${endsText(c.eta_s)}` : ''}{stackingNote(status)}{after}
+          {burstText}{c.resumes ? tx('statusstrip.resumed_resumes_this_hour', { resumes: c.resumes }) : ''}{c.next_in_s != null ? tx('statusstrip.next_in_next_in_s', { next_in_s: c.next_in_s.toFixed(0) }) : ''}{c.eta_s != null && c.eta_s > 0 ? tx('statusstrip.ends_eta_s', { eta_s: endsText(c.eta_s) }) : ''}{stackingNote(status)}{after}
         </span>
         {c.total != null && <progress max={c.total} value={c.done} aria-label={tx('statusstrip.frames_captured')} />}
       </div>

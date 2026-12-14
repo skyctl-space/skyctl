@@ -2789,6 +2789,9 @@ impl Engine {
         self.beat();
         // the key of the error shown (a string made by `msg::keyed` is remembered with its key)
         let k = self.status.error.as_deref().and_then(crate::msg::lookup);
+        if let Some(s) = self.status.solve.as_mut() {
+            (s.message_key, s.message_params) = match crate::msg::lookup(&s.message) { Some((k, p)) => (Some(k), Some(p)), None => (None, None) };
+        }
         (self.status.error_key, self.status.error_params) = match k { Some((k, p)) => (Some(k), Some(p)), None => (None, None) };
         self.refresh_focuser_status(); // the active optical setup (and where it was in focus) may have changed
         self.refresh_optics();
@@ -5200,9 +5203,9 @@ impl Engine {
         // interval the engine reads at (twice it, never under 3 s), and the reading must not be one taken while the mount still moved
         match self.mount_pointing {
             Some((_, at)) if at.elapsed() <= pointing_max_age(self.pointing_every_ms()) => {}
-            _ => return Err("the mount's position has not been read lately".into()),
+            _ => return Err(crate::msg::keyed("error.the_mount_s_position_has_not", &[])),
         }
-        if self.pointing_read_moving { return Err("the mount's position was read while it moved: waiting for the next reading".into()); }
+        if self.pointing_read_moving { return Err(crate::msg::keyed("error.the_mount_s_position_was_read", &[])); }
         // the picture's pixels (the sensor's, divided by the region's scale), not the sensor's: that is what the calibration and the scale are in
         let d_frame = Vec2::new((p.x - sw / 2.0) / g.scale, (p.y - sh / 2.0) / g.scale);
         Ok(if off_centre { Readiness::OffCentre { d_frame, off_px } } else { Readiness::Centred })
@@ -6390,18 +6393,20 @@ impl Engine {
         let moved = report.secs.iter().any(|s| *s > 0.0) || c.pulse_for().is_some();
         let kept = self.calibration.is_some();
         let blind = now.saturating_duration_since(self.cal_fed).as_secs();
-        let mut msg = format!("The {} was lost for {blind} s while calibrating, so the calibration was stopped and the mount too.", self.noun());
-        if moved {
-            msg.push_str(&format!(" The mount had been moved for the calibration and the {} was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate.", self.noun()));
-        }
-        msg.push_str(if kept { " The calibration in use was kept." } else { " Calibrate again when the target is back." });
+        let key = match (moved, kept) {
+            (false, false) => "notice.calibration_lost_blind",
+            (false, true) => "notice.calibration_lost_blind_kept",
+            (true, false) => "notice.calibration_lost_moved",
+            (true, true) => "notice.calibration_lost_moved_kept",
+        };
+        let msg = crate::msg::keyed(key, &[("noun", self.noun().to_string()), ("blind", blind.to_string())]);
         let trace = self.gdiag.cal_take();
         self.event("calibration_failed", json!({ "why": msg, "lost_s": blind, "target_back": false, "moved_mount": moved, "moved_px": report.moved_px, "secs": report.secs, "returned": false,
             "kept_calibration": kept, "trace": trace, "quality": self.guide_quality(), "mount": self.guide_mount_context() }));
         self.stop_guiding_quietly(); // ends the pulse in progress too
         self.pulsing = false;
         self.pulse_settle_until = now + Duration::from_millis(1500);
-        self.status.error = Some(format!("calibration failed: {msg}"));
+        self.status.error = Some(crate::msg::keyed("error.calibration_failed", &[("msg", msg.to_string())]));
         self.notice("warning", msg);
     }
 
@@ -7464,25 +7469,25 @@ impl Engine {
             self.write_sidecar(stem, &sc);
             let gone = self.finish_calibration_frames(stem, &ser, &fits_res, what);
             if fits_res.is_ok() {
-                self.notice("info", format!("The {what} run was stopped after {n} frames: a master {what} was made from them (marked as interrupted){}.", if gone { ", and the individual frames were deleted" } else { "" }));
+                self.notice("info", crate::msg::keyed(if gone { "notice.interrupted_run_master_frames_deleted" } else { "notice.interrupted_run_master" }, &[("what", what.to_string()), ("n", n.to_string())]));
             }
             return;
         }
         if !ser.exists() {
-            self.notice("info", format!("The {what} run was stopped after {n} frames: too few for a master (at least {} are needed).", crate::calmaster::MIN_INTERRUPTED_FRAMES));
+            self.notice("info", crate::msg::keyed("notice.interrupted_run_too_few", &[("what", what.to_string()), ("n", n.to_string()), ("min", crate::calmaster::MIN_INTERRUPTED_FRAMES.to_string())]));
             return;
         }
         let empty = written.unwrap_or(0) == 0 && n == 0;
         if self.keep_cal_frames && !empty {
-            self.notice("info", format!("The {what} run was stopped after {n} frames, too few for a master; its individual frames are kept as set."));
+            self.notice_key("info", "notice.the_run_was_stopped_after_frames", &[("what", what.to_string()), ("n", n.to_string())]);
             return;
         }
         match crate::calmaster::discard_frames(&ser) {
             Ok(bytes) => {
                 self.event("calibration_frames_discarded", json!({ "kind": what, "master": null, "interrupted_frames": n, "bytes": bytes }));
-                self.notice("info", format!("The {what} run was stopped after {n} frames: too few for a master (at least {} are needed), so the file was removed.", crate::calmaster::MIN_INTERRUPTED_FRAMES));
+                self.notice("info", crate::msg::keyed("notice.interrupted_run_too_few_removed", &[("what", what.to_string()), ("n", n.to_string()), ("min", crate::calmaster::MIN_INTERRUPTED_FRAMES.to_string())]));
             }
-            Err(e) => self.notice("warning", format!("The {what} run was stopped after {n} frames and its file could not be removed: {e}.")),
+            Err(e) => self.notice_key("warning", "notice.the_run_was_stopped_after_frames_2", &[("what", what.to_string()), ("n", n.to_string()), ("e", e.to_string())]),
         }
     }
 
@@ -8788,7 +8793,11 @@ impl Engine {
 
     /// Something the user must see, and that stays until they dismiss it. Also an event in the log.
     fn notice(&mut self, level: &'static str, text: String) {
-        self.push_notice(level, text, None, None);
+        // a text made by `msg::keyed` (an `Err` or a message built earlier) brings its key along
+        match crate::msg::lookup(&text) {
+            Some((k, p)) => self.push_notice(level, text, Some(k), Some(p)),
+            None => self.push_notice(level, text, None, None),
+        }
     }
 
     /// A notice with a key and parameters (ADR 0053): the English text is made from the catalog (`data/messages.en.json`), the page translates by key.

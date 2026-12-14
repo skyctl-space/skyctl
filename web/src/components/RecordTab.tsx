@@ -14,6 +14,7 @@ import { useSetting } from '../settings'
 import { profileOf, why } from '../profile'
 import { setPlanProblem } from '../messages'
 import { bufferFrames } from '../buffer'
+import { t as tx, rich } from '../i18n'
 
 const gb = (b: number) => (b >= 1e9 ? tx('recordtab.b_gb', { b: (b / 1e9).toFixed(1) }) : tx('recordtab.b_mb', { b: (b / 1e6).toFixed(0) }))
 

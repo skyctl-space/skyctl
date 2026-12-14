@@ -3427,6 +3427,20 @@
           "message": {
             "type": "string"
           },
+          "message_key": {
+            "description": "The key and parameters of `message` when it has them (ADR 0053).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "offset_arcmin": {
             "description": "How far the mount's own reading is from the solved centre, arcminutes.",
             "format": "double",

@@ -129,7 +129,7 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as Element | null)?.closest?.('.tour-handle') && e.key.startsWith('Arrow')) return // the handle's arrow keys move the panel
+      if ((e.target as Element | null)?.closest?.('.tour-handle') && e.key.startsWith(tx('tour.arrow'))) return // the handle's arrow keys move the panel
       if (e.key === 'Escape') { e.preventDefault(); onClose() }
       else if (e.key === 'ArrowRight') { e.preventDefault(); go(1) }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1) }
