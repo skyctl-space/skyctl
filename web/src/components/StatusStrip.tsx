@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { api, Status, StorageInfo, reportError } from '../api'
-import { endsText, ToneIcon, afterText } from './ui'
+import { endsText, ToneIcon, afterText, drainOf, stackingNote } from './ui'
 import { recipeLabel, recordRequest, savedRecipe } from '../recipe'
 import { clipping, isSun, noun, profileOf } from '../profile'
 import { AFTER_MODE_NAME } from '../vocab'
@@ -307,16 +307,29 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
     )
   }
   if (!running && !stopping && c.state !== 'flushing') return null
-  const waiting = stopping ? (stopping.writing_frames != null && stopping.writing_frames > 0 ? 'writing' : stopping.stacks_pending > 0 ? 'stacking' : 'writing') : c.state === 'flushing' ? 'writing' : null
-  if (waiting) {
-    const n = waiting === 'writing' ? (stopping?.writing_frames ?? c.buffer_queued) : stopping?.stacks_pending ?? 0
-    const line = waiting === 'writing' ? `Stopping: writing ${n} frame${n === 1 ? '' : 's'}` : `Stopping: stacking ${n} burst${n === 1 ? '' : 's'}`
+  const drain = drainOf(status)
+  if (drain) {
+    const lead = drain.stopping ? 'Stopping: ' : 'Saving: '
+    let line: string
+    let sub: string
+    if (drain.kind === 'writing') {
+      line = `${lead}writing ${drain.frames} frame${drain.frames === 1 ? '' : 's'}`
+      sub = 'Finishing the files · nothing is lost · safe to unplug when this is done'
+    } else if (drain.kind === 'stacking') {
+      // a stack from memory is running: say so, with what is left when the stacker can estimate it (the drive is not safe to unplug before the stack is saved)
+      const what = drain.stopping ? `stacking ${drain.bursts} burst${drain.bursts === 1 ? '' : 's'}` : drain.burst != null ? `Stacking burst ${drain.burst} from memory` : `Stacking ${drain.bursts} burst${drain.bursts === 1 ? '' : 's'} from memory`
+      line = `${drain.stopping ? lead : ''}${what}${drain.left ? ` · ${drain.left}` : ''}`
+      sub = drain.stopping ? 'The video is written · no new bursts will start · wait before unplugging, the stack is still being made' : 'The video is written · nothing is lost · wait before unplugging, the stack is still being made'
+    } else {
+      line = `${lead}finishing the files`
+      sub = 'Nothing is queued · nothing is lost · safe to unplug when this is done'
+    }
     return (
       <div className="recbar stopping" role="status">
         <span className="rec-stop" aria-hidden="true"><RecordGlyph stop fraction={null} pulse /></span>
         <div className="rec-text">
           <b>{line}</b>
-          <span className="muted rec-sub">{waiting === 'writing' ? 'Finishing the files · nothing is lost · safe to unplug when this is done' : 'The video is written · no new bursts will start'}</span>
+          <span className="muted rec-sub">{sub}</span>
         </div>
       </div>
     )
@@ -330,7 +343,7 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
         <b>{c.state === 'flats' ? 'Flats' : 'Recording'}</b>
         <span className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</span><span className="cl">frames</span>
         <span className="muted rec-sub">
-          {burstText}{c.resumes ? ` · resumed ${c.resumes}× this hour` : ''}{c.next_in_s != null ? ` · next in ${c.next_in_s.toFixed(0)} s` : ''}{c.eta_s != null && c.eta_s > 0 ? ` · ends ${endsText(c.eta_s)}` : ''}{after}
+          {burstText}{c.resumes ? ` · resumed ${c.resumes}× this hour` : ''}{c.next_in_s != null ? ` · next in ${c.next_in_s.toFixed(0)} s` : ''}{c.eta_s != null && c.eta_s > 0 ? ` · ends ${endsText(c.eta_s)}` : ''}{stackingNote(status)}{after}
         </span>
         {c.total != null && <progress max={c.total} value={c.done} aria-label="Frames captured" />}
       </div>

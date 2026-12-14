@@ -1,5 +1,5 @@
 import { KeyboardEvent, PointerEvent, ReactNode, useEffect, useRef, useState } from 'react'
-import { Snow, ToneIcon } from './ui'
+import { Snow, ToneIcon, drainOf } from './ui'
 import { api as callApi, Status, reportError } from '../api'
 import { FocusBody } from './FocusAssist'
 import { clipText, HistPlot } from './Histogram'
@@ -191,14 +191,15 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
   }
   if (w('buffer').on && recording && c.state !== 'flats') {
     const pct = c.buffer_capacity ? Math.round((c.buffer_queued / c.buffer_capacity) * 100) : 0
+    const drain = drainOf(status)
     out.push(
       <Widget key="buffer" id="buffer" label="RAM buffer" w={w('buffer')} api={api}
         mini={<span>Buffer <b className="cv">{pct}%</b></span>}>
-        <div><b>Buffer</b> {c.state === 'flushing' && <span className="warn-text">flushing</span>}</div>
+        <div><b>Buffer</b> {drain?.kind === 'writing' ? <span className="warn-text">flushing</span> : drain?.kind === 'stacking' ? <span className="warn-text">stacking from memory{drain.left ? `, ${drain.left}` : ''}</span> : drain?.kind === 'finishing' ? <span className="warn-text">finishing the files</span> : null}</div>
         <progress max={c.buffer_capacity || 1} value={c.buffer_queued} className="buf" aria-label="RAM buffer in use" />
         <div className="muted">{c.buffer_queued}/{c.buffer_capacity} frames</div>
         {(c.dropped ?? 0) > 0 && <div className="bad-text"><b>{c.dropped}</b> dropped</div>}
-        <div><b className="cv">{c.disk_mb_s.toFixed(0)}</b> <span className="cl">MB/s to storage</span></div>
+        {(c.state !== 'flushing' || c.buffer_queued > 0) && <div><b className="cv">{c.disk_mb_s.toFixed(0)}</b> <span className="cl">MB/s to storage</span></div>}
       </Widget>,
     )
   }

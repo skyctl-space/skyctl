@@ -13,6 +13,7 @@ import { FilterPick } from './FilterPick'
 import { useSetting } from '../settings'
 import { profileOf, why } from '../profile'
 import { setPlanProblem } from '../messages'
+import { bufferFrames } from '../buffer'
 
 const gb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(0)} MB`)
 
@@ -53,13 +54,15 @@ export function RecordTab({ status, goto, openFiles, toCamera }: { status: Statu
   const frameBytes = cam.width * cam.height * (cam.bits / 8)
   const nFrames = kind === 'hdr' ? Math.max(...lanes.map((l) => parseInt(l.frames, 10) || 0)) : (n(frames) ?? (n(seconds) && cam.fps ? n(seconds)! * cam.fps : 0))
   const burstBytes = nFrames * frameBytes
-  const bufFrames = frameBytes ? Math.floor(((c.buffer_mb ?? 1024) * 1048576) / frameBytes) : 0
+  // the RAM buffer a recording started now gets: the one the server sized for the running recording, or (idle) the same rule as the server's
+  // `plan_buffer` (memory.rs): the setting, grown to two bursts when the burst is stacked from memory, never over what the free memory allows
+  const bufFrames = bufferFrames({ running: c.state !== 'idle', actual: c.buffer_capacity, frameBytes, settingMb: c.buffer_mb ?? 1024, stacks: !!status.after_burst && status.after_burst.mode !== 'video', burstFrames: nFrames, ceilingMb: status.memory?.buffer_ceiling_mb ?? null })
   const burstSecs = cam.fps ? nFrames / cam.fps : 0
   const every_s = n(every) ?? 0
   // writing at the camera's speed against what the drive sustains: how long the RAM buffer lasts (only said when this recording is longer than that)
   const needMBs = frameBytes && cam.fps ? (frameBytes * cam.fps) / 1e6 : 0
   const driveMBs = c.drive_mb_s ?? 0
-  const secsToFull = driveMBs > 0 && needMBs > driveMBs ? ((c.buffer_mb ?? 1024) * 1048576) / ((needMBs - driveMBs) * 1e6) : 0
+  const secsToFull = driveMBs > 0 && needMBs > driveMBs ? (bufFrames * frameBytes) / ((needMBs - driveMBs) * 1e6) : 0
   const fullSpeedLimit = secsToFull > 0 && burstSecs > secsToFull ? { need: needMBs, drive: driveMBs, secs: secsToFull, fps: (driveMBs * 1e6) / frameBytes } : null
 
   // when will it end? Needs a known count of repeats or cycles (or a single recording)

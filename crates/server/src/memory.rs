@@ -25,6 +25,9 @@ pub struct MemoryStatus {
     pub ring_frames: Option<usize>,
     /// Memory pressure: percent of the last 10 s in which some task waited for memory.
     pub psi_some_avg10: Option<f64>,
+    /// The most the frame buffer of a recording started now may take (MB): 70 percent of what is free after setting aside what the stacker may
+    /// still grow by. The same number the buffer is sized with, so the page can say what the buffer will be before a recording starts.
+    pub buffer_ceiling_mb: Option<u64>,
 }
 
 fn kb(text: &str, key: &str) -> Option<u64> {
@@ -56,7 +59,9 @@ pub fn sample(stacker_pid: Option<u32>) -> MemoryStatus {
     let (stacker_rss_mb, stacker_peak_mb) = stacker_pid.and_then(|p| read(&format!("/proc/{p}/status"))).map(|t| parse_status(&t)).unwrap_or_default();
     let psi = read("/proc/pressure/memory").unwrap_or_default();
     let psi_some_avg10 = psi.lines().find(|l| l.starts_with("some")).and_then(|l| l.split_whitespace().find_map(|w| w.strip_prefix("avg10=")?.parse::<f64>().ok()));
-    MemoryStatus { total_mb, available_mb, shmem_mb, app_rss_mb, app_pss_mb, stacker_rss_mb, stacker_peak_mb, ring_mb: None, ring_frames: None, psi_some_avg10 }
+    let mut m = MemoryStatus { total_mb, available_mb, shmem_mb, app_rss_mb, app_pss_mb, stacker_rss_mb, stacker_peak_mb, ring_mb: None, ring_frames: None, psi_some_avg10, buffer_ceiling_mb: None };
+    m.buffer_ceiling_mb = available_mb.map(|a| buffer_ceiling_mb(a, stacker_headroom_mb(&m)));
+    m
 }
 
 /// What the stacker may still grow by (its highest size so far less its size now): memory that looks free but is about to be taken by the
@@ -66,6 +71,11 @@ pub fn stacker_headroom_mb(m: &MemoryStatus) -> u64 {
         (Some(peak), Some(now)) => peak.saturating_sub(now),
         _ => 0,
     }
+}
+
+/// The most a frame buffer may take: 70 percent of the free memory after the stacker's headroom (MB).
+pub fn buffer_ceiling_mb(available_mb: u64, stacker_headroom_mb: u64) -> u64 {
+    available_mb.saturating_sub(stacker_headroom_mb) * 7 / 10
 }
 
 /// How big the capture buffer is for one sequence, and whether it holds two bursts.
@@ -103,7 +113,7 @@ pub fn plan_buffer(frame_bytes: u64, configured_mb: u64, available_mb: Option<u6
         }
     }
     if let Some(avail) = available_mb {
-        let cap = avail.saturating_sub(stacker_headroom_mb) * 1024 * 1024 * 7 / 10;
+        let cap = buffer_ceiling_mb(avail, stacker_headroom_mb) * 1024 * 1024;
         if cap < budget {
             budget = cap;
             limit = "memory";
@@ -144,6 +154,16 @@ mod tests {
         assert!(p.holds_two && p.frames >= 608, "{p:?}");
         assert_eq!(p.two_bursts, Some(608));
         assert_eq!(p.limit, "");
+    }
+
+    #[test]
+    fn the_ceiling_the_status_shows_is_the_one_the_buffer_is_sized_with() {
+        // a page that says what the buffer will be must agree with plan_buffer: same ceiling, same frames
+        let m = MemoryStatus { available_mb: Some(4033), stacker_peak_mb: Some(900), stacker_rss_mb: Some(300), ..Default::default() };
+        let ceiling = buffer_ceiling_mb(4033, stacker_headroom_mb(&m));
+        assert_eq!(ceiling, (4033 - 600) * 7 / 10);
+        let p = plan_buffer(FRAME, 64_000, Some(4033), 600, None);
+        assert_eq!(p.frames as u64, ceiling * 1024 * 1024 / FRAME);
     }
 
     #[test]
