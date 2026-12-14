@@ -41,7 +41,7 @@ Do these once, at home (all in the **More** tab, see [More](more.md)):
 
 The first time the app opens it asks **what you want to do today** (just record a video, record and follow with a mount, many recordings and stacking, or everything) and starts the matching [guides](walkthrough.md): short tours that dim the screen and light up the control being explained, in order of complexity. The **?** in the header (and More > Guides and glossary) opens them again at any time, and words with a small **i** after them explain themselves; the [glossary](glossary.md) lists them all.
 
-While the first session is not set up, a **Set up N of 5** strip (on the Camera tab) or chip (on the other tabs) lists what is left, each step a tap to where it is done: open the camera, profile, optical setup, site, and the mount with its time. It never blocks anything and can be hidden.
+There is no checklist and no required order: connect a camera, a mount, your optical setup and your site in whatever order fits the session. The card at the top of More only reports what is set.
 
 ## What the service does by itself
 

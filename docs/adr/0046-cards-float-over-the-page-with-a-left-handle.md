@@ -18,7 +18,7 @@ On a 320 x 556 px phone in portrait the picture is about 110 px high. A card (Fo
 5. **Its size.** Its content is as tall as the room allows (`--card-max-h`) and scrolls inside the card (`overscroll-behavior: contain`), its width is 17 rem plus the strip (18.5 rem plus the strip on the right), never wider than the stage.
 6. **Where it opens.** Beside the rail, over the picture, at the bottom (the card's `home`: left or right), as before. If the picture is too short for it, it opens where the **Start strip stays uncovered**: in the larger free part of the room, below the strip (a 320 x 556 phone: about 250 px) or above it (a landscape phone), as tall as that part and scrolling inside. Only when neither part is 150 px tall does it open over the strip, as high as the room allows. The card is limited to that part only while it is in its default place: once dragged it may use the whole room, and it can cover the strip. (The first version let a tall card cover the Start strip; the Plate solve test then could not reach the Video/Still switch under it, which is the case this rule is for.)
 7. **Its place is remembered per card** in `localStorage` (`rf.card.<id>`, in page pixels) and forgotten on a double tap of the handle. The old key (`rf.cardpos.`, relative to the stage) is ignored.
-8. **The Set up chip steps aside while any card is open** (`useAnyCard`), so it is never drawn over a card.
+8. **The Set up chip steps aside while any card is open** (`useAnyCard`), so it is never drawn over a card. *Addendum 2026-12-14: the Set up chip was removed, so this rule has nothing left to apply to.*
 
 ## Consequences
 

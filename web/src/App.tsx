@@ -14,8 +14,6 @@ import { FileManagerScreen } from './components/FileManager'
 import { OpticalSetupsModal } from './components/OpticalSetups'
 import { CalibrationModal } from './components/CalibrationModal'
 import { ToneIcon, Tone } from './components/ui'
-import { SetupStrip, SetupStepId } from './components/SetupStrip'
-import { useAnyCard } from './pictureCard'
 import { useHold } from './hold'
 import { useSaved } from './saved'
 import { useStorage } from './components/Storage'
@@ -42,7 +40,6 @@ export function App() {
   useLanguage() // the whole page renders again when the language changes
   const { status, connected } = useStatus()
   const { data: storage } = useStorage()
-  const cardOpen = useAnyCard()
   const [anchorPick, setAnchorPick] = useState(false)
   const [filesOpen, setFilesOpen] = useState(false)
   const [opticsOpen, setOpticsOpen] = useState(false)
@@ -87,7 +84,6 @@ export function App() {
 
   const goto = (t: TabId, f?: string) => { if (f && t === 'aim') setAimFocus({ id: f, nonce: Date.now() }); setTab(t) }
   const openMore = (id: string) => { setFocus({ id, nonce: Date.now() }); setTab('more') }
-  const onSetupStep = (id: SetupStepId) => { if (id === 'optics') openMore('optics'); else if (id === 'site') openMore('site'); else if (id === 'mount') goto('aim', 'clock'); else goto('camera') }
   const stopCapture = () => { api('POST', '/capture/stop').catch((e) => reportError(e, tx('app.stop'))) }
 
   // A mark on each tab says where the session stands without opening anything, and why (it is the tab's title and screen-reader text too).
@@ -163,7 +159,7 @@ export function App() {
         <div className="live-slot">
           <LiveView full={full} status={status} display={display} setDisplay={setDisplay} resetDisplay={resetDisplay} anchorPick={anchorPick} onPicked={() => setAnchorPick(false)} region={region} openMore={openMore} />
         </div>
-        <StatusStrip status={status} storage={storage?.current ?? null} goto={goto} onStop={stopCapture} clockOpen={clockOpen && tab === 'aim'} hide={tab === 'aim' ? ['sun'] : []} setup={tab !== 'camera' && !cardOpen ? <SetupStrip status={status} onStep={onSetupStep} variant="pill" /> : undefined} />
+        <StatusStrip status={status} storage={storage?.current ?? null} goto={goto} onStop={stopCapture} clockOpen={clockOpen && tab === 'aim'} hide={tab === 'aim' ? ['sun'] : []} />
       </section>
 
       <nav className="tabs" role="tablist" aria-label={tx('app.session_steps')} data-tour="tabs" onKeyDown={onKey}>
@@ -197,7 +193,7 @@ export function App() {
       <main ref={panelRef} className={`panel${region.active ? ' choosing' : ''}`} id="panel" role="tabpanel" aria-label={region.active ? tx('app.choose_the_region') : TABS.find((x) => x.id === tab)?.label} tabIndex={-1}>
         {region.active && <RegionPanel region={region} />}
         {!region.active && <RegionDone region={region} />}
-        {!region.active && tab === 'camera' && <CameraTab status={status} region={region} next={() => goto('aim')} openOptics={() => setOpticsOpen(true)} openCalibration={() => setCalOpen('flat')} setup={<SetupStrip status={status} onStep={onSetupStep} variant="bar" />} />}
+        {!region.active && tab === 'camera' && <CameraTab status={status} region={region} next={() => goto('aim')} openOptics={() => setOpticsOpen(true)} openCalibration={() => setCalOpen('flat')} />}
         {!region.active && tab === 'focus' && <FocusTab status={status} />}
         {!region.active && tab === 'aim' && <AimTab status={status} next={() => goto('track')} openMore={openMore} focus={aimFocus} onClockOpen={setClockOpen} />}
         {!region.active && tab === 'track' && <TrackTab status={status} anchorPick={anchorPick} setAnchorPick={setAnchorPick} goto={() => goto('aim')} next={() => goto('record')} toCamera={() => setTab('camera')} />}

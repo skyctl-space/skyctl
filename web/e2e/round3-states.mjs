@@ -11,7 +11,6 @@ await api('PUT', '/site', { latitude: 48.1, longitude: 11.6 })
 await api('POST', '/debug/sim-mount-clock', { time_offset_s: 192, latitude_deg: 48.1, longitude_east_deg: 11.6 })
 await api('PUT', '/mount/auto-site-time', { enabled: false })
 await api('PUT', '/ui', { key: 'ui.theme', value: process.env.THEME ?? 'night' })
-await api('PUT', '/ui', { key: 'ui.setup_dismissed', value: false })
 const sizes = { phone: [390, 844], se: [375, 667], land: [844, 390], small: [667, 375], tiny: [568, 320], desk: [1280, 800] }
 const only = (process.env.SIZES ?? 'phone,small').split(',')
 const b = await chromium.launch()

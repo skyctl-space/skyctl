@@ -131,7 +131,7 @@ export function MoreTab({ status, focus, openFiles, openOptics, opticsOpen, open
   )
   return (
     <>
-      <ReadyCard status={status} storage={storage} open={setOpen} extra={!lockSeen && <div className="ready-note" role="note">{t('moretab.at_the_telescope_set_the')}{' '}<button type="button" className="quiet" onClick={() => setLockSeen(true)}>{t('moretab.got_it')}</button></div>} />
+      <ReadyCard status={status} open={setOpen} extra={!lockSeen && <div className="ready-note" role="note">{t('moretab.at_the_telescope_set_the')}{' '}<button type="button" className="quiet" onClick={() => setLockSeen(true)}>{t('moretab.got_it')}</button></div>} />
       <h2 className="more-group">{t('moretab.before_you_start_set_once')}</h2>
       {item('optics', t('moretab.optical_setup'), (o?.setup?.active ? `${o.setup.active}${o.setup.modified ? ' (modified)' : ''} · ` : '') + (o && differs(o) ? t('moretab.size_check_suggests_suggested_multiplier', { suggested_multiplier: o.suggested_multiplier!.toFixed(2), focal_multiplier: o.focal_multiplier }) : mismatch ? t('moretab.check_radius') : o?.focal_length_mm ? `${o.focal_length_mm}${o.focal_multiplier !== 1 ? ` × ${o.focal_multiplier}` : ''} mm${o.scale_arcsec_per_px ? t('moretab.scale_arcsec_per_px_px', { scale_arcsec_per_px: o.scale_arcsec_per_px.toFixed(2) }) : ''}` : t('moretab.not_set')), <OpticsSettings status={status} openOptics={openOptics} opticsOpen={opticsOpen} />)}
       {item('site', t('moretab.site_and_clock'), status?.site ? `${status.site.latitude.toFixed(2)}°, ${status.site.longitude.toFixed(2)}°` : t('moretab.not_set'), <SiteSettings status={status} />)}

@@ -102,7 +102,7 @@ const NARROW = '(max-width: 440px)'
 const subscribeNarrow = (cb: () => void) => { const m = matchMedia(NARROW); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb) }
 const useNarrow = () => useSyncExternalStore(subscribeNarrow, () => matchMedia(NARROW).matches, () => false)
 
-export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpen, noQuick, setup }: { status: Status | null; storage?: StorageInfo | null; goto: (t: TabId, focus?: string) => void; onStop: () => void; hide?: string[]; /** the Mount time and place section on Aim is open: it has the Send control */ clockOpen?: boolean; noQuick?: boolean; /** the collapsed set-up chip, shown with the other chips */ setup?: React.ReactNode; }) {
+export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpen, noQuick }: { status: Status | null; storage?: StorageInfo | null; goto: (t: TabId, focus?: string) => void; onStop: () => void; hide?: string[]; /** the Mount time and place section on Aim is open: it has the Send control */ clockOpen?: boolean; noQuick?: boolean }) {
   const [mode] = useExposureMode()
   const expProgress = useExposureProgress(status)
   const exposing = !!status?.camera?.exposing
@@ -152,10 +152,9 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
   return (
     <div className="strip">
       <span className="sr-only" role="status" aria-live="polite">{alerts}</span>
-      {!!status?.camera && (shownChips.length > 0 || showNotes || !!setup) && (
+      {!!status?.camera && (shownChips.length > 0 || showNotes) && (
         <div className="chips-wrap">
           <ul className="chips" aria-label={tx('statusstrip.warnings_and_notes')}>
-            {!!setup && <li>{setup}</li>}
             {shownChips.map((x) => (
               <li key={x.key} className="chip-item">
                 <button type="button" className={tx('statusstrip.chip_tone_key', { tone: x.tone, key: x.key })} title={x.title} onClick={() => x.action === 'pointing' ? void api('POST', '/mount/pointing-offset', { learn: true }).catch((e) => reportError(e, tx('statusstrip.remembering_where_the_object_is'))) : goto(x.tab)}>

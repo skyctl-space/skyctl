@@ -7,14 +7,14 @@ The **live view** is on top with its overlays. The six **tabs** are at the botto
 3. [Aim](aim.md): connect the mount, Go to Sun, meridian flip.
 4. [Track](track.md): follow the Sun and correct drift.
 5. [Record](record.md): single frames, sequences, bursts, files.
-6. [More](more.md): the *Ready to record?* card, optical setup, site and clock, storage, stacking, eclipse, advanced settings, logs and folder names.
+6. [More](more.md): the *What is set* card, optical setup, site and clock, storage, stacking, eclipse, advanced settings, logs and folder names.
 
 A mark on a tab shows whether that step is ready (a check), needs attention (a warning) or has a problem; a recording shows on the Record tab. See [Under the picture](#under-the-picture).
 
 The page itself never scrolls: the header, the picture and the tab bar stay where they are, and only the controls of the selected tab scroll. Nothing moves when a message appears.
 
 !!! note "Screenshots"
-    The pictures on the manual pages (`docs/img/manual/`) were taken on 2026-11-21 and are out of date: the old Tools sheet (now the rail), the notes chip, the *Set up N of 5* strip, the Start strip, the optical setup dropdown, the colour histogram and the cooler section are newer than they are. The text is current.
+    The pictures on the manual pages (`docs/img/manual/`) were taken on 2026-11-21 and are out of date: the old Tools sheet (now the rail), the notes chip, the Start strip, the optical setup dropdown, the colour histogram and the cooler section are newer than they are. The text is current.
 
 ## Overlays
 
@@ -64,7 +64,6 @@ On every tab, below the picture, while the camera is open and nothing is recordi
 - Warnings that matter stay as their own chips (clipping, No Sun found, Mount parked, Calibrating). Other things worth knowing (a planet not found yet, a mount clock that differs) are folded into one chip that leads with the key words (*Clock off 3 min*, or *2 notes: clock, sun*) and is drawn as a warning when any of its notes is one. The chips sit on the picture, top left, so they never change the picture's size when they come and go.
 - **The rail** (left of the picture, on every tab) has an icon for every picture tool: *Zoom in*, *Zoom out*, *Stretch*, *Prominence*, *Overlays*, *Region...* ([choose the part of the sensor to read out](camera.md#choosing-a-region)), *Display* and *Widgets*, and for the panels *Slew*, *Solve*, *Go to* and *Focus*, and *Rotator*, *Filters* and *Cover*, which are there only while a rotator, a filter wheel or a flat cover is connected ([Camera tab](camera.md#filter-wheel-and-flat-cover)). An icon that does not apply is greyed and says why when touched. See [The rail beside the picture](camera.md#the-rail-beside-the-picture). On a phone held upright there is room for only a few icons, so the rarely used ones (*Prominence*, *Overlays*, *Region*, *Display*, *Widgets*, *Solve*, and the devices that are connected: *Rotator*, *Filters*, *Cover*) sit under one **Tools** button at the end of the rail: it opens a small grid of them over the picture, and a tap on one opens its card and closes the grid. *Slew*, *Go to*, *Focus*, the zoom buttons and *Stretch* stay on the rail. A tablet or a phone on its side shows them all.
 - **Every chip can be discarded** with the × beside it (a dark disc with a light ring, so it shows on any picture, with a 44 px tap target). A discarded chip stays away (also after a reload of the page, until the browser tab is closed) until its condition has ended and happens again; the notes chip also returns when a different note arrives. The status line, the tab marks and the screen reader still carry the warning.
-- **Set up 2 of 5**: the five first-session steps in order (open the camera, profile, optical setup, site, mount and its time). Only steps that are really done count: the profile counts once you have chosen it or pressed *Keep*, the mount counts when it is connected and its clock matches (or is sent by itself). On the Camera tab it is one line at the top with the steps still to do (the next one is orange); on the other tabs it is a chip that opens the same list. Hide it with the cross.
 - The mark on each tab says whether its job is done and, in its tooltip and for screen readers, why: Camera (open, no clipping), Aim (mount connected, tracking, clock matches; a warning for a parked mount, a lost link, a differing clock or tracking off), Track (a check while locked; a warning for off target, settling for more than a minute or a failed calibration; a problem when the target is lost).
 
 ## Guides and the glossary

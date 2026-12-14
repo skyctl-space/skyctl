@@ -1884,16 +1884,34 @@ test('the automatic site and time sync on connecting is a saved setting, on by d
   await expect.poll(flag).toBe(true)
 })
 
-test('More starts with a Ready to record card: one state per line, a tap opens its section', async ({ page }) => {
+test('More starts with a neutral read-out of what is set: optical setup and calibration only, a tap opens the section', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^More/ }).click()
-  const card = page.getByRole('region', { name: 'Ready to record?' })
-  for (const l of ['Optical setup', 'Site and clock', 'Storage', 'Calibration']) await expect(card.getByText(l, { exact: true })).toBeVisible()
-  await expect(card.getByText(/free/)).toBeVisible({ timeout: 10_000 })
-  await card.getByRole('button', { name: /^Storage:/ }).click()
-  const d = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: /^Storage$/ }) })
+  const card = page.getByRole('region', { name: 'What is set' })
+  for (const l of ['Optical setup', 'Calibration']) await expect(card.getByText(l, { exact: true })).toBeVisible()
+  // Site and Storage live in Settings, not on the card; and the card never warns
+  for (const l of ['Site and clock', 'Storage']) await expect(card.getByText(l, { exact: true })).toHaveCount(0)
+  await expect(card.getByRole('button', { name: /^Site/ })).toHaveCount(0)
+  await expect(card.getByRole('button', { name: /^Storage/ })).toHaveCount(0)
+  await expect(card.locator('.ready-row.warn')).toHaveCount(0)
+  await expect(card).not.toContainText(/to look at|all set/)
+  await card.getByRole('button', { name: /^Optical setup:/ }).click()
+  const d = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: /^Optical setup$/ }) })
   await expect(d).toHaveJSProperty('open', true)
-  await expect(d.locator('.disc-sum')).toContainText('free')
+})
+
+test('the Set up N of 5 strip and pill are gone on every tab, on a phone and at 320 px, and nothing is stored for them', async ({ page }) => {
+  for (const [w, h] of [[320, 640], [1280, 800]] as const) {
+    await page.setViewportSize({ width: w, height: h })
+    await page.goto('/')
+    for (const t of [/^Camera/, /^Focus/, /^Aim/, /^Track/, /^Record/, /^More/]) {
+      await page.getByRole('tab', { name: t }).click()
+      await expect(page.locator('.setup-strip, .setup-pill')).toHaveCount(0)
+      await expect(page.getByRole('navigation', { name: 'First session set up' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /^Set up \d of 5/ })).toHaveCount(0)
+      await expect(page.getByText(/Set up \d of 5/)).toHaveCount(0)
+    }
+  }
 })
 
 test('the Record tab opens with what Start will record and one row per decision, each opening a sheet with only its fields; idle, it fits a tablet without scrolling', async ({ page }) => {

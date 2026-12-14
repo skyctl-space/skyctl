@@ -1,5 +1,5 @@
+import { useEffect, useId, useRef, useState } from 'react'
 import { Term } from './Term'
-import { ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { ProfilePicker } from './Profile'
 import { clipping, profileOf } from '../profile'
 import { api, CameraInfo, Control, Status } from '../api'
@@ -165,7 +165,7 @@ function Slider({ c, marks }: { c: Control; marks?: { v: number; label: string; 
 const PRIMARY = ['exposure_us', 'gain']
 
 /** Step 1: open the camera, then get a good exposure (histogram, no clipping). */
-export function CameraTab({ status, region, next, setup, openOptics, openCalibration }: { status: Status | null; region: RegionApi; next: () => void; /** opens Flats and darks */ openCalibration: () => void; /** opens the Optical setups dialog */ openOptics: () => void; /** the first-session strip: below the exposure, so the first screen stays the picture, Start, profile and exposure */ setup?: ReactNode }) {
+export function CameraTab({ status, region, next, openOptics, openCalibration }: { status: Status | null; region: RegionApi; next: () => void; /** opens Flats and darks */ openCalibration: () => void; /** opens the Optical setups dialog */ openOptics: () => void }) {
   const [list, setList] = useState<CameraInfo[]>([])
   const [sel, setSel] = useSetting('camera.selected', '')
   const { err, busy, run } = useAction()
@@ -218,7 +218,6 @@ export function CameraTab({ status, region, next, setup, openOptics, openCalibra
   if (!cam) {
     return (
       <>
-      {setup}
       <h2 className="sr-only">{t('cameratab.what_are_you_imaging')}</h2>
       <ProfilePicker status={status} />
       <Section title={t('cameratab.open_the_camera')} error={err}>
@@ -244,7 +243,6 @@ export function CameraTab({ status, region, next, setup, openOptics, openCalibra
   const rest = cam.controls.filter((c) => !PRIMARY.includes(c.id))
   return (
     <>
-      {setup}
       <h2 className="sr-only">{t('cameratab.what_are_you_imaging')}</h2>
       <ProfilePicker status={status} />
       <Section error={err}>

@@ -15,7 +15,7 @@ test.afterEach(async ({ page }) => { await stopCapture(page) })
 test.beforeEach(async ({ page }, info) => {
   test.skip(info.project.name !== 'phone', 'sizes are set in each test; one project is enough')
   await resetSimulators(page)
-  for (const [key, value] of [['ui.setup_dismissed', true], ['ui.profile_confirmed', true], ['ui.theme', 'night']] as const) await put(page, '/ui', { key, value })
+  for (const [key, value] of [['ui.theme', 'night']] as const) await put(page, '/ui', { key, value })
   await put(page, '/camera/roi', { fraction: 1 })
   await expect.poll(async () => (await status(page)).camera?.fps ?? 0, { timeout: 10_000 }).toBeGreaterThan(1)
 })

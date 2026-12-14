@@ -3,13 +3,13 @@
 ![More tab](../img/manual/more.png)
 
 !!! note "Screenshot"
-    The picture is from 2026-11-21. The tab now starts with a *Ready to record?* card, then has these sections, each a line that opens, under four headings. *Before you start (set once)*: Optical setup, Site and clock, Storage, Stacking, Plate solving. *This session*: Eclipse and Sequences. *Computer*: Power and computer (only where there is something to show) and Advanced. *Help and records*: Guides and glossary, and Logs and folder names. The picture's display settings are no longer here: they are the Display card on the picture. The text below is current.
+    The picture is from 2026-11-21. The tab now starts with a *What is set* card, then has these sections, each a line that opens, under four headings. *Before you start (set once)*: Optical setup, Site and clock, Storage, Stacking, Plate solving. *This session*: Eclipse and Sequences. *Computer*: Power and computer (only where there is something to show) and Advanced. *Help and records*: Guides and glossary, and Logs and folder names. The picture's display settings are no longer here: they are the Display card on the picture. The text below is current.
 
-Settings you change rarely. The section you opened last stays open. Switches and choices apply as soon as you touch them; fields with numbers (the site, the RAM buffer, plate solving) have a **Save** button and say *Saved* when it worked. The phone's Auto-Lock hint is one line in the Ready card until you tap *Got it*, and stays in Guides and glossary.
+Settings you change rarely. The section you opened last stays open. Switches and choices apply as soon as you touch them; fields with numbers (the site, the RAM buffer, plate solving) have a **Save** button and say *Saved* when it worked. The phone's Auto-Lock hint is one line in that card until you tap *Got it*, and stays in Guides and glossary.
 
-## Ready to record?
+## What is set
 
-The tab starts with a card of one line per thing that is set once: *Optical setup*, *Site and clock*, *Storage* and *Calibration*, each with its state in words (the setup in use, whether the clock is synchronised, free space on the drive, whether the library's dark and flat match the camera). A dot says whether it is fine or worth a look; tap a line to open its section. Warnings such as a FAT32 drive, a USB connection that may drop, no flat or a clock that is not synchronised show here and not only inside the section. The section lines below it read the same way: the state first (*212 GB free*, *log off*).
+The tab starts with a short, neutral card: *Optical setup* and *Calibration*, each with its state in words (the setup in use or the focal length, whether the library's dark and flat match the camera). It only reports: there is no warning colour, no order and nothing to tick off. Tap a line to open its section. The site and the storage are in Settings. The section lines below it read the same way: the state first (*212 GB free*, *log off*).
 
 ## Site
 

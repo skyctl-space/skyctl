@@ -83,7 +83,7 @@ RustFlare is built around that:
 
 This is what a first session looks like. Each step is a tab or a strip on the one screen; a guided tour walks a first-time user through them.
 
-1. **Set up (once).** Pick a *profile* (what you are imaging), describe your *optical setup* (telescope, Barlow or reducer, camera) and your *site*. A "Set up N of 5" strip tracks what is left. [Getting started](docs/guide/getting-started.md), [Profiles](docs/guide/profiles.md)
+1. **Set up (once).** Pick a *profile* (what you are imaging), describe your *optical setup* (telescope, Barlow or reducer, camera) and your *site*. [Getting started](docs/guide/getting-started.md), [Profiles](docs/guide/profiles.md)
 2. **Connect.** Open the camera and the mount (*Find my mount* asks each serial port which one answers), and let the Pi send the time and place to the mount if it needs it. [Aim](docs/guide/aim.md)
 3. **Aim.** *Go to Sun* (or the Moon, Mars, Jupiter, Saturn) slews from your site and the computer's clock and switches on tracking at the right rate. Centre with the slew pad and the centring aids. [Aim](docs/guide/aim.md)
 4. **Hold.** Calibrate once, then turn on guiding: it follows the disc and corrects slow drift only. [Track](docs/guide/track.md)

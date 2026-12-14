@@ -20,7 +20,6 @@ test.afterEach(async ({ page }) => { await stopCapture(page) })
 
 test.beforeEach(async ({ page }) => {
   await resetSimulators(page)
-  await put(page, '/ui', { key: 'ui.setup_dismissed', value: false })
   await expect.poll(async () => (await status(page)).camera?.fps ?? 0, { timeout: 10_000 }).toBeGreaterThan(1)
 })
 
@@ -152,21 +151,15 @@ test.describe('compact profile picker and what-is-this (P1a, P2a)', () => {
     await expect(page.locator('.profile-pick')).not.toContainText('Star-rate tracking')
   })
 
-  test('the first screen of Camera shows the picture, Start, the set up line and the profile; once set up is done, the exposure too', async ({ page }) => {
+  test('the first screen of Camera shows the picture, Start, the profile and the exposure', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await put(page, '/ui', { key: 'ui.setup_dismissed', value: false })
-    await put(page, '/ui', { key: 'ui.profile_confirmed', value: false })
     await page.goto('/')
     await tab(page, 'Camera')
     const vis = async (l: Locator) => { const b = (await l.boundingBox())!; return b.y + b.height <= 844 - 53 - 45 + 1 }
     expect(await vis(page.locator('.live'))).toBe(true)
     expect(await vis(page.getByRole('button', { name: /^Start/ }))).toBe(true)
     expect(await vis(page.getByRole('combobox', { name: 'What are you imaging?' }))).toBe(true)
-    expect(await vis(page.getByRole('navigation', { name: 'First session set up' }))).toBe(true)
-    // the one-time set up line takes a row of the first screen; dismissed or finished, the exposure is on it
-    await page.getByRole('button', { name: 'Hide the set up steps' }).click()
     expect(await vis(page.getByRole('slider', { name: 'Exposure' }))).toBe(true)
-    await put(page, '/ui', { key: 'ui.setup_dismissed', value: false })
   })
 
   test('without a camera the camera picker and Open are on the first screen', async ({ page }) => {
@@ -191,45 +184,6 @@ test.describe('panel room on a phone (P1a)', () => {
       const h = (await page.locator('.panel').boundingBox())!.height
       expect(h, `${t} panel height`).toBeGreaterThanOrEqual(min)
     }
-  })
-})
-
-test.describe('first-session set up strip (P2a)', () => {
-  test('lists what is still to do, each step is a tap to where it is done, and it can be hidden', async ({ page }) => {
-    await page.goto('/')
-    await tab(page, 'Camera')
-    const strip = page.getByRole('navigation', { name: 'First session set up' })
-    const s = await status(page)
-    const open = !s.site || (s.optics?.focal_length_mm == null && !s.optics?.setup?.active)
-    if (!open) { await expect(strip).toHaveCount(0); return }
-    await expect(strip).toBeVisible()
-    await expect(strip).toContainText('Set up')
-    if (!s.site) {
-      await strip.getByRole('button', { name: /Site/ }).click()
-      await expect(page.getByRole('tab', { name: /^More/ })).toHaveAttribute('aria-selected', 'true')
-      await expect(page.getByLabel('Latitude (degrees, north positive)')).toBeVisible()
-      await tab(page, 'Camera')
-    }
-    await page.getByRole('button', { name: 'Hide the set up steps' }).click()
-    await expect(strip).toHaveCount(0)
-    await expect.poll(async () => (await (await page.request.get('/api/ui')).json())['ui.setup_dismissed']).toBe(true)
-    await tab(page, 'Aim')
-    await expect(strip).toHaveCount(0)
-  })
-
-  test('a mount time that differs is a step, and the step opens Aim with the section open', async ({ page }) => {
-    await put(page, '/site', { latitude: 40, longitude: -105 })
-    await post(page, '/debug/sim-mount-clock', { time_offset_s: 600, latitude_deg: 40, longitude_east_deg: -105 })
-    await put(page, '/mount/auto-site-time', { enabled: false })
-    await page.goto('/')
-    await tab(page, 'Camera')
-    const strip = page.getByRole('navigation', { name: 'First session set up' })
-    await expect(strip).toBeVisible()
-    await strip.getByRole('button', { name: /Mount time/ }).click()
-    await expect(page.getByRole('tab', { name: /^Aim/ })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('button', { name: 'Send site and time to the mount' })).toBeVisible()
-    await post(page, '/mount/sync-site-time')
-    await put(page, '/mount/auto-site-time', { enabled: true })
   })
 })
 
