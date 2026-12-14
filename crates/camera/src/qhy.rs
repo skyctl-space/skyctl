@@ -11,11 +11,10 @@
 //!   uploaded. `OSXInitQHYCCDFirmware(folder)` of the library does that from our process (the name is misleading: the code uses libusb and runs on Linux), so
 //!   [`ensure_ready`] calls it when a loader is on the bus and fewer cameras are listed than loaders. The firmware folder is the package's `qhy-firmware`, else
 //!   the system's `/lib/firmware/qhy`. A udev rule with `fxload` is the fallback for a model where this does not work (docs/reference/hardware.md).
-//! * **A cooler that may start by itself.** The library reads `qhyccd.ini` from the *working directory* (the file name is a literal and relative: found in the
-//!   disassembly of SDK 26.07.28) when `InitQHYCCDResource` runs, and its key `disable_auto_cooler` (default `false`) makes `InitQHYCCD` send the cooler power 0.
-//!   Our rule (ADR 0040) is that the app never switches a cooler on or changes its target, so the call runs in a thread whose working directory is a folder with
-//!   OUR `qhyccd.ini` (`disable_auto_cooler=true`): [`with_cwd`] gives the thread its own working directory (`unshare(CLONE_FS)`), so no other thread notices.
-//!   After every open the cooler state is read (never written) and logged ([`open_report`]).
+//! * **A cooler that may start by itself.** QHY's library has a setting (`disable_auto_cooler` in its `qhyccd.ini`, default `false`) about a cooler the SDK may
+//!   handle on its own after connecting. RustFlare leaves the library's default behaviour alone (the owner's decision of 2026-12-14, ADR 0055): it ships no
+//!   `qhyccd.ini` and starts the library normally. What the app itself does is unchanged (ADR 0040): it writes no cooler parameter, and after every open it READS the
+//!   cooler state and logs it ([`open_report`]), so a tester can say what the default does.
 //! * **Call order.** The stream mode and the read mode are set BEFORE `InitQHYCCD`, and `InitQHYCCD` resets every parameter, so a change of mode re-applies all of them.
 //!
 //! Capture: live (streaming) mode for exposures up to one second, single-frame mode above (the mode is set before `InitQHYCCD`, so crossing the limit re-initialises
@@ -72,9 +71,6 @@ const CTRL_USB_SPEED: &str = "usb_speed";
 
 /// Live mode up to this exposure, single-frame mode above.
 const LIVE_MAX_EXPOSURE_US: f64 = 1_000_000.0;
-
-/// The `qhyccd.ini` that is used (a copy of QHY's own with `disable_auto_cooler=true`, the only change). The package ships the same file in `/opt/rustflare/lib`.
-pub(crate) const OUR_INI: &str = include_str!("../../../vendor/qhy/qhyccd.ini");
 
 /// USB product ids of the loader state (the camera has no firmware yet), from the `fxload` rules of QHY's `85-qhyccd.rules` (SDK 26.07.28, vendor 1618).
 pub(crate) const LOADER_IDS: [u16; 104] = [
@@ -238,63 +234,6 @@ pub(crate) fn firmware_dir_in(cands: &[PathBuf]) -> Option<PathBuf> {
 
 fn firmware_dir() -> Option<PathBuf> {
     firmware_dir_in(&firmware_candidates(std::env::var("RUSTFLARE_QHY_FIRMWARE").ok(), &rustflare_core::vendorlib::bundled_dirs()))
-}
-
-/// True when `ini` says `disable_auto_cooler=true` (key and value are compared without case and spaces; a `;` starts a comment).
-pub(crate) fn ini_disables_auto_cooler(ini: &str) -> bool {
-    ini.lines().any(|l| {
-        let l = l.split(';').next().unwrap_or("");
-        match l.split_once('=') {
-            Some((k, v)) => k.trim().eq_ignore_ascii_case("disable_auto_cooler") && v.trim().eq_ignore_ascii_case("true"),
-            None => false,
-        }
-    })
-}
-
-/// The folder whose `qhyccd.ini` the library must read: the one beside a BUNDLED library when it has `disable_auto_cooler=true`, otherwise a fresh folder with our copy
-/// (the SDK's own installer puts a `qhyccd.ini` with `false` beside a system library: it must not be the one read). The flag says the folder is ours to remove.
-pub(crate) fn ini_dir(lib_path: &str, bundled: &[PathBuf]) -> std::io::Result<(PathBuf, bool)> {
-    if rustflare_core::vendorlib::is_bundled(lib_path, bundled) {
-        if let Some(d) = Path::new(lib_path).parent() {
-            if std::fs::read_to_string(d.join("qhyccd.ini")).is_ok_and(|s| ini_disables_auto_cooler(&s)) {
-                return Ok((d.to_path_buf(), false));
-            }
-        }
-    }
-    let d = std::env::temp_dir().join(format!("rustflare-qhy-{}", std::process::id()));
-    std::fs::create_dir_all(&d)?;
-    std::fs::write(d.join("qhyccd.ini"), OUR_INI)?;
-    Ok((d, true))
-}
-
-#[cfg(target_os = "linux")]
-fn private_cwd() {
-    extern "C" {
-        fn unshare(flags: c_int) -> c_int;
-    }
-    const CLONE_FS: c_int = 0x0000_0200;
-    // SAFETY: unshare(2) with CLONE_FS gives this thread its own copy of the working directory, root and umask; no pointer is involved.
-    unsafe { unshare(CLONE_FS) };
-}
-#[cfg(not(target_os = "linux"))]
-fn private_cwd() {}
-
-/// Runs `f` with `dir` as the working directory of THIS thread only (Linux: the thread gets its own copy with `unshare(CLONE_FS)`; elsewhere the directory is
-/// the process's for the time of the call, which is why this only runs while the engine starts the library), then puts the old directory back.
-pub(crate) fn with_cwd<T>(dir: &Path, f: impl FnOnce() -> T) -> T {
-    static ELSEWHERE: Mutex<()> = Mutex::new(());
-    let _g = if cfg!(target_os = "linux") { None } else { Some(ELSEWHERE.lock().unwrap_or_else(|e| e.into_inner())) };
-    private_cwd();
-    let prev = std::env::current_dir().ok();
-    let moved = std::env::set_current_dir(dir).is_ok();
-    if !moved {
-        log::warn!("QHY: cannot enter {} to read qhyccd.ini: the SDK's own settings apply (its cooler may start by itself)", dir.display());
-    }
-    let r = f();
-    if let (true, Some(p)) = (moved, prev) {
-        let _ = std::env::set_current_dir(p);
-    }
-    r
 }
 
 // ------------------------------------------------------------------ the real library
@@ -480,28 +419,16 @@ impl Api {
         if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().trim().to_string() }
     }
 
-    /// `InitQHYCCDResource`, once per process, in a thread whose working directory holds OUR `qhyccd.ini`.
+    /// `InitQHYCCDResource`, once per process, called normally.
     fn init_resource(&self) -> std::result::Result<(), String> {
         static RESOURCE: OnceLock<std::result::Result<(), String>> = OnceLock::new();
         RESOURCE
             .get_or_init(|| {
-                let dirs = rustflare_core::vendorlib::bundled_dirs();
-                let ini = ini_dir(&self.path, &dirs).map_err(|e| format!("cannot prepare qhyccd.ini: {e}"));
-                let (dir, ours) = match ini {
-                    Ok(x) => x,
-                    Err(e) => {
-                        log::warn!("QHY: {e}; the SDK's own settings apply (its cooler may start by itself)");
-                        (std::env::temp_dir(), false)
-                    }
-                };
-                let rc = with_cwd(&dir, || {
+                let rc = {
                     let _g = self.g();
                     // SAFETY: `uint32_t InitQHYCCDResource(void)`.
                     unsafe { (self.init_resource)() }
-                });
-                if ours {
-                    let _ = std::fs::remove_dir_all(&dir);
-                }
+                };
                 if rc == OK { Ok(()) } else { Err(format!("InitQHYCCDResource failed ({rc:#x})")) }
             })
             .clone()
@@ -942,8 +869,8 @@ impl QhyCam {
         a.call(|| unsafe { (a.set_resolution)(h as Handle, x, y, w, ht) }).map_err(|rc| fail("region of interest", rc, &a))
     }
 
-    /// Read-only: what the cooler of this camera reports right after the open. Nothing is sent. A camera whose cooler runs now (the SDK started it by itself) is said
-    /// loudly, because the app's rule is that it never switches a cooler on (ADR 0040).
+    /// Read-only: what the cooler of this camera reports right after the open. Nothing is sent. A cooler that runs now was switched on by the library's own default
+    /// or was already on; the app only says so (an info line): ADR 0040 is about what the app itself does.
     fn report_cooler(&mut self) {
         let a = &self.api;
         let temp = if self.caps.temperature { Some(a.get(self.h, ctl::CURTEMP)).filter(|t| t.abs() < 150.0) } else { None };
@@ -961,7 +888,7 @@ impl QhyCam {
                 temp.map_or("unknown".into(), |t| format!("{t:.1}"))
             );
             if on {
-                log::warn!("QHY {}: the cooler is running right after opening although RustFlare sent no cooler command: the SDK started it (is qhyccd.ini with disable_auto_cooler=true in effect?). {line}", self.model);
+                log::info!("QHY {}: the cooler is running right after opening; RustFlare sent no cooler command, so the library's own default switched it on, or it was already on. {line}", self.model);
             } else {
                 log::info!("QHY {}: {line}", self.model);
             }
@@ -1438,66 +1365,6 @@ mod tests {
         if cfg!(target_os = "linux") {
             assert!(none.contains(&"libqhyccd.so.20".to_string()) && none.contains(&"libqhyccd.so".to_string()));
         }
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn our_ini_keeps_the_cooler_off_and_changes_nothing_else_of_qhys() {
-        assert!(ini_disables_auto_cooler(OUR_INI), "vendor/qhy/qhyccd.ini must say disable_auto_cooler=true");
-        assert!(!ini_disables_auto_cooler("[user_config]\ndisable_auto_cooler=false ;disable auto cooler after connect camera\n"));
-        assert!(!ini_disables_auto_cooler("; disable_auto_cooler=true\n"), "a comment is no setting");
-        assert!(ini_disables_auto_cooler("[user_config]\n Disable_Auto_Cooler = TRUE   ;x\n"));
-        assert!(!ini_disables_auto_cooler(""));
-        // the other keys QHY ships are still there
-        for k in ["auto_hard_roi=true", "turn_off_ddr_after_conn", "HDR_correction_ini=true", "[user_config]"] {
-            assert!(OUR_INI.contains(k), "{k}");
-        }
-    }
-
-    #[test]
-    fn the_ini_of_a_bundled_library_is_used_and_any_other_library_gets_ours() {
-        let bundled = tmp("ini-bundled");
-        std::fs::write(bundled.join("libqhyccd.so"), b"x").unwrap();
-        std::fs::write(bundled.join("qhyccd.ini"), OUR_INI).unwrap();
-        let lib = bundled.join("libqhyccd.so").to_string_lossy().into_owned();
-        assert_eq!(ini_dir(&lib, &[bundled.clone()]).unwrap(), (bundled.clone(), false), "the package's copy beside the library");
-        // a bundled folder whose ini does NOT keep the cooler off is not trusted
-        std::fs::write(bundled.join("qhyccd.ini"), "[user_config]\ndisable_auto_cooler=false\n").unwrap();
-        let (d, ours) = ini_dir(&lib, &[bundled.clone()]).unwrap();
-        assert!(ours && d != bundled);
-        assert_eq!(std::fs::read_to_string(d.join("qhyccd.ini")).unwrap(), OUR_INI);
-        // a library of the system (QHY's installer puts an ini with `false` beside it) gets our file in a folder of its own
-        let sys = tmp("ini-system");
-        std::fs::write(sys.join("qhyccd.ini"), "[user_config]\ndisable_auto_cooler=false\n").unwrap();
-        let (d2, ours2) = ini_dir(&sys.join("libqhyccd.so.20").to_string_lossy(), &[bundled.clone()]).unwrap();
-        assert!(ours2 && d2 != sys);
-        assert!(ini_disables_auto_cooler(&std::fs::read_to_string(d2.join("qhyccd.ini")).unwrap()));
-        for p in [bundled, sys, d, d2] { let _ = std::fs::remove_dir_all(p); }
-    }
-
-    #[test]
-    fn a_call_in_another_directory_does_not_move_the_other_threads() {
-        let before = std::env::current_dir().unwrap();
-        let d = tmp("cwd");
-        let want = std::fs::canonicalize(&d).unwrap();
-        let (tx, rx) = std::sync::mpsc::channel();
-        let dd = d.clone();
-        let t = std::thread::spawn(move || {
-            with_cwd(&dd, || {
-                tx.send(std::env::current_dir().unwrap()).unwrap();
-                // keep the directory while the other thread looks
-                std::thread::sleep(Duration::from_millis(150));
-            });
-            std::env::current_dir().unwrap()
-        });
-        let inside = rx.recv().unwrap();
-        assert_eq!(std::fs::canonicalize(inside).unwrap(), want);
-        if cfg!(target_os = "linux") {
-            assert_eq!(std::env::current_dir().unwrap(), before, "this thread never left its directory");
-        }
-        let after = t.join().unwrap();
-        assert_eq!(after, before, "the thread is back where it was");
-        assert_eq!(std::env::current_dir().unwrap(), before);
         let _ = std::fs::remove_dir_all(&d);
     }
 

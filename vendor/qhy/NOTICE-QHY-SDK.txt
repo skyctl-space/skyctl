@@ -1,6 +1,6 @@
 QHY SDK (libqhyccd), version 26.07.28
 Copyright QHYCCD. libqhyccd.so and the camera firmware files in /opt/rustflare/lib/qhy-firmware are QHYCCD's, shipped unmodified and used by RustFlare to drive
-QHY cameras. qhyccd.ini beside the library is QHY's own file with one change (disable_auto_cooler=true: the app never switches a cooler on by itself).
+QHY cameras. RustFlare changes nothing in them and ships no settings file of its own: the library runs with its own defaults.
 
 QHY's SDK carries no licence text: none in the SDK package, its headers, or QHY's download and developer pages. The INDI project's Debian packaging of the same
 library (libqhy) says "Copyright 2015 QHY CCD" and Creative Commons Attribution 3.0, without a source at QHY. RustFlare ships the library and the firmware on the

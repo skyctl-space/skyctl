@@ -19,8 +19,8 @@
 #   --qhy     QHY's SDK for Linux, a folder that holds the two downloads of one release, as QHY publishes them (the tarballs sdk_linux_arm64_<v>.tar.gz and
 #             sdk_linux64_<v>.tar.gz, or those unpacked): the library libqhyccd.so.<v> (packaged as libqhyccd.so) and the 111 firmware files of lib/firmware/qhy, which
 #             are collected in ONE tar per architecture (qhy-firmware.tar: sorted, no owner, no date, so the same files always give the same sha256) and unpacked by
-#             scripts/build-deb.sh into /opt/rustflare/lib/qhy-firmware. The headers go to vendor/qhy/include/, our qhyccd.ini (QHY's with disable_auto_cooler=true) to
-#             vendor/qhy/qhyccd.ini and the acknowledgement notice to vendor/qhy/NOTICE-QHY-SDK.txt (ADR 0055). The SDK version is read from the file name (26.7.28.10 -> 26.07.28).
+#             scripts/build-deb.sh into /opt/rustflare/lib/qhy-firmware. The headers go to vendor/qhy/include/.
+#             and the acknowledgement notice to vendor/qhy/NOTICE-QHY-SDK.txt (ADR 0055). The SDK version is read from the file name (26.7.28.10 -> 26.07.28).
 #   --qhy-source <text>   where the files came from, recorded in the manifest (default: QHY's own URLs of the release, built from the version)
 # With --touptek and/or --qhy ALONE (no --asi/--efw/--eaf) the files are ADDED to the release the manifest already names (its tag is kept): the script collects only the
 # new assets and prints `gh release upload <tag> ...` for the existing release instead of `gh release create`. The other manifest entries stay as they were.
@@ -217,14 +217,10 @@ FW
   done
   mkdir -p vendor/qhy/include
   for h in qhyccd.h qhyccdstruct.h qhyccderr.h qhyccdcamdef.h config.h; do cp "$QHY_ROOT_LAST/usr/local/include/$h" "vendor/qhy/include/$h"; done
-  # our qhyccd.ini: QHY's own with the one change that keeps the cooler off (the library reads it from the working directory, ADR 0055)
-  { echo "; RustFlare: QHY's own qhyccd.ini of SDK $QHY_VER with ONE change, disable_auto_cooler=true (ADR 0055). libqhyccd reads this file from the working directory of the thread that calls InitQHYCCDResource."
-    sed 's/^disable_auto_cooler=false /disable_auto_cooler=true  /' "$QHY_ROOT_LAST/usr/local/lib/qhyccd.ini"; } > vendor/qhy/qhyccd.ini
-  grep -q '^disable_auto_cooler=true' vendor/qhy/qhyccd.ini || { echo "the key disable_auto_cooler was not found in QHY's qhyccd.ini: check the file before going on" >&2; exit 1; }
   cat > vendor/qhy/NOTICE-QHY-SDK.txt <<NOTICE
 QHY SDK (libqhyccd), version $QHY_VER
 Copyright QHYCCD. libqhyccd.so and the camera firmware files in /opt/rustflare/lib/qhy-firmware are QHYCCD's, shipped unmodified and used by RustFlare to drive
-QHY cameras. qhyccd.ini beside the library is QHY's own file with one change (disable_auto_cooler=true: the app never switches a cooler on by itself).
+QHY cameras. RustFlare changes nothing in them and ships no settings file of its own: the library runs with its own defaults.
 
 QHY's SDK carries no licence text: none in the SDK package, its headers, or QHY's download and developer pages. The INDI project's Debian packaging of the same
 library (libqhy) says "Copyright 2015 QHY CCD" and Creative Commons Attribution 3.0, without a source at QHY. RustFlare ships the library and the firmware on the
@@ -233,7 +229,7 @@ this file. If QHY asks for the files to be removed, remove the QHY entries of ve
 
 Sources of these copies:$QHY_URLS
 NOTICE
-  echo "QHY: SDK $QHY_VER; headers, qhyccd.ini and NOTICE written under vendor/qhy/" >&2
+  echo "QHY: SDK $QHY_VER; headers and NOTICE written under vendor/qhy/" >&2
 fi
 
 python3 -I - "$TAG" "$ROWS" <<'PY'

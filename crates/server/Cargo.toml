@@ -77,9 +77,8 @@ assets = [
   ["target/release/libPlayerOneCamera.so.3", "opt/rustflare/", "755"],
   # ZWO's, Player One's and ToupTek's libraries for the architecture being built, staged here by scripts/build-deb.sh from vendor/zwo/<arch>/ (a private folder, not in the system library path)
   ["target/release/vendor-lib/*", "opt/rustflare/lib/", "755"],
-  # QHY's camera firmware (unpacked by scripts/build-deb.sh from the vendor release) and the qhyccd.ini that keeps the SDK from switching a cooler on by itself (ADR 0055)
+  # QHY's camera firmware (unpacked by scripts/build-deb.sh from the vendor release; the app uploads it to a camera that waits for it, ADR 0055)
   ["target/release/vendor-qhy-firmware/*", "opt/rustflare/lib/qhy-firmware/", "644"],
-  ["../../vendor/qhy/qhyccd.ini", "opt/rustflare/lib/", "644"],
   ["../../web/dist/**/*", "opt/rustflare/web/", "644"],
   ["../../packaging/rustflare.service", "lib/systemd/system/", "644"],
   ["../../packaging/rustflare-stack.service", "lib/systemd/system/", "644"],

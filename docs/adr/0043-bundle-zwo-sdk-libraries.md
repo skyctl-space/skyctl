@@ -105,4 +105,4 @@ The owner decided on 2026-12-14 to bundle QHY's `libqhyccd` (SDK 26.07.28, arm64
 **although QHY states no licence anywhere** (see [ADR 0055](0055-qhy-cameras-filter-wheels-and-focuser.md): INDI and PHD2 redistribute it, INDI's packaging claims CC BY 3.0 without a QHY source; an email to QHY
 is drafted and not sent). The manifest entries (vendor `QHY`) say so in their `licence` field and are the removal path. The assets `qhy-<arch>-libqhyccd.so` and `qhy-<arch>-qhy-firmware.tar`
 are ADDED to the release `vendor-sdks-2026-12` (`scripts/update-vendor-sdks.sh --qhy <folder>` prints the `gh release upload` command); `scripts/build-deb.sh` unpacks the firmware tar into
-`/opt/rustflare/lib/qhy-firmware`; the package also carries `/opt/rustflare/lib/qhyccd.ini` and `NOTICE-QHY-SDK.txt`. Search order as above with `RUSTFLARE_QHY_LIB`.
+`/opt/rustflare/lib/qhy-firmware`; the package also carries `NOTICE-QHY-SDK.txt`. RustFlare ships no `qhyccd.ini` and leaves the library's default behaviour (including what it does with a cooler after connecting) alone. Search order as above with `RUSTFLARE_QHY_LIB`.

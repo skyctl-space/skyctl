@@ -1,7 +1,6 @@
 //! A fake `libqhyccd`: a cdylib with the exported C functions RustFlare's QHY driver calls, built by `tests/qhy_fake_library.rs` and loaded through the
 //! driver's real loader. It lists two cameras, enforces the call order the real library needs (the stream mode is set BEFORE `InitQHYCCD`, which forgets every
-//! parameter; no parameter, geometry or frame call before it), reads `qhyccd.ini` from the working directory like the real one, starts a fake cooler by itself when
-//! the ini does not say `disable_auto_cooler=true`, hands frames out only after a few "not ready" answers, and errors where the real one would.
+//! parameter; no parameter, geometry or frame call before it), can pretend its cooler runs after InitQHYCCD (a knob), hands frames out only after a few "not ready" answers, and errors where the real one would.
 //! Test knobs and the log of every call are exported as `fakeqhy_*`.
 #![allow(clippy::missing_safety_doc)]
 
@@ -68,8 +67,6 @@ struct State {
     unplugged: bool,
     align_high: bool,
     force_pwm: f64,
-    ini_seen: i32,
-    init_cwd: String,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -97,8 +94,6 @@ fn fresh() -> State {
         unplugged: false,
         align_high: false,
         force_pwm: 0.0,
-        ini_seen: -1,
-        init_cwd: String::new(),
     }
 }
 
@@ -148,7 +143,7 @@ pub extern "C" fn fakeqhy_reset() {
     let mut g = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let mut n = fresh();
     // the library was started once per process and stays started
-    if let Some(old) = g.as_ref() { n.resource = old.resource; n.ini_seen = old.ini_seen; n.init_cwd = old.init_cwd.clone(); }
+    if let Some(old) = g.as_ref() { n.resource = old.resource; }
     *g = Some(n);
 }
 
@@ -160,7 +155,7 @@ pub unsafe extern "C" fn fakeqhy_set(name: *const c_char, v: f64) {
         "not_ready_polls" => s.not_ready_polls = v as u32,
         "unplugged" => s.unplugged = v != 0.0,
         "align_high" => s.align_high = v != 0.0,
-        // a camera whose cooler the SDK starts by itself at InitQHYCCD (what disable_auto_cooler is there to prevent)
+        // a camera whose cooler the SDK starts by itself at InitQHYCCD (assumed behaviour of the library default)
         "force_pwm" => s.force_pwm = v,
         _ => {}
     });
@@ -174,20 +169,6 @@ pub unsafe extern "C" fn fakeqhy_log(buf: *mut c_char, cap: usize) -> usize {
         s.log.clear();
         let n = t.len().min(cap.saturating_sub(1));
         for (i, b) in t.bytes().take(n).enumerate() { *buf.add(i) = b as c_char; }
-        *buf.add(n) = 0;
-        n
-    })
-}
-
-/// -1: no qhyccd.ini was found in the working directory of `InitQHYCCDResource`; 0: `disable_auto_cooler` false or absent; 1: true.
-#[no_mangle]
-pub extern "C" fn fakeqhy_ini_seen() -> c_int { with(|s| s.ini_seen) }
-
-#[no_mangle]
-pub unsafe extern "C" fn fakeqhy_init_cwd(buf: *mut c_char, cap: usize) -> usize {
-    with(|s| {
-        let n = s.init_cwd.len().min(cap.saturating_sub(1));
-        for (i, b) in s.init_cwd.bytes().take(n).enumerate() { *buf.add(i) = b as c_char; }
         *buf.add(n) = 0;
         n
     })
@@ -213,19 +194,7 @@ pub extern "C" fn EnableQHYCCDMessage(_on: bool) {}
 #[no_mangle]
 pub extern "C" fn InitQHYCCDResource() -> u32 {
     with(|s| {
-        // the real library reads "qhyccd.ini" from the working directory of the calling thread
-        s.init_cwd = std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-        s.ini_seen = match std::fs::read_to_string("qhyccd.ini") {
-            Err(_) => -1,
-            Ok(t) => {
-                let on = t.lines().any(|l| {
-                    let l = l.split(';').next().unwrap_or("");
-                    l.split_once('=').is_some_and(|(k, v)| k.trim() == "disable_auto_cooler" && v.trim() == "true")
-                });
-                on as i32
-            }
-        };
-        let line = format!("InitQHYCCDResource ini={}", s.ini_seen);
+        let line = "InitQHYCCDResource".to_string();
         say(s, line);
         s.resource = true;
     });
@@ -294,7 +263,6 @@ pub extern "C" fn SetQHYCCDStreamMode(h: *mut c_void, mode: u8) -> u32 {
 #[no_mangle]
 pub extern "C" fn InitQHYCCD(h: *mut c_void) -> u32 {
     with(|s| {
-        let ini = s.ini_seen;
         let force = s.force_pwm;
         let line;
         let r = match cam(s, h) {
@@ -305,15 +273,6 @@ pub extern "C" fn InitQHYCCD(h: *mut c_void) -> u32 {
                 defaults(c);
                 let mut note = String::new();
                 if c.cooled {
-                    if ini == 1 {
-                        // disable_auto_cooler=true: the SDK sends the cooler power 0 (found in the real library: InitQHYCCD calls SetChipCoolPWM(0.0))
-                        c.params.insert(CURPWM, 0.0);
-                        note = " cooler->pwm 0".into();
-                    } else {
-                        // what the setting is there to prevent
-                        c.params.insert(CURPWM, 102.0);
-                        note = " cooler->AUTO-STARTED".into();
-                    }
                     if force > 0.0 {
                         c.params.insert(CURPWM, force);
                         note = " cooler->FORCED".into();

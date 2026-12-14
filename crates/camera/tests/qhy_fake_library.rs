@@ -35,15 +35,6 @@ impl Fake {
     fn reset(&self) {
         unsafe { self.lib.get::<extern "C" fn()>(b"fakeqhy_reset\0") }.unwrap()();
     }
-    fn ini_seen(&self) -> c_int {
-        unsafe { self.lib.get::<extern "C" fn() -> c_int>(b"fakeqhy_ini_seen\0") }.unwrap()()
-    }
-    fn init_cwd(&self) -> String {
-        let mut buf = vec![0 as c_char; 4096];
-        let f = unsafe { self.lib.get::<unsafe extern "C" fn(*mut c_char, usize) -> usize>(b"fakeqhy_init_cwd\0") }.unwrap();
-        let n = unsafe { f(buf.as_mut_ptr(), buf.len()) };
-        buf[..n].iter().map(|c| *c as u8 as char).collect()
-    }
     fn open_count(&self) -> c_int {
         unsafe { self.lib.get::<extern "C" fn() -> c_int>(b"fakeqhy_open_count\0") }.unwrap()()
     }
@@ -108,23 +99,18 @@ fn the_qhy_driver_against_the_fake_library() {
     assert!(qhy::sdk_status_if_loaded().is_none(), "the library stays unloaded on a computer without a QHY device");
     assert!(f.log().is_empty(), "nothing was called");
 
-    // ---- B: a QHY camera (running, not a loader) is on the bus: the library loads, starts in a thread whose directory holds OUR qhyccd.ini
+    // ---- B: a QHY camera (running, not a loader) is on the bus: the library loads and starts normally (no settings file of ours, no change of directory)
     f.plug("1-2", "0586", 4);
     let list = drv.enumerate().unwrap();
     assert_eq!(list.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["QHY5III585C", "QHY268M"]);
     assert!(list.iter().all(|c| c.driver == "qhy"));
-    assert_eq!(f.ini_seen(), 1, "InitQHYCCDResource found qhyccd.ini with disable_auto_cooler=true in its working directory");
-    let at_init = f.init_cwd();
-    assert!(at_init.contains("rustflare-qhy-"), "the library started in our ini folder: {at_init}");
-    assert!(!Path::new(&at_init).exists(), "the folder was removed again");
-    assert_eq!(std::env::current_dir().unwrap(), cwd, "this thread's directory is where it was");
     let st = qhy::sdk_status();
     assert_eq!((st.version.as_deref(), st.build.as_deref(), st.error.as_deref()), (Some("26.07.28"), Some("26.7.28.99"), None));
     assert!(st.path.as_deref().unwrap().contains("libfakeqhy"));
     let l = f.log();
     assert_eq!(names(&l)[0], "InitQHYCCDResource", "the resource first, then the scan: {l:?}");
     assert!(l.contains(&"ScanQHYCCD".to_string()));
-    // the same library from a thread of its own: the directory of the others is never touched (the scan runs again, harmlessly)
+    // the same library from a thread of its own (the scan runs again, harmlessly)
     let t = std::thread::spawn(|| QhyDriver.enumerate().unwrap().len());
     assert_eq!(t.join().unwrap(), 2);
     assert_eq!(std::env::current_dir().unwrap(), cwd);
@@ -260,12 +246,11 @@ fn the_qhy_driver_against_the_fake_library() {
     drop(c);
     f.set("align_high", 0.0);
 
-    // ---- J: the cooled camera: opened with the cooler off, nothing written to it, and said so
+    // ---- J: the cooled camera: nothing written to its cooler, its state read and said
     f.log();
     let id268 = cam(&list, "QHY268M");
     let mut c = drv.open(&id268).unwrap();
     let l = f.log();
-    assert!(l.contains(&"InitQHYCCD mode=1 cooler->pwm 0".to_string()), "the SDK saw disable_auto_cooler=true: {l:?}");
     assert!(l.iter().all(|x| !x.starts_with("SetQHYCCDParam 18") && !x.starts_with("SetQHYCCDParam 16")), "{l:?}");
     assert_eq!(f.cooler_pwm(1), 0.0);
     let rep = qhy::open_report(&id268).unwrap();
@@ -274,7 +259,7 @@ fn the_qhy_driver_against_the_fake_library() {
     assert!(c.cooler().is_none(), "stage A reads the temperature only: the cooler is not offered");
     assert_eq!(c.bayer(), None);
     drop(c);
-    // a camera whose cooler runs after opening although we sent nothing (the SDK started it): said loudly
+    // a camera whose cooler runs after opening although we sent nothing (the library's own default): said, as information
     f.set("force_pwm", 102.0);
     let c = drv.open(&id268).unwrap();
     let rep = qhy::open_report(&id268).unwrap();

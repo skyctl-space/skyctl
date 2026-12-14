@@ -265,7 +265,6 @@ jobs:
           grep -q "usr/share/doc/rustflare/LICENSE-PLAYERONE-SDK.txt" contents.txt
           grep -q "usr/share/doc/rustflare/NOTICE-TOUPTEK-SDK.txt" contents.txt
           grep -q "usr/share/doc/rustflare/NOTICE-QHY-SDK.txt" contents.txt
-          grep -q "opt/rustflare/lib/qhyccd.ini" contents.txt
       - uses: actions/upload-artifact@v4
         with:
           name: rustflare-arm64-deb
@@ -347,8 +346,6 @@ jobs:
           dpkg -L rustflare | grep -q "/usr/share/doc/rustflare/LICENSE-ZWO-SDK.txt"
           dpkg -L rustflare | grep -q "/usr/share/doc/rustflare/NOTICE-TOUPTEK-SDK.txt"
           dpkg -L rustflare | grep -q "/usr/share/doc/rustflare/NOTICE-QHY-SDK.txt"
-          # our qhyccd.ini (the SDK reads it from the working directory of the thread that starts it) keeps the SDK from switching a cooler on by itself
-          grep -q '^disable_auto_cooler=true' /opt/rustflare/lib/qhyccd.ini
           if [ -e /opt/rustflare/lib/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
             echo "::warning::package built WITHOUT the vendor libraries: the vendor release does not exist yet (pull request only); bundled-library checks skipped"
             exit 0
