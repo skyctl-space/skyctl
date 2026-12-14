@@ -48,7 +48,7 @@ A parameter that is a **word** (the Sun, the Moon, a planet, `east` or `west` fo
 5. **Contractions.** Spanish `de el` is `del`, `a el` is `al`; French has `du`, `au`, `de la`. A placeholder with its article after `de` or `a` would read wrong for the Sun, so write the sentence with another preposition ("la posición calculada para {name_the}", not "la posición de {name_the}") or with the bare form.
 6. A gendered word that follows the term (an adjective, a pronoun: "la" or "lo") must not guess the gender: repeat the term or rephrase ("vuelve a centrar {noun_the}", not "céntrala").
 
-The terms today: `sun`, `moon`, `planet`, `target` (the thing in the picture, by the profile), `mars`, `jupiter`, `saturn` (the Go to's body), `east`, `west` (the side of the pier), `camera`, `setup` (the kind of thing a tag is for).
+The terms today: `sun`, `moon`, `planet`, `target` (the thing in the picture, by the profile), `mars`, `jupiter`, `saturn` (the Go to's body), `east`, `west` (the side of the pier), `camera`, `setup` (the kind of thing a tag is for), `dark`, `flat`, `flat_dark` (the kind of calibration run).
 
 ### Camera control labels
 
@@ -192,7 +192,7 @@ A string changed after the review is listed in the pull request that changes it,
 
 **Italics.** Kept English terms are written `*stack*` only in texts the page draws with `rich`, `<T>` or `marked` (the tour's step texts, the glossary's definitions and the keys that already use `rich`); everywhere else (`t()`) they are plain, because the asterisks would show.
 
-**The server's parameters.** The few English words the server puts into a message as parameters (`Sun`, `Moon`, `planet`, `target`, `east`, `west`, `flat dark`) are translated by `srvval.<word>` keys (`en.json` has them as themselves, `fr.json` as the French word); `tr()` applies them. A French sentence that takes one writes it after a noun so no article or gender is needed: "l'objet ({noun})".
+**The server's parameters.** The words the server puts into a message are terms (`term.<id>`, see "Terms" above): `Sun`, `Moon`, `planet`, `target`, `east`, `west` and `flat dark` were first handled by `srvval.<word>` keys in French; they are `term.*` entries with forms now (`le Soleil`, `la Lune`, `la cible`, `l'est`) and there is one mechanism. A French sentence that takes a body writes `{name_The}` at the start (`Le Soleil est sous l'horizon`) and `{name_the}` after a preposition other than `de` and `à` (`pour le Soleil`); where a noun in front gives the sense, the bare form after it (`l'objet ({noun})`) needs no article.
 
 ### Decisions for French
 

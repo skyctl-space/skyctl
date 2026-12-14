@@ -229,8 +229,10 @@
   "solve.solved_offset": "Solved in {seconds} s: the mount is {arcmin}′ from where the picture points.",
   "solve.solving": "Solving the picture…",
   "term.camera": "camera",
+  "term.camera.the": "the camera",
   "term.dark": "dark",
   "term.east": "east",
+  "term.east.the": "the east",
   "term.flat": "flat",
   "term.flat_dark": "flat dark",
   "term.jupiter": "Jupiter",
@@ -241,9 +243,11 @@
   "term.planet.the": "the planet",
   "term.saturn": "Saturn",
   "term.setup": "setup",
+  "term.setup.the": "the setup",
   "term.sun": "Sun",
   "term.sun.the": "the Sun",
   "term.target": "target",
   "term.target.the": "the target",
-  "term.west": "west"
+  "term.west": "west",
+  "term.west.the": "the west"
 }

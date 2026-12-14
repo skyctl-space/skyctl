@@ -161,7 +161,7 @@ test.describe('Spanish', () => {
 
   test('the camera controls have Spanish labels by their id, and an id the page does not know keeps the label the driver sent', async ({ page }) => {
     await page.goto('/')
-    await expect.poll(async () => (await page.locator('.ctl-name label').allTextContents()).join('|'), { timeout: 10_000 }).toContain('Exposición')
+    await expect.poll(async () => (await page.locator('.ctl-name label').allTextContents()).join('|'), { timeout: 10_000 }).toMatch(/Exposición.*Sim disc size/)
     const labels = await page.locator('.ctl-name label').allTextContents()
     expect(labels).not.toContain('Exposure')
     expect(labels).toContain('Gain') // stays in English by the owner's decision (#335)
