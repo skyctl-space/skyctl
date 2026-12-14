@@ -16,7 +16,13 @@
 #             The SDK version is read from the library (the string Toupcam_Version() returns), never typed in.
 #   --touptek-source <text>   where the files came from, recorded in the manifest (default: the INDI repository URL); give the URL and commit
 #   --touptek-origin <text>   the file name in that source (default: libtoupcam/<arch>/libtoupcam.so as found)
-# With --touptek ALONE (no --asi/--efw/--eaf) the files are ADDED to the release the manifest already names (its tag is kept): the script collects only the
+#   --qhy     QHY's SDK for Linux, a folder that holds the two downloads of one release, as QHY publishes them (the tarballs sdk_linux_arm64_<v>.tar.gz and
+#             sdk_linux64_<v>.tar.gz, or those unpacked): the library libqhyccd.so.<v> (packaged as libqhyccd.so) and the 111 firmware files of lib/firmware/qhy, which
+#             are collected in ONE tar per architecture (qhy-firmware.tar: sorted, no owner, no date, so the same files always give the same sha256) and unpacked by
+#             scripts/build-deb.sh into /opt/rustflare/lib/qhy-firmware. The headers go to vendor/qhy/include/.
+#             and the acknowledgement notice to vendor/qhy/NOTICE-QHY-SDK.txt (ADR 0055). The SDK version is read from the file name (26.7.28.10 -> 26.07.28).
+#   --qhy-source <text>   where the files came from, recorded in the manifest (default: QHY's own URLs of the release, built from the version)
+# With --touptek and/or --qhy ALONE (no --asi/--efw/--eaf) the files are ADDED to the release the manifest already names (its tag is kept): the script collects only the
 # new assets and prints `gh release upload <tag> ...` for the existing release instead of `gh release create`. The other manifest entries stay as they were.
 # A tarball is unpacked into a scratch folder (set TMPDIR to a disk with room; it is removed at the end).
 # Then: update the version table in vendor/zwo/README.md and docs/reference/hardware.md, compare the declarations in
@@ -24,35 +30,39 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-TAG="vendor-sdks-$(date +%Y-%m)"; ASI=""; EFW=""; EAF=""; CAA=""; POA=""; TOUP=""; TOUP_SRC=""; TOUP_ORIGIN=""; TAG_GIVEN=0
+TAG="vendor-sdks-$(date +%Y-%m)"; ASI=""; EFW=""; EAF=""; CAA=""; POA=""; TOUP=""; TOUP_SRC=""; TOUP_ORIGIN=""; QHY=""; QHY_SRC=""; TAG_GIVEN=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --tag) TAG="$2"; TAG_GIVEN=1; shift ;;
     --touptek) TOUP="$2"; shift ;;
     --touptek-source) TOUP_SRC="$2"; shift ;;
     --touptek-origin) TOUP_ORIGIN="$2"; shift ;;
+    --qhy) QHY="$2"; shift ;;
+    --qhy-source) QHY_SRC="$2"; shift ;;
     --asi) ASI="$2"; shift ;;
     --efw) EFW="$2"; shift ;;
     --eaf) EAF="$2"; shift ;;
     --caa) CAA="$2"; shift ;;
     --poa-fw) POA="$2"; shift ;;
-    *) sed -n 2,26p "$0" >&2; exit 2 ;;
+    *) sed -n 2,29p "$0" >&2; exit 2 ;;
   esac
   shift
 done
 # ToupTek alone: add to the release the manifest already names
 ADD_ONLY=0
-if [ -n "$TOUP" ] && [ -z "$ASI$EFW$EAF$CAA$POA" ]; then
+if [ -n "$TOUP$QHY" ] && [ -z "$ASI$EFW$EAF$CAA$POA" ]; then
   ADD_ONLY=1
   if [ "$TAG_GIVEN" = 0 ]; then TAG=$(python3 -I -c 'import json; print(json.load(open("vendor/sdk-manifest.json"))["release_tag"])'); fi
 else
-  [ -n "$ASI" ] && [ -n "$EFW" ] && [ -n "$EAF" ] || { sed -n 2,26p "$0" >&2; exit 2; }
+  [ -n "$ASI" ] && [ -n "$EFW" ] && [ -n "$EAF" ] || { sed -n 2,29p "$0" >&2; exit 2; }
 fi
 
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/rf-vendor.XXXXXX")
 trap 'rm -rf "$SCRATCH"' EXIT
 OUT="vendor/.cache/upload-$TAG"
-[ "$ADD_ONLY" = 1 ] && OUT="vendor/.cache/upload-$TAG-touptek"
+if [ "$ADD_ONLY" = 1 ]; then
+  if [ -n "$TOUP" ] && [ -n "$QHY" ]; then OUT="vendor/.cache/upload-$TAG-added"; elif [ -n "$QHY" ]; then OUT="vendor/.cache/upload-$TAG-qhy"; else OUT="vendor/.cache/upload-$TAG-touptek"; fi
+fi
 rm -rf "$OUT"; mkdir -p "$OUT"
 ROWS="$SCRATCH/rows.tsv"; : > "$ROWS"
 
@@ -152,6 +162,74 @@ SDK version is used. RustFlare does that in its About block (More tab, Help and 
 
 Source of this copy: $TOUP_URL
 NOTICE
+fi
+
+if [ -n "$QHY" ]; then
+  [ -d "$QHY" ] || { echo "--qhy takes a folder with QHY's two Linux downloads (sdk_linux_arm64_<v>.tar.gz, sdk_linux64_<v>.tar.gz) or those unpacked" >&2; exit 1; }
+  QHY_VER=""; QHY_URLS=""
+  QHY_LIC="QHY's SDK carries no licence text (none in the tarball, the headers, the download or developer pages; checked 2026-12-14). INDI's Debian packaging claims CC BY 3.0, Copyright 2015 QHY CCD, with no QHY source. Bundled on the owner's decision of 2026-12-14, an email to QHY drafted and not sent; this entry and one packaging line are the removal path (ADR 0055, vendor/qhy/NOTICE-QHY-SDK.txt)"
+  for pair in "arm64:arm64" "amd64:linux64"; do
+    A=${pair%%:*}; K=${pair##*:}
+    src=""
+    for c in "$QHY"/*"$K"*; do [ -e "$c" ] && { src="$c"; break; }; done
+    [ -n "$src" ] || { echo "no download for $A (a name with $K) in $QHY" >&2; exit 1; }
+    tarsha=""
+    if [ -d "$src" ]; then root="$src"; else
+      mkdir -p "$SCRATCH/qhy-$A"; tar xzf "$src" -C "$SCRATCH/qhy-$A"
+      tarsha=$(python3 -I -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$src")
+      root=$(find "$SCRATCH/qhy-$A" -maxdepth 6 -type d -path '*/usr/local/lib' -print | head -1); root=${root%/usr/local/lib}
+    fi
+    [ -d "$root/usr/local/lib" ] || { echo "no usr/local/lib in $src" >&2; exit 1; }
+    # the real file (not the .so and .so.20 links) with the longest name: libqhyccd.so.26.7.28.10
+    f=$(find "$root/usr/local/lib" -maxdepth 1 -type f -name 'libqhyccd.so.[0-9]*' | awk '{ print length($0) " " $0 }' | sort -rn | head -1 | cut -d' ' -f2-)
+    [ -n "$f" ] || { echo "no libqhyccd.so.<version> (a regular file) in $root/usr/local/lib" >&2; exit 1; }
+    v=$(basename "$f" | sed -E 's/^libqhyccd\.so\.//')
+    sv=$(printf '%s' "$v" | python3 -I -c 'import sys; p=sys.stdin.read().split("."); assert len(p)==4 and all(x.isdigit() for x in p), p; print("%02d.%02d.%02d" % (int(p[0]), int(p[1]), int(p[2])))') || { echo "cannot read the version from $(basename "$f")" >&2; exit 1; }
+    [ -z "$QHY_VER" ] || [ "$QHY_VER" = "$sv" ] || { echo "arm64 and amd64 downloads differ in version ($QHY_VER, $sv): not going on" >&2; exit 1; }
+    QHY_VER="$sv"
+    yymmdd=$(printf '%s' "$sv" | tr -d '.')
+    if [ "$A" = arm64 ]; then tarname="sdk_linux_arm64_$sv.tar.gz"; else tarname="sdk_linux64_$sv.tar.gz"; fi
+    url="${QHY_SRC:-https://www.qhyccd.com/file/repository/publish/SDK/$yymmdd/$tarname}"
+    orig="$(basename "$f") in $tarname${tarsha:+ (sha256 $tarsha)}"
+    asset="qhy-$A-libqhyccd.so"
+    cp "$f" "$OUT/$asset"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "QHY" "Camera SDK" "$sv" "$A" libqhyccd.so "$asset" "$orig" "$url" "$QHY_LIC" true "$OUT/$asset" >> "$ROWS"
+    # the firmware: one tar, the files of lib/firmware/qhy by name, nothing of the machine in it (the same files give the same bytes)
+    [ -d "$root/lib/firmware/qhy" ] || { echo "no lib/firmware/qhy in $src" >&2; exit 1; }
+    fwasset="qhy-$A-qhy-firmware.tar"
+    python3 -I - "$root/lib/firmware/qhy" "$OUT/$fwasset" <<'FW'
+import os, sys, tarfile
+src, out = sys.argv[1], sys.argv[2]
+names = sorted(n for n in os.listdir(src) if os.path.isfile(os.path.join(src, n)))
+assert names, "no firmware files"
+with tarfile.open(out, "w", format=tarfile.USTAR_FORMAT) as t:
+    for n in names:
+        ti = t.gettarinfo(os.path.join(src, n), arcname=n)
+        ti.uid = ti.gid = 0; ti.uname = ti.gname = ""; ti.mtime = 0; ti.mode = 0o644
+        with open(os.path.join(src, n), "rb") as fh:
+            t.addfile(ti, fh)
+print("firmware: %d files" % len(names), file=sys.stderr)
+FW
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "QHY" "Camera firmware" "$sv" "$A" qhy-firmware.tar "$fwasset" "lib/firmware/qhy/* of $tarname" "$url" "$QHY_LIC" true "$OUT/$fwasset" >> "$ROWS"
+    QHY_ROOT_LAST="$root"
+    QHY_URLS="$QHY_URLS
+  $url"
+  done
+  mkdir -p vendor/qhy/include
+  for h in qhyccd.h qhyccdstruct.h qhyccderr.h qhyccdcamdef.h config.h; do cp "$QHY_ROOT_LAST/usr/local/include/$h" "vendor/qhy/include/$h"; done
+  cat > vendor/qhy/NOTICE-QHY-SDK.txt <<NOTICE
+QHY SDK (libqhyccd), version $QHY_VER
+Copyright QHYCCD. libqhyccd.so and the camera firmware files in /opt/rustflare/lib/qhy-firmware are QHYCCD's, shipped unmodified and used by RustFlare to drive
+QHY cameras. RustFlare changes nothing in them and ships no settings file of its own: the library runs with its own defaults.
+
+QHY's SDK carries no licence text: none in the SDK package, its headers, or QHY's download and developer pages. The INDI project's Debian packaging of the same
+library (libqhy) says "Copyright 2015 QHY CCD" and Creative Commons Attribution 3.0, without a source at QHY. RustFlare ships the library and the firmware on the
+owner's decision of 2026-12-14; QHY has not been asked yet. RustFlare acknowledges the SDK and its version in its About block (More tab, Help and records) and in
+this file. If QHY asks for the files to be removed, remove the QHY entries of vendor/sdk-manifest.json and the packaging lines for them (ADR 0055).
+
+Sources of these copies:$QHY_URLS
+NOTICE
+  echo "QHY: SDK $QHY_VER; headers and NOTICE written under vendor/qhy/" >&2
 fi
 
 python3 -I - "$TAG" "$ROWS" <<'PY'

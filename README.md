@@ -121,7 +121,7 @@ It is open source (MIT), written in Rust (server) and React (interface), has a d
 ## What you need
 
 - **A computer for the telescope:** a **Raspberry Pi 5** (a Pi 4 works; 8 GB is best if you stack) with the official power supply and cooling, **or** an **x86-64 Linux computer** (a mini PC, an old laptop, a virtual machine) with Debian 12 or Ubuntu 22.04 or newer.
-- **A camera:** Player One or ZWO ASI (USB 3 for full speed). The built-in simulators let you try everything without one.
+- **A camera:** Player One, ZWO ASI or ToupTek (USB 3 for full speed); QHY cameras are supported but **untested** (not yet run on a real QHY camera: a tester is wanted, see [Hardware](docs/reference/hardware.md#qhy-cameras)). The built-in simulators let you try everything without one.
 - **A mount** (optional, for tracking): ZWO AM3 family (USB or Bluetooth), iOptron CEM70 and HAE69C, OnStep controllers, or Sky-Watcher.
 - **A focuser** (optional): ZWO EAF, or Gemini.
 - **A drive for the recordings:** a USB stick or SSD (not the Pi's SD card).
@@ -180,3 +180,5 @@ By default there is **no password** and the server can slew a mount: use a trust
 Based on ideas and code from [Vidoxide](https://github.com/GreatAttractor/vidoxide) (MIT), see [NOTICE.md](NOTICE.md).
 
 The package includes ToupTek's SDK (libtoupcam, version 60.33015.20261024, (c) ToupTek), used to drive ToupTek and compatible cameras. ZWO's and Player One's SDK libraries ship with it under their own licences ([NOTICE.md](NOTICE.md), [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md)).
+
+The package includes QHY's SDK (libqhyccd, version 26.07.28, (c) QHYCCD) and QHY's camera firmware, used to drive QHY cameras. QHY's SDK has no licence text; see [NOTICE.md](NOTICE.md) and [ADR 0055](docs/adr/0055-qhy-cameras-filter-wheels-and-focuser.md).

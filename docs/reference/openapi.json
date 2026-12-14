@@ -2847,6 +2847,31 @@
         ],
         "type": "object"
       },
+      "QhySdkInfo": {
+        "description": "The QHY SDK as the About block acknowledges it (ADR 0055). Same meaning as [`ToupSdkInfo`].",
+        "properties": {
+          "bundled": {
+            "description": "True when the library in use is the copy that ships with RustFlare, or, before it is loaded, when that copy is installed.",
+            "type": "boolean"
+          },
+          "loaded": {
+            "description": "True once the library is loaded (it loads only when a QHY device is on the USB bus and the cameras are listed).",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The version of the library in use (its own `GetQHYCCDSDKVersion`, as `26.07.28`) once it is loaded; before that, the version the package ships. `None` where no QHY library is packaged for this CPU.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bundled",
+          "loaded"
+        ],
+        "type": "object"
+      },
       "RehearsalStatus": {
         "description": "A rehearsal: the simulated Moon crosses the simulated Sun at the pace of a real eclipse (or faster), through the real tracker, guider and Moon model.",
         "properties": {
@@ -3897,6 +3922,14 @@
             "description": "What is being imaged (`sun_white`, `sun_ha`, `moon`, `planet`, `other`): the UI adapts its words and what it enables, the engine names the target in the FITS headers.",
             "type": "string"
           },
+          "qhy_sdk": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QhySdkInfo"
+              }
+            ],
+            "description": "The QHY SDK (libqhyccd) as the About block acknowledges it (ADR 0055): its version (the loaded library's, else the packaged one) and whether it is the bundled copy."
+          },
           "rehearsal": {
             "anyOf": [
               {
@@ -4066,6 +4099,7 @@
           "power",
           "power_off_available",
           "profile",
+          "qhy_sdk",
           "seq",
           "server_time_unix_ms",
           "session_log",

@@ -57,7 +57,7 @@ sudo apt update && sudo apt full-upgrade -y
 
 1. Install **Debian 12 or newer, or Ubuntu 22.04 or newer** (a server install without a desktop is fine and lighter; a desktop is fine too). Give it a **host name** such as `astropi` (the address `astropi.local` on your phone), and set the **time zone**.
 2. Make sure it is on your network, and bring it up to date once: `sudo apt update && sudo apt full-upgrade -y`. For remote login install `openssh-server` and use `ssh <user>@<host name>.local` as in step 2.
-3. Install the extras you need (the program installs the rest itself, and ships ZWO's camera libraries): `sudo apt install avahi-daemon` for the `.local` name; `bluez` for a Bluetooth mount. The exact commands, and a firewall and `brltty` note, are in [A Linux computer](linux-computer.md#the-dependencies-by-apt).
+3. Install the extras you need (the program installs the rest itself, and ships the camera libraries of ZWO, Player One, ToupTek and QHY; a QHY camera is supported but untested): `sudo apt install avahi-daemon` for the `.local` name; `bluez` for a Bluetooth mount. The exact commands, and a firewall and `brltty` note, are in [A Linux computer](linux-computer.md#the-dependencies-by-apt).
 4. A **laptop**: keep the adapter plugged in; RustFlare shows the battery and stops and saves a recording before it runs flat. A **virtual machine**: pass the camera's and the mount's USB devices through to it, and use bridged networking ([details](linux-computer.md#a-virtual-machine)).
 
 ## 3. Install RustFlare (both paths)

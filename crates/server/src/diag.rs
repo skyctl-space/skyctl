@@ -78,6 +78,31 @@ pub fn run() -> i32 {
                 problems += 1;
             }
         }
+        #[cfg(feature = "qhy")]
+        if name == "qhy" {
+            // loading the library starts nothing: the SDK is only initialised when a QHY device is on the bus (the listing above)
+            let st = rustflare_camera::qhy::sdk_status();
+            match (&st.error, &st.path) {
+                (Some(e), _) => say(format!("driver qhy: QHY SDK NOT LOADED: {e}")),
+                (None, p) => say(format!(
+                    "driver qhy: QHY SDK {} ({}) loaded from {}{}",
+                    st.version.as_deref().unwrap_or("(version unknown)"),
+                    st.build.as_deref().unwrap_or("build unknown"),
+                    p.as_deref().unwrap_or("?"),
+                    rustflare_core::vendorlib::origin_note(p.as_deref().unwrap_or(""))
+                )),
+            }
+            let on_bus = crate::sdkcheck::usb_devices(&rustflare_camera::qhy::usb_sysfs()).iter().any(|d| d.vendor == crate::sdkcheck::QHY);
+            say(format!("driver qhy: a QHY device (USB vendor 1618) is {} on the USB bus; the SDK is started only when one is", if on_bus { "ON" } else { "not" }));
+            if st.error.is_some() && on_bus {
+                say("driver qhy: PROBLEM: a QHY device (USB vendor 1618) is plugged in but libqhyccd could not be loaded, so no QHY camera can be listed (the line above says why and what to do)".to_string());
+                problems += 1;
+            }
+            if on_bus && list.is_empty() && st.error.is_none() {
+                say("driver qhy: a QHY device is on the USB bus but the SDK lists 0 cameras: a camera that waits for its firmware is loaded by the app (see the log line 'QHY: uploading firmware'); if that did not happen, see the manual (Hardware, QHY)".to_string());
+                problems += 1;
+            }
+        }
         for info in list {
             found += 1;
             say(format!("camera {name}/{}: \"{}\": opening ...", info.id, info.name));
@@ -91,6 +116,11 @@ pub fn run() -> i32 {
                 }
             };
             say(format!("camera {name}/{}: opened in {} ms", info.id, t.elapsed().as_millis()));
+            #[cfg(feature = "qhy")]
+            if name == "qhy" {
+                // what the cooler (if there is one) did on its own when the camera opened: read, never written
+                say(format!("camera {name}/{}: {}", info.id, rustflare_camera::qhy::open_report(&info.id).unwrap_or_else(|| "no cooler report".into())));
+            }
             if let Some((w, h)) = cam.sensor_size() {
                 say(format!("camera {name}/{}: sensor {w} x {h}, pixel {:?} um, bayer {:?}, binning modes {:?}", info.id, cam.pixel_size_um(), cam.bayer(), cam.binning_modes()));
             }

@@ -1,0 +1,12 @@
+QHY SDK (libqhyccd), version 26.07.28
+Copyright QHYCCD. libqhyccd.so and the camera firmware files in /opt/rustflare/lib/qhy-firmware are QHYCCD's, shipped unmodified and used by RustFlare to drive
+QHY cameras. RustFlare changes nothing in them and ships no settings file of its own: the library runs with its own defaults.
+
+QHY's SDK carries no licence text: none in the SDK package, its headers, or QHY's download and developer pages. The INDI project's Debian packaging of the same
+library (libqhy) says "Copyright 2015 QHY CCD" and Creative Commons Attribution 3.0, without a source at QHY. RustFlare ships the library and the firmware on the
+owner's decision of 2026-12-14; QHY has not been asked yet. RustFlare acknowledges the SDK and its version in its About block (More tab, Help and records) and in
+this file. If QHY asks for the files to be removed, remove the QHY entries of vendor/sdk-manifest.json and the packaging lines for them (ADR 0055).
+
+Sources of these copies:
+  https://www.qhyccd.com/file/repository/publish/SDK/260728/sdk_linux_arm64_26.07.28.tar.gz
+  https://www.qhyccd.com/file/repository/publish/SDK/260728/sdk_linux64_26.07.28.tar.gz
