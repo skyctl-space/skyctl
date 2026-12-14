@@ -78,14 +78,18 @@ test.describe('Spanish', () => {
     })
   }
 
-  test('desktop: every tab holds', async ({ page }, info) => {
-    test.skip(info.project.name !== 'desktop', 'the desktop layout only')
-    await page.goto('/')
-    for (const tab of TABS) {
-      await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click()
-      await holds(page, `desktop, ${tab}`)
-    }
-  })
+  // the wide fonts of other systems (a Raspberry Pi's DejaVu, Windows' Verdana) are what clipped the tab names first, on a desktop and on a phone
+  for (const wide of [false, true]) {
+    test(`desktop${wide ? ' (wide fonts)' : ''}: every tab holds`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'desktop', 'the desktop layout only')
+      if (wide) await page.addInitScript(() => { const st = document.createElement('style'); st.textContent = '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; letter-spacing: .02em !important }'; document.addEventListener('DOMContentLoaded', () => document.head.appendChild(st)) })
+      await page.goto('/')
+      for (const tab of TABS) {
+        await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click()
+        await holds(page, `desktop, ${tab}`)
+      }
+    })
+  }
 
   test('a server notice is shown in Spanish, and the API still says it in English with its key', async ({ page }) => {
     test.setTimeout(90_000)
