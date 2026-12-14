@@ -29,7 +29,11 @@ use rustflare_core::camera::*;
 use rustflare_core::{BayerPattern, Error, Frame, PixelFormat, Result};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+
+mod wheel;
+pub use wheel::QhyWheelDriver;
 use std::time::{Duration, Instant};
 
 const DRIVER: &str = "qhy";
@@ -55,6 +59,7 @@ pub(crate) mod ctl {
     pub const CURPWM: i32 = 15;
     pub const MANULPWM: i32 = 16;
     pub const COOLER: i32 = 18;
+    pub const CFWPORT: i32 = 17;
     pub const CAM_COLOR: i32 = 20;
     pub const CAM_BIN1X1MODE: i32 = 21;
     pub const CAM_BIN2X2MODE: i32 = 22;
@@ -62,6 +67,7 @@ pub(crate) mod ctl {
     pub const CAM_BIN4X4MODE: i32 = 24;
     pub const CAM_8BITS: i32 = 34;
     pub const CAM_16BITS: i32 = 35;
+    pub const CFWSLOTSNUM: i32 = 44;
     pub const OUTPUT_ACTUAL_BITS: i32 = 55;
     pub const OUTPUT_ALIGNMENT: i32 = 56;
     pub const CAM_BIN6X6MODE: i32 = 75;
@@ -272,6 +278,8 @@ type FnFirmware = unsafe extern "C" fn(*mut c_char) -> u32;
 type FnGetU32 = unsafe extern "C" fn(Handle, *mut u32) -> u32;
 type FnReadName = unsafe extern "C" fn(Handle, u32, *mut c_char) -> u32;
 type FnReadRes = unsafe extern "C" fn(Handle, u32, *mut u32, *mut u32) -> u32;
+type FnCfwSend = unsafe extern "C" fn(Handle, *mut c_char, u32) -> u32;
+type FnCfwStatus = unsafe extern "C" fn(Handle, *mut c_char) -> u32;
 type FnLastError = unsafe extern "C" fn() -> *mut c_char;
 type FnBoolVoid = unsafe extern "C" fn(bool);
 
@@ -310,6 +318,9 @@ pub(crate) struct Api {
     debayer: Option<FnHBool>,
     firmware: Option<FnFirmware>,
     last_error: Option<FnLastError>,
+    cfw_plugged: Option<FnH>,
+    cfw_send: Option<FnCfwSend>,
+    cfw_status: Option<FnCfwStatus>,
     read_mode_count: Option<FnGetU32>,
     read_mode_name: Option<FnReadName>,
     read_mode_res: Option<FnReadRes>,
@@ -422,6 +433,9 @@ impl Api {
             debayer: opt!("SetQHYCCDDebayerOnOff", FnHBool),
             firmware: opt!("OSXInitQHYCCDFirmware", FnFirmware),
             last_error: opt!("GetQHYCCDLastError", FnLastError),
+            cfw_plugged: opt!("IsQHYCCDCFWPlugged", FnH),
+            cfw_send: opt!("SendOrder2QHYCCDCFW", FnCfwSend),
+            cfw_status: opt!("GetQHYCCDCFWStatus", FnCfwStatus),
             read_mode_count: opt!("GetQHYCCDNumberOfReadModes", FnGetU32),
             read_mode_name: opt!("GetQHYCCDReadModeName", FnReadName),
             read_mode_res: opt!("GetQHYCCDReadModeResolution", FnReadRes),
@@ -605,6 +619,32 @@ static FW_TRIES: Mutex<Vec<(String, u32, u32)>> = Mutex::new(Vec::new());
 /// The cooler state read right after each camera opened (id -> one line): shown by `--diag-cameras`.
 static OPEN_REPORTS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 
+/// A camera that is open, as the filter wheel on its own CFW port needs it (ADR 0055, stage B): that wheel is reachable ONLY through the open camera's handle, so the
+/// camera registers a link here when it opens and the wheel driver lists and drives wheels through it. The link outlives the camera object only as a flag: closing the
+/// camera clears `alive` BEFORE the handle is closed, and a wheel call checks it under the library's lock, so a wheel never calls into a closed handle.
+pub(crate) struct CamLink {
+    api: Arc<Api>,
+    h: usize,
+    id: String,
+    model: String,
+    alive: AtomicBool,
+    /// What was found about the wheel (detected when the camera opened, and again when the wheels are listed and none was found).
+    cfw: Mutex<CfwInfo>,
+}
+
+#[derive(Default, Clone, Copy)]
+pub(crate) struct CfwInfo {
+    /// Slots the wheel reported (1 to 16), when a wheel was found.
+    slots: Option<u32>,
+    /// The SDK answered 9: that is also what it answers for a camera that does not know (QHY's page), so the user may correct the count.
+    ambiguous: bool,
+    /// The last time the port was probed without finding a wheel.
+    probed: Option<Instant>,
+}
+
+/// The cameras that are open now, with their links.
+static LINKS: Mutex<Vec<Arc<CamLink>>> = Mutex::new(Vec::new());
+
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -772,6 +812,7 @@ struct QhyCam {
     cool_sent: Instant,
     cool_period: Duration,
     cool_warned: bool,
+    link: Arc<CamLink>,
     /// The camera's read modes (QHY268, 294 and others have several), and the one in use.
     read_modes: Vec<ReadMode>,
     read_mode: usize,
@@ -794,6 +835,7 @@ impl QhyCam {
             return Err(fail("open (is another program using the camera?)", ERR, &a));
         }
         lock(&OPEN).push(id.to_string());
+        let link = Arc::new(CamLink { api: a.clone(), h, id: id.to_string(), model: model.to_string(), alive: AtomicBool::new(true), cfw: Mutex::new(CfwInfo::default()) });
         let mut cam = QhyCam {
             api: a,
             h,
@@ -824,11 +866,15 @@ impl QhyCam {
             cool_sent: Instant::now(),
             cool_period: hook_ms("RUSTFLARE_QHY_COOLER_KEEPALIVE_MS", COOLER_KEEPALIVE.as_millis() as u64),
             cool_warned: false,
+            link: link.clone(),
             read_modes: vec![],
             read_mode: 0,
         };
         // on error the camera is dropped here, which stops and closes it
         cam.setup()?;
+        // a wheel on the camera's own port is looked for once, with INDI's three tries; the wheel driver lists it from now on, as long as the camera stays open
+        wheel::detect(&cam.link, 3);
+        lock(&LINKS).push(cam.link.clone());
         Ok(cam)
     }
 
@@ -1226,6 +1272,9 @@ impl QhyCam {
 
 impl Drop for QhyCam {
     fn drop(&mut self) {
+        // the wheel on this camera's port is gone first: nothing may call into the handle once it is closed
+        self.link.alive.store(false, Ordering::SeqCst);
+        lock(&LINKS).retain(|l| !Arc::ptr_eq(l, &self.link));
         self.stop();
         let (a, hp) = (self.api.clone(), self.h as Handle);
         let _ = a.call(|| unsafe { (a.close)(hp) });
@@ -1505,7 +1554,7 @@ mod tests {
             ("CONTROL_MANULPWM", ctl::MANULPWM), ("CONTROL_COOLER", ctl::COOLER), ("CAM_COLOR", ctl::CAM_COLOR), ("CAM_BIN1X1MODE", ctl::CAM_BIN1X1MODE),
             ("CAM_BIN2X2MODE", ctl::CAM_BIN2X2MODE), ("CAM_BIN3X3MODE", ctl::CAM_BIN3X3MODE), ("CAM_BIN4X4MODE", ctl::CAM_BIN4X4MODE), ("CAM_8BITS", ctl::CAM_8BITS),
             ("CAM_16BITS", ctl::CAM_16BITS), ("OutputDataActualBits", ctl::OUTPUT_ACTUAL_BITS), ("OutputDataAlignment", ctl::OUTPUT_ALIGNMENT),
-            ("CAM_BIN6X6MODE", ctl::CAM_BIN6X6MODE), ("CAM_BIN8X8MODE", ctl::CAM_BIN8X8MODE), ("CONTROL_HEATINGBOARD", ctl::HEATINGBOARD),
+            ("CAM_BIN6X6MODE", ctl::CAM_BIN6X6MODE), ("CONTROL_CFWPORT", ctl::CFWPORT), ("CONTROL_CFWSLOTSNUM", ctl::CFWSLOTSNUM), ("CAM_BIN8X8MODE", ctl::CAM_BIN8X8MODE), ("CONTROL_HEATINGBOARD", ctl::HEATINGBOARD),
         ] {
             assert_eq!(ids.get(name).copied(), Some(n), "{name} in qhyccdstruct.h");
         }

@@ -14,6 +14,8 @@ pub fn drivers() -> Vec<Box<dyn FilterWheelDriver>> {
     let mut v: Vec<Box<dyn FilterWheelDriver>> = Vec::new();
     #[cfg(feature = "toupcam")]
     v.push(Box::new(rustflare_camera::toupcam::ToupWheelDriver));
+    #[cfg(feature = "qhy")]
+    v.push(Box::new(rustflare_camera::qhy::QhyWheelDriver));
     #[cfg(feature = "efw")]
     v.push(Box::new(efw::EfwDriver));
     #[cfg(feature = "playerone-wheel")]

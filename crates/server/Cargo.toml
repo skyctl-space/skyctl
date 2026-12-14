@@ -13,7 +13,7 @@ asi = ["rustflare-camera/asi"]
 # ToupTek cameras and EFW filter wheels: libtoupcam (bundled in the package, ADR 0043) is loaded at run time
 toupcam = ["rustflare-camera/toupcam", "rustflare-filterwheel/toupcam"]
 # QHY cameras: libqhyccd (bundled in the package with its firmware, ADR 0055) is loaded at run time. Never run on a real QHY camera.
-qhy = ["rustflare-camera/qhy"]
+qhy = ["rustflare-camera/qhy", "rustflare-filterwheel/qhy"]
 eaf = ["rustflare-focuser/eaf"]
 # ZWO EFW filter wheels: libEFWFilter (libasi package) is loaded at run time
 efw = ["rustflare-filterwheel/efw"]

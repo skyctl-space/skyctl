@@ -27,6 +27,8 @@ pub trait FilterWheel: Send {
     fn slot_choices(&self) -> Vec<u32> { Vec::new() }
     /// Tells the wheel how many slots it has (one of `slot_choices`).
     fn set_slots(&mut self, _n: u32) -> Result<()> { Err(crate::Error::Unsupported("setting the slot count on this wheel".into())) }
+    /// How long a turn may take before the app calls the wheel stuck (it never said it arrived): 15 s by default; a wheel that is slower says so (QHY recommends 25 s).
+    fn move_limit(&self) -> std::time::Duration { std::time::Duration::from_secs(15) }
     /// The slot in the light path, from 0; `None` while the wheel turns.
     fn position(&mut self) -> Result<Option<u32>>;
     /// Starts a turn to `slot` (from 0) and returns at once: `position()` says when it is there.

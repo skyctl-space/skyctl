@@ -33,6 +33,8 @@ const CAM_16BITS: c_int = 35;
 const ACTUAL_BITS: c_int = 55;
 const ALIGNMENT: c_int = 56;
 const HEATING: c_int = 94;
+const CFWPORT: c_int = 17;
+const CFWSLOTS: c_int = 44;
 
 struct Cam {
     id: &'static str,
@@ -44,6 +46,11 @@ struct Cam {
     h: u32,
     /// The read modes: name and the frame size each gives (empty: the camera lists none). A mode takes effect at InitQHYCCD.
     modes: Vec<(&'static str, u32, u32)>,
+    /// The camera has a CFW port, and a wheel with this many slots is plugged into it (0: none).
+    cfw_port: bool,
+    cfw_slots: u32,
+    cfw_pos: u32,
+    cfw_target: Option<(u32, Instant)>,
     read: usize,
     pending_read: usize,
     base: (u32, u32),
@@ -82,13 +89,17 @@ struct State {
     bad_read_mode: i32,
     /// A write of the cooler target fails.
     fail_cooler: bool,
+    /// IsQHYCCDCFWPlugged says no this many times first.
+    cfw_plug_after: u32,
+    /// A turn takes this long, and a wheel that never arrives (a stuck one) when negative.
+    cfw_turn_ms: f64,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 fn mk(id: &'static str, model: &'static str, color: u32, cooled: bool, w: u32, h: u32, bits: u32) -> Cam {
     Cam {
-        id, model, color, cooled, w, h, modes: vec![], read: 0, pending_read: 0, base: (w, h), actual_bits: bits, open: false, pending_mode: 0, mode: None, inited: false, bin: 1, roi: (0, 0, w, h), bits: 8, params: HashMap::new(),
+        id, model, color, cooled, w, h, modes: vec![], cfw_port: false, cfw_slots: 0, cfw_pos: 0, cfw_target: None, read: 0, pending_read: 0, base: (w, h), actual_bits: bits, open: false, pending_mode: 0, mode: None, inited: false, bin: 1, roi: (0, 0, w, h), bits: 8, params: HashMap::new(),
         live: false, exposing: None, polls: 0, frames: 0,
     }
 }
@@ -99,6 +110,7 @@ fn fresh() -> State {
         mk("QHY5III585C-1111111111111111", "QHY5III585C", 4, false, 640, 480, 12),
         mk("QHY268M-2222222222222222", "QHY268M", 0, true, 800, 600, 16),
     ];
+    cams[1].cfw_port = true;
     cams[0].modes = vec![("STANDARD MODE", 640, 480)];
     cams[1].modes = vec![("PHOTOGRAPHIC DSO MODE", 800, 600), ("HIGH GAIN MODE", 800, 600), ("EXTENDED FULL WELL", 400, 300)];
     State {
@@ -116,6 +128,8 @@ fn fresh() -> State {
         no_read_modes: false,
         bad_read_mode: -1,
         fail_cooler: false,
+        cfw_plug_after: 0,
+        cfw_turn_ms: 300.0,
     }
 }
 
@@ -183,6 +197,10 @@ pub unsafe extern "C" fn fakeqhy_set(name: *const c_char, v: f64) {
         "no_read_modes" => s.no_read_modes = v != 0.0,
         "bad_read_mode" => s.bad_read_mode = v as i32,
         "fail_cooler" => s.fail_cooler = v != 0.0,
+        // a wheel with this many slots in the 268M's CFW port (0: none, 99: the SDK answers nonsense)
+        "cfw" => { s.cams[1].cfw_slots = v as u32; s.cams[1].cfw_pos = 0; s.cams[1].cfw_target = None; }
+        "cfw_plug_after" => s.cfw_plug_after = v as u32,
+        "cfw_turn_ms" => s.cfw_turn_ms = v,
         _ => {}
     });
 }
@@ -324,6 +342,7 @@ fn available(c: &Cam, ctl: c_int, no_heater: bool) -> u32 {
         GAIN | OFFSET | EXPOSURE | USBTRAFFIC | SPEED | TRANSFERBIT | CURTEMP | BIN1 | BIN2 | CAM_8BITS | CAM_16BITS | ACTUAL_BITS | ALIGNMENT => OK,
         BIN3 | BIN4 => ERR,
         COOLER | CURPWM => if c.cooled { OK } else { ERR },
+        CFWPORT => if c.cfw_port { OK } else { ERR },
         CAM_COLOR => if c.color != 0 { c.color } else { ERR },
         _ => ERR,
     }
@@ -379,6 +398,7 @@ pub extern "C" fn GetQHYCCDParam(h: *mut c_void, ctl: c_int) -> f64 {
         match ctl {
             ACTUAL_BITS => c.actual_bits as f64,
             ALIGNMENT => if s.align_high { 1.0 } else { 0.0 },
+            CFWSLOTS => if c.cfw_slots > 0 { c.cfw_slots as f64 } else { ERR as f64 },
             _ => c.params.get(&ctl).copied().unwrap_or(ERR as f64),
         }
     })
@@ -591,4 +611,46 @@ pub extern "C" fn SetQHYCCDReadMode(h: *mut c_void, i: u32) -> u32 {
 #[no_mangle]
 pub extern "C" fn GetQHYCCDReadMode(h: *mut c_void, i: *mut u32) -> u32 {
     with(|s| match cam(s, h) { Some(c) => { unsafe { *i = c.read as u32; } OK } None => ERR })
+}
+
+#[no_mangle]
+pub extern "C" fn IsQHYCCDCFWPlugged(h: *mut c_void) -> u32 {
+    with(|s| {
+        say(s, "IsQHYCCDCFWPlugged".into());
+        let miss = s.cfw_plug_after;
+        if miss > 0 { s.cfw_plug_after -= 1; return ERR; }
+        match cam(s, h) { Some(c) if c.cfw_port && c.cfw_slots > 0 && c.cfw_slots <= 16 => OK, _ => ERR }
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn SendOrder2QHYCCDCFW(h: *mut c_void, order: *mut c_char, len: u32) -> u32 {
+    let ch = *order as u8 as char;
+    with(|s| {
+        say(s, format!("SendOrder2QHYCCDCFW {ch} {len}"));
+        let ms = s.cfw_turn_ms;
+        let Some(c) = cam(s, h) else { return ERR };
+        let Some(slot) = ch.to_digit(16) else { return ERR };
+        if c.cfw_slots == 0 || slot >= c.cfw_slots { return ERR; }
+        // a negative turn time is a wheel that never arrives
+        let due = if ms < 0.0 { Instant::now() + Duration::from_secs(3600) } else { Instant::now() + Duration::from_secs_f64(ms / 1000.0) };
+        c.cfw_target = Some((slot, due));
+        OK
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn GetQHYCCDCFWStatus(h: *mut c_void, status: *mut c_char) -> u32 {
+    with(|s| {
+        say(s, "GetQHYCCDCFWStatus".into());
+        let Some(c) = cam(s, h) else { return ERR };
+        if c.cfw_slots == 0 { return ERR; }
+        if let Some((t, due)) = c.cfw_target {
+            if Instant::now() >= due { c.cfw_pos = t; c.cfw_target = None; }
+        }
+        // while it turns the status stays the old position (QHY: arrival is current == target)
+        let ch = char::from_digit(c.cfw_pos, 16).unwrap().to_ascii_uppercase();
+        put(status, &ch.to_string());
+        OK
+    })
 }

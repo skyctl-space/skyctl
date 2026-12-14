@@ -91,6 +91,8 @@ fn the_qhy_driver_against_the_fake_library() {
     std::env::set_var("RUSTFLARE_QHY_FIRMWARE_WAIT_MS", "700");
     std::env::set_var("RUSTFLARE_QHY_SILENCE_MS", "300");
     std::env::set_var("RUSTFLARE_QHY_COOLER_KEEPALIVE_MS", "150");
+    std::env::set_var("RUSTFLARE_QHY_CFW_RETRY_MS", "20");
+    std::env::set_var("RUSTFLARE_QHY_CFW_REREAD_MS", "20");
     let f = Fake { lib: unsafe { Library::new(&so) }.expect("the fake loads"), sysfs: sysfs.clone(), firmware, tmp: tmp.clone() };
     let cwd = std::env::current_dir().unwrap();
     let drv = QhyDriver;
@@ -455,6 +457,105 @@ fn the_qhy_driver_against_the_fake_library() {
     assert!(matches!(c.set_read_mode(0), Err(Error::Unsupported(_))));
     drop(c);
     f.set("no_read_modes", 0.0);
+
+    // ---- N: the filter wheel on the camera's own CFW port: driven THROUGH the open camera, listed only while the camera is open and reports a wheel
+    use rustflare_core::FilterWheelDriver;
+    let wd = qhy::QhyWheelDriver;
+    let count = |l: &[String], what: &str| l.iter().filter(|x| x.starts_with(what)).count();
+    f.log();
+    // no camera open: no wheel listed, and the library is not asked
+    assert!(wd.enumerate().unwrap().is_empty());
+    assert!(f.log().is_empty());
+    assert!(matches!(wd.open(&id268), Err(Error::NotFound(_))), "no camera, no wheel");
+    // a camera with no CFW port is not asked about a wheel; one with a port and no wheel is asked three times (INDI's retries) and lists none
+    let c585 = drv.open(&id585).unwrap();
+    assert_eq!(count(&f.log(), "IsQHYCCDCFWPlugged"), 0);
+    assert!(wd.enumerate().unwrap().is_empty());
+    drop(c585);
+    let c = drv.open(&id268).unwrap();
+    assert_eq!(count(&f.log(), "IsQHYCCDCFWPlugged"), 3, "three tries at the open");
+    assert!(wd.enumerate().unwrap().is_empty());
+    drop(c);
+    // a wheel the SDK misses twice is found by the third try
+    f.set("cfw", 7.0);
+    f.set("cfw_plug_after", 2.0);
+    let c = drv.open(&id268).unwrap();
+    f.log();
+    let list = wd.enumerate().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!((list[0].driver.as_str(), list[0].id.as_str(), list[0].name.as_str()), ("qhy", id268.as_str(), "QHY filter wheel (7 slots) on QHY268M"));
+    assert!(f.log().is_empty(), "a wheel that was found is not probed again when the list is asked for");
+    let mut w = wd.open(&id268).unwrap();
+    assert_eq!((w.name().as_str(), w.slots(), w.identity().as_deref(), w.slot_choices(), w.move_limit()), ("QHY filter wheel (7 slots)", 7, Some("qhy-cfw-2222222222222222"), vec![], Duration::from_secs(30)));
+    assert_eq!(w.position().unwrap(), Some(0));
+    // a turn: the order is the slot's character, the answer is "turning" until the status says it is there, and it is not asked more often than every 500 ms
+    f.set("cfw_turn_ms", 700.0);
+    f.log();
+    w.move_to(3).unwrap();
+    assert!(f.log().contains(&"SendOrder2QHYCCDCFW 3 1".to_string()));
+    assert_eq!(w.position().unwrap(), None);
+    for _ in 0..5 {
+        assert_eq!(w.position().unwrap(), None, "still turning");
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    assert_eq!(count(&f.log(), "GetQHYCCDCFWStatus"), 0, "the status is not read more often than every 500 ms while turning");
+    let t0 = std::time::Instant::now();
+    let at = loop {
+        match w.position().unwrap() {
+            Some(p) => break p,
+            None if t0.elapsed() < Duration::from_secs(5) => std::thread::sleep(Duration::from_millis(100)),
+            None => panic!("the wheel never arrived"),
+        }
+    };
+    assert_eq!(at, 3);
+    assert_eq!(w.position().unwrap(), Some(3), "at rest it reads where it is");
+    assert!(matches!(w.move_to(7), Err(Error::Invalid(_))), "a slot the wheel does not have");
+    assert!(matches!(w.set_slots(5), Err(Error::Unsupported(_))), "the SDK's count of 7 is trusted");
+    // the camera closes: the wheel goes with it, without a call into the closed handle
+    f.log();
+    drop(c);
+    assert!(matches!(w.position(), Err(Error::Camera(m)) if m.contains("closed or lost")));
+    assert!(w.move_to(1).is_err());
+    assert!(wd.enumerate().unwrap().is_empty());
+    assert!(matches!(wd.open(&id268), Err(Error::NotFound(_))));
+    assert!(f.log().iter().all(|x| !x.starts_with("SendOrder2QHYCCDCFW") && !x.starts_with("GetQHYCCDCFWStatus")), "nothing was sent to the closed camera");
+    // slots above 9 are hex characters
+    f.set("cfw", 12.0);
+    f.set("cfw_turn_ms", 0.0);
+    let c = drv.open(&id268).unwrap();
+    let mut w = wd.open(&id268).unwrap();
+    assert_eq!(w.slots(), 12);
+    f.log();
+    w.move_to(10).unwrap();
+    assert!(f.log().contains(&"SendOrder2QHYCCDCFW A 1".to_string()));
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(w.position().unwrap(), Some(10));
+    drop(w);
+    drop(c);
+    // 9 is also what the SDK answers for a camera that does not know: the slot count can be corrected
+    f.set("cfw", 9.0);
+    let c = drv.open(&id268).unwrap();
+    let mut w = wd.open(&id268).unwrap();
+    assert_eq!((w.slots(), w.slot_choices()), (9, vec![5, 7, 9]));
+    w.set_slots(7).unwrap();
+    assert_eq!(w.slots(), 7);
+    assert!(matches!(w.set_slots(8), Err(Error::Unsupported(_))));
+    drop(w);
+    drop(c);
+    // a slot count above 16 means no wheel (read again after a pause, as INDI does)
+    f.set("cfw", 99.0);
+    let c = drv.open(&id268).unwrap();
+    assert!(wd.enumerate().unwrap().is_empty());
+    drop(c);
+    // a wheel plugged in after the camera was opened is found when the wheels are listed (a look every few seconds at most)
+    f.set("cfw", 0.0);
+    let c = drv.open(&id268).unwrap();
+    assert!(wd.enumerate().unwrap().is_empty());
+    f.set("cfw", 5.0);
+    assert!(wd.enumerate().unwrap().is_empty(), "looked at a moment ago: not again at once");
+    drop(c);
+    f.set("cfw", 0.0);
+    f.set("cfw_turn_ms", 300.0);
 
     // ---- K: a camera that waits for firmware: loader on the bus, the library lists none: the firmware is uploaded from the app, then the cameras appear
     f.reset();
