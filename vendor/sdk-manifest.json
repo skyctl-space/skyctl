@@ -169,6 +169,62 @@
       "source": "https://github.com/indilib/indi-3rdparty/tree/8275012a5e3293f8289787b0b9fa1fb383a98f26/libtoupcam (INDI redistribution of the ToupTek library, commit 8275012 of 2026-10-25)",
       "licence": "ToupTek's SDK has no licence text. ToupTek support, 2026-12-14: no licence is required to use the SDK; when it is integrated in your own software, acknowledge the SDK and say which version is used (About block, vendor/toupcam/NOTICE-TOUPTEK-SDK.txt)",
       "packaged": true
+    },
+    {
+      "vendor": "QHY",
+      "product": "Camera SDK",
+      "sdk_version": "26.07.28",
+      "arch": "arm64",
+      "file": "libqhyccd.so",
+      "asset": "qhy-arm64-libqhyccd.so",
+      "size": 5175400,
+      "sha256": "3c655bd1f5d3776c4553cd7bc7bbdc93ed7e787b3fd1d967a22e727316283390",
+      "origin_file": "libqhyccd.so.26.7.28.10 in sdk_linux_arm64_26.07.28.tar.gz (sha256 031b85aed0d0edb6d237f4c7e04741550c2e0b652c0b458461bccb9ae1de18dc)",
+      "source": "https://www.qhyccd.com/file/repository/publish/SDK/260728/sdk_linux_arm64_26.07.28.tar.gz",
+      "licence": "QHY's SDK carries no licence text (none in the tarball, the headers, the download or developer pages; checked 2026-12-14). INDI's Debian packaging claims CC BY 3.0, Copyright 2015 QHY CCD, with no QHY source. Bundled on the owner's decision of 2026-12-14, an email to QHY drafted and not sent; this entry and one packaging line are the removal path (ADR 0055, vendor/qhy/NOTICE-QHY-SDK.txt)",
+      "packaged": true
+    },
+    {
+      "vendor": "QHY",
+      "product": "Camera firmware",
+      "sdk_version": "26.07.28",
+      "arch": "arm64",
+      "file": "qhy-firmware.tar",
+      "asset": "qhy-arm64-qhy-firmware.tar",
+      "size": 12830720,
+      "sha256": "357f0adcbef7139f118f7e1d5b4d70e58c3ba6954b396e099fcd4130de37c845",
+      "origin_file": "lib/firmware/qhy/* of sdk_linux_arm64_26.07.28.tar.gz",
+      "source": "https://www.qhyccd.com/file/repository/publish/SDK/260728/sdk_linux_arm64_26.07.28.tar.gz",
+      "licence": "QHY's SDK carries no licence text (none in the tarball, the headers, the download or developer pages; checked 2026-12-14). INDI's Debian packaging claims CC BY 3.0, Copyright 2015 QHY CCD, with no QHY source. Bundled on the owner's decision of 2026-12-14, an email to QHY drafted and not sent; this entry and one packaging line are the removal path (ADR 0055, vendor/qhy/NOTICE-QHY-SDK.txt)",
+      "packaged": true
+    },
+    {
+      "vendor": "QHY",
+      "product": "Camera SDK",
+      "sdk_version": "26.07.28",
+      "arch": "amd64",
+      "file": "libqhyccd.so",
+      "asset": "qhy-amd64-libqhyccd.so",
+      "size": 5389544,
+      "sha256": "66cd17ab5ed185159128fc1384d9344e2c512641cf306c359769d4beca3b9557",
+      "origin_file": "libqhyccd.so.26.7.28.15 in sdk_linux64_26.07.28.tar.gz (sha256 780f71b1e82d14ca707fafc3854a3b9608c56a7f0e5935d8a6ff958adda336b1)",
+      "source": "https://www.qhyccd.com/file/repository/publish/SDK/260728/sdk_linux64_26.07.28.tar.gz",
+      "licence": "QHY's SDK carries no licence text (none in the tarball, the headers, the download or developer pages; checked 2026-12-14). INDI's Debian packaging claims CC BY 3.0, Copyright 2015 QHY CCD, with no QHY source. Bundled on the owner's decision of 2026-12-14, an email to QHY drafted and not sent; this entry and one packaging line are the removal path (ADR 0055, vendor/qhy/NOTICE-QHY-SDK.txt)",
+      "packaged": true
+    },
+    {
+      "vendor": "QHY",
+      "product": "Camera firmware",
+      "sdk_version": "26.07.28",
+      "arch": "amd64",
+      "file": "qhy-firmware.tar",
+      "asset": "qhy-amd64-qhy-firmware.tar",
+      "size": 12830720,
+      "sha256": "357f0adcbef7139f118f7e1d5b4d70e58c3ba6954b396e099fcd4130de37c845",
+      "origin_file": "lib/firmware/qhy/* of sdk_linux64_26.07.28.tar.gz",
+      "source": "https://www.qhyccd.com/file/repository/publish/SDK/260728/sdk_linux64_26.07.28.tar.gz",
+      "licence": "QHY's SDK carries no licence text (none in the tarball, the headers, the download or developer pages; checked 2026-12-14). INDI's Debian packaging claims CC BY 3.0, Copyright 2015 QHY CCD, with no QHY source. Bundled on the owner's decision of 2026-12-14, an email to QHY drafted and not sent; this entry and one packaging line are the removal path (ADR 0055, vendor/qhy/NOTICE-QHY-SDK.txt)",
+      "packaged": true
     }
   ]
 }

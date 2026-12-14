@@ -95,6 +95,10 @@ RULE
     if [ ! -e /opt/rustflare/lib/libtoupcam.so ] && grep -qsx 0547 /sys/bus/usb/devices/*/idVendor && ! ldconfig -p 2>/dev/null | grep -q 'libtoupcam\.so' && [ -z "${RUSTFLARE_TOUPCAM_LIB:-}" ]; then
         echo "rustflare: a ToupTek device (USB vendor 0547) is plugged in but this package has no libtoupcam for this computer. Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libtoupcam. Other systems: ToupTek's SDK (toupcamsdk) and RUSTFLARE_TOUPCAM_LIB (see the manual, Hardware: ToupTek). Then: sudo systemctl restart rustflare." >&2
     fi
+    # QHY's library and firmware are in /opt/rustflare/lib too (ADR 0055): say so only when a QHY device (USB vendor 1618) is plugged in and there is no library
+    if [ ! -e /opt/rustflare/lib/libqhyccd.so ] && grep -qsx 1618 /sys/bus/usb/devices/*/idVendor && ! ldconfig -p 2>/dev/null | grep -q 'libqhyccd\.so' && [ -z "${RUSTFLARE_QHY_LIB:-}" ]; then
+        echo "rustflare: a QHY device (USB vendor 1618) is plugged in but this package has no libqhyccd for this computer. Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libqhy. Other systems: QHY's SDK for Linux and RUSTFLARE_QHY_LIB (see the manual, Hardware: QHY). Do not run the install.sh of QHY's SDK. Then: sudo systemctl restart rustflare." >&2
+    fi
     # restart (not start) so an upgrade runs the new binary
     systemctl restart rustflare.service || true
     systemctl restart rustflare-stack.service || true

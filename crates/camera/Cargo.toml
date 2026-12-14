@@ -16,6 +16,9 @@ asi = ["dep:libloading", "dep:log"]
 # ToupTek cameras (and the filter wheels on the same SDK): libtoupcam (INDI package libtoupcam) is dlopen-ed at run time.
 toupcam = ["dep:libloading", "dep:log"]
 
+# QHY cameras: libqhyccd (bundled in the package, ADR 0055) is dlopen-ed at run time. Never run on a real QHY camera.
+qhy = ["dep:libloading", "dep:log"]
+
 [dependencies]
 rustflare-core.workspace = true
 libloading = { version = "0.8", optional = true }

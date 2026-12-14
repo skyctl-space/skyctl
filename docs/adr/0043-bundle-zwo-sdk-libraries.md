@@ -98,3 +98,11 @@ ship, so the reply is the only grant; it is recorded in the manifest's `licence`
   upload so the loaded-from check (`driver toupcam: ToupTek SDK ... loaded from /opt/rustflare/lib/libtoupcam.so (bundled with RustFlare)`) runs.
 - Not verified: the library with a real ToupTek camera in the package (`docs/project/hardware-checklist.md`, issue #366). It is the library the trial of 2026-12-10 used
   (SDK 60.32226 then), a newer build.
+
+## Addendum: QHY (2026-12-14)
+
+The owner decided on 2026-12-14 to bundle QHY's `libqhyccd` (SDK 26.07.28, arm64 and amd64) and its camera firmware (111 files, one tar asset per architecture) like the others,
+**although QHY states no licence anywhere** (see [ADR 0055](0055-qhy-cameras-filter-wheels-and-focuser.md): INDI and PHD2 redistribute it, INDI's packaging claims CC BY 3.0 without a QHY source; an email to QHY
+is drafted and not sent). The manifest entries (vendor `QHY`) say so in their `licence` field and are the removal path. The assets `qhy-<arch>-libqhyccd.so` and `qhy-<arch>-qhy-firmware.tar`
+are ADDED to the release `vendor-sdks-2026-12` (`scripts/update-vendor-sdks.sh --qhy <folder>` prints the `gh release upload` command); `scripts/build-deb.sh` unpacks the firmware tar into
+`/opt/rustflare/lib/qhy-firmware`; the package also carries `/opt/rustflare/lib/qhyccd.ini` and `NOTICE-QHY-SDK.txt`. Search order as above with `RUSTFLARE_QHY_LIB`.

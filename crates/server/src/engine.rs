@@ -6027,6 +6027,8 @@ impl Engine {
         }
         let toup = crate::sdkcheck::toupcam_info();
         if toup != self.status.toupcam_sdk { self.status.toupcam_sdk = toup; }
+        let qhy = crate::sdkcheck::qhy_info();
+        if qhy != self.status.qhy_sdk { self.status.qhy_sdk = qhy; }
         let recording = !matches!(self.job, Job::Idle);
 
         // the supply

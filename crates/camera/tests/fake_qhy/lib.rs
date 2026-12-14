@@ -1,0 +1,565 @@
+//! A fake `libqhyccd`: a cdylib with the exported C functions RustFlare's QHY driver calls, built by `tests/qhy_fake_library.rs` and loaded through the
+//! driver's real loader. It lists two cameras, enforces the call order the real library needs (the stream mode is set BEFORE `InitQHYCCD`, which forgets every
+//! parameter; no parameter, geometry or frame call before it), reads `qhyccd.ini` from the working directory like the real one, starts a fake cooler by itself when
+//! the ini does not say `disable_auto_cooler=true`, hands frames out only after a few "not ready" answers, and errors where the real one would.
+//! Test knobs and the log of every call are exported as `fakeqhy_*`.
+#![allow(clippy::missing_safety_doc)]
+
+use std::collections::HashMap;
+use std::ffi::{c_char, c_int, c_void, CStr};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+const OK: u32 = 0;
+const ERR: u32 = 0xFFFF_FFFF;
+
+// CONTROL_ID (qhyccdstruct.h)
+const GAIN: c_int = 6;
+const OFFSET: c_int = 7;
+const EXPOSURE: c_int = 8;
+const SPEED: c_int = 9;
+const TRANSFERBIT: c_int = 10;
+const USBTRAFFIC: c_int = 12;
+const CURTEMP: c_int = 14;
+const CURPWM: c_int = 15;
+const COOLER: c_int = 18;
+const CAM_COLOR: c_int = 20;
+const BIN1: c_int = 21;
+const BIN2: c_int = 22;
+const BIN3: c_int = 23;
+const BIN4: c_int = 24;
+const CAM_8BITS: c_int = 34;
+const CAM_16BITS: c_int = 35;
+const ACTUAL_BITS: c_int = 55;
+const ALIGNMENT: c_int = 56;
+
+struct Cam {
+    id: &'static str,
+    model: &'static str,
+    /// BAYER_ID, 0 = mono.
+    color: u32,
+    cooled: bool,
+    w: u32,
+    h: u32,
+    actual_bits: u32,
+    open: bool,
+    pending_mode: u8,
+    mode: Option<u8>,
+    inited: bool,
+    bin: u32,
+    roi: (u32, u32, u32, u32),
+    bits: u32,
+    params: HashMap<c_int, f64>,
+    live: bool,
+    exposing: Option<(Instant, f64)>,
+    polls: u32,
+    frames: u64,
+}
+
+struct State {
+    resource: bool,
+    cams: Vec<Cam>,
+    log: Vec<String>,
+    needs_firmware: bool,
+    /// The upload "works" but no camera ever comes up.
+    never: bool,
+    firmware_done: bool,
+    not_ready_polls: u32,
+    unplugged: bool,
+    align_high: bool,
+    force_pwm: f64,
+    ini_seen: i32,
+    init_cwd: String,
+}
+
+static STATE: Mutex<Option<State>> = Mutex::new(None);
+
+fn mk(id: &'static str, model: &'static str, color: u32, cooled: bool, w: u32, h: u32, bits: u32) -> Cam {
+    Cam {
+        id, model, color, cooled, w, h, actual_bits: bits, open: false, pending_mode: 0, mode: None, inited: false, bin: 1, roi: (0, 0, w, h), bits: 8, params: HashMap::new(),
+        live: false, exposing: None, polls: 0, frames: 0,
+    }
+}
+
+fn fresh() -> State {
+    State {
+        resource: false,
+        cams: vec![
+            // an uncooled colour planetary camera (12 bit) and a cooled mono one (16 bit)
+            mk("QHY5III585C-1111111111111111", "QHY5III585C", 4, false, 640, 480, 12),
+            mk("QHY268M-2222222222222222", "QHY268M", 0, true, 800, 600, 16),
+        ],
+        log: vec![],
+        needs_firmware: false,
+        never: false,
+        firmware_done: false,
+        not_ready_polls: 3,
+        unplugged: false,
+        align_high: false,
+        force_pwm: 0.0,
+        ini_seen: -1,
+        init_cwd: String::new(),
+    }
+}
+
+fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
+    let mut g = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    f(g.get_or_insert_with(fresh))
+}
+
+fn cam(s: &mut State, h: *mut c_void) -> Option<&mut Cam> {
+    let i = (h as usize).checked_sub(1)?;
+    s.cams.get_mut(i).filter(|c| c.open)
+}
+
+fn say(s: &mut State, line: String) { s.log.push(line); }
+
+fn text(p: *const c_char) -> String {
+    if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() }
+}
+
+unsafe fn put(dst: *mut c_char, s: &str) {
+    for (i, b) in s.bytes().enumerate() { *dst.add(i) = b as c_char; }
+    *dst.add(s.len()) = 0;
+}
+
+/// The defaults `InitQHYCCD` puts back.
+fn defaults(c: &mut Cam) {
+    c.params.clear();
+    c.params.insert(EXPOSURE, 20_000.0);
+    c.params.insert(GAIN, 10.0);
+    c.params.insert(OFFSET, 5.0);
+    c.params.insert(USBTRAFFIC, 30.0);
+    c.params.insert(SPEED, 1.0);
+    c.params.insert(CURTEMP, 21.5);
+    c.params.insert(CURPWM, 0.0);
+    c.params.insert(COOLER, 15.0);
+    c.bin = 1;
+    c.roi = (0, 0, c.w, c.h);
+    c.bits = 8;
+    c.live = false;
+    c.exposing = None;
+}
+
+// ------------------------------------------------------------------ test knobs
+
+#[no_mangle]
+pub extern "C" fn fakeqhy_reset() {
+    let mut g = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut n = fresh();
+    // the library was started once per process and stays started
+    if let Some(old) = g.as_ref() { n.resource = old.resource; n.ini_seen = old.ini_seen; n.init_cwd = old.init_cwd.clone(); }
+    *g = Some(n);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn fakeqhy_set(name: *const c_char, v: f64) {
+    let n = text(name);
+    with(|s| match n.as_str() {
+        "needs_firmware" => { s.needs_firmware = v != 0.0; s.never = v == 2.0; s.firmware_done = false; }
+        "not_ready_polls" => s.not_ready_polls = v as u32,
+        "unplugged" => s.unplugged = v != 0.0,
+        "align_high" => s.align_high = v != 0.0,
+        // a camera whose cooler the SDK starts by itself at InitQHYCCD (what disable_auto_cooler is there to prevent)
+        "force_pwm" => s.force_pwm = v,
+        _ => {}
+    });
+}
+
+/// Copies the log (one call per line) into `buf` and clears it; returns the length.
+#[no_mangle]
+pub unsafe extern "C" fn fakeqhy_log(buf: *mut c_char, cap: usize) -> usize {
+    with(|s| {
+        let t = s.log.join("\n");
+        s.log.clear();
+        let n = t.len().min(cap.saturating_sub(1));
+        for (i, b) in t.bytes().take(n).enumerate() { *buf.add(i) = b as c_char; }
+        *buf.add(n) = 0;
+        n
+    })
+}
+
+/// -1: no qhyccd.ini was found in the working directory of `InitQHYCCDResource`; 0: `disable_auto_cooler` false or absent; 1: true.
+#[no_mangle]
+pub extern "C" fn fakeqhy_ini_seen() -> c_int { with(|s| s.ini_seen) }
+
+#[no_mangle]
+pub unsafe extern "C" fn fakeqhy_init_cwd(buf: *mut c_char, cap: usize) -> usize {
+    with(|s| {
+        let n = s.init_cwd.len().min(cap.saturating_sub(1));
+        for (i, b) in s.init_cwd.bytes().take(n).enumerate() { *buf.add(i) = b as c_char; }
+        *buf.add(n) = 0;
+        n
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn fakeqhy_open_count() -> c_int { with(|s| s.cams.iter().filter(|c| c.open).count() as c_int) }
+
+#[no_mangle]
+pub extern "C" fn fakeqhy_cooler_pwm(index: c_int) -> f64 { with(|s| s.cams.get(index as usize).map_or(-1.0, |c| c.params.get(&CURPWM).copied().unwrap_or(0.0))) }
+
+// ------------------------------------------------------------------ the SDK
+
+#[no_mangle]
+pub extern "C" fn GetQHYCCDSDKVersion(y: *mut u32, m: *mut u32, d: *mut u32, sub: *mut u32) -> u32 {
+    unsafe { *y = 26; *m = 7; *d = 28; *sub = 99; }
+    OK
+}
+
+#[no_mangle]
+pub extern "C" fn EnableQHYCCDMessage(_on: bool) {}
+
+#[no_mangle]
+pub extern "C" fn InitQHYCCDResource() -> u32 {
+    with(|s| {
+        // the real library reads "qhyccd.ini" from the working directory of the calling thread
+        s.init_cwd = std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        s.ini_seen = match std::fs::read_to_string("qhyccd.ini") {
+            Err(_) => -1,
+            Ok(t) => {
+                let on = t.lines().any(|l| {
+                    let l = l.split(';').next().unwrap_or("");
+                    l.split_once('=').is_some_and(|(k, v)| k.trim() == "disable_auto_cooler" && v.trim() == "true")
+                });
+                on as i32
+            }
+        };
+        let line = format!("InitQHYCCDResource ini={}", s.ini_seen);
+        say(s, line);
+        s.resource = true;
+    });
+    OK
+}
+
+#[no_mangle]
+pub extern "C" fn ScanQHYCCD() -> u32 {
+    with(|s| {
+        say(s, "ScanQHYCCD".into());
+        if !s.resource { return ERR; }
+        if s.unplugged || (s.needs_firmware && !s.firmware_done) { return 0; }
+        s.cams.len() as u32
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn GetQHYCCDId(i: u32, id: *mut c_char) -> u32 {
+    with(|s| match s.cams.get(i as usize) { Some(c) => { put(id, c.id); OK } None => ERR })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn GetQHYCCDModel(id: *mut c_char, model: *mut c_char) -> u32 {
+    let want = text(id);
+    with(|s| match s.cams.iter().find(|c| c.id == want) { Some(c) => { put(model, c.model); OK } None => ERR })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn OSXInitQHYCCDFirmware(path: *mut c_char) -> u32 {
+    let p = text(path);
+    with(|s| {
+        say(s, format!("OSXInitQHYCCDFirmware {p}"));
+        s.firmware_done = !s.never;
+    });
+    OK
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn OpenQHYCCD(id: *mut c_char) -> *mut c_void {
+    let want = text(id);
+    with(|s| {
+        say(s, format!("OpenQHYCCD {want}"));
+        match s.cams.iter().position(|c| c.id == want) {
+            Some(i) if !s.cams[i].open && !s.unplugged => { s.cams[i].open = true; s.cams[i].inited = false; s.cams[i].mode = None; (i + 1) as *mut c_void }
+            _ => std::ptr::null_mut(),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn CloseQHYCCD(h: *mut c_void) -> u32 {
+    with(|s| {
+        say(s, "CloseQHYCCD".into());
+        match cam(s, h) { Some(c) => { c.open = false; c.live = false; OK } None => ERR }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn SetQHYCCDStreamMode(h: *mut c_void, mode: u8) -> u32 {
+    with(|s| {
+        say(s, format!("SetQHYCCDStreamMode {mode}"));
+        match cam(s, h) { Some(c) => { c.pending_mode = mode; OK } None => ERR }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn InitQHYCCD(h: *mut c_void) -> u32 {
+    with(|s| {
+        let ini = s.ini_seen;
+        let force = s.force_pwm;
+        let line;
+        let r = match cam(s, h) {
+            None => { line = "InitQHYCCD (no handle)".to_string(); ERR }
+            Some(c) => {
+                c.mode = Some(c.pending_mode);
+                c.inited = true;
+                defaults(c);
+                let mut note = String::new();
+                if c.cooled {
+                    if ini == 1 {
+                        // disable_auto_cooler=true: the SDK sends the cooler power 0 (found in the real library: InitQHYCCD calls SetChipCoolPWM(0.0))
+                        c.params.insert(CURPWM, 0.0);
+                        note = " cooler->pwm 0".into();
+                    } else {
+                        // what the setting is there to prevent
+                        c.params.insert(CURPWM, 102.0);
+                        note = " cooler->AUTO-STARTED".into();
+                    }
+                    if force > 0.0 {
+                        c.params.insert(CURPWM, force);
+                        note = " cooler->FORCED".into();
+                    }
+                }
+                line = format!("InitQHYCCD mode={}{note}", c.pending_mode);
+                OK
+            }
+        };
+        say(s, line);
+        r
+    })
+}
+
+fn available(c: &Cam, ctl: c_int) -> u32 {
+    match ctl {
+        GAIN | OFFSET | EXPOSURE | USBTRAFFIC | SPEED | TRANSFERBIT | CURTEMP | BIN1 | BIN2 | CAM_8BITS | CAM_16BITS | ACTUAL_BITS | ALIGNMENT => OK,
+        BIN3 | BIN4 => ERR,
+        COOLER | CURPWM => if c.cooled { OK } else { ERR },
+        CAM_COLOR => if c.color != 0 { c.color } else { ERR },
+        _ => ERR,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn IsQHYCCDControlAvailable(h: *mut c_void, ctl: c_int) -> u32 {
+    with(|s| match cam(s, h) { Some(c) => available(c, ctl), None => ERR })
+}
+
+#[no_mangle]
+pub extern "C" fn GetQHYCCDParamMinMaxStep(h: *mut c_void, ctl: c_int, min: *mut f64, max: *mut f64, step: *mut f64) -> u32 {
+    with(|s| {
+        let Some(c) = cam(s, h) else { return ERR };
+        if !c.inited { return ERR; }
+        let (a, b, st) = match ctl {
+            EXPOSURE => (30.0, 3_600_000_000.0, 1.0),
+            GAIN => (0.0, 100.0, 1.0),
+            OFFSET => (0.0, 255.0, 1.0),
+            USBTRAFFIC => (0.0, 60.0, 1.0),
+            SPEED => (0.0, 2.0, 1.0),
+            _ => return ERR,
+        };
+        unsafe { *min = a; *max = b; *step = st; }
+        OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn SetQHYCCDParam(h: *mut c_void, ctl: c_int, v: f64) -> u32 {
+    with(|s| {
+        let line = format!("SetQHYCCDParam {ctl} {v}");
+        say(s, line);
+        let Some(c) = cam(s, h) else { return ERR };
+        // the real library refuses parameters before InitQHYCCD
+        if !c.inited { return ERR; }
+        c.params.insert(ctl, v);
+        OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn GetQHYCCDParam(h: *mut c_void, ctl: c_int) -> f64 {
+    with(|s| {
+        let Some(c) = cam(s, h) else { return ERR as f64 };
+        match ctl {
+            ACTUAL_BITS => c.actual_bits as f64,
+            ALIGNMENT => if s.align_high { 1.0 } else { 0.0 },
+            _ => c.params.get(&ctl).copied().unwrap_or(ERR as f64),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn SetQHYCCDDebayerOnOff(h: *mut c_void, on: bool) -> u32 {
+    with(|s| {
+        say(s, format!("SetQHYCCDDebayerOnOff {on}"));
+        match cam(s, h) { Some(c) if c.inited => OK, _ => ERR }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn SetQHYCCDBitsMode(h: *mut c_void, bits: u32) -> u32 {
+    with(|s| {
+        say(s, format!("SetQHYCCDBitsMode {bits}"));
+        match cam(s, h) { Some(c) if c.inited && (bits == 8 || bits == 16) => { c.bits = bits; OK } _ => ERR }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn SetQHYCCDBinMode(h: *mut c_void, bx: u32, by: u32) -> u32 {
+    with(|s| {
+        say(s, format!("SetQHYCCDBinMode {bx} {by}"));
+        match cam(s, h) {
+            Some(c) if c.inited && bx == by && (bx == 1 || bx == 2) => { c.bin = bx; c.roi = (0, 0, c.w / bx, c.h / bx); OK }
+            _ => ERR,
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn SetQHYCCDResolution(h: *mut c_void, x: u32, y: u32, w: u32, ht: u32) -> u32 {
+    with(|s| {
+        say(s, format!("SetQHYCCDResolution {x} {y} {w} {ht}"));
+        let Some(c) = cam(s, h) else { return ERR };
+        let (bw, bh) = (c.w / c.bin, c.h / c.bin);
+        // the real one wants a window inside the binned sensor; the steps are the app's assumption, so they are enforced here too
+        if !c.inited || w == 0 || ht == 0 || x + w > bw || y + ht > bh || x % 2 != 0 || y % 2 != 0 || w % 4 != 0 || ht % 2 != 0 { return ERR; }
+        c.roi = (x, y, w, ht);
+        OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn GetQHYCCDMemLength(h: *mut c_void) -> u32 {
+    with(|s| match cam(s, h) { Some(c) if c.inited => c.roi.2 * c.roi.3 * (c.bits / 8), _ => ERR })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn GetQHYCCDChipInfo(h: *mut c_void, cw: *mut f64, ch: *mut f64, iw: *mut u32, ih: *mut u32, pw: *mut f64, ph: *mut f64, bpp: *mut u32) -> u32 {
+    with(|s| match cam(s, h) {
+        Some(c) if c.inited => {
+            *cw = c.w as f64 * 0.0029;
+            *ch = c.h as f64 * 0.0029;
+            // the chip with its overscan is bigger than the effective area
+            *iw = c.w + 8;
+            *ih = c.h + 4;
+            *pw = 2.9;
+            *ph = 2.9;
+            *bpp = c.actual_bits;
+            OK
+        }
+        _ => ERR,
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn GetQHYCCDEffectiveArea(h: *mut c_void, x: *mut u32, y: *mut u32, w: *mut u32, ht: *mut u32) -> u32 {
+    with(|s| match cam(s, h) {
+        Some(c) if c.inited => { *x = 0; *y = 0; *w = c.w; *ht = c.h; OK }
+        _ => ERR,
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn BeginQHYCCDLive(h: *mut c_void) -> u32 {
+    with(|s| {
+        say(s, "BeginQHYCCDLive".into());
+        match cam(s, h) {
+            // live needs stream mode 1 at the last InitQHYCCD
+            Some(c) if c.inited && c.mode == Some(1) => { c.live = true; c.polls = 0; OK }
+            _ => ERR,
+        }
+    })
+}
+
+fn fill(c: &mut Cam, high: bool, buf: *mut u8) -> (u32, u32, u32) {
+    let (w, h) = (c.roi.2, c.roi.3);
+    c.frames += 1;
+    let bpp = c.bits;
+    for y in 0..h {
+        for x in 0..w {
+            let v = ((x + 3 * y) % 4000 + 40) as u16;
+            let i = (y * w + x) as usize;
+            unsafe {
+                if bpp == 16 {
+                    let v = if c.actual_bits < 16 && high { v << (16 - c.actual_bits) } else { v };
+                    let b = v.to_le_bytes();
+                    *buf.add(2 * i) = b[0];
+                    *buf.add(2 * i + 1) = b[1];
+                } else {
+                    *buf.add(i) = (v >> 4) as u8;
+                }
+            }
+        }
+    }
+    (w, h, bpp)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn GetQHYCCDLiveFrame(h: *mut c_void, w: *mut u32, ht: *mut u32, bpp: *mut u32, ch: *mut u32, buf: *mut u8) -> u32 {
+    with(|s| {
+        let (high, ready_after, unplugged) = (s.align_high, s.not_ready_polls, s.unplugged);
+        let Some(c) = cam(s, h) else { return ERR };
+        if !c.live || unplugged { return ERR; }
+        c.polls += 1;
+        if c.polls <= ready_after { return ERR; }
+        c.polls = 0;
+        let (fw, fh, fb) = fill(c, high, buf);
+        *w = fw; *ht = fh; *bpp = fb; *ch = 1;
+        OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn StopQHYCCDLive(h: *mut c_void) -> u32 {
+    with(|s| {
+        say(s, "StopQHYCCDLive".into());
+        match cam(s, h) { Some(c) => { c.live = false; OK } None => ERR }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn ExpQHYCCDSingleFrame(h: *mut c_void) -> u32 {
+    with(|s| {
+        say(s, "ExpQHYCCDSingleFrame".into());
+        match cam(s, h) {
+            Some(c) if c.inited && c.mode == Some(0) => {
+                if c.exposing.is_some() { return (-6i32) as u32; }
+                c.exposing = Some((Instant::now(), c.params.get(&EXPOSURE).copied().unwrap_or(0.0)));
+                OK
+            }
+            _ => ERR,
+        }
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn GetQHYCCDSingleFrame(h: *mut c_void, w: *mut u32, ht: *mut u32, bpp: *mut u32, ch: *mut u32, buf: *mut u8) -> u32 {
+    let (wait, high) = with(|s| {
+        let high = s.align_high;
+        match cam(s, h) {
+            Some(c) => match c.exposing { Some((t, us)) => (Some(Duration::from_secs_f64(us / 1e6).saturating_sub(t.elapsed())), high), None => (None, high) },
+            None => (None, high),
+        }
+    });
+    let Some(wait) = wait else { return ERR };
+    std::thread::sleep(wait);
+    with(|s| {
+        let Some(c) = cam(s, h) else { return ERR };
+        c.exposing = None;
+        let (fw, fh, fb) = fill(c, high, buf);
+        *w = fw; *ht = fh; *bpp = fb; *ch = 1;
+        OK
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn CancelQHYCCDExposingAndReadout(h: *mut c_void) -> u32 {
+    with(|s| {
+        say(s, "CancelQHYCCDExposingAndReadout".into());
+        match cam(s, h) { Some(c) => { c.exposing = None; OK } None => ERR }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn GetQHYCCDLastError() -> *mut c_char {
+    static MSG: &[u8] = b"fake qhy error\0";
+    MSG.as_ptr() as *mut c_char
+}

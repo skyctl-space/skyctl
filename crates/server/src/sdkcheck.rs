@@ -110,6 +110,30 @@ fn poa_wheel_problems(devices: &[UsbDevice], sdk: &SdkState) -> Vec<SdkProblem> 
 
 const POA_STEPS: &str = "RustFlare's package ships Player One's filter wheel library in /opt/rustflare/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall rustflare) from the project's releases. Or download Player One's filter wheel SDK (player-one-astronomy.com, Software, SDK), copy lib/x64 (lib/arm64 on a Raspberry Pi) libPlayerOnePW.so.1.2.3 to /usr/local/lib as libPlayerOnePW.so and run sudo ldconfig, or set RUSTFLARE_PLAYERONE_WHEEL_LIB to the file (sudo systemctl edit rustflare, then [Service] and Environment=RUSTFLARE_PLAYERONE_WHEEL_LIB=/full/path/libPlayerOnePW.so). Then: sudo systemctl restart rustflare.";
 
+/// USB vendor id 1618: QHY's cameras, in the loader state (before the firmware is uploaded) and running.
+pub(crate) const QHY: u16 = 0x1618;
+
+/// How to get libqhyccd when the package's own copy is not there. The package ships it (the owner's decision of 2026-12-14, ADR 0055), so a package for this
+/// computer has it and this build lacks it (built without it, another CPU architecture, removed).
+const QHY_STEPS: &str = "RustFlare's package ships QHY's library in /opt/rustflare/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall rustflare) from the project's releases. \
+Or on Ubuntu: install the package libqhy of the INDI drivers: sudo apt install software-properties-common && sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libqhy. \
+Debian, Raspberry Pi OS or any other system: download QHY's SDK for Linux (qhyccd.com, Downloads), copy its libqhyccd.so.20 for this computer to /usr/local/lib and run sudo ldconfig (do NOT run the install.sh of that SDK: it replaces the system's fxload), or leave the file where it is and name it in the service: sudo systemctl edit rustflare, then add [Service] and Environment=RUSTFLARE_QHY_LIB=/full/path/libqhyccd.so.20. \
+Then: sudo systemctl restart rustflare.";
+
+/// A QHY device (USB vendor 1618) on the bus while libqhyccd is missing or would not load: one message for all of them.
+pub(crate) fn qhy_problems(devices: &[UsbDevice], qhy: &SdkState) -> Vec<SdkProblem> {
+    let qhy_devices: Vec<&UsbDevice> = devices.iter().filter(|d| d.vendor == QHY).collect();
+    let (SdkState::Failed(why), false) = (qhy, qhy_devices.is_empty()) else { return vec![] };
+    let product = qhy_devices.iter().map(|d| d.product.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ");
+    let what = if product.is_empty() { "A QHY camera (USB vendor 1618)".to_string() } else { format!("A QHY camera (USB vendor 1618: {product})") };
+    let (kind, text, detail) = if why.contains("not found") {
+        ("missing", format!("{what} is plugged in, but the QHY SDK (libqhyccd) is not installed"), format!("{what} is on the USB bus, but the QHY library (libqhyccd) was not found, so it cannot be listed or used. {QHY_STEPS}"))
+    } else {
+        ("cannot_load", format!("{what} is plugged in, but the QHY SDK (libqhyccd) would not load"), format!("{what} is on the USB bus, but the QHY library (libqhyccd) could not be loaded: {why}. A library for another architecture, or a missing libusb-1.0-0 or libstdc++6, are the usual reasons. {QHY_STEPS}"))
+    };
+    vec![SdkProblem { driver: "qhy".into(), vendor: "QHY".into(), product, kind: kind.into(), text, detail }]
+}
+
 /// The problems the devices on the bus and the state of the vendor SDKs add up to. One entry per vendor and library (several cameras of one maker say it once).
 pub fn problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState, toup: &SdkState, poa_wheel: &SdkState) -> Vec<SdkProblem> {
     let mut out = zwo_problems(devices, zwo, efw);
@@ -220,6 +244,21 @@ fn toup_state() -> SdkState {
     SdkState::Loaded
 }
 
+/// The state of QHY's `libqhyccd`. Only asked while a QHY device (USB vendor 1618) is on the bus, so a computer without one never loads it.
+#[cfg(feature = "qhy")]
+fn qhy_state() -> SdkState {
+    match rustflare_camera::qhy::sdk_error() {
+        None => SdkState::Loaded,
+        Some(e) => SdkState::Failed(e),
+    }
+}
+
+/// Without the `qhy` feature the app has no QHY driver: nothing to say.
+#[cfg(not(feature = "qhy"))]
+fn qhy_state() -> SdkState {
+    SdkState::Loaded
+}
+
 /// The ToupTek SDK as the About block acknowledges it (ToupTek support asked for the acknowledgement and the SDK version, 2026-12-14, ADR 0043 addendum).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema)]
 pub struct ToupSdkInfo {
@@ -259,6 +298,38 @@ pub fn toupcam_info() -> ToupSdkInfo {
     ToupSdkInfo { version: packaged(), loaded: false, bundled }
 }
 
+/// The QHY SDK as the About block acknowledges it (ADR 0055). Same meaning as [`ToupSdkInfo`].
+#[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema)]
+pub struct QhySdkInfo {
+    /// The version of the library in use (its own `GetQHYCCDSDKVersion`, as `26.07.28`) once it is loaded; before that, the version the package ships. `None` where no QHY library is packaged for this CPU.
+    pub version: Option<String>,
+    /// True once the library is loaded (it loads only when a QHY device is on the USB bus and the cameras are listed).
+    pub loaded: bool,
+    /// True when the library in use is the copy that ships with RustFlare, or, before it is loaded, when that copy is installed.
+    pub bundled: bool,
+}
+
+/// The SDK version the manifest lists for `vendor`, the installed file name `file` and `arch`.
+pub fn manifest_sdk_version(manifest: &str, vendor: &str, file: &str, arch: &str) -> Option<String> {
+    let m: serde_json::Value = serde_json::from_str(manifest).ok()?;
+    m["files"].as_array()?.iter()
+        .find(|f| f["vendor"] == vendor && f["arch"] == arch && f["file"] == file && f["packaged"].as_bool().unwrap_or(true))
+        .and_then(|f| f["sdk_version"].as_str().map(String::from))
+}
+
+/// The state of the QHY SDK for the status. Never loads the library.
+pub fn qhy_info() -> QhySdkInfo {
+    let packaged = || manifest_sdk_version(MANIFEST, "QHY", "libqhyccd.so", this_arch());
+    #[cfg(feature = "qhy")]
+    if let Some(st) = rustflare_camera::qhy::sdk_status_if_loaded() {
+        if let (None, Some(p)) = (&st.error, &st.path) {
+            return QhySdkInfo { version: st.version.clone().or_else(packaged), loaded: true, bundled: rustflare_core::vendorlib::is_bundled(p, &rustflare_core::vendorlib::bundled_dirs()) };
+        }
+    }
+    let bundled = rustflare_core::vendorlib::bundled_dirs().iter().any(|d| d.join("libqhyccd.so").is_file());
+    QhySdkInfo { version: packaged(), loaded: false, bundled }
+}
+
 /// Starts the thread that looks at the bus every 5 s and returns what it publishes.
 pub fn spawn() -> Arc<Mutex<Vec<SdkProblem>>> {
     let shared: Arc<Mutex<Vec<SdkProblem>>> = Arc::new(Mutex::new(vec![]));
@@ -266,7 +337,12 @@ pub fn spawn() -> Arc<Mutex<Vec<SdkProblem>>> {
     let _ = std::thread::Builder::new().name("sdkcheck".into()).spawn(move || loop {
         let dir = Path::new("/sys/bus/usb/devices");
         if dir.is_dir() {
-            let found = problems(&usb_devices(dir), &zwo_state(), &efw_state(), &toup_state(), &poa_wheel_state());
+            let devices = usb_devices(dir);
+            let mut found = problems(&devices, &zwo_state(), &efw_state(), &toup_state(), &poa_wheel_state());
+            // asked only when a QHY device is on the bus: the library is not loaded for a computer that has none
+            if devices.iter().any(|d| d.vendor == QHY) {
+                found.extend(qhy_problems(&devices, &qhy_state()));
+            }
             if let Ok(mut g) = out.lock() {
                 if *g != found {
                     *g = found;
@@ -372,6 +448,52 @@ mod tests {
         }
         assert_eq!(manifest_toupcam_version(MANIFEST, "armhf"), None);
         assert_eq!(manifest_toupcam_version("not json", "arm64"), None);
+    }
+
+    #[test]
+    fn the_manifest_names_the_qhy_library_and_its_firmware_for_both_architectures() {
+        let m: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
+        let files = m["files"].as_array().unwrap();
+        for arch in ["arm64", "amd64"] {
+            assert_eq!(manifest_sdk_version(MANIFEST, "QHY", "libqhyccd.so", arch).as_deref(), Some("26.07.28"));
+            let lib = files.iter().find(|f| f["vendor"] == "QHY" && f["arch"] == arch && f["file"] == "libqhyccd.so").unwrap();
+            assert_eq!(lib["asset"], format!("qhy-{arch}-libqhyccd.so"));
+            let fw = files.iter().find(|f| f["vendor"] == "QHY" && f["arch"] == arch && f["file"] == "qhy-firmware.tar").unwrap_or_else(|| panic!("firmware for {arch}"));
+            assert_eq!(fw["asset"], format!("qhy-{arch}-qhy-firmware.tar"));
+            for f in [lib, fw] {
+                let lic = f["licence"].as_str().unwrap();
+                assert!(lic.contains("no licence") && lic.contains("2026-12-14") && lic.contains("ADR 0055"), "the licence field says what the situation is: {lic}");
+            }
+        }
+        assert_eq!(manifest_sdk_version(MANIFEST, "QHY", "libqhyccd.so", "armhf"), None);
+        assert_eq!(manifest_sdk_version(MANIFEST, "ToupTek", "libqhyccd.so", "arm64"), None, "vendor and file must both match");
+    }
+
+    #[test]
+    fn the_qhy_info_names_a_version_without_loading_the_library() {
+        let i = qhy_info();
+        assert!(!i.loaded, "nothing in a unit test has opened libqhyccd");
+        assert_eq!(i.version.as_deref(), Some("26.07.28"), "the packaged version is the fallback");
+    }
+
+    #[test]
+    fn a_qhy_device_without_libqhyccd_is_said_once_with_the_install_steps() {
+        let missing = SdkState::Failed("QHY SDK (libqhyccd) not found. The RustFlare package ships it in /opt/rustflare/lib ... (libqhyccd.so: cannot open shared object file)".into());
+        let p = qhy_problems(&[dev(QHY, "QHY5III585C"), dev(QHY, ""), dev(0x1d6b, "hub")], &missing);
+        assert_eq!(p.len(), 1);
+        assert_eq!((p[0].driver.as_str(), p[0].vendor.as_str(), p[0].kind.as_str(), p[0].product.as_str()), ("qhy", "QHY", "missing", "QHY5III585C"));
+        assert!(p[0].text.contains("USB vendor 1618") && p[0].text.contains("not installed"), "{:?}", p[0]);
+        for need in ["/opt/rustflare/lib", "ppa:mutlaqja/ppa", "libqhy", "RUSTFLARE_QHY_LIB", "install.sh", "systemctl restart"] {
+            assert!(p[0].detail.contains(need), "{need} in {:?}", p[0].detail);
+        }
+        // a library there that would not load says why
+        let bad = SdkState::Failed("libqhyccd.so: wrong ELF class: ELFCLASS32".into());
+        let p = qhy_problems(&[dev(QHY, "")], &bad);
+        assert_eq!(p[0].kind, "cannot_load");
+        assert!(p[0].detail.contains("wrong ELF class") && p[0].text.starts_with("A QHY camera (USB vendor 1618) is plugged in"));
+        // no QHY device, or the library loaded: nothing
+        assert!(qhy_problems(&[dev(ZWO, "ASI715MC")], &missing).is_empty());
+        assert!(qhy_problems(&[dev(QHY, "QHY5III585C")], &SdkState::Loaded).is_empty());
     }
 
     #[test]

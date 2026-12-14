@@ -12,6 +12,8 @@ playerone = ["rustflare-camera/playerone"]
 asi = ["rustflare-camera/asi"]
 # ToupTek cameras and EFW filter wheels: libtoupcam (bundled in the package, ADR 0043) is loaded at run time
 toupcam = ["rustflare-camera/toupcam", "rustflare-filterwheel/toupcam"]
+# QHY cameras: libqhyccd (bundled in the package with its firmware, ADR 0055) is loaded at run time. Never run on a real QHY camera.
+qhy = ["rustflare-camera/qhy"]
 eaf = ["rustflare-focuser/eaf"]
 # ZWO EFW filter wheels: libEFWFilter (libasi package) is loaded at run time
 efw = ["rustflare-filterwheel/efw"]
@@ -75,6 +77,9 @@ assets = [
   ["target/release/libPlayerOneCamera.so.3", "opt/rustflare/", "755"],
   # ZWO's, Player One's and ToupTek's libraries for the architecture being built, staged here by scripts/build-deb.sh from vendor/zwo/<arch>/ (a private folder, not in the system library path)
   ["target/release/vendor-lib/*", "opt/rustflare/lib/", "755"],
+  # QHY's camera firmware (unpacked by scripts/build-deb.sh from the vendor release) and the qhyccd.ini that keeps the SDK from switching a cooler on by itself (ADR 0055)
+  ["target/release/vendor-qhy-firmware/*", "opt/rustflare/lib/qhy-firmware/", "644"],
+  ["../../vendor/qhy/qhyccd.ini", "opt/rustflare/lib/", "644"],
   ["../../web/dist/**/*", "opt/rustflare/web/", "644"],
   ["../../packaging/rustflare.service", "lib/systemd/system/", "644"],
   ["../../packaging/rustflare-stack.service", "lib/systemd/system/", "644"],
@@ -98,5 +103,7 @@ assets = [
   ["../../vendor/playerone/LICENSE-PLAYERONE-SDK.txt", "usr/share/doc/rustflare/", "644"],
   # ToupTek's SDK has no licence text; ToupTek support asked for an acknowledgement and the SDK version (ADR 0043, addendum): the notice, and About in the app
   ["../../vendor/toupcam/NOTICE-TOUPTEK-SDK.txt", "usr/share/doc/rustflare/", "644"],
+  # QHY's SDK has no licence text either: the notice says what is known (ADR 0055), and About in the app acknowledges it
+  ["../../vendor/qhy/NOTICE-QHY-SDK.txt", "usr/share/doc/rustflare/", "644"],
   ["../../vendor/zwo/README.md", "usr/share/doc/rustflare/vendor-zwo-README.md", "644"],
 ]

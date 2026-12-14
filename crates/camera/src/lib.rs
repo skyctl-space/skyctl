@@ -9,6 +9,8 @@ pub mod playerone;
 pub mod asi;
 #[cfg(feature = "toupcam")]
 pub mod toupcam;
+#[cfg(feature = "qhy")]
+pub mod qhy;
 
 use rustflare_core::{sim::SimSky, CameraDriver};
 
@@ -44,6 +46,8 @@ pub fn drivers(sky: SimSky) -> Vec<Box<dyn CameraDriver>> {
     v.push(Box::new(asi::AsiDriver));
     #[cfg(feature = "toupcam")]
     v.push(Box::new(toupcam::ToupcamDriver));
+    #[cfg(feature = "qhy")]
+    v.push(Box::new(qhy::QhyDriver));
     v.push(Box::new(simulator::SimulatorDriver::new(sky)));
     v
 }

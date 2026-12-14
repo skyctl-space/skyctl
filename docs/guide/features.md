@@ -44,6 +44,6 @@
 
 Based on ideas and code from [Vidoxide](https://github.com/GreatAttractor/vidoxide) (MIT), see [NOTICE.md](NOTICE.md).
 
-The package includes ToupTek's SDK (libtoupcam, version 60.33015.20261024, (c) ToupTek), used to drive ToupTek and compatible cameras.
+The package includes ToupTek's SDK (libtoupcam, version 60.33015.20261024, (c) ToupTek), used to drive ToupTek and compatible cameras, and QHY's SDK (libqhyccd, version 26.07.28, (c) QHYCCD) with QHY's camera firmware, used to drive QHY cameras (supported, untested).
 
 The state of each feature on real equipment is in the [hardware checklist](../project/hardware-checklist.md). How to use them is in the [tour of the screen](screen.md).

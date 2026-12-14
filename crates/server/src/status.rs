@@ -994,6 +994,8 @@ pub struct Status {
     pub camera_sdk: Vec<crate::sdkcheck::SdkProblem>,
     /// The ToupTek SDK (libtoupcam) as the About block acknowledges it: its version (the loaded library's, else the packaged one) and whether it is the bundled copy.
     pub toupcam_sdk: crate::sdkcheck::ToupSdkInfo,
+    /// The QHY SDK (libqhyccd) as the About block acknowledges it (ADR 0055): its version (the loaded library's, else the packaged one) and whether it is the bundled copy.
+    pub qhy_sdk: crate::sdkcheck::QhySdkInfo,
     /// Last asynchronous error, shown by the UI until a new action succeeds.
     pub error: Option<String>,
     /// The key and parameters of `error` when it has them (ADR 0053): the page translates by key and shows `error` otherwise.
@@ -1062,6 +1064,7 @@ impl Default for Status {
             camera_gave_up: None,
             camera_sdk: vec![],
             toupcam_sdk: crate::sdkcheck::toupcam_info(),
+            qhy_sdk: crate::sdkcheck::qhy_info(),
             error: None,
             error_key: None,
             error_params: None,

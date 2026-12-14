@@ -26,3 +26,11 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0547", MODE="0664", GROUP="plugdev"
 # with the SDK resetting the camera in a loop (2026-12-10). ZWO's libasi rule raises the limit to 200 MB, but only when a ZWO device (03c3)
 # is plugged in; do the same for Player One and ToupTek cameras, and never lower a limit already set higher.
 ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="a0a0|0547", RUN+="/bin/sh -c 'f=/sys/module/usbcore/parameters/usbfs_memory_mb; [ $$(cat $$f) -ge 200 ] || echo 200 >$$f'"
+
+# QHY cameras (libqhyccd, ADR 0055): USB vendor 1618 covers every model, in the loader state (a blank camera that waits for its firmware) and running. RustFlare uploads
+# the firmware itself, with the library's own call and no fxload, so the loader needs the same access as the camera: the group "plugdev", read and write.
+# (QHY's own 85-qhyccd.rules, which INDI's libqhy package also installs, uploads the firmware with fxload and makes the device world-writable; both can be installed.)
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1618", MODE="0664", GROUP="plugdev"
+# Room for big frames: QHY's cooled cameras go up to 61 MP (a QHY600 frame is 122 MB at 16 bits, and the library keeps two in flight). A limit of 0 means no limit and is
+# left alone; a lower limit is raised to 1024 MB; a higher one is never lowered.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1618", RUN+="/bin/sh -c 'f=/sys/module/usbcore/parameters/usbfs_memory_mb; v=$$(cat $$f); [ $$v -eq 0 ] || [ $$v -ge 1024 ] || echo 1024 >$$f'"
