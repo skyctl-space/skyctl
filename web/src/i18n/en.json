@@ -2182,6 +2182,7 @@
   "srv.error.the_target_is_lost": "the target is lost",
   "srv.error.the_time_between_cycles_must_be": "the time between cycles must be at least 1 s",
   "srv.error.there_is_no_room_to_sweep": "there is no room to sweep here: move the focuser away from its end",
+  "srv.error.this_camera_has_no_read_mode_to": "this camera has no other read mode to choose",
   "srv.error.this_flat_cover_has_no_light": "this flat cover has no light",
   "srv.error.this_hook_is_for_the_simulated": "this hook is for the simulated camera only",
   "srv.error.this_hook_is_for_the_simulated_2": "this hook is for the simulated mount only",
