@@ -2,7 +2,7 @@
 
 RustFlare's page is translated into **Spanish** and **French** (epic #335). English is the source and the fallback. This page is for the person who adds a string, the person who translates, and the person who reads the translation before a release. The decisions behind it are in [ADR 0053](../adr/0053-translate-the-interface-by-key-and-let-the-server-send-keys.md).
 
-**The rule of the owner (2026-12-11):** astronomical and imaging terms stay in English (in italics where the language has no word of its own); a native speaker reads each language before it is released; nothing is machine-translated and forgotten; the tests stay in English.
+**The rule of the owner (2026-12-11):** astronomical and imaging terms stay in English (in italics where the language has no word of its own); the tests stay in English. **Changed by the owner on 2026-12-14:** a machine translation is shipped without waiting for a native reader; contributors review it through an issue (Spanish: #452), and the page does not mark the language as unreviewed. The review log at the end of this page says what has been read and by whom.
 
 ## What is where
 
@@ -91,15 +91,73 @@ A parameter that is free text of someone else's (an operating-system error, a de
 | drive (the storage) | unidad | disque |
 | Save, Cancel, Start, Stop | Guardar, Cancelar, Iniciar, Detener | Enregistrer, Annuler, Démarrer, Arrêter |
 
-The tab names above are used by the starter strings in `es.json` and `fr.json`; they were written for the tests of the switch and **have not been read by a native speaker**.
+The tab names above are used by the starter strings in `fr.json`; for Spanish see the Spanish decisions below (the tab names did not change).
+
+### Spanish (es): decisions of the machine translation of 2026-12-14
+
+Translated by machine (a model) in one pass over all of `en.json`, the tour, the glossary and the server's `srv.*` messages, then checked by `check-i18n.mjs` and by looking at every screen at 320, 360 and desktop width. **No native speaker has read it**: the review is open as #452. If you change a word that appears in the table below, change it everywhere (search `es.json`) and edit the table in the same pull request.
+
+**Register.** The informal "tú" form, in the imperative for instructions ("Elige...", "Conecta...", "Pulsa..."), as most apps do; no "usted" and no "vosotros" forms (no "elegid", "pulsad"). Where a sentence can be impersonal, or an infinitive on a button, it is ("Conectar montura", "Guardar"). Buttons and menu items are infinitives, sentences that tell the person what to do are the "tú" imperative. Neutral Latin American vocabulary that a reader in Spain also finds natural: "pulsa" (press, also "toca" for a tap), "equipo" for the computer (not "ordenador" nor "computadora"), "vídeo" with the accent as the RAE writes it, "unidad" for the drive, "ráfaga" for a burst. Decimal comma ("2,5 s", "0,1"); no thousands separator in running text (the page's numbers are formatted by `Intl`), but "65.536" where the English writes 65,536. Quotes are « ». Messages that tell what to do about power, USB, the mount or a recording that stopped are literal and short, and keep the English's order of steps.
+
+**Italics.** `*term*` in running text (hints, tour, glossary, status messages) where the page renders the text through `rich`/`<T>`/`marked`; short labels (a button, a tab, a field) are plain. A text read by `t()` only (an attribute, an `aria-label`, a menu option) cannot show italics, so `es.json` has no asterisks in those keys: the build of the file (see "Tooling" below) removes them.
+
+| English | Spanish | Why |
+|---|---|---|
+| stack, to stack (noun, verb) | *stack*; "hacer el *stack*", "apilar", "apilado" for the process and the menu names | the owner's decision (#335); the noun stays, the process word "apilado" is the established Spanish word for stacking and is used in titles ("Apilado", "Imágenes apiladas") |
+| stacker | *stacker* | the program's name |
+| flat, dark, master flat, master dark, flat dark | *flat*, *dark*, *master flat*, *master dark*, *dark* de *flat* | the owner's decision; masculine ("el *dark*", "un *flat*"); the plural is the English one ("los *flats*") |
+| gain, offset, binning, seeing, clipping, limb, coronagraph, plate solve / plate solving, lucky imaging | kept in English | the owner's decision (#335) and the proposal in the list above; "unity gain" and "H-alpha" too |
+| HCG ("high conversion gain") | "alta ganancia de conversión (HCG)" | the sensor maker's mode name, not the camera's *gain* setting; a native reader may prefer *high conversion gain* |
+| histogram | histograma | established word |
+| H-alpha, FITS, SER, Bayer, RAM | kept (*Bayer* in italics in running text) | names of formats and of things |
+| burst | ráfaga | established photographic word; changed from the proposal in the list above (kept in English) because "ráfaga" is what a camera user says |
+| lane, HDR lane | *lane*, *lanes* HDR | the app's own word, no good Spanish equivalent ("carril" suggests a road) |
+| frame | fotograma | the list above |
+| recording, video | grabación, vídeo | |
+| exposure | exposición | |
+| Sun, Moon, planet | Sol, Luna, planeta | capitalised for the bodies, as in English |
+| mount | montura | |
+| pad (the slew pad), slew pad | mando de movimiento | "pad" is the hand controller; the mount's own hand controller is "mando manual" |
+| slew, slewing | mover(se), "desplazarse" for the mount's move to a target | "slew" has no one word; "movimiento" for the rail button "Mover" |
+| Go to | Ir a | the button and the verb; "Sync" is "Sincronizar" |
+| park, parked, unpark | estacionar, estacionada, "quitar el estacionamiento" | neutral between "aparcar" (Spain) and "estacionar" (Latin America), understood in both |
+| home (the mount's zero), send home, search home | inicio, "Enviar a inicio", "Buscar inicio" | |
+| meridian, meridian flip | meridiano, giro de meridiano | established word; changed from the proposal in the list above (kept in English). "Flip" alone is "giro" |
+| pier, pier side | pilar, lado del pilar | |
+| tracking, guiding, hold position | seguimiento, guiado, Mantener posición | the list above; "Hold position" is a button |
+| calibrate, recalibrate | calibrar, volver a calibrar | |
+| dead band | banda muerta | |
+| backlash | holgura | the mechanical word for slack in a gear train |
+| focuser, focus assist, autofocus | enfocador, asistente de enfoque, enfoque automático | the tab is "Enfoque" |
+| filter wheel, flat cover, rotator, cooler | rueda de filtros, cubierta de *flats*, rotador, enfriador | "enfriador" is used for the camera's cooler; the app never switches it by itself (AGENTS.md) |
+| optical setup, focal length, image scale, pixel size, sampling | configuración óptica, distancia focal, escala de imagen, tamaño de píxel, muestreo | "under/over-sampled" is "sub/sobremuestreado" |
+| prominence, disc, sunspot, filament | protuberancia, disco, mancha solar, filamento | *plage* stays in italics (no word in common use) |
+| eclipse words: first contact, totality, annular, partial, greatest eclipse, ephemeris | primer contacto, totalidad, anular, parcial, máximo del eclipse, efeméride | |
+| site (the observing place) | ubicación | "sitio" reads as a website |
+| clock | reloj | |
+| computer (the Pi, the PC) | "el equipo", "el Pi" | the Pi is masculine, as in the starter strings |
+| drive, SD card, storage | unidad, tarjeta SD, almacenamiento | the list above |
+| notice (a message in the status bar) | aviso | |
+| raw (data) | en bruto (*raw* once, in the glossary) | |
+| stretch | estiramiento ("Estirar" on the rail button) | |
+| dismiss | descartar | |
+| tour, glossary, guides | recorrido, glosario, guías | |
+| live view | vista en directo | |
+| rail, chip, widget, HUD overlays | "panel" (the rail), "indicador" (a chip), *widget* kept, "superposición" | |
+| under-voltage | subtensión | |
+| Still (the long-exposure mode) | Fija ("imagen fija") | |
+
+**Known limits of this translation** (what a reader should look at first): the server's parameters that are English words (`{body}`, `{noun}`, a rate name such as `sidereal`, the pier side `left` / `right`) are put into the Spanish sentence as they are, so a few sentences read "Sun se perdió"; a few English texts in the code are made from several keys glued together at run time, and the Spanish keeps the English order of the pieces; a handful of texts may still live in the code as English literals (`i18n-extract.mjs --audit` finds them). Spanish needs the `many` plural category only for millions, so `_one` and `_other` are enough.
+
+**Tooling.** The translation was produced in chunks of about 15 KB from `en.json` and the tour/glossary text; `*...*` marks were removed from the keys that are not rendered through `rich`, `<T>` or `marked`. Rerunning it is not needed: edit `es.json` and run the check.
 
 ## How a native review is recorded
 
-A language is released only when a native speaker has read it. The reader opens the page in the language (a build of the branch, or the Pi), goes through every tab, the guided tour and the glossary, and reads the server messages in the file (`srv.*`, the ones that tell what to do about power, USB, the mount, a recording that stopped first). They list what they changed. The record is a row here, in the pull request that merges the review:
+A language is released with a machine translation when the owner decides so (Spanish, 2026-12-14); a native reader improves it afterwards. The reader opens the page in the language (a build of the branch, or the Pi), goes through every tab, the guided tour and the glossary, and reads the server messages in the file (`srv.*`, the ones that tell what to do about power, USB, the mount, a recording that stopped first). They list what they changed. The record is a row here, in the pull request that merges the review:
 
 | Language | Date | Reader | What was read | Version / commit | Notes |
 |---|---|---|---|---|---|
-| Spanish | not yet | | | | starter strings only (tab names, the language row, one notice) |
+| Spanish | 2026-12-14 | none yet | all of `es.json` (interface, status messages, tour, glossary, server messages) | machine translated | es: machine translated 2026-12-14, unreviewed, see #452. Readers: add a row here when you have read a part. |
 | French | not yet | | | | starter strings only (tab names, the language row, one notice) |
 
 A string changed after the review is listed in the pull request that changes it, and the reader is asked about it before the release.

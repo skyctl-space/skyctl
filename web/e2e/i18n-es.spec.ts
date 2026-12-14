@@ -1,11 +1,34 @@
-import { expect, test } from '@playwright/test'
+import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { resolve } from '../src/i18n/core'
 
-// Spanish (ADR 0053): the language follows the browser's, can always be changed, is kept on this device, and a server notice is shown in it.
-// The other specs run in English (playwright.config.ts sets the browser's locale); this one asks for Spanish by its own browser locale.
-// The Spanish texts in es.json are a starter set for this test until stage 2 (#337) translates the whole page and a native speaker reads it.
+const readJson = (f: string) => JSON.parse(readFileSync(path.resolve('src/i18n', f), 'utf8')) as Record<string, string>
+const en = readJson('en.json')
+const es = readJson('es.json')
+
+// Spanish (ADR 0053, stage 2 #337): the language follows the browser's, can always be changed, is kept on this device, the whole page is in it
+// (a machine translation, review open as #452), a server notice and a server error are shown in it, and the fixed screen holds at 320 and
+// 360 px (Spanish runs 20 to 30 % longer than English). The other specs run in English (playwright.config.ts sets the browser's locale); this
+// one asks for Spanish by its own browser locale.
 
 test.use({ locale: 'es-ES' })
+
+const TABS = ['Cámara', 'Enfoque', 'Apuntar', 'Seguir', 'Grabar', 'Más']
+
+/** Nothing wider than the screen, and no tab name or rail word cut by an ellipsis. */
+const holds = async (page: Page, where: string) => {
+  const r = await page.evaluate(() => {
+    const e = document.scrollingElement!
+    const cut = (sel: string) => [...document.querySelectorAll(sel)].filter((el) => (el as HTMLElement).scrollWidth > (el as HTMLElement).clientWidth + 1).map((el) => el.textContent)
+    return { x: e.scrollWidth - e.clientWidth, tabs: cut('.tabs button > span:not(.sr-only)'), rail: cut('.rail-label'), quick: cut('.quick-rec .qr-main, .quick-rec .qr-keep') }
+  })
+  expect(r.x, `${where}: the page grew sideways`).toBeLessThanOrEqual(1)
+  expect(r.tabs, `${where}: a tab name is cut`).toEqual([])
+  expect(r.rail, `${where}: a rail word is cut`).toEqual([])
+  expect(r.quick, `${where}: the Start button is cut`).toEqual([])
+}
 
 test.describe('Spanish', () => {
   test.beforeEach(async ({ page }) => { await resetSimulators(page) })
@@ -13,7 +36,7 @@ test.describe('Spanish', () => {
   test('the language is the browser\'s, the tabs and the Language row are in it, and the choice is kept', async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'es')
-    for (const tab of ['Cámara', 'Enfoque', 'Apuntado', 'Seguimiento', 'Grabación', 'Más']) await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeVisible()
+    for (const tab of TABS) await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeVisible()
     // the first screen has the switch, set to the language in use
     await expect(page.getByTestId('lang-switch')).toHaveValue('es')
     await expect(page.getByTestId('lang-switch')).toHaveAttribute('aria-label', 'Idioma')
@@ -22,8 +45,9 @@ test.describe('Spanish', () => {
     await page.getByText('Idioma', { exact: true }).first().click()
     await expect(page.getByTestId('lang-pick')).toHaveValue('auto')
     await expect(page.getByTestId('lang-pick').locator('option').first()).toHaveText('Automático (el idioma del navegador: Español)')
-    // a text with no Spanish yet shows in English (the fallback), nothing breaks
-    await expect(page.getByText('Before you start (set once)')).toBeVisible()
+    // the whole page is translated now: a text that used to fall back to English is in Spanish
+    await expect(page.getByText('Antes de empezar (se hace una vez)')).toBeVisible()
+    await expect(page.getByText('Before you start (set once)')).toHaveCount(0)
     // overridable: choose English in the header, the page changes at once and keeps the choice after a reload
     await page.getByTestId('lang-switch').selectOption('en')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
@@ -32,6 +56,40 @@ test.describe('Spanish', () => {
     await expect(page.getByRole('tab', { name: /^Camera/ })).toBeVisible()
     expect(await page.evaluate(() => localStorage.getItem('rf-lang'))).toBe('en')
   })
+
+  test('the language buttons and the picker say nothing about the translation being unreviewed (the owner decided so)', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('tab', { name: /^Más/ }).click()
+    await page.getByText('Idioma', { exact: true }).first().click()
+    const text = (await page.locator('#lang-pick').locator('xpath=..').innerText()).toLowerCase()
+    expect(text).not.toMatch(/automatic translation|traducción automática|not yet reviewed|#452/)
+  })
+
+  for (const [w, h] of [[320, 556], [360, 640]] as const) {
+    test(`${w} px: every tab holds (no sideways scroll, no cut tab name, rail word or Start button)`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'phone', 'the phone layout only')
+      await page.setViewportSize({ width: w, height: h })
+      await page.goto('/')
+      await expect(page.locator('.quick-rec')).toBeVisible()
+      for (const tab of TABS) {
+        await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click()
+        await holds(page, `${w} px, ${tab}`)
+      }
+    })
+  }
+
+  // the wide fonts of other systems (a Raspberry Pi's DejaVu, Windows' Verdana) are what clipped the tab names first, on a desktop and on a phone
+  for (const wide of [false, true]) {
+    test(`desktop${wide ? ' (wide fonts)' : ''}: every tab holds`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'desktop', 'the desktop layout only')
+      if (wide) await page.addInitScript(() => { const st = document.createElement('style'); st.textContent = '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; letter-spacing: .02em !important }'; document.addEventListener('DOMContentLoaded', () => document.head.appendChild(st)) })
+      await page.goto('/')
+      for (const tab of TABS) {
+        await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click()
+        await holds(page, `desktop, ${tab}`)
+      }
+    })
+  }
 
   test('a server notice is shown in Spanish, and the API still says it in English with its key', async ({ page }) => {
     test.setTimeout(90_000)
@@ -58,5 +116,56 @@ test.describe('Spanish', () => {
     expect(j.error).toBe('no camera open')
     expect(j.key).toBe('error.no_camera_open')
     expect(j.params).toEqual({})
+  })
+
+  test('a server error is shown in Spanish where the person pressed the button', async ({ page }) => {
+    // the simulator has a camera open, so the server's own answer for "no camera open" is put in place of a real one
+    await page.route('**/api/capture/sequence', (route) => route.fulfill({ status: 400, json: { error: 'a recording is running', key: 'error.a_recording_is_running', params: {} } }))
+    await page.goto('/')
+    await page.getByRole('tab', { name: /^Grabar/ }).click()
+    await page.locator('.quick-rec').click()
+    await expect(page.getByText(/hay una grabación en curso/i).first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('a recording is running')).toHaveCount(0)
+  })
+
+  test('plurals follow the Spanish rule (one, other)', async () => {
+    const files = (count: number) => resolve('es', es, en, 'filemanager.n_files', { count })!.text
+    expect(files(1)).toBe('{count} archivo')
+    expect(files(0)).toBe('{count} archivos')
+    expect(files(2)).toBe('{count} archivos')
+    expect(files(1_000_000)).toBe('{count} archivos')
+    const dropped = (count: number) => resolve('es', es, en, 'messages.camera_dropped', { count })!.text
+    expect(dropped(1)).toBe('la cámara se desconectó {count} vez')
+    expect(dropped(3)).toBe('la cámara se desconectó {count} veces')
+  })
+
+  test('the guided tour starts in Spanish, and so does the glossary', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: /^Guías/ }).click()
+    const guides = page.getByRole('dialog', { name: 'Guías' })
+    await expect(guides).toBeVisible()
+    await guides.getByRole('button', { name: /Grabar un vídeo/ }).click()
+    const card = page.locator('.tour-card')
+    await expect(card.getByRole('heading', { name: 'La imagen en directo' })).toBeVisible()
+    await expect(card).toContainText('Esto es lo que ve la cámara')
+    await expect(card.getByRole('button', { name: 'Siguiente' })).toBeVisible()
+    await page.getByRole('button', { name: 'Cerrar la guía' }).click()
+    // the glossary
+    await page.getByRole('button', { name: /^Guías/ }).click()
+    await page.getByRole('dialog', { name: 'Guías' }).getByRole('button', { name: 'Glosario de términos' }).click()
+    await expect(page.locator('.glossary dt').first()).toBeVisible()
+    await page.getByPlaceholder(/Buscar/).fill('desfase')
+    await expect(page.locator('.glossary dt')).toHaveText(['Desfase de apuntado'])
+    await page.request.put('/api/ui', { data: { key: 'ui.tour_seen', value: true } })
+  })
+
+  test('the Spanish file keeps the terms that stay in English, and keeps italics out of plain labels', async () => {
+    const t = es
+    // the owner's decisions (#335): these stay in English
+    expect(t['filemanager.stacks']).toBe('Stacks')
+    expect(t['glossary.flat.term']).toBe('Flat')
+    expect(t['glossary.flat.short']).toMatch(/viñeteo/)
+    // a label that is read by `t()` shows its text as it is: no asterisks in it
+    for (const k of ['app.tab_camera', 'tour.step.capture.exposure.title', 'filemanager.stack', 'glossary.dark.term', 'flats.flats']) expect(t[k], k).not.toMatch(/\*/)
   })
 })

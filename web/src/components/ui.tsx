@@ -1,6 +1,6 @@
 import type { Status } from '../api'
 import { ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { t } from '../i18n'
+import { t, rich } from '../i18n'
 
 /** A small popover: open state, a ref for the box that holds button and sheet, closes on a tap outside and on Escape (focus returns to the button). */
 export function usePopover() {
@@ -104,7 +104,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, d
           </button>
         ))}
       </div>
-      {reasons.map((r) => <div key={r.text} id={lineId(r.text)} className="gate-why hint-text" role="note"><b>{r.labels.join(' and ')}</b> {r.labels.length > 1 ? 'are' : 'is'}{' '}{t('ui.off_text', { text: r.text })}</div>)}
+      {reasons.map((r) => <div key={r.text} id={lineId(r.text)} className="gate-why hint-text" role="note">{rich('ui.off', { labels: r.labels.join(t('ui.and_join')), text: r.text, count: r.labels.length })}</div>)}
     </>
   )
 }
