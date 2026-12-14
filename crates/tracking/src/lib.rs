@@ -6,6 +6,7 @@
 
 pub mod bodies;
 pub mod eclipse;
+pub mod ephemeris;
 pub mod flip;
 pub mod focus;
 pub mod guiding;

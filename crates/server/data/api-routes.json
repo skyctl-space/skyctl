@@ -228,7 +228,7 @@
   "path": "/api/eclipse/next",
   "tag": "read",
   "summary": "The next eclipse of the Sun at the site that is above the horizon at its middle: kind (partial, total, annular), the contact times c1, c2, c3, c4 a...",
-  "description": "The next eclipse of the Sun at the site that is above the horizon at its middle: `kind` (`partial`, `total`, `annular`), the contact times `c1`, `c2`, `c3`, `c4` and the middle `max` (UTC Unix seconds; `c2`, `c3` only when there is totality or a ring), `totality_s`, `magnitude`, `obscuration`, `sun_altitude_deg`, `accuracy_s` (about 60); `{\"found\": false}` when there is none in that time; an error when the site is not set"
+  "description": "The next eclipse of the Sun at the site that is above the horizon at its middle: `kind` (`partial`, `total`, `annular`), the contact times `c1`, `c2`, `c3`, `c4` and the middle `max` (UTC Unix seconds; `c2`, `c3` only when there is totality or a ring), `totality_s`, `magnitude`, `obscuration`, `sun_altitude_deg`, `accuracy_s` (about 3); `{\"found\": false}` when there is none in that time; an error when the site is not set"
  },
  {
   "method": "POST",

@@ -1,5 +1,6 @@
 {
   "about.acknowledgements": "Agradecimientos",
+  "about.ephemeris": "Posiciones del Sol y la Luna: VSOP87 (Bretagnon y Francou 1988) y ELP2000-82B (Chapront-Touzé y Chapront 1983), tablas numéricas del IMCCE, Observatorio de París.",
   "about.notices": "Los avisos y las licencias de las bibliotecas que se incluyen con RustFlare están en /usr/share/doc/rustflare/ en el equipo.",
   "about.touptek_sdk": "ToupTek SDK (libtoupcam), versión {version}, © ToupTek, usado para controlar cámaras ToupTek y compatibles.",
   "about.touptek_sdk_no_version": "ToupTek SDK (libtoupcam), © ToupTek, usado para controlar cámaras ToupTek y compatibles.",
@@ -522,7 +523,7 @@
   "eclipsechecklist.eclipse_mode_is_off_the": "El modo eclipse está Desactivado: la Luna no se ajusta ni se dibuja. Ponlo en Auto.",
   "eclipsechecklist.exposure_and_gain_are_decided": "La exposición y el gain están decididos para la fase parcial y para la totalidad (la corona es mucho más tenue que el Sol), y probados de antemano.",
   "eclipsechecklist.first_contact": "Primer contacto",
-  "eclipsechecklist.good_to_about_a_minute": "Preciso hasta aproximadamente un minuto (la efeméride, comparada con los horarios publicados por la NASA para 2024), no al segundo: para los horarios exactos usa una tabla publicada para tu lugar exacto.",
+  "eclipsechecklist.good_to_about_a_minute": "Preciso hasta unos 3 segundos si el reloj y el lugar son correctos (la efeméride, comparada con los horarios publicados por la NASA para 2024 y 2027), no al segundo: para los horarios exactos usa una tabla publicada para tu lugar exacto.",
   "eclipsechecklist.greatest_eclipse": "Máximo del eclipse",
   "eclipsechecklist.last_contact": "Último contacto",
   "eclipsechecklist.local_tz_d_d2_d3": "{local} ({tz}), {d}:{d2}:{d3} UTC",

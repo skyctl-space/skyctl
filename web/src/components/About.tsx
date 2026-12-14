@@ -20,6 +20,7 @@ export function About({ status }: { status: Status | null }) {
       <p className="hint-text" data-testid="about-qhy">
         {qhy?.version ? t('about.qhy_sdk', { version: qhy.version }) : t('about.qhy_sdk_no_version')}
       </p>
+      <p className="hint-text" data-testid="about-ephemeris">{t('about.ephemeris')}</p>
       <p className="hint-text">{t('about.notices')}</p>
     </div>
   )

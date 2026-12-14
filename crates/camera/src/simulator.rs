@@ -227,6 +227,7 @@ impl Camera for SimCamera {
         let black = self.offset / 100.0 * 0.02;
         let bpp = if self.high_bit { 2 } else { 1 };
         let mut data = Vec::with_capacity(W as usize * H as usize * bpp);
+        let eclipse_view = (self.scene == 0 && self.eclipse > 0.0).then(|| EclipseView::new(radius, self.eclipse, self.eclipse_miss, self.moon_ratio));
 
         // the simulated focuser (when one is open) blurs the picture away from its best position
         let defocus = (self.defocus + rustflare_core::sim::sim_focus_blur()).min(30.0);
@@ -281,9 +282,8 @@ impl Camera for SimCamera {
                 };
                 // an eclipse: the Moon covers part of the Sun; where it is, the picture is dark; just outside the Sun's limb there are prominences
                 // (bright in H-alpha) that show wherever the Moon does not cover them, and a faint corona
-                let signal = if self.scene == 0 && self.eclipse > 0.0 {
-                    let (dx, dy) = (x as f64 - cx, y as f64 - cy);
-                    eclipse_signal(signal, dx, dy, radius, self.eclipse, self.eclipse_miss, self.moon_ratio, level)
+                let signal = if let Some(view) = &eclipse_view {
+                    view.signal(signal, x as f64 - cx, y as f64 - cy, level)
                 } else { signal };
                 // colour sensor: each photosite sees one channel of a warm Sun (R 1.0, G 0.8, B 0.55)
                 let tint = match self.scene { 2 => [1.0, 0.95, 0.95, 0.9], 3 => [1.0, 0.7, 0.7, 0.4], _ => [1.0, 0.8, 0.8, 0.55] };
@@ -380,23 +380,103 @@ pub fn moon_offset_ratio(progress: f64, sun_radius: f64, miss: f64, ratio: f64) 
 /// The Moon's radius over the Sun's in the simulator.
 pub const MOON_RADIUS_RATIO: f64 = MOON_RADIUS / 300.0;
 
-/// The Sun's signal `sun` with the Moon over it and the prominences and corona around it.
-fn eclipse_signal(sun: f64, dx: f64, dy: f64, radius: f64, progress: f64, miss: f64, ratio: f64, level: f64) -> f64 {
-    let (mx, my) = moon_offset_ratio(progress, radius, miss, ratio);
-    let moon_r = ratio * radius;
-    let under_moon = ((dx - mx).powi(2) + (dy - my).powi(2)).sqrt() < moon_r;
-    let r = (dx * dx + dy * dy).sqrt();
-    // prominences: three small bright blobs standing on the limb
-    let mut prom = 0.0;
-    for deg in [35.0f64, 150.0, 250.0] {
-        let a = deg.to_radians();
-        let (px, py) = ((radius * 1.012) * a.cos(), -(radius * 1.012) * a.sin());
-        prom += 0.45 * (-(((dx - px) / (0.045 * radius)).powi(2) + ((dy - py) / (0.045 * radius)).powi(2))).exp();
+/// The roughness of the Moon's edge, as the Sun's radius times this: the root mean square of the simulated limb profile. The real limb (as the lunar
+/// laser altimeter of the Kaguya probe and Watts' tables show it) has a relief of the order of an arcsecond rms and a few arcseconds from a valley to a
+/// mountain; 0.8 arcsecond rms, an estimate and not a figure read from those data, is 0.0008 of the Sun's radius; here it is 2.75 times that, 0.66 px of a 300 px Sun, so that the relief is a pixel or two as on a real Sun of 800 to 1600 px (the
+/// owner's are 1000 to 3500 px) instead of a hundredth of a pixel on this small one.
+pub const LIMB_RELIEF_RMS: f64 = 0.0022;
+const RELIEF_TABLE_LEN: usize = 4096;
+
+/// The simulated lunar limb: the height of the Moon's edge above its mean circle as a fraction of the Sun's radius, at the angle `theta` (radians)
+/// round the Moon's centre. A fixed random profile with a red spectrum (many long, gentle swells and a few short peaks, as the real limb has), scaled to
+/// [`LIMB_RELIEF_RMS`] and kept within four times that (the real valleys and mountains are about that deep). It is a statistical stand-in for the Kaguya
+/// profile, not a copy of it: what the simulation needs is where the Sun shows through first and last, and how many beads there are.
+pub fn limb_relief(theta: f64) -> f64 {
+    static TABLE: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+    let t = TABLE.get_or_init(|| {
+        let mut state = 0x2545F4914F6CDD1Du64;
+        let mut next = || { state ^= state >> 12; state ^= state << 25; state ^= state >> 27; (state.wrapping_mul(0x2545F4914F6CDD1D) >> 11) as f64 / (1u64 << 53) as f64 };
+        let harmonics: Vec<(f64, f64, f64)> = (2..=180).map(|k| { let k = k as f64; (k, (if k <= 20.0 { 1.0 / k } else { 20f64.powf(0.3) / k.powf(1.3) }), next() * std::f64::consts::TAU) }).collect();
+        let raw: Vec<f64> = (0..RELIEF_TABLE_LEN).map(|i| { let th = i as f64 / RELIEF_TABLE_LEN as f64 * std::f64::consts::TAU; harmonics.iter().map(|&(k, a, ph)| a * (k * th + ph).cos()).sum() }).collect();
+        let rms = (raw.iter().map(|v| v * v).sum::<f64>() / raw.len() as f64).sqrt();
+        raw.iter().map(|v| (v / rms * LIMB_RELIEF_RMS).clamp(-4.0 * LIMB_RELIEF_RMS, 4.0 * LIMB_RELIEF_RMS)).collect()
+    });
+    let x = theta.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * RELIEF_TABLE_LEN as f64;
+    let (i, f) = (x.floor() as usize % RELIEF_TABLE_LEN, x.fract());
+    t[i] * (1.0 - f) + t[(i + 1) % RELIEF_TABLE_LEN] * f
+}
+
+/// What one frame of the simulated eclipse needs that does not change from pixel to pixel: where the Moon is, how deep its limb's relief goes, and how
+/// much chromosphere and glare show.
+struct EclipseView {
+    sun_radius: f64,
+    moon: (f64, f64),
+    moon_radius: f64,
+    /// How far the Moon's limb can be from its mean circle, pixels.
+    relief_px: f64,
+    /// 0 until the crescent is a thread, 1 at totality: the chromosphere and the inner corona show (the photosphere's glare no longer hides them).
+    thin: f64,
+    /// The photosphere still showing is a few beads: where (a point on the Sun's limb) and how bright a glare (the diamond ring), pixels and a fraction.
+    glare: Option<((f64, f64), f64)>,
+    corona: f64,
+}
+
+impl EclipseView {
+    fn new(radius: f64, progress: f64, miss: f64, ratio: f64) -> EclipseView {
+        let moon = moon_offset_ratio(progress, radius, miss, ratio);
+        let moon_radius = ratio * radius;
+        let cover = ((moon_radius + radius - moon.0.hypot(moon.1)) / (2.0 * radius)).clamp(0.0, 1.0);
+        let mut v = EclipseView { sun_radius: radius, moon, moon_radius, relief_px: 4.0 * LIMB_RELIEF_RMS * radius, thin: ((cover - 0.985) / 0.012).clamp(0.0, 1.0), glare: None, corona: 0.05 * cover.powi(6) };
+        if v.thin > 0.0 {
+            // the photosphere that shows: sampled in a thin ring under the Sun's limb (3 px wide); its share of the ring's circumference says how much light
+            // there is to scatter, and the middle of it where the glare sits
+            let n = 720;
+            let (mut lit, mut sx, mut sy) = (0, 0.0, 0.0);
+            for i in 0..n {
+                let a = i as f64 / n as f64 * std::f64::consts::TAU;
+                for r in [radius - 0.5, radius - 1.5, radius - 2.5] {
+                    let p = (r * a.cos(), r * a.sin());
+                    if !v.under_moon(p.0, p.1) { lit += 1; sx += a.cos(); sy += a.sin(); }
+                }
+            }
+            if lit > 0 {
+                let share = lit as f64 / (3 * n) as f64;
+                let norm = sx.hypot(sy).max(1e-9);
+                v.glare = Some((((sx / norm) * radius, (sy / norm) * radius), 0.3 * (share / 0.1).min(1.0).sqrt()));
+            }
+        }
+        v
     }
-    // the corona shows only when most of the disc is covered
-    let cover = ((moon_r + radius - mx.hypot(my)) / (2.0 * radius)).clamp(0.0, 1.0);
-    let corona = if r > radius { 0.05 * cover.powi(6) * (radius / r).powf(2.5) } else { 0.0 };
-    if under_moon { 0.002 * level } else if r < radius { sun } else { (sun.max(0.002 * level) + (prom + corona) * level).min(1.0) }
+
+    /// Is the point (relative to the Sun's centre) behind the Moon, with the relief of its limb?
+    fn under_moon(&self, dx: f64, dy: f64) -> bool {
+        let (rx, ry) = (dx - self.moon.0, dy - self.moon.1);
+        let d = rx.hypot(ry);
+        if (d - self.moon_radius).abs() > self.relief_px + 1.0 { return d < self.moon_radius; }
+        d < self.moon_radius + self.sun_radius * limb_relief(ry.atan2(rx))
+    }
+
+    /// The Sun's signal `sun` with the Moon over it, and the chromosphere, the prominences, the glare and the corona around it.
+    fn signal(&self, sun: f64, dx: f64, dy: f64, level: f64) -> f64 {
+        let radius = self.sun_radius;
+        let r = dx.hypot(dy);
+        if self.under_moon(dx, dy) { return 0.002 * level; }
+        if r < radius { return sun; }
+        // prominences: three small bright blobs standing on the limb
+        let mut prom = 0.0;
+        for deg in [35.0f64, 150.0, 250.0] {
+            let a = deg.to_radians();
+            let (px, py) = ((radius * 1.012) * a.cos(), -(radius * 1.012) * a.sin());
+            prom += 0.45 * (-(((dx - px) / (0.045 * radius)).powi(2) + ((dy - py) / (0.045 * radius)).powi(2))).exp();
+        }
+        // the corona shows only when most of the disc is covered
+        let corona = self.corona * (radius / r).powf(2.5);
+        // the chromosphere: a thin bright ring (2.4 px of a 300 px Sun, a few arcseconds) that the photosphere hides until it is a thread
+        let chromo = if r < radius * 1.008 { 0.12 * self.thin } else { 0.0 };
+        // the diamond ring's glare: scattered light round the last of the photosphere, in proportion to how much of it there is
+        let glare = self.glare.map_or(0.0, |((gx, gy), strength)| strength / (1.0 + ((dx - gx).hypot(dy - gy) / (0.05 * radius)).powi(2)));
+        (sun.max(0.002 * level) + (prom + corona + chromo + glare) * level).min(1.0)
+    }
 }
 
 /// The Earth's shadow's centre relative to the Moon's, at `progress`: it comes from the left along the Moon's equator and passes the middle.
@@ -558,6 +638,122 @@ mod tests {
         let spread = xs.iter().cloned().fold(f64::MIN, f64::max) - xs.iter().cloned().fold(f64::MAX, f64::min);
         assert!(spread > 1.0 && spread < 12.0, "seeing spread {spread} {xs:?}");
     }
+    /// One frame of the simulated eclipse at `progress`, with the Sun's centre as the camera drew it.
+    fn eclipse_frame(progress: f64) -> (Frame, (f64, f64)) {
+        let sky = SimSky::new();
+        sky.set_tracking(true);
+        let d = SimulatorDriver::new(sky.clone());
+        let mut cam = d.open("sim0").unwrap();
+        cam.set_control(CTRL_EXPOSURE_US, 2000.0).unwrap();
+        cam.set_control(CTRL_ECLIPSE, progress).unwrap();
+        let f = cam.capture(Duration::from_secs(1)).unwrap();
+        let off = sky.offset();
+        (f, (W as f64 / 2.0 + off.x, H as f64 / 2.0 + off.y))
+    }
+
+    /// The lit photosphere of a frame at `progress` (inside the Sun's limb, within 4 px of it, brighter than 12 percent of the signal level), grouped into
+    /// beads (8-connected): the size in pixels and the mean value of each.
+    fn beads(progress: f64) -> Vec<(usize, f64)> {
+        let (f, (cx, cy)) = eclipse_frame(progress);
+        let level = 2000.0 / 5000.0 * 10f64.powf(0.5) * 0.4;
+        let thr = (0.12 * level * 65535.0) as u16;
+        let in_band = |x: u32, y: u32| { let r = (x as f64 - cx).hypot(y as f64 - cy); (296.0..300.0).contains(&r) && f.pixel(x, y) >= thr };
+        let (x0, x1, y0, y1) = ((cx - 305.0) as u32, (cx + 305.0) as u32, (cy - 305.0) as u32, (cy + 305.0) as u32);
+        let mut seen = std::collections::HashSet::new();
+        let mut out = vec![];
+        for y in y0..y1 {
+            for x in x0..x1 {
+                if !in_band(x, y) || seen.contains(&(x, y)) { continue; }
+                let (mut stack, mut n, mut sum) = (vec![(x, y)], 0usize, 0.0);
+                seen.insert((x, y));
+                while let Some((px, py)) = stack.pop() {
+                    n += 1;
+                    sum += f.pixel(px, py) as f64;
+                    for (ox, oy) in [(-1i32, -1i32), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+                        let (qx, qy) = ((px as i32 + ox) as u32, (py as i32 + oy) as u32);
+                        if in_band(qx, qy) && seen.insert((qx, qy)) { stack.push((qx, qy)); }
+                    }
+                }
+                out.push((n, sum / n as f64));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_limb_profile_has_the_stated_roughness_and_is_smooth_from_pixel_to_pixel() {
+        let n = 3600;
+        let v: Vec<f64> = (0..n).map(|i| limb_relief(i as f64 / n as f64 * std::f64::consts::TAU)).collect();
+        let rms = (v.iter().map(|x| x * x).sum::<f64>() / n as f64).sqrt();
+        assert!((rms / LIMB_RELIEF_RMS - 1.0).abs() < 0.12, "rms {rms} against {LIMB_RELIEF_RMS}");
+        assert!(v.iter().all(|x| x.abs() <= 4.0 * LIMB_RELIEF_RMS + 1e-12));
+        // the Moon's edge is 330 px out and a pixel along it is 0.17 degree: over 0.1 degree the edge moves by a fraction of a pixel
+        let step = (0..n).map(|i| (v[(i + 1) % n] - v[i]).abs() * 300.0).fold(0.0, f64::max);
+        assert!(step < 0.5, "the edge jumps {step} px in 0.1 degree");
+        // a limb with peaks and valleys on both sides of the mean circle
+        assert!(v.iter().any(|x| *x > 2.0 * LIMB_RELIEF_RMS) && v.iter().any(|x| *x < -2.0 * LIMB_RELIEF_RMS));
+    }
+
+    /// Baily's beads: a few px before totality the crescent is one thin arc; as it thins the Moon's valleys let the Sun through in separate points; then
+    /// nothing is left.
+    #[test]
+    fn the_thinning_crescent_breaks_into_beads_before_totality_and_none_is_left_in_it() {
+        // the Moon's centre is |1 - 2p| * 630 px from the Sun's: second contact (a crescent of no width) is at 30 px, p = 0.5 - 30 / 1260
+        let p_at = |d: f64| 0.5 - d / 1260.0;
+        let early = beads(p_at(40.0)); // a crescent 10 px wide at its thickest
+        let early: Vec<(usize, f64)> = early.into_iter().filter(|b| b.0 >= 20).collect(); // (the thread ends may leave a speck)
+        assert_eq!(early.len(), 1, "one arc: {early:?}");
+        assert!(early[0].0 > 800, "a long arc: {early:?}");
+        let mut most = 0;
+        for d in [30.4, 31.0, 31.6, 32.2, 32.8, 33.4] {
+            let b = beads(p_at(d));
+            let b: Vec<(usize, f64)> = b.into_iter().filter(|x| x.0 >= 3).collect(); // a bead is a few pixels
+            eprintln!("moon centre {d} px from the Sun's: {} beads {:?}", b.len(), b.iter().map(|x| x.0).collect::<Vec<_>>());
+            most = most.max(b.len());
+        }
+        assert!(most >= 3, "the crescent broke into at most {most} beads");
+        assert!(beads(p_at(26.0)).is_empty(), "totality leaves no photosphere");
+        assert!(beads(0.5).is_empty());
+    }
+
+    /// The diamond ring: just before totality the last bead has a glare round it; in totality the ring of chromosphere is what is left, and the light is a
+    /// small part of what it was.
+    #[test]
+    fn the_last_bead_has_a_glare_and_totality_is_a_brightness_step_with_the_chromosphere_left() {
+        let p_at = |d: f64| 0.5 - d / 1260.0;
+        let mean = |f: &Frame| f.mean_fraction();
+        let (full, _) = eclipse_frame(0.001);
+        let (partial, _) = eclipse_frame(0.40);
+        let (thread, (cx, cy)) = eclipse_frame(p_at(30.8));
+        let (total, _) = eclipse_frame(0.5);
+        eprintln!("means: full {:.4} partial {:.4} thread {:.4} total {:.4}", mean(&full), mean(&partial), mean(&thread), mean(&total));
+        // the whole Sun to totality: only the prominences (bright in H-alpha, as bright as the disc), the chromosphere and the corona are left
+        assert!(mean(&full) > 4.0 * mean(&total), "the light falls by a factor of {} from the whole Sun to totality", mean(&full) / mean(&total));
+        assert!(mean(&partial) > mean(&total) && mean(&thread) >= mean(&total));
+        // the mean of the pixels between two radii on the side of the Sun away from the Moon (angles 180 +- 50 degrees from the +x axis, y up), without the
+        // prominences (at 35, 150 and 250 degrees)
+        let ring = |f: &Frame, lo: f64, hi: f64| -> f64 {
+            let (mut sum, mut n) = (0.0, 0.0);
+            for y in 0..f.height {
+                for x in 0..f.width {
+                    let (dx, dy) = (x as f64 - cx, y as f64 - cy);
+                    let r = dx.hypot(dy);
+                    let ang = (-dy).atan2(dx).to_degrees().rem_euclid(360.0);
+                    if r >= lo && r < hi && (ang - 180.0).abs() < 50.0 && [150.0, 250.0].iter().all(|a: &f64| (ang - a).abs() > 12.0) { sum += f.pixel(x, y) as f64; n += 1.0; }
+                }
+            }
+            sum / n / 65535.0
+        };
+        // the glare round the bead: just outside the limb it is brighter than in totality (nothing is lit) or than in the partial phase far from contact
+        let (g_thread, g_total, g_partial) = (ring(&thread, 304.0, 325.0), ring(&total, 304.0, 325.0), ring(&partial, 304.0, 325.0));
+        eprintln!("glare ring: thread {g_thread:.4} total {g_total:.4} partial {g_partial:.4}");
+        assert!(g_thread > 1.5 * g_total && g_thread > 1.5 * g_partial, "the glare round the bead: {g_thread} against {g_total} in totality and {g_partial} in a partial phase");
+        // the chromosphere: a bright ring on the limb where the Moon has just left it, hidden behind the Moon in totality and not there in a partial phase
+        let (c_thread, c_total, c_partial) = (ring(&thread, 300.5, 302.0), ring(&total, 300.5, 302.0), ring(&partial, 300.5, 302.0));
+        eprintln!("chromosphere ring: thread {c_thread:.4} total {c_total:.4} partial {c_partial:.4}");
+        assert!(c_thread > 3.0 * c_total && c_thread > 3.0 * c_partial, "chromosphere {c_thread} against {c_total} in totality and {c_partial} in a partial phase");
+    }
+
 }
 
 /// Averages `bin` x `bin` blocks (the simulated sensor's binning). The size must divide by `bin`; a one-shot-colour mosaic comes out as a mono picture.

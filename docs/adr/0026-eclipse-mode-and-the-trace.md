@@ -19,3 +19,7 @@ An eclipse of the Sun is unique and unforgiving: a total eclipse lasts minutes a
 ## Consequences
 
 The trace costs disk on the capture drive (a few hundred MB for a long eclipse: 24 full frames at most, small pictures every 5 s, 200 MB cap of the session log). Key frames are written from the engine thread (a few tens of milliseconds each, at most every 90 s). The ephemeris needs the site and the clock; without a site the chip says so and the picture alone decides.
+
+## Addendum (2026-12-14)
+
+Decision 3 names Meeus chapters 47 and 25 (10 to 36 arcseconds, contact times a minute out). [ADR 0058](0058-the-sun-from-vsop87-and-the-moon-from-elp2000-82b.md) replaced them with VSOP87 and ELP2000-82B (a fraction of an arcsecond, contact times within about 3 seconds of NASA's). The decision itself stands: the ephemeris is a gate and a prior, never the authority.

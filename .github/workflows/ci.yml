@@ -106,7 +106,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [eclipse_whole, lunar_eclipse_whole, eclipse_rehearsal]
+        test: [eclipse_whole, lunar_eclipse_whole, eclipse_rehearsal, eclipse_beads]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

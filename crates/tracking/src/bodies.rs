@@ -79,9 +79,9 @@ fn planet_equatorial(body: Body, unix_secs: f64) -> (f64, f64) {
 }
 
 /// Equatorial radius of the Moon over the Earth's (k in the almanac's sin(radius) = k sin(parallax)).
-const MOON_K: f64 = 0.2725076;
+pub const MOON_K: f64 = 0.2725076;
 /// The Earth's equatorial radius, km.
-const EARTH_RADIUS_KM: f64 = 6378.14;
+const EARTH_RADIUS_KM: f64 = 6378.137;
 /// Equatorial radii of the planets' globes (rings excluded), km, and the astronomical unit, km.
 const PLANET_RADIUS_KM: [(Body, f64); 3] = [(Body::Mars, 3396.2), (Body::Jupiter, 71492.0), (Body::Saturn, 60268.0)];
 const AU_KM: f64 = 149_597_870.7;
@@ -119,11 +119,21 @@ fn moon_equatorial(unix_secs: f64, latitude_deg: f64, longitude_east_deg: f64) -
     (ra, dec)
 }
 
-/// The Moon as the observer sees it: right ascension (hours), declination (degrees) and distance from the observer (Earth radii).
+/// The Moon as the observer sees it: right ascension (hours), declination (degrees) and distance from the observer (Earth radii). From ELP2000-82B
+/// (`ephemeris`) with the observer on the WGS84 ellipsoid: a fraction of an arcsecond; the parallax is up to a degree.
 fn moon_topocentric(unix_secs: f64, latitude_deg: f64, longitude_east_deg: f64) -> (f64, f64, f64) {
+    let a = crate::ephemeris::apparent(unix_secs);
+    let obs = crate::ephemeris::observer(latitude_deg, longitude_east_deg, 0.0, a.gast);
+    let v = [a.moon[0] - obs[0], a.moon[1] - obs[1], a.moon[2] - obs[2]];
+    let (ra, dec) = crate::ephemeris::radec(v);
+    (ra, dec, (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt() / EARTH_RADIUS_KM)
+}
+
+/// The Moon as the observer sees it from the 10 arcsecond series of Meeus chapter 47 and a spherical Earth: what the app did before ELP2000-82B. Kept
+/// for the regression comparison (`eclipse::Model::Meeus`) and nothing else.
+pub fn moon_topocentric_meeus47(unix_secs: f64, latitude_deg: f64, longitude_east_deg: f64) -> (f64, f64, f64) {
     let t = (unix_secs / 86400.0 + 2440587.5 - 2451545.0) / 36525.0;
-    // Meeus chapter 47 (about 10 arcseconds): geocentric longitude, latitude and distance of the Moon
-    let (lon, lat, dist_km) = crate::lunar::geocentric(unix_secs);
+    let (lon, lat, dist_km) = crate::lunar::geocentric_meeus47(unix_secs);
     let (lo, la) = (lon.to_radians(), lat.to_radians());
     let eps = (23.4392911 - 0.0130042 * t).to_radians();
     let (l, m, n) = (la.cos() * lo.cos(), eps.cos() * la.cos() * lo.sin() - eps.sin() * la.sin(), eps.sin() * la.cos() * lo.sin() + eps.cos() * la.sin());

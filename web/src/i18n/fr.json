@@ -1,5 +1,6 @@
 {
   "about.acknowledgements": "Remerciements",
+  "about.ephemeris": "Positions du Soleil et de la Lune : VSOP87 (Bretagnon et Francou 1988) et ELP2000-82B (Chapront-Touzé et Chapront 1983), tables numériques de l'IMCCE, Observatoire de Paris.",
   "about.notices": "Les mentions et licences des bibliothèques fournies avec RustFlare se trouvent dans /usr/share/doc/rustflare/ sur l'ordinateur.",
   "about.touptek_sdk": "SDK ToupTek (libtoupcam), version {version}, © ToupTek, utilisé pour piloter les caméras ToupTek et compatibles.",
   "about.touptek_sdk_no_version": "SDK ToupTek (libtoupcam), © ToupTek, utilisé pour piloter les caméras ToupTek et compatibles.",
@@ -522,7 +523,7 @@
   "eclipsechecklist.eclipse_mode_is_off_the": "Le mode éclipse est désactivé : la Lune n'est ni ajustée ni dessinée. Réglez-le sur Auto.",
   "eclipsechecklist.exposure_and_gain_are_decided": "L'exposition et le gain sont décidés pour la phase partielle et pour la totalité (la couronne est bien plus faible que le Soleil), et essayés à l'avance.",
   "eclipsechecklist.first_contact": "Premier contact",
-  "eclipsechecklist.good_to_about_a_minute": "Juste à environ une minute près (les éphémérides, vérifiées sur les heures publiées par la NASA pour 2024), pas à la seconde : pour les heures exactes, utilisez une table publiée pour votre lieu exact.",
+  "eclipsechecklist.good_to_about_a_minute": "Juste à environ 3 secondes près si l'horloge et le lieu sont corrects (les éphémérides, vérifiées sur les heures publiées par la NASA pour 2024 et 2027), pas à la seconde : pour les heures exactes, utilisez une table publiée pour votre lieu exact.",
   "eclipsechecklist.greatest_eclipse": "Maximum de l'éclipse",
   "eclipsechecklist.last_contact": "Dernier contact",
   "eclipsechecklist.local_tz_d_d2_d3": "{local} ({tz}), {d}:{d2}:{d3} UTC",

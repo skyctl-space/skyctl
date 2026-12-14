@@ -1,5 +1,6 @@
 {
   "about.acknowledgements": "Acknowledgements",
+  "about.ephemeris": "Sun and Moon positions: VSOP87 (Bretagnon and Francou 1988) and ELP2000-82B (Chapront-Touzé and Chapront 1983), numeric tables from IMCCE, Observatoire de Paris.",
   "about.notices": "The notices and licences of the libraries that ship with RustFlare are in /usr/share/doc/rustflare/ on the computer.",
   "about.qhy_sdk": "QHY SDK (libqhyccd), version {version}, © QHYCCD, used to drive QHY cameras (not yet tried on a real QHY camera).",
   "about.qhy_sdk_no_version": "QHY SDK (libqhyccd), © QHYCCD, used to drive QHY cameras (not yet tried on a real QHY camera).",
@@ -524,7 +525,7 @@
   "eclipsechecklist.eclipse_mode_is_off_the": "Eclipse mode is Off: the Moon is not fitted or drawn. Set it to Auto.",
   "eclipsechecklist.exposure_and_gain_are_decided": "Exposure and gain are decided for the partial phase and for totality (the corona is far dimmer than the Sun), and tried beforehand.",
   "eclipsechecklist.first_contact": "First contact",
-  "eclipsechecklist.good_to_about_a_minute": "Good to about a minute (the ephemeris, checked against NASA's published times for 2024), not to the second: for the exact times use a published table for your exact spot.",
+  "eclipsechecklist.good_to_about_a_minute": "Good to about 3 seconds if the clock and the site are right (the ephemeris, checked against NASA's published times for 2024 and 2027), not to the second: for the exact times use a published table for your exact spot.",
   "eclipsechecklist.greatest_eclipse": "Greatest eclipse",
   "eclipsechecklist.last_contact": "Last contact",
   "eclipsechecklist.local_tz_d_d2_d3": "{local} ({tz}), {d}:{d2}:{d3} UTC",
