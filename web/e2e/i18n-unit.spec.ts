@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { detectLanguage, formatNumber, interpolate, paramsOf, pluralCategory, pseudo, resolve } from '../src/i18n/core'
+import { detectLanguage, formatNumber, interpolate, paramsOf, pluralCategory, pseudo, resolve, termResolver } from '../src/i18n/core'
 import { compareText, englishFor } from '../scripts/check-i18n.mjs'
 import { contentEntries } from '../src/i18n/contentKeys.mjs'
 
@@ -92,5 +92,35 @@ test.describe('the check of a translation', () => {
   test('the tour and the glossary have keys derived from their ids', () => {
     const e = contentEntries({ intro: { title: 'T', choices: [{ id: 'x', label: 'L' }] }, levels: [{ id: 'l', title: 'LT', goal: 'G', needs: 'N', steps: [{ id: 's', title: 'ST', text: 'tx', needs: 'sn' }] }] }, [{ id: 'g', term: 'G', short: 'S' }])
     expect(Object.keys(e).sort()).toEqual(['glossary.g.short', 'glossary.g.term', 'tour.choice.x', 'tour.intro.title', 'tour.level.l.goal', 'tour.level.l.needs', 'tour.level.l.title', 'tour.step.l.s.needs', 'tour.step.l.s.text', 'tour.step.l.s.title'])
+  })
+})
+
+test.describe('terms: the server sends a word as an id and the page writes it with the language\'s forms', () => {
+  const enT = { 'term.sun': 'Sun', 'term.sun.the': 'the Sun', 'term.moon': 'Moon', 'term.moon.the': 'the Moon', 'term.mars': 'Mars', 'term.east': 'east' }
+  const esT = { 'term.sun': 'Sol', 'term.sun.the': 'el Sol', 'term.moon': 'Luna', 'term.moon.the': 'la Luna', 'term.mars': 'Marte', 'term.east': 'este' }
+  const fill = (lang: 'en' | 'es' | 'fr', d: Record<string, string> | undefined, text: string, params: Record<string, string>) => interpolate(lang, text, params, termResolver(d, enT))
+
+  test('{body} is the bare word, {body_the} has its article, {body_The} is that capitalised for a sentence start', () => {
+    expect(fill('es', esT, '{body} / {body_the} / {body_The}', { body: '@sun' })).toBe('Sol / el Sol / El Sol')
+    expect(fill('es', esT, '{body_The} se perdió', { body: '@moon' })).toBe('La Luna se perdió')
+    expect(fill('es', esT, '{body_The} se perdió', { body: '@sun' })).toBe('El Sol se perdió')
+  })
+
+  test('a term with no article form is its bare word (Marte, este); English reads as the server\'s text did', () => {
+    expect(fill('es', esT, '{b_The} está bajo el horizonte; lado {side}', { b: '@mars', side: '@east' })).toBe('Marte está bajo el horizonte; lado este')
+    expect(fill('en', undefined, 'The {body} was lost; {body_the} too; {side}', { body: '@sun', side: '@east' })).toBe('The Sun was lost; the Sun too; east')
+  })
+
+  test('a language with no terms yet shows the English words, an unknown id and a plain value are written as they are', () => {
+    expect(fill('fr', {}, 'Le {body} / {body_the}', { body: '@sun' })).toBe('Le Sun / the Sun')
+    expect(fill('es', esT, '{body}', { body: '@nobody' })).toBe('@nobody')
+    expect(fill('es', esT, '{name_the} {name}', { name: 'the Sun' })).toBe('the Sun the Sun')
+    expect(fill('es', esT, '{x_the}', {})).toBe('{x_the}')
+  })
+
+  test('the check knows the forms are one parameter, and a term needs nothing else in the sentence', () => {
+    expect(paramsOf('{body_The} se perdió durante {blind} s')).toEqual(['blind', 'body'])
+    expect(compareText('The {body} was lost for {blind} s', '{body_The} se perdió durante {blind} s')).toEqual([])
+    expect(compareText('The {body} was lost', '{cuerpo_The} se perdió')).toEqual([expect.stringContaining('parameters')])
   })
 })

@@ -53,3 +53,19 @@ The translations themselves (stages 2 and 3), the manuals (stage 4), and every t
 - Every new string in the page gets a key in `en.json`; the check script and CI fail on a key used and missing, on a key in `es` or `fr` that `en` lacks, on a parameter that differs, and on a number or unit that disappeared.
 - The server keeps its English as a catalog file instead of literals scattered in the code: one place to read, to review and to translate; the cost is an indirection at each converted call site.
 - Stage 2 and 3 are file work: fill `es.json` and `fr.json`, run `node web/scripts/check-i18n.mjs`, and read the pages in the language.
+
+## Addendum (2026-12-14): terms, for the words a sentence is made of
+
+**The problem.** The server translated by key but its parameters were English words, so a Spanish sentence read "Sun se perdió" (the `{noun}` of the calibration notices, the body of a Go to, the pier side, the scope of a tag). A word that a translation must translate, and that needs an article or a gender in the sentence, cannot be a free string.
+
+**The mechanism.**
+
+- The server sends a **term id** as the parameter value: `"@sun"`, `"@moon"`, `"@mars"`, `"@east"`... (`msg::term("sun")`). The English `text` on the wire is **unchanged**: the server renders the term from the catalog (`crates/server/data/messages.en.json`), which holds the English forms: `term.sun` = `Sun`, `term.sun.the` = `the Sun`. A value is a term only when it is `@` and an id the catalog has; anything else is plain text.
+- The page resolves it in the language of the page, from `term.<id>` (the bare word) and `term.<id>.the` (the word with its article; absent means the bare word) in `en.json`, `es.json`, `fr.json`. The forms are asked for **by the placeholder's name**: `{body}` is the bare form (`Sol`), `{body_the}` the form with its article (`el Sol`), `{body_The}` that capitalised for the start of a sentence (`El Sol`; made by the lookup, so no third entry is kept). The English templates keep saying `{noun}`, or `{name_the}` where the old code passed "the Sun", so the English is byte for byte what it was (a table test in `msg.rs` keeps the old strings). A language that has no entry for a term shows the English word, as before the terms existed.
+- The check script understands the suffixes (`{body_The}` is the parameter `body`), and a language that has begun its terms must have every `term.<id>` of the catalog (the `.the` form is optional). The terms live in the catalog and in `en.json` under `term.*` (not `srv.*`); `--sync` copies them.
+- Contractions are the translator's problem, and the rule is: **do not put `de` or `a` before a placeholder that can be `el`** (Spanish `de el` and `a el` are `del` and `al`; French has `du`, `au`, `de la`): write the sentence with another preposition ("la posición calculada para {name_the}"), or with the bare form.
+- **The camera's control labels** (`Exposure`, `Gain`, `USB bandwidth`...) came from the drivers in English. The page now translates a control by its id (`control.<id>` in the language file) and shows the driver's own label for an id it does not know, so a new driver, or a control the page has not heard of, still works. English always shows the driver's label.
+
+**What is a term and what is not.** A term is a closed set of words the code chooses (the target, the planet, a side of the pier, the kind of thing a tag belongs to). Not terms: names the person typed (a setup, a file), a device's name, an operating-system error, a number, a unit and the calibration kinds `dark` and `flat` (they stay in English by decision #335).
+
+**Compatibility.** `params` is additive and strings only; a value `@id` is new. A script that reads a parameter sees the id, and `text` is what to match on.

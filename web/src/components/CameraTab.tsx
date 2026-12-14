@@ -18,7 +18,7 @@ import { RotatorPanel } from './RotatorPanel'
 import { FlatCoverPanel } from './FlatCoverPanel'
 import { CameraCatalog, useDatasheet } from '../datasheet'
 import { regionLabel } from '../region'
-import { t, rich } from '../i18n'
+import { t, rich, controlLabel } from '../i18n'
 
 const fmt = (c: Control, v: number) => {
   if (c.unit !== 'µs') return `${Math.round(v)}${c.unit ? ` ${c.unit}` : ''}`
@@ -91,7 +91,7 @@ function Slider({ c, marks }: { c: Control; marks?: { v: number; label: string; 
   if (c.min === 0 && c.max === 1 && c.step === 1) {
     return (
       <>
-        <Switch label={c.label} checked={value >= 0.5} onChange={(on) => run(() => api('PUT', '/camera/control', { id: c.id, value: on ? 1 : 0 }))} />
+        <Switch label={controlLabel(c.id, c.label)} checked={value >= 0.5} onChange={(on) => run(() => api('PUT', '/camera/control', { id: c.id, value: on ? 1 : 0 }))} />
         <ErrorLine error={err} />
       </>
     )
@@ -103,7 +103,7 @@ function Slider({ c, marks }: { c: Control; marks?: { v: number; label: string; 
         id={`${id}-n`}
         className="num"
         inputMode="decimal"
-        aria-label={`${c.label}${c.unit ? t('cameratab.in_unit', { unit: c.unit }) : ''}, type a value`}
+        aria-label={`${controlLabel(c.id, c.label)}${c.unit ? t('cameratab.in_unit', { unit: c.unit }) : ''}, type a value`}
         value={text ?? String(Math.round(value))}
         onFocus={(e) => { setText(String(Math.round(value))); e.currentTarget.select() }}
         onChange={(e) => setText(e.target.value)}
@@ -117,7 +117,7 @@ function Slider({ c, marks }: { c: Control; marks?: { v: number; label: string; 
   return (
     <div className="ctl" data-tour={c.id === 'exposure_us' ? 'exposure' : c.id === 'gain' ? 'gain' : undefined}>
       <div className="ctl-head">
-        <span className="ctl-name"><label htmlFor={id}>{c.label}</label>{TERMS[c.id] && <Term id={TERMS[c.id]}><></></Term>}</span>
+        <span className="ctl-name"><label htmlFor={id}>{controlLabel(c.id, c.label)}</label>{TERMS[c.id] && <Term id={TERMS[c.id]}><></></Term>}</span>
         <output htmlFor={id} className="ctl-val">{fmt(c, value)}</output>
       </div>
       <input id={id} type="range" min={c.log ? Math.log(lo) : c.min} max={c.log ? Math.log(hi) : c.max} step={c.log ? 0.002 : c.step} value={toPos(value)} onChange={(e) => change(parseFloat(e.target.value))} />
@@ -256,7 +256,7 @@ export function CameraTab({ status, region, next, openOptics, openCalibration }:
       </Section>
       {cam.cooler?.available && <CoolerPanel cooler={cam.cooler} />}
       {rest.length > 0 && (
-        <Disclosure tour="extra-controls" title={t('cameratab.extra_controls')} summary={rest.map((c) => c.label.split(' (')[0]).join(', ')}>
+        <Disclosure tour="extra-controls" title={t('cameratab.extra_controls')} summary={rest.map((c) => controlLabel(c.id, c.label).split(' (')[0]).join(', ')}>
           {rest.map((c) => <Slider key={c.id} c={c} />)}
         </Disclosure>
       )}

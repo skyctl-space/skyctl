@@ -8,6 +8,9 @@
 //! Parameters are strings (what the code printed before), inserted as they are: a number that needs a given number of decimals is
 //! formatted by the caller. A parameter that is free text of someone else's (an operating-system error, a device's reply) is inserted
 //! as it is by the translation too.
+//!
+//! A parameter that is a WORD a translation must translate (the Sun, a planet, east, the camera) is sent as a term id, `@sun`: the English text is
+//! made from the catalog's `term.sun` (and `term.sun.the` for `{name_the}`, `{name_The}`), the page resolves the id per language (ADR 0053, addendum).
 
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -31,6 +34,63 @@ fn pick<'a>(c: &'a HashMap<String, String>, key: &str, count: Option<f64>) -> Op
     c.get(key).map(String::as_str)
 }
 
+/// The id of a term in a parameter value (`@sun` is the term `sun`), when the catalog has it: a value that only looks like one is a literal.
+pub fn term_id(value: &str) -> Option<&str> {
+    let id = value.strip_prefix('@')?;
+    (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && catalog().contains_key(&format!("term.{id}"))).then_some(id)
+}
+
+/// The parameter value for a term id (`term("sun")` is `@sun`): the page resolves it per language, the server renders its English.
+pub fn term(id: &str) -> String {
+    format!("@{id}")
+}
+
+/// A parameter that is a word which may be a term (`dark`, `flat dark`): its term id when the catalog has `term.<word>` (spaces as `_`), else the text.
+pub fn term_word(word: &str) -> String {
+    let id = word.replace(' ', "_");
+    if catalog().contains_key(&format!("term.{id}")) { term(&id) } else { word.to_string() }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Form {
+    Bare,
+    The,
+    Capital,
+}
+
+/// A form of a term in English: the bare word, the one with its article (`{name_the}`), or that capitalised for a sentence start (`{name_The}`).
+fn term_form(id: &str, form: Form) -> String {
+    let c = catalog();
+    let bare = c.get(&format!("term.{id}")).cloned().unwrap_or_else(|| id.to_string());
+    let text = match form {
+        Form::Bare => bare,
+        Form::The | Form::Capital => c.get(&format!("term.{id}.the")).cloned().unwrap_or(bare),
+    };
+    if form == Form::Capital {
+        let mut ch = text.chars();
+        return ch.next().map_or(String::new(), |f| f.to_uppercase().chain(ch).collect());
+    }
+    text
+}
+
+/// The text a placeholder stands for: the parameter of that name, or (for `{name_the}` and `{name_The}`) the parameter `name` in the form
+/// with its article. A value that is a term id (`@sun`) is written as its English form.
+fn param_text(params: &[(&str, String)], name: &str) -> Option<String> {
+    let (base, form) = match params.iter().find(|(k, _)| *k == name) {
+        Some(_) => (name, Form::Bare),
+        None => match (name.strip_suffix("_the"), name.strip_suffix("_The")) {
+            (Some(b), _) => (b, Form::The),
+            (_, Some(b)) => (b, Form::Capital),
+            _ => return None,
+        },
+    };
+    let (_, v) = params.iter().find(|(k, _)| *k == base)?;
+    Some(match term_id(v) {
+        Some(id) => term_form(id, form),
+        None => v.clone(),
+    })
+}
+
 /// A template with its `{name}` parameters filled; a `{` that does not open a parameter, and a parameter nobody gave, stay as they are.
 fn fill(t: &str, params: &[(&str, String)]) -> String {
     let mut out = String::with_capacity(t.len() + 16);
@@ -41,8 +101,8 @@ fn fill(t: &str, params: &[(&str, String)]) -> String {
         match after.find('}') {
             Some(j) if j > 0 && after[..j].chars().all(|c| c.is_alphanumeric() || c == '_') => {
                 let name = &after[..j];
-                match params.iter().find(|(k, _)| *k == name) {
-                    Some((_, v)) => out.push_str(v),
+                match param_text(params, name) {
+                    Some(v) => out.push_str(&v),
                     None => {
                         out.push('{');
                         out.push_str(name);
@@ -140,6 +200,85 @@ mod tests {
         }
     }
 
+    /// The messages whose parameters became term ids (`@sun`): the English text is byte for byte what it was when the parameter was the word
+    /// itself (the old strings below were produced by the code before the terms existed).
+    #[test]
+    fn a_message_with_a_term_reads_exactly_as_before() {
+        let table: Vec<(&str, Vec<(&str, String)>, &str)> = vec![
+            ("error.is_below_the_horizon_altitude_degrees", vec![("name", "@sun".to_string()), ("alt", "-3".to_string())], "the Sun is below the horizon (altitude -3 degrees)"),
+            ("error.is_below_the_horizon_altitude_degrees", vec![("name", "@moon".to_string()), ("alt", "-3".to_string())], "the Moon is below the horizon (altitude -3 degrees)"),
+            ("error.is_below_the_horizon_altitude_degrees", vec![("name", "@mars".to_string()), ("alt", "-3".to_string())], "Mars is below the horizon (altitude -3 degrees)"),
+            ("error.is_below_the_horizon_altitude_degrees", vec![("name", "@saturn".to_string()), ("alt", "-3".to_string())], "Saturn is below the horizon (altitude -3 degrees)"),
+            ("error.is_below_the_horizon_altitude_degrees_2", vec![("name", "@sun".to_string()), ("alt", "-3".to_string())], "the Sun is below the horizon (altitude -3 degrees): there is nothing to centre"),
+            ("error.is_below_the_horizon_altitude_degrees_2", vec![("name", "@moon".to_string()), ("alt", "-3".to_string())], "the Moon is below the horizon (altitude -3 degrees): there is nothing to centre"),
+            ("error.is_below_the_horizon_altitude_degrees_2", vec![("name", "@mars".to_string()), ("alt", "-3".to_string())], "Mars is below the horizon (altitude -3 degrees): there is nothing to centre"),
+            ("error.is_below_the_horizon_altitude_degrees_2", vec![("name", "@saturn".to_string()), ("alt", "-3".to_string())], "Saturn is below the horizon (altitude -3 degrees): there is nothing to centre"),
+            ("error.the_pi_s_clock_is_not_2", vec![("name", "@sun".to_string())], "the Pi's clock is not synchronised to a time server, so the position of the Sun and the time given to the mount may be off: check the clock, or go anyway"),
+            ("error.the_pi_s_clock_is_not_2", vec![("name", "@moon".to_string())], "the Pi's clock is not synchronised to a time server, so the position of the Moon and the time given to the mount may be off: check the clock, or go anyway"),
+            ("error.the_pi_s_clock_is_not_2", vec![("name", "@jupiter".to_string())], "the Pi's clock is not synchronised to a time server, so the position of Jupiter and the time given to the mount may be off: check the clock, or go anyway"),
+            ("error.the_pi_s_clock_is_not_3", vec![("name", "@sun".to_string())], "the Pi's clock is not synchronised to a time server, so the position of the Sun may be off: check the clock, or sync anyway"),
+            ("error.the_pi_s_clock_is_not_3", vec![("name", "@moon".to_string())], "the Pi's clock is not synchronised to a time server, so the position of the Moon may be off: check the clock, or sync anyway"),
+            ("error.the_pi_s_clock_is_not_3", vec![("name", "@jupiter".to_string())], "the Pi's clock is not synchronised to a time server, so the position of Jupiter may be off: check the clock, or sync anyway"),
+            ("notice.calibration_lost_blind", vec![("noun", "@sun".to_string()), ("blind", "12".to_string())], "The Sun was lost for 12 s while calibrating, so the calibration was stopped and the mount too. Calibrate again when the target is back."),
+            ("notice.calibration_lost_blind", vec![("noun", "@moon".to_string()), ("blind", "12".to_string())], "The Moon was lost for 12 s while calibrating, so the calibration was stopped and the mount too. Calibrate again when the target is back."),
+            ("notice.calibration_lost_blind", vec![("noun", "@planet".to_string()), ("blind", "12".to_string())], "The planet was lost for 12 s while calibrating, so the calibration was stopped and the mount too. Calibrate again when the target is back."),
+            ("notice.calibration_lost_blind", vec![("noun", "@target".to_string()), ("blind", "12".to_string())], "The target was lost for 12 s while calibrating, so the calibration was stopped and the mount too. Calibrate again when the target is back."),
+            ("notice.calibration_lost_blind_kept", vec![("noun", "@sun".to_string()), ("blind", "12".to_string())], "The Sun was lost for 12 s while calibrating, so the calibration was stopped and the mount too. The calibration in use was kept."),
+            ("notice.calibration_lost_blind_kept", vec![("noun", "@moon".to_string()), ("blind", "12".to_string())], "The Moon was lost for 12 s while calibrating, so the calibration was stopped and the mount too. The calibration in use was kept."),
+            ("notice.calibration_lost_blind_kept", vec![("noun", "@planet".to_string()), ("blind", "12".to_string())], "The planet was lost for 12 s while calibrating, so the calibration was stopped and the mount too. The calibration in use was kept."),
+            ("notice.calibration_lost_blind_kept", vec![("noun", "@target".to_string()), ("blind", "12".to_string())], "The target was lost for 12 s while calibrating, so the calibration was stopped and the mount too. The calibration in use was kept."),
+            ("notice.calibration_lost_moved", vec![("noun", "@sun".to_string()), ("blind", "12".to_string())], "The Sun was lost for 12 s while calibrating, so the calibration was stopped and the mount too. The mount had been moved for the calibration and the Sun was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate. Calibrate again when the target is back."),
+            ("notice.calibration_lost_moved", vec![("noun", "@moon".to_string()), ("blind", "12".to_string())], "The Moon was lost for 12 s while calibrating, so the calibration was stopped and the mount too. The mount had been moved for the calibration and the Moon was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate. Calibrate again when the target is back."),
+            ("notice.calibration_lost_moved", vec![("noun", "@planet".to_string()), ("blind", "12".to_string())], "The planet was lost for 12 s while calibrating, so the calibration was stopped and the mount too. The mount had been moved for the calibration and the planet was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate. Calibrate again when the target is back."),
+            ("notice.calibration_lost_moved", vec![("noun", "@target".to_string()), ("blind", "12".to_string())], "The target was lost for 12 s while calibrating, so the calibration was stopped and the mount too. The mount had been moved for the calibration and the target was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate. Calibrate again when the target is back."),
+            ("notice.calibration_lost_moved_kept", vec![("noun", "@sun".to_string()), ("blind", "12".to_string())], "The Sun was lost for 12 s while calibrating, so the calibration was stopped and the mount too. The mount had been moved for the calibration and the Sun was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate. The calibration in use was kept."),
+            ("notice.calibration_lost_moved_kept", vec![("noun", "@moon".to_string()), ("blind", "12".to_string())], "The Moon was lost for 12 s while calibrating, so the calibration was stopped and the mount too. The mount had been moved for the calibration and the Moon was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate. The calibration in use was kept."),
+            ("notice.calibration_lost_moved_kept", vec![("noun", "@planet".to_string()), ("blind", "12".to_string())], "The planet was lost for 12 s while calibrating, so the calibration was stopped and the mount too. The mount had been moved for the calibration and the planet was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate. The calibration in use was kept."),
+            ("notice.calibration_lost_moved_kept", vec![("noun", "@target".to_string()), ("blind", "12".to_string())], "The target was lost for 12 s while calibrating, so the calibration was stopped and the mount too. The mount had been moved for the calibration and the target was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate. The calibration in use was kept."),
+            ("error.the_meridian_flip_did_not_finish", vec![("noun", "@sun".to_string()), ("blind", "12".to_string())], "the meridian flip did not finish cleanly: the recording was NOT resumed, check the Sun and restart it"),
+            ("error.the_meridian_flip_did_not_finish", vec![("noun", "@moon".to_string()), ("blind", "12".to_string())], "the meridian flip did not finish cleanly: the recording was NOT resumed, check the Moon and restart it"),
+            ("error.the_meridian_flip_did_not_finish", vec![("noun", "@planet".to_string()), ("blind", "12".to_string())], "the meridian flip did not finish cleanly: the recording was NOT resumed, check the planet and restart it"),
+            ("error.the_meridian_flip_did_not_finish", vec![("noun", "@target".to_string()), ("blind", "12".to_string())], "the meridian flip did not finish cleanly: the recording was NOT resumed, check the target and restart it"),
+            ("error.tracking_lost_for_too_long_guiding", vec![("noun", "@sun".to_string()), ("blind", "12".to_string())], "tracking lost for too long: guiding paused until the Sun is back"),
+            ("error.tracking_lost_for_too_long_guiding", vec![("noun", "@moon".to_string()), ("blind", "12".to_string())], "tracking lost for too long: guiding paused until the Moon is back"),
+            ("error.tracking_lost_for_too_long_guiding", vec![("noun", "@planet".to_string()), ("blind", "12".to_string())], "tracking lost for too long: guiding paused until the planet is back"),
+            ("error.tracking_lost_for_too_long_guiding", vec![("noun", "@target".to_string()), ("blind", "12".to_string())], "tracking lost for too long: guiding paused until the target is back"),
+            ("error.the_object_is_px_from_the_2", vec![("off_px", "250".to_string()), ("word", "@east".to_string()), ("centre_it", "centre it by hand".to_string())], "the object is 250 px from the middle of the sensor and the guiding calibration is not known to be for the east side of the pier the mount is on (measure it again on this side, or centre it by hand)"),
+            ("error.the_object_is_px_from_the_2", vec![("off_px", "250".to_string()), ("word", "@west".to_string()), ("centre_it", "centre it by hand".to_string())], "the object is 250 px from the middle of the sensor and the guiding calibration is not known to be for the west side of the pier the mount is on (measure it again on this side, or centre it by hand)"),
+            ("error.no_named_has_a_tag_yet", vec![("scope", "@camera".to_string()), ("full", "ZWO ASI533MC Pro".to_string())], "no camera named ZWO ASI533MC Pro has a tag yet"),
+            ("error.another_already_uses_the_tag", vec![("scope", "@camera".to_string()), ("tag", "x".to_string())], "another camera already uses the tag x"),
+            ("error.no_named_has_a_tag_yet", vec![("scope", "@setup".to_string()), ("full", "ZWO ASI533MC Pro".to_string())], "no setup named ZWO ASI533MC Pro has a tag yet"),
+            ("error.another_already_uses_the_tag", vec![("scope", "@setup".to_string()), ("tag", "x".to_string())], "another setup already uses the tag x"),
+        ];
+        for (key, params, old) in table {
+            assert_eq!(render(key, &params), old, "{key} {params:?}");
+        }
+    }
+
+    #[test]
+    fn a_term_has_a_bare_form_one_with_its_article_and_a_capitalised_one() {
+        let p = [("b", term("sun")), ("m", term("mars"))];
+        assert_eq!(fill("{b} {b_the} {b_The}", &p), "Sun the Sun The Sun");
+        assert_eq!(fill("{m} {m_the} {m_The}", &p), "Mars Mars Mars");
+    }
+
+    #[test]
+    fn a_value_that_only_looks_like_a_term_is_a_literal() {
+        assert_eq!(term_id("@sun"), Some("sun"));
+        assert_eq!(term_id("@nobody"), None);
+        assert_eq!(term_id("sun"), None);
+        assert_eq!(fill("{x} {x_the}", &[("x", "@nobody".to_string())]), "@nobody @nobody");
+        // a plain parameter keeps its text in every form
+        assert_eq!(fill("{x_the}", &[("x", "the Sun".to_string())]), "the Sun");
+    }
+
+    #[test]
+    fn the_wire_params_hold_the_term_id() {
+        let m = msg("error.the_pi_s_clock_is_not_3", &[("name", term("moon"))]);
+        assert_eq!(m.params["name"], "@moon");
+        assert!(m.text.contains("the position of the Moon may be off"));
+    }
+
     #[test]
     fn a_missing_key_gives_the_key() {
         assert_eq!(render("no.such.key", &[]), "no.such.key");
@@ -187,7 +326,7 @@ mod tests {
                         if let Some(j) = after.find('}') {
                             let n = &after[..j];
                             if !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                                assert!(names.iter().any(|x| x == n), "{}: {key} has {{{n}}} but the call does not give it ({names:?})", f.display());
+                                assert!(names.iter().any(|x| x == n || n.strip_suffix("_the").or(n.strip_suffix("_The")) == Some(x.as_str())), "{}: {key} has {{{n}}} but the call does not give it ({names:?})", f.display());
                             }
                             rest = &after[j + 1..];
                         } else { break }

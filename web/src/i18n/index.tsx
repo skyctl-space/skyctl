@@ -3,7 +3,7 @@ import en from './en.json' with { type: 'json' }
 import tourData from '../content/tour.json' with { type: 'json' }
 import glossaryData from '../content/glossary.json' with { type: 'json' }
 import { contentEntries } from './contentKeys.mjs'
-import { detectLanguage as detect, formatNumber, interpolate as fill, Lang, Params, resolve } from './core'
+import { detectLanguage as detect, formatNumber, interpolate as fill, Lang, Params, resolve, termResolver } from './core'
 
 /**
  * The translation layer (ADR 0053): a key to a string, named `{params}`, plurals by `Intl.PluralRules`, English as the source and the
@@ -107,7 +107,7 @@ export function fmtDate(d: Date, opts: Intl.DateTimeFormatOptions = { dateStyle:
   return d.toLocaleDateString(lang === 'qps' ? 'en' : lang, opts)
 }
 
-export const interpolate = (text: string, params?: Params): string => fill(lang, text, params)
+export const interpolate = (text: string, params?: Params): string => fill(lang, text, params, termResolver(dicts[lang], EN))
 
 /** The text for a key in the language of the page, `{params}` filled. A key the language lacks gives the English (logged in development), then the key itself. */
 export function t(key: string, params?: Params): string {
@@ -124,21 +124,19 @@ export function t(key: string, params?: Params): string {
 export function tr(key: string | null | undefined, params: Params | null | undefined, text: string): string {
   if (key && lang !== 'en') {
     const r = lookup(`srv.${key}`, params ?? undefined)
-    if (r && (r.own || lang === 'qps')) return interpolate(r.text, params ? srvValues(params) : undefined)
+    if (r && (r.own || lang === 'qps')) return interpolate(r.text, params ?? undefined)
   }
   return text
 }
 
 /**
- * The few words the server puts into a message as parameters (`Sun`, `east`, `flat dark`...) are English; a language that has a word for one
- * says so under `srvval.<the English word>`, so the sentence around it is not half in English.
+ * The label of a camera control (`status.camera.controls`): the language's `control.<id>` when it has one, else the label the driver sent (an id the
+ * page does not know, such as a driver's own or the simulator's, and English itself, keep the driver's words, with whatever it put in them).
  */
-function srvValues(params: Params): Params {
-  const d = dicts[lang]
-  if (!d) return params
-  const out: Params = {}
-  for (const [k, v] of Object.entries(params)) out[k] = typeof v === 'string' && d[`srvval.${v}`] ? d[`srvval.${v}`] : v
-  return out
+export function controlLabel(id: string, label: string): string {
+  if (lang === 'en') return label
+  const r = lookup(`control.${id}`)
+  return r && (r.own || lang === 'qps') ? interpolate(r.text) : label
 }
 
 /** Renders `*term*` marks as italics: the terms that stay in English in a translation (docs/project/translating.md). */

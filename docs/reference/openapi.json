@@ -2249,6 +2249,7 @@
           },
           "params": {
             "additionalProperties": true,
+            "description": "The parameters of the message (strings). A value that starts with `@` and is an id of the catalog's `term.*` (`@sun`, `@moon`, `@east`) is a word the page writes in its language with the right article; `text` has the English word, as ever.",
             "type": [
               "object",
               "null"
@@ -3756,6 +3757,7 @@
           },
           "error_params": {
             "additionalProperties": true,
+            "description": "The parameters of `error`; a value `@id` is a term id, as in a notice's `params`.",
             "type": [
               "object",
               "null"

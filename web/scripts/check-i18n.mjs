@@ -28,7 +28,7 @@ const PLURAL = /_(zero|one|two|few|many|other)$/
 
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'))
 
-export const paramsOf = (s) => [...new Set([...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort()
+export const paramsOf = (s) => [...new Set([...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1].replace(/_(the|The)$/, "")))].sort()
 const tagsOf = (s) => [...s.matchAll(/<\/?(b|strong|i|em|code|kbd|br)\s*\/?>/g)].map((m) => m[0].replace(/\s/g, '')).sort()
 // a thousands group is written "65,536" in English and "65 536" (no-break space) in French and "65.536" in Spanish: all are 65536
 const ungroup = (s) => s.replace(/(?<![\d.,])([1-9]\d{0,2})[.,\u00a0\u202f](\d{3})(?!\d)/g, '$1$2')
@@ -97,7 +97,8 @@ function main() {
   const problems = []
 
   // 4. the server's catalog
-  const srv = Object.fromEntries(Object.entries(catalog).map(([k, v]) => [`srv.${k}`, v]))
+  const catKey = (k) => (k.startsWith("term.") ? k : `srv.${k}`) // a term is `term.<id>` in every file, the server's messages are `srv.<key>`
+  const srv = Object.fromEntries(Object.entries(catalog).map(([k, v]) => [catKey(k), v]))
   if (sync) {
     en = Object.fromEntries(Object.entries(en).filter(([k]) => !k.startsWith('srv.')))
     Object.assign(en, srv)
@@ -120,7 +121,7 @@ function main() {
 
   // unused
   const refs = new Set([...called.keys(), ...quoted])
-  const unused = Object.keys(en).filter((k) => !k.startsWith('srv.') && !refs.has(k) && !refs.has(k.replace(PLURAL, '')))
+  const unused = Object.keys(en).filter((k) => !k.startsWith('srv.') && !k.startsWith('control.') && !(k in srv) && !refs.has(k) && !refs.has(k.replace(PLURAL, '')))
   if (prune && unused.length) {
     for (const k of unused) delete en[k]
     fs.writeFileSync(enPath, JSON.stringify(en, null, 2) + '\n')
@@ -141,6 +142,10 @@ function main() {
       done++
       for (const p of compareText(e, v)) problems.push(`${lang}.json: ${k}: ${p}`)
     }
+    // terms: a language that has started on them has every one (its bare form; `term.<id>.the` is optional, the bare word then), because a sentence
+    // with `{body_the}` is translated for ALL the words the server may send; a language with none yet shows the English words, as before they existed
+    const bare = (o) => Object.keys(o).filter((k) => /^term\.[A-Za-z0-9_]+$/.test(k))
+    if (bare(d).length) for (const k of bare(srv)) if (!d[k]) problems.push(`${lang}.json: the term ${k} has no form (a language that has terms needs every one of en.json's)`)
     console.log(`${lang}: ${done} of ${total} texts translated`)
   }
 
