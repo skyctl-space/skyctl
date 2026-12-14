@@ -323,7 +323,8 @@ pub enum Command {
     DisconnectMount,
     /// `enabled: None` with a rate changes the rate only and leaves tracking as it is (on or off)
     MountTracking { enabled: Option<bool>, rate: Option<TrackingRate> },
-    MountSlew { axis: Axis, speed: f64 },
+    /// `lease_ms`: a dead-man lease for a held move (issue #446, `PAD_LEASE_MIN_MS` to `PAD_LEASE_MAX_MS`): the axis is stopped when no renewal (the same request again) comes in time.
+    MountSlew { axis: Axis, speed: f64, lease_ms: Option<u64> },
     MountStop,
     /// Moves the mount to its home (zero) position; the API asks for explicit confirmation.
     MountHome,
@@ -990,6 +991,9 @@ pub struct Engine {
     /// Confirms the stops we send (see stopwatch.rs) and the axes the slew pad is moving now.
     stop_watch: crate::stopwatch::StopWatch,
     pad_axes: [bool; 2],
+    /// The speed each held pad axis was last given (a renewal is the same request again) and its lease: the deadline and the lease in ms.
+    pad_speed: [f64; 2],
+    pad_lease: [Option<(Instant, u64)>; 2],
     /// The mount reports tracking off and no move of ours explains it: since when, and whether the user has been told.
     tracking_off_since: Option<Instant>,
     tracking_off_noticed: bool,
@@ -1350,6 +1354,8 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         manual_slew_until: Instant::now(),
         stop_watch: Default::default(),
         pad_axes: [false; 2],
+        pad_speed: [0.0; 2],
+        pad_lease: [None; 2],
         tracking_off_since: None,
         tracking_off_noticed: false,
         sun_held: false,
@@ -1606,6 +1612,10 @@ impl Command {
     }
 }
 
+/// The range of the dead-man lease a held pad move may ask for (`lease_ms` of `POST /api/mount/slew`), in milliseconds.
+pub const PAD_LEASE_MIN_MS: u64 = 200;
+pub const PAD_LEASE_MAX_MS: u64 = 5000;
+
 impl Engine {
     fn run(mut self, rx: Receiver<Request>) {
         // saved settings (site, flat, guiding) are in the status from the first request, not only after the first event
@@ -1650,6 +1660,7 @@ impl Engine {
                     Err(TryRecvError::Disconnected) => return self.shutdown(),
                 }
             }
+            self.step_pad_lease(); // after the queue is drained: a renewal that waited for a busy turn must count
             if self.camera.is_none() {
                 match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(r) => self.dispatch(r),
@@ -1679,7 +1690,8 @@ impl Engine {
                 }
                 continue;
             }
-            match self.camera.as_mut().unwrap().capture(Duration::from_millis(1000)) {
+            let wait = self.capture_wait();
+            match self.camera.as_mut().unwrap().capture(wait) {
                 Err(Error::Timeout) if self.frame_wait.elapsed() < Duration::from_secs_f64((self.exposure() / 1e6) * 2.0 + 10.0) => {}
                 Ok(mut frame) => {
                     self.frame_wait = Instant::now();
@@ -1700,6 +1712,55 @@ impl Engine {
                 }
                 Err(e) => self.camera_failed(e),
             }
+        }
+    }
+
+    /// How long the frame wait may last: a second, shorter (never under 250 ms, see the comment where it is used) while a pad lease runs, so that
+    /// a lease that runs out is noticed within a quarter of a second even while a long exposure is waited for.
+    fn capture_wait(&self) -> Duration {
+        let now = Instant::now();
+        match self.pad_lease.iter().flatten().map(|(t, _)| t.saturating_duration_since(now)).min() {
+            Some(left) => left.clamp(Duration::from_millis(250), Duration::from_millis(1000)),
+            None => Duration::from_millis(1000),
+        }
+    }
+
+    /// The dead-man lease of a held pad move (issue #446): an axis whose lease ran out without a renewal is stopped like a release (a stop of ours,
+    /// confirmed through the stop watch only when the pad moves nothing else), and an event and a notice say so. The flag and the lease are
+    /// cleared even when the mount does not take the command: the stop watch then resends it. A lease touches nothing but the pad (a Go to, a
+    /// flip, a pulse and a calibration are refused while the pad moves, and have no lease).
+    fn step_pad_lease(&mut self) {
+        let now = Instant::now();
+        for axis_no in 0..2 {
+            let Some((deadline, lease_ms)) = self.pad_lease[axis_no] else { continue };
+            if now < deadline {
+                continue;
+            }
+            self.pad_lease[axis_no] = None;
+            self.pad_speed[axis_no] = 0.0;
+            let was_moving = self.pad_axes[axis_no];
+            self.pad_axes[axis_no] = false;
+            if !was_moving {
+                continue;
+            }
+            // A Go to, a flip, a pulse or a calibration took the mount over since the press: a zero-speed command now would cut into it. The lease only ever stops its own pad move.
+            if self.goto.is_some() || self.flip.is_some() || self.pulsing || matches!(self.guide, GuideState::Calibrating(_)) {
+                continue;
+            }
+            let axis = if axis_no == 0 { Axis::Primary } else { Axis::Secondary };
+            let sent = Instant::now();
+            let error = match self.mount.as_mut() {
+                Some(m) => m.slew(axis, SlewSpeed::zero()).err().map(|e| e.to_string()),
+                None => Some("no mount connected".into()),
+            };
+            self.manual_slew_until = Instant::now() + Duration::from_secs(3);
+            if !self.pad_axes.iter().any(|a| *a) {
+                self.stop_watch.arm(sent, Instant::now());
+            }
+            let silent_s = ((now.saturating_duration_since(deadline).as_secs_f64() + lease_ms as f64 / 1000.0) * 10.0).round() / 10.0;
+            self.event("pad_lease_expired", json!({ "axis": if axis_no == 0 { "primary" } else { "secondary" }, "lease_s": lease_ms as f64 / 1000.0, "silent_s": silent_s, "error": error }));
+            self.notice("warning", "The pad's button was held but the page stopped answering: the move was stopped".into());
+            self.publish();
         }
     }
 
@@ -3352,7 +3413,21 @@ impl Engine {
                 }
                 Ok(json!({}))
             }
-            Command::MountSlew { axis, speed } => {
+            Command::MountSlew { axis, speed, lease_ms } => {
+                let lease_ms = if speed != 0.0 { lease_ms } else { None }; // a release needs no lease
+                if let Some(l) = lease_ms {
+                    if !(PAD_LEASE_MIN_MS..=PAD_LEASE_MAX_MS).contains(&l) {
+                        return Err(format!("lease_ms must be between {PAD_LEASE_MIN_MS} and {PAD_LEASE_MAX_MS}"));
+                    }
+                }
+                let axis_no = if axis == Axis::Primary { 0 } else { 1 };
+                // A renewal (the same speed on an axis that holds a lease) only moves the deadline: it does not restart the move or touch the stop watch.
+                if let Some(l) = lease_ms {
+                    if self.pad_axes[axis_no] && self.pad_lease[axis_no].is_some() && self.pad_speed[axis_no] == speed {
+                        self.pad_lease[axis_no] = Some((Instant::now() + Duration::from_millis(l), l));
+                        return Ok(json!({}));
+                    }
+                }
                 self.manual_slew_until = Instant::now() + Duration::from_secs(if speed != 0.0 { 3600 } else { 3 });
                 if speed != 0.0 && self.goto.is_some() {
                     return Err(crate::msg::keyed("error.a_goto_is_running_press_stop", &[]));
@@ -3364,9 +3439,9 @@ impl Engine {
                     return Err(crate::msg::keyed("error.stop_guiding_before_slewing_manually", &[]));
                 }
                 let m = self.mount.as_mut().ok_or("no mount connected")?;
-                let axis_no = if axis == Axis::Primary { 0 } else { 1 };
                 if speed == 0.0 {
                     let sent = Instant::now();
+                    self.pad_lease[axis_no] = None;
                     m.slew(axis, SlewSpeed::zero()).map_err(s)?;
                     self.pad_axes[axis_no] = false;
                     // Confirm the release (stopwatch.rs), but only when the pad moves nothing else: a resent `:Q#` would stop the other axis too.
@@ -3381,6 +3456,8 @@ impl Engine {
                         return Err(crate::msg::keyed("error.slew_speed_x_sidereal_not_supported", &[("abs", speed.abs().to_string())]));
                     }
                     m.slew(axis, SlewSpeed::Specific(rate)).map_err(s)?;
+                    self.pad_speed[axis_no] = speed;
+                    self.pad_lease[axis_no] = lease_ms.map(|l| (Instant::now() + Duration::from_millis(l), l));
                 }
                 Ok(json!({}))
             }
@@ -3392,6 +3469,7 @@ impl Engine {
                 self.mount.as_mut().ok_or("no mount connected")?.stop().map_err(s)?;
                 self.own_stop_until = Some(Instant::now() + Duration::from_secs(10)); // a mount whose stop also ends its tracking is not "stopped by itself"
                 self.pad_axes = [false; 2];
+                self.pad_lease = [None; 2];
                 self.stop_watch.arm(sent, Instant::now()); // read the slewing flag shortly after and resend if the stop did not take (stopwatch.rs)
                 Ok(json!({}))
             }

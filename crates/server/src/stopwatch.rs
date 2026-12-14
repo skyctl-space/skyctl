@@ -200,6 +200,11 @@ pub mod test_support {
         pub stop_agains: u32,
         /// The rate the mount says it holds (`None`: it cannot say).
         pub rate: Option<TrackingRate>,
+        /// The speed each axis was last given (0 after a zero-speed command that was accepted), and the calls of non-zero speed.
+        pub axis_speed: [f64; 2],
+        pub slews: u32,
+        /// The mock refuses every zero-speed slew command with an error.
+        pub fail_zero: bool,
     }
 
     pub struct Stubborn(pub Arc<Mutex<Script>>);
@@ -224,12 +229,21 @@ pub mod test_support {
         fn set_tracking_rate(&mut self, _rate: TrackingRate) -> Result<()> { Ok(()) }
         fn tracking_rate(&mut self) -> Result<Option<TrackingRate>> { Ok(self.0.lock().unwrap().rate) }
         fn guide(&mut self, _a1: RadPerSec, _a2: RadPerSec) -> Result<()> { Ok(()) }
-        fn slew(&mut self, _axis: Axis, speed: SlewSpeed) -> Result<()> {
+        fn slew(&mut self, axis: Axis, speed: SlewSpeed) -> Result<()> {
+            let no = if axis == Axis::Primary { 0 } else { 1 };
             if speed.is_zero() {
+                if self.0.lock().unwrap().fail_zero {
+                    self.0.lock().unwrap().stops += 1;
+                    return Err(rustflare_core::Error::Mount("the mount did not answer".into()));
+                }
+                self.0.lock().unwrap().axis_speed[no] = 0.0;
                 self.0.lock().unwrap().stops += 1;
                 self.obey();
             } else {
-                self.0.lock().unwrap().slewing = true;
+                let mut s = self.0.lock().unwrap();
+                s.slewing = true;
+                s.slews += 1;
+                s.axis_speed[no] = 1.0;
             }
             Ok(())
         }
@@ -330,10 +344,10 @@ mod engine_tests {
     async fn a_release_the_mount_ignores_is_sent_again_and_logged_with_its_latency() {
         let (h, dir) = engine("retry");
         let m = connect(&h, "retry", Script::default()).await;
-        h.call(Command::MountSlew { axis: Axis::Primary, speed: 8.0 }).await.unwrap();
+        h.call(Command::MountSlew { axis: Axis::Primary, speed: 8.0, lease_ms: None }).await.unwrap();
         assert!(m.lock().unwrap().slewing);
         m.lock().unwrap().ignore = 1; // the first stop is answered and not obeyed
-        h.call(Command::MountSlew { axis: Axis::Primary, speed: 0.0 }).await.unwrap();
+        h.call(Command::MountSlew { axis: Axis::Primary, speed: 0.0, lease_ms: None }).await.unwrap();
         wait_for(15, "the stop is confirmed", || !events(&dir, "mount_stop_confirmed").is_empty()).await;
         let retries = events(&dir, "mount_stop_retry");
         assert_eq!(retries.len(), 1, "{retries:?}");
@@ -385,10 +399,10 @@ mod engine_tests {
     async fn releasing_one_axis_while_the_other_still_moves_resends_nothing() {
         let (h, dir) = engine("twoaxes");
         let m = connect(&h, "twoaxes", Script::default()).await;
-        h.call(Command::MountSlew { axis: Axis::Primary, speed: 8.0 }).await.unwrap();
-        h.call(Command::MountSlew { axis: Axis::Secondary, speed: 8.0 }).await.unwrap();
+        h.call(Command::MountSlew { axis: Axis::Primary, speed: 8.0, lease_ms: None }).await.unwrap();
+        h.call(Command::MountSlew { axis: Axis::Secondary, speed: 8.0, lease_ms: None }).await.unwrap();
         m.lock().unwrap().ignore = u32::MAX;
-        h.call(Command::MountSlew { axis: Axis::Primary, speed: 0.0 }).await.unwrap();
+        h.call(Command::MountSlew { axis: Axis::Primary, speed: 0.0, lease_ms: None }).await.unwrap();
         tokio::time::sleep(Duration::from_secs(4)).await;
         assert_eq!(m.lock().unwrap().stop_agains, 0, "a resent :Q# would stop the axis that is still moving");
         let _ = std::fs::remove_dir_all(dir);

@@ -13,6 +13,10 @@ An iOptron HAE69C answers most commands in 300 to 600 ms, a pulse cut short by a
 2. This happens only in a 5 s window after our own stop. A mount that moves with nothing of ours active gets no command from us; it is logged as `mount_moving_not_ours` at most once a minute, with no notice.
 3. The `Mount` trait gets one optional method (`stop_again`, default `stop`).
 
+## Addendum 2026-12-14: a lease for a lost release (issue #446)
+
+The confirmation covers a stop that was sent and not obeyed; a release that never arrives (a dropped tunnel, a phone that locks while the finger is down) is a different gap. `POST /api/mount/slew` therefore takes an optional `lease_ms`: the page renews it every 300 ms while a button is held and the engine stops the axis when no renewal comes within the lease (1 s from the page). The expiry is a stop of ours exactly like the release: the same zero-speed command, the same confirmation through the stop watch (only when the pad moves nothing else), with a notice and the event `pad_lease_expired`. The confirmation window and the "not ours" rule are unchanged, and a lease never sends anything for a Go to, a flip, a pulse or a calibration. A request without a lease behaves as before. See [the API](../reference/api.md).
+
 ## Alternatives considered
 
 - Send every stop several times blindly: a command sent while the mount is busy may be the one that is dropped, and it would also stop moves that are not ours.
