@@ -1891,7 +1891,7 @@ impl Engine {
         }
         if started.elapsed() > Duration::from_secs(300) {
             self.goto = None;
-            self.status.error = Some("the GoTo did not finish within 5 minutes".into());
+            self.status.error = Some(crate::msg::keyed("error.the_goto_did_not_finish_within", &[]));
             return;
         }
         if st.slewing == Some(false) && (moved || started.elapsed() > Duration::from_secs(8)) {
@@ -1910,7 +1910,7 @@ impl Engine {
                     log::info!("GoTo {target} finished; tracking is on");
                     self.arm_pointing_prompt();
                 }
-                Err(e) => self.status.error = Some(format!("the mount arrived, but tracking could not be switched on: {e}")),
+                Err(e) => self.status.error = Some(crate::msg::keyed("error.the_mount_arrived_but_tracking_could", &[("e", e.to_string())])),
             }
             self.publish();
         }
@@ -2292,7 +2292,7 @@ impl Engine {
             Ok(_) => self.event("capture_resumed", json!({ "after": "meridian flip" })),
             Err(e) => {
                 self.resume_start = None;
-                self.status.error = Some(format!("could not resume the recording after the flip: {e}"));
+                self.status.error = Some(crate::msg::keyed("error.could_not_resume_the_recording_after", &[("e", e.to_string())]));
             }
         }
         self.publish();
@@ -2351,7 +2351,7 @@ impl Engine {
                         self.last_auto_warn = Some(Instant::now());
                         log::warn!("auto flip: cannot record the position: {e}");
                         self.event("auto_flip_record_failed", json!({ "why": e, "minutes_to_meridian": mins }));
-                        self.status.error = Some(format!("automatic meridian flip cannot record the position: {e}"));
+                        self.status.error = Some(crate::msg::keyed("error.automatic_meridian_flip_cannot_record_the", &[("e", e.to_string())]));
                     }
                 }
             }
@@ -2387,7 +2387,7 @@ impl Engine {
                 log::info!("auto flip: started {mins:.1} min past the mount's meridian (try {attempt})");
                 self.event("auto_flip_started", json!({ "mount_minutes_to_meridian": mins, "attempt": attempt }));
             }
-            Err(e) => self.status.error = Some(format!("automatic meridian flip: {e}")),
+            Err(e) => self.status.error = Some(crate::msg::keyed("error.automatic_meridian_flip", &[("e", e.to_string())])),
         }
         self.flip_auto = false;
         self.auto_done = true;
@@ -2532,7 +2532,7 @@ impl Engine {
                 self.resume_at = Some(Instant::now() + Duration::from_secs(5)); // let the mount and guiding settle first
             } else {
                 self.resume_after_flip = None;
-                self.status.error = Some(format!("the meridian flip did not finish cleanly: the recording was NOT resumed, check the {} and restart it", self.noun()));
+                self.status.error = Some(crate::msg::keyed("error.the_meridian_flip_did_not_finish", &[("noun", self.noun().to_string())]));
             }
         }
     }
@@ -2563,7 +2563,7 @@ impl Engine {
         self.status.flip = Some(FlipStatus { phase: f.phase, elapsed_s: elapsed.as_secs_f64(), detail, auto: f.auto, guiding_was_on: f.was_guiding, search });
         if elapsed > Duration::from_secs(1500) {
             self.finish_flip("gave up after 25 minutes".into(), None);
-            self.status.error = Some("meridian flip assist timed out".into());
+            self.status.error = Some(crate::msg::keyed("error.meridian_flip_assist_timed_out", &[]));
             return;
         }
         match f.phase {
@@ -2741,7 +2741,7 @@ impl Engine {
                         f.phase = "re-centring";
                     }
                     _ => {
-                        self.status.error = Some("flip: recalibration failed, guiding is off: calibrate again".into());
+                        self.status.error = Some(crate::msg::keyed("error.flip_recalibration_failed_guiding_is_off", &[]));
                         self.finish_flip(format!("the {} is back at its place but the recalibration failed, so guiding is off", self.noun()), None);
                     }
                 }
@@ -4764,7 +4764,7 @@ impl Engine {
                                 self.event("mount_stopped_tracking", json!({ "why": why }));
                                 if !matches!(self.guide, GuideState::Off) {
                                     self.stop_guiding_quietly();
-                                    self.status.error = Some("the mount stopped tracking (changed on the mount itself): guiding stopped".into());
+                                    self.status.error = Some(crate::msg::keyed("error.the_mount_stopped_tracking_changed_on", &[]));
                                 }
                                 self.notice_key("warning", "notice.mount_stopped_tracking", &[("reason", why.unwrap_or_else(|| "it gave no reason".into()))]);
                                 self.mount_tracking = false;
@@ -4790,7 +4790,7 @@ impl Engine {
                     self.mount_tracking = false;
                     self.mount_state = MountState::default();
                     self.mount_poll_failures = 0;
-                    self.status.error = Some(format!("lost contact with the mount ({e}); reconnecting"));
+                    self.status.error = Some(crate::msg::keyed("error.lost_contact_with_the_mount_reconnecting", &[("e", e.to_string())]));
                     if self.startup.enabled && self.startup.mount.is_some() {
                         self.auto_until = Some(Instant::now() + Duration::from_secs(600));
                     }
@@ -4852,7 +4852,7 @@ impl Engine {
             let _ = m.stop();
         }
         self.disconnect_mount();
-        self.status.error = Some("the Bluetooth link to the mount was lost; the mount may still be moving until its own limits: check it. Reconnecting".into());
+        self.status.error = Some(crate::msg::keyed("error.the_bluetooth_link_to_the_mount", &[]));
         if self.startup.enabled && self.startup.mount.is_some() {
             self.auto_until = Some(Instant::now() + Duration::from_secs(600));
             self.last_auto_try = Instant::now() - Duration::from_secs(5);
@@ -5357,7 +5357,7 @@ impl Engine {
         let Some(why) = auto_send_why(compared) else { return };
         match self.sync_site_time_now(true) {
             Ok(()) => log::info!("mount: sent the Pi's site and time ({why})"),
-            Err(e) => self.status.error = Some(format!("could not send the site and time to the mount: {e}")),
+            Err(e) => self.status.error = Some(crate::msg::keyed("error.could_not_send_the_site_and", &[("e", e.to_string())])),
         }
     }
 
@@ -6065,7 +6065,7 @@ impl Engine {
         self.status.camera_gave_up = Some(crate::status::CameraGaveUpStatus { last_error: format!("{e}"), tries, at: unix_now() });
         self.event("camera_gave_up", json!({ "tries": tries, "last_error": format!("{e}") }));
         self.seq_give_up("error", "the camera opened but sent no picture, so it was not reconnected".into());
-        self.status.error = Some(format!("camera error: {e}"));
+        self.status.error = Some(crate::msg::keyed("error.camera_error", &[("e", e.to_string())]));
         self.notice("error", format!(
             "The camera opened {tries} times in a row but sent no picture ({e}), so it is not reconnected any more.{} Check the USB cable, the port and any hub; on Linux a frame over 8 MiB also needs usbfs_memory_mb raised. The kernel log (dmesg) says what the USB link did. Open the camera again (Camera tab) to try again.",
             if stopped.is_empty() { String::new() } else { format!(" Stopped with it: {}.", stopped.join(", ")) },
@@ -6106,7 +6106,7 @@ impl Engine {
         if self.startup.enabled && self.startup.camera.is_some() {
             self.auto_until = Some(Instant::now() + Duration::from_secs(60));
         }
-        self.status.error = Some(format!("camera error: {e}"));
+        self.status.error = Some(crate::msg::keyed("error.camera_error", &[("e", e.to_string())]));
         self.notice("error", text);
         self.publish();
     }
@@ -6725,12 +6725,12 @@ impl Engine {
                             self.dead = Some(DeadReckoning::new(t0, p0, a0, d));
                             self.gdiag.dead_reckoning(now, true);
                             self.event("dead_reckoning_start", json!({ "drift_px_s": [d.x, d.y] }));
-                            self.status.error = Some(format!("tracking lost: {why}. Guiding goes on from the measured drift"));
+                            self.status.error = Some(crate::msg::keyed("error.tracking_lost_guiding_goes_on_from", &[("why", why.to_string())]));
                         }
                         // a calibration rides out blinks of the tracker (it works from medians); only a long loss ends it
                         (GuideState::Calibrating(_), _, _) if now.duration_since(since) < Duration::from_secs(30) => {}
                         _ => {
-                            self.status.error = Some(format!("tracking lost: {why}"));
+                            self.status.error = Some(crate::msg::keyed("error.tracking_lost", &[("why", why.to_string())]));
                             self.stop_guiding_quietly();
                             self.guide_hold = held; // pulses stop while blind; the mount keeps tracking on its own
                         }
@@ -6758,7 +6758,7 @@ impl Engine {
             self.event("dead_reckoning_gave_up", json!({ "age_s": dr.age(now).as_secs_f64(), "moved_px": dr.moved_px(applied) }));
             self.stop_guiding_quietly();
             self.guide_hold = held;
-            self.status.error = Some(format!("tracking lost for too long: guiding paused until the {} is back", self.noun()));
+            self.status.error = Some(crate::msg::keyed("error.tracking_lost_for_too_long_guiding", &[("noun", self.noun().to_string())]));
             return;
         }
         let virt = dr.position(now, applied);
@@ -6779,7 +6779,7 @@ impl Engine {
             return;
         }
         if self.flip.is_some() || self.goto.is_some() {
-            self.status.error = Some("the recording finished but a flip or GoTo is running: the mount was not sent home".into());
+            self.status.error = Some(crate::msg::keyed("error.the_recording_finished_but_a_flip", &[]));
             return;
         }
         if let Err(e) = self.require_not_parked() {
@@ -6799,7 +6799,7 @@ impl Engine {
             }
             Some(Err(e)) => {
                 self.event("home_when_done_failed", json!({ "why": e }));
-                self.status.error = Some(format!("the recording finished but the mount could not be sent home: {e}"));
+                self.status.error = Some(crate::msg::keyed("error.the_recording_finished_but_the_mount", &[("e", e.to_string())]));
             }
             None => {}
         }
@@ -6967,11 +6967,11 @@ impl Engine {
         }
         if let Some(e) = self.slog.error.take() {
             self.event("session_log_stopped", json!({ "why": e }));
-            self.status.error = Some(format!("the session log stopped: {e} (was the drive removed?)"));
+            self.status.error = Some(crate::msg::keyed("error.the_session_log_stopped_was_the", &[("e", e.to_string())]));
         }
         if self.slog.capped {
             self.slog.capped = false;
-            self.status.error = Some("session log stopped: it reached its 200 MB size cap".into());
+            self.status.error = Some(crate::msg::keyed("error.session_log_stopped_it_reached_its", &[]));
         }
     }
 
@@ -7589,7 +7589,7 @@ impl Engine {
                         self.finish_capture(Some(rel(&self.data_dir(), &path)), "saved");
                     }
                     Err(e) => {
-                        self.status.error = Some(format!("saving frame failed: {e}"));
+                        self.status.error = Some(crate::msg::keyed("error.saving_frame_failed", &[("e", e.to_string())]));
                         self.finish_capture(None, "failed");
                     }
                 }
@@ -7811,7 +7811,7 @@ impl Engine {
             if why.starts_with("storage not available") || why.starts_with("writing failed") { self.note_usb_trouble("drive", &why); }
             self.notice("error", note.clone());
             self.status.capture.stopped_early = Some(note);
-            self.status.error = Some(format!("recording stopped: {why} ({taken} frames in this burst)"));
+            self.status.error = Some(crate::msg::keyed("error.recording_stopped_frames_in_this_burst", &[("why", why.to_string()), ("taken", taken.to_string())]));
             return self.fail_capture_keep(job);
         }
         job.bursts_done += 1;
@@ -7944,7 +7944,7 @@ impl Engine {
         }
         if let Some(e) = err {
             if self.status.error.is_none() {
-                self.status.error = Some(format!("writing to disk failed: {e}"));
+                self.status.error = Some(crate::msg::keyed("error.writing_to_disk_failed", &[("e", e.to_string())]));
             }
         }
     }
@@ -8008,7 +8008,7 @@ impl Engine {
                     self.install_flat(m, rel_png);
                 }
                 if let (Err(e), Err(_)) = (&master_res, &fits_res) {
-                    self.status.error = Some(format!("master flat failed: {e}"));
+                    self.status.error = Some(crate::msg::keyed("error.master_flat_failed", &[("e", e.to_string())]));
                 }
                 let sc = self.sidecar("flats", json!({ "frames": n, "exposure_us": exposure_used, "target_level": target.level, "final_mean": mean, "master": master.file_name().map(|n| n.to_string_lossy().to_string()), "restored_exposure_us": original_exposure, "calibration_key": self.cal_key() }));
                 self.write_sidecar(&stem, &sc);
@@ -8052,7 +8052,7 @@ impl Engine {
             }
         }
         if let Err(e) = d.acc.add(&frame) {
-            self.status.error = Some(format!("darks: {e}"));
+            self.status.error = Some(crate::msg::keyed("error.darks", &[("e", e.to_string())]));
             self.finish_capture(None, "failed");
             return Job::Idle;
         }
@@ -8100,13 +8100,13 @@ impl Engine {
                         self.finish_capture(Some(rel_png), "saved");
                     }
                     Err(e) => {
-                        self.status.error = Some(format!("master dark unusable: {e}"));
+                        self.status.error = Some(crate::msg::keyed("error.master_dark_unusable", &[("e", e.to_string())]));
                         self.finish_capture(None, "failed");
                     }
                 }
             }
             Err(e) => {
-                self.status.error = Some(format!("saving the master dark failed: {e}"));
+                self.status.error = Some(crate::msg::keyed("error.saving_the_master_dark_failed", &[("e", e.to_string())]));
                 self.finish_capture(None, "failed");
             }
         }
@@ -8116,14 +8116,14 @@ impl Engine {
     fn step_prominence(&mut self, mut p: Box<Prominence>, frame: Frame) -> Job {
         let dir_ok = std::fs::create_dir_all(p.stem.parent().unwrap());
         if let Err(e) = dir_ok {
-            self.status.error = Some(format!("prominence: {e}"));
+            self.status.error = Some(crate::msg::keyed("error.prominence", &[("e", e.to_string())]));
             self.finish_capture(None, "failed");
             return Job::Idle;
         }
         match p.disc.take() {
             None => {
                 let Some(sun) = self.status.sun.as_ref().map(|s| (s.pos.x, s.pos.y, s.radius)) else {
-                    self.status.error = Some("prominence: the Sun was lost from the frame".into());
+                    self.status.error = Some(crate::msg::keyed("error.prominence_the_sun_was_lost_from", &[]));
                     self.finish_capture(None, "failed");
                     return Job::Idle;
                 };
@@ -8160,7 +8160,7 @@ impl Engine {
                         self.finish_capture(Some(rel_path), "saved");
                     }
                     Err(e) => {
-                        self.status.error = Some(format!("prominence capture failed: {e}"));
+                        self.status.error = Some(crate::msg::keyed("error.prominence_capture_failed", &[("e", e.to_string())]));
                         self.finish_capture(None, "failed");
                     }
                 }
@@ -8497,7 +8497,7 @@ impl Engine {
                 self.save_flat_choice();
                 self.refresh_flat_dark(); // a flat dark of the same settings may already be in the library
             }
-            Err(e) => self.status.error = Some(format!("master flat unusable: {e}")),
+            Err(e) => self.status.error = Some(crate::msg::keyed("error.master_flat_unusable", &[("e", e.to_string())])),
         }
     }
 

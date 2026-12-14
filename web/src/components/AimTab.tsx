@@ -346,7 +346,7 @@ function MountClock({ status, focus, onOpen }: { status: Status; focus?: { id: s
             <p className="hint-text" role="status">{st.why}</p>
           </>
         )}
-        <p className="hint-text">{t('aimtab.the_pi_s_clock')}{' '}{ntp === true ? t('aimtab.synchronised_to_a_time_server') : ntp === false ? t('aimtab.not_synchronised_to_a_time') : t('aimtab.synchronisation_unknown')}{t('aimtab.go_to_sends_the_pi')}</p>
+        <p className="hint-text">{t('aimtab.pi_clock_goto', { state: ntp === true ? t('aimtab.synchronised_to_a_time_server') : ntp === false ? t('aimtab.not_synchronised_to_a_time') : t('aimtab.synchronisation_unknown') })}</p>
         <button type="button" className="wide" disabled={busy || !!reason} aria-describedby={reason ? 'why-sendtime' : undefined} onClick={() => run(() => api('POST', '/mount/sync-site-time'))}>{busy ? t('aimtab.sending') : t('aimtab.send_site_and_time_to')}</button>
         {reason && <div className="gate-why hint-text" id="why-sendtime">{reason}</div>}
         <Switch label={t('aimtab.send_them_by_themselves_when')} checked={!!status.mount?.auto_sync_site_time} onChange={(on) => run(() => api('PUT', '/mount/auto-site-time', { enabled: on }))}

@@ -59,7 +59,7 @@ export function AfterBurst({ bare, status, nFrames, frameBytes, burstSecs, every
       )}
       {nFrames > 0 && stacking && (
         <p className="hint-text plan">
-          {t('afterburst.each_burst')}{' '}{rawFrac > 0 ? t('afterburst.nframes_of_video', { nFrames: gb(nFrames * frameBytes * rawFrac) }) : t('afterburst.no_video')}{t('afterburst.one_stack_of_stackbytes', { stackBytes: gb(stackBytes) })}{perHour > 0 ? t('afterburst.about_perhour_an_hour', { perHour: gb(perHour) }) : ''}.
+          {t(rawFrac > 0 ? (perHour > 0 ? 'afterburst.each_burst_video_stack_hour' : 'afterburst.each_burst_video_stack') : (perHour > 0 ? 'afterburst.each_burst_stack_hour' : 'afterburst.each_burst_stack'), { video: rawFrac > 0 ? gb(nFrames * frameBytes * rawFrac) : '', stack: gb(stackBytes), hour: perHour > 0 ? gb(perHour) : '' })}
           {t('afterburst.a_stack_takes_about_stacksecs', { stackSecs: stackSecs.toFixed(stackSecs < 10 ? 1 : 0) })}{gap > 0 ? (stackSecs * a.margin <= gap ? t('afterburst.the_gap_between_bursts_is', { gap: gap.toFixed(0) }) : t('afterburst.the_gap_between_bursts_is_2', { gap: gap.toFixed(0) })) : '.'}
           {bufFrames > 0 && nFrames + 8 > bufFrames ? t('afterburst.a_burst_of_nframes_frames', { nFrames: Math.round(nFrames), bufFrames }) : ''}
         </p>

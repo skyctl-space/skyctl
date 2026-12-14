@@ -61,7 +61,7 @@ export function Diagnostics({ status }: { status: Status | null }) {
       {recording && <p className="hint-text">{t('diagnostics.a_recording_is_running_so')}</p>}
       <button type="button" className="primary wide" disabled={busy || running} onClick={make}>{running ? t('diagnostics.making_the_file') : t('diagnostics.make_the_diagnostic_file')}</button>
       {running && <p className="hint-text" role="status">{waiting ? t('diagnostics.the_app_is_restarting_after') : (p?.step ? t('diagnostics.working_step', { step: p.step }) : t('diagnostics.starting'))}</p>}
-      {p?.state === 'failed' && !running && <p className="hint-text" role="alert">{t('diagnostics.it_did_not_finish')}{' '}{p.error ?? t('diagnostics.unknown_reason')}{t('diagnostics.try_again_and_tell_us')}</p>}
+      {p?.state === 'failed' && !running && <p className="hint-text" role="alert">{t('diagnostics.failed_try_again', { reason: p.error ?? t('diagnostics.unknown_reason') })}</p>}
       {d?.file && !running && (
         <div className="diag-file">
           <a className="btn-link wide" href="/api/diag/download" download={d.file.name}>{t('diagnostics.download_name', { name: d.file.name })}</a>

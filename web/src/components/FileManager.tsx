@@ -16,7 +16,7 @@ interface Entry {
   measured?: boolean; quality?: number; grade?: Grade; reason?: string; level_rel?: number; sharp_rel?: number
 }
 type Grade = 'good' | 'dim' | 'soft' | 'noisy' | 'patchy' | 'dark'
-const GRADE_WORD: Record<Grade, string> = { get good() { return tx('filemanager.good') }, dim: 'Dim', get soft() { return tx('filemanager.soft') }, get noisy() { return tx('filemanager.noisy') }, get patchy() { return tx('filemanager.patchy') }, get dark() { return tx('filemanager.dark') } }
+const GRADE_WORD: Record<Grade, string> = { get good() { return tx('filemanager.good') }, get dim() { return tx('filemanager.dim') }, get soft() { return tx('filemanager.soft') }, get noisy() { return tx('filemanager.noisy') }, get patchy() { return tx('filemanager.patchy') }, get dark() { return tx('filemanager.dark') } }
 /** The grades "Select the poor stacks" picks. A noisy stack is only marked: it may be a long exposure that is simply grainy. A patchy one is only marked too: its detail may be fine and only the light of its tiles differs. */
 const POOR: Grade[] = ['dark', 'dim', 'soft']
 type SortKey = 'name' | 'new' | 'big' | 'quality' | 'bright' | 'sharp'
@@ -66,7 +66,7 @@ interface Stats {
 type StatsOrError = Stats | { error: string }
 
 const TYPE_LABEL: Record<string, string> = {
-  get stacks() { return tx('filemanager.stacked_images') }, get logs() { return tx('filemanager.logs_and_debug') }, day: 'Day', get hdr() { return tx('filemanager.hdr_lanes') }, get prominence() { return tx('filemanager.prominence_video') }, get lane() { return tx('filemanager.lane') }, get folder() { return tx('filemanager.folder') },
+  get stacks() { return tx('filemanager.stacked_images') }, get logs() { return tx('filemanager.logs_and_debug') }, get day() { return tx('filemanager.day') }, get hdr() { return tx('filemanager.hdr_lanes') }, get prominence() { return tx('filemanager.prominence_video') }, get lane() { return tx('filemanager.lane') }, get folder() { return tx('filemanager.folder') },
   recording: 'SER', get stack() { return tx('filemanager.stack') }, fits: 'FITS', get image() { return tx('filemanager.picture') }, get notes() { return tx('filemanager.notes') }, get file() { return tx('filemanager.file') },
 }
 const size = (b: number) => (b > 1e12 ? tx('filemanager.b_tb', { b: (b / 1e12).toFixed(2) }) : b > 1e9 ? tx('filemanager.b_gb', { b: (b / 1e9).toFixed(2) }) : b > 1e6 ? tx('filemanager.b_mb', { b: (b / 1e6).toFixed(1) }) : b > 0 ? tx('filemanager.value_kb', { value: Math.max(1, Math.round(b / 1e3)) }) : tx('filemanager.0_kb'))
@@ -85,7 +85,15 @@ const utcNote = (name: string, path = ''): string => {
 /** A folder that holds both old UTC names (`_160901Z`) and new local ones (`_100901`) cannot be ordered by its names: the time of day is not on one clock. */
 const mixedClocks = (names: string[]) => names.some((n) => /_\d{6}Z/.test(n)) && names.some((n) => /_\d{6}(?![\dZ])/.test(n))
 const parentOf = (p: string) => p.split('/').slice(0, -1).join('/')
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+/** "3 files", "1 recording": a plural key each (the page's English is in en.json as `filemanager.n_<word>_one` and `_other`). */
+const PLURALS: Record<string, (count: number) => string> = {
+  file: (count) => tx('filemanager.n_files', { count }),
+  recording: (count) => tx('filemanager.n_recordings', { count }),
+  stack: (count) => tx('filemanager.n_stacks', { count }),
+  match: (count) => tx('filemanager.n_matches', { count }),
+  item: (count) => tx('filemanager.n_items', { count }),
+}
+const plural = (n: number, w: string) => PLURALS[w](n)
 
 function useListing(path: string, refreshKey: unknown, enabled = true) {
   const [data, setData] = useState<Listing | null>(null)
