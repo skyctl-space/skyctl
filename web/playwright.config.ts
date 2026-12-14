@@ -11,9 +11,10 @@ export default defineConfig({
   globalSetup: './e2e/global-setup.ts',
   timeout: 30_000,
   workers: 1,
-  // CI retries a failed test once; the list reporter then calls it flaky, so a flake is reported, not hidden (see docs/project/development.md)
+  // CI retries a failed test once; the list reporter then calls it flaky, and the JSON report is read by scripts/flaky-summary.mjs, which puts every test that
+  // needed a retry in the job summary: a flake is reported, not hidden (see docs/project/development.md, "Flaky tests: the rules")
   retries: process.env.CI ? 1 : 0,
-  reporter: [['list']],
+  reporter: process.env.CI ? [['list'], ['json', { outputFile: 'test-results/report.json' }]] : [['list']],
   use: { baseURL: external ?? `http://127.0.0.1:${port}`, trace: 'retain-on-failure',
     // the tests match English text: the browser says it speaks English (the page's language setting then follows it), whatever the machine's own language is
     locale: 'en-US' },

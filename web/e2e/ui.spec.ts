@@ -701,6 +701,15 @@ test('After each burst: modes, a stacker that is not there is never quiet, notic
 })
 
 test('the file manager browses folders: stacks and a folder download are reachable', async ({ page }) => {
+  // what this test records is removed whatever happens: the UI clean-up at the end is part of what it checks, and a failure halfway must not leave a
+  // folder that the retry (or the next test) then finds
+  try { await fileManagerBrowsing(page) } finally {
+    const files = (await (await page.request.get('/api/files')).json()) as { files?: { path: string }[] }
+    for (const f of files.files ?? []) if (f.path.includes('fmnav')) await page.request.delete(`/api/files/${f.path}`)
+  }
+})
+
+async function fileManagerBrowsing(page: Page) {
   await page.goto('/')
   await expect.poll(async () => (await post(page, '/capture/sequence', { name: 'fmnav', frames: 5, format: 'ser' })).text(), { timeout: 10_000 }).toContain('buffer_frames')
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).capture.state, { timeout: 15_000 }).toBe('idle')
@@ -732,7 +741,7 @@ test('the file manager browses folders: stacks and a folder download are reachab
   await fm.getByRole('button', { name: /Delete 1 item/ }).click()
   await fm.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
   await expect(fm.locator('.fm-row', { hasText: 'fmnav' })).toHaveCount(0)
-})
+}
 
 test('the folder tree divider can be dragged and moved with the keyboard', async ({ page }, info) => {
   test.skip(info.project.name === 'phone', 'the tree only shows on wide screens')
@@ -1919,8 +1928,8 @@ test('the Record tab opens with what Start will record and one row per decision,
   for (const t of ['What to record', 'How much and how often', 'After each burst', 'Saving to', 'Advanced', 'Single frame, prominence pair']) await expect(page.locator('.rec-row', { hasText: t })).toBeVisible()
   // no field of the form is on the tab itself
   await expect(page.getByRole('tabpanel').getByLabel('Frames', { exact: true })).toHaveCount(0)
-  const fits = await page.getByRole('tabpanel').evaluate((e) => e.scrollHeight <= e.clientHeight + 1)
-  expect(fits).toBe(true)
+  // the rows settle after the fonts and the first status arrive: poll, and say how much it overflowed by
+  await expect.poll(() => page.getByRole('tabpanel').evaluate((e) => e.scrollHeight - e.clientHeight - 1 <= 0 ? 'fits' : `overflows by ${e.scrollHeight - e.clientHeight} px`), { timeout: 5000 }).toBe('fits')
   await openRow(page, 'How much and how often')
   const dlg = page.getByRole('dialog', { name: 'How much and how often' })
   await expect(dlg.getByLabel(/Repeat every/)).toBeVisible()

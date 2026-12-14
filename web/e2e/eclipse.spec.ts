@@ -71,16 +71,16 @@ test.describe('an eclipse in the live view (simulated Moon crossing the simulate
   const status = async (page: import('@playwright/test').Page) => (await (await page.request.get('/api/status')).json()) as { sun: { pos: { x: number; y: number }; radius: number } | null; occluder: { x: number; y: number; r: number; predicted: boolean } | null }
 
   test('the Moon is drawn as it covers the Sun, and the lit part follows the cut', async ({ page }) => {
-    test.setTimeout(90_000)
+    test.setTimeout(150_000)
     // the optics that make the simulated 300 px disc the size the engine expects
     expect((await page.request.put('/api/optics', { data: { focal_length_mm: 242, focal_multiplier: 1, pixel_size_um: null, binning: 1 } })).ok()).toBe(true)
     await page.goto('/')
-    await expect.poll(async () => (await status(page)).sun?.radius ?? 0, { timeout: 15_000 }).toBeGreaterThan(250)
+    await expect.poll(async () => (await status(page)).sun?.radius ?? 0, { timeout: 30_000 }).toBeGreaterThan(250)
     expect((await status(page)).occluder).toBeNull() // no Moon yet
     await expect(page.locator('[data-moon]')).toHaveCount(0)
     // a third of the Sun covered
     await page.request.put('/api/camera/control', { data: { id: 'sim_eclipse', value: 0.17 } })
-    await expect.poll(async () => (await status(page)).occluder?.r ?? 0, { timeout: 20_000 }).toBeGreaterThan(250)
+    await expect.poll(async () => (await status(page)).occluder?.r ?? 0, { timeout: 60_000 }).toBeGreaterThan(250)
     const s = await status(page)
     // the Moon's centre is to the right of the Sun's (it comes from the right) and about as big
     expect(s.occluder!.x).toBeGreaterThan(s.sun!.pos.x + 200)
@@ -95,14 +95,28 @@ test.describe('an eclipse in the live view (simulated Moon crossing the simulate
     // can see the bite, then the disc is covered, the Moon is carried on and drawn as predicted, and the lit part is gone
     // (the simulated Moon keeps its pace through the middle, as the real one does, and the covered moment is caught as it passes: the model carries
     // the Moon on at its speed, so it covers the Sun only while it passes the middle)
+    // The covered Sun is on the screen only while the carried Moon passes the middle, a couple of seconds: a test that looks every 450 ms can look at the wrong
+    // moment on a slow runner. The page itself watches (every change of the picture) and keeps the first covered moment it sees; the test only steps the
+    // eclipse on and reads the record.
+    await page.evaluate(() => {
+      const w = window as unknown as { __covered: unknown }
+      w.__covered = null
+      const look = () => {
+        if (w.__covered || !document.querySelectorAll('[data-eclipse="covered"]').length) return
+        w.__covered = { covered: document.querySelectorAll('[data-eclipse="covered"]').length, lit: document.querySelectorAll('[data-lit]').length, moon: document.querySelectorAll('[data-moon]').length }
+      }
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true })
+      look()
+    })
+    const seen = () => page.evaluate(() => (window as unknown as { __covered: { covered: number; lit: number; moon: number } | null }).__covered)
     let covered = false
     for (let p = 0.19; p <= 0.58 && !covered; p += 0.01) {
       await page.request.put('/api/camera/control', { data: { id: 'sim_eclipse', value: p } })
       await page.waitForTimeout(450)
-      // one look at the page: the covered Sun, no lit part and the Moon drawn are the same moment (the carried Moon passes the middle in a couple of seconds)
-      const snap = await page.evaluate(() => ({ covered: document.querySelectorAll('[data-eclipse="covered"]').length, lit: document.querySelectorAll('[data-lit]').length, moon: document.querySelectorAll('[data-moon]').length }))
-      if (snap.covered > 0) {
+      const snap = await seen()
+      if (snap) {
         covered = true
+        // the covered Sun, no lit part and the Moon drawn are the same moment
         expect(snap).toEqual({ covered: 1, lit: 0, moon: 1 })
       }
     }
@@ -116,14 +130,14 @@ test.describe('an eclipse in the live view (simulated Moon crossing the simulate
   })
 
   test('the picture shows an eclipse the ephemeris says cannot be going on: it is drawn anyway and the chip says what does not add up', async ({ page }) => {
-    test.setTimeout(90_000)
+    test.setTimeout(150_000)
     expect((await page.request.put('/api/optics', { data: { focal_length_mm: 242, focal_multiplier: 1, pixel_size_um: null, binning: 1 } })).ok()).toBe(true)
     // a site (the equator at the prime meridian: no real place), so there is an ephemeris to compare with; the real Moon is not near the real Sun now
     expect((await page.request.put('/api/site', { data: { latitude: 0, longitude: 0 } })).ok()).toBe(true)
     await page.goto('/')
-    await expect.poll(async () => (await status(page)).sun?.radius ?? 0, { timeout: 15_000 }).toBeGreaterThan(250)
+    await expect.poll(async () => (await status(page)).sun?.radius ?? 0, { timeout: 30_000 }).toBeGreaterThan(250)
     await page.request.put('/api/camera/control', { data: { id: 'sim_eclipse', value: 0.17 } })
-    await expect.poll(async () => (await status(page)).occluder?.r ?? 0, { timeout: 20_000 }).toBeGreaterThan(250)
+    await expect.poll(async () => (await status(page)).occluder?.r ?? 0, { timeout: 60_000 }).toBeGreaterThan(250)
     await expect(page.locator('[data-moon="measured"]')).toHaveCount(1)
     await expect.poll(async () => ((await status(page)) as any).eclipse?.warning ?? '', { timeout: 10_000 }).toContain('the ephemeris says no eclipse is possible now')
     const chip = page.getByRole('button', { name: /Eclipse \d+% covered/ })
@@ -131,10 +145,10 @@ test.describe('an eclipse in the live view (simulated Moon crossing the simulate
   })
 
   test('More, Eclipse: the mode switches the Moon off, and an eclipse starts the debug trace by itself and says so', async ({ page }) => {
-    test.setTimeout(120_000)
+    test.setTimeout(180_000)
     expect((await page.request.put('/api/optics', { data: { focal_length_mm: 242, focal_multiplier: 1, pixel_size_um: null, binning: 1 } })).ok()).toBe(true)
     await page.goto('/')
-    await expect.poll(async () => (await status(page)).sun?.radius ?? 0, { timeout: 15_000 }).toBeGreaterThan(250)
+    await expect.poll(async () => (await status(page)).sun?.radius ?? 0, { timeout: 30_000 }).toBeGreaterThan(250)
     await page.getByRole('tab', { name: /^More/ }).click()
     const sect = page.locator("[data-tour='more-eclipse']")
     if (!(await sect.evaluate((el) => (el as HTMLDetailsElement).open))) await sect.locator('summary').click()
@@ -151,7 +165,7 @@ test.describe('an eclipse in the live view (simulated Moon crossing the simulate
     // Auto: the Moon appears once fits agree, the trace starts by itself and the owner is told
     await page.getByRole('radio', { name: 'Auto' }).click()
     await expect(page.getByRole('radio', { name: 'Auto' })).toBeChecked()
-    await expect.poll(async () => (await status(page)).occluder?.r ?? 0, { timeout: 25_000 }).toBeGreaterThan(250)
+    await expect.poll(async () => (await status(page)).occluder?.r ?? 0, { timeout: 60_000 }).toBeGreaterThan(250)
     await expect.poll(async () => ((await status(page)) as any).eclipse_settings.trace_running, { timeout: 15_000 }).toBe(true)
     await expect(page.getByText(/Collecting now: a session log with a picture every 5 s/)).toBeVisible()
     expect(JSON.stringify(((await status(page)) as any).notices)).toContain('collecting a debug trace')
@@ -200,7 +214,7 @@ test.describe('an eclipse in the live view (simulated Moon crossing the simulate
     test.setTimeout(150_000)
     expect((await page.request.put('/api/optics', { data: { focal_length_mm: 242, focal_multiplier: 1, pixel_size_um: null, binning: 1 } })).ok()).toBe(true)
     await page.goto('/')
-    await expect.poll(async () => (await status(page)).sun?.radius ?? 0, { timeout: 15_000 }).toBeGreaterThan(250)
+    await expect.poll(async () => (await status(page)).sun?.radius ?? 0, { timeout: 30_000 }).toBeGreaterThan(250)
     await page.getByRole('tab', { name: /^More/ }).click()
     const sect = page.locator("[data-tour='more-eclipse']")
     if (!(await sect.evaluate((el) => (el as HTMLDetailsElement).open))) await sect.locator('summary').click()
