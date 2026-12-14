@@ -143,7 +143,7 @@ A string changed after the review is listed in the pull request that changes it,
 | plate solve, plate solving | plate solve, plate solving | kept; "résoudre" is used for the button's verb (Résoudre) |
 | Go to | Aller à | button and noun ("un Aller à est en cours") |
 | Sync | Synchroniser | |
-| slew | pointer / pointage | Slew pad = Raquette de pointage |
+| slew | pointer / pointage | Slew pad = Raquette de pointage; the Aim tab is **Visée** (Pointage was too long for the tab bar) |
 | tracking | suivi | |
 | guiding | guidage | "Maintenir la position" for *Hold position* |
 | home, Send home, Search home | origine, Renvoyer à l'origine, Chercher l'origine | *Search home* makes a new zero: "Chercher", not "Renvoyer" |
@@ -152,11 +152,12 @@ A string changed after the review is listed in the pull request that changes it,
 | drive (storage) | disque | |
 | optical setup | configuration optique | |
 | site | lieu | |
-| tab names | Caméra, Focus, Pointage, Suivi, Capture, Plus | shortened from Mise au point and Enregistrement, which the tab bar cut at 320 px and on the desktop; the words keep their long form in sentences |
+| tab names | Caméra, Focus, Visée, Suivi, Prise, Plus | shortened from Mise au point, Pointage and Enregistrement, which the tab bar cut at 320 px and on the desktop in a wide font (Linux, the Pi); the words keep their long form in sentences; the rail says Focus and Pointer |
 | Start, Stop, Save, Cancel, Dismiss | Démarrer, Arrêter, Enregistrer, Annuler, Fermer | STOP (the mount's emergency stop) stays "STOP"; the recording's Start button is **Lancer** (one letter less was enough at 320 px with the mode switch) |
 | Still / Video (modes) | Photo / Vidéo | "Image fixe" pushed the Start button over at 320 px; *Keep video* is "Vidéo" ("Vidéo seule" was cut on the Start button); the 15 words list says Image fixe, read it as Photo |
 | lane | voie (*lane* in the HDR sense) | the owner's list kept *lane*; "voie" is clear and short on a 320 px screen |
 | ASCII-like unit `fps` | fps | a unit, kept (the check counts it) |
+| Snap (a single frame) | Image | "Capturer" squeezed the Start button at 320 px |
 | RA / Dec / Alt / Az | AD / Déc / Haut. / Az. | |
 
 **The 15 words that took a decision:** exposition vs pose; clipping (saturation); meridian flip (retournement au méridien); burst (rafale); lane (voie); limb (limbe); focuseur; stack/stacker kept; *Hold position* (Maintenir la position); Home (origine); Park (parquer); *Still* (Photo); *Slew* (pointer); *Go to* (Aller à); *Profile* (Profil; the capital P of the English UI becomes plain Profil).

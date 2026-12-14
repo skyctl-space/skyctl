@@ -20,10 +20,10 @@ test.describe('French, chosen by hand', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await page.getByTestId('lang-switch').selectOption('fr')
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
-    for (const tab of ['Caméra', 'Focus', 'Pointage', 'Suivi', 'Capture', 'Plus']) await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeVisible()
+    for (const tab of ['Caméra', 'Focus', 'Visée', 'Suivi', 'Prise', 'Plus']) await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeVisible()
     await expect(page.getByTestId('lang-switch')).toHaveAttribute('title', 'Langue')
     await page.reload()
-    await expect(page.getByRole('tab', { name: /^Capture/ })).toBeVisible()
+    await expect(page.getByRole('tab', { name: /^Prise/ })).toBeVisible()
     // Automatic goes back to the browser's language (English here)
     await page.getByRole('tab', { name: /^Plus/ }).click()
     await page.getByText('Langue', { exact: true }).first().click()
@@ -58,15 +58,16 @@ test.describe('French, the browser\'s language', () => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
     await expect(page.getByTestId('lang-switch')).toHaveValue('fr')
-    for (const tab of ['Caméra', 'Focus', 'Pointage', 'Suivi', 'Capture', 'Plus']) await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeVisible()
+    for (const tab of ['Caméra', 'Focus', 'Visée', 'Suivi', 'Prise', 'Plus']) await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeVisible()
     // a whole screen is French: the Record tab's headings and buttons
-    await page.getByRole('tab', { name: /^Capture/ }).click()
+    await page.getByRole('tab', { name: /^Prise/ }).click()
     await expect(page.getByText('Quoi enregistrer')).toBeVisible()
   })
 
   // the screens a person meets first, at the two narrow phone widths: nothing wider than the screen, nothing cut short with an ellipsis
   for (const width of [320, 360]) {
     test(`${width} px: the tabs do not overflow sideways and no text is cut`, async ({ page }) => {
+      await wideFonts(page)
       await page.setViewportSize({ width, height: 700 })
       await page.goto('/')
       await expect(page.getByRole('tab', { name: /^Caméra/ })).toBeVisible()
@@ -86,6 +87,7 @@ test.describe('French, the browser\'s language', () => {
   }
 
   test('desktop: the tabs do not overflow and the page does not grow sideways', async ({ page }) => {
+    await wideFonts(page)
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.goto('/')
     for (const tab of ['tab-camera', 'tab-aim', 'tab-track', 'tab-record', 'tab-more']) {
@@ -114,7 +116,7 @@ test.describe('French, the browser\'s language', () => {
     // the server's answer is made up here (the keys and parameters are the real ones): what is checked is how the page says it
     await page.route('**/api/mount/tracking', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'the meridian flip did not finish cleanly: the recording was NOT resumed, check the Sun and restart it', key: 'error.the_meridian_flip_did_not_finish', params: { noun: 'Sun' } }) }))
     await page.goto('/')
-    await page.getByRole('tab', { name: /^Pointage/ }).click()
+    await page.getByRole('tab', { name: /^Visée/ }).click()
     await page.getByRole('switch', { name: /^Suivi/ }).click()
     await expect(page.getByText(/le retournement au méridien ne s.est pas terminé correctement/)).toBeVisible()
     await expect(page.getByText(/vérifiez l.objet \(Soleil\)/)).toBeVisible()
@@ -131,6 +133,8 @@ test.describe('French, the browser\'s language', () => {
     await expect(page.locator('.tour-card')).toContainText("C'est ce que voit la caméra")
     await expect(page.locator('.tour-card').getByRole('button', { name: 'Suivant' })).toBeVisible()
     await page.locator('.tour-card').getByRole('button', { name: 'Passer' }).click()
+    await expect(page.locator('.tour-card')).toHaveCount(0)
+    await page.reload()
     // the glossary: French terms, and a kept English term drawn in italics
     await page.getByRole('button', { name: /^Guides/ }).click()
     await page.getByRole('dialog', { name: 'Guides' }).getByRole('button', { name: 'Glossaire des termes' }).click()
@@ -156,6 +160,11 @@ test.describe('French, the browser\'s language', () => {
     expect([bursts(0), bursts(1), bursts(2)]).toEqual(['0 rafale', '1 rafale', '2 rafales'])
   })
 })
+
+/** The fonts of a Linux runner or a Pi are wider than a Mac's: the layout is checked with a wide font (Verdana, DejaVu Sans) as the tour's test does. */
+async function wideFonts(page: Page) {
+  await page.addInitScript(() => { const st = document.createElement('style'); st.textContent = '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; letter-spacing: .02em !important }'; document.addEventListener('DOMContentLoaded', () => document.head.appendChild(st)) })
+}
 
 /** How far the page is wider than the screen, and the visible texts that an ellipsis cuts (not the summaries `.disc-sum` and `.rr-v`: they are cut by design, in English too). */
 async function overflow(page: Page) {
