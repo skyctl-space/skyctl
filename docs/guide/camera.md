@@ -81,6 +81,8 @@ The Camera tab has one row, **Flats and darks**, with one line of status (*Flat 
 2. Put the flat cap or a diffuser on and check the level.
 3. Press *Capture*.
 
+The *Target level (%)* field says its range under it: at least 10 % and at most 90 % of full scale. A value outside it (for example 2, as another program's tolerance may be written) is moved into the range as soon as you leave the field, and a line says so ("2 % is below the lowest target level (10 to 90 %): raised to 10 %."). The same is done when you press *Start flats...*.
+
 The exposure is found automatically (about 50 % of full scale; with a dim diffuser it may be seconds: take [flat darks](#flat-darks) afterwards). The master flat is written and applied to the live view, and the Status overlay shows *Flat: applied*. Recordings stay raw. A switch (*Apply flat to the live view*) turns the correction of the live view on or off, and the master flat is remembered across restarts. While flats or darks are taken the sheet closes and the status bar shows the progress. Details: [Capture formats](../reference/capture-formats.md#flats).
 
 ### Flat darks
