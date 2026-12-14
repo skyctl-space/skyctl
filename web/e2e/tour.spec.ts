@@ -67,7 +67,8 @@ test('a jargon word opens its meaning and the glossary finds it', async ({ page 
   await page.getByRole('button', { name: 'What is Clipping?' }).click()
   const bubble = page.getByRole('dialog', { name: 'Clipping' })
   await expect(bubble).toContainText('pure white')
-  await page.locator('.tour-card h2').click() // a tap elsewhere closes it
+  const card = (await page.locator('.tour-card').boundingBox())!
+  await page.mouse.click(card.x + card.width - 6, card.y + 6) // a tap elsewhere closes it (the title may be under the bubble)
   await expect(bubble).toHaveCount(0)
   await page.keyboard.press('Escape')
   await openGuides(page)
@@ -165,8 +166,7 @@ test('the panel can be dragged by its handle, stays inside the screen, and Next 
   const title = await page.locator('.tour-card h2').textContent()
   await page.locator('.tour-btns .primary').click()
   await expect(page.locator('.tour-card h2')).not.toHaveText(title!)
-  const after = await panelBox(page)
-  expect(Math.abs(after.x - edge.x)).toBeLessThan(2); expect(Math.abs(after.y - edge.y)).toBeLessThan(2)
+  await expect.poll(async () => { const a = await panelBox(page); return Math.abs(a.x - edge.x) < 2 && Math.abs(a.y - edge.y) < 2 }, { message: 'the dragged place is kept when the step changes (once the panel has settled)' }).toBe(true)
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.locator('.tour-card h2')).toHaveText(title!)
 })

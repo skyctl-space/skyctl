@@ -16,6 +16,7 @@ export async function resetSimulators(page: Page) {
   await stopCapture(page)
   // a calibration, guiding or a tracker left running by an earlier (possibly failed) test disturbs every test after it
   await post('/guiding/stop'); await post('/tracking/stop')
+  await post('/notices/ack') // a notice an earlier test left (a pad lease that expired after it ended) would take the status bar from every test after it
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).guiding?.state, { timeout: 15_000 }).not.toBe('calibrating')
   await put('/storage/reserve', { gb: 2 }) // the test server records to its own disk: keep its reserve small (a CI runner has little free)
   await post('/rotator/close') // the rail button of a rotator left connected by an earlier test would change the rail for every test after it
