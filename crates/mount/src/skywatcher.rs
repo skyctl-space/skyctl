@@ -129,13 +129,12 @@ impl SkyWatcher<Box<dyn serialport::SerialPort>> {
     pub fn open(device: &str) -> Result<Self> {
         let mut last = String::new();
         for baud in BAUDS {
-            let port = serialport::new(device, baud)
+            let port = rustflare_core::serial::open(serialport::new(device, baud)
                 .data_bits(serialport::DataBits::Eight)
                 .flow_control(serialport::FlowControl::None)
                 .parity(serialport::Parity::None)
                 .stop_bits(serialport::StopBits::One)
-                .timeout(REPLY_TIMEOUT)
-                .open()
+                .timeout(REPLY_TIMEOUT))
                 .map_err(|e| Error::Mount(format!("opening {device}: {e}")))?;
             match SkyWatcher::new(port, device) {
                 Ok(m) => return Ok(m),
@@ -149,7 +148,7 @@ impl SkyWatcher<Box<dyn serialport::SerialPort>> {
 /// Asks a serial port whether a Sky-Watcher motor controller is behind it (read-only: `:e1`, at 115200 and then 9600 baud). Returns the model.
 pub fn probe(device: &str) -> Option<String> {
     for baud in BAUDS {
-        let mut port = serialport::new(device, baud).timeout(Duration::from_millis(500)).open().ok()?;
+        let mut port = rustflare_core::serial::open_simple(device, baud, Duration::from_millis(500)).ok()?;
         if let Ok(v) = talk(&mut port, 'e', 1, "") {
             if let Some(m) = model_from_version(&v) { return Some(m); }
         }

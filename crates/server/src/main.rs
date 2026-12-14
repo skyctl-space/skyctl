@@ -19,6 +19,7 @@ mod catalog;
 mod asynclog;
 mod config;
 mod engine;
+mod heartbeat;
 mod occluder;
 #[cfg(test)]
 mod eclipse_tests;
@@ -102,6 +103,17 @@ async fn main() -> std::io::Result<()> {
     let demand = std::sync::Arc::new(preview::Demand::default());
     let (handle, engine_thread) = engine::spawn(storage.clone(), stretch.clone(), demand.clone());
     stack_api::spawn_watchdog(storage.config_file().parent().map(|p| p.to_path_buf()).unwrap_or_default());
+    {
+        // a frozen engine is written to the log even when nobody has the page open
+        let h = handle.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                let mut s = status::Status::default();
+                h.mark_stall(&mut s);
+            }
+        });
+    }
     let app = api::router(api::AppState { engine: handle, storage, stretch, demand }, args.web_dir);
 
     let app = if args.password.is_empty() {

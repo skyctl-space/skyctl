@@ -1571,8 +1571,10 @@ dependencies = [
 name = "rustflare-core"
 version = "0.24.0"
 dependencies = [
+ "libc",
  "schemars",
  "serde",
+ "serialport",
  "thiserror 1.0.69",
 ]
 

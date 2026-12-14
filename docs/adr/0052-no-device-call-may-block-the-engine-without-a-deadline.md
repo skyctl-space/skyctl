@@ -1,0 +1,39 @@
+# 0052. No device call may block the engine without a deadline, and a stalled engine says so
+
+- Status: Accepted (pty pairs, mock ports and mocked statuses only; not run with a real adapter that vanishes mid-command)
+- Date: 2026-12-14
+- Refines: [0004](0004-engine-actor-and-transport.md) (one engine thread owns the hardware), [0030](0030-confirm-our-own-stops-never-interfere.md)
+- Issue: #427
+
+## Context
+
+A Gemini flat cover on a CH341 USB serial adapter dropped off the bus in the middle of `POST /api/flat-cover/cap`. The command never answered, the engine thread slept in the kernel (almost certainly in the write to the vanished port), the frame counter stopped, and `/api/status` went on serving the last values, so the page looked fine. Nothing was logged. Only a restart ended it. The same panel unplugged while idle, a few hours before, was handled well: the next read failed, the engine said "stopped answering" and reconnected by itself.
+
+The engine thread owns every device (ADR 0004), so one device call that does not return is every device not answering, a recording included.
+
+## Decision
+
+1. **A call to a device from the engine thread has a deadline.** A driver whose transport can give one gets it from the kernel or the library, and the deadline surfaces as the driver's normal error, which the engine already turns into a notice ("The flat cover (...) stopped answering (...). It is reconnected by itself when it is back.") and a reconnect.
+2. **Serial ports** (every ZWO, iOptron, OnStep and Sky-Watcher mount, the Gemini focuser and the Gemini flat cover) are opened only through `rustflare_core::serial::open`. `serialport` clears `O_NONBLOCK` after it opens a port, so its write, which polls for room with the port's timeout and then writes, is a blocking write in the kernel, and a write to an adapter that has vanished can sleep without end. `open` keeps the descriptor non-blocking: a read or a write waits at most the port's timeout and then fails with `TimedOut` or `WouldBlock`. The drivers' `write_all`/`read` errors were already `Error::Mount`/`Focuser`/`Cover`, so the existing handling applies. Nothing calls `flush` (`tcdrain`) on these ports, and nothing may: it has no deadline of its own.
+3. **The engine has a heartbeat** (`crates/server/src/heartbeat.rs`). The engine stamps it on every turn of its loop and on every publish. `/api/status` and the WebSocket are answered by the HTTP side, which reads the heartbeat itself and sets `engine_stalled_s` (seconds, or null) when the last stamp is more than 5 s old; it needs no engine thread, which is the point. The WebSocket looks once a second and sends while stalled, so the page counts the seconds. The first sighting of a stall is one `error` log line (a task in `main` looks every 2 s, so it is written even with no page open); when the engine turns again after more than 5 s it writes one `warn` line and the event `engine_stalled` with the length.
+4. **The page says it** in the status bar (the reserved line, not a layout shift, [ADR 0022](0022-fixed-view-and-overlay-chips.md)): "The engine has not answered for N s: the last values below are old". It has no Dismiss: it is true until the engine turns, and it is the reason every other value is old. There is no restart action: the owner decides, and a restart during a recording is the owner's call.
+
+## What still can block, and why it is left (the exceptions)
+
+Each is a call the engine makes on a library or an OS that has no deadline to give. The heartbeat is what makes them visible; none of them can be bounded without a thread per call that would be abandoned (a leaked thread holding a device handle the engine then cannot reopen), which is not cheap or safe enough to add without a device to test on.
+
+| Where | Why no deadline |
+|---|---|
+| Camera SDK calls (ZWO `libASICamera2`, Player One, ToupTek): `capture`, controls, open and close | Vendor libraries; exposures wait in slices of a second, but a hang inside the library is not interruptible. |
+| Filter wheel (ZWO EFW, ToupTek, Player One), rotator (ZWO CAA) and EAF focuser | Vendor SDK calls, the same. |
+| Closing a serial port (the drop of the port) | The kernel's `close` on a tty can wait for the output to drain (`closing_wait`). A port that vanished usually fails it at once; not tested. |
+| Bluetooth mounts (`crates/mount/src/ble`) | Not a kernel port: BlueZ over D-Bus with a method timeout (`CALL_TIMEOUT`) and a read timeout on every exchange, a 4 s deadline for the opener. Already bounded. |
+| The capture drive (writes by the recorder's own thread) | Not the engine thread: a stuck drive stops the recorder's queue, which the app reports as a lost drive (`usb_trouble`). |
+
+A new driver follows the rule: open a serial port through `rustflare_core::serial`, give it a timeout, and never call a function that has none from the engine. A call that cannot be bounded goes in the table above.
+
+## Not done on purpose
+
+- No watchdog that restarts the engine or the process. A restart can end a recording; whether to do it is the owner's.
+- No abandoned-thread wrapper around the vendor calls (see above).
+- A read that gets a byte every few hundred milliseconds for ever is still bounded only per byte; no device does that, and the drivers' answers have a length limit.

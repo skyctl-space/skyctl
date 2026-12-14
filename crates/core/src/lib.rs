@@ -12,6 +12,7 @@ pub mod frame;
 pub mod geom;
 pub mod mount;
 pub mod rotator;
+pub mod serial;
 pub mod sim;
 pub mod vendorlib;
 

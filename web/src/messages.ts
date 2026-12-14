@@ -21,6 +21,8 @@ export interface Message {
   action?: { label: string; go: MessageGo; path?: string }
   /** Good to know while planning a recording: shown only while the Record tab is open (but a dismissal is kept either way). */
   recordOnly?: boolean
+  /** Cannot be dismissed: it is true now and says why every value is old (the engine stalled). */
+  fixed?: boolean
 }
 
 /** What the Record tab's plan found out about the drive (the form lives there): how long the RAM buffer lasts at full camera speed, or null when the plan is fine. */
@@ -43,6 +45,9 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const held = !!status.guiding?.held
   const c = status.capture
   const cam = status.camera
+  const stalled = status.engine_stalled_s
+  if (stalled != null) out.push({ id: 'engine.stalled', sig: 'stalled', severity: 'bad', fixed: true, text: `The engine has not answered for ${Math.round(stalled)} s: the last values below are old`,
+    detail: 'A device call is not returning (a USB serial adapter that vanished in the middle of a command is the usual cause), so the engine has stopped updating and nothing you press is carried out. Check the USB cables and unplug and replug the device that has just been used. If it does not come back, restart RustFlare. The event log (GET /api/debug/events) says what it was doing last.' })
   if (status.error && !(lost && /^tracking lost/i.test(status.error))) out.push({ id: 'error', sig: status.error, severity: 'bad', text: explainStatus(status.error) })
   // a camera that is plugged in and cannot be listed for want of its library: the worst kind of silent failure, so it is first
   for (const p of status.camera_sdk ?? []) {

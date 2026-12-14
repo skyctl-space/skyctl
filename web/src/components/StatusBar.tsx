@@ -3,7 +3,7 @@ import { api, Status, StorageInfo, reportError, useUiError } from '../api'
 import { Message, messagesFor, Severity, useDismissed, usePlanProblem } from '../messages'
 import { Saved } from '../saved'
 
-type Entry = { key: string; tone: Severity; text: string; detail?: string; action?: Message['action']; at?: string; dismiss: () => void }
+type Entry = { key: string; tone: Severity; text: string; detail?: string; action?: Message['action']; at?: string; dismiss: (() => void) | null }
 const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
 
 /**
@@ -22,7 +22,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
   const entries: Entry[] = [
     ...(uiError ? [{ key: 'ui', tone: 'bad' as const, text: uiError, dismiss: clearUiError }] : []),
     ...notices.map((n) => ({ key: `n${n.id}`, tone: (n.level === 'error' ? 'bad' : 'warn') as Severity, text: n.text, at: n.at, dismiss: () => void ack(n.id) })),
-    ...messages.filter((m) => !dismissed(m) && (onRecordTab || !m.recordOnly)).map((m) => ({ key: m.id, tone: m.severity, text: m.text, detail: m.detail, action: m.action, dismiss: () => dismissMsg(m) })),
+    ...messages.filter((m) => !dismissed(m) && (onRecordTab || !m.recordOnly)).map((m) => ({ key: m.id, tone: m.severity, text: m.text, detail: m.detail, action: m.action, dismiss: m.fixed ? null : () => dismissMsg(m) })),
   ].sort((a, b) => RANK[a.tone] - RANK[b.tone])
   const first = entries[0]
   const tone = first?.tone ?? ''
@@ -42,7 +42,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
       ) : <span className="sbar-btn"><span className="sbar-idle">Ready</span></span>}
       {status?.version && <span className="sbar-ver" title="RustFlare version">v{status.version}</span>}
       {first?.action && <button type="button" className="sbar-dismiss sbar-action" onClick={act(first.action)}>{first.action.label}</button>}
-      {first && <button type="button" className="sbar-dismiss" title="Hide this message (it comes back if it happens again)" onClick={done(first.dismiss)}>Dismiss</button>}
+      {first?.dismiss && <button type="button" className="sbar-dismiss" title="Hide this message (it comes back if it happens again)" onClick={done(first.dismiss)}>Dismiss</button>}
       {open && first && (
         <div className="sbar-pop">
           {entries.map((e) => (
@@ -51,7 +51,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
               {e.detail && <p className="sbar-detail">{e.detail}</p>}
               <div className="sbar-msg-actions">
                 {e.action && <button type="button" className="link" onClick={act(e.action)}>{e.action.label}</button>}
-                <button type="button" className="link" onClick={() => { if (entries.length <= 1) setOpen(false); e.dismiss() }}>Dismiss</button>
+                {e.dismiss && <button type="button" className="link" onClick={() => { if (entries.length <= 1) setOpen(false); e.dismiss?.() }}>Dismiss</button>}
               </div>
             </div>
           ))}

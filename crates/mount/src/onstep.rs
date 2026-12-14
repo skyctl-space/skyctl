@@ -78,13 +78,12 @@ impl OnStep<Box<dyn serialport::SerialPort>> {
     pub fn open(device: &str) -> Result<Self> {
         let mut last = String::new();
         for baud in BAUDS {
-            let port = serialport::new(device, baud)
+            let port = rustflare_core::serial::open(serialport::new(device, baud)
                 .data_bits(serialport::DataBits::Eight)
                 .flow_control(serialport::FlowControl::None)
                 .parity(serialport::Parity::None)
                 .stop_bits(serialport::StopBits::One)
-                .timeout(REPLY_TIMEOUT)
-                .open()
+                .timeout(REPLY_TIMEOUT))
                 .map_err(|e| Error::Mount(format!("opening {device}: {e}")))?;
             std::thread::sleep(BOOT_WAIT);
             match OnStep::new(port, device) {
@@ -99,7 +98,7 @@ impl OnStep<Box<dyn serialport::SerialPort>> {
 /// Asks a serial port whether an OnStep controller is behind it (read-only: `:GVP#`, at 9600 and then 115200 baud). Returns "OnStep" and its version.
 pub fn probe(device: &str) -> Option<String> {
     for baud in BAUDS {
-        let mut port = serialport::new(device, baud).timeout(REPLY_TIMEOUT).open().ok()?;
+        let mut port = rustflare_core::serial::open_simple(device, baud, REPLY_TIMEOUT).ok()?;
         std::thread::sleep(BOOT_WAIT);
         if let Ok(r) = send(&mut port, ":GVP#", Reply::Hash) {
             if is_onstep(&String::from_utf8_lossy(&r)) {

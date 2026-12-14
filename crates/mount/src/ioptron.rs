@@ -102,13 +102,12 @@ pub struct Ioptron<P: Port> {
 
 impl Ioptron<Box<dyn serialport::SerialPort>> {
     pub fn open(device: &str) -> Result<Self> {
-        let port = serialport::new(device, 115_200)
+        let port = rustflare_core::serial::open(serialport::new(device, 115_200)
             .data_bits(serialport::DataBits::Eight)
             .flow_control(serialport::FlowControl::None)
             .parity(serialport::Parity::None)
             .stop_bits(serialport::StopBits::One)
-            .timeout(REPLY_TIMEOUT)
-            .open()
+            .timeout(REPLY_TIMEOUT))
             .map_err(|e| Error::Mount(format!("opening {device}: {e}")))?;
         Ioptron::new(port, device)
     }
@@ -116,7 +115,7 @@ impl Ioptron<Box<dyn serialport::SerialPort>> {
 
 /// Asks a serial port whether an iOptron mount is behind it (read-only: `:MountInfo#` at 115200 baud). Returns the model name.
 pub fn probe(device: &str) -> Option<String> {
-    let mut port = serialport::new(device, 115_200).timeout(Duration::from_millis(400)).open().ok()?;
+    let mut port = rustflare_core::serial::open_simple(device, 115_200, Duration::from_millis(400)).ok()?;
     let r = send(&mut port, ":MountInfo#", Reply::Fixed(4)).ok()?;
     let code = String::from_utf8_lossy(&r).to_string();
     (code.len() == 4 && code.bytes().all(|b| b.is_ascii_digit())).then(|| model_name(&code))

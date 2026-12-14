@@ -447,9 +447,26 @@ pub struct Handle {
     tx: mpsc::Sender<Request>,
     pub status: watch::Receiver<Status>,
     pub preview: watch::Receiver<Option<Arc<Vec<u8>>>>,
+    /// The engine's last turn: read without the engine thread, so it still works when the engine sleeps in a device call.
+    pub heartbeat: Arc<crate::heartbeat::Heartbeat>,
 }
 
 impl Handle {
+    /// The status as the HTTP side must show it: the last published one, with `engine_stalled_s` set from the heartbeat.
+    pub fn status_now(&self) -> Status {
+        let mut s = self.status.borrow().clone();
+        self.mark_stall(&mut s);
+        s
+    }
+
+    /// Sets `engine_stalled_s` on a status (and logs the first sight of a stall).
+    pub fn mark_stall(&self, s: &mut Status) {
+        s.engine_stalled_s = self.heartbeat.stalled_s(crate::heartbeat::STALL_AFTER);
+        if let Some(secs) = s.engine_stalled_s {
+            if self.heartbeat.first_sight() { log::error!("the engine has not turned for {secs:.0} s: a device call is not returning, and the status below is old"); }
+        }
+    }
+
     pub async fn call(&self, cmd: Command) -> Reply {
         let (reply, rx) = oneshot::channel();
         self.tx.send(Request { cmd, reply }).map_err(|_| "engine stopped".to_string())?;
@@ -1176,6 +1193,8 @@ pub struct Engine {
     demand: Arc<preview::Demand>,
     slog: crate::sessionlog::SessionLog,
     last_preview: Instant,
+    /// Stamped on every turn of the loop and every publish; the HTTP side reads it to say the engine stalled (ADR 0052).
+    heartbeat: Arc<crate::heartbeat::Heartbeat>,
     last_publish: Instant,
     last_temp: Instant,
     fps_ema: f64,
@@ -1189,6 +1208,7 @@ pub fn spawn(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::AtomicBool>,
 
 /// As `spawn`, with the simulated sky given: a test that holds a clone of it can read where the simulated Sun really is.
 pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::AtomicBool>, demand: Arc<preview::Demand>, sky: SimSky) -> (Handle, std::thread::JoinHandle<()>) {
+    let heartbeat = Arc::new(crate::heartbeat::Heartbeat::default());
     let (tx, rx) = mpsc::channel();
     let guide_params = load_guide_params(&storage);
     let mut first_status = Status::default();
@@ -1461,13 +1481,14 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         demand,
         slog: Default::default(),
         last_preview: Instant::now(),
+        heartbeat: heartbeat.clone(),
         last_publish: Instant::now(),
         last_temp: Instant::now(),
         fps_ema: 0.0,
         last_frame_at: None,
     };
     let jh = std::thread::Builder::new().name("engine".into()).spawn(move || engine.run(rx)).expect("spawn engine");
-    (Handle { tx, status: status_rx, preview: jpeg_rx }, jh)
+    (Handle { tx, status: status_rx, preview: jpeg_rx, heartbeat }, jh)
 }
 
 fn s<E: std::fmt::Display>(e: E) -> String { e.to_string() }
@@ -1567,6 +1588,7 @@ impl Engine {
         self.load_solver_settings();
         self.publish();
         loop {
+            self.beat();
             self.poll_sink();
             self.poll_stack();
             self.retry_calibration();
@@ -1653,6 +1675,16 @@ impl Engine {
                 }
                 Err(e) => self.camera_failed(e),
             }
+        }
+    }
+
+    /// Stamps the heartbeat. A gap of more than the stall threshold since the last stamp means a device call held the engine: the log and the events say how long.
+    fn beat(&self) {
+        let gap = self.heartbeat.beat();
+        if gap >= crate::heartbeat::STALL_AFTER {
+            self.heartbeat.recovered();
+            log::warn!("the engine turned again after {:.1} s without a turn (a device call held it)", gap.as_secs_f64());
+            self.event("engine_stalled", json!({ "seconds": (gap.as_secs_f64() * 10.0).round() / 10.0 }));
         }
     }
 
@@ -2723,6 +2755,7 @@ impl Engine {
     }
 
     fn publish(&mut self) {
+        self.beat();
         self.refresh_focuser_status(); // the active optical setup (and where it was in focus) may have changed
         self.refresh_optics();
         self.refresh_solver_status(false);

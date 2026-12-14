@@ -124,6 +124,8 @@ export interface Status {
   notices?: Notice[]
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null
+  /** Seconds since the engine last turned, when over 5: a device call is not returning and every value here is old. Absent or null while healthy (ADR 0052). */
+  engine_stalled_s?: number | null
   /** The camera opened but gave no picture several times in a row, so the app stopped reconnecting it; absent until then, cleared by opening the camera again by hand. */
   camera_gave_up?: { last_error: string; tries: number; at: number } | null
   /** A camera on the USB bus that cannot be used because the maker's library is missing or would not load, with what to do. */
