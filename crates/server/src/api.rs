@@ -162,6 +162,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/diag/download", get(crate::diag_api::download))
         .route("/api/debug/internal/*path", get(debug_internal))
         .route("/api/debug/events", get(debug_events))
+        .route("/api/events", get(journal_events))
         .route("/api/debug/mount", get(debug_mount))
         .route("/api/capture/darks", post(capture_darks))
         .route("/api/capture/flat-darks", post(capture_flat_darks))
@@ -234,25 +235,132 @@ async fn ws(State(st): State<AppState>, up: WebSocketUpgrade) -> Res {
     up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone()))
 }
 
+/// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
+/// longer holds the first one wanted, or (`epoch_changed`) when `epoch` is given and is not this run of the server (the seqs started again).
+async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Json<Value> {
+    let j = &st.engine.journal;
+    let since: u64 = q.get("since").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let limit: usize = q.get("limit").and_then(|v| v.parse().ok()).unwrap_or(crate::journal::DEFAULT_LIMIT);
+    // a wrong or old epoch is a normal answer (200) with a gap and the events from the start of the ring, never an error
+    let changed = q.get("epoch").is_some_and(|e| e != j.epoch());
+    let page = j.since(if changed { 0 } else { since }, limit);
+    let gap = if changed { Some(crate::journal::gap_json(j.epoch(), 1, page.head, "epoch_changed")) } else { page.gap.map(|(a, b)| crate::journal::gap_json(j.epoch(), a, b, "aged_out")) };
+    Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": page.events, "gap": gap }))
+}
+
 async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle) {
     let mut rx = engine.status.clone();
+    let mut jrx = engine.journal.subscribe();
     let mut was_stalled: bool;
+    let mut feed = JournalFeed::default();
+    let mut skip_status = false;
     loop {
-        let mut now = rx.borrow_and_update().clone();
-        engine.mark_stall(&mut now);
-        was_stalled = now.engine_stalled_s.is_some();
-        let txt = serde_json::to_string(&now).unwrap_or_default();
-        if sock.send(Message::Text(txt)).await.is_err() {
-            return;
+        if !skip_status {
+            let mut now = rx.borrow_and_update().clone();
+            engine.mark_stall(&mut now);
+            was_stalled = now.engine_stalled_s.is_some();
+            let txt = serde_json::to_string(&now).unwrap_or_default();
+            if sock.send(Message::Text(txt)).await.is_err() {
+                return;
+            }
+        } else {
+            was_stalled = engine.heartbeat.stalled_s(crate::heartbeat::STALL_AFTER).is_some();
         }
+        skip_status = false;
         tokio::select! {
             r = rx.changed() => { if r.is_err() { return; } }
             // a frozen engine publishes nothing: look once a second, and say so (the page counts the seconds) only while it is stalled
             _ = tokio::time::sleep(Duration::from_secs(1)) => { if engine.heartbeat.age() <= crate::heartbeat::STALL_AFTER && !was_stalled { continue; } }
-            m = sock.recv() => { if matches!(m, None | Some(Err(_)) | Some(Ok(Message::Close(_)))) { return; } }
+            // events are not throttled like the status (a flood is capped per second, with a gap marker)
+            _ = jrx.changed(), if feed.cursor.is_some() => {
+                if feed.pump(&mut sock, &engine.journal).await.is_err() { return; }
+                skip_status = true;
+                continue;
+            }
+            m = sock.recv() => match m {
+                None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
+                Some(Ok(Message::Text(t))) => {
+                    if feed.hello(&t, &mut sock, &engine.journal).await.is_err() { return; }
+                    skip_status = true;
+                    continue;
+                }
+                _ => {}
+            },
         }
         // at most ~7 updates/s per client
         tokio::time::sleep(Duration::from_millis(140)).await;
+    }
+}
+
+/// What one WebSocket client has been sent of the journal (ADR 0054). Nothing but the bare status is sent until the client says
+/// `{"type":"hello","resume":{"epoch":"...","since":N}}` (the `resume` is optional: without it the client gets live events only); a client that
+/// never says hello (every page loaded before the journal existed) gets exactly the stream it always got. After a hello every journal message
+/// has a top-level `type`: `welcome`, `event`, `gap`. The status stays bare. A hello carries no secret (authentication is at the upgrade).
+#[derive(Default)]
+struct JournalFeed {
+    /// The seq of the last event sent (or skipped with a gap marker); None until the client said hello.
+    cursor: Option<u64>,
+    window_start: Option<std::time::Instant>,
+    sent_in_window: usize,
+}
+
+impl JournalFeed {
+    async fn hello(&mut self, text: &str, sock: &mut WebSocket, j: &crate::journal::Journal) -> Result<(), axum::Error> {
+        let Ok(v) = serde_json::from_str::<Value>(text) else { return Ok(()) };
+        if v.get("type").and_then(Value::as_str) != Some("hello") { return Ok(()) }
+        let welcome = json!({ "type": "welcome", "proto": 1, "box_id": j.box_id(), "epoch": j.epoch(), "head": j.head(),
+            "server_time_unix_ms": chrono::Utc::now().timestamp_millis(), "role": "admin" });
+        sock.send(Message::Text(welcome.to_string())).await?;
+        match v.get("resume") {
+            None => self.cursor = Some(j.head()),
+            Some(r) => {
+                let since = r.get("since").and_then(Value::as_u64).unwrap_or(0);
+                if r.get("epoch").and_then(Value::as_str).is_none_or(|e| e == j.epoch()) {
+                    self.cursor = Some(since.min(j.head()));
+                } else {
+                    // the server restarted (or the client's epoch is made up): its seqs mean nothing now. Say so, then send what this run has journalled.
+                    self.cursor = Some(0);
+                    sock.send(Message::Text(crate::journal::gap_json(j.epoch(), 1, j.head(), "epoch_changed").to_string())).await?;
+                }
+            }
+        }
+        self.pump(sock, j).await
+    }
+
+    async fn pump(&mut self, sock: &mut WebSocket, j: &crate::journal::Journal) -> Result<(), axum::Error> {
+        loop {
+            let Some(cur) = self.cursor else { return Ok(()) };
+            let page = j.since(cur, crate::journal::DEFAULT_LIMIT);
+            if let Some((a, b)) = page.gap {
+                sock.send(Message::Text(crate::journal::gap_json(j.epoch(), a, b, "aged_out").to_string())).await?;
+            }
+            let mut dropped: Option<(u64, u64)> = None;
+            let mut last = cur;
+            for e in page.events {
+                let seq = e["seq"].as_u64().unwrap_or(last);
+                if self.window_start.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+                    self.window_start = Some(std::time::Instant::now());
+                    self.sent_in_window = 0;
+                }
+                if self.sent_in_window >= crate::journal::WS_EVENTS_PER_SECOND {
+                    dropped = Some(dropped.map_or((seq, seq), |(a, _)| (a, seq)));
+                } else {
+                    if let Some((a, b)) = dropped.take() {
+                        sock.send(Message::Text(crate::journal::gap_json(j.epoch(), a, b, "dropped").to_string())).await?;
+                    }
+                    self.sent_in_window += 1;
+                    let mut e = e;
+                    if let Some(o) = e.as_object_mut() { o.insert("type".into(), json!("event")); }
+                    sock.send(Message::Text(e.to_string())).await?;
+                }
+                last = seq;
+            }
+            if let Some((a, b)) = dropped {
+                sock.send(Message::Text(crate::journal::gap_json(j.epoch(), a, b, "dropped").to_string())).await?;
+            }
+            self.cursor = Some(last);
+            if !page.more { return Ok(()); }
+        }
     }
 }
 
@@ -1506,5 +1614,152 @@ mod stall_tests {
         // the engine turns again: the field is gone
         held.heartbeat.beat();
         assert_eq!(get_status(held, &dir).await["engine_stalled_s"], Value::Null);
+    }
+}
+
+#[cfg(test)]
+mod journal_ws_tests {
+    use super::*;
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message as M;
+
+    fn app_for(engine: crate::engine::Handle, dir: &std::path::Path) -> Router {
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        router(AppState { engine, storage, stretch: Default::default(), demand: Default::default() }, dir.to_path_buf())
+    }
+
+    async fn serve(engine: crate::engine::Handle, dir: &std::path::Path) -> std::net::SocketAddr {
+        let app = app_for(engine, dir);
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let a = l.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        a
+    }
+
+    type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+    async fn next_json(ws: &mut Ws) -> Value {
+        loop {
+            if let M::Text(t) = tokio::time::timeout(Duration::from_secs(5), ws.next()).await.expect("a message in time").unwrap().unwrap() {
+                return serde_json::from_str(&t).unwrap();
+            }
+        }
+    }
+    /// The next message that is an event or a gap (not a status snapshot, not the welcome).
+    async fn next_journal(ws: &mut Ws) -> Value {
+        loop {
+            let v = next_json(ws).await;
+            if matches!(v["type"].as_str(), Some("event") | Some("gap")) { return v; }
+        }
+    }
+    async fn welcome(ws: &mut Ws) -> Value {
+        loop {
+            let v = next_json(ws).await;
+            if v["type"] == "welcome" { return v; }
+            assert!(v.get("version").is_some(), "before the welcome only statuses come: {v}");
+        }
+    }
+
+    fn setup(name: &str) -> (std::path::PathBuf, crate::engine::Handle) {
+        let dir = std::env::temp_dir().join(format!("rf-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn(storage, Default::default(), Default::default());
+        (dir, h)
+    }
+
+    #[tokio::test]
+    async fn a_client_that_never_says_hello_gets_bare_status_snapshots_and_nothing_else() {
+        let (dir, h) = setup("ws-old");
+        h.journal.append(json!({ "event": "x", "detail": {} }));
+        let a = serve(h.clone(), &dir).await;
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{a}/api/ws")).await.unwrap();
+        let first = next_json(&mut ws).await;
+        assert!(first.get("version").is_some() && first["epoch"] == h.journal.epoch(), "the first message is the status snapshot");
+        // the old-style message of the first draft is not a hello either
+        ws.send(M::Text(json!({ "resume": { "epoch": h.journal.epoch(), "since": 0 } }).to_string())).await.unwrap();
+        h.journal.append(json!({ "event": "y", "detail": {} }));
+        for _ in 0..4 {
+            let v = next_json(&mut ws).await;
+            assert!(v.get("type").is_none() && v.get("version").is_some(), "only a bare status, as before the journal existed: {v}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_client_that_resumes_gets_exactly_the_events_it_missed_then_the_live_ones() {
+        let (dir, h) = setup("ws-resume");
+        // the engine journals things of its own now and then: follow our own events by their seq
+        let seqs: Vec<u64> = (0..5).map(|i| h.journal.append(json!({ "event": "mine", "detail": { "i": i } }))["seq"].as_u64().unwrap()).collect();
+        let a = serve(h.clone(), &dir).await;
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{a}/api/ws")).await.unwrap();
+        assert!(next_json(&mut ws).await.get("version").is_some());
+        // the client saw up to the second of ours
+        ws.send(M::Text(json!({ "type": "hello", "resume": { "epoch": h.journal.epoch(), "since": seqs[1] } }).to_string())).await.unwrap();
+        let w = welcome(&mut ws).await;
+        assert_eq!((w["epoch"].as_str(), w["role"].as_str(), w["box_id"].as_str()), (Some(h.journal.epoch()), Some("admin"), Some(h.journal.box_id())));
+        assert!(w["head"].as_u64().unwrap() >= *seqs.last().unwrap());
+        let mut got = vec![];
+        while got.len() < 3 {
+            let m = next_journal(&mut ws).await;
+            let e = &m;
+            assert_eq!(m["type"], "event");
+            assert!(m["severity"].is_string() && m["v"] == 1);
+            assert!(e["seq"].as_u64().unwrap() > seqs[1], "nothing at or before `since`");
+            if e["event"] == "mine" { got.push(e["seq"].as_u64().unwrap()); }
+        }
+        assert_eq!(got, seqs[2..].to_vec());
+        let live = h.journal.append(json!({ "event": "live", "detail": {} }))["seq"].as_u64().unwrap();
+        loop {
+            let m = next_journal(&mut ws).await;
+            let s = m["seq"].as_u64().unwrap();
+            assert!(s > *seqs.last().unwrap(), "no duplicate of what was already sent");
+            if m["event"] == "live" { assert_eq!(s, live); break; }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_resume_from_another_epoch_gets_an_epoch_changed_gap_and_a_flood_gets_a_dropped_gap() {
+        let (dir, h) = setup("ws-gap");
+        let a = serve(h.clone(), &dir).await;
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{a}/api/ws")).await.unwrap();
+        next_json(&mut ws).await;
+        ws.send(M::Text(json!({ "type": "hello", "resume": { "epoch": "an-older-run", "since": 99999 } }).to_string())).await.unwrap();
+        // the reset marker comes first, then whatever this run already journalled
+        let g = loop { let m = next_journal(&mut ws).await; if m["type"] == "gap" { break m; } };
+        assert_eq!(g["reason"], "epoch_changed");
+        assert_eq!(g["epoch"], h.journal.epoch());
+        // a flood: more events than the per-second cap at once; the extra ones are counted in a gap, never lost silently
+        let n = crate::journal::WS_EVENTS_PER_SECOND + 30;
+        for i in 0..n { h.journal.append(json!({ "event": "flood_test", "detail": { "i": i } })); }
+        let (mut events, mut gapped) = (0usize, 0u64);
+        while (events as u64 + gapped) < n as u64 {
+            let m = next_journal(&mut ws).await;
+            if m["type"] == "event" { if m["event"] == "flood_test" { events += 1; } } else if m["reason"] == "dropped" { gapped += m["lost"].as_u64().unwrap_or(0); }
+        }
+        assert!(events <= crate::journal::WS_EVENTS_PER_SECOND + 1, "{events} events in one second");
+        assert!(events as u64 + gapped >= n as u64, "every event was either sent or counted in a gap");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn the_rest_route_answers_since_and_tells_a_new_epoch() {
+        let (dir, h) = setup("rest");
+        for _ in 0..3 { h.journal.append(json!({ "event": "e", "detail": {} })); }
+        let app = app_for(h.clone(), &dir);
+        let get = |uri: String| { let app = app.clone(); async move {
+            let r = app.oneshot(axum::http::Request::get(uri).body(Body::empty()).unwrap()).await.unwrap();
+            serde_json::from_slice::<Value>(&axum::body::to_bytes(r.into_body(), 10_000_000).await.unwrap()).unwrap() } };
+        let head = h.journal.head();
+        let v = get(format!("/api/events?since={}&epoch={}", head - 2, h.journal.epoch())).await;
+        assert_eq!(v["events"].as_array().unwrap().len(), 2);
+        assert!(v["gap"].is_null());
+        assert_eq!(v["head"], head);
+        assert_eq!(v["box_id"], h.journal.box_id());
+        let v = get("/api/events?since=5&epoch=old".into()).await;
+        assert_eq!(v["gap"]["reason"], "epoch_changed", "a wrong epoch is a normal answer with a gap, not an error");
+        assert_eq!(v["events"][0]["seq"], 1, "a reset starts from the first event of this run");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
