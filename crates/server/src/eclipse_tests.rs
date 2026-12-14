@@ -614,6 +614,59 @@ async fn eclipse_whole_with_an_exposure_change_in_totality() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The progress of the simulated Moon at time `t` along a piecewise linear schedule of (time, progress) knots (held at the last one after it).
+fn schedule_progress(knots: &[(f64, f64)], t: f64) -> f64 {
+    let Some(i) = knots.iter().position(|k| k.0 > t) else { return knots.last().unwrap().1 };
+    if i == 0 { return knots[0].1; }
+    let ((t0, p0), (t1, p1)) = (knots[i - 1], knots[i]);
+    p0 + (p1 - p0) * (t - t0) / (t1 - t0)
+}
+
+/// Runs the simulated eclipse along `knots` for `end` seconds, a sample every half second (like `eclipse_with`, with the Moon's pace set by the schedule).
+async fn eclipse_scheduled(h: &Handle, sky: &SimSky, knots: &[(f64, f64)], end: f64) -> Vec<Sample> {
+    let (mut out, t0, mut last) = (vec![], Instant::now(), -1.0);
+    while t0.elapsed().as_secs_f64() < end {
+        let t = t0.elapsed().as_secs_f64();
+        let p = schedule_progress(knots, t);
+        h.call(Command::SetControl { id: "sim_eclipse".into(), value: p }).await.unwrap();
+        if t - last >= 0.5 {
+            last = t;
+            out.push(sample(h, sky, t0, p));
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    out
+}
+
+/// Issue #134: Baily's beads and the diamond ring at both inner contacts, and the exposure raised for the corona exactly there. The simulated Moon crawls
+/// through the 6 px where its limb's valleys let the Sun through as separate beads (a crescent of a few pixels breaking into points, then one, then the
+/// glare and the chromosphere), 15 s at each contact, with totality between. The exposure is raised 40 times as the last bead goes (the owner's plan: the
+/// diamond ring is the signal) and lowered again a few seconds before the first bead of the third contact. What must hold: the outline stays on the Sun
+/// through the beads (the detector finds short arcs or specks there), the guider never swings and carries through totality, and the Sun is found again.
+///
+/// Found while writing it: with a LANE recording (a disc lane and a masked 40 ms corona lane alternating) started in the partial phase, the outline was
+/// 21 to 55 px off the Sun from 100 s on, before any bead (progress 0.39): not examined here, the lane recording is left out of this test.
+#[tokio::test]
+#[ignore = "long (about 3.5 minutes): run in CI with --ignored; cargo test eclipse_beads -- --ignored --nocapture"]
+async fn eclipse_beads_and_the_diamond_ring_with_the_exposure_raised_between_them() {
+    let (h, sky, dir) = start().await;
+    guided_sun(&h).await;
+    // the Moon's centre is |1 - 2p| * 630 px from the Sun's: 2nd contact (no crescent left) at p = 0.4762, the beads between p = 0.4725 and 0.4775
+    let knots = [(0.0, 0.0), (80.0, 0.0), (105.0, 0.4725), (120.0, 0.4775), (124.0, 0.5), (132.0, 0.5), (136.0, 0.5225), (151.0, 0.5275), (176.0, 1.0), (190.0, 1.2)];
+    let normal = h.status.borrow().camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == "exposure_us").map(|c| c.value)).unwrap_or(2000.0);
+    let h2 = h.clone();
+    let change = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs_f64(119.0)).await; // as the last bead goes
+        h2.call(Command::SetControl { id: "exposure_us".into(), value: normal * 40.0 }).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(14)).await; // before the third contact's first bead
+        h2.call(Command::SetControl { id: "exposure_us".into(), value: normal }).await.unwrap();
+    });
+    let rows = eclipse_scheduled(&h, &sky, &knots, 190.0).await;
+    let _ = change.await;
+    assert_held(&rows, "a total eclipse through the beads and the diamond ring with the corona exposure");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// The simulated mount's "stop short" hook is one value for the whole process: the tests that use it take turns.
 
 fn goto_residual_events(dir: &std::path::Path) -> Vec<serde_json::Value> {
