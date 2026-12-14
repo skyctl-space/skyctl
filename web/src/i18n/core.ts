@@ -17,12 +17,54 @@ export function formatNumber(lang: Lang, n: number, opts?: Intl.NumberFormatOpti
   return new Intl.NumberFormat(lang === 'qps' ? 'en' : lang, { useGrouping: false, maximumFractionDigits: 20, ...opts }).format(n)
 }
 
-/** Fills the `{name}` parameters of a text. A number is formatted for the language, a string goes in as it is, a missing parameter stays visible. */
-export function interpolate(lang: Lang, text: string, params?: Params): string {
+/** Which form of a term a placeholder asks for: `{body}` the bare word, `{body_the}` with its article (`{body_The}`: the same capitalised). */
+export type TermForm = 'bare' | 'the'
+/** Gives the text of a term (`sun`) in a form, in the page's language, or undefined for a term nobody knows. */
+export type TermFn = (id: string, form: TermForm) => string | undefined
+
+/** The id of a term in a parameter value: `@sun` is the term `sun` (the server sends it for a word a translation must translate). */
+export function termIdOf(v: unknown): string | null {
+  return typeof v === 'string' && /^@[A-Za-z0-9_]+$/.test(v) ? v.slice(1) : null
+}
+
+/**
+ * The terms of a language (docs/project/translating.md): `term.<id>` is the bare word, `term.<id>.the` the one with its article (a missing one is the
+ * bare word). A term the language does not have is the English one, so a language with no terms yet reads as it did before they existed.
+ */
+export function termResolver(dict: Dict | undefined, en: Dict): TermFn {
+  return (id, form) => {
+    const own = dict?.[`term.${id}`]
+    const d = own ? dict! : en
+    const bare = own || en[`term.${id}`]
+    if (!bare) return undefined
+    return form === 'the' ? d[`term.${id}.the`] || bare : bare
+  }
+}
+
+/**
+ * Fills the `{name}` parameters of a text. A number is formatted for the language, a string goes in as it is, a missing parameter stays visible.
+ * A value `@id` is a term (the server's word for the Sun, a planet, east...): `{name}` is its bare form, `{name_the}` the form with its article and
+ * `{name_The}` that capitalised, resolved by `term` (without it, or for an id nobody knows, the value is written as it is).
+ */
+export function interpolate(lang: Lang, text: string, params?: Params, term?: TermFn): string {
   if (!params) return text
   return text.replace(/\{(\w+)\}/g, (m, name: string) => {
-    const v = params[name]
+    let v = params[name]
+    let form: TermForm = 'bare'
+    let cap = false
+    if (v === undefined) {
+      const f = /^(\w+)_(the|The)$/.exec(name)
+      if (!f) return m
+      v = params[f[1]]
+      form = 'the'
+      cap = f[2] === 'The'
+    }
     if (v === undefined || v === null) return m
+    const id = termIdOf(v)
+    if (id && term) {
+      const w = term(id, form)
+      if (w !== undefined) return cap ? w.charAt(0).toLocaleUpperCase(lang === 'qps' ? 'en' : lang) + w.slice(1) : w
+    }
     return typeof v === 'number' ? formatNumber(lang, v) : String(v)
   })
 }
@@ -54,7 +96,7 @@ export function resolve(lang: Lang, dict: Dict | undefined, en: Dict, key: strin
   return undefined
 }
 
-/** The named parameters of a text, sorted: what a translation must keep. */
+/** The named parameters of a text, sorted: what a translation must keep (`{body_the}` and `{body_The}` are forms of `{body}`). */
 export function paramsOf(text: string): string[] {
-  return [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort()
+  return [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1].replace(/_(the|The)$/, '')))].sort()
 }

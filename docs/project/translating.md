@@ -37,6 +37,23 @@ A notice (`self.notice_key("warning", "notice.what_happened", &[("name", name.to
 
 A parameter that is free text of someone else's (an operating-system error, a device's reply) is a parameter, and the translation puts it in as it is: keep it at the end of the sentence or between punctuation, so the grammar around it stays right.
 
+### Terms: a word the server puts into a sentence
+
+A parameter that is a **word** (the Sun, the Moon, a planet, `east` or `west` for the pier, the camera or the optical setup a tag belongs to) is not a free string: the server sends a term id (`"@sun"`) and the page writes the word in the language, with its article. To add one:
+
+1. Add `term.<id>` (the bare word) and, where the sentence needs an article, `term.<id>.the` (`the Sun`) to `messages.en.json`. The ids are lower-case words (`sun`, `east`). Run `node web/scripts/check-i18n.mjs --sync` (it copies them into `en.json` under `term.*`).
+2. At the call site pass `crate::msg::term("sun")` (it is `@sun`) as the parameter, instead of the English word. The text on the wire must not change: add the old and the new string to the table test `a_message_with_a_term_reads_exactly_as_before` in `msg.rs`. Where the English sentence used the word with its article ("the Sun"), the template says `{name_the}`; where it wrote "The {noun}" it keeps `{noun}`.
+3. Add the language's forms to `es.json` and `fr.json`: `term.sun` = `Sol` and `term.sun.the` = `el Sol`. A language that has started on terms must have every `term.<id>` (the check fails otherwise); the `.the` form may be missing where there is no article (`Marte`).
+4. In the sentence write the form it needs: `{noun}` the bare word, `{noun_the}` the word with its article (`el Sol`, `la Luna`), `{noun_The}` the same with a capital for the start of a sentence (`El Sol se perdió`). They are one parameter for the check.
+5. **Contractions.** Spanish `de el` is `del`, `a el` is `al`; French has `du`, `au`, `de la`. A placeholder with its article after `de` or `a` would read wrong for the Sun, so write the sentence with another preposition ("la posición calculada para {name_the}", not "la posición de {name_the}") or with the bare form.
+6. A gendered word that follows the term (an adjective, a pronoun: "la" or "lo") must not guess the gender: repeat the term or rephrase ("vuelve a centrar {noun_the}", not "céntrala").
+
+The terms today: `sun`, `moon`, `planet`, `target` (the thing in the picture, by the profile), `mars`, `jupiter`, `saturn` (the Go to's body), `east`, `west` (the side of the pier), `camera`, `setup` (the kind of thing a tag is for), `dark`, `flat`, `flat_dark` (the kind of calibration run).
+
+### Camera control labels
+
+The camera's controls arrive from the driver with an English label. The page shows `control.<id>` of the language when it has one (`control.exposure_us`, `control.gain`, `control.offset`, `control.usb_bandwidth`, `control.usb_traffic`, `control.usb_speed`, `control.high_bit_depth`) and the driver's label for an id it does not know (the simulator's `sim_*`, anything a new driver adds). A driver that adds a control gets its `control.<id>` in `en.json` (the English label) and in the languages in the same pull request; the unit stays the driver's (`µs`, `%`). English always shows the label the driver sent. The controls carry no option lists (they are sliders and switches), so there are no option labels to translate.
+
 ## Translating
 
 1. Copy the keys you will translate from `en.json` into the language file (`es.json` or `fr.json`), or start with the ones the check says are missing. Leave a key out, or `""`, to show the English.
@@ -147,7 +164,7 @@ Translated by machine (a model) in one pass over all of `en.json`, the tour, the
 | under-voltage | subtensión | |
 | Still (the long-exposure mode) | Fija ("imagen fija") | |
 
-**Known limits of this translation** (what a reader should look at first): the server's parameters that are English words (`{body}`, `{noun}`, a rate name such as `sidereal`, the pier side `left` / `right`) are put into the Spanish sentence as they are, so a few sentences read "Sun se perdió"; a few English texts in the code are made from several keys glued together at run time, and the Spanish keeps the English order of the pieces; a handful of texts may still live in the code as English literals (`i18n-extract.mjs --audit` finds them). Spanish needs the `many` plural category only for millions, so `_one` and `_other` are enough.
+**Known limits of this translation** (what a reader should look at first): the server's words are terms now (Sol, Luna, este, oeste, see "Terms" above); the ones still English are the free parts of a few messages (a rate name such as `sidereal`, the Go to's target when it is an id the person sent, a sentence quoted inside another such as the calibration error's `{msg}`); a few English texts in the code are made from several keys glued together at run time, and the Spanish keeps the English order of the pieces; a handful of texts may still live in the code as English literals (`i18n-extract.mjs --audit` finds them). Spanish needs the `many` plural category only for millions, so `_one` and `_other` are enough.
 
 **Tooling.** The translation was produced in chunks of about 15 KB from `en.json` and the tour/glossary text; `*...*` marks were removed from the keys that are not rendered through `rich`, `<T>` or `marked`. Rerunning it is not needed: edit `es.json` and run the check.
 
@@ -175,7 +192,7 @@ A string changed after the review is listed in the pull request that changes it,
 
 **Italics.** Kept English terms are written `*stack*` only in texts the page draws with `rich`, `<T>` or `marked` (the tour's step texts, the glossary's definitions and the keys that already use `rich`); everywhere else (`t()`) they are plain, because the asterisks would show.
 
-**The server's parameters.** The few English words the server puts into a message as parameters (`Sun`, `Moon`, `planet`, `target`, `east`, `west`, `flat dark`) are translated by `srvval.<word>` keys (`en.json` has them as themselves, `fr.json` as the French word); `tr()` applies them. A French sentence that takes one writes it after a noun so no article or gender is needed: "l'objet ({noun})".
+**The server's parameters.** The words the server puts into a message are terms (`term.<id>`, see "Terms" above): `Sun`, `Moon`, `planet`, `target`, `east`, `west` and `flat dark` were first handled by `srvval.<word>` keys in French; they are `term.*` entries with forms now (`le Soleil`, `la Lune`, `la cible`, `l'est`) and there is one mechanism. A French sentence that takes a body writes `{name_The}` at the start (`Le Soleil est sous l'horizon`) and `{name_the}` after a preposition other than `de` and `à` (`pour le Soleil`); where a noun in front gives the sense, the bare form after it (`l'objet ({noun})`) needs no article.
 
 ### Decisions for French
 

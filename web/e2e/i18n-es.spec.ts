@@ -128,6 +128,50 @@ test.describe('Spanish', () => {
     await expect(page.getByText('a recording is running')).toHaveCount(0)
   })
 
+  // the server's words that a sentence needs in the language (ADR 0053, addendum): the notice carries `@sun`, the page writes "El Sol"
+  test('a notice about the Sun being lost reads "El Sol se perdió", and the Moon "La Luna"', async ({ page }) => {
+    const text = 'The Sun was lost for 12 s while calibrating, so the calibration was stopped and the mount too. Calibrate again when the target is back.'
+    let noun = '@sun'
+    await page.routeWebSocket(/\/api\/ws/, (ws) => {
+      const server = ws.connectToServer()
+      server.onMessage((m) => {
+        try {
+          const s = JSON.parse(String(m))
+          s.notices = [{ id: 9001, level: 'warning', text, key: 'notice.calibration_lost_blind', params: { noun, blind: '12' }, at: new Date().toISOString(), acked: false }]
+          ws.send(JSON.stringify(s))
+        } catch { ws.send(m) }
+      })
+      ws.onMessage((m) => server.send(m))
+    })
+    await page.goto('/')
+    await expect(page.getByText(/El Sol se perdió durante 12 s mientras se calibraba/).first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('Sun se perdió')).toHaveCount(0)
+    noun = '@moon'
+    await expect(page.getByText(/La Luna se perdió durante 12 s/).first()).toBeVisible({ timeout: 10_000 })
+  })
+
+  test('the server puts a term id in the parameters of an error and keeps the English text as it was', async ({ page }) => {
+    const r = await page.request.put('/api/tags', { data: { scope: 'camera', full: 'No such camera', tag: 'abc' } })
+    expect(r.ok()).toBe(false)
+    const j = await r.json()
+    expect(j.error).toBe('no camera named No such camera has a tag yet')
+    expect(j.key).toBe('error.no_named_has_a_tag_yet')
+    expect(j.params).toEqual({ scope: '@camera', full: 'No such camera' })
+  })
+
+  test('the camera controls have Spanish labels by their id, and an id the page does not know keeps the label the driver sent', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('tab', { name: /^Cámara/ }).click() // the tab last used is kept on the server and may be another one
+    await expect.poll(async () => (await page.locator('.ctl-name label').allTextContents()).join('|'), { timeout: 10_000 }).toMatch(/Exposición.*Sim disc size/)
+    const labels = await page.locator('.ctl-name label').allTextContents()
+    expect(labels).not.toContain('Exposure')
+    expect(labels).toContain('Gain') // stays in English by the owner's decision (#335)
+    await expect(page.getByText('Salida de 16 bits').first()).toBeAttached() // high_bit_depth, a switch
+    // the simulator's own controls have ids the page does not know: the label the driver sent, in English, as it came
+    expect(labels.some((l) => l.startsWith('Sim disc size'))).toBe(true)
+    await expect(page.locator('.disc-sum').filter({ hasText: 'Sim disc size' }).first()).toBeAttached()
+  })
+
   test('plurals follow the Spanish rule (one, other)', async () => {
     const files = (count: number) => resolve('es', es, en, 'filemanager.n_files', { count })!.text
     expect(files(1)).toBe('{count} archivo')

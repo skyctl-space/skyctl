@@ -174,6 +174,8 @@ pub struct Notice {
     /// translation. Absent on a notice that has not been given a key yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// The parameters of the message (strings). A value that starts with `@` and is an id of the catalog's `term.*` (`@sun`, `@moon`, `@east`) is a word the
+    /// page writes in its language with the right article; `text` has the English word, as ever.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub params: Option<serde_json::Map<String, serde_json::Value>>,
     pub at: String,
@@ -1001,6 +1003,7 @@ pub struct Status {
     /// The key and parameters of `error` when it has them (ADR 0053): the page translates by key and shows `error` otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_key: Option<String>,
+    /// The parameters of `error`; a value `@id` is a term id, as in a notice's `params`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_params: Option<serde_json::Map<String, serde_json::Value>>,
     pub seq: u64,

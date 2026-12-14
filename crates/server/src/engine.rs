@@ -1827,6 +1827,10 @@ impl Engine {
     }
 
     /// The word the engine uses for the thing in the picture where it speaks (errors, notes, the flip's messages).
+    fn noun_term(&self) -> String {
+        crate::msg::term(match self.status.profile { "moon" => "moon", "planet" => "planet", "other" => "target", _ => "sun" })
+    }
+
     fn noun(&self) -> &'static str {
         match self.status.profile { "moon" => "Moon", "planet" => "planet", "other" => "target", _ => "Sun" }
     }
@@ -2606,7 +2610,7 @@ impl Engine {
                 self.resume_at = Some(Instant::now() + Duration::from_secs(5)); // let the mount and guiding settle first
             } else {
                 self.resume_after_flip = None;
-                self.status.error = Some(crate::msg::keyed("error.the_meridian_flip_did_not_finish", &[("noun", self.noun().to_string())]));
+                self.status.error = Some(crate::msg::keyed("error.the_meridian_flip_did_not_finish", &[("noun", self.noun_term())]));
             }
         }
     }
@@ -3592,10 +3596,10 @@ impl Engine {
                 let mut tags = crate::config::read(file).get("tags").and_then(|v| v.as_object().cloned()).unwrap_or_default();
                 let mut book = tags.get(&scope).and_then(|v| v.as_object().cloned()).unwrap_or_default();
                 if !book.contains_key(&full) {
-                    return Err(crate::msg::keyed("error.no_named_has_a_tag_yet", &[("scope", scope.to_string()), ("full", full.to_string())]));
+                    return Err(crate::msg::keyed("error.no_named_has_a_tag_yet", &[("scope", crate::msg::term(&scope)), ("full", full.to_string())]));
                 }
                 if book.iter().any(|(k, v)| k != &full && v.as_str() == Some(tag.as_str())) {
-                    return Err(crate::msg::keyed("error.another_already_uses_the_tag", &[("scope", scope.to_string()), ("tag", tag.to_string())]));
+                    return Err(crate::msg::keyed("error.another_already_uses_the_tag", &[("scope", crate::msg::term(&scope)), ("tag", tag.to_string())]));
                 }
                 book.insert(full.clone(), Value::String(tag.clone()));
                 tags.insert(scope.clone(), Value::Object(book));
@@ -4023,14 +4027,14 @@ impl Engine {
                     return Err(crate::msg::keyed("error.no_mount_connected", &[]));
                 }
                 let body = if target == "sun" { None } else { Some(rustflare_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
-                let (name, id, rate) = match body {
+                let (_, id, rate) = match body {
                     None => ("the Sun", "sun", TrackingRate::Solar),
                     Some(b) => (b.name(), b.id(), if b == rustflare_tracking::bodies::Body::Moon { TrackingRate::Lunar } else { TrackingRate::Sidereal }),
                 };
                 let site = self.site.ok_or("set your site first: More > Site (latitude and longitude)")?;
                 self.refresh_ntp(true);
                 if self.ntp_sync == Some(false) && !allow_unsynced_clock {
-                    return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_2", &[("name", name.to_string())]));
+                    return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_2", &[("name", crate::msg::term(id))]));
                 }
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
                 let (ra, dec) = match body {
@@ -4039,7 +4043,7 @@ impl Engine {
                 };
                 let (alt, _az) = rustflare_tracking::solar::alt_az(ra, dec, now, site.latitude, site.longitude);
                 if alt < -1.0 && (body.is_none() || !allow_below_horizon) {
-                    return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees", &[("name", name.to_string()), ("alt", format!("{:.0}", alt))]));
+                    return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees", &[("name", crate::msg::term(id)), ("alt", format!("{:.0}", alt))]));
                 }
                 self.stop_guiding_quietly();
                 // the mount's own coordinates are off the sky's by what was learned for the side it will take (ADR 0047)
@@ -4100,7 +4104,7 @@ impl Engine {
                 let site = self.site.ok_or("set your site first: More > Site (latitude and longitude)")?;
                 self.refresh_ntp(true);
                 if self.ntp_sync == Some(false) && !allow_unsynced_clock {
-                    return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_3", &[("name", name.to_string())]));
+                    return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_3", &[("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() }))]));
                 }
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
                 let (ra, dec) = match body {
@@ -4108,7 +4112,7 @@ impl Engine {
                     Some(b) => rustflare_tracking::bodies::equatorial(b, now, site.latitude, site.longitude),
                 };
                 let (alt, _) = rustflare_tracking::solar::alt_az(ra, dec, now, site.latitude, site.longitude);
-                if alt < 0.0 { return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees_2", &[("name", name.to_string()), ("alt", format!("{:.0}", alt))])); }
+                if alt < 0.0 { return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees_2", &[("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() })), ("alt", format!("{:.0}", alt))])); }
                 // the object has to be in the picture, and on the optical axis (the middle of the sensor: a region of interest is not the axis)
                 let loc = self.status.sun.ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?;
                 let g = self.region_geometry().ok_or("no camera open")?;
@@ -5331,7 +5335,7 @@ impl Engine {
     fn off_centre_correction(&self, d_frame: Vec2, off_px: f64, side: crate::calstore::Side, centre_it: &str) -> Result<(f64, f64), String> {
         let cal = self.calibration.ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and there is no guiding calibration to say which way the picture is turned: calibrate guiding, or {centre_it}"))?;
         if self.cal_side != Some(side) {
-            return Err(crate::msg::keyed("error.the_object_is_px_from_the_2", &[("off_px", format!("{:.0}", off_px)), ("word", side.word().to_string()), ("centre_it", centre_it.to_string())]));
+            return Err(crate::msg::keyed("error.the_object_is_px_from_the_2", &[("off_px", format!("{:.0}", off_px)), ("word", crate::msg::term(side.word())), ("centre_it", centre_it.to_string())]));
         }
         let signs = self.mount.as_ref().and_then(|m| m.guide_sky_signs())
             .ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and this mount's guide directions on the sky are not known: {centre_it}"))?;
@@ -6518,7 +6522,7 @@ impl Engine {
             (true, false) => "notice.calibration_lost_moved",
             (true, true) => "notice.calibration_lost_moved_kept",
         };
-        let msg = crate::msg::keyed(key, &[("noun", self.noun().to_string()), ("blind", blind.to_string())]);
+        let msg = crate::msg::keyed(key, &[("noun", self.noun_term()), ("blind", blind.to_string())]);
         let trace = self.gdiag.cal_take();
         self.event("calibration_failed", json!({ "why": msg, "lost_s": blind, "target_back": false, "moved_mount": moved, "moved_px": report.moved_px, "secs": report.secs, "returned": false,
             "kept_calibration": kept, "trace": trace, "quality": self.guide_quality(), "mount": self.guide_mount_context() }));
@@ -6882,7 +6886,7 @@ impl Engine {
             self.event("dead_reckoning_gave_up", json!({ "age_s": dr.age(now).as_secs_f64(), "moved_px": dr.moved_px(applied) }));
             self.stop_guiding_quietly();
             self.guide_hold = held;
-            self.status.error = Some(crate::msg::keyed("error.tracking_lost_for_too_long_guiding", &[("noun", self.noun().to_string())]));
+            self.status.error = Some(crate::msg::keyed("error.tracking_lost_for_too_long_guiding", &[("noun", self.noun_term())]));
             return;
         }
         let virt = dr.position(now, applied);
@@ -7589,25 +7593,25 @@ impl Engine {
             self.write_sidecar(stem, &sc);
             let gone = self.finish_calibration_frames(stem, &ser, &fits_res, what);
             if fits_res.is_ok() {
-                self.notice("info", crate::msg::keyed(if gone { "notice.interrupted_run_master_frames_deleted" } else { "notice.interrupted_run_master" }, &[("what", what.to_string()), ("n", n.to_string())]));
+                self.notice("info", crate::msg::keyed(if gone { "notice.interrupted_run_master_frames_deleted" } else { "notice.interrupted_run_master" }, &[("what", crate::msg::term_word(&what)), ("n", n.to_string())]));
             }
             return;
         }
         if !ser.exists() {
-            self.notice("info", crate::msg::keyed("notice.interrupted_run_too_few", &[("what", what.to_string()), ("n", n.to_string()), ("min", crate::calmaster::MIN_INTERRUPTED_FRAMES.to_string())]));
+            self.notice("info", crate::msg::keyed("notice.interrupted_run_too_few", &[("what", crate::msg::term_word(&what)), ("n", n.to_string()), ("min", crate::calmaster::MIN_INTERRUPTED_FRAMES.to_string())]));
             return;
         }
         let empty = written.unwrap_or(0) == 0 && n == 0;
         if self.keep_cal_frames && !empty {
-            self.notice_key("info", "notice.the_run_was_stopped_after_frames", &[("what", what.to_string()), ("n", n.to_string())]);
+            self.notice_key("info", "notice.the_run_was_stopped_after_frames", &[("what", crate::msg::term_word(&what)), ("n", n.to_string())]);
             return;
         }
         match crate::calmaster::discard_frames(&ser) {
             Ok(bytes) => {
                 self.event("calibration_frames_discarded", json!({ "kind": what, "master": null, "interrupted_frames": n, "bytes": bytes }));
-                self.notice("info", crate::msg::keyed("notice.interrupted_run_too_few_removed", &[("what", what.to_string()), ("n", n.to_string()), ("min", crate::calmaster::MIN_INTERRUPTED_FRAMES.to_string())]));
+                self.notice("info", crate::msg::keyed("notice.interrupted_run_too_few_removed", &[("what", crate::msg::term_word(&what)), ("n", n.to_string()), ("min", crate::calmaster::MIN_INTERRUPTED_FRAMES.to_string())]));
             }
-            Err(e) => self.notice_key("warning", "notice.the_run_was_stopped_after_frames_2", &[("what", what.to_string()), ("n", n.to_string()), ("e", e.to_string())]),
+            Err(e) => self.notice_key("warning", "notice.the_run_was_stopped_after_frames_2", &[("what", crate::msg::term_word(&what)), ("n", n.to_string()), ("e", e.to_string())]),
         }
     }
 
@@ -8583,7 +8587,7 @@ impl Engine {
         match saved {
             Err(e) => {
                 if ser.exists() {
-                    self.notice_key("warning", "notice.the_master_could_not_be_saved", &[("what", what.to_string()), ("e", e.to_string())]);
+                    self.notice_key("warning", "notice.the_master_could_not_be_saved", &[("what", crate::msg::term_word(&what)), ("e", e.to_string())]);
                 }
                 false
             }
@@ -8600,7 +8604,7 @@ impl Engine {
                         true
                     }
                     Err(e) => {
-                        self.notice_key("warning", "notice.the_master_is_saved_but_its", &[("what", what.to_string()), ("e", e.to_string())]);
+                        self.notice_key("warning", "notice.the_master_is_saved_but_its", &[("what", crate::msg::term_word(&what)), ("e", e.to_string())]);
                         false
                     }
                 }

@@ -2,7 +2,7 @@ import { expect, Page, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { resetSimulators } from './reset'
-import { interpolate, resolve } from '../src/i18n/core'
+import { interpolate, resolve, termResolver } from '../src/i18n/core'
 
 // French (ADR 0053, #453). The whole page is machine translated (2026-12-14) and not yet read by a native speaker: these tests do not judge the
 // words, they hold the machinery (the switch, the tabs, a notice and an error in French, the plural rules, the tour and the glossary) and the
@@ -122,12 +122,22 @@ test.describe('French, the browser\'s language', () => {
 
   test('a server error is shown in French, with its parameters and the words the server sends in English', async ({ page }) => {
     // the server's answer is made up here (the keys and parameters are the real ones): what is checked is how the page says it
-    await page.route('**/api/mount/tracking', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'the meridian flip did not finish cleanly: the recording was NOT resumed, check the Sun and restart it', key: 'error.the_meridian_flip_did_not_finish', params: { noun: 'Sun' } }) }))
+    await page.route('**/api/mount/tracking', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'the meridian flip did not finish cleanly: the recording was NOT resumed, check the Sun and restart it', key: 'error.the_meridian_flip_did_not_finish', params: { noun: '@sun' } }) }))
     await page.goto('/')
     await page.getByRole('tab', { name: /^Visée/ }).click()
     await page.getByRole('switch', { name: /^Suivi/ }).click()
     await expect(page.getByText(/le retournement au méridien ne s.est pas terminé correctement/)).toBeVisible()
     await expect(page.getByText(/vérifiez l.objet \(Soleil\)/)).toBeVisible()
+  })
+
+  test('the words the server sends as terms take their article and gender (le Soleil, la Lune), a bare form after a noun', async () => {
+    const en = JSON.parse(readFileSync(path.resolve('src/i18n/en.json'), 'utf8')) as Record<string, string>
+    const say = (key: string, params: Record<string, string>) => interpolate('fr', resolve('fr', fr, en, key)!.text, params, termResolver(fr, en))
+    expect(say('srv.error.is_below_the_horizon_altitude_degrees', { name: '@sun', alt: '-3' })).toBe("Le Soleil est sous l'horizon (hauteur -3 degrés)")
+    expect(say('srv.error.is_below_the_horizon_altitude_degrees', { name: '@moon', alt: '-3' })).toBe("La Lune est sous l'horizon (hauteur -3 degrés)")
+    expect(say('srv.error.is_below_the_horizon_altitude_degrees', { name: '@mars', alt: '-3' })).toBe("Mars est sous l'horizon (hauteur -3 degrés)")
+    expect(say('srv.error.the_object_is_px_from_the_2', { off_px: '9', word: '@east', centre_it: 'x' })).toContain('côté est de la pile')
+    expect(say('srv.notice.interrupted_run_master', { what: '@flat_dark', n: '3' })).toContain('La prise de dark de flat')
   })
 
   test('the guided tour opens in French on its first step, and the glossary opens', async ({ page }) => {
