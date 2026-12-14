@@ -68,6 +68,8 @@ A flaky test costs everyone a re-run, and a test that is re-run until it passes 
 
 **How to read the retry summary.** CI runs a failed browser test once more (Playwright calls a test that passed on the retry *flaky*) and runs a failed Rust test once more, alone, with `scripts/ci-rust-tests.sh`. A retry that passes does not turn the job red, and it is not silent: the job summary of the *Browser tests* shards (written by `web/scripts/flaky-summary.mjs` from the JSON report) and of *Unit tests and docs check* lists each test that needed it, and the log carries a warning for each. If a pull request's summary lists a test that its change cannot have touched, the test is flaky: open an issue for it (or fix it in the same pull request when it is a few lines), do not re-run the job and move on. A test that needs its retry on more than one pull request in a week is fixed or quarantined that week.
 
+**Branch protection.** Once the repository has moved to the `skyctl-space` organization, the `Main` ruleset is to require the check *CI passed* and a merge queue; the workflow already runs on the `merge_group` event so that is possible. Until then "CI passed" is checked by habit.
+
 ## Releasing
 
 1. Bump `version` under `[workspace.package]` in `Cargo.toml`, commit.

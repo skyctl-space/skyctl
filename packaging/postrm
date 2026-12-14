@@ -3,7 +3,7 @@ set -e
 case "$1" in
 remove|purge)
     systemctl daemon-reload || true
-    rm -f /etc/polkit-1/rules.d/50-rustflare-stack.rules /etc/polkit-1/rules.d/50-rustflare-poweroff.rules
+    rm -f /etc/polkit-1/rules.d/50-rustflare-stack.rules /etc/polkit-1/rules.d/50-rustflare-poweroff.rules /etc/polkit-1/rules.d/50-rustflare-diag.rules
     ;;
 esac
 # Captures in /var/lib/rustflare and the "rustflare" user are deliberately kept, even on purge.
