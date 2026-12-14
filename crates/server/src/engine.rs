@@ -161,6 +161,15 @@ struct FlipSearch {
 }
 
 /// The target out of view this long after the slew and the flip starts looking for it (ADR 0047).
+/// A calibration rides out blinks of the target (it works from medians); once it has had no measurement for this long it is over (#434).
+const CAL_LOST_LIMIT: Duration = Duration::from_secs(30);
+
+/// True when a calibration has been fed nothing for `CAL_LOST_LIMIT`: counted from the last measurement it was given, so a loss that
+/// flickers (found for a frame, lost again) neither resets the count nor adds up, and a target that is only predicted does not count as seen.
+fn calibration_blind(last_fed: Instant, now: Instant) -> bool {
+    now.saturating_duration_since(last_fed) >= CAL_LOST_LIMIT
+}
+
 const FLIP_SEARCH_AFTER_S: u64 = 8;
 /// After a Go to (or a flip that did not centre the object) the screen asks the owner to centre it this long after the mount stops, if nothing was
 /// learned by itself in the meantime (learning needs the object centred for 5 s).
@@ -985,6 +994,8 @@ pub struct Engine {
     good_level: Option<f64>,
     /// When the tracker started failing (it is only called lost after a couple of seconds: shadows come and go).
     fail_since: Option<Instant>,
+    /// when the running calibration was last given a measurement (or started): `calibration_blind`
+    cal_fed: Instant,
     fail_saved: bool,
     last_sun_event: Instant,
     /// Guiding that was running when the target was lost: target spot and calibration, resumed when the limb is found again.
@@ -1340,6 +1351,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         sun_held: false,
         good_level: None,
         fail_since: None,
+        cal_fed: Instant::now(),
         fail_saved: false,
         last_sun_event: Instant::now() - Duration::from_secs(60),
         keep_cal_frames: crate::config::read(storage.config_file()).get("calibration_frames").and_then(|d| d.get("keep")).and_then(|v| v.as_bool()).unwrap_or(false),
@@ -1889,6 +1901,7 @@ impl Engine {
                 Ok(()) => {
                     self.mount_tracking = true;
                     self.mount_rate = rate;
+                    self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
                     log::info!("GoTo {target} finished; tracking is on");
                     self.arm_pointing_prompt();
                 }
@@ -2558,6 +2571,7 @@ impl Engine {
                         Ok(()) => {
                             self.mount_tracking = true;
                             self.mount_rate = rate;
+                            self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
                         }
                         Err(e) => self.status.error = Some(format!("flip: arrived, but {} tracking could not be switched on: {e}", rate_word(rate))),
                     }
@@ -2655,7 +2669,7 @@ impl Engine {
                             fs.moved = fs.moved || st.slewing == Some(true);
                             if st.slewing == Some(false) && (fs.moved || fs.since.elapsed() > Duration::from_secs(8)) {
                                 let r = m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true));
-                                if r.is_ok() { self.mount_tracking = true; self.mount_rate = rate; }
+                                if r.is_ok() { self.mount_tracking = true; self.mount_rate = rate; self.rate_persisted = None; }
                                 fs.slewing = false;
                                 fs.since = Instant::now();
                                 fs.seen_since = None;
@@ -3297,6 +3311,7 @@ impl Engine {
                 let m = self.mount.as_mut().ok_or("no mount connected")?;
                 m.set_tracking_rate(want).map_err(s)?;
                 self.mount_rate = want;
+                self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
                 // some mounts start tracking when given a rate: put it back
                 if !was_on && m.state().ok().and_then(|st| st.tracking) == Some(true) {
                     m.set_tracking(false).map_err(s)?;
@@ -3316,6 +3331,7 @@ impl Engine {
                 }
                 m.set_tracking(enabled).map_err(s)?;
                 self.mount_tracking = enabled;
+                if enabled { self.rate_persisted = None; }
                 if !enabled {
                     self.stop_guiding_quietly();
                 }
@@ -6343,6 +6359,31 @@ impl Engine {
             self.notice("warning", "Calibrating with only part of the Sun's edge in view gives a poorer calibration: frame the Sun with more of its edge visible if you can.".into());
         }
         self.guide = GuideState::Calibrating(self.new_calibrator());
+        self.cal_fed = Instant::now();
+    }
+
+    /// A calibration that has had no measurement for `CAL_LOST_LIMIT` ends here (#434): the mount is stopped (a pulse in progress too), the
+    /// calibration in use is kept, and the message says whether the target may be displaced. The calibrator cannot bring the target back
+    /// by itself: it works from measurements, and there are none.
+    fn end_calibration_lost(&mut self, now: Instant) {
+        let GuideState::Calibrating(c) = &self.guide else { return };
+        let report = c.report();
+        let moved = report.secs.iter().any(|s| *s > 0.0) || c.pulse_for().is_some();
+        let kept = self.calibration.is_some();
+        let blind = now.saturating_duration_since(self.cal_fed).as_secs();
+        let mut msg = format!("The {} was lost for {blind} s while calibrating, so the calibration was stopped and the mount too.", self.noun());
+        if moved {
+            msg.push_str(&format!(" The mount had been moved for the calibration and the {} was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate.", self.noun()));
+        }
+        msg.push_str(if kept { " The calibration in use was kept." } else { " Calibrate again when the target is back." });
+        let trace = self.gdiag.cal_take();
+        self.event("calibration_failed", json!({ "why": msg, "lost_s": blind, "target_back": false, "moved_mount": moved, "moved_px": report.moved_px, "secs": report.secs, "returned": false,
+            "kept_calibration": kept, "trace": trace, "quality": self.guide_quality(), "mount": self.guide_mount_context() }));
+        self.stop_guiding_quietly(); // ends the pulse in progress too
+        self.pulsing = false;
+        self.pulse_settle_until = now + Duration::from_millis(1500);
+        self.status.error = Some(format!("calibration failed: {msg}"));
+        self.notice("warning", msg);
     }
 
     /// A calibrator sized to the picture: the frame, the tracked radius and the optics' expected image speed (issue #246).
@@ -6554,6 +6595,10 @@ impl Engine {
     }
 
     fn step_tracking(&mut self, frame: &Frame, now: Instant, detector: Option<SunLocation>, hint: Option<f64>, dark: bool) {
+        // checked on every frame, whatever the tracker says: it used to be looked at once, when the loss began, and never again
+        if matches!(self.guide, GuideState::Calibrating(_)) && calibration_blind(self.cal_fed, now) {
+            self.end_calibration_lost(now);
+        }
         let profile = self.status.profile;
         let prev = if self.sun_held || self.analysis_n % 10 == 0 { None } else { self.status.sun }; // now and then look in the whole frame
         let Some(t) = self.tracker.as_mut() else { return };
@@ -7036,7 +7081,7 @@ impl Engine {
                 }
             }
             GuideState::Calibrating(c) => {
-                let action = if let GuideInput::Pos(pos) = input { self.gdiag.cal_sample(now, pos); c.step(now, pos) } else { CalAction::None };
+                let action = if let GuideInput::Pos(pos) = input { self.cal_fed = now; self.gdiag.cal_sample(now, pos); c.step(now, pos) } else { CalAction::None };
                 let (cal_events, report) = (c.take_events(), c.report());
                 for ev in cal_events {
                     match ev {
@@ -10356,6 +10401,89 @@ mod calibration_return_tests {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         panic!("{what}: not within {secs} s");
+    }
+
+    /// #434: a calibration whose target disappears (cloud over a planet) ends after a bounded time with a plain message and a
+    /// `calibration_failed` event, instead of waiting for ever; the mount is stopped and the message says the target was not back.
+    #[tokio::test]
+    async fn a_calibration_that_loses_its_target_ends_after_a_bounded_time_with_a_message() {
+        let dir = std::env::temp_dir().join(format!("rustflare-callost-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let sky = SimSky::new();
+        let (h, _jh) = spawn_with_sky(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky.clone());
+        h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+        h.call(Command::SetProfile { id: "sun_ha".into() }).await.unwrap();
+        h.call(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await.unwrap();
+        h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+        h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+        until(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
+        h.call(Command::StartTracking { mode: "limb".into(), x: None, y: None, radius: None }).await.unwrap();
+        until(&h, 15.0, "the tracker runs", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
+        h.call(Command::Calibrate).await.unwrap();
+        until(&h, 10.0, "the calibration runs", |s| s.guiding.state == "calibrating").await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        h.call(Command::SetControl { id: "sim_scene".into(), value: 1.0 }).await.unwrap(); // the target is gone for good
+        let lost_at = Instant::now();
+        until(&h, 60.0, "the calibration ends", |s| s.guiding.state == "off").await;
+        let waited = lost_at.elapsed().as_secs_f64();
+        assert!(waited < 45.0, "the calibration waited {waited:.0} s without its target");
+        let failed = events_named(&dir, "calibration_failed");
+        assert_eq!(failed.len(), 1, "calibration_failed: {failed:?}");
+        let why = failed[0]["detail"]["why"].as_str().unwrap_or("");
+        assert!(why.contains("lost") && why.contains("not back"), "{why}");
+        assert_eq!(failed[0]["detail"]["kept_calibration"], json!(false));
+        let notes: String = h.status.borrow().notices.iter().map(|n| n.text.clone()).collect::<Vec<_>>().join(" | ");
+        assert!(notes.contains("lost"), "{notes}");
+        assert!(h.status.borrow().guiding.calibration.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// #434: what counts as lost. A blink (a few seconds between measurements, even a few of them in a row) is ridden out; a calibration
+    /// that has been fed nothing for `CAL_LOST_LIMIT` is over, however the loss came about (a tracker that fails, one that is held, a model
+    /// that only predicts), and the limit is measured from the last measurement, not from a loss that may begin again and again.
+    #[test]
+    fn a_calibration_is_lost_only_after_the_limit_without_a_measurement() {
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        assert!(!calibration_blind(t0, at(5)), "a blink of 5 s");
+        assert!(!calibration_blind(at(20), at(40)), "a measurement at 20 s restarts the count");
+        // a flickering target: found for a frame every 10 s never adds up
+        let mut fed = t0;
+        for s in (10..200).step_by(10) {
+            assert!(!calibration_blind(fed, at(s)), "flicker at {s} s");
+            fed = at(s);
+        }
+        assert!(!calibration_blind(t0, t0 + CAL_LOST_LIMIT - Duration::from_millis(1)));
+        assert!(calibration_blind(t0, t0 + CAL_LOST_LIMIT));
+    }
+
+    /// #437: setting the same rate again, or switching tracking on again with it, refreshes the time of the app's own record of the rate.
+    #[tokio::test]
+    async fn setting_the_same_rate_again_refreshes_the_time_of_the_rate_record() {
+        let dir = std::env::temp_dir().join(format!("rustflare-rate-refresh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = dir.join("cfg.json");
+        let storage = Arc::new(Storage::load(cfg.clone(), dir.join("data")));
+        let (h, _jh) = spawn(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
+        h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+        until(&h, 10.0, "the mount", |s| s.mount.is_some()).await;
+        let record_at = || crate::config::read(&cfg).get("mount_rates").and_then(|m| m.get("Simulated mount")).and_then(|r| r.get("at")).and_then(|a| a.as_i64());
+        h.call(Command::MountTracking { enabled: None, rate: Some(TrackingRate::Lunar) }).await.unwrap();
+        until(&h, 10.0, "the rate is recorded", |_| record_at().is_some()).await;
+        let old = chrono::Utc::now().timestamp() - 3000;
+        let _ = crate::config::set(&cfg, "mount_rates", json!({ "Simulated mount": { "rate": TrackingRate::Lunar, "at": old } }));
+        h.call(Command::MountTracking { enabled: None, rate: Some(TrackingRate::Lunar) }).await.unwrap(); // the same rate again
+        until(&h, 10.0, "the time of the record moves on", |_| record_at().is_some_and(|a| a > old + 2000)).await;
+        // and tracking switched on again with it, after a stop
+        h.call(Command::MountTracking { enabled: Some(false), rate: None }).await.unwrap();
+        let old2 = chrono::Utc::now().timestamp() - 3000;
+        let _ = crate::config::set(&cfg, "mount_rates", json!({ "Simulated mount": { "rate": TrackingRate::Lunar, "at": old2 } }));
+        h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+        until(&h, 10.0, "the time moves on again", |_| record_at().is_some_and(|a| a > old2 + 2000)).await;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The calibration through the real engine on the simulators: it moves out on both axes, brings the target back with equal and opposite
