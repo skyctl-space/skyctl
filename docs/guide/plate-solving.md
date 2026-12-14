@@ -59,18 +59,22 @@ RustFlare's own star finder helps with one thing: at a long focal length the sta
 
 While it solves, the card counts the seconds against the limit (for example *Solving… 12 s of 120 s*) and has a **Cancel** button that stops the solver at once. A cancelled solve says *Cancelled* and is not a failure; press **Solve** to try again (a longer exposure, or the focal length checked). In **Video** mode the **Solve** button is greyed with the reason written under it: the live picture is a short exposure that rarely shows enough stars, so choose **Still** and press **Expose** first.
 
+The solver is given what the app knows and not more than it is worth. The **scale range** comes from the optical setup (focal length, pixel size, binning; a colour camera's picture is solved at half size, so the range is for twice the arcseconds per pixel), plus or minus 15 percent, and when an earlier plate solve measured the scale that is covered too. The **position** is where the mount says it points, but only as a first guess: a mount without absolute encoders can be several degrees off after a Go to, which is exactly when you need a solve. So when the search around the mount (5 degrees) finds nothing, the card says what it tries next, within the same 120 seconds: *Looking near where the mount points*, then *Looking over the whole sky with the scale* (quick, because the scale narrows the search to a few index files). When the optical setup is not known (or you ticked the box below) there is no scale, so the radius is widened first (*Looking wider around where the mount points*, 25 degrees) and then the whole sky (*Looking over the whole sky*, slow). Cancel works at every step.
+
+When the answer is a degree or more from the mount, the card says it plainly, for example *Solved in 6 s: the mount is 6.0° from where it believes it points*, and still offers **Sync** and **Sync and go to**: that is the correction a lost mount needs. If none of the searches solves, the failure says that it looked near the mount and then further.
+
 A solution is good for 15 minutes and only while the mount has not moved since the picture was taken. After a sync, solve again before the next one.
 
-If it fails, the card says why: *only N stars* (lengthen the exposure), *did not match* (check the focal length in the optical setup, and that the index files for this picture size are installed), or no answer in two minutes.
+If it fails, the card says why: *only N stars* (lengthen the exposure), *did not match* (check the focal length in the optical setup, and that the index files for this picture size are installed), or no answer in two minutes (after looking near the mount and then over the whole sky).
 
 ## The mount's coordinate epoch
 
-Every solve is logged as a `plate_solve` event with the offset **read two ways**: `offset_arcmin` (the mount's reading taken as the equinox of date, how the app and most mounts use it) and `offset_arcmin_if_mount_is_j2000`. A few solves with a good polar alignment tell which one the mount uses: the right one is small; the wrong one is about 22 arcminutes today. This is how an unknown epoch (the ZWO and iOptron documents do not say) can finally be measured.
+Every solve is logged as a `plate_solve` event with the offset **read two ways**: `offset_arcmin` (the mount's reading taken as the equinox of date, how the app and most mounts use it) and `offset_arcmin_if_mount_is_j2000`. The offset the card reports is computed like with like: the solver's J2000 centre is brought to the equinox of date (precession, about 22 arcminutes in 2026: roughly 1.5 minutes of right ascension and 8 arcminutes of declination at 9h52m +19°) before it is compared with the mount's reading, and the hint given to the solver is the mount's reading brought back to J2000. A few solves with a good polar alignment tell which one the mount uses: the right one is small; the wrong one is about 22 arcminutes today. This is how an unknown epoch (the ZWO and iOptron documents do not say) can finally be measured.
 
 ## Limits
 
 - **Binning** (*Camera, Frame size*) gives the solver more light per pixel: use it at a long focal length. A one-shot-colour picture that is not binned is added up in 2×2 blocks for the solver anyway.
-- The solver needs the optical setup (focal length and pixel size) to know the picture's scale.
+- The solver needs the optical setup (focal length and pixel size) to know the picture's scale; without it the search has no scale range and is slower.
 - Only astrometry.net is supported.
 
 ## If you do not know the focal length (or it is wrong)

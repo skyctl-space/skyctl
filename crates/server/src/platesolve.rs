@@ -9,7 +9,7 @@ use rustflare_core::{Frame, PixelFormat};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// What a solve gives back: the centre of the picture, in J2000.
@@ -108,6 +108,26 @@ pub fn date_to_j2000(ra_h: f64, dec: f64, unix_secs: f64) -> (f64, f64) {
     from_vec([0, 1, 2].map(|i| m[0][i] * v[0] + m[1][i] * v[1] + m[2][i] * v[2]))
 }
 
+/// How far the mount is from where the picture points, in arcminutes. The mount reads the equinox of date (the app's convention, see
+/// docs/reference/hardware.md) and the solver gives J2000: the solved position is brought to the date first, so the precession (about 22
+/// arcminutes in 2026) is not counted as the mount's error.
+pub fn offset_arcmin(mount_date: (f64, f64), solved_j2000: (f64, f64), unix_secs: f64) -> f64 {
+    let s = j2000_to_date(solved_j2000.0, solved_j2000.1, unix_secs);
+    rustflare_tracking::solar::angular_separation_deg(mount_date.0, mount_date.1, s.0, s.1) * 60.0
+}
+
+/// From this far (arcminutes) the answer says in plain words that the mount is lost: it is the case a solve is most needed for.
+pub const FAR_FROM_MOUNT_ARCMIN: f64 = 60.0;
+
+/// The line on the card after a solve.
+pub fn solved_message(seconds: f64, offset_arcmin: Option<f64>) -> String {
+    match offset_arcmin {
+        Some(o) if o >= FAR_FROM_MOUNT_ARCMIN => format!("Solved in {seconds:.0} s: the mount is {:.1}° from where it believes it points. Sync it to the solved position (or Sync and go to a target) to correct it.", o / 60.0),
+        Some(o) => format!("Solved in {seconds:.0} s: the mount is {o:.1}′ from where the picture points."),
+        None => format!("Solved in {seconds:.0} s."),
+    }
+}
+
 // ---- the picture ----
 
 /// What the solver is given: a one-shot-colour mosaic is added up in 2x2 blocks (a monochrome picture of half the size, with the colours
@@ -158,18 +178,101 @@ pub fn parse_output(text: &str) -> Result<Solution, String> {
     Ok(Solution { ra_j2000_hours: ra / 15.0, dec_j2000_deg: dec, scale_arcsec_px: scale, rotation_deg: rotation, stars, index, wcs: None })
 }
 
+/// How far either way from the expected scale the solver may look, as a fraction: the focal length typed in is rarely exact, a reducer or a
+/// Barlow is easily forgotten, and a narrow range is what makes a search fast.
+pub const SCALE_TOLERANCE: f64 = 0.15;
+
+/// The scale range (low, high; arcseconds per pixel of the picture handed to the solver) that covers every scale in `scales` with the tolerance either way.
+/// More than one scale is given when the setup's computed scale and the one a plate solve measured disagree (a reducer changed since): both are covered.
+pub fn scale_range(scales: &[f64]) -> Option<(f64, f64)> {
+    let v: Vec<f64> = scales.iter().copied().filter(|s| s.is_finite() && *s > 0.0).collect();
+    let lo = v.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = v.iter().copied().fold(0.0, f64::max);
+    if v.is_empty() { None } else { Some((lo * (1.0 - SCALE_TOLERANCE), hi * (1.0 + SCALE_TOLERANCE))) }
+}
+
 /// What to give the solver besides the picture.
 #[derive(Clone, Debug)]
 pub struct Request {
-    /// Where the mount says it points, J2000 (RA hours, Dec degrees): the search starts here.
+    /// Where the mount says it points, J2000 (RA hours, Dec degrees): the first search starts here.
     pub hint: Option<(f64, f64)>,
-    /// The scale of the picture handed to the solver (arcseconds per pixel, after any binning of the colour mosaic): the search is limited to 12 percent either way.
-    pub scale_arcsec_px: Option<f64>,
-    /// How far from the hint to look, degrees.
+    /// The scale range of the picture handed to the solver (arcseconds per pixel, after any binning and the halving of a colour mosaic), from `scale_range`.
+    pub scale_range: Option<(f64, f64)>,
+    /// How far from the hint to look in the first search, degrees.
     pub radius_deg: f64,
+    /// The one time limit of the whole solve, all searches together.
     pub timeout: Duration,
     /// The solver's configuration file (the folders of index files); None: the system's.
     pub config: Option<PathBuf>,
+    /// Where the solve says what it is doing now (the text the card shows); None: nowhere.
+    pub progress: Option<Arc<Mutex<String>>>,
+}
+
+/// One search of a solve: where to look and how much of the time it may take.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Attempt {
+    pub hint: Option<(f64, f64)>,
+    pub radius_deg: f64,
+    /// The part of the whole time limit this search may use (the last one takes what is left).
+    pub share: f64,
+    /// What the card says while it runs.
+    pub label: &'static str,
+}
+
+/// How far the second, wider search around the mount's position goes when the scale is not known.
+const WIDE_RADIUS_DEG: f64 = 25.0;
+
+/// The searches a solve makes, in order, until one solves. The mount's position is a hint, not a fact: a mount without absolute encoders can be
+/// several degrees off after a Go to, which is exactly when a solve is wanted.
+/// - With a scale range a search over the whole sky is quick (seconds: the solver only has to try the index files of that scale), so after the
+///   search near the mount (a minority of the time) comes the whole sky.
+/// - Without a scale the whole sky is slow, so the radius is widened first, and the whole sky gets what is left.
+/// - Without a position (no mount) there is one search.
+pub fn plan_attempts(req: &Request) -> Vec<Attempt> {
+    let Some(h) = req.hint else { return vec![Attempt { hint: None, radius_deg: 0.0, share: 1.0, label: "Solving the picture" }] };
+    if req.scale_range.is_some() {
+        vec![
+            Attempt { hint: Some(h), radius_deg: req.radius_deg, share: 0.35, label: "Looking near where the mount points" },
+            Attempt { hint: None, radius_deg: 0.0, share: 1.0, label: "Looking over the whole sky with the scale" },
+        ]
+    } else {
+        vec![
+            Attempt { hint: Some(h), radius_deg: req.radius_deg, share: 0.3, label: "Looking near where the mount points" },
+            Attempt { hint: Some(h), radius_deg: WIDE_RADIUS_DEG.max(req.radius_deg), share: 0.25, label: "Looking wider around where the mount points" },
+            Attempt { hint: None, radius_deg: 0.0, share: 1.0, label: "Looking over the whole sky" },
+        ]
+    }
+}
+
+/// A failure that another search cannot cure (the picture has too few stars, or the program cannot run).
+fn hopeless(e: &str) -> bool {
+    (e.starts_with("only ") && e.contains("stars were found")) || e.contains("found no stars") || e.starts_with("cannot run")
+}
+
+fn say(req: &Request, text: &str) {
+    if let Some(p) = &req.progress { *p.lock().unwrap_or_else(|e| e.into_inner()) = text.to_string(); }
+}
+
+/// Runs the searches of `plan_attempts` one after the other with `run` (which gets the request for that search and the time it may take) until one
+/// solves, within the one time limit `req.timeout`. Cancel (`CANCELLED`) and a failure no other search can cure end it at once.
+pub fn run_attempts(req: &Request, mut run: impl FnMut(&Request, Duration) -> Result<Solution, String>) -> Result<Solution, String> {
+    let started = Instant::now();
+    let plan = plan_attempts(req);
+    let n = plan.len();
+    let mut last = String::new();
+    for (i, a) in plan.into_iter().enumerate() {
+        let left = req.timeout.saturating_sub(started.elapsed());
+        if i > 0 && left < Duration::from_secs(3) { break; }
+        let budget = if i + 1 == n { left } else { req.timeout.mul_f64(a.share).min(left) };
+        say(req, a.label);
+        let r = Request { hint: a.hint, radius_deg: a.radius_deg, ..req.clone() };
+        match run(&r, budget) {
+            Ok(s) => return Ok(s),
+            Err(e) if e == CANCELLED || hopeless(&e) => return Err(e),
+            Err(e) => last = e,
+        }
+    }
+    Err(if n > 1 { format!("{last} (looked near where the mount points, then further)") } else { last })
 }
 
 /// What the simulators answer: the sky position (equinox of date) the "telescope" really points at, or None for "the mount's own reading".
@@ -232,10 +335,11 @@ const OWN_STARS_LIMIT: Duration = Duration::from_secs(30);
 /// Fewer stars than this and the solver is better left to find its own.
 const OWN_STARS_MIN: usize = 6;
 
-/// Runs `solve-field` on `frame`. Blocks for up to `req.timeout`: call it from a thread of its own. `workdir` is a folder for the small files it writes.
-/// Setting `cancel` stops the solver within a fraction of a second, removes its files and answers `Err(CANCELLED)`.
+/// Runs `solve-field` on `frame`, in the searches `plan_attempts` lists, within `req.timeout` altogether. Blocks: call it from a thread of its own.
+/// `workdir` is a folder for the small files it writes. Setting `cancel` stops the solver within a fraction of a second, removes its files and
+/// answers `Err(CANCELLED)`.
 ///
-/// At a long focal length (stars much wider than a hot pixel) it first gives the solver a list of the stars found here, without the narrow
+/// At a long focal length (stars much wider than a hot pixel) each search first gives the solver a list of the stars found here, without the narrow
 /// sources that `image2xy` takes for stars (hot pixels, fixed bright spots, noise); only if that does not solve does the solver look at the picture itself.
 pub fn solve(solver: &Path, frame: &Frame, req: &Request, workdir: &Path, cancel: &AtomicBool) -> Result<Solution, String> {
     std::fs::create_dir_all(workdir).map_err(|e| format!("cannot write the picture for the solver: {e}"))?;
@@ -243,37 +347,45 @@ pub fn solve(solver: &Path, frame: &Frame, req: &Request, workdir: &Path, cancel
     let fits = workdir.join("solve.fits");
     clean_workdir(workdir);
     rustflare_capture::fits::write_fits(&fits, &mono, &rustflare_capture::fits::FitsMeta::default()).map_err(|e| format!("cannot write the picture for the solver: {e}"))?;
-    let started = Instant::now();
-    if let Some(stars) = crate::starfind::find_stars(&mono, OWN_STARS_MIN) {
-        let xyls = workdir.join("solve.xyls");
-        if std::fs::write(&xyls, crate::starfind::xyls_bytes(&stars, mono.width, mono.height)).is_ok() {
-            let limit = OWN_STARS_LIMIT.min(req.timeout / 4);
-            match run_solver(solver, &xyls, limit, req, workdir, cancel) {
+    let stars = crate::starfind::find_stars(&mono, OWN_STARS_MIN);
+    let xyls = workdir.join("solve.xyls");
+    let have_xyls = stars.is_some_and(|stars| std::fs::write(&xyls, crate::starfind::xyls_bytes(&stars, mono.width, mono.height)).is_ok());
+    run_attempts(req, |att, budget| {
+        let started = Instant::now();
+        if have_xyls {
+            let limit = OWN_STARS_LIMIT.min(budget / 4);
+            match run_solver(solver, &xyls, limit, att, workdir, cancel) {
                 Ok(sol) => return Ok(sol),
                 Err(e) if e == CANCELLED => return Err(e),
                 Err(_) => clean_outputs(workdir),
             }
         }
+        run_solver(solver, &fits, budget.saturating_sub(started.elapsed()).max(Duration::from_secs(5).min(budget)), att, workdir, cancel)
+    })
+}
+
+/// The arguments of `solve-field` for one run on `input`, for at most `limit`.
+pub fn solver_args(input: &Path, limit: Duration, req: &Request, workdir: &Path) -> Vec<String> {
+    let mut a: Vec<String> = ["--no-plots", "--overwrite", "-N", "none", "--new-fits", "none", "--corr", "none", "--match", "none", "--rdls", "none", "--index-xyls", "none"].iter().map(|s| s.to_string()).collect();
+    a.extend(["--cpulimit".into(), format!("{}", limit.as_secs().saturating_sub(2).max(5)), "-D".into(), workdir.display().to_string()]);
+    if let Some(c) = &req.config { a.extend(["--config".into(), c.display().to_string()]); }
+    if let Some((lo, hi)) = req.scale_range.filter(|(lo, hi)| *lo > 0.0 && hi >= lo) {
+        a.extend(["--scale-units".into(), "arcsecperpix".into(), "--scale-low".into(), format!("{lo:.4}"), "--scale-high".into(), format!("{hi:.4}")]);
     }
-    run_solver(solver, &fits, req.timeout.saturating_sub(started.elapsed()).max(Duration::from_secs(5).min(req.timeout)), req, workdir, cancel)
+    if let Some((ra, dec)) = req.hint {
+        a.extend(["--ra".into(), format!("{:.5}", ra * 15.0), "--dec".into(), format!("{dec:.5}"), "--radius".into(), format!("{:.1}", req.radius_deg.clamp(0.2, 30.0))]);
+    }
+    a.push(input.display().to_string());
+    a
 }
 
 /// One run of `solve-field` on `input` (a picture or a list of stars), for at most `limit`.
 fn run_solver(solver: &Path, input: &Path, limit: Duration, req: &Request, workdir: &Path, cancel: &AtomicBool) -> Result<Solution, String> {
     let mut cmd = Command::new(solver);
-    cmd.args(["--no-plots", "--overwrite", "-N", "none", "--new-fits", "none", "--corr", "none", "--match", "none", "--rdls", "none", "--index-xyls", "none"])
-        .arg("--cpulimit").arg(format!("{}", limit.as_secs().saturating_sub(2).max(5)))
-        .arg("-D").arg(workdir);
-    if let Some(c) = &req.config { cmd.arg("--config").arg(c); }
-    if let Some(sc) = req.scale_arcsec_px.filter(|s| *s > 0.0) {
-        cmd.args(["--scale-units", "arcsecperpix"]).arg("--scale-low").arg(format!("{:.4}", sc * 0.88)).arg("--scale-high").arg(format!("{:.4}", sc * 1.12));
-    }
-    if let Some((ra, dec)) = req.hint {
-        cmd.arg("--ra").arg(format!("{:.5}", ra * 15.0)).arg("--dec").arg(format!("{dec:.5}")).arg("--radius").arg(format!("{:.1}", req.radius_deg.clamp(0.2, 30.0)));
-    }
+    cmd.args(solver_args(input, limit, req, workdir));
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
-    cmd.arg(input).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| format!("cannot run the solver {}: {e}", solver.display()))?;
     // read the output on threads of their own so a full pipe cannot stop the solver
     let mut out = child.stdout.take();
@@ -361,6 +473,144 @@ mod tests {
         assert_eq!(mono_for_solving(&mono).data, vec![1, 2]);
     }
 
+    fn req(hint: bool, scale: Option<(f64, f64)>) -> Request {
+        Request { hint: hint.then_some((9.9, 19.3)), scale_range: scale, radius_deg: 5.0, timeout: Duration::from_secs(120), config: None, progress: None }
+    }
+
+    fn found() -> Solution { parse_output(OUT).unwrap() }
+
+    #[test]
+    fn the_scale_range_allows_the_tolerance_and_covers_both_scales_when_they_disagree() {
+        // the contributor's camera: 0.8 arcsec/px, solved in a frame of half the size: 1.6 arcsec/px
+        let (lo, hi) = scale_range(&[1.6]).unwrap();
+        assert!((lo - 1.6 * (1.0 - SCALE_TOLERANCE)).abs() < 1e-9 && (hi - 1.6 * (1.0 + SCALE_TOLERANCE)).abs() < 1e-9);
+        assert!(lo < 1.4 + 0.2 && hi > 1.8 - 0.2, "the range the contributor solved by hand with (1.4 to 1.8) lies inside {lo} to {hi}");
+        // the setup says 1.6, an old measurement says 2.0: both are inside
+        let (lo, hi) = scale_range(&[1.6, 2.0]).unwrap();
+        assert!(lo <= 1.6 * 0.85 + 1e-9 && hi >= 2.0 * 1.15 - 1e-9);
+        assert_eq!(scale_range(&[]), None);
+        assert_eq!(scale_range(&[0.0, f64::NAN]), None);
+    }
+
+    #[test]
+    fn the_command_line_has_the_scale_range_and_the_hint_only_when_they_are_known() {
+        let w = Path::new("/w");
+        let line = |r: &Request| solver_args(Path::new("/w/solve.fits"), Duration::from_secs(40), r, w).join(" ");
+        let a = line(&req(true, Some((1.36, 1.84))));
+        assert!(a.contains("--scale-units arcsecperpix --scale-low 1.3600 --scale-high 1.8400") && a.contains("--ra 148.50000 --dec 19.30000 --radius 5.0") && a.ends_with("/w/solve.fits"), "{a}");
+        assert!(a.contains("--cpulimit 38"), "{a}");
+        // no position: a search over the whole sky, still with the scale
+        let b = line(&req(false, Some((1.36, 1.84))));
+        assert!(b.contains("--scale-low") && !b.contains("--ra") && !b.contains("--radius"), "{b}");
+        // the optics are not known: no scale range, as before
+        let c = line(&req(true, None));
+        assert!(!c.contains("--scale") && c.contains("--radius 5.0"), "{c}");
+        // the radius is kept to what the solver accepts
+        let d = line(&Request { radius_deg: 90.0, ..req(true, None) });
+        assert!(d.contains("--radius 30.0"), "{d}");
+    }
+
+    #[test]
+    fn with_a_scale_a_failed_search_near_the_mount_is_followed_by_the_whole_sky_with_the_scale() {
+        let progress = Arc::new(Mutex::new(String::new()));
+        let r = Request { progress: Some(progress.clone()), ..req(true, Some((1.36, 1.84))) };
+        let mut seen: Vec<(Option<(f64, f64)>, f64, u64, String)> = Vec::new();
+        let sol = run_attempts(&r, |a, budget| {
+            seen.push((a.hint, a.radius_deg, budget.as_secs(), progress.lock().unwrap().clone()));
+            if a.hint.is_some() { Err("the solver gave no answer in 42 seconds".into()) } else { Ok(found()) }
+        }).unwrap();
+        assert_eq!(sol.stars, Some(18));
+        assert_eq!(seen.len(), 2);
+        assert_eq!((seen[0].0, seen[0].1, seen[0].2), (Some((9.9, 19.3)), 5.0, 42), "the first search: near the mount, a third of the time");
+        assert_eq!(seen[0].3, "Looking near where the mount points");
+        assert!(seen[1].0.is_none() && seen[1].2 >= 119, "the second: no position, with the scale, what is left of the 120 s: {seen:?}");
+        assert_eq!(seen[1].3, "Looking over the whole sky with the scale");
+    }
+
+    #[test]
+    fn without_a_scale_the_radius_is_widened_before_the_whole_sky() {
+        let mut radii = Vec::new();
+        let e = run_attempts(&req(true, None), |a, _| { radii.push((a.hint.is_some(), a.radius_deg)); Err("the 40 stars found did not match the star catalogue".to_string()) }).unwrap_err();
+        assert_eq!(radii, vec![(true, 5.0), (true, 25.0), (false, 0.0)]);
+        assert!(e.contains("did not match") && e.contains("then further"), "{e}");
+        // a solve at the first search ends there
+        let mut n = 0;
+        run_attempts(&req(true, None), |_, _| { n += 1; Ok(found()) }).unwrap();
+        assert_eq!(n, 1);
+    }
+
+    #[test]
+    fn a_solve_without_a_position_is_one_search_and_a_hopeless_or_cancelled_one_is_not_repeated() {
+        let mut n = 0;
+        run_attempts(&req(false, Some((1.0, 2.0))), |a, _| { n += 1; assert!(a.hint.is_none()); Err("x".into()) }).unwrap_err();
+        assert_eq!(n, 1);
+        let mut n = 0;
+        let e = run_attempts(&req(true, Some((1.0, 2.0))), |_, _| { n += 1; Err("only 3 stars were found in the picture: lengthen the exposure".into()) }).unwrap_err();
+        assert_eq!((n, e.starts_with("only 3 stars")), (1, true));
+        let mut n = 0;
+        assert_eq!(run_attempts(&req(true, Some((1.0, 2.0))), |_, _| { n += 1; Err(CANCELLED.into()) }).unwrap_err(), CANCELLED);
+        assert_eq!(n, 1);
+    }
+
+    #[test]
+    fn the_searches_share_the_one_time_limit() {
+        let r = Request { timeout: Duration::from_secs(10), ..req(true, Some((1.0, 2.0))) };
+        let mut budgets = Vec::new();
+        let _ = run_attempts(&r, |_, b| { budgets.push(b); std::thread::sleep(b.min(Duration::from_millis(1100))); Err("no".to_string()) });
+        // 35 percent of 10 s, then what is left of the 10 s (about 8.9 s after the first search used 1.1 s), never more than the whole
+        assert_eq!(budgets.len(), 2);
+        assert!(budgets[0] == Duration::from_millis(3500) && budgets[1] <= Duration::from_millis(8900) && budgets[1] >= Duration::from_millis(8400), "{budgets:?}");
+    }
+
+    #[test]
+    fn a_hinted_solve_that_fails_is_run_again_without_the_hint_with_the_real_solver_command() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("rustflare-solve-retry-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("solve-field");
+        // a stand-in that finds nothing when it is given a position and solves when it is not (the mount was 6 degrees off), and logs each call
+        std::fs::write(&script, format!("#!/bin/sh\necho \"$@\" >> \"{0}/calls\"\ncase \"$*\" in *--ra*) echo 'simplexy: found 70 sources.'; echo 'Did not solve';; *) cat <<'X'\n{1}X\n;; esac\n", dir.display(), OUT)).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let frame = Frame::new(4, 4, PixelFormat::Mono16, vec![0; 32]);
+        let r = Request { timeout: Duration::from_secs(60), ..req(true, scale_range(&[1.6])) };
+        let s = solve(&script, &frame, &r, &dir.join("work"), &AtomicBool::new(false)).unwrap();
+        assert_eq!(s.stars, Some(18));
+        let calls = std::fs::read_to_string(dir.join("calls")).unwrap();
+        let l: Vec<&str> = calls.lines().collect();
+        assert_eq!(l.len(), 2, "{calls}");
+        assert!(l[0].contains("--ra") && l[0].contains("--scale-low") && !l[1].contains("--ra") && l[1].contains("--scale-low"), "{calls}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_solved_position_and_the_mounts_are_compared_in_the_same_equinox() {
+        // The contributor's Jupiter frame: solved at 9h52m00s +19d16m (J2000), 2026-12-14 12:00 UTC. The same point of the sky in the equinox of date is
+        // about 1.5 minutes of right ascension later and 8 arcminutes of declination lower: the gap that is real, and must not be counted as the mount's error.
+        let unix = 1_797_249_600.0;
+        let solved = (9.0 + 52.0 / 60.0, 19.0 + 16.0 / 60.0);
+        let (ra, dec) = j2000_to_date(solved.0, solved.1, unix);
+        assert!((ra - solved.0) * 3600.0 > 80.0 && (ra - solved.0) * 3600.0 < 100.0, "{} s of RA", (ra - solved.0) * 3600.0);
+        assert!((dec - solved.1) * 60.0 < -7.0 && (dec - solved.1) * 60.0 > -8.5, "{} arcmin of Dec", (dec - solved.1) * 60.0);
+        // a mount that reads the equinox of date and points exactly there is 0 arcmin off, not 22
+        assert!(offset_arcmin((ra, dec), solved, unix) < 0.01);
+        // ... and one that really is 6 degrees off says so
+        let off = offset_arcmin((ra + 6.0 / 15.0 / dec.to_radians().cos(), dec), solved, unix);
+        assert!((off / 60.0 - 6.0).abs() < 0.05, "{off}");
+        // the hint handed to the solver is the mount's own reading brought back to J2000: it lands on the solved position
+        let back = date_to_j2000(ra, dec, unix);
+        assert!((back.0 - solved.0).abs() < 1e-8 && (back.1 - solved.1).abs() < 1e-8);
+    }
+
+    #[test]
+    fn a_solve_far_from_the_mount_says_so_plainly() {
+        let far = solved_message(5.4, Some(360.0));
+        assert!(far.starts_with("Solved in 5 s: the mount is 6.0° from where it believes it points."), "{far}");
+        assert_eq!(solved_message(12.0, Some(3.5)), "Solved in 12 s: the mount is 3.5′ from where the picture points.");
+        assert_eq!(solved_message(2.0, None), "Solved in 2 s.");
+        // the edge: an hour of arc (one degree) is already "far"
+        assert!(solved_message(1.0, Some(FAR_FROM_MOUNT_ARCMIN)).contains("1.0° from where it believes"));
+    }
+
     #[test]
     fn a_solver_that_answers_is_run_with_the_hint_and_one_that_hangs_is_stopped() {
         use std::os::unix::fs::PermissionsExt;
@@ -374,12 +624,12 @@ mod tests {
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         let frame = Frame::new(4, 4, PixelFormat::Mono16, vec![0; 32]);
         let work = dir.join("work");
-        let req = Request { hint: Some((12.6667, 10.0)), scale_arcsec_px: Some(0.554), radius_deg: 3.0, timeout: Duration::from_secs(10), config: Some(dir.join("cfg")) };
+        let req = Request { hint: Some((12.6667, 10.0)), scale_range: scale_range(&[0.554]), radius_deg: 3.0, timeout: Duration::from_secs(10), config: Some(dir.join("cfg")), progress: None };
         let s = solve(&script, &frame, &req, &work, &AtomicBool::new(false)).unwrap();
         assert_eq!(s.stars, Some(18));
         assert_eq!(s.wcs.as_ref().map(|w| (w.crval, w.cd[0])), Some(((190.0, 10.0), -1.0e-4)), "the solver's WCS file is picked up");
         let args = std::fs::read_to_string(dir.join("args")).unwrap();
-        assert!(args.contains("--scale-low 0.4875") && args.contains("--scale-high 0.6205") && args.contains("--ra 190.00050") && args.contains("--dec 10.00000") && args.contains("--radius 3.0") && args.contains("--config") && args.contains("--no-plots"), "{args}");
+        assert!(args.contains("--scale-low 0.4709") && args.contains("--scale-high 0.6371") && args.contains("--ra 190.00050") && args.contains("--dec 10.00000") && args.contains("--radius 3.0") && args.contains("--config") && args.contains("--no-plots"), "{args}");
         // one that never answers
         std::fs::write(&script, "#!/bin/sh\nsleep 30\n").unwrap();
         let e = solve(&script, &frame, &Request { timeout: Duration::from_millis(600), ..req.clone() }, &work, &AtomicBool::new(false)).unwrap_err();
@@ -416,7 +666,7 @@ mod tests {
         };
         let stars = [(100.0, 120.0, 3000.0), (300.5, 80.0, 1500.0), (220.0, 260.0, 400.0), (60.0, 250.0, 300.0), (340.0, 300.0, 250.0), (180.0, 40.0, 220.0), (350.0, 180.0, 200.0), (120.0, 330.0, 180.0)];
         let frame = crate::starfind::test_sky(&stars, &[(150, 150), (250, 200)], 400, 380);
-        let req = Request { hint: Some((12.6667, 10.0)), scale_arcsec_px: Some(0.239), radius_deg: 5.0, timeout: Duration::from_secs(20), config: None };
+        let req = Request { hint: Some((12.6667, 10.0)), scale_range: scale_range(&[0.239]), radius_deg: 5.0, timeout: Duration::from_secs(20), config: None, progress: None };
         // the list of stars solves: one run, on the list
         make("xyls");
         assert_eq!(solve(&script, &frame, &req, &work, &AtomicBool::new(false)).unwrap().stars, Some(18));
