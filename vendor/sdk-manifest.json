@@ -141,6 +141,34 @@
       "source": "https://player-one-astronomy.com/service/software/",
       "licence": "Player One SDK licence (use in any product without restriction, notice to be kept), vendor/playerone/LICENSE-PLAYERONE-SDK.txt",
       "packaged": true
+    },
+    {
+      "vendor": "ToupTek",
+      "product": "Toupcam SDK",
+      "sdk_version": "60.33015.20261024",
+      "arch": "arm64",
+      "file": "libtoupcam.so",
+      "asset": "toupcam-arm64-libtoupcam.so",
+      "size": 50875504,
+      "sha256": "b11f28bb4c70d9692ab8882c91fd6beac33f9201443292a38aead3ce9ea0e8cf",
+      "origin_file": "libtoupcam/arm64/libtoupcam.bin",
+      "source": "https://github.com/indilib/indi-3rdparty/tree/8275012a5e3293f8289787b0b9fa1fb383a98f26/libtoupcam (INDI redistribution of the ToupTek library, commit 8275012 of 2026-10-25)",
+      "licence": "ToupTek's SDK has no licence text. ToupTek support, 2026-12-14: no licence is required to use the SDK; when it is integrated in your own software, acknowledge the SDK and say which version is used (About block, vendor/toupcam/NOTICE-TOUPTEK-SDK.txt)",
+      "packaged": true
+    },
+    {
+      "vendor": "ToupTek",
+      "product": "Toupcam SDK",
+      "sdk_version": "60.33015.20261024",
+      "arch": "amd64",
+      "file": "libtoupcam.so",
+      "asset": "toupcam-amd64-libtoupcam.so",
+      "size": 69610872,
+      "sha256": "b5db83158b614a4eb3c1a91b377febe2fd7ad1b8fc65a021a557d20d128e43f3",
+      "origin_file": "libtoupcam/x64/libtoupcam.bin",
+      "source": "https://github.com/indilib/indi-3rdparty/tree/8275012a5e3293f8289787b0b9fa1fb383a98f26/libtoupcam (INDI redistribution of the ToupTek library, commit 8275012 of 2026-10-25)",
+      "licence": "ToupTek's SDK has no licence text. ToupTek support, 2026-12-14: no licence is required to use the SDK; when it is integrated in your own software, acknowledge the SDK and say which version is used (About block, vendor/toupcam/NOTICE-TOUPTEK-SDK.txt)",
+      "packaged": true
     }
   ]
 }

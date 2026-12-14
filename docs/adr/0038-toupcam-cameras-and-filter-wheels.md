@@ -28,7 +28,7 @@ filter wheel at all.
 
 ## Consequences
 
-- The `.deb` can build with `--features toupcam` and needs no new dependency: the library is a Recommends-style optional install.
+- The `.deb` can build with `--features toupcam` and needs no new dependency: the library was a Recommends-style optional install; since 2026-12-14 it ships in the package ([ADR 0043](0043-bundle-zwo-sdk-libraries.md), addendum for ToupTek).
 - Not yet run on real hardware: the 16-bit shift, the black level range, the EFW reset on connect (copied from INDI) and the slot memory
   (`OPTION_EEPROMCFG`) are the first things to check (hardware checklist).
 - Tried on 2026-12-10 on a 290M and a 5-slot EFW ([device trial](../project/2026-12-10-device-trial.md)): streaming, the controls, a SER

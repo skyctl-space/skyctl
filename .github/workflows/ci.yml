@@ -250,11 +250,15 @@ jobs:
           dpkg-deb -c dist/rustflare_*_arm64.deb | tee contents.txt
           if grep -q "opt/rustflare/lib/NOT-BUNDLED.txt" contents.txt && [ "${{ github.event_name }}" = pull_request ]; then
             echo "::warning::arm64 package built WITHOUT the vendor libraries: the vendor release does not exist yet (pull request only)"
+          elif grep -q "opt/rustflare/lib/PARTIAL-BUNDLE.txt" contents.txt && [ "${{ github.event_name }}" = pull_request ]; then
+            echo "::warning::arm64 package built with an INCOMPLETE set of vendor libraries: some assets are not in the vendor release yet (pull request only)"
+            for f in $(grep -o 'opt/rustflare/lib/lib[A-Za-z0-9]*\.so' contents.txt); do echo "  bundled: $f"; done
           else
-            for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so; do grep -q "opt/rustflare/lib/$f" contents.txt; done
+            for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so; do grep -q "opt/rustflare/lib/$f" contents.txt; done
           fi
           grep -q "usr/share/doc/rustflare/LICENSE-ZWO-SDK.txt" contents.txt
           grep -q "usr/share/doc/rustflare/LICENSE-PLAYERONE-SDK.txt" contents.txt
+          grep -q "usr/share/doc/rustflare/NOTICE-TOUPTEK-SDK.txt" contents.txt
       - uses: actions/upload-artifact@v4
         with:
           name: rustflare-arm64-deb
@@ -334,6 +338,7 @@ jobs:
         run: |
           # (the Ubuntu images do not unpack /usr/share/doc: ask dpkg, not the disk)
           dpkg -L rustflare | grep -q "/usr/share/doc/rustflare/LICENSE-ZWO-SDK.txt"
+          dpkg -L rustflare | grep -q "/usr/share/doc/rustflare/NOTICE-TOUPTEK-SDK.txt"
           if [ -e /opt/rustflare/lib/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
             echo "::warning::package built WITHOUT the vendor libraries: the vendor release does not exist yet (pull request only); bundled-library checks skipped"
             exit 0
@@ -343,6 +348,15 @@ jobs:
           ! dpkg -s libasi >/dev/null 2>&1
           /opt/rustflare/rustflare-server --diag-cameras | tee diag.log || true
           grep -q "driver asi: ZWO SDK .* loaded from /opt/rustflare/lib/libASICamera2.so (bundled with RustFlare)" diag.log
+          # ToupTek's library (ADR 0043, addendum): a pull request may lack it until the owner has uploaded the asset to the vendor release
+          if [ -e /opt/rustflare/lib/libtoupcam.so ]; then
+            test -s /opt/rustflare/lib/libtoupcam.so
+            grep -q "driver toupcam: ToupTek SDK 60\.[0-9]*\.[0-9]* loaded from /opt/rustflare/lib/libtoupcam.so (bundled with RustFlare)" diag.log
+          elif [ -e /opt/rustflare/lib/PARTIAL-BUNDLE.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
+            echo "::warning::libtoupcam.so is not in the vendor release yet (pull request only); its check is skipped"
+          else
+            echo "libtoupcam.so is not in the package" && exit 1
+          fi
           # the libraries' own dependencies (libusb, libstdc++) are all there
           for f in /opt/rustflare/lib/*.so; do ldd "$f" | grep -i "not found" && exit 1 || true; done
       - name: The health check and the stacker memory tool do not break on a computer that is not a Pi

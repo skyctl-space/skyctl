@@ -59,8 +59,7 @@ pre-release of `ddompe/rustflare` named in the manifest (`release_tag`, now `ven
   since the driver exists (issue #341, 2026-12-12): `"packaged": true`, installed as `/opt/rustflare/lib/libPlayerOnePW.so`, its licence shipped in
   `/usr/share/doc/rustflare/LICENSE-PLAYERONE-SDK.txt`; `RUSTFLARE_PLAYERONE_WHEEL_LIB` overrides it.
 - **ToupTek** (`toupcamsdk`): the SDK has **no licence or terms text** (no `license` file, none in the header or the manual), and the library is 50 to 68 MB
-  per architecture. Without a grant we do not redistribute it: the missing-library message says what to install (INDI's `libtoupcam` package, or
-  ToupTek's SDK with `RUSTFLARE_TOUPCAM_LIB` set to its `libtoupcam.so`). If ToupTek answers in writing that redistribution is allowed it can join the manifest.
+  per architecture. Without a grant it was not redistributed (checked 2026-12-11). **Changed on 2026-12-14: see the addendum below.**
 
 ## Consequences
 
@@ -69,3 +68,33 @@ pre-release of `ddompe/rustflare` named in the manifest (`release_tag`, now `ven
 - A computer with another architecture gets no ZWO libraries; the app says so and points to `libasi`.
 - The EFW and EAF libraries are newer (1.8.6, 1.8.5) than the distribution's: a check on the real wheel and focuser is on the hardware checklist.
 - A real release must exist before a tag can be built (`release.yml` does not set the opt-out).
+
+## Addendum: ToupTek (2026-12-14)
+
+ToupTek support answered the owner in writing on 2026-12-14. The gist: **no licence is required to use the ToupTek SDK; if it is integrated in your own
+software, include an acknowledgement of the ToupTek SDK in an appropriate section such as About or Acknowledgments, as NINA does, and say which SDK version is
+used.** The owner reads this as permission to distribute `libtoupcam` and approved bundling it like the ZWO and Player One libraries. No licence text exists to
+ship, so the reply is the only grant; it is recorded in the manifest's `licence` field and in `vendor/toupcam/NOTICE-TOUPTEK-SDK.txt`.
+
+- **Bundled:** `libtoupcam.so` for arm64 and amd64, SDK **60.33015.20261024** (`Toupcam_Version()`, also the header's `Version:` line), unmodified, in
+  `/opt/rustflare/lib/`; 50.9 MB and 69.6 MB, so the `.deb` grows by about that much compressed or less. Assets `toupcam-arm64-libtoupcam.so` and
+  `toupcam-amd64-libtoupcam.so` are ADDED to the existing release `vendor-sdks-2026-12` (`scripts/update-vendor-sdks.sh --touptek <folder>` prints the
+  `gh release upload` command; a new release is not needed). The header is kept in `vendor/toupcam/include/toupcam.h`.
+- **Source:** ToupTek's own download page lists its SDK only through a script, which could not be read automatically, so the files come from **INDI's
+  `indi-3rdparty` repository** (`libtoupcam/arm64/libtoupcam.bin`, `libtoupcam/x64/libtoupcam.bin`, `libtoupcam/toupcam.h`, commit `8275012`, 2026-10-25, "update
+  Touptek & oem lib, version: 60.33015.20261024"), which redistributes ToupTek's library per architecture. The git blob hashes of the files at that commit were
+  compared with the downloaded bytes: unmodified. The library needs only glibc (`libc`, `libm`, `libpthread`, `libdl`, `librt`: no libusb or libstdc++ of its own).
+- **Search order** as for the others (`rustflare_core::vendorlib`): `RUSTFLARE_TOUPCAM_LIB`, then the bundled copy, then the system names (INDI's `libtoupcam`
+  package, `/usr/local/lib`). `rustflare-server --diag-cameras` and the log say which file was loaded, its version and whether it is the bundled copy. The udev rule
+  for vendor `0547` and the `usbfs_memory_mb` setting stay as they were (ADR 0038).
+- **The acknowledgement** that ToupTek asks for is satisfied in three places: **More, About** in the app (*ToupTek SDK (libtoupcam), version X, (c) ToupTek, used to
+  drive ToupTek and compatible cameras*; the version is the loaded library's own `Toupcam_Version()` and, before it is loaded or when it reports none, the version
+  the package ships, read from the manifest compiled into the server: `status.toupcam_sdk`), the package's `/usr/share/doc/rustflare/NOTICE-TOUPTEK-SDK.txt`, and
+  `NOTICE.md` in the repository. The loaded version is preferred because a user who points `RUSTFLARE_TOUPCAM_LIB` at another SDK is then told the truth.
+- **A pull request that adds assets to an existing release** (this one) builds before the owner has uploaded them. `scripts/fetch-vendor-sdks.sh` with
+  `RUSTFLARE_VENDOR_OPTIONAL=1` (pull requests only) now fetches every asset that exists, reports the missing ones and exits 3; `scripts/build-deb.sh` then builds
+  the package with what it has and puts a `PARTIAL-BUNDLE.txt` in `/opt/rustflare/lib/` (and `NOT-BUNDLED.txt` only when nothing was fetched); CI skips the
+  `libtoupcam` checks with a warning for that case on a pull request. On `main` and tags a missing asset still fails the build. Re-run the pull request's CI after the
+  upload so the loaded-from check (`driver toupcam: ToupTek SDK ... loaded from /opt/rustflare/lib/libtoupcam.so (bundled with RustFlare)`) runs.
+- Not verified: the library with a real ToupTek camera in the package (`docs/project/hardware-checklist.md`, issue #366). It is the library the trial of 2026-12-10 used
+  (SDK 60.32226 then), a newer build.

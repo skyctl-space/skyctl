@@ -986,6 +986,8 @@ pub struct Status {
     pub camera_gave_up: Option<CameraGaveUpStatus>,
     /// Cameras that are plugged in but cannot be used because the maker's library is not installed (or would not load), with what to do about it: said in the status bar instead of a camera that is silently not listed.
     pub camera_sdk: Vec<crate::sdkcheck::SdkProblem>,
+    /// The ToupTek SDK (libtoupcam) as the About block acknowledges it: its version (the loaded library's, else the packaged one) and whether it is the bundled copy.
+    pub toupcam_sdk: crate::sdkcheck::ToupSdkInfo,
     /// Last asynchronous error, shown by the UI until a new action succeeds.
     pub error: Option<String>,
     /// The key and parameters of `error` when it has them (ADR 0053): the page translates by key and shows `error` otherwise.
@@ -1050,6 +1052,7 @@ impl Default for Status {
             engine_stalled_s: None,
             camera_gave_up: None,
             camera_sdk: vec![],
+            toupcam_sdk: crate::sdkcheck::toupcam_info(),
             error: None,
             error_key: None,
             error_params: None,

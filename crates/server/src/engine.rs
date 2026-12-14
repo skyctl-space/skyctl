@@ -5910,6 +5910,8 @@ impl Engine {
             if let Some(p) = sdk.first() { self.event("camera_sdk_problem", json!({ "driver": p.driver, "kind": p.kind, "product": p.product })); }
             self.status.camera_sdk = sdk;
         }
+        let toup = crate::sdkcheck::toupcam_info();
+        if toup != self.status.toupcam_sdk { self.status.toupcam_sdk = toup; }
         let recording = !matches!(self.job, Job::Idle);
 
         // the supply
