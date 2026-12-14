@@ -245,6 +245,9 @@ progress.buf { height: .5rem; accent-color: #38bdf8; }
 /* ---------- iPhone / Home Screen app ---------- */
 html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 body { overscroll-behavior: none; }
+/* the page never scrolls (ADR 0022, #459): whatever sticks out of the app is cut off, and no scroll call can move the document */
+html, body { overflow: hidden; overflow: clip; overscroll-behavior: none; }
+.app { overflow: clip; }
 button, .live, .live *, .pad, .tabs { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .app { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 .top { padding-top: max(.5rem, env(safe-area-inset-top)); }
@@ -720,6 +723,7 @@ code { font-size: max(.875em, 12px); }
 .tabs button { min-height: 52px; }
 .panel { padding: .75rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); }
 .sbar { height: calc(45px + env(safe-area-inset-bottom)); }
+/* the bar must be as tall as its 44 px button (rule near .mount-pos): a 40 px bar let the button stick out of the app and made the document 5 px taller than the window (#459) */
 .sbar-btn { min-height: 44px; }
 .sbar-ver { font-size: .78rem; color: var(--muted); }
 .view { overflow: hidden; }
@@ -1114,7 +1118,7 @@ progress.buf { height: .5rem; }
 .mp-row.warn { color: var(--warn); font-weight: 600; }
 .ctl-name { display: inline-flex; align-items: center; }
 /* the bottom bar: the safe area under it is for the home indicator, which is thin: keep the text centred in the part you see, and do not reserve the area twice (the tabs sit above the bar) */
-.sbar { height: calc(2.5rem + env(safe-area-inset-bottom) * .5); padding-bottom: calc(env(safe-area-inset-bottom) * .5); }
+.sbar { height: calc(44px + env(safe-area-inset-bottom) * .5); padding-bottom: calc(env(safe-area-inset-bottom) * .5); }
 .tabs { padding-bottom: 0; }
 
 /* a landscape phone has no room for another header button: the guides are also in More */
@@ -1398,7 +1402,7 @@ fieldset.locked:disabled { opacity: .55; }
 
 /* Record tab, summary first: one card that says what Start will do, then one row per decision (each opens a sheet with only its fields). */
 .rec-summary { margin: 0 0 .6rem; padding: .6rem .8rem; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: .2rem; }
-.rec-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.rec-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; } /* 8 px given back to the 4 px taller status bar (#459): the idle Record tab fits a tablet without scrolling */
 .rec-row { width: 100%; min-height: 52px; display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) auto; align-items: center; gap: .6rem; text-align: left; padding: .4rem .8rem; }
 .rec-row .rr-t { font-weight: 700; }
 .rec-row .rr-v { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

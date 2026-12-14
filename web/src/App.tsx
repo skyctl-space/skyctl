@@ -146,7 +146,7 @@ export function App() {
     if (to < 0) return
     e.preventDefault()
     setTab(TABS[to].id)
-    tabRefs.current[TABS[to].id]?.focus()
+    tabRefs.current[TABS[to].id]?.focus({ preventScroll: true })
   }
 
   return (

@@ -122,6 +122,7 @@ Rules that cut across these:
 ## Sizes, scrolling and phones
 
 - **The page never scrolls.** `html`, `body` and `#root` fill the viewport and `.app` is a grid of that height; the tab panel scrolls inside itself; a card scrolls inside itself; a sheet scrolls inside itself. Never add `overflow: visible` content that can grow the page.
+- **Nothing may make the document taller or wider than the window, or scroll it** ([#459](https://github.com/ddompe/rustflare/issues/459)): `html`, `body` and `.app` clip their overflow, and a scroll call (`scrollIntoView`, `focus()`) must not move the document (use `showInScroller` or `{ preventScroll: true }`). `fixed-view.spec.ts` checks it on every tab, in three languages; `overflow.ts` lists what sticks out.
 - **The picture's height does not depend on what is shown** on that tab (a share of the screen set per tab); a chip, a card or the Start strip never changes it.
 - **Tap targets are at least 44 px** (`--tap` is 48 px; `button.small` is 44). The known exceptions are listed in the critique (P2-9); do not add to them. A control that is only an icon has an `aria-label`. The header's icon buttons are 40 px at 480 px or less (portrait), a deliberate choice of #334 extended for the gear (ADR 0056), and keep their names for screen readers.
 - **Text is at least 12 px** and reads against its background in the night and the daylight theme (round 3 found no text under 12 px; `contrast.spec.ts` checks contrast in both themes).
@@ -183,8 +184,9 @@ A message goes in `messages.ts` with a stable id and a signature; a chip in `chi
 2. `cargo build --release -p rustflare-server`, then `PLAYWRIGHT_BROWSERS_PATH=<dir> npx playwright test` from `web/`. Run at least the specs near your change: `ui.spec.ts`, `round2.spec.ts`, `round3.spec.ts` (sizes and clipping at several viewports), `narrow-phone.spec.ts` (320 and 360 px), `cards.spec.ts`, `picture-controls.spec.ts`, `tour.spec.ts`, `contrast.spec.ts`, and the spec of the device or tab you touched. Each runs on a phone and a desktop viewport.
 3. **Look at it** (`web/e2e/record-tab-shots.mjs` shows how to drive the simulators and mock WebSocket states): at 320, 360, 390 and 412 px wide and at 1280, on the tab you changed, with every device connected and with none, in both themes. Check the page does not scroll, nothing is cut, no control is under 44 px, no chip sits on a readout, and the rail still shows what it showed.
 4. Strings: every text goes through a key, whole sentences with named parameters, never pieces glued together (French and Spanish put the words in another order): [translating.md](translating.md), then `node web/scripts/check-i18n.mjs` and `node web/scripts/i18n-extract.mjs --audit` (what is still a literal). `grep` for any string you renamed in `web/src`, `web/e2e` and `docs/guide`; update the tour (`tour.json`, `glossary.json`) and run `node web/scripts/gen-guide-docs.mjs`. Look at the screen with the pseudo-locale (`localStorage.setItem('rf-lang', 'qps')`: every text about 40 % longer): it must still fit.
-5. Docs: `docs/guide/` for what a person sees, `docs/reference/api.md` for the API, an ADR for a cross-cutting decision, and this page if you changed a pattern.
-6. Say in the pull request what you could not test. "Simulators and desktop Chromium emulation only; no real phone" is a normal and welcome statement.
+5. Nothing may make the document taller than the window: `fixed-view.spec.ts` checks it (a control taller than its row sticks out and does).
+6. Docs: `docs/guide/` for what a person sees, `docs/reference/api.md` for the API, an ADR for a cross-cutting decision, and this page if you changed a pattern.
+7. Say in the pull request what you could not test. "Simulators and desktop Chromium emulation only; no real phone" is a normal and welcome statement.
 
 ## Where the app does not follow its own principle yet
 

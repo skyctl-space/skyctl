@@ -162,13 +162,11 @@ test('the panel can be dragged by its handle, stays inside the screen, and Next 
   await page.mouse.up()
   const edge = await panelBox(page)
   insideViewport(page, edge)
-  const tabsY = async () => (await page.locator('.tabs').boundingBox())!.y // the page may have been scrolled a few px by the tour; the room moves with the tab bar
-  const tabs0 = await tabsY()
   // the place is kept when the step changes
   const title = await page.locator('.tour-card h2').textContent()
   await page.locator('.tour-btns .primary').click()
   await expect(page.locator('.tour-card h2')).not.toHaveText(title!)
-  await expect.poll(async () => { const a = await panelBox(page); const shift = (await tabsY()) - tabs0; return Math.abs(a.x - edge.x) < 2 && (Math.abs(a.y - edge.y) < 2 || Math.abs(a.y - edge.y - shift) < 2) ? 'kept' : `moved: edge ${JSON.stringify(edge)} after ${JSON.stringify(a)} tabs shifted ${shift}` }, { message: 'the dragged place is kept when the step changes (once the panel has settled)' }).toBe('kept')
+  await expect.poll(async () => { const a = await panelBox(page); return Math.abs(a.x - edge.x) < 2 && Math.abs(a.y - edge.y) < 2 ? 'kept' : `moved: edge ${JSON.stringify(edge)} after ${JSON.stringify(a)}` }, { message: 'the dragged place is kept when the step changes (once the panel has settled)' }).toBe('kept')
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.locator('.tour-card h2')).toHaveText(title!)
 })
