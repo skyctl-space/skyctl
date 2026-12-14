@@ -1431,6 +1431,21 @@ fieldset.locked:disabled { opacity: .55; }
 .fm-q { font-size: .8rem; font-variant-numeric: tabular-nums; border: 1px solid var(--line-soft); border-radius: 6px; padding: 0 .35rem; }
 .fm-measure { flex-basis: 100%; margin: 0; }
 .fm-measure .small { margin-left: .3rem; }
+/* file manager: the bursts of a folder ranked by their seeing, and the best ones stacked together (ADR 0050) */
+.fm-bar button.fm-burstsbtn[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.fm-bursts { margin: .6rem 0; padding: .6rem .7rem; border: 1px solid var(--line-soft); border-radius: var(--radius); }
+.fm-bursts h3 { margin: 0 0 .3rem; font-size: 1rem; }
+.fm-bursts p { margin: .3rem 0; }
+.fm-burstlist { list-style: none; margin: .5rem 0; padding: 0; }
+.fm-burstlist li { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; column-gap: .5rem; align-items: baseline; padding: .4rem .2rem; border-top: 1px solid var(--line-soft); }
+.fm-burstlist li.pick { background: rgba(196, 82, 26, .1); }
+.fm-rank { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted, inherit); }
+.fm-bname { overflow-wrap: anywhere; font-weight: 600; }
+.fm-bscore { font-variant-numeric: tabular-nums; }
+.fm-bsub { grid-column: 2 / -1; font-size: .8rem; line-height: 1.35; }
+.fm-bestbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .4rem; }
+.fm-bestbar input[type='number'] { width: 4.2rem; min-height: 44px; text-align: center; }
+.fm-bestbar .hint-text { flex-basis: 100%; margin: 0; }
 .fm-cellq { position: absolute; top: .25rem; right: .25rem; padding: 0 .4rem; border-radius: 999px; font-size: .72rem; font-weight: 700; line-height: 1.3rem; color: #f2ece8; background: rgba(0, 0, 0, .75); font-variant-numeric: tabular-nums; }
 .fm-cellq.dark, .fm-cellq.dim, .fm-cellq.soft, .fm-cellq.noisy, .fm-cellq.patchy { color: #000; background: var(--warn); }
 

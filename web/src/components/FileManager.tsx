@@ -5,10 +5,13 @@ import { Modal } from './Modal'
 import { useStorage } from './Storage'
 
 interface StackInfo { frames: number | null; kept: number | null; seconds: number | null; dark: boolean | null; flat: boolean | null; dark_note?: string | null; flat_note?: string | null; colour?: boolean; bayer?: string | null }
+/** How good a burst was (ADR 0050): the stacker's own ranking of its frames, summarised. `rel` is `top_mean` over the median of the folder's bursts of the same exposure and gain. */
+interface Seeing { version: number; frames: number; top_percent: number; top_mean: number; median: number; good_frames: number; jitter_px?: number; exposure_us?: number; gain?: number; rel?: number }
 interface Entry {
   name: string; path: string; dir: boolean; type: string; size: number; files: number; capped: boolean; modified: number | null
   stack?: { output: string; info: StackInfo }; from?: { source: string; info: StackInfo }
   /** A stack's usefulness (ADR 0036): measured at all, and, when three or more stacks of its folder were made the same way, its grade against them. */
+  seeing?: Seeing
   measured?: boolean; quality?: number; grade?: Grade; reason?: string; level_rel?: number; sharp_rel?: number
 }
 type Grade = 'good' | 'dim' | 'soft' | 'noisy' | 'patchy' | 'dark'
@@ -19,6 +22,17 @@ type SortKey = 'name' | 'new' | 'big' | 'quality' | 'bright' | 'sharp'
 const QUALITY_SORTS: SortKey[] = ['quality', 'bright', 'sharp']
 /** The number a quality sort orders by (smaller = worse); a stack that cannot be compared yet has none and goes last. */
 const rankValue = (e: Entry, key: SortKey): number | undefined => (key === 'quality' ? e.quality : key === 'bright' ? e.level_rel : e.sharp_rel)
+/** The words for a burst's seeing: its place against the folder's typical burst, the wobble of the picture and how many frames were good. */
+const seeingParts = (s: Seeing) => [
+  s.rel != null ? `seeing ${Math.round(s.rel * 100)} % of this folder's typical burst` : 'not compared yet (fewer than 3 bursts of this exposure and gain)',
+  s.jitter_px != null ? `wobble ${s.jitter_px.toFixed(1)} px` : null,
+  `${s.good_frames} of ${s.frames} frames good`,
+].filter(Boolean) as string[]
+const settingsKey = (s: Seeing) => `${s.exposure_us ?? '?'}|${s.gain ?? '?'}`
+const settingsWords = (s: Seeing) => `${s.exposure_us != null ? `${+(s.exposure_us / 1000).toFixed(2)} ms` : 'unknown exposure'}, gain ${s.gain ?? 'unknown'}`
+/** Bursts, best first: against the folder's typical burst where that is known, the best frames' score within one setting otherwise. */
+const byBest = (a: Entry, b: Entry) => (b.seeing!.rel ?? -1) - (a.seeing!.rel ?? -1) || b.seeing!.top_mean - a.seeing!.top_mean || a.name.localeCompare(b.name, undefined, { numeric: true })
+interface JobState { queued: number; done: number; failed: number; current: string | null; last_error: string | null }
 interface MeasureState { queued: number; done: number; failed: number; current: string | null; last_error: string | null }
 
 /** The parts of a recording folder's name (`saturn_ASI533MC-Pro_c11-barlow2x`, `sun_ha_Apollo-M-MINI`): target, camera tag and setup tag. The tags have no underscores; the target may (sun_ha, sun_white). */
@@ -245,6 +259,50 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
     }, 3000)
     return () => { alive = false; clearInterval(t) }
   }, [measuring])
+  // the best bursts of this folder (ADR 0050): ranked by the seeing the stacker worked out, and stacked together on request
+  const [bursts, setBursts] = useState(false)
+  const [bestN, setBestN] = useState<number | null>(null)
+  const [job, setJob] = useState<{ kind: 'seeing' | 'combine'; base: number; since: number; state: JobState | null } | null>(null)
+  const burstRecs = entries.filter((e) => e.type === 'recording' && !/^(dark_|flat_)|_part\d/.test(e.name))
+  const scored = useMemo(() => entries.filter((e) => e.type === 'recording' && e.seeing).sort(byBest), [entries])
+  const unscored = burstRecs.length - scored.length
+  // only bursts of one exposure and gain stack together: the setting of the best burst
+  const topGroup = scored.length ? scored.filter((e) => settingsKey(e.seeing!) === settingsKey(scored[0].seeing!)) : []
+  const defaultN = Math.min(topGroup.length, Math.max(5, Math.ceil(topGroup.length / 10)))
+  const n = Math.max(2, Math.min(topGroup.length, bestN ?? defaultN))
+  const picked = topGroup.slice(0, n)
+  const startJob = async (kind: 'seeing' | 'combine') => {
+    setErr(null); setNote(null)
+    try {
+      const was = await api<Record<'seeing' | 'combine', JobState>>('GET', '/stack/seeing').then((r) => r[kind].done + r[kind].failed).catch(() => 0)
+      if (kind === 'seeing') {
+        const r = await api<{ queued: number; already_measured: number }>('POST', '/stack/seeing', { path: cwd })
+        if (r.queued > 0) setJob({ kind, base: was, since: Date.now(), state: null })
+      } else {
+        const r = await api<{ queued: boolean; output: string }>('POST', '/stack/best', { paths: picked.map((e) => e.path) })
+        setNote(`The stacker will stack the best ${picked.length} bursts together into ${r.output.split('/').pop()}. It appears under Stacked images when it is done.`)
+        setJob({ kind, base: was, since: Date.now(), state: null })
+      }
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+  }
+  // while the stacker works on it, ask how far it is, and read the folder again when it is done
+  useEffect(() => {
+    if (!job) return
+    let alive = true
+    const t = setInterval(async () => {
+      try {
+        const r = await api<Record<'seeing' | 'combine', JobState>>('GET', '/stack/seeing')
+        if (!alive) return
+        const st = r[job.kind]
+        if (st.queued === 0 && !st.current && st.done + st.failed > job.base) {
+          setJob(null); setBump((k) => k + 1)
+          setNote(st.last_error && st.failed > 0 ? `The stacker could not finish: ${st.last_error}` : job.kind === 'seeing' ? 'The bursts have been looked at.' : 'The best bursts are stacked: see Stacked images.')
+        } else if (Date.now() - job.since > 30 * 60 * 1000) setJob(null)
+        else setJob((j) => (j ? { ...j, state: st } : j))
+      } catch { /* the next tick tries again */ }
+    }, 3000)
+    return () => { alive = false; clearInterval(t) }
+  }, [job?.kind, job?.base]) // eslint-disable-line react-hooks/exhaustive-deps
   const checkAll = async () => { setChecking(true); for (const f of recs) await check(f.path); setChecking(false) }
   const toggle = (p: string) => setSel((s) => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n })
   const okStat = (p: string) => { const s = stats[p]; return s && !('error' in s) ? s : undefined }
@@ -297,6 +355,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
           <div className="muted fm-sub">
             {inSearch && <>in {parentOf(f.path) || 'the top'} · </>}{f.type === 'stacks' && <>Your finished stacks, by day · </>}{when(f.modified)}{f.modified ? ' · ' : ''}{f.dir ? `${plural(f.files, 'file')} · ` : ''}{f.capped ? 'at least ' : ''}{size(f.size)}{utcNote(f.name, f.path) ? ` · ${utcNote(f.name, f.path)}` : ''}
             {f.type === 'stack' && f.grade && f.grade !== 'good' && f.reason && <> · {f.reason}</>}
+            {f.type === 'recording' && f.seeing && <span className="fm-seeing" title={`The mean detail of the best ${f.seeing.top_percent} % of its frames: ${f.seeing.top_mean.toPrecision(3)}. ${settingsWords(f.seeing)}.`}> · {seeingParts(f.seeing).join(' · ')}</span>}
             {f.type === 'stack' && info && <> · best {info.kept} of {info.frames} frames{info.seconds ? ` · stacked in ${info.seconds.toFixed(0)} s` : ''}{info.dark || info.flat ? ` · ${[info.dark && 'dark', info.flat && 'flat'].filter(Boolean).join(' + ')} applied` : ' · no dark or flat'}{(info.dark_note || info.flat_note) && <span className="fm-calnote"><br />{info.dark_note ? `Dark: ${info.dark_note}` : 'Dark: none'}<br />{info.flat_note ? `Flat: ${info.flat_note}` : 'Flat: none'}</span>}</>}
             {s && <> · {s.width}×{s.height} · {s.depth}-bit · {s.frames_present}/{s.frames} frames{s.fps ? ` · ${s.fps.toFixed(1)} fps` : ''}{s.duration_s ? ` · ${s.duration_s.toFixed(1)} s` : ''} · brightness {Math.round(s.mean_avg * 100)}% (min {Math.round(s.mean_min * 100)}, max {Math.round(s.mean_max * 100)})</>}
             {st && 'error' in st && <> · {st.error}</>}
@@ -360,6 +419,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
           ? `Measuring the stacks: ${measure.done} done, ${measure.queued + (measure.current ? 1 : 0)} to go. The stacker does it between jobs.`
           : <>{plural(unmeasured.length, 'stack')} here {unmeasured.length === 1 ? 'is' : 'are'} not measured yet, so {unmeasured.length === 1 ? 'it' : 'they'} cannot be ranked. </>}
           {!measuring && <button type="button" className="small" disabled={busy} title={busy ? 'Not while recording or writing' : 'Asks the stacker to measure the old stacks of this folder, one at a time, when nothing is recording. The pictures are not changed.'} onClick={startMeasure}>Measure</button>}</span>}
+        {burstRecs.length > 0 && <button type="button" className="fm-burstsbtn" aria-pressed={bursts} title="Ranks the recordings of this folder by how sharp their best frames were, and stacks the best ones together" onClick={() => setBursts(!bursts)}>Best bursts</button>}
         {selectable.length > 0 && <button type="button" onClick={() => setSel(sel.size === selectable.length ? new Set() : new Set(selectable.map((f) => f.path)))}>{sel.size === selectable.length && sel.size > 0 ? 'Select none' : 'Select all'}</button>}
         {recs.length > 0 && <button type="button" disabled={checking || busy} onClick={checkAll}>{checking ? 'Checking…' : `Check ${plural(recs.length, 'recording')}`}</button>}
         {total > 1e9 && cwd !== '' && <div className="hint-text fm-big">{size(total)} is a long download over Wi-Fi: keep this tab open until it finishes. The file is a .tar, which opens by double-click on a Mac or PC.</div>}
@@ -386,6 +446,39 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
               <div className="hint-text" role="status">{found.entries.length === 0 ? `Nothing on the drive has “${found.query}” in its name.` : `${plural(found.entries.length, 'match')} for “${found.query}” in all folders${found.capped ? ' (the newest are shown)' : ''}, newest first.`} <button type="button" className="linklike" onClick={() => setFound(null)}>Back to this folder</button></div>
               <ul className="fm" aria-label="Search results">{found.entries.map((f) => row(f, true))}</ul>
             </>
+          )}
+          {bursts && burstRecs.length > 0 && !found && (
+            <section className="fm-bursts" aria-label="Best bursts">
+              <h3>Best bursts</h3>
+              <p className="muted">The recordings of this folder, the best first. The score is how much detail the best {scored[0]?.seeing?.top_percent ?? 25} % of a burst's frames had, as the stacker measures it when it ranks the frames; 100 % is a typical burst of this folder taken with the same exposure and gain. Nothing is changed by looking.</p>
+              {unscored > 0 && (
+                <p className="hint-text fm-measure" role="status">{job?.kind === 'seeing'
+                  ? `Looking at the bursts${job.state ? `: ${Math.max(0, job.state.done + job.state.failed - job.base)} done, ${job.state.queued + (job.state.current ? 1 : 0)} to go` : ''}. The stacker does it between jobs.`
+                  : <>{plural(unscored, 'burst')} not looked at yet. <button type="button" className="small" disabled={busy || job != null} title={busy ? 'Not while recording or writing' : 'Asks the stacker to read each of them once, when nothing is recording. Nothing is stacked and no file changes.'} onClick={() => startJob('seeing')}>Look at {unscored === 1 ? 'it' : 'them'}</button></>}</p>
+              )}
+              {scored.length > 0 && (
+                <ol className="fm-burstlist">
+                  {scored.map((f, i) => {
+                    const pick = picked.includes(f)
+                    return (
+                      <li key={f.path} className={pick ? 'pick' : ''} data-testid="burst">
+                        <span className="fm-rank">{i + 1}</span>
+                        <span className="fm-bname">{f.name}</span>
+                        <b className="fm-bscore" title={`Mean detail of the best frames: ${f.seeing!.top_mean.toPrecision(3)}`}>{f.seeing!.rel != null ? `${Math.round(f.seeing!.rel * 100)} %` : '–'}</b>
+                        <span className="muted fm-bsub">{[pick ? 'to stack' : null, ...seeingParts(f.seeing!).filter((p) => !p.startsWith('seeing ')), settingsWords(f.seeing!)].filter(Boolean).join(' · ')}</span>
+                      </li>
+                    )
+                  })}
+                </ol>
+              )}
+              {topGroup.length >= 2 && (
+                <div className="fm-bestbar">
+                  <label>Stack the best <input type="number" inputMode="numeric" min={2} max={topGroup.length} value={n} onChange={(e) => setBestN(Number(e.target.value) || 2)} aria-label="How many of the best bursts to stack" /> of {topGroup.length}</label>
+                  <button type="button" className="primary" disabled={busy || job != null} title={busy ? 'Not while recording or writing' : 'The stacker ranks the frames of these bursts as one list and stacks the best part into one still. The recordings are not changed.'} onClick={() => startJob('combine')}>{job?.kind === 'combine' ? 'Stacking…' : `Stack the best ${n}`}</button>
+                  {scored.length > topGroup.length && <div className="hint-text">Only bursts taken with the same exposure and gain stack together: these are the {topGroup.length} taken at {settingsWords(scored[0].seeing!)}.</div>}
+                </div>
+              )}
+            </section>
           )}
           {cwd === '' && entries.length === 0 && !loading && <div className="empty">Nothing captured yet. Record something in the Record tab and it appears here.</div>}
           {cwd !== '' && entries.length === 0 && !loading && !error && <div className="empty">This folder is empty.</div>}

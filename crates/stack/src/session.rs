@@ -42,6 +42,9 @@ pub struct Entry {
     /// The colour-filter pattern of the recording a colour stack was made from (`RGGB`, `GRBG`, `GBRG`, `BGGR`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bayer: Option<String>,
+    /// How good the seeing was during the burst (ADR 0050): the mean detail of its best frames and the wobble between frames. Absent from older stacks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seeing: Option<crate::seeing::Seeing>,
 }
 
 /// Recordings under `root`, oldest name first. Calibration recordings, `_partN` continuations and the output folder are left out.
@@ -79,21 +82,25 @@ fn newer(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// The calibration the recorder's `catalog.json` names for this recording (the library dark and flat that fit it exactly), with the notes
+/// that say which and why. It wins over the configured ones; when it finds nothing that fits, `None` and the configured ones are used.
+fn catalog_calibration(src: &Path, settings: Settings) -> (Option<CalSet>, Vec<String>) {
+    let choice = crate::calib::catalog_choice(src);
+    let from_catalog = choice.as_ref().filter(|c| c.dark.is_some() || c.flat.is_some()).map(|c| crate::calib::CalSet::from_catalog(c, settings));
+    match (from_catalog, choice) {
+        (Some(Ok(set)), Some(c)) => (Some(set), c.notes),
+        (Some(Err(e)), Some(mut c)) => { c.notes.push(format!("catalog.json calibration could not be loaded ({e}): the configured one was used")); (None, c.notes) }
+        (_, Some(c)) => (None, c.notes),
+        _ => (None, Vec::new()),
+    }
+}
+
 /// Stack one recording: write its FITS under `out` (mirroring the folder structure below `root`) and return the manifest entry.
 pub fn stack_one(root: &Path, out: &Path, src: &Path, opts: &Options, cals: &CalSet, float: bool) -> Result<Entry, String> {
     let ser = crate::ser::Ser::open(src).map_err(|e| e.to_string())?;
     let track = crate::disc::track_from_sidecar(src);
     let settings = Settings::from_sidecar(src);
-    // the recorder's catalog.json in the recording's folder names the library dark and flat that fit this recording exactly: it wins over the
-    // configured ones (which only compare exposure and gain); when it finds nothing that fits, the configured ones are used as before
-    let choice = crate::calib::catalog_choice(src);
-    let from_catalog = choice.as_ref().filter(|c| c.dark.is_some() || c.flat.is_some()).map(|c| crate::calib::CalSet::from_catalog(c, settings));
-    let (set, mut cat_notes) = match (from_catalog, choice) {
-        (Some(Ok(set)), Some(c)) => (Some(set), c.notes),
-        (Some(Err(e)), Some(mut c)) => { c.notes.push(format!("catalog.json calibration could not be loaded ({e}): the configured one was used")); (None, c.notes) }
-        (_, Some(c)) => (None, c.notes),
-        _ => (None, Vec::new()),
-    };
+    let (set, mut cat_notes) = catalog_calibration(src, settings);
     let result = stack_source(root, out, src, &ser, settings, track.as_deref(), opts, set.as_ref().unwrap_or(cals), float).map(|(mut e, _)| { cat_notes.append(&mut e.notes); e.notes = cat_notes; e });
     crate::source::FrameSource::release(&ser);
     result
@@ -158,6 +165,7 @@ pub fn stack_source(root: &Path, out: &Path, name: &Path, src: &dyn crate::sourc
         measure: stacked.measure,
         colour: stacked.colour.is_some(),
         bayer: r.bayer.clone(),
+        seeing: r.seeing.map(|sg| sg.with_settings(settings.exposure_us, settings.gain)),
     };
     Ok((entry, stacked.report.score.clone()))
 }
@@ -241,6 +249,118 @@ pub fn is_stacked(root: &Path, out: &Path, src: &Path) -> bool {
     target.exists() && newer(&target, src)
 }
 
+/// Where a recording's seeing is kept: the manifest entry of its stack when it has one, else `stacks/seeing.json`.
+pub fn seeing_of(out: &Path, source: &str) -> Option<crate::seeing::Seeing> {
+    manifest_values(out).into_iter().find(|v| v["source"] == source).and_then(|v| serde_json::from_value(v["seeing"].clone()).ok()).or_else(|| crate::seeing::read_store(out).get(source).copied())
+}
+
+/// The seeing of a recording that was stacked before the summary existed, or never: reads and ranks every frame as the stacker does (the
+/// same passes, the same numbers as inside a stack made with these options) and stacks nothing. A recording with a manifest entry gets the
+/// summary there, any other in `stacks/seeing.json`. The pictures and headers of finished stacks are not touched.
+pub fn seeing_one(root: &Path, out: &Path, src: &Path, opts: &Options, cals: &CalSet) -> Result<crate::seeing::Seeing, String> {
+    let ser = crate::ser::Ser::open(src).map_err(|e| e.to_string())?;
+    let settings = Settings::from_sidecar(src);
+    let (set, _) = catalog_calibration(src, settings);
+    let (cal, _) = set.as_ref().unwrap_or(cals).for_settings(settings);
+    let o = Options { rank_only: true, ..opts.clone() };
+    let result = crate::stack::stack_frames(&ser, &o, &cal);
+    crate::source::FrameSource::release(&ser);
+    let sg = result?.report.seeing.ok_or("no frame of the recording could be scored")?.with_settings(settings.exposure_us, settings.gain);
+    let rel = src.strip_prefix(root).unwrap_or(src).to_string_lossy().to_string();
+    let mut list = read_manifest(out);
+    if let Some(e) = list.iter_mut().find(|e| e.source == rel) {
+        e.seeing = Some(sg);
+        write_manifest(out, &list)?;
+    } else {
+        crate::seeing::record(out, &rel, &sg)?;
+    }
+    Ok(sg)
+}
+
+/// Several recordings read as one: their frames one after the other, so that the stacker ranks them together and keeps the best frames of all.
+pub struct Concat {
+    parts: Vec<crate::ser::Ser>,
+    starts: Vec<usize>,
+    total: usize,
+}
+
+impl Concat {
+    /// Opens the recordings; they must be the same size and colour pattern.
+    pub fn open(files: &[PathBuf]) -> Result<Concat, String> {
+        let mut parts: Vec<crate::ser::Ser> = Vec::new();
+        for f in files {
+            let s = crate::ser::Ser::open(f).map_err(|e| e.to_string())?;
+            if let Some(a) = parts.first() {
+                if (a.width, a.height) != (s.width, s.height) || crate::source::FrameSource::bayer(a) != crate::source::FrameSource::bayer(&s) {
+                    return Err(format!("{} is not the same size or colour pattern as {}: bursts of different pictures cannot be stacked together", f.display(), files[0].display()));
+                }
+            }
+            parts.push(s);
+        }
+        let (mut starts, mut total) = (Vec::new(), 0);
+        for p in &parts {
+            starts.push(total);
+            total += p.frames();
+        }
+        Ok(Concat { parts, starts, total })
+    }
+}
+
+impl crate::source::FrameSource for Concat {
+    fn width(&self) -> usize { self.parts[0].width }
+    fn height(&self) -> usize { self.parts[0].height }
+    fn frames(&self) -> usize { self.total }
+    fn bayer(&self) -> Option<crate::colour::Bayer> { crate::source::FrameSource::bayer(&self.parts[0]) }
+    fn first_timestamp(&self) -> Option<f64> { crate::source::FrameSource::first_timestamp(&self.parts[0]) }
+    fn read_frame(&self, i: usize) -> Result<std::borrow::Cow<'_, [u16]>, String> {
+        if i >= self.total {
+            return Err(format!("frame {i} is past the end ({} frames)", self.total));
+        }
+        let k = self.starts.partition_point(|&s| s <= i).saturating_sub(1);
+        crate::source::FrameSource::read_frame(&self.parts[k], i - self.starts[k])
+    }
+    fn describe(&self) -> String { format!("{} recordings, {} frames", self.parts.len(), self.total) }
+    fn release(&self) { self.parts.iter().for_each(|p| crate::source::FrameSource::release(p)); }
+}
+
+/// The most recordings one combined stack takes (the server checks a request against it too).
+pub const BEST_MAX: usize = 50;
+
+/// Where the combined stack of these recordings goes, and the name the manifest knows it by: `stacks/<folder of the first>/stack_best<N>_<name of
+/// the first>.fits` and `<folder>/best<N>_<name>.ser`, a recording that does not exist. The recordings are taken in name order, so the same
+/// choice always gives the same file.
+pub fn best_name(root: &Path, out: &Path, files: &[PathBuf]) -> (PathBuf, PathBuf) {
+    let first = files.iter().min().cloned().unwrap_or_default();
+    let stem = first.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let name = first.with_file_name(format!("best{}_{stem}.ser", files.len()));
+    (output_path(root, out, &name), name)
+}
+
+/// Stack the best frames of several bursts together: the same pipeline as one burst, with the frames of all of them ranked as one list and the
+/// best part kept. The recordings must have been taken with the same settings (exposure, gain, turned over after a flip or not). Prominence
+/// lanes get no black disc: a combined stack has no disc positions. Records the entry like any other stack.
+pub fn stack_best(root: &Path, out: &Path, files: &[PathBuf], opts: &Options, cals: &CalSet, float: bool) -> Result<Entry, String> {
+    if files.len() < 2 {
+        return Err("choose at least two recordings to stack together".into());
+    }
+    let mut files = files.to_vec();
+    files.sort();
+    let settings = Settings::from_sidecar(&files[0]);
+    if let Some(f) = files.iter().skip(1).find(|f| Settings::from_sidecar(f) != settings) {
+        return Err(format!("{} was taken with other settings (exposure, gain or turned over after a flip) than {}: stack them separately", f.display(), files[0].display()));
+    }
+    let src = Concat::open(&files)?;
+    let (_, name) = best_name(root, out, &files);
+    let (set, mut cat_notes) = catalog_calibration(&files[0], settings);
+    let rels: Vec<String> = files.iter().map(|f| f.strip_prefix(root).unwrap_or(f).to_string_lossy().to_string()).collect();
+    cat_notes.push(format!("combined from {} recordings, their frames ranked together: {}", files.len(), rels.join(", ")));
+    let result = stack_source(root, out, &name, &src, settings, None, opts, set.as_ref().unwrap_or(cals), float).map(|(mut e, _)| { cat_notes.append(&mut e.notes); e.notes = cat_notes; e });
+    crate::source::FrameSource::release(&src);
+    let entry = result?;
+    record(out, &entry)?;
+    Ok(entry)
+}
+
 /// Stack every recording under `root` into `out` (default `root/stacks`). Returns the entries of this run.
 pub fn run(root: &Path, out: Option<&Path>, opts: &Options, cals: &CalSet, float: bool, force: bool, log: &dyn Fn(&str)) -> Result<Vec<Entry>, String> {
     let out = out.map(|p| p.to_path_buf()).unwrap_or_else(|| root.join("stacks"));
@@ -268,7 +388,7 @@ mod manifest_tests {
     use super::*;
 
     fn entry(source: &str) -> Entry {
-        Entry { source: source.into(), output: format!("{source}.fits"), frames: 100, kept: 25, signal: 1.0, shift_rms_px: 0.5, refine_change_px: 0.1, clipped_fraction: 0.0, exposure_us: None, gain: None, dark_applied: false, flat_applied: false, flat_dark_applied: false, notes: vec![], seconds: 2.0, phases: vec![], disc: None, measure: None, colour: false, bayer: None }
+        Entry { source: source.into(), output: format!("{source}.fits"), frames: 100, kept: 25, signal: 1.0, shift_rms_px: 0.5, refine_change_px: 0.1, clipped_fraction: 0.0, exposure_us: None, gain: None, dark_applied: false, flat_applied: false, flat_dark_applied: false, notes: vec![], seconds: 2.0, phases: vec![], disc: None, measure: None, colour: false, bayer: None, seeing: None }
     }
     fn dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rustflare-manifest-{name}-{}", std::process::id()));

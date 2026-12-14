@@ -123,6 +123,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/stack/config", put(crate::stack_api::stack_config_put))
         .route("/api/stack/restack", post(crate::stack_api::stack_restack))
         .route("/api/stack/measure", get(crate::stack_api::stack_measure_get).post(crate::stack_api::stack_measure))
+        .route("/api/stack/seeing", get(crate::stack_best::stack_seeing_get).post(crate::stack_best::stack_seeing))
+        .route("/api/stack/best", post(crate::stack_best::stack_best))
         .route("/api/stack/thumb/*path", get(crate::stack_api::stack_thumb))
         .route("/stream.mjpg", get(mjpeg))
         .route("/snapshot.jpg", get(snapshot))

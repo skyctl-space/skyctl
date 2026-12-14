@@ -13,6 +13,7 @@ pub mod multipoint;
 pub mod output;
 pub mod quilt;
 pub mod ser;
+pub mod seeing;
 pub mod serve;
 pub mod session;
 pub mod simd;

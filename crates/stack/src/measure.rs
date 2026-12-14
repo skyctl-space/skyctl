@@ -702,7 +702,7 @@ mod tests {
         let mut list = Vec::new();
         for i in 0..3 {
             crate::fits::write(&out.join(format!("2026-12-08/stack_{i}.fits")), w, h, &disc(w, h, 500.0 + 100.0 * i as f32, 0, 0.0, 0.0, 70 + i), true, &[]).unwrap();
-            list.push(crate::session::Entry { source: format!("2026-12-08/seq_{i}.ser"), output: format!("2026-12-08/stack_{i}.fits"), frames: 10, kept: 3, signal: 1.0, shift_rms_px: 0.0, refine_change_px: 0.0, clipped_fraction: 0.0, exposure_us: None, gain: None, dark_applied: false, flat_applied: false, flat_dark_applied: false, notes: vec![], seconds: 1.0, phases: vec![], disc: None, measure: None, colour: false, bayer: None });
+            list.push(crate::session::Entry { source: format!("2026-12-08/seq_{i}.ser"), output: format!("2026-12-08/stack_{i}.fits"), frames: 10, kept: 3, signal: 1.0, shift_rms_px: 0.0, refine_change_px: 0.0, clipped_fraction: 0.0, exposure_us: None, gain: None, dark_applied: false, flat_applied: false, flat_dark_applied: false, notes: vec![], seconds: 1.0, phases: vec![], disc: None, measure: None, colour: false, bayer: None, seeing: None });
         }
         crate::session::write_manifest(&out, &list).unwrap();
         let n = measure_paths(&[out.join("2026-12-08")], &|_| {});

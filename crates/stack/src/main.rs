@@ -7,8 +7,11 @@ const USAGE: &str = "usage: rustflare-stack stack <file.ser>... [options]
        rustflare-stack watch [--state-dir DIR] [--root DIR] [--once]   stack recordings as they finish (settings: DIR/stack.json)
        rustflare-stack measure [--dry-run] <stacks folder | stack.fits>...   measure old stacks (how bright, sharp, noisy, patchy): into the FITS header and stacks/manifest.json (--dry-run: only print)
        rustflare-stack session <folder> [options]       every recording under the folder, into <folder>/stacks/
+       rustflare-stack seeing <folder | file.ser>... [options]   how good the seeing was in each burst (best frames' sharpness, wobble), without stacking: into stacks/manifest.json or stacks/seeing.json
+       rustflare-stack combine <file.ser>... [options]   stack the best frames of several bursts together into one still (--root DIR: the storage folder, default the first file's folder)
 options:
   --keep PERCENT     frames to keep, the best first (default 25)
+  --root DIR         seeing, combine: the storage folder the paths are relative to in the manifest (default: the folder given, or the first file's)
   --out DIR          where the stacks go (stack: next to each recording in stacks/; session: <folder>/stacks)
   --flat flat.ser    flat: a saved master (flat_..._master.fits) or a raw recording the master is built from
   --dark dark.ser    dark: a saved master (dark_..._master.fits) or a raw recording (repeatable); one is chosen per recording by exposure and gain from the sidecars
@@ -48,11 +51,12 @@ fn main() {
         println!("{n} stacks measured");
         return;
     }
-    if (mode != "stack" && mode != "session") || args.len() < 2 {
+    if !["stack", "session", "seeing", "combine"].contains(&mode.as_str()) || args.len() < 2 {
         eprintln!("{USAGE}");
         std::process::exit(2);
     }
     let (mut inputs, mut out, mut flat, mut darks) = (Vec::<PathBuf>::new(), None::<PathBuf>, None::<PathBuf>, Vec::<PathBuf>::new());
+    let mut root_arg = None::<PathBuf>;
     let (mut opts, mut float, mut json, mut print_shifts, mut force) = (Options::default(), true, false, false, false);
     let mut i = 1;
     let val = |i: &mut usize| -> String {
@@ -63,6 +67,7 @@ fn main() {
         match args[i].as_str() {
             "--keep" => opts.keep = val(&mut i).parse::<f64>().unwrap_or(25.0) / 100.0,
             "--out" => out = Some(val(&mut i).into()),
+            "--root" => root_arg = Some(val(&mut i).into()),
             "--flat" => flat = Some(val(&mut i).into()),
             "--dark" => darks.push(val(&mut i).into()),
             "--clip" => opts.clip = val(&mut i).parse().unwrap_or(0.0),
@@ -99,6 +104,32 @@ fn main() {
             std::process::exit(1);
         }
     };
+    if mode == "seeing" || mode == "combine" {
+        let parent = |f: &PathBuf| f.parent().filter(|p| !p.as_os_str().is_empty()).map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
+        let Some(first) = inputs.first() else { eprintln!("{USAGE}"); std::process::exit(2) };
+        let root = root_arg.clone().unwrap_or_else(|| if first.is_dir() { first.clone() } else { parent(first) });
+        let out = out.clone().unwrap_or_else(|| root.join("stacks"));
+        if mode == "combine" {
+            match session::stack_best(&root, &out, &inputs, &opts, &cals, float) {
+                Ok(e) => println!("{}: {} of {} frames from {} recordings{}", e.output, e.kept, e.frames, inputs.len(), e.seeing.map_or(String::new(), |s| format!(" | seeing: best {}% of the frames {:.5}, {} good frames", s.top_percent, s.top_mean, s.good_frames))),
+                Err(e) => { eprintln!("{e}"); std::process::exit(1); }
+            }
+            return;
+        }
+        let mut files = Vec::new();
+        for f in &inputs {
+            if f.is_dir() { files.extend(session::find_recordings(f)); } else { files.push(f.clone()); }
+        }
+        let mut failed = false;
+        for f in &files {
+            match session::seeing_one(&root, &out, f, &opts, &cals) {
+                Ok(s) => println!("{}: best {}% of {} frames {:.5}, median {:.5}, {} good frames{}", f.display(), s.top_percent, s.frames, s.top_mean, s.median, s.good_frames, s.jitter_px.map_or(String::new(), |j| format!(", wobble {j:.2} px"))),
+                Err(e) => { eprintln!("{}: {e}", f.display()); failed = true; }
+            }
+        }
+        if failed { std::process::exit(1); }
+        return;
+    }
     if mode == "session" {
         let Some(root) = inputs.first() else { eprintln!("{USAGE}"); std::process::exit(2) };
         match session::run(root, out.as_deref(), &opts, &cals, float, force, &|m| println!("{m}")) {

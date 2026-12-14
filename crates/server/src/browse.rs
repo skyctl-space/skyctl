@@ -78,22 +78,50 @@ struct StackLinks {
     by_output: HashMap<String, Value>,
     /// What each stack measured and the settings it was made with, by its path (`stacks/<day>/<name>.fits`): the grade reads these.
     measures: HashMap<String, rustflare_stack::measure::GradeInput>,
+    /// The seeing of each burst (ADR 0050), by its recording's path: from its stack's manifest entry, else from `stacks/seeing.json`.
+    seeing: HashMap<String, rustflare_stack::seeing::Seeing>,
 }
 
 fn stack_links(root: &Path) -> StackLinks {
-    let mut l = StackLinks { by_source: HashMap::new(), by_output: HashMap::new(), measures: HashMap::new() };
+    let mut l = StackLinks { by_source: HashMap::new(), by_output: HashMap::new(), measures: HashMap::new(), seeing: HashMap::new() };
+    let store = rustflare_stack::seeing::read_store(&root.join("stacks"));
     for m in rustflare_stack::session::manifest_values(&root.join("stacks")) {
         let (Some(src), Some(out)) = (m["source"].as_str(), m["output"].as_str()) else { continue };
         let out = format!("stacks/{out}");
         // the manifest's own words on which dark and flat the stack used and why ("dark: <file> (exact match, from catalog.json)")
         let note = |kind: &str| m["notes"].as_array().and_then(|a| a.iter().filter_map(|n| n.as_str()).find(|n| n.starts_with(&format!("{kind}: ")))).map(|n| n[kind.len() + 2..].to_string());
-        let info = json!({ "frames": m["frames"], "kept": m["kept"], "seconds": m["seconds"], "dark": m["dark_applied"], "flat": m["flat_applied"], "dark_note": note("dark"), "flat_note": note("flat"), "colour": m["colour"].as_bool().unwrap_or(false), "bayer": m["bayer"] });
+        let info = json!({ "frames": m["frames"], "kept": m["kept"], "seconds": m["seconds"], "dark": m["dark_applied"], "flat": m["flat_applied"], "dark_note": note("dark"), "flat_note": note("flat"), "seeing": m["seeing"], "colour": m["colour"].as_bool().unwrap_or(false), "bayer": m["bayer"] });
         let measure: Option<rustflare_stack::measure::Measure> = serde_json::from_value(m["measure"].clone()).ok();
+        if let Ok(sg) = serde_json::from_value::<rustflare_stack::seeing::Seeing>(m["seeing"].clone()) {
+            l.seeing.insert(src.to_string(), sg);
+        }
         l.measures.insert(out.clone(), rustflare_stack::measure::GradeInput { measure, exposure_us: m["exposure_us"].as_f64(), gain: m["gain"].as_f64() });
         l.by_source.insert(src.to_string(), json!({ "output": out, "info": info }));
         l.by_output.insert(out, json!({ "source": src, "info": info }));
     }
+    for (src, sg) in store {
+        l.seeing.entry(src).or_insert(sg);
+    }
     l
+}
+
+/// What the file view shows of the seeing of the bursts (recordings) of a folder: the summary the stacker made, and `rel`, the burst's top mean over the
+/// median of the folder's bursts taken with the same exposure and gain (absent until three such bursts are measured). Bursts that were not measured
+/// are left out.
+fn seeing_of_folder(links: &StackLinks, recordings: &[String]) -> HashMap<String, Value> {
+    let known: Vec<(&String, &rustflare_stack::seeing::Seeing)> = recordings.iter().filter_map(|p| links.seeing.get_key_value(p)).collect();
+    let rel = rustflare_stack::seeing::relative_to_folder(&known.iter().map(|(_, s)| **s).collect::<Vec<_>>());
+    known
+        .iter()
+        .zip(rel)
+        .map(|((p, s), r)| {
+            let mut v = serde_json::to_value(s).unwrap_or(Value::Null);
+            if let (Some(r), Some(o)) = (r, v.as_object_mut()) {
+                o.insert("rel".into(), json!((r * 1000.0).round() / 1000.0));
+            }
+            ((*p).clone(), v)
+        })
+        .collect()
 }
 
 /// What the file view shows of a stack's usefulness: `measured`, and when it can be compared with the other stacks of its folder (three or
@@ -164,6 +192,8 @@ fn list(root: &Path, rel: &str) -> Result<Value, String> {
     let mut budget = WALK_CAP;
     let folder_stacks: Vec<String> = if rel.starts_with("stacks/") { names.iter().filter(|n| n.ends_with(".fits")).map(|n| format!("{rel}/{n}")).collect() } else { vec![] };
     let quality = stack_quality(&links, &folder_stacks);
+    let folder_recordings: Vec<String> = names.iter().filter(|n| n.to_lowercase().ends_with(".ser")).map(|n| if rel.is_empty() { n.to_string() } else { format!("{rel}/{n}") }).collect();
+    let seeing = seeing_of_folder(&links, &folder_recordings);
     for (name, md, path) in &raw {
         // a notes file that belongs to a recording travels with it
         if let Some(stem) = name.strip_suffix(".json") {
@@ -181,6 +211,9 @@ fn list(root: &Path, rel: &str) -> Result<Value, String> {
         }
         if let Some(l) = links.by_output.get(&rpath) {
             e["from"] = l.clone();
+        }
+        if let Some(sg) = seeing.get(&rpath) {
+            e["seeing"] = sg.clone();
         }
         if let (Some(q), Some(o)) = (quality.get(&rpath), e.as_object_mut()) {
             o.extend(q.as_object().cloned().unwrap_or_default());
@@ -640,6 +673,47 @@ mod tests {
         let folder = st["entries"].as_array().unwrap().iter().find(|e| e["name"] == "prominence_1").unwrap();
         assert_eq!((folder["type"].as_str(), folder["files"].as_u64(), folder["size"].as_u64()), (Some("prominence"), Some(1), Some(20)));
         assert!(list(&d, "../x").is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn recordings_carry_their_seeing_from_the_manifest_or_the_seeing_store_and_are_compared_in_their_folder() {
+        let d = tmp("seeing");
+        std::fs::create_dir_all(d.join("2026-12-08/cam")).unwrap();
+        std::fs::create_dir_all(d.join("stacks/2026-12-08/cam")).unwrap();
+        let sg = |top: f64, jitter: Option<f64>| rustflare_stack::seeing::Seeing { jitter_px: jitter, ..rustflare_stack::seeing::summarise(&[top; 8], None).unwrap() }.with_settings(Some(9000.0), Some(120.0));
+        // three bursts with a stack (the summary is in the manifest), one without a stack (in the store), one never looked at
+        let mut manifest = vec![];
+        for (i, top) in [1.0, 2.0, 4.0].iter().enumerate() {
+            std::fs::write(d.join(format!("2026-12-08/cam/seq_{i}.ser")), b"x").unwrap();
+            std::fs::write(d.join(format!("stacks/2026-12-08/cam/stack_seq_{i}.fits")), b"x").unwrap();
+            manifest.push(json!({ "source": format!("2026-12-08/cam/seq_{i}.ser"), "output": format!("2026-12-08/cam/stack_seq_{i}.fits"), "frames": 8, "kept": 2, "seeing": sg(*top, Some(1.5)) }));
+        }
+        std::fs::write(d.join("stacks/manifest.json"), serde_json::to_vec(&manifest).unwrap()).unwrap();
+        std::fs::write(d.join("2026-12-08/cam/seq_3.ser"), b"x").unwrap();
+        std::fs::write(d.join("2026-12-08/cam/seq_4.ser"), b"x").unwrap();
+        rustflare_stack::seeing::record(&d.join("stacks"), "2026-12-08/cam/seq_3.ser", &sg(3.0, None)).unwrap();
+        let v = list(&d, "2026-12-08/cam").unwrap();
+        let by = |n: &str| v["entries"].as_array().unwrap().iter().find(|e| e["name"] == n).unwrap().clone();
+        assert_eq!(by("seq_0.ser")["seeing"]["top_mean"], 1.0);
+        assert_eq!(by("seq_0.ser")["seeing"]["jitter_px"], 1.5);
+        // the median of the four is 2.5
+        assert_eq!(by("seq_2.ser")["seeing"]["rel"], 1.6);
+        assert_eq!(by("seq_0.ser")["seeing"]["rel"], 0.4);
+        assert_eq!(by("seq_3.ser")["seeing"]["top_mean"], 3.0, "from stacks/seeing.json");
+        assert!(by("seq_3.ser")["seeing"].get("jitter_px").is_none());
+        assert!(by("seq_4.ser").get("seeing").is_none(), "not looked at yet");
+        // the stack's own line carries it too
+        let st = list(&d, "stacks/2026-12-08/cam").unwrap();
+        let f = st["entries"].as_array().unwrap().iter().find(|e| e["name"] == "stack_seq_2.fits").unwrap();
+        assert_eq!(f["from"]["info"]["seeing"]["top_mean"], 4.0);
+        // fewer than three bursts of one kind: numbers, but nothing to compare with
+        std::fs::remove_file(d.join("2026-12-08/cam/seq_2.ser")).unwrap();
+        std::fs::remove_file(d.join("2026-12-08/cam/seq_3.ser")).unwrap();
+        let v = list(&d, "2026-12-08/cam").unwrap();
+        let e = v["entries"].as_array().unwrap().iter().find(|e| e["name"] == "seq_1.ser").unwrap().clone();
+        assert_eq!(e["seeing"]["top_mean"], 2.0);
+        assert!(e["seeing"].get("rel").is_none());
         let _ = std::fs::remove_dir_all(&d);
     }
 

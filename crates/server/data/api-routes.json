@@ -672,6 +672,27 @@
   "description": "Stack: how the measuring goes. Body: `{measure: {queued, done, failed, current, last_error}, updated}` from the stacker's status file"
  },
  {
+  "method": "POST",
+  "path": "/api/stack/seeing",
+  "tag": "settings",
+  "summary": "Stack: work out the seeing of bursts",
+  "description": "Stack: work out the seeing of bursts. Body: `{\"path\"?}` (a folder or one recording of the drive, default the whole drive): asks the stacker service to read each recording there that has no seeing yet and summarise how good its frames were, as it does to rank them before stacking: `top_mean` (the mean detail of the best 25 % of the frames, higher is better), `median`, `good_frames` (frames with 80 % of the top mean) and `jitter_px` (the wobble of the picture between frames). Nothing is stacked and no file changes; the summary goes into `stacks/manifest.json` (a recording that was stacked) or `stacks/seeing.json`, and Files lists it as `seeing` on the recording. The stacker does it at low priority, one recording at a time, only while no recording is under way. 409 while capturing or when no stacker is running. Returns `{queued, already_measured}`"
+ },
+ {
+  "method": "GET",
+  "path": "/api/stack/seeing",
+  "tag": "read",
+  "summary": "Stack: how the seeing pass and the combined stacks go",
+  "description": "Stack: how the seeing pass and the combined stacks go. Body: `{seeing: {queued, done, failed, current, last_error}, combine: {queued, done, failed, current, last_error}, updated}` from the stacker's status file"
+ },
+ {
+  "method": "POST",
+  "path": "/api/stack/best",
+  "tag": "settings",
+  "summary": "Stack: stack the best bursts together",
+  "description": "Stack: stack the best bursts together. Body: `{\"paths\": [\"2026-12-08/cam/seq_101010.ser\", ...]}` (2 to 50 recordings of the drive, all taken with the same exposure, gain and orientation): asks the stacker service to rank the frames of all of them as one list and stack the best part of it into one still, `stacks/<folder of the first>/stack_best<N>_<name of the first>.fits`, listed in the manifest like any stack (`source` is `<folder>/best<N>_<name>.ser`, a recording that does not exist; its `notes` name the recordings). The recordings are not changed. Prominence lanes get no black disc. The stacker does it at low priority, only while no recording is under way. 400 for a recording that is missing, is not a recording, is named twice or was taken with other settings; 409 while capturing or when no stacker is running. Returns `{queued, output}`"
+ },
+ {
   "method": "GET",
   "path": "/api/stack/thumb/*path",
   "tag": "read",
@@ -962,8 +983,8 @@
   "method": "GET",
   "path": "/api/files/list",
   "tag": "read",
-  "summary": "One folder of the drive (\"\" is the top): {path, entries:[{name, path, dir, type, size, files, capped, modified, stack?, from?}]}",
-  "description": "one folder of the drive (`\"\"` is the top): `{path, entries:[{name, path, dir, type, size, files, capped, modified, stack?, from?}]}`. `type` is `day`, `stacks`, `logs`, `hdr`, `prominence`, `lane`, `folder`, `recording`, `stack`, `fits`, `image`, `notes` or `file`. For a folder `size` and `files` are totals below it (`capped` when counting stopped early). `stack` (on a recording) and `from` (on a stack) link the two from `stacks/manifest.json`. Notes files, `.ready` markers and the thumbnail cache are not listed"
+  "summary": "One folder of the drive (\"\" is the top): {path, entries:[{name, path, dir, type, size, files, capped, modified, stack?, from?, seeing?}]}",
+  "description": "one folder of the drive (`\"\"` is the top): `{path, entries:[{name, path, dir, type, size, files, capped, modified, stack?, from?, seeing?}]}`. `type` is `day`, `stacks`, `logs`, `hdr`, `prominence`, `lane`, `folder`, `recording`, `stack`, `fits`, `image`, `notes` or `file`. For a folder `size` and `files` are totals below it (`capped` when counting stopped early). `stack` (on a recording) and `from` (on a stack) link the two from `stacks/manifest.json`. `seeing` (on a recording whose frames the stacker has looked at, ADR 0050) is `{version, frames, top_percent, top_mean, median, good_frames, jitter_px?, exposure_us?, gain?, rel?}`: how good the burst was (`top_mean`, higher is better; `rel` is it over the median of the folder's bursts of the same exposure and gain, once three are measured). Notes files, `.ready` markers and the thumbnail cache are not listed"
  },
  {
   "method": "GET",
