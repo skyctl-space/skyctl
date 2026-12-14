@@ -7,8 +7,8 @@
 //! On a write error the writer keeps draining (and discarding) so the capture side can never deadlock.
 
 use crate::{write_fits, write_png, FitsMeta, SerWriter};
-use rustflare_core::Frame;
-use rustflare_ring::{Consumer, Full, FrameMeta, Geometry, Next, Producer, Ring};
+use skyctl_core::Frame;
+use skyctl_ring::{Consumer, Full, FrameMeta, Geometry, Next, Producer, Ring};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -139,21 +139,21 @@ pub struct FrameSink {
 
 /// Geometry of a frame in the ring and back.
 fn geometry_of(f: &Frame) -> Geometry {
-    use rustflare_core::BayerPattern::*;
+    use skyctl_core::BayerPattern::*;
     Geometry {
         width: f.width,
         height: f.height,
-        bits: if f.format == rustflare_core::PixelFormat::Mono16 { 16 } else { 8 },
+        bits: if f.format == skyctl_core::PixelFormat::Mono16 { 16 } else { 8 },
         format: match f.bayer { None => 0, Some(Rggb) => 8, Some(Grbg) => 9, Some(Gbrg) => 10, Some(Bggr) => 11 },
     }
 }
 
-fn pixel_format(g: &Geometry) -> rustflare_core::PixelFormat {
-    if g.bits > 8 { rustflare_core::PixelFormat::Mono16 } else { rustflare_core::PixelFormat::Mono8 }
+fn pixel_format(g: &Geometry) -> skyctl_core::PixelFormat {
+    if g.bits > 8 { skyctl_core::PixelFormat::Mono16 } else { skyctl_core::PixelFormat::Mono8 }
 }
 
-fn bayer(g: &Geometry) -> Option<rustflare_core::BayerPattern> {
-    use rustflare_core::BayerPattern::*;
+fn bayer(g: &Geometry) -> Option<skyctl_core::BayerPattern> {
+    use skyctl_core::BayerPattern::*;
     match g.format { 8 => Some(Rggb), 9 => Some(Grbg), 10 => Some(Gbrg), 11 => Some(Bggr), _ => None }
 }
 
@@ -681,8 +681,8 @@ fn flush_filesystem(dir: &std::path::Path) {
 struct FrameData<'a> {
     width: u32,
     height: u32,
-    format: rustflare_core::PixelFormat,
-    bayer: Option<rustflare_core::BayerPattern>,
+    format: skyctl_core::PixelFormat,
+    bayer: Option<skyctl_core::BayerPattern>,
     data: &'a [u8],
     captured_at: std::time::SystemTime,
 }
@@ -750,7 +750,7 @@ impl Active {
                         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
                     }
                     let name = if self.parts > 1 { format!("{} (part {})", self.spec.instrument, self.parts) } else { self.spec.instrument.clone() };
-                    self.ser = Some(SerWriter::create_color(&p, f.width, f.height, f.format, f.bayer, &name, "Rustflare").map_err(|e| e.to_string())?);
+                    self.ser = Some(SerWriter::create_color(&p, f.width, f.height, f.format, f.bayer, &name, "SkyCtl").map_err(|e| e.to_string())?);
                 }
                 self.ser.as_mut().unwrap().write_frame_data(f.width, f.height, f.format, f.data, f.captured_at).map_err(|e| e.to_string())?;
             }
@@ -806,11 +806,11 @@ fn write_ready_marker(path: &std::path::Path, frames: u32, parts: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustflare_core::PixelFormat;
+    use skyctl_core::PixelFormat;
     use std::time::Duration;
 
     fn tmp(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("rustflare-sink-{name}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("skyctl-sink-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
         p
@@ -873,9 +873,9 @@ mod tests {
     fn a_turned_colour_burst_says_the_turned_pattern_in_its_ser_and_fits_headers() {
         // Issue #81: frames turned after a flip carry the turned Bayer pattern, and the headers must say so.
         let mut f = Frame::new(4, 4, PixelFormat::Mono16, (1u16..=16).flat_map(|v| v.to_le_bytes()).collect());
-        f.bayer = Some(rustflare_core::BayerPattern::Rggb);
+        f.bayer = Some(skyctl_core::BayerPattern::Rggb);
         f.rotate180();
-        assert_eq!(f.bayer, Some(rustflare_core::BayerPattern::Bggr));
+        assert_eq!(f.bayer, Some(skyctl_core::BayerPattern::Bggr));
         let dir = tmp("turned");
         let sink = FrameSink::new(4);
         sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
@@ -935,7 +935,7 @@ mod tests {
         let sink = FrameSink::new(4);
         sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Fits, instrument: "cam".into(), max_file_bytes: None, fits_meta: FitsMeta { exposure_us: Some(1000.0), ..Default::default() } });
         for _ in 0..3 {
-            assert!(sink.push(Frame::new(4, 4, rustflare_core::PixelFormat::Mono16, vec![0; 32])));
+            assert!(sink.push(Frame::new(4, 4, skyctl_core::PixelFormat::Mono16, vec![0; 32])));
         }
         sink.end();
         sink.close();
@@ -953,7 +953,7 @@ mod tests {
         // no Begin message: the writer discards frames but a tiny queue still fills while it is parked
         let sink = FrameSink::new(2);
         sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
-        let big = || Frame::new(512, 512, rustflare_core::PixelFormat::Mono16, vec![0; 512 * 512 * 2]);
+        let big = || Frame::new(512, 512, skyctl_core::PixelFormat::Mono16, vec![0; 512 * 512 * 2]);
         let mut dropped = 0;
         for _ in 0..200 {
             if sink.try_push(big()) == Some(false) { dropped += 1; }

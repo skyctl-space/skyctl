@@ -32,7 +32,7 @@ mod tests {
 
     #[test]
     fn keys_do_not_clobber_each_other() {
-        let f = std::env::temp_dir().join(format!("rustflare-config-test-{}.json", std::process::id()));
+        let f = std::env::temp_dir().join(format!("skyctl-config-test-{}.json", std::process::id()));
         std::fs::remove_file(&f).ok();
         set(&f, "data_dir", json!("/x")).unwrap();
         set(&f, "optics", json!({"focal_length_mm": 700})).unwrap();

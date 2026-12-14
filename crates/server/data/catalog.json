@@ -383,7 +383,7 @@
       "model": "ASI462MM",
       "qe_peak_pct": 89,
       "read_noise_e": 0.47,
-      "notes": "Monochrome planetary camera with a STARVIS sensor, 1936 x 1096, USB 3.0 and an ST4 guide port, 256 MB DDR3 buffer; 136.1 fps (10 bit) or 63.9 fps (12 bit) at full resolution; HCG turns on at gain 80 and the read noise is as low as 0.47 e-; about 12 stops of dynamic range at HCG; QE peak about 89 percent; AR-coated window, 21 mm. On a Raspberry Pi 5 over USB 3, 8-bit at 7 ms: 64 fps at full frame, 127 fps at half region, 143 fps at a quarter. Needs the ZWO ASI SDK 1.42 or newer (bundled with RustFlare); the 1.27 that some distributions ship does not detect it. Specifications from ZWO's product page.",
+      "notes": "Monochrome planetary camera with a STARVIS sensor, 1936 x 1096, USB 3.0 and an ST4 guide port, 256 MB DDR3 buffer; 136.1 fps (10 bit) or 63.9 fps (12 bit) at full resolution; HCG turns on at gain 80 and the read noise is as low as 0.47 e-; about 12 stops of dynamic range at HCG; QE peak about 89 percent; AR-coated window, 21 mm. On a Raspberry Pi 5 over USB 3, 8-bit at 7 ms: 64 fps at full frame, 127 fps at half region, 143 fps at a quarter. Needs the ZWO ASI SDK 1.42 or newer (bundled with SkyCtl); the 1.27 that some distributions ship does not detect it. Specifications from ZWO's product page.",
       "sources": [
         "https://www.zwoastro.com/product/asi462mm/"
       ],
@@ -855,7 +855,7 @@
         "USB (computer control and Go to without the hand controller)",
         "Wi-Fi (hotspot of the hand controller; the mount itself has none)"
       ],
-      "notes": "Payload 13 kg without a counterweight and 20 kg with one (reference figures, not limits: the lever arm of the counterweight matters). Strain wave gear, 300:1; periodic error within +/-10 arcseconds, tested for each mount; no periodic error correction; altitude 0 to 90 degrees; works with ASCOM, INDI and the LX200 command set. The AM5 and the AM5N both answer the serial protocol as 'AM5'; RustFlare identifies it over USB, reads its clock and place, and offers pad speeds from 0.25x to 1440x sidereal. Specifications from ZWO's pages, which differ slightly between sources.",
+      "notes": "Payload 13 kg without a counterweight and 20 kg with one (reference figures, not limits: the lever arm of the counterweight matters). Strain wave gear, 300:1; periodic error within +/-10 arcseconds, tested for each mount; no periodic error correction; altitude 0 to 90 degrees; works with ASCOM, INDI and the LX200 command set. The AM5 and the AM5N both answer the serial protocol as 'AM5'; SkyCtl identifies it over USB, reads its clock and place, and offers pad speeds from 0.25x to 1440x sidereal. Specifications from ZWO's pages, which differ slightly between sources.",
       "sources": [
         "https://www.zwoastro.com/product/zwo-am5n/",
         "https://www.zwoastro.com/2022/01/13/am5-faq-35-things-you-want-to-know-about-zwo-am5-mount/"
@@ -880,7 +880,7 @@
         "Bluetooth",
         "Wi-Fi (hotspot of the hand controller)"
       ],
-      "notes": "Payload 20 kg without a counterweight, 30 kg with one. Custom strain wave gear, total reduction 300:1; periodic error within +/-10 arcseconds with a test report for each mount; altitude range 0 to 90 degrees in two stages; rated down to -20 C; about 6.5 kg. Supports ASIAIR in station mode and the Sky Atlas app. Not yet tested with RustFlare: the ZWO driver recognises the answers 'AM3' and 'AM5', so an AM7 may need a driver update. Specifications from ZWO's product page.",
+      "notes": "Payload 20 kg without a counterweight, 30 kg with one. Custom strain wave gear, total reduction 300:1; periodic error within +/-10 arcseconds with a test report for each mount; altitude range 0 to 90 degrees in two stages; rated down to -20 C; about 6.5 kg. Supports ASIAIR in station mode and the Sky Atlas app. Not yet tested with SkyCtl: the ZWO driver recognises the answers 'AM3' and 'AM5', so an AM7 may need a driver update. Specifications from ZWO's product page.",
       "sources": [
         "https://www.zwoastro.com/product/am7-harmonic-equatorial-mount/"
       ],
@@ -1011,7 +1011,7 @@
         "SynScan handset",
         "DC power input"
       ],
-      "notes": "Payload 15 kg without a counterweight, 25 kg with the optional one; belt-driven stepper motors with a harmonic reducer (300:1 on both axes); highest speed 2400x sidereal (10 deg/s); dimensions 156 x 184 x 252 mm. RustFlare has a beta driver for the Sky-Watcher motor controller protocol (never tried on a Wave: docs/project/research-skywatcher.md says what to check first); the Wave's board may name itself only by a mount type code, in which case the generic Sky-Watcher entry shows.",
+      "notes": "Payload 15 kg without a counterweight, 25 kg with the optional one; belt-driven stepper motors with a harmonic reducer (300:1 on both axes); highest speed 2400x sidereal (10 deg/s); dimensions 156 x 184 x 252 mm. SkyCtl has a beta driver for the Sky-Watcher motor controller protocol (never tried on a Wave: docs/project/research-skywatcher.md says what to check first); the Wave's board may name itself only by a mount type code, in which case the generic Sky-Watcher entry shows.",
       "image": "sky-watcher-wave-150i.webp",
       "image_source": "https://skywatcher.com/product/wave-150i/",
       "sources": [
@@ -1039,7 +1039,7 @@
         "SynScan handset",
         "DC power input"
       ],
-      "notes": "Payload 10 kg without a counterweight, 15 kg with the optional one; belt-driven stepper motors with a harmonic reducer (300:1 on both axes); highest speed 2400x sidereal (10 deg/s); dimensions 235.5 x 128.5 x 171 mm. RustFlare has a beta driver for the Sky-Watcher motor controller protocol (never tried on a Wave: docs/project/research-skywatcher.md says what to check first); the Wave's board may name itself only by a mount type code, in which case the generic Sky-Watcher entry shows.",
+      "notes": "Payload 10 kg without a counterweight, 15 kg with the optional one; belt-driven stepper motors with a harmonic reducer (300:1 on both axes); highest speed 2400x sidereal (10 deg/s); dimensions 235.5 x 128.5 x 171 mm. SkyCtl has a beta driver for the Sky-Watcher motor controller protocol (never tried on a Wave: docs/project/research-skywatcher.md says what to check first); the Wave's board may name itself only by a mount type code, in which case the generic Sky-Watcher entry shows.",
       "image": "sky-watcher-wave-100i.webp",
       "image_source": "https://skywatcher.com/product/wave-100i/",
       "sources": [
@@ -1084,7 +1084,7 @@
       "ports": [
         "USB serial (OnStepX)"
       ],
-      "notes": "Run OnStepX, as the ML Astro SAL does, so RustFlare's OnStep driver drives them: it reads the controller's pinmap (`:GVH#`) and product description (`:GVC#`) and calls the mount a Juwei when either says so (the name on the Aim tab shows both strings; if yours says something else, send them and the entry will match it). A community report of an earlier JUWEI-17 gives OnStep 4.24, so the firmware version differs between units: the commands used are the same family. The JUWEI-17 and JUWEI-14 have their own entries below, with what the retailer and AstroBin pages say. Not yet run on a real mount.",
+      "notes": "Run OnStepX, as the ML Astro SAL does, so SkyCtl's OnStep driver drives them: it reads the controller's pinmap (`:GVH#`) and product description (`:GVC#`) and calls the mount a Juwei when either says so (the name on the Aim tab shows both strings; if yours says something else, send them and the entry will match it). A community report of an earlier JUWEI-17 gives OnStep 4.24, so the firmware version differs between units: the commands used are the same family. The JUWEI-17 and JUWEI-14 have their own entries below, with what the retailer and AstroBin pages say. Not yet run on a real mount.",
       "sources": [
         "https://github.com/hjd1964/OnStepX",
         "https://github.com/ArturJarosz/juwei-controler"
@@ -1107,7 +1107,7 @@
         "Wi-Fi",
         "Bluetooth"
       ],
-      "notes": "Figures from retailer and user pages, not a manufacturer sheet: payload about 13 kg without a counterweight and about 18 kg with one (the same as the ZWO AM5's); net weight 5.15 kg; 400:1 harmonic reduction; latitude adjustment 10 to 90 degrees. Sold as working with ASCOM, INDI, ASIAIR and N.I.N.A. over USB, Wi-Fi or Bluetooth: its command protocol is not documented where this was looked up, and Its controller runs OnStep (OnStep 4.24 is reported; community pages: github.com/ArturJarosz/juwei-controler drives it with the LX200 commands of OnStep, :GVP# and the rest, over its USB serial port; a Juwei-17 fork of OnStep exists), so RustFlare's OnStep driver drives it: Find my mount names it as an OnStep mount (and a Juwei, by its hardware strings), but this was not tried on one (a user also reports a firmware update broke slewing from an ASIAIR, so the firmware matters). The tracking rates other than sidereal were not found.",
+      "notes": "Figures from retailer and user pages, not a manufacturer sheet: payload about 13 kg without a counterweight and about 18 kg with one (the same as the ZWO AM5's); net weight 5.15 kg; 400:1 harmonic reduction; latitude adjustment 10 to 90 degrees. Sold as working with ASCOM, INDI, ASIAIR and N.I.N.A. over USB, Wi-Fi or Bluetooth: its command protocol is not documented where this was looked up, and Its controller runs OnStep (OnStep 4.24 is reported; community pages: github.com/ArturJarosz/juwei-controler drives it with the LX200 commands of OnStep, :GVP# and the rest, over its USB serial port; a Juwei-17 fork of OnStep exists), so SkyCtl's OnStep driver drives it: Find my mount names it as an OnStep mount (and a Juwei, by its hardware strings), but this was not tried on one (a user also reports a firmware update broke slewing from an ASIAIR, so the firmware matters). The tracking rates other than sidereal were not found.",
       "sources": [
         "https://astronomy.store/en/products/monture-equatoriale-harmonique-juwei-17-avec-controle-wifi-et-interface-multifonctionnelle",
         "https://app.astrobin.com/equipment/explorer/mount/16105",
@@ -1132,7 +1132,7 @@
         "Hand controller port",
         "USB"
       ],
-      "notes": "Figures from retailer and AstroBin pages, not a manufacturer sheet: payload 8 kg without a counterweight (one review gives 17 lb without and 28 lb with); mount weight 3.35 kg; a harmonic reducer plus a synchronous belt, 400:1 on right ascension and 100:1 on declination. It may share the Juwei-17's OnStep controller: if Find my mount names it as an OnStep mount, RustFlare's OnStep driver drives it.",
+      "notes": "Figures from retailer and AstroBin pages, not a manufacturer sheet: payload 8 kg without a counterweight (one review gives 17 lb without and 28 lb with); mount weight 3.35 kg; a harmonic reducer plus a synchronous belt, 400:1 on right ascension and 100:1 on declination. It may share the Juwei-17's OnStep controller: if Find my mount names it as an OnStep mount, SkyCtl's OnStep driver drives it.",
       "sources": [
         "https://app.astrobin.com/equipment/explorer/mount/20197",
         "https://dubaitelescope.com/?p=14402",

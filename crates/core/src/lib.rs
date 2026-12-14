@@ -1,4 +1,4 @@
-//! Hardware-independent types and traits shared by every Rustflare crate.
+//! Hardware-independent types and traits shared by every SkyCtl crate.
 //!
 //! The `Camera` and `Mount` traits are the extension points for new hardware
 //! (see ADR 0005). Mount types are adapted from Vidoxide (MIT).

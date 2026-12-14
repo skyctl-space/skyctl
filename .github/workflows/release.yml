@@ -46,5 +46,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/rustflare_*_arm64.deb dist/rustflare_*_amd64.deb dist/SHA256SUMS \
-            --title "Rustflare $GITHUB_REF_NAME" --generate-notes
+          gh release create "$GITHUB_REF_NAME" dist/skyctl_*_arm64.deb dist/skyctl_*_amd64.deb dist/SHA256SUMS \
+            --title "SkyCtl $GITHUB_REF_NAME" --generate-notes

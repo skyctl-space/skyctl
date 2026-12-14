@@ -1,5 +1,5 @@
 [Unit]
-Description=Rustflare solar and planetary imaging server
+Description=SkyCtl solar and planetary imaging server
 Documentation=https://github.com/ddompe/rustflare
 After=network-online.target
 Wants=network-online.target
@@ -10,15 +10,15 @@ Nice=-5
 CPUWeight=500
 IOWeight=500
 OOMScoreAdjust=-500
-# Settings (listen address, data directory) live in /etc/default/rustflare.
-EnvironmentFile=-/etc/default/rustflare
-User=rustflare
-Group=rustflare
+# Settings (listen address, data directory) live in /etc/default/skyctl.
+EnvironmentFile=-/etc/default/skyctl
+User=skyctl
+Group=skyctl
 # dialout: serial mounts (ZWO shows up as /dev/ttyACM*); plugdev: USB cameras.
 SupplementaryGroups=dialout plugdev
-StateDirectory=rustflare
-WorkingDirectory=/var/lib/rustflare
-ExecStart=/opt/rustflare/rustflare-server --web-dir /opt/rustflare/web
+StateDirectory=skyctl
+WorkingDirectory=/var/lib/skyctl
+ExecStart=/opt/skyctl/skyctl-server --web-dir /opt/skyctl/web
 Restart=on-failure
 RestartSec=3
 # Sending SIGTERM lets the server stop the mount before exiting.

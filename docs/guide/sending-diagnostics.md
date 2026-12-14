@@ -18,24 +18,24 @@ No terminal needed. With everything plugged in the way it fails (the camera or m
 With a terminal on the computer (over SSH, or on its own screen):
 
 ```sh
-sudo rustflare-diag
+sudo skyctl-diag
 ```
 
 It lists what it is doing, and asks one question: *"The app will be stopped for about a minute... may I stop the app?"* Answer `y` if nothing is recording. The app is stopped only so the **camera test** can have the cameras to itself; it is started again by the tool. The test lists every camera, opens each one, reads its settings and takes ten short frames, in a separate program, so a camera that crashes the test cannot hurt anything and tells us exactly where it stopped.
 
-At the end it prints the path of one file, `rustflare-diag-<date>.tgz` in your home folder. **Email that file to us.** Copy it to your laptop first if you ran it over SSH:
+At the end it prints the path of one file, `skyctl-diag-<date>.tgz` in your home folder. **Email that file to us.** Copy it to your laptop first if you ran it over SSH:
 
 ```sh
-scp <your-user>@<the-computer>:rustflare-diag-*.tgz .
+scp <your-user>@<the-computer>:skyctl-diag-*.tgz .
 ```
 
-If the app is recording and you cannot stop it, run `sudo rustflare-diag --no-camera-test` instead (we then miss the camera test, so tell us which cameras you expect).
+If the app is recording and you cannot stop it, run `sudo skyctl-diag --no-camera-test` instead (we then miss the camera test, so tell us which cameras you expect).
 
 ## 2. The app crashes: nothing to turn on
 
-A small recorder runs in the background from the moment the package is installed (it uses almost nothing). Use RustFlare as you normally do. Each time the app ends in a way you did not ask for, the recorder saves how it ended (for example *signal 11, a crash inside a camera library*), the app's last 400 log lines, the kernel messages around it (a USB camera dropping off the bus, running out of memory), the USB devices, and the power and temperature readings. It also notes every time a USB device appears or disappears.
+A small recorder runs in the background from the moment the package is installed (it uses almost nothing). Use SkyCtl as you normally do. Each time the app ends in a way you did not ask for, the recorder saves how it ended (for example *signal 11, a crash inside a camera library*), the app's last 400 log lines, the kernel messages around it (a USB camera dropping off the bus, running out of memory), the USB devices, and the power and temperature readings. It also notes every time a USB device appears or disappears.
 
-After a crash, make the file as in step 1 and send it: it contains everything the recorder caught. Settings, Help and records, Send diagnostics says how many crashes it has caught. In a terminal: `rustflare-diag status`; to stop the recorder: `sudo rustflare-diag watch-off`.
+After a crash, make the file as in step 1 and send it: it contains everything the recorder caught. Settings, Help and records, Send diagnostics says how many crashes it has caught. In a terminal: `skyctl-diag status`; to stop the recorder: `sudo skyctl-diag watch-off`.
 
 ## Tell us too
 
@@ -54,6 +54,6 @@ After a crash, make the file as in step 1 and send it: it contains everything th
 | `camera-test.txt` | the camera self-test, step by step |
 | `app-journal.txt`, `app-logs/` | the app's own log and its event and mount-command logs of the last days |
 | `crashes/`, `watch.jsonl` | what the crash recorder caught |
-| `settings.json`, `app-api.json`, `health-check.txt` | the app's settings (the place removed), what it reports, the output of `rustflare-check` |
+| `settings.json`, `app-api.json`, `health-check.txt` | the app's settings (the place removed), what it reports, the output of `skyctl-check` |
 
-Open the `.tgz` yourself if you want to see it all before sending (`tar tzf rustflare-diag-*.tgz`, then `tar xzf`): it is plain text.
+Open the `.tgz` yourself if you want to see it all before sending (`tar tzf skyctl-diag-*.tgz`, then `tar xzf`): it is plain text.

@@ -6,7 +6,7 @@ web/dist
 *.ser
 /dist
 /data-smoke*
-rustflare.json
+skyctl.json
 *.config.json
 
 # local agent worktrees

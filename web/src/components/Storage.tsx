@@ -121,14 +121,14 @@ export function StorageSettings({ status }: { status: Status | null }) {
       </div>
       <button type="button" className="wide" disabled={!sel || busy} aria-describedby={!sel || busy ? 'why-use-drive' : undefined} onClick={() => run(async () => { await api('PUT', '/storage', { path: sel }); setSel(''); await load() })}>{tx('storage.use_this_drive')}</button>
       {(!sel || busy) && <div className="hint-text gate-why" id="why-use-drive" role="note">{busy ? tx('storage.can_t_change_storage_while') : tx('storage.choose_a_drive_in_the')}</div>}
-      <Field label={tx('storage.or_a_folder_on_this')} hint={tx('storage.for_example_home_rustflare_on')}>
-        {(id) => <input id={id} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="/home/rustflare" value={folder} onChange={(e) => setFolder(e.target.value)} />}
+      <Field label={tx('storage.or_a_folder_on_this')} hint={tx('storage.for_example_home_skyctl_on')}>
+        {(id) => <input id={id} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="/home/skyctl" value={folder} onChange={(e) => setFolder(e.target.value)} />}
       </Field>
       <button type="button" className="wide" disabled={!folder.trim().startsWith('/') || busy} onClick={() => run(async () => { await api('PUT', '/storage', { path: folder.trim() }); setFolder(''); await load() })}>{tx('storage.use_this_folder')}</button>
       <Switch label={tx('storage.write_recordings_directly_to_the')} checked={!!status?.capture.direct_io?.wanted} disabled={busy} onChange={(v) => run(async () => { await api('PUT', '/capture/direct-io', { enabled: v }) })}
         hint={tx('storage.try_it_if_recordings_drop')} />
       {status?.capture.direct_io?.problem && <div className="warn-text" role="status">{tx('storage.not_used_for_the_last', { problem: status.capture.direct_io.problem })}</div>}
-      <div className="hint-text">{rich('storage.captures_go_in_a_rustflare')}</div>
+      <div className="hint-text">{rich('storage.captures_go_in_a_skyctl')}</div>
       <ErrorLine error={err} />
     </div>
   )

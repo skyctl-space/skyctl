@@ -8,21 +8,21 @@
 //! **Not confirmed (no one has run this):** the baud rate (9600 is INDI's serial default and is assumed), the USB ids (not known: any device of QHY's vendor id 1618 or with `qhy`
 //! in its `/dev/serial/by-id` name is offered), the name of the position field (`pos`), the unit of the temperature (taken as thousandths of a degree when the number is above 150),
 //! how far it can travel (1,000,000 steps is assumed), and that it has no way of saying it is moving (the driver says it moves until the position equals the target, or has not
-//! changed for 2 s). It has no backlash or beep setting in this protocol. Overrides for the service's environment: `RUSTFLARE_QHY_FOCUSER_PORT` (ports, comma separated),
-//! `RUSTFLARE_QHY_FOCUSER_USB_IDS` (`vendor:product` in hex, `*` for any product) and `RUSTFLARE_QHY_FOCUSER_BAUD`.
+//! changed for 2 s). It has no backlash or beep setting in this protocol. Overrides for the service's environment: `SKYCTL_QHY_FOCUSER_PORT` (ports, comma separated),
+//! `SKYCTL_QHY_FOCUSER_USB_IDS` (`vendor:product` in hex, `*` for any product) and `SKYCTL_QHY_FOCUSER_BAUD`.
 //!
 //! Every read waits at most the port's timeout (ADR 0052).
 
-use rustflare_core::serial::{parse_usb_ids, usb_serial_ports, Line};
-use rustflare_core::{Error, Focuser, FocuserDriver, FocuserInfo, FocuserSettings, FocuserState, Result};
+use skyctl_core::serial::{parse_usb_ids, usb_serial_ports, Line};
+use skyctl_core::{Error, Focuser, FocuserDriver, FocuserInfo, FocuserSettings, FocuserState, Result};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
 const DRIVER: &str = "qhy-focuser";
-/// UNCONFIRMED: INDI's default serial speed. Override with `RUSTFLARE_QHY_FOCUSER_BAUD`.
+/// UNCONFIRMED: INDI's default serial speed. Override with `SKYCTL_QHY_FOCUSER_BAUD`.
 const DEFAULT_BAUD: u32 = 9_600;
 /// UNCONFIRMED: no one has seen the focuser's USB ids. A device of QHY's own vendor id is assumed to be one (any product); a port whose by-id name has `qhy` in it is offered
-/// too. Add the real ones with `RUSTFLARE_QHY_FOCUSER_USB_IDS`.
+/// too. Add the real ones with `SKYCTL_QHY_FOCUSER_USB_IDS`.
 const USB_IDS: [(u16, Option<u16>); 1] = [(0x1618, None)];
 const NAME_NEEDLES: [&str; 1] = ["qhy"];
 /// ASSUMED: the furthest position a command can name.
@@ -185,11 +185,11 @@ impl<L: Line> Focuser for QFocuser<L> {
     }
 }
 
-/// The ports to offer: those named in `RUSTFLARE_QHY_FOCUSER_PORT`, and the serial ports that look like QHY's.
+/// The ports to offer: those named in `SKYCTL_QHY_FOCUSER_PORT`, and the serial ports that look like QHY's.
 pub fn candidate_ports() -> Vec<(String, String)> {
     ports_from(
-        std::env::var("RUSTFLARE_QHY_FOCUSER_PORT").ok().as_deref(),
-        std::env::var("RUSTFLARE_QHY_FOCUSER_USB_IDS").ok().as_deref(),
+        std::env::var("SKYCTL_QHY_FOCUSER_PORT").ok().as_deref(),
+        std::env::var("SKYCTL_QHY_FOCUSER_USB_IDS").ok().as_deref(),
         std::path::Path::new("/dev/serial/by-id"),
         std::path::Path::new("/sys/class/tty"),
     )
@@ -213,7 +213,7 @@ pub(crate) fn ports_from(explicit: Option<&str>, ids_env: Option<&str>, by_id: &
 }
 
 fn baud() -> u32 {
-    std::env::var("RUSTFLARE_QHY_FOCUSER_BAUD").ok().and_then(|v| v.trim().parse().ok()).filter(|b| *b > 0).unwrap_or(DEFAULT_BAUD)
+    std::env::var("SKYCTL_QHY_FOCUSER_BAUD").ok().and_then(|v| v.trim().parse().ok()).filter(|b| *b > 0).unwrap_or(DEFAULT_BAUD)
 }
 
 pub struct QFocuserDriver;
@@ -230,7 +230,7 @@ impl FocuserDriver for QFocuserDriver {
     }
 
     fn open(&self, id: &str) -> Result<Box<dyn Focuser>> {
-        let port = rustflare_core::serial::open_simple(id, baud(), REPLY_TIMEOUT).map_err(|e| Error::Focuser(format!("opening {id}: {e}")))?;
+        let port = skyctl_core::serial::open_simple(id, baud(), REPLY_TIMEOUT).map_err(|e| Error::Focuser(format!("opening {id}: {e}")))?;
         Ok(Box::new(QFocuser::new(port, id)?))
     }
 }

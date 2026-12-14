@@ -46,11 +46,11 @@ pub(super) struct ExposureAstrometry {
 impl Engine {
     /// The WCS cards for `frame`, if it is the picture that was plate solved. The solver saw a colour mosaic added up in 2x2 blocks, so its pixels are
     /// twice the size of the saved file's: the reference pixel and the matrix are scaled to the file.
-    pub(super) fn astrometry_wcs(&self, frame: &Frame) -> Option<rustflare_capture::FitsWcs> {
+    pub(super) fn astrometry_wcs(&self, frame: &Frame) -> Option<skyctl_capture::FitsWcs> {
         let a = self.exposure_astrometry.as_ref().filter(|a| a.frame_at == frame.captured_at)?;
         let w = a.wcs.as_ref()?;
         let f = if w.width > 0.0 { frame.width as f64 / w.width } else { 1.0 };
-        Some(rustflare_capture::FitsWcs { crval: w.crval, crpix: ((w.crpix.0 - 0.5) * f + 0.5, (w.crpix.1 - 0.5) * f + 0.5), cd: [w.cd[0] / f, w.cd[1] / f, w.cd[2] / f, w.cd[3] / f] })
+        Some(skyctl_capture::FitsWcs { crval: w.crval, crpix: ((w.crpix.0 - 0.5) * f + 0.5, (w.crpix.1 - 0.5) * f + 0.5), cd: [w.cd[0] / f, w.cd[1] / f, w.cd[2] / f, w.cd[3] / f] })
     }
 
     /// Lines for the FITS header saying what the sky says and what the mount said (the mount's reading is of date, the solution J2000).
@@ -78,7 +78,7 @@ fn unix_now() -> f64 {
 }
 
 fn sep_arcmin(a: (f64, f64), b: (f64, f64)) -> f64 {
-    rustflare_tracking::solar::angular_separation_deg(a.0, a.1, b.0, b.1) * 60.0
+    skyctl_tracking::solar::angular_separation_deg(a.0, a.1, b.0, b.1) * 60.0
 }
 
 impl Engine {
@@ -351,7 +351,7 @@ impl Engine {
         if let (Some(b), Some(t)) = (before, then) {
             if sep_arcmin(b, t) > MOUNT_MOVED_ARCMIN { return Err(crate::msg::keyed("error.the_mount_has_moved_since_the", &[])); }
         }
-        let lst = rustflare_tracking::solar::local_sidereal_hours(now, site.longitude);
+        let lst = skyctl_tracking::solar::local_sidereal_hours(now, site.longitude);
         let ha_now = hour_angle_wrapped(lst, ra);
         if let Some(r) = self.sync_ha_ref {
             if crossed_meridian(r, ha_now) {

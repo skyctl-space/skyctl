@@ -164,11 +164,11 @@ pub fn delete(root: &Path, rel: &str) -> Result<u64, String> {
     }
     let side = p.with_extension("json");
     // the note of a library entry also describes its master: deleting only the raw frames keeps it
-    let master_needs_it = rustflare_stack::master::master_path(&rustflare_stack::master::stem_of(&p)).exists() && p.extension().map_or(false, |e| e == "ser");
+    let master_needs_it = skyctl_stack::master::master_path(&skyctl_stack::master::stem_of(&p)).exists() && p.extension().map_or(false, |e| e == "ser");
     if side != p && side.is_file() && !master_needs_it {
         let _ = std::fs::remove_file(side);
     }
-    let _ = std::fs::remove_file(rustflare_capture::sink::ready_marker_path(&p)); // the "complete" marker goes with its recording
+    let _ = std::fs::remove_file(skyctl_capture::sink::ready_marker_path(&p)); // the "complete" marker goes with its recording
     Ok(freed)
 }
 

@@ -3,12 +3,12 @@
 use crate::engine::{spawn, Command, Handle};
 use crate::storage::Storage;
 use crate::stopwatch::test_support::*;
-use rustflare_core::Axis;
+use skyctl_core::Axis;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 fn engine(name: &str) -> (Handle, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("rustflare-lease-test-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("skyctl-lease-test-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));

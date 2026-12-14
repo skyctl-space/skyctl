@@ -2,7 +2,7 @@
 """Summarise the stacker's telemetry (stack.jsonl): the limits it was given, every job (time, CPU used, throttling, temperature, what the
 recorder was doing), the pauses, and anything that looks like interference with a recording.
 
-  scripts/analysis/stack_telemetry.py /var/lib/rustflare/logs                 # a logs folder (day folders inside) or one stack.jsonl
+  scripts/analysis/stack_telemetry.py /var/lib/skyctl/logs                 # a logs folder (day folders inside) or one stack.jsonl
   scripts/analysis/stack_telemetry.py http://astropi.local:8080               # through the server's debug API
 """
 import json, sys, glob, os, urllib.request, ssl
@@ -25,7 +25,7 @@ def lines(src):
                 yield json.loads(l)
 
 def main():
-    ev = list(lines(sys.argv[1] if len(sys.argv) > 1 else "/var/lib/rustflare/logs"))
+    ev = list(lines(sys.argv[1] if len(sys.argv) > 1 else "/var/lib/skyctl/logs"))
     if not ev:
         print("no telemetry found"); return
     for e in [e for e in ev if e["kind"] == "start"][-1:]:

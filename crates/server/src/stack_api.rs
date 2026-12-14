@@ -1,4 +1,4 @@
-//! The stacker's page: its status, settings and finished stacks. The stacker (`rustflare-stack`) is a separate program that talks to
+//! The stacker's page: its status, settings and finished stacks. The stacker (`skyctl-stack`) is a separate program that talks to
 //! the recorder through files (docs/guide/stacking.md); this module only reads those files for the web page, edits the stacker's
 //! settings file, and makes thumbnails. Nothing here can start or stop the stacker: that is `systemctl`'s job.
 
@@ -7,8 +7,8 @@ use axum::extract::{Path as UrlPath, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use rustflare_core::{Frame, PixelFormat};
-use rustflare_stack::{calib::Settings, session::Entry, ser::Ser, watch::Config};
+use skyctl_core::{Frame, PixelFormat};
+use skyctl_stack::{calib::Settings, session::Entry, ser::Ser, watch::Config};
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
 
@@ -39,15 +39,15 @@ fn calibration_files(root: &Path) -> Vec<Value> {
             let p = e.path();
             let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let kind = if name.starts_with("dark_") { "dark" } else if name.starts_with("flat_") { "flat" } else { continue };
-            let is_master = name.ends_with(rustflare_stack::master::SUFFIX);
+            let is_master = name.ends_with(skyctl_stack::master::SUFFIX);
             if !(name.ends_with(".ser") || is_master) || name.contains("_part") || name.starts_with("._") {
                 continue;
             }
             // an entry with a saved master is listed once, by the master (ADR 0033); a raw recording with no master is listed as it always was
-            if !is_master && rustflare_stack::master::master_path(&rustflare_stack::master::stem_of(&p)).exists() {
+            if !is_master && skyctl_stack::master::master_path(&skyctl_stack::master::stem_of(&p)).exists() {
                 continue;
             }
-            let frames = if is_master { rustflare_stack::master::frames_of(&p) } else { Ser::open(&p).ok().map(|s| s.frames() as u32) };
+            let frames = if is_master { skyctl_stack::master::frames_of(&p) } else { Ser::open(&p).ok().map(|s| s.frames() as u32) };
             let Some(frames) = frames else { continue };
             let s = Settings::from_sidecar(&p);
             out.push(json!({ "path": p.strip_prefix(root).unwrap_or(&p).to_string_lossy(), "kind": kind, "frames": frames, "master": is_master, "exposure_us": s.exposure_us, "gain": s.gain }));
@@ -58,7 +58,7 @@ fn calibration_files(root: &Path) -> Vec<Value> {
 }
 
 pub(crate) fn service_state() -> String {
-    match std::process::Command::new("systemctl").args(["is-active", "rustflare-stack"]).output() {
+    match std::process::Command::new("systemctl").args(["is-active", "skyctl-stack"]).output() {
         Ok(o) => String::from_utf8_lossy(&o.stdout).trim().to_string(), // active | inactive | failed | activating
         Err(_) => "unknown".into(),
     }
@@ -71,7 +71,7 @@ static RESTARTS: std::sync::Mutex<(u32, String)> = std::sync::Mutex::new((0, Str
 /// after it failed too often: this starts it again, with a growing pause between tries, and says so in the log and in `/api/stack`
 /// (`restart`). It does nothing where there is no such unit (a development machine) and while the stacker is switched off in its settings.
 pub fn spawn_watchdog(state_dir: PathBuf) {
-    let has_unit = std::process::Command::new("systemctl").args(["cat", "rustflare-stack.service"]).output().map(|o| o.status.success()).unwrap_or(false);
+    let has_unit = std::process::Command::new("systemctl").args(["cat", "skyctl-stack.service"]).output().map(|o| o.status.success()).unwrap_or(false);
     if !has_unit {
         return;
     }
@@ -92,7 +92,7 @@ pub fn spawn_watchdog(state_dir: PathBuf) {
                 continue;
             }
             let attempts = RESTARTS.lock().unwrap().0 + 1;
-            let out = tokio::task::spawn_blocking(|| std::process::Command::new("systemctl").args(["start", "rustflare-stack.service"]).output()).await;
+            let out = tokio::task::spawn_blocking(|| std::process::Command::new("systemctl").args(["start", "skyctl-stack.service"]).output()).await;
             let err = match out {
                 Ok(Ok(o)) if o.status.success() => String::new(),
                 Ok(Ok(o)) => String::from_utf8_lossy(&o.stderr).trim().to_string(),
@@ -114,7 +114,7 @@ fn collect(st: &AppState) -> Value {
     let dir = state_dir(st);
     let root = st.storage.dir();
     let status: Value = std::fs::read_to_string(dir.join("stack-status.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
-    let manifest: Vec<Entry> = rustflare_stack::session::read_manifest(&root.join("stacks"));
+    let manifest: Vec<Entry> = skyctl_stack::session::read_manifest(&root.join("stacks"));
     let mut stacks: Vec<(u64, Value)> = manifest
         .iter()
         .filter_map(|e| {
@@ -186,16 +186,16 @@ pub async fn stack_thumb(State(st): State<AppState>, UrlPath(rel): UrlPath<Strin
         let newer = |a: &Path, b: &Path| matches!((std::fs::metadata(a).and_then(|m| m.modified()), std::fs::metadata(b).and_then(|m| m.modified())), (Ok(x), Ok(y)) if x >= y);
         if !(thumb.exists() && newer(&thumb, &fits)) {
             // a colour stack (three planes, ADR 0041) gets a colour picture, white balanced for the picture only
-            let colour = rustflare_stack::fits::read_cards(&fits)?.iter().any(|(k, v)| k == "NAXIS3" && v == "3");
+            let colour = skyctl_stack::fits::read_cards(&fits)?.iter().any(|(k, v)| k == "NAXIS3" && v == "3");
             std::fs::create_dir_all(thumb.parent().unwrap()).map_err(|e| e.to_string())?;
             let tmp = thumb.with_extension("png.tmp");
             if colour {
-                let (w, h, rgb) = rustflare_stack::fits::preview_rgb(&fits, 640)?;
-                let img = rustflare_capture::debayer::Rgb16 { width: w as u32, height: h as u32, data: rgb.iter().map(|&b| b as u16 * 257).collect() };
-                rustflare_capture::write_png_rgb(&tmp, &img).map_err(|e| e.to_string())?;
+                let (w, h, rgb) = skyctl_stack::fits::preview_rgb(&fits, 640)?;
+                let img = skyctl_capture::debayer::Rgb16 { width: w as u32, height: h as u32, data: rgb.iter().map(|&b| b as u16 * 257).collect() };
+                skyctl_capture::write_png_rgb(&tmp, &img).map_err(|e| e.to_string())?;
             } else {
-                let (w, h, px) = rustflare_stack::fits::preview(&fits, 640)?;
-                rustflare_capture::write_png(&tmp, &Frame::new(w as u32, h as u32, PixelFormat::Mono8, px)).map_err(|e| e.to_string())?;
+                let (w, h, px) = skyctl_stack::fits::preview(&fits, 640)?;
+                skyctl_capture::write_png(&tmp, &Frame::new(w as u32, h as u32, PixelFormat::Mono8, px)).map_err(|e| e.to_string())?;
             }
             std::fs::rename(&tmp, &thumb).map_err(|e| e.to_string())?;
         }
@@ -234,14 +234,14 @@ pub async fn stack_restack(State(st): State<AppState>, Json(b): Json<RestackBody
         if status["state"] == "working" {
             return Err((StatusCode::CONFLICT, "the stacker is working: wait until it is idle (it keeps the list of finished stacks)".into()));
         }
-        let mut manifest: Vec<Entry> = rustflare_stack::session::read_manifest(&root.join("stacks"));
+        let mut manifest: Vec<Entry> = skyctl_stack::session::read_manifest(&root.join("stacks"));
         let hit = |e: &Entry| rel.is_empty() || e.output == rel || e.output.starts_with(&format!("{rel}/"));
         let (mine, keep): (Vec<Entry>, Vec<Entry>) = manifest.drain(..).partition(|e| hit(e));
         let missing = mine.iter().filter(|e| !root.join(&e.source).is_file()).count();
         if missing > 0 {
             return Err((StatusCode::BAD_REQUEST, format!("{missing} of these stacks have no recording any more: they cannot be made again")));
         }
-        rustflare_stack::session::write_manifest(&root.join("stacks"), &keep).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("could not save the list of stacks: {e}")))?;
+        skyctl_stack::session::write_manifest(&root.join("stacks"), &keep).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("could not save the list of stacks: {e}")))?;
         let mut removed = 0;
         for e in &mine {
             if std::fs::remove_file(root.join("stacks").join(&e.output)).is_ok() {
@@ -286,7 +286,7 @@ pub async fn stack_measure(State(st): State<AppState>, Json(b): Json<MeasureBody
     }
     let res = tokio::task::spawn_blocking(move || -> Result<(usize, usize), String> {
         let out = root.join("stacks");
-        let list = rustflare_stack::session::read_manifest(&out);
+        let list = skyctl_stack::session::read_manifest(&out);
         let inside = |o: &str| {
             let full = format!("stacks/{o}");
             full == rel || rel == "stacks" || full.starts_with(&format!("{rel}/"))
@@ -302,7 +302,7 @@ pub async fn stack_measure(State(st): State<AppState>, Json(b): Json<MeasureBody
         if want.is_empty() {
             return Ok((0, have));
         }
-        let reqs = dir.join(rustflare_stack::watch::MEASURE_REQUESTS);
+        let reqs = dir.join(skyctl_stack::watch::MEASURE_REQUESTS);
         std::fs::create_dir_all(&reqs).map_err(|e| format!("could not leave the request for the stacker: {e}"))?;
         let name = format!("{}.json", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
         let (tmp, fin) = (reqs.join(format!("{name}.tmp")), reqs.join(&name));

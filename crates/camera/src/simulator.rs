@@ -2,9 +2,9 @@
 //! [`SimSky`] (driven by the simulated mount), a vignetted flat field, a Moon with a phase, or a small planet with seeing jitter.
 
 use std::time::{Duration, Instant};
-use rustflare_core::camera::*;
-use rustflare_core::sim::SimSky;
-use rustflare_core::{Error, Frame, PixelFormat, Result};
+use skyctl_core::camera::*;
+use skyctl_core::sim::SimSky;
+use skyctl_core::{Error, Frame, PixelFormat, Result};
 
 const W: u32 = 1280;
 const H: u32 = 960;
@@ -98,7 +98,7 @@ struct SimCamera {
     offset: f64,
     high_bit: bool,
     scene: u8,
-    roi: Option<rustflare_core::Roi>,
+    roi: Option<skyctl_core::Roi>,
     /// Binning (the frame is the region divided by this); 1, 2 or 4.
     bin: u32,
     /// Disc radius multiplier (1 = 300 px). Above ~1.6 the disc overflows the frame, like an H-alpha scope.
@@ -142,7 +142,7 @@ impl Camera for SimCamera {
         CameraInfo { driver: "simulator".into(), id: if self.cooler.is_some() { "sim_cooled" } else if self.colour { "sim_osc" } else { "sim0" }.into(), name: if self.cooler.is_some() { "Simulated cooled colour camera (RGGB)" } else if self.colour { "Simulated colour camera (RGGB)" } else { "Simulated solar camera" }.into() }
     }
 
-    fn bayer(&self) -> Option<rustflare_core::BayerPattern> { (self.colour && self.bin == 1).then_some(rustflare_core::BayerPattern::Rggb) }
+    fn bayer(&self) -> Option<skyctl_core::BayerPattern> { (self.colour && self.bin == 1).then_some(skyctl_core::BayerPattern::Rggb) }
 
     fn binning_modes(&self) -> Vec<u32> { vec![1, 2, 4] }
 
@@ -161,7 +161,7 @@ impl Camera for SimCamera {
     fn binning(&self) -> u32 { self.bin }
 
     fn set_binning(&mut self, bin: u32) -> Result<()> {
-        if ![1, 2, 4].contains(&bin) { return Err(rustflare_core::Error::Invalid(format!("binning {bin} is not available: use 1, 2 or 4"))); }
+        if ![1, 2, 4].contains(&bin) { return Err(skyctl_core::Error::Invalid(format!("binning {bin} is not available: use 1, 2 or 4"))); }
         self.bin = bin;
         self.roi = None;
         Ok(())
@@ -230,7 +230,7 @@ impl Camera for SimCamera {
         let eclipse_view = (self.scene == 0 && self.eclipse > 0.0).then(|| EclipseView::new(radius, self.eclipse, self.eclipse_miss, self.moon_ratio));
 
         // the simulated focuser (when one is open) blurs the picture away from its best position
-        let defocus = (self.defocus + rustflare_core::sim::sim_focus_blur()).min(30.0);
+        let defocus = (self.defocus + skyctl_core::sim::sim_focus_blur()).min(30.0);
         for y in 0..H {
             for x in 0..W {
                 let signal = if self.scene >= 2 {
@@ -317,13 +317,13 @@ impl Camera for SimCamera {
 
     fn sensor_size(&self) -> Option<(u32, u32)> { Some((W, H)) }
 
-    fn roi_limits(&self) -> rustflare_core::RoiLimits { let b = self.bin.max(1); rustflare_core::RoiLimits { step_x: 2 * b, step_y: 2 * b, step_w: 4 * b, step_h: 2 * b, min_w: 64 * b, min_h: 64 * b } }
+    fn roi_limits(&self) -> skyctl_core::RoiLimits { let b = self.bin.max(1); skyctl_core::RoiLimits { step_x: 2 * b, step_y: 2 * b, step_w: 4 * b, step_h: 2 * b, min_w: 64 * b, min_h: 64 * b } }
 
-    fn roi(&self) -> Option<rustflare_core::Roi> { Some(self.roi.unwrap_or(rustflare_core::Roi { x: 0, y: 0, width: W, height: H })) }
+    fn roi(&self) -> Option<skyctl_core::Roi> { Some(self.roi.unwrap_or(skyctl_core::Roi { x: 0, y: 0, width: W, height: H })) }
 
-    fn set_roi(&mut self, roi: rustflare_core::Roi) -> Result<()> {
+    fn set_roi(&mut self, roi: skyctl_core::Roi) -> Result<()> {
         if roi.width == 0 || roi.height == 0 || roi.x + roi.width > W || roi.y + roi.height > H {
-            return Err(rustflare_core::Error::Invalid("region outside the sensor".into()));
+            return Err(skyctl_core::Error::Invalid("region outside the sensor".into()));
         }
         self.roi = if roi.width == W && roi.height == H { None } else { Some(roi) };
         Ok(())
@@ -551,8 +551,8 @@ mod tests {
         let f = cam.capture(Duration::from_millis(500)).unwrap();
         assert_eq!((f.width, f.height), (640, 480));
         // regions stay in sensor pixels: the whole sensor, and a quarter of it is a quarter of the binned frame
-        assert_eq!(cam.roi(), Some(rustflare_core::Roi { x: 0, y: 0, width: 1280, height: 960 }));
-        cam.set_roi(rustflare_core::Roi { x: 0, y: 0, width: 640, height: 480 }).unwrap();
+        assert_eq!(cam.roi(), Some(skyctl_core::Roi { x: 0, y: 0, width: 1280, height: 960 }));
+        cam.set_roi(skyctl_core::Roi { x: 0, y: 0, width: 640, height: 480 }).unwrap();
         let f = cam.capture(Duration::from_millis(500)).unwrap();
         assert_eq!((f.width, f.height), (320, 240));
         assert!(cam.set_binning(3).is_err());

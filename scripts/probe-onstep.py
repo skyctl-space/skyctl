@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only probe of an OnStep / OnStepX mount's USB serial port: what it calls itself, so RustFlare can tell mounts that run the same firmware apart.
+"""Read-only probe of an OnStep / OnStepX mount's USB serial port: what it calls itself, so SkyCtl can tell mounts that run the same firmware apart.
 
     python3 scripts/probe-onstep.py /dev/ttyUSB0            (Linux; a Pi: /dev/serial/by-id/usb-... also works)
     python3 scripts/probe-onstep.py /dev/cu.usbserial-XXXX  (macOS)

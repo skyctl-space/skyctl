@@ -2,45 +2,45 @@
 set -e
 case "$1" in
 configure)
-    if ! getent passwd rustflare >/dev/null; then
-        adduser --system --group --home /var/lib/rustflare --no-create-home --gecos "Rustflare" rustflare
+    if ! getent passwd skyctl >/dev/null; then
+        adduser --system --group --home /var/lib/skyctl --no-create-home --gecos "SkyCtl" skyctl
     fi
     # video: a Raspberry Pi's supply (vcgencmd) is read through /dev/vcio, which that group owns
     for g in dialout plugdev video; do
-        getent group "$g" >/dev/null && adduser --quiet rustflare "$g" || true
+        getent group "$g" >/dev/null && adduser --quiet skyctl "$g" || true
     done
-    install -d -o rustflare -g rustflare -m 0755 /var/lib/rustflare /var/lib/rustflare/captures
+    install -d -o skyctl -g skyctl -m 0755 /var/lib/skyctl /var/lib/skyctl/captures
     # First install via `sudo apt install`: run as the person installing, so USB drives that the desktop
     # auto-mounts for that login are writable. Not applied again on upgrades or unattended updates.
-    if [ ! -e /etc/systemd/system/rustflare.service.d/user.conf ] && [ -n "${SUDO_USER:-}" ] \
+    if [ ! -e /etc/systemd/system/skyctl.service.d/user.conf ] && [ -n "${SUDO_USER:-}" ] \
        && [ "$SUDO_USER" != root ] && [ "$(id -u "$SUDO_USER" 2>/dev/null || echo 0)" -ge 1000 ]; then
-        /usr/bin/rustflare-user --no-restart "$SUDO_USER" || true
+        /usr/bin/skyctl-user --no-restart "$SUDO_USER" || true
     fi
     # the stacker runs as the same account as the recorder (it reads and writes the same folders)
-    if [ -r /etc/systemd/system/rustflare.service.d/user.conf ]; then
-        install -d /etc/systemd/system/rustflare-stack.service.d
-        cp /etc/systemd/system/rustflare.service.d/user.conf /etc/systemd/system/rustflare-stack.service.d/user.conf
+    if [ -r /etc/systemd/system/skyctl.service.d/user.conf ]; then
+        install -d /etc/systemd/system/skyctl-stack.service.d
+        cp /etc/systemd/system/skyctl.service.d/user.conf /etc/systemd/system/skyctl-stack.service.d/user.conf
     fi
     # lets the recorder start the stacker service again if it stopped (and only that, only "start"): the rule names the account the
-    # recorder really runs as, which `rustflare-user` may have changed
-    RUN_USER=$(systemctl show -p User --value rustflare.service 2>/dev/null || true) # (no systemctl: a container; `set -e` would end the install)
-    [ -n "$RUN_USER" ] || RUN_USER=rustflare
+    # recorder really runs as, which `skyctl-user` may have changed
+    RUN_USER=$(systemctl show -p User --value skyctl.service 2>/dev/null || true) # (no systemctl: a container; `set -e` would end the install)
+    [ -n "$RUN_USER" ] || RUN_USER=skyctl
     if [ -d /etc/polkit-1/rules.d ]; then
-        cat > /etc/polkit-1/rules.d/50-rustflare-stack.rules <<RULE
+        cat > /etc/polkit-1/rules.d/50-skyctl-stack.rules <<RULE
 // Lets the recorder (account "$RUN_USER") start the stacker service again if it stopped, and nothing else.
 polkit.addRule(function (action, subject) {
     if (action.id == "org.freedesktop.systemd1.manage-units" &&
-        action.lookup("unit") == "rustflare-stack.service" &&
+        action.lookup("unit") == "skyctl-stack.service" &&
         action.lookup("verb") == "start" &&
         subject.user == "$RUN_USER") {
         return polkit.Result.YES;
     }
 });
 RULE
-        chmod 644 /etc/polkit-1/rules.d/50-rustflare-stack.rules
+        chmod 644 /etc/polkit-1/rules.d/50-skyctl-stack.rules
         # lets the recorder power the Pi off, for a recording that finished by itself with the owner's "Power off the Pi" switched on, and nothing else:
         # not a reboot, not any other unit. The app only shows the switch when this file is there.
-        cat > /etc/polkit-1/rules.d/50-rustflare-poweroff.rules <<RULE
+        cat > /etc/polkit-1/rules.d/50-skyctl-poweroff.rules <<RULE
 // Lets the recorder (account "$RUN_USER") power the Pi off (the owner asks for it in the Record tab), and nothing else: no reboot, no other action.
 polkit.addRule(function (action, subject) {
     if ((action.id == "org.freedesktop.login1.power-off" ||
@@ -50,30 +50,30 @@ polkit.addRule(function (action, subject) {
     }
 });
 RULE
-        chmod 644 /etc/polkit-1/rules.d/50-rustflare-poweroff.rules
+        chmod 644 /etc/polkit-1/rules.d/50-skyctl-poweroff.rules
         # lets the recorder start the two diagnostic collections behind the app's Send diagnostics button (they run as root and read the kernel
         # log, the USB devices and the journal), and nothing else
-        cat > /etc/polkit-1/rules.d/50-rustflare-diag.rules <<RULE
+        cat > /etc/polkit-1/rules.d/50-skyctl-diag.rules <<RULE
 // Lets the recorder (account "$RUN_USER") start the diagnostic collection units, and nothing else.
 polkit.addRule(function (action, subject) {
     if (action.id == "org.freedesktop.systemd1.manage-units" &&
-        (action.lookup("unit") == "rustflare-diag-collect.service" || action.lookup("unit") == "rustflare-diag-collect-quick.service") &&
+        (action.lookup("unit") == "skyctl-diag-collect.service" || action.lookup("unit") == "skyctl-diag-collect-quick.service") &&
         action.lookup("verb") == "start" &&
         subject.user == "$RUN_USER") {
         return polkit.Result.YES;
     }
 });
 RULE
-        chmod 644 /etc/polkit-1/rules.d/50-rustflare-diag.rules
+        chmod 644 /etc/polkit-1/rules.d/50-skyctl-diag.rules
     fi
     # Which cores the stacker may use is a per-machine choice, written once and never overwritten (an administrator's edit stays; an upgrade keeps it).
     # A Raspberry Pi with four or more cores confines the stacker to cores 2 and 3 (the USB and SD-card interrupts are served by core 0 and the recorder
     # keeps 0 and 1); any other machine, whatever its architecture, has no pinning. The model is read from the device tree, not the package's architecture.
-    PIN=/etc/systemd/system/rustflare-stack.service.d/10-cpu-pinning.conf
-    if [ ! -e "$PIN" ] && [ -r /usr/share/rustflare/10-cpu-pinning.conf.example ] \
+    PIN=/etc/systemd/system/skyctl-stack.service.d/10-cpu-pinning.conf
+    if [ ! -e "$PIN" ] && [ -r /usr/share/skyctl/10-cpu-pinning.conf.example ] \
        && tr -d '\0' < /proc/device-tree/model 2>/dev/null | grep -q '^Raspberry Pi' && [ "$(nproc 2>/dev/null || echo 1)" -ge 4 ]; then
-        install -d /etc/systemd/system/rustflare-stack.service.d
-        cp /usr/share/rustflare/10-cpu-pinning.conf.example "$PIN"
+        install -d /etc/systemd/system/skyctl-stack.service.d
+        cp /usr/share/skyctl/10-cpu-pinning.conf.example "$PIN"
     fi
     if command -v udevadm >/dev/null 2>&1; then
         udevadm control --reload-rules 2>/dev/null || true
@@ -81,28 +81,28 @@ RULE
         udevadm trigger --subsystem-match=hidraw 2>/dev/null || true # the ZWO EAF focuser is a HID device
     fi
     systemctl daemon-reload || true
-    systemctl enable rustflare.service >/dev/null 2>&1 || true
+    systemctl enable skyctl.service >/dev/null 2>&1 || true
     # the crash recorder: it keeps evidence when the app ends, for the Send diagnostics file; almost no load
-    systemctl enable rustflare-diag-watch.service >/dev/null 2>&1 || true
+    systemctl enable skyctl-diag-watch.service >/dev/null 2>&1 || true
     # the stacker is always ready: it waits at the lowest priority and only touches recordings the recorder has marked finished
-    systemctl enable rustflare-stack.service >/dev/null 2>&1 || true
-    # ZWO's libraries (camera, filter wheel, EAF) are in /opt/rustflare/lib (ADR 0043): nothing to install by hand. A package for another
+    systemctl enable skyctl-stack.service >/dev/null 2>&1 || true
+    # ZWO's libraries (camera, filter wheel, EAF) are in /opt/skyctl/lib (ADR 0043): nothing to install by hand. A package for another
     # architecture than ZWO's SDK covers would lack them; the app then says so in its status bar.
-    if [ ! -e /opt/rustflare/lib/libASICamera2.so ]; then
-        echo "rustflare: this package has no ZWO camera library for this computer; ZWO cameras need the package libasi (see the manual, Linux computer)." >&2
+    if [ ! -e /opt/skyctl/lib/libASICamera2.so ]; then
+        echo "skyctl: this package has no ZWO camera library for this computer; ZWO cameras need the package libasi (see the manual, Linux computer)." >&2
     fi
-    # ToupTek's library (libtoupcam) is in /opt/rustflare/lib too (ADR 0043, addendum): say so only when a ToupTek device (USB vendor 0547) is plugged in and there is none
-    if [ ! -e /opt/rustflare/lib/libtoupcam.so ] && grep -qsx 0547 /sys/bus/usb/devices/*/idVendor && ! ldconfig -p 2>/dev/null | grep -q 'libtoupcam\.so' && [ -z "${RUSTFLARE_TOUPCAM_LIB:-}" ]; then
-        echo "rustflare: a ToupTek device (USB vendor 0547) is plugged in but this package has no libtoupcam for this computer. Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libtoupcam. Other systems: ToupTek's SDK (toupcamsdk) and RUSTFLARE_TOUPCAM_LIB (see the manual, Hardware: ToupTek). Then: sudo systemctl restart rustflare." >&2
+    # ToupTek's library (libtoupcam) is in /opt/skyctl/lib too (ADR 0043, addendum): say so only when a ToupTek device (USB vendor 0547) is plugged in and there is none
+    if [ ! -e /opt/skyctl/lib/libtoupcam.so ] && grep -qsx 0547 /sys/bus/usb/devices/*/idVendor && ! ldconfig -p 2>/dev/null | grep -q 'libtoupcam\.so' && [ -z "${SKYCTL_TOUPCAM_LIB:-}" ]; then
+        echo "skyctl: a ToupTek device (USB vendor 0547) is plugged in but this package has no libtoupcam for this computer. Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libtoupcam. Other systems: ToupTek's SDK (toupcamsdk) and SKYCTL_TOUPCAM_LIB (see the manual, Hardware: ToupTek). Then: sudo systemctl restart skyctl." >&2
     fi
-    # QHY's library and firmware are in /opt/rustflare/lib too (ADR 0055): say so only when a QHY device (USB vendor 1618) is plugged in and there is no library
-    if [ ! -e /opt/rustflare/lib/libqhyccd.so ] && grep -qsx 1618 /sys/bus/usb/devices/*/idVendor && ! ldconfig -p 2>/dev/null | grep -q 'libqhyccd\.so' && [ -z "${RUSTFLARE_QHY_LIB:-}" ]; then
-        echo "rustflare: a QHY device (USB vendor 1618) is plugged in but this package has no libqhyccd for this computer. Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libqhy. Other systems: QHY's SDK for Linux and RUSTFLARE_QHY_LIB (see the manual, Hardware: QHY). Do not run the install.sh of QHY's SDK. Then: sudo systemctl restart rustflare." >&2
+    # QHY's library and firmware are in /opt/skyctl/lib too (ADR 0055): say so only when a QHY device (USB vendor 1618) is plugged in and there is no library
+    if [ ! -e /opt/skyctl/lib/libqhyccd.so ] && grep -qsx 1618 /sys/bus/usb/devices/*/idVendor && ! ldconfig -p 2>/dev/null | grep -q 'libqhyccd\.so' && [ -z "${SKYCTL_QHY_LIB:-}" ]; then
+        echo "skyctl: a QHY device (USB vendor 1618) is plugged in but this package has no libqhyccd for this computer. Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libqhy. Other systems: QHY's SDK for Linux and SKYCTL_QHY_LIB (see the manual, Hardware: QHY). Do not run the install.sh of QHY's SDK. Then: sudo systemctl restart skyctl." >&2
     fi
     # restart (not start) so an upgrade runs the new binary
-    systemctl restart rustflare.service || true
-    systemctl restart rustflare-stack.service || true
-    systemctl restart rustflare-diag-watch.service >/dev/null 2>&1 || true
+    systemctl restart skyctl.service || true
+    systemctl restart skyctl-stack.service || true
+    systemctl restart skyctl-diag-watch.service >/dev/null 2>&1 || true
     ;;
 esac
 exit 0

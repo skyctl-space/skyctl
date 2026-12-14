@@ -1,9 +1,9 @@
 #!/bin/sh
-# Wi-Fi access point for the field, so a phone can reach RustFlare with no other network.
-#   sudo rustflare-hotspot status
-#   sudo rustflare-hotspot create [--ssid NAME] [--password PASS]   define the profile (does not switch anything on)
-#   sudo rustflare-hotspot up [--minutes N] [--keep] [--yes]        switch the hotspot on (needs --yes)
-#   sudo rustflare-hotspot down                                      switch it off and go back to the previous Wi-Fi
+# Wi-Fi access point for the field, so a phone can reach SkyCtl with no other network.
+#   sudo skyctl-hotspot status
+#   sudo skyctl-hotspot create [--ssid NAME] [--password PASS]   define the profile (does not switch anything on)
+#   sudo skyctl-hotspot up [--minutes N] [--keep] [--yes]        switch the hotspot on (needs --yes)
+#   sudo skyctl-hotspot down                                      switch it off and go back to the previous Wi-Fi
 # With a second Wi-Fi radio (USB dongle) the hotspot uses it and the home network stays connected (--iface to choose).
 # Add --dry-run to any command to print what would be done.
 #
@@ -11,9 +11,9 @@
 # Wi-Fi ends). So `up` asks for --yes and, unless you pass --keep, switches back to the previous network by itself
 # after N minutes (default 30), which also protects you from locking yourself out.
 set -eu
-PROFILE="${RUSTFLARE_HOTSPOT_PROFILE:-RustFlare-hotspot}"
-IFACE="${RUSTFLARE_WIFI_IFACE:-}"
-STATE_DIR="${RUSTFLARE_STATE_DIR:-/var/lib/rustflare}"
+PROFILE="${SKYCTL_HOTSPOT_PROFILE:-SkyCtl-hotspot}"
+IFACE="${SKYCTL_WIFI_IFACE:-}"
+STATE_DIR="${SKYCTL_STATE_DIR:-/var/lib/skyctl}"
 PREV_FILE="$STATE_DIR/hotspot.previous"
 DRY=0
 
@@ -38,7 +38,7 @@ pick_iface() {
 radios() { wifi_devices | wc -l; }
 
 cmd="${1:-status}"; [ $# -gt 0 ] && shift
-SSID="RustFlare-$(hostname | sed 's/\.local$//')"; PASS=""; MINUTES=30; KEEP=0; YES=0
+SSID="SkyCtl-$(hostname | sed 's/\.local$//')"; PASS=""; MINUTES=30; KEEP=0; YES=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --ssid) SSID="$2"; shift ;;
@@ -60,7 +60,7 @@ status)
   echo "wifi radios    : $(radios) ($(wifi_devices | tr '\n' ' '))"
   echo "hotspot radio  : $IFACE$( [ "$(radios)" -gt 1 ] && echo " (a second radio: the home network stays connected)")"
   echo "active network : $(active_wifi || true)"
-  if exists; then echo "hotspot profile: $PROFILE (ssid $(nmcli -s -g 802-11-wireless.ssid connection show "$PROFILE" 2>/dev/null))"; else echo "hotspot profile: not created (run: sudo rustflare-hotspot create)"; fi
+  if exists; then echo "hotspot profile: $PROFILE (ssid $(nmcli -s -g 802-11-wireless.ssid connection show "$PROFILE" 2>/dev/null))"; else echo "hotspot profile: not created (run: sudo skyctl-hotspot create)"; fi
   [ "$(active_wifi || true)" = "$PROFILE" ] && echo "hotspot is ON: join the Wi-Fi, then open http://10.42.0.1:8080" || echo "hotspot is off"
   ;;
 create)
@@ -74,10 +74,10 @@ create)
   run nmcli connection add type wifi ifname "$IFACE" con-name "$PROFILE" autoconnect no ssid "$SSID" \
       802-11-wireless.mode ap 802-11-wireless.band bg ipv4.method shared \
       wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$PASS"
-  [ "$DRY" = 1 ] && echo "(dry run: nothing was created)" || echo "profile '$PROFILE' created (ssid '$SSID'); it is not switched on. Use: sudo rustflare-hotspot up --yes"
+  [ "$DRY" = 1 ] && echo "(dry run: nothing was created)" || echo "profile '$PROFILE' created (ssid '$SSID'); it is not switched on. Use: sudo skyctl-hotspot up --yes"
   ;;
 up)
-  exists || { echo "no hotspot profile yet: run 'sudo rustflare-hotspot create' first" >&2; exit 1; }
+  exists || { echo "no hotspot profile yet: run 'sudo skyctl-hotspot create' first" >&2; exit 1; }
   if [ "$YES" != 1 ] && [ "$DRY" != 1 ] && [ "$(radios)" -le 1 ]; then
     echo "This takes the Pi off its current Wi-Fi ($(active_wifi || echo none)) and an ssh session over Wi-Fi will end." >&2
     echo "Run again with --yes to continue (it switches back by itself after $MINUTES minutes unless you pass --keep)." >&2
@@ -89,26 +89,26 @@ up)
     run nmcli connection up "$PROFILE" ifname "$IFACE"
     [ "$DRY" = 1 ] && { echo "(dry run: nothing was switched on)"; exit 0; }
     echo "hotspot on $IFACE; the home network stays connected. Join the Wi-Fi and open http://10.42.0.1:8080"
-    echo "switch off with: sudo rustflare-hotspot down"
+    echo "switch off with: sudo skyctl-hotspot down"
     exit 0
   fi
   mkdir -p "$STATE_DIR" 2>/dev/null || true
   [ -n "$PREV" ] && [ "$PREV" != "$PROFILE" ] && { [ "$DRY" = 1 ] && echo "+ remember previous network: $PREV" || echo "$PREV" > "$PREV_FILE"; }
   if [ "$KEEP" != 1 ] && [ -n "$PREV" ]; then
     # the way back is scheduled FIRST, so a failure while switching cannot leave the Pi stranded
-    run systemd-run --quiet --on-active="${MINUTES}m" --unit=rustflare-hotspot-revert "$0" down
+    run systemd-run --quiet --on-active="${MINUTES}m" --unit=skyctl-hotspot-revert "$0" down
   fi
   run nmcli connection up "$PROFILE"
   [ "$DRY" = 1 ] && { echo "(dry run: nothing was switched on)"; exit 0; }
   echo "hotspot on. Join the Wi-Fi '$(nmcli -s -g 802-11-wireless.ssid connection show "$PROFILE" 2>/dev/null || echo "$SSID")' and open http://10.42.0.1:8080"
-  [ "$KEEP" = 1 ] && echo "it stays on until: sudo rustflare-hotspot down" || echo "it switches back in $MINUTES minutes (or run: sudo rustflare-hotspot down)"
+  [ "$KEEP" = 1 ] && echo "it stays on until: sudo skyctl-hotspot down" || echo "it switches back in $MINUTES minutes (or run: sudo skyctl-hotspot down)"
   ;;
 down)
-  run systemctl stop rustflare-hotspot-revert.timer 2>/dev/null || true
+  run systemctl stop skyctl-hotspot-revert.timer 2>/dev/null || true
   run nmcli connection down "$PROFILE" 2>/dev/null || true
   if [ "$(radios)" -gt 1 ] && [ ! -f "$PREV_FILE" ]; then echo "hotspot off (the home network was never touched)"; exit 0; fi
   if [ -f "$PREV_FILE" ]; then run nmcli connection up "$(cat "$PREV_FILE")"; else echo "no previous network recorded; NetworkManager will reconnect on its own"; fi
   echo "hotspot off"
   ;;
-*) echo "usage: rustflare-hotspot status|create|up|down [options] [--dry-run]" >&2; exit 2 ;;
+*) echo "usage: skyctl-hotspot status|create|up|down [options] [--dry-run]" >&2; exit 2 ;;
 esac

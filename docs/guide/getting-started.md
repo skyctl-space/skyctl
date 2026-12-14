@@ -1,6 +1,6 @@
 # Getting started
 
-RustFlare runs on a computer at the telescope: a **Raspberry Pi**, or an **x86-64 Linux computer** (a mini PC, a laptop, a virtual machine: see [A Linux computer](linux-computer.md)). You install it once, then control it from a phone or computer browser on the same network.
+SkyCtl runs on a computer at the telescope: a **Raspberry Pi**, or an **x86-64 Linux computer** (a mini PC, a laptop, a virtual machine: see [A Linux computer](linux-computer.md)). You install it once, then control it from a phone or computer browser on the same network.
 
 ## What you need
 
@@ -15,10 +15,10 @@ The full walkthrough, from a blank card, is the [Installation guide](install.md)
 Download the package from the [latest release](https://github.com/ddompe/rustflare/releases/latest) and install it:
 
 ```sh
-sudo apt install ./rustflare_*_$(dpkg --print-architecture).deb      # arm64 on a Pi, amd64 on a PC
+sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb      # arm64 on a Pi, amd64 on a PC
 ```
 
-That is the whole install. For a Pi that will run unattended at the telescope, follow [Setting up the Pi](pi-setup.md) once (about ten minutes) and finish with `rustflare-check`. It creates the service, starts it and enables it at boot. To get updates through `apt` instead, set up the [apt repository](updating.md#with-the-signed-apt-repository).
+That is the whole install. For a Pi that will run unattended at the telescope, follow [Setting up the Pi](pi-setup.md) once (about ten minutes) and finish with `skyctl-check`. It creates the service, starts it and enables it at boot. To get updates through `apt` instead, set up the [apt repository](updating.md#with-the-signed-apt-repository).
 
 ## First connection from the phone
 
@@ -55,7 +55,7 @@ A simulated camera and mount are always listed. Open the simulated camera, conne
 
 ## Remove
 
-`sudo apt remove rustflare` keeps your captures and the service account. `sudo apt purge rustflare` also removes the configuration files.
+`sudo apt remove skyctl` keeps your captures and the service account. `sudo apt purge skyctl` also removes the configuration files.
 
 ## Next
 

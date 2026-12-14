@@ -1,9 +1,0 @@
-[Unit]
-Description=RustFlare diagnostic file for the app's Send diagnostics button (stops the app for the camera test, starts it again)
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/rustflare-diag collect --yes --out /var/lib/rustflare-diag/bundles --progress /var/lib/rustflare-diag/progress.json
-StateDirectory=rustflare-diag
-StateDirectoryMode=0755
-TimeoutStartSec=600

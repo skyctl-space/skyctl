@@ -1,11 +1,11 @@
 # File formats
 
-Every file RustFlare writes or reads, what is in it and what reads it. Written for people who process the data with their own tools (AutoStakkert, PIPP, Siril, PixInsight, Python) and for anyone who wants to build on the files. The controls are in the [Record](../guide/record.md) and [Stacking](../guide/stacking.md) guides; the capture options and storage rules are in [Capture formats and storage](capture-formats.md).
+Every file SkyCtl writes or reads, what is in it and what reads it. Written for people who process the data with their own tools (AutoStakkert, PIPP, Siril, PixInsight, Python) and for anyone who wants to build on the files. The controls are in the [Record](../guide/record.md) and [Stacking](../guide/stacking.md) guides; the capture options and storage rules are in [Capture formats and storage](capture-formats.md).
 
 ## Where things are
 
 ```
-<storage>/                           the drive's rustflare/ folder (Settings > Storage)
+<storage>/                           the drive's skyctl/ folder (Settings > Storage)
   <local date>/                      2026-11-22
     seq_<local time>[_name].ser        a sequence (or burst_<time>_<name>_b001.ser, one per burst)
     seq_<local time>[_name].json       its notes (sidecar)
@@ -25,7 +25,7 @@ Every file RustFlare writes or reads, what is in it and what reads it. Written f
 
 Dates and times in names are the Pi's local time (`090204`, no `Z`, [ADR 0031](../adr/0031-name-files-in-local-time.md)); files from before that end in `Z` (`150204Z`) and are UTC. Times inside files are UTC. The app's **Files** screen shows this tree and downloads a folder as one `.tar` ([API](api.md)).
 
-Settings and state live apart from the data, in the service's settings folder (`/var/lib/rustflare` on a Pi): `rustflare.json` (the app's settings), `stack.json` (the stacker's), `capture.state`, `stack-status.json`, `stack.sock` and `tls/`. They are not on the drive and not part of a download.
+Settings and state live apart from the data, in the service's settings folder (`/var/lib/skyctl` on a Pi): `skyctl.json` (the app's settings), `stack.json` (the stacker's), `capture.state`, `stack-status.json`, `stack.sock` and `tls/`. They are not on the drive and not part of a download.
 
 ## SER recordings
 
@@ -74,7 +74,7 @@ With a filter chosen, the FITS header has `FILTER` and the file names carry it a
 
 ## Stacks `stack_*.fits`
 
-FITS images from `rustflare-stack` (mono, or colour with three planes, below): 32-bit float (`BITPIX -32`) by default, or unsigned 16-bit (`BITPIX 16`, `BZERO 32768`) with `float: false`. Big-endian as FITS requires. **Rows run bottom-up** (`ROWORDER = 'BOTTOM-UP'`, the first row is the bottom of the picture, as in the recorder's FITS); tools that follow `ROWORDER`, such as Siril and PixInsight, show it upright. Values are on the camera's 16-bit scale (0 to 65535), averaged, with nothing stretched.
+FITS images from `skyctl-stack` (mono, or colour with three planes, below): 32-bit float (`BITPIX -32`) by default, or unsigned 16-bit (`BITPIX 16`, `BZERO 32768`) with `float: false`. Big-endian as FITS requires. **Rows run bottom-up** (`ROWORDER = 'BOTTOM-UP'`, the first row is the bottom of the picture, as in the recorder's FITS); tools that follow `ROWORDER`, such as Siril and PixInsight, show it upright. Values are on the camera's 16-bit scale (0 to 65535), averaged, with nothing stretched.
 
 | Key | Meaning |
 |---|---|
@@ -87,7 +87,7 @@ FITS images from `rustflare-stack` (mono, or colour with three planes, below): 3
 | `DISCX`, `DISCY`, `DISCR` | prominence lane: the Sun's disc centre and radius **in this stack**, in pixels counted from 0 (x to the right, y counted from the **top** of the picture as the app shows it) |
 | `DISCHOW` | `'fitted'` (a circle fitted to the disc's edge in the stack) or `'recorded'` (the recorder's positions, when the edge could not be found) |
 | `DISCMASK`, `DISCSCAL` | a black disc was drawn (T), and its radius as a multiple of `DISCR`. When F the picture is as recorded, disc included |
-| `SWCREATE` | `rustflare-stack` |
+| `SWCREATE` | `skyctl-stack` |
 
 **Colour stacks** (from a one-shot-colour camera, [ADR 0041](../adr/0041-stack-colour-recordings-as-three-planes.md)) have `NAXIS = 3` and `NAXIS3 = 3`: the planes are red, green, blue (each stored bottom-up like a mono stack), with `BAYERPAT` (the source recording's pattern: `RGGB`, `GRBG`, `GBRG` or `BGGR`), `COLORTYP = 'RGB'`, `CTYPE3 = 'RGB'`, `DEMOSAIC = 'bilinear'` (how each stacked frame was turned into colour, after the dark and the flat were applied to the mosaic), `WBALANCE = F` (not white balanced: the sensor's own colours) and `LUMINANC = '(R+2G+B)/4'`: the `STK*` and `KEPTBRIT` cards and the disc cards describe that luminance. A tool that reads only the first plane sees the red channel.
 

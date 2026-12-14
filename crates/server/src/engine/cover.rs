@@ -7,8 +7,8 @@ use super::*;
 pub(super) struct OpenCover {
     pub driver: String,
     pub id: String,
-    pub dev: Box<dyn rustflare_core::FlatCover>,
-    pub state: rustflare_core::FlatCoverState,
+    pub dev: Box<dyn skyctl_core::FlatCover>,
+    pub state: skyctl_core::FlatCoverState,
     /// Where the cap was last sent (`true` open), until it is there.
     pub target_open: Option<bool>,
 }
@@ -47,7 +47,7 @@ impl Engine {
         let c = self.cover.as_mut().ok_or("no flat cover connected")?;
         c.dev.set_cap(open).map_err(s)?;
         c.target_open = Some(open);
-        c.state.cap = rustflare_core::CapState::Moving;
+        c.state.cap = skyctl_core::CapState::Moving;
         self.event("flat_cover_cap", json!({ "open": open }));
         self.last_cover_poll = Instant::now() - Duration::from_secs(10);
         self.refresh_cover_status();
@@ -123,7 +123,7 @@ impl Engine {
         self.last_cover_poll = Instant::now();
         match c.dev.state() {
             Ok(st) => {
-                use rustflare_core::CapState::*;
+                use skyctl_core::CapState::*;
                 let arrived = match (c.target_open, st.cap) {
                     (Some(true), Open) | (Some(false), Closed) | (Some(_), Stuck) => true,
                     _ => false,
@@ -155,11 +155,11 @@ impl Engine {
 
 #[cfg(test)]
 mod tests {
-    use rustflare_core::{CapState, FlatCover};
+    use skyctl_core::{CapState, FlatCover};
 
     #[test]
     fn the_simulated_cover_is_listed_and_opens() {
-        let d = rustflare_cover::drivers();
+        let d = skyctl_cover::drivers();
         let sim = d.iter().find(|d| d.name() == "simulator").unwrap();
         assert_eq!(sim.enumerate().unwrap()[0].id, "0");
         let mut c: Box<dyn FlatCover> = sim.open("0").unwrap();

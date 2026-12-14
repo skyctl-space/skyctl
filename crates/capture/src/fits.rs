@@ -1,7 +1,7 @@
 //! Minimal FITS writer: one primary HDU per frame, 8-bit unsigned or 16-bit (BZERO = 32768) data.
 //! FITS stores the bottom row first, so rows are written bottom-to-top to match what PNG and the live view show.
 
-use rustflare_core::{Error, Frame, PixelFormat, Result};
+use skyctl_core::{Error, Frame, PixelFormat, Result};
 use std::io::Write;
 use std::path::Path;
 use std::time::SystemTime;
@@ -93,7 +93,7 @@ pub fn encode(frame: &Frame, meta: &FitsMeta) -> Vec<u8> {
         cards.push(card("XBAYROFF", "0", ""));
         cards.push(card("YBAYROFF", "0", ""));
     }
-    cards.push(text_card("SWCREATE", "Rustflare"));
+    cards.push(text_card("SWCREATE", "SkyCtl"));
     if let Some(i) = &meta.instrument {
         cards.push(text_card("INSTRUME", i));
     }
@@ -225,7 +225,7 @@ mod tests {
     #[test]
     fn bayer_pattern_is_in_the_header() {
         let mut f = Frame::new(2, 2, PixelFormat::Mono16, vec![0; 8]);
-        f.bayer = Some(rustflare_core::BayerPattern::Rggb);
+        f.bayer = Some(skyctl_core::BayerPattern::Rggb);
         let b = encode(&f, &FitsMeta::default());
         assert!(std::str::from_utf8(&b[..2880]).unwrap().contains("BAYERPAT= 'RGGB"));
     }

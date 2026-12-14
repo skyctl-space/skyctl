@@ -1,9 +1,9 @@
 # ZWO vendor libraries (bundled in the package, ADR 0043)
 
-ZWO's closed-source SDK libraries ship unmodified in RustFlare's `.deb` (arm64 and amd64 only) in `/opt/rustflare/lib/`, a private folder
+ZWO's closed-source SDK libraries ship unmodified in SkyCtl's `.deb` (arm64 and amd64 only) in `/opt/skyctl/lib/`, a private folder
 that is not in the system library path (no `ldconfig`), so they never clash with a distro `libasi`. The drivers open them with `dlopen` at
-run time; search order: `RUSTFLARE_ASI_LIB` / `RUSTFLARE_EFW_LIB` / `RUSTFLARE_EAF_LIB` / `RUSTFLARE_CAA_LIB` first, then the bundled copy (`lib/` next to the
-binary, then `/opt/rustflare/lib`), then the system names.
+run time; search order: `SKYCTL_ASI_LIB` / `SKYCTL_EFW_LIB` / `SKYCTL_EAF_LIB` / `SKYCTL_CAA_LIB` first, then the bundled copy (`lib/` next to the
+binary, then `/opt/skyctl/lib`), then the system names.
 
 **The binaries are not in this repository** (and not in Git LFS). `../sdk-manifest.json` lists every file: vendor, SDK version, architecture,
 installed name, release asset name, size, sha256, where the vendor publishes it, licence. The files are assets of one GitHub release
@@ -20,7 +20,7 @@ compared with, and this file.
 | `libCAA.so` (camera angle adjuster, rotator) | 1.6.1 | `libCAA.so.1.6.1` | libstdc++6, libgcc-s1, libc (libudev1 is opened by the app first) |
 
 Not shipped on purpose: the static `.a` files, the x86/armv7/macOS builds, and the Bluetooth helpers that ZWO's x64 EAF folder adds
-(`libsdbus-c++.so.2`, `libWrapperSdbus.so`): RustFlare talks to the EAF over USB only.
+(`libsdbus-c++.so.2`, `libWrapperSdbus.so`): SkyCtl talks to the EAF over USB only.
 
 ## Source and licence
 
@@ -31,7 +31,7 @@ Not shipped on purpose: the static `.a` files, the x86/armv7/macOS builds, and t
 - All four `license.txt` files are identical: an MIT licence, "Copyright (c) 2015, ZWO Company", "Permission is hereby granted, free of
   charge, ... to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software ... subject to the following
   conditions: The above copyright notice and this permission notice shall be included in all copies". The text is `LICENSE-ZWO-SDK.txt`,
-  installed to `/usr/share/doc/rustflare/`.
+  installed to `/usr/share/doc/skyctl/`.
 
 ## Updating
 

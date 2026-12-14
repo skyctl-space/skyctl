@@ -1,5 +1,5 @@
 [package]
-name = "rustflare-camera"
+name = "skyctl-camera"
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -21,7 +21,7 @@ toupcam = ["dep:libloading", "dep:log"]
 qhy = ["dep:libloading", "dep:log"]
 
 [dependencies]
-rustflare-core.workspace = true
+skyctl-core.workspace = true
 libloading = { version = "0.8", optional = true }
 log = { workspace = true, optional = true }
 playerone-sdk = { version = "0.2.3", optional = true }

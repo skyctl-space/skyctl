@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cross-compile Rustflare for a Raspberry Pi (arm64, the default) or an x86-64 Linux computer (amd64) and build the .deb into ./dist/
+# Cross-compile SkyCtl for a Raspberry Pi (arm64, the default) or an x86-64 Linux computer (amd64) and build the .deb into ./dist/
 #
 # Needs: the rustup target of the architecture, zig, cargo-zigbuild, cargo-deb, node+npm
 #   rustup target add aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
@@ -36,29 +36,29 @@ fi
 
 # a local build says so, with its commit, in the corner of every screen (a CI or release build shows the plain version)
 if [ -z "${CI:-}" ] && command -v git >/dev/null 2>&1; then
-  RUSTFLARE_BUILD="local $(git rev-parse --short HEAD 2>/dev/null)$([ -n "$(git status --porcelain 2>/dev/null)" ] && echo '+changes' || true)"
-  export RUSTFLARE_BUILD
+  SKYCTL_BUILD="local $(git rev-parse --short HEAD 2>/dev/null)$([ -n "$(git status --porcelain 2>/dev/null)" ] && echo '+changes' || true)"
+  export SKYCTL_BUILD
 fi
 
-# --features eaf: ZWO EAF focusers, loads libEAFFocuser (bundled in /opt/rustflare/lib) at run time
-# --features efw: ZWO EFW filter wheels, loads libEFWFilter (bundled in /opt/rustflare/lib) at run time
-# --features caa: ZWO CAA rotators, loads libCAA (bundled in /opt/rustflare/lib) at run time
-# --features asi: ZWO ASI cameras, loads libASICamera2 (bundled in /opt/rustflare/lib, ADR 0043) at run time, ADR 0014
+# --features eaf: ZWO EAF focusers, loads libEAFFocuser (bundled in /opt/skyctl/lib) at run time
+# --features efw: ZWO EFW filter wheels, loads libEFWFilter (bundled in /opt/skyctl/lib) at run time
+# --features caa: ZWO CAA rotators, loads libCAA (bundled in /opt/skyctl/lib) at run time
+# --features asi: ZWO ASI cameras, loads libASICamera2 (bundled in /opt/skyctl/lib, ADR 0043) at run time, ADR 0014
 # --features ble: Bluetooth mount link over BlueZ/D-Bus (pure Rust zbus, bluez is a Recommends), ADR 0015
-# --features toupcam: ToupTek cameras and EFW filter wheels, loads libtoupcam (bundled in /opt/rustflare/lib, ADR 0043 addendum) at run time, ADR 0038
-# --features qhy: QHY cameras, loads libqhyccd (bundled in /opt/rustflare/lib with the firmware in /opt/rustflare/lib/qhy-firmware, ADR 0055) at run time
-# --features playerone-wheel: Player One filter wheels, loads libPlayerOnePW (bundled in /opt/rustflare/lib, ADR 0043) at run time
+# --features toupcam: ToupTek cameras and EFW filter wheels, loads libtoupcam (bundled in /opt/skyctl/lib, ADR 0043 addendum) at run time, ADR 0038
+# --features qhy: QHY cameras, loads libqhyccd (bundled in /opt/skyctl/lib with the firmware in /opt/skyctl/lib/qhy-firmware, ADR 0055) at run time
+# --features playerone-wheel: Player One filter wheels, loads libPlayerOnePW (bundled in /opt/skyctl/lib, ADR 0043) at run time
 # --features playerone: Player One camera support (bundles the vendor library, see ADR 0006)
-cargo zigbuild --release -p rustflare-server --features playerone,playerone-wheel,asi,eaf,efw,caa,ble,toupcam,qhy --target "$TARGET.$GLIBC"
+cargo zigbuild --release -p skyctl-server --features playerone,playerone-wheel,asi,eaf,efw,caa,ble,toupcam,qhy --target "$TARGET.$GLIBC"
 # the stacker: no native dependencies, a separate low-priority program (docs/project/proposal-onboard-stacking.md)
-cargo zigbuild --release -p rustflare-stack --target "$TARGET.$GLIBC"
+cargo zigbuild --release -p skyctl-stack --target "$TARGET.$GLIBC"
 
-# ZWO's libraries (camera, filter wheel, EAF, rotator), Player One's filter wheel, ToupTek's libtoupcam and QHY's libqhyccd (with its firmware) ship in the package, in /opt/rustflare/lib (ADR 0043). They are not in the repository: the fetch script
-# downloads them from the release named in vendor/sdk-manifest.json (or takes them from RUSTFLARE_VENDOR_DIR) and checks every sha256 (it skips
+# ZWO's libraries (camera, filter wheel, EAF, rotator), Player One's filter wheel, ToupTek's libtoupcam and QHY's libqhyccd (with its firmware) ship in the package, in /opt/skyctl/lib (ADR 0043). They are not in the repository: the fetch script
+# downloads them from the release named in vendor/sdk-manifest.json (or takes them from SKYCTL_VENDOR_DIR) and checks every sha256 (it skips
 # what is already in vendor/.cache, verified). Staged where the package's asset list looks for them.
 STAGE="${CARGO_TARGET_DIR:-target}/$TARGET/release/vendor-lib"
 rm -rf "$STAGE"; mkdir -p "$STAGE"
-# QHY's camera firmware (111 files, one tar asset): unpacked here, packaged in /opt/rustflare/lib/qhy-firmware (the app uploads it to a camera that waits for it, ADR 0055)
+# QHY's camera firmware (111 files, one tar asset): unpacked here, packaged in /opt/skyctl/lib/qhy-firmware (the app uploads it to a camera that waits for it, ADR 0055)
 FW_STAGE="${CARGO_TARGET_DIR:-target}/$TARGET/release/vendor-qhy-firmware"
 rm -rf "$FW_STAGE"; mkdir -p "$FW_STAGE"
 set +e
@@ -68,20 +68,20 @@ set -e
 if [ "$FETCH" = 0 ]; then
   cp "$VENDOR_DIR"/*.so "$STAGE"/
   tar xf "$VENDOR_DIR/qhy-firmware.tar" -C "$FW_STAGE"
-elif [ "$FETCH" = 3 ] && [ -n "${RUSTFLARE_VENDOR_OPTIONAL:-}" ]; then
+elif [ "$FETCH" = 3 ] && [ -n "${SKYCTL_VENDOR_OPTIONAL:-}" ]; then
   # a pull request whose release lacks some assets (CI sets this for pull requests only: the release does not exist yet, or a pull request adds a library
   # that the owner uploads after review): the files that were fetched and verified go in, and the package says what it lacks
   cp "$VENDOR_DIR"/*.so "$STAGE"/ 2>/dev/null || true
   if [ -f "$VENDOR_DIR/qhy-firmware.tar" ]; then tar xf "$VENDOR_DIR/qhy-firmware.tar" -C "$FW_STAGE"; fi
   if ls "$STAGE"/*.so >/dev/null 2>&1; then
-    echo "WARNING: some vendor libraries are not in the release yet (RUSTFLARE_VENDOR_OPTIONAL): building with the ones that are" >&2
+    echo "WARNING: some vendor libraries are not in the release yet (SKYCTL_VENDOR_OPTIONAL): building with the ones that are" >&2
     for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so; do
       [ -e "$STAGE/$f" ] || echo "  not bundled: $f" >&2
     done
     [ -e "$FW_STAGE/QHY5III585.img" ] || echo "  not bundled: QHY firmware" >&2
     echo "This package was built with an incomplete set of vendor libraries (a pull request before the release had them all)." > "$STAGE/PARTIAL-BUNDLE.txt"
   else
-    echo "WARNING: building WITHOUT the vendor libraries (RUSTFLARE_VENDOR_OPTIONAL): ZWO, ToupTek and QHY cameras will say the SDK is not installed" >&2
+    echo "WARNING: building WITHOUT the vendor libraries (SKYCTL_VENDOR_OPTIONAL): ZWO, ToupTek and QHY cameras will say the SDK is not installed" >&2
     echo "This package was built without the vendor libraries (the vendor release was not available)." > "$STAGE/NOT-BUNDLED.txt"
   fi
 else
@@ -100,9 +100,9 @@ if [ -z "$VERSION" ]; then
   VERSION="${WS}+dev$(date +%Y%m%d%H%M).$(git rev-parse --short HEAD 2>/dev/null || echo nogit)"
   echo "using dev version $VERSION"
 fi
-DEB_ARGS=(--no-build --no-strip --target "$TARGET" -p rustflare-server --output dist/)
+DEB_ARGS=(--no-build --no-strip --target "$TARGET" -p skyctl-server --output dist/)
 [ -n "$VERSION" ] && DEB_ARGS+=(--deb-version "$VERSION")
 cargo deb "${DEB_ARGS[@]}"
 
-(cd dist && for f in rustflare_*.deb; do sha256sum "$f" 2>/dev/null || shasum -a 256 "$f"; done > SHA256SUMS)
+(cd dist && for f in skyctl_*.deb; do sha256sum "$f" 2>/dev/null || shasum -a 256 "$f"; done > SHA256SUMS)
 ls -la dist

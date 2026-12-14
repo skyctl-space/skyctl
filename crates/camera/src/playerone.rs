@@ -12,8 +12,8 @@ use playerone_sdk::{Camera as PoaCamera, ImageFormat};
 use crate::sdkguard::{guard, guard_opt};
 use std::mem::ManuallyDrop;
 use std::time::Duration;
-use rustflare_core::camera::*;
-use rustflare_core::{Error, Frame, PixelFormat, Result};
+use skyctl_core::camera::*;
+use skyctl_core::{Error, Frame, PixelFormat, Result};
 
 pub struct PlayerOneDriver;
 
@@ -105,7 +105,7 @@ impl Camera for PoaCam {
     }
 
     fn halt_stream(&mut self) { self.stop_stream() }
-    fn bayer(&self) -> Option<rustflare_core::BayerPattern> {
+    fn bayer(&self) -> Option<skyctl_core::BayerPattern> {
         use playerone_sdk::BayerPattern as B;
         let p = self.cam.properties();
         // A binned colour frame keeps its Bayer pattern: measured on a Uranus-C Pro (2026-12-12, issue #224) the four Bayer phases keep their ratios to
@@ -114,10 +114,10 @@ impl Camera for PoaCam {
             return None;
         }
         match p.bayer_pattern {
-            B::RG => Some(rustflare_core::BayerPattern::Rggb),
-            B::BG => Some(rustflare_core::BayerPattern::Bggr),
-            B::GR => Some(rustflare_core::BayerPattern::Grbg),
-            B::GB => Some(rustflare_core::BayerPattern::Gbrg),
+            B::RG => Some(skyctl_core::BayerPattern::Rggb),
+            B::BG => Some(skyctl_core::BayerPattern::Bggr),
+            B::GR => Some(skyctl_core::BayerPattern::Grbg),
+            B::GB => Some(skyctl_core::BayerPattern::Gbrg),
             B::MONO => None,
         }
     }
@@ -265,16 +265,16 @@ impl Camera for PoaCam {
     }
 
     /// In sensor pixels, whatever the binning (the SDK's own numbers are binned pixels).
-    fn roi(&self) -> Option<rustflare_core::Roi> {
+    fn roi(&self) -> Option<skyctl_core::Roi> {
         guard_opt(|| {
         let (w, h) = self.cam.image_size();
         let (x, y) = self.cam.image_start_pos().ok()?;
         let b = self.bin.max(1);
-        Some(rustflare_core::Roi { x: x * b, y: y * b, width: w * b, height: h * b })
+        Some(skyctl_core::Roi { x: x * b, y: y * b, width: w * b, height: h * b })
     })
     }
 
-    fn set_roi(&mut self, roi: rustflare_core::Roi) -> Result<()> {
+    fn set_roi(&mut self, roi: skyctl_core::Roi) -> Result<()> {
         guard(|| {
         let p = self.cam.properties();
         let (mw, mh) = (p.max_width, p.max_height);

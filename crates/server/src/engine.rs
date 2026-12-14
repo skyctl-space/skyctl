@@ -4,15 +4,15 @@
 use crate::preview;
 use crate::storage::Storage;
 use crate::status::*;
-use rustflare_camera as cams;
-use rustflare_capture::{read_png, write_png, BurstSpec, FlatAccumulator, FlatDecision, FlatTarget, Format, FrameSink, SerWriter};
-use rustflare_core::camera::CTRL_EXPOSURE_US;
-use rustflare_core::sim::SimSky;
+use skyctl_camera as cams;
+use skyctl_capture::{read_png, write_png, BurstSpec, FlatAccumulator, FlatDecision, FlatTarget, Format, FrameSink, SerWriter};
+use skyctl_core::camera::CTRL_EXPOSURE_US;
+use skyctl_core::sim::SimSky;
 use crate::stackbridge::{Bridge, Event as BridgeEvent};
 use crate::status::AfterBurstStatus;
-use rustflare_capture::Resolution;
-use rustflare_core::{Axis, Camera, CameraDriver, Error, Frame, Mount, MountState, ParkState, RadPerSec, SiteTime, SlewSpeed, TrackingRate, Vec2, SIDEREAL_RATE};
-use rustflare_tracking::*;
+use skyctl_capture::Resolution;
+use skyctl_core::{Axis, Camera, CameraDriver, Error, Frame, Mount, MountState, ParkState, RadPerSec, SiteTime, SlewSpeed, TrackingRate, Vec2, SIDEREAL_RATE};
+use skyctl_tracking::*;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError};
@@ -197,7 +197,7 @@ struct FocusState {
     /// (seconds since start, lucky score, its error) per burst, oldest first.
     history: Vec<[f64; 3]>,
     /// The scoring window, fixed in the frame when the session starts (and whether the Sun was known then).
-    window: Option<(rustflare_tracking::focus::Window, bool)>,
+    window: Option<(skyctl_tracking::focus::Window, bool)>,
 }
 
 /// Length of a focus burst: long enough to hold some frames of good seeing, short enough to follow the focuser.
@@ -215,7 +215,7 @@ struct GotoState {
     target: &'static str,
     rate: TrackingRate,
     /// The Moon or planet it goes to (None for the Sun, which does not move enough to matter), and how many times it has been sent again.
-    body: Option<rustflare_tracking::bodies::Body>,
+    body: Option<skyctl_tracking::bodies::Body>,
     attempt: u8,
     /// Where the mount pointed when it was sent, and where it was sent (the target's place then): for the card on the picture.
     from: Option<(f64, f64)>,
@@ -249,12 +249,12 @@ impl Default for OpticsSettings {
 const READ_MODE_KEY: &str = "read_mode";
 
 /// The choices a camera offers for the status: its read modes as one select (none for a camera that has no read mode at all; one mode is listed too, and the page greys it).
-fn choices_of(cam: &dyn rustflare_core::Camera) -> Vec<rustflare_core::ChoiceDesc> {
+fn choices_of(cam: &dyn skyctl_core::Camera) -> Vec<skyctl_core::ChoiceDesc> {
     let modes = cam.read_modes();
     if modes.is_empty() {
         return vec![];
     }
-    vec![rustflare_core::ChoiceDesc { id: rustflare_core::camera::CHOICE_READ_MODE.into(), label: "Read mode".into(), options: modes.into_iter().map(|m| m.name).collect(), value: cam.read_mode() }]
+    vec![skyctl_core::ChoiceDesc { id: skyctl_core::camera::CHOICE_READ_MODE.into(), label: "Read mode".into(), options: modes.into_iter().map(|m| m.name).collect(), value: cam.read_mode() }]
 }
 
 pub enum Command {
@@ -330,7 +330,7 @@ pub enum Command {
     CloseCamera,
     SetControl { id: String, value: f64 },
     /// Cooler on/off, target temperature, fan, anti-dew heater. Switching off is immediate.
-    SetCooler { req: rustflare_core::CoolerRequest },
+    SetCooler { req: skyctl_core::CoolerRequest },
     ConnectMount { driver: String, device: Option<String> },
     DisconnectMount,
     /// `enabled: None` with a rate changes the rate only and leaves tracking as it is (on or off)
@@ -383,7 +383,7 @@ pub enum Command {
     SetFlipRotation { rotate_recordings: Option<bool>, rotate_live: Option<bool> },
     /// Region of interest: either centred, covering `fraction` of the sensor in each direction (1.0 = full frame), or a custom `region`
     /// in sensor pixels. The engine rounds it to what the camera takes and answers with the effective region.
-    SetRoi { fraction: Option<f64>, region: Option<rustflare_core::Roi> },
+    SetRoi { fraction: Option<f64>, region: Option<skyctl_core::Roi> },
     /// The camera's hardware binning (1, 2, 3 or 4 where it accepts them). Reads out the whole sensor again; not while recording.
     SetBinning { bin: u32 },
     /// Changes the camera's read mode (an index of the list the status gives under `camera.choices`); remembered per camera.
@@ -436,7 +436,7 @@ pub enum Command {
     CaptureBursts { name: Option<String>, frames: Option<u32>, seconds: Option<f64>, interval_s: Option<f64>, bursts: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool, filter: Option<String> },
     SetBuffer { mb: u64 },
     SetAfterBurst { patch: Value },
-    /// Write recordings with O_DIRECT (skipping the page cache) instead of through it; see `rustflare_capture::set_direct_io`.
+    /// Write recordings with O_DIRECT (skipping the page cache) instead of through it; see `skyctl_capture::set_direct_io`.
     SetDirectIo { enabled: bool },
     /// A read-only question to the mount (see `Mount::query`), for diagnosing it.
     MountQuery { what: String },
@@ -827,13 +827,13 @@ enum PowerOffPhase { Armed, WaitingMount, WaitingStacker, Countdown }
 const POWER_OFF_ARMED_FOR: Duration = Duration::from_secs(24 * 3600);
 const POWER_OFF_MOUNT_WAIT: Duration = Duration::from_secs(10 * 60);
 const POWER_OFF_STACKER_WAIT: Duration = Duration::from_secs(3 * 3600);
-/// The countdown before the power-off: 60 s (2 s in tests; `RUSTFLARE_POWER_OFF_COUNTDOWN_S` sets it, for the browser tests).
+/// The countdown before the power-off: 60 s (2 s in tests; `SKYCTL_POWER_OFF_COUNTDOWN_S` sets it, for the browser tests).
 fn power_off_countdown() -> Duration {
     if cfg!(test) { return Duration::from_secs(2); }
-    Duration::from_secs(std::env::var("RUSTFLARE_POWER_OFF_COUNTDOWN_S").ok().and_then(|v| v.parse().ok()).unwrap_or(60))
+    Duration::from_secs(std::env::var("SKYCTL_POWER_OFF_COUNTDOWN_S").ok().and_then(|v| v.parse().ok()).unwrap_or(60))
 }
-/// `RUSTFLARE_POWER_OFF_DRY_RUN` set: the power-off is announced and not done (the browser tests run the whole flow on it).
-fn power_off_dry_run() -> bool { std::env::var_os("RUSTFLARE_POWER_OFF_DRY_RUN").is_some() }
+/// `SKYCTL_POWER_OFF_DRY_RUN` set: the power-off is announced and not done (the browser tests run the whole flow on it).
+fn power_off_dry_run() -> bool { std::env::var_os("SKYCTL_POWER_OFF_DRY_RUN").is_some() }
 /// Calls of the power-off in tests (it is counted, never run).
 #[cfg(test)]
 pub(crate) static POWER_OFF_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -865,22 +865,22 @@ fn power_off_available() -> bool {
 struct OpenFocuser {
     driver: String,
     id: String,
-    dev: Box<dyn rustflare_core::Focuser>,
+    dev: Box<dyn skyctl_core::Focuser>,
     target: Option<u32>,
-    settings: rustflare_core::FocuserSettings,
-    state: rustflare_core::FocuserState,
+    settings: skyctl_core::FocuserSettings,
+    state: skyctl_core::FocuserState,
 }
 
 pub struct Engine {
     drivers: Vec<Box<dyn CameraDriver>>,
-    focuser_drivers: Vec<Box<dyn rustflare_core::FocuserDriver>>,
+    focuser_drivers: Vec<Box<dyn skyctl_core::FocuserDriver>>,
     focuser: Option<OpenFocuser>,
-    wheel_drivers: Vec<Box<dyn rustflare_core::FilterWheelDriver>>,
+    wheel_drivers: Vec<Box<dyn skyctl_core::FilterWheelDriver>>,
     wheel: Option<wheel::OpenWheel>,
     wheel_settings: wheel::WheelSettings,
     last_wheel_poll: Instant,
     last_wheel_try: Instant,
-    rotator_drivers: Vec<Box<dyn rustflare_core::RotatorDriver>>,
+    rotator_drivers: Vec<Box<dyn skyctl_core::RotatorDriver>>,
     rotator: Option<rotator::OpenRotator>,
     rotator_settings: rotator::RotatorSettings,
     last_rotator_poll: Instant,
@@ -888,7 +888,7 @@ pub struct Engine {
     rotator_retry: rotator::Retry,
     /// When the last "stopped answering" notice was shown (a rotator that comes and goes does not fill the screen with them).
     last_rotator_notice: Option<Instant>,
-    cover_drivers: Vec<Box<dyn rustflare_core::FlatCoverDriver>>,
+    cover_drivers: Vec<Box<dyn skyctl_core::FlatCoverDriver>>,
     cover: Option<cover::OpenCover>,
     last_cover_poll: Instant,
     last_cover_try: Instant,
@@ -951,7 +951,7 @@ pub struct Engine {
     /// How long the last position read took (ms): a mount that answers `:GEP#` in tens of milliseconds can be asked every second while the pad moves it.
     pointing_read_ms: Option<u128>,
     /// What the mount said about its own site and clock, with the Pi's clock when it said it and when (Unix seconds) it was read. Compared with the Pi's saved site at publish time.
-    mount_site_time: Option<(rustflare_core::MountSiteTime, f64, i64)>,
+    mount_site_time: Option<(skyctl_core::MountSiteTime, f64, i64)>,
     /// Whether the driver reports its own site and clock: `None` until a read has answered on this connection, `Some(false)` for one that cannot
     /// (a Sky-Watcher board), which the automatic send then serves without comparing.
     mount_reports_site_time: Option<bool>,
@@ -975,7 +975,7 @@ pub struct Engine {
     mount_poll_failures: u32,
     site: Option<Site>,
     guide_params: GuideParams,
-    /// "Pause corrections while recording": the routine guiding corrections wait for the gap between bursts (rustflare.json `guide.pause_while_recording`).
+    /// "Pause corrections while recording": the routine guiding corrections wait for the gap between bursts (skyctl.json `guide.pause_while_recording`).
     pause_guide_while_recording: bool,
     /// Since when a correction has been wanted but held back while frames were captured (for the 10 minute limit).
     guide_held_since: Option<Instant>,
@@ -1203,7 +1203,7 @@ pub struct Engine {
     /// Expected solar radius in pixels (from optics), used to make partial-disc fits reliable.
     expected_radius: Option<f64>,
     /// The planet last gone to: what the planet profile's meridian flip follows.
-    planet_target: Option<rustflare_tracking::bodies::Body>,
+    planet_target: Option<skyctl_tracking::bodies::Body>,
     /// Recent radii measured from the limb when the optics' radius did not fit the data (see `fit_limb_auto`).
     radius_samples: std::collections::VecDeque<f64>,
     /// Median of those, used as the radius hint once it is stable: it fixes the radius-centre degeneracy of short arcs.
@@ -1215,7 +1215,7 @@ pub struct Engine {
     status: Status,
     status_tx: watch::Sender<Status>,
     preview_tx: SyncSender<Frame>,
-    flat: rustflare_capture::SharedFlat,
+    flat: skyctl_capture::SharedFlat,
     /// Keys read from the notes of masters (by master path), so a master's settings are read once.
     master_keys: std::collections::HashMap<String, crate::calkey::CalKey>,
     /// When each recording folder's catalog was last written (finished bursts rewrite it at most every 30 s).
@@ -1288,24 +1288,24 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         g.enabled = c.get("coronagraph").and_then(|v| v.get("enabled")).and_then(|v| v.as_bool()).unwrap_or(false);
         g.scale = c.get("coronagraph").and_then(|v| v.get("scale")).and_then(|v| v.as_f64()).filter(|s| (0.8..=1.2).contains(s)).unwrap_or(1.03);
     }
-    let flat: rustflare_capture::SharedFlat = Default::default();
+    let flat: skyctl_capture::SharedFlat = Default::default();
     // masters are loaded when a camera opens: each camera has its own (see `load_calibration_for_camera`)
     let engine = Engine {
         drivers: cams::drivers(sky.clone()),
-        focuser_drivers: rustflare_focuser::drivers(),
+        focuser_drivers: skyctl_focuser::drivers(),
         focuser: None,
-        wheel_drivers: rustflare_filterwheel::drivers(),
+        wheel_drivers: skyctl_filterwheel::drivers(),
         wheel: None,
         wheel_settings: wheel::WheelSettings::default(), // loaded per wheel when it opens
         last_wheel_poll: Instant::now(),
         last_wheel_try: Instant::now(),
-        rotator_drivers: rustflare_rotator::drivers(),
+        rotator_drivers: skyctl_rotator::drivers(),
         rotator: None,
         rotator_settings: rotator::RotatorSettings::default(), // loaded per rotator when it opens
         last_rotator_poll: Instant::now(),
         rotator_retry: rotator::Retry::default(),
         last_rotator_notice: None,
-        cover_drivers: rustflare_cover::drivers(),
+        cover_drivers: skyctl_cover::drivers(),
         cover: None,
         last_cover_poll: Instant::now(),
         last_cover_try: Instant::now(),
@@ -1506,7 +1506,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         expose_pending: false,
         last_frame_saved: Instant::now(),
         analysis_n: 0,
-        optics: rustflare_config_optics(&storage),
+        optics: skyctl_config_optics(&storage),
         setups: crate::setups::Setups::load(storage.config_file()),
         startup: crate::config::read(storage.config_file()).get("startup").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
         camera_controls: crate::config::read(storage.config_file()).get("camera_controls").and_then(|v| v.as_object().cloned()).unwrap_or_default(),
@@ -1515,7 +1515,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         last_auto_try: Instant::now() - Duration::from_secs(10),
         camera_pixel_um: None,
         expected_radius: None,
-        planet_target: crate::config::read(storage.config_file()).get("planet_target").and_then(|v| v.as_str()).and_then(rustflare_tracking::bodies::Body::from_id),
+        planet_target: crate::config::read(storage.config_file()).get("planet_target").and_then(|v| v.as_str()).and_then(skyctl_tracking::bodies::Body::from_id),
         radius_samples: Default::default(),
         measured_radius: None,
         measured_scale: None,
@@ -1554,7 +1554,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
 
 fn s<E: std::fmt::Display>(e: E) -> String { e.to_string() }
 
-fn rustflare_config_optics(storage: &Storage) -> OpticsSettings {
+fn skyctl_config_optics(storage: &Storage) -> OpticsSettings {
     crate::config::read(storage.config_file()).get("optics").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default()
 }
 
@@ -1585,12 +1585,12 @@ fn load_pause_guide(storage: &Storage) -> bool {
 /// settings remember) or its FITS: when the float master (ADR 0033) is there it is read, rounded to 16 bits, and the picture is the
 /// fallback for a library that has only pictures.
 fn read_master_frame(p: &std::path::Path) -> Result<Frame, String> {
-    let fits = rustflare_stack::master::master_path(&rustflare_stack::master::stem_of(p));
+    let fits = skyctl_stack::master::master_path(&skyctl_stack::master::stem_of(p));
     if fits.exists() {
-        match rustflare_stack::master::read(&fits) {
+        match skyctl_stack::master::read(&fits) {
             Ok(m) => {
                 let data: Vec<u8> = m.data.iter().flat_map(|v| (v.round().clamp(0.0, 65535.0) as u16).to_le_bytes()).collect();
-                return Ok(Frame::new(m.width as u32, m.height as u32, rustflare_core::PixelFormat::Mono16, data));
+                return Ok(Frame::new(m.width as u32, m.height as u32, skyctl_core::PixelFormat::Mono16, data));
             }
             Err(e) => log::warn!("{}: {e}: the picture is used instead", fits.display()),
         }
@@ -1601,17 +1601,17 @@ fn read_master_frame(p: &std::path::Path) -> Result<Frame, String> {
 /// Loads a master flat from the storage folder (`rel` relative to it) and installs it.
 /// `flat_dark` is the master picture of the dark taken at the flat's own exposure (see `Engine::flat_dark_png_for`); it is taken off the flat
 /// first, and a flat dark that cannot be read is left out (the flat still loads, without it).
-fn load_flat(storage: &Storage, flat: &rustflare_capture::SharedFlat, rel: &str, enabled: bool, flat_dark: Option<&str>) -> Result<(), String> {
+fn load_flat(storage: &Storage, flat: &skyctl_capture::SharedFlat, rel: &str, enabled: bool, flat_dark: Option<&str>) -> Result<(), String> {
     let m = crate::files::resolve(&storage.dir(), rel).and_then(|p| read_master_frame(&p))?;
     let fd = flat_dark.and_then(|n| {
-        let r = crate::files::resolve(&storage.dir(), n).and_then(|p| read_master_frame(&p)).and_then(|f| rustflare_capture::DarkFrame::from_master(&f).map_err(|e| e.to_string()));
+        let r = crate::files::resolve(&storage.dir(), n).and_then(|p| read_master_frame(&p)).and_then(|f| skyctl_capture::DarkFrame::from_master(&f).map_err(|e| e.to_string()));
         r.map_err(|e| log::warn!("flat dark {n} not used: {e}")).ok().map(|d| (n.to_string(), d))
     });
-    let (ff, used) = match rustflare_capture::FlatField::from_master_with_dark(&m, fd.as_ref().map(|(_, d)| d)) {
+    let (ff, used) = match skyctl_capture::FlatField::from_master_with_dark(&m, fd.as_ref().map(|(_, d)| d)) {
         Ok(ff) => (ff, fd.map(|(n, _)| n)),
         Err(e) if fd.is_some() => {
             log::warn!("flat dark not used for {rel}: {e}");
-            (rustflare_capture::FlatField::from_master(&m).map_err(|e| e.to_string())?, None)
+            (skyctl_capture::FlatField::from_master(&m).map_err(|e| e.to_string())?, None)
         }
         Err(e) => return Err(e.to_string()),
     };
@@ -1624,9 +1624,9 @@ fn load_flat(storage: &Storage, flat: &rustflare_capture::SharedFlat, rel: &str,
 }
 
 /// Loads a master dark the same way; its exposure and gain are given when known.
-fn load_dark(storage: &Storage, flat: &rustflare_capture::SharedFlat, rel: &str, enabled: bool, exposure_us: Option<f64>, gain: Option<f64>) -> Result<(), String> {
+fn load_dark(storage: &Storage, flat: &skyctl_capture::SharedFlat, rel: &str, enabled: bool, exposure_us: Option<f64>, gain: Option<f64>) -> Result<(), String> {
     let m = crate::files::resolve(&storage.dir(), rel).and_then(|p| read_master_frame(&p))?;
-    let df = rustflare_capture::DarkFrame::from_master(&m).map_err(|e| e.to_string())?;
+    let df = skyctl_capture::DarkFrame::from_master(&m).map_err(|e| e.to_string())?;
     let mut s = flat.lock().unwrap();
     s.dark = Some(std::sync::Arc::new(df));
     s.dark_enabled = enabled;
@@ -1828,8 +1828,8 @@ impl Engine {
 
     /// What the profile says is being imaged: `Some(None)` the Sun, `Some(Some(body))` the Moon or a planet, `None` when nothing is
     /// known (the `other` profile, or the planet profile before any Go to a planet).
-    fn target_body(&self) -> Option<Option<rustflare_tracking::bodies::Body>> {
-        use rustflare_tracking::bodies::Body;
+    fn target_body(&self) -> Option<Option<skyctl_tracking::bodies::Body>> {
+        use skyctl_tracking::bodies::Body;
         match self.status.profile {
             "moon" => Some(Some(Body::Moon)),
             "planet" => self.planet_target.map(Some),
@@ -1857,10 +1857,10 @@ impl Engine {
     }
 
     /// Right ascension (hours) and declination (degrees) of a target now: the Sun, or a body for the saved site.
-    fn target_equatorial(&self, t: Option<Option<rustflare_tracking::bodies::Body>>, unix: f64) -> Option<(f64, f64)> {
+    fn target_equatorial(&self, t: Option<Option<skyctl_tracking::bodies::Body>>, unix: f64) -> Option<(f64, f64)> {
         match t? {
-            None => Some(rustflare_tracking::solar::sun_equatorial(unix)),
-            Some(b) => self.site.map(|st| rustflare_tracking::bodies::equatorial(b, unix, st.latitude, st.longitude)),
+            None => Some(skyctl_tracking::solar::sun_equatorial(unix)),
+            Some(b) => self.site.map(|st| skyctl_tracking::bodies::equatorial(b, unix, st.latitude, st.longitude)),
         }
     }
 
@@ -1902,7 +1902,7 @@ impl Engine {
 
     fn refresh_optics(&mut self) {
         use chrono::Datelike;
-        use rustflare_tracking::solar;
+        use skyctl_tracking::solar;
         let day = chrono::Utc::now().ordinal();
         let (pixel, source) = match (self.optics.pixel_size_um, self.camera_pixel_um) {
             (Some(p), _) => (Some(p), Some("manual")),
@@ -1917,7 +1917,7 @@ impl Engine {
         // the radius of what the profile says is imaged, in arcseconds: the Sun's of the day, the Moon's from its distance, a planet's globe
         let target_arcsec = match self.target_body() {
             Some(None) => Some(solar::angular_radius_arcsec(day)),
-            Some(Some(b)) => Some(rustflare_tracking::bodies::angular_radius_arcsec(b, now_unix)),
+            Some(Some(b)) => Some(skyctl_tracking::bodies::angular_radius_arcsec(b, now_unix)),
             None => None,
         };
         self.expected_radius = effective.zip(pixel).zip(target_arcsec).map(|((f, p), r)| r / solar::plate_scale_arcsec_per_px(f, p, bin));
@@ -2024,10 +2024,10 @@ impl Engine {
         let Some((body, attempt, target)) = self.goto.as_ref().and_then(|g| g.body.map(|b| (b, g.attempt, g.target))) else { return false };
         let Some(site) = self.site else { return false };
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-        let (ra, dec) = rustflare_tracking::bodies::equatorial(body, now, site.latitude, site.longitude);
+        let (ra, dec) = skyctl_tracking::bodies::equatorial(body, now, site.latitude, site.longitude);
         let Some(m) = self.mount.as_mut() else { return false };
         let Some((mra, mdec)) = m.equatorial().ok().flatten() else { return false };
-        let residual = rustflare_tracking::solar::angular_separation_deg(mra, mdec, ra, dec) * 3600.0;
+        let residual = skyctl_tracking::solar::angular_separation_deg(mra, mdec, ra, dec) * 3600.0;
         let resend = residual > GOTO_RESIDUAL_ARCSEC && residual < GOTO_RESIDUAL_LIMIT_ARCSEC && attempt < GOTO_MAX_RESENDS;
         let sent = resend && m.goto_equatorial(ra, dec).is_ok();
         if sent {
@@ -2052,10 +2052,10 @@ impl Engine {
         let (sx, sy, sr) = (sun.pos.x, sun.pos.y, sun.radius);
         let m = self.mount.as_mut().ok_or("no mount connected")?;
         let (ra, dec) = m.equatorial().map_err(s)?.ok_or("this mount does not report where it points, so the position cannot be recorded")?;
-        let site = self.site.map(|st| rustflare_tracking::solar::local_sidereal_hours(now_unix, st.longitude));
+        let site = self.site.map(|st| skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude));
         // the target's own place in the sky (the keys keep their old names; for the Sun they are the Sun's, as they always were)
         let target = self.target_body();
-        let (tra, tdec) = self.target_equatorial(target, now_unix).unwrap_or_else(|| rustflare_tracking::solar::sun_equatorial(now_unix));
+        let (tra, tdec) = self.target_equatorial(target, now_unix).unwrap_or_else(|| skyctl_tracking::solar::sun_equatorial(now_unix));
         let mut pre = json!({ "unix": now_unix, "ra_hours": ra, "dec_deg": dec, "sun_x": sx, "sun_y": sy, "sun_radius": sr, "frame_w": w, "frame_h": h, "lst_hours": site,
                 "sun_ra_hours": tra, "sun_dec_deg": tdec });
         if let Some(Some(b)) = target { pre["target"] = json!(b.id()); }
@@ -2101,7 +2101,7 @@ impl Engine {
         self.write_state_file();
         let dir = self.storage.internal_log_dir();
         if self.trace_dir.as_ref() != Some(&dir) {
-            rustflare_mount::trace::set_dir(Some(dir.clone()));
+            skyctl_mount::trace::set_dir(Some(dir.clone()));
             self.trace_dir = Some(dir);
         }
         // keep the always-on logs inside their limit: at start and then once an hour
@@ -2499,7 +2499,7 @@ impl Engine {
         let st = self.site?;
         if at.elapsed() > Duration::from_secs(60) { return None; }
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-        Some(rustflare_tracking::flip::meridian_timing(ra, rustflare_tracking::solar::local_sidereal_hours(now, st.longitude)))
+        Some(skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, st.longitude)))
     }
 
     /// The target is measured in the picture right now (not predicted from an old measurement, not lost, not a dark frame).
@@ -2549,7 +2549,7 @@ impl Engine {
                 self.occluder.flipped();
                 if self.cal_generation != f.cal_gen0 {
                     cal_txt = "the guiding calibration was measured again".into();
-                } else if let Some(c) = self.calibration.and_then(|c| rustflare_tracking::flip::flipped_calibration(&c, dec_pier)) {
+                } else if let Some(c) = self.calibration.and_then(|c| skyctl_tracking::flip::flipped_calibration(&c, dec_pier)) {
                     self.calibration = Some(c);
                     self.cal_restored_from = None;
                     self.cal_side = Some(if f.mount_ha_h.unwrap_or(0.0) > 0.0 { crate::calstore::Side::West } else { crate::calstore::Side::East });
@@ -2591,7 +2591,7 @@ impl Engine {
                 match (g("sun_x"), g("sun_y"), g("frame_w"), g("frame_h")) {
                     (Some(x), Some(y), Some(w), Some(h)) => {
                         let over = turned.is_some_and(|t| t.0);
-                        let (fx, fy) = match f.centre { Some((c, _)) => c, None if over => { let p = rustflare_tracking::flip::flipped_position(Vec2::new(x, y), w, h); (p.x, p.y) } None => (x, y) };
+                        let (fx, fy) = match f.centre { Some((c, _)) => c, None if over => { let p = skyctl_tracking::flip::flipped_position(Vec2::new(x, y), w, h); (p.x, p.y) } None => (x, y) };
                         json!({ "x": fx, "y": fy, "frame_w": w, "frame_h": h, "turned_over": over })
                     }
                     _ => Value::Null,
@@ -2705,7 +2705,7 @@ impl Engine {
                             let sent = f.sent;
                             self.event("flip_search_started", json!({ "looks": n, "sent": sent }));
                         } else if since.elapsed() >= Duration::from_secs(FLIP_NOT_IN_VIEW_S) && (f.searched.is_some() || self.dark_now) {
-                            f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
+                            f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                             self.finish_flip(format!("the {} is not in view after the flip: put it back in its framing by hand, then press Hold position (the recording was not resumed)", noun), None);
                         }
                     } else if let Some(sun) = self.status.sun.as_ref() {
@@ -2715,9 +2715,9 @@ impl Engine {
                         } else {
                             // the optics turn the picture about the middle of the SENSOR: with a region of interest that is not centred the Sun lands
                             // elsewhere than the region's mirror, and that is what it is judged against
-                            let region = region.unwrap_or_else(|| rustflare_tracking::flip::RegionGeometry::whole_frame(w, h));
-                            let (target, rotated) = rustflare_tracking::flip::choose_target_in_region(before, sun.pos, w, h, &region);
-                            let cal = self.calibration.and_then(|c| if rotated { rustflare_tracking::flip::flipped_calibration(&c, dec_pier) } else { Some(c) });
+                            let region = region.unwrap_or_else(|| skyctl_tracking::flip::RegionGeometry::whole_frame(w, h));
+                            let (target, rotated) = skyctl_tracking::flip::choose_target_in_region(before, sun.pos, w, h, &region);
+                            let cal = self.calibration.and_then(|c| if rotated { skyctl_tracking::flip::flipped_calibration(&c, dec_pier) } else { Some(c) });
                             f.centre = Some(((target.x, target.y), rotated));
                             f.turned = Some((rotated, "the picture"));
                             match cal {
@@ -2743,7 +2743,7 @@ impl Engine {
                 let rate = f.rate;
                 let n = fs.steps.len();
                 if self.dark_now {
-                    f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
+                    f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                     let looks = fs.i.map_or(0, |i| i + 1);
                     let _ = self.mount.as_mut().map(|m| m.goto_equatorial(sent.0, sent.1));
                     return self.finish_flip(format!("the picture went dark while looking for the {noun}: the search stopped and the mount was sent back to where the flip aimed it ({looks} of {n} looks made); put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
@@ -2755,7 +2755,7 @@ impl Engine {
                         // the first look
                         let (ra, dec) = at(0);
                         if let Err(e) = m.goto_equatorial(ra, dec) {
-                            f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
+                            f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                             return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
                         }
                         self.mount_tracking = false;
@@ -2768,7 +2768,7 @@ impl Engine {
                         Err(_) => {
                             fs.state_errors += 1;
                             if fs.state_errors > 10 {
-                                f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
+                                f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                                 return self.finish_flip(format!("the mount stopped answering during the search for the {noun}; put it back in its framing by hand, then press Hold position"), None);
                             }
                         }
@@ -2803,14 +2803,14 @@ impl Engine {
                             if fs.since.elapsed() >= Duration::from_secs(FLIP_SEARCH_WAIT_S) {
                                 if i + 1 >= n {
                                     f.searched = Some(json!({ "looks": n, "of": n, "found": null }));
-                                    f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
+                                    f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                                     let _ = m.goto_equatorial(sent.0, sent.1);
                                     self.event("flip_search_exhausted", json!({ "looks": n, "radius_deg": crate::pointing::SEARCH_RADIUS_DEG }));
                                     return self.finish_flip(format!("the {noun} was not found within {:.1} degrees of where the flip aimed ({n} looks); the mount was sent back to the aim: put it back in its framing by hand, then press Hold position (the recording was not resumed)", crate::pointing::SEARCH_RADIUS_DEG), None);
                                 }
                                 let (ra, dec) = at(i + 1);
                                 if let Err(e) = m.goto_equatorial(ra, dec) {
-                                    f.turned = Some((rustflare_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
+                                    f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                                     return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
                                 }
                                 self.mount_tracking = false;
@@ -2982,9 +2982,9 @@ impl Engine {
         self.status.site = self.site.map(|s| SiteStatus { latitude: s.latitude, longitude: s.longitude });
         self.status.sky_sun = self.site.map(|s| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-            let (ra, dec) = rustflare_tracking::solar::sun_equatorial(now);
-            let (alt, az) = rustflare_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
-            let (ha, mins) = rustflare_tracking::flip::meridian_timing(ra, rustflare_tracking::solar::local_sidereal_hours(now, s.longitude));
+            let (ra, dec) = skyctl_tracking::solar::sun_equatorial(now);
+            let (alt, az) = skyctl_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
+            let (ha, mins) = skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, s.longitude));
             SkySun { altitude_deg: alt, azimuth_deg: az, ra_hours: ra, dec_deg: dec, hour_angle_h: ha, minutes_to_meridian: mins }
         });
         let target = self.target_body();
@@ -2992,20 +2992,20 @@ impl Engine {
         self.status.flip_target = self.site.zip(target).map(|(st, t)| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let (ra, dec) = self.target_equatorial(Some(t), now).unwrap_or((0.0, 0.0));
-            let lst = rustflare_tracking::solar::local_sidereal_hours(now, st.longitude);
+            let lst = skyctl_tracking::solar::local_sidereal_hours(now, st.longitude);
             match t {
                 // the Sun: exactly the numbers of status.sky_sun
-                None => { let (ha, mins) = rustflare_tracking::flip::meridian_timing(ra, lst); FlipTargetStatus { id: "sun", name: "Sun", ra_hours: ra, dec_deg: dec, hour_angle_h: ha, minutes_to_meridian: mins, rate: TrackingRate::Solar } }
+                None => { let (ha, mins) = skyctl_tracking::flip::meridian_timing(ra, lst); FlipTargetStatus { id: "sun", name: "Sun", ra_hours: ra, dec_deg: dec, hour_angle_h: ha, minutes_to_meridian: mins, rate: TrackingRate::Solar } }
                 Some(b) => {
-                    let (ha, mins) = rustflare_tracking::flip::meridian_timing_at_rate(ra, lst, rustflare_tracking::bodies::hour_angle_rate(b, now, st.latitude, st.longitude));
+                    let (ha, mins) = skyctl_tracking::flip::meridian_timing_at_rate(ra, lst, skyctl_tracking::bodies::hour_angle_rate(b, now, st.latitude, st.longitude));
                     FlipTargetStatus { id: b.id(), name: b.name(), ra_hours: ra, dec_deg: dec, hour_angle_h: ha, minutes_to_meridian: mins, rate: rate_of_body(Some(b)) }
                 }
             }
         });
         self.status.sky_targets = self.site.map(|st| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-            rustflare_tracking::bodies::Body::ALL.iter().map(|&b| {
-                let (ra, dec, alt, az) = rustflare_tracking::bodies::altitude_azimuth(b, now, st.latitude, st.longitude);
+            skyctl_tracking::bodies::Body::ALL.iter().map(|&b| {
+                let (ra, dec, alt, az) = skyctl_tracking::bodies::altitude_azimuth(b, now, st.latitude, st.longitude);
                 SkyTarget { id: b.id(), name: b.name(), altitude_deg: alt, azimuth_deg: az, ra_hours: ra, dec_deg: dec }
             }).collect()
         }).unwrap_or_default();
@@ -3016,7 +3016,7 @@ impl Engine {
             dec_deg: g.to.1,
             from_ra_hours: g.from.map(|f| f.0),
             from_dec_deg: g.from.map(|f| f.1),
-            distance_deg: self.mount_pointing.map(|((ra, dec), _)| rustflare_tracking::solar::angular_separation_deg(ra, dec, g.to.0, g.to.1)),
+            distance_deg: self.mount_pointing.map(|((ra, dec), _)| skyctl_tracking::solar::angular_separation_deg(ra, dec, g.to.0, g.to.1)),
             attempt: g.attempt,
         });
         self.status.startup = StartupStatus {
@@ -3077,8 +3077,8 @@ impl Engine {
         self.status.mount = self.mount.as_ref().map(|m| MountStatus { auto_sync_site_time: self.auto_sync_pref, info: m.info(), tracking: self.mount_tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), rate: self.mount_rate, rate_record_unix: self.rate_record.map(|(_, at)| at), pointing_offset: self.pointing_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time_sent, site_time: self.mount_site_time.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mount_pointing.map(|((ra, dec), at)| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let sky = self.site.map(|s| {
-                let (alt, az) = rustflare_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
-                let (ha, mins) = rustflare_tracking::flip::meridian_timing(ra, rustflare_tracking::solar::local_sidereal_hours(now, s.longitude));
+                let (alt, az) = skyctl_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
+                let (ha, mins) = skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, s.longitude));
                 (alt, az, ha, mins)
             });
             crate::status::PointingStatus { ra_hours: ra, dec_deg: dec, altitude_deg: sky.map(|v| v.0), azimuth_deg: sky.map(|v| v.1), hour_angle_h: sky.map(|v| v.2), minutes_to_meridian: sky.map(|v| v.3), age_s: at.elapsed().as_secs_f64() }
@@ -3221,7 +3221,7 @@ impl Engine {
                         let mode: &'static str = match mode.as_deref() { None | Some("total") => "total", Some("partial") => "partial", Some("annular") => "annular", _ => return Err(crate::msg::keyed("error.the_mode_is_total_annular_or", &[])) };
                         let speed = speed.unwrap_or(10.0).clamp(1.0, 60.0);
                         // the Moon is the larger of the two in a total eclipse, the smaller in an annular one (a ring is left)
-                        let ratio = if mode == "annular" { REH_ANNULAR_RATIO } else { rustflare_camera::simulator::MOON_RADIUS_RATIO };
+                        let ratio = if mode == "annular" { REH_ANNULAR_RATIO } else { skyctl_camera::simulator::MOON_RADIUS_RATIO };
                         // the share of the first to last contact the Moon spends covering the whole Sun (or, annular, wholly inside it), in the simulator's geometry
                         let span = (ratio - 1.0).abs() / (ratio + 1.0);
                         let (scenario_s, miss, totality_s, depth_pct) = if mode != "partial" {
@@ -3233,7 +3233,7 @@ impl Engine {
                             let (mut lo, mut hi) = (span, 1.0);
                             for _ in 0..50 {
                                 let m = 0.5 * (lo + hi);
-                                if rustflare_tracking::eclipse::overlap_fraction(m * (1.0 + ratio), 1.0, ratio) * 100.0 > d { lo = m } else { hi = m }
+                                if skyctl_tracking::eclipse::overlap_fraction(m * (1.0 + ratio), 1.0, ratio) * 100.0 > d { lo = m } else { hi = m }
                             }
                             (REH_PARTIAL_S, 0.5 * (lo + hi), None, Some(d))
                         };
@@ -3283,8 +3283,8 @@ impl Engine {
                 let st = self.site.ok_or("the site is not set (Settings, Site and clock): the eclipse times need to know where you are")?;
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
                 let days = days.clamp(1.0, 3700.0);
-                Ok(match rustflare_tracking::eclipse::next_eclipse(now, days, st.latitude, st.longitude) {
-                    Some(c) => json!({ "found": true, "kind": c.kind, "c1": c.c1, "c2": c.c2, "max": c.max, "c3": c.c3, "c4": c.c4, "totality_s": c.totality_s(), "magnitude": c.max_magnitude, "obscuration": c.max_obscuration, "sun_altitude_deg": c.sun_altitude_deg, "accuracy_s": rustflare_tracking::eclipse::CONTACT_ACCURACY_S, "now": now }),
+                Ok(match skyctl_tracking::eclipse::next_eclipse(now, days, st.latitude, st.longitude) {
+                    Some(c) => json!({ "found": true, "kind": c.kind, "c1": c.c1, "c2": c.c2, "max": c.max, "c3": c.c3, "c4": c.c4, "totality_s": c.totality_s(), "magnitude": c.max_magnitude, "obscuration": c.max_obscuration, "sun_altitude_deg": c.sun_altitude_deg, "accuracy_s": skyctl_tracking::eclipse::CONTACT_ACCURACY_S, "now": now }),
                     None => json!({ "found": false, "searched_days": days, "now": now }),
                 })
             }
@@ -3650,7 +3650,7 @@ impl Engine {
                                 None => {
                                     // a raw recording that was deleted after its master was saved is copied as its master
                                     let named = dir.join(&file);
-                                    let src = rustflare_stack::master::resolve(&named).unwrap_or(named);
+                                    let src = skyctl_stack::master::resolve(&named).unwrap_or(named);
                                     let Some(name) = src.file_name().map(|n| n.to_string_lossy().to_string()) else { continue };
                                     if !src.is_file() {
                                         missing.push(file.clone());
@@ -3659,7 +3659,7 @@ impl Engine {
                                     let dst = target.join(&name);
                                     if !dst.exists() {
                                         bytes += std::fs::copy(&src, &dst).map_err(|e| format!("copying {name}: {e}"))?;
-                                        let _ = std::fs::copy(rustflare_stack::master::note_path(&src), rustflare_stack::master::note_path(&dst));
+                                        let _ = std::fs::copy(skyctl_stack::master::note_path(&src), skyctl_stack::master::note_path(&dst));
                                         copied += 1;
                                     }
                                     let n = format!("calibration/{name}");
@@ -3792,11 +3792,11 @@ impl Engine {
                         if !(0.1..=1.0).contains(&f) {
                             return Err(crate::msg::keyed("error.region_must_be_10_to_100", &[]));
                         }
-                        rustflare_core::centred_roi(sensor, f)
+                        skyctl_core::centred_roi(sensor, f)
                     }
                     (None, None) => return Err(crate::msg::keyed("error.give_a_fraction_or_a_region", &[])),
                 };
-                let roi = rustflare_core::fit_roi(want, sensor, &cam.roi_limits())?;
+                let roi = skyctl_core::fit_roi(want, sensor, &cam.roi_limits())?;
                 cam.set_roi(roi).map_err(s)?;
                 // The frame geometry changed: positions, flats and darks no longer line up, so tracking starts over.
                 self.stop_guiding_quietly();
@@ -3924,13 +3924,13 @@ impl Engine {
                 }
                 let f = |k: &str| pre.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
                 // the position was recorded for a target (the Sun unless it says otherwise): carry the pointing by that target's own motion
-                let pre_body = pre.get("target").and_then(|v| v.as_str()).and_then(rustflare_tracking::bodies::Body::from_id);
+                let pre_body = pre.get("target").and_then(|v| v.as_str()).and_then(skyctl_tracking::bodies::Body::from_id);
                 let rate = rate_of_body(pre_body);
-                let target_now = self.target_equatorial(Some(pre_body), now_unix).unwrap_or_else(|| rustflare_tracking::solar::sun_equatorial(now_unix));
-                let base = rustflare_tracking::flip::carried_target((f("ra_hours"), f("dec_deg")), (f("sun_ra_hours"), f("sun_dec_deg")), target_now);
+                let target_now = self.target_equatorial(Some(pre_body), now_unix).unwrap_or_else(|| skyctl_tracking::solar::sun_equatorial(now_unix));
+                let base = skyctl_tracking::flip::carried_target((f("ra_hours"), f("dec_deg")), (f("sun_ra_hours"), f("sun_dec_deg")), target_now);
                 let mount_ha_h = self.mount_meridian().map(|v| v.0);
                 let (target, flip_offset) = self.flip_target_with_offset(base, target_now, now_unix);
-                self.sync_ha_ref = self.site.map(|st| hour_angle_wrapped(rustflare_tracking::solar::local_sidereal_hours(now_unix, st.longitude), target.0)); // the side the mount takes now
+                self.sync_ha_ref = self.site.map(|st| hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude), target.0)); // the side the mount takes now
                 if let Some(u) = flip_offset { self.event("flip_pointing_offset", json!({ "offset": u })); }
                 let flags_before = self.mount.as_ref().and_then(|m| m.raw_flags());
                 let auto = std::mem::take(&mut self.flip_auto);
@@ -4071,7 +4071,7 @@ impl Engine {
                 if self.mount.as_ref().map(|m| m.info()).as_deref() != Some("Simulated mount") {
                     return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated_2", &[]));
                 }
-                rustflare_mount::simulator::set_sim_clock(rustflare_mount::simulator::SimClock { time_offset_s, latitude_deg, longitude_east_deg });
+                skyctl_mount::simulator::set_sim_clock(skyctl_mount::simulator::SimClock { time_offset_s, latitude_deg, longitude_east_deg });
                 self.read_mount_site_time();
                 self.publish();
                 Ok(json!({}))
@@ -4082,10 +4082,10 @@ impl Engine {
                 if self.mount.is_none() {
                     return Err(crate::msg::keyed("error.no_mount_connected", &[]));
                 }
-                let body = if target == "sun" { None } else { Some(rustflare_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
+                let body = if target == "sun" { None } else { Some(skyctl_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
                 let (_, id, rate) = match body {
                     None => ("the Sun", "sun", TrackingRate::Solar),
-                    Some(b) => (b.name(), b.id(), if b == rustflare_tracking::bodies::Body::Moon { TrackingRate::Lunar } else { TrackingRate::Sidereal }),
+                    Some(b) => (b.name(), b.id(), if b == skyctl_tracking::bodies::Body::Moon { TrackingRate::Lunar } else { TrackingRate::Sidereal }),
                 };
                 let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
                 self.refresh_ntp(true);
@@ -4094,10 +4094,10 @@ impl Engine {
                 }
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
                 let (ra, dec) = match body {
-                    None => rustflare_tracking::solar::sun_equatorial(now),
-                    Some(b) => rustflare_tracking::bodies::equatorial(b, now, site.latitude, site.longitude),
+                    None => skyctl_tracking::solar::sun_equatorial(now),
+                    Some(b) => skyctl_tracking::bodies::equatorial(b, now, site.latitude, site.longitude),
                 };
-                let (alt, _az) = rustflare_tracking::solar::alt_az(ra, dec, now, site.latitude, site.longitude);
+                let (alt, _az) = skyctl_tracking::solar::alt_az(ra, dec, now, site.latitude, site.longitude);
                 if alt < -1.0 && (body.is_none() || !allow_below_horizon) {
                     return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees", &[("name", crate::msg::term(id)), ("alt", format!("{:.0}", alt))]));
                 }
@@ -4115,12 +4115,12 @@ impl Engine {
                 let m = self.mount.as_mut().ok_or("no mount connected")?;
                 m.goto_equatorial(ra, dec).map_err(s)?;
                 self.mount_tracking = false; // the mount stops for the slew; tracking is switched on at arrival
-                if let Some(b) = body.filter(|b| *b != rustflare_tracking::bodies::Body::Moon) {
+                if let Some(b) = body.filter(|b| *b != skyctl_tracking::bodies::Body::Moon) {
                     self.planet_target = Some(b); // the planet profile's flip follows this one
                     let _ = crate::config::set(self.storage.config_file(), "planet_target", json!(b.id()));
                 }
                 self.goto = Some(GotoState { started: Instant::now(), moved: false, last_check: Instant::now(), target: id, rate, body, attempt: 0, from, to: (ra, dec) });
-                self.sync_ha_ref = Some(hour_angle_wrapped(rustflare_tracking::solar::local_sidereal_hours(now, site.longitude), ra)); // the side the mount takes for this target
+                self.sync_ha_ref = Some(hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now, site.longitude), ra)); // the side the mount takes for this target
                 self.event("goto", json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt, "pointing_offset": pointing_used }));
                 Ok(json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt }))
             }
@@ -4155,8 +4155,8 @@ impl Engine {
                 if self.goto.is_some() || self.flip.is_some() || self.mount_state.slewing == Some(true) || Instant::now() < self.manual_slew_until {
                     return Err(crate::msg::keyed("error.the_mount_is_moving_sync_when", &[]));
                 }
-                let body = if target == "sun" { None } else { Some(rustflare_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
-                let name = match body { None => "the Sun", Some(rustflare_tracking::bodies::Body::Moon) => "the Moon", Some(b) => b.name() };
+                let body = if target == "sun" { None } else { Some(skyctl_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
+                let name = match body { None => "the Sun", Some(skyctl_tracking::bodies::Body::Moon) => "the Moon", Some(b) => b.name() };
                 let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
                 self.refresh_ntp(true);
                 if self.ntp_sync == Some(false) && !allow_unsynced_clock {
@@ -4164,10 +4164,10 @@ impl Engine {
                 }
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
                 let (ra, dec) = match body {
-                    None => rustflare_tracking::solar::sun_equatorial(now),
-                    Some(b) => rustflare_tracking::bodies::equatorial(b, now, site.latitude, site.longitude),
+                    None => skyctl_tracking::solar::sun_equatorial(now),
+                    Some(b) => skyctl_tracking::bodies::equatorial(b, now, site.latitude, site.longitude),
                 };
-                let (alt, _) = rustflare_tracking::solar::alt_az(ra, dec, now, site.latitude, site.longitude);
+                let (alt, _) = skyctl_tracking::solar::alt_az(ra, dec, now, site.latitude, site.longitude);
                 if alt < 0.0 { return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees_2", &[("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() })), ("alt", format!("{:.0}", alt))])); }
                 // the object has to be in the picture, and on the optical axis (the middle of the sensor: a region of interest is not the axis)
                 let loc = self.status.sun.ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?;
@@ -4190,7 +4190,7 @@ impl Engine {
                     off_centre = Some((e * e + n * n).sqrt());
                 }
                 // the meridian rule of the mount's own protocol: not after it has tracked across the meridian since it was positioned
-                let lst = rustflare_tracking::solar::local_sidereal_hours(now, site.longitude);
+                let lst = skyctl_tracking::solar::local_sidereal_hours(now, site.longitude);
                 let ha_now = hour_angle_wrapped(lst, ra);
                 if let Some(r) = self.sync_ha_ref {
                     if crossed_meridian(r, ha_now) {
@@ -4200,7 +4200,7 @@ impl Engine {
                 let unknown_side = self.sync_ha_ref.is_none();
                 // how far the mount's own idea of where it points is from the object, before and after
                 let m = self.mount.as_mut().ok_or("no mount connected")?;
-                let before = m.equatorial().ok().flatten().map(|(r, d)| rustflare_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
+                let before = m.equatorial().ok().flatten().map(|(r, d)| skyctl_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
                 // no limit on how far off the mount was: the owner centres the object by eye and the sync is the answer to "the mount is wrong" (a mount far off after a bad Go to, a wrong clock or epoch); the distance is reported instead
                 let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
                 m.set_site_time(&st).map_err(s)?;
@@ -4215,7 +4215,7 @@ impl Engine {
                     self.pointing_used = None;
                 }
                 std::thread::sleep(Duration::from_millis(400));
-                let after = self.mount.as_mut().and_then(|m| m.equatorial().ok().flatten()).map(|(r, d)| rustflare_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
+                let after = self.mount.as_mut().and_then(|m| m.equatorial().ok().flatten()).map(|(r, d)| skyctl_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
                 self.event("mount_sync", json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "ra_hours": ra, "dec_deg": dec, "side_known": !unknown_side }));
                 let framed = off_centre.map_or(String::new(), |d| format!(", which was {off_px:.0} px off the centre (the sync was corrected by {d:.2} degrees for that)"));
                 self.notice("info", format!("The mount is synced to {name}{framed}{}.", before.map_or(String::new(), |b| if b >= 120.0 { format!(" (its model was {:.1} degrees off)", b / 60.0) } else { format!(" (its model was {b:.1}' off)") })));
@@ -4306,7 +4306,7 @@ impl Engine {
                 if cam.width == 0 {
                     return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
                 }
-                let fmt = if cam.bits > 8 { rustflare_core::PixelFormat::Mono16 } else { rustflare_core::PixelFormat::Mono8 };
+                let fmt = if cam.bits > 8 { skyctl_core::PixelFormat::Mono16 } else { skyctl_core::PixelFormat::Mono8 };
                 let gain = cam.controls.iter().find(|c| c.id == "gain").map(|c| c.value).unwrap_or(0.0);
                 let (w, h) = (cam.width, cam.height);
                 let exposure_us = self.exposure();
@@ -4324,7 +4324,7 @@ impl Engine {
                 if cam.width == 0 {
                     return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
                 }
-                let fmt = if cam.bits > 8 { rustflare_core::PixelFormat::Mono16 } else { rustflare_core::PixelFormat::Mono8 };
+                let fmt = if cam.bits > 8 { skyctl_core::PixelFormat::Mono16 } else { skyctl_core::PixelFormat::Mono8 };
                 let (w, h) = (cam.width, cam.height);
                 let now = self.cal_key().ok_or("no camera open")?;
                 let want = flat.or_else(|| self.flat.lock().unwrap().name.clone()).ok_or("no flat to take flat darks for: take flats first, or name one")?;
@@ -4582,7 +4582,7 @@ impl Engine {
             Command::SetDirectIo { enabled } => {
                 if enabled {
                     let dir = self.storage.dir();
-                    rustflare_capture::direct_io_supported(&dir).map_err(|e| format!("this drive does not allow direct writes: {e}"))?;
+                    skyctl_capture::direct_io_supported(&dir).map_err(|e| format!("this drive does not allow direct writes: {e}"))?;
                 }
                 self.direct_io = enabled;
                 crate::config::set(self.storage.config_file(), "direct_io", json!(enabled))?;
@@ -4906,7 +4906,7 @@ impl Engine {
                         || matches!(self.guide, GuideState::Calibrating(_)) || own_stop;
                     if t == self.mount_tracking || t || moving {
                         if t != self.mount_tracking {
-                            log::info!("mount tracking is now {}{}", if t { "on" } else { "off" }, if own_stop { " (after our own stop)" } else if moving { " (it is moving)" } else { " (changed outside RustFlare)" });
+                            log::info!("mount tracking is now {}{}", if t { "on" } else { "off" }, if own_stop { " (after our own stop)" } else if moving { " (it is moving)" } else { " (changed outside SkyCtl)" });
                         }
                         self.mount_tracking = t;
                         self.tracking_off_since = None;
@@ -4919,7 +4919,7 @@ impl Engine {
                             if why.as_deref() == Some("it is tracking") {
                                 self.tracking_off_since = None; // the flag was a blip: the mount says it tracks
                             } else {
-                                log::info!("mount tracking is now off (changed outside RustFlare): {}", why.as_deref().unwrap_or("no reason given"));
+                                log::info!("mount tracking is now off (changed outside SkyCtl): {}", why.as_deref().unwrap_or("no reason given"));
                                 self.event("mount_stopped_tracking", json!({ "why": why }));
                                 if !matches!(self.guide, GuideState::Off) {
                                     self.stop_guiding_quietly();
@@ -5125,8 +5125,8 @@ impl Engine {
         self.require_idle()?;
         let dir = self.storage.ensure_ready()?;
         // direct writes, if wanted and if this drive allows them; if not, the normal way, said out loud
-        let problem = if self.direct_io { rustflare_capture::direct_io_supported(&dir).err() } else { None };
-        rustflare_capture::set_direct_io(self.direct_io && problem.is_none());
+        let problem = if self.direct_io { skyctl_capture::direct_io_supported(&dir).err() } else { None };
+        skyctl_capture::set_direct_io(self.direct_io && problem.is_none());
         if let Some(p) = &problem {
             self.event("direct_io_unavailable", json!({ "why": p }));
             self.notice_key("warning", "notice.direct_writes_are_switched_on_but", &[("p", p.to_string())]);
@@ -5223,13 +5223,13 @@ impl Engine {
 
     fn connect_mount(&mut self, driver: &str, device: Option<&str>) -> Result<(), String> {
         self.disconnect_mount();
-        let opts = rustflare_mount::ConnectOptions { ble_token: crate::config::read(self.storage.config_file()).get("zwo_ble_token").and_then(|v| v.as_str()).map(String::from) };
+        let opts = skyctl_mount::ConnectOptions { ble_token: crate::config::read(self.storage.config_file()).get("zwo_ble_token").and_then(|v| v.as_str()).map(String::from) };
         #[cfg(test)]
         if let Some(m) = crate::stopwatch::test_support::take(driver) {
             self.adopt_mount(m);
             return Ok(());
         }
-        let m = rustflare_mount::connect_with(driver, device, &self.sky, &opts).map_err(s)?;
+        let m = skyctl_mount::connect_with(driver, device, &self.sky, &opts).map_err(s)?;
         self.adopt_mount(m);
         Ok(())
     }
@@ -5296,7 +5296,7 @@ impl Engine {
     fn with_pointing_offset(&mut self, pos: (f64, f64), now_unix: f64) -> ((f64, f64), Option<crate::pointing::Used>) {
         use crate::calstore::Side;
         let Some(site) = self.site else { return (pos, None) };
-        let ha = hour_angle_wrapped(rustflare_tracking::solar::local_sidereal_hours(now_unix, site.longitude), pos.0);
+        let ha = hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, site.longitude), pos.0);
         let Some(side) = Side::from_hour_angle_checked(ha) else { return (pos, None) };
         match self.pointing.offset_for(side, now_unix as i64) {
             Some(u) => {
@@ -5350,11 +5350,11 @@ impl Engine {
     }
 
     /// Where the camera's frame sits on the sensor (the whole sensor, or the region of interest, binned or not).
-    fn region_geometry(&self) -> Option<rustflare_tracking::flip::RegionGeometry> {
+    fn region_geometry(&self) -> Option<skyctl_tracking::flip::RegionGeometry> {
         let cam = self.status.camera.as_ref()?;
         Some(match &self.status.roi {
-            Some(r) => rustflare_tracking::flip::RegionGeometry { sensor_w: r.sensor_width as f64, sensor_h: r.sensor_height as f64, origin_x: r.x as f64, origin_y: r.y as f64, scale: r.width as f64 / (cam.width.max(1) as f64) },
-            None => rustflare_tracking::flip::RegionGeometry::whole_frame(cam.width as f64, cam.height as f64),
+            Some(r) => skyctl_tracking::flip::RegionGeometry { sensor_w: r.sensor_width as f64, sensor_h: r.sensor_height as f64, origin_x: r.x as f64, origin_y: r.y as f64, scale: r.width as f64 / (cam.width.max(1) as f64) },
+            None => skyctl_tracking::flip::RegionGeometry::whole_frame(cam.width as f64, cam.height as f64),
         })
     }
 
@@ -5440,7 +5440,7 @@ impl Engine {
             ddec = cdec;
         }
         // a planet's centroid is rougher than the Sun's or the Moon's limb
-        let weight = match target { Some(b) if b != rustflare_tracking::bodies::Body::Moon => 0.4, _ => 1.0 };
+        let weight = match target { Some(b) if b != skyctl_tracking::bodies::Body::Moon => 0.4, _ => 1.0 };
         if !self.pointing.learn_as(side, dra, ddec, weight, unix as i64, off_centre.is_none()) {
             return Err(format!("an offset of {dra:+.2} and {ddec:+.2} degrees is too large to be the mount's: the wrong thing is centred"));
         }
@@ -5623,13 +5623,13 @@ impl Engine {
         }
         if self.mount.is_none() && self.pending_mount.is_none() {
             if let Some((driver, device)) = self.startup.mount.clone() {
-                if device.as_deref().is_some_and(|d| d.starts_with(rustflare_mount::BLE_PREFIX)) {
+                if device.as_deref().is_some_and(|d| d.starts_with(skyctl_mount::BLE_PREFIX)) {
                     // Bluetooth may take many seconds (the mount might not be advertising): never on the engine thread.
                     let (tx, rx) = std::sync::mpsc::channel();
                     let (sky, dev) = (self.sky.clone(), device.clone());
-                    let opts = rustflare_mount::ConnectOptions { ble_token: crate::config::read(self.storage.config_file()).get("zwo_ble_token").and_then(|v| v.as_str()).map(String::from) };
+                    let opts = skyctl_mount::ConnectOptions { ble_token: crate::config::read(self.storage.config_file()).get("zwo_ble_token").and_then(|v| v.as_str()).map(String::from) };
                     let spawned = std::thread::Builder::new().name("ble-connect".into()).spawn(move || {
-                        let _ = tx.send(rustflare_mount::connect_with(&driver, dev.as_deref(), &sky, &opts).map_err(|e| e.to_string()));
+                        let _ = tx.send(skyctl_mount::connect_with(&driver, dev.as_deref(), &sky, &opts).map_err(|e| e.to_string()));
                     });
                     if spawned.is_ok() { self.pending_mount = Some(rx); }
                 } else {
@@ -5713,7 +5713,7 @@ impl Engine {
         let cooler_on = self.status.camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on);
         let cooler_only = self.cooler_off_armed.take().is_some();
         if (cooler_only || self.power_off.is_some()) && cooler_on {
-            let r = self.handle(Command::SetCooler { req: rustflare_core::CoolerRequest { on: Some(false), target_c: None, fan: None, heater: None } });
+            let r = self.handle(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(false), target_c: None, fan: None, heater: None } });
             match r {
                 Ok(_) => {
                     self.event("cooler_off_when_done", json!({}));
@@ -5872,8 +5872,8 @@ impl Engine {
             if let Some(cam) = self.camera.as_mut() {
                 let _ = cam.set_control("sim_eclipse", 0.0);
                 let _ = cam.set_control("sim_eclipse_miss", 0.0);
-                let _ = cam.set_control("sim_moon_ratio", rustflare_camera::simulator::MOON_RADIUS_RATIO);
-                self.remember_sim_control("sim_moon_ratio", rustflare_camera::simulator::MOON_RADIUS_RATIO);
+                let _ = cam.set_control("sim_moon_ratio", skyctl_camera::simulator::MOON_RADIUS_RATIO);
+                self.remember_sim_control("sim_moon_ratio", skyctl_camera::simulator::MOON_RADIUS_RATIO);
             }
             self.status.rehearsal = None;
             self.event("rehearsal_end", json!({ "why": why }));
@@ -6068,7 +6068,7 @@ impl Engine {
 
     /// The Moon's radius over the Sun's in the simulated camera's scene (what it draws): 1.1 unless a test or a rehearsal made it an annular one.
     fn sim_moon_ratio(&self) -> f64 {
-        self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|d| d.id == "sim_moon_ratio")).map_or(rustflare_camera::simulator::MOON_RADIUS_RATIO, |d| d.value)
+        self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|d| d.id == "sim_moon_ratio")).map_or(skyctl_camera::simulator::MOON_RADIUS_RATIO, |d| d.value)
     }
 
     /// While guiding: `Some(true)` when it holds the middle of the frame, `Some(false)` when it holds another place (what a resume puts back); `None` when not guiding.
@@ -6158,7 +6158,7 @@ impl Engine {
         let busy = recording || self.tracker.is_some() || matches!(self.guide, GuideState::Guiding(_) | GuideState::Calibrating(_));
         let want = crate::power::want_awake(&self.power_settings.keep_awake, busy, snap.can_sleep, snap.has_lid);
         if want && self.awake.is_none() && now >= self.awake_retry {
-            let taken = if self.power_override.is_some() { Ok(crate::power::AwakeLock::fake()) } else { crate::power::AwakeLock::take("RustFlare is recording, tracking or guiding") };
+            let taken = if self.power_override.is_some() { Ok(crate::power::AwakeLock::fake()) } else { crate::power::AwakeLock::take("SkyCtl is recording, tracking or guiding") };
             match taken {
                 Ok(l) => { self.awake = Some(l); self.awake_error = None; self.event("awake_on", json!({ "mode": self.power_settings.keep_awake })); }
                 Err(e) => { self.awake_error = Some(e); self.awake_retry = now + Duration::from_secs(30); }
@@ -6318,13 +6318,13 @@ impl Engine {
         let sun = self.status.sun.as_ref().map(|s| (s.pos.x, s.pos.y, s.radius));
         // the window stays where the Sun was when the session began; it is placed again once, if the Sun was not known then
         if f.window.map_or(true, |(_, had_sun)| !had_sun && sun.is_some()) {
-            f.window = Some((rustflare_tracking::focus::Window::new(sun, frame.width, frame.height), sun.is_some()));
+            f.window = Some((skyctl_tracking::focus::Window::new(sun, frame.width, frame.height), sun.is_some()));
             f.burst.clear();
         }
         let win = f.window.unwrap().0;
         let mut note = None;
         // a planet is a few tens of pixels across and has no surface texture to score: its own measure finds it in the frame and scores its edge and bands
-        let scored = if planet { rustflare_tracking::focus::planet_sharpness(frame) } else { rustflare_tracking::focus::sharpness(frame, win, sun) };
+        let scored = if planet { skyctl_tracking::focus::planet_sharpness(frame) } else { skyctl_tracking::focus::sharpness(frame, win, sun) };
         match scored {
             Some(sc) => {
                 f.burst.push(sc);
@@ -6338,12 +6338,12 @@ impl Engine {
             note = Some(format!("The {noun} is not detected, so the score includes its edge and moves with the {noun}."));
         }
         if now.duration_since(f.burst_started) >= FOCUS_BURST {
-            if let Some((l, e)) = rustflare_tracking::focus::lucky_score(&f.burst) {
+            if let Some((l, e)) = skyctl_tracking::focus::lucky_score(&f.burst) {
                 let t = now.duration_since(f.started).as_secs_f64();
                 // the error of one burst leaves out the seeing between bursts, which is several times larger: show the larger of the two
                 let mut scores: Vec<f64> = f.history.iter().map(|h| h[1]).collect();
                 scores.push(l);
-                f.history.push([t, l, e.max(rustflare_tracking::focus::between_burst_noise(&scores))]);
+                f.history.push([t, l, e.max(skyctl_tracking::focus::between_burst_noise(&scores))]);
                 if f.history.len() > 400 {
                     f.history.remove(0);
                 }
@@ -6352,7 +6352,7 @@ impl Engine {
             f.burst_started = now;
         }
         let last = f.history.last().copied();
-        let peak = rustflare_tracking::focus::peak(&f.history);
+        let peak = skyctl_tracking::focus::peak(&f.history);
         let t_now = now.duration_since(f.started).as_secs_f64();
         let skip = f.history.len().saturating_sub(90);
         self.status.focus = FocusStatus {
@@ -6655,12 +6655,12 @@ impl Engine {
                 let day = chrono::Utc::now().format("%j").to_string().parse::<u32>().unwrap_or(1);
                 // the Moon as the observer sees it (up to 1.7 percent larger than from the Earth's centre when it is high), when the site is known
                 let moon = match self.site {
-                    Some(st) => rustflare_tracking::bodies::moon_radius_arcsec_topocentric(unix, st.latitude, st.longitude),
-                    None => rustflare_tracking::bodies::angular_radius_arcsec(rustflare_tracking::bodies::Body::Moon, unix),
+                    Some(st) => skyctl_tracking::bodies::moon_radius_arcsec_topocentric(unix, st.latitude, st.longitude),
+                    None => skyctl_tracking::bodies::angular_radius_arcsec(skyctl_tracking::bodies::Body::Moon, unix),
                 };
-                moon / rustflare_tracking::solar::angular_radius_arcsec(day)
+                moon / skyctl_tracking::solar::angular_radius_arcsec(day)
             };
-            rustflare_tracking::tracker::fit_occluder(frame, pos, radius, Some(radius * ratio)).map(|(c, r, _)| (c - pos, r))
+            skyctl_tracking::tracker::fit_occluder(frame, pos, radius, Some(radius * ratio)).map(|(c, r, _)| (c - pos, r))
         };
         // The whole disc lit and nothing across it counts towards the end of the eclipse. The detector's area radius of a whole disc is a little under
         // the optics' (limb darkening, the threshold): a tenth under still counts; a crescent's (under 70 percent) does not
@@ -6696,11 +6696,11 @@ impl Engine {
         let sun_profile = matches!(self.status.profile, "sun_ha" | "sun_white");
         let fc = if sun_profile {
             let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-            self.site.map(|s| rustflare_tracking::eclipse::forecast(unix, s.latitude, s.longitude))
+            self.site.map(|s| skyctl_tracking::eclipse::forecast(unix, s.latitude, s.longitude))
         } else { None };
         let seen = self.status.occluder.zip(self.status.sun);
         let since = self.occluder.since_measured(now).map(|d| d.as_secs_f64());
-        let measured = seen.map(|(o, s)| rustflare_tracking::eclipse::overlap_fraction((o.x - s.pos.x).hypot(o.y - s.pos.y), s.radius, o.r));
+        let measured = seen.map(|(o, s)| skyctl_tracking::eclipse::overlap_fraction((o.x - s.pos.x).hypot(o.y - s.pos.y), s.radius, o.r));
         let state = match (seen, fc) {
             (Some(_), _) if since.is_some_and(|t| t > 5.0) => "carried",
             // the Moon wholly inside the Sun's outline: a ring is left (an annular eclipse; the Moon is the smaller of the two)
@@ -7099,7 +7099,7 @@ impl Engine {
             "guiding": match &self.guide { GuideState::Off => "off", GuideState::Calibrating(_) => "calibrating", GuideState::Guiding(_) => "guiding" },
             "engine": self.debug_state(),
         });
-        if rustflare_capture::write_png(&stem.with_extension("png"), frame).is_ok() {
+        if skyctl_capture::write_png(&stem.with_extension("png"), frame).is_ok() {
             let _ = std::fs::write(stem.with_extension("json"), serde_json::to_vec_pretty(&note).unwrap_or_default());
             log::info!("{kind}: frame saved to {}", stem.with_extension("png").display());
             return Some(format!("logs/{day}/{kind}/{name}"));
@@ -7415,20 +7415,20 @@ impl Engine {
                 let mut done = std::collections::HashSet::new();
                 for e in rd.flatten() {
                     let name = e.file_name().to_string_lossy().to_string();
-                    if !(name.ends_with(".ser") || name.ends_with(rustflare_stack::master::SUFFIX)) || name.contains("_part") || name.starts_with("._") {
+                    if !(name.ends_with(".ser") || name.ends_with(skyctl_stack::master::SUFFIX)) || name.contains("_part") || name.starts_with("._") {
                         continue;
                     }
                     // an entry is its master (ADR 0033) or, in a library from before, its raw recording; with both, the master
-                    let stem = rustflare_stack::master::stem_of(&e.path());
+                    let stem = skyctl_stack::master::stem_of(&e.path());
                     if !done.insert(stem.clone()) {
                         continue;
                     }
-                    let master = rustflare_stack::master::master_path(&stem);
+                    let master = skyctl_stack::master::master_path(&stem);
                     let p = if master.exists() { master } else { stem.with_file_name(format!("{}.ser", stem.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())) };
                     if !p.exists() {
                         continue;
                     }
-                    let Some(note) = std::fs::read(rustflare_stack::master::note_path(&p)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
+                    let Some(note) = std::fs::read(skyctl_stack::master::note_path(&p)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
                     let Some(key) = crate::calkey::read_from_note(&note) else { continue };
                     // a flat's key holds the exposure RESTORED after it; the one it was taken at is in the details. A flat dark names its flat there.
                     let detail = |k: &str| note.get("details").and_then(|d| d.get(k)).cloned();
@@ -7473,7 +7473,7 @@ impl Engine {
             crate::catalog::Recording {
                 file: p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
                 start_utc: note.as_ref().and_then(|n| n.get("written_utc")).and_then(|v| v.as_str()).map(String::from),
-                frames: rustflare_stack::ser::Ser::open(p).ok().map(|s| s.frames() as u32),
+                frames: skyctl_stack::ser::Ser::open(p).ok().map(|s| s.frames() as u32),
                 key: note.as_ref().and_then(crate::calkey::read_from_note),
                 profile: note.as_ref().and_then(|n| n.get("details")).and_then(|d| d.get("profile")).and_then(|v| v.as_str()).map(String::from),
             }
@@ -7763,15 +7763,15 @@ impl Engine {
             Job::Single { stem, fits } => {
                 let path = stem.with_extension(if fits { "fits" } else { "png" });
                 let ctl = |id: &str| self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
-                let meta = rustflare_capture::FitsMeta { instrument: self.status.camera.as_ref().map(|c| c.name.clone()), exposure_us: ctl(CTRL_EXPOSURE_US), gain: ctl("gain"), object: crate::status::profile_object(self.status.profile), filter: self.current_filter(), rotator_angle_deg: self.rotator_angles().map(|a| a.0), rotator_pa_deg: self.rotator_angles().map(|a| a.1), sensor_temp_c: self.sensor_temps().0, set_temp_c: self.sensor_temps().1, comments: self.astrometry_comments(&frame), wcs: self.astrometry_wcs(&frame) };
-                let gains = { let c = self.colour.lock().unwrap(); match c.mode { "off" => [1.0; 3], "manual" => [c.r, 1.0, c.b], _ => frame.bayer.map(|p| rustflare_capture::debayer::auto_white_balance(&frame, p)).unwrap_or([1.0; 3]) } };
+                let meta = skyctl_capture::FitsMeta { instrument: self.status.camera.as_ref().map(|c| c.name.clone()), exposure_us: ctl(CTRL_EXPOSURE_US), gain: ctl("gain"), object: crate::status::profile_object(self.status.profile), filter: self.current_filter(), rotator_angle_deg: self.rotator_angles().map(|a| a.0), rotator_pa_deg: self.rotator_angles().map(|a| a.1), sensor_temp_c: self.sensor_temps().0, set_temp_c: self.sensor_temps().1, comments: self.astrometry_comments(&frame), wcs: self.astrometry_wcs(&frame) };
+                let gains = { let c = self.colour.lock().unwrap(); match c.mode { "off" => [1.0; 3], "manual" => [c.r, 1.0, c.b], _ => frame.bayer.map(|p| skyctl_capture::debayer::auto_white_balance(&frame, p)).unwrap_or([1.0; 3]) } };
                 let r = std::fs::create_dir_all(path.parent().unwrap()).map_err(s).and_then(|_| {
                     if fits {
-                        rustflare_capture::write_fits(&path, &frame, &meta).map_err(s)
+                        skyctl_capture::write_fits(&path, &frame, &meta).map_err(s)
                     } else if let Some(p) = frame.bayer {
                         // a colour camera: the raw mosaic as <name>_raw.png and the debayered, white-balanced picture as <name>.png
                         write_png(&stem.with_file_name(format!("{}_raw", stem.file_name().unwrap().to_string_lossy())).with_extension("png"), &frame).map_err(s)?;
-                        rustflare_capture::write_png_rgb(&path, &rustflare_capture::debayer::bilinear(&frame, p, gains)).map_err(s)
+                        skyctl_capture::write_png_rgb(&path, &skyctl_capture::debayer::bilinear(&frame, p, gains)).map_err(s)
                     } else {
                         write_png(&path, &frame).map_err(s)
                     }
@@ -7873,7 +7873,7 @@ impl Engine {
                 let when = chrono::DateTime::from_timestamp(r.flip_unix, 0).map(|t| t.format("%Y-%m-%dT%H:%M:%SZ").to_string()).unwrap_or_default();
                 fits_comments.push(format!("rotated 180 degrees after a meridian flip at {when}"));
             }
-            let fits_meta = rustflare_capture::FitsMeta {
+            let fits_meta = skyctl_capture::FitsMeta {
                 instrument: Some(instrument.clone()),
                 exposure_us: ctl(CTRL_EXPOSURE_US),
                 gain: ctl("gain"),
@@ -8157,7 +8157,7 @@ impl Engine {
                         f.exposure_used = exp;
                         let path = f.stem.with_extension("ser");
                         let cam = self.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default();
-                        let r = std::fs::create_dir_all(path.parent().unwrap()).map_err(s).and_then(|_| SerWriter::create_color(&path, frame.width, frame.height, frame.format, frame.bayer, &cam, "Rustflare flats").map_err(s));
+                        let r = std::fs::create_dir_all(path.parent().unwrap()).map_err(s).and_then(|_| SerWriter::create_color(&path, frame.width, frame.height, frame.format, frame.bayer, &cam, "SkyCtl flats").map_err(s));
                         match r {
                             Ok(writer) => {
                                 f.phase = FlatPhase::Collect { writer, acc: FlatAccumulator::new(frame.width, frame.height, frame.format) };
@@ -8234,7 +8234,7 @@ impl Engine {
         if d.raw.is_none() {
             let path = d.stem.with_extension("ser");
             let cam = self.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default();
-            match std::fs::create_dir_all(path.parent().unwrap()).map_err(s).and_then(|_| SerWriter::create_color(&path, frame.width, frame.height, frame.format, frame.bayer, &cam, "Rustflare darks").map_err(s)) {
+            match std::fs::create_dir_all(path.parent().unwrap()).map_err(s).and_then(|_| SerWriter::create_color(&path, frame.width, frame.height, frame.format, frame.bayer, &cam, "SkyCtl darks").map_err(s)) {
                 Ok(w) => d.raw = Some(w),
                 Err(e) => log::warn!("the raw dark frames are not kept: {e}"), // the master is still made
             }
@@ -8272,7 +8272,7 @@ impl Engine {
         match res {
             Ok(m) => {
                 let rel_png = rel(&self.data_dir(), &master);
-                match rustflare_capture::DarkFrame::from_master(&m) {
+                match skyctl_capture::DarkFrame::from_master(&m) {
                     Ok(df) => {
                         // a flat dark is at the flat's exposure: it would be wrong for the imaging frames, so it does not become the live dark
                         if d.flat_for.is_none() {
@@ -8342,7 +8342,7 @@ impl Engine {
                 let res = (|| -> Result<(), String> {
                     write_png(&stem.with_file_name(format!("{}_disc", stem.file_name().unwrap().to_string_lossy())).with_extension("png"), &short).map_err(s)?;
                     write_png(&stem.with_file_name(format!("{}_long", stem.file_name().unwrap().to_string_lossy())).with_extension("png"), &frame).map_err(s)?;
-                    let comp = rustflare_capture::prominence::composite(&short, &frame, cx, cy, r, factor).map_err(s)?;
+                    let comp = skyctl_capture::prominence::composite(&short, &frame, cx, cy, r, factor).map_err(s)?;
                     write_png(&stem.with_file_name(format!("{}_composite", stem.file_name().unwrap().to_string_lossy())).with_extension("png"), &comp).map_err(s)
                 })();
                 match res {
@@ -8462,10 +8462,10 @@ impl Engine {
                 let stem = crate::calmaster::lib_stem(&f.rel);
                 let picture = format!("{stem}_master.png");
                 let in_live_view = live.0.as_ref() == Some(&picture) || live.1.as_ref() == Some(&picture);
-                let master_file = root.join(format!("{stem}{}", rustflare_stack::master::SUFFIX));
+                let master_file = root.join(format!("{stem}{}", skyctl_stack::master::SUFFIX));
                 let ser_file = root.join(format!("{stem}.ser"));
                 let has_master = master_file.exists();
-                let frames = if has_master { rustflare_stack::master::frames_of(&master_file) } else { rustflare_stack::ser::Ser::open(&ser_file).map(|s| s.frames() as u32).ok() };
+                let frames = if has_master { skyctl_stack::master::frames_of(&master_file) } else { skyctl_stack::ser::Ser::open(&ser_file).map(|s| s.frames() as u32).ok() };
                 let frames_kept = ser_file.exists();
                 let frame_bytes = if frames_kept { crate::calmaster::frame_bytes(&ser_file) } else { 0 };
                 // a flat: the dark that goes with it (taken at its own exposure); a dark: the flat it was taken for
@@ -8475,7 +8475,7 @@ impl Engine {
                 });
                 json!({
                     "file": f.rel, "kind": if f.kind == crate::calkey::Kind::Dark { "dark" } else { "flat" }, "written_utc": f.written, "frames": frames,
-                    "master": has_master.then(|| format!("{stem}{}", rustflare_stack::master::SUFFIX)), "master_bytes": has_master.then(|| master_file.metadata().map_or(0, |m| m.len())),
+                    "master": has_master.then(|| format!("{stem}{}", skyctl_stack::master::SUFFIX)), "master_bytes": has_master.then(|| master_file.metadata().map_or(0, |m| m.len())),
                     "frames_kept": frames_kept, "frame_bytes": frame_bytes,
                     "flat_exposure_us": f.flat_exposure_us, "flat_for": f.flat_for, "flat_dark": flat_dark,
                     "settings": f.key, "differs": differs, "matches": differs.is_empty(), "in_live_view": in_live_view,
@@ -8679,7 +8679,7 @@ impl Engine {
 
     /// Installs a freshly captured master flat and turns the correction on.
     fn install_flat(&mut self, master: &Frame, rel_png: String) {
-        match rustflare_capture::FlatField::from_master(master) {
+        match skyctl_capture::FlatField::from_master(master) {
             Ok(ff) => {
                 {
                     let mut s = self.flat.lock().unwrap();
@@ -8703,7 +8703,7 @@ impl Engine {
         let flat = lib.iter().find(|f| f.kind == crate::calkey::Kind::Flat && crate::calmaster::lib_stem(&f.rel) == stem)?;
         let c = crate::catalog::choose_flat_dark(&lib, flat);
         let png = format!("{}_master.png", crate::calmaster::lib_stem(&c.file.filter(|_| c.quality == "exact")?));
-        let (picture, fits) = (self.data_dir().join(&png), self.data_dir().join(format!("{}{}", crate::calmaster::lib_stem(&png), rustflare_stack::master::SUFFIX)));
+        let (picture, fits) = (self.data_dir().join(&png), self.data_dir().join(format!("{}{}", crate::calmaster::lib_stem(&png), skyctl_stack::master::SUFFIX)));
         (picture.exists() || fits.exists()).then_some(png)
     }
 
@@ -9271,7 +9271,7 @@ fn auto_send_why(compared: Option<crate::sitetime::SiteTimeStatus>) -> Option<St
 #[cfg(test)]
 mod auto_send_tests {
     use super::*;
-    use rustflare_core::MountSiteTime;
+    use skyctl_core::MountSiteTime;
 
     #[test]
     fn a_mount_that_cannot_report_is_sent_the_site_and_time_and_one_that_reports_only_when_they_differ() {
@@ -9294,8 +9294,8 @@ fn local_offset_minutes() -> i32 {
 }
 
 /// The tracking rate that follows a target: solar for the Sun, lunar for the Moon, sidereal for a planet.
-fn rate_of_body(b: Option<rustflare_tracking::bodies::Body>) -> TrackingRate {
-    match b { None => TrackingRate::Solar, Some(rustflare_tracking::bodies::Body::Moon) => TrackingRate::Lunar, Some(_) => TrackingRate::Sidereal }
+fn rate_of_body(b: Option<skyctl_tracking::bodies::Body>) -> TrackingRate {
+    match b { None => TrackingRate::Solar, Some(skyctl_tracking::bodies::Body::Moon) => TrackingRate::Lunar, Some(_) => TrackingRate::Sidereal }
 }
 
 fn rate_word(r: TrackingRate) -> &'static str {
@@ -9324,17 +9324,17 @@ fn detect_target(profile: &str, frame: &Frame, hint: Option<f64>, prev: Option<&
     match profile {
         "other" => None,
         "planet" => locate_planet(frame, prev.map(|p| (p.pos, p.radius))),
-        "moon" => rustflare_tracking::tracker::locate_moon(frame, hint),
+        "moon" => skyctl_tracking::tracker::locate_moon(frame, hint),
         _ => locate_sun(frame, hint),
     }
 }
 
 /// Timing rules for the engine's tests (docs/project/development.md, "Flaky tests: the rules"). A test waits for a CONDITION with a deadline that is only
 /// there to end a hung test; the deadline is multiplied by `test_slack()` so that a loaded CI runner or a laptop with two builds running does not fail it
-/// (`RUSTFLARE_TEST_SLACK`, default 4). The wait returns the moment the condition holds, so a generous deadline costs nothing when it passes.
+/// (`SKYCTL_TEST_SLACK`, default 4). The wait returns the moment the condition holds, so a generous deadline costs nothing when it passes.
 #[cfg(test)]
 pub(crate) fn test_slack() -> f64 {
-    std::env::var("RUSTFLARE_TEST_SLACK").ok().and_then(|v| v.parse::<f64>().ok()).filter(|v| *v >= 1.0).unwrap_or(4.0)
+    std::env::var("SKYCTL_TEST_SLACK").ok().and_then(|v| v.parse::<f64>().ok()).filter(|v| *v >= 1.0).unwrap_or(4.0)
 }
 
 /// The tests that play on the wall clock (a calibration, a flip, a recording, a rehearsal) take their turn: at most two at a time, whatever the
@@ -9353,7 +9353,7 @@ mod roi_tests {
     fn engine() -> (Handle, std::path::PathBuf) {
         // one folder per call: the tests run side by side and each removes its own at the end
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!("rustflare-roi-test-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+        let dir = std::env::temp_dir().join(format!("skyctl-roi-test-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
         let (h, _jh) = spawn(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
@@ -9500,12 +9500,12 @@ mod roi_tests {
     async fn a_custom_region_is_rounded_applied_and_resets_tracking() {
         let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
         let (h, dir) = engine();
-        assert!(h.call(Command::SetRoi { fraction: None, region: Some(rustflare_core::Roi { x: 0, y: 0, width: 640, height: 480 }) }).await.unwrap_err().contains("no camera"));
+        assert!(h.call(Command::SetRoi { fraction: None, region: Some(skyctl_core::Roi { x: 0, y: 0, width: 640, height: 480 }) }).await.unwrap_err().contains("no camera"));
         h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
         assert!(wait_size(&h, 1280, 960).await);
         let lim = h.status.borrow().roi.as_ref().expect("the simulator supports regions").limits;
         assert_eq!((lim.step_w, lim.min_w), (4, 64));
-        let r = |x, y, width, height| Some(rustflare_core::Roi { x, y, width, height });
+        let r = |x, y, width, height| Some(skyctl_core::Roi { x, y, width, height });
         h.call(Command::StartTracking { mode: "anchor".into(), x: Some(640.0), y: Some(480.0), radius: None }).await.unwrap();
         let mut tracked = false;
         for _ in 0..60 {
@@ -9590,7 +9590,7 @@ mod focuser_tests {
     use super::*;
 
     fn engine(name: &str) -> (Handle, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("rustflare-focuser-test-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-focuser-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
@@ -9759,7 +9759,7 @@ mod poweroff_tests {
     use super::*;
 
     fn engine(name: &str) -> (Handle, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("rustflare-poweroff-test-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-poweroff-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
@@ -9821,7 +9821,7 @@ mod poweroff_tests {
     /// restart, says that it is the app's own record, and stops saying so once the rate is set again (#368).
     #[tokio::test]
     async fn a_mount_that_cannot_report_its_rate_shows_the_apps_own_record_after_a_restart() {
-        let dir = std::env::temp_dir().join(format!("rustflare-rate-record-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-rate-record-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
@@ -9850,7 +9850,7 @@ mod poweroff_tests {
     /// is cleared. (The offset is seeded in the settings as if it had been learned earlier; the maths is in pointing.rs.)
     #[tokio::test]
     async fn a_go_to_adds_the_learned_pointing_offset_and_a_clear_removes_it() {
-        let dir = std::env::temp_dir().join(format!("rustflare-pointing-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-pointing-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let cfg = dir.join("cfg.json");
@@ -9865,7 +9865,7 @@ mod poweroff_tests {
         h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
         until(&h, 10.0, "the mount", |s| s.mount.is_some()).await;
         let go = || Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: false };
-        let truth = || rustflare_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
+        let truth = || skyctl_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
         h.call(go()).await.unwrap();
         until(&h, 10.0, "the Go to", |s| s.goto.is_some()).await;
         let g = h.status.borrow().goto.clone().unwrap();
@@ -9923,7 +9923,7 @@ mod poweroff_tests {
         assert_eq!(calls(), start + 1, "cancelled in the countdown");
         assert!(h.status.borrow().power_off.is_none());
 
-        let off = |target: f64| Command::SetCooler { req: rustflare_core::CoolerRequest { on: Some(true), target_c: Some(target), fan: None, heater: None } };
+        let off = |target: f64| Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(true), target_c: Some(target), fan: None, heater: None } };
         let cooler_on = |h: &Handle| h.status.borrow().camera.as_ref().is_some_and(|c| c.cooler.on);
 
         // the cooler is on with the sensor warm: when the recording finishes by itself it is switched off, and then the Pi powers off
@@ -9977,7 +9977,7 @@ mod camera_drop_tests {
     /// A camera that drops is USB trouble that was SEEN: counted per session and for the last hour, with an event. Nothing is reported before it happens.
     #[tokio::test]
     async fn a_camera_drop_is_counted_as_seen_usb_trouble() {
-        let dir = std::env::temp_dir().join(format!("rustflare-usbtrouble-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-usbtrouble-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
@@ -9998,7 +9998,7 @@ mod camera_drop_tests {
     /// Issue #95: a camera that drops takes tracking with it, says so, and the tracker starts again by itself once the camera is back.
     #[tokio::test]
     async fn tracking_comes_back_by_itself_after_a_camera_drop() {
-        let dir = std::env::temp_dir().join(format!("rustflare-drop-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-drop-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
@@ -10035,7 +10035,7 @@ mod sequence_resume_tests {
 
     /// An engine in a fresh folder; `pre` writes files (settings, a plan) before it starts. A short wait before a resume, so a test is quick.
     fn engine_in(name: &str, pre: impl FnOnce(&std::path::Path)) -> (Handle, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("rustflare-seqresume-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-seqresume-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         crate::config::set(&dir.join("cfg.json"), "sequence_resume", json!({ "enabled": true, "delay_s": 0.5 })).unwrap();
@@ -10591,7 +10591,7 @@ mod power_tests {
     use super::*;
 
     fn engine(name: &str) -> (Handle, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("rustflare-power-test-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-power-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
@@ -10764,7 +10764,7 @@ mod power_tests {
 #[cfg(test)]
 mod calibration_return_tests {
     use super::*;
-    use rustflare_core::sim::SimSky;
+    use skyctl_core::sim::SimSky;
 
     fn jsonl_files(dir: &std::path::Path, want: &dyn Fn(&str) -> bool) -> Vec<PathBuf> {
         fn find(d: &std::path::Path, want: &dyn Fn(&str) -> bool, out: &mut Vec<PathBuf>) {
@@ -10804,7 +10804,7 @@ mod calibration_return_tests {
     #[tokio::test]
     async fn a_calibration_that_loses_its_target_ends_after_a_bounded_time_with_a_message() {
         let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
-        let dir = std::env::temp_dir().join(format!("rustflare-callost-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-callost-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
@@ -10859,7 +10859,7 @@ mod calibration_return_tests {
     /// #437: setting the same rate again, or switching tracking on again with it, refreshes the time of the app's own record of the rate.
     #[tokio::test]
     async fn setting_the_same_rate_again_refreshes_the_time_of_the_rate_record() {
-        let dir = std::env::temp_dir().join(format!("rustflare-rate-refresh-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-rate-refresh-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let cfg = dir.join("cfg.json");
@@ -10886,7 +10886,7 @@ mod calibration_return_tests {
     /// same seq and the epoch, the status says where the journal ends, and a client that was at the seq before gets that one event and no other.
     #[tokio::test]
     async fn an_engine_event_is_journalled_with_its_seq_and_the_disk_line_carries_it() {
-        let dir = std::env::temp_dir().join(format!("rustflare-journal-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-journal-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
@@ -10926,7 +10926,7 @@ mod calibration_return_tests {
     #[tokio::test]
     async fn the_calibration_returns_the_target_and_the_session_log_survives_a_recording() {
         let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
-        let dir = std::env::temp_dir().join(format!("rustflare-calret-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-calret-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
@@ -10984,7 +10984,7 @@ mod calibration_return_tests {
     #[tokio::test]
     async fn pausing_corrections_while_recording_sends_them_between_bursts_and_the_session_log_says_so() {
         let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
-        let dir = std::env::temp_dir().join(format!("rustflare-pause-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-pause-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
@@ -11041,7 +11041,7 @@ mod calibration_load_and_stop_tests {
     use super::*;
 
     fn engine(name: &str) -> (Handle, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("rustflare-calload-test-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-calload-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         (spawn_in(&dir), dir)
@@ -11064,7 +11064,7 @@ mod calibration_load_and_stop_tests {
     fn write_master(dir: &std::path::Path, rel: &str) {
         let path = dir.join("data").join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let m = Frame::new(4, 4, rustflare_core::PixelFormat::Mono16, vec![0x10; 32]);
+        let m = Frame::new(4, 4, skyctl_core::PixelFormat::Mono16, vec![0x10; 32]);
         write_png(&path, &m).unwrap();
     }
 
@@ -11073,7 +11073,7 @@ mod calibration_load_and_stop_tests {
     }
 
     fn fresh_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("rustflare-calload-test-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-calload-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -11200,9 +11200,9 @@ mod calibration_load_and_stop_tests {
         assert!(walk(&data).iter().all(|p| p.extension().map_or(true, |e| e != "ser" || p.to_string_lossy().contains("/burst"))), "no raw calibration frames are left");
         assert_eq!((flat["master"].as_str(), flat["frames"].as_u64(), flat["frames_kept"].clone()), (Some(flat_png.replace("_master.png", "_master.fits").as_str()), Some(3), json!(false)));
         assert!(flat["file"].as_str().unwrap().ends_with("_master.fits"));
-        let m = rustflare_stack::master::read(&data.join(flat_png.replace("_master.png", "_master.fits"))).unwrap();
+        let m = skyctl_stack::master::read(&data.join(flat_png.replace("_master.png", "_master.fits"))).unwrap();
         assert_eq!((m.frames(), m.rejected(), m.card("IMAGETYP")), (Some(3), Some(0), Some("Master Flat")));
-        let dm = rustflare_stack::master::read(&data.join(dark_png.replace("_master.png", "_master.fits"))).unwrap();
+        let dm = skyctl_stack::master::read(&data.join(dark_png.replace("_master.png", "_master.fits"))).unwrap();
         assert_eq!((dm.frames(), dm.card("FLATFOR").is_some()), (Some(2), true));
         assert_eq!(lib["keep_frames"], json!(false));
         let _ = std::fs::remove_dir_all(dir);
@@ -11286,9 +11286,9 @@ mod calibration_load_and_stop_tests {
         until(&h, 30.0, "idle", |s| s.capture.state == "idle").await;
         assert_eq!((cal(".ser"), cal("_master.fits")), (0, 1), "{:?}", walk(&data));
         let fits = walk(&data).into_iter().find(|p| p.to_string_lossy().ends_with("_master.fits")).unwrap();
-        let m = rustflare_stack::master::read(&fits).unwrap();
+        let m = skyctl_stack::master::read(&fits).unwrap();
         assert!(m.frames().unwrap() >= need, "the master is the mean of the frames taken");
-        let note: Value = serde_json::from_slice(&std::fs::read(rustflare_stack::master::note_path(&fits)).unwrap()).unwrap();
+        let note: Value = serde_json::from_slice(&std::fs::read(skyctl_stack::master::note_path(&fits)).unwrap()).unwrap();
         assert_eq!(note["details"]["interrupted"], json!(true));
         assert!(note["details"]["interrupted_note"].as_str().unwrap().starts_with("interrupted, "));
         assert_eq!(note["details"]["frames_kept"], json!(false));

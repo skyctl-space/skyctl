@@ -6,10 +6,10 @@
 #   --all-files   also the libraries that are kept but not packaged (none at present)
 # Prints the folder of the (last) architecture on stdout; everything else goes to stderr.
 # Environment:
-#   RUSTFLARE_VENDOR_DIR   a folder with the release assets (named as in the manifest) to use instead of downloading: for a local build, or for
+#   SKYCTL_VENDOR_DIR   a folder with the release assets (named as in the manifest) to use instead of downloading: for a local build, or for
 #                          scripts/update-vendor-sdks.sh's output (vendor/.cache/upload-<tag>) before the release exists
 # Exit codes: 0 ok; 1 a hash does not match or another error; 3 the release or an asset does not exist (scripts/build-deb.sh can go on without the
-#   libraries when RUSTFLARE_VENDOR_OPTIONAL=1, which CI sets for pull requests only). With that variable set a missing asset does not stop the script:
+#   libraries when SKYCTL_VENDOR_OPTIONAL=1, which CI sets for pull requests only). With that variable set a missing asset does not stop the script:
 #   every other file is fetched and verified, the folder is printed, and the exit code is 3 at the end (a pull request that ADDS a library to a release
 #   that exists, ADR 0043 addendum for ToupTek).
 set -euo pipefail
@@ -56,13 +56,13 @@ while IFS="$(printf '\t')" read -r arch name asset sha size; do
   mkdir -p "$dir"
   part="$dest.part"
   rm -f "$part"
-  if [ -n "${RUSTFLARE_VENDOR_DIR:-}" ]; then
-    if [ ! -f "$RUSTFLARE_VENDOR_DIR/$asset" ]; then
-      echo "RUSTFLARE_VENDOR_DIR has no $asset" >&2
-      [ -n "${RUSTFLARE_VENDOR_OPTIONAL:-}" ] || exit 3
+  if [ -n "${SKYCTL_VENDOR_DIR:-}" ]; then
+    if [ ! -f "$SKYCTL_VENDOR_DIR/$asset" ]; then
+      echo "SKYCTL_VENDOR_DIR has no $asset" >&2
+      [ -n "${SKYCTL_VENDOR_OPTIONAL:-}" ] || exit 3
       MISSING=1; continue
     fi
-    cp "$RUSTFLARE_VENDOR_DIR/$asset" "$part"
+    cp "$SKYCTL_VENDOR_DIR/$asset" "$part"
   else
     url="https://github.com/$REPO/releases/download/$TAG/$asset"
     if ! curl -fsSL --retry 3 -o "$part" "$url" 2>/dev/null; then
@@ -71,7 +71,7 @@ while IFS="$(printf '\t')" read -r arch name asset sha size; do
         rm -f "$part"
         echo "The release $TAG of $REPO has no asset $asset ($url): it must be created and the files uploaded first (scripts/update-vendor-sdks.sh prints the command)." >&2
         # a pull request that adds an asset (ADR 0043): the others are still fetched, and the script ends with 3 so the caller knows something is missing
-        [ -n "${RUSTFLARE_VENDOR_OPTIONAL:-}" ] || exit 3
+        [ -n "${SKYCTL_VENDOR_OPTIONAL:-}" ] || exit 3
         MISSING=1; continue
       fi
     fi
@@ -87,5 +87,5 @@ while IFS="$(printf '\t')" read -r arch name asset sha size; do
 done < <(printf '%s\n' "$LIST" | tail -n +2)
 
 if [ "$ARCH" = all ]; then echo "vendor/.cache/$TAG"; else echo "vendor/.cache/$TAG/$ARCH"; fi
-# with RUSTFLARE_VENDOR_OPTIONAL (pull requests only) a missing asset did not stop the others: 3 tells scripts/build-deb.sh that the folder is incomplete
+# with SKYCTL_VENDOR_OPTIONAL (pull requests only) a missing asset did not stop the others: 3 tells scripts/build-deb.sh that the folder is incomplete
 [ "$MISSING" = 0 ] || exit 3

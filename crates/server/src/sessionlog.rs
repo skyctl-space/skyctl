@@ -6,7 +6,7 @@
 //! next to it, so the detector can be replayed offline (`replay`). Nothing identifying is logged: no site, no device
 //! names or addresses, no file paths. A size cap stops the log before it can fill a drive.
 
-use rustflare_core::{Frame, PixelFormat};
+use skyctl_core::{Frame, PixelFormat};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -86,7 +86,7 @@ impl SessionLog {
                 self.last_frame = Some(now);
                 let (thumb, scale) = thumbnail(frame);
                 let name = format!("{}_f{:05}.png", stem.file_name().unwrap_or_default().to_string_lossy(), self.frames + 1);
-                if rustflare_capture::write_png(&stem.with_file_name(&name), &thumb).is_ok() {
+                if skyctl_capture::write_png(&stem.with_file_name(&name), &thumb).is_ok() {
                     self.frames += 1;
                     record["frame"] = json!(name);
                     record["scale"] = json!(scale);
@@ -154,11 +154,11 @@ pub fn replay(jsonl: &Path) -> std::io::Result<ReplayReport> {
     for line in text.lines() {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
         let (Some(name), Some(scale)) = (v["frame"].as_str(), v["scale"].as_f64()) else { continue };
-        let Ok(img) = rustflare_capture::read_png(&dir.join(name)) else { continue };
+        let Ok(img) = skyctl_capture::read_png(&dir.join(name)) else { continue };
         r.checked += 1;
         let logged = v["sun"]["x"].as_f64().zip(v["sun"]["y"].as_f64());
         let hint = v["sun"]["r"].as_f64().map(|r| r / scale);
-        match (rustflare_tracking::locate_sun(&img, hint), logged) {
+        match (skyctl_tracking::locate_sun(&img, hint), logged) {
             (Some(s), Some((x, y))) => {
                 r.both_found += 1;
                 r.max_err_px = r.max_err_px.max(((s.pos.x * scale - x).powi(2) + (s.pos.y * scale - y).powi(2)).sqrt());
@@ -173,12 +173,12 @@ pub fn replay(jsonl: &Path) -> std::io::Result<ReplayReport> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustflare_core::sim::SimSky;
+    use skyctl_core::sim::SimSky;
 
-    /// Real sessions: `RUSTFLARE_FIXTURES=/path/to/logs cargo test -p rustflare-server replay_real -- --nocapture`.
+    /// Real sessions: `SKYCTL_FIXTURES=/path/to/logs cargo test -p skyctl-server replay_real -- --nocapture`.
     #[test]
     fn replay_real_logs_if_provided() {
-        let Ok(dir) = std::env::var("RUSTFLARE_FIXTURES") else { return };
+        let Ok(dir) = std::env::var("SKYCTL_FIXTURES") else { return };
         for e in walk(Path::new(&dir)) {
             let r = replay(&e).unwrap();
             println!("{}: {r:?}", e.display());
@@ -187,18 +187,18 @@ mod tests {
         }
     }
 
-    /// Developer tool: `RUSTFLARE_THUMBS=<folder of session PNGs> cargo test -p rustflare-server thumbs_report -- --nocapture`
+    /// Developer tool: `SKYCTL_THUMBS=<folder of session PNGs> cargo test -p skyctl-server thumbs_report -- --nocapture`
     /// prints what the Sun detector finds in every picture (centre, radius, partial), to judge its stability.
     #[test]
     fn thumbs_report_if_provided() {
-        let Ok(dir) = std::env::var("RUSTFLARE_THUMBS") else { return };
+        let Ok(dir) = std::env::var("SKYCTL_THUMBS") else { return };
         let mut names: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "png")).collect();
         names.sort();
-        let expected: Option<f64> = std::env::var("RUSTFLARE_EXPECTED_R").ok().and_then(|v| v.parse().ok());
+        let expected: Option<f64> = std::env::var("SKYCTL_EXPECTED_R").ok().and_then(|v| v.parse().ok());
         let (mut xs, mut ys, mut rs, mut miss) = (vec![], vec![], vec![], 0);
         for p in &names {
-            let f = rustflare_capture::read_png(p).unwrap();
-            match rustflare_tracking::locate_sun(&f, expected) {
+            let f = skyctl_capture::read_png(p).unwrap();
+            match skyctl_tracking::locate_sun(&f, expected) {
                 Some(s) => { println!("{} x {:6.1} y {:6.1} r {:6.1} partial {}", p.file_name().unwrap().to_string_lossy(), s.pos.x, s.pos.y, s.radius, s.partial); xs.push(s.pos.x); ys.push(s.pos.y); rs.push(s.radius); }
                 None => { miss += 1; println!("{} none", p.file_name().unwrap().to_string_lossy()); }
             }
@@ -223,15 +223,15 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rf-slog-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let sky = SimSky::new();
-        let mut cam = rustflare_camera::simulator::SimulatorDriver::new(sky);
-        let mut c = rustflare_core::CameraDriver::open(&mut cam, "sim0").unwrap();
-        let _ = rustflare_core::Camera::set_control(&mut *c, "sim_zoom", 0.9);
+        let mut cam = skyctl_camera::simulator::SimulatorDriver::new(sky);
+        let mut c = skyctl_core::CameraDriver::open(&mut cam, "sim0").unwrap();
+        let _ = skyctl_core::Camera::set_control(&mut *c, "sim_zoom", 0.9);
         let mut log = SessionLog::default();
         log.start(&dir, Some(1.0)).unwrap();
         let mut t = Instant::now();
         for _ in 0..3 {
-            let frame = rustflare_core::Camera::capture(&mut *c, Duration::from_secs(2)).unwrap();
-            let sun = rustflare_tracking::locate_sun(&frame, None).expect("the simulated Sun is found");
+            let frame = skyctl_core::Camera::capture(&mut *c, Duration::from_secs(2)).unwrap();
+            let sun = skyctl_tracking::locate_sun(&frame, None).expect("the simulated Sun is found");
             t += Duration::from_secs(2);
             assert!(log.due(t) || log.lines == 0);
             log.write(t, json!({ "sun": { "x": sun.pos.x, "y": sun.pos.y, "r": sun.radius } }), &frame);
@@ -254,9 +254,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rf-slog-pulses-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let sky = SimSky::new();
-        let mut cam = rustflare_camera::simulator::SimulatorDriver::new(sky);
-        let mut c = rustflare_core::CameraDriver::open(&mut cam, "sim0").unwrap();
-        let frame = rustflare_core::Camera::capture(&mut *c, Duration::from_secs(2)).unwrap();
+        let mut cam = skyctl_camera::simulator::SimulatorDriver::new(sky);
+        let mut c = skyctl_core::CameraDriver::open(&mut cam, "sim0").unwrap();
+        let frame = skyctl_core::Camera::capture(&mut *c, Duration::from_secs(2)).unwrap();
         let mut log = SessionLog::default();
         log.start(&dir, None).unwrap();
         log.note_pulse(0.2, 0.0, true, Some(3));

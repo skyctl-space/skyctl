@@ -6,7 +6,7 @@
 crates/     core camera mount tracking capture ring stack server
 web/        React + Vite UI (src/, components/)
 docs/       this documentation (guide/, reference/, project/); docs/adr/ decision records
-packaging/  files of the .deb: systemd unit, udev rule, maintainer scripts, rustflare-user
+packaging/  files of the .deb: systemd unit, udev rule, maintainer scripts, skyctl-user
 scripts/    build-deb.sh, pi-deploy.sh, smoke.sh, sim/ (scenario scripts), analysis/, pi-sampler.py, screenshots.cjs
 .github/    CI (ci.yml) and release (release.yml) workflows
 ```
@@ -14,21 +14,21 @@ scripts/    build-deb.sh, pi-deploy.sh, smoke.sh, sim/ (scenario scripts), analy
 ## Everyday commands
 
 ```sh
-cargo test --workspace                       # unit tests (no hardware); includes the API description test (a route needs its entry in crates/server/data/api-routes.json; UPDATE_OPENAPI=1 cargo test -p rustflare-server openapi rewrites docs/reference/openapi.json)
-python3 scripts/test_rustflare_mcp.py        # the MCP server for agents, against a mock Pi
-cargo build --release -p rustflare-server
-scripts/smoke.sh ./target/release/rustflare-server ./data-smoke   # e2e on simulators
+cargo test --workspace                       # unit tests (no hardware); includes the API description test (a route needs its entry in crates/server/data/api-routes.json; UPDATE_OPENAPI=1 cargo test -p skyctl-server openapi rewrites docs/reference/openapi.json)
+python3 scripts/test_skyctl_mcp.py        # the MCP server for agents, against a mock Pi
+cargo build --release -p skyctl-server
+scripts/smoke.sh ./target/release/skyctl-server ./data-smoke   # e2e on simulators
 
 # cross-compile the packages on any machine: the Raspberry Pi's (arm64, the default) and an x86-64 Linux computer's (amd64):
 #   rustup target add aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
 #   cargo install --locked cargo-zigbuild cargo-deb      (+ zig: https://ziglang.org/download/)
-scripts/build-deb.sh                      # -> dist/rustflare_<version>-1_arm64.deb, dist/SHA256SUMS
-scripts/build-deb.sh --arch amd64         # -> dist/rustflare_<version>-1_amd64.deb (SHA256SUMS then covers both); glibc 2.35 for both
-scp dist/rustflare_*_arm64.deb pi@<pi>:/tmp/ && ssh pi@<pi> 'sudo apt install -y /tmp/rustflare_*_arm64.deb'
+scripts/build-deb.sh                      # -> dist/skyctl_<version>-1_arm64.deb, dist/SHA256SUMS
+scripts/build-deb.sh --arch amd64         # -> dist/skyctl_<version>-1_amd64.deb (SHA256SUMS then covers both); glibc 2.35 for both
+scp dist/skyctl_*_arm64.deb pi@<pi>:/tmp/ && ssh pi@<pi> 'sudo apt install -y /tmp/skyctl_*_arm64.deb'
 SMOKE_URL=http://<pi>:8080 scripts/smoke.sh     # end-to-end test against the running Pi
 
 cd web && npm install
-npm run dev          # UI on :5173, proxies to a server on :8080 (RUSTFLARE_URL to change)
+npm run dev          # UI on :5173, proxies to a server on :8080 (SKYCTL_URL to change)
 npm run build        # type-check + production build into web/dist
 ```
 
@@ -37,7 +37,7 @@ npm run build        # type-check + production build into web/dist
 Pure logic is where the tests are: ZWO protocol (mock serial port), trackers (synthetic frames, including a partially visible disc),
 calibration and guiding (closed loop against a physical model), H-alpha-like disc detection, SER layout, the asynchronous frame writer (buffering, FAT32 rollover, PNG folders, write errors), storage selection, flat-exposure convergence, simulator behaviour.
 `scripts/smoke.sh` drives calibration, guiding, single/sequence/flats through the real HTTP API.
-The web UI has about 120 Playwright test definitions in `web/e2e/` (`ui.spec.ts`, `round2.spec.ts`, `round3.spec.ts`, `contrast.spec.ts`), several looped over viewports and fonts, each run in a phone and a desktop project (about 320 runs in all, unverified count) against the simulators. Run them with the release server built: `cd web && npm ci && npx playwright install chromium && npx playwright test` (the config starts the server itself on port 18101, or on `E2E_PORT`, with `RUSTFLARE_TEST_ROUTES=1` because some tests use the simulator-only `/api/debug/sim-*` routes, which a normal run does not serve: [ADR 0057](../adr/0057-the-box-never-depends-on-a-connected-client.md); a server you start yourself for those tests needs the variable too; `E2E_URL=http://<pi>:8080 npx playwright test --grep @pi` runs the read-only checks against a real Pi). `scripts/sim/*.sh` run multi-step scenarios on the simulators (guiding in lane recordings, a Sun hidden for a minute, the automatic flip with a recording running), see [their README](https://github.com/ddompe/rustflare/blob/main/scripts/sim/README.md).
+The web UI has about 120 Playwright test definitions in `web/e2e/` (`ui.spec.ts`, `round2.spec.ts`, `round3.spec.ts`, `contrast.spec.ts`), several looped over viewports and fonts, each run in a phone and a desktop project (about 320 runs in all, unverified count) against the simulators. Run them with the release server built: `cd web && npm ci && npx playwright install chromium && npx playwright test` (the config starts the server itself on port 18101, or on `E2E_PORT`, with `SKYCTL_TEST_ROUTES=1` because some tests use the simulator-only `/api/debug/sim-*` routes, which a normal run does not serve: [ADR 0057](../adr/0057-the-box-never-depends-on-a-connected-client.md); a server you start yourself for those tests needs the variable too; `E2E_URL=http://<pi>:8080 npx playwright test --grep @pi` runs the read-only checks against a real Pi). `scripts/sim/*.sh` run multi-step scenarios on the simulators (guiding in lane recordings, a Sun hidden for a minute, the automatic flip with a recording running), see [their README](https://github.com/ddompe/rustflare/blob/main/scripts/sim/README.md).
 Not covered by automated tests: real cameras and mounts (the iOptron and OnStep drivers and the ZWO ASI driver also have mock or fake-SDK tests of their protocols). What has and has not been run on real equipment is in the [hardware checklist](hardware-checklist.md); debugging a real system is in [Debugging and logs](../reference/debugging.md).
 
 Agents and new contributors: start with `AGENTS.md` and `CONTRIBUTING.md` at the repository root.
@@ -57,14 +57,14 @@ All browser tests share one server and one data folder, so each starts from `res
 A flaky test costs everyone a re-run, and a test that is re-run until it passes tells nobody anything. The rules, in the order to try them:
 
 1. **Wait for a condition, never for a time.** A test that sleeps and then asserts is a guess about the speed of the machine. Wait for the thing itself, with a deadline that only exists to end a hung test, and let a pass return the moment the condition holds (a generous deadline costs nothing when it passes).
-   - Rust (engine tests): `until(&h, secs, "what", |status| ...)` (every test module has one); its deadline is multiplied by `test_slack()` (4 by default, `RUSTFLARE_TEST_SLACK=1` for the plain number, which is how to see how long things really take). A test that has to count something over a period (the session log's lines, the frames of a recording) polls for the count, it does not sleep for the period. A sleep is allowed only to show that something does NOT happen (a camera that stays idle), and then after waiting for the thing that could still land (`exposing` false), never as the way to let something start.
+   - Rust (engine tests): `until(&h, secs, "what", |status| ...)` (every test module has one); its deadline is multiplied by `test_slack()` (4 by default, `SKYCTL_TEST_SLACK=1` for the plain number, which is how to see how long things really take). A test that has to count something over a period (the session log's lines, the frames of a recording) polls for the count, it does not sleep for the period. A sleep is allowed only to show that something does NOT happen (a camera that stays idle), and then after waiting for the thing that could still land (`exposing` false), never as the way to let something start.
    - Browser: `expect.poll(...)` and web-first `expect(locator)...`, never `waitForTimeout` before an assertion. A layout rule (a card inside the screen, a tab panel that does not scroll) is a poll too: a card is placed and may still be moving the first time it shows, and fonts arrive late. Make the poll return a sentence about what was measured, so a failure says "overflows by 12 px" and not "expected true".
 2. **Take turns for the CPU.** The engine tests that play on the wall clock (a calibration, a flip, a recording, an eclipse rehearsal) need about 25 frames a second from the simulated camera, and CI has four cores for 360 tests. Such a test starts with `let _turn = crate::engine::real_time_turn().await;`: at most two of them run at once, whatever `--test-threads` is. Two things must hold: take the turn before any other lock a test takes (`SOLVE_TESTS`), and never keep a turn across tests.
 3. **Own your state.** Browser tests share one server and one data folder. `resetSimulators` (`web/e2e/reset.ts`) stops the mount (a pad button still held when a page closed would say "the page stopped answering" a second later, in the next test's status bar), stops everything, puts the simulators and the profile back, sets the after-burst mode back to video and acknowledges every notice. A test that changes a setting it does not own puts it back in `afterEach`, not at the end of its body (a failed test never reaches the end of its body, and the next ten tests then fail for its reason). A test must not assume the data folder is empty or that no flat, dark or recording exists: other tests made them. Rust tests use their own folder (`std::env::temp_dir()` plus the process id and a counter) and their own engine.
 4. **A test that fails on a loaded machine and not on a quiet one is telling you something.** Before you lengthen anything, ask which it is: a timing assumption in the test (fix the test), a state left by another test (fix the isolation), or a race in the app that the load makes visible (fix the app, or report it with a minimal way to repeat it, and keep the test as it is). The last is the valuable one. Never turn the second or third into the first by sleeping longer.
 5. **Quarantine only what gives little for what it costs** (a pure duplicate of another test, a layout check that depends on the fonts of the runner): tag it, write it in [test quarantine](test-quarantine.md) with the reason and an issue to open, and never delete it.
 
-**How to prove a fix.** Rust: run the test in a loop with the machine busy (`yes > /dev/null &` once per core and a little more, or a second build) and count: `for i in $(seq 20); do cargo test -p rustflare-server <name> -- --nocapture || break; done`. Browser: `E2E_PORT=18123 RUSTFLARE_BIN=... npx playwright test <file> --repeat-each=10 --project=desktop`. Say how many passed before and after in the pull request.
+**How to prove a fix.** Rust: run the test in a loop with the machine busy (`yes > /dev/null &` once per core and a little more, or a second build) and count: `for i in $(seq 20); do cargo test -p skyctl-server <name> -- --nocapture || break; done`. Browser: `E2E_PORT=18123 SKYCTL_BIN=... npx playwright test <file> --repeat-each=10 --project=desktop`. Say how many passed before and after in the pull request.
 
 **How to read the retry summary.** CI runs a failed browser test once more (Playwright calls a test that passed on the retry *flaky*) and runs a failed Rust test once more, alone, with `scripts/ci-rust-tests.sh`. A retry that passes does not turn the job red, and it is not silent: the job summary of the *Browser tests* shards (written by `web/scripts/flaky-summary.mjs` from the JSON report) and of *Unit tests and docs check* lists each test that needed it, and the log carries a warning for each. If a pull request's summary lists a test that its change cannot have touched, the test is flaky: open an issue for it (or fix it in the same pull request when it is a few lines), do not re-run the job and move on. A test that needs its retry on more than one pull request in a week is fixed or quarantined that week.
 
@@ -74,7 +74,7 @@ A flaky test costs everyone a re-run, and a test that is re-run until it passes 
 
 1. Bump `version` under `[workspace.package]` in `Cargo.toml`, commit.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z`. `release.yml` checks the tag equals the Cargo version, builds the arm64 and the amd64 packages and publishes the release with one `SHA256SUMS`.
-3. On the Pi or the Linux computer: download the new `.deb` for the architecture and `SHA256SUMS`, then `sudo apt install ./rustflare_*_$(dpkg --print-architecture).deb`, or `sudo apt upgrade` when it uses the signed apt repository.
+3. On the Pi or the Linux computer: download the new `.deb` for the architecture and `SHA256SUMS`, then `sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb`, or `sudo apt upgrade` when it uses the signed apt repository.
 
 **Local builds and releases are different things.** `scripts/pi-deploy.sh user@host` builds the package from your checkout (`scripts/build-deb.sh`, version `X.Y.Z+dev<date>.<commit>`, which sorts above the release it is based on) and installs it, and refuses while the Pi is recording unless `--force`. A local build shows `X.Y.Z (local <commit>)` at the right of the status bar (`status.version`); a release built by `release.yml` shows the plain version. Only a pushed tag makes a release; nobody should release from a local build.
 
@@ -97,15 +97,15 @@ The toolchain can live anywhere: set `RUSTUP_HOME` / `CARGO_HOME` (and `npm_conf
 To use a real session as a regression test: copy the `logs` folder off the drive and run
 
 ```
-RUSTFLARE_FIXTURES=/absolute/path/to/logs cargo test -p rustflare-server replay_real -- --nocapture
+SKYCTL_FIXTURES=/absolute/path/to/logs cargo test -p skyctl-server replay_real -- --nocapture
 ```
 
 It runs the Sun detector over every logged picture (at its thumbnail scale) and fails if a Sun that was found during the session is lost now or its centre moved by more than 12 full-resolution pixels. Keep real recordings out of the repository (they show your site and equipment); commit only synthetic or deliberately anonymised, small fixtures.
 
 ## Adding a camera or mount
 
-1. Implement `rustflare_core::{CameraDriver, Camera}` (or `Mount`) in a new file under `crates/camera/src/` (or `crates/mount/src/`).
-2. Register it in `rustflare_camera::drivers()` / `rustflare_mount::connect()`, behind a Cargo feature if it needs native libraries.
+1. Implement `skyctl_core::{CameraDriver, Camera}` (or `Mount`) in a new file under `crates/camera/src/` (or `crates/mount/src/`).
+2. Register it in `skyctl_camera::drivers()` / `skyctl_mount::connect()`, behind a Cargo feature if it needs native libraries.
 3. Report settings as `ControlDesc`s; use the standard ids (`exposure_us`, `gain`, `offset`, `high_bit_depth`) where they apply so flats and the UI work unchanged.
 4. Add a simulator-style or mock-I/O test. The UI needs no change: it renders whatever controls the driver returns.
 

@@ -5,7 +5,7 @@
 //! runs unchanged. The platform part (BlueZ over D-Bus, feature `ble`) is behind the small [`Gatt`] trait, which
 //! is also what the unit tests fake.
 
-use rustflare_core::{Error, Result};
+use skyctl_core::{Error, Result};
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,7 +19,7 @@ pub mod bluez;
 pub const SERVICE_UUID: &str = "000000ff-0000-1000-8000-00805f9b34fb";
 pub const CHAR_UUID: &str = "0000ff01-0000-1000-8000-00805f9b34fb";
 /// The session opener value the official app sends (a timestamp-looking constant, see the protocol notes).
-/// Overridable by the settings key `zwo_ble_token` and the environment variable `RUSTFLARE_ZWO_BLE_TOKEN`.
+/// Overridable by the settings key `zwo_ble_token` and the environment variable `SKYCTL_ZWO_BLE_TOKEN`.
 pub const DEFAULT_TOKEN: &str = "20240222071513";
 /// BLE round trips are ~60 ms but can stall; the serial reader's 50 ms is far too short.
 pub const READ_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -45,7 +45,7 @@ pub fn resolve_token(env: Option<&str>, setting: Option<&str>) -> Result<String>
         None => Ok(DEFAULT_TOKEN.to_string()),
         Some(t) if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) => Ok(t.to_string()),
         Some(_) => Err(Error::Mount(
-            "the configured Bluetooth session token (RUSTFLARE_ZWO_BLE_TOKEN / settings key zwo_ble_token) is empty or not digits; \
+            "the configured Bluetooth session token (SKYCTL_ZWO_BLE_TOKEN / settings key zwo_ble_token) is empty or not digits; \
              remove it to use the built-in value, see docs/project/zwo-ble-protocol.md"
                 .into(),
         )),
@@ -331,7 +331,7 @@ mod tests {
     #[test]
     fn zwo_driver_runs_on_the_transport() {
         use crate::zwo::Zwo;
-        use rustflare_core::Mount;
+        use skyctl_core::Mount;
         let (g, w, _) = fake(|d| match d {
             b":GVP#" => vec![b"AM3#".to_vec()],
             b":GU#" => vec![b"nN".to_vec(), b"#".to_vec()],

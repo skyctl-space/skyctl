@@ -7,7 +7,7 @@ anything that comes and goes is a chip or an overlay). Issue #31.
 ## What the hardware does (read on the real EAF, firmware 3.3.8, on the ASI533MC Pro's USB hub)
 
 - It is a **HID device** (USB 03c3:1f10, shown by `lsusb` as "ZWO EFF") that ZWO's library `libEAFFocuser.so` (shipped in the package, ADR 0043) reads through
-  `/dev/hidraw*`. Only root can open that node by default, so the package installs a udev rule (`packaging/99-rustflare.rules`) and `postinst`
+  `/dev/hidraw*`. Only root can open that node by default, so the package installs a udev rule (`packaging/99-skyctl.rules`) and `postinst`
   triggers it. Without it the focuser is found but `EAFOpen` answers 4 and every later call 9.
 - The library needs `libudev` without declaring it: the driver loads `libudev.so.1` first, globally.
 - Steps: 0 to 65,000 in hardware; the focuser keeps its own **maximum position** (8,000 here) that the app refuses to pass, plus **backlash**,
@@ -20,7 +20,7 @@ anything that comes and goes is a chip or an overlay). Issue #31.
 
 ## What is built
 
-- `Focuser` and `FocuserDriver` traits in `rustflare-core`; a simulator; the EAF driver (dlopen, feature `eaf`, in the Debian build).
+- `Focuser` and `FocuserDriver` traits in `skyctl-core`; a simulator; the EAF driver (dlopen, feature `eaf`, in the Debian build).
 - Engine commands and API: `GET /api/focusers`, `POST /api/focuser/open|close|move|halt`, `PUT /api/focuser/settings`; `status.focuser`
   (name, position, target, moving, hand_control, temperature_c, max_step, hardware_max_step, backlash, reverse, beep).
   `move` takes `{"to": steps}` or `{"by": steps}` (inward is negative; `by` is clamped to 0 and the maximum, `to` beyond the maximum is refused).

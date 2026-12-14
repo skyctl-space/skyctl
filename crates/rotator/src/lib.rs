@@ -1,11 +1,11 @@
-//! Rotator drivers (camera angle adjusters, field rotators). Add a new one by implementing `RotatorDriver` / `Rotator` from `rustflare-core` and
+//! Rotator drivers (camera angle adjusters, field rotators). Add a new one by implementing `RotatorDriver` / `Rotator` from `skyctl-core` and
 //! registering it in [`drivers`].
 
 #[cfg(feature = "caa")]
 pub mod caa;
 pub mod simulator;
 
-use rustflare_core::RotatorDriver;
+use skyctl_core::RotatorDriver;
 
 /// All drivers compiled into this build.
 pub fn drivers() -> Vec<Box<dyn RotatorDriver>> {

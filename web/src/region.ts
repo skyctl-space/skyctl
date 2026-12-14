@@ -2,7 +2,7 @@ import { t } from './i18n'
 /**
  * The geometry of choosing a region of interest, in sensor pixels. Pure functions, no DOM: the selection overlay and the numeric fields both
  * call these, so a dragged corner and a typed number land on the same grid, and the grid is the one the engine rounds to
- * (`fit_roi` in rustflare-core): the size rounds DOWN to the steps, the corner to the NEAREST step, and the window stays inside the sensor.
+ * (`fit_roi` in skyctl-core): the size rounds DOWN to the steps, the corner to the NEAREST step, and the window stays inside the sensor.
  */
 
 export type Rect = { x: number; y: number; w: number; h: number }

@@ -1,7 +1,7 @@
 #!/bin/bash
 # The end-time estimate against the real finish, and "send the mount home when finished", for a repeated recording and for lanes.
-R="$(cd "$(dirname "$0")/../.." && pwd)"; T="${TMPDIR:-/tmp}/rustflare-sim/eta-home"; rm -rf "$T"; mkdir -p "$T/data"
-"$R/target/release/rustflare-server" --bind 127.0.0.1:18122 --web-dir "$R/web/dist" --data-dir "$T/data" --config-file "$T/c.json" >"$T/log" 2>&1 & PID=$!
+R="$(cd "$(dirname "$0")/../.." && pwd)"; T="${TMPDIR:-/tmp}/skyctl-sim/eta-home"; rm -rf "$T"; mkdir -p "$T/data"
+"$R/target/release/skyctl-server" --bind 127.0.0.1:18122 --web-dir "$R/web/dist" --data-dir "$T/data" --config-file "$T/c.json" >"$T/log" 2>&1 & PID=$!
 trap 'kill $PID 2>/dev/null' EXIT; sleep 1.5
 A=http://127.0.0.1:18122/api; J='content-type: application/json'
 post(){ curl -s -X "$1" -H "$J" -d "${3:-{\}}" "$A$2"; echo; }

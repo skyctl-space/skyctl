@@ -10,7 +10,7 @@
 //!
 //! Identified on a real Pro (firmware 107) with `>H#`, `>V#` and `>S#` only: opening, closing and the light are not yet tried.
 
-use rustflare_core::{CapState, Error, FlatCover, FlatCoverDriver, FlatCoverInfo, FlatCoverState, Result};
+use skyctl_core::{CapState, Error, FlatCover, FlatCoverDriver, FlatCoverInfo, FlatCoverState, Result};
 use std::io::{Read, Write};
 use std::time::Duration;
 
@@ -174,7 +174,7 @@ impl FlatCoverDriver for GeminiCoverDriver {
 
     /// Lists the CH340 serial ports without opening them (opening restarts the board): which one is a flat panel only the handshake says.
     fn enumerate(&self) -> Result<Vec<FlatCoverInfo>> {
-        Ok(rustflare_focuser::gemini::ch340_ports()
+        Ok(skyctl_focuser::gemini::ch340_ports()
             .into_iter()
             .map(|(path, label)| {
                 let name = if path.contains("/by-path/") { format!("Gemini flip-flat ({label})") } else { "Gemini flip-flat (serial port)".into() };
@@ -184,7 +184,7 @@ impl FlatCoverDriver for GeminiCoverDriver {
     }
 
     fn open(&self, id: &str) -> Result<Box<dyn FlatCover>> {
-        let port = rustflare_core::serial::open_simple(id, BAUD, TIMEOUT).map_err(|e| Error::Cover(format!("opening {id}: {e}")))?;
+        let port = skyctl_core::serial::open_simple(id, BAUD, TIMEOUT).map_err(|e| Error::Cover(format!("opening {id}: {e}")))?;
         // a CH340 board restarts when the port opens: give it a moment before the first question
         std::thread::sleep(Duration::from_millis(1500));
         Ok(Box::new(GeminiCover::new(port)?))

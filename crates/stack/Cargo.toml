@@ -1,22 +1,22 @@
 [package]
-name = "rustflare-stack"
+name = "skyctl-stack"
 publish = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Lucky-imaging stacker for RustFlare recordings: rank frames, align, stack, write FITS"
+description = "Lucky-imaging stacker for SkyCtl recordings: rank frames, align, stack, write FITS"
 
 [lib]
-name = "rustflare_stack"
+name = "skyctl_stack"
 
 [[bin]]
-name = "rustflare-stack"
+name = "skyctl-stack"
 path = "src/main.rs"
 
 [dependencies]
 rustfft = "6"
 realfft = "3"
-rustflare-ring.workspace = true
+skyctl-ring.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -25,5 +25,5 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 libc = "0.2"
 
 [dev-dependencies]
-rustflare-core.workspace = true
-rustflare-capture.workspace = true
+skyctl-core.workspace = true
+skyctl-capture.workspace = true

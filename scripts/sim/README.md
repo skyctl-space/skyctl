@@ -3,7 +3,7 @@
 Each script starts its own server on the simulators, drives it through the real HTTP API and prints what happened. They exist because the interesting bugs (shadows, clouds, lane recordings, flips) only show up when several parts run together over time. Build first:
 
 ```sh
-cargo build --release -p rustflare-server
+cargo build --release -p skyctl-server
 (cd web && npm ci && npm run build)
 scripts/sim/<name>.sh
 ```
@@ -22,4 +22,4 @@ scripts/sim/<name>.sh
 | `focus.sh` | focus assist: sharp scores higher than defocused |
 | `mask.sh` | the coronagraph mask only affects the prominence lane |
 
-The simulators (`rustflare-core::sim`, `rustflare-camera::simulator`, `rustflare-mount::simulator`) have tunable drift and a defocus and zoom control; the mock-I/O tests for the real protocols are in the mount crate.
+The simulators (`skyctl-core::sim`, `skyctl-camera::simulator`, `skyctl-mount::simulator`) have tunable drift and a defocus and zoom control; the mock-I/O tests for the real protocols are in the mount crate.

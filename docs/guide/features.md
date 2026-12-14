@@ -37,7 +37,7 @@
 **Running it**
 - Installs and upgrades as a Debian package (a `.deb` from the releases page, or the signed apt repository; releases are made by pushing a tag, a build from your own checkout is installed with `scripts/pi-deploy.sh`); settings (site, optical setups, flats, guiding, storage, UI layout) survive reboots; auto-reconnect of camera and mount.
 - **User guide** with screenshots: [docs/guide/](docs/index.md), published at https://ddompe.github.io/rustflare/manual/. Start with [Getting started](docs/guide/getting-started.md); problems are covered in [Troubleshooting](docs/guide/troubleshooting.md).
-- **Field Wi-Fi hotspot** (`rustflare-hotspot`) for use without a network, with an automatic way back to the previous Wi-Fi ([docs/guide/hotspot.md](docs/guide/hotspot.md)).
+- **Field Wi-Fi hotspot** (`skyctl-hotspot`) for use without a network, with an automatic way back to the previous Wi-Fi ([docs/guide/hotspot.md](docs/guide/hotspot.md)).
 - Opt-in **session log** (what the tracker and guider saw, plus small frames) and a replay test harness for building regression fixtures from real sessions.
 - Optional **password** (HTTP Basic; over plain http it is not encrypted, so use it on a network you trust).
 - Built-in simulators for the camera and mount (including a Moon, a planet and a cooled colour camera), so everything can be tried without hardware; Playwright browser tests (phone and desktop) run in CI.

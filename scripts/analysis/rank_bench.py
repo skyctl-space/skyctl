@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Rank bench: which frames does the stacker keep, and does brightness have anything to do with it?
 
-    scripts/analysis/rank_bench.py recording.ser [--stacker target/release/rustflare-stack] [--keep 10]
+    scripts/analysis/rank_bench.py recording.ser [--stacker target/release/skyctl-stack] [--keep 10]
 
-Runs `rustflare-stack stack <ser> --keep N --json --shifts` (a temporary output folder, nothing is written next to the recording), reads its
+Runs `skyctl-stack stack <ser> --keep N --json --shifts` (a temporary output folder, nothing is written next to the recording), reads its
 two lines of output (the kept frames as `idx:dx,dy`, then the JSON report with `score` per frame), measures each frame's mean brightness
 straight from the SER file, and prints a table: brightness against the recording's 90th percentile, score, kept or not, plus how the kept
 frames' brightness compares with the rest (the number the stacker stores as `kept_brightness_rel`). Standard library only.
@@ -50,7 +50,7 @@ def frame_brightness(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('ser')
-    ap.add_argument('--stacker', default=os.environ.get('RUSTFLARE_STACK', 'rustflare-stack'))
+    ap.add_argument('--stacker', default=os.environ.get('SKYCTL_STACK', 'skyctl-stack'))
     ap.add_argument('--keep', type=float, default=10.0, help='percent of the frames to keep (default 10)')
     ap.add_argument('--global', dest='glob', action='store_true', help='global alignment only (faster)')
     ap.add_argument('--rows', type=int, default=0, help='print only this many rows of the table (default all)')

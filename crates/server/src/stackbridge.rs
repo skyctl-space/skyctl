@@ -1,9 +1,9 @@
 //! The recorder's end of the link to the stacker (ADR 0019). The recorder listens on `stack.sock` in its settings folder; the stacker
-//! (`rustflare-stack watch`) connects, and keeps reconnecting if either side restarts. Over it go the frame ring's file descriptor and
+//! (`skyctl-stack watch`) connects, and keeps reconnecting if either side restarts. Over it go the frame ring's file descriptor and
 //! the burst jobs; back come the finished stacks. A broken link is reported as an event, never silently dropped: the engine falls back
 //! to writing the raw video of every burst that was waiting for a stack.
 
-use rustflare_ring::ipc::{self, Receiver};
+use skyctl_ring::ipc::{self, Receiver};
 use serde_json::Value;
 use std::os::fd::RawFd;
 use std::os::unix::net::{UnixListener, UnixStream};

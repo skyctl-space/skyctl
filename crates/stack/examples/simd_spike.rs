@@ -1,9 +1,9 @@
 //! Spike: how much do explicit NEON intrinsics buy on the stacker's per-pixel loops?
-//! Run: cargo run --release -p rustflare-stack --example simd_spike   (aarch64 only for the NEON variants)
+//! Run: cargo run --release -p skyctl-stack --example simd_spike   (aarch64 only for the NEON variants)
 
-use rustflare_stack::align::accumulate_shifted;
-use rustflare_stack::calib::Calibration;
-use rustflare_stack::image::{bin, sharpness};
+use skyctl_stack::align::accumulate_shifted;
+use skyctl_stack::calib::Calibration;
+use skyctl_stack::image::{bin, sharpness};
 use std::sync::Arc;
 use std::time::Instant;
 

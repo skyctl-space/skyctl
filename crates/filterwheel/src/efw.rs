@@ -11,12 +11,12 @@
 //! * Every call is made one at a time (the SDK is not documented as thread-safe) and inside a panic guard.
 
 use libloading::Library;
-use rustflare_core::{Error, FilterWheel, FilterWheelDriver, FilterWheelInfo, Result};
+use skyctl_core::{Error, FilterWheel, FilterWheelDriver, FilterWheelInfo, Result};
 use std::os::raw::{c_char, c_int};
 use std::sync::{Arc, Mutex, OnceLock};
 
 const DRIVER: &str = "efw";
-const INSTALL_HINT: &str = "ZWO's filter wheel library (libEFWFilter.so) was not found: the copy that ships with RustFlare (/opt/rustflare/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Install the package libasi (Ubuntu: multiverse, Debian: non-free) or set RUSTFLARE_EFW_LIB to the library's path, then restart the app";
+const INSTALL_HINT: &str = "ZWO's filter wheel library (libEFWFilter.so) was not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Install the package libasi (Ubuntu: multiverse, Debian: non-free) or set SKYCTL_EFW_LIB to the library's path, then restart the app";
 
 #[repr(C)]
 struct EfwInfo {
@@ -87,14 +87,14 @@ fn guard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| Err(Error::Camera(format!("ZWO EFW SDK: {}", panic_text(p.as_ref())))))
 }
 
-/// The library file names to try: the override, the copy that ships with RustFlare, then the Linux names (the macOS one only on macOS).
+/// The library file names to try: the override, the copy that ships with SkyCtl, then the Linux names (the macOS one only on macOS).
 fn candidate_names(over: Option<String>) -> Vec<String> {
-    candidates_in(over, &rustflare_core::vendorlib::bundled_dirs())
+    candidates_in(over, &skyctl_core::vendorlib::bundled_dirs())
 }
 
 fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
     let system: &[&str] = if cfg!(target_os = "macos") { &["libEFWFilter.dylib", "libEFWFilter.so", "libEFWFilter.so.1"] } else { &["libEFWFilter.so", "libEFWFilter.so.1"] };
-    rustflare_core::vendorlib::candidates(over, dirs, &["libEFWFilter.so"], system)
+    skyctl_core::vendorlib::candidates(over, dirs, &["libEFWFilter.so"], system)
 }
 
 /// True when the loader's words say that the file itself does not exist (as opposed to one that exists and cannot be loaded).
@@ -112,7 +112,7 @@ fn load_error(tried: &[(String, String)]) -> String {
     } else {
         format!(
             "ZWO's filter wheel library (libEFWFilter) was found but could not be loaded: {all}. This usually means the file is for another architecture, \
-             needs a library that is not installed (libstdc++, libudev), or is too old: if it is not the copy bundled with RustFlare, remove it or unset RUSTFLARE_EFW_LIB"
+             needs a library that is not installed (libstdc++, libudev), or is too old: if it is not the copy bundled with SkyCtl, remove it or unset SKYCTL_EFW_LIB"
         )
     }
 }
@@ -126,7 +126,7 @@ impl Sdk {
             #[cfg(not(unix))]
             { let _ = n; None }
         });
-        Self::load_from(&candidate_names(std::env::var("RUSTFLARE_EFW_LIB").ok()), udev)
+        Self::load_from(&candidate_names(std::env::var("SKYCTL_EFW_LIB").ok()), udev)
     }
 
     fn load_from(names: &[String], udev: Option<Library>) -> std::result::Result<Sdk, String> {
@@ -135,7 +135,7 @@ impl Sdk {
             // SAFETY: loading a vendor shared library runs its initialisers; that is the point.
             match unsafe { Library::new(n) } {
                 Ok(l) => {
-                    log::info!("ZWO filter wheel library loaded from {n}{}", rustflare_core::vendorlib::origin_note(n));
+                    log::info!("ZWO filter wheel library loaded from {n}{}", skyctl_core::vendorlib::origin_note(n));
                     return Self::bind(l, udev);
                 }
                 Err(e) => tried.push((n.clone(), e.to_string())),
@@ -526,13 +526,13 @@ mod tests {
     #[test]
     fn the_driver_without_the_library_lists_nothing_and_refuses_to_open() {
         let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        std::env::set_var("RUSTFLARE_EFW_LIB", "/nonexistent/libEFWFilter.so");
+        std::env::set_var("SKYCTL_EFW_LIB", "/nonexistent/libEFWFilter.so");
         // (a machine that really has libEFWFilter installed loads it: only test where it does not)
         if sdk().is_err() {
             assert!(EfwDriver.enumerate().unwrap().is_empty());
             assert!(EfwDriver.open("0").is_err());
             assert!(sdk_error().unwrap().contains("/nonexistent/libEFWFilter.so"));
         }
-        std::env::remove_var("RUSTFLARE_EFW_LIB");
+        std::env::remove_var("SKYCTL_EFW_LIB");
     }
 }

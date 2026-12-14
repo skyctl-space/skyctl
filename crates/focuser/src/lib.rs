@@ -1,4 +1,4 @@
-//! Focuser drivers. Add a new focuser by implementing `FocuserDriver` / `Focuser` from `rustflare-core` and registering it in [`drivers`].
+//! Focuser drivers. Add a new focuser by implementing `FocuserDriver` / `Focuser` from `skyctl-core` and registering it in [`drivers`].
 
 pub mod gemini;
 pub mod qfocuser;
@@ -6,7 +6,7 @@ pub mod simulator;
 #[cfg(feature = "eaf")]
 pub mod eaf;
 
-use rustflare_core::FocuserDriver;
+use skyctl_core::FocuserDriver;
 
 /// All drivers compiled into this build.
 pub fn drivers() -> Vec<Box<dyn FocuserDriver>> {

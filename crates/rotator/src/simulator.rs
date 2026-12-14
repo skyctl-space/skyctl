@@ -5,7 +5,7 @@
 //! `flaky-<n>` is a rotator that can be unplugged and plugged in again under another id ([`flaky`], for the tests of the reconnection; it is
 //! listed only after [`flaky::arm`]).
 
-use rustflare_core::{Error, Result, Rotator, RotatorDriver, RotatorInfo, RotatorState};
+use skyctl_core::{Error, Result, Rotator, RotatorDriver, RotatorInfo, RotatorState};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Instant;
 

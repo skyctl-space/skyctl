@@ -1,4 +1,4 @@
-//! Rustflare server: camera + mount + tracking + capture, controlled from a web page.
+//! SkyCtl server: camera + mount + tracking + capture, controlled from a web page.
 
 mod api;
 mod openapi;
@@ -59,23 +59,23 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(version, about)]
 struct Args {
-    /// Address to listen on (plain HTTP). Without RUSTFLARE_PASSWORD there is no authentication: trusted networks only.
-    #[arg(long, default_value = "0.0.0.0:8080", env = "RUSTFLARE_BIND")]
+    /// Address to listen on (plain HTTP). Without SKYCTL_PASSWORD there is no authentication: trusted networks only.
+    #[arg(long, default_value = "0.0.0.0:8080", env = "SKYCTL_BIND")]
     bind: String,
     /// Default capture directory. A location chosen in the web UI (saved in --config-file) takes precedence.
-    #[arg(long, default_value = "data", env = "RUSTFLARE_DATA_DIR")]
+    #[arg(long, default_value = "data", env = "SKYCTL_DATA_DIR")]
     data_dir: PathBuf,
     /// Where settings chosen in the web UI are saved.
-    #[arg(long, default_value = "rustflare.json", env = "RUSTFLARE_CONFIG")]
+    #[arg(long, default_value = "skyctl.json", env = "SKYCTL_CONFIG")]
     config_file: PathBuf,
     /// Password for the web UI and API (HTTP Basic, any user name). Empty: no password.
-    #[arg(long, default_value = "", env = "RUSTFLARE_PASSWORD", hide_env_values = true)]
+    #[arg(long, default_value = "", env = "SKYCTL_PASSWORD", hide_env_values = true)]
     password: String,
     /// Built web UI (web/dist).
-    #[arg(long, default_value = "web/dist", env = "RUSTFLARE_WEB_DIR")]
+    #[arg(long, default_value = "web/dist", env = "SKYCTL_WEB_DIR")]
     web_dir: PathBuf,
     /// Test every camera that is plugged in (list, open, read the controls, take ten short frames), print what happened and exit. Run by
-    /// `rustflare-diag` with the app stopped; it runs in its own process, so a crashing camera library cannot take the app with it.
+    /// `skyctl-diag` with the app stopped; it runs in its own process, so a crashing camera library cannot take the app with it.
     #[arg(long)]
     diag_cameras: bool,
 }
@@ -128,7 +128,7 @@ async fn main() -> std::io::Result<()> {
         log::info!("shutting down");
     };
     let listener = tokio::net::TcpListener::bind(&args.bind).await?;
-    log::info!("Rustflare listening on http://{}", listener.local_addr()?);
+    log::info!("SkyCtl listening on http://{}", listener.local_addr()?);
     axum::serve(listener, app).with_graceful_shutdown(shutdown).await?;
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;

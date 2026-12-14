@@ -114,7 +114,7 @@ fn may_write(dir: &Path) -> Result<(), String> {
 
 /// Real check: create and delete a file. Only used when selecting a location or starting a capture.
 fn writable(dir: &Path) -> Result<(), String> {
-    let probe = dir.join(format!(".rustflare-write-test-{}", std::process::id()));
+    let probe = dir.join(format!(".skyctl-write-test-{}", std::process::id()));
     std::fs::write(&probe, b"x").map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&probe);
     Ok(())
@@ -341,7 +341,7 @@ impl Storage {
         if i.internal {
             if let Some(f) = i.free {
                 if f < i.reserve_bytes + MIN_FREE_BYTES {
-                    return Err(format!("the internal disk has {:.1} GB free and RustFlare keeps {:.0} GB of it free for the system: free some space, or lower the reserve in Settings > Storage", f as f64 / 1e9, i.reserve_bytes as f64 / 1e9));
+                    return Err(format!("the internal disk has {:.1} GB free and SkyCtl keeps {:.0} GB of it free for the system: free some space, or lower the reserve in Settings > Storage", f as f64 / 1e9, i.reserve_bytes as f64 / 1e9));
                 }
             }
         }
@@ -363,16 +363,16 @@ impl Storage {
         guard(i.free, i.internal, i.reserve_bytes, pending)
     }
 
-    /// Drives and other mounted volumes that could hold captures (target folder: `<mount>/rustflare`).
+    /// Drives and other mounted volumes that could hold captures (target folder: `<mount>/skyctl`).
     pub fn candidates(&self) -> Vec<Info> {
         let mounts = read_mounts();
         let mut internal = describe(&self.internal_dir, None, &mounts);
         self.mark_internal(&mut internal, &self.internal_dir, &mounts);
         let mut out = vec![internal];
         out.extend(mounts.iter().filter(|m| is_removable_mount(&m.point)).map(|m| {
-            // judged on the drive itself: the `rustflare` folder is created when selected
+            // judged on the drive itself: the `skyctl` folder is created when selected
             let mut i = describe(&m.point, Some(&m.point), &mounts);
-            i.path = m.point.join("rustflare").display().to_string();
+            i.path = m.point.join("skyctl").display().to_string();
             i
         }));
         // another disk or partition of the computer itself (a mini PC with a small system partition and a big `/home`)
@@ -435,7 +435,7 @@ impl Storage {
             }
         }
         std::fs::create_dir_all(path).map_err(|e| format!("cannot create {}: {e}{}", path.display(), perm_hint(&e)))?;
-        writable(path).map_err(|e| format!("{} is not writable by the Rustflare service: {e}{}", path.display(), perm_hint_str(&e)))?;
+        writable(path).map_err(|e| format!("{} is not writable by the SkyCtl service: {e}{}", path.display(), perm_hint_str(&e)))?;
         let dir = path.canonicalize().map_err(|e| e.to_string())?;
         let mount = containing_mount(&dir, &mounts).cloned();
         let required_mount = mount.as_ref().map(|m| m.point.clone());
@@ -503,7 +503,7 @@ fn perm_hint(e: &std::io::Error) -> &'static str {
 fn perm_hint_str(e: &str) -> &'static str {
     if e.to_lowercase().contains("permission denied") { PERM_HINT } else { "" }
 }
-const PERM_HINT: &str = " (permission denied: auto-mounted drives belong to your login user; run `sudo rustflare-user <your-login>` to run the service as that user)";
+const PERM_HINT: &str = " (permission denied: auto-mounted drives belong to your login user; run `sudo skyctl-user <your-login>` to run the service as that user)";
 
 /// The USB link speed of the drive behind `/dev/sdX1` in Mbit/s (Linux only).
 #[cfg(target_os = "linux")]
@@ -613,13 +613,13 @@ fn is_other_internal_disk(m: &Mount) -> bool {
         && !["/boot", "/snap", "/var/snap", "/sys", "/proc", "/dev", "/run"].iter().any(|x| p.starts_with(x))
 }
 
-/// The account this service runs as (the installing user after `sudo apt install`, or `rustflare`), for the command a hint shows.
+/// The account this service runs as (the installing user after `sudo apt install`, or `skyctl`), for the command a hint shows.
 #[cfg(unix)]
 fn service_user() -> String {
     unsafe {
         let pw = libc::getpwuid(libc::geteuid());
         if pw.is_null() {
-            return "rustflare".into();
+            return "skyctl".into();
         }
         std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned()
     }
@@ -639,18 +639,18 @@ fn service_home() -> Option<PathBuf> {
 #[cfg(not(unix))]
 fn service_home() -> Option<PathBuf> { None }
 #[cfg(not(unix))]
-fn service_user() -> String { "rustflare".into() }
+fn service_user() -> String { "skyctl".into() }
 
 /// Where the folder for recordings goes on the partition mounted at `point`, and the folder that must be writable to make it: in the home of the
 /// account the service runs as when that home is on the partition, otherwise at the top of the partition.
 fn candidate_folder(point: &Path, home: Option<&Path>) -> (PathBuf, PathBuf) {
     match home {
-        Some(h) if h.starts_with(point) && h != point => (h.join("rustflare"), h.to_path_buf()),
-        _ => (point.join("rustflare"), point.to_path_buf()),
+        Some(h) if h.starts_with(point) && h != point => (h.join("skyctl"), h.to_path_buf()),
+        _ => (point.join("skyctl"), point.to_path_buf()),
     }
 }
 
-/// The entry for another internal disk: captures go in `<mount>/rustflare`. The service runs as its own user, so when the folder cannot
+/// The entry for another internal disk: captures go in `<mount>/skyctl`. The service runs as its own user, so when the folder cannot
 /// be made the entry says which command makes it (a disk mounted at `/home` belongs to root).
 fn other_disk_candidate(m: &Mount, mounts: &[Mount]) -> Info {
     // the home of the account this service runs as, when it is on this partition: that account can make a folder there without any command
@@ -755,7 +755,7 @@ mod tests {
 
     #[test]
     fn select_persists_and_reloads() {
-        let base = std::env::temp_dir().join(format!("rustflare-storage-test-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("skyctl-storage-test-{}", std::process::id()));
         let cfg = base.join("cfg.json");
         std::fs::create_dir_all(&base).unwrap();
         let st = Storage::load(cfg.clone(), base.join("default"));
@@ -785,11 +785,11 @@ mod tests {
     #[test]
     fn the_folder_goes_in_the_service_accounts_home_when_that_is_on_the_partition() {
         let (dir, parent) = candidate_folder(Path::new("/home"), Some(Path::new("/home/jose")));
-        assert_eq!((dir, parent), (PathBuf::from("/home/jose/rustflare"), PathBuf::from("/home/jose")));
+        assert_eq!((dir, parent), (PathBuf::from("/home/jose/skyctl"), PathBuf::from("/home/jose")));
         // a home on another partition, no home, or a home that is the mount point itself: the top of the partition
-        assert_eq!(candidate_folder(Path::new("/data"), Some(Path::new("/home/jose"))).0, PathBuf::from("/data/rustflare"));
-        assert_eq!(candidate_folder(Path::new("/data"), None).0, PathBuf::from("/data/rustflare"));
-        assert_eq!(candidate_folder(Path::new("/home"), Some(Path::new("/home"))).0, PathBuf::from("/home/rustflare"));
+        assert_eq!(candidate_folder(Path::new("/data"), Some(Path::new("/home/jose"))).0, PathBuf::from("/data/skyctl"));
+        assert_eq!(candidate_folder(Path::new("/data"), None).0, PathBuf::from("/data/skyctl"));
+        assert_eq!(candidate_folder(Path::new("/home"), Some(Path::new("/home"))).0, PathBuf::from("/home/skyctl"));
     }
 
     #[test]
@@ -817,8 +817,8 @@ mod tests {
         let usb = Mount { device: "/dev/sda1".into(), point: "/media/me/DRIVE".into(), fstype: "exfat".into(), read_only: false };
         // a folder under a tmpfs /tmp is on the root disk, not on a drive; a real drive still is one
         let m = [sd.clone(), tmp.clone(), usb.clone()];
-        assert!(containing_mount(Path::new("/tmp/rustflare-test/data"), &m).is_none());
-        assert_eq!(containing_mount(Path::new("/media/me/DRIVE/rustflare"), &m).unwrap().fstype, "exfat");
+        assert!(containing_mount(Path::new("/tmp/skyctl-test/data"), &m).is_none());
+        assert_eq!(containing_mount(Path::new("/media/me/DRIVE/skyctl"), &m).unwrap().fstype, "exfat");
         // the Pi's SD card keeps its name, a mini PC's disk does not claim to be one
         assert_eq!(internal_label(&[sd, tmp.clone()]), "Internal storage (SD card)");
         assert_eq!(internal_label(&[nvme, tmp]), "Internal storage");
@@ -830,23 +830,23 @@ mod tests {
     #[test]
     fn a_drive_is_found_again_by_its_uuid_whatever_its_mount_name() {
         let uuids = |d: &str| match d { "/dev/sda1" => Some("ABCD-1234".to_string()), "/dev/sdb1" => Some("FFFF-0000".to_string()), _ => None };
-        let rel = Path::new("rustflare");
+        let rel = Path::new("skyctl");
         // mounted as ASTRODRIVE
         let m1 = [mount("/dev/mmcblk0p2", "/"), mount("/dev/sda1", "/media/astropi/ASTRODRIVE")];
-        assert_eq!(resolve_uuid("ABCD-1234", rel, &m1, &uuids), Some((PathBuf::from("/media/astropi/ASTRODRIVE/rustflare"), PathBuf::from("/media/astropi/ASTRODRIVE"))));
+        assert_eq!(resolve_uuid("ABCD-1234", rel, &m1, &uuids), Some((PathBuf::from("/media/astropi/ASTRODRIVE/skyctl"), PathBuf::from("/media/astropi/ASTRODRIVE"))));
         // the same drive, now mounted as ASTRODRIVE1, and another drive that must not be confused with it
         let m2 = [mount("/dev/sdb1", "/media/astropi/ASTRODRIVE"), mount("/dev/sda1", "/media/astropi/ASTRODRIVE1")];
-        assert_eq!(resolve_uuid("ABCD-1234", rel, &m2, &uuids).unwrap().0, PathBuf::from("/media/astropi/ASTRODRIVE1/rustflare"));
+        assert_eq!(resolve_uuid("ABCD-1234", rel, &m2, &uuids).unwrap().0, PathBuf::from("/media/astropi/ASTRODRIVE1/skyctl"));
         // not mounted at all
         assert_eq!(resolve_uuid("ABCD-1234", rel, &[mount("/dev/mmcblk0p2", "/")], &uuids), None);
     }
 
     #[test]
     fn an_old_setting_follows_a_renamed_mount_only_when_it_is_unambiguous() {
-        let old = removable_root(Path::new("/media/astropi/ASTRODRIVE/rustflare")).unwrap();
+        let old = removable_root(Path::new("/media/astropi/ASTRODRIVE/skyctl")).unwrap();
         assert_eq!(old, PathBuf::from("/media/astropi/ASTRODRIVE"));
         assert_eq!(removable_root(Path::new("/run/media/pi/DISK/x/y")).unwrap(), PathBuf::from("/run/media/pi/DISK"));
-        assert_eq!(removable_root(Path::new("/var/lib/rustflare/captures")), None);
+        assert_eq!(removable_root(Path::new("/var/lib/skyctl/captures")), None);
         let one = [mount("/dev/sda1", "/media/astropi/ASTRODRIVE1"), mount("/dev/sdc1", "/media/astropi/OTHER")];
         assert_eq!(renamed_mount(&old, &one).unwrap().point, PathBuf::from("/media/astropi/ASTRODRIVE1"));
         let two = [mount("/dev/sda1", "/media/astropi/ASTRODRIVE1"), mount("/dev/sdb1", "/media/astropi/ASTRODRIVE2")];
@@ -899,7 +899,7 @@ mod tests {
     #[test]
     fn removed_drive_is_unavailable() {
         let mounts = parse_mounts("/dev/a / ext4 rw 0 0\n");
-        let i = describe(Path::new("/media/u/DRIVE/rustflare"), Some(Path::new("/media/u/DRIVE")), &mounts);
+        let i = describe(Path::new("/media/u/DRIVE/skyctl"), Some(Path::new("/media/u/DRIVE")), &mounts);
         assert!(!i.available);
         assert!(i.problem.unwrap().contains("not mounted"));
     }

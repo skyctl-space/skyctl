@@ -5,7 +5,7 @@
 //! or trust a device, and the device object is removed again on disconnect so nothing stays behind in BlueZ.
 
 use super::{is_mount, BleDevice, Gatt, CHAR_UUID};
-use rustflare_core::{Error, Result};
+use skyctl_core::{Error, Result};
 use std::collections::HashMap;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};

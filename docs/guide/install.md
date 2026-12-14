@@ -1,6 +1,6 @@
 # Installation guide
 
-From a blank memory card to the RustFlare screen on your phone, about twenty minutes. You do this once. Everything runs on a computer at the telescope, usually a **Raspberry Pi**; you control it from a phone, tablet or computer on the same network.
+From a blank memory card to the SkyCtl screen on your phone, about twenty minutes. You do this once. Everything runs on a computer at the telescope, usually a **Raspberry Pi**; you control it from a phone, tablet or computer on the same network.
 
 ## Choose your path
 
@@ -58,28 +58,28 @@ sudo apt update && sudo apt full-upgrade -y
 1. Install **Debian 12 or newer, or Ubuntu 22.04 or newer** (a server install without a desktop is fine and lighter; a desktop is fine too). Give it a **host name** such as `astropi` (the address `astropi.local` on your phone), and set the **time zone**.
 2. Make sure it is on your network, and bring it up to date once: `sudo apt update && sudo apt full-upgrade -y`. For remote login install `openssh-server` and use `ssh <user>@<host name>.local` as in step 2.
 3. Install the extras you need (the program installs the rest itself, and ships the camera libraries of ZWO, Player One, ToupTek and QHY; a QHY camera is supported but untested): `sudo apt install avahi-daemon` for the `.local` name; `bluez` for a Bluetooth mount. The exact commands, and a firewall and `brltty` note, are in [A Linux computer](linux-computer.md#the-dependencies-by-apt).
-4. A **laptop**: keep the adapter plugged in; RustFlare shows the battery and stops and saves a recording before it runs flat. A **virtual machine**: pass the camera's and the mount's USB devices through to it, and use bridged networking ([details](linux-computer.md#a-virtual-machine)).
+4. A **laptop**: keep the adapter plugged in; SkyCtl shows the battery and stops and saves a recording before it runs flat. A **virtual machine**: pass the camera's and the mount's USB devices through to it, and use bridged networking ([details](linux-computer.md#a-virtual-machine)).
 
-## 3. Install RustFlare (both paths)
+## 3. Install SkyCtl (both paths)
 
 **From the signed apt repository (recommended: later updates are one command).** On the Pi or the Linux computer (the architecture, arm64 or amd64, is filled in for you):
 
 ```sh
-curl -fsSL https://ddompe.github.io/rustflare/rustflare.gpg | sudo tee /usr/share/keyrings/rustflare.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/rustflare.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/rustflare.list
-sudo apt update && sudo apt install rustflare
+curl -fsSL https://ddompe.github.io/rustflare/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+sudo apt update && sudo apt install skyctl
 ```
 
 **Or from a downloaded package** (for a Pi with no internet of its own, or to pick a version). Download the `.deb` and `SHA256SUMS` from the [releases page](https://github.com/ddompe/rustflare/releases/latest) on your computer, copy them to the Pi with `scp`, and on the Pi:
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing     # must print OK for the package
-sudo apt install ./rustflare_*_$(dpkg --print-architecture).deb
+sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb
 ```
 
 (The release has a package for each architecture: the Pi's is `arm64`, a normal PC's is `amd64`; the command above picks yours.)
 
-The package installs the recorder and the stacker as services that start by themselves at every boot, the camera and mount permissions, and the helper commands `rustflare-check`, `rustflare-hotspot`, `rustflare-user` and `rustflare-diag` (collects what we need to find a problem: [Sending us diagnostics](sending-diagnostics.md)). If you installed as a normal user, the services run as that user so they can write to the drives the desktop mounts for you.
+The package installs the recorder and the stacker as services that start by themselves at every boot, the camera and mount permissions, and the helper commands `skyctl-check`, `skyctl-hotspot`, `skyctl-user` and `skyctl-diag` (collects what we need to find a problem: [Sending us diagnostics](sending-diagnostics.md)). If you installed as a normal user, the services run as that user so they can write to the drives the desktop mounts for you.
 
 Open `http://<host name>.local:8080/` in a browser on any device on the same network. You should see the live view. Without a camera, open the **Camera** tab and choose the *Simulated solar camera* to look around.
 
@@ -88,7 +88,7 @@ Open `http://<host name>.local:8080/` in a browser on any device on the same net
 
 ## 4. A password, if you want one
 
-The service answers on plain HTTP, `http://<host name>.local:8080`. Adding RustFlare to the Home Screen of a phone is in [Phone setup](phone-setup.md). The page is not a secure page, so a browser will not share a phone's location: type the latitude and longitude.
+The service answers on plain HTTP, `http://<host name>.local:8080`. Adding SkyCtl to the Home Screen of a phone is in [Phone setup](phone-setup.md). The page is not a secure page, so a browser will not share a phone's location: type the latitude and longitude.
 
 To set a password, see [Phone setup, Password](phone-setup.md#password). On a plain http page the password is not encrypted: use it on a network you trust.
 
@@ -97,14 +97,14 @@ To set a password, see [Phone setup, Password](phone-setup.md#password). On a pl
 Follow [Setting up the Pi](pi-setup.md): the capture drive (the camera on a blue USB 3 port, a fast drive on the other blue port), the RAM buffer for your Pi's memory, and one reboot for the stacker's memory limit. Then:
 
 ```sh
-rustflare-check
+skyctl-check
 ```
 
 It changes nothing and prints OK, WARN or FAIL for each item, with what to do about a warning. Run it any time something seems off.
 
 ## 5B. The drive and a check (path B)
 
-Plug in the recording drive (a USB 3 SSD is fine here; the Pi's USB 2 advice does not apply), select it in *Settings, Storage* and set the RAM buffer in *Settings, Advanced* (4 to 8 GB on a 16 GB machine). Then run `rustflare-check`, which prints OK, WARN or FAIL for each item. The Pi-specific lines (the supply) only appear where `vcgencmd` exists; a warning about a Pi-only setting can be ignored. More in [A Linux computer](linux-computer.md).
+Plug in the recording drive (a USB 3 SSD is fine here; the Pi's USB 2 advice does not apply), select it in *Settings, Storage* and set the RAM buffer in *Settings, Advanced* (4 to 8 GB on a 16 GB machine). Then run `skyctl-check`, which prints OK, WARN or FAIL for each item. The Pi-specific lines (the supply) only appear where `vcgencmd` exists; a warning about a Pi-only setting can be ignored. More in [A Linux computer](linux-computer.md).
 
 ## 6. Connect the equipment and set up the site
 
@@ -118,6 +118,6 @@ At a dark site with no Wi-Fi, use the Pi's own hotspot: [Field networking](hotsp
 
 ## Updating, and when something is wrong
 
-- Update with `sudo apt update && sudo apt install rustflare` (or the `apt install ./...deb` command with a newer package), with the Pi idle: [Updating](updating.md). Your settings and recordings stay.
-- The address does not open: check `systemctl status rustflare` on the Pi, and see [Troubleshooting](troubleshooting.md). The log is `journalctl -u rustflare -e`.
-- Remove it with `sudo apt remove rustflare`; `sudo apt purge rustflare` also deletes `/etc/default/rustflare` (the password and addresses you set there). Your settings, what is in `/var/lib/rustflare`, and the recordings on your drive, are deliberately kept either way.
+- Update with `sudo apt update && sudo apt install skyctl` (or the `apt install ./...deb` command with a newer package), with the Pi idle: [Updating](updating.md). Your settings and recordings stay.
+- The address does not open: check `systemctl status skyctl` on the Pi, and see [Troubleshooting](troubleshooting.md). The log is `journalctl -u skyctl -e`.
+- Remove it with `sudo apt remove skyctl`; `sudo apt purge skyctl` also deletes `/etc/default/skyctl` (the password and addresses you set there). Your settings, what is in `/var/lib/skyctl`, and the recordings on your drive, are deliberately kept either way.

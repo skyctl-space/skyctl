@@ -22,7 +22,7 @@ One per recording folder; it says which library dark and flat calibrate each rec
    "flat": {"file": null, "match": "none", "differs": [], "size": null}}]}
 ```
 
-`POST /api/catalog/export` (`{"path"}`, also *Export with calibration* in the Files screen) copies the dark and flat files the catalog names into `calibration/` inside the folder and points the catalog at the copies (`"exported": true`), so the folder is complete when copied to another computer; refreshing the catalog points it back at the library. The stacker (`rustflare-stack`) reads the catalog: it applies the dark and flat marked `exact`, names a `nearest` one in the stack's notes without applying it, and uses its configured darks and flat only when the catalog has nothing exact.
+`POST /api/catalog/export` (`{"path"}`, also *Export with calibration* in the Files screen) copies the dark and flat files the catalog names into `calibration/` inside the folder and points the catalog at the copies (`"exported": true`), so the folder is complete when copied to another computer; refreshing the catalog points it back at the library. The stacker (`skyctl-stack`) reads the catalog: it applies the dark and flat marked `exact`, names a `nearest` one in the stack's notes without applying it, and uses its configured darks and flat only when the catalog has nothing exact.
 
 `match` is `exact` (nothing differs), `nearest` (the fewest differences, named in `differs`) or `none`. Of equal matches the closest sensor temperature and then the newest wins. A recording whose note has no settings (made before the key was written) is listed with `none` and a `why`.
 
@@ -53,14 +53,14 @@ Choose where captures go in **Settings > Storage** (*Save to*): detected USB dri
 - **The Pi's own SD card** is offered in the Storage panel as *Internal storage (SD card)* (*Keep this much free*). Use it for a short, fast event or for the stack-only and best-frames modes, not for long full-rate recordings: it writes at roughly 30 to 90 MB/s, so the RAM buffer fills in seconds. A **reserve** (8 GB by default, 2 to 100 GB, *Keep this much free* in the panel) is always kept free for the system, its logs and settings: a recording will not start without it and stops cleanly before it would use it, counting the frames still in memory that have yet to be written (`PUT /api/storage/reserve`).
 - A removed drive is **never silently replaced by the SD card**: captures refuse to start until it is back, and a running capture stops cleanly and keeps its frames.
 - Capturing stops (cleanly) when less than 50 MB is free; starting needs 200 MB.
-- **FAT32** (most factory-formatted sticks): a file cannot exceed 4 GB. RustFlare detects this and **splits SER files into `_part2`, `_part3`…**; PNG folders are unaffected. For long sequences exFAT or ext4 is better (RustFlare never formats a drive). A drive pulled without ejecting, or one the kernel mounted read-only after errors, is reported in words in the Storage panel with what to do.
-- The service must be able to write to the drive: after `sudo apt install` it runs as the installing user, which owns auto-mounted drives. Otherwise: `sudo rustflare-user <your-login>`.
+- **FAT32** (most factory-formatted sticks): a file cannot exceed 4 GB. SkyCtl detects this and **splits SER files into `_part2`, `_part3`…**; PNG folders are unaffected. For long sequences exFAT or ext4 is better (SkyCtl never formats a drive). A drive pulled without ejecting, or one the kernel mounted read-only after errors, is reported in words in the Storage panel with what to do.
+- The service must be able to write to the drive: after `sudo apt install` it runs as the installing user, which owns auto-mounted drives. Otherwise: `sudo skyctl-user <your-login>`.
 
 ## Flats
 
 1. Point at a uniform source (diffuser over the aperture, or defocused sky). Leave the optical train and focus as for your lights.
 2. Choose frame count and target level (default 50 % of full scale).
-3. RustFlare stops tracking and guiding, then adjusts exposure, measuring the mean level and rescaling exposure, backing off hard if the frame clips, until the mean is within ±5 % of the target. Then it records the frames, writes the master, and **restores your previous exposure**.
+3. SkyCtl stops tracking and guiding, then adjusts exposure, measuring the mean level and rescaling exposure, backing off hard if the frame clips, until the mean is within ±5 % of the target. Then it records the frames, writes the master, and **restores your previous exposure**.
 4. If the level cannot be reached within the camera's exposure range it stops with an explanatory error (e.g. "too bright even at minimum exposure": add more diffusion or reduce gain).
 
 The sidecar JSON records the flat exposure and final mean level so lights and flats can be matched (same gain/offset/format!).

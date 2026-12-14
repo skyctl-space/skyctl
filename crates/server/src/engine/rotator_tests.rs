@@ -3,7 +3,7 @@
 use super::*;
 
 fn engine_in(name: &str, pre: impl FnOnce(&std::path::Path)) -> (Handle, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("rustflare-rotator-test-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("skyctl-rotator-test-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     pre(&dir);
@@ -135,8 +135,8 @@ async fn the_rotator_does_not_move_during_a_recording_but_can_be_halted() {
 
 #[tokio::test]
 async fn a_rotator_that_is_plugged_in_again_under_another_id_is_found_by_its_serial_without_a_second_notice() {
-    rustflare_rotator::simulator::flaky::arm();
-    let first = rustflare_rotator::simulator::flaky::current_id();
+    skyctl_rotator::simulator::flaky::arm();
+    let first = skyctl_rotator::simulator::flaky::current_id();
     let (h, dir) = engine_in("reconnect", |d| {
         // remembered from an earlier run: the engine opens it by itself at the start
         crate::config::set(&d.join("cfg.json"), "startup", json!({ "enabled": true, "rotator": ["simulator", first], "rotator_identity": "simulator-flaky" })).unwrap();
@@ -146,12 +146,12 @@ async fn a_rotator_that_is_plugged_in_again_under_another_id_is_found_by_its_ser
     let r = rot(&h);
     assert_eq!((r.id.as_str(), r.offset_deg, r.label.as_deref()), (first.as_str(), 30.0, Some("Bench")));
     // the USB link drops: it is dropped with one notice
-    rustflare_rotator::simulator::flaky::unplug();
+    skyctl_rotator::simulator::flaky::unplug();
     until(&h, 10.0, "it is dropped", |s| s.rotator.is_none()).await;
     let n1 = h.status.borrow().notices.iter().filter(|n| n.text.contains("stopped answering")).count();
     assert_eq!(n1, 1);
     // it is back under another id: found again by the serial, with its settings
-    let second = rustflare_rotator::simulator::flaky::replug();
+    let second = skyctl_rotator::simulator::flaky::replug();
     assert_ne!(first, second);
     until(&h, 20.0, "it is found again", |s| s.rotator.is_some()).await;
     let r = rot(&h);
@@ -160,12 +160,12 @@ async fn a_rotator_that_is_plugged_in_again_under_another_id_is_found_by_its_ser
     let su = crate::config::read(&dir.join("cfg.json")).get("startup").cloned().unwrap();
     assert_eq!(su["rotator"], json!(["simulator", second]));
     // it drops again at once: no second notice (the log and the events have it)
-    rustflare_rotator::simulator::flaky::unplug();
+    skyctl_rotator::simulator::flaky::unplug();
     until(&h, 10.0, "it is dropped again", |s| s.rotator.is_none()).await;
     let n2 = h.status.borrow().notices.iter().filter(|n| n.text.contains("stopped answering")).count();
     assert_eq!(n2, 1, "a rotator that comes and goes says it once");
     // closing on purpose is not undone by the reconnection
-    let third = rustflare_rotator::simulator::flaky::replug();
+    let third = skyctl_rotator::simulator::flaky::replug();
     until(&h, 20.0, "it is found again", |s| s.rotator.is_some()).await;
     assert_eq!(rot(&h).id, third);
     h.call(Command::CloseRotator).await.unwrap();

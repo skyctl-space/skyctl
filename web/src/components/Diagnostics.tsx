@@ -13,8 +13,8 @@ type Diag = {
 }
 
 const kb = (b: number) => (b >= 1e6 ? t('diagnostics.b_mb', { b: (b / 1e6).toFixed(1) }) : t('diagnostics.value_kb', { value: Math.max(1, Math.round(b / 1e3)) }))
-/** "rustflare-diag-2026-12-08_143000.tgz" to "2026-12-08 14:30" (the name is local time). */
-const madeAt = (n: string) => n.replace(/^rustflare-diag-/, '').replace(/\.tgz$/, '').replace('_', ' ').replace(/(\d\d)(\d\d)(\d\d)$/, '$1:$2')
+/** "skyctl-diag-2026-12-08_143000.tgz" to "2026-12-08 14:30" (the name is local time). */
+const madeAt = (n: string) => n.replace(/^skyctl-diag-/, '').replace(/\.tgz$/, '').replace('_', ' ').replace(/(\d\d)(\d\d)(\d\d)$/, '$1:$2')
 
 /** One button that makes the file we ask for when something does not work, and one that downloads it: no terminal needed. */
 export function Diagnostics({ status }: { status: Status | null }) {

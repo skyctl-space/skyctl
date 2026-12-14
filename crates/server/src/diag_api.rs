@@ -1,7 +1,7 @@
 //! The Send diagnostics button: `GET /api/diag` (is it available, is a file being made, the newest file, what the crash recorder caught),
 //! `POST /api/diag/collect` (start the collection) and `GET /api/diag/download` (the newest file).
 //!
-//! The collection is `rustflare-diag` (scripts/rustflare-diag) run by systemd as root in a separate unit, because it reads the kernel log and the
+//! The collection is `skyctl-diag` (scripts/skyctl-diag) run by systemd as root in a separate unit, because it reads the kernel log and the
 //! USB devices; the app only starts the unit (a polkit rule written by the package allows exactly those two units) and reads the progress file the
 //! script writes. With the camera test the script stops this app for about a minute: the page waits and reconnects.
 
@@ -16,14 +16,14 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 fn dir() -> PathBuf {
-    PathBuf::from(std::env::var("RUSTFLARE_DIAG_DIR").unwrap_or_else(|_| "/var/lib/rustflare-diag".into()))
+    PathBuf::from(std::env::var("SKYCTL_DIAG_DIR").unwrap_or_else(|_| "/var/lib/skyctl-diag".into()))
 }
 
-const UNIT_FULL: &str = "rustflare-diag-collect.service";
-const UNIT_QUICK: &str = "rustflare-diag-collect-quick.service";
+const UNIT_FULL: &str = "skyctl-diag-collect.service";
+const UNIT_QUICK: &str = "skyctl-diag-collect-quick.service";
 
 fn unit_installed() -> bool {
-    std::env::var_os("RUSTFLARE_DIAG_DIR").is_some() || std::path::Path::new("/lib/systemd/system").join(UNIT_FULL).exists() || std::path::Path::new("/etc/systemd/system").join(UNIT_FULL).exists()
+    std::env::var_os("SKYCTL_DIAG_DIR").is_some() || std::path::Path::new("/lib/systemd/system").join(UNIT_FULL).exists() || std::path::Path::new("/etc/systemd/system").join(UNIT_FULL).exists()
 }
 
 fn systemctl_active(unit: &str) -> bool {
@@ -33,7 +33,7 @@ fn systemctl_active(unit: &str) -> bool {
 /// The newest bundle in the folder the unit writes to: (name, bytes).
 pub fn newest_bundle(d: &std::path::Path) -> Option<(String, u64)> {
     let mut v: Vec<_> = std::fs::read_dir(d.join("bundles")).ok()?.flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with("rustflare-diag-") && e.file_name().to_string_lossy().ends_with(".tgz"))
+        .filter(|e| e.file_name().to_string_lossy().starts_with("skyctl-diag-") && e.file_name().to_string_lossy().ends_with(".tgz"))
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.file_name().to_string_lossy().into_owned(), e.metadata().ok()?.len())))
         .collect();
     v.sort();
@@ -44,18 +44,18 @@ pub async fn get(State(_st): State<AppState>) -> Json<Value> {
     let d = dir();
     tokio::task::spawn_blocking(move || {
         if !unit_installed() {
-            return json!({ "available": false, "reason": "This needs the installed package (the Debian package installs the collector). On a computer started from a build folder, run rustflare-diag in a terminal." });
+            return json!({ "available": false, "reason": "This needs the installed package (the Debian package installs the collector). On a computer started from a build folder, run skyctl-diag in a terminal." });
         }
         let mut progress: Value = std::fs::read_to_string(d.join("progress.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
         let running_unit = systemctl_active(UNIT_FULL) || systemctl_active(UNIT_QUICK);
         // a progress file that says "running" while no unit runs is a collection that was cut short (a power cut, a stopped unit)
-        if progress["state"] == "running" && !running_unit && std::env::var_os("RUSTFLARE_DIAG_DIR").is_none() {
+        if progress["state"] == "running" && !running_unit && std::env::var_os("SKYCTL_DIAG_DIR").is_none() {
             progress["state"] = json!("failed");
             progress["error"] = json!("The collection stopped before it finished. Try again.");
         }
         let crashes = std::fs::read_dir(d.join("crashes")).map(|r| r.flatten().count()).unwrap_or(0);
         let newest = newest_bundle(&d).map(|(n, l)| json!({ "name": n, "bytes": l }));
-        json!({ "available": true, "progress": progress, "file": newest, "recorder": systemctl_active("rustflare-diag-watch.service"), "crashes": crashes })
+        json!({ "available": true, "progress": progress, "file": newest, "recorder": systemctl_active("skyctl-diag-watch.service"), "crashes": crashes })
     })
     .await
     .unwrap_or_else(|_| json!({ "available": false, "reason": "internal error" }))
@@ -115,11 +115,11 @@ mod tests {
         std::fs::create_dir_all(&b).unwrap();
         assert!(newest_bundle(&t).is_none());
         std::fs::write(b.join("notes.txt"), "x").unwrap();
-        std::fs::write(b.join("rustflare-diag-2026-12-08_100000.tgz"), "old").unwrap();
+        std::fs::write(b.join("skyctl-diag-2026-12-08_100000.tgz"), "old").unwrap();
         std::thread::sleep(std::time::Duration::from_millis(20));
-        std::fs::write(b.join("rustflare-diag-2026-12-08_110000.tgz"), "newer").unwrap();
+        std::fs::write(b.join("skyctl-diag-2026-12-08_110000.tgz"), "newer").unwrap();
         let (n, l) = newest_bundle(&t).unwrap();
-        assert_eq!((n.as_str(), l), ("rustflare-diag-2026-12-08_110000.tgz", 5));
+        assert_eq!((n.as_str(), l), ("skyctl-diag-2026-12-08_110000.tgz", 5));
         std::fs::remove_dir_all(&t).unwrap();
     }
 }

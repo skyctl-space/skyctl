@@ -1,0 +1,15 @@
+[Unit]
+Description=SkyCtl crash recorder (skyctl-diag): keeps evidence when the app ends or a USB device comes or goes
+After=skyctl.service
+
+# The package turns it on (it does almost nothing); `sudo skyctl-diag watch-off` turns it off.
+[Service]
+ExecStart=/usr/bin/skyctl-diag watch
+Restart=always
+RestartSec=5
+Nice=10
+StateDirectory=skyctl-diag
+StateDirectoryMode=0755
+
+[Install]
+WantedBy=multi-user.target

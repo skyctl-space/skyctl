@@ -9,7 +9,7 @@
 //!   * `stop()` no longer disables tracking (matches the `Mount` trait contract);
 //!   * generic over the I/O object so the protocol is unit-testable.
 
-use rustflare_core::{Axis, Error, LinkInfo, Mount, MountSiteTime, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
+use skyctl_core::{Axis, Error, LinkInfo, Mount, MountSiteTime, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -64,7 +64,7 @@ pub struct Zwo<P: Read + Write + Send> {
 
 impl Zwo<Box<dyn serialport::SerialPort>> {
     pub fn open(device: &str) -> Result<Self> {
-        let port = rustflare_core::serial::open(serialport::new(device, 9600)
+        let port = skyctl_core::serial::open(serialport::new(device, 9600)
             .data_bits(serialport::DataBits::Eight)
             .flow_control(serialport::FlowControl::None)
             .parity(serialport::Parity::None)
@@ -77,7 +77,7 @@ impl Zwo<Box<dyn serialport::SerialPort>> {
 
 /// Asks a serial port whether a ZWO mount is behind it (read-only: `:GVP#` at 9600 baud). Returns the model.
 pub fn probe(device: &str) -> Option<String> {
-    let mut port = rustflare_core::serial::open_simple(device, 9600, Duration::from_millis(400)).ok()?;
+    let mut port = skyctl_core::serial::open_simple(device, 9600, Duration::from_millis(400)).ok()?;
     let r = send(&mut port, ":GVP#", Reply::EndsWith(END_CHAR)).ok()?;
     match String::from_utf8_lossy(&r).as_ref() {
         m @ ("AM3" | "AM5") => Some(m.to_string()),

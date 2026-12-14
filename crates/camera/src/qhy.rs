@@ -2,7 +2,7 @@
 //! (`vendor/qhy/include/`), QHY's own samples and INDI's `indi-qhy` driver (behaviour only), and tested against a fake library (`tests/qhy_fake_library.rs`).
 //!
 //! Like the other vendor drivers the library is opened with `dlopen` (via `libloading`), never linked: the build works with no SDK and a missing one gives a
-//! friendly error. The `.deb` ships `libqhyccd.so` in `/opt/rustflare/lib` (ADR 0043 and 0054). Search order, first hit wins: `RUSTFLARE_QHY_LIB` (a full path), the
+//! friendly error. The `.deb` ships `libqhyccd.so` in `/opt/skyctl/lib` (ADR 0043 and 0054). Search order, first hit wins: `SKYCTL_QHY_LIB` (a full path), the
 //! bundled copy, then the system's names (QHY's own `install.sh` puts `libqhyccd.so.20` in `/usr/local/lib`, INDI's `libqhy` package in `/usr/lib/<triplet>`).
 //!
 //! What sets QHY apart, and what this file does about it:
@@ -12,7 +12,7 @@
 //!   [`ensure_ready`] calls it when a loader is on the bus and fewer cameras are listed than loaders. The firmware folder is the package's `qhy-firmware`, else
 //!   the system's `/lib/firmware/qhy`. A udev rule with `fxload` is the fallback for a model where this does not work (docs/reference/hardware.md).
 //! * **A cooler that may start by itself.** QHY's library has a setting (`disable_auto_cooler` in its `qhyccd.ini`, default `false`) about a cooler the SDK may
-//!   handle on its own after connecting. RustFlare leaves the library's default behaviour alone (the owner's decision of 2026-12-14, ADR 0055): it ships no
+//!   handle on its own after connecting. SkyCtl leaves the library's default behaviour alone (the owner's decision of 2026-12-14, ADR 0055): it ships no
 //!   `qhyccd.ini` and starts the library normally. The driver writes no cooler parameter on open, and after every open it READS the
 //!   cooler state and logs it ([`open_report`]), so a tester can say what the default does. The cooler is controlled ONLY when the USER turns it on or sets a target
 //!   in the app (stage B): the driver then writes the user's target (`CONTROL_COOLER`) and re-sends THAT target about once a second while the user has the cooler on (the SDK's
@@ -25,8 +25,8 @@
 //! Stage A (ADR 0055) was the uncooled planetary cameras; stage B adds the user's cooler control, the read modes and the wheel on the camera's own port.
 
 use libloading::Library;
-use rustflare_core::camera::*;
-use rustflare_core::{BayerPattern, Error, Frame, PixelFormat, Result};
+use skyctl_core::camera::*;
+use skyctl_core::{BayerPattern, Error, Frame, PixelFormat, Result};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,9 +40,9 @@ const DRIVER: &str = "qhy";
 /// USB vendor id of QHY's cameras, in the loader state and as cameras.
 pub const QHY_USB_VENDOR: u16 = 0x1618;
 
-const INSTALL_HINT: &str = "QHY SDK (libqhyccd) not found. The RustFlare package ships it in /opt/rustflare/lib (a package built without it, a developer build or another CPU architecture has none): \
+const INSTALL_HINT: &str = "QHY SDK (libqhyccd) not found. The SkyCtl package ships it in /opt/skyctl/lib (a package built without it, a developer build or another CPU architecture has none): \
 install INDI's libqhy package (on Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt install libqhy), or download QHY's SDK for Linux (qhyccd.com, Downloads), copy its libqhyccd.so.20 for this computer \
-to /usr/local/lib and run sudo ldconfig, or set RUSTFLARE_QHY_LIB to the full path of the file, then restart the app: sudo systemctl restart rustflare. Do NOT run the install.sh of QHY's SDK (it replaces the system's fxload)";
+to /usr/local/lib and run sudo ldconfig, or set SKYCTL_QHY_LIB to the full path of the file, then restart the app: sudo systemctl restart skyctl. Do NOT run the install.sh of QHY's SDK (it replaces the system's fxload)";
 
 const OK: u32 = 0;
 const ERR: u32 = 0xFFFF_FFFF;
@@ -214,9 +214,9 @@ pub(crate) fn loaders(devs: &[UsbId]) -> Vec<&UsbId> {
     devs.iter().filter(|d| LOADER_IDS.contains(&d.product)).collect()
 }
 
-/// Where the USB devices are listed: `/sys/bus/usb/devices`, or the folder named by `RUSTFLARE_USB_SYSFS` (a hook for the tests, which cannot plug anything in).
+/// Where the USB devices are listed: `/sys/bus/usb/devices`, or the folder named by `SKYCTL_USB_SYSFS` (a hook for the tests, which cannot plug anything in).
 pub fn usb_sysfs() -> PathBuf {
-    std::env::var_os("RUSTFLARE_USB_SYSFS").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/sys/bus/usb/devices"))
+    std::env::var_os("SKYCTL_USB_SYSFS").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/sys/bus/usb/devices"))
 }
 
 /// True when a QHY device (USB vendor 1618) is on the bus. Without a bus listing (not Linux) it says yes, so the library is asked.
@@ -228,8 +228,8 @@ pub fn qhy_usb_present() -> bool {
     !qhy_usb_devices(&d).is_empty()
 }
 
-/// The folders the firmware may be in, in the order they are tried: `RUSTFLARE_QHY_FIRMWARE`, the package's `qhy-firmware` (beside the binary, then in
-/// `/opt/rustflare/lib`), QHY's own `/lib/firmware/qhy` and the one of INDI's package.
+/// The folders the firmware may be in, in the order they are tried: `SKYCTL_QHY_FIRMWARE`, the package's `qhy-firmware` (beside the binary, then in
+/// `/opt/skyctl/lib`), QHY's own `/lib/firmware/qhy` and the one of INDI's package.
 pub(crate) fn firmware_candidates(over: Option<String>, dirs: &[PathBuf]) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = over.filter(|o| !o.trim().is_empty()).map(PathBuf::from).into_iter().collect();
     v.extend(dirs.iter().map(|d| d.join("qhy-firmware")));
@@ -250,7 +250,7 @@ pub(crate) fn firmware_dir_in(cands: &[PathBuf]) -> Option<PathBuf> {
 }
 
 fn firmware_dir() -> Option<PathBuf> {
-    firmware_dir_in(&firmware_candidates(std::env::var("RUSTFLARE_QHY_FIRMWARE").ok(), &rustflare_core::vendorlib::bundled_dirs()))
+    firmware_dir_in(&firmware_candidates(std::env::var("SKYCTL_QHY_FIRMWARE").ok(), &skyctl_core::vendorlib::bundled_dirs()))
 }
 
 // ------------------------------------------------------------------ the real library
@@ -335,13 +335,13 @@ fn cstr(a: &[c_char]) -> String {
 
 /// The names to try, in order: the override, the bundled copy, the system's names (the macOS name only on macOS).
 fn candidate_names(over: Option<String>) -> Vec<String> {
-    candidates_in(over, &rustflare_core::vendorlib::bundled_dirs())
+    candidates_in(over, &skyctl_core::vendorlib::bundled_dirs())
 }
 
 pub(crate) fn candidates_in(over: Option<String>, dirs: &[PathBuf]) -> Vec<String> {
     let over = over.filter(|p| !p.trim().is_empty());
     let system: &[&str] = if cfg!(target_os = "macos") { &["libqhyccd.dylib"] } else { &["libqhyccd.so.20", "libqhyccd.so"] };
-    rustflare_core::vendorlib::candidates(over, dirs, &["libqhyccd.so"], system)
+    skyctl_core::vendorlib::candidates(over, dirs, &["libqhyccd.so"], system)
 }
 
 /// The full path of a loaded library whose file name contains `part` (Linux: `/proc/self/maps`).
@@ -352,7 +352,7 @@ fn loaded_path(part: &str) -> Option<String> {
 
 impl Api {
     fn load() -> std::result::Result<Api, String> {
-        let names = candidate_names(std::env::var("RUSTFLARE_QHY_LIB").ok());
+        let names = candidate_names(std::env::var("SKYCTL_QHY_LIB").ok());
         // the FIRST failure is the one said: the override, else the bundled copy (the later names are fallbacks, and their errors would hide the real one)
         let mut first = String::new();
         for n in &names {
@@ -360,7 +360,7 @@ impl Api {
             match unsafe { Library::new(n) } {
                 Ok(l) => {
                     let a = Self::bind(l, n)?;
-                    log::info!("QHY SDK {} loaded from {}{}", a.build.as_deref().or(a.version.as_deref()).unwrap_or("(version unknown)"), a.path, rustflare_core::vendorlib::origin_note(&a.path));
+                    log::info!("QHY SDK {} loaded from {}{}", a.build.as_deref().or(a.version.as_deref()).unwrap_or("(version unknown)"), a.path, skyctl_core::vendorlib::origin_note(&a.path));
                     return Ok(a);
                 }
                 Err(e) => {
@@ -675,7 +675,7 @@ fn ensure_ready(a: &Api) -> Result<Vec<(String, String)>> {
         if !eligible.is_empty() {
             match firmware_dir() {
                 None => log::warn!(
-                    "QHY: {} camera(s) wait for firmware (USB 1618:{:04x}) and no firmware folder was found (the package's /opt/rustflare/lib/qhy-firmware, RUSTFLARE_QHY_FIRMWARE, or /lib/firmware/qhy): install the firmware, see the manual (Hardware, QHY)",
+                    "QHY: {} camera(s) wait for firmware (USB 1618:{:04x}) and no firmware folder was found (the package's /opt/skyctl/lib/qhy-firmware, SKYCTL_QHY_FIRMWARE, or /lib/firmware/qhy): install the firmware, see the manual (Hardware, QHY)",
                     waiting.len(),
                     waiting[0].product
                 ),
@@ -685,7 +685,7 @@ fn ensure_ready(a: &Api) -> Result<Vec<(String, String)>> {
                         None => log::warn!("QHY: this libqhyccd has no OSXInitQHYCCDFirmware: the firmware must come from a udev rule (see the manual, Hardware, QHY)"),
                         Some(rc) => {
                             log::info!("QHY: the firmware upload returned {rc:#x}");
-                            let end = Instant::now() + hook_ms("RUSTFLARE_QHY_FIRMWARE_WAIT_MS", 8000);
+                            let end = Instant::now() + hook_ms("SKYCTL_QHY_FIRMWARE_WAIT_MS", 8000);
                             while Instant::now() < end {
                                 std::thread::sleep(Duration::from_millis(250));
                                 list = a.scan();
@@ -864,7 +864,7 @@ impl QhyCam {
             cool_on: false,
             cool_target: None,
             cool_sent: Instant::now(),
-            cool_period: hook_ms("RUSTFLARE_QHY_COOLER_KEEPALIVE_MS", COOLER_KEEPALIVE.as_millis() as u64),
+            cool_period: hook_ms("SKYCTL_QHY_COOLER_KEEPALIVE_MS", COOLER_KEEPALIVE.as_millis() as u64),
             cool_warned: false,
             link: link.clone(),
             read_modes: vec![],
@@ -1073,14 +1073,14 @@ impl QhyCam {
             let target = if target.is_finite() && target.abs() < 150.0 { Some(target) } else { None };
             let on = pct.is_some_and(|p| p > 0.5);
             let line = format!(
-                "cooler present: power {} ({}), target as the SDK holds it {}, sensor {} C; RustFlare sent no cooler command",
+                "cooler present: power {} ({}), target as the SDK holds it {}, sensor {} C; SkyCtl sent no cooler command",
                 pct.map_or("unknown".into(), |p| format!("{p:.0} %")),
                 if on { "RUNNING" } else { "off" },
                 target.map_or("none".into(), |t| format!("{t:.0} C")),
                 temp.map_or("unknown".into(), |t| format!("{t:.1}"))
             );
             if on {
-                log::info!("QHY {}: the cooler is running right after opening; RustFlare sent no cooler command, so the library's own default switched it on, or it was already on. {line}", self.model);
+                log::info!("QHY {}: the cooler is running right after opening; SkyCtl sent no cooler command, so the library's own default switched it on, or it was already on. {line}", self.model);
             } else {
                 log::info!("QHY {}: {line}", self.model);
             }
@@ -1218,7 +1218,7 @@ impl QhyCam {
                 Err(_) => {
                     // the SDK says "not yet" with an error code until a frame is ready
                     let silent = self.last_ok.elapsed();
-                    let limit = hook_ms("RUSTFLARE_QHY_SILENCE_MS", 10_000) + Duration::from_secs_f64(self.exposure_us * 10.0 / 1e6);
+                    let limit = hook_ms("SKYCTL_QHY_SILENCE_MS", 10_000) + Duration::from_secs_f64(self.exposure_us * 10.0 / 1e6);
                     if silent > limit {
                         self.stop();
                         return Err(Error::Camera(format!("QHY camera gave no frame for {:.0} s: unplugged, or the USB link hangs", silent.as_secs_f64())));
@@ -1492,7 +1492,7 @@ impl Camera for QhyCam {
             None => None,
         };
         if req.on == Some(true) && target.or(self.cool_target).is_none() {
-            return Err(Error::Invalid("choose a target temperature first: RustFlare does not pick one for the cooler".into()));
+            return Err(Error::Invalid("choose a target temperature first: SkyCtl does not pick one for the cooler".into()));
         }
         let a = self.api.clone();
         if let Some(t) = target {
@@ -1714,9 +1714,9 @@ mod tests {
 
     #[test]
     fn firmware_is_looked_for_in_the_override_the_package_then_the_systems_folders() {
-        let c = firmware_candidates(Some("/my/fw".into()), &[PathBuf::from("/opt/rustflare/lib")]);
+        let c = firmware_candidates(Some("/my/fw".into()), &[PathBuf::from("/opt/skyctl/lib")]);
         assert_eq!(c[0], PathBuf::from("/my/fw"));
-        assert_eq!(c[1], PathBuf::from("/opt/rustflare/lib/qhy-firmware"));
+        assert_eq!(c[1], PathBuf::from("/opt/skyctl/lib/qhy-firmware"));
         assert!(c.contains(&PathBuf::from("/lib/firmware/qhy")) && c.contains(&PathBuf::from("/usr/lib/firmware/qhy")));
         assert_eq!(firmware_candidates(Some(" ".into()), &[]).len(), 2, "a blank override is none");
         let empty = tmp("fw-empty");

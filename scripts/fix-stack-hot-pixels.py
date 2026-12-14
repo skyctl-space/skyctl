@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repair single bright pixels in RustFlare stack FITS files (2026-12-09 stacks made with a flat whose dark-corrected value was ~0 at a pixel).
+"""Repair single bright pixels in SkyCtl stack FITS files (2026-12-09 stacks made with a flat whose dark-corrected value was ~0 at a pixel).
 
 Usage: python3 fix-stack-hot-pixels.py <fits files or folders...>   (needs numpy, scipy, astropy)
 Writes <name>_fixed.fits next to each input; the originals are never touched. A pixel more than 1.5 times the 99.9th percentile of the

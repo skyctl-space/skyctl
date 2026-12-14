@@ -5,7 +5,7 @@
 //! (so the drift of the whole picture does not enter it) and how fast that position changes, and carries it on from the last measurement.
 //! The Sun's own position comes from the sun model; this only says where the Moon's disc is against it.
 
-use rustflare_core::Vec2;
+use skyctl_core::Vec2;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 

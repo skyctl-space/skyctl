@@ -8,8 +8,8 @@
 //! of the last minute or so of accepted measurements, so it is not lost when clouds or a tree hide the limb. Disagreeing measurements are set aside; if they keep agreeing with each other for a while the Sun really
 //! moved (a slew, a re-aim) and the model re-locks there. With no measurement at all it keeps predicting.
 
-use rustflare_core::Vec2;
-use rustflare_tracking::SunLocation;
+use skyctl_core::Vec2;
+use skyctl_tracking::SunLocation;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 

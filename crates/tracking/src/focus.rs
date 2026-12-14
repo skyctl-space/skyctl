@@ -7,7 +7,7 @@
 //! Sun's disc (`INTERIOR` of the radius, measured from the Sun's current position) counts. Seeing makes single frames jump
 //! around, so a burst is summarised by the mean of its sharpest frames, with the scatter of those frames as an error estimate.
 
-use rustflare_core::{Frame, PixelFormat};
+use skyctl_core::{Frame, PixelFormat};
 
 /// Largest half-size of the square scoring window (pixels). 640 x 640 is a millisecond or two on a Pi.
 pub const WINDOW_HALF: i64 = 320;

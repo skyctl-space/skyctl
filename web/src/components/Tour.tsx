@@ -254,7 +254,7 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
 /** First run: what do you want to do today? Each choice starts the matching levels. */
 export function FirstRun({ onPick, onSkip }: { onPick: (levels: TourLevel[]) => void; onSkip: () => void }) {
   return (
-    <Modal title={tx('tour.welcome_to_rustflare')} onClose={onSkip}>
+    <Modal title={tx('tour.welcome_to_skyctl')} onClose={onSkip}>
       <div className="modal-body">
       <p>{tx('tour.intro_title_a_short_guided', { INTRO_TITLE: introTitle() })}</p>
       <LanguageButtons />

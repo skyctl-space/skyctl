@@ -23,7 +23,7 @@ export function PowerSettings({ status }: { status: Status | null }) {
               ? <><ToneIcon tone="warn" size={14} />{' '}{rich('powersettings.under_voltage_right_now_the')}</>
               : <><ToneIcon tone="ok" size={14} />{' '}{t('powersettings.the_supply_is_fine_now')}</>}
             {pi.input_v != null ? <>{' '}{rich('powersettings.input_input_v_v', { input_v: pi.input_v.toFixed(2) })}{p.lowest_input_v != null && p.lowest_input_v < pi.input_v - 0.05 ? <>{' '}{t('powersettings.lowest_seen_lowest_input_v', { lowest_input_v: p.lowest_input_v.toFixed(2) })}</> : null}.</> : null}
-            {p.undervoltage_events > 0 ? <>{' '}{t('powersettings.undervoltage_events_under_voltage_episode', { undervoltage_events: p.undervoltage_events })}{p.undervoltage_events === 1 ? '' : 's'}{' '}{t('powersettings.since_rustflare_started')}</> : null}
+            {p.undervoltage_events > 0 ? <>{' '}{t('powersettings.undervoltage_events_under_voltage_episode', { undervoltage_events: p.undervoltage_events })}{p.undervoltage_events === 1 ? '' : 's'}{' '}{t('powersettings.since_skyctl_started')}</> : null}
             {pi.undervoltage_since_boot && p.undervoltage_events === 0 ? <>{' '}{t('powersettings.under_voltage_has_happened_since')}</> : null}
           </p>
           {pi.usb_max_current != null && (

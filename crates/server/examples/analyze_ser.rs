@@ -1,11 +1,11 @@
 //! Runs the real Sun-location code over every frame of a SER file and reports how stable it is.
 //!
-//!   cargo run --release -p rustflare-server --example analyze_ser -- file.ser [expected_radius_px]
+//!   cargo run --release -p skyctl-server --example analyze_ser -- file.ser [expected_radius_px]
 //!
 //! The scatter of the located centre from frame to frame is, to first order, the seeing.
 
-use rustflare_core::{Frame, PixelFormat};
-use rustflare_tracking::{limb_fits, locate_sun};
+use skyctl_core::{Frame, PixelFormat};
+use skyctl_tracking::{limb_fits, locate_sun};
 use std::io::{Read, Seek, SeekFrom};
 
 fn main() {

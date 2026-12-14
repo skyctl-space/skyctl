@@ -5,7 +5,7 @@
 //! whenever a calibration finishes and loaded when a camera and a mount are connected and none is in use. It cannot know that the camera
 //! was turned in its holder, so the notice that says it was restored also says to calibrate again after that.
 
-use rustflare_tracking::guiding::Calibration;
+use skyctl_tracking::guiding::Calibration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -132,7 +132,7 @@ pub fn restore(file: &Path, ctx: &Context, now_unix: i64, side_now: Option<Side>
     let plan = plan_restore(s.side, side_now, flipped_since);
     let cal = match &plan {
         Restore::AsSaved => Some(s.cal),
-        Restore::TurnedOver => rustflare_tracking::flip::flipped_calibration(&s.cal, dec_follows_pier).inspect(|c| { let _ = save(file, ctx, c, s.at, side_now); }),
+        Restore::TurnedOver => skyctl_tracking::flip::flipped_calibration(&s.cal, dec_follows_pier).inspect(|c| { let _ = save(file, ctx, c, s.at, side_now); }),
         Restore::Refuse(_) => None,
     };
     Some(Restored { cal, at: s.at, plan })
@@ -141,14 +141,14 @@ pub fn restore(file: &Path, ctx: &Context, now_unix: i64, side_now: Option<Side>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustflare_core::{Mat2, Vec2};
+    use skyctl_core::{Mat2, Vec2};
 
     fn cal() -> Calibration {
         let (p, s) = (Vec2::new(-0.78, 0.63), Vec2::new(0.65, 0.76));
         Calibration { primary_dir: p, secondary_dir: s, img_to_axes: Mat2::from_cols(p, s).invert().unwrap(), rate: [54.0, 56.7] }
     }
     fn file(name: &str) -> std::path::PathBuf {
-        let f = std::env::temp_dir().join(format!("rustflare-calstore-{name}-{}.json", std::process::id()));
+        let f = std::env::temp_dir().join(format!("skyctl-calstore-{name}-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&f);
         f
     }
@@ -265,7 +265,7 @@ mod tests {
         let f = file("flip");
         let ctx = Context::new("cam", Some(1000.0), Some(3.0), 1, "mount");
         save(&f, &ctx, &cal(), 1_000, Some(East)).unwrap();
-        let turned = rustflare_tracking::flip::flipped_calibration(&cal(), false).unwrap();
+        let turned = skyctl_tracking::flip::flipped_calibration(&cal(), false).unwrap();
         // the flip finished after the save, the Pi restarted past the meridian
         let r = restore(&f, &ctx, 1_500, Some(West), Some(1_200), false).unwrap();
         assert_eq!(r.plan, Restore::TurnedOver);

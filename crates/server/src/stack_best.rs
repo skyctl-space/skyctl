@@ -1,5 +1,5 @@
 //! The seeing of bursts and the best of them stacked together (ADR 0050). Like measuring old stacks (`stack_api::stack_measure`), the server does
-//! no work itself: it checks a request and leaves it as one small file in the stacker's folder, and the stacker (`rustflare-stack watch`, nice 19,
+//! no work itself: it checks a request and leaves it as one small file in the stacker's folder, and the stacker (`skyctl-stack watch`, nice 19,
 //! one job at a time, only while nothing is recording) does it.
 
 use crate::api::AppState;
@@ -26,7 +26,7 @@ fn recordings_below(root: &Path, rel: &str) -> Vec<String> {
     if base.is_file() {
         return if rel.ends_with(".ser") { vec![rel.to_string()] } else { vec![] };
     }
-    rustflare_stack::session::find_recordings(&base).into_iter().filter_map(|p| p.strip_prefix(root).ok().map(|r| r.to_string_lossy().to_string())).collect()
+    skyctl_stack::session::find_recordings(&base).into_iter().filter_map(|p| p.strip_prefix(root).ok().map(|r| r.to_string_lossy().to_string())).collect()
 }
 
 /// What `POST /api/stack/seeing` does once its checks are over: asks for the seeing of the recordings at or below `rel` that have none.
@@ -35,10 +35,10 @@ fn queue_seeing(state_dir: &Path, root: &Path, rel: &str) -> Result<(usize, usiz
     let out = root.join("stacks");
     let (mut want, mut have) = (Vec::<String>::new(), 0usize);
     for r in recordings_below(root, rel) {
-        if rustflare_stack::session::seeing_of(&out, &r).is_some() { have += 1 } else { want.push(r) }
+        if skyctl_stack::session::seeing_of(&out, &r).is_some() { have += 1 } else { want.push(r) }
     }
     if !want.is_empty() {
-        leave_request(state_dir, rustflare_stack::watch::SEEING_REQUESTS, json!({ "recordings": want }))?;
+        leave_request(state_dir, skyctl_stack::watch::SEEING_REQUESTS, json!({ "recordings": want }))?;
     }
     Ok((want.len(), have))
 }
@@ -84,8 +84,8 @@ pub struct BestBody {
 fn queue_best(state_dir: &Path, root: &Path, paths: &[String]) -> Result<String, (StatusCode, String)> {
     let bad = |e: String| (StatusCode::BAD_REQUEST, e);
     let n = paths.len();
-    if !(2..=rustflare_stack::session::BEST_MAX).contains(&n) {
-        return Err(bad(format!("choose from 2 to {} recordings to stack together (you chose {n})", rustflare_stack::session::BEST_MAX)));
+    if !(2..=skyctl_stack::session::BEST_MAX).contains(&n) {
+        return Err(bad(format!("choose from 2 to {} recordings to stack together (you chose {n})", skyctl_stack::session::BEST_MAX)));
     }
     let mut files: Vec<PathBuf> = Vec::new();
     for p in paths {
@@ -104,13 +104,13 @@ fn queue_best(state_dir: &Path, root: &Path, paths: &[String]) -> Result<String,
     if files.len() != n {
         return Err(bad("a recording is named twice".into()));
     }
-    let settings = rustflare_stack::calib::Settings::from_sidecar(&files[0]);
+    let settings = skyctl_stack::calib::Settings::from_sidecar(&files[0]);
     let rel = |f: &Path| f.strip_prefix(root).unwrap_or(f).to_string_lossy().to_string();
-    if let Some(f) = files.iter().skip(1).find(|f| rustflare_stack::calib::Settings::from_sidecar(f) != settings) {
+    if let Some(f) = files.iter().skip(1).find(|f| skyctl_stack::calib::Settings::from_sidecar(f) != settings) {
         return Err(bad(format!("{} was taken with other settings (exposure, gain, or turned over after a flip) than {}: stack bursts of one kind together", rel(f), rel(&files[0]))));
     }
-    let (output, _) = rustflare_stack::session::best_name(root, &root.join("stacks"), &files);
-    leave_request(state_dir, rustflare_stack::watch::COMBINE_REQUESTS, json!({ "recordings": files.iter().map(|f| rel(f)).collect::<Vec<_>>() })).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    let (output, _) = skyctl_stack::session::best_name(root, &root.join("stacks"), &files);
+    leave_request(state_dir, skyctl_stack::watch::COMBINE_REQUESTS, json!({ "recordings": files.iter().map(|f| rel(f)).collect::<Vec<_>>() })).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
     Ok(rel(&output))
 }
 
@@ -167,11 +167,11 @@ mod tests {
         for bad in [vec!["2026-12-08/cam/seq_100000.ser"], vec!["2026-12-08/cam/seq_100000.ser", "stacks/x.ser"], vec!["2026-12-08/cam/seq_100000.ser", "../x.ser"], vec!["2026-12-08/cam/seq_100000.ser", "2026-12-08/cam/none.ser"], vec!["2026-12-08/cam/seq_100000.ser", "2026-12-08/cam/seq_100000.ser"]] {
             assert_eq!(go(&bad).unwrap_err().0, StatusCode::BAD_REQUEST, "{bad:?}");
         }
-        assert!(!state.join(rustflare_stack::watch::COMBINE_REQUESTS).exists());
+        assert!(!state.join(skyctl_stack::watch::COMBINE_REQUESTS).exists());
         // two recordings: the path of the stack comes back, and the request is one file in the stacker's folder
         let out = go(&["2026-12-08/cam/seq_100200.ser", "2026-12-08/cam/seq_100000.ser"]).unwrap();
         assert_eq!(out, "stacks/2026-12-08/cam/stack_best2_seq_100000.fits");
-        let files: Vec<_> = std::fs::read_dir(state.join(rustflare_stack::watch::COMBINE_REQUESTS)).unwrap().flatten().collect();
+        let files: Vec<_> = std::fs::read_dir(state.join(skyctl_stack::watch::COMBINE_REQUESTS)).unwrap().flatten().collect();
         assert_eq!(files.len(), 1);
         let v: Value = serde_json::from_str(&std::fs::read_to_string(files[0].path()).unwrap()).unwrap();
         assert_eq!(v["recordings"], json!(["2026-12-08/cam/seq_100000.ser", "2026-12-08/cam/seq_100200.ser"]), "sorted by name");
@@ -188,11 +188,11 @@ mod tests {
         for n in ["seq_100000", "seq_100100", "seq_100200_part2", "dark_100300"] {
             std::fs::write(root.join(format!("2026-12-08/cam/{n}.ser")), b"x").unwrap();
         }
-        let sg = rustflare_stack::seeing::summarise(&[1.0, 2.0, 3.0, 4.0], None).unwrap();
-        rustflare_stack::seeing::record(&root.join("stacks"), "2026-12-08/cam/seq_100000.ser", &sg).unwrap();
+        let sg = skyctl_stack::seeing::summarise(&[1.0, 2.0, 3.0, 4.0], None).unwrap();
+        skyctl_stack::seeing::record(&root.join("stacks"), "2026-12-08/cam/seq_100000.ser", &sg).unwrap();
         let (queued, already) = queue_seeing(&state, &root, "2026-12-08").unwrap();
         assert_eq!((queued, already), (1, 1), "a continuation part and a dark are not bursts");
-        let f = std::fs::read_dir(state.join(rustflare_stack::watch::SEEING_REQUESTS)).unwrap().next().unwrap().unwrap().path();
+        let f = std::fs::read_dir(state.join(skyctl_stack::watch::SEEING_REQUESTS)).unwrap().next().unwrap().unwrap().path();
         let v: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
         assert_eq!(v["recordings"], json!(["2026-12-08/cam/seq_100100.ser"]));
         let _ = (std::fs::remove_dir_all(&state), std::fs::remove_dir_all(&root));

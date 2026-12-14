@@ -1,6 +1,6 @@
-//! `rustflare-stack watch`: stack recordings as they finish, at low priority, without disturbing a recording.
+//! `skyctl-stack watch`: stack recordings as they finish, at low priority, without disturbing a recording.
 //!
-//! The recorder (rustflare-server) writes `capture.state` into its settings folder (is it busy, where does it write) and a
+//! The recorder (skyctl-server) writes `capture.state` into its settings folder (is it busy, where does it write) and a
 //! `<recording>.ready` marker beside each finished recording. The stacker reads those, never talks to the recorder, and keeps its
 //! own settings in `stack.json` and its status in `stack-status.json` in the same folder.
 
@@ -213,7 +213,7 @@ pub fn pending(root: &Path, out: &Path, failed: &HashSet<PathBuf>, include_unmar
         .into_iter()
         .filter(|p| !failed.contains(p) && !session::is_stacked(root, out, p) && !done.contains(&*p.strip_prefix(root).unwrap_or(p).to_string_lossy()))
         .filter(|p| {
-            if rustflare_ready_marker(p).exists() {
+            if skyctl_ready_marker(p).exists() {
                 return true;
             }
             if !include_unmarked {
@@ -225,8 +225,8 @@ pub fn pending(root: &Path, out: &Path, failed: &HashSet<PathBuf>, include_unmar
         .collect()
 }
 
-/// `<name>.ready` (kept in step with `rustflare_capture::sink::ready_marker_path`).
-fn rustflare_ready_marker(recording: &Path) -> PathBuf {
+/// `<name>.ready` (kept in step with `skyctl_capture::sink::ready_marker_path`).
+fn skyctl_ready_marker(recording: &Path) -> PathBuf {
     let mut n = recording.as_os_str().to_os_string();
     n.push(".ready");
     PathBuf::from(n)
@@ -244,7 +244,7 @@ pub fn watch(state_dir: &Path, fallback_root: Option<&Path>, once: bool, log: &d
     let mut status = Status::default();
     let mut cals: Option<(String, CalSet)> = None; // keyed by the calibration settings, rebuilt when they change
     let mut tlog = Log::new(state_dir, Config::load(state_dir).telemetry);
-    tlog.event("start", json!({ "version": env!("CARGO_PKG_VERSION"), "environment": telemetry::environment(), "unit": telemetry::unit_properties("rustflare-stack"), "config": Config::load(state_dir), "sample": telemetry::sample(state_dir) }));
+    tlog.event("start", json!({ "version": env!("CARGO_PKG_VERSION"), "environment": telemetry::environment(), "unit": telemetry::unit_properties("skyctl-stack"), "config": Config::load(state_dir), "sample": telemetry::sample(state_dir) }));
     let (mut last_key, mut last_idle_beat) = (String::new(), Instant::now());
     let mut measure_queue: std::collections::VecDeque<PathBuf> = std::collections::VecDeque::new();
     let mut seeing_queue: std::collections::VecDeque<PathBuf> = std::collections::VecDeque::new();

@@ -1,6 +1,6 @@
 //! JPEG preview encoding on its own thread so it never delays capture.
 
-use rustflare_core::{Frame, PixelFormat};
+use skyctl_core::{Frame, PixelFormat};
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -134,7 +134,7 @@ fn stretch_range_to(frame: &Frame, skip_zero: bool, hi_q: f64) -> (f64, f64) {
 /// Colour preview of a raw Bayer frame: each 2x2 block becomes one RGB pixel (the two greens averaged), so there is no
 /// interpolation, no colour fringes and the cost is one pass over the pixels. The picture has half the sensor resolution
 /// (further reduced to fit the preview width); recordings keep the full raw mosaic.
-fn encode_bayer(frame: &Frame, pattern: rustflare_core::BayerPattern, stretch: bool, masked: bool, gains: [f64; 3], hi_q: f64) -> Option<Vec<u8>> {
+fn encode_bayer(frame: &Frame, pattern: skyctl_core::BayerPattern, stretch: bool, masked: bool, gains: [f64; 3], hi_q: f64) -> Option<Vec<u8>> {
     let (bw, bh) = (frame.width as usize / 2, frame.height as usize / 2);
     let f = bw.div_ceil(MAX_WIDTH as usize).max(1);
     let (w, h) = (bw / f, bh / f);
@@ -222,7 +222,7 @@ pub fn encode_peak(frame: &Frame, stretch: bool, masked: bool, gains: [f64; 3], 
 }
 
 /// Returns a sender; frames are dropped (never queued) while the encoder is busy.
-pub fn spawn(tx: JpegTx, stretch: Arc<AtomicBool>, peak_stretch: Arc<AtomicBool>, flat: rustflare_capture::SharedFlat, corona: SharedCorona, colour: SharedColour) -> SyncSender<Frame> {
+pub fn spawn(tx: JpegTx, stretch: Arc<AtomicBool>, peak_stretch: Arc<AtomicBool>, flat: skyctl_capture::SharedFlat, corona: SharedCorona, colour: SharedColour) -> SyncSender<Frame> {
     let (ftx, frx) = sync_channel::<Frame>(1);
     std::thread::Builder::new()
         .name("preview".into())
@@ -272,7 +272,7 @@ pub fn spawn(tx: JpegTx, stretch: Arc<AtomicBool>, peak_stretch: Arc<AtomicBool>
                             _ => {
                                 // auto: measured on this frame, smoothed so the picture does not flicker
                                 // nothing brighter than the sky (cloud, a covered telescope): keep the balance of the last picture that had a target
-                                match rustflare_capture::debayer::auto_white_balance_measured(&frame, p) {
+                                match skyctl_capture::debayer::auto_white_balance_measured(&frame, p) {
                                     None => c.applied,
                                     Some(m) => {
                                         let o = c.applied;
@@ -312,7 +312,7 @@ mod tests {
             let i = 2 * (y * w + x) as usize;
             data[i..i + 2].copy_from_slice(&v.to_le_bytes());
         } }
-        let f = Frame::new(w, h, rustflare_core::PixelFormat::Mono16, data);
+        let f = Frame::new(w, h, skyctl_core::PixelFormat::Mono16, data);
         let (_, hi_std) = stretch_range(&f, false);
         let (_, hi_peak) = stretch_range_to(&f, false, PEAK_QUANTILE);
         assert!(hi_std < 5000.0, "the 99.8th percentile is the sky beside the planet, so the planet saturates: {hi_std}");
@@ -334,7 +334,7 @@ mod tests {
         assert!(encode(&f, true, false).is_some() && encode(&f, false, false).is_some());
     }
 
-    /// `cargo test --release -p rustflare-server bench_encode -- --ignored --nocapture`
+    /// `cargo test --release -p skyctl-server bench_encode -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn bench_encode() {
@@ -371,7 +371,7 @@ mod tests {
 
     #[test]
     fn bayer_preview_is_colour_and_orange_for_a_warm_mosaic() {
-        use rustflare_core::BayerPattern;
+        use skyctl_core::BayerPattern;
         let (w, h) = (16usize, 8usize);
         let mut d = Vec::new();
         for y in 0..h {

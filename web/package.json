@@ -1,5 +1,5 @@
 {
-  "name": "rustflare-web",
+  "name": "skyctl-web",
   "private": true,
   "version": "0.1.0",
   "type": "module",

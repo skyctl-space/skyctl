@@ -1,6 +1,6 @@
 //! Developer benchmark of the per-frame analysis on a real full-resolution frame:
-//! `RF_BENCH_PNG=path/to/frame.png cargo test --release -p rustflare-server bench_analysis -- --ignored --nocapture`
-use rustflare_tracking::{locate_sun, Tracker};
+//! `RF_BENCH_PNG=path/to/frame.png cargo test --release -p skyctl-server bench_analysis -- --ignored --nocapture`
+use skyctl_tracking::{locate_sun, Tracker};
 use std::time::Instant;
 
 fn time<T>(name: &str, n: u32, mut f: impl FnMut() -> T) {
@@ -16,7 +16,7 @@ fn time<T>(name: &str, n: u32, mut f: impl FnMut() -> T) {
 #[ignore]
 fn bench_analysis() {
     let Ok(path) = std::env::var("RF_BENCH_PNG") else { return };
-    let frame = rustflare_capture::read_png(std::path::Path::new(&path)).expect("png");
+    let frame = skyctl_capture::read_png(std::path::Path::new(&path)).expect("png");
     println!("frame {}x{} {:?}", frame.width, frame.height, frame.format);
     time("mean_fraction", 100, || frame.mean_fraction());
     time("saturated_fraction", 100, || frame.saturated_fraction());
@@ -41,11 +41,11 @@ fn bench_sun_positions() {
     let mut first: Option<(f64, f64, f64)> = None;
     for p in names {
         let data = std::fs::read(&p).unwrap();
-        let frame = rustflare_core::Frame::new(1944, 1472, rustflare_core::PixelFormat::Mono16, data);
+        let frame = skyctl_core::Frame::new(1944, 1472, skyctl_core::PixelFormat::Mono16, data);
         let t: f64 = std::fs::read_to_string(p.with_extension("t")).unwrap().trim().parse().unwrap();
         let locked = locate_sun(&frame, Some(1228.46));
         let free = locate_sun(&frame, None);
-        let f = |l: &Option<rustflare_tracking::SunLocation>| l.as_ref().map_or("none".to_string(), |s| format!("({:7.1},{:7.1}) r {:7.1}", s.pos.x, s.pos.y, s.radius));
+        let f = |l: &Option<skyctl_tracking::SunLocation>| l.as_ref().map_or("none".to_string(), |s| format!("({:7.1},{:7.1}) r {:7.1}", s.pos.x, s.pos.y, s.radius));
         let t0 = *first.get_or_insert((t, 0.0, 0.0));
         println!("{} t+{:6.1}s  radius-locked {}  free {}  mean {:.3}", p.file_stem().unwrap().to_string_lossy().chars().skip(6).take(14).collect::<String>(), t - t0.0, f(&locked), f(&free), frame.mean_fraction());
     }
@@ -53,11 +53,11 @@ fn bench_sun_positions() {
 
 /// The large-frame audit (QHY stage B, ADR 0055): the per-frame work of the engine on a synthetic frame the size of a QHY600 (9600 x 6422, 61.6 MP, 123 MB at 16 bits) or
 /// whatever `RF_BENCH_SIZE=WxH` says (a 151 MP QHY411 is 14304x10560). A Sun-like disc on a gradient sky, so the detector and the tracker have something to find.
-/// `RF_BENCH_SIZE=9600x6422 cargo test --release -p rustflare-server bench_large_frame -- --ignored --nocapture`
+/// `RF_BENCH_SIZE=9600x6422 cargo test --release -p skyctl-server bench_large_frame -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn bench_large_frame() {
-    use rustflare_core::{Frame, PixelFormat};
+    use skyctl_core::{Frame, PixelFormat};
     let (w, h) = std::env::var("RF_BENCH_SIZE")
         .ok()
         .and_then(|s| s.split_once('x').and_then(|(a, b)| Some((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?))))
@@ -78,8 +78,8 @@ fn bench_large_frame() {
     time("stats(64) (every 4th pixel of every 4th row)", 20, || frame.stats(64));
     time("locate_sun(hint)", 5, || locate_sun(&frame, Some(r)));
     time("locate_sun(no hint)", 5, || locate_sun(&frame, None));
-    time("locate_planet", 5, || rustflare_tracking::locate_planet(&frame, None));
-    time("locate_moon", 5, || rustflare_tracking::tracker::locate_moon(&frame, Some(r)));
+    time("locate_planet", 5, || skyctl_tracking::locate_planet(&frame, None));
+    time("locate_moon", 5, || skyctl_tracking::tracker::locate_moon(&frame, Some(r)));
     if let Ok(mut t) = Tracker::limb(&frame, Some(r)) {
         time("tracker(limb).update", 5, || t.update(&frame));
     } else {

@@ -1,12 +1,12 @@
-//! The QHY driver against a FAKE `libqhyccd` (a cdylib built here from `tests/fake_qhy/lib.rs`), loaded by the driver's own loader (`RUSTFLARE_QHY_LIB`), so the
+//! The QHY driver against a FAKE `libqhyccd` (a cdylib built here from `tests/fake_qhy/lib.rs`), loaded by the driver's own loader (`SKYCTL_QHY_LIB`), so the
 //! real `dlopen`, the hand-written signatures and the call order are exercised. No QHY camera was involved: this checks the code against our reading of the SDK
 //! header and INDI, not against QHY's library (ADR 0055).
 #![cfg(feature = "qhy")]
 
 use libloading::Library;
-use rustflare_camera::qhy::{self, QhyDriver};
-use rustflare_core::camera::*;
-use rustflare_core::{BayerPattern, Error, PixelFormat};
+use skyctl_camera::qhy::{self, QhyDriver};
+use skyctl_core::camera::*;
+use skyctl_core::{BayerPattern, Error, PixelFormat};
 use std::ffi::{c_char, c_int};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -85,14 +85,14 @@ fn the_qhy_driver_against_the_fake_library() {
     std::fs::create_dir_all(&firmware).unwrap();
     std::fs::write(firmware.join("QHY5III585.img"), b"image").unwrap();
     // the environment is set before anything loads the library; the test binary runs this one test
-    std::env::set_var("RUSTFLARE_QHY_LIB", &so);
-    std::env::set_var("RUSTFLARE_USB_SYSFS", &sysfs);
-    std::env::set_var("RUSTFLARE_QHY_FIRMWARE", &firmware);
-    std::env::set_var("RUSTFLARE_QHY_FIRMWARE_WAIT_MS", "700");
-    std::env::set_var("RUSTFLARE_QHY_SILENCE_MS", "300");
-    std::env::set_var("RUSTFLARE_QHY_COOLER_KEEPALIVE_MS", "150");
-    std::env::set_var("RUSTFLARE_QHY_CFW_RETRY_MS", "20");
-    std::env::set_var("RUSTFLARE_QHY_CFW_REREAD_MS", "20");
+    std::env::set_var("SKYCTL_QHY_LIB", &so);
+    std::env::set_var("SKYCTL_USB_SYSFS", &sysfs);
+    std::env::set_var("SKYCTL_QHY_FIRMWARE", &firmware);
+    std::env::set_var("SKYCTL_QHY_FIRMWARE_WAIT_MS", "700");
+    std::env::set_var("SKYCTL_QHY_SILENCE_MS", "300");
+    std::env::set_var("SKYCTL_QHY_COOLER_KEEPALIVE_MS", "150");
+    std::env::set_var("SKYCTL_QHY_CFW_RETRY_MS", "20");
+    std::env::set_var("SKYCTL_QHY_CFW_REREAD_MS", "20");
     let f = Fake { lib: unsafe { Library::new(&so) }.expect("the fake loads"), sysfs: sysfs.clone(), firmware, tmp: tmp.clone() };
     let cwd = std::env::current_dir().unwrap();
     let drv = QhyDriver;
@@ -459,7 +459,7 @@ fn the_qhy_driver_against_the_fake_library() {
     f.set("no_read_modes", 0.0);
 
     // ---- N: the filter wheel on the camera's own CFW port: driven THROUGH the open camera, listed only while the camera is open and reports a wheel
-    use rustflare_core::FilterWheelDriver;
+    use skyctl_core::FilterWheelDriver;
     let wd = qhy::QhyWheelDriver;
     let count = |l: &[String], what: &str| l.iter().filter(|x| x.starts_with(what)).count();
     f.log();
@@ -589,9 +589,9 @@ fn the_qhy_driver_against_the_fake_library() {
     assert!(drv.enumerate().unwrap().is_empty());
     assert_eq!(uploads(&f), 1, "a new plug-in gets a new try");
     // a computer without the firmware folder says so and uploads nothing
-    std::env::set_var("RUSTFLARE_QHY_FIRMWARE", f.tmp.join("no-such-folder"));
+    std::env::set_var("SKYCTL_QHY_FIRMWARE", f.tmp.join("no-such-folder"));
     f.plug("1-4", "c268", 30);
     let _ = f.log();
     let _ = drv.enumerate();
-    std::env::set_var("RUSTFLARE_QHY_FIRMWARE", &f.firmware);
+    std::env::set_var("SKYCTL_QHY_FIRMWARE", &f.firmware);
 }

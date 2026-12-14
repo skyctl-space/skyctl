@@ -11,7 +11,7 @@
 //! as INDI does); a count of 9 is also what the SDK answers for a camera that does not know, so the screen lets the user correct the count (5, 7 or 9).
 
 use super::*;
-use rustflare_core::{FilterWheel, FilterWheelDriver, FilterWheelInfo};
+use skyctl_core::{FilterWheel, FilterWheelDriver, FilterWheelInfo};
 
 /// QHY recommends a 25 s limit for a turn; the engine reports a wheel stuck only after this.
 const MOVE_LIMIT: Duration = Duration::from_secs(30);
@@ -55,7 +55,7 @@ pub(super) fn detect(link: &CamLink, tries: u32) {
                 break;
             }
             if i + 1 < tries {
-                std::thread::sleep(hook_ms("RUSTFLARE_QHY_CFW_RETRY_MS", 200));
+                std::thread::sleep(hook_ms("SKYCTL_QHY_CFW_RETRY_MS", 200));
             }
         }
         if !ok {
@@ -64,7 +64,7 @@ pub(super) fn detect(link: &CamLink, tries: u32) {
         let read = || a.get(link.h, ctl::CFWSLOTSNUM);
         let mut n = read();
         if !(1.0..=MAX_SLOTS as f64).contains(&n) {
-            std::thread::sleep(hook_ms("RUSTFLARE_QHY_CFW_REREAD_MS", 500));
+            std::thread::sleep(hook_ms("SKYCTL_QHY_CFW_REREAD_MS", 500));
             n = read();
         }
         (1.0..=MAX_SLOTS as f64).contains(&n).then_some(n as u32)

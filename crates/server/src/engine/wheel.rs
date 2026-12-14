@@ -11,7 +11,7 @@ pub(super) struct OpenWheel {
     pub id: String,
     /// The key its settings are saved under (`wheel_key`).
     pub key: String,
-    pub dev: Box<dyn rustflare_core::FilterWheel>,
+    pub dev: Box<dyn skyctl_core::FilterWheel>,
     /// The slot it was last sent to, until it is there.
     pub target: Option<u32>,
     /// Where it is (`None` while it turns).
@@ -105,11 +105,11 @@ impl WheelStore {
 /// * without one (a wheel with no readable serial, which some real EFWs have): the remembered id if it opens, else the only wheel the driver
 ///   lists (several: an error, the owner connects the one they mean).
 pub(super) fn find_wheel(
-    drivers: &[Box<dyn rustflare_core::FilterWheelDriver>],
+    drivers: &[Box<dyn skyctl_core::FilterWheelDriver>],
     driver: &str,
     id: &str,
     want: Option<&str>,
-) -> Result<(String, Box<dyn rustflare_core::FilterWheel>), String> {
+) -> Result<(String, Box<dyn skyctl_core::FilterWheel>), String> {
     let d = drivers.iter().find(|d| d.name() == driver).ok_or_else(|| format!("no filter wheel driver {driver}"))?;
     let listed: Vec<String> = d.enumerate().map(|l| l.into_iter().map(|i| i.id).collect()).unwrap_or_default();
     let mut tries = vec![id.to_string()];
@@ -454,27 +454,27 @@ mod tests {
     /// A driver whose wheels are (id, name, identity) and can be re-numbered, as the ZWO library does after a re-plug.
     struct FakeDriver(std::sync::Arc<std::sync::Mutex<Vec<(&'static str, &'static str, Option<&'static str>)>>>);
     struct FakeWheel(&'static str, Option<&'static str>);
-    impl rustflare_core::FilterWheel for FakeWheel {
+    impl skyctl_core::FilterWheel for FakeWheel {
         fn name(&self) -> String { self.0.into() }
         fn identity(&self) -> Option<String> { self.1.map(String::from) }
         fn slots(&self) -> u32 { 5 }
-        fn position(&mut self) -> rustflare_core::Result<Option<u32>> { Ok(Some(0)) }
-        fn move_to(&mut self, _: u32) -> rustflare_core::Result<()> { Ok(()) }
+        fn position(&mut self) -> skyctl_core::Result<Option<u32>> { Ok(Some(0)) }
+        fn move_to(&mut self, _: u32) -> skyctl_core::Result<()> { Ok(()) }
     }
-    impl rustflare_core::FilterWheelDriver for FakeDriver {
+    impl skyctl_core::FilterWheelDriver for FakeDriver {
         fn name(&self) -> &'static str { "efw" }
-        fn enumerate(&self) -> rustflare_core::Result<Vec<rustflare_core::FilterWheelInfo>> {
-            Ok(self.0.lock().unwrap().iter().map(|w| rustflare_core::FilterWheelInfo { driver: "efw".into(), id: w.0.into(), name: w.1.into() }).collect())
+        fn enumerate(&self) -> skyctl_core::Result<Vec<skyctl_core::FilterWheelInfo>> {
+            Ok(self.0.lock().unwrap().iter().map(|w| skyctl_core::FilterWheelInfo { driver: "efw".into(), id: w.0.into(), name: w.1.into() }).collect())
         }
-        fn open(&self, id: &str) -> rustflare_core::Result<Box<dyn rustflare_core::FilterWheel>> {
-            self.0.lock().unwrap().iter().find(|w| w.0 == id).map(|w| Box::new(FakeWheel(w.1, w.2)) as Box<dyn rustflare_core::FilterWheel>).ok_or_else(|| rustflare_core::Error::NotFound(format!("ZWO filter wheel {id}")))
+        fn open(&self, id: &str) -> skyctl_core::Result<Box<dyn skyctl_core::FilterWheel>> {
+            self.0.lock().unwrap().iter().find(|w| w.0 == id).map(|w| Box::new(FakeWheel(w.1, w.2)) as Box<dyn skyctl_core::FilterWheel>).ok_or_else(|| skyctl_core::Error::NotFound(format!("ZWO filter wheel {id}")))
         }
     }
 
     #[test]
     fn a_wheel_that_was_plugged_in_again_under_another_id_is_found_by_its_serial() {
         let wheels = std::sync::Arc::new(std::sync::Mutex::new(vec![("0", "ZWO EFW", Some("efw-aa"))]));
-        let drivers: Vec<Box<dyn rustflare_core::FilterWheelDriver>> = vec![Box::new(FakeDriver(wheels.clone()))];
+        let drivers: Vec<Box<dyn skyctl_core::FilterWheelDriver>> = vec![Box::new(FakeDriver(wheels.clone()))];
         let (id, dev) = super::find_wheel(&drivers, "efw", "0", Some("efw-aa")).unwrap();
         assert_eq!((id.as_str(), dev.identity().as_deref()), ("0", Some("efw-aa")));
         // unplugged and plugged in: the library numbers it 1; "efw/0" is not found any more
@@ -495,7 +495,7 @@ mod tests {
     #[test]
     fn a_wheel_with_no_serial_is_found_again_as_the_only_wheel_of_its_driver() {
         let wheels = std::sync::Arc::new(std::sync::Mutex::new(vec![("0", "ZWO EFW", None)]));
-        let drivers: Vec<Box<dyn rustflare_core::FilterWheelDriver>> = vec![Box::new(FakeDriver(wheels.clone()))];
+        let drivers: Vec<Box<dyn skyctl_core::FilterWheelDriver>> = vec![Box::new(FakeDriver(wheels.clone()))];
         assert_eq!(super::find_wheel(&drivers, "efw", "0", None).unwrap().0, "0");
         *wheels.lock().unwrap() = vec![("1", "ZWO EFW", None)];
         let (id, dev) = super::find_wheel(&drivers, "efw", "0", None).unwrap();

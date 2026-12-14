@@ -1,5 +1,5 @@
-use rustflare_core::sim::SimSky;
-use rustflare_core::{Axis, Mount, MountSiteTime, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
+use skyctl_core::sim::SimSky;
+use skyctl_core::{Axis, Mount, MountSiteTime, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
 
 /// Test hook: what the simulated mount should hold as its site and clock, applied by the next simulated mount that reads or is written to.
 /// (The engine owns the mount behind a trait object, so the hook is a process-wide value; only the simulator reads it.)
@@ -138,7 +138,7 @@ impl Mount for SimMount {
 
     fn guide(&mut self, a1: RadPerSec, a2: RadPerSec) -> Result<()> {
         if !(a1.is_zero() && a2.is_zero()) && !self.tracking {
-            return Err(rustflare_core::Error::Mount("cannot guide when tracking is disabled".into()));
+            return Err(skyctl_core::Error::Mount("cannot guide when tracking is disabled".into()));
         }
         self.guide = [a1.0 / SIDEREAL_RATE.0, a2.0 / SIDEREAL_RATE.0];
         self.push();

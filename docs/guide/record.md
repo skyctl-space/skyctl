@@ -19,7 +19,7 @@ One form covers everything you record. Pick the kind at the top:
 
 ![Disc lane and prominence lane](../img/real/disc-and-prominence.jpg)
 
-*One cycle of a prominence recording, straight from a RustFlare session in H-alpha (colour added for display): the disc lane (left) and the long-exposure lane with the coronagraph mask (right).*
+*One cycle of a prominence recording, straight from a SkyCtl session in H-alpha (colour added for display): the disc lane (left) and the long-exposure lane with the coronagraph mask (right).*
 
 **Frames** and **or seconds** both stop a plain recording: it ends at whichever comes first. When a recording or a snap ends, the status bar says **Saved** with the file name, its size and **Open in Files**, for five minutes.
 
@@ -113,4 +113,4 @@ Settings > Storage > *Save to* lists **Internal storage (SD card)** (on a comput
 
 ## Safe eject
 
-Use **Eject drive** (Settings > Storage, beside the drive's name and free space) before pulling a USB drive. It flushes and unmounts the drive; when it is done the section says **Safe to unplug** and keeps saying it until the drive is back. It is refused with a one-line reason while a recording runs or frames are still being written or stacked (stop the recording first). RustFlare closes its own session log first; if something else still has the drive open, the message names the program.
+Use **Eject drive** (Settings > Storage, beside the drive's name and free space) before pulling a USB drive. It flushes and unmounts the drive; when it is done the section says **Safe to unplug** and keeps saying it until the drive is back. It is refused with a one-line reason while a recording runs or frames are still being written or stacked (stop the recording first). SkyCtl closes its own session log first; if something else still has the drive open, the message names the program.

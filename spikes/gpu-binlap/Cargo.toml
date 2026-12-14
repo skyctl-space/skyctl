@@ -11,4 +11,4 @@ publish = false
 wgpu = { version = "24", default-features = false, features = ["wgsl", "metal"] }
 pollster = "0.4"
 bytemuck = "1"
-rustflare-stack = { path = "../../crates/stack" }
+skyctl-stack = { path = "../../crates/stack" }

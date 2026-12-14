@@ -186,7 +186,7 @@ mod tests {
 /// A mock mount that can be given to the engine under a driver name, for the tests of this file (the engine takes it in `connect_mount`).
 #[cfg(test)]
 pub mod test_support {
-    use rustflare_core::{Axis, Mount, MountState, RadPerSec, Result, SlewSpeed, TrackingRate};
+    use skyctl_core::{Axis, Mount, MountState, RadPerSec, Result, SlewSpeed, TrackingRate};
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
 
@@ -234,7 +234,7 @@ pub mod test_support {
             if speed.is_zero() {
                 if self.0.lock().unwrap().fail_zero {
                     self.0.lock().unwrap().stops += 1;
-                    return Err(rustflare_core::Error::Mount("the mount did not answer".into()));
+                    return Err(skyctl_core::Error::Mount("the mount did not answer".into()));
                 }
                 self.0.lock().unwrap().axis_speed[no] = 0.0;
                 self.0.lock().unwrap().stops += 1;
@@ -277,13 +277,13 @@ mod engine_tests {
     use super::test_support::*;
     use crate::engine::{spawn, Command, Handle};
     use crate::storage::Storage;
-    use rustflare_core::Axis;
+    use skyctl_core::Axis;
     use serde_json::Value;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     fn engine(name: &str) -> (Handle, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("rustflare-stopwatch-test-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-stopwatch-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
@@ -331,12 +331,12 @@ mod engine_tests {
     #[tokio::test]
     async fn a_connected_mount_shows_the_rate_it_holds_not_the_default() {
         let (h, dir) = engine("rate");
-        connect(&h, "rate", Script { rate: Some(rustflare_core::TrackingRate::Lunar), ..Default::default() }).await;
-        wait_for(10, "the mount shows the lunar rate", || h.status.borrow().mount.as_ref().is_some_and(|m| m.rate == rustflare_core::TrackingRate::Lunar)).await;
+        connect(&h, "rate", Script { rate: Some(skyctl_core::TrackingRate::Lunar), ..Default::default() }).await;
+        wait_for(10, "the mount shows the lunar rate", || h.status.borrow().mount.as_ref().is_some_and(|m| m.rate == skyctl_core::TrackingRate::Lunar)).await;
         // a mount that cannot say keeps what the engine last knew (it is no longer reset to solar by a reconnect)
         connect(&h, "rate2", Script::default()).await;
         tokio::time::sleep(Duration::from_millis(500)).await;
-        assert_eq!(h.status.borrow().mount.as_ref().unwrap().rate, rustflare_core::TrackingRate::Lunar);
+        assert_eq!(h.status.borrow().mount.as_ref().unwrap().rate, skyctl_core::TrackingRate::Lunar);
         let _ = std::fs::remove_dir_all(dir);
     }
 

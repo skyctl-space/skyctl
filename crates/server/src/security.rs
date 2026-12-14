@@ -1,6 +1,6 @@
 //! Optional access control.
 //!
-//! Password: if `RUSTFLARE_PASSWORD` is set every request needs HTTP Basic credentials with that password (any
+//! Password: if `SKYCTL_PASSWORD` is set every request needs HTTP Basic credentials with that password (any
 //! user name). The browser caches them, and the live-view image and WebSocket reuse them. The server speaks plain
 //! HTTP only (ADR 0016, addendum 2026-12-14), so the password is not encrypted on the way.
 
@@ -40,7 +40,7 @@ pub async fn require_password(axum::extract::State(pw): axum::extract::State<Arc
     }
     Response::builder()
         .status(StatusCode::UNAUTHORIZED)
-        .header(header::WWW_AUTHENTICATE, HeaderValue::from_static("Basic realm=\"RustFlare\", charset=\"UTF-8\""))
+        .header(header::WWW_AUTHENTICATE, HeaderValue::from_static("Basic realm=\"SkyCtl\", charset=\"UTF-8\""))
         .body(Body::from("password required"))
         .unwrap()
 }

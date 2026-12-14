@@ -33,7 +33,7 @@ pub struct Entry {
     /// Where the Sun's disc was found in the stack (prominence lanes), and whether a black disc was drawn there.
     #[serde(default)]
     pub disc: Option<crate::disc::DiscInfo>,
-    /// How useful the stack is, measured once (see `measure`); stacks made before it was added get it from `rustflare-stack measure`.
+    /// How useful the stack is, measured once (see `measure`); stacks made before it was added get it from `skyctl-stack measure`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measure: Option<crate::measure::Measure>,
     /// A colour stack: three planes, red, green, blue, not white balanced (ADR 0041). Absent for a mono stack.
@@ -391,7 +391,7 @@ mod manifest_tests {
         Entry { source: source.into(), output: format!("{source}.fits"), frames: 100, kept: 25, signal: 1.0, shift_rms_px: 0.5, refine_change_px: 0.1, clipped_fraction: 0.0, exposure_us: None, gain: None, dark_applied: false, flat_applied: false, flat_dark_applied: false, notes: vec![], seconds: 2.0, phases: vec![], disc: None, measure: None, colour: false, bayer: None, seeing: None }
     }
     fn dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("rustflare-manifest-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("skyctl-manifest-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d

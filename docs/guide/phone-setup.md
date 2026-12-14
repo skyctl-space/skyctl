@@ -1,10 +1,10 @@
 # Phone setup: the Home Screen app and the password
 
-RustFlare serves plain HTTP on port 8080 and, by default, has no password. That works on your own Wi-Fi: open `http://<pi-name>.local:8080` on the phone. This page covers what is worth doing on the phone and the optional password.
+SkyCtl serves plain HTTP on port 8080 and, by default, has no password. That works on your own Wi-Fi: open `http://<pi-name>.local:8080` on the phone. This page covers what is worth doing on the phone and the optional password.
 
 ## The phone's own location
 
-**This page is not a secure page, so the browser will not share this device's location: type the latitude and longitude.** Browsers share a location only with a secure page (HTTPS), and RustFlare does not serve one, so the *Use this device's location* button is not offered and the Site fields ask for the coordinates instead. A remote link (Tailscale or Cloudflare, planned) will serve a secure page, and the button will work there.
+**This page is not a secure page, so the browser will not share this device's location: type the latitude and longitude.** Browsers share a location only with a secure page (HTTPS), and SkyCtl does not serve one, so the *Use this device's location* button is not offered and the Site fields ask for the coordinates instead. A remote link (Tailscale or Cloudflare, planned) will serve a secure page, and the button will work there.
 
 ## Add it to the Home Screen as an app
 
@@ -12,9 +12,9 @@ RustFlare serves plain HTTP on port 8080 and, by default, has no password. That 
 
 1. Open `http://<pi-name>.local:8080`, tap the **Share** button (the square with an arrow).
 2. Scroll the sheet and tap **Add to Home Screen**.
-3. Leave the name as *RustFlare* (you can change it) and tap **Add**. If you see an **Open as Web App** switch, leave it on.
+3. Leave the name as *SkyCtl* (you can change it) and tap **Add**. If you see an **Open as Web App** switch, leave it on.
 
-The RustFlare icon is now on the Home Screen and opens full screen, with no address bar. iOS keeps a Home Screen app's data separate from Safari's, so the first-run questions can appear once more; that is normal. Set **Settings > Display & Brightness > Auto-Lock** to **Never** for the session, so the screen stays on while you observe (the app does not keep it awake).
+The SkyCtl icon is now on the Home Screen and opens full screen, with no address bar. iOS keeps a Home Screen app's data separate from Safari's, so the first-run questions can appear once more; that is normal. Set **Settings > Display & Brightness > Auto-Lock** to **Never** for the session, so the screen stays on while you observe (the app does not keep it awake).
 
 **Android** (use Chrome): open the **menu** (three dots, top right) and tap **Add to Home screen**. On a plain `http://` page Chrome makes a shortcut and may not offer **Install app** (that needs a secure page), so the page can open with the browser bars. Keep the screen on while you observe: Settings > Display > **Screen timeout** to the longest, or use your phone's *keep screen on* setting.
 
@@ -29,11 +29,11 @@ The RustFlare icon is now on the Home Screen and opens full screen, with no addr
 | `.local` does not open | Use the Pi's IP address (see above). Check you are on the same Wi-Fi, not the phone's guest network or mobile data |
 | The location button is missing | The page is plain `http://`: type the latitude and longitude (see above) |
 | The Home Screen app shows an old address | Delete the icon and add it again from the current address |
-| The page opens but nothing responds | The service is not running on the Pi: `systemctl status rustflare`, and see [Troubleshooting](troubleshooting.md) |
+| The page opens but nothing responds | The service is not running on the Pi: `systemctl status skyctl`, and see [Troubleshooting](troubleshooting.md) |
 
 ## Password
 
-Edit `/etc/default/rustflare`, set `RUSTFLARE_PASSWORD=...` and restart the service (`sudo systemctl restart rustflare`). The browser asks for it (the user name can be anything). The password is HTTP Basic: **on a plain http page the password is not encrypted: use it on a network you trust.**
+Edit `/etc/default/skyctl`, set `SKYCTL_PASSWORD=...` and restart the service (`sudo systemctl restart skyctl`). The browser asks for it (the user name can be anything). The password is HTTP Basic: **on a plain http page the password is not encrypted: use it on a network you trust.**
 
 This is access control for a telescope on a LAN, not a hardened internet service. Do not expose the port to the internet.
 

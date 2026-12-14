@@ -49,7 +49,7 @@ pub enum TrackingRate {
     Lunar,
 }
 
-/// Park state as reported by the mount itself. Read-only information: RustFlare does not park or unpark (on ZWO
+/// Park state as reported by the mount itself. Read-only information: SkyCtl does not park or unpark (on ZWO
 /// mounts that is a different thing from going home); it only knows that a parked mount refuses to move.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]

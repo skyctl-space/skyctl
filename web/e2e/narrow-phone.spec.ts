@@ -25,7 +25,7 @@ for (const [w, h] of [[320, 556], [360, 640], [390, 844]] as const) {
       } else {
         // 340 px or less: the wordmark's text goes (the h1 stays for a screen reader) so the five buttons never wrap
         expect(title!.width).toBeLessThanOrEqual(2)
-        await expect(page.locator('.top h1')).toHaveText('RustFlare')
+        await expect(page.locator('.top h1')).toHaveText('SkyCtl')
       }
       await expect(page.locator('.top .mark')).toBeVisible()
       // the header buttons are icons here, all inside the screen, and still touch sized

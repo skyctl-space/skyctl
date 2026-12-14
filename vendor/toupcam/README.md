@@ -1,13 +1,13 @@
 # ToupTek vendor library (bundled in the package, ADR 0043 addendum)
 
-ToupTek's closed-source `libtoupcam.so` ships unmodified in RustFlare's `.deb` (arm64 and amd64 only) in `/opt/rustflare/lib/`, with ZWO's and Player One's
-libraries. The driver (`crates/camera/src/toupcam.rs`) opens it with `dlopen`; search order: `RUSTFLARE_TOUPCAM_LIB` (a full path), the bundled copy (`lib/` next
-to the binary, then `/opt/rustflare/lib`), then the system names (INDI's `libtoupcam` package, `/usr/local/lib`).
+ToupTek's closed-source `libtoupcam.so` ships unmodified in SkyCtl's `.deb` (arm64 and amd64 only) in `/opt/skyctl/lib/`, with ZWO's and Player One's
+libraries. The driver (`crates/camera/src/toupcam.rs`) opens it with `dlopen`; search order: `SKYCTL_TOUPCAM_LIB` (a full path), the bundled copy (`lib/` next
+to the binary, then `/opt/skyctl/lib`), then the system names (INDI's `libtoupcam` package, `/usr/local/lib`).
 
 **The binaries are not in this repository.** `../sdk-manifest.json` lists them (vendor `ToupTek`, product `Toupcam SDK`, version, architecture, size, sha256,
 source, licence note); they are assets of the GitHub release `vendor-sdks-2026-12` (`toupcam-arm64-libtoupcam.so`, `toupcam-amd64-libtoupcam.so`), fetched and
 verified by `scripts/fetch-vendor-sdks.sh`. What is here: `include/toupcam.h` (the header the declarations in the driver are compared with) and
-`NOTICE-TOUPTEK-SDK.txt` (shipped as `/usr/share/doc/rustflare/NOTICE-TOUPTEK-SDK.txt`).
+`NOTICE-TOUPTEK-SDK.txt` (shipped as `/usr/share/doc/skyctl/NOTICE-TOUPTEK-SDK.txt`).
 
 | Library | SDK version | Source | Needs at run time |
 |---|---|---|---|
@@ -16,7 +16,7 @@ verified by `scripts/fetch-vendor-sdks.sh`. What is here: `include/toupcam.h` (t
 ## Licence: there is none, and an acknowledgement is required
 
 ToupTek's SDK carries no licence text. **ToupTek support, 2026-12-14: no licence is required to use the ToupTek SDK; if it is integrated in your own software,
-include an acknowledgement of the ToupTek SDK in an appropriate section such as About or Acknowledgments, and say which SDK version is used.** RustFlare does
+include an acknowledgement of the ToupTek SDK in an appropriate section such as About or Acknowledgments, and say which SDK version is used.** SkyCtl does
 that in More, *About* (the version is the loaded library's own `Toupcam_Version()`, else the packaged one from the manifest), in NOTICE.md and in the notice
 file here. Do not remove the acknowledgement while the library ships.
 

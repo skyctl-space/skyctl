@@ -8,7 +8,7 @@ use crate::engine::{spawn_with_sky, Command, Handle};
 use crate::preview;
 use crate::status::Status;
 use crate::storage::Storage;
-use rustflare_core::sim::SimSky;
+use skyctl_core::sim::SimSky;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -33,7 +33,7 @@ struct Sample {
 async fn start() -> (Handle, SimSky, std::path::PathBuf) {
     // one folder per test: tests run side by side, and one that sets the site must not give it to the next
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let dir = std::env::temp_dir().join(format!("rustflare-eclipse-test-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+    let dir = std::env::temp_dir().join(format!("skyctl-eclipse-test-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
@@ -73,7 +73,7 @@ fn sample(h: &Handle, sky: &SimSky, t0: Instant, progress: f64) -> Sample {
     let off = sky.offset();
     let s = h.status.borrow();
     let truth = (FRAME.0 / 2.0 + off.x, FRAME.1 / 2.0 + off.y);
-    let m = rustflare_camera::simulator::moon_offset(progress, 300.0);
+    let m = skyctl_camera::simulator::moon_offset(progress, 300.0);
     Sample {
         t: t0.elapsed().as_secs_f64(),
         progress,
@@ -218,9 +218,9 @@ async fn eclipse_long_totality() {
 }
 
 /// One simulated Moon frame (scene 2, radius 300 px, centred at (640, 480)) at a phase and a stage of the lunar eclipse.
-fn moon_frame(phase: f64, lunar: f64) -> rustflare_core::Frame {
-    use rustflare_core::CameraDriver;
-    let d = rustflare_camera::simulator::SimulatorDriver::new(SimSky::new());
+fn moon_frame(phase: f64, lunar: f64) -> skyctl_core::Frame {
+    use skyctl_core::CameraDriver;
+    let d = skyctl_camera::simulator::SimulatorDriver::new(SimSky::new());
     let mut cam = d.open("sim0").unwrap();
     cam.set_control("sim_scene", 2.0).unwrap();
     cam.set_control("sim_phase", phase).unwrap();
@@ -228,14 +228,14 @@ fn moon_frame(phase: f64, lunar: f64) -> rustflare_core::Frame {
     cam.capture(Duration::from_secs(2)).unwrap()
 }
 
-fn describe(l: Option<rustflare_tracking::SunLocation>) -> String {
+fn describe(l: Option<skyctl_tracking::SunLocation>) -> String {
     l.map_or("none".into(), |l| format!("({:6.1},{:6.1}) r {:5.0}{} {}", l.pos.x, l.pos.y, l.radius, if l.partial { " partial" } else { "" }, l.fit_rms.map_or(String::new(), |r| format!("rms {r:.1}"))))
 }
 
 #[test]
 #[ignore = "diagnostic: the Moon detector at every phase and through a lunar eclipse (cargo test moon_stages -- --ignored --nocapture)"]
 fn moon_stages() {
-    use rustflare_tracking::tracker::locate_moon;
+    use skyctl_tracking::tracker::locate_moon;
     eprintln!("phase: with the optics' radius (300 px) / without   [truth (640, 480) r 300]");
     for i in 1..=19 {
         let ph = i as f64 / 20.0;
@@ -254,9 +254,9 @@ fn moon_stages() {
 /// not the disc's centre (a crescent's is 230 px off), so the disc's own limb must be what gives it. Frames only: fast.
 #[test]
 fn the_moons_centre_is_found_at_every_phase_and_through_a_lunar_eclipse() {
-    use rustflare_tracking::tracker::locate_moon;
+    use skyctl_tracking::tracker::locate_moon;
     let mut bad = vec![];
-    let mut check = |what: String, f: rustflare_core::Frame, want: bool| {
+    let mut check = |what: String, f: skyctl_core::Frame, want: bool| {
         let got = locate_moon(&f, Some(300.0));
         match (want, got) {
             (true, Some(l)) if (l.pos.x - 640.0).hypot(l.pos.y - 480.0) < 14.0 && (l.radius - 300.0).abs() < 8.0 => {}
@@ -495,16 +495,16 @@ async fn a_sync_corrects_the_mounts_idea_of_where_the_sun_is() {
     h.call(Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: false }).await.unwrap();
     wait_for(&h, 20.0, "the Go to is done", |s| s.goto.is_none() && s.mount.as_ref().is_some_and(|m| m.slewing != Some(true))).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
-    let (ra, dec) = rustflare_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
+    let (ra, dec) = skyctl_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
 
     // the mount thinks it points degrees away: the sync goes through anyway and says how far off it was
-    rustflare_mount::simulator::set_sim_pointing(&sky, ra + 2.0, dec);
+    skyctl_mount::simulator::set_sim_pointing(&sky, ra + 2.0, dec);
     let r = h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true }).await.unwrap();
     assert!(r["before_arcmin"].as_f64().unwrap() > 600.0, "{r}");
     assert!(r["after_arcmin"].as_f64().unwrap() < 1.0, "{r}");
 
     // a few arcminutes off (0.01 hour of right ascension is 9 arcminutes): corrected, and it says how far off it was
-    rustflare_mount::simulator::set_sim_pointing(&sky, ra + 0.01, dec);
+    skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.01, dec);
     let r = h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true }).await.unwrap();
     let before = r["before_arcmin"].as_f64().unwrap();
     assert!((before - 9.0 * dec.to_radians().cos()).abs() < 1.5, "the model was {before} arcminutes off");
@@ -708,7 +708,7 @@ async fn a_go_to_the_moon_that_stops_short_is_sent_again_and_the_residual_is_log
     let (h, sky, dir) = start().await;
     h.call(Command::SetSite { latitude: 20.0, longitude: 10.0 }).await.unwrap();
     h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
-    rustflare_mount::simulator::set_sim_goto_shortfall(&sky, 0.05, 0.0); // 0.05 hour is 45 arcminutes of right ascension
+    skyctl_mount::simulator::set_sim_goto_shortfall(&sky, 0.05, 0.0); // 0.05 hour is 45 arcminutes of right ascension
     h.call(Command::MountGoto { target: "moon".into(), allow_unsynced_clock: true, allow_below_horizon: true }).await.unwrap();
     wait_for(&h, 40.0, "the Go to is done", |s| s.goto.is_none() && s.mount.as_ref().is_some_and(|m| m.slewing != Some(true) && m.tracking)).await;
     let t0 = Instant::now();
@@ -732,7 +732,7 @@ async fn a_go_to_says_where_it_goes_where_it_was_and_how_far_is_left() {
     let (h, sky, dir) = start().await;
     h.call(Command::SetSite { latitude: 20.0, longitude: 10.0 }).await.unwrap();
     h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
-    rustflare_mount::simulator::set_sim_goto_shortfall(&sky, 0.05, 0.0);
+    skyctl_mount::simulator::set_sim_goto_shortfall(&sky, 0.05, 0.0);
     h.call(Command::MountGoto { target: "moon".into(), allow_unsynced_clock: true, allow_below_horizon: true }).await.unwrap();
     wait_for(&h, 10.0, "the Go to is reported with its target", |s| s.goto.as_ref().is_some_and(|g| g.distance_deg.is_some())).await;
     let g = h.status.borrow().goto.clone().unwrap();
@@ -769,11 +769,11 @@ async fn a_go_to_that_lands_right_or_is_nonsense_is_not_sent_again_and_the_sun_i
     h.call(Command::MountGoto { target: "jupiter".into(), allow_unsynced_clock: true, allow_below_horizon: true }).await.unwrap();
     wait_for(&h, 40.0, "the Go to is done", |s| s.goto.is_none() && s.mount.as_ref().is_some_and(|m| m.slewing != Some(true) && m.tracking)).await;
     // three hours off: more than the limit, so it is not believed and not chased
-    rustflare_mount::simulator::set_sim_goto_shortfall(&sky, 3.0, 0.0);
+    skyctl_mount::simulator::set_sim_goto_shortfall(&sky, 3.0, 0.0);
     h.call(Command::MountGoto { target: "moon".into(), allow_unsynced_clock: true, allow_below_horizon: true }).await.unwrap();
     wait_for(&h, 40.0, "the second Go to is done", |s| s.goto.is_none() && s.mount.as_ref().is_some_and(|m| m.slewing != Some(true) && m.tracking)).await;
     // the Sun with a shortfall: no look at all
-    rustflare_mount::simulator::set_sim_goto_shortfall(&sky, 0.05, 0.0);
+    skyctl_mount::simulator::set_sim_goto_shortfall(&sky, 0.05, 0.0);
     h.call(Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: true }).await.unwrap();
     wait_for(&h, 40.0, "the Sun Go to is done", |s| s.goto.is_none() && s.mount.as_ref().is_some_and(|m| m.slewing != Some(true) && m.tracking)).await;
     let t0 = Instant::now();
@@ -859,8 +859,8 @@ async fn a_solve_reports_the_offset_and_a_sync_after_it_corrects_the_mount() {
     wait_for(&h, 20.0, "the Go to is done", |s| s.goto.is_none() && s.mount.as_ref().is_some_and(|m| m.slewing != Some(true))).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
-    let (ra, dec) = rustflare_tracking::solar::sun_equatorial(now);
-    rustflare_mount::simulator::set_sim_pointing(&sky, ra + 0.02, dec);
+    let (ra, dec) = skyctl_tracking::solar::sun_equatorial(now);
+    skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.02, dec);
     crate::platesolve::set_sim_sky(Some((ra, dec)));
     h.call(Command::PlateSolve { blind: false }).await.unwrap();
     wait_for(&h, 10.0, "the solve", |s| s.solve.as_ref().is_some_and(|v| v.phase != "solving")).await;
@@ -870,12 +870,12 @@ async fn a_solve_reports_the_offset_and_a_sync_after_it_corrects_the_mount() {
     assert!((solve.offset_arcmin.unwrap() - expect).abs() < 1.5, "offset {:?} expected {expect}", solve.offset_arcmin);
     assert!(!solve.synced && solve.simulated);
     // the mount moves after the picture: the solution no longer says where it points
-    rustflare_mount::simulator::set_sim_pointing(&sky, ra + 0.5, dec);
+    skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.5, dec);
     tokio::time::sleep(Duration::from_millis(500)).await;
     let e = h.call(Command::SolveSync { goto: None, allow_unsynced_clock: true }).await.unwrap_err();
     assert!(e.contains("moved since the picture"), "{e}");
     // solve again with the mount still: the sync corrects it and says how far off it was
-    rustflare_mount::simulator::set_sim_pointing(&sky, ra + 0.02, dec);
+    skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.02, dec);
     tokio::time::sleep(Duration::from_millis(500)).await;
     h.call(Command::PlateSolve { blind: false }).await.unwrap();
     wait_for(&h, 10.0, "the second solve", |s| s.solve.as_ref().is_some_and(|v| v.phase == "solved")).await;
@@ -919,9 +919,9 @@ async fn a_solve_can_be_cancelled_and_counts_its_seconds() {
 async fn the_automatic_flip_follows_the_mounts_hour_angle_and_reports_what_happened() {
     let (h, sky, dir) = start().await;
     let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
-    let (sra, sdec) = rustflare_tracking::solar::sun_equatorial(now());
+    let (sra, sdec) = skyctl_tracking::solar::sun_equatorial(now());
     // a site where the Sun crossed the meridian ten minutes ago
-    let lst0 = rustflare_tracking::solar::local_sidereal_hours(now(), 0.0);
+    let lst0 = skyctl_tracking::solar::local_sidereal_hours(now(), 0.0);
     let lon = ((sra + 10.0 / 60.0 - lst0) * 15.0 + 180.0).rem_euclid(360.0) - 180.0;
     h.call(Command::SetSite { latitude: 20.0, longitude: lon }).await.unwrap();
     h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
@@ -931,8 +931,8 @@ async fn the_automatic_flip_follows_the_mounts_hour_angle_and_reports_what_happe
     h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
     wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
     // the mount points three minutes short of its own meridian
-    let lst = |lon: f64| rustflare_tracking::solar::local_sidereal_hours(now(), lon);
-    rustflare_mount::simulator::set_sim_pointing(&sky, (lst(lon) + 3.0 / 60.0).rem_euclid(24.0), sdec);
+    let lst = |lon: f64| skyctl_tracking::solar::local_sidereal_hours(now(), lon);
+    skyctl_mount::simulator::set_sim_pointing(&sky, (lst(lon) + 3.0 / 60.0).rem_euclid(24.0), sdec);
     wait_for(&h, 15.0, "the mount's own position is read", |s| s.mount.as_ref().and_then(|m| m.pointing.as_ref()).is_some_and(|p| p.minutes_to_meridian.is_some_and(|m| m > 1.0 && m < 5.0))).await;
     h.call(Command::SetAutoFlip { enabled: true, record_min: 5.0, flip_min: 1.0 }).await.unwrap();
     tokio::time::sleep(Duration::from_secs(4)).await;
@@ -942,7 +942,7 @@ async fn the_automatic_flip_follows_the_mounts_hour_angle_and_reports_what_happe
         assert!(s.last_flip.as_ref().and_then(|l| l.get("result")).is_none());
     }
     // now the mount is past its meridian too
-    rustflare_mount::simulator::set_sim_pointing(&sky, (lst(lon) - 3.0 / 60.0).rem_euclid(24.0), sdec);
+    skyctl_mount::simulator::set_sim_pointing(&sky, (lst(lon) - 3.0 / 60.0).rem_euclid(24.0), sdec);
     wait_for(&h, 90.0, "the flip ran", |s| s.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
     let l = h.status.borrow().last_flip.clone().unwrap();
     // it started because the MOUNT was past its meridian (the simulated Sun sits at the middle of the frame, where turned over and not look alike,
@@ -994,13 +994,13 @@ async fn a_flip_that_turns_the_picture_over_turns_the_recordings_after_it_and_th
     }
     wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
     // off centre, so a turned-over picture is distinguishable from one that did not turn
-    sky.nudge(rustflare_core::Vec2::new(200.0, 100.0));
+    sky.nudge(skyctl_core::Vec2::new(200.0, 100.0));
     wait_for(&h, 20.0, "the Sun model follows the nudge", |s| s.sun.is_some_and(|p| (p.pos.x - 840.0).abs() < 60.0 && (p.pos.y - 580.0).abs() < 60.0)).await;
     // a recording before any flip: nothing turned, the note says so
     let before = capture_note(&h, &dir, "beforefliprun").await;
     assert!(before["flip_rotation"].is_null(), "before the flip: {before}");
 
-    for (mirror, expect_active, run) in [(rustflare_core::Vec2::new(-400.0, -200.0), true, "turnedrun"), (rustflare_core::Vec2::new(400.0, 200.0), false, "backrun")] {
+    for (mirror, expect_active, run) in [(skyctl_core::Vec2::new(-400.0, -200.0), true, "turnedrun"), (skyctl_core::Vec2::new(400.0, 200.0), false, "backrun")] {
         let flip_unix0 = h.status.borrow().last_flip.as_ref().and_then(|l| l["flip_rotation"]["flip_unix"].as_i64()).unwrap_or(0);
         h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
         // while the simulated mount slews, mirror the Sun, as the turned-over picture would show it
@@ -1048,12 +1048,12 @@ async fn a_flip_with_an_off_centre_region_judges_the_turn_against_where_the_opti
     h.call(Command::SetProfile { id: "sun_ha".into() }).await.unwrap();
     h.call(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await.unwrap();
     // a 1000 x 700 region at (100, 100) of the 1280 x 960 sensor: the centred one would start at (140, 130)
-    h.call(Command::SetRoi { fraction: None, region: Some(rustflare_core::Roi { x: 100, y: 100, width: 1000, height: 700 }) }).await.unwrap();
+    h.call(Command::SetRoi { fraction: None, region: Some(skyctl_core::Roi { x: 100, y: 100, width: 1000, height: 700 }) }).await.unwrap();
     wait_for(&h, 15.0, "the region is the picture", |s| s.camera.as_ref().is_some_and(|c| c.width == 1000 && c.height == 700)).await;
     h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
     h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
     wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
-    sky.nudge(rustflare_core::Vec2::new(30.0, 0.0)); // 30 px from the optical axis
+    sky.nudge(skyctl_core::Vec2::new(30.0, 0.0)); // 30 px from the optical axis
     wait_for(&h, 20.0, "the Sun model follows the nudge", |s| s.sun.is_some_and(|p| (p.pos.x - 570.0).abs() < 25.0 && (p.pos.y - 380.0).abs() < 25.0)).await;
     h.call(Command::StartTracking { mode: "limb".into(), x: None, y: None, radius: None }).await.unwrap();
     wait_for(&h, 15.0, "the tracker runs", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
@@ -1063,7 +1063,7 @@ async fn a_flip_with_an_off_centre_region_judges_the_turn_against_where_the_opti
     // (the sensor is 1280 x 960 and the region starts at (100, 100): the landing is (1080 - x, 760 - y) in the region's pixels)
     wait_for(&h, 30.0, "the mount has arrived", |s| s.flip.as_ref().is_some_and(|f| f.phase == "settling")).await;
     let now_at = h.status.borrow().sun.expect("the Sun is in view").pos;
-    sky.nudge(rustflare_core::Vec2::new((1080.0 - 570.0) - now_at.x, (760.0 - 380.0) - now_at.y));
+    sky.nudge(skyctl_core::Vec2::new((1080.0 - 570.0) - now_at.x, (760.0 - 380.0) - now_at.y));
     wait_for(&h, 90.0, "the flip is finished", |s| s.flip.is_none() && s.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
     let l = h.status.borrow().last_flip.clone().unwrap();
     assert_eq!(l["image_turned_over"], serde_json::json!(true), "the picture decided, and it said turned over: {l}");
@@ -1095,7 +1095,7 @@ async fn the_pointing_offset_from_an_off_centre_object_asks_for_what_the_correct
     h.call(Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: false }).await.unwrap();
     wait_for(&h, 15.0, "the Go to starts", |s| s.goto.is_some()).await;
     wait_for(&h, 120.0, "the Go to is over", |s| s.goto.is_none() && s.mount.as_ref().is_some_and(|m| m.pointing.is_some() && m.slewing != Some(true))).await;
-    sky.nudge(rustflare_core::Vec2::new(200.0, 100.0)); // far outside the 8 percent the button allows without a correction
+    sky.nudge(skyctl_core::Vec2::new(200.0, 100.0)); // far outside the 8 percent the button allows without a correction
     wait_for(&h, 20.0, "the Sun model follows the nudge", |s| s.sun.is_some_and(|p| (p.pos.x - 840.0).abs() < 60.0)).await;
     // the mount's position is read every few seconds at rest (a reading taken while it still moved is not used): press again until there is one
     let press = || async {
@@ -1114,7 +1114,7 @@ async fn the_pointing_offset_from_an_off_centre_object_asks_for_what_the_correct
     tokio::time::sleep(Duration::from_secs(8)).await;
     assert!(h.status.borrow().mount.as_ref().unwrap().pointing_offset.is_none(), "automatic learning keeps its strict rule");
     // back on the axis: the button saves it as before, with no mention of a correction
-    sky.nudge(rustflare_core::Vec2::new(-200.0, -100.0));
+    sky.nudge(skyctl_core::Vec2::new(-200.0, -100.0));
     wait_for(&h, 20.0, "the Sun is centred again", |s| s.sun.is_some_and(|p| (p.pos.x - 640.0).abs() < 50.0 && (p.pos.y - 480.0).abs() < 50.0)).await;
     let r = press().await.unwrap();
     assert_eq!(r["learned"], serde_json::json!(true), "{r}");
@@ -1141,10 +1141,10 @@ async fn a_flip_that_misses_the_sun_looks_round_the_aim_and_goes_on_when_it_find
     wait_for(&h, 15.0, "the tracker runs", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
     h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
     wait_for(&h, 15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
-    sky.nudge(rustflare_core::Vec2::new(1300.0, 0.0)); // the Sun is far outside the frame
+    sky.nudge(skyctl_core::Vec2::new(1300.0, 0.0)); // the Sun is far outside the frame
     wait_for(&h, 60.0, "the search starts", |s| s.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
     wait_for(&h, 60.0, "the third look", |s| s.flip.as_ref().is_some_and(|f| f.phase == "searching" && f.detail.starts_with("step 3 of"))).await;
-    sky.nudge(rustflare_core::Vec2::new(-1300.0, 0.0)); // the mount has come round to where the Sun is
+    sky.nudge(skyctl_core::Vec2::new(-1300.0, 0.0)); // the mount has come round to where the Sun is
     wait_for(&h, 60.0, "the search leaves", |s| s.flip.as_ref().is_none_or(|f| f.phase != "searching")).await;
     wait_for(&h, 120.0, "the flip is finished", |s| s.flip.is_none() && s.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
     let l = h.status.borrow().last_flip.clone().unwrap();
@@ -1173,7 +1173,7 @@ async fn stop_ends_the_search_for_the_sun_inside_a_flip_at_once() {
     wait_for(&h, 15.0, "the tracker runs", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
     h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
     wait_for(&h, 15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
-    sky.nudge(rustflare_core::Vec2::new(1300.0, 0.0));
+    sky.nudge(skyctl_core::Vec2::new(1300.0, 0.0));
     wait_for(&h, 60.0, "the search starts", |s| s.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
     // STOP ends it at once, like any flip
     h.call(Command::MountStop).await.unwrap();
@@ -1210,7 +1210,7 @@ async fn guiding_writes_each_correction_and_what_the_picture_did_about_it() {
     let start_ev = named_events(&dir, "guiding_start");
     assert!(start_ev.last().is_some_and(|e| e["calibration"]["primary_dir"].is_array() && e["quality"].is_object()), "{start_ev:?}");
     // push the Sun off its place: the guider answers with corrections
-    sky.nudge(rustflare_core::Vec2::new(70.0, 50.0));
+    sky.nudge(skyctl_core::Vec2::new(70.0, 50.0));
     let t0 = Instant::now();
     while t0.elapsed().as_secs() < 90 && named_events(&dir, "guide_response").is_empty() { tokio::time::sleep(Duration::from_millis(500)).await; }
     let corr = named_events(&dir, "guide_correction");

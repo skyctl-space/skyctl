@@ -1,6 +1,6 @@
 //! A simulated focuser: it moves at a fixed speed, keeps its settings, and refuses what the real one refuses.
 
-use rustflare_core::{Error, Focuser, FocuserDriver, FocuserInfo, FocuserSettings, FocuserState, Result};
+use skyctl_core::{Error, Focuser, FocuserDriver, FocuserInfo, FocuserSettings, FocuserState, Result};
 use std::time::Instant;
 
 pub struct SimulatorDriver;
@@ -38,12 +38,12 @@ impl SimFocuser {
         self.at = Instant::now();
         let d = self.target - self.pos;
         self.pos += d.signum() * (SPEED * dt).min(d.abs());
-        rustflare_core::sim::set_sim_focus(Some(self.pos.round() as u32));
+        skyctl_core::sim::set_sim_focus(Some(self.pos.round() as u32));
     }
 }
 
 impl Drop for SimFocuser {
-    fn drop(&mut self) { rustflare_core::sim::set_sim_focus(None); }
+    fn drop(&mut self) { skyctl_core::sim::set_sim_focus(None); }
 }
 
 impl Default for SimFocuser { fn default() -> Self { Self::new() } }

@@ -5,7 +5,7 @@
 ## What carries over
 
 - About 48,000 lines of Rust that do not depend on the operating system: the web server (axum), the tracking and guiding, the Sun model, the file formats (SER, FITS), the stacker's maths, the drivers' protocols (ZWO, iOptron, OnStep, Sky-Watcher serial; the Bluetooth link) and the whole web UI.
-- The vendor SDKs have Windows versions (DLLs): ZWO (ASI camera, EFW, EAF, CAA), Player One, ToupTek. The loader (`rustflare_core::vendorlib`, `libloading`) is portable; it would look for `.dll` names. Vendored libraries live in a GitHub release and a manifest ([ADR 0043](../adr/0043-bundle-zwo-sdk-libraries.md)); the Windows files would be added the same way (ZWO's licence permits redistribution; check Player One's and ToupTek's, ToupTek's SDK has no licence text).
+- The vendor SDKs have Windows versions (DLLs): ZWO (ASI camera, EFW, EAF, CAA), Player One, ToupTek. The loader (`skyctl_core::vendorlib`, `libloading`) is portable; it would look for `.dll` names. Vendored libraries live in a GitHub release and a manifest ([ADR 0043](../adr/0043-bundle-zwo-sdk-libraries.md)); the Windows files would be added the same way (ZWO's licence permits redistribution; check Player One's and ToupTek's, ToupTek's SDK has no licence text).
 
 ## What is Linux-specific
 

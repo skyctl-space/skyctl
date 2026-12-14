@@ -1,5 +1,5 @@
 use serde::Serialize;
-use rustflare_core::{Frame, PixelFormat, Vec2};
+use skyctl_core::{Frame, PixelFormat, Vec2};
 use thiserror::Error;
 
 const ANCHOR_SEARCH_RADIUS: i32 = 20;

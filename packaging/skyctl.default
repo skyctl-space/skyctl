@@ -1,13 +1,13 @@
-# Rustflare settings (systemd EnvironmentFile). Restart after editing:  sudo systemctl restart rustflare
+# SkyCtl settings (systemd EnvironmentFile). Restart after editing:  sudo systemctl restart skyctl
 
 # Address and port to listen on (plain HTTP). Without a password below there is NO authentication: trusted networks only.
-RUSTFLARE_BIND=0.0.0.0:8080
+SKYCTL_BIND=0.0.0.0:8080
 
 # Default capture directory (on the SD card). You normally choose a USB drive in the web UI
-# (Storage panel); that choice is saved in /var/lib/rustflare/rustflare.json and takes precedence over this.
-RUSTFLARE_DATA_DIR=/var/lib/rustflare/captures
+# (Storage panel); that choice is saved in /var/lib/skyctl/skyctl.json and takes precedence over this.
+SKYCTL_DATA_DIR=/var/lib/skyctl/captures
 
 
 # Password for the web UI and API (HTTP Basic, any user name). On a plain http page the password is not encrypted:
 # use it on a network you trust.
-#RUSTFLARE_PASSWORD=
+#SKYCTL_PASSWORD=

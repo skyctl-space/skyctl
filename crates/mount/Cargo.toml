@@ -1,5 +1,5 @@
 [package]
-name = "rustflare-mount"
+name = "skyctl-mount"
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -13,7 +13,7 @@ ble = ["dep:zbus"]
 [dependencies]
 serde.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-rustflare-core.workspace = true
+skyctl-core.workspace = true
 # default-features = false: avoids the libudev dependency on Linux (no port enumeration;
 # the device path comes from configuration, e.g. /dev/ttyACM0 or /dev/serial/by-id/...).
 serialport = { version = "4", default-features = false }

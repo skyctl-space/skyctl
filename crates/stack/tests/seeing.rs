@@ -1,12 +1,12 @@
 //! The seeing summary of a burst (ADR 0050) against synthetic recordings of known sharpness and known wobble: a sharp series, a blurred series,
 //! a half-and-half series and a wobbling series must come out in the right order. No real camera data.
 
-use rustflare_stack::align::accumulate_shifted;
-use rustflare_stack::calib::{CalSet, Calibration};
-use rustflare_stack::image::box_blur;
-use rustflare_stack::session;
-use rustflare_stack::source::MemFrames;
-use rustflare_stack::stack::{stack_frames, Options};
+use skyctl_stack::align::accumulate_shifted;
+use skyctl_stack::calib::{CalSet, Calibration};
+use skyctl_stack::image::box_blur;
+use skyctl_stack::session;
+use skyctl_stack::source::MemFrames;
+use skyctl_stack::stack::{stack_frames, Options};
 
 struct Rng(u64);
 impl Rng {
@@ -53,7 +53,7 @@ fn burst(n: usize, wobble: f32, blur: impl Fn(usize) -> usize) -> MemFrames {
     MemFrames { width: W, height: H, frames, first_timestamp: None, bayer: None }
 }
 
-fn seeing(src: &MemFrames) -> rustflare_stack::seeing::Seeing {
+fn seeing(src: &MemFrames) -> skyctl_stack::seeing::Seeing {
     let o = Options { rank_only: true, threads: 2, ..Options::default() };
     stack_frames(src, &o, &Calibration::default()).unwrap().report.seeing.expect("a seeing summary")
 }
@@ -104,8 +104,8 @@ fn ranking_only_gives_the_numbers_of_the_stack_and_the_stack_carries_them() {
 }
 
 fn write_ser(path: &std::path::Path, src: &MemFrames) {
-    use rustflare_core::{Frame, PixelFormat};
-    let mut w = rustflare_capture::ser::SerWriter::create(path, W as u32, H as u32, PixelFormat::Mono16, "test", "test").unwrap();
+    use skyctl_core::{Frame, PixelFormat};
+    let mut w = skyctl_capture::ser::SerWriter::create(path, W as u32, H as u32, PixelFormat::Mono16, "test", "test").unwrap();
     for f in &src.frames {
         w.write_frame(&Frame::new(W as u32, H as u32, PixelFormat::Mono16, f.iter().flat_map(|v| v.to_le_bytes()).collect())).unwrap();
     }

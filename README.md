@@ -1,11 +1,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-mark-dark.svg">
-    <img src="docs/img/logo-mark-light.svg" alt="RustFlare" width="128">
+    <img src="docs/img/logo-mark-light.svg" alt="SkyCtl" width="128">
   </picture>
 </p>
 
-<h1 align="center">RustFlare</h1>
+<h1 align="center">SkyCtl</h1>
 
 <p align="center">
   <a href="https://github.com/ddompe/rustflare/actions/workflows/ci.yml"><img src="https://github.com/ddompe/rustflare/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
@@ -16,10 +16,10 @@
 
 <p align="center">
   <img src="docs/img/real/disc-and-prominence.jpg" alt="An H-alpha solar disc and the prominence lane of the same cycle, with the disc masked" width="900"><br>
-  <sub>One cycle of a prominence recording, straight from a RustFlare session in H-alpha (colour added for display): the disc lane (left) and the long-exposure lane with the coronagraph mask (right).</sub>
+  <sub>One cycle of a prominence recording, straight from a SkyCtl session in H-alpha (colour added for display): the disc lane (left) and the long-exposure lane with the coronagraph mask (right).</sub>
 </p>
 
-**RustFlare is a small observatory computer for the Sun, the Moon and the planets.** It lives next to the telescope, on a Raspberry Pi or an x86 mini PC or laptop, and you run it from the browser on your phone: find the target, centre it, hold it there, record, and look at the result, without a keyboard or a Windows PC at the scope. It began as a solar tool and the Sun is still the best-supported target.
+**SkyCtl is a small observatory computer for the Sun, the Moon and the planets.** It lives next to the telescope, on a Raspberry Pi or an x86 mini PC or laptop, and you run it from the browser on your phone: find the target, centre it, hold it there, record, and look at the result, without a keyboard or a Windows PC at the scope. It began as a solar tool and the Sun is still the best-supported target.
 
 **Contents:** [Screenshots](#screenshots) · [Who it is for](#who-it-is-for) · [Why it exists](#why-it-exists) · [A session, step by step](#a-session-step-by-step) · [What you get](#what-you-get) · [How it differs](#how-it-differs-from-other-projects) · [What you need](#what-you-need) · [Install](#install) · [Status](#status) · [Try it without hardware](#try-it-without-hardware) · [Documentation](#documentation) · [Support](#support-the-project)
 
@@ -30,32 +30,32 @@ Real pictures from real sessions, none of them simulated: the app on a tablet an
 ### Live view and tracking
 
 <p align="center">
-  <img src="docs/img/readme/tracking-saturn.jpg" alt="The RustFlare Track tab on a tablet: tracking Saturn, calibrated, guiding locked at 3.1 pixels, with the live view, the tracking circle and the left rail" width="900"><br>
-  <sub>Following Saturn: the Track tab holds the planet within about 3 px while it is guided (RustFlare v0.17.0, 2026-12-07; ZWO ASI533MC Pro).</sub>
+  <img src="docs/img/readme/tracking-saturn.jpg" alt="The SkyCtl Track tab on a tablet: tracking Saturn, calibrated, guiding locked at 3.1 pixels, with the live view, the tracking circle and the left rail" width="900"><br>
+  <sub>Following Saturn: the Track tab holds the planet within about 3 px while it is guided (SkyCtl v0.17.0, 2026-12-07; ZWO ASI533MC Pro).</sub>
 </p>
 
 ### Recording the Sun
 
 <p align="center">
-  <img src="docs/img/readme/recording-sun-ha.jpg" alt="The RustFlare Record tab on a tablet while recording the Sun in H-alpha: a partial disc with its limb followed by the tracking circle, the guiding state, the recording progress, the RAM buffer and the Pause and Stop buttons" width="900"><br>
-  <sub>Recording bursts of an H-alpha Sun that is larger than the frame, while the limb is followed and the mount is guided (RustFlare v0.19.0, local build, 2026-12-08; Player One Apollo-M MINI, Lunt with a 3x Barlow). The Record tab has been redesigned since: expect it to look different.</sub>
+  <img src="docs/img/readme/recording-sun-ha.jpg" alt="The SkyCtl Record tab on a tablet while recording the Sun in H-alpha: a partial disc with its limb followed by the tracking circle, the guiding state, the recording progress, the RAM buffer and the Pause and Stop buttons" width="900"><br>
+  <sub>Recording bursts of an H-alpha Sun that is larger than the frame, while the limb is followed and the mount is guided (SkyCtl v0.19.0, local build, 2026-12-08; Player One Apollo-M MINI, Lunt with a 3x Barlow). The Record tab has been redesigned since: expect it to look different.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/img/readme/prominences-sun-ha.jpg" alt="The RustFlare Track tab on a tablet with the Prominence view on: the solar disc is blacked out so the prominences on the limb show, the tracking circle follows the limb, and the recording bar under the picture shows the burst progress with a Pause button" width="900"><br>
-  <sub>Prominences on the limb with the disc blacked out (the software coronagraph) while the limb is tracked and bursts are recorded; the bar under the picture follows the recording (RustFlare v0.19.0, local build, 2026-12-08; same equipment). The guiding card shows it still settling (about 30 px) when the picture was taken.</sub>
+  <img src="docs/img/readme/prominences-sun-ha.jpg" alt="The SkyCtl Track tab on a tablet with the Prominence view on: the solar disc is blacked out so the prominences on the limb show, the tracking circle follows the limb, and the recording bar under the picture shows the burst progress with a Pause button" width="900"><br>
+  <sub>Prominences on the limb with the disc blacked out (the software coronagraph) while the limb is tracked and bursts are recorded; the bar under the picture follows the recording (SkyCtl v0.19.0, local build, 2026-12-08; same equipment). The guiding card shows it still settling (about 30 px) when the picture was taken.</sub>
 </p>
 
 ### Pictures
 
 <p align="center">
   <img src="docs/img/readme/saturn.jpg" alt="Saturn with its rings seen almost edge-on, a single colour frame on a black sky" width="360"><br>
-  <sub>Saturn, a single colour frame (cropped, no stacking) taken with RustFlare, 2026-12-06: ZWO ASI533MC Pro on a C11 with a 2x Barlow.</sub>
+  <sub>Saturn, a single colour frame (cropped, no stacking) taken with SkyCtl, 2026-12-06: ZWO ASI533MC Pro on a C11 with a 2x Barlow.</sub>
 </p>
 
 <p align="center">
   <img src="docs/img/readme/sun-ha-processed.jpg" alt="The Sun in H-alpha: a partial disc with prominences on the limb and filaments, plages and an active region on the disc, in orange" width="900"><br>
-  <sub>The Sun in H-alpha, 2026-12-08: a stack from a RustFlare recording (Player One Apollo-M MINI on a Lunt solar telescope with a 3x Barlow, tracked and guided by RustFlare), processed with ImPPG and PixInsight by the owner.</sub>
+  <sub>The Sun in H-alpha, 2026-12-08: a stack from a SkyCtl recording (Player One Apollo-M MINI on a Lunt solar telescope with a 3x Barlow, tracked and guided by SkyCtl), processed with ImPPG and PixInsight by the owner.</sub>
 </p>
 
 ## Who it is for
@@ -70,7 +70,7 @@ It is not for deep-sky imaging (no plate solving, no star guiding): see [how it 
 
 Most astronomy control software is built for deep-sky imaging: long exposures, plate solving, guide stars. The Sun has none of that. It is enormous and bright, there are no stars to solve against in the daytime, the seeing changes the picture every few milliseconds, and what you want is thousands of short frames, kept raw, to be stacked afterwards. A tracker has to follow the *disc* it sees, not a star, and clouds, shadows and a hand over the lens must not send the mount somewhere else.
 
-RustFlare is built around that:
+SkyCtl is built around that:
 
 - **The disc is the guide star.** It finds the Sun's limb in the live picture (the full disc, a partial disc, or a sunspot), keeps one model of where the Sun is, and corrects slow drift only. It never acts on a single measurement: a cloud that makes the detector jump by hundreds of pixels moves nothing.
 - **Raw data is the product.** Recordings are raw SER or FITS, straight from the camera, through a RAM buffer so a slow drive never limits a fast camera. Everything else (debayer, stretch, masks) is for display only, and says so. The files open in Siril, AutoStakkert, PIPP and any other SER tool.
@@ -94,7 +94,7 @@ This is what a first session looks like. Each step is a tab or a strip on the on
 
 ## What you get
 
-| When you are... | RustFlare gives you |
+| When you are... | SkyCtl gives you |
 |---|---|
 | **Aiming** | Go to the Sun, Moon and four planets; a slew pad with speeds from the mount; home and search home; the state the mount itself reports; mount time and place check and sync |
 | **Holding the target** | Disc, partial disc and surface-feature tracking; automatic calibration of both axes; a gentle drift-only guider with an error graph; recovery after a camera or mount drops |
@@ -111,10 +111,10 @@ The complete list is in [What it does](docs/guide/features.md).
 
 | | |
 |---|---|
-| **Deep-sky suites** (KStars/Ekos with INDI, N.I.N.A., ASIAIR and similar) | Excellent for long-exposure imaging, plate solving and star guiding. RustFlare is not trying to be one: it has no plate solving or star guider, and does the solar and planetary side instead. |
-| **Desktop capture programs** (FireCapture, SharpCap) | Mature, rich capture tools on a PC at the telescope. RustFlare runs headless on a small computer, adds mount control and disc tracking, and is controlled from a phone. It does not replace their processing features. |
-| **Stackers and processors** (AutoStakkert, Siril, PIPP) | RustFlare records files these tools open, and includes its own stacker for a quick result at the telescope. For your best final image, use whichever stacker you prefer on the raw recordings. |
-| **Vidoxide** | RustFlare borrows ideas and code from it ([NOTICE.md](NOTICE.md)); RustFlare is a headless server with a web interface, mount control, disc tracking and a stacker. |
+| **Deep-sky suites** (KStars/Ekos with INDI, N.I.N.A., ASIAIR and similar) | Excellent for long-exposure imaging, plate solving and star guiding. SkyCtl is not trying to be one: it has no plate solving or star guider, and does the solar and planetary side instead. |
+| **Desktop capture programs** (FireCapture, SharpCap) | Mature, rich capture tools on a PC at the telescope. SkyCtl runs headless on a small computer, adds mount control and disc tracking, and is controlled from a phone. It does not replace their processing features. |
+| **Stackers and processors** (AutoStakkert, Siril, PIPP) | SkyCtl records files these tools open, and includes its own stacker for a quick result at the telescope. For your best final image, use whichever stacker you prefer on the raw recordings. |
+| **Vidoxide** | SkyCtl borrows ideas and code from it ([NOTICE.md](NOTICE.md)); SkyCtl is a headless server with a web interface, mount control, disc tracking and a stacker. |
 
 It is open source (MIT), written in Rust (server) and React (interface), has a documented HTTP API with an OpenAPI description, and a small [MCP server](docs/reference/agents.md).
 
@@ -131,7 +131,7 @@ More in [Hardware](docs/reference/hardware.md).
 
 ## Install
 
-A package for the **Raspberry Pi** (arm64) and for an **x86-64 Linux computer** (amd64: a mini PC, a laptop or a virtual machine), installable from a signed apt repository, so that updates are `sudo apt update && sudo apt install rustflare`.
+A package for the **Raspberry Pi** (arm64) and for an **x86-64 Linux computer** (amd64: a mini PC, a laptop or a virtual machine), installable from a signed apt repository, so that updates are `sudo apt update && sudo apt install skyctl`.
 
 - **From a blank card to the screen on your phone:** the [Installation guide](docs/guide/install.md), with a path for a Raspberry Pi and one for a mini PC, laptop or virtual machine.
 - **Connect from a phone** (the Home Screen app, a password): [Phone setup](docs/guide/phone-setup.md).
@@ -158,7 +158,7 @@ See [docs/project/roadmap.md](docs/project/roadmap.md) for the plan and mileston
 
 ```sh
 cd web && npm install && npm run build && cd ..
-cargo run --release -p rustflare-server        # http://localhost:8080
+cargo run --release -p skyctl-server        # http://localhost:8080
 ```
 
 Open the *simulated camera*, connect the *simulator* mount, start tracking. `scripts/smoke.sh` does the same through the API. See [Development](docs/project/development.md) for tests and builds.
@@ -169,7 +169,7 @@ The [user guide](docs/index.md) (what each screen does, troubleshooting, field n
 
 ## Support the project
 
-RustFlare is built and tested in the open on one person's telescope. If it is useful to you, you can support the work on [GitHub Sponsors](https://github.com/sponsors/ddompe); issues, field reports from your own equipment (the hardware checklist says what is still untried) and pull requests help just as much.
+SkyCtl is built and tested in the open on one person's telescope. If it is useful to you, you can support the work on [GitHub Sponsors](https://github.com/sponsors/ddompe); issues, field reports from your own equipment (the hardware checklist says what is still untried) and pull requests help just as much.
 
 ## Security
 

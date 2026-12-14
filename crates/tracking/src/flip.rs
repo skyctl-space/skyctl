@@ -8,7 +8,7 @@
 //! well, which cancels the half turn of the picture, so only the right ascension direction is negated.
 
 use crate::Calibration;
-use rustflare_core::{Mat2, Vec2};
+use skyctl_core::{Mat2, Vec2};
 
 /// Where a frame position ends up after the image is rotated by 180 degrees.
 pub fn flipped_position(p: Vec2, width: f64, height: f64) -> Vec2 {

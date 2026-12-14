@@ -65,11 +65,11 @@ fn main() {
     let t = Instant::now();
     let n = 20;
     for _ in 0..n {
-        rustflare_stack::simd::bin2_calibrated(&raw, None, Some(&inv_flat), W, H, &mut cpu);
-        std::hint::black_box(rustflare_stack::simd::lap_stats(&cpu, &mask, ow, oh));
+        skyctl_stack::simd::bin2_calibrated(&raw, None, Some(&inv_flat), W, H, &mut cpu);
+        std::hint::black_box(skyctl_stack::simd::lap_stats(&cpu, &mask, ow, oh));
     }
     let cpu_ms = t.elapsed().as_secs_f64() * 1000.0 / n as f64;
-    let cpu_stats = rustflare_stack::simd::lap_stats(&cpu, &mask, ow, oh);
+    let cpu_stats = skyctl_stack::simd::lap_stats(&cpu, &mask, ow, oh);
 
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, ..Default::default() })).expect("no GPU adapter");

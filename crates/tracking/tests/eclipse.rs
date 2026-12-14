@@ -3,8 +3,8 @@
 //! walks the Sun out of the picture) and not from the Moon's edge (the inner arc of the crescent, a circle of another size that bounds the
 //! lit part from the other side).
 
-use rustflare_core::{Frame, PixelFormat};
-use rustflare_tracking::tracker::{fit_occluder, locate_sun};
+use skyctl_core::{Frame, PixelFormat};
+use skyctl_tracking::tracker::{fit_occluder, locate_sun};
 
 const W: usize = 1280;
 const H: usize = 960;
@@ -30,7 +30,7 @@ fn frame(sun: (f64, f64, f64), moon: Option<(f64, f64, f64)>, seed: u32) -> Fram
     Frame::new(W as u32, H as u32, PixelFormat::Mono16, d)
 }
 
-fn off(l: &rustflare_tracking::tracker::SunLocation, sun: (f64, f64, f64)) -> (f64, f64) {
+fn off(l: &skyctl_tracking::tracker::SunLocation, sun: (f64, f64, f64)) -> (f64, f64) {
     ((l.pos.x - sun.0).hypot(l.pos.y - sun.1), l.radius - sun.2)
 }
 
@@ -103,7 +103,7 @@ fn the_moons_edge_is_found_as_a_circle_across_the_disc() {
 fn there_is_no_moon_edge_without_a_bite_and_none_from_a_shadow_or_a_whole_disc() {
     let sun = (640.0, 480.0, 300.0);
     // the whole Sun
-    assert!(fit_occluder(&frame(sun, None, 6), rustflare_core::Vec2::new(640.0, 480.0), 300.0, Some(290.0)).is_none());
+    assert!(fit_occluder(&frame(sun, None, 6), skyctl_core::Vec2::new(640.0, 480.0), 300.0, Some(290.0)).is_none());
     // the Moon beside the Sun, not touching it
-    assert!(fit_occluder(&frame(sun, Some((640.0 + 700.0, 480.0, 280.0)), 7), rustflare_core::Vec2::new(640.0, 480.0), 300.0, Some(290.0)).is_none());
+    assert!(fit_occluder(&frame(sun, Some((640.0 + 700.0, 480.0, 280.0)), 7), skyctl_core::Vec2::new(640.0, 480.0), 300.0, Some(290.0)).is_none());
 }

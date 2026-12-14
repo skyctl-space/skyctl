@@ -1,5 +1,5 @@
 [package]
-name = "rustflare-focuser"
+name = "skyctl-focuser"
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -11,7 +11,7 @@ default = []
 eaf = ["dep:libloading", "dep:log"]
 
 [dependencies]
-rustflare-core.workspace = true
+skyctl-core.workspace = true
 serde_json.workspace = true
 # default-features = false: no libudev (the by-id folder is read directly, as the mount drivers do)
 serialport = { version = "4", default-features = false }

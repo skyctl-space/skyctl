@@ -1,7 +1,7 @@
 #!/bin/sh
-# Read-only health check of a computer running RustFlare (a Raspberry Pi, or an x86-64 Linux computer): is it set up the way docs/guide/pi-setup.md
+# Read-only health check of a computer running SkyCtl (a Raspberry Pi, or an x86-64 Linux computer): is it set up the way docs/guide/pi-setup.md
 # (and, for a laptop or a mini PC, docs/guide/linux-computer.md) describes?
-#   rustflare-check                (installed with the package; or scripts/pi-check.sh from a checkout; no changes are made)
+#   skyctl-check                (installed with the package; or scripts/pi-check.sh from a checkout; no changes are made)
 # Prints OK, WARN (works, but see the guide) or FAIL for each item; the exit status is 1 if anything failed.
 FAIL=0; WARN=0
 ok()   { printf 'OK    %s\n' "$1"; }
@@ -9,18 +9,18 @@ warn() { printf 'WARN  %s\n' "$1"; WARN=$((WARN+1)); }
 bad()  { printf 'FAIL  %s\n' "$1"; FAIL=$((FAIL+1)); }
 have() { command -v "$1" >/dev/null 2>&1; }
 active() { systemctl is-active --quiet "$1" 2>/dev/null; }
-API=${RUSTFLARE_API:-https://localhost:8443}
+API=${SKYCTL_API:-https://localhost:8443}
 status() { curl -sk -m 8 "$API/api/status" 2>/dev/null || curl -s -m 8 http://localhost:8080/api/status 2>/dev/null; }
 
 echo "== Services"
-active rustflare && ok "recorder service is running" || bad "rustflare.service is not running"
-if active rustflare-stack; then ok "stacker service is running"; else warn "rustflare-stack.service is not running (stacking is off)"; fi
-systemctl is-enabled --quiet rustflare 2>/dev/null && ok "recorder starts at boot" || bad "recorder is not enabled at boot"
+active skyctl && ok "recorder service is running" || bad "skyctl.service is not running"
+if active skyctl-stack; then ok "stacker service is running"; else warn "skyctl-stack.service is not running (stacking is off)"; fi
+systemctl is-enabled --quiet skyctl 2>/dev/null && ok "recorder starts at boot" || bad "recorder is not enabled at boot"
 
 echo "== Memory"
 TOTAL=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
 if grep -qw memory /sys/fs/cgroup/cgroup.controllers 2>/dev/null; then ok "memory cgroup controller is on (the stacker's MemoryMax is enforced)"
-else warn "memory cgroup controller is off: MemoryMax is ignored. On a Raspberry Pi run: sudo rustflare-memcg, then reboot"; fi
+else warn "memory cgroup controller is off: MemoryMax is ignored. On a Raspberry Pi run: sudo skyctl-memcg, then reboot"; fi
 BUF=$(status | python3 -c 'import sys,json; print(json.load(sys.stdin)["capture"]["buffer_mb"])' 2>/dev/null)
 if [ -n "$BUF" ]; then
   if [ "$BUF" -gt $((TOTAL * 60 / 100)) ]; then warn "RAM buffer is ${BUF} MB of ${TOTAL} MB: more than 60 % leaves little for the system, the stacker and the page cache (4096 suits an 8 GB Pi)"
@@ -29,20 +29,20 @@ else warn "could not read the buffer size from the recorder"; fi
 SW=$(cat /proc/sys/vm/swappiness); [ "$SW" -le 20 ] && ok "vm.swappiness is $SW" || warn "vm.swappiness is $SW: under memory pressure the kernel may swap the recording buffer to compressed RAM; 10 is advised"
 
 echo "== Priorities"
-P=$(pgrep -x rustflare-serve | head -1)
+P=$(pgrep -x skyctl-serve | head -1)
 if [ -n "$P" ]; then
   NI=$(ps -o ni= -p "$P" | tr -d ' '); [ "$NI" -lt 0 ] && ok "recorder runs at nice $NI" || warn "recorder runs at nice $NI (the package sets -5: reinstall the package or check a unit override)"
   OOM=$(cat /proc/$P/oom_score_adj); [ "$OOM" -lt 0 ] && ok "recorder is protected from the out-of-memory killer ($OOM)" || warn "recorder's OOM score adjustment is $OOM"
 fi
-S=$(pgrep -x rustflare-stack | head -1)
+S=$(pgrep -x skyctl-stack | head -1)
 if [ -n "$S" ]; then
   A=$(awk '/Cpus_allowed_list/{print $2}' /proc/$S/status); ALL=$(cat /sys/devices/system/cpu/online 2>/dev/null)
-  PINF=/etc/systemd/system/rustflare-stack.service.d/10-cpu-pinning.conf
+  PINF=/etc/systemd/system/skyctl-stack.service.d/10-cpu-pinning.conf
   tr -d '\0' < /proc/device-tree/model 2>/dev/null | grep -q '^Raspberry Pi' && ISPI=1 || ISPI=0
   if [ -e "$PINF" ]; then
-    [ "$A" != "$ALL" ] && ok "stacker is confined to cores $A (the drop-in $PINF)" || warn "$PINF is there but the stacker may run on every core ($A): sudo systemctl daemon-reload && sudo systemctl restart rustflare-stack"
+    [ "$A" != "$ALL" ] && ok "stacker is confined to cores $A (the drop-in $PINF)" || warn "$PINF is there but the stacker may run on every core ($A): sudo systemctl daemon-reload && sudo systemctl restart skyctl-stack"
   elif [ "$ISPI" = 1 ]; then
-    warn "stacker is not pinned to cores: the package writes $PINF on a Raspberry Pi with four cores (see /usr/share/rustflare/); deleted on purpose?"
+    warn "stacker is not pinned to cores: the package writes $PINF on a Raspberry Pi with four cores (see /usr/share/skyctl/); deleted on purpose?"
   else
     ok "stacker is not pinned to cores (the default on this machine: only a Raspberry Pi is pinned)"
   fi
@@ -58,7 +58,7 @@ fi
 [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ] && ok "clock is synchronised" || warn "clock is not synchronised (Go to Sun and the pointing use it); wait a minute after boot, or check the network"
 
 echo "== Storage"
-J=/var/lib/rustflare/rustflare.json
+J=/var/lib/skyctl/skyctl.json
 if [ -r "$J" ]; then
   DIR=$(python3 -c 'import json; print(json.load(open("'$J'")).get("data_dir",""))' 2>/dev/null)
   UUID=$(python3 -c 'import json; print(json.load(open("'$J'")).get("data_dir_uuid") or "")' 2>/dev/null)

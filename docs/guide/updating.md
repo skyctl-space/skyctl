@@ -8,7 +8,7 @@ Each release has a package for the Raspberry Pi (arm64) and one for an x86-64 Li
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS      # the .deb must say OK
-sudo apt install ./rustflare_*_$(dpkg --print-architecture).deb      # installs or upgrades (the arm64 or the amd64 one)
+sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb      # installs or upgrades (the arm64 or the amd64 one)
 ```
 
 There is no update command on the computer: it only changes when you install a package (or run `apt upgrade` with the repository below).
@@ -19,23 +19,23 @@ If the service restarts while a real camera is tracking (an update, a crash, a r
 
 ## With the signed apt repository
 
-With the repository, the Pi installs and upgrades RustFlare with plain `apt`, and every package is checked against the project's signature. Set it up once on each Pi:
+With the repository, the Pi installs and upgrades SkyCtl with plain `apt`, and every package is checked against the project's signature. Set it up once on each Pi:
 
 ```sh
-curl -fsSL https://ddompe.github.io/rustflare/rustflare.gpg | sudo tee /usr/share/keyrings/rustflare.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/rustflare.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/rustflare.list
-sudo apt update && sudo apt install rustflare
+curl -fsSL https://ddompe.github.io/rustflare/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+sudo apt update && sudo apt install skyctl
 ```
 
-After that, `sudo apt update && sudo apt upgrade` updates RustFlare along with the system.
+After that, `sudo apt update && sudo apt upgrade` updates SkyCtl along with the system.
 
 ## Updating from a script
 
-`apt install ./file.deb` keeps your edited `/etc/default/rustflare` automatically. With plain `dpkg -i` from a script or ssh (no terminal), dpkg stops at its "configuration file modified" question and the upgrade is left half-done. Use `sudo dpkg --force-confold -i rustflare_*.deb` instead (or `sudo apt install ./rustflare_*.deb` in a terminal, where you can answer N).
+`apt install ./file.deb` keeps your edited `/etc/default/skyctl` automatically. With plain `dpkg -i` from a script or ssh (no terminal), dpkg stops at its "configuration file modified" question and the upgrade is left half-done. Use `sudo dpkg --force-confold -i skyctl_*.deb` instead (or `sudo apt install ./skyctl_*.deb` in a terminal, where you can answer N).
 
 ## Checking the version
 
-The installed version is shown at the right of the status bar at the bottom of every screen (a package built on a computer with `scripts/pi-deploy.sh` says `local` and the commit it was built from), or run `dpkg -s rustflare`. See [Settings](settings.md#version-and-acknowledgements).
+The installed version is shown at the right of the status bar at the bottom of every screen (a package built on a computer with `scripts/pi-deploy.sh` says `local` and the commit it was built from), or run `dpkg -s skyctl`. See [Settings](settings.md#version-and-acknowledgements).
 
 ## Release packages and local builds
 

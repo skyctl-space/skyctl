@@ -1,9 +1,9 @@
 #!/bin/bash
 # After each burst (ADR 0019): the recorder and the real stacker together on the simulators, in each of the four modes, plus the
 # cases that must never be quiet: asking for stack-only without a stacker, and the stacker dying in the middle of a recording.
-R="$(cd "$(dirname "$0")/../.." && pwd)"; T="${TMPDIR:-/tmp}/rustflare-sim/after-burst"; rm -rf "$T"; mkdir -p "$T/cfg" "$T/data"
-S="$R/target/release/rustflare-stack"
-"$R/target/release/rustflare-server" --bind 127.0.0.1:18124 --web-dir "$R/web/dist" --data-dir "$T/data" --config-file "$T/cfg/c.json" >"$T/log" 2>&1 & PID=$!
+R="$(cd "$(dirname "$0")/../.." && pwd)"; T="${TMPDIR:-/tmp}/skyctl-sim/after-burst"; rm -rf "$T"; mkdir -p "$T/cfg" "$T/data"
+S="$R/target/release/skyctl-stack"
+"$R/target/release/skyctl-server" --bind 127.0.0.1:18124 --web-dir "$R/web/dist" --data-dir "$T/data" --config-file "$T/cfg/c.json" >"$T/log" 2>&1 & PID=$!
 SP=""; start_stacker(){ "$S" watch --state-dir "$T/cfg" >"$T/stacker.log" 2>&1 & SP=$!; }
 trap 'kill $PID $SP 2>/dev/null' EXIT; sleep 1.5
 A=http://127.0.0.1:18124/api; J='content-type: application/json'; FAIL=0

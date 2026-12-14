@@ -151,7 +151,7 @@ pub fn covers(inst: &[Installed], field_arcmin: f64) -> bool {
 /// Writes the solver's configuration: the folder of ours and any index folders already on the system (Debian's `astrometry-data-*` packages).
 pub fn write_config(dir: &Path, extra: &[PathBuf]) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
-    let mut text = String::from("# written by RustFlare\n");
+    let mut text = String::from("# written by SkyCtl\n");
     text.push_str(&format!("add_path {}\n", dir.display()));
     for e in extra.iter().filter(|e| e.is_dir() && e.as_path() != dir) { text.push_str(&format!("add_path {}\n", e.display())); }
     text.push_str("autoindex\n");
@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn what_is_installed_is_counted_and_says_whether_a_field_is_covered() {
-        let dir = std::env::temp_dir().join(format!("rustflare-idx-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skyctl-idx-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("index-4203-07.fits"), vec![0u8; 100]).unwrap();
         std::fs::write(dir.join("index-4203-08.fits"), vec![0u8; 50]).unwrap();
@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn the_download_skips_what_is_there_continues_a_part_and_pauses() {
-        let root = std::env::temp_dir().join(format!("rustflare-dl-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("skyctl-dl-{}", std::process::id()));
         let (server, dir) = (root.join("server"), root.join("dest"));
         std::fs::create_dir_all(&server).unwrap();
         std::fs::create_dir_all(&dir).unwrap();

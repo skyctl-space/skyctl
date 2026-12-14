@@ -1,8 +1,8 @@
 //! ToupTek cameras (and the OEM brands built on the same SDK) through the vendor library `libtoupcam`, loaded at run time.
 //!
 //! Like the ZWO driver (ADR 0014), the library is opened with `dlopen` (via `libloading`), never linked: the driver builds without
-//! it, and a missing library gives a friendly error. The `.deb` ships ToupTek's `libtoupcam.so` in `/opt/rustflare/lib` (ADR 0043,
-//! addendum for ToupTek, 2026-12-14). Search order, first hit wins: `RUSTFLARE_TOUPCAM_LIB` (a full path), the bundled copy, then
+//! it, and a missing library gives a friendly error. The `.deb` ships ToupTek's `libtoupcam.so` in `/opt/skyctl/lib` (ADR 0043,
+//! addendum for ToupTek, 2026-12-14). Search order, first hit wins: `SKYCTL_TOUPCAM_LIB` (a full path), the bundled copy, then
 //! the system's names (the `libtoupcam` package of the INDI third-party drivers, `/usr/local/lib`).
 //!
 //! Written from `toupcam.h` (SDK 60, as shipped in indi-3rdparty) and INDI's `indi_toupbase` driver; checked against a fake
@@ -16,15 +16,15 @@
 //! Changing a setting stops the stream first; the next `capture` restarts it (like the ZWO and Player One drivers).
 
 use libloading::Library;
-use rustflare_core::camera::*;
-use rustflare_core::{Error, Frame, PixelFormat, Result};
+use skyctl_core::camera::*;
+use skyctl_core::{Error, Frame, PixelFormat, Result};
 use std::ffi::{c_char, c_int, c_uint, c_ushort, c_void};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const DRIVER: &str = "toupcam";
 const INSTALL_HINT: &str =
-    "ToupTek SDK (libtoupcam) not found. The RustFlare package ships it in /opt/rustflare/lib (a package built without it, a developer build or another CPU architecture has none): install the libtoupcam package of the INDI drivers (on Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt install libtoupcam), or download ToupTek's SDK (toupcamsdk, linux/x64 or linux/arm64/glibc) and set RUSTFLARE_TOUPCAM_LIB to the full path of its libtoupcam.so, then restart the app: sudo systemctl restart rustflare";
+    "ToupTek SDK (libtoupcam) not found. The SkyCtl package ships it in /opt/skyctl/lib (a package built without it, a developer build or another CPU architecture has none): install the libtoupcam package of the INDI drivers (on Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt install libtoupcam), or download ToupTek's SDK (toupcamsdk, linux/x64 or linux/arm64/glibc) and set SKYCTL_TOUPCAM_LIB to the full path of its libtoupcam.so, then restart the app: sudo systemctl restart skyctl";
 
 pub(crate) const TOUPCAM_MAX: usize = 128;
 // TOUPCAM_FLAG_xxx (toupcam.h)
@@ -278,22 +278,22 @@ fn hr(c: c_int) -> std::result::Result<(), i32> {
     if c >= 0 { Ok(()) } else { Err(c) }
 }
 
-/// The library names to try, in order: the override (`RUSTFLARE_TOUPCAM_LIB`), the copy that ships with RustFlare (`/opt/rustflare/lib`, or `lib/`
+/// The library names to try, in order: the override (`SKYCTL_TOUPCAM_LIB`), the copy that ships with SkyCtl (`/opt/skyctl/lib`, or `lib/`
 /// beside the binary), then the system's names. The macOS name only on macOS: on Linux a `.dylib` can never load, and as the last name tried its
 /// error ("libtoupcam.dylib: cannot open shared object file") was the one reported.
 fn candidate_names(over: Option<String>) -> Vec<String> {
-    candidates_in(over, &rustflare_core::vendorlib::bundled_dirs())
+    candidates_in(over, &skyctl_core::vendorlib::bundled_dirs())
 }
 
 fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
     let over = over.filter(|p| !p.trim().is_empty());
     let system: &[&str] = if cfg!(target_os = "macos") { &["libtoupcam.dylib"] } else { &["libtoupcam.so", "libtoupcam.so.60", "libtoupcam.so.57", "libtoupcam.so.1"] };
-    rustflare_core::vendorlib::candidates(over, dirs, &["libtoupcam.so"], system)
+    skyctl_core::vendorlib::candidates(over, dirs, &["libtoupcam.so"], system)
 }
 
 impl RealSdk {
     fn load() -> std::result::Result<RealSdk, String> {
-        let names = candidate_names(std::env::var("RUSTFLARE_TOUPCAM_LIB").ok());
+        let names = candidate_names(std::env::var("SKYCTL_TOUPCAM_LIB").ok());
         // the FIRST failure is the one said: the override, else libtoupcam.so (the later names are fallbacks, and their errors hid the real one)
         let mut first = String::new();
         for n in &names {
@@ -301,7 +301,7 @@ impl RealSdk {
             match unsafe { Library::new(n) } {
                 Ok(l) => {
                     let s = Self::bind(l, n)?;
-                    log::info!("ToupTek SDK {} loaded from {}{}", s.version.as_deref().unwrap_or("(version unknown)"), s.path, rustflare_core::vendorlib::origin_note(&s.path));
+                    log::info!("ToupTek SDK {} loaded from {}{}", s.version.as_deref().unwrap_or("(version unknown)"), s.path, skyctl_core::vendorlib::origin_note(&s.path));
                     return Ok(s);
                 }
                 Err(e) => {
@@ -619,8 +619,8 @@ impl ToupCam {
         }
     }
 
-    fn bayer_pattern(&self) -> Option<rustflare_core::BayerPattern> {
-        use rustflare_core::BayerPattern as B;
+    fn bayer_pattern(&self) -> Option<skyctl_core::BayerPattern> {
+        use skyctl_core::BayerPattern as B;
         if self.dev.flag & FLAG_MONO != 0 {
             return None;
         }
@@ -654,7 +654,7 @@ impl Drop for ToupCam {
 impl Camera for ToupCam {
     fn info(&self) -> CameraInfo { self.info.clone() }
     fn halt_stream(&mut self) { self.stop_stream() }
-    fn bayer(&self) -> Option<rustflare_core::BayerPattern> { self.bayer_pattern() }
+    fn bayer(&self) -> Option<skyctl_core::BayerPattern> { self.bayer_pattern() }
 
     fn controls(&mut self) -> Result<Vec<ControlDesc>> {
         let h = self.h;
@@ -805,10 +805,10 @@ const OPTION_EEPROMCFG: u32 = 0x1002;
 /// The ToupTek EFW and the OEM wheels on the same SDK. Written from toupcam.h and INDI's `indi_toupwheel`; never run on a real wheel.
 pub struct ToupWheelDriver;
 
-impl rustflare_core::FilterWheelDriver for ToupWheelDriver {
+impl skyctl_core::FilterWheelDriver for ToupWheelDriver {
     fn name(&self) -> &'static str { DRIVER }
 
-    fn enumerate(&self) -> Result<Vec<rustflare_core::FilterWheelInfo>> {
+    fn enumerate(&self) -> Result<Vec<skyctl_core::FilterWheelInfo>> {
         match sdk() {
             Ok(s) => Ok(wheel_infos(&s.enumerate())),
             Err(e) => {
@@ -819,18 +819,18 @@ impl rustflare_core::FilterWheelDriver for ToupWheelDriver {
         }
     }
 
-    fn open(&self, id: &str) -> Result<Box<dyn rustflare_core::FilterWheel>> {
+    fn open(&self, id: &str) -> Result<Box<dyn skyctl_core::FilterWheel>> {
         let s = sdk().map_err(Error::Camera)?;
         Ok(Box::new(open_wheel(s, id)?))
     }
 }
 
-fn wheel_infos(devs: &[Dev]) -> Vec<rustflare_core::FilterWheelInfo> {
+fn wheel_infos(devs: &[Dev]) -> Vec<skyctl_core::FilterWheelInfo> {
     let w = wheels_of(devs);
     let many = w.len() > 1;
     w.iter()
         .enumerate()
-        .map(|(i, (id, _))| rustflare_core::FilterWheelInfo {
+        .map(|(i, (id, _))| skyctl_core::FilterWheelInfo {
             driver: DRIVER.into(),
             id: id.clone(),
             name: if many { format!("ToupTek EFW ({})", i + 1) } else { "ToupTek EFW".into() },
@@ -877,7 +877,7 @@ impl Drop for ToupWheel {
     fn drop(&mut self) { self.sdk.close(self.h); }
 }
 
-impl rustflare_core::FilterWheel for ToupWheel {
+impl skyctl_core::FilterWheel for ToupWheel {
     fn name(&self) -> String { self.name.clone() }
     fn identity(&self) -> Option<String> { self.serial.as_ref().map(|s| format!("toupcam-{s}")) }
     fn slots(&self) -> u32 { self.slots }
@@ -939,7 +939,7 @@ mod name_tests {
 mod wheel_tests {
     use super::fake::*;
     use super::*;
-    use rustflare_core::FilterWheel;
+    use skyctl_core::FilterWheel;
 
     #[test]
     fn opening_resets_the_wheel_and_a_move_reads_turning_until_it_is_there() {

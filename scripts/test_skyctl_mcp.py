@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Tests of scripts/rustflare-mcp.py against a mock Pi that serves the committed API description. Run: python3 scripts/test_rustflare_mcp.py"""
+"""Tests of scripts/skyctl-mcp.py against a mock Pi that serves the committed API description. Run: python3 scripts/test_skyctl_mcp.py"""
 import base64, http.server, importlib.util, json, os, subprocess, sys, threading, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location("mcp", os.path.join(HERE, "rustflare-mcp.py"))
+spec = importlib.util.spec_from_file_location("mcp", os.path.join(HERE, "skyctl-mcp.py"))
 mcp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mcp)
 OPENAPI = open(os.path.join(HERE, "..", "docs", "reference", "openapi.json")).read()
@@ -149,8 +149,8 @@ class PiTests(unittest.TestCase):
     def test_resources_and_prompts(self):
         s = self.server()
         uris = {r["uri"] for r in self.rpc(s, "resources/list")["result"]["resources"]}
-        self.assertTrue({"rustflare://status", "rustflare://events", "rustflare://mount"} <= uris)
-        r = self.rpc(s, "resources/read", {"uri": "rustflare://events"})["result"]["contents"][0]
+        self.assertTrue({"skyctl://status", "skyctl://events", "skyctl://mount"} <= uris)
+        r = self.rpc(s, "resources/read", {"uri": "skyctl://events"})["result"]["contents"][0]
         self.assertIn("capture_end", r["text"])
         names = {p["name"] for p in self.rpc(s, "prompts/list")["result"]["prompts"]}
         self.assertIn("why-did-the-recording-stop", names)
@@ -162,7 +162,7 @@ class PiTests(unittest.TestCase):
         SEEN.clear()
         self.rpc(self.server(password="s3cret"), "tools/call", {"name": "get_api_status"})
         auth = [a for (_, p, _, a) in SEEN if p == "/api/status"][-1]
-        self.assertEqual(base64.b64decode(auth.split()[1]).decode(), "rustflare:s3cret")
+        self.assertEqual(base64.b64decode(auth.split()[1]).decode(), "skyctl:s3cret")
 
     def test_an_unreachable_pi_is_an_error_not_a_crash(self):
         s = mcp.Server(mcp.Pi("http://127.0.0.1:9", timeout=2), [])
@@ -172,8 +172,8 @@ class PiTests(unittest.TestCase):
 
 class StartupTests(unittest.TestCase):
     def run_script(self, *args, stdin="", env=None):
-        e = dict(os.environ); e.pop("RUSTFLARE_PASSWORD", None); e.update(env or {})
-        return subprocess.run([sys.executable, os.path.join(HERE, "rustflare-mcp.py"), *args], input=stdin, capture_output=True, text=True, timeout=30, env=e)
+        e = dict(os.environ); e.pop("SKYCTL_PASSWORD", None); e.update(env or {})
+        return subprocess.run([sys.executable, os.path.join(HERE, "skyctl-mcp.py"), *args], input=stdin, capture_output=True, text=True, timeout=30, env=e)
 
     def test_it_refuses_to_offer_more_than_reading_to_a_pi_elsewhere_without_a_password(self):
         r = self.run_script("--url", "https://pi.example", "--allow", "moves")
@@ -182,7 +182,7 @@ class StartupTests(unittest.TestCase):
         self.assertNotEqual(self.run_script("--url", "http://127.0.0.1:1", "--allow", "bogus").returncode, 0)
         # reading needs no password, and a password makes the rest possible: both start (and end at once, with no input)
         self.assertEqual(self.run_script("--url", "https://pi.example").returncode, 0)
-        self.assertEqual(self.run_script("--url", "https://pi.example", "--allow", "moves", env={"RUSTFLARE_PASSWORD": "x"}).returncode, 0)
+        self.assertEqual(self.run_script("--url", "https://pi.example", "--allow", "moves", env={"SKYCTL_PASSWORD": "x"}).returncode, 0)
 
     def test_it_speaks_json_rpc_lines_on_stdio(self):
         httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler); httpd.password = None

@@ -1,5 +1,5 @@
 [package]
-name = "rustflare-rotator"
+name = "skyctl-rotator"
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -7,10 +7,10 @@ license.workspace = true
 
 [features]
 default = []
-# ZWO CAA: libCAA (bundled in /opt/rustflare/lib, ADR 0043) is dlopen-ed at run time.
+# ZWO CAA: libCAA (bundled in /opt/skyctl/lib, ADR 0043) is dlopen-ed at run time.
 caa = ["dep:libloading", "dep:log"]
 
 [dependencies]
-rustflare-core.workspace = true
+skyctl-core.workspace = true
 libloading = { version = "0.8", optional = true }
 log = { workspace = true, optional = true }

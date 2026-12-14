@@ -3,7 +3,7 @@
 
 #![cfg_attr(not(feature = "playerone"), allow(dead_code))]
 
-use rustflare_core::{Error, Result};
+use skyctl_core::{Error, Result};
 
 /// The text of a panic payload (`&str` or `String`; anything else gets a fixed text).
 fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
