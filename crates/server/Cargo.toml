@@ -53,6 +53,7 @@ tower = { version = "0.4", features = ["util"] }
 
 [dev-dependencies]
 chrono-tz = "0.10"
+tokio-tungstenite = "0.24"
 
 # ---- Debian package (cargo deb), see docs/adr/0010 ----
 [package.metadata.deb]

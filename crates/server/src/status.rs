@@ -982,6 +982,12 @@ pub struct Status {
     pub usb_trouble: Option<UsbTroubleStatus>,
     /// Seconds since the engine thread last turned, when that is over 5 s (a device call that does not return); None while it is healthy. Set by the HTTP side from the engine's heartbeat, never by the engine (ADR 0052), so every other value in the status is then that old.
     pub engine_stalled_s: Option<f64>,
+    /// The seq of the last journalled event (ADR 0054): a client that holds this seq has seen every event. Set by the HTTP side.
+    pub event_head: u64,
+    /// Which run of the server the seqs belong to: it changes when the server restarts (and the seqs start again at 1). Set by the HTTP side.
+    pub epoch: String,
+    /// The server's clock when this status was sent (Unix ms): the page uses it to see a jump, never to show a time.
+    pub server_time_unix_ms: i64,
     /// Set when the camera opened but gave no picture several times in a row and the app stopped reconnecting it (issue #329); cleared by opening the camera by hand.
     pub camera_gave_up: Option<CameraGaveUpStatus>,
     /// Cameras that are plugged in but cannot be used because the maker's library is not installed (or would not load), with what to do about it: said in the status bar instead of a camera that is silently not listed.
@@ -1050,6 +1056,9 @@ impl Default for Status {
             notices: Vec::new(),
             usb_trouble: None,
             engine_stalled_s: None,
+            event_head: 0,
+            epoch: String::new(),
+            server_time_unix_ms: 0,
             camera_gave_up: None,
             camera_sdk: vec![],
             toupcam_sdk: crate::sdkcheck::toupcam_info(),

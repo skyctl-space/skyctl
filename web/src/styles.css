@@ -1595,3 +1595,5 @@ fieldset.locked:disabled { opacity: .55; }
 .lang-buttons button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 @media (pointer: coarse) { .langsel { min-height: 44px; } }
 .en-term { font-style: italic; }
+/* the link is down (ADR 0054): the values are old, so they are dimmed; opacity changes no size, so nothing moves */
+.app.stale .view, .app.stale .panel, .app.stale .tabs { opacity: .5; filter: saturate(.4); transition: opacity .3s; }
