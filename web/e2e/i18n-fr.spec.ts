@@ -57,7 +57,11 @@ test.describe('French, the browser\'s language', () => {
   test('the language follows the browser and every tab has its French name', async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
-    await expect(page.getByTestId('lang-switch')).toHaveValue('fr')
+    // the language is in Settings (the header has no switch)
+    await expect(page.getByTestId('lang-switch')).toHaveCount(0)
+    await page.goto('/#settings/language')
+    await expect(page.getByTestId('lang-pick')).toHaveValue('auto')
+    await page.keyboard.press('Escape')
     for (const tab of ['Caméra', 'Focus', 'Visée', 'Suivi', 'Prise', 'Plus']) await expect(page.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeVisible()
     // a whole screen is French: the Record tab's headings and buttons
     await page.getByRole('tab', { name: /^Prise/ }).click()
