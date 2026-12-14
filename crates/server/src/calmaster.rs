@@ -196,6 +196,45 @@ fn library_entries(root: &Path) -> Vec<(PathBuf, Kind)> {
     out
 }
 
+/// A stopped flat or dark run builds a master from the frames it took only when it took at least this many (ADR 0033, addendum).
+pub const MIN_INTERRUPTED_FRAMES: u32 = 8;
+
+/// A raw calibration file must be this old before the sweep may remove it.
+pub const ORPHAN_MIN_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+
+/// The orphan raw calibration files under `root/calibration/<camera>/(darks|flats)/`: a `.ser` that has no master of the same stem and no note
+/// (`<stem>.json`: every finished run, and every library from before the masters, has one, and the migration still needs those frames), that is
+/// older than `min_age` and is not `active` (the entry being written now). Nothing else is ever listed: when in doubt the file stays.
+pub fn orphans(root: &Path, min_age: std::time::Duration, active: Option<&Path>) -> Vec<PathBuf> {
+    let now = std::time::SystemTime::now();
+    library_entries(root)
+        .into_iter()
+        .map(|(ser, _)| ser)
+        .filter(|ser| {
+            let stem = master::stem_of(ser);
+            if active.is_some_and(|a| master::stem_of(a) == stem) || master::master_path(&stem).exists() || master::note_path(ser).exists() {
+                return false;
+            }
+            let old = std::fs::metadata(ser).and_then(|m| m.modified()).ok().and_then(|t| now.duration_since(t).ok()).is_some_and(|age| age >= min_age);
+            old && !ser.is_symlink()
+        })
+        .collect()
+}
+
+/// Deletes the files `orphans` lists (with their `_partN.ser`). Returns what was removed, with the sizes.
+pub fn remove_orphans(list: &[PathBuf]) -> Vec<(PathBuf, u64)> {
+    let mut gone = Vec::new();
+    for ser in list {
+        for p in frame_files(ser) {
+            let n = std::fs::metadata(&p).map_or(0, |m| m.len());
+            if std::fs::remove_file(&p).is_ok() {
+                gone.push((p, n));
+            }
+        }
+    }
+    gone
+}
+
 /// Turns the raw darks and flats of the calibration library into masters, and with `remove_frames` deletes the frames of those whose
 /// master was written and read back. `dry_run` only says what it would do and the space it would free; nothing is written or deleted.
 /// Never called by itself: only from the owner's request (`POST /api/calibration/masters`).
@@ -450,6 +489,42 @@ mod tests {
         let r = migrate(&root, false, true).unwrap();
         assert_eq!((r.skipped, r.frames_removed), (1, 0));
         assert!(a.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A raw file with no note and no master, as a stopped run leaves it, `days` days old.
+    fn stray(root: &Path, sub: &str, name: &str, frames: usize, days: u64) -> PathBuf {
+        let ser = entry(root, sub, name, frames, 100);
+        std::fs::remove_file(ser.with_extension("json")).unwrap();
+        let f = std::fs::OpenOptions::new().write(true).open(&ser).unwrap();
+        f.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(days * 24 * 3600 + 60)).unwrap();
+        ser
+    }
+
+    #[test]
+    fn the_sweep_lists_only_old_raw_files_with_no_master_and_no_note_inside_the_library() {
+        let root = dir("sweep");
+        let orphan = stray(&root, "flats", "flat_orphan", 10, 2);
+        let empty = stray(&root, "darks", "dark_empty", 0, 3);
+        let young = stray(&root, "flats", "flat_young", 5, 0);
+        let active = stray(&root, "flats", "flat_active", 5, 2);
+        let mastered = stray(&root, "darks", "dark_mastered", 4, 2);
+        master::write_verified(&master::master_path(&master::stem_of(&mastered)), 8, 6, &vec![1.0; 48], &[int("NFRAMES", 4, "")]).unwrap();
+        let noted = entry(&root, "darks", "dark_noted", 4, 100); // a finished run of a library from before the masters: has a note
+        let outside = root.join("2026-12-01/sun_outside.ser");
+        std::fs::create_dir_all(outside.parent().unwrap()).unwrap();
+        std::fs::copy(&orphan, &outside).unwrap();
+        std::fs::File::options().write(true).open(&outside).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(5 * 24 * 3600)).unwrap();
+
+        let mut found = orphans(&root, ORPHAN_MIN_AGE, Some(&active));
+        found.sort();
+        let mut want = vec![orphan.clone(), empty.clone()];
+        want.sort();
+        assert_eq!(found, want);
+        let gone = remove_orphans(&found);
+        assert_eq!(gone.len(), 2);
+        assert!(!orphan.exists() && !empty.exists());
+        assert!(young.exists() && active.exists() && mastered.exists() && noted.exists() && outside.exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 

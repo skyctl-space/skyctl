@@ -81,6 +81,8 @@ The Camera tab has one row, **Flats and darks**, with one line of status (*Flat 
 2. Put the flat cap or a diffuser on and check the level.
 3. Press *Capture*.
 
+The *Target level (%)* field says its range under it: at least 10 % and at most 90 % of full scale. A value outside it (for example 2, as another program's tolerance may be written) is moved into the range as soon as you leave the field, and a line says so ("2 % is below the lowest target level (10 to 90 %): raised to 10 %."). The same is done when you press *Start flats...*.
+
 The exposure is found automatically (about 50 % of full scale; with a dim diffuser it may be seconds: take [flat darks](#flat-darks) afterwards). The master flat is written and applied to the live view, and the Status overlay shows *Flat: applied*. Recordings stay raw. A switch (*Apply flat to the live view*) turns the correction of the live view on or off, and the master flat is remembered across restarts. While flats or darks are taken the sheet closes and the status bar shows the progress. Details: [Capture formats](../reference/capture-formats.md#flats).
 
 ### Flat darks
@@ -100,6 +102,8 @@ Cap on, the same exposure and gain as on the Sun, then *Capture darks*. The mast
 ### Only the master is kept
 
 A flat, a dark or a flat dark is saved as its **stacked master**: the average of its frames, as a 32-bit float picture (`..._master.fits`, beside a small preview `..._master.png` and the note `.json`). The header says how many frames it is the average of, the exposure, gain, offset, sensor temperature, region, binning, camera and optical setup, and for a flat dark the flat it belongs to. The individual frames are deleted as soon as the master has been saved and read back and found identical; if saving the master fails, the frames stay and a message says so. A recording is never touched: only calibration frames are discarded. The sheet shows *master of 30 frames* for each entry.
+
+If you stop a flat, dark or flat-dark run (or it fails) after at least 8 frames, the frames taken become the master, saved and checked like any other and marked *interrupted, N frames* in its note, and a message says so; it is not applied to the live view by itself. With fewer than 8 frames the file is removed and the message says so, and a file with no frame is always removed. Raw calibration files with no master and no note that a stopped run left behind in an earlier version are removed at start-up when they are more than a day old (the list is written to the event log first); nothing outside the calibration library and nothing that has a master or a note is ever removed.
 
 The *Storage* block of the sheet has a switch, **Keep the individual frames of new flats and darks** (off by default), for when you want to look at the frames of a flat you doubt. A master cannot be rebuilt once its frames are gone: if a cloud crossed a flat or dust sat on the diffuser, take it again.
 
