@@ -1,7 +1,7 @@
 # What it does
 
 **Mount** (ZWO AM3 family over USB or Bluetooth; iOptron CEM70 series and the HAE69C over USB; OnStep controllers such as the ML Astro SAL over USB; a driver for Sky-Watcher motor controllers over USB; a simulator)
-- **Go to Sun** (and the Moon, Mars, Jupiter and Saturn): slews to the target's current position from your site and the Pi's clock, then switches on tracking at the solar, lunar or sidereal rate. **Send home**, **Search home** (iOptron), a slew pad with remembered speed (the speeds come from the mount's driver), and the state the mount itself reports (it follows changes made with the mount's own buttons).
+- **Go to Sun** (and the Moon, Mars, Jupiter and Saturn): slews to the target's current position from your site and the Pi's clock, then switches on tracking at the solar, lunar or sidereal rate. **Send home**, **Search home** (iOptron), a slew pad with remembered speed (the speeds come from the mount's driver; if the page loses its connection while a button is held, the move is stopped by itself within about a second, and a notice says so), and the state the mount itself reports (it follows changes made with the mount's own buttons).
 - **Find my mount** asks each serial port which mount answers. **Mount time and place** reads the mount's own site and clock, compares them with the Pi's and can send the Pi's (by itself on connecting, if you leave that on): the HAE69C has no clock battery and restarts from 2017-01-01.
 - USB re-enumeration and Bluetooth link loss are detected; the mount is found again automatically.
 

@@ -11,6 +11,10 @@ const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 20, 60, 720, 1440]
 
 type Axis = 'primary' | 'secondary'
 
+/** A held move is leased (issue #446): the server stops the axis when no renewal comes within LEASE_MS; the page renews every RENEW_MS while a button is held. */
+export const PAD_LEASE_MS = 1000
+export const PAD_RENEW_MS = 300
+
 /** The hold-to-move slew pad: pointer down starts the slew, pointer up (or cancel, or leaving the tab) stops it. */
 function Pad({ status, locked }: { status: Status; locked: boolean }) {
   const [saved, setSpeed] = useSetting('mount.slew_speed', 8)
@@ -19,24 +23,28 @@ function Pad({ status, locked }: { status: Status; locked: boolean }) {
   const speed = speeds.reduce((best, s) => (Math.abs(Math.log(s / saved)) < Math.abs(Math.log(best / saved)) ? s : best), speeds[0])
   const [err, setErr] = useState<string | null>(null)
   const [active, setActive] = useState<string | null>(null)
-  const held = useRef(new Map<string, Axis>())
+  const held = useRef(new Map<string, { axis: Axis; speed: number; timer: number }>())
   const speedRef = useRef(speed)
   speedRef.current = speed
   const m = status.mount
 
-  const send = (axis: Axis, s: number) => api('POST', '/mount/slew', { axis, speed: s }).then(() => setErr(null)).catch((e: Error) => setErr(e.message))
+  const send = (axis: Axis, s: number, renew = false) => api('POST', '/mount/slew', s === 0 ? { axis, speed: s } : renew ? { axis, speed: s, lease_ms: PAD_LEASE_MS, renew: true } : { axis, speed: s, lease_ms: PAD_LEASE_MS }).then(() => setErr(null)).catch((e: Error) => setErr(e.message))
   const start = (key: string, axis: Axis, dir: 1 | -1) => {
     if (held.current.has(key)) return
-    held.current.set(key, axis)
+    const speed = dir * speedRef.current
+    // renew the lease while the button is held, and never while the page is hidden
+    const timer = window.setInterval(() => { if (!document.hidden) send(axis, speed, true) }, PAD_RENEW_MS)
+    held.current.set(key, { axis, speed, timer })
     setActive(key)
-    send(axis, dir * speedRef.current)
+    send(axis, speed)
   }
   const stop = (key: string) => {
-    const axis = held.current.get(key)
-    if (!axis) return
+    const h = held.current.get(key)
+    if (!h) return
+    window.clearInterval(h.timer)
     held.current.delete(key)
     setActive((a) => (a === key ? null : a))
-    send(axis, 0)
+    send(h.axis, 0)
   }
   const stopAll = () => { for (const k of Array.from(held.current.keys())) stop(k) }
 

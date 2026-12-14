@@ -39,6 +39,8 @@ mod sessionlog;
 mod setups;
 mod sitetime;
 mod stopwatch;
+#[cfg(test)]
+mod padlease_tests;
 mod stack_api;
 mod stack_best;
 mod stackbridge;
