@@ -28,12 +28,12 @@ function Pad({ status, locked }: { status: Status; locked: boolean }) {
   speedRef.current = speed
   const m = status.mount
 
-  const send = (axis: Axis, s: number) => api('POST', '/mount/slew', s === 0 ? { axis, speed: s } : { axis, speed: s, lease_ms: PAD_LEASE_MS }).then(() => setErr(null)).catch((e: Error) => setErr(e.message))
+  const send = (axis: Axis, s: number, renew = false) => api('POST', '/mount/slew', s === 0 ? { axis, speed: s } : renew ? { axis, speed: s, lease_ms: PAD_LEASE_MS, renew: true } : { axis, speed: s, lease_ms: PAD_LEASE_MS }).then(() => setErr(null)).catch((e: Error) => setErr(e.message))
   const start = (key: string, axis: Axis, dir: 1 | -1) => {
     if (held.current.has(key)) return
     const speed = dir * speedRef.current
     // renew the lease while the button is held, and never while the page is hidden
-    const timer = window.setInterval(() => { if (!document.hidden) send(axis, speed) }, PAD_RENEW_MS)
+    const timer = window.setInterval(() => { if (!document.hidden) send(axis, speed, true) }, PAD_RENEW_MS)
     held.current.set(key, { axis, speed, timer })
     setActive(key)
     send(axis, speed)

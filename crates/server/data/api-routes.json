@@ -382,7 +382,7 @@
   "path": "/api/mount/slew",
   "tag": "moves",
   "summary": "Moves one mount axis at a speed (the slew pad); 0 stops it; lease_ms: a held move expires unless renewed.",
-  "description": "Mount: slew. Body: `{\"axis\":\"primary\"|\"secondary\",\"speed\":8,\"lease_ms\"?}` — signed multiples of sidereal; `0` stops; `lease_ms` (200 to 5000) stops the axis when no renewal (the same request) comes in time"
+  "description": "Mount: slew. Body: `{\"axis\":\"primary\"|\"secondary\",\"speed\":8,\"lease_ms\"?}` — signed multiples of sidereal; `0` stops; `lease_ms` (200 to 5000) stops the axis when no renewal (the same request) comes in time; with `renew:true` it only extends a running lease and never starts a move"
  },
  {
   "method": "POST",

@@ -24,8 +24,9 @@ async fn connect(h: &Handle, name: &str, script: Script) -> Arc<Mutex<Script>> {
     s
 }
 
-fn press(axis: Axis, lease_ms: Option<u64>) -> Command { Command::MountSlew { axis, speed: 8.0, lease_ms } }
-fn release(axis: Axis) -> Command { Command::MountSlew { axis, speed: 0.0, lease_ms: None } }
+fn press(axis: Axis, lease_ms: Option<u64>) -> Command { Command::MountSlew { axis, speed: 8.0, lease_ms, renew: false } }
+fn renew(axis: Axis, speed: f64) -> Command { Command::MountSlew { axis, speed, lease_ms: Some(400), renew: true } }
+fn release(axis: Axis) -> Command { Command::MountSlew { axis, speed: 0.0, lease_ms: None, renew: false } }
 fn expired(h: &Handle) -> usize { h.status.borrow().notices.iter().filter(|n| n.text.contains("the page stopped answering")).count() }
 
 fn events(dir: &std::path::Path, name: &str) -> Vec<serde_json::Value> {
@@ -86,7 +87,7 @@ async fn renewals_keep_the_move_going_for_three_leases_and_do_not_restart_it() {
     let t0 = Instant::now();
     while t0.elapsed() < Duration::from_millis(1300) {
         tokio::time::sleep(Duration::from_millis(150)).await;
-        h.call(press(Axis::Primary, Some(400))).await.unwrap();
+        assert_eq!(h.call(renew(Axis::Primary, 8.0)).await.unwrap()["renewed"], true);
         assert_eq!(m.lock().unwrap().axis_speed[0], 1.0, "still moving at {:?}", t0.elapsed());
     }
     {
@@ -153,7 +154,7 @@ async fn a_lease_outside_the_range_is_refused_and_a_release_ignores_it() {
     assert!(h.call(press(Axis::Primary, Some(5001))).await.is_err());
     assert_eq!(m.lock().unwrap().slews, 0);
     h.call(press(Axis::Primary, Some(200))).await.unwrap();
-    h.call(Command::MountSlew { axis: Axis::Primary, speed: 0.0, lease_ms: Some(1) }).await.unwrap();
+    h.call(Command::MountSlew { axis: Axis::Primary, speed: 0.0, lease_ms: Some(1), renew: false }).await.unwrap();
     assert_eq!(m.lock().unwrap().axis_speed[0], 0.0);
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -188,5 +189,43 @@ async fn an_expiry_where_the_zero_speed_command_fails_still_clears_the_pad_and_r
     wait_for(10, "the stop watch resends", || m.lock().unwrap().stop_agains >= 1).await;
     tokio::time::sleep(Duration::from_millis(1200)).await;
     assert_eq!(expired(&h), 1, "reported once");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A renewal never starts a move: after a release, a STOP or an expiry, or with another speed, it answers `renewed: false` and sends nothing.
+#[tokio::test]
+async fn a_renewal_after_a_release_a_stop_or_an_expiry_moves_nothing() {
+    let (h, dir) = engine("stale");
+    let m = connect(&h, "stale", Script::default()).await;
+    // never started
+    assert_eq!(h.call(renew(Axis::Primary, 8.0)).await.unwrap()["renewed"], false);
+    // after a release
+    h.call(press(Axis::Primary, Some(400))).await.unwrap();
+    h.call(release(Axis::Primary)).await.unwrap();
+    assert_eq!(h.call(renew(Axis::Primary, 8.0)).await.unwrap()["renewed"], false);
+    // after STOP
+    h.call(press(Axis::Primary, Some(400))).await.unwrap();
+    h.call(Command::MountStop).await.unwrap();
+    assert_eq!(h.call(renew(Axis::Primary, 8.0)).await.unwrap()["renewed"], false);
+    // after an expiry
+    h.call(press(Axis::Primary, Some(300))).await.unwrap();
+    wait_for(5, "the lease runs out", || m.lock().unwrap().axis_speed[0] == 0.0).await;
+    assert_eq!(h.call(renew(Axis::Primary, 8.0)).await.unwrap()["renewed"], false);
+    let s = m.lock().unwrap();
+    assert_eq!(s.slews, 3, "only the three presses reached the mount");
+    assert_eq!(s.axis_speed[0], 0.0);
+    drop(s);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_renewal_with_another_speed_does_not_change_the_speed() {
+    let (h, dir) = engine("speed");
+    let m = connect(&h, "speed", Script::default()).await;
+    h.call(press(Axis::Primary, Some(2000))).await.unwrap();
+    assert_eq!(h.call(renew(Axis::Primary, 20.0)).await.unwrap()["renewed"], false);
+    assert_eq!(m.lock().unwrap().slews, 1, "nothing was sent to the mount");
+    assert_eq!(h.call(renew(Axis::Secondary, 8.0)).await.unwrap()["renewed"], false, "another axis has no lease");
+    h.call(release(Axis::Primary)).await.unwrap();
     let _ = std::fs::remove_dir_all(dir);
 }

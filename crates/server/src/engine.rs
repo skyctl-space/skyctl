@@ -324,7 +324,7 @@ pub enum Command {
     /// `enabled: None` with a rate changes the rate only and leaves tracking as it is (on or off)
     MountTracking { enabled: Option<bool>, rate: Option<TrackingRate> },
     /// `lease_ms`: a dead-man lease for a held move (issue #446, `PAD_LEASE_MIN_MS` to `PAD_LEASE_MAX_MS`): the axis is stopped when no renewal (the same request again) comes in time.
-    MountSlew { axis: Axis, speed: f64, lease_ms: Option<u64> },
+    MountSlew { axis: Axis, speed: f64, lease_ms: Option<u64>, renew: bool },
     MountStop,
     /// Moves the mount to its home (zero) position; the API asks for explicit confirmation.
     MountHome,
@@ -3413,7 +3413,7 @@ impl Engine {
                 }
                 Ok(json!({}))
             }
-            Command::MountSlew { axis, speed, lease_ms } => {
+            Command::MountSlew { axis, speed, lease_ms, renew } => {
                 let lease_ms = if speed != 0.0 { lease_ms } else { None }; // a release needs no lease
                 if let Some(l) = lease_ms {
                     if !(PAD_LEASE_MIN_MS..=PAD_LEASE_MAX_MS).contains(&l) {
@@ -3422,10 +3422,15 @@ impl Engine {
                 }
                 let axis_no = if axis == Axis::Primary { 0 } else { 1 };
                 // A renewal (the same speed on an axis that holds a lease) only moves the deadline: it does not restart the move or touch the stop watch.
+                // With `renew` it must never START a move: a stale renewal after a release, a STOP or an expiry, or with another speed, sends nothing.
                 if let Some(l) = lease_ms {
-                    if self.pad_axes[axis_no] && self.pad_lease[axis_no].is_some() && self.pad_speed[axis_no] == speed {
+                    let running = self.pad_axes[axis_no] && self.pad_lease[axis_no].is_some() && self.pad_speed[axis_no] == speed;
+                    if running {
                         self.pad_lease[axis_no] = Some((Instant::now() + Duration::from_millis(l), l));
-                        return Ok(json!({}));
+                        return Ok(if renew { json!({ "renewed": true }) } else { json!({}) });
+                    }
+                    if renew {
+                        return Ok(json!({ "renewed": false }));
                     }
                 }
                 self.manual_slew_until = Instant::now() + Duration::from_secs(if speed != 0.0 { 3600 } else { 3 });

@@ -504,9 +504,9 @@ async fn mount_tracking(s: State<AppState>, Json(b): Json<TrackBody>) -> Res {
 }
 
 #[derive(Deserialize)]
-struct Slew { axis: Axis, /** signed multiples of sidereal; 0 stops */ speed: f64, /** dead-man lease in ms (200 to 5000): the same request again renews it; without one the move runs until stopped */ lease_ms: Option<u64> }
+struct Slew { axis: Axis, /** signed multiples of sidereal; 0 stops */ speed: f64, /** dead-man lease in ms (200 to 5000): the same request again renews it; without one the move runs until stopped */ lease_ms: Option<u64>, /** with `lease_ms`: only extend a running lease at this speed, never start a move (answers `{"renewed":false}` otherwise) */ #[serde(default)] renew: bool }
 async fn mount_slew(s: State<AppState>, Json(b): Json<Slew>) -> Res {
-    run(s, Command::MountSlew { axis: b.axis, speed: b.speed, lease_ms: b.lease_ms }).await
+    run(s, Command::MountSlew { axis: b.axis, speed: b.speed, lease_ms: b.lease_ms, renew: b.renew }).await
 }
 
 #[derive(Deserialize)]

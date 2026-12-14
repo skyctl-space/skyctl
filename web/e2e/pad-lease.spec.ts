@@ -25,13 +25,15 @@ async function hold(page: Page, east: ReturnType<Page['getByRole']>) {
 
 test('holding a button asks for a lease, renews it, and a release stops it at once with no notice', async ({ page }) => {
   const east = await openPad(page)
-  const bodies: { speed: number; lease_ms?: number }[] = []
+  const bodies: { speed: number; lease_ms?: number; renew?: boolean }[] = []
   page.on('request', (r) => { if (isSlew(r)) bodies.push(slewBody(r)) })
   const before = await leaseNotices(page)
   await hold(page, east)
   await expect.poll(() => bodies.length, { timeout: 5000 }).toBeGreaterThanOrEqual(4) // the press and renewals every 300 ms
   expect(bodies[0].lease_ms).toBe(1000)
+  expect(bodies[0].renew).toBeUndefined() // the press is a start
   expect(bodies.every((b) => b.speed === bodies[0].speed && b.lease_ms === 1000)).toBe(true)
+  expect(bodies.slice(1).every((b) => b.renew === true)).toBe(true) // the repeated requests only renew
   await page.waitForTimeout(1500) // longer than the lease: still held, so no expiry
   expect(await leaseNotices(page)).toBe(before)
   await page.mouse.up()

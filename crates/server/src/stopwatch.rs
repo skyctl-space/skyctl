@@ -344,10 +344,10 @@ mod engine_tests {
     async fn a_release_the_mount_ignores_is_sent_again_and_logged_with_its_latency() {
         let (h, dir) = engine("retry");
         let m = connect(&h, "retry", Script::default()).await;
-        h.call(Command::MountSlew { axis: Axis::Primary, speed: 8.0, lease_ms: None }).await.unwrap();
+        h.call(Command::MountSlew { axis: Axis::Primary, speed: 8.0, lease_ms: None, renew: false }).await.unwrap();
         assert!(m.lock().unwrap().slewing);
         m.lock().unwrap().ignore = 1; // the first stop is answered and not obeyed
-        h.call(Command::MountSlew { axis: Axis::Primary, speed: 0.0, lease_ms: None }).await.unwrap();
+        h.call(Command::MountSlew { axis: Axis::Primary, speed: 0.0, lease_ms: None, renew: false }).await.unwrap();
         wait_for(15, "the stop is confirmed", || !events(&dir, "mount_stop_confirmed").is_empty()).await;
         let retries = events(&dir, "mount_stop_retry");
         assert_eq!(retries.len(), 1, "{retries:?}");
@@ -399,10 +399,10 @@ mod engine_tests {
     async fn releasing_one_axis_while_the_other_still_moves_resends_nothing() {
         let (h, dir) = engine("twoaxes");
         let m = connect(&h, "twoaxes", Script::default()).await;
-        h.call(Command::MountSlew { axis: Axis::Primary, speed: 8.0, lease_ms: None }).await.unwrap();
-        h.call(Command::MountSlew { axis: Axis::Secondary, speed: 8.0, lease_ms: None }).await.unwrap();
+        h.call(Command::MountSlew { axis: Axis::Primary, speed: 8.0, lease_ms: None, renew: false }).await.unwrap();
+        h.call(Command::MountSlew { axis: Axis::Secondary, speed: 8.0, lease_ms: None, renew: false }).await.unwrap();
         m.lock().unwrap().ignore = u32::MAX;
-        h.call(Command::MountSlew { axis: Axis::Primary, speed: 0.0, lease_ms: None }).await.unwrap();
+        h.call(Command::MountSlew { axis: Axis::Primary, speed: 0.0, lease_ms: None, renew: false }).await.unwrap();
         tokio::time::sleep(Duration::from_secs(4)).await;
         assert_eq!(m.lock().unwrap().stop_agains, 0, "a resent :Q# would stop the axis that is still moving");
         let _ = std::fs::remove_dir_all(dir);
