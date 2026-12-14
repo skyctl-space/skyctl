@@ -64,13 +64,12 @@ pub struct Zwo<P: Read + Write + Send> {
 
 impl Zwo<Box<dyn serialport::SerialPort>> {
     pub fn open(device: &str) -> Result<Self> {
-        let port = serialport::new(device, 9600)
+        let port = rustflare_core::serial::open(serialport::new(device, 9600)
             .data_bits(serialport::DataBits::Eight)
             .flow_control(serialport::FlowControl::None)
             .parity(serialport::Parity::None)
             .stop_bits(serialport::StopBits::One)
-            .timeout(Duration::from_millis(50))
-            .open()
+            .timeout(Duration::from_millis(50)))
             .map_err(|e| Error::Mount(format!("opening {device}: {e}")))?;
         Zwo::new(port, device)
     }
@@ -78,7 +77,7 @@ impl Zwo<Box<dyn serialport::SerialPort>> {
 
 /// Asks a serial port whether a ZWO mount is behind it (read-only: `:GVP#` at 9600 baud). Returns the model.
 pub fn probe(device: &str) -> Option<String> {
-    let mut port = serialport::new(device, 9600).timeout(Duration::from_millis(400)).open().ok()?;
+    let mut port = rustflare_core::serial::open_simple(device, 9600, Duration::from_millis(400)).ok()?;
     let r = send(&mut port, ":GVP#", Reply::EndsWith(END_CHAR)).ok()?;
     match String::from_utf8_lossy(&r).as_ref() {
         m @ ("AM3" | "AM5") => Some(m.to_string()),

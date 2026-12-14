@@ -3648,6 +3648,14 @@
             ],
             "description": "Eclipse mode and the eclipse trace (a session log with key frames, started by itself for the post-mortem)."
           },
+          "engine_stalled_s": {
+            "description": "Seconds since the engine thread last turned, when that is over 5 s (a device call that does not return); None while it is healthy. Set by the HTTP side from the engine's heartbeat, never by the engine (ADR 0051), so every other value in the status is then that old.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "error": {
             "description": "Last asynchronous error, shown by the UI until a new action succeeds.",
             "type": [

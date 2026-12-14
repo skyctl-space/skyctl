@@ -1059,6 +1059,25 @@ test('USB trouble that was seen is a short message in the status bar with what w
   await expect(bar).not.toContainText('USB trouble')
 })
 
+test('a stalled engine is said in the status bar with its seconds, cannot be dismissed and is gone when the engine turns again', async ({ page }) => {
+  const stall = { secs: 12 as number | null }
+  await patchStatusLive(page, (s) => { s.engine_stalled_s = stall.secs })
+  await page.goto('/')
+  await page.getByRole('tab', { name: /^Camera/ }).click()
+  const bar = page.locator('.sbar')
+  await expect(bar).toContainText('The engine has not answered for 12 s: the last values below are old')
+  await expect(bar.getByRole('button', { name: 'Dismiss' })).toHaveCount(0)
+  await bar.locator('.sbar-btn').click()
+  await expect(page.locator('.sbar-pop')).toContainText('A device call is not returning')
+  await expect(page.locator('.sbar-pop').getByRole('button', { name: 'Dismiss' })).toHaveCount(0)
+  // the bar is one reserved line: the controls do not move
+  const tab = page.getByRole('tab', { name: /^Camera/ })
+  const y = (await tab.boundingBox())!.y
+  stall.secs = null
+  await expect(bar).not.toContainText('The engine has not answered', { timeout: 10_000 })
+  expect((await tab.boundingBox())!.y).toBe(y)
+})
+
 test('USB trouble older than an hour is not shown', async ({ page }) => {
   const old = Math.floor(Date.now() / 1000) - 7200
   await patchStatusLive(page, (s) => { s.usb_trouble = { camera_drops: 1, camera_drops_hour: 1, drive_losses: 0, drive_losses_hour: 0, last_at: old, last_what: 'x', drive_link_mbps: null, camera_link_mbps: null } })

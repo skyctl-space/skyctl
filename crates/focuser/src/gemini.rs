@@ -207,7 +207,7 @@ impl FocuserDriver for GeminiDriver {
     fn open(&self, id: &str) -> Result<Box<dyn Focuser>> {
         let mut last = String::new();
         for baud in BAUDS {
-            let port = serialport::new(id, baud).timeout(TIMEOUT).open().map_err(|e| Error::Focuser(format!("opening {id}: {e}")))?;
+            let port = rustflare_core::serial::open_simple(id, baud, TIMEOUT).map_err(|e| Error::Focuser(format!("opening {id}: {e}")))?;
             // a CH340 board that resets when the port opens (an Arduino) needs a moment before it listens
             std::thread::sleep(Duration::from_millis(1500));
             match Gemini::new(port, id) {

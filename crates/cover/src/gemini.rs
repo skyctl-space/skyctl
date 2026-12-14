@@ -184,7 +184,7 @@ impl FlatCoverDriver for GeminiCoverDriver {
     }
 
     fn open(&self, id: &str) -> Result<Box<dyn FlatCover>> {
-        let port = serialport::new(id, BAUD).timeout(TIMEOUT).open().map_err(|e| Error::Cover(format!("opening {id}: {e}")))?;
+        let port = rustflare_core::serial::open_simple(id, BAUD, TIMEOUT).map_err(|e| Error::Cover(format!("opening {id}: {e}")))?;
         // a CH340 board restarts when the port opens: give it a moment before the first question
         std::thread::sleep(Duration::from_millis(1500));
         Ok(Box::new(GeminiCover::new(port)?))
@@ -248,6 +248,26 @@ mod tests {
         // an answer for another command is an error
         c.port.replies = "*Q#".bytes().collect();
         assert!(c.set_cap(true).is_err());
+    }
+
+    /// A port whose adapter vanished: every write is refused at its deadline (what a non-blocking port gives, ADR 0051).
+    struct Vanished;
+    impl Line for Vanished {}
+    impl Read for Vanished {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> { Err(std::io::ErrorKind::TimedOut.into()) }
+    }
+    impl Write for Vanished {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> { Err(std::io::ErrorKind::WouldBlock.into()) }
+        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+    }
+
+    #[test]
+    fn a_write_that_times_out_is_a_cover_error_the_engine_reports_as_a_device_that_stopped_answering() {
+        let e = talk(&mut Vanished, ">S#", true).unwrap_err();
+        assert!(matches!(e, Error::Cover(_)), "{e:?}");
+        assert!(e.to_string().contains("write >S#"), "{e}");
+        let e = talk(&mut Vanished, ">O#", false).unwrap_err();
+        assert!(matches!(e, Error::Cover(_)), "{e:?}");
     }
 
     #[test]

@@ -217,21 +217,28 @@ async fn run(State(st): State<AppState>, cmd: Command) -> Res {
 }
 
 async fn status(State(st): State<AppState>) -> Json<Value> {
-    Json(serde_json::to_value(&*st.engine.status.borrow()).unwrap_or_default())
+    Json(serde_json::to_value(st.engine.status_now()).unwrap_or_default())
 }
 
 async fn ws(State(st): State<AppState>, up: WebSocketUpgrade) -> Res {
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.status.clone()))
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone()))
 }
 
-async fn ws_loop(mut sock: WebSocket, mut rx: tokio::sync::watch::Receiver<crate::status::Status>) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle) {
+    let mut rx = engine.status.clone();
+    let mut was_stalled: bool;
     loop {
-        let txt = serde_json::to_string(&*rx.borrow_and_update()).unwrap_or_default();
+        let mut now = rx.borrow_and_update().clone();
+        engine.mark_stall(&mut now);
+        was_stalled = now.engine_stalled_s.is_some();
+        let txt = serde_json::to_string(&now).unwrap_or_default();
         if sock.send(Message::Text(txt)).await.is_err() {
             return;
         }
         tokio::select! {
             r = rx.changed() => { if r.is_err() { return; } }
+            // a frozen engine publishes nothing: look once a second, and say so (the page counts the seconds) only while it is stalled
+            _ = tokio::time::sleep(Duration::from_secs(1)) => { if engine.heartbeat.age() <= crate::heartbeat::STALL_AFTER && !was_stalled { continue; } }
             m = sock.recv() => { if matches!(m, None | Some(Err(_)) | Some(Ok(Message::Close(_)))) { return; } }
         }
         // at most ~7 updates/s per client
@@ -1453,5 +1460,41 @@ mod page_cache_tests {
         let r = app().oneshot(get("/assets/index-abc.js")).await.unwrap();
         assert_eq!(r.status(), StatusCode::NOT_MODIFIED, "a hashed file keeps its conditional caching");
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod stall_tests {
+    use super::*;
+    use std::time::Duration;
+
+    async fn get_status(engine: crate::engine::Handle, dir: &std::path::Path) -> Value {
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let st = AppState { engine, storage, stretch: Default::default(), demand: Default::default() };
+        let app = router(st, dir.to_path_buf());
+        let r = app.oneshot(axum::http::Request::get("/api/status").body(Body::empty()).unwrap()).await.unwrap();
+        let bytes = axum::body::to_bytes(r.into_body(), 10_000_000).await.unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_status_says_when_the_engine_has_not_turned_and_needs_no_engine_to_say_it() {
+        let dir = std::env::temp_dir().join(format!("rf-stall-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (live, _t) = crate::engine::spawn(storage, Default::default(), Default::default());
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(get_status(live.clone(), &dir).await["engine_stalled_s"], Value::Null, "a turning engine is not stalled");
+        // an engine held in a device call is one whose last turn is old: the same handle with a heartbeat that stopped 12 s ago
+        let mut held = live.clone();
+        held.heartbeat = std::sync::Arc::new(crate::heartbeat::Heartbeat::default());
+        held.heartbeat.pretend_last_beat_was(Duration::from_secs(12));
+        let s = get_status(held.clone(), &dir).await;
+        let secs = s["engine_stalled_s"].as_f64().expect("the status says the engine is stalled");
+        assert!((11.5..14.0).contains(&secs), "{secs}");
+        // the engine turns again: the field is gone
+        held.heartbeat.beat();
+        assert_eq!(get_status(held, &dir).await["engine_stalled_s"], Value::Null);
     }
 }
