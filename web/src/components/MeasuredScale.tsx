@@ -3,7 +3,7 @@ import { profileOf } from '../profile'
 import { ErrorLine, useAction } from './ui'
 import { t, rich } from '../i18n'
 
-const BODY: Record<string, string> = { sun_white: 'Sun', sun_ha: 'Sun', moon: 'Moon', planet: 'planet', other: 'target' }
+const BODY: Record<string, string> = { sun_white: 'Sun', sun_ha: 'Sun', get moon() { return t('measuredscale.moon') }, planet: 'planet', other: 'target' }
 export const differs = (o: Optics) => o.suggested_multiplier != null && o.focal_length_mm != null && Math.abs(o.suggested_multiplier / o.focal_multiplier - 1) > 0.03
 
 /**

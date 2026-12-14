@@ -1,5 +1,8 @@
 import { Fragment, ReactNode, useSyncExternalStore } from 'react'
 import en from './en.json'
+import tourData from '../content/tour.json'
+import glossaryData from '../content/glossary.json'
+import { contentEntries } from './contentKeys.mjs'
 
 /**
  * The translation layer (ADR 0052): a key to a string, named `{params}`, plurals by `Intl.PluralRules`, English as the source and the
@@ -17,7 +20,8 @@ export const LANGUAGES: { id: Exclude<Lang, 'qps'>; name: string }[] = [
 ]
 
 const STORE_KEY = 'rf-lang'
-const EN = en as Record<string, string>
+// the tour and the glossary keep their English in content/*.json (the manual's generator reads it too); the keys are derived (contentKeys.mjs)
+const EN: Record<string, string> = { ...(en as Record<string, string>), ...contentEntries(tourData, glossaryData) }
 const dicts: Partial<Record<Lang, Record<string, string>>> = { en: EN }
 const warned = new Set<string>()
 const listeners = new Set<() => void>()

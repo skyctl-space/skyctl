@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, Status } from './api'
+import { t } from './i18n'
 
 /**
  * Device datasheets for the camera and mount "device cards".
@@ -34,9 +35,9 @@ export type DeviceKind = keyof Datasheets
 
 const DEMO_NOTE = 'Placeholder values for previewing the card, not manufacturer data.'
 const DEMO: { [K in DeviceKind]: Datasheets[K]['catalog'] } = {
-  focuser: { vendor: 'Example', model: 'Demo focuser', notes: DEMO_NOTE },
-  camera: { vendor: 'Example', model: 'Demo camera', sensor: 'Example sensor', resolution: '1944 × 1472', pixel_um: 2.9, adc_bits: 12, max_fps_full_res: 57, full_well_e: 12000, read_noise_e: 1.2, hcg_gain: 120, hcg_note: 'High conversion gain switches on here (placeholder).', unity_gain: 60, qe_peak_pct: 80, notes: DEMO_NOTE, sources: ['(placeholder)'] },
-  mount: { vendor: 'Example', model: 'Demo mount', payload_kg: 10, weight_kg: 4, modes: ['Equatorial', 'Alt-az'], tracking_rates: ['Sidereal', 'Solar', 'Lunar'], power: '12-24 V DC', ports: ['USB-C', 'ST-4'], notes: DEMO_NOTE, sources: ['(placeholder)'] },
+  focuser: { get vendor() { return t('datasheet.example') }, get model() { return t('datasheet.demo_focuser') }, notes: DEMO_NOTE },
+  camera: { get vendor() { return t('datasheet.example') }, get model() { return t('datasheet.demo_camera') }, get sensor() { return t('datasheet.example_sensor') }, resolution: '1944 × 1472', pixel_um: 2.9, adc_bits: 12, max_fps_full_res: 57, full_well_e: 12000, read_noise_e: 1.2, hcg_gain: 120, get hcg_note() { return t('datasheet.high_conversion_gain_switches_on') }, unity_gain: 60, qe_peak_pct: 80, notes: DEMO_NOTE, sources: ['(placeholder)'] },
+  mount: { get vendor() { return t('datasheet.example') }, get model() { return t('datasheet.demo_mount') }, payload_kg: 10, weight_kg: 4, modes: ['Equatorial', 'Alt-az'], tracking_rates: ['Sidereal', 'Solar', 'Lunar'], get power() { return t('datasheet.12_24_v_dc') }, ports: ['USB-C', 'ST-4'], notes: DEMO_NOTE, sources: ['(placeholder)'] },
 }
 
 function stub<K extends DeviceKind>(kind: K, status: Status | null): Datasheets[K] {

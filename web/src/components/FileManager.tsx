@@ -16,7 +16,7 @@ interface Entry {
   measured?: boolean; quality?: number; grade?: Grade; reason?: string; level_rel?: number; sharp_rel?: number
 }
 type Grade = 'good' | 'dim' | 'soft' | 'noisy' | 'patchy' | 'dark'
-const GRADE_WORD: Record<Grade, string> = { good: 'Good', dim: 'Dim', soft: 'Soft', noisy: 'Noisy', patchy: 'Patchy', dark: 'Dark' }
+const GRADE_WORD: Record<Grade, string> = { get good() { return tx('filemanager.good') }, dim: 'Dim', get soft() { return tx('filemanager.soft') }, get noisy() { return tx('filemanager.noisy') }, get patchy() { return tx('filemanager.patchy') }, get dark() { return tx('filemanager.dark') } }
 /** The grades "Select the poor stacks" picks. A noisy stack is only marked: it may be a long exposure that is simply grainy. A patchy one is only marked too: its detail may be fine and only the light of its tiles differs. */
 const POOR: Grade[] = ['dark', 'dim', 'soft']
 type SortKey = 'name' | 'new' | 'big' | 'quality' | 'bright' | 'sharp'
@@ -66,8 +66,8 @@ interface Stats {
 type StatsOrError = Stats | { error: string }
 
 const TYPE_LABEL: Record<string, string> = {
-  stacks: 'Stacked images', logs: 'Logs and debug', day: 'Day', hdr: 'HDR lanes', prominence: 'Prominence video', lane: 'Lane', folder: 'Folder',
-  recording: 'SER', stack: 'Stack', fits: 'FITS', image: 'Picture', notes: 'Notes', file: 'File',
+  get stacks() { return tx('filemanager.stacked_images') }, get logs() { return tx('filemanager.logs_and_debug') }, day: 'Day', get hdr() { return tx('filemanager.hdr_lanes') }, get prominence() { return tx('filemanager.prominence_video') }, get lane() { return tx('filemanager.lane') }, get folder() { return tx('filemanager.folder') },
+  recording: 'SER', get stack() { return tx('filemanager.stack') }, fits: 'FITS', get image() { return tx('filemanager.picture') }, get notes() { return tx('filemanager.notes') }, get file() { return tx('filemanager.file') },
 }
 const size = (b: number) => (b > 1e12 ? tx('filemanager.b_tb', { b: (b / 1e12).toFixed(2) }) : b > 1e9 ? tx('filemanager.b_gb', { b: (b / 1e9).toFixed(2) }) : b > 1e6 ? tx('filemanager.b_mb', { b: (b / 1e6).toFixed(1) }) : b > 0 ? tx('filemanager.value_kb', { value: Math.max(1, Math.round(b / 1e3)) }) : tx('filemanager.0_kb'))
 /** The modified time in this device's own zone, with the zone named. */

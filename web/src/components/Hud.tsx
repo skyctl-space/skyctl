@@ -24,16 +24,16 @@ interface W { on: boolean; fx: number; fy: number; min: boolean }
 type Layout = Record<HudId, W>
 
 export const HUD_ITEMS: { id: HudId; label: string; short: string; when: string }[] = [
-  { id: 'rec', label: 'Recording', short: 'Recording', when: 'shows while recording' },
-  { id: 'buffer', label: 'RAM buffer and storage', short: 'Buffer', when: 'shows while recording' },
-  { id: 'guide', label: 'Guiding error', short: 'Guiding', when: 'shows while tracking' },
-  { id: 'hist', label: 'Histogram', short: 'Histogram', when: '' },
-  { id: 'strip', label: 'Status: fps, storage, exposure, mount, flats', short: 'Status', when: '' },
-  { id: 'mask', label: 'Prominence mask size', short: 'Mask size', when: 'shows with the prominence view' },
-  { id: 'focus', label: 'Focus score', short: 'Focus score', when: 'shows with focus assist' },
-  { id: 'flip', label: 'Meridian flip', short: 'Meridian flip', when: 'shows when a flip is near or running' },
-  { id: 'mount', label: 'Mount position and meridian', short: 'Mount position', when: 'shows while a mount reports where it points' },
-  { id: 'exposure', label: 'Still exposure progress', short: 'Exposure', when: 'shows in Still mode' },
+  { id: 'rec', get label() { return tx('hud.recording') }, get short() { return tx('hud.recording') }, get when() { return tx('hud.shows_while_recording') } },
+  { id: 'buffer', get label() { return tx('hud.ram_buffer_and_storage') }, get short() { return tx('hud.buffer') }, get when() { return tx('hud.shows_while_recording') } },
+  { id: 'guide', get label() { return tx('hud.guiding_error') }, get short() { return tx('hud.guiding') }, get when() { return tx('hud.shows_while_tracking') } },
+  { id: 'hist', get label() { return tx('hud.histogram') }, get short() { return tx('hud.histogram') }, when: '' },
+  { id: 'strip', get label() { return tx('hud.status_fps_storage_exposure_mount') }, get short() { return tx('hud.status') }, when: '' },
+  { id: 'mask', get label() { return tx('hud.prominence_mask_size') }, get short() { return tx('hud.mask_size_2') }, get when() { return tx('hud.shows_with_the_prominence_view') } },
+  { id: 'focus', get label() { return tx('hud.focus_score') }, get short() { return tx('hud.focus_score') }, get when() { return tx('hud.shows_with_focus_assist') } },
+  { id: 'flip', get label() { return tx('hud.meridian_flip') }, get short() { return tx('hud.meridian_flip') }, get when() { return tx('hud.shows_when_a_flip_is') } },
+  { id: 'mount', get label() { return tx('hud.mount_position_and_meridian') }, get short() { return tx('hud.mount_position') }, get when() { return tx('hud.shows_while_a_mount_reports') } },
+  { id: 'exposure', get label() { return tx('hud.still_exposure_progress') }, get short() { return tx('hud.exposure') }, get when() { return tx('hud.shows_in_still_mode') } },
 ]
 
 /** Corners and edges, so nothing sits over the middle of the picture by default. Phones start with none. */

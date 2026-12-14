@@ -69,14 +69,14 @@ export function stackSummary(i: StackInfo | null): string {
 }
 
 const POLICIES = [
-  { id: 'when_idle', label: 'When idle' },
-  { id: 'between_bursts', label: 'Between bursts' },
-  { id: 'always', label: 'Always' },
+  { id: 'when_idle', get label() { return tx('stacking.when_idle_2') } },
+  { id: 'between_bursts', get label() { return tx('stacking.between_bursts_2') } },
+  { id: 'always', get label() { return tx('stacking.always') } },
 ] as const
 const POLICY_HINT: Record<string, string> = {
-  when_idle: 'Stacks only while nothing is recording. The safest.',
-  between_bursts: 'Also stacks in the gaps of a recording that waits for its next burst (when the gap is long enough). Never while frames are being written.',
-  always: 'Stacks whenever there is work, even during a recording. It runs at the lowest priority, but it can still slow the writes.',
+  get when_idle() { return tx('stacking.stacks_only_while_nothing_is') },
+  get between_bursts() { return tx('stacking.also_stacks_in_the_gaps') },
+  get always() { return tx('stacking.stacks_whenever_there_is_work') },
 }
 
 const label = (c: Calibration) => `${c.path.split('/').slice(-1)[0].replace(/(_master\.fits|\.ser)$/, '')} · ${c.frames} frames${c.exposure_us ? tx('stacking.exposure_us_ms', { exposure_us: (c.exposure_us / 1000).toFixed(c.exposure_us < 10000 ? 1 : 0) }) : ''}${c.gain != null ? tx('stacking.gain_gain', { gain: c.gain }) : ''}`

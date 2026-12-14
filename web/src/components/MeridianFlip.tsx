@@ -73,10 +73,10 @@ export function MeridianFlip({ status }: { status: Status }) {
 }
 
 const STAGE: Record<string, string> = {
-  waiting: 'Waiting for the meridian.',
-  recorded: 'Position recorded. Flips after the meridian.',
-  flipping: 'Flipping now.',
-  done: 'Flipped for this crossing.',
+  get waiting() { return t('meridianflip.waiting_for_the_meridian') },
+  get recorded() { return t('meridianflip.position_recorded_flips_after_the') },
+  get flipping() { return t('meridianflip.flipping_now') },
+  get done() { return t('meridianflip.flipped_for_this_crossing') },
 }
 
 /**

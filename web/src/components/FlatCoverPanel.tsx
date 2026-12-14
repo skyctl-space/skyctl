@@ -5,7 +5,7 @@ import { t } from '../i18n'
 
 interface Found { driver: string; id: string; name: string }
 
-export const CAP: Record<string, string> = { closed: 'Closed', open: 'Open', moving: 'Moving…', stuck: 'Stuck: it did not get there', unknown: 'Unknown' }
+export const CAP: Record<string, string> = { get closed() { return t('flatcoverpanel.closed') }, get open() { return t('flatcoverpanel.open') }, get moving() { return t('flatcoverpanel.moving') }, get stuck() { return t('flatcoverpanel.stuck_it_did_not_get') }, get unknown() { return t('flatcoverpanel.unknown') } }
 
 /**
  * The flat cover on the Camera tab: connect one and see where its cap is. The cap and light buttons are on the picture: once a cover is connected a Flat

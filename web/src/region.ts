@@ -13,9 +13,9 @@ export const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
 export type LockId = 'free' | 'current' | 'sensor' | '1:1' | '4:3' | '3:2' | '16:9' | '2:1'
 export const LOCKS: { id: LockId; label: string }[] = [
-  { id: 'free', label: 'Free' },
-  { id: 'current', label: 'Keep current shape' },
-  { id: 'sensor', label: 'Sensor shape' },
+  { id: 'free', get label() { return t('region.free') } },
+  { id: 'current', get label() { return t('region.keep_current_shape') } },
+  { id: 'sensor', get label() { return t('region.sensor_shape') } },
   { id: '1:1', label: '1:1' },
   { id: '4:3', label: '4:3' },
   { id: '3:2', label: '3:2' },

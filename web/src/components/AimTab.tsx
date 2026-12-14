@@ -503,8 +503,8 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
 import { MeridianFlip, flipSummary } from './MeridianFlip'
 import { t, rich } from '../i18n'
 
-const RATE_NAME = { solar: 'Solar', lunar: 'Lunar', sidereal: 'Star' } as const
-const RATE_FOR = { solar: 'Solar (Sun)', lunar: 'Lunar (Moon)', sidereal: 'Star (planets)' } as const
+const RATE_NAME = { get solar() { return t('aimtab.solar') }, get lunar() { return t('aimtab.lunar') }, get sidereal() { return t('aimtab.star') } } as const
+const RATE_FOR = { get solar() { return t('aimtab.solar_sun') }, get lunar() { return t('aimtab.lunar_moon') }, get sidereal() { return t('aimtab.star_planets') } } as const
 
 /** Step 2: connect the mount, switch on solar tracking, slew the region of interest into view. */
 export function AimTab({ status, next, openMore, focus, onClockOpen }: { status: Status | null; next: () => void; openMore?: (focus: string) => void; focus?: { id: string; nonce: number } | null; onClockOpen?: (open: boolean) => void }) {

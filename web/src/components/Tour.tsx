@@ -2,18 +2,26 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Box, fitInRoom, placeTourPanel, Pos } from '../tourPlace'
 import tourData from '../content/tour.json'
 import { Modal } from './Modal'
-import { GLOSSARY, Rich } from './Term'
+import { glossary as glossaryList, Rich } from './Term'
 import type { TabId } from './StatusStrip'
 import { t as tx } from '../i18n'
 
 export interface TourStep { id: string; title: string; text: string; target?: string; tab?: string; /** what has to be true for the control to be on the screen */ needs?: string }
 export interface TourLevel { id: string; title: string; goal: string; needs: string; steps: TourStep[] }
 export interface TourChoice { id: string; label: string; levels: string[] }
-export const LEVELS = tourData.levels as TourLevel[]
-export const CHOICES = tourData.intro.choices as TourChoice[]
-export const INTRO_TITLE = tourData.intro.title
+const localLevel = (l: TourLevel): TourLevel => ({
+  ...l,
+  title: tx(`tour.level.${l.id}.title`),
+  goal: tx(`tour.level.${l.id}.goal`),
+  needs: tx(`tour.level.${l.id}.needs`),
+  steps: l.steps.map((s) => ({ ...s, title: tx(`tour.step.${l.id}.${s.id}.title`), text: tx(`tour.step.${l.id}.${s.id}.text`), needs: s.needs ? tx(`tour.step.${l.id}.${s.id}.needs`) : undefined })),
+})
+/** The guides in the language of the page (the English is content/tour.json; a translation is read by key: see i18n/contentKeys.mjs). */
+export const levels = (): TourLevel[] => (tourData.levels as TourLevel[]).map(localLevel)
+export const choices = (): TourChoice[] => (tourData.intro.choices as TourChoice[]).map((c) => ({ ...c, label: tx(`tour.choice.${c.id}`) }))
+export const introTitle = () => tx('tour.intro.title')
 
-export const levelsFor = (ids: string[]): TourLevel[] => ids.map((id) => LEVELS.find((l) => l.id === id)).filter((l): l is TourLevel => !!l)
+export const levelsFor = (ids: string[]): TourLevel[] => ids.map((id) => levels().find((l) => l.id === id)).filter((l): l is TourLevel => !!l)
 
 /**
  * The guided tour: the screen dims, the control being explained is lit, and a caption sits on the other half of the screen. A step that
@@ -228,9 +236,9 @@ export function FirstRun({ onPick, onSkip }: { onPick: (levels: TourLevel[]) => 
   return (
     <Modal title={tx('tour.welcome_to_rustflare')} onClose={onSkip}>
       <div className="modal-body">
-      <p>{tx('tour.intro_title_a_short_guided', { INTRO_TITLE })}</p>
+      <p>{tx('tour.intro_title_a_short_guided', { INTRO_TITLE: introTitle() })}</p>
       <div className="tour-choices">
-        {CHOICES.map((c) => <button type="button" key={c.id} className={c.id === 'record' ? 'primary' : ''} onClick={() => onPick(levelsFor(c.levels))}>{c.label}</button>)}
+        {choices().map((c) => <button type="button" key={c.id} className={c.id === 'record' ? 'primary' : ''} onClick={() => onPick(levelsFor(c.levels))}>{c.label}</button>)}
       </div>
       <p className="hint-text">{tx('tour.you_can_start_any_guide')}</p>
       <button type="button" className="quiet" onClick={onSkip}>{tx('tour.not_now')}</button>
@@ -243,7 +251,7 @@ export function FirstRun({ onPick, onSkip }: { onPick: (levels: TourLevel[]) => 
 export function GuidesMenu({ done, onStart, onClose }: { done: string[]; onStart: (levels: TourLevel[]) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
   const [glossary, setGlossary] = useState(false)
-  const terms = GLOSSARY.filter((g) => !q || (g.term + ' ' + g.short).toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.term.localeCompare(b.term))
+  const terms = glossaryList().filter((g) => !q || (g.term + ' ' + g.short).toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.term.localeCompare(b.term))
   return (
     <Modal title={glossary ? tx('tour.glossary') : tx('tour.guides')} onClose={onClose}>
       <div className="modal-body">
@@ -251,7 +259,7 @@ export function GuidesMenu({ done, onStart, onClose }: { done: string[]; onStart
         <>
           <p className="hint-text">{tx('tour.in_order_of_complexity_each')}</p>
           <ol className="guide-list">
-            {LEVELS.map((l, n) => (
+            {levels().map((l, n) => (
               <li key={l.id}>
                 <button type="button" onClick={() => onStart([l])}>
                   <span className="g-n" aria-hidden="true">{done.includes(l.id) ? '✓' : n + 1}</span>

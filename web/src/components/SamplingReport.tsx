@@ -24,9 +24,9 @@ type Seeing = 'good' | 'average' | 'poor'
 
 const VERDICT: Record<string, { word: string; tone: 'ok' | 'info' | 'warn' }> = {
   under: { word: 'under-sampled', tone: 'warn' },
-  good: { word: 'about right', tone: 'ok' },
-  over: { word: 'a little over-sampled', tone: 'info' },
-  well_over: { word: 'well over-sampled', tone: 'info' },
+  good: { get word() { return t('samplingreport.about_right') }, tone: 'ok' },
+  over: { get word() { return t('samplingreport.a_little_over_sampled') }, tone: 'info' },
+  well_over: { get word() { return t('samplingreport.well_over_sampled') }, tone: 'info' },
 }
 
 /**

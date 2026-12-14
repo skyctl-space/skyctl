@@ -27,13 +27,13 @@ const fmt = (c: Control, v: number) => {
 
 /** Exposure slider windows: a full-width drag covers only two decades, so fine control is possible. */
 const EXP_RANGES = [
-  { label: '10 µs – 1 ms', min: 10, max: 1_000 },
-  { label: '0.1 – 10 ms', min: 100, max: 10_000 },
-  { label: '1 – 100 ms', min: 1_000, max: 100_000 },
-  { label: '10 ms – 1 s', min: 10_000, max: 1_000_000 },
+  { get label() { return t('cameratab.10_s_1_ms') }, min: 10, max: 1_000 },
+  { get label() { return t('cameratab.0_1_10_ms') }, min: 100, max: 10_000 },
+  { get label() { return t('cameratab.1_100_ms') }, min: 1_000, max: 100_000 },
+  { get label() { return t('cameratab.10_ms_1_s') }, min: 10_000, max: 1_000_000 },
   { label: '0.1 – 10 s', min: 100_000, max: 10_000_000 },
   { label: '1 – 100 s', min: 1_000_000, max: 100_000_000 },
-  { label: 'Full range', min: 0, max: Infinity },
+  { get label() { return t('cameratab.full_range') }, min: 0, max: Infinity },
 ]
 
 /** The window in which the current value sits closest to the middle of the slider. */

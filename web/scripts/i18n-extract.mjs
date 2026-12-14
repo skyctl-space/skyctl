@@ -304,6 +304,14 @@ for (const file of listFiles(SRC)) {
     if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && /^(id|key|type|kind|go|mode|cls|className|tour|path|selector|api|route|icon|tone|testid|name|sig|driver|unit|fmt|href|url)$/.test(p.name.text)) return
     if (ts.isCallExpression(p) && /^(t|tx|rich)$/.test(p.expression.getText())) return
     if (write && broad && inFunction(n) && convertString(n, 'broad')) return
+    // a module-level `name: 'text'` becomes a getter, so the text is read when it is used (not frozen when the page loads)
+    if (write && broad && !inFunction(n) && ts.isPropertyAssignment(p) && p.initializer === n && ts.isIdentifier(p.name) && (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && hasLetters(n.text)) {
+      const key = keyFor(scope, n.text)
+      needT = true
+      edits.push([p.getStart(), p.getEnd(), `get ${p.name.text}() { return ${T}('${key}') }`, 'getter'])
+      converted++
+      return
+    }
     const line = sf.getLineAndCharacterOfPosition(n.getStart()).line + 1
     const el = ts.isTemplateExpression(n) ? n.head.text + '${..}' : n.text
     remainingLines.push(`${rel}:${line}  ${el.replace(/\s+/g, ' ').slice(0, 100)}`)

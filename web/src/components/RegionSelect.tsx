@@ -2,7 +2,7 @@ import React, { useRef } from 'react'
 import { Handle, HANDLES, keyRect, Limits, moveRect, Rect, resizeRect, Sensor } from '../region'
 import { t } from '../i18n'
 
-const NAMES: Record<Handle, string> = { nw: 'top left corner', n: 'top edge', ne: 'top right corner', e: 'right edge', se: 'bottom right corner', s: 'bottom edge', sw: 'bottom left corner', w: 'left edge' }
+const NAMES: Record<Handle, string> = { get nw() { return t('regionselect.top_left_corner') }, get n() { return t('regionselect.top_edge') }, get ne() { return t('regionselect.top_right_corner') }, get e() { return t('regionselect.right_edge') }, get se() { return t('regionselect.bottom_right_corner') }, get s() { return t('regionselect.bottom_edge') }, get sw() { return t('regionselect.bottom_left_corner') }, get w() { return t('regionselect.left_edge') } }
 const POS: Record<Handle, [number, number]> = { nw: [0, 0], n: [0.5, 0], ne: [1, 0], e: [1, 0.5], se: [1, 1], s: [0.5, 1], sw: [0, 1], w: [0, 0.5] }
 
 type Drag = { kind: 'move' | Handle; px: number; py: number; start: Rect; box: DOMRect }

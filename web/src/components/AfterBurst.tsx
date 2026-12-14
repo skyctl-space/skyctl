@@ -6,10 +6,10 @@ import { AFTER_MODE_NAME } from '../vocab'
 import { t } from '../i18n'
 
 const MODES: { id: AfterMode; title: string; text: string; warn?: string }[] = [
-  { id: 'video', title: AFTER_MODE_NAME.video, text: 'Write every frame. Stack later from the file if you want to.' },
-  { id: 'video_stack', title: AFTER_MODE_NAME.video_stack, text: 'Write every frame and also stack each burst from memory.' },
-  { id: 'stack_only', title: AFTER_MODE_NAME.stack_only, text: 'Stack each burst from memory and write no video. Smallest files.', warn: 'The raw frames are not kept' },
-  { id: 'best_frames', title: AFTER_MODE_NAME.best_frames, text: 'Stack from memory and keep only the best frames of each burst as a short video.' },
+  { id: 'video', title: AFTER_MODE_NAME.video, get text() { return t('afterburst.write_every_frame_stack_later') } },
+  { id: 'video_stack', title: AFTER_MODE_NAME.video_stack, get text() { return t('afterburst.write_every_frame_and_also') } },
+  { id: 'stack_only', title: AFTER_MODE_NAME.stack_only, get text() { return t('afterburst.stack_each_burst_from_memory') }, get warn() { return t('afterburst.the_raw_frames_are_not') } },
+  { id: 'best_frames', title: AFTER_MODE_NAME.best_frames, get text() { return t('afterburst.stack_from_memory_and_keep') } },
 ]
 
 const gb = (b: number) => (b >= 1e9 ? t('afterburst.b_gb', { b: (b / 1e9).toFixed(1) }) : t('afterburst.value_mb', { value: Math.max(1, Math.round(b / 1e6)) }))

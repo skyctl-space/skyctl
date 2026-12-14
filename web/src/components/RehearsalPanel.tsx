@@ -14,7 +14,7 @@ const SPAN_ANNULAR = 0.05 / 1.95 // the Moon (0.95 of the Sun's radius) is wholl
 const LEAD = 20, TAIL = 40, PARTIAL_S = 1800
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
-const PHASE: Record<string, string> = { lead: 'Before first contact', partial: 'Partial phase, the Moon is moving onto the Sun', totality: 'Totality', annular: 'Annular: the Moon is inside the Sun, a ring is left', partial_out: 'Partial phase, the Moon is leaving', tail: 'The Moon has gone: the end is being seen' }
+const PHASE: Record<string, string> = { get lead() { return tx('rehearsalpanel.before_first_contact') }, get partial() { return tx('rehearsalpanel.partial_phase_the_moon_is') }, get totality() { return tx('rehearsalpanel.totality') }, get annular() { return tx('rehearsalpanel.annular_the_moon_is_inside') }, get partial_out() { return tx('rehearsalpanel.partial_phase_the_moon_is_2') }, get tail() { return tx('rehearsalpanel.the_moon_has_gone_the') } }
 
 /**
  * Rehearse an eclipse: the simulated Moon crosses the simulated Sun at the pace of a real eclipse, or faster, and the real tracker, guider, Moon model,

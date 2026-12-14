@@ -9,10 +9,10 @@ import { t as tx, rich } from '../i18n'
 
 type Mode = 'limb' | 'anchor' | 'sun_disc' | 'planet'
 const MODES: { id: Mode; label: string; help: string }[] = [
-  { id: 'limb', label: 'Disc edge', help: 'Fits the visible edge (limb): works when only part of the disc is in frame, typical for H-alpha. Needs some limb in view.' },
-  { id: 'anchor', label: 'Feature', help: 'Follow a sunspot, filament or plage. Use this when the field is entirely on the disc, with no limb in view.' },
-  { id: 'sun_disc', label: 'Full disc', help: 'Centroid of the whole disc. Only when the whole disc is in frame.' },
-  { id: 'planet', label: 'Planet centroid', help: 'Follows the brightest small disc on a dark sky. Put the planet in the frame with the slew pad, then start.' },
+  { id: 'limb', get label() { return tx('tracktab.disc_edge') }, get help() { return tx('tracktab.fits_the_visible_edge_limb') } },
+  { id: 'anchor', get label() { return tx('tracktab.feature') }, get help() { return tx('tracktab.follow_a_sunspot_filament_or') } },
+  { id: 'sun_disc', get label() { return tx('tracktab.full_disc') }, get help() { return tx('tracktab.centroid_of_the_whole_disc') } },
+  { id: 'planet', get label() { return tx('tracktab.planet_centroid') }, get help() { return tx('tracktab.follows_the_brightest_small_disc') } },
 ]
 
 /** The mode help in the words of the profile: the texts are written for the Sun. */

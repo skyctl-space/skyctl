@@ -74,7 +74,7 @@ const Mark = ({ state }: { state: Step['state'] }) => (
   </svg>
 )
 
-const STATE_WORD: Record<Step['state'], string> = { done: 'Done', now: 'Now', todo: 'Not yet', failed: 'Did not finish' }
+const STATE_WORD: Record<Step['state'], string> = { get done() { return tx('fliptimeline.done') }, now: 'Now', get todo() { return tx('fliptimeline.not_yet') }, get failed() { return tx('fliptimeline.did_not_finish') } }
 
 /**
  * The search that D draws: the grid of looks round the aim (a diamond), the looks made so far in grey, the one the mount is at in the accent colour

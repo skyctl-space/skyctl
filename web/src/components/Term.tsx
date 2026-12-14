@@ -1,11 +1,14 @@
-import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import glossary from '../content/glossary.json'
+import glossaryData from '../content/glossary.json'
+import { marked } from '../i18n'
 import { t as tx } from '../i18n'
 
 export interface GlossaryEntry { id: string; term: string; short: string }
-export const GLOSSARY = glossary as GlossaryEntry[]
-const BY_ID = new Map(GLOSSARY.map((g) => [g.id, g]))
+/** An entry in the language of the page (the English is content/glossary.json; a translation is read by key: see i18n/contentKeys.mjs). */
+const entry = (g: GlossaryEntry): GlossaryEntry => ({ id: g.id, term: tx(`glossary.${g.id}.term`), short: tx(`glossary.${g.id}.short`) })
+export const glossary = (): GlossaryEntry[] => (glossaryData as GlossaryEntry[]).map(entry)
+const byId = (id: string): GlossaryEntry | undefined => { const g = (glossaryData as GlossaryEntry[]).find((x) => x.id === id); return g ? entry(g) : undefined }
 
 /**
  * A word the app uses that a newcomer may not know, with a small i after it: tap it for a one-sentence meaning. The words come from
@@ -15,7 +18,7 @@ const BY_ID = new Map(GLOSSARY.map((g) => [g.id, g]))
  * otherwise become the reference of its fixed position and the bubble would land anywhere.
  */
 export function Term({ id, children }: { id: string; children?: ReactNode }) {
-  const e = BY_ID.get(id)
+  const e = byId(id)
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -53,7 +56,7 @@ export function Term({ id, children }: { id: string; children?: ReactNode }) {
       {open && createPortal(
         <div ref={bubble} className="term-bubble" role="dialog" aria-label={e.term} style={pos ? { top: pos.top, left: pos.left } : { visibility: 'hidden', top: 0, left: 0 }}>
           <b>{e.term}</b>
-          <p>{e.short}</p>
+          <p>{marked(e.short)}</p>
         </div>,
         document.body,
       )}
@@ -66,7 +69,7 @@ export function Rich({ text }: { text: string }) {
   const parts = text.split(/(\[\[[a-z0-9-]+(?:\|[^\]]+)?\]\])/g)
   return <>{parts.map((p, i) => {
     const m = /^\[\[([a-z0-9-]+)(?:\|([^\]]+))?\]\]$/.exec(p)
-    if (!m) return p
-    return <Term key={i} id={m[1]}>{m[2] ?? BY_ID.get(m[1])?.term.toLowerCase() ?? m[1]}</Term>
+    if (!m) return <Fragment key={i}>{marked(p)}</Fragment>
+    return <Term key={i} id={m[1]}>{m[2] ?? byId(m[1])?.term.toLowerCase() ?? m[1]}</Term>
   })}</>
 }

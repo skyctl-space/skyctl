@@ -65,9 +65,9 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   else if (status.sun_held) out.push({ id: 'sun.held', sig: 'held', severity: 'warn', text: tx('messages.sun_hidden_or_unclear_cloud') })
   if (status.auto_flip?.message && status.auto_flip.stage !== 'off') out.push({ id: 'flip.plan', sig: status.auto_flip.stage, severity: 'warn', text: status.auto_flip.message }) // the stage, not the text: the text counts seconds and minutes, and a dismissal must hold
 
-  if (saved) out.push({ id: 'recording.saved', sig: saved.file, severity: saved.early ? 'warn' : 'info', text: `Saved ${saved.name}${saved.size != null ? ` · ${sizeText(saved.size)}` : ''}${saved.early ? tx('messages.stopped_early') : ''}`, action: { label: tx('messages.open_in_files'), go: 'files', path: saved.dir } })
+  if (saved) out.push({ id: 'recording.saved', sig: saved.file, severity: saved.early ? 'warn' : 'info', text: tx(saved.size != null ? (saved.early ? 'messages.saved_size_early' : 'messages.saved_size') : (saved.early ? 'messages.saved_early' : 'messages.saved'), { name: saved.name, size: saved.size != null ? sizeText(saved.size) : '' }), action: { label: tx('messages.open_in_files'), go: 'files', path: saved.dir } })
   if (storage) {
-    if (!storage.available) out.push({ id: 'drive.missing', sig: `${storage.label}|${storage.problem ?? ''}`, severity: 'bad', text: `Drive not available${storage.problem ? `: ${storage.problem}` : ''}`, action: { label: tx('messages.change'), go: 'storage' } })
+    if (!storage.available) out.push({ id: 'drive.missing', sig: `${storage.label}|${storage.problem ?? ''}`, severity: 'bad', text: storage.problem ? tx('messages.drive_not_available_problem', { problem: storage.problem }) : tx('messages.drive_not_available'), action: { label: tx('messages.change'), go: 'storage' } })
     // good-to-know notes about the drive belong to planning a recording: they show while the Record tab is open
     if (storage.max_file_bytes != null) out.push({ id: 'drive.fat32', recordOnly: true, sig: storage.label, severity: 'info', text: tx('messages.drive_is_fat32_files_split'), detail: tx('messages.a_single_file_cannot_exceed'), action: { label: tx('messages.change'), go: 'storage' } })
     if (storage.internal) out.push({ id: 'drive.sdcard', recordOnly: true, sig: storage.label, severity: 'info', text: tx('messages.saving_to_the_sd_card'), detail: tx('messages.the_sd_card_writes_at'), action: { label: tx('messages.change'), go: 'storage' } })
@@ -78,8 +78,8 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const ut = status.usb_trouble
   if (ut && Date.now() / 1000 - ut.last_at < 3600 && (ut.camera_drops_hour > 0 || ut.drive_losses_hour > 0)) {
     const parts = [
-      ut.camera_drops_hour > 0 ? `the camera dropped ${ut.camera_drops_hour} time${ut.camera_drops_hour === 1 ? '' : 's'}` : '',
-      ut.drive_losses_hour > 0 ? `the capture drive was lost ${ut.drive_losses_hour} time${ut.drive_losses_hour === 1 ? '' : 's'}` : '',
+      ut.camera_drops_hour > 0 ? tx('messages.camera_dropped', { count: ut.camera_drops_hour }) : '',
+      ut.drive_losses_hour > 0 ? tx('messages.drive_lost', { count: ut.drive_losses_hour }) : '',
     ].filter(Boolean)
     const speed = (m?: number | null) => (m == null ? 'unknown' : m >= 5000 ? tx('messages.usb_3_5000_mbit_s') : tx('messages.value_mbit_s', { value: m }))
     out.push({ id: 'usb.trouble', sig: `${ut.camera_drops}|${ut.drive_losses}`, severity: 'warn', text: tx('messages.usb_trouble_parts_in_the', { parts: parts.join(', ') }),
