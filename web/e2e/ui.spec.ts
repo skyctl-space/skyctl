@@ -59,7 +59,7 @@ test('the Status overlay carries fps and the flat indicator, once', async ({ pag
 test('Go to Sun: needs a site, asks for confirmation, ends with solar tracking on', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Aim/ }).click()
-  await page.getByRole('button', { name: 'Open Go to', exact: true }).click()
+  await page.getByTestId('goto-open').click()
   const hasSite = !!(await (await page.request.get('/api/status')).json()).site
   if (!hasSite) await expect(page.getByRole('button', { name: 'Go to Sun' })).toBeDisabled() // no site yet
   // a site where it is local solar noon right now keeps the Sun high at any hour of the test
@@ -78,7 +78,7 @@ test('Go to the Moon and planets: one target selector, a greyed-out button below
   await put(page, '/site', { latitude: 40, longitude: -105 })
   await page.goto('/')
   await page.getByRole('tab', { name: /^Aim/ }).click()
-  await page.getByRole('button', { name: 'Open Go to', exact: true }).click()
+  await page.getByTestId('goto-launch-btn').click()
   const status = async () => (await page.request.get('/api/status')).json()
   await expect.poll(async () => (await status()).sky_targets?.length ?? 0).toBe(4)
   const targets: { id: string; name: string; altitude_deg: number }[] = (await status()).sky_targets
@@ -117,7 +117,7 @@ test('Go to the Moon and planets: one target selector, a greyed-out button below
   // the card closes by itself a few seconds after a Go to ends: the launcher opens it again
   await expect.poll(async () => (await status()).goto, { timeout: 20_000 }).toBeNull()
   await expect(page.getByTestId('goto-card')).toBeHidden({ timeout: 15_000 })
-  await page.getByRole('button', { name: 'Open Go to', exact: true }).click()
+  await page.getByTestId('goto-launch-btn').click()
   await select.selectOption('sun')
 })
 
@@ -423,6 +423,7 @@ test('automatic meridian flip: needs a site, switches on with its timing, and of
   await page.goto('/')
   await page.getByRole('tab', { name: /^Aim/ }).click()
   await page.getByText(/Meridian flip/i).first().click()
+  await page.getByText('Automatic flip and turning').click()
   const sw = page.getByRole('switch', { name: 'Flip automatically' })
   await expect(sw).toBeVisible()
   await sw.click()
@@ -1238,7 +1239,7 @@ test.describe('use profiles: the words and the enabled tools follow what is imag
       await put(page, '/site', { latitude: 29.5, longitude: -96 })
       await page.goto('/')
       await page.getByRole('tab', { name: /^Aim/ }).click()
-      await page.getByRole('button', { name: 'Open Go to', exact: true }).click()
+      await page.getByTestId('goto-launch-btn').click()
       const sel = page.getByLabel('Go to target')
       // the Sun profile: the Sun, no advice
       await expect(sel).toHaveValue('sun')
@@ -1267,7 +1268,7 @@ test.describe('use profiles: the words and the enabled tools follow what is imag
     await put(page, '/site', { latitude: 29.5, longitude: -96 })
     await page.goto('/')
     await page.getByRole('tab', { name: /^Aim/ }).click()
-    await page.getByRole('button', { name: 'Open Go to', exact: true }).click()
+    await page.getByTestId('goto-launch-btn').click()
     const sel = page.getByLabel('Go to target')
     await expect(sel).toBeVisible()
     await sel.selectOption('moon')

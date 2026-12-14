@@ -121,6 +121,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Plate solving**
 :   Finding where the telescope points by recognising the stars in a picture. RustFlare then says how far the mount is from that, and you can sync the mount to the real position.
 
+**Pointing offset**
+:   How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier.
+
 **Profile**
 :   What you are imaging: the Sun, the Moon, a planet or something else. It changes the words, the target the tracker looks for and the file names.
 

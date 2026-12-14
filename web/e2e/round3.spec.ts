@@ -173,7 +173,7 @@ test.describe('P2b: location needs a secure page', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/')
     await tab(page, 'Aim')
-    await page.getByRole('button', { name: 'Open Go to', exact: true }).click()
+    await page.getByTestId('goto-open').click()
     const needs = page.locator('#why-goto-site')
     await expect(needs).toContainText('Set your site first')
     await expect(needs.getByRole('button', { name: 'Use my location' })).toHaveCount(0)
@@ -190,7 +190,7 @@ test.describe('P2b: location needs a secure page', () => {
     await patchStatus(page, (s) => { s.site = null })
     await page.goto('/')
     await tab(page, 'Aim')
-    await page.getByRole('button', { name: 'Open Go to', exact: true }).click()
+    await page.getByTestId('goto-open').click()
     await expect(page.locator('#why-goto-site').getByRole('button', { name: 'Use my location' })).toHaveClass(/primary/)
   })
 
@@ -199,7 +199,7 @@ test.describe('P2b: location needs a secure page', () => {
     await patchStatus(page, (s) => { s.site = null })
     await page.goto('/')
     await tab(page, 'Aim')
-    await page.getByRole('button', { name: 'Open Go to', exact: true }).click()
+    await page.getByTestId('goto-open').click()
     await page.locator('#why-goto-site').getByRole('button', { name: 'Use my location' }).click()
     await expect(page.locator('#why-goto-site').or(page.locator('.home')).getByRole('alert').first()).toContainText(/Allow location|type the latitude/i)
   })
@@ -633,20 +633,27 @@ test.describe('P3c: one name for each thing', () => {
     await expect(page.getByText(/set the phone's Auto-Lock to Never/)).toHaveCount(0)
   })
 
-  test('the offset readout names the pad button once calibrated, and says to calibrate before', async ({ page }) => {
-    const sun = (s: any) => { s.sun = { pos: { x: 400, y: 300 }, radius: 200, partial: false } } // eslint-disable-line @typescript-eslint/no-explicit-any
-    await patchStatus(page, (s) => { sun(s); s.guiding.calibration = null })
+  test('the readout is a neutral fact: how far the Sun is from the middle, never a fault, never an instruction to move', async ({ page }) => {
+    await patchStatus(page, (s) => { s.sun = { pos: { x: 400, y: 300 }, radius: 200, partial: false }; s.mount.slewing = false; s.goto = null })
     await page.goto('/')
     await tab(page, 'Aim')
-    await expect(page.locator('.offset-press')).toContainText('Calibrate to see which button')
+    const readout = page.locator('.frame-readout')
+    await expect(readout).toContainText(/^Sun: \d+ px from the middle of the picture\.$/)
+    await expect(page.locator('.tab-panel, main, body').first()).not.toContainText(/off centre|Move the image|Press [EW] and [NS]|Calibrate to see which button/)
     await page.unrouteAll()
   })
 
-  test('the offset readout with a calibration says which letter to press', async ({ page }) => {
-    await patchStatus(page, (s) => { s.sun = { pos: { x: 400, y: 300 }, radius: 200, partial: false }; s.guiding.calibration = { primary_dir: { x: 1, y: 0 }, secondary_dir: { x: 0, y: 1 } } })
+  test('the readout says only that the mount is slewing while it slews, and that nothing is found without a Sun', async ({ page }) => {
+    await patchStatus(page, (s) => { s.sun = { pos: { x: 400, y: 300 }, radius: 200, partial: false }; s.mount.slewing = true })
     await page.goto('/')
     await tab(page, 'Aim')
-    await expect(page.locator('.offset-press')).toContainText(/Press [EW] and [NS]/)
+    await expect(page.locator('.frame-readout')).toHaveText('Slewing.')
+    await page.unrouteAll()
+    await patchStatus(page, (s) => { s.sun = null; s.mount.slewing = false; s.goto = null })
+    await page.reload()
+    await tab(page, 'Aim')
+    await expect(page.locator('.frame-readout')).toHaveText('No Sun in the picture yet.')
+    await expect(page.locator('body')).not.toContainText('Too dark')
   })
 
   test('the Track tab preselects the profile\'s own way of following when nothing was chosen', async ({ page }) => {

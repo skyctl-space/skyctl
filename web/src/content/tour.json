@@ -226,7 +226,7 @@
         {
           "id": "goto",
           "title": "Go to",
-          "text": "Open Go to, pick the Sun, Moon or a planet. The mount slews there and starts [[tracking]]; the card floats over the picture so you can watch it move.",
+          "text": "Press the big Go to button: the card that opens lists the Sun, the Moon and the planets. The mount slews to your pick and starts [[tracking]]; the card floats over the picture so you can watch it move. Frame the object as you like afterwards.",
           "target": "[data-tour='goto']",
           "tab": "aim",
           "needs": "a mount is connected"
