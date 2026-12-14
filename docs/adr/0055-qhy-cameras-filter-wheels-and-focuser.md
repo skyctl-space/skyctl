@@ -1,6 +1,6 @@
 # 0055. QHY cameras, filter wheels and focuser
 
-- Status: Accepted. **Stage A is built** (uncooled planetary cameras and the generic camera plumbing); stages B to E are decided and not built. **Nothing here has run on a QHY device**: there is none on the project. Tested against a fake `libqhyccd` only. "Supported, untested": a tester opens an issue when it fails.
+- Status: Accepted. **Stages A and B are built** (A: uncooled planetary cameras and the generic camera plumbing; B: the user's cooler control, read modes, the wheel on the camera's own port, the CFW3 in USB mode, the Q-Focuser and the large-frame audit, see the addendum). **Nothing here has run on a QHY device**: there is none on the project. Tested against a fake `libqhyccd` only. "Supported, untested": a tester opens an issue when it fails.
 - Date: 2026-12-14
 - Refines: [0006](0006-playerone-via-vendor-sdk.md), [0014](0014-zwo-asi-cameras.md), [0038](0038-toupcam-cameras-and-filter-wheels.md), [0043](0043-bundle-zwo-sdk-libraries.md), [0040](0040-switch-the-cooler-off-at-once.md), [0052](0052-no-device-call-may-block-the-engine-without-a-deadline.md)
 
@@ -49,7 +49,7 @@ What is known (from the disassembly of the 26.07.28 libraries; nothing was run):
 
 **What the app itself does is unchanged, and ADR 0040's promise still holds for it: the app never switches a cooler on or changes its target by itself.** In stage A the driver writes no cooler parameter (the fake library records every `SetQHYCCDParam`; a test fails if id 15, 16 or 18 appears), reports `cooler()` as `None` (no cooler card to offer) and reads the temperature (`temperature_c`). **After every open it READS the cooler state and logs it** (power, the target the SDK holds, the sensor temperature) as an info line, and `--diag-cameras` prints the same line: `QHY 268M: cooler present: power 0 % (off), ...; RustFlare sent no cooler command`. A cooler that is running right after open is an info line too, saying the library's own default switched it on or it was already on.
 
-**Stage B (decided, not built): the user's own cooler control.** `set_cooler` sends `CONTROL_COOLER` with the user's target (automatic mode: the regulation loop of an older QHY camera is in the SDK, which wants a call about once a second) and `CONTROL_MANULPWM` 0 to switch off (immediate, ADR 0040). The driver re-sends the user's own target once a second **only while the USER has the cooler on in the app**: the value is the user's, the app never picks one, and the re-send stops when the user switches the cooler off. **Stage B must NOT send any target after an `InitQHYCCD` (a change between live and single-frame mode re-initialises the camera) unless the user has the cooler on in the app.** Whether `InitQHYCCD` disturbs a cooler the user has on is a thing for the tester to record.
+**Stage B (built): the user's own cooler control.** `set_cooler` sends `CONTROL_COOLER` with the user's target (automatic mode: the regulation loop of an older QHY camera is in the SDK, which wants a call about once a second) and `CONTROL_MANULPWM` 0 to switch off (immediate, ADR 0040). The driver re-sends the user's own target once a second **only while the USER has the cooler on in the app**: the value is the user's, the app never picks one, and the re-send stops when the user switches the cooler off. **Stage B sends no target after an `InitQHYCCD` (a change between live and single-frame mode re-initialises the camera) unless the user has the cooler on in the app.** Whether `InitQHYCCD` disturbs a cooler the user has on is a thing for the tester to record.
 
 ### 5. What the camera does (built, stage A)
 
@@ -61,13 +61,13 @@ What is known (from the disassembly of the 26.07.28 libraries; nothing was run):
 - **16-bit alignment:** a sensor of 12 or 14 bits delivers 16-bit words. The SDK's `OutputDataAlignment` is undocumented, so the **first frame with signal decides from its pixels** (all low bits zero: already high; values below `2^bits` with low bits set: low-aligned, shifted up as the other drivers do; a dark or full-range frame decides nothing) using `OutputDataActualBits`; the SDK's own value is read for the log.
 - **Errors:** every call's return code becomes `Error::Camera` with `GetQHYCCDLastError`'s text; a C++ exception inside the library would abort the process (no `catch_unwind` can stop it), which is why `--diag-cameras` runs in a process of its own.
 
-### 6. Still to build (decided, not built)
+### 6. What was decided for later, and what is built (updated for stage B)
 
-- **Stage B, cooled cameras and read modes:** the user-controlled cooler (above), `Camera::read_modes()` and `set_read_mode(i)` (names from the SDK; a change is `StopQHYCCDLive`, `SetQHYCCDReadMode`, `InitQHYCCD`, everything applied again, the geometry read again: a QHY294 changes resolution with its read mode), a select on the Camera tab greyed with its reason for cameras with one mode ([ADR 0021](0021-use-profiles.md)), a tour or glossary entry, a simulator camera with two read modes, `CONTROL_DDR`, `CONTROL_AMPV`, catalogue entries.
-- **Stage C, the filter wheel through the camera** (QHYCFW2/3 on the 4-pin cable): reachable only through an open camera handle (`IsQHYCCDCFWPlugged` with INDI's three retries 200 ms apart, `CONTROL_CFWSLOTSNUM` with "above 16 means none" and 9 as the SDK's answer for "unsupported", `SendOrder2QHYCCDCFW` with `'0' + slot`, `GetQHYCCDCFWStatus` polled every 500 ms, a 25 s limit). Design: a registry of open camera handles in `qhy.rs`; `QhyWheelDriver::enumerate` lists a wheel for each open camera that has one (identity `qhy-cfw-<camera serial>`), `open` takes a clone of the handle; the `FilterWheel` trait is unchanged.
-- **Stage D, the CFW3 in USB mode:** a serial device (`VRS`, `MXP`, `NOW`, a digit; INDI's `qhycfw3.cpp`), no SDK, a scripted-port test. The baud rate and the USB ids are not known.
-- **Stage E, the Q-Focuser:** a USB-serial JSON device (`cmd_id` 1 version, 2 relative move, 3 abort, 4 temperature, 5 position, 6 absolute move, 7 reverse, 11 set position, ...; INDI's `indi_qhy_focuser`), mapped onto the `Focuser` trait, no SDK.
-- **Large frames:** the cooled models are 26 to 150 MP. `usbfs_memory_mb` is raised to 1024 for vendor 1618 (built, stage A). The rest is an audit, done when a tester has such a camera: the RAM buffer (`plan_buffer`: 8 frames of a QHY600 at 16 bits in the default 1024 MB), buffers reused, the preview and the Sun detector on a binned copy, the stacker's memory (three f32 planes of a 61 MP frame are 735 MB). Until then these are listed as "for recording, with binning or a region; live full-frame use is not tuned above about 26 MP".
+- **Stage B, cooled cameras and read modes: BUILT** (addendum below): the user-controlled cooler with the keep-alive of the user's own target, `Camera::read_modes()` / `read_mode()` / `set_read_mode(i)` and the generic select (`ChoiceDesc`) greyed with its reason, a simulator camera with two read modes. **Not built from the first plan:** `CONTROL_DDR` and `CONTROL_AMPV` controls (no camera to say what they do), a tour step (the glossary has *Read mode*).
+- **Stage C, the filter wheel through the camera: BUILT** (the registry of open camera handles, option A; the wheel is absent without a camera that reports one).
+- **Stage D, the CFW3 in USB mode: BUILT** (serial, mock-port tested; the baud rate and the USB ids are assumptions, overridable by the environment).
+- **Stage E, the Q-Focuser: BUILT** (serial JSON, mock-port tested; same assumptions).
+- **Large frames: the audit is DONE** (addendum); the open items it lists (the camera buffer reused, a sampled preview copy, the detector on a binned copy, a tiled stacker, a RAM-buffer hint on a 4 GB computer, timing on a Pi 5) are not built. `usbfs_memory_mb` is raised to 1024 for vendor 1618 (stage A).
 
 ## Alternatives considered
 
@@ -83,7 +83,7 @@ What is known (from the disassembly of the 26.07.28 libraries; nothing was run):
 - **Everything in this record is untested on a real camera.** `docs/project/hardware-checklist.md` has rows for: the library loaded from the package, the firmware upload by the app, streaming in 8 and 16 bits, the 16-bit levels, the colour pattern, region and binning, USB traffic, re-plug during streaming, and (for the cooled models) what the library's default does to the cooler after connect, which the tester records. A tester who sees any of them fail opens an issue; the SDK's behaviour then replaces our reading of it.
 - The licence risk is the owner's and stays open until QHY answers. If QHY objects, the removal path above is the whole change.
 - The fake library encodes our reading of the SDK. It cannot find a mistake in that reading.
-- Stage B must send no target after `InitQHYCCD` unless the user has the cooler on in the app (section 4).
+- Stage B sends no target after `InitQHYCCD` unless the user has the cooler on in the app (section 4, built and tested).
 
 ## Addendum, stage B (2026-12-14): built in pull request "QHY stage B"
 
