@@ -82,8 +82,12 @@ pub fn containing_mount<'a>(path: &Path, mounts: &'a [Mount]) -> Option<&'a Moun
 
 /// What to call the computer's own disk: a Raspberry Pi boots from an SD card (`/dev/mmcblk...`), a mini PC or a laptop from an SSD or a disk.
 fn internal_label(mounts: &[Mount]) -> &'static str {
-    let root = mounts.iter().find(|m| m.point == Path::new("/")).map(|m| m.device.as_str()).unwrap_or("");
-    if root.starts_with("/dev/mmcblk") { "Internal storage (SD card)" } else { "Internal storage" }
+    if root_is_sd_card(mounts) { "Internal storage (SD card)" } else { "Internal storage" }
+}
+
+/// Whether the system's own disk is an SD card (`/dev/mmcblk...`), as on a Raspberry Pi.
+fn root_is_sd_card(mounts: &[Mount]) -> bool {
+    mounts.iter().find(|m| m.point == Path::new("/")).is_some_and(|m| m.device.starts_with("/dev/mmcblk"))
 }
 
 pub fn max_file_bytes(fstype: &str) -> Option<u64> {
@@ -135,6 +139,8 @@ pub struct Info {
     pub problem: Option<String>,
     /// The Pi's own disk (the SD card), where recording is allowed but a reserve is always kept free for the system.
     pub internal: bool,
+    /// The internal disk is an SD card (`/dev/mmcblk...`), not an SSD or a disk: only then is it slow for long recordings.
+    pub sd_card: bool,
     /// A partition of the computer's own disks that is not the system one (never ejected).
     pub fixed: bool,
     /// What the capture folder holds now (only on `info()`, refreshed at most once a minute, counting stops at 200000 files).
@@ -383,6 +389,7 @@ impl Storage {
         if i.mount_point.is_none() {
             // any folder on the system's own filesystem keeps the reserve, the default one or a folder the user chose
             i.internal = true;
+            i.sd_card = root_is_sd_card(mounts);
             // never more than a quarter of the disk: a small filesystem (a 4 GB tmpfs, a 16 GB card) would otherwise refuse every recording
             i.reserve_bytes = i.total.map_or(self.reserve_bytes(), |t| self.reserve_bytes().min(t / 4));
             i.label = if dir == self.internal_dir { internal_label(mounts).into() } else { format!("Folder {}", dir.display()) };
@@ -805,6 +812,7 @@ fn describe(dir: &Path, required_mount: Option<&Path>, mounts: &[Mount]) -> Info
         available: problem.is_none(),
         problem,
         internal: false,
+        sd_card: false,
         folder_used: None,
         fixed: mount.is_some_and(|m| !is_removable_mount(&m.point)),
         reserve_bytes: 0,
@@ -933,6 +941,8 @@ mod tests {
         assert!(containing_mount(Path::new("/tmp/skyctl-test/data"), &m).is_none());
         assert_eq!(containing_mount(Path::new("/media/me/DRIVE/skyctl"), &m).unwrap().fstype, "exfat");
         // the Pi's SD card keeps its name, a mini PC's disk does not claim to be one
+        assert!(root_is_sd_card(&[sd.clone()]));
+        assert!(!root_is_sd_card(&[nvme.clone(), usb.clone()]) && !root_is_sd_card(&[]));
         assert_eq!(internal_label(&[sd, tmp.clone()]), "Internal storage (SD card)");
         assert_eq!(internal_label(&[nvme, tmp]), "Internal storage");
         assert_eq!(internal_label(&[]), "Internal storage");

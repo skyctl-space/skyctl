@@ -35,8 +35,8 @@ function InternalNote({ cur }: { cur: StorageInfo }) {
   if (!cur.internal) return null
   return (
     <details className="hint-text" role="note">
-      <summary>{tx('storage.sd_card_short_bursts_only')}</summary>
-      {tx('storage.it_writes_at_roughly_30', { reserve_bytes: gb(cur.reserve_bytes ?? 0) })}</details>
+      <summary>{cur.sd_card ? tx('storage.sd_card_short_bursts_only') : tx('storage.internal_storage_a_reserve_stays_free')}</summary>
+      {cur.sd_card ? tx('storage.it_writes_at_roughly_30', { reserve_bytes: gb(cur.reserve_bytes ?? 0) }) : tx('storage.internal_storage_shares_the_disk', { reserve_bytes: gb(cur.reserve_bytes ?? 0) })}</details>
   )
 }
 
@@ -104,7 +104,7 @@ export function StorageSettings({ status }: { status: Status | null }) {
       <Fat32Warning cur={cur} limit={limit} />
       <InternalNote cur={cur} />
       {cur.internal && (
-        <Field label={tx('storage.keep_this_much_free_gb')} hint={tx('storage.what_a_recording_to_the')}>
+        <Field label={tx('storage.keep_this_much_free_gb')} hint={cur.sd_card ? tx('storage.what_a_recording_to_the') : tx('storage.what_a_recording_to_the_disk')}>
           {(id) => <input id={id} type="number" inputMode="numeric" min={2} max={100} step={1} defaultValue={Math.round((cur.reserve_bytes ?? 8e9) / 1e9)} key={cur.reserve_bytes} onBlur={(e) => { const n = parseFloat(e.target.value); if (n >= 2 && n <= 100 && Math.abs(n * 1e9 - (cur.reserve_bytes ?? 0)) > 1e6) run(async () => { await api('PUT', '/storage/reserve', { gb: n }); await load() }) }} />}
         </Field>
       )}

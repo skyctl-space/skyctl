@@ -16,7 +16,7 @@ export interface Optics { focal_length_mm: number | null; focal_multiplier: numb
   measured_radius_px?: number | null; suggested_effective_focal_mm?: number | null; suggested_multiplier?: number | null; measured_source?: 'stars' | 'disc' | null; measured_scale_arcsec_px?: number | null
   /** The named optical setup in use, and whether the optics or the profile were changed after it was saved. */
   setup?: { active: string | null; modified: boolean } }
-export interface StorageInfo { path: string; label: string; mount_point: string | null; fstype: string | null; total: number | null; free: number | null; max_file_bytes: number | null; available: boolean; problem: string | null; internal?: boolean; fixed?: boolean; folder_used?: number | null; reserve_bytes?: number; link_mbps?: number | null }
+export interface StorageInfo { path: string; label: string; mount_point: string | null; fstype: string | null; total: number | null; free: number | null; max_file_bytes: number | null; available: boolean; problem: string | null; internal?: boolean; sd_card?: boolean; fixed?: boolean; folder_used?: number | null; reserve_bytes?: number; link_mbps?: number | null }
 export interface SunLocation { pos: { x: number; y: number }; radius: number; partial: boolean; radius_from_optics?: boolean | null; fit_rms?: number | null }
 /** A site and a clock: the mount's own or the Pi's. Null fields are unknown (the mount does not say, or no site is saved). */
 export interface ClockPlace { latitude_deg: number | null; longitude_east_deg: number | null; unix_secs: number | null; utc_offset_minutes: number | null }

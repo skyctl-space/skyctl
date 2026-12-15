@@ -86,7 +86,8 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     if (!storage.available) out.push({ id: 'drive.missing', sig: `${storage.label}|${storage.problem ?? ''}`, severity: 'bad', text: storage.problem ? tx('messages.drive_not_available_problem', { problem: storage.problem }) : tx('messages.drive_not_available'), action: { label: tx('messages.change'), go: 'storage' } })
     // good-to-know notes about the drive belong to planning a recording: they show while the Record tab is open
     if (storage.max_file_bytes != null) out.push({ id: 'drive.fat32', recordOnly: true, sig: storage.label, severity: 'info', text: tx('messages.drive_is_fat32_files_split'), detail: tx('messages.a_single_file_cannot_exceed'), action: { label: tx('messages.change'), go: 'storage' } })
-    if (storage.internal) out.push({ id: 'drive.sdcard', recordOnly: true, sig: storage.label, severity: 'info', text: tx('messages.saving_to_the_sd_card'), detail: tx('messages.the_sd_card_writes_at'), action: { label: tx('messages.change'), go: 'storage' } })
+    // only an SD card is slow; any other internal disk (an SSD, a hard disk) just keeps its reserve free
+    if (storage.internal) out.push({ id: 'drive.sdcard', recordOnly: true, sig: storage.label, severity: 'info', text: storage.sd_card ? tx('messages.saving_to_the_sd_card') : tx('messages.saving_to_internal_storage'), detail: storage.sd_card ? tx('messages.the_sd_card_writes_at') : tx('messages.internal_storage_keeps_a_reserve'), action: { label: tx('messages.change'), go: 'storage' } })
   }
   const gu = status.camera_gave_up
   if (gu) out.push({ id: 'camera.gave_up', sig: String(gu.at), severity: 'bad', text: tx('messages.camera_sends_no_picture_not'),

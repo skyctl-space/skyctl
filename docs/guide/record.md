@@ -83,7 +83,7 @@ The buffer size (default 1 GB) is set in Settings > Advanced. The plan line name
 
 **Will the drive keep up?** Under the frame count the plan line says how big the recording is and, in amber, a burst larger than the buffer. When the drive is too slow for full speed, the status bar says so while the Record tab is open (*Drive too slow: buffer full after 40 s*; the drive's speed is read from its USB link: about 28 MB/s on USB 2, an estimate of 250 MB/s on USB 3). Then the camera slows to the drive's speed (*Never lose frames*) or frames are dropped (*Keep camera speed*). 8-bit, a smaller region or shorter bursts avoid it.
 
-**The drive.** The *Saving to* line shows the drive, its free space and a one-word tag (*USB 3* or *USB 2*, the drive's link speed). The advice itself is in the status bar, short: *USB trouble: the camera dropped 2 times in the last hour* (only when it was seen; tap it for what was seen and what to try), *Drive is FAT32: files split at 4 GB*, *Saving to the SD card: short bursts only*, *Drive not available*. Start's second line turns amber with the same reason.
+**The drive.** The *Saving to* line shows the drive, its free space and a one-word tag (*USB 3* or *USB 2*, the drive's link speed). The advice itself is in the status bar, short: *USB trouble: the camera dropped 2 times in the last hour* (only when it was seen; tap it for what was seen and what to try), *Drive is FAT32: files split at 4 GB*, *Saving to the SD card: short bursts only* (on a computer that does not boot from an SD card: *Saving to the internal storage: a reserve stays free*), *Drive not available*. Start's second line turns amber with the same reason.
 
 ## One Start button
 

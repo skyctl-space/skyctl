@@ -1004,10 +1004,35 @@ test('the Pi\'s own disk can be recorded to, and always keeps a reserve free', a
   expect((await get()).current.reserve_bytes).toBe(5_000_000_000)
   await page.goto('/')
   await openSettings(page, 'storage')
-  await expect(page.locator('summary', { hasText: 'SD card: short bursts only' })).toBeVisible()
+  // the test machine may or may not boot from an SD card: the note says what the server says
+  const note = (await get()).current as { sd_card?: boolean }
+  await expect(page.locator('summary', { hasText: note.sd_card ? 'SD card: short bursts only' : 'Internal storage: a reserve stays free' })).toBeVisible()
   await expect(page.getByLabel('Keep this much free (GB)')).toHaveValue('5')
   await put(page, '/storage/reserve', { gb: 2 })
 })
+
+for (const sd of [true, false]) {
+  test(`internal storage ${sd ? 'on an SD card says short bursts only' : 'that is not an SD card (an SSD) only says a reserve stays free'}`, async ({ page }) => {
+    const cur = { path: '/data/skyctl', label: sd ? 'Internal storage (SD card)' : 'Internal storage', mount_point: null, fstype: 'ext4', total: 128e9, free: 100e9, max_file_bytes: null, available: true, problem: null, internal: true, sd_card: sd, reserve_bytes: 8e9, link_mbps: null }
+    await page.route('**/api/storage', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue()
+      await route.fulfill({ json: { current: cur, candidates: [cur] } })
+    })
+    await page.goto('/')
+    // the status bar's note on the Record tab: the same distinction, and no SD card where there is none
+    await page.getByRole('tab', { name: /^Record/ }).click()
+    const bar = page.locator('.sbar-btn')
+    await expect(bar).toBeVisible()
+    await bar.click()
+    const pop = page.locator('.sbar-pop')
+    await expect(pop).toContainText(sd ? 'Saving to the SD card: short bursts only' : 'Saving to the internal storage: a reserve stays free')
+    if (!sd) await expect(pop).not.toContainText('SD card')
+    await bar.click()
+    await openSettings(page, 'storage')
+    await expect(page.locator('summary', { hasText: 'SD card: short bursts only' })).toHaveCount(sd ? 1 : 0)
+    await expect(page.locator('summary', { hasText: 'Internal storage: a reserve stays free' })).toHaveCount(sd ? 0 : 1)
+  })
+}
 
 test('the automatic flip switched on after the meridian does nothing: a mount already flipped is never turned back', async ({ page }) => {
   // a site where the Sun crossed the meridian an hour ago, whatever the time of day
