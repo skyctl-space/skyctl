@@ -53,6 +53,8 @@ impl CameraDriver for SimulatorDriver {
         if !["sim0", "sim_osc", "sim_cooled"].contains(&id) {
             return Err(Error::NotFound(format!("simulator camera {id}")));
         }
+        // the shared sky drifts while nothing tracks it: a camera opened after a long wait would find the Sun out of the frame, so it starts centred
+        self.sky.recentre();
         Ok(Box::new(SimCamera { colour: id != "sim0", cooler: (id == "sim_cooled").then(SimCooler::new), sky: self.sky.clone(), exposure_us: 2000.0, gain: 100.0, offset: 10.0, high_bit: true, scene: 0, roi: None, bin: 1, zoom: 1.0, defocus: 0.0, phase: 0.5, seeing: 0.0, eclipse: 0.0, eclipse_miss: 0.0, moon_ratio: MOON_RADIUS_RATIO, lunar_eclipse: 0.0, read_mode: 0, read_mode_names: match id { "sim_cooled" => vec!["Standard", "Low noise"], "sim_osc" => vec!["Standard"], _ => vec![] }, rng: 0x9E3779B97F4A7C15 }))
     }
 }
@@ -754,6 +756,35 @@ mod tests {
         assert!(c_thread > 3.0 * c_total && c_thread > 3.0 * c_partial, "chromosphere {c_thread} against {c_total} in totality and {c_partial} in a partial phase");
     }
 
+}
+
+#[cfg(test)]
+mod sun_on_open_tests {
+    use super::*;
+    use skyctl_core::Vec2;
+
+    /// Mean of the first frame of a camera opened now (no sleeps: a frame is paced by its exposure only).
+    fn first_frame_mean(sky: &SimSky) -> f64 {
+        let mut cam = SimulatorDriver::new(sky.clone()).open("sim0").unwrap();
+        cam.capture(Duration::from_millis(500)).unwrap().mean_fraction()
+    }
+
+    #[test]
+    fn a_camera_opened_after_the_shared_sky_drifted_away_shows_the_sun() {
+        let sky = SimSky::new();
+        sky.nudge(Vec2::new(-2000.0, 0.0)); // the sky drifted off the frame while nothing tracked it
+        let mean = first_frame_mean(&sky);
+        assert!(mean > 0.03, "the Sun is out of the frame: mean {mean}");
+    }
+
+    #[test]
+    fn a_camera_opened_long_after_the_server_started_still_shows_the_sun() {
+        // a server up for hours: the free drift of 15 px a second has carried the Sun far off (emulated by a large offset)
+        let sky = SimSky::new();
+        sky.nudge(Vec2::new(-5000.0, 900.0));
+        let mean = first_frame_mean(&sky);
+        assert!(mean > 0.03, "the Sun is out of the frame after a long uptime: mean {mean}");
+    }
 }
 
 /// Averages `bin` x `bin` blocks (the simulated sensor's binning). The size must divide by `bin`; a one-shot-colour mosaic comes out as a mono picture.
