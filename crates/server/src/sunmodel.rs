@@ -37,6 +37,13 @@ const MAX_DRIFT: f64 = 6.0; // the real drift is 0.2 to 4 px/s: anything bigger 
 const MAX_EXTRAPOLATION_RADII: f64 = 0.35;
 /// Measured radii further than this from the optics' radius are not believed.
 const RADIUS_PRIOR_TOL: f64 = 0.06;
+/// The Sun's size is a constant of the optics: once the model has been confirmed `RADIUS_ESTABLISHED_AFTER` times, a measurement whose radius
+/// is further than this fraction from the established radius never starts or joins a re-lock (and a re-lock never adopts such a radius),
+/// whatever happened to `confirmed` since. Not for a planet or the Moon (their gates have a pixel floor and a loose radius).
+const RELOCK_RADIUS_TOL: f64 = 0.10;
+/// ... and one this far off (a factor of 1.5 either way) is not used at all, not even for its centre (2026-12-15: a shaded fit of 18,505 px).
+const WILD_RADIUS_FACTOR: f64 = 1.5;
+const RADIUS_ESTABLISHED_AFTER: u32 = 40;
 
 /// What the model says for the frame just seen.
 #[derive(Copy, Clone, Debug)]
@@ -46,6 +53,9 @@ pub struct Estimate {
     pub predicted: bool,
     /// Seconds since a measurement last agreed with the model.
     pub since_measured_s: f64,
+    /// Seconds that the radius of every measurement has been refused while the model predicts (0: not now). A long refusal means the picture
+    /// is not showing the Sun (shade, a tree): whoever moves the mount should hold.
+    pub radius_refused_s: f64,
 }
 
 #[derive(Default)]
@@ -57,6 +67,8 @@ pub struct SunModel {
     /// Long-term drift (px/s) learned while the images were good: the starting guess after a re-lock, and what keeps
     /// the prediction honest when clouds or an eclipse hide the Sun for long. Turns over with the image at a meridian flip.
     learned: Option<Vec2>,
+    /// Since when measurements with a refused radius have been coming and none was accepted (see `RELOCK_RADIUS_TOL`).
+    radius_refused_since: Option<Instant>,
     /// The picture is dim (see `DIM_FRACTION`): a measurement may confirm the model but never re-lock it.
     dim: bool,
     /// Smallest believable step, pixels. 0 for the Sun: its gates are a fraction of its radius (300 to 1,200 px). A planet 25 px across
@@ -78,6 +90,8 @@ struct State {
     dims: (u32, u32),
     /// The radius learned in good conditions (after many agreeing measurements): cloud and haze cannot move the radius far from it.
     good_radius: Option<f64>,
+    /// The radius once the model was confirmed `RADIUS_ESTABLISHED_AFTER` times. Unlike `good_radius` a re-lock never clears it; only a reset does.
+    radius_ref: Option<f64>,
     /// Measurements that have agreed with the model: a young model (started on one frame, maybe a bad one) is easy to correct.
     confirmed: u32,
 }
@@ -137,6 +151,7 @@ impl SunModel {
         self.state = None;
         self.pending.clear();
         self.history.clear();
+        self.radius_refused_since = None;
     }
 
     /// The model's current estimate without feeding it anything.
@@ -172,8 +187,8 @@ impl SunModel {
         let Some(mut s) = self.state else {
             // nothing to predict from yet: the first measurement starts the model
             let m = meas?;
-            self.state = Some(State { pos: m.pos, radius: m.radius, vel: self.learned.unwrap_or(Vec2::new(0.0, 0.0)), at: now, last_measured: now, anchor: m.pos, partial: m.partial, dims, good_radius: None, confirmed: 0 });
-            return Some(Estimate { sun: m, predicted: false, since_measured_s: 0.0 });
+            self.state = Some(State { pos: m.pos, radius: m.radius, vel: self.learned.unwrap_or(Vec2::new(0.0, 0.0)), at: now, last_measured: now, anchor: m.pos, partial: m.partial, dims, good_radius: None, radius_ref: None, confirmed: 0 });
+            return Some(Estimate { sun: m, predicted: false, since_measured_s: 0.0, radius_refused_s: 0.0 });
         };
         // predict forward, but never far from the last place a measurement agreed
         let dt = now.saturating_duration_since(s.at).as_secs_f64().min(600.0);
@@ -184,6 +199,13 @@ impl SunModel {
         }
         s.at = now;
         let mut predicted = true;
+        // the Sun's established radius (not for a planet or the Moon): what a measurement's radius is held against
+        let radius_ref = if self.gate_floor_px > 0.0 { None } else { s.good_radius.or(s.radius_ref) };
+        let mut refused = false;
+        let meas = match (meas, radius_ref) {
+            (Some(m), Some(p)) if m.radius / p > WILD_RADIUS_FACTOR || m.radius / p < 1.0 / WILD_RADIUS_FACTOR => { refused = true; None }
+            (m, _) => m,
+        };
         if let Some(m) = meas {
             let step = (m.pos - s.pos).len();
             let floor = self.gate_floor_px;
@@ -237,7 +259,11 @@ impl SunModel {
                 predicted = false;
                 self.pending.clear();
             } else if !self.dim {
-                self.pending.push((now, m));
+                if radius_ref.is_some_and(|p| (m.radius / p - 1.0).abs() > RELOCK_RADIUS_TOL) {
+                    refused = true; // a wrong size never starts or joins a re-lock
+                } else {
+                    self.pending.push((now, m));
+                }
             }
         }
         self.pending.retain(|(t, _)| now.saturating_duration_since(*t) <= PENDING_MAX_AGE);
@@ -263,7 +289,13 @@ impl SunModel {
                 let mean = group.iter().fold(Vec2::new(0.0, 0.0), |acc, (_, m)| acc + m.pos) * (1.0 / n);
                 let r = group.iter().map(|(_, m)| m.radius).sum::<f64>() / n;
                 let span = group.last().unwrap().0.saturating_duration_since(group[0].0);
-                if span >= RELOCK_MIN_SPAN && (s.confirmed < 40 || (r / s.radius - 1.0).abs() <= 0.1) {
+                // with an established radius the re-lock must agree with it, even after an earlier re-lock reset `confirmed`; without one
+                // (a young model, maybe started on a bad frame) it is as before
+                let radius_agrees = match radius_ref {
+                    Some(p) => (r / p - 1.0).abs() <= RELOCK_RADIUS_TOL,
+                    None => s.confirmed < RADIUS_ESTABLISHED_AFTER || (r / s.radius - 1.0).abs() <= 0.1,
+                };
+                if span >= RELOCK_MIN_SPAN && radius_agrees {
                     let partial = group.last().unwrap().1.partial;
                     s.pos = mean;
                     s.anchor = mean;
@@ -271,7 +303,8 @@ impl SunModel {
                     s.vel = self.learned.unwrap_or(Vec2::new(0.0, 0.0));
                     self.history.clear();
                     s.confirmed = 0;
-                    s.good_radius = None;
+                    // a radius that agreed with the established one stays established
+                    if radius_ref.is_none() { s.good_radius = None; }
                     s.last_measured = now;
                     s.partial = partial;
                     predicted = false;
@@ -280,6 +313,9 @@ impl SunModel {
             }
         }
         // a radius learned from many agreeing measurements is the one to trust; cloud and haze cannot move it far
+        if s.confirmed >= RADIUS_ESTABLISHED_AFTER && s.radius_ref.is_none() {
+            s.radius_ref = Some(s.radius);
+        }
         if s.confirmed >= 200 && s.good_radius.is_none() {
             s.good_radius = Some(s.radius);
         }
@@ -288,11 +324,18 @@ impl SunModel {
             s.radius = s.radius.clamp(p * (1.0 - tol), p * (1.0 + tol));
         }
         self.state = Some(s);
+        if !predicted {
+            self.radius_refused_since = None;
+        } else if refused {
+            self.radius_refused_since.get_or_insert(now);
+        }
+        let radius_refused_s = self.radius_refused_since.map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f64());
         let since = now.saturating_duration_since(s.last_measured).as_secs_f64();
         Some(Estimate {
             sun: SunLocation { pos: s.pos, radius: s.radius, partial: s.partial, radius_from_optics: None, fit_rms: None },
             predicted,
             since_measured_s: since,
+            radius_refused_s,
         })
     }
 }
@@ -556,5 +599,88 @@ mod tests {
         // after a meridian flip the image is turned over: the drift is the other way
         m.flipped();
         assert!(m.learned_drift().unwrap().x < -2.0);
+    }
+
+    /// 2026-12-15 (shade from a palm tree): a model established on the Sun, then arcs of a shadow edge and a huge circle, again and again.
+    fn established(t0: Instant) -> SunModel {
+        let mut m = SunModel::default();
+        for i in 0..100 {
+            m.update(Some(loc(1000.0, 700.0, 1230.0)), t0 + Duration::from_millis(40 * i), D, false, None);
+        }
+        m
+    }
+
+    #[test]
+    fn a_huge_circle_in_the_shade_is_never_taken_however_often_it_comes() {
+        let t0 = Instant::now();
+        let mut m = established(t0);
+        let mut last = None;
+        // ten minutes: shadow arcs of every size and place, then the same huge circle (centre -9000, -15000, radius 18505) for seconds at a time
+        for i in 100..15_100usize {
+            let meas = if (i / 250) % 2 == 0 {
+                loc(300.0 + 40.0 * (i % 23) as f64, 100.0 + 13.0 * (i % 17) as f64, 500.0 + 11.0 * (i % 7) as f64)
+            } else {
+                loc(-9000.0, -15000.0, 18505.0)
+            };
+            last = m.update(Some(meas), t0 + Duration::from_millis(40 * i as u64), D, false, None);
+            let e = last.unwrap();
+            assert!(e.sun.radius > 1230.0 * 0.9 && e.sun.radius < 1230.0 * 1.1, "frame {i}: radius {}", e.sun.radius);
+            assert!((e.sun.pos - Vec2::new(1000.0, 700.0)).len() < 0.4 * 1230.0, "frame {i}: moved to {:?}", e.sun.pos);
+        }
+        let e = last.unwrap();
+        assert!(e.predicted && e.radius_refused_s > 60.0, "{e:?}");
+    }
+
+    #[test]
+    fn the_model_keeps_predicting_with_the_drift_while_it_refuses_the_radius() {
+        let (mut m, t0) = (SunModel::default(), Instant::now());
+        run(&mut m, t0, 0, 2000, |i| Some(loc(1000.0 + 0.04 * i as f64, 700.0, 1230.0))); // 1 px/s, learned
+        let e = run(&mut m, t0, 2000, 1500, |_| Some(loc(-9000.0, -15000.0, 18505.0)));
+        assert!(e.predicted && e.radius_refused_s > 50.0, "{e:?}");
+        assert!((e.sun.radius - 1230.0).abs() < 5.0, "radius {}", e.sun.radius);
+        assert!((e.sun.pos.x - (1000.0 + 0.04 * 3499.0)).abs() < 0.36 * 1230.0 && (e.sun.pos.y - 700.0).abs() < 0.36 * 1230.0, "{:?}", e.sun.pos);
+        // the Sun comes back from behind the tree: measured again at once
+        let e = run(&mut m, t0, 3500, 100, |i| Some(loc(1000.0 + 0.04 * i as f64, 700.0, 1230.0)));
+        assert!(!e.predicted && e.radius_refused_s == 0.0, "{e:?}");
+    }
+
+    #[test]
+    fn a_real_shift_of_the_sun_still_relocks_with_its_own_radius() {
+        let t0 = Instant::now();
+        let mut m = established(t0);
+        let e = run(&mut m, t0, 100, 200, |_| Some(loc(1800.0, 1100.0, 1215.0)));
+        assert!(!e.predicted && (e.sun.pos.x - 1800.0).abs() < 60.0 && (e.sun.pos.y - 1100.0).abs() < 60.0, "{e:?}");
+        assert!((e.sun.radius - 1230.0).abs() < 30.0, "radius {}", e.sun.radius);
+    }
+
+    #[test]
+    fn a_second_relock_on_a_wrong_radius_is_refused_after_the_first_reset_the_count() {
+        // the ratchet: a re-lock sets `confirmed` to 0, which used to switch off every protection of the radius
+        let t0 = Instant::now();
+        let mut m = established(t0);
+        run(&mut m, t0, 100, 200, |_| Some(loc(1800.0, 1100.0, 1220.0))); // a real shift: the re-lock
+        let e = run(&mut m, t0, 300, 400, |_| Some(loc(-300.0, 200.0, 1700.0))); // steady, agreeing, 40 % too big
+        assert!(e.predicted, "{e:?}");
+        assert!((e.sun.pos.x - 1800.0).abs() < 100.0 && (e.sun.radius - 1230.0).abs() < 40.0, "{e:?}");
+        let e = run(&mut m, t0, 700, 400, |_| Some(loc(-9000.0, -15000.0, 18505.0)));
+        assert!(e.predicted && (e.sun.radius - 1230.0).abs() < 40.0 && (e.sun.pos.x - 1800.0).abs() < 100.0, "{e:?}");
+    }
+
+    #[test]
+    fn a_young_model_started_on_a_bad_frame_still_corrects_itself() {
+        let (mut m, t0) = (SunModel::default(), Instant::now());
+        run(&mut m, t0, 0, 5, |_| Some(loc(-9000.0, -15000.0, 18505.0))); // the very first frames were a shadow
+        let e = run(&mut m, t0, 5, 100, |_| Some(loc(1000.0, 700.0, 1230.0)));
+        assert!((e.sun.pos.x - 1000.0).abs() < 60.0 && (e.sun.radius - 1230.0).abs() < 60.0, "{e:?}");
+    }
+
+    #[test]
+    fn a_planet_keeps_its_loose_radius_rules() {
+        let (mut m, t0) = (SunModel::default(), Instant::now());
+        m.set_gate_floor(8.0);
+        for i in 0..100 { m.update(Some(loc(640.0, 480.0, 22.0)), t0 + Duration::from_millis(100 * i), (1280, 960), false, None); }
+        let mut e = None;
+        for i in 100..300 { e = m.update(Some(loc(900.0, 300.0, 23.0)), t0 + Duration::from_millis(100 * i), (1280, 960), false, None); }
+        assert!((e.unwrap().sun.pos.x - 900.0).abs() < 30.0, "{:?}", e.unwrap().sun);
     }
 }
