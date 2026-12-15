@@ -389,14 +389,16 @@
           "title": "Darks",
           "text": "Darks and flats have a row on the Record tab and a shortcut here: Manage opens the same sheet, and its Library button the camera's library. For a dark: cap on, the exposure and gain you will use, then capture. Each camera keeps its own library and every master says whether it matches the camera now.",
           "target": "[data-tour='flats-darks']",
-          "tab": "camera"
+          "tab": "camera",
+          "needs": "a camera is open"
         },
         {
           "id": "flats",
           "title": "Flats",
           "text": "An evenly lit surface or diffuser on the telescope. A [[flat]] belongs to the whole optical train, so take one for each. Recordings and stacks pick the master from the library by themselves (the newest flat that fits, the dark nearest in temperature). After the flats, the sheet offers [[flat-dark|flat darks]]: a dark at the flat's own exposure, so the flat does not carry the dark current of a long exposure into your images.",
           "target": "[data-tour='flats-darks']",
-          "tab": "camera"
+          "tab": "camera",
+          "needs": "a camera is open"
         },
         {
           "id": "folders",

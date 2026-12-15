@@ -7,6 +7,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **8-bit and 16-bit**
 :   How many brightness steps a pixel can record: 8-bit has 256, 16-bit has 65,536. 16-bit keeps faint detail for stacking and sharpening, at twice the file size.
 
+**Admin and device**
+:   The two roles on the box. An admin signs in with the password and can change the security settings. A device (a paired phone or tablet, or a token for a script) can do everything else but cannot change security. While the box has no password, everyone is an admin.
+
 **Barlow**
 :   A lens that lengthens the focal length, for example 2x. The real factor grows with the distance behind it to the camera.
 
@@ -103,6 +106,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Lucky imaging**
 :   Recording thousands of frames and keeping only the sharpest few percent, which the seeing happened to hold still. They are aligned and added together.
 
+**Master (dark or flat)**
+:   A dark or flat kept as one float FITS file, made from the frames of a calibration run; the frames themselves are then deleted. Each camera keeps its own library of masters, and each master says whether it fits the camera now.
+
 **Meridian**
 :   The line across the sky running north to south through the point overhead. A German equatorial mount has to flip over when its target crosses it.
 
@@ -114,6 +120,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Optical setup**
 :   A saved description of your telescope train: focal length, Barlow or reducer, and the profile, flat and dark that go with it.
+
+**Pairing code**
+:   Six digits, or a QR code, that connect a phone or tablet to the box without the password. The code works once, for 5 minutes. Add a device, in Settings, Security, makes a new one.
 
 **Pixel size**
 :   The size of one sensor pixel in micrometres. With the focal length it gives the image scale.
