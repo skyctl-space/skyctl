@@ -1644,3 +1644,90 @@ fieldset.locked:disabled { opacity: .55; }
 @media (min-width: 700px) and (min-height: 521px), (min-width: 951px) { :root[data-theme='day'] .settings-back { background: rgba(0, 0, 0, .45); } }
 .more-note { margin: .75rem 0; padding: .75rem; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--surface); }
 .more-note p { margin: 0 0 .5rem; }
+
+/* ==============================================================================================================
+   Red night-vision theme (data-theme='red'): to keep dark-adapted eyes. The palette is the contract's one red palette (section O of the UI shell
+   contract): ONE red ink on near-black, green and blue at most 0.55 of red in every colour, so no orange, green or blue, and no white. State
+   (ok, warn, bad, info) is the same ink: the word, the shape (ToneIcon), the weight, the border style and the position say which it is, never hue.
+   The picture itself is the camera's image and keeps its Display settings (its 'red' colour map is a choice there); everything drawn around and over it is red.
+   Contrast ratios (WCAG 2.x) are checked by web/scripts/check-theme-contrast.mjs; do not lower them.
+   ============================================================================================================== */
+:root[data-theme='red'] {
+  color-scheme: dark;
+  --bg: #070101; --surface: #130504; --raised: #1f0a08; --line: #5a2019; --line-soft: #2b0f0c;
+  --fg: #ff8a73; --muted: #e0705b; --faint: #c25f4c;
+  --accent: #ff5a3c; --accent-ink: #070101; --accent-hover: #ff7a60;
+  --control-line: #b04a3a; --track: #a24234; --disabled-fg: #9c4a3c; --link: #ff8a73; /* links are underlined */
+  --ok: #ff8a73; --warn: #ff8a73; --bad: #ff8a73; --info: #ff8a73; --danger: #ff5a3c;
+  --series-ra: #ff8a73; --series-dec: #e0705b; /* Dec is DASHED: shape, not hue */
+  --plot-bg: #050101; --hist-m: #ff8a73; --hist-r: #ff8a73; --hist-g: #e0705b; --hist-b: #c25f4c; --mark-ink: #070101; --chip-bad-ink: #070101;
+  --focus: 0 0 0 3px var(--bg), 0 0 0 5px var(--fg);       /* a themed focus ring, not white */
+  --scrim: rgba(0, 0, 0, .72);                              /* overlays dim to black, never to grey */
+  scrollbar-color: var(--control-line) var(--bg);
+}
+:root { --series-ra: #6aaeff; --series-dec: #ff8a6b; }
+:root[data-theme='day'] { --series-ra: #0b57c8; --series-dec: #b3401f; }
+/* text and rules that were written as fixed light colours */
+:root[data-theme='red'] .top h1 { color: var(--fg); }
+:root[data-theme='red'] .top h1 span { color: var(--accent); }
+:root[data-theme='red'] .mark { filter: none; }
+:root[data-theme='red'] ::-webkit-scrollbar { width: 10px; height: 10px; background: var(--bg); }
+:root[data-theme='red'] ::-webkit-scrollbar-thumb { background: var(--control-line); border-radius: 5px; }
+:root[data-theme='red'] .tabs button:focus-visible { box-shadow: inset 0 0 0 3px var(--fg); }
+:root[data-theme='red'] input[type=range]:focus-visible::-webkit-slider-thumb, :root[data-theme='red'] input[type=range]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--fg); }
+:root[data-theme='red'] .region-sel:focus-visible { box-shadow: inset 0 0 0 3px var(--fg), inset 0 0 0 5px var(--bg); }
+:root[data-theme='red'] .hud, :root[data-theme='red'] .hud-w, :root[data-theme='red'] .hud-w .muted, :root[data-theme='red'] .hud-file, :root[data-theme='red'] .hud-grid dt,
+:root[data-theme='red'] .spark-empty, :root[data-theme='red'] .corona-size, :root[data-theme='red'] .focus-hud, :root[data-theme='red'] .focus-hud span, :root[data-theme='red'] .focus-body span,
+:root[data-theme='red'] .still-hint, :root[data-theme='red'] .still-hint span, :root[data-theme='red'] .tools-toggle, :root[data-theme='red'] .region-label,
+:root[data-theme='red'] .fm-cellname, :root[data-theme='red'] .fm-cellq, :root[data-theme='red'] .fm-peek { color: var(--fg); }
+:root[data-theme='red'] .hud-lost { color: var(--fg); font-weight: 800; }
+:root[data-theme='red'] .hud-w, :root[data-theme='red'] .focus-hud, :root[data-theme='red'] .region-label, :root[data-theme='red'] .tools-toggle { border-color: var(--control-line); text-shadow: none; }
+:root[data-theme='red'] .hud-w, :root[data-theme='red'] .hud-menu, :root[data-theme='red'] .focus-hud { background: rgba(7, 1, 1, .86); }
+/* the live picture's own overlays (grid, rings, the Sun outline, the targets): one ink, told apart by their dashes and shapes as they already are */
+:root[data-theme='red'] .zoomed svg [stroke]:not([stroke='none']) { stroke: var(--fg); }
+:root[data-theme='red'] .zoomed svg [fill]:not([fill='none']) { fill: var(--fg); }
+:root[data-theme='red'] .region-line { stroke: var(--fg); }
+:root[data-theme='red'] .region-line-dark { stroke: var(--bg); }
+:root[data-theme='red'] .region-handle i { border-color: var(--fg); box-shadow: 0 0 0 1.5px var(--bg); }
+:root[data-theme='red'] .hud svg polyline, :root[data-theme='red'] .hud-w svg polyline { stroke: var(--fg); }
+:root[data-theme='red'] .rec-glyph circle[fill='#e5322d'] { fill: var(--accent); stroke: var(--fg); }
+:root[data-theme='red'] .rec-stop { color: var(--accent); }
+/* state is the same ink: the surface, the rule and the weight differ */
+:root[data-theme='red'] .banner { background: var(--raised); color: var(--fg); border-bottom: 3px solid var(--fg); }
+:root[data-theme='red'] .sbar.bad, :root[data-theme='red'] .sbar.bad .sbar-pop { background: var(--raised); }
+:root[data-theme='red'] .sbar.warn, :root[data-theme='red'] .sbar.warn .sbar-pop { background: var(--raised); }
+:root[data-theme='red'] .sbar.info, :root[data-theme='red'] .sbar.info .sbar-pop { background: var(--surface); }
+:root[data-theme='red'] .sbar.bad { border-top: 4px solid var(--fg); }
+:root[data-theme='red'] .sbar.warn { border-top: 4px dashed var(--fg); }
+:root[data-theme='red'] .sbar.info { border-top: 2px dotted var(--fg); }
+:root[data-theme='red'] .sbar.bad .sbar-btn, :root[data-theme='red'] .sbar.warn .sbar-btn, :root[data-theme='red'] .sbar.info .sbar-btn,
+:root[data-theme='red'] .sbar.bad .sbar-dismiss, :root[data-theme='red'] .sbar.warn .sbar-dismiss, :root[data-theme='red'] .sbar.info .sbar-dismiss { color: var(--fg); }
+:root[data-theme='red'] .sbar-dismiss { border-left-color: var(--control-line); background: transparent; }
+:root[data-theme='red'] .sbar-msg + .sbar-msg { border-top-color: var(--line); }
+:root[data-theme='red'] .sbar-pop p.error b, :root[data-theme='red'] .sbar-pop p.warning b, :root[data-theme='red'] .sbar-pop p.note b { color: var(--fg); }
+:root[data-theme='red'] .sbar-pop p.error b { text-decoration: underline; }
+:root[data-theme='red'] .chip.info, :root[data-theme='red'] .tag.info, :root[data-theme='red'] .recbar.stopping { border-color: var(--control-line); }
+:root[data-theme='red'] .tag.info { color: var(--fg); }
+:root[data-theme='red'] button.danger, :root[data-theme='red'] .pad-stop, :root[data-theme='red'] .hstop { color: var(--accent-ink); border-color: var(--fg); }
+:root[data-theme='red'] .settings-rec { color: var(--accent-ink); }
+:root[data-theme='red'] .settings-rec .tone-icon, :root[data-theme='red'] .fullrec .tone-icon { color: var(--accent-ink); }
+:root[data-theme='red'] .settings-rec button.small { background: var(--bg); color: var(--fg); border-color: var(--bg); }
+:root[data-theme='red'] .fullrec { color: var(--fg); }
+:root[data-theme='red'] .hist-clip b { border-color: var(--fg); }
+:root[data-theme='red'] .ready-row.ok .ready-dot { background: var(--ok); }
+:root[data-theme='red'] .af-failed b, :root[data-theme='red'] .cal-list .tag.warn { color: var(--warn); }
+:root[data-theme='red'] .sw-track { background: var(--raised); }
+:root[data-theme='red'] progress.buf { accent-color: var(--fg); }
+:root[data-theme='red'] .chip-x { background: radial-gradient(circle, #000e 0 12px, var(--fg) 12px 13.5px, transparent 14px); color: var(--fg); }
+:root[data-theme='red'] .chip-x:hover:not(:disabled) { background: radial-gradient(circle, #000 0 12px, var(--fg) 12px 14px, transparent 14.5px); }
+:root[data-theme='red'] .fm-row.sel { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+:root[data-theme='red'] .fm-tnode.cur .fm-tname { background: color-mix(in srgb, var(--fg) 14%, transparent); }
+:root[data-theme='red'] .fm-row.hero, :root[data-theme='red'] .fm-burstlist li.pick { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+:root[data-theme='red'] .fm-cellq.dark, :root[data-theme='red'] .fm-cellq.dim, :root[data-theme='red'] .fm-cellq.soft, :root[data-theme='red'] .fm-cellq.noisy, :root[data-theme='red'] .fm-cellq.patchy { color: var(--accent-ink); background: var(--fg); }
+:root[data-theme='red'] .fm-cellq { background: var(--bg); border: 1px solid var(--control-line); }
+:root[data-theme='red'] .sticky-act { background: linear-gradient(to bottom, #07010100, var(--bg) .75rem); }
+:root[data-theme='red'] .settings-back, :root[data-theme='red'] .modal-back { background: var(--scrim); }
+:root[data-theme='red'] .tour-block.dim { background: var(--scrim); }
+:root[data-theme='red'] .tour-hole { box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .72); }
+:root[data-theme='red'] button.linklike { color: var(--link); }
+:root[data-theme='red'] a { text-decoration: underline; }
