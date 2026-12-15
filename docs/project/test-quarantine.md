@@ -16,13 +16,13 @@ A Playwright test is quarantined by `@quarantine` in its title; a Rust test by `
 
 **Issue to open:** "The flip's search never starts when the Sun is out of the frame and the light reference has settled" (labels: bug, flip).
 
-### 2. `Video and Still each keep their own exposure, remembered per camera` (Playwright, `picture-controls.spec.ts`, since 2026-12-14)
+## Back in the gate
 
-**Why.** Failed in CI in 5 runs on 4 branches in two days (desktop four times, phone once), each time on both attempts of its run (so Playwright's own retry did not help; 3 of the runs passed on a re-run of the job, 2 stayed red); passes 10 of 10 on a quiet machine. The failing line is the one after pressing *Video* on a camera that has just been opened (the server then stays in Still for 30 s). The sequence involves the page's own re-sync of the mode after a camera is opened (`ModeSwitch` in `web/src/components/LongExposure.tsx`: it either pushes the page's mode to the server or adopts the server's, and a press in that window can be undone). It was not reproduced here, so it is a suspected race in the page, not a proven one.
+### `Video and Still each keep their own exposure, remembered per camera` (Playwright, `picture-controls.spec.ts`; quarantined 2026-12-14, back in the gate by the pull request for #474)
 
-**What was tried.** Waiting for the page and the server to agree for 3.5 s before pressing *Video*: on this machine the page and the server did not agree for 30 s in 11 of 16 runs, which is itself a sign of the same desynchronisation (the test is kept as it was, and not made to wait).
+**Cause (a real race in the page, not in the test).** After a camera is opened the server starts in Video, and `ModeSwitch` (`web/src/components/LongExposure.tsx`) pushes the page's remembered mode (Still) to it. A press of *Video* while that push was still on its way found the status equal to the page (both Video), so the press cleared the push state; the push then landed, the server went to Still, and after the 2.5 s wait the page *adopted* the server's mode: the page showed Still and the user's press was lost (the server stayed in Still for the whole poll). **Rule now:** the user's last press is the last word. While a push is in flight the status is not judged (no adopting), and when a push is answered and the page wants another mode by now, the page's mode is sent at once, until the server has it. It was not reproduced on a Mac (no Playwright frames here); the fix is argued from the code, so the pull request must show the test passing in CI several times.
 
-**Issue to open:** "After a camera is opened the exposure mode of the page and of the server can disagree" (labels: bug, ui).
+If this test fails again, the quarantine comes back (tag `@quarantine`, entry above) and #474 is reopened.
 
 ## What was looked at and not quarantined
 
