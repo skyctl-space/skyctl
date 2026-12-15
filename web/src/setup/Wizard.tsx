@@ -10,7 +10,7 @@ import { PhoneStep } from './steps/Phone'
 import { Place } from './steps/Place'
 import { Welcome } from './steps/Welcome'
 import { HopReturn, takeReturn } from './location'
-import { dismissWizard, isFinished, setFinished, useWizardOpen } from './state'
+import { dismissWizard, isFinished, openWizard, setFinished, useWizardOpen } from './state'
 import type { BoxInfo, ServerStep, StepId } from './types'
 
 /**
@@ -34,6 +34,10 @@ export function Wizard({ status, onTour, onCamera }: { status: Status | null; on
   const open = useWizardOpen(status)
   // the numbers a phone brought back from the location page are taken out of the address once, when the page loads
   const [ret, setRet] = useState<HopReturn | null>(takeReturn)
+  // The numbers alone keep the sheet up while the box checks the nonce, and the sheet is dropped the moment they are used up (`setRet(null)`): on a box that
+  // is done (Run setup again, then the hop) or that this phone dismissed, nothing else says "open", so the person never saw the confirmation. Coming back
+  // from the hop is the person opening the wizard by hand.
+  useEffect(() => { if (ret) openWizard() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (!status?.setup || !(open || ret)) return null
   return <Sheet status={status} ret={ret} setRet={setRet} onTour={onTour} onCamera={onCamera} />
 }
