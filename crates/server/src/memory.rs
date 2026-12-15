@@ -20,6 +20,11 @@ pub struct MemoryStatus {
     /// The stacker (None while it is not connected), its resident memory now and its highest since it started.
     pub stacker_rss_mb: Option<u64>,
     pub stacker_peak_mb: Option<u64>,
+    /// The stacker's PRIVATE memory (`RssAnon`: what it allocated itself, not the pages of the shared ring it maps, which are already counted
+    /// as the ring), now and the highest sampled since it started. The headroom is made from these, not from the two above (2026-12-15: the
+    /// ring's 4.9 GB counted twice shrank the next buffer to a sixth).
+    pub stacker_private_mb: Option<u64>,
+    pub stacker_private_peak_mb: Option<u64>,
     /// The frame ring of the recording that runs or is being stacked: its size, and how many frames it holds.
     pub ring_mb: Option<u64>,
     pub ring_frames: Option<usize>,
@@ -44,6 +49,22 @@ pub fn parse_status(text: &str) -> (Option<u64>, Option<u64>) {
     (kb(text, "VmRSS:").map(|k| k / 1024), kb(text, "VmHWM:").map(|k| k / 1024))
 }
 
+/// `(RssAnon, RssShmem)` in MB from the text of `/proc/<pid>/status` (Linux 4.5 and later): the process's own memory, and the shared pages it maps.
+pub fn parse_status_private(text: &str) -> (Option<u64>, Option<u64>) {
+    (kb(text, "RssAnon:").map(|k| k / 1024), kb(text, "RssShmem:").map(|k| k / 1024))
+}
+
+/// The highest private size sampled so far for the stacker with this pid (a new pid starts again).
+pub fn track_private_peak(pid: u32, now_mb: u64) -> u64 {
+    static PEAK: std::sync::Mutex<(u32, u64)> = std::sync::Mutex::new((0, 0));
+    let mut g = PEAK.lock().unwrap_or_else(|e| e.into_inner());
+    if g.0 != pid {
+        *g = (pid, 0);
+    }
+    g.1 = g.1.max(now_mb);
+    g.1
+}
+
 /// `Pss` in MB from the text of `/proc/<pid>/smaps_rollup`.
 pub fn parse_pss(text: &str) -> Option<u64> {
     kb(text, "Pss:").map(|k| k / 1024)
@@ -57,20 +78,44 @@ pub fn sample(stacker_pid: Option<u32>) -> MemoryStatus {
     let (app_rss_mb, _) = read("/proc/self/status").map(|t| parse_status(&t)).unwrap_or_default();
     let app_pss_mb = read("/proc/self/smaps_rollup").and_then(|t| parse_pss(&t));
     let (stacker_rss_mb, stacker_peak_mb) = stacker_pid.and_then(|p| read(&format!("/proc/{p}/status"))).map(|t| parse_status(&t)).unwrap_or_default();
+    let (stacker_private_mb, stacker_private_peak_mb) = match (stacker_pid, stacker_pid.and_then(|p| read(&format!("/proc/{p}/status")))) {
+        (Some(pid), Some(t)) => match parse_status_private(&t).0 {
+            Some(a) => (Some(a), Some(track_private_peak(pid, a))),
+            None => (None, None),
+        },
+        _ => (None, None),
+    };
     let psi = read("/proc/pressure/memory").unwrap_or_default();
     let psi_some_avg10 = psi.lines().find(|l| l.starts_with("some")).and_then(|l| l.split_whitespace().find_map(|w| w.strip_prefix("avg10=")?.parse::<f64>().ok()));
-    let mut m = MemoryStatus { total_mb, available_mb, shmem_mb, app_rss_mb, app_pss_mb, stacker_rss_mb, stacker_peak_mb, ring_mb: None, ring_frames: None, psi_some_avg10, buffer_ceiling_mb: None };
+    let mut m = MemoryStatus { total_mb, available_mb, shmem_mb, app_rss_mb, app_pss_mb, stacker_rss_mb, stacker_peak_mb, stacker_private_mb, stacker_private_peak_mb, ring_mb: None, ring_frames: None, psi_some_avg10, buffer_ceiling_mb: None };
     m.buffer_ceiling_mb = available_mb.map(|a| buffer_ceiling_mb(a, stacker_headroom_mb(&m)));
     m
 }
 
-/// What the stacker may still grow by (its highest size so far less its size now): memory that looks free but is about to be taken by the
-/// next stack. Zero while nothing is known.
+/// The most the stacker's own memory can ever be (MB): the service is killed above `MemoryMax=2560M` (`packaging/skyctl-stack.service`).
+pub const STACKER_PRIVATE_LIMIT_MB: u64 = 2560;
+
+/// What the stacker may still grow by: its highest PRIVATE size so far less its private size now: memory that looks free but is about to be
+/// taken by the next stack. The shared ring it maps is not in it (the ring is counted as the buffer). Zero while nothing is known; a kernel
+/// that does not report `RssAnon` falls back to the resident sizes, which count the ring, and the sizing then caps that by [`stacker_private_bound_mb`].
 pub fn stacker_headroom_mb(m: &MemoryStatus) -> u64 {
-    match (m.stacker_peak_mb, m.stacker_rss_mb) {
-        (Some(peak), Some(now)) => peak.saturating_sub(now),
+    let grow = match (m.stacker_private_peak_mb, m.stacker_private_mb, m.stacker_peak_mb, m.stacker_rss_mb) {
+        (Some(peak), Some(now), _, _) => peak.saturating_sub(now),
+        (_, _, Some(peak), Some(now)) => peak.saturating_sub(now),
         _ => 0,
-    }
+    };
+    grow.min(STACKER_PRIVATE_LIMIT_MB)
+}
+
+/// An upper bound on what the stacker allocates itself for a burst (MB), from what `crates/stack` does: the binned frames of the burst kept in RAM
+/// (a quarter of the pixels, 4 bytes each, so half a 16-bit frame, up to its 1024 MB cache), 2 workers' full-size f32 planes (7 each) and the
+/// accumulators and masks (3 more), 25 percent and 256 MB over. For the 2026-12-15 burst (300 frames of 5.46 MB) it is 1.5 GB, and the
+/// stacker measured 0.9 GB.
+pub fn stacker_private_bound_mb(frame_bytes: u64, burst_frames: f64) -> u64 {
+    let frame_mb = frame_bytes as f64 / 1048576.0;
+    let cache = (burst_frames * frame_mb / 2.0).min(1024.0);
+    let planes = 17.0 * 2.0 * frame_mb;
+    (((cache + planes) * 1.25 + 256.0).ceil() as u64).min(STACKER_PRIVATE_LIMIT_MB)
 }
 
 /// The most a frame buffer may take: 70 percent of the free memory after the stacker's headroom (MB).
@@ -113,7 +158,15 @@ pub fn plan_buffer(frame_bytes: u64, configured_mb: u64, available_mb: Option<u6
         }
     }
     if let Some(avail) = available_mb {
-        let cap = buffer_ceiling_mb(avail, stacker_headroom_mb) * 1024 * 1024;
+        // what the stacker has been seen to grow by never counts for more than it can need for this burst (a stale or inflated reading must
+        // not shrink the buffer below two bursts), and two bursts are kept whenever free memory alone allows them
+        let headroom = burst_frames.filter(|b| *b > 0.0).map_or(stacker_headroom_mb, |b| stacker_headroom_mb.min(stacker_private_bound_mb(fb, b)));
+        let mut cap = buffer_ceiling_mb(avail, headroom) * 1024 * 1024;
+        if let Some(t) = two {
+            if t as u64 * fb <= buffer_ceiling_mb(avail, 0) * 1024 * 1024 {
+                cap = cap.max(t as u64 * fb);
+            }
+        }
         if cap < budget {
             budget = cap;
             limit = "memory";
@@ -201,6 +254,47 @@ mod tests {
         let m = MemoryStatus { stacker_peak_mb: Some(2700), stacker_rss_mb: Some(300), ..Default::default() };
         assert_eq!(stacker_headroom_mb(&m), 2400);
         assert_eq!(stacker_headroom_mb(&MemoryStatus::default()), 0);
+    }
+
+    #[test]
+    fn the_rings_shared_pages_are_not_the_stackers_headroom() {
+        // owner's Pi, 2026-12-15: 8 GB, 300-frame bursts of 5.458 MB, buffer 6144 MB. The stacker's resident size peaked at 5954 MB, of which
+        // about 4957 MB were the ring it maps; its own memory peaked near 900 MB. Counting the ring twice left a 150-frame buffer.
+        let frame = (5.458 * 1048576.0) as u64;
+        let m = MemoryStatus { available_mb: Some(6837), stacker_peak_mb: Some(5954), stacker_rss_mb: Some(290), stacker_private_peak_mb: Some(900), stacker_private_mb: Some(290), ..Default::default() };
+        assert_eq!(stacker_headroom_mb(&m), 610);
+        let p = plan_buffer(frame, 6144, Some(6837), stacker_headroom_mb(&m), Some(300.0));
+        assert!(p.holds_two && p.frames >= 608 && p.two_bursts == Some(608), "{p:?}");
+        // the old reading (resident sizes) is what made it 150 frames
+        let old = MemoryStatus { stacker_private_peak_mb: None, stacker_private_mb: None, ..m.clone() };
+        assert_eq!(stacker_headroom_mb(&old), 2560, "capped by the service limit");
+        let p = plan_buffer(frame, 6144, Some(6837), 5664, Some(300.0));
+        assert!(p.holds_two, "even a stale huge headroom is bounded by what a 300-frame burst can need: {p:?}");
+    }
+
+    #[test]
+    fn a_really_large_private_footprint_still_shrinks_the_buffer() {
+        // the stacker really owns 2 GB and memory is short: the headroom (bounded to 1.5 GB for this burst) is set aside and two bursts do not fit
+        let frame = (5.458 * 1048576.0) as u64;
+        let m = MemoryStatus { stacker_private_peak_mb: Some(2000), stacker_private_mb: Some(100), ..Default::default() };
+        let h = stacker_headroom_mb(&m);
+        assert_eq!(h, 1900);
+        let p = plan_buffer(frame, 6144, Some(4000), h, Some(300.0));
+        let without = plan_buffer(frame, 6144, Some(4000), 0, Some(300.0));
+        assert!(p.frames < without.frames && !p.holds_two && p.limit == "memory", "{p:?} {without:?}");
+        // and with no burst to bound it, the whole headroom counts
+        let p = plan_buffer(frame, 6144, Some(4000), h, None);
+        assert_eq!(p.frames as u64, buffer_ceiling_mb(4000, 1900) * 1048576 / frame);
+        assert!(stacker_private_bound_mb(frame, 300.0) >= 1000 && stacker_private_bound_mb(frame, 300.0) <= 2560);
+    }
+
+    #[test]
+    fn the_private_peak_is_tracked_per_process() {
+        assert_eq!(track_private_peak(777_001, 300), 300);
+        assert_eq!(track_private_peak(777_001, 900), 900);
+        assert_eq!(track_private_peak(777_001, 100), 900);
+        assert_eq!(track_private_peak(777_002, 100), 100, "a new stacker starts again");
+        assert_eq!(parse_status_private("RssAnon:\t 1024 kB\nRssFile: 5 kB\nRssShmem:\t 2048 kB\n"), (Some(1), Some(2)));
     }
 
     #[test]
