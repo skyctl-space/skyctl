@@ -1188,9 +1188,12 @@ async fn sign_ins_that_are_abandoned_mid_check_do_not_lock_sign_in_and_still_cou
     let ok = t.from("10.0.0.99", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await;
     assert_eq!(ok.status, StatusCode::OK, "{}", ok.text);
     // a guess that was abandoned is still a guess: the address that made them is slowed
-    // (a burst of 40 from one address is admitted five at a time, N4: the abandoned five are counted, the rest were refused before argon2)
-    let log = read_all_files(&t.dir.join("state/audit"));
-    assert!(log.contains("\"count\":5") && log.contains("security.login_failed"), "abandoned guesses must be counted: {log}");
+    // (a burst of 40 from one address is admitted five at a time, N4: the abandoned five are counted, the rest were refused before argon2): the
+    // sixth try is the first that earns a wait
+    let sixth = t.acc.limiter.begin("127.0.0.1", std::time::Instant::now(), true).expect("five free tries were used, the sixth is allowed");
+    t.acc.limiter.fail(sixth, std::time::Instant::now());
+    assert!(t.acc.limiter.check("127.0.0.1", std::time::Instant::now()).is_err(), "abandoned guesses must be counted");
+    assert!(read_all_files(&t.dir.join("state/audit")).contains("security.login_failed"));
     // and again, through Basic
     let t2 = boxed("abandoned-basic");
     t2.set_password(PW).await;

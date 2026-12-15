@@ -17,8 +17,11 @@ pub const MAX_BYTES: u64 = 5 * 1024 * 1024;
 /// own day and never reaches the days before it (review of #507, M4).
 pub const DAY_BYTES: u64 = 1024 * 1024;
 pub const PART_BYTES: u64 = 256 * 1024;
-/// The same record (same event, address and detail) within this long is written once; the next one says how many were left out.
-pub const REPEAT_WINDOW: std::time::Duration = std::time::Duration::from_secs(5);
+/// A refusal or a failed sign-in of the same actor and address, with the same event and status, is written ONCE per this long, whatever the path or
+/// the count; the first one after the window says how many were left out. So a device cannot wash the day away by asking for forbidden things
+/// (alternating two paths changes nothing), and the log stays small under any flood.
+pub const REPEAT_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
+const RECENT_MAX: usize = 1024;
 pub const MAX_LIMIT: usize = 1000;
 pub const DEFAULT_LIMIT: usize = 200;
 
@@ -34,13 +37,14 @@ pub struct Actor {
 struct Inner {
     seq: u64,
     since_prune: u32,
-    last: Option<(String, std::time::Instant, u64)>,
+    recent: std::collections::HashMap<String, (std::time::Instant, u64)>,
 }
 
 pub struct Audit {
     dir: PathBuf,
     epoch: String,
     inner: Mutex<Inner>,
+    repeat_window: std::time::Duration,
 }
 
 #[derive(Debug)]
@@ -132,7 +136,13 @@ impl Audit {
                 e
             }
         };
-        Audit { dir: dir.to_path_buf(), epoch, inner: Mutex::new(Inner { seq, since_prune: 1000, last: None }) }
+        Audit { dir: dir.to_path_buf(), epoch, repeat_window: REPEAT_WINDOW, inner: Mutex::new(Inner { seq, since_prune: 1000, recent: Default::default() }) }
+    }
+
+    /// For tests: a window of another length.
+    pub fn with_repeat_window(mut self, w: std::time::Duration) -> Audit {
+        self.repeat_window = w;
+        self
     }
 
     pub fn epoch(&self) -> &str {
@@ -149,24 +159,34 @@ impl Audit {
 
     /// Appends one record now. Returns its seq (0 if the disk refused: the caller logs it, the request still goes on).
     pub fn append(&self, event: &str, actor: Option<&Actor>, address: Option<&str>, mut detail: Value) -> u64 {
-        // the same refusal or failed sign-in again and again is written once, and the next record says how many were left out
-        let key = format!("{event}|{actor:?}|{address:?}|{detail}");
-        {
+        // a refusal or a failed sign-in is written once per window and per (event, actor, address, status): the first one after it says how many were left out
+        let status = detail["status"].as_u64().unwrap_or(0);
+        let repeatable = (event == "request" && status >= 400) || event == "security.login_failed" || event == "security.pair_failed";
+        if repeatable {
+            let key = format!("{event}|{}|{address:?}|{status}", actor.map_or(String::new(), |a| format!("{:?}{}", a.id, a.label)));
             let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
-            let repeatable = event == "request" || event == "security.login_failed" || event == "security.pair_failed";
-            match g.last.take() {
-                Some((k, at, skipped)) if repeatable && k == key && at.elapsed() < REPEAT_WINDOW => {
-                    g.last = Some((k, at, skipped + 1));
+            if g.recent.len() >= RECENT_MAX {
+                g.recent.clear();
+            }
+            let now = std::time::Instant::now();
+            match g.recent.get_mut(&key) {
+                Some((at, n)) if at.elapsed() < self.repeat_window => {
+                    *n += 1;
                     return g.seq;
                 }
-                Some((_, _, skipped)) if skipped > 0 => {
-                    if let Some(o) = detail.as_object_mut() {
-                        o.insert("repeats_left_out_before".into(), json!(skipped));
+                Some((at, n)) => {
+                    if *n > 0 {
+                        if let Some(o) = detail.as_object_mut() {
+                            o.insert("repeats_left_out_before".into(), json!(*n));
+                        }
                     }
+                    *at = now;
+                    *n = 0;
                 }
-                _ => {}
+                None => {
+                    g.recent.insert(key, (now, 0));
+                }
             }
-            g.last = repeatable.then(|| (key, std::time::Instant::now(), 0));
         }
         let now = chrono::Utc::now();
         let day = now.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string();
@@ -423,23 +443,33 @@ mod tests {
     }
 
     #[test]
-    fn the_same_refusal_again_within_seconds_is_written_once_and_the_next_record_counts_them() {
+    fn the_same_refusal_again_within_a_minute_is_written_once_and_the_next_record_counts_them() {
         let d = tmp("repeat");
-        let a = Audit::open(&d);
+        let a = Audit::open(&d).with_repeat_window(std::time::Duration::from_millis(300));
         let who = Actor { kind: "session".into(), id: Some("s_1".into()), label: "p".into(), role: "device".into() };
         let first = a.append("request", Some(&who), Some("10.0.0.2"), json!({ "path": "/api/audit", "status": 403 }));
         for _ in 0..50 {
             a.append("request", Some(&who), Some("10.0.0.2"), json!({ "path": "/api/audit", "status": 403 }));
         }
         assert_eq!(a.head(), first, "fifty repeats wrote nothing");
+        // alternating a second forbidden path changes nothing: it is the same refusal of the same actor
+        for i in 0..50 {
+            a.append("request", Some(&who), Some("10.0.0.2"), json!({ "path": if i % 2 == 0 { "/api/security" } else { "/api/audit" }, "status": 403 }));
+        }
+        assert_eq!(a.head(), first, "a hundred refusals of one actor wrote one record");
+        // what the device does that is allowed is still written (it is not a refusal)
+        let ok = a.append("request", Some(&who), Some("10.0.0.2"), json!({ "path": "/api/mount/slew", "status": 200 }));
+        assert_eq!(ok, first + 1);
+        // after the window the next refusal is written and says how many were left out
+        std::thread::sleep(std::time::Duration::from_millis(350));
         a.append("request", Some(&who), Some("10.0.0.2"), json!({ "path": "/api/other", "status": 403 }));
         let p = a.read(0, 10);
-        assert_eq!(p.events.len(), 2);
-        assert_eq!(p.events[1]["detail"]["repeats_left_out_before"], 50);
+        assert_eq!(p.events.len(), 3);
+        assert_eq!(p.events[2]["detail"]["repeats_left_out_before"], 100);
         // a different event is never swallowed
         a.append("security.login", Some(&who), Some("10.0.0.2"), json!({}));
         a.append("security.login", Some(&who), Some("10.0.0.2"), json!({}));
-        assert_eq!(a.read(0, 10).events.len(), 4);
+        assert_eq!(a.read(0, 10).events.len(), 5);
     }
 
     #[test]
