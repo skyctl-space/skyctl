@@ -146,7 +146,7 @@ test('record a short sequence, check it, delete it', async ({ page }) => {
   await expect(fm).toHaveCount(0)
 })
 
-test('flats and darks are one row in the Camera tab that opens a sheet with the camera library; the Record tab has none', async ({ page }) => {
+test('flats and darks are one row in the Camera tab that opens the Darks and flats sheet, whose Library level holds the camera library', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Record/ }).click()
   await expect(page.getByText('Flats', { exact: true })).toHaveCount(0)
@@ -155,6 +155,8 @@ test('flats and darks are one row in the Camera tab that opens a sheet with the 
   const row = page.locator('[data-tour="flats-darks"]')
   await expect(row).toContainText('Flats and darks')
   await row.getByRole('button', { name: 'Manage' }).click()
+  await expect(page.getByRole('dialog', { name: 'Darks and flats' })).toBeVisible()
+  await page.getByRole('button', { name: 'Library (all masters)' }).click()
   const dlg = page.getByRole('dialog', { name: 'Flats and darks' })
   await expect(dlg.getByText('Automatic: newest flat that fits')).toBeVisible()
   await expect(dlg.getByRole('button', { name: /Start flats/ })).toBeVisible()
@@ -163,12 +165,14 @@ test('flats and darks are one row in the Camera tab that opens a sheet with the 
   await expect(dlg.getByRole('button', { name: /Capture darks/ })).toBeVisible()
   // a dark taken now is listed with a match tag and is the automatic pick
   await post(page, '/capture/darks', { frames: 3 })
-  // the sheet closes while darks are taken (the picture is needed free): open it again when they are done
+  // the sheet stays open while darks are taken: wait for the run to end
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).darks.available, { timeout: 60_000 }).toBe(true)
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).capture.state, { timeout: 60_000 }).toBe('idle')
-  // the screen may still be closing the sheet when the run is already over: open it again until it stays
   await expect(async () => {
-    if ((await dlg.count()) === 0) await row.getByRole('button', { name: 'Manage' }).click()
+    if ((await dlg.count()) === 0) {
+      await row.getByRole('button', { name: 'Manage' }).click()
+      await page.getByRole('button', { name: 'Library (all masters)' }).click()
+    }
     await dlg.getByRole('radio', { name: 'Darks' }).click({ timeout: 2000 })
   }).toPass({ timeout: 20_000 })
   await expect(dlg.getByText('Matches').first()).toBeVisible({ timeout: 15_000 })

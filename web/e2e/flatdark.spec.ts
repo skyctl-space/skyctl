@@ -9,6 +9,7 @@ test.beforeEach(async ({ page }) => { await resetSimulators(page) })
 test.afterEach(async ({ page }) => { await put(page, '/camera/control', { id: 'sim_scene', value: 0 }); await stopCapture(page) })
 
 test('after flats the sheet offers flat darks, each flat row says whether its dark matches, and they are not compulsory (issue 289)', async ({ page }) => {
+  const darkBefore = (await status(page)).darks.name // a dark an earlier test left in the live view is not this test's business
   // flats on the simulator's flat scene
   await put(page, '/camera/control', { id: 'sim_scene', value: 1 })
   await put(page, '/camera/control', { id: 'exposure_us', value: 300 })
@@ -20,6 +21,7 @@ test('after flats the sheet offers flat darks, each flat row says whether its da
   await page.getByRole('tab', { name: /^Camera/ }).click()
   const row = page.locator('[data-tour="flats-darks"]')
   await row.getByRole('button', { name: 'Manage' }).click()
+  await page.getByRole('button', { name: 'Library (all masters)' }).click()
   const dlg = page.getByRole('dialog', { name: 'Flats and darks' })
   // the flat row says whether a flat dark goes with it (an earlier run's dark at the same exposure counts), and nothing is compulsory
   await expect(dlg.getByTestId('flat-dark-line').first()).toContainText(/Flat dark: (matches|none)/)
@@ -32,18 +34,19 @@ test('after flats the sheet offers flat darks, each flat row says whether its da
   await prompt.getByLabel('Flat dark frames').fill('3')
   const imaging = ((await status(page)).camera.controls as { id: string; value: number }[]).find((c) => c.id === 'exposure_us')!.value
   await prompt.getByRole('button', { name: 'Capture' }).click()
-  // the sheet closes while the frames are taken: wait, then open it again
+  // the sheet stays open while the frames are taken: wait for the run to end
   const flatFile = ((await status(page)).flats.name as string).replace('_master.png', '_master.fits')
   await expect.poll(async () => ((await (await page.request.get('/api/calibration')).json()).files as { kind: string; flat_for?: string }[]).some((f) => f.kind === 'dark' && f.flat_for === flatFile), { timeout: 60_000 }).toBe(true)
   await expect.poll(async () => (await status(page)).flats.flat_dark, { timeout: 30_000 }).toMatch(/\/darks\/dark_.*_master\.png$/)
   await expect.poll(async () => (await status(page)).capture.state, { timeout: 60_000 }).toBe('idle')
   const after = await status(page)
-  expect(after.darks.available, 'a flat dark is not the live dark').toBe(false)
+  expect(after.darks.name, 'a flat dark is not the live dark').toBe(darkBefore)
   expect((after.camera.controls as { id: string; value: number }[]).find((c) => c.id === 'exposure_us')!.value).toBe(imaging)
-  // the sheet closes by itself while frames are taken, unless the screen missed so short a run: start from a closed one
-  // (the screen may still show the run for a moment, and a sheet opened then closes again: try until it stays)
   await expect(async () => {
-    if ((await dlg.count()) === 0) await row.getByRole('button', { name: 'Manage' }).click()
+    if ((await dlg.count()) === 0) {
+      await row.getByRole('button', { name: 'Manage' }).click()
+      await page.getByRole('button', { name: 'Library (all masters)' }).click()
+    }
     await expect(dlg.getByTestId('flat-dark-line').first()).toContainText('Flat dark: matches', { timeout: 2000 })
   }).toPass({ timeout: 20_000 })
   const lib = await (await page.request.get('/api/calibration')).json()
@@ -68,6 +71,7 @@ test('the flats target level says its range, and a value below it is raised at o
   await page.goto('/')
   await page.getByRole('tab', { name: /^Camera/ }).click()
   await page.locator('[data-tour="flats-darks"]').getByRole('button', { name: 'Manage' }).click()
+  await page.getByRole('button', { name: 'Library (all masters)' }).click()
   const dlg = page.getByRole('dialog', { name: 'Flats and darks' })
   const level = dlg.getByLabel('Target level (%)')
   await expect(dlg).toContainText('At least 10 %, at most 90 %')

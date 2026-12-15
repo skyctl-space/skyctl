@@ -32,6 +32,8 @@ Use **Colour** (Camera tab) set to **Manual** or **Off** for a planet, because A
 
 With the Planet profile the engine looks for the brightest small disc on a dark sky, marks it, and **Planet centroid** (Track tab) follows its centre. It needs the planet to stand out clearly (about 8 times the sky noise and half a percent of full scale above the sky) and to be at least a few pixels across; a star or a hot pixel is rejected, and a disc larger than a tenth of the frame is not a planet (use Disc edge or Feature). Seeing moves a small planet by several pixels, so the one model of where the target is accepts steps of up to 8 pixels for this profile, however small the planet. Put the planet in the frame with the slew pad first; the tracker only searches near where the planet last was, so a bright moon or star elsewhere cannot take over.
 
+The [Darks and flats](record.md#darks-and-flats) line starts with the **flat skipped** on the Planet profile (a small disc rarely shows dust shadows; *Take a flat after all* undoes it with one tap), and its dark should be taken in the same region of the sensor. The other profiles start with every step to do.
+
 For the planet, *clipping* means the brightest part of the picture reaches full scale (the mean and the saturated fraction cannot see a planet that is a tenth of a percent of the frame), and the auto-stretch is set by that brightest part so the planet is not blown out.
 
 ### The Moon with a phase

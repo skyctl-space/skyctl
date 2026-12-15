@@ -33,6 +33,8 @@ export async function resetSimulators(page: Page) {
   // what an earlier test left in the status bar (a notice nobody dismissed, "bursts are recorded as video" from a test that failed before its cleanup) must not
   // be this test's starting state: the status-bar tests look for their own message and for "Ready"
   await put('/capture/after-burst', { mode: 'video' })
+  // what the Darks and flats line remembers (what fitted before, what was skipped) would show a "no longer fits" message after the next test changes a setting
+  await put('/ui', { key: 'calibration.ready', value: {} }); await put('/ui', { key: 'calibration.skips', value: {} })
   await post('/notices/ack')
 }
 

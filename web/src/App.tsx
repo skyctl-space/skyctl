@@ -1,5 +1,5 @@
 import { KeyboardEvent, useEffect, useRef, useState } from 'react'
-import { api, useStatus, reportError, isCalibrationFailure } from './api'
+import { api, useStatus, reportError, isCalibrationFailure, Status } from './api'
 import { useDisplay } from './display'
 import { useSetting } from './settings'
 import { applyTheme, nextTheme, type Theme } from './theme'
@@ -13,7 +13,11 @@ import { RecordTab } from './components/RecordTab'
 import { MoreTab } from './components/MoreTab'
 import { FileManagerScreen } from './components/FileManager'
 import { OpticalSetupsModal } from './components/OpticalSetups'
-import { CalibrationModal } from './components/CalibrationModal'
+import { DarksFlatsSheet } from './components/DarksFlats'
+import { useLibrary } from './components/CalibrationModal'
+import { noLongerFit } from './calline'
+import { useCalLine } from './useCalLine'
+import { setCalProblem } from './messages'
 import { ToneIcon, Tone } from './components/ui'
 import { useHold } from './hold'
 import { useSaved } from './saved'
@@ -226,10 +230,10 @@ export function App() {
         {!region.active && tab === 'focus' && <FocusTab status={status} />}
         {!region.active && tab === 'aim' && <AimTab status={status} next={() => goto('track')} openMore={openMore} focus={aimFocus} onClockOpen={setClockOpen} />}
         {!region.active && tab === 'track' && <TrackTab status={status} anchorPick={anchorPick} setAnchorPick={setAnchorPick} goto={() => goto('aim')} next={() => goto('record')} toCamera={() => setTab('camera')} />}
-        {!region.active && tab === 'record' && <RecordTab status={status} goto={(_t, f) => openMore(f)} openFiles={openFiles} toCamera={() => setTab('camera')} />}
+        {!region.active && tab === 'record' && <RecordTab status={status} goto={(_t, f) => openMore(f)} openFiles={openFiles} toCamera={() => setTab('camera')} openCalibration={() => setCalOpen('flat')} />}
         {!region.active && tab === 'more' && <MoreTab status={status} focus={focus} openFiles={openFiles} openOptics={() => setOpticsOpen(true)} opticsOpen={opticsOpen} />}
       </main>
-      <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={tab === 'record'} onAction={(a) => { if (a.go === 'files') openFiles(a.path ?? ''); else if (a.go === 'camera') setTab('camera'); else openMore(a.go) }} />
+      <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={tab === 'record'} onAction={(a) => { if (a.go === 'files') openFiles(a.path ?? ''); else if (a.go === 'camera') setTab('camera'); else if (a.go === 'calibration') setCalOpen('flat'); else openMore(a.go) }} />
       {full && status && status.capture.state !== 'idle' && (
         <FullRecStop status={status} onStop={() => api('POST', '/capture/stop').catch((e) => reportError(e, tx('app.stop')))} />
       )}
@@ -240,10 +244,20 @@ export function App() {
       <Wizard status={status} onTour={() => setGuide('first')} onCamera={() => { markSeen(); setGuide('none'); setTab('camera') }} />
       <SettingsShell mode="solar" status={status} storage={storage} openFiles={openFiles} />
       {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
-      {calOpen && <CalibrationModal status={status} start={calOpen} onClose={() => setCalOpen(null)} />}
+      {calOpen && <DarksFlatsSheet status={status} onClose={() => setCalOpen(null)} />}
+      <CalSignal status={status} />
       {opticsOpen && <OpticalSetupsModal status={status} onClose={() => setOpticsOpen(false)} />}
     </div>
   )
+}
+
+/** Tells the status bar when a dark or flat that fitted stops fitting (nothing is drawn); never for a step that was only to do. */
+function CalSignal({ status }: { status: Status | null }) {
+  const lib = useLibrary(status, !!status?.camera)
+  const { steps } = useCalLine(status, lib)
+  const p = noLongerFit(steps)
+  useEffect(() => { setCalProblem(p ? { kinds: p.kinds, words: p.words, sig: p.sig } : null) }, [p?.sig]) // eslint-disable-line react-hooks/exhaustive-deps
+  return null
 }
 
 /** A small line icon for a tab, above its label on a phone and beside it on a wide screen (the label stays: the tests and screen readers use it). */

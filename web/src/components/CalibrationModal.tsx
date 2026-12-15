@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api, reportError, Status } from '../api'
 import { ErrorLine, Segmented, Switch, useAction } from './ui'
-import { Modal } from './Modal'
 import { Flats } from './Flats'
 import { Darks } from './Darks'
 import { t, rich } from '../i18n'
 
-interface LibraryFile {
+/** The settings a master was taken with, or the camera has now (the server's calibration key). */
+export interface CalKeyJson { camera: string; roi: [number, number, number, number] | null; exposure_us: number | null; gain: number | null; offset: number | null; bit16: boolean | null; temp_c: number | null; setup: string | null; binning: number | null; filter?: string | null }
+export interface LibraryFile {
   file: string
   kind: 'dark' | 'flat'
   written_utc: string
@@ -17,7 +18,7 @@ interface LibraryFile {
   /** The individual frames are still on the drive (an older entry, or the setting keeps them). */
   frames_kept?: boolean
   frame_bytes?: number
-  settings: { exposure_us: number | null; gain: number | null; setup: string | null; /** the filter a flat was taken through; none when no wheel was open or the master is older than filters */ filter?: string | null }
+  settings: CalKeyJson
   /** A flat: the exposure it was taken at (its settings carry the imaging exposure restored afterwards) and the dark that goes with it. */
   flat_exposure_us?: number | null
   flat_dark?: { file: string | null; match: 'exact' | 'temperature' | 'nearest' | 'none'; differs: string[] } | null
@@ -29,17 +30,29 @@ interface LibraryFile {
   in_live_view: boolean
 }
 interface Pick { file: string | null; match: 'exact' | 'temperature' | 'nearest' | 'none'; differs: string[] }
-export interface Library { camera: string | null; dark: Pick | null; flat: Pick | null; files: LibraryFile[]; keep_frames?: boolean }
+export interface Library { camera: string | null; /** the camera's key now */ settings?: CalKeyJson; dark: Pick | null; flat: Pick | null; files: LibraryFile[]; keep_frames?: boolean }
+
+const CAL_CONTROLS = ['exposure_us', 'gain', 'offset', 'high_bit_depth']
+/** Parts of the page that ask for the same library at the same moment (the Record row, the status-bar signal, the sheet) share one reading. */
+let recent: { key: string; at: number; p: Promise<Library> } | null = null
+function readLibrary(key: string): Promise<Library> {
+  if (recent && recent.key === key && Date.now() - recent.at < 2000) return recent.p
+  const p = api<Library>('GET', '/calibration')
+  recent = { key, at: Date.now(), p }
+  p.catch(() => { if (recent?.p === p) recent = null })
+  return p
+}
 
 /** The camera's calibration library with what differs from the camera now (`GET /calibration`: the matcher the recorder uses). */
 export function useLibrary(status: Status | null, live = true, reload = 0): Library | null {
   const [lib, setLib] = useState<Library | null>(null)
-  const key = `${status?.camera?.name ?? ''}|${status?.darks?.name ?? ''}|${status?.flats?.name ?? ''}|${status?.capture.state ?? ''}`
-  const exp = status?.camera?.controls?.map((c) => c.value).join(',') ?? ''
+  const key = `${status?.camera?.name ?? ''}|${status?.darks?.name ?? ''}|${status?.flats?.name ?? ''}|${status?.capture.state ?? ''}|${status?.roi ? [status.roi.x, status.roi.y, status.roi.width, status.roi.height].join('x') : ''}|${status?.camera?.binning ?? ''}|${status?.optics?.setup?.active ?? ''}|${status?.filter_wheel?.filter ?? ''}`
+  // only the controls a master depends on: a reading that changes by itself must not read the library again and again (the library is scanned by the engine)
+  const exp = status?.camera?.controls?.filter((c) => CAL_CONTROLS.includes(c.id)).map((c) => c.value).join(',') ?? ''
   useEffect(() => {
     if (!live || !status?.camera) { setLib(null); return }
     let on = true
-    api<Library>('GET', '/calibration').then((l) => on && setLib(l)).catch((e) => reportError(e, t('calibrationmodal.reading_the_calibration_library')))
+    readLibrary(`${key}|${exp}|${reload}`).then((l) => on && setLib(l)).catch((e) => reportError(e, t('calibrationmodal.reading_the_calibration_library')))
     return () => { on = false }
   }, [live, key, exp, reload]) // eslint-disable-line react-hooks/exhaustive-deps
   return lib
@@ -156,26 +169,18 @@ function Storage({ lib, onChanged }: { lib: Library | null; onChanged: () => voi
   )
 }
 
-/** Flats and darks of the open camera: its library with a match tag for each master, the live-view switches and taking new ones. */
-export function CalibrationModal({ status, onClose, start = 'flat' }: { status: Status | null; onClose: () => void; start?: 'flat' | 'dark' }) {
-  const [seg, setSeg] = useState<'flat' | 'dark'>(start)
-  const [reload, setReload] = useState(0)
-  const lib = useLibrary(status, true, reload)
-  // while flats or darks run the picture is needed free: the bar shows the progress
-  useEffect(() => { if (status?.capture.state === 'flats') onClose() }, [status?.capture.state]) // eslint-disable-line react-hooks/exhaustive-deps
+/** The library level of the Darks and flats sheet: every master of the open camera with a match tag, the live-view switches, taking new ones the old way, and Storage. */
+export function LibraryView({ status, lib, onChanged }: { status: Status | null; lib: Library | null; onChanged: () => void }) {
+  const [seg, setSeg] = useState<'flat' | 'dark'>('flat')
   return (
-    <Modal title={t('calibrationmodal.flats_and_darks')} onClose={onClose}>
-      <div className="modal-view">
-        <div className="modal-body">
-          <p className="hint-text" role="status">{calibrationLine(status)}</p>
-          <Segmented label={t('calibrationmodal.flats_or_darks')} value={seg} options={[{ id: 'flat', label: t('calibrationmodal.flats') }, { id: 'dark', label: t('calibrationmodal.darks') }]} onChange={setSeg} />
-          <Rows kind={seg} lib={lib} />
-          <h3 className="cal-h">{t('calibrationmodal.live_view_and_new_ones')}</h3>
-          {seg === 'flat' ? <Flats status={status} /> : <Darks status={status} />}
-          <Storage lib={lib} onChanged={() => setReload((n) => n + 1)} />
-          <p className="hint-text">{t('calibrationmodal.recordings_stay_raw_stacking_picks')}</p>
-        </div>
-      </div>
-    </Modal>
+    <>
+      <p className="hint-text" role="status">{calibrationLine(status)}</p>
+      <Segmented label={t('calibrationmodal.flats_or_darks')} value={seg} options={[{ id: 'flat', label: t('calibrationmodal.flats') }, { id: 'dark', label: t('calibrationmodal.darks') }]} onChange={setSeg} />
+      <Rows kind={seg} lib={lib} />
+      <h3 className="cal-h">{t('calibrationmodal.live_view_and_new_ones')}</h3>
+      {seg === 'flat' ? <Flats status={status} /> : <Darks status={status} />}
+      <Storage lib={lib} onChanged={onChanged} />
+      <p className="hint-text">{t('calibrationmodal.recordings_stay_raw_stacking_picks')}</p>
+    </>
   )
 }

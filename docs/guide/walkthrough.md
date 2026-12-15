@@ -77,10 +77,11 @@ Bursts, what happens after each, stacking and the limits of the drive. Needs lev
 Darks, flats, black level and how files and calibration are organised. Needs level 5.
 
 1. **Black level.** Set the offset first: a dark taken at another offset does not fit.
-2. **Darks.** Flats and darks have one row here: Manage opens the camera's library. For a dark: cap on, the exposure and gain you will use, then capture. Each camera keeps its own library and every master says whether it matches the camera now.
-3. **Flats.** An evenly lit surface or diffuser on the telescope. A flat belongs to the whole optical train, so take one for each. Recordings and stacks pick the master from the library by themselves (the newest flat that fits, the dark nearest in temperature). After the flats, the sheet offers flat darks: a dark at the flat's own exposure, so the flat does not carry the dark current of a long exposure into your images.
-4. **Folders.** Recordings go to a folder per target, camera and setup; darks and flats to a library per camera. The folder names carry the tags.
-5. **Folder names.** The camera and setup parts of the names can be renamed in Settings, Help and records. Each folder also has a catalog naming its dark and flat.
+2. **Darks and flats.** This row opens the line of three boxes: Flat, Flat dark and Dark. Each says what the next recording will use and offers Take new, Choose or Skip, and what skipping costs. Take a dark and a flat before you record.
+3. **Darks.** Darks and flats have a row on the Record tab and a shortcut here: Manage opens the same sheet, and its Library button the camera's library. For a dark: cap on, the exposure and gain you will use, then capture. Each camera keeps its own library and every master says whether it matches the camera now.
+4. **Flats.** An evenly lit surface or diffuser on the telescope. A flat belongs to the whole optical train, so take one for each. Recordings and stacks pick the master from the library by themselves (the newest flat that fits, the dark nearest in temperature). After the flats, the sheet offers flat darks: a dark at the flat's own exposure, so the flat does not carry the dark current of a long exposure into your images.
+5. **Folders.** Recordings go to a folder per target, camera and setup; darks and flats to a library per camera. The folder names carry the tags.
+6. **Folder names.** The camera and setup parts of the names can be renamed in Settings, Help and records. Each folder also has a catalog naming its dark and flat.
 
 ## 7. Optics in depth
 
