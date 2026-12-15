@@ -54,6 +54,7 @@ const HOST: &[(&str, &str)] = &[
     ("POST /api/diag/collect", "starts the collector unit (answers 400 to the invalid body sent)"),
     ("GET /api/events", "the events that happened: which kinds there are depends on the run (the net's scenarios compare them, as decisions, in events.txt)"),
     ("GET /api/debug/events", "the events of the log on the drive: which kinds there are depends on the run"),
+    ("GET /api/remote", "what the machine's own `tailscale` command says: installed or not depends on the machine"),
     ("GET /api/audit", "the audit log: its events depend on who called what, in the order of the run"),
     ("GET /snapshot.jpg", "a picture exists or not depending on how soon the preview was made: 200 or 204"),
 ];

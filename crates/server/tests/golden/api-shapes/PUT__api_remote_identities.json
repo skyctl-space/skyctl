@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/remote/identities with a body of keys []",
+  "route": "PUT /api/remote/identities",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

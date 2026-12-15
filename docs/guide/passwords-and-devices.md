@@ -19,7 +19,7 @@ Security, **Password**: type one (at least 8 characters; the box refuses the mos
 
 To **change** it, type the current password and the new one. Before you confirm, the page says what a change does: **every other device and every token is signed out**. Devices must sign in again with the new password or be added again, and scripts and the MCP server need a new token. The device you are using stays signed in.
 
-On a plain `http://` page the password is not encrypted while you type it. That is normal on your own network. Away from home, do not open the box to the internet: use remote access (a separate page when it arrives).
+On a plain `http://` page the password is not encrypted while you type it. That is normal on your own network. Away from home, do not open the box to the internet: use remote access through Tailscale (see *Remote access with Tailscale* below).
 
 ## Sign in
 
@@ -62,3 +62,25 @@ There is no email reset and no account: you have to be next to the box. Two ways
 2. **With the card:** switch the box off, take out the card, make an empty file named `skyctl-reset` in the card's boot folder, put the card back and start the box. It is open again, with no password.
 
 Both ways sign every device out.
+
+## Remote access with Tailscale
+
+Away from home the box is reached through **Tailscale** and nothing else: a private network of your own devices, with no port opened on your router and no address on the public internet. SkyCtl never turns on Tailscale's **Funnel** (the public internet); if one is on, the Remote access page says so.
+
+What the box does for this, in plain words:
+
+- It listens on a second port that only the box itself can reach (`127.0.0.1:8081`); `tailscale serve` hands your tailnet's secure address, `https://<box>.<tailnet>.ts.net`, to it. The installing and signing in are done from Settings (the Remote access page arrives with the next release), never behind your back.
+- **A password is needed first.** While the box has none, that second port answers *remote access is off until this box has a password* to everything. The password is also what you use if Tailscale is not available, and the way back in.
+- Every request over the tailnet needs a signed-in session, a token, or a **Tailscale login you have allowed**.
+
+### Letting a Tailscale login in
+
+An Admin can list Tailscale logins and give each one a role, **Device** or **Admin** (the Remote access page will do this; until it arrives it is `PUT /api/remote/identities`, see the API reference). A phone signed in to your tailnet as that login then opens the box without typing the password. A login that is not on the list gets nothing: it sees the sign-in page like anyone else, and so does a device that carries tags (it has no person). Roles are the ones above.
+
+Good to know:
+
+- The list is only ever set by an Admin and the box never adds a login by itself.
+- Changing a role, or taking a login off the list, signs it out within a second.
+- A **password reset** (the code, or the card's `skyctl-reset` file) empties the list along with every session and token, and stops `tailscale serve`, so no remote way in survives with the old grants. Neither reset runs `tailscale down`: an SSH session that came over the tailnet keeps working.
+- For scripts, use a token: a login on the list is for people's browsers, which also check that a page that changes something is the box's own.
+- To keep strangers out of your tailnet's view of the box, use Tailscale's own access rules (tag the box and allow only your devices) and **share** the machine with a friend rather than adding them to your tailnet.

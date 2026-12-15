@@ -20,6 +20,7 @@
 
 use crate::api::{error_body, AppState};
 use crate::openapi::RouteInfo;
+use crate::remote::{Listener, LocalAddr};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{ConnectInfo, Extension, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
@@ -68,6 +69,8 @@ pub enum PKind {
     Session,
     Token,
     Basic,
+    /// A tailnet login that the table of `tailscale_identities` maps to a role (ADR 0069).
+    Tailnet,
     /// The read-only token the box writes at each start for its own tools (`<state>/local-read-token`): `read` and `debug` routes, GET only.
     LocalRead,
 }
@@ -111,10 +114,11 @@ impl Principal {
             PKind::Session => "session",
             PKind::Token => "token",
             PKind::Basic => "basic",
+            PKind::Tailnet => "tailnet",
             PKind::LocalRead => "local-read",
         }
     }
-    fn actor(&self) -> Option<Actor> {
+    pub(crate) fn actor(&self) -> Option<Actor> {
         let role = self.role?;
         Some(Actor { kind: self.kind_str().to_string(), id: self.id.clone(), label: self.label.clone(), role: role.as_str().to_string() })
     }
@@ -170,6 +174,8 @@ struct CompiledRoute {
 pub struct Resolved {
     pub tag: Option<String>,
     pub public: bool,
+    /// The route asks for more than its tag does (`"min_role": "admin"` in `api-routes.json`).
+    pub min_role: Option<Role>,
     /// A page or an asset of the web app (served to anyone; carries no data).
     pub page: bool,
 }
@@ -181,6 +187,8 @@ pub struct Access {
     pub tickets: Tickets<Principal>,
     pub audit: Audit,
     pub journal: Arc<crate::journal::Journal>,
+    /// What the box knows of Tailscale (ADR 0069).
+    pub remote: Arc<crate::remote::Remote>,
     gate: Arc<tokio::sync::Semaphore>,
     waiting: Arc<AtomicUsize>,
     routes: Vec<CompiledRoute>,
@@ -224,6 +232,10 @@ pub fn is_api_path(path: &str) -> bool {
 
 impl Access {
     pub fn new(state_dir: &std::path::Path, journal: Arc<crate::journal::Journal>) -> Arc<Access> {
+        Access::with_remote(state_dir, journal, crate::remote::Remote::from_env())
+    }
+
+    pub fn with_remote(state_dir: &std::path::Path, journal: Arc<crate::journal::Journal>, remote: Arc<crate::remote::Remote>) -> Arc<Access> {
         let acc = Arc::new(Access {
             store: Store::open(state_dir),
             limiter: Limiter::default(),
@@ -231,6 +243,7 @@ impl Access {
             tickets: Tickets::default(),
             audit: Audit::open(&crate::access_cli::audit_dir(state_dir)),
             journal,
+            remote,
             gate: Arc::new(tokio::sync::Semaphore::new(ARGON_AT_ONCE)),
             waiting: Arc::new(AtomicUsize::new(0)),
             routes: crate::openapi::route_table().into_iter().map(compile).collect(),
@@ -261,8 +274,8 @@ impl Access {
         let parts: Vec<&str> = path.split('/').collect();
         let best = self.routes.iter().filter(|r| r.info.method == m && segments_match(&r.segments, &parts)).max_by_key(|r| r.literals);
         match best {
-            Some(r) => Resolved { tag: Some(r.info.tag.clone()), public: r.info.public, page: false },
-            None => Resolved { tag: None, public: false, page: (m == "GET") && !is_api_path(path) },
+            Some(r) => Resolved { tag: Some(r.info.tag.clone()), public: r.info.public, min_role: r.info.min_role.as_deref().and_then(Role::parse), page: false },
+            None => Resolved { tag: None, public: false, min_role: None, page: (m == "GET") && !is_api_path(path) },
         }
     }
 
@@ -276,6 +289,8 @@ impl Access {
             (PKind::Open, _) => self.store.is_open(),
             (PKind::Basic, Some(id)) => !self.store.is_open() && id == format!("basic@{}", self.password_gen.load(Ordering::SeqCst)),
             (PKind::Basic, None) => !self.store.is_open(),
+            // a login that was taken out of the table, or whose role changed, or a password that was removed: gone
+            (PKind::Tailnet, Some(id)) => !self.store.is_open() && id.strip_prefix("tn:").and_then(|l| self.store.tailscale_role(l)) == p.role,
             (PKind::LocalRead, Some(id)) => id == self.local_read_id(),
             _ => true,
         }
@@ -369,7 +384,8 @@ impl Access {
         if h.is_empty() {
             return false;
         }
-        if h.parse::<IpAddr>().is_ok() || h == "localhost" || self.extra_hosts.contains(&h) {
+        // the box's names on the tailnet (MagicDNS), as `tailscale status` last said
+        if h.parse::<IpAddr>().is_ok() || h == "localhost" || self.extra_hosts.contains(&h) || self.remote.host_names().contains(&h) {
             return true;
         }
         let base = h.strip_suffix(".local").unwrap_or(&h);
@@ -544,11 +560,11 @@ fn too_many(wait: Duration, throttled: bool) -> Response {
     r
 }
 
-fn bad_body(e: JsonRejection) -> Response {
+pub(crate) fn bad_body(e: JsonRejection) -> Response {
     (StatusCode::BAD_REQUEST, Json(json!({ "error": e.body_text() }))).into_response()
 }
 
-fn no_store(mut r: Response) -> Response {
+pub(crate) fn no_store(mut r: Response) -> Response {
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r
 }
@@ -605,8 +621,30 @@ enum Auth {
     Busy,
 }
 
-async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri, h: &HeaderMap, conn: &Conn, resolved: &Resolved) -> Auth {
+/// Which listener a request came in on and where it arrived (for the tailnet identity).
+struct Net {
+    listener: Listener,
+    peer: Option<IpAddr>,
+    local: Option<IpAddr>,
+}
+
+impl Access {
+    /// A tailnet login that the table maps to a role, or None. On the remote listener the login is the header Tailscale set; on the LAN listener
+    /// the header is ignored and the peer must be a tailnet device that `tailscale whois` names, at the box's own tailnet address (ADR 0069).
+    async fn tailnet_principal(self: &Arc<Self>, h: &HeaderMap, net: &Net) -> Option<Principal> {
+        let login = match net.listener {
+            Listener::Remote => crate::remote::header_login(h)?,
+            Listener::Lan => self.remote.lan_login(net.peer?, net.local?).await?,
+        };
+        let role = self.store.tailscale_role(&login)?;
+        Some(Principal { kind: PKind::Tailnet, role: Some(role), id: Some(format!("tn:{login}")), label: login, ambient: true })
+    }
+}
+
+async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri, h: &HeaderMap, conn: &Conn, resolved: &Resolved, net: &Net) -> Auth {
     match acc.store.state() {
+        // the remote listener never treats the box as open: the layer answers 503 before this, except for `GET /api/hello`
+        AuthState::Open if net.listener == Listener::Remote => return Auth::Who(Principal::anonymous()),
         AuthState::Open => return Auth::Who(Principal::open()),
         AuthState::Locked(_) => return Auth::Who(Principal::anonymous()),
         AuthState::Password => {}
@@ -636,6 +674,12 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
                     return Auth::Who(p);
                 }
             }
+        }
+    }
+    // a tailnet login the table knows (the header on the remote listener, `whois` on the LAN one)
+    if !resolved.public {
+        if let Some(p) = acc.tailnet_principal(h, net).await {
+            return Auth::Who(p);
         }
     }
     // HTTP Basic: the old way in, accepted for one more release and never asked for. The password is the admin's.
@@ -713,7 +757,7 @@ pub fn decide(resolved: &Resolved, who: &Principal) -> Decision {
         return Decision::Allow;
     }
     // a route the table does not know is an API route the router will 404 or 405: it still needs a caller
-    let need = resolved.tag.as_deref().map_or(Some(Role::Device), min_role);
+    let need = resolved.tag.as_deref().map_or(Some(Role::Device), min_role).map(|n| n.max(resolved.min_role.unwrap_or(n)));
     match (who.role, need) {
         (None, _) => Decision::SignIn,
         (Some(_), None) => Decision::Forbidden, // a tag with no role: nobody
@@ -739,7 +783,11 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()).map(str::to_string);
     // two Origin headers, or one that is not visible ASCII, are not what a browser sends: refused (review 3 of #507, F3)
     let bad_origin = headers.get_all(header::ORIGIN).iter().count() > 1 || headers.get_all(header::ORIGIN).iter().any(|v| v.to_str().is_err());
-    let address = peer(&req).map_or_else(|| "unknown".to_string(), |p| p.ip().to_string());
+    let listener = req.extensions().get::<Listener>().copied().unwrap_or(Listener::Lan);
+    let net = Net { listener, peer: peer(&req).map(|p| p.ip()), local: req.extensions().get::<LocalAddr>().map(|l| l.0.ip()) };
+    // behind `tailscale serve` every connection comes from loopback: the tailnet address of the device is the one the rate limits and the log use
+    let seen = if listener == Listener::Remote { crate::remote::forwarded_peer(&headers, net.peer) } else { net.peer };
+    let address = seen.map_or_else(|| "unknown".to_string(), |p| p.to_string());
     let conn = Conn { address, secure: req.extensions().get::<Https>().is_some(), host: host_header.clone().unwrap_or_default() };
 
     // 1. DNS rebinding: a page on another name that points at the box must not reach it. The name is the Host header, or the authority of an
@@ -780,9 +828,18 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
         return deny(StatusCode::PAYLOAD_TOO_LARGE, "error.access.body_too_big", &[]);
     }
 
+    // 2b. the remote listener serves nobody while the box has no password (an open box is open to the LAN, never to the tailnet)
+    if listener == Listener::Remote && acc.store.is_open() && path != "/api/hello" {
+        return deny(StatusCode::SERVICE_UNAVAILABLE, "error.remote.needs_password", &[]);
+    }
+
     // 3. who, and what the route needs
     let resolved = acc.resolve(&method, &path);
-    let who = match authenticate(&acc, &method, &uri, &headers, &conn, &resolved).await {
+    // the simulators' hooks are never served to the tailnet, whatever SKYCTL_TEST_ROUTES says
+    if listener == Listener::Remote && resolved.tag.as_deref() == Some("test") {
+        return deny(StatusCode::NOT_FOUND, "error.access.not_found", &[]);
+    }
+    let who = match authenticate(&acc, &method, &uri, &headers, &conn, &resolved, &net).await {
         Auth::Who(p) => p,
         Auth::Limited(wait) => return too_many_for(&acc, &conn.address, wait),
         Auth::Busy => return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]),
@@ -797,7 +854,7 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     if who.kind != PKind::Token && (unsafe_method || who.ambient || (must && origin.is_some())) {
         let refused = match origin.as_deref() {
             Some(o) => !acc.origin_allowed(o, named.as_deref(), conn.secure, who.ambient),
-            None => unsafe_method && who.ambient && who.kind == PKind::Session,
+            None => unsafe_method && who.ambient && matches!(who.kind, PKind::Session | PKind::Tailnet),
         };
         if refused {
             return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
@@ -1061,6 +1118,7 @@ pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension
         }
         acc.limiter.succeed(tr);
         let _ = acc.store.clear_allowed_origins();
+        let _ = acc.store.clear_tailscale_identities();
     }
     let result = if event == "security.password_set" {
         match acc.store.set_password_if_none(phc) {
@@ -1416,7 +1474,7 @@ pub async fn audit_get(State(st): State<AppState>, Query(q): Query<HashMap<Strin
 }
 
 // (last in the file on purpose: the message-key test reads the text after a call that passes a variable key)
-fn deny(status: StatusCode, key: &str, params: &[(&str, String)]) -> Response {
+pub(crate) fn deny(status: StatusCode, key: &str, params: &[(&str, String)]) -> Response {
     let text = crate::msg::keyed(key, params);
     (status, Json(error_body(&text))).into_response()
 }
