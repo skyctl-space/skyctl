@@ -30,7 +30,7 @@ async function openPower(page: Page) {
 test('a machine with no battery, no sleep and no Pi supply has no Power section', async ({ page }) => {
   await sim(page, { can_sleep: false, has_lid: false })
   await page.goto('/')
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByTestId('settings-gear').click()
   await expect(page.getByTestId('settings-row-advanced')).toBeVisible()
   await expect(page.getByTestId('settings-row-power')).toHaveCount(0)
 })
@@ -38,7 +38,7 @@ test('a machine with no battery, no sleep and no Pi supply has no Power section'
 test('a laptop on its battery: the battery and the choices, a chip when it is low, and the stop level is a setting', async ({ page }) => {
   await sim(page, { battery_percent: 42, can_sleep: true, has_lid: true })
   await page.goto('/')
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByTestId('settings-gear').click()
   await expect(page.getByTestId('settings-sum-power')).toContainText('battery 42%')
   await page.getByTestId('settings-row-power').click()
   const region = page.getByRole('group', { name: 'Battery' })
@@ -69,7 +69,7 @@ test('a mini PC with no lid does not mention one, and a Pi shows its supply and 
   await sim(page, { undervoltage: true, input_v: 4.5, can_sleep: false, has_lid: false })
   await page.goto('/')
   await expect(page.getByText('Under-voltage 4.50 V')).toBeVisible()
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByTestId('settings-gear').click()
   await expect(page.getByTestId('settings-sum-power')).toContainText('under-voltage')
   await page.getByTestId('settings-row-power').click()
   const supply = page.getByRole('group', { name: 'Power supply' })

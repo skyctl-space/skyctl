@@ -53,7 +53,7 @@ export async function tool(page: Page, item: Locator): Promise<Locator> {
  */
 export async function openSettings(page: Page, id: string): Promise<Locator> {
   const dlg = page.getByRole('dialog', { name: 'Settings', exact: true })
-  if (!(await dlg.count())) await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  if (!(await dlg.count())) await page.getByTestId('settings-gear').click() // by its test id: its name has a second sentence while the box has no password
   await expect(dlg).toBeVisible()
   const pg = page.getByTestId('settings-page')
   if ((await pg.count()) && (await pg.getAttribute('data-section')) === id) return pg

@@ -5,7 +5,7 @@ import { openSettings, resetSimulators, stopCapture } from './reset'
 // screen, at the route #settings[/section]. Box-level things live there; the live view never pauses; a recording does not stop it from opening.
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
-const gear = (page: Page) => page.getByRole('button', { name: 'Settings', exact: true })
+const gear = (page: Page) => page.getByTestId('settings-gear')
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Settings', exact: true })
 // the page never scrolls sideways, and opening Settings does not make it any taller (the app is a few pixels over the window on its own: not ours)
 const pageSize = (page: Page) => page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, tall: document.documentElement.scrollHeight }))
