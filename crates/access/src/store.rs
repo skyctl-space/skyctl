@@ -183,26 +183,31 @@ pub struct Store {
     inner: Mutex<Inner>,
 }
 
-fn writable_file(path: &Path) -> std::io::Result<std::fs::File> {
+/// A file that did not exist, mode 0600 from its first byte, and never reached through a link.
+fn new_private_file(path: &Path) -> std::io::Result<std::fs::File> {
     let mut o = std::fs::OpenOptions::new();
-    o.write(true).create(true).truncate(true);
+    o.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        o.mode(0o600);
+        o.mode(0o600).custom_flags(libc::O_NOFOLLOW);
     }
     o.open(path)
 }
 
 /// Writes `bytes` to `path` atomically with mode 0600: a temporary file in the same folder, flushed, then renamed.
 pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    // a name nobody can guess, and `create_new`: a link planted at the name is an error, never something written through
+    let tmp = path.with_extension(format!("tmp-{}", new_secret()[..16].to_string()));
     {
-        let mut f = writable_file(&tmp)?;
+        let mut f = new_private_file(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
     }
-    std::fs::rename(&tmp, path)?;
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
     if let Some(d) = path.parent() {
         if let Ok(dir) = std::fs::File::open(d) {
             let _ = dir.sync_all();
@@ -536,6 +541,26 @@ mod tests {
         assert!(again.verify_password("lunar eclipse"));
         assert!(again.session_by_secret(&secret, "10.0.0.2", 1001).is_some());
         assert!(again.token_by_secret(&token, 1001).is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn writing_replaces_a_link_at_the_name_and_never_writes_through_it() {
+        let d = tmp("link");
+        let victim = d.join("victim.txt");
+        std::fs::write(&victim, "keep me").unwrap();
+        std::os::unix::fs::symlink(&victim, d.join(FILE)).unwrap();
+        let s = Store::open(&d); // (the link is a file with the wrong content: the box is locked, which is the safe reading)
+        s.set_password(hash_password("a good password").unwrap(), None, true).unwrap();
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep me", "the file the link pointed at is untouched");
+        assert!(!std::fs::symlink_metadata(d.join(FILE)).unwrap().file_type().is_symlink(), "the link was replaced by a real file");
+        // a link planted where the temporary file would go is an error too (and the names are random, so it cannot be planted ahead)
+        let p = d.join("t.json");
+        std::os::unix::fs::symlink(&victim, d.join("t.tmp-x")).unwrap();
+        assert!(new_private_file(&d.join("t.tmp-x")).is_err());
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep me");
+        write_private(&p, b"{}").unwrap();
+        assert!(std::fs::read_dir(&d).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().contains(".tmp-") || e.file_name() == "t.tmp-x"), "no temporary file is left");
     }
 
     #[test]

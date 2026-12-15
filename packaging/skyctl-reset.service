@@ -11,9 +11,13 @@ After=local-fs.target
 [Service]
 # Root, because the service's account cannot delete a file on the boot partition. The program moves the file away FIRST (so a failure never
 # loops), clears the password, the sessions and the tokens, stops `tailscale serve` when Tailscale is there (never `tailscale down`: that would
-# cut an SSH session that came over the tailnet) and writes the audit record. The state folder is the service's own (StateDirectory in
-# skyctl.service); the files stay owned by its account.
+# cut an SSH session that came over the tailnet) and writes the audit record. The program then becomes the owner of the state folder (the
+# service's own, StateDirectory in skyctl.service) before it touches anything in it, so it never follows a link as root.
 Type=oneshot
+# It reads and writes nothing but the boot partition and the state folder; it needs no new privilege and no home folder.
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
 ExecStart=/opt/skyctl/skyctl-server --reset-from-boot-file /boot/firmware/skyctl-reset --state-dir /var/lib/skyctl
 
 [Install]

@@ -93,6 +93,10 @@ fn last_seq(path: &Path) -> u64 {
 impl Audit {
     /// Opens the log in `dir` (made if missing). The next `seq` continues after the last record on disk.
     pub fn open(dir: &Path) -> Audit {
+        // a link where the folder should be is taken away (the link, not what it points at) and replaced by a real folder
+        if std::fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
+            let _ = std::fs::remove_file(dir);
+        }
         let _ = std::fs::create_dir_all(dir);
         #[cfg(unix)]
         {
@@ -143,7 +147,7 @@ impl Audit {
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
-            o.mode(0o600);
+            o.mode(0o600).custom_flags(libc::O_NOFOLLOW);
         }
         let ok = o.open(&path).and_then(|mut f| {
             f.write_all(format!("{line}\n").as_bytes())?;
@@ -253,6 +257,31 @@ mod tests {
         assert_eq!(p.events[1]["event"], "x");
         assert!(p.gap.is_none() && !p.more);
         assert_eq!(p.head, 3);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_where_the_folder_or_a_day_file_should_be_leads_nowhere() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = tmp("links");
+        std::fs::create_dir_all(&base).unwrap();
+        let victim = base.join("victim");
+        std::fs::create_dir_all(&victim).unwrap();
+        std::fs::set_permissions(&victim, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(victim.join("f"), "keep").unwrap();
+        let d = base.join("audit");
+        std::os::unix::fs::symlink(&victim, &d).unwrap();
+        let a = Audit::open(&d);
+        assert!(!std::fs::symlink_metadata(&d).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::metadata(&victim).unwrap().permissions().mode() & 0o777, 0o755, "the folder the link pointed at keeps its mode");
+        assert_eq!(std::fs::read_to_string(victim.join("f")).unwrap(), "keep");
+        // a day file that is a link is refused: the record is not written through it
+        let target = base.join("target.txt");
+        std::fs::write(&target, "keep").unwrap();
+        let day = chrono::Utc::now().with_timezone(&chrono::Local).format("%Y-%m-%d").to_string();
+        std::os::unix::fs::symlink(&target, d.join(format!("{day}.jsonl"))).unwrap();
+        assert_eq!(a.append("e", None, None, json!({})), 0);
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep");
     }
 
     #[test]

@@ -6,6 +6,9 @@
 //! * On a Pi an empty file `skyctl-reset` on the boot partition is handled by a root unit before the service starts: [`take_boot_file`] moves it
 //!   away (so a failure never loops) and `Store::reset_dir` clears the password, the sessions and the tokens.
 //!
+//! Both commands run as root only for what needs root (the boot partition, `tailscale serve reset`); everything in the state folder is done AFTER
+//! dropping to the folder's owner, so a link planted there by the service's account can lead nowhere it could not already go (review of #507, H2).
+//!
 //! Neither path touches recordings, settings, the box's name or id, or Tailscale's own connection (no `tailscale down`).
 
 use crate::store::write_private;
@@ -71,36 +74,6 @@ pub fn redeem_code(dir: &Path, typed: &str, now: i64) -> bool {
         true
     } else {
         false
-    }
-}
-
-/// Hands a file (or folder) to whoever owns `reference` (the state folder: the service's account, which `skyctl-user` may change), because
-/// the reset commands run as root and the service must still read what they wrote. Quietly nothing when this is not root.
-#[cfg(unix)]
-pub fn give_like(path: &Path, reference: &Path) {
-    use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt;
-    use std::os::unix::fs::MetadataExt;
-    let (Ok(m), Ok(p)) = (std::fs::metadata(reference), CString::new(path.as_os_str().as_bytes())) else { return };
-    // SAFETY: chown gets a valid C string and plain numbers.
-    unsafe {
-        let _ = libc::chown(p.as_ptr(), m.uid(), m.gid());
-    }
-}
-
-#[cfg(not(unix))]
-pub fn give_like(_path: &Path, _reference: &Path) {}
-
-/// [`give_like`] for a folder and everything in it.
-pub fn give_tree_like(dir: &Path, reference: &Path) {
-    give_like(dir, reference);
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            give_tree_like(&p, reference);
-        } else {
-            give_like(&p, reference);
-        }
     }
 }
 

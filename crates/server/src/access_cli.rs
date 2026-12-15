@@ -24,15 +24,48 @@ pub fn audit_dir(state: &Path) -> PathBuf {
     state.join("audit")
 }
 
-/// `--reset-password`: returns the exit code.
+/// Gives up root for the account that owns the state folder (the service's own, which `skyctl-user` may change): from here on whatever is done in
+/// that folder is done as the account that could do it anyway, so a link planted there leads nowhere new (review of #507, H2). Not root (a test,
+/// a developer's folder): nothing to give up. A folder owned by root stays root's.
+#[cfg(unix)]
+fn drop_to_owner(state: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    // SAFETY: geteuid has no arguments and cannot fail.
+    if unsafe { libc::geteuid() } != 0 {
+        return Ok(());
+    }
+    let md = std::fs::metadata(state).map_err(|e| format!("the state folder {} cannot be read: {e} (give its place with --state-dir)", state.display()))?;
+    if md.uid() == 0 {
+        return Ok(());
+    }
+    // SAFETY: plain system calls with numbers; each result is checked.
+    unsafe {
+        if libc::setgroups(0, std::ptr::null()) != 0 || libc::setgid(md.gid()) != 0 || libc::setuid(md.uid()) != 0 {
+            return Err(format!("cannot become the owner of {}: {}", state.display(), std::io::Error::last_os_error()));
+        }
+        if libc::geteuid() != md.uid() || libc::setuid(0) == 0 {
+            return Err("could not give up root".to_string());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn drop_to_owner(_state: &Path) -> Result<(), String> {
+    Ok(())
+}
+
+/// `--reset-password`: returns the exit code. Run as root (sudo), it first becomes the state folder's owner.
 pub fn reset_password(state: &Path) -> i32 {
+    if let Err(e) = drop_to_owner(state) {
+        eprintln!("{e}");
+        return 1;
+    }
     let now = skyctl_access::unix_now();
     match reset::issue_code(state, now) {
         Ok(code) => {
-            reset::give_like(&state.join(reset::FILE), state);
             let audit = Audit::open(&audit_dir(state));
             audit.append("security.reset_code_issued", None, None, json!({ "valid_minutes": reset::LIFETIME_S / 60 }));
-            reset::give_tree_like(&audit_dir(state), state);
             println!("Reset code: {code}");
             println!("Valid for {} minutes, usable once. Open the box's page, choose \"Forgot the password?\" and type it with a new password.", reset::LIFETIME_S / 60);
             0
@@ -44,21 +77,24 @@ pub fn reset_password(state: &Path) -> i32 {
     }
 }
 
-/// `--reset-from-boot-file <path>`: returns the exit code (0 also when there is no file).
+/// `--reset-from-boot-file <path>`: returns the exit code (0 also when there is no file). As root it does only what needs root: moves the file away
+/// and stops `tailscale serve`; then it becomes the state folder's owner and clears the password, the sessions and the tokens.
 pub fn reset_from_boot_file(file: &Path, state: &Path) -> i32 {
     match reset::take_boot_file(file) {
         Ok(false) => 0,
         Ok(true) => {
+            // no remote path survives with the old grants; the tailnet connection itself stays (never `tailscale down`)
+            let _ = std::process::Command::new("tailscale").args(["serve", "reset"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+            if let Err(e) = drop_to_owner(state) {
+                eprintln!("skyctl: {e}");
+                return 1;
+            }
             let result = Store::reset_dir(state);
-            reset::give_like(&state.join(skyctl_access::store::FILE), state);
             // a pending code is no longer wanted either
             let _ = std::fs::remove_file(state.join(reset::FILE));
             let (sessions, tokens) = result.as_ref().map_or((0, 0), |r| (r.sessions, r.tokens));
             let audit = Audit::open(&audit_dir(state));
             audit.append("security.reset_by_file", None, None, json!({ "sessions_revoked": sessions, "tokens_revoked": tokens, "ok": result.is_ok() }));
-            reset::give_tree_like(&audit_dir(state), state);
-            // no remote path survives with the old grants; the tailnet connection itself stays (never `tailscale down`)
-            let _ = std::process::Command::new("tailscale").args(["serve", "reset"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
             match result {
                 Ok(_) => {
                     println!("skyctl: the password, the sessions and the tokens were cleared by {}", file.display());
