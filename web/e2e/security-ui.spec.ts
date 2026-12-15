@@ -154,3 +154,12 @@ test('a new token is shown once, in a field whose text can be selected, and is g
   await tokens.getByRole('button', { name: 'I have copied it' }).click()
   await expect(tokens.getByTestId('token-value')).toHaveCount(0)
 })
+
+test('a locked box says so in the sign-in sheet, with the reset instructions and no password field', async ({ page }) => {
+  await fakeBox(page, { auth: 'password', me: null })
+  await page.route('**/api/auth/me', (r) => json(r, { error: 'locked', key: 'error.access.locked' }, 401))
+  await page.goto('/')
+  await expect(page.getByTestId('box-locked')).toContainText('This box is locked')
+  await expect(page.getByTestId('box-locked')).toContainText('sudo skyctl-server --reset-password')
+  await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0)
+})

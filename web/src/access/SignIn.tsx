@@ -12,8 +12,26 @@ import { clock, useCountdown } from './useCountdown'
  * the password, "Forgot the password?" (the plain reset instructions: someone at the box), "I have a 6-digit code" (a pairing code from an Admin's
  * phone) and the reset page (the code the box printed, then a new password).
  */
+function LockedView() {
+  return (
+    <>
+      <div className="modal-body" data-testid="box-locked">
+        <p className="field-err" role="alert">{t('access.box_locked')}</p>
+        <p className="hint-text">{t('access.box_locked_more')}</p>
+        <ResetHelp />
+      </div>
+      <div className="modal-foot">
+        <div className="btnrow">
+          <button type="button" className="grow" onClick={closeSheet}>{t('access.not_now')}</button>
+          <button type="button" className="primary grow" onClick={() => showSheet('reset')}>{t('access.have_reset_code')}</button>
+        </div>
+      </div>
+    </>
+  )
+}
+
 export function SignInSheet() {
-  const { sheet, hello, claiming } = useAuth()
+  const { sheet, hello, claiming, boxLocked } = useAuth()
   if (!sheet || claiming) return null
   const name = hello?.name ?? ''
   const title = sheet.why === 'needed' ? t('access.signin_title', { box_name: name })
@@ -23,7 +41,7 @@ export function SignInSheet() {
   return (
     <Modal title={title} onClose={closeSheet} className="auth-modal">
       <div className="modal-view" data-testid="signin-sheet" data-view={sheet.why}>
-        {sheet.why === 'needed' && <PasswordView />}
+        {sheet.why === 'needed' && (boxLocked ? <LockedView /> : <PasswordView />)}
         {sheet.why === 'forgot' && <ForgotView />}
         {sheet.why === 'code' && <CodeView />}
         {sheet.why === 'reset' && <ResetView />}
@@ -50,7 +68,7 @@ function PasswordView() {
     if (r.ok) return
     if (r.kind === 'wrong') { setWrong({ triesLeft: r.triesLeft }); setPassword('') }
     else if (r.kind === 'locked') { setUntil(Date.now() + r.waitS * 1000); setWrong(null) }
-    else setFail(t('access.signin_failed', { reason: r.message }))
+    else if (r.kind === 'error') setFail(t('access.signin_failed', { reason: r.message }))
   }
   return (
     <>

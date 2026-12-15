@@ -3434,5 +3434,8 @@
   "access.wrong_tries_left_one": "Esa contraseña no es correcta. Le queda {count} intento y luego una breve espera.",
   "access.wrong_tries_left_other": "Esa contraseña no es correcta. Le quedan {count} intentos y luego una breve espera.",
   "setup.step_password": "Protéjala con una contraseña",
-  "setup.step_phone": "Póngala en su teléfono"
+  "setup.step_phone": "Póngala en su teléfono",
+  "access.box_locked": "Esta caja está bloqueada: no pudo leer su archivo de contraseña, así que rechaza todos los inicios de sesión.",
+  "access.box_locked_more": "Alguien junto a la caja puede recuperarla con un código de restablecimiento. Nada más de lo que escriba aquí funcionará.",
+  "access.set_password_first": "Ponga primero una contraseña."
 }

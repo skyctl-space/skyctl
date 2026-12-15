@@ -57,9 +57,10 @@ export function SecurityPage({ c, nav }: { c: Ctx; nav: Nav }) {
         <section aria-labelledby="sec-add" data-tour="settings-add-device">
           <h2 className="subhead" id="sec-add">{t('access.add_a_device')}</h2>
           <p className="hint-text">{t('access.add_a_device_hint')}</p>
-          <button type="button" className="wide" data-testid="add-device-open" disabled={!admin} onClick={() => nav.go('add-device')}>{t('access.add_a_device')}</button>
+          <button type="button" className="wide" data-testid="add-device-open" disabled={!admin || open} aria-describedby={open ? 'add-open' : undefined} onClick={() => nav.go('add-device')}>{t('access.add_a_device')}</button>
+          {open && <p className="hint-text gate-why" id="add-open" role="note">{t('access.set_password_first')}</p>}
         </section>
-        <Tokens admin={admin} />
+        <Tokens admin={admin} open={open} />
       </fieldset>
       {why && <p className="hint-text gate-why" id="sec-why2" role="note">{why}</p>}
 
@@ -182,7 +183,7 @@ function Devices({ admin, open }: { admin: boolean; open: boolean }) {
 const EXPIRY = [{ id: '30', days: 30 }, { id: '90', days: 90 }, { id: '365', days: 365 }, { id: 'never', days: null }] as const
 
 /** Tokens for scripts and the MCP server: always a `device`, shown once, revoked here. */
-function Tokens({ admin }: { admin: boolean }) {
+function Tokens({ admin, open }: { admin: boolean; open: boolean }) {
   const [list, setList] = useState<Entry[]>([])
   const [label, setLabel] = useState('')
   const [expires, setExpires] = useState<'30' | '90' | '365' | 'never'>('90')
@@ -219,8 +220,9 @@ function Tokens({ admin }: { admin: boolean }) {
       <Segmented label={t('access.token_expires')} value={expires} onChange={setExpires} options={[
         { id: '30', label: t('access.expires_days', { count: 30 }) }, { id: '90', label: t('access.expires_days', { count: 90 }) },
         { id: '365', label: t('access.expires_days', { count: 365 }) }, { id: 'never', label: t('access.expires_never') }]} />
-      <button type="button" className="wide" disabled={!label.trim() || act.busy} aria-describedby={!label.trim() ? 'tok-why' : undefined} data-testid="token-create" onClick={create}>{t('access.new_token')}</button>
-      {!label.trim() && <p className="hint-text gate-why" id="tok-why" role="note">{t('access.token_name_first')}</p>}
+      <button type="button" className="wide" disabled={!label.trim() || act.busy || open} aria-describedby={open ? 'tok-open' : !label.trim() ? 'tok-why' : undefined} data-testid="token-create" onClick={create}>{t('access.new_token')}</button>
+      {open && <p className="hint-text gate-why" id="tok-open" role="note">{t('access.set_password_first')}</p>}
+      {!open && !label.trim() && <p className="hint-text gate-why" id="tok-why" role="note">{t('access.token_name_first')}</p>}
       <ErrorLine error={act.err} />
       <ul className="dev-list">
         {list.map((k) => (
@@ -232,7 +234,7 @@ function Tokens({ admin }: { admin: boolean }) {
                 <p>{t('access.revoke_named', { name: k.label })} {t('access.revoke_hint')}</p>
                 <div className="btnrow tight">
                   <button type="button" className="grow" onClick={() => setAsk(null)}>{t('access.cancel')}</button>
-                  <button type="button" className="danger grow" disabled={act.busy} onClick={() => act.run(async () => { await api('DELETE', `/auth/tokens/${encodeURIComponent(k.id)}`); setAsk(null); load() })}>{t('access.revoke')}</button>
+                  <button type="button" className="danger grow" disabled={act.busy} onClick={() => act.run(async () => { await api('DELETE', `/auth/sessions/${encodeURIComponent(k.id)}`); setAsk(null); load() })}>{t('access.revoke')}</button>
                 </div>
               </div>
             )}

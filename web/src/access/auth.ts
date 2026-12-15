@@ -21,9 +21,11 @@ export interface AuthState {
   sheet: null | { why: 'needed' | 'forgot' | 'code' | 'reset' }
   /** the pairing page is open (a QR code was scanned): the sign-in sheet waits behind it */
   claiming: boolean
+  /** the box says it is locked (status.access.locked, or a sign-in answered 503 / error.access.locked) */
+  boxLocked: boolean
 }
 
-let state: AuthState = { loaded: false, hello: null, me: null, sheet: null, claiming: false }
+let state: AuthState = { loaded: false, hello: null, me: null, sheet: null, claiming: false, boxLocked: false }
 const listeners = new Set<() => void>()
 const set = (next: Partial<AuthState>) => { state = { ...state, ...next }; listeners.forEach((l) => l()) }
 export const authState = (): AuthState => state
@@ -62,7 +64,7 @@ export async function refreshAuth(): Promise<void> {
     if (hello.auth === 'open') { set({ loaded: true, hello, me: { role: 'admin', kind: 'open', label: '' }, sheet: state.sheet ? null : state.sheet }); return }
     const m = await authCall<Me>('GET', '/auth/me')
     if (m.ok) set({ loaded: true, hello, me: m.data, sheet: state.sheet?.why === 'needed' ? null : state.sheet })
-    else set({ loaded: true, hello, me: null, sheet: state.sheet ?? { why: 'needed' } })
+    else set({ loaded: true, hello, me: null, boxLocked: state.boxLocked || m.key === 'error.access.locked', sheet: state.sheet ?? { why: 'needed' } })
   } catch {
     // the box did not answer: the connection state in the header says so, and nothing here changes
   }
@@ -74,14 +76,16 @@ export function requestSignIn(): void {
 }
 export function showSheet(why: 'needed' | 'forgot' | 'code' | 'reset'): void { set({ sheet: { why } }) }
 export function closeSheet(): void { set({ sheet: null }) }
+export function setBoxLocked(boxLocked: boolean): void { if (state.boxLocked !== boxLocked) set({ boxLocked }) }
 export function setClaiming(claiming: boolean): void { if (state.claiming !== claiming) set({ claiming }) }
 
-export type SignInResult = { ok: true } | { ok: false; kind: 'wrong'; triesLeft: number | null } | { ok: false; kind: 'locked'; waitS: number } | { ok: false; kind: 'error'; message: string }
+export type SignInResult = { ok: true } | { ok: false; kind: 'wrong'; triesLeft: number | null } | { ok: false; kind: 'locked'; waitS: number } | { ok: false; kind: 'boxlocked' } | { ok: false; kind: 'error'; message: string }
 
 export async function signIn(password: string, remember: boolean): Promise<SignInResult> {
   try {
     const r = await authCall<{ tries_left?: number }>('POST', '/auth/login', { password, remember })
     if (r.ok) { await refreshAuth(); set({ sheet: null }); window.dispatchEvent(new Event('skyctl:signed-in')); return { ok: true } }
+    if (r.status === 503 || r.key === 'error.access.locked') { set({ boxLocked: true }); return { ok: false, kind: 'boxlocked' } }
     if (r.status === 429) return { ok: false, kind: 'locked', waitS: r.retryAfterS ?? 60 }
     if (r.status === 401 || r.status === 403) return { ok: false, kind: 'wrong', triesLeft: typeof r.data.tries_left === 'number' ? r.data.tries_left : null }
     return { ok: false, kind: 'error', message: r.error ?? String(r.status) }

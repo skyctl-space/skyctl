@@ -9,7 +9,7 @@ const port = process.env.E2E_PORT ?? '18101'
 // the security tests set a password, which every later test would have to sign in to: they run on servers of their own (one per project, so the second
 // project does not meet the first one's password), started with no password and left behind when the run ends
 const securedPorts = { phone: Number(port) + 1, desktop: Number(port) + 2 }
-const serverCommand = (p: number, dir: string) => `rm -rf ${dir} && SKYCTL_TEST_ROUTES=1 SKYCTL_POWER_OFF_DRY_RUN=1 SKYCTL_POWER_OFF_COUNTDOWN_S=4 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
+const serverCommand = (p: number, dir: string, reminder = true) => `rm -rf ${dir} && ${reminder ? '' : 'SKYCTL_TEST_NO_REMINDER=1 '}SKYCTL_TEST_ROUTES=1 SKYCTL_POWER_OFF_DRY_RUN=1 SKYCTL_POWER_OFF_COUNTDOWN_S=4 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
 export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/global-setup.ts',
@@ -32,7 +32,8 @@ export default defineConfig({
     {
       // the power-off is announced and not done, after a countdown of 4 s (the real one is 60 s)
       // the simulator-only routes (/api/debug/sim-*) are off in production and on here (SKYCTL_TEST_ROUTES, ADR 0057)
-      command: serverCommand(Number(port), '.e2e-data'),
+      // an open box here reports no reminder: the chip, the gear's dot and the status-bar advice would otherwise show on every screen of every other spec
+      command: serverCommand(Number(port), '.e2e-data', false),
       url: `http://127.0.0.1:${port}/api/status`,
       reuseExistingServer: false,
       timeout: 20_000,
