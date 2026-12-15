@@ -1,19 +1,23 @@
 import { expect, test } from '@playwright/test'
-import type { Library, LibraryFile } from '../src/components/CalibrationModal'
-import { choices, isSkipped, noLongerFit, stepStates, summary, LineInput, Step } from '../src/calline'
+import type { Library, LibraryFile, Plan } from '../src/components/CalibrationModal'
+import { choices, noLongerFit, planOf, stepStates, summary, LineInput, Step } from '../src/calline'
 
-// The line of boxes without a browser: the state of each step from (library, profile, what the person skipped, what fitted before, what runs).
+// The line of boxes without a browser: the state of each step from (library with its plan, profile, what fitted before, what runs).
 
 const KEY = { camera: 'Sim', roi: null, exposure_us: 2000, gain: 100, offset: 10, bit16: true, temp_c: 20, setup: null, binning: 1, filter: null }
 const file = (over: Partial<LibraryFile> & { file: string; kind: 'dark' | 'flat' }): LibraryFile => ({
   written_utc: '2026-12-10T10:00:00Z', frames: 30, master: 'x', settings: { ...KEY }, differs: [], matches: true, chosen: false, in_live_view: false, ...over,
 })
-const lib = (files: LibraryFile[], dark: string | null, flat: string | null, now = KEY): Library => ({
-  camera: 'Sim', settings: now, files,
+const AUTO: Plan = { dark: 'auto', flat: 'auto', flat_dark: 'auto', defaulted: [] }
+/** The library as the server answers it: `dark` and `flat` are what the recorder applies UNDER the plan (skipped, or the chosen master that does not fit, apply none). */
+const lib = (files: LibraryFile[], dark: string | null, flat: string | null, now = KEY, plan: Partial<Plan> = {}, picks: Partial<Pick<Library, 'dark' | 'flat' | 'flat_dark'>> = {}): Library => ({
+  camera: 'Sim', settings: now, files, plan: { ...AUTO, ...plan },
   dark: dark ? { file: dark, match: 'exact', differs: [] } : { file: null, match: 'none', differs: [] },
   flat: flat ? { file: flat, match: 'exact', differs: [] } : { file: null, match: 'none', differs: [] },
+  ...picks,
 })
-const input = (l: Library | null, over: Partial<LineInput> = {}): LineInput => ({ lib: l, cameraOpen: true, profile: 'sun_ha', skips: {}, remembered: {}, run: null, recording: false, ...over })
+const SKIPPED = { file: null, match: 'skipped' as const, differs: [] }
+const input = (l: Library | null, over: Partial<LineInput> = {}): LineInput => ({ lib: l, cameraOpen: true, profile: 'sun_ha', remembered: {}, run: null, recording: false, ...over })
 const by = (steps: Step[], k: string) => steps.find((s) => s.kind === k)!
 
 const dark = file({ file: 'calibration/Sim/darks/d1', kind: 'dark' })
@@ -59,27 +63,65 @@ test('a long flat without its dark leaves the flat dark to do', () => {
   expect(by(s, 'flat_dark').state).toBe('todo')
 })
 
-test('skipping the flat makes the flat dark not needed; a flat that fits is still applied in stage 1 and the step says so', () => {
-  const l = lib([dark, flatNear], dark.file, flatNear.file)
-  const s = stepStates(input(l, { skips: { flat: 'skip' } }))
+test('skipping the flat is the plan: the recorder applies none, so the step is skipped even where a flat fits, and the flat dark is not needed', () => {
+  const l = lib([dark, flatNear], dark.file, null, KEY, { flat: 'skip' }, { flat: SKIPPED })
+  const s = stepStates(input(l))
   expect(by(s, 'flat').state).toBe('skipped')
-  expect(by(s, 'flat').stillApplied).toBe(true)
+  expect(by(s, 'flat').file).toBeNull()
   expect(by(s, 'flat_dark').state).toBe('not_needed')
   expect(by(s, 'flat_dark').why).toBe('no_flat_used')
-  const none = stepStates(input(lib([dark], dark.file, null), { skips: { flat: 'skip' } }))
-  expect(by(none, 'flat').stillApplied).toBe(false)
-  expect(summary(none, false).key).toBe('calline.summary_dark')
+  expect(summary(s, false).key).toBe('calline.summary_dark')
+  // skipping the dark: the dark step is skipped, the flat (taken at the imaging exposure) is still used
+  const d = stepStates(input(lib([dark, flatNear], null, flatNear.file, KEY, { dark: 'skip' }, { dark: SKIPPED })))
+  expect(by(d, 'dark').state).toBe('skipped')
+  expect(by(d, 'flat').state).toBe('ready')
+  expect(summary(d, false).key).toBe('calline.summary_flat')
 })
 
-test('the planet starts with its flat skipped, and one tap undoes it', () => {
-  expect(isSkipped('planet', 'flat', {})).toBe(true)
-  expect(isSkipped('planet', 'flat', { flat: 'use' })).toBe(false)
-  expect(isSkipped('planet', 'dark', {})).toBe(false)
-  expect(isSkipped('sun_ha', 'flat', {})).toBe(false)
-  const s = stepStates(input(lib([dark], dark.file, null), { profile: 'planet' }))
+test('the planet shows its flat as skipped by default, which is only advice: a flat that fits is still applied until Skip is chosen', () => {
+  // nothing stored: the plan is auto and `defaulted` names the flat; a flat in the library fits and the recorder still applies it
+  const fits = lib([dark, flatNear], dark.file, flatNear.file, KEY, { defaulted: ['flat'] })
+  const s = stepStates(input(fits, { profile: 'planet' }))
   expect(by(s, 'flat').state).toBe('skipped')
-  expect(by(s, 'flat_dark').state).toBe('not_needed')
-  expect(by(s, 'dark').state).toBe('ready')
+  expect(by(s, 'flat').defaulted).toBe(true)
+  expect(by(s, 'flat').stillApplied).toBe(true)
+  expect(summary(s, false).key).toBe('calline.summary_dark_flat')
+  // no flat at all: skipped, nothing applied
+  const none = stepStates(input(lib([dark], dark.file, null, KEY, { defaulted: ['flat'] }), { profile: 'planet' }))
+  expect([by(none, 'flat').state, by(none, 'flat').stillApplied, by(none, 'flat_dark').state, by(none, 'dark').state]).toEqual(['skipped', false, 'not_needed', 'ready'])
+  // Automatic stored on purpose ends the advice; an explicit Skip is a real skip
+  expect(by(stepStates(input(lib([dark], dark.file, null, KEY, { flat: 'auto' }), { profile: 'planet' })), 'flat').state).toBe('todo')
+  const hard = stepStates(input(lib([dark, flatNear], dark.file, null, KEY, { flat: 'skip' }, { flat: SKIPPED }), { profile: 'planet' }))
+  expect([by(hard, 'flat').state, by(hard, 'flat').defaulted, by(hard, 'flat').stillApplied]).toEqual(['skipped', false, false])
+  expect(planOf(fits).flat).toBe('auto')
+})
+
+test('a master the person chose is Chosen by you while it fits; when it does not fit nothing is applied and the step says what differs', () => {
+  const mine = file({ file: 'calibration/Sim/darks/d0', kind: 'dark', written_utc: '2026-12-01T10:00:00Z' })
+  const chosen = stepStates(input(lib([dark, mine], mine.file, null, KEY, { dark: { file: mine.file } })))
+  expect(by(chosen, 'dark').state).toBe('chosen')
+  expect(by(chosen, 'dark').file).toBe(mine.file)
+  expect(summary(chosen, false).key).toBe('calline.summary_dark')
+  // the camera's gain moved: the server applies nothing and names the chosen master and what differs
+  const off = file({ ...mine, differs: ['gain'], matches: false })
+  const l = lib([dark, off], null, null, { ...KEY, gain: 120 }, { dark: { file: mine.file } }, { dark: { file: null, match: 'pin_not_fitting', differs: ['gain'], chosen: mine.file } })
+  const d = by(stepStates(input(l)), 'dark')
+  expect(d.state).toBe('no_longer_fits')
+  expect(d.file).toBe(mine.file)
+  expect(d.differs).toEqual(['gain'])
+  expect(d.cure).toEqual({ control: 'gain', word: 'gain', value: 100 })
+  // a chosen master that was deleted is only to do
+  const gone = by(stepStates(input(lib([dark], null, null, KEY, { dark: { file: 'calibration/Sim/darks/x' } }, { dark: { file: null, match: 'pin_missing', differs: [], chosen: 'calibration/Sim/darks/x' } }))), 'dark')
+  expect(gone.state).toBe('todo')
+})
+
+test('a flat dark the person chose is used while it fits the flat, else it says what differs', () => {
+  const fd = file({ file: 'calibration/Sim/darks/fd1', kind: 'dark', flat_for: 'calibration/Sim/flats/f1' })
+  const ok = lib([dark, flatFd, fd], dark.file, flatFd.file, KEY, { flat_dark: { file: fd.file } }, { flat_dark: { file: fd.file, match: 'exact', differs: [] } })
+  expect(by(stepStates(input(ok)), 'flat_dark').state).toBe('chosen')
+  const bad = lib([dark, flatFd, fd], dark.file, flatFd.file, KEY, { flat_dark: { file: fd.file } }, { flat_dark: { file: null, match: 'pin_not_fitting', differs: ['exposure'], chosen: fd.file } })
+  const s = by(stepStates(input(bad)), 'flat_dark')
+  expect([s.state, s.differs]).toEqual(['no_longer_fits', ['exposure']])
 })
 
 test('a step that fitted and no longer does says what differs and offers the one setting that explains it', () => {

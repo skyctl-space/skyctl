@@ -3,7 +3,8 @@ import { PowerSettings } from '../components/PowerSettings'
 import { LANGUAGES, currentLanguage, t } from '../i18n'
 import { registerGroup, registerSection } from './registry'
 import { BoxPage } from './BoxPage'
-import { AdvancedPage, HelpPage, LanguagePage, SecurityPage, SiteSettings } from './pages'
+import { AdvancedPage, HelpPage, LanguagePage, SiteSettings } from './pages'
+import { SecurityPage } from './security/SecurityPage'
 
 /**
  * The sections of the solar UI (ADR 0056), in the order of the list. The pages are the components that More used to hold, unchanged; a
@@ -24,10 +25,11 @@ export function registerSolarSections(): void {
   })
   registerSection({
     id: 'security', title: () => t('settings.security'), icon: 'lock', group: 'box', order: 20, scope: 'box',
-    // no API tells whether a password is set, so the line says where it is set; a later `attention` marks "no password" with one dot
-    summary: () => ({ text: t('settings.security_summary') }),
-    safeDuringRecording: true, danger: true, keywords: ['password', 'pin', 'devices', 'tokens', 'sign in'],
-    render: () => <SecurityPage />,
+    // the gear's one dot (ADR 0056) is this section's: a box with no password needs attention, nothing else does
+    summary: (c) => (c.status?.access?.mode === 'open' ? { text: t('access.summary_open'), tone: 'warn', tag: t('settings.tag_set_it') } : c.status?.access?.mode === 'password' ? { text: t('access.summary_password') } : { text: t('settings.security_summary') }),
+    attention: (c) => c.status?.access?.mode === 'open' && c.status.access.reminder !== false,
+    safeDuringRecording: true, danger: true, keywords: ['password', 'pin', 'devices', 'tokens', 'sign in', 'pair', 'qr', 'phone', 'audit'],
+    render: (c, nav) => <SecurityPage c={c} nav={nav} />,
   })
   registerSection({
     id: 'language', title: () => t('moretab.language'), icon: 'globe', group: 'box', order: 30, scope: 'device',

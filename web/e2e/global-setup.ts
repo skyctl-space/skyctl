@@ -3,7 +3,11 @@
 // test that is about it (tour.spec.ts). Not for a real Pi (E2E_URL): its settings are the owner's.
 export default async function globalSetup() {
   if (process.env.E2E_URL) return
-  const base = `http://127.0.0.1:${process.env.E2E_PORT ?? '18101'}`
-  await fetch(`${base}/api/box`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ setup: { step: 'done' } }) })
-  await fetch(`${base}/api/ui`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: 'ui.tour_seen', value: true }) })
+  const first = Number(process.env.E2E_PORT ?? '18101')
+  // the servers of the security tests (security.spec.ts, one per project) start open and are answered the same way, before their first test sets a password
+  for (const port of [first, first + 1, first + 2]) {
+    const base = `http://127.0.0.1:${port}`
+    await fetch(`${base}/api/box`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ setup: { step: 'done' } }) })
+    await fetch(`${base}/api/ui`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: 'ui.tour_seen', value: true }) })
+  }
 }

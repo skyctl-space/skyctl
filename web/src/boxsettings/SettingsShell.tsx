@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, reportError, Status } from '../api'
+import { useAuth } from '../access/auth'
 import { Modal } from '../components/Modal'
 import { StopAsk, stopAsks, useAskTimeout } from '../components/StatusStrip'
 import { ToneIcon } from '../components/ui'
@@ -65,11 +66,12 @@ function Row({ v, c, on, selected, sheet }: { v: Visible; c: Ctx; on: () => void
   )
 }
 
-export function SettingsShell({ mode, status, storage, openFiles, role = 'admin' }: { mode: string; status: Status | null; storage: StorageData | null; openFiles: (path?: string) => void; role?: Ctx['role'] }) {
+export function SettingsShell({ mode, status, storage, openFiles, role }: { mode: string; status: Status | null; storage: StorageData | null; openFiles: (path?: string) => void; role?: Ctx['role'] }) {
   const hash = useSettingsHash()
+  const auth = useAuth()
   const route = parseHash(hash)
   if (!route) return null
-  return <Open route={route} mode={mode} status={status} storage={storage} openFiles={openFiles} role={role} />
+  return <Open route={route} mode={mode} status={status} storage={storage} openFiles={openFiles} role={role ?? auth.role ?? 'device'} />
 }
 
 function Open({ route, mode, status, storage, openFiles, role }: { route: NonNullable<ReturnType<typeof parseHash>>; mode: string; status: Status | null; storage: StorageData | null; openFiles: (path?: string) => void; role: Ctx['role'] }) {

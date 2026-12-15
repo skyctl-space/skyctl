@@ -165,10 +165,10 @@ const CHATTER: &[&str] = &[
 /// `mount_tracking_changed` is the mount's own flag noticed by the periodic read: when it is noticed, relative to the decisions around it, depends
 /// on the read; the command that changed it is in the mount ledger.
 /// The others are measurements of the machine (how many there are, and whether there is one at all, depends on its speed).
-const IGNORED: &[&str] = &["sun_predicted", "mount_tracking_changed", "frame_gap", "memory", "engine_stalled", "usb_trouble", "buffer_sized", "frames_dropped", "session_log_stopped", "mount_slew_finished", "tracker_reseeded"];
+const IGNORED: &[&str] = &["sun_predicted", "mount_tracking_changed", "frame_gap", "memory", "engine_stalled", "usb_trouble", "buffer_sized", "frames_dropped", "session_log_stopped", "mount_slew_finished", "tracker_reseeded", "tracking_lost", "tracking_found"];
 
 /// The journal of a scenario as a skeleton: one line per decision, in order.
-pub(super) fn event_skeleton(events: &[Value]) -> String {
+pub(super) fn event_skeleton(events: &[Value], scrub_flip_outcome: bool) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut chatter: Vec<String> = Vec::new();
     fn flush(out: &mut Vec<String>, chatter: &mut Vec<String>) {
@@ -186,7 +186,9 @@ pub(super) fn event_skeleton(events: &[Value]) -> String {
         flush(&mut out, &mut chatter);
         // (the mount's tracking flag is not in it: when the engine notes that it changed, against an event, depends on the mount's read; the ledger has the commands)
         let ctx = format!("guide={} capture={}", e["guide"].as_str().unwrap_or("-"), e["capture"].as_str().unwrap_or("-"));
-        let line = format!("{kind} [{}] {ctx} {}", e["severity"].as_str().unwrap_or("-"), brief(&e["detail"], "", 0));
+        let mut detail = e["detail"].clone();
+        if scrub_flip_outcome { scrub_flip(kind, &mut detail) }
+        let line = format!("{kind} [{}] {ctx} {}", e["severity"].as_str().unwrap_or("-"), brief(&detail, "", 0));
         // the same decision again and again (a repeating kind) is one line
         if out.last().is_some_and(|l| l.trim_end_matches('+') == line) {
             if !out.last().unwrap().ends_with('+') { let l = out.pop().unwrap(); out.push(format!("{l}+")) }
@@ -196,6 +198,17 @@ pub(super) fn event_skeleton(events: &[Value]) -> String {
     }
     // a run of chatter after the last decision is not written: whether the last line of the journal is one depends on the speed of the machine
     canonical_order(out).join("\n") + "\n"
+}
+
+/// What a flip ENDED in, when the Sun is back in the picture just before it ends (a search that found it): whether the flip's last look judged
+/// the picture, or found the tracker not yet holding the Sun, depends on the speed of the machine. A scenario that pins the search, not the end,
+/// says so (`Scn::scrub_flip_outcome`) and these fields are left out of its `flip_done` and its notice.
+fn scrub_flip(kind: &str, detail: &mut Value) {
+    let Some(o) = detail.as_object_mut() else { return };
+    if kind == "flip_done" {
+        for k in ["result", "summary", "calibration", "turned_over", "turned_over_from", "image_turned_over", "flip_rotation", "framing", "target_px", "post_error_px", "ended_in"] { o.remove(k); }
+    }
+    if kind == "notice" { for k in ["text", "params", "level"] { o.remove(k); } }
 }
 
 /// A notice is raised on its own path, often in the same turn as the event it tells about (`flip_done` and the notice of the flip's result), and
@@ -407,6 +420,10 @@ pub(super) struct Scn {
     pub camera: Arc<Ledger>,
     pub switches: Arc<MountSwitches>,
     checkpoints: Vec<(String, Value)>,
+    /// Leave out how a flip ended (see `scrub_flip`).
+    pub scrub_flip_outcome: bool,
+    /// Top-level keys of the status left out of THIS scenario's checkpoints, each for a race named where it is set (never a global list).
+    pub drop_status: Vec<&'static str>,
     _turn: tokio::sync::SemaphorePermit<'static>,
 }
 
@@ -422,7 +439,7 @@ impl Scn {
         CAMERA_LEDGERS.lock().unwrap().get_or_insert_with(HashMap::new).insert(storage.dir(), camera.clone());
         let sky = SimSky::new();
         let (h, _jh) = spawn_with_sky(storage, Arc::new(AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky.clone());
-        Scn { name, h, sky, dir, mount: Arc::new(Ledger::default()), camera, switches: Arc::new(MountSwitches::default()), checkpoints: Vec::new(), _turn: turn }
+        Scn { name, h, sky, dir, mount: Arc::new(Ledger::default()), camera, switches: Arc::new(MountSwitches::default()), checkpoints: Vec::new(), scrub_flip_outcome: false, drop_status: Vec::new(), _turn: turn }
     }
 
     /// A command, with the rule that the status is published before the reply (a client that gets the reply and reads the status sees the effect).
@@ -489,6 +506,7 @@ impl Scn {
     pub fn checkpoint(&mut self, name: &str) {
         let mut v = serde_json::to_value(&*self.h.status.borrow()).unwrap();
         host_free(&mut v);
+        if let Some(o) = v.as_object_mut() { for k in &self.drop_status { o.remove(*k); } }
         self.checkpoints.push((name.to_string(), status_shape(&v, "")));
     }
 
@@ -498,7 +516,7 @@ impl Scn {
         tokio::time::sleep(Duration::from_millis(300)).await;
         let events = self.h.journal.since(0, 2000).events;
         let mut parts: Vec<(String, String)> = vec![
-            ("events.txt".into(), event_skeleton(&events)),
+            ("events.txt".into(), event_skeleton(&events, self.scrub_flip_outcome)),
             ("mount.txt".into(), mount_trace(&self.mount.entries())),
             ("camera.txt".into(), camera_trace(&self.camera.entries())),
             ("files.txt".into(), file_tree(&self.dir.join("data"))),

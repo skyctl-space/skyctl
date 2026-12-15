@@ -5,6 +5,8 @@ import { t } from '../i18n'
 import { Done } from './steps/Done'
 import { Mode } from './steps/Mode'
 import { Name } from './steps/Name'
+import { PasswordStep } from './steps/Password'
+import { PhoneStep } from './steps/Phone'
 import { Place } from './steps/Place'
 import { Welcome } from './steps/Welcome'
 import { HopReturn, takeReturn } from './location'
@@ -15,13 +17,16 @@ import type { BoxInfo, ServerStep, StepId } from './types'
  * The first-run wizard (ADR 0060 to 0063): a full-screen sheet on a phone, a centred panel with the list of steps at its left on a wide screen (the
  * `Modal` of Files and Settings). The state is on the box (`status.setup.step`): closing the page, the location hop or a power cut resumes at the same
  * step on any device; everything can be skipped; a box that is `done` never shows it (unless the person asks: Settings > Box > Run setup again).
- * The password and the phone steps are reserved for the security slice and do not appear.
+ * The password and the phone steps (ADR 0064, 0065) come after the place: a box that does not move the setup step to them yet (an older server) is still
+ * walked through them, only its step stays where it was.
  */
-const RANK: Record<string, number> = { name: 0, mode: 1, location: 2, password: 2, phone: 2, done: 3 }
+const RANK: Record<string, number> = { name: 0, mode: 1, location: 2, password: 3, phone: 4, done: 5 }
 const LISTED: { id: StepId; label: () => string }[] = [
   { id: 'name', label: () => t('setup.step_name') },
   { id: 'mode', label: () => t('setup.step_mode') },
   { id: 'location', label: () => t('setup.step_place') },
+  { id: 'password', label: () => t('setup.step_password') },
+  { id: 'phone', label: () => t('setup.step_phone') },
   { id: 'done', label: () => t('setup.step_done') },
 ]
 
@@ -37,7 +42,7 @@ function Sheet({ status, ret, setRet, onTour, onCamera }: { status: Status; ret:
   const start = status.setup?.step ?? 'name'
   // "Run setup again" on a box that is done: nothing moves the setup step
   const [rerun] = useState(() => start === 'done' && !isFinished())
-  const [step, setStep] = useState<StepId>(() => (ret ? 'location' : isFinished() ? 'done' : rerun ? 'name' : start === 'mode' ? 'mode' : start === 'location' ? 'location' : 'welcome'))
+  const [step, setStep] = useState<StepId>(() => (ret ? 'location' : isFinished() ? 'done' : rerun ? 'name' : start === 'mode' ? 'mode' : start === 'location' ? 'location' : start === 'password' ? 'password' : start === 'phone' ? 'phone' : 'welcome'))
   const [box, setBox] = useState<BoxInfo | null>(null)
   const server = useRef(start)
   const panel = useRef<HTMLDivElement>(null)
@@ -55,7 +60,16 @@ function Sheet({ status, ret, setRet, onTour, onCamera }: { status: Status; ret:
     if (to === 'done' && !rerun) setFinished(true) // the box says done a moment before the last screen is drawn: the sheet stays
     if (!Object.keys(body).length) return
     try {
-      const r = await api<BoxInfo>('PUT', '/box', body)
+      let r: BoxInfo
+      try {
+        r = await api<BoxInfo>('PUT', '/box', body)
+      } catch (e) {
+        // a server that does not know the password and phone steps yet refuses to move to them: the wizard still goes on, the step stays where it was
+        if ((to !== 'password' && to !== 'phone') || !body.setup) throw e
+        delete body.setup
+        if (!Object.keys(body).length) return
+        r = await api<BoxInfo>('PUT', '/box', body)
+      }
       setBox(r)
       server.current = r.setup.step
     } catch (e) {
@@ -70,7 +84,8 @@ function Sheet({ status, ret, setRet, onTour, onCamera }: { status: Status; ret:
   }
   const finish = (to: 'tour' | 'camera') => { setRet(null); setFinished(false); if (to === 'tour') onTour(); else onCamera() }
   const at = LISTED.findIndex((s) => s.id === step)
-  const progress = at >= 0 && at < 3 ? <p className="wiz-progress" data-testid="setup-progress">{t('setup.progress', { n: at + 1, total: 3 })}</p> : null
+  const steps = LISTED.length - 1 // the last screen is the summary, not a step
+  const progress = at >= 0 && at < steps ? <p className="wiz-progress" data-testid="setup-progress">{t('setup.progress', { n: at + 1, total: steps })}</p> : null
   const props = { status, box, rerun, save, go: setStep, progress, ret, onRetDone: () => setRet(null), onClose: close }
 
   return (
@@ -89,6 +104,8 @@ function Sheet({ status, ret, setRet, onTour, onCamera }: { status: Status; ret:
           {step === 'name' && <Name {...props} />}
           {step === 'mode' && <Mode {...props} />}
           {step === 'location' && <Place {...props} />}
+          {step === 'password' && <PasswordStep {...props} />}
+          {step === 'phone' && <PhoneStep {...props} />}
           {step === 'done' && <Done {...props} onFinish={finish} />}
         </div>
       </div>

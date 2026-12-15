@@ -25,6 +25,17 @@ pub fn set(file: &Path, key: &str, value: Value) -> Result<(), String> {
         .map_err(|e| format!("cannot save settings to {}: {e}", file.display()))
 }
 
+/// Changes the whole file in one locked read-modify-write (two writers of different keys never lose each other's change).
+pub fn update(file: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Result<(), String> {
+    let _guard = WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut m = read(file);
+    change(&mut m);
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&Value::Object(m)).unwrap_or_default())
+        .and_then(|_| std::fs::rename(&tmp, file))
+        .map_err(|e| format!("cannot save settings to {}: {e}", file.display()))
+}
+
 /// The first start under the new name (ADR 0059): when `skyctl.json` does not exist yet and the settings file of the old name sits next to it, the old
 /// one is COPIED (never renamed, so a rollback to the old package finds its file as it was). Returns the file it copied from.
 // rustflare-legacy:begin

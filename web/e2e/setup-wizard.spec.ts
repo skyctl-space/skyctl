@@ -6,6 +6,14 @@ import { resetSimulators } from './reset'
 // The location hop's routes (`/api/site/handshake*`) are not in this server yet: the nonce check is answered by the test.
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
+/** The password and phone steps after the place: skip the password (and say yes to the cost), then finish. */
+async function throughSecurity(page: Page) {
+  await expect(page.getByTestId('setup-password')).toBeVisible()
+  await page.getByRole('button', { name: 'Skip for now' }).click()
+  await page.getByTestId('skip-anyway').click()
+  await expect(page.getByTestId('setup-phone')).toBeVisible()
+  await page.getByRole('button', { name: 'Finish', exact: true }).click()
+}
 const setStep = (page: Page, step: string) => post(page, '/debug/sim-box-setup', { step })
 const wizard = (page: Page) => page.getByRole('dialog', { name: 'Set up SkyCtl', exact: true })
 const boxState = async (page: Page) => (await (await page.request.get('/api/box')).json()) as { name: string; setup: { step: string } }
@@ -59,6 +67,7 @@ test('a new box opens the wizard at the welcome screen and walks name, mode and 
   await expect(page.getByTestId('setup-site')).toContainText('40.0000, -105.0000')
   expect((await boxState(page)).setup.step).toBe('location')
   await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await throughSecurity(page)
 
   // done: what was set, one next step
   await expect(page.getByTestId('setup-done')).toContainText('Garden scope is ready')
@@ -93,6 +102,7 @@ test('Skip on the place step finishes without a site; Not now closes the wizard 
   await page.goto('/')
   await expect(page.getByTestId('setup-place')).toBeVisible()
   await page.getByRole('button', { name: 'Skip', exact: true }).click()
+  await throughSecurity(page)
   await expect(page.getByTestId('setup-done')).toBeVisible()
   await expect.poll(async () => (await boxState(page)).setup.step).toBe('done')
   await page.getByRole('button', { name: 'Open the Camera tab' }).click()
