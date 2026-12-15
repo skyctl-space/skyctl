@@ -118,6 +118,7 @@ export function ModeSwitch({ status }: { status: Status | null }) {
   const inSync = have === want
   const put = useRef<string | null>(null)
   const justPut = useRef(false)
+  const pressed = useRef<string | null>(null)
   useEffect(() => {
     if (!camKey || !exp || !inSync || !idle) return
     const k = `${camKey}|${mode}`
@@ -125,6 +126,11 @@ export function ModeSwitch({ status }: { status: Status | null }) {
     put.current = k
     justPut.current = true // the exposure shown now is the one before this was put back: not what to remember
     const s = settingFor(camKey, mode)
+    // a press already put the mode's setting back (setMode): doing it again here, when the server has followed, would overwrite what was set
+    // in between (by the user or through the API, #474)
+    const pressedNow = pressed.current === k
+    pressed.current = null
+    if (s && pressedNow) return
     if (s) applySetting(s, { exposureUs: exp.value, stretch })
     else remember(camKey, mode, { exposureUs: exp.value, stretch })
   }, [camKey, mode, inSync, idle]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -135,7 +141,7 @@ export function ModeSwitch({ status }: { status: Status | null }) {
   }, [camKey, mode, exp?.value, stretch, inSync, idle]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!exp) return null
   const opt = (id: 'video' | 'long', text: string, name: string) => (
-    <button type="button" role="radio" aria-checked={mode === id} aria-label={name} className={mode === id ? 'on' : ''} disabled={!idle} onClick={() => { pushWanted.current = true; setMode(id, { exposureUs: exp.value, stretch }, camKey) }}>{text}</button>
+    <button type="button" role="radio" aria-checked={mode === id} aria-label={name} className={mode === id ? 'on' : ''} disabled={!idle} onClick={() => { pushWanted.current = true; if (camKey && id !== mode) pressed.current = `${camKey}|${id}`; setMode(id, { exposureUs: exp.value, stretch }, camKey) }}>{text}</button>
   )
   return (
     <div className="seg mode-seg" role="radiogroup" aria-label={tx('longexposure.exposure_mode')} data-tour="exposure-mode">
