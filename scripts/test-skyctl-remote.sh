@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests packaging/skyctl-remote (ADR 0100, P6.S3.3): the helper runs as root and may be started by the service account, so it must refuse every verb but its
+# Tests packaging/skyctl-remote (ADR 0069, P6.S3.3): the helper runs as root and may be started by the service account, so it must refuse every verb but its
 # two, take no extra argument, and pin Tailscale's apt source to the systems the project names. Nothing is installed and nothing touches the network: the
 # verb check runs before anything else, and the source functions are cut out of the helper (between the tailscale-source markers) and run as they are.
 # Run by the CI job "Docs, translations and script checks" and, with the installed copy, by the amd64 install test.

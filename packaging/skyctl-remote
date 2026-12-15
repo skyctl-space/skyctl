@@ -1,5 +1,5 @@
 #!/bin/sh
-# SkyCtl's remote-access helper (ADR 0100, P6.S3.3). Runs as root, started by systemd as the template unit skyctl-remote@<verb>.service, which the
+# SkyCtl's remote-access helper (ADR 0069, P6.S3.3). Runs as root, started by systemd as the template unit skyctl-remote@<verb>.service, which the
 # polkit rule of the package lets the service account start for these two instances and nothing else. It takes ONE argument, a fixed verb, and refuses
 # everything else; it reads nothing from the caller (no environment, no file the caller can write, no further argument).
 #

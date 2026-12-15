@@ -1,4 +1,4 @@
-//! Tailscale on the box, driven by the app (ADR 0100, P6.S3.3): install it, let the service account drive it, sign in, serve, stop serving, sign out.
+//! Tailscale on the box, driven by the app (ADR 0069, P6.S3.3): install it, let the service account drive it, sign in, serve, stop serving, sign out.
 //!
 //! Two kinds of command, kept apart on purpose:
 //! - what needs root (adding Tailscale's signed apt source, installing the package, `tailscale set --operator=<account>`) is done by

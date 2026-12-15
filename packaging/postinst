@@ -204,7 +204,7 @@ RULE
         chmod 644 "$HOSTNAME_RULE"
         mv -f "$HOSTNAME_RULE" /etc/polkit-1/rules.d/50-skyctl-hostname.rules
         # lets the recorder start the two instances of the remote-access helper (install Tailscale from its own signed apt source; let this account run
-        # `tailscale login`, `serve` and `logout`), only "start", and nothing else (ADR 0100). The helper runs as root and takes only those two verbs.
+        # `tailscale login`, `serve` and `logout`), only "start", and nothing else (ADR 0069). The helper runs as root and takes only those two verbs.
         # Written to a temporary file and moved into place, like the host-name rule.
         REMOTE_RULE=$(mktemp /etc/polkit-1/rules.d/.50-skyctl-remote.XXXXXX)
         cat > "$REMOTE_RULE" <<RULE
