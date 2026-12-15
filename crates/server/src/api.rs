@@ -239,7 +239,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/optics/setups/:name/apply", post(setup_apply))
         .route("/api/startup", put(startup_put))
         .route("/api/ui", get(ui_get).put(ui_put))
-        .route("/api/preview", get(preview_get).put(preview_put));
+        .route("/api/preview", get(preview_get).put(preview_put))
+        .route("/api/box/hostname", put(crate::hostname::put));
     let app = if state.opts.test_routes {
         app.merge(test_routes())
     } else {

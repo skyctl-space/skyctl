@@ -1,6 +1,6 @@
 # Phone setup: the Home Screen app and the password
 
-SkyCtl serves plain HTTP on port 8080 and, by default, has no password. That works on your own Wi-Fi: open `http://<pi-name>.local:8080` on the phone. This page covers what is worth doing on the phone and the optional password.
+SkyCtl serves plain HTTP on port 80 and port 8080 and, by default, has no password. That works on your own Wi-Fi: open `http://<pi-name>.local` on the phone (with `:8080` it works too). This page covers what is worth doing on the phone and the optional password.
 
 ## The phone's own location
 
@@ -10,7 +10,7 @@ SkyCtl serves plain HTTP on port 8080 and, by default, has no password. That wor
 
 **iPhone and iPad** (use Safari):
 
-1. Open `http://<pi-name>.local:8080`, tap the **Share** button (the square with an arrow).
+1. Open `http://<pi-name>.local`, tap the **Share** button (the square with an arrow).
 2. Scroll the sheet and tap **Add to Home Screen**.
 3. Leave the name as *SkyCtl* (you can change it) and tap **Add**. If you see an **Open as Web App** switch, leave it on.
 
@@ -18,7 +18,7 @@ The SkyCtl icon is now on the Home Screen and opens full screen, with no address
 
 **Android** (use Chrome): open the **menu** (three dots, top right) and tap **Add to Home screen**. On a plain `http://` page Chrome makes a shortcut and may not offer **Install app** (that needs a secure page), so the page can open with the browser bars. Keep the screen on while you observe: Settings > Display > **Screen timeout** to the longest, or use your phone's *keep screen on* setting.
 
-**If `<pi-name>.local` does not open on your Android phone.** Some Android versions do not resolve `.local` names. Use the Pi's IP address instead (`http://<address>:8080`) and give the Pi a fixed address in your router (a *DHCP reservation*), so the address does not change.
+**If `<pi-name>.local` does not open on your Android phone.** Some Android versions do not resolve `.local` names. Use the Pi's IP address instead (`http://<address>`, or `http://<address>:8080`) and give the Pi a fixed address in your router (a *DHCP reservation*), so the address does not change.
 
 **A computer:** Chrome and Edge can install the page as an app from the address bar's install icon only on a secure page; on plain `http://` just use the page in a browser tab.
 

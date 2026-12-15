@@ -21,7 +21,7 @@ echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg 
 sudo apt update && sudo apt install skyctl
 ```
 
-Then open `http://localhost:8080/` on the computer itself, or `http://<its name>.local:8080/` from a phone on the same network (the package recommends `avahi-daemon`, which gives the `.local` name). The Home Screen app and the password are in [Phone setup](phone-setup.md); the rest of the [installation guide](install.md) applies from step 3 on.
+Then open `http://localhost:8080/` on the computer itself, or `http://<its name>.local/` from a phone on the same network (the package recommends `avahi-daemon`, which gives the `.local` name and lets SkyCtl announce itself; without it the box still answers at its address). A manual run of `skyctl-server` as a normal user cannot bind port 80: it serves on 8080 alone and logs `port_fallback`. The Home Screen app and the password are in [Phone setup](phone-setup.md); the rest of the [installation guide](install.md) applies from step 3 on.
 
 ### The dependencies, by apt
 
@@ -46,7 +46,7 @@ QHY, ToupTek, Player One and ZWO libraries all ship in the package (`/opt/skyctl
 These are reports about desktop systems in general, not yet seen with SkyCtl: look here if a device does not appear.
 
 - **A serial device vanishes** (a mount's USB adapter, the Gemini focuser: a CH340 chip). Some desktops run **`brltty`** (a braille-display service), which claims that chip. If `ls /dev/ttyUSB*` shows nothing though `lsusb` lists the adapter, try `sudo apt remove brltty`. **ModemManager** can also probe serial ports for a while after plugging in.
-- **The firewall.** Ubuntu desktops often run `ufw`: `sudo ufw allow 8080/tcp` if the page does not open from the phone (check with `sudo ufw status`).
+- **The firewall.** Ubuntu desktops often run `ufw`: `sudo ufw allow 80/tcp` and `sudo ufw allow 8080/tcp` if the page does not open from the phone (check with `sudo ufw status`).
 - **Suspend and the lid.** Use *Keep the computer awake* as above, or turn off automatic suspend in the desktop's power settings. Whether the recorder may take the lid-switch lock is decided by polkit: if the section says *logind refused the lock*, the [hardware checklist](../project/hardware-checklist.md) says what to add.
 - **The drive.** A desktop mounts USB drives under your login (`/media/<you>/...`), which is why the installer runs the recorder as the person who installed it. Select the drive in *Settings, Storage*; eject it there before unplugging.
 

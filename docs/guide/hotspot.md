@@ -29,7 +29,7 @@ sudo skyctl-hotspot down                     # off now, back to the previous Wi-
 sudo skyctl-hotspot status
 ```
 
-On the iPhone: Settings > Wi-Fi > join *SkyCtl*, then open `http://10.42.0.1:8080`. `http://<pi-name>.local:8080` usually works too.
+On the iPhone: Settings > Wi-Fi > join *SkyCtl*, then open `http://10.42.0.1` (or `http://10.42.0.1:8080`). `http://<pi-name>.local` usually works too.
 
 With `--keep` there is nothing to bring the Pi back to your home network except `down` or a reboot (the profile never auto-connects), so run it from the phone's ssh app or keep the default time limit while you are testing.
 

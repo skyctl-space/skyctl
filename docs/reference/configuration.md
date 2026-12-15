@@ -20,7 +20,7 @@
 
 | Variable | Meaning |
 |---|---|
-| `SKYCTL_BIND` | Address and port for plain HTTP (default `0.0.0.0:8080`) |
+| `SKYCTL_BIND` | Address and port for plain HTTP. Not set (the default): port 80 and port 8080 on all interfaces, port 80 only if it can be bound (else 8080 alone, with a `port_fallback` line in the log and the journal). Set: ONLY that address |
 | `SKYCTL_DATA_DIR` | Default capture folder on the SD card. A drive chosen in the UI takes precedence |
 | `SKYCTL_PASSWORD` | Password for the UI and API (HTTP Basic, any user name). On a plain http page the password is not encrypted: use it on a network you trust |
 | `SKYCTL_CONFIG`, `SKYCTL_WEB_DIR` | The settings file and the folder of the web UI (the service runs in `/var/lib/skyctl`, so the default `skyctl.json` lands there; the package sets the web folder) |

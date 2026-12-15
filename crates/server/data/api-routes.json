@@ -1153,5 +1153,12 @@
   "tag": "read",
   "summary": "The newest diagnostic file (.tgz), personal data removed",
   "description": "The newest diagnostic file (.tgz): lsusb, dmesg, logs, the camera test and the crashes the recorder caught. Coordinates, tokens and serial numbers are removed."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/box/hostname",
+  "tag": "settings",
+  "summary": "Renames the box on the network (its host name) to a unique name, with the person's consent.",
+  "description": "Renames the host name through systemd-hostnamed: `{\"hostname\": \"skyctl-1a2b\"}` (lower case letters, digits and hyphens, 1 to 63; left out, the default `skyctl-` and 4 characters of the box id). Refused with 409 while a recording runs, and for a host name the person chose (only a stock default such as `raspberrypi`, or a name another host on the network already holds, is renamed). Answer `{hostname, mdns_name}`; the old name stops answering, so the page reloads at the new one."
  }
 ]
