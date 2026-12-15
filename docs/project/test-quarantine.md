@@ -6,6 +6,10 @@ A Playwright test is quarantined by `@quarantine` in its title; a Rust test by `
 
 ## Quarantined now
 
+### 0b. (quarantined 2026-12-15, issue #555) `tour.spec.ts`: *the panel does not cover the control it lights, on every step of the first guide* (Playwright)
+
+Step 10 (the Settings control, `[data-tour='settings-security']`) failed on desktop twice in a row, with and without a retry, in a run of #561 on the Colima runner, and was flaky on the phone project in two earlier runs of the same branch. It does not involve the flip overlay (none is armed in that test). Suspected cause: the tour panel's placement before the header has settled (a race in the page). Quarantined by the owner's rule: fixed with the others in one job at the end of the day (#555 is the list).
+
 ### 0. (quarantined 2026-12-15, issue #555) `box-page.spec.ts`: *the name is edited, discarded and saved; the list row and the box agree* (Playwright)
 
 The merge queue run for #536 failed it twice (desktop, shard 3, the first test on a fresh server): `box-name-save` was enabled with nothing typed. Suspected cause: the Box page compares the draft with the saved name before the box has loaded (a race in the page, not the test). Quarantined at once by the owner's rule: a test that needs triage leaves the gate and is fixed with the others in one job at the end of the day (#555 is the list). Fix it, take `@quarantine` off, and move the entry to *Back in the gate*.
