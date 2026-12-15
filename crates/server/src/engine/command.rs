@@ -1,0 +1,270 @@
+use super::*;
+
+pub enum Command {
+    ListCameras,
+    ListFilterWheels,
+    OpenFilterWheel { driver: String, id: String },
+    CloseFilterWheel,
+    /// Turn the filter wheel to a slot (from 0) or to the filter of that name.
+    FilterWheelSelect { slot: Option<u32>, name: Option<String> },
+    /// Filter names by slot and, for a wheel that takes it, its slot count.
+    FilterWheelSettings { names: Option<Vec<String>>, slots: Option<u32> },
+    ListRotators,
+    OpenRotator { driver: String, id: String },
+    CloseRotator,
+    /// Turn the rotator: to a mechanical angle (`to`), to a sky position angle (`sky`) or by an amount from where it is (`by`); exactly one.
+    RotatorMove { to: Option<f64>, by: Option<f64>, sky: Option<f64> },
+    RotatorHalt,
+    /// The direction and the name of the open rotator.
+    RotatorSettings { reverse: Option<bool>, label: Option<String> },
+    /// Says the picture is NOW at this sky position angle: the offset between the rotator's angle and the sky is kept.
+    RotatorSync { sky_deg: f64 },
+    ListFlatCovers,
+    OpenFlatCover { driver: String, id: String },
+    CloseFlatCover,
+    /// Open (`true`) or close the flat cover's cap.
+    FlatCoverCap { open: bool },
+    /// The flat light on or off, and/or its brightness.
+    FlatCoverLight { on: Option<bool>, brightness: Option<u32> },
+    ListFocusers,
+    OpenFocuser { driver: String, id: String },
+    CloseFocuser,
+    /// Move to a position (`to`) or by a number of steps from where it is (`by`, negative is inward). One of the two.
+    FocuserMove { to: Option<u32>, by: Option<i32> },
+    FocuserHalt,
+    /// Remember the focuser's position for the active optical setup.
+    FocuserSavePosition,
+    /// Sweep the focuser across `span` steps either side of where it is in `points` steps, score each with the focus assist and go to the peak.
+    AutofocusStart { span: Option<u32>, points: Option<u32>, bursts: Option<u32> },
+    AutofocusStop,
+    /// Eclipse mode (`auto`, `off`, `force`) and the automatic eclipse trace.
+    SetEclipse { mode: Option<String>, trace: Option<bool> },
+    /// The next eclipse of the Sun at the site within `days` that is above the horizon at its middle, with its contact times (good to about a minute).
+    EclipseNext { days: f64 },
+    /// Tell the mount that where it points now is where `target` (`sun`, `moon`, `mars`, `jupiter`, `saturn`) is: the object must be centred in the picture.
+    MountSync { target: String, allow_unsynced_clock: bool },
+    /// The mount's pointing offset (ADR 0047): `learn` takes the centred object now, `clear` forgets what was learned.
+    PointingOffset { learn: bool, clear: bool },
+    /// Plate solve the picture on the screen (in the background): where does it point, and how far is the mount from that. Moves nothing.
+    /// Plate solve the picture on the screen. `blind`: without the optical setup's scale (the focal length is unknown or wrong).
+    PlateSolve { blind: bool },
+    /// Stops the plate solve that is running (the solver program is killed and its files removed). Answers an error if none runs.
+    SolveCancel,
+    /// For tests and the demo: the scale (arcsec per pixel) the simulated solve answers; None the optical setup's own.
+    SimSolveScale { scale: Option<f64> },
+    /// For tests: how many seconds the simulated solve takes (so Cancel can be pressed while it runs); 0 answers at once.
+    SimSolveDelay { seconds: f64 },
+    /// After a solve: tell the mount where the picture points (and with `goto`, then Go to that target: `moon`, `sun`, a planet).
+    SolveSync { goto: Option<String>, allow_unsynced_clock: bool },
+    /// The longest focal length and the storage limit for plate solving's index files.
+    SolverSettings { settings: crate::solverdata::SolverSettings },
+    /// `start` or `stop` the background download of the index files.
+    SolverDownload { action: String },
+    /// Arm or disarm powering the Pi off when a recording finishes by itself (never when it is stopped, and never with the cooler on).
+    SetPowerOff { enabled: bool },
+    /// Arm or disarm switching the camera's cooler off when a recording finishes by itself.
+    SetCoolerOffWhenDone { enabled: bool },
+    /// Rehearse an eclipse on the simulated camera: `start` (mode `total` with a totality of `totality_s`, or `partial` with a maximum cover of
+    /// `depth_pct`; `speed` times faster than real) or `stop`.
+    EclipseRehearsal { action: String, mode: Option<String>, totality_s: Option<f64>, depth_pct: Option<f64>, speed: Option<f64> },
+    /// Settings the focuser keeps; fields left out stay as they are. `position` calls the current position that number (a new zero).
+    FocuserSettings { max_step: Option<u32>, backlash: Option<u32>, reverse: Option<bool>, beep: Option<bool>, position: Option<u32> },
+    OpenCamera { driver: String, id: String },
+    CloseCamera,
+    SetControl { id: String, value: f64 },
+    /// Cooler on/off, target temperature, fan, anti-dew heater. Switching off is immediate.
+    SetCooler { req: skyctl_core::CoolerRequest },
+    ConnectMount { driver: String, device: Option<String> },
+    DisconnectMount,
+    /// `enabled: None` with a rate changes the rate only and leaves tracking as it is (on or off)
+    MountTracking { enabled: Option<bool>, rate: Option<TrackingRate> },
+    /// `lease_ms`: a dead-man lease for a held move (issue #446, `PAD_LEASE_MIN_MS` to `PAD_LEASE_MAX_MS`): the axis is stopped when no renewal (the same request again) comes in time.
+    MountSlew { axis: Axis, speed: f64, lease_ms: Option<u64>, renew: bool },
+    MountStop,
+    /// Moves the mount to its home (zero) position; the API asks for explicit confirmation.
+    MountHome,
+    /// Finds the mount's mechanical zero with its homing sensors (iOptron `:MSH#`) and makes it the new zero. Moves the mount.
+    MountSearchHome,
+    /// Sync site and time, slew to the target's current position, then switch tracking on at the target's rate. Moves the mount.
+    /// `target`: "sun" (the default) or a body id (moon, mars, jupiter, saturn). Below the horizon only with `allow_below_horizon`.
+    MountGoto { target: String, allow_unsynced_clock: bool, allow_below_horizon: bool },
+    /// Observer site (decimal degrees, east-positive longitude).
+    SetSite { latitude: f64, longitude: f64 },
+    /// Sends the Pi's saved site and clock to the mount (`Mount::set_site_time`) and reads them back. Moves nothing.
+    SyncSiteTime,
+    /// Switches the automatic site and time sync on connecting on or off (saved in the settings file; on by default).
+    SetAutoSiteSync { enabled: bool },
+    /// Test hook, simulator only: what the simulated mount holds as its site and clock.
+    /// Test hook, simulated camera only: the camera drops as if unplugged.
+    SimCameraDrop,
+    /// Test hook (no route): while on, the engine does not read frames from the simulated camera, so it opens and gives no picture.
+    SimCameraSilent { on: bool },
+    /// Resume an interrupted sequence by itself: the switch and the window (minutes) a plan may wait (issue #299).
+    SetSequenceResume { enabled: Option<bool>, window_min: Option<u32> },
+    /// Cancels a resume that is pending ("Resuming in N s"): the plan is forgotten.
+    CancelSequenceResume,
+    /// Test hook, simulated camera only: what the power readings say (a battery, an under-voltage), instead of the machine's own.
+    SimPower { battery_percent: Option<f64>, charging: bool, on_ac: bool, undervoltage: bool, input_v: Option<f64>, can_sleep: bool, has_lid: bool, clear: bool },
+    /// Sets the power choices: the awake mode, the low-battery stop and the under-voltage stop.
+    SetPowerSettings { patch: serde_json::Value },
+    SimMountClock { time_offset_s: i64, latitude_deg: Option<f64>, longitude_east_deg: Option<f64> },
+    /// Meridian flip assist. `record_only`: just remember the pointing and Sun position. `restore`: the flip was done by
+    /// hand, GoTo the recorded pointing and re-centre. Otherwise: record, GoTo (the mount turns over if it decides to), re-centre.
+    StartFlip { record_only: bool, restore: bool },
+    /// Debugging: engine internals as JSON.
+    DebugState,
+    /// Test hook: shortens the limits of the flip's search for the target (seconds: whole search, dark without a break) and, when asked, makes the
+    /// darkness judge trust the light it sees now as its reference, as it does after a minute of analysis (so a test does not depend on how long the engine has been up).
+    #[cfg(test)]
+    TestFlipSearch { total_s: Option<f64>, dark_s: Option<f64>, settle_light_reference: bool },
+    /// Sets the frame level the flip's search sees (None: the camera's own).
+    #[cfg(test)]
+    TestFlipLevel { level: Option<f64> },
+    CalibrationLibrary,
+    /// Debugging: save the latest frame and a note now; returns the path under the storage folder.
+    DebugSnapshot,
+    /// Save the frame and a note whenever tracking is lost (debugging).
+    SetLostFrames { enabled: bool },
+    /// Keep the individual frames of a new dark or flat next to its master (debugging; off by default, ADR 0033).
+    SetKeepCalibrationFrames { enabled: bool },
+    /// Automatic meridian flip on/off and its timing (minutes before the meridian to record, minutes after to flip).
+    SetAutoFlip { enabled: bool, record_min: f64, flip_min: f64 },
+    /// Turning frames over after a flip that turned the mount over (issue #81); a field left out stays as it is.
+    SetFlipRotation { rotate_recordings: Option<bool>, rotate_live: Option<bool> },
+    /// Region of interest: either centred, covering `fraction` of the sensor in each direction (1.0 = full frame), or a custom `region`
+    /// in sensor pixels. The engine rounds it to what the camera takes and answers with the effective region.
+    SetRoi { fraction: Option<f64>, region: Option<skyctl_core::Roi> },
+    /// The camera's hardware binning (1, 2, 3 or 4 where it accepts them). Reads out the whole sensor again; not while recording.
+    SetBinning { bin: u32 },
+    /// Changes the camera's read mode (an index of the list the status gives under `camera.choices`); remembered per camera.
+    SetReadMode { index: usize },
+    /// Long exposure mode: the camera exposes only when asked (`Expose`), not continuously. Refused while tracking or guiding runs (they need the live picture).
+    SetManualExposure { enabled: bool },
+    /// One exposure at the current settings, shown on the live view and kept as the picture a plate solve uses. Needs manual exposure on.
+    Expose,
+    /// Saves the picture the last exposure gave (no new exposure), as FITS or PNG.
+    SaveLastExposure { format: Option<String> },
+    /// Opt-in session log (JSON lines plus small frames) for regression fixtures.
+    SetSessionLog { enabled: bool, frame_every_s: Option<f64> },
+    /// Disc frame plus a `factor` times longer exposure for prominences, and their composite.
+    CaptureProminence { name: Option<String>, factor: f64 },
+    /// Master dark from `frames` frames at the current exposure and gain.
+    CaptureDarks { name: Option<String>, frames: u32 },
+    /// Master dark at a flat's own exposure, gain and offset (cap on), linked to that flat (default: the flat in the live view).
+    CaptureFlatDarks { flat: Option<String>, frames: u32 },
+    SetDarkApplied { enabled: bool },
+    /// Prominence view: mask the Sun's disc in the live view (display only).
+    SetCoronagraph { enabled: bool, scale: f64 },
+    /// What is being imaged: one of `status::PROFILES`.
+    SetProfile { id: String },
+    /// White balance of a colour camera: mode off / auto / manual, manual red and blue gains (green = 1).
+    SetColour { mode: String, r: f64, b: f64 },
+    /// Focus assist on or off; `reset` clears the history and the best score.
+    SetFocus { enabled: bool, reset: bool },
+    /// Rebuild `catalog.json` in the recording folders under `path` (a day or one folder, relative to the storage folder; none: every day).
+    RefreshCatalog { path: Option<String> },
+    /// Copy the calibration files a folder's catalog names into the folder (`calibration/`) and point the catalog at the copies.
+    ExportCatalog { path: String },
+    /// The tags used in folder and file names (cameras and optical setups), and the rename of one.
+    GetTags,
+    SetTag { scope: String, full: String, tag: String },
+    /// Guiding tuning; takes effect the next time guiding starts.
+    SetGuideParams { window_s: f64, deadband_px: f64, gain: f64, speed: f64, fast_speed: f64, fast_above_px: f64, pause_while_recording: Option<bool> },
+    /// Switch flat-field correction of the live view on or off (a master flat must exist).
+    SetFlatApplied { enabled: bool },
+    StartTracking { mode: String, x: Option<f64>, y: Option<f64>, radius: Option<f64> },
+    StopTracking,
+    Calibrate,
+    /// `center`: steer the target to the frame centre instead of holding the current position.
+    StartGuiding { center: bool },
+    StopGuiding,
+    CaptureSingle { name: Option<String>, format: Option<String> },
+    /// One burst (`interval_s` = None) or a schedule of bursts, recorded through the RAM buffer.
+    /// `frames` / `seconds`: when a burst ends. `interval_s`: start-to-start spacing. `bursts`: None = until stopped.
+    /// HDR bracketing: cycle through lanes (own exposure, own directory); `cycles` None = until stopped.
+    CaptureLanes { name: Option<String>, kind: Option<String>, cycle_interval_s: Option<f64>, lanes: Vec<LaneSpec>, cycles: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool },
+    CaptureBursts { name: Option<String>, frames: Option<u32>, seconds: Option<f64>, interval_s: Option<f64>, bursts: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool, filter: Option<String> },
+    SetBuffer { mb: u64 },
+    SetAfterBurst { patch: Value },
+    /// Write recordings with O_DIRECT (skipping the page cache) instead of through it; see `skyctl_capture::set_direct_io`.
+    SetDirectIo { enabled: bool },
+    /// A read-only question to the mount (see `Mount::query`), for diagnosing it.
+    MountQuery { what: String },
+    AckNotices { id: Option<u64> },
+    /// Reconnect the last camera and mount automatically at startup (and after a camera error).
+    SetStartup { enabled: bool },
+    CaptureFlats { name: Option<String>, frames: u32, level: Option<f64> },
+    CaptureStop,
+    /// Stops writing but remembers what was recording (with the cycles or bursts that are left): `CaptureResume` carries on.
+    CapturePause,
+    CaptureResume,
+    SetOptics { focal_length_mm: Option<f64>, focal_multiplier: f64, pixel_size_um: Option<f64>, binning: u32 },
+    /// The named optical setups: `{ active, modified, setups }`.
+    ListSetups,
+    /// The sampling report of the optical setup in use (`seeing`: good, average or poor), see `sampling.rs`.
+    OpticsSampling { seeing: String },
+    /// Saves a setup under `name` from `body` (missing fields come from what is in use now).
+    SaveSetup { name: String, body: Value },
+    DeleteSetup { name: String },
+    /// Makes a setup the current optics and profile and re-selects its flat and dark. Moves and starts nothing.
+    ApplySetup { name: String },
+}
+
+pub(super) struct Request {
+    pub(super) cmd: Command,
+    /// The id of the HTTP request that sent it (`X-Request-Id`, ADR 0057): the journal events raised while it runs carry it.
+    pub(super) request_id: Option<String>,
+    pub(super) reply: oneshot::Sender<Reply>,
+}
+
+/// Cloneable handle used by the HTTP layer.
+#[derive(Clone)]
+pub struct Handle {
+    pub(super) tx: mpsc::Sender<Request>,
+    pub status: watch::Receiver<Status>,
+    pub preview: watch::Receiver<Option<Arc<Vec<u8>>>>,
+    /// The engine's last turn: read without the engine thread, so it still works when the engine sleeps in a device call.
+    pub heartbeat: Arc<crate::heartbeat::Heartbeat>,
+    /// The event journal (ADR 0054): every `Engine::event`, with a position.
+    pub journal: Arc<crate::journal::Journal>,
+}
+
+impl Handle {
+    /// The status as the HTTP side must show it: the last published one, with `engine_stalled_s` set from the heartbeat.
+    pub fn status_now(&self) -> Status {
+        let mut s = self.status.borrow().clone();
+        self.mark_stall(&mut s);
+        s
+    }
+
+    /// Sets `engine_stalled_s` on a status (and logs the first sight of a stall).
+    pub fn mark_stall(&self, s: &mut Status) {
+        s.event_head = self.journal.head();
+        s.epoch = self.journal.epoch().to_string();
+        s.server_time_unix_ms = chrono::Utc::now().timestamp_millis();
+        s.server_tz = crate::servertz::current();
+        s.engine_stalled_s = self.heartbeat.stalled_s(crate::heartbeat::STALL_AFTER);
+        if let Some(secs) = s.engine_stalled_s {
+            if self.heartbeat.first_sight() { log::error!("the engine has not turned for {secs:.0} s: a device call is not returning, and the status below is old"); }
+        }
+    }
+
+    pub async fn call(&self, cmd: Command) -> Reply {
+        let (reply, rx) = oneshot::channel();
+        let request_id = crate::idempotency::REQUEST_ID.try_with(|id| id.clone()).ok();
+        self.tx.send(Request { cmd, request_id, reply }).map_err(|_| "engine stopped".to_string())?;
+        rx.await.map_err(|_| "engine stopped".to_string())?
+    }
+}
+
+impl Command {
+    /// The command that starts what `spec` describes, with its name as it is.
+    pub(super) fn from_spec(spec: ResumeSpec) -> Command {
+        Engine::spec_command(spec, "")
+    }
+}
+
+/// The range of the dead-man lease a held pad move may ask for (`lease_ms` of `POST /api/mount/slew`), in milliseconds.
+pub const PAD_LEASE_MIN_MS: u64 = 200;
+
+pub const PAD_LEASE_MAX_MS: u64 = 5000;

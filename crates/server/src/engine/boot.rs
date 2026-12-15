@@ -1,0 +1,409 @@
+use super::*;
+
+pub(super) fn load_power_settings(storage: &Storage) -> crate::power::PowerSettings {
+    crate::config::read(storage.config_file()).get("power").and_then(|v| serde_json::from_value::<crate::power::PowerSettings>(v.clone()).ok()).filter(|s| s.validate().is_ok()).unwrap_or_default()
+}
+
+/// The setting of the sequence resume: on or off, the window in minutes, and the wait in seconds before a resume starts (not in the screen: a test sets it).
+pub(super) fn load_seq_setting(storage: &Storage) -> (bool, u32, f64) {
+    let c = crate::config::read(storage.config_file());
+    let v = c.get("sequence_resume");
+    let on = v.and_then(|v| v.get("enabled")).and_then(|v| v.as_bool()).unwrap_or(true);
+    let win = v.and_then(|v| v.get("window_min")).and_then(|v| v.as_u64()).map(|w| w as u32).filter(|w| crate::seqplan::WINDOW_RANGE_MIN.contains(w)).unwrap_or(crate::seqplan::DEFAULT_WINDOW_MIN);
+    let delay = v.and_then(|v| v.get("delay_s")).and_then(|v| v.as_f64()).filter(|d| (0.0..=300.0).contains(d)).unwrap_or(10.0);
+    (on, win, delay)
+}
+
+pub(super) fn load_resume(storage: &Storage) -> Option<ResumeAfterDrop> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let r = resume_from_json(crate::config::read(storage.config_file()).get("resume")?, now, Instant::now());
+    if r.is_some() { log::info!("a restart: tracking and guiding are put back once the camera and the target are found"); }
+    r
+}
+
+/// Starts the engine thread.
+pub fn spawn(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::AtomicBool>, demand: Arc<preview::Demand>) -> (Handle, std::thread::JoinHandle<()>) {
+    spawn_with_sky(storage, stretch, demand, SimSky::new())
+}
+
+/// As `spawn`, with the simulated sky given: a test that holds a clone of it can read where the simulated Sun really is.
+pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::AtomicBool>, demand: Arc<preview::Demand>, sky: SimSky) -> (Handle, std::thread::JoinHandle<()>) {
+    let heartbeat = Arc::new(crate::heartbeat::Heartbeat::default());
+    // the box's id is made once and kept in the settings file (ADR 0054); it is random, never a serial number or the host name
+    let box_id = match crate::config::read(storage.config_file()).get("box_id").and_then(|v| v.as_str()) {
+        Some(id) if !id.is_empty() => id.to_string(),
+        _ => { let id = crate::journal::new_id("b_"); let _ = crate::config::set(storage.config_file(), "box_id", json!(id)); id }
+    };
+    let journal = Arc::new(crate::journal::Journal::new(box_id, crate::journal::new_id("e_")));
+    let (tx, rx) = mpsc::channel();
+    let guide_params = load_guide_params(&storage);
+    let mut first_status = Status::default();
+    first_status.guide_params = GuideParamsStatus { window_s: guide_params.window.as_secs_f64(), deadband_px: guide_params.deadband_px, gain: guide_params.gain, speed: guide_params.speed, fast_speed: guide_params.fast_speed, fast_above_px: guide_params.fast_above_px, pause_while_recording: load_pause_guide(&storage) };
+    first_status.profile = crate::config::read(storage.config_file()).get("profile").and_then(|v| v.as_str()).and_then(|v| crate::status::PROFILES.iter().find(|p| **p == v).copied()).unwrap_or("sun_ha");
+    let peak_stretch = Arc::new(std::sync::atomic::AtomicBool::new(first_status.profile == "planet"));
+    let (status_tx, status_rx) = watch::channel(first_status.clone());
+    let (jpeg_tx, jpeg_rx) = watch::channel(None);
+    let corona: preview::SharedCorona = Default::default();
+    let colour: preview::SharedColour = Default::default();
+    {
+        let c = crate::config::read(storage.config_file());
+        if let Some(v) = c.get("colour") {
+            let mut g = colour.lock().unwrap();
+            g.mode = match v.get("mode").and_then(|m| m.as_str()) { Some("off") => "off", Some("manual") => "manual", _ => "auto" };
+            g.r = v.get("r").and_then(|x| x.as_f64()).unwrap_or(1.0).clamp(0.25, 4.0);
+            g.b = v.get("b").and_then(|x| x.as_f64()).unwrap_or(1.0).clamp(0.25, 4.0);
+        }
+    }
+    {
+        let c = crate::config::read(storage.config_file());
+        let mut g = corona.lock().unwrap();
+        g.enabled = c.get("coronagraph").and_then(|v| v.get("enabled")).and_then(|v| v.as_bool()).unwrap_or(false);
+        g.scale = c.get("coronagraph").and_then(|v| v.get("scale")).and_then(|v| v.as_f64()).filter(|s| (0.8..=1.2).contains(s)).unwrap_or(1.03);
+    }
+    let flat: skyctl_capture::SharedFlat = Default::default();
+    // masters are loaded when a camera opens: each camera has its own (see `load_calibration_for_camera`)
+    let engine = Engine {
+        drivers: cams::drivers(sky.clone()),
+        focuser_drivers: skyctl_focuser::drivers(),
+        focuser: None,
+        wheel_drivers: skyctl_filterwheel::drivers(),
+        wheel: None,
+        wheel_settings: wheel::WheelSettings::default(), // loaded per wheel when it opens
+        last_wheel_poll: Instant::now(),
+        last_wheel_try: Instant::now(),
+        rotator_drivers: skyctl_rotator::drivers(),
+        rotator: None,
+        rotator_settings: rotator::RotatorSettings::default(), // loaded per rotator when it opens
+        last_rotator_poll: Instant::now(),
+        rotator_retry: rotator::Retry::default(),
+        last_rotator_notice: None,
+        cover_drivers: skyctl_cover::drivers(),
+        cover: None,
+        last_cover_poll: Instant::now(),
+        last_cover_try: Instant::now(),
+        occluder: Default::default(),
+        last_focuser_poll: Instant::now(),
+        last_detect: None,
+        eclipse_mode: match crate::config::read(storage.config_file()).get("eclipse").and_then(|v| v.get("mode")).and_then(|v| v.as_str()) { Some("off") => "off", Some("force") => "force", _ => "auto" },
+        eclipse_trace: crate::config::read(storage.config_file()).get("eclipse").and_then(|v| v.get("trace")).and_then(|v| v.as_bool()).unwrap_or(true),
+        trace_by_us: false,
+        trace_idle_since: None,
+        eclipse_keyframes: 0,
+        last_keyframe: None,
+        keyframe_due: None,
+        trace_failed: false,
+        eclipse_logged: ("none", false),
+        rehearsal: None,
+        sync_ha_ref: None,
+        pointing: crate::pointing::Store::default(),
+        pointing_centred_since: None,
+        pointing_last_learn: None,
+        pointing_used: None,
+        pointing_prompt_after: None,
+        power_off: None,
+        cooler_off_armed: None,
+        autofocus: None,
+        autofocus_result: None,
+        last_focuser_try: Instant::now(),
+        sky,
+        camera: None,
+        mount: None,
+        mount_tracking: false,
+        mount_rate: TrackingRate::Solar,
+        rate_persisted: None,
+        rate_record: None,
+        mount_state: MountState::default(),
+        last_mount_poll: Instant::now(),
+        mount_pointing: None,
+        pointing_read_moving: false,
+        own_stop_until: None,
+        last_pointing_read: None,
+        pointing_read_ms: None,
+        mount_site_time: None,
+        mount_reports_site_time: None,
+        site_time_sent: None,
+        last_site_time_read: None,
+        auto_sync_done: false,
+        auto_sync_pref: crate::config::read(storage.config_file()).get("auto_sync_site_time").and_then(|v| v.as_bool()).unwrap_or(true),
+        solver_settings: Default::default(),
+        solver_dl: crate::solverdata::Downloader::new(),
+        solver_program: None,
+        solver_refresh: None,
+        solver_installed: Vec::new(),
+        solve_job: None,
+        last_solve: None,
+        exposure_astrometry: None,
+        mount_poll_failures: 0,
+        site: crate::config::read(storage.config_file()).get("site").and_then(|v| serde_json::from_value(v.clone()).ok()),
+        goto: None,
+        focus: None,
+        flip: None,
+        auto_flip: crate::config::read(storage.config_file()).get("auto_flip").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        flip_rotate_recordings: crate::config::read(storage.config_file()).get("flip_rotation").and_then(|v| v.get("rotate_recordings")).and_then(|v| v.as_bool()).unwrap_or(false),
+        flip_rotate_live: crate::config::read(storage.config_file()).get("flip_rotation").and_then(|v| v.get("rotate_live")).and_then(|v| v.as_bool()).unwrap_or(false),
+        flip_rotation: None,
+        cal_generation: 0,
+        cal_restore_tried: None,
+        cal_restore_since: None,
+        sun_model: { let mut m = crate::sunmodel::SunModel::default(); m.set_gate_floor(model_gate_floor(first_status.profile)); m },
+        drift_model: DriftModel::default(),
+        dead: None,
+        last_good: None,
+        pulsing: false,
+        was_analysing: false,
+        lane_prev: None,
+        pulse_settle_until: Instant::now(),
+        manual_slew_until: Instant::now(),
+        stop_watch: Default::default(),
+        pad_axes: [false; 2],
+        pad_speed: [0.0; 2],
+        pad_lease: [None; 2],
+        tracking_off_since: None,
+        tracking_off_noticed: false,
+        sun_held: false,
+        good_level: None,
+        fail_since: None,
+        cal_fed: Instant::now(),
+        fail_saved: false,
+        last_sun_event: Instant::now() - Duration::from_secs(60),
+        keep_cal_frames: crate::config::read(storage.config_file()).get("calibration_frames").and_then(|d| d.get("keep")).and_then(|v| v.as_bool()).unwrap_or(false),
+        save_lost: crate::config::read(storage.config_file()).get("debug").and_then(|d| d.get("lost_frames")).and_then(|v| v.as_bool()).unwrap_or(true),
+        lost_saved: 0,
+        guide_hold: None,
+        last_lost_saved: None,
+        last_exposure_change: Instant::now(),
+        bright_ref: 0.0,
+        held_since: None,
+        dark_now: false,
+        dark_sens: 0.0,
+        flip_search_limits: (Duration::from_secs(FLIP_SEARCH_TOTAL_S), Duration::from_secs(FLIP_SEARCH_DARK_S)),
+        flip_sight_event: None,
+        flip_learn: None,
+        flip_learn_since: None,
+        test_level: None,
+        last_occluder_fit: Instant::now(),
+        auto_pre: None,
+        last_capture: None,
+        resume_after_flip: None,
+        resume_at: None,
+        cal_restored_from: None,
+        cal_refused_from: None,
+        cal_side: None,
+        gdiag: Default::default(),
+        resume_after_drop: load_resume(&storage),
+        last_resume_save: Instant::now(),
+        power_src: if cfg!(test) { Arc::new(Mutex::new(crate::power::Snapshot::default())) } else { crate::power::spawn() },
+        sdk_src: if cfg!(test) { Arc::new(Mutex::new(vec![])) } else { crate::sdkcheck::spawn() },
+        power_override: None,
+        power_settings: load_power_settings(&storage),
+        awake: None,
+        awake_retry: Instant::now(),
+        low_batt: Default::default(),
+        batt_warn: Default::default(),
+        uv_prev: false,
+        uv_since: None,
+        uv_stopped: false,
+        uv_events: 0,
+        lowest_v: None,
+        low_stop: None,
+        last_power_step: Instant::now() - Duration::from_secs(10),
+        awake_error: None,
+        power_sig: String::new(),
+        paused: None,
+        paused_start: None,
+        plan: None,
+        plan_saved: Instant::now(),
+        plan_checked: false,
+        seq_pending: None,
+        resume_start: None,
+        drop_resume_failed: false,
+        last_resume: None,
+        seq_on: load_seq_setting(&storage).0,
+        seq_window_min: load_seq_setting(&storage).1,
+        seq_delay: Duration::from_secs_f64(load_seq_setting(&storage).2),
+        trace_dir: None,
+        last_prune: None,
+        state_file: None,
+        alog: crate::asynclog::AsyncLog::new(),
+        last_gap_event: None,
+        last_frame_work: Duration::ZERO,
+        auto_done: false,
+        auto_late: false,
+        flip_started_at: None,
+        auto_attempts: 0,
+        auto_not_before: None,
+        flip_auto: false,
+        flip_summary: None,
+        last_auto_check: Instant::now(),
+        last_auto_warn: None,
+        last_flip: crate::config::read(storage.config_file()).get("last_flip").cloned(),
+        guide_params,
+        pause_guide_while_recording: load_pause_guide(&storage),
+        guide_held_since: None,
+        guide_forced: false,
+        guide_centring: false,
+        ntp_sync: None,
+        last_ntp_check: Instant::now() - Duration::from_secs(120),
+        pending_mount: None,
+        tracker: None,
+        lost: false,
+        guide: GuideState::Off,
+        calibration: None,
+        job: Job::Idle,
+        draining: None,
+        draining_no: 0,
+        close_when_stacked: false,
+        bridge: Bridge::start(&storage.config_file().with_file_name("stack.sock")),
+        direct_io: crate::config::read(storage.config_file()).get("direct_io").and_then(|v| v.as_bool()).unwrap_or(false),
+        after: AfterBurst::load(&crate::config::read(storage.config_file()).get("after_burst").cloned().unwrap_or(Value::Null)),
+        stack_jobs: Default::default(),
+        pending_cal: Vec::new(),
+        pending_cal_at: Instant::now(),
+        cal_camera: None,
+        uncalibrated_warned: Default::default(),
+        no_library_noted: false,
+        stopping_since: None,
+        job_no: 0,
+        sink_counter: 0,
+        ring_sent: None,
+        stack_s_per_frame: 0.06,
+        stacked_count: 0,
+        last_stack_note: None,
+        notice_id: 0,
+        buffer_mb: crate::config::read(storage.config_file()).get("capture").and_then(|c| c["buffer_mb"].as_u64()).unwrap_or(1024).clamp(64, 8192),
+        buffer_cap: 0,
+        mem_at: None,
+        low_mem_noticed: None,
+        mem_event_at: None,
+        last_disk_mb_s: 0.0,
+        last_analysis: Instant::now() - Duration::from_secs(1),
+        last_mean: 0.0,
+        last_frame: None,
+        frame_wait: Instant::now(),
+        manual_exposure: false,
+        expose_pending: false,
+        last_frame_saved: Instant::now(),
+        analysis_n: 0,
+        optics: skyctl_config_optics(&storage),
+        setups: crate::setups::Setups::load(storage.config_file()),
+        startup: crate::config::read(storage.config_file()).get("startup").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
+        camera_controls: crate::config::read(storage.config_file()).get("camera_controls").and_then(|v| v.as_object().cloned()).unwrap_or_default(),
+        controls_dirty: None,
+        auto_until: Some(Instant::now() + Duration::from_secs(120)),
+        last_auto_try: Instant::now() - Duration::from_secs(10),
+        camera_pixel_um: None,
+        expected_radius: None,
+        planet_target: crate::config::read(storage.config_file()).get("planet_target").and_then(|v| v.as_str()).and_then(skyctl_tracking::bodies::Body::from_id),
+        radius_samples: Default::default(),
+        measured_radius: None,
+        measured_scale: None,
+        radius_agree: 0,
+        storage,
+        status: first_status,
+        status_tx,
+        preview_tx: preview::spawn(jpeg_tx, stretch, peak_stretch.clone(), flat.clone(), corona.clone(), colour.clone()),
+        peak_stretch,
+        flat,
+        master_keys: Default::default(),
+        catalog_written: Default::default(),
+        catalog_pending: Default::default(),
+        drive_link: None,
+        usb_events: Vec::new(),
+        frame_since_open: false,
+        empty_opens: 0,
+        camera_gave_up: false,
+        sim_silent: false,
+        corona,
+        colour,
+        demand,
+        slog: Default::default(),
+        last_preview: Instant::now(),
+        heartbeat: heartbeat.clone(),
+        journal: journal.clone(),
+        last_publish: Instant::now(),
+        last_temp: Instant::now(),
+        fps_ema: 0.0,
+        rate_meter: Default::default(),
+        last_frame_at: None,
+    };
+    let jh = std::thread::Builder::new().name("engine".into()).spawn(move || engine.run(rx)).expect("spawn engine");
+    (Handle { tx, status: status_rx, preview: jpeg_rx, heartbeat, journal }, jh)
+}
+
+pub(super) fn skyctl_config_optics(storage: &Storage) -> OpticsSettings {
+    crate::config::read(storage.config_file()).get("optics").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default()
+}
+
+/// Guiding tuning saved in the settings file (key `guide`); anything missing or out of range keeps the default.
+pub(super) fn load_guide_params(storage: &Storage) -> GuideParams {
+    let mut p = GuideParams::default();
+    if let Some(g) = crate::config::read(storage.config_file()).get("guide") {
+        let f = |k: &str| g.get(k).and_then(|v| v.as_f64());
+        if let Some(v) = f("window_s").filter(|v| (2.0..=60.0).contains(v)) { p.window = Duration::from_secs_f64(v); }
+        if let Some(v) = f("deadband_px").filter(|v| (0.0..=30.0).contains(v)) { p.deadband_px = v; }
+        if let Some(v) = f("gain").filter(|v| (0.05..=1.0).contains(v)) { p.gain = v; }
+        if let Some(v) = f("speed").filter(|v| (0.1..=0.9).contains(v)) { p.speed = v; }
+        if let Some(v) = f("fast_speed").filter(|v| (0.1..=0.9).contains(v)) { p.fast_speed = v; }
+        if let Some(v) = f("fast_above_px").filter(|v| (2.0..=200.0).contains(v)) { p.fast_above_px = v; }
+    }
+    p
+}
+
+pub(super) fn load_pause_guide(storage: &Storage) -> bool {
+    crate::config::read(storage.config_file()).get("guide").and_then(|g| g.get("pause_while_recording")).and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
+/// The master of a library entry as the 16-bit frame the live view works with. `p` is the master's picture (`..._master.png`, the name the
+/// settings remember) or its FITS: when the float master (ADR 0033) is there it is read, rounded to 16 bits, and the picture is the
+/// fallback for a library that has only pictures.
+pub(super) fn read_master_frame(p: &std::path::Path) -> Result<Frame, String> {
+    let fits = skyctl_stack::master::master_path(&skyctl_stack::master::stem_of(p));
+    if fits.exists() {
+        match skyctl_stack::master::read(&fits) {
+            Ok(m) => {
+                let data: Vec<u8> = m.data.iter().flat_map(|v| (v.round().clamp(0.0, 65535.0) as u16).to_le_bytes()).collect();
+                return Ok(Frame::new(m.width as u32, m.height as u32, skyctl_core::PixelFormat::Mono16, data));
+            }
+            Err(e) => log::warn!("{}: {e}: the picture is used instead", fits.display()),
+        }
+    }
+    read_png(p).map_err(|e| e.to_string())
+}
+
+/// Loads a master flat from the storage folder (`rel` relative to it) and installs it.
+/// `flat_dark` is the master picture of the dark taken at the flat's own exposure (see `Engine::flat_dark_png_for`); it is taken off the flat
+/// first, and a flat dark that cannot be read is left out (the flat still loads, without it).
+pub(super) fn load_flat(storage: &Storage, flat: &skyctl_capture::SharedFlat, rel: &str, enabled: bool, flat_dark: Option<&str>) -> Result<(), String> {
+    let m = crate::files::resolve(&storage.dir(), rel).and_then(|p| read_master_frame(&p))?;
+    let fd = flat_dark.and_then(|n| {
+        let r = crate::files::resolve(&storage.dir(), n).and_then(|p| read_master_frame(&p)).and_then(|f| skyctl_capture::DarkFrame::from_master(&f).map_err(|e| e.to_string()));
+        r.map_err(|e| log::warn!("flat dark {n} not used: {e}")).ok().map(|d| (n.to_string(), d))
+    });
+    let (ff, used) = match skyctl_capture::FlatField::from_master_with_dark(&m, fd.as_ref().map(|(_, d)| d)) {
+        Ok(ff) => (ff, fd.map(|(n, _)| n)),
+        Err(e) if fd.is_some() => {
+            log::warn!("flat dark not used for {rel}: {e}");
+            (skyctl_capture::FlatField::from_master(&m).map_err(|e| e.to_string())?, None)
+        }
+        Err(e) => return Err(e.to_string()),
+    };
+    let mut s = flat.lock().unwrap();
+    s.field = Some(std::sync::Arc::new(ff));
+    s.enabled = enabled;
+    s.name = Some(rel.to_string());
+    s.flat_dark_name = used;
+    Ok(())
+}
+
+/// Loads a master dark the same way; its exposure and gain are given when known.
+pub(super) fn load_dark(storage: &Storage, flat: &skyctl_capture::SharedFlat, rel: &str, enabled: bool, exposure_us: Option<f64>, gain: Option<f64>) -> Result<(), String> {
+    let m = crate::files::resolve(&storage.dir(), rel).and_then(|p| read_master_frame(&p))?;
+    let df = skyctl_capture::DarkFrame::from_master(&m).map_err(|e| e.to_string())?;
+    let mut s = flat.lock().unwrap();
+    s.dark = Some(std::sync::Arc::new(df));
+    s.dark_enabled = enabled;
+    s.dark_name = Some(rel.to_string());
+    s.dark_exposure_us = exposure_us;
+    s.dark_gain = gain;
+    Ok(())
+}
