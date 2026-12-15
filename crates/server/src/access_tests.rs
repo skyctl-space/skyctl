@@ -144,14 +144,14 @@ enum Cred {
 const ALL_CREDS: [Cred; 10] = [Cred::Nobody, Cred::AdminSession, Cred::DeviceSession, Cred::DeviceToken, Cred::AdminBasic, Cred::WrongBasic, Cred::RevokedSession, Cred::RevokedToken, Cred::ExpiredToken, Cred::Garbage];
 
 /// What the table says (written here from ADR 0065, not read from the code under test): 200 let through, 401 sign in, 403 not your role.
-fn expected(tag: &str, public: bool, c: Cred) -> u16 {
+fn expected(tag: &str, min_role: Option<&str>, public: bool, c: Cred) -> u16 {
     if public {
         return 200;
     }
     match c {
         Cred::Nobody | Cred::WrongBasic | Cred::RevokedSession | Cred::RevokedToken | Cred::ExpiredToken | Cred::Garbage => 401,
         Cred::DeviceSession | Cred::DeviceToken => {
-            if tag == "security" { 403 } else { 200 }
+            if tag == "security" || min_role == Some("admin") { 403 } else { 200 }
         }
         Cred::AdminSession | Cred::AdminBasic => 200,
     }
@@ -213,7 +213,7 @@ async fn no_route_is_open_to_a_caller_the_table_does_not_let_in_and_none_is_shut
             }
             let extra: Vec<(&str, &str)> = headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
             let r = send_to(&stub, &ri.method, &path, &extra, None, "10.0.0.9", false).await;
-            let want = expected(&ri.tag, ri.public, c);
+            let want = expected(&ri.tag, ri.min_role.as_deref(), ri.public, c);
             assert_eq!(r.status.as_u16(), want, "{} {} as {c:?}: {}", ri.method, ri.path, r.text);
             assert!(r.headers.get("www-authenticate").is_none(), "a 401 never asks a browser for a password: {} {}", ri.method, ri.path);
             checked += 1;
@@ -1802,7 +1802,7 @@ async fn the_boxs_own_tools_read_with_a_local_token_that_can_do_nothing_else() {
     let stub = stub_router(t.acc.clone());
     for ri in crate::openapi::route_table() {
         let r = send_to(&stub, &ri.method, &concrete(&ri.path), &[("authorization", bearer.as_str())], None, "10.0.0.9", false).await;
-        let reads = ri.method == "GET" && matches!(ri.tag.as_str(), "read" | "debug");
+        let reads = ri.method == "GET" && matches!(ri.tag.as_str(), "read" | "debug") && ri.min_role.is_none();
         let want = if ri.public || reads { 200 } else { 403 };
         assert_eq!(r.status.as_u16(), want, "{} {} with the local token", ri.method, ri.path);
     }

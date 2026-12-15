@@ -19,7 +19,7 @@ Security, **Password**: type one (at least 8 characters; the box refuses the mos
 
 To **change** it, type the current password and the new one. Before you confirm, the page says what a change does: **every other device and every token is signed out**. Devices must sign in again with the new password or be added again, and scripts and the MCP server need a new token. The device you are using stays signed in.
 
-On a plain `http://` page the password is not encrypted while you type it. That is normal on your own network. Away from home, do not open the box to the internet: use remote access (a separate page when it arrives).
+On a plain `http://` page the password is not encrypted while you type it. That is normal on your own network. Away from home, do not open the box to the internet: use remote access through Tailscale (see *Remote access with Tailscale* below).
 
 ## Sign in
 
@@ -62,3 +62,7 @@ There is no email reset and no account: you have to be next to the box. Two ways
 2. **With the card:** switch the box off, take out the card, make an empty file named `skyctl-reset` in the card's boot folder, put the card back and start the box. It is open again, with no password.
 
 Both ways sign every device out.
+
+## Remote access
+
+Away from home the box is reached through Tailscale, and only after it has a password. The steps, the safety rules and how to let a Tailscale login in without typing the password are in [Remote access with Tailscale](remote-access.md).

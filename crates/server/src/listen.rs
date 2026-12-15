@@ -63,10 +63,33 @@ pub async fn bind_pair(legacy: SocketAddr, main: SocketAddr) -> std::io::Result<
     }
 }
 
+/// What a connection is: who is on the other end and which of the box's own addresses they reached.
+#[derive(Clone, Copy, Debug)]
+pub struct Link {
+    pub peer: SocketAddr,
+    pub local: SocketAddr,
+}
+
+impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_>> for Link {
+    fn connect_info(s: axum::serve::IncomingStream<'_>) -> Self {
+        let peer = s.remote_addr();
+        Link { peer, local: s.local_addr().unwrap_or(peer) }
+    }
+}
+
+/// Puts what the rest of the server reads into the request: the peer's address (`ConnectInfo<SocketAddr>`, as before) and the local one.
+async fn describe(axum::extract::ConnectInfo(link): axum::extract::ConnectInfo<Link>, mut req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    req.extensions_mut().insert(axum::extract::ConnectInfo(link.peer));
+    req.extensions_mut().insert(crate::remote::LocalAddr(link.local));
+    next.run(req).await
+}
+
 /// Serves `app` on one listener. EVERY listener goes through here, so they are built the same way: with the peer's address in the request
-/// extensions (`ConnectInfo<SocketAddr>`), which the sign-in limiter and the audit log read. Without it all clients would share one entry.
+/// extensions (`ConnectInfo<SocketAddr>`), which the sign-in limiter and the audit log read, and the address the connection arrived at
+/// (`LocalAddr`), which tells a tailnet peer from a LAN one. Without them all clients would share one entry.
 pub async fn serve(l: TcpListener, app: axum::Router, mut stop: tokio::sync::watch::Receiver<bool>) -> std::io::Result<()> {
-    axum::serve(l, app.into_make_service_with_connect_info::<SocketAddr>())
+    let app = app.layer(axum::middleware::from_fn(describe));
+    axum::serve(l, app.into_make_service_with_connect_info::<Link>())
         .with_graceful_shutdown(async move {
             let _ = stop.wait_for(|s| *s).await;
         })

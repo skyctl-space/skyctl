@@ -8,6 +8,7 @@ mod api;
 mod openapi;
 mod platesolve;
 mod power;
+mod remote;
 mod sdkcheck;
 mod solverdata;
 mod starfind;
@@ -82,6 +83,9 @@ struct Args {
     /// Built web UI (web/dist).
     #[arg(long, default_value = "web/dist", env = "SKYCTL_WEB_DIR")]
     web_dir: PathBuf,
+    /// Where the remote listener is: the loopback address that `tailscale serve` forwards to (ADR 0069). Only a loopback address is accepted; `off` turns it off.
+    #[arg(long, env = "SKYCTL_REMOTE_BIND", default_value = remote::DEFAULT_BIND)]
+    remote_bind: String,
     /// Test every camera that is plugged in (list, open, read the controls, take ten short frames), print what happened and exit. Run by
     /// `skyctl-diag` with the app stopped; it runs in its own process, so a crashing camera library cannot take the app with it.
     #[arg(long)]
@@ -168,6 +172,7 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     }
     let journal = handle.journal.clone();
     let auth_word = access.auth_word();
+    let tailnet = access.remote.clone();
     let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts: api::Options::from_env(), access }, args.web_dir);
     let shutdown = async {
         let _ = tokio::signal::ctrl_c().await;
@@ -183,6 +188,38 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     }
     boxinfo::set_ports(bound.ports());
     announce::start(std::sync::Arc::new(announce::Avahi::default()), announce_info(&config_file, bound.visible_port(), journal.box_id(), auth_word));
+    // the remote listener (ADR 0069): loopback only, for `tailscale serve`; it never takes the box down (a taken port is a log line)
+    let remote_listener = match remote::parse_bind(&args.remote_bind) {
+        Ok(Some(a)) => match tokio::net::TcpListener::bind(a).await {
+            Ok(l) => {
+                log::info!("remote listener on http://{} (for tailscale serve; every request needs a session, a token or a mapped tailnet login)", l.local_addr()?);
+                tailnet.set_bind(l.local_addr().ok());
+                Some(l)
+            }
+            Err(e) => {
+                log::warn!("remote listener: cannot listen on {a}: {e}; remote access is off");
+                None
+            }
+        },
+        Ok(None) => {
+            log::info!("remote listener: off");
+            None
+        }
+        Err(e) => {
+            log::error!("{e}; remote access is off");
+            None
+        }
+    };
+    tailnet.watch();
+    if remote_listener.is_some() {
+        // serving that the person turned on and Tailscale lost (it may not survive a reboot: unverified) is applied again
+        let sd = state_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            if remote::helper::reapply_serve_if_missing(&remote::helper::Env::system(), &sd) {
+                log::info!("tailscale serve was off although it had been turned on: applied again");
+            }
+        });
+    }
     // one shutdown for all listeners
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {
@@ -192,6 +229,9 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     let mut servers = tokio::task::JoinSet::new();
     for l in bound.listeners {
         servers.spawn(listen::serve(l, app.clone(), stop_rx.clone()));
+    }
+    if let Some(l) = remote_listener {
+        servers.spawn(listen::serve(l, app.clone().layer(axum::middleware::from_fn(remote::mark_remote)), stop_rx.clone()));
     }
     drop(app);
     while let Some(r) = servers.join_next().await {

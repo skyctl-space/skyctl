@@ -118,6 +118,9 @@ struct Data {
     tokens: Vec<TokenRec>,
     #[serde(default)]
     allowed_origins: Vec<String>,
+    /// Which role a Tailscale login gets (ADR 0069): the ONLY way a tailnet identity becomes a caller. Logins are lower case.
+    #[serde(default)]
+    tailscale_identities: std::collections::BTreeMap<String, Role>,
 }
 
 /// What a secret that was accepted stands for.
@@ -279,7 +282,7 @@ impl Store {
     /// replaced by a fresh one (only a reset reaches this for a locked box).
     pub fn set_password(&self, phc: String, keep_session: Option<&str>, revoke_tokens: bool) -> std::io::Result<Revoked> {
         let mut g = self.lock();
-        let mut next = if g.locked.is_some() { Data::default() } else { Data { version: 1, password: None, sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone() } };
+        let mut next = if g.locked.is_some() { Data::default() } else { Data { version: 1, password: None, sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone(), tailscale_identities: g.data.tailscale_identities.clone() } };
         let before = (next.sessions.len(), next.tokens.len());
         next.sessions.retain(|s| Some(s.id.as_str()) == keep_session);
         if revoke_tokens {
@@ -307,7 +310,7 @@ impl Store {
         let mut g = self.lock();
         let revoked = Revoked { sessions: g.data.sessions.len(), tokens: g.data.tokens.len() };
         // the listed origins go too: a reset is what an owner does when someone else may have been admin, and that someone may have listed a page
-        let next = Data { version: 1, password: None, sessions: vec![], tokens: vec![], allowed_origins: vec![] };
+        let next = Data { version: 1, password: None, sessions: vec![], tokens: vec![], allowed_origins: vec![], tailscale_identities: Default::default() };
         self.save(&next)?;
         g.data = next;
         g.locked = None;
@@ -331,13 +334,39 @@ impl Store {
         self.set_allowed_origins(vec![])
     }
 
+    // ------------------------------------------------------------------ tailnet identities (ADR 0069)
+
+    /// The role a Tailscale login maps to, if the table has it (the compare ignores case).
+    pub fn tailscale_role(&self, login: &str) -> Option<Role> {
+        self.lock().data.tailscale_identities.get(&login.to_ascii_lowercase()).copied()
+    }
+
+    pub fn tailscale_identities(&self) -> std::collections::BTreeMap<String, Role> {
+        self.lock().data.tailscale_identities.clone()
+    }
+
+    /// Replaces the whole table (logins are stored lower case).
+    pub fn set_tailscale_identities(&self, table: std::collections::BTreeMap<String, Role>) -> std::io::Result<()> {
+        let mut g = self.lock();
+        let table = table.into_iter().map(|(k, v)| (k.to_ascii_lowercase(), v)).collect();
+        let next = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone(), tailscale_identities: table };
+        self.save(&next)?;
+        g.data = next;
+        Ok(())
+    }
+
+    /// Empties the table (a reset by a code, which sets a new password at once; a removed password and the boot-file reset do it themselves).
+    pub fn clear_tailscale_identities(&self) -> std::io::Result<()> {
+        self.set_tailscale_identities(Default::default())
+    }
+
     pub fn allowed_origins(&self) -> Vec<String> {
         self.lock().data.allowed_origins.clone()
     }
 
     pub fn set_allowed_origins(&self, list: Vec<String>) -> std::io::Result<()> {
         let mut g = self.lock();
-        let next = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: list };
+        let next = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: list, tailscale_identities: g.data.tailscale_identities.clone() };
         self.save(&next)?;
         g.data = next;
         Ok(())
@@ -354,7 +383,7 @@ impl Store {
         let mut next = g.data.sessions.clone();
         next.retain(|s| s.expires > now);
         next.push(rec.clone());
-        let saved = Data { version: 1, password: g.data.password.clone(), sessions: next.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone() };
+        let saved = Data { version: 1, password: g.data.password.clone(), sessions: next.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone(), tailscale_identities: g.data.tailscale_identities.clone() };
         self.save(&saved)?;
         g.data.sessions = next;
         Ok((secret, info_of(&rec, None)))
@@ -388,7 +417,7 @@ impl Store {
             }
         }
         if slid {
-            let d = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone() };
+            let d = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone(), tailscale_identities: g.data.tailscale_identities.clone() };
             let _ = self.save(&d);
         }
         let s = &g.data.sessions[i];
@@ -412,7 +441,7 @@ impl Store {
     pub fn revoke_session(&self, id: &str) -> std::io::Result<bool> {
         let mut g = self.lock();
         let n = g.data.sessions.len();
-        let mut next = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone() };
+        let mut next = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone(), tailscale_identities: g.data.tailscale_identities.clone() };
         next.sessions.retain(|s| s.id != id);
         if next.sessions.len() == n {
             return Ok(false);
@@ -430,7 +459,7 @@ impl Store {
         let token = format!("sk_{}_{}", role.letter(), new_secret());
         let rec = TokenRec { id: new_id("t_"), hash: sha_hex(&token), label: label.to_string(), role, created: now, last_used: 0, expires: expires_days.map(|d| now + d as i64 * DAY) };
         let mut g = self.lock();
-        let mut next = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone() };
+        let mut next = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone(), tailscale_identities: g.data.tailscale_identities.clone() };
         next.tokens.retain(|t| t.expires.is_none_or(|e| e > now));
         next.tokens.push(rec.clone());
         self.save(&next)?;
@@ -466,7 +495,7 @@ impl Store {
     pub fn revoke_token(&self, id: &str) -> std::io::Result<bool> {
         let mut g = self.lock();
         let n = g.data.tokens.len();
-        let mut next = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone() };
+        let mut next = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone(), tailscale_identities: g.data.tailscale_identities.clone() };
         next.tokens.retain(|t| t.id != id);
         if next.tokens.len() == n {
             return Ok(false);

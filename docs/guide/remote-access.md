@@ -31,6 +31,22 @@ sudo tailscale set --operator=skyctl
 
 The second line lets SkyCtl (which runs as the account `skyctl`) run `tailscale login`, `serve` and `logout` without root. If SkyCtl runs as another account (`skyctl-user`), put that account's name there.
 
+## Two doors, and a password first
+
+The box listens on a second port that only the box itself can reach (`127.0.0.1:8081`); `tailscale serve` hands your tailnet's secure address to it. While the box has no password that port answers *remote access is off until this box has a password* to everything. Every request over the tailnet needs a signed-in session, a token, or a Tailscale login you have allowed. SkyCtl never turns on Tailscale's Funnel.
+
+## Letting a Tailscale login in
+
+An Admin can list Tailscale logins and give each one a role, **Device** or **Admin** (the Remote access page will do this; until it arrives it is `PUT /api/remote/identities`, see the API reference). A phone signed in to your tailnet as that login then opens the box without typing the password. A login that is not on the list gets nothing: it sees the sign-in page like anyone else, and so does a device that carries tags (it has no person). Roles are the ones above.
+
+Good to know:
+
+- The list is only ever set by an Admin and the box never adds a login by itself.
+- Changing a role, or taking a login off the list, signs it out within a second.
+- A **password reset** (the code, or the card's `skyctl-reset` file) empties the list along with every session and token, and stops `tailscale serve`, so no remote way in survives with the old grants. Neither reset runs `tailscale down`: an SSH session that came over the tailnet keeps working.
+- For scripts, use a token: a login on the list is for people's browsers, which also check that a page that changes something is the box's own.
+- To keep strangers out of your tailnet's view of the box, use Tailscale's own access rules (tag the box and allow only your devices) and **share** the machine with a friend rather than adding them to your tailnet.
+
 ## Safety rules the box keeps
 
 - `install` and `login` are refused while a recording runs. The other actions do not touch the camera or the mount.

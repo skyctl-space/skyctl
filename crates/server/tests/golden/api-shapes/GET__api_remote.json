@@ -1,0 +1,13 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/remote",
+  "route": "GET /api/remote",
+  "shape": {
+    "identities": "(host)",
+    "listener": "(host)",
+    "password_set": "(host)",
+    "tailscale": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "what the machine's own `tailscale` command says: installed or not depends on the machine"
+}
