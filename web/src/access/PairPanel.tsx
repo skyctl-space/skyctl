@@ -69,6 +69,13 @@ export function PairPanel({ status, onSetPassword, large }: { status?: Status | 
     }, 2000)
     return () => window.clearInterval(id)
   }, [pairing?.id, state]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the status says a device connected without saying which: ask once for its name
+  useEffect(() => {
+    if (!pairing || state !== 'used' || device) return
+    api<{ device?: { label?: string } | string }>('GET', `/auth/pairing/${encodeURIComponent(pairing.id)}`)
+      .then((r) => { const d = r.device; setDevice(typeof d === 'string' ? d : d?.label ?? null) })
+      .catch(() => {})
+  }, [pairing?.id, state, device]) // eslint-disable-line react-hooks/exhaustive-deps
   // a code that ran out says so even when the box was not asked
   const shown: PairState = state === 'waiting' && pairing && left === 0 ? 'expired' : state
 
