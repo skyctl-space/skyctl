@@ -195,7 +195,32 @@ pub(super) fn event_skeleton(events: &[Value]) -> String {
         out.push(line);
     }
     // a run of chatter after the last decision is not written: whether the last line of the journal is one depends on the speed of the machine
-    out.join("\n") + "\n"
+    canonical_order(out).join("\n") + "\n"
+}
+
+/// A notice is raised on its own path, often in the same turn as the event it tells about (`flip_done` and the notice of the flip's result), and
+/// which comes first has differed between a Mac and the CI runner. So a notice and the line before it and after it are one group, and a group is
+/// written in sorted order: the events of one turn are compared as a set. A line of chatter (`~`) ends a group.
+fn canonical_order(mut lines: Vec<String>) -> Vec<String> {
+    let is_notice = |l: &str| l.starts_with("notice ");
+    let n = lines.len();
+    let mut in_group = vec![false; n];
+    for i in 0..n {
+        if is_notice(&lines[i]) {
+            for j in i.saturating_sub(1)..=(i + 1).min(n.saturating_sub(1)) {
+                if !lines[j].starts_with('~') { in_group[j] = true }
+            }
+        }
+    }
+    let mut i = 0;
+    while i < n {
+        if !in_group[i] { i += 1; continue }
+        let mut j = i;
+        while j < n && in_group[j] { j += 1 }
+        lines[i..j].sort();
+        i = j;
+    }
+    lines
 }
 
 /// The mount's ledger: runs of guide pulses are one line (their number and signs depend on the seeing and the speed of the machine).
