@@ -1433,7 +1433,7 @@ fieldset.locked:disabled { opacity: .55; }
 .rec-row .rr-chev { transform: none; opacity: .7; }
 .rec-pair > ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .25rem; }
 .rec-pair .rec-row { padding: .4rem .6rem; }
-@media (max-width: 639px) { .rec-pair .rec-row .rr-quiet { display: none; } .rec-pair .rec-row .rr-t { min-width: 0; overflow-wrap: anywhere; line-height: 1.2; } }
+@media (max-width: 639px) { .rec-pair .rec-row .rr-quiet { display: none; } .rec-pair .rec-row .rr-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 @media (min-width: 640px) { .rec-pair .rec-row { grid-template-columns: auto minmax(0, 1fr) auto; } }
 @media (max-width: 480px) { .rec-row { grid-template-columns: minmax(0, 1fr) auto; } .rec-row .rr-v { grid-column: 1; grid-row: 2; } .rec-row .rr-chev { grid-column: 2; grid-row: 1 / span 2; } }
 /* the Record tab keeps the switch, not its paragraph (the guide explains what each one does) */
