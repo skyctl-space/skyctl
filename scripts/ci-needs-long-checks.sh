@@ -6,9 +6,9 @@
 # The simulations (crates/server/src/eclipse_tests.rs) run the engine, the tracker and the guider against the camera and mount simulators, so they
 # depend on: the engine (engine.rs and everything under engine/), the models and files it reads (sunmodel, occluder, sessionlog, status, calstore,
 # eclipse_tests), the server's manifest and tests, the tracking crate (tracker, guiding), core (the traits), the camera and mount crates (drivers and
-# simulators), the lockfile, this script and its test, and the workflow.
+# simulators), the lockfile and the workflow (a change of the filter itself is covered by the docs job, which runs the sample cases).
 set -eu
-if grep -Eq '^(crates/(tracking|core|camera|mount)/|crates/server/src/engine(/|\.rs$)|crates/server/src/(occluder|sunmodel|eclipse_tests|sessionlog|status|calstore)\.rs$|crates/server/(Cargo\.toml|tests/)|Cargo\.(toml|lock)$|scripts/(ci-needs-long-checks|test-ci-needs-long-checks)\.sh$|\.github/workflows/ci\.yml$)'; then
+if grep -Eq '^(crates/(tracking|core|camera|mount)/|crates/server/src/engine(/|\.rs$)|crates/server/src/(occluder|sunmodel|eclipse_tests|sessionlog|status|calstore)\.rs$|crates/server/(Cargo\.toml|tests/)|Cargo\.(toml|lock)$|\.github/workflows/ci\.yml$)'; then
   echo true
 else
   echo false

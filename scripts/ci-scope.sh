@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Reads changed file names (one per line, as `git diff --name-only` prints them) on stdin and prints which parts of CI a change needs, as `key=true|false`
+# lines for $GITHUB_OUTPUT. Used by the job "Which checks are needed" in .github/workflows/ci.yml; scripts/test-ci-needs-long-checks.sh holds the sample cases.
+#
+#   app        build the app and run the smoke test and the browser tests: anything but a low-risk file (documents, brand images, issue templates, the
+#              scripts that only decide what CI runs)
+#   rust       run the Rust unit tests and build both packages: a file that is neither low-risk nor part of the web page (web/ only, except web/public/devices,
+#              which a Rust test reads). A web-only change cannot change the Rust build; the web build and the browser tests still run.
+#   packaging  install the amd64 package in clean containers and run the upgrade-from-RustFlare tests: the package, how it is built, the lockfile and the # rustflare-legacy
+#              manifests, the vendor libraries, or the workflows
+#   eclipse    the two real-time eclipse simulations (see scripts/ci-needs-long-checks.sh)
+#
+# The docs checks (guide pages, translations, the old name) and the job "CI passed" always run. A push to main runs everything, whatever this says.
+set -eu
+here="$(cd "$(dirname "$0")" && pwd)"
+files="$(cat)"
+
+# the files a Rust test or the build reads that look like documents: the API description (test `openapi`)
+lowrisk='^(docs/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-needs-long-checks|ci-scope|test-ci-needs-long-checks)\.sh$)'
+webonly='^web/'
+packaging='^(packaging/|vendor/|scripts/(build-deb|build-transitional-deb|test-upgrade-from-rustflare|fetch-vendor-sdks|update-vendor-sdks)\.sh$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|\.github/workflows/(ci|release)\.yml$)' # rustflare-legacy
+
+app=false; rust=false; pack=false
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  if [ "$f" = docs/reference/openapi.json ] || ! printf '%s\n' "$f" | grep -Eq "$lowrisk"; then
+    app=true
+    if ! printf '%s\n' "$f" | grep -Eq "$webonly" || printf '%s\n' "$f" | grep -Eq '^web/public/devices/'; then rust=true; fi
+  fi
+  if printf '%s\n' "$f" | grep -Eq "$packaging"; then pack=true; fi
+done <<EOT
+$files
+EOT
+echo "app=$app"
+echo "rust=$rust"
+echo "packaging=$pack"
+echo "eclipse=$(printf '%s\n' "$files" | "$here/ci-needs-long-checks.sh")"
