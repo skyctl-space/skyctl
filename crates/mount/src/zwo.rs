@@ -9,13 +9,33 @@
 //!   * `stop()` no longer disables tracking (matches the `Mount` trait contract);
 //!   * generic over the I/O object so the protocol is unit-testable.
 
-use skyctl_core::{Axis, Error, LinkInfo, Mount, MountSiteTime, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
+use skyctl_core::{Axis, Error, LinkInfo, Mount, MountNote, MountSiteTime, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const END_CHAR: u8 = b'#';
+/// The guide-active flag is read this long after a pulse's stop series, then (if still active) this long after it again, then once more
+/// after the mount's own stop (docs/project/zwo-ble-protocol.md, "A guide move that does not end", 2026-12-15).
+const PULSE_CHECK_1: Duration = Duration::from_millis(400);
+const PULSE_CHECK_2: Duration = Duration::from_millis(1000);
+const PULSE_CHECK_3: Duration = Duration::from_millis(1600);
+/// A guide move is "ours" for this long after our last pulse command; after that a moving mount is somebody else's.
+const OURS_WINDOW: Duration = Duration::from_secs(5);
+/// `mount_moving_not_ours` at most this often.
+const NOT_OURS_EVERY: Duration = Duration::from_secs(60);
+
+/// Whether a `:GU#` reply says "a guide move is active": the digits after `GM` are `0 1 0 <g> 0 0 2 1 1` and `<g>` was `1` for the 14 s of the
+/// incident and `0` otherwise. Only `1` counts (other values at that place were seen while slewing: `040400880`).
+fn guide_active_flag(flags: &[u8]) -> bool {
+    let t = String::from_utf8_lossy(flags);
+    t.find("GM").and_then(|i| t.as_bytes().get(i + 2 + 3)).is_some_and(|c| *c == b'1')
+}
+
+/// A pulse's stop series is being confirmed: 0 = waiting for the first read, 1 = the series was sent again, 2 = `:Q#` was sent.
+struct PulseWatch { stage: u8, due: Instant, stop_at: Instant, started: Instant }
+
 /// Guide pulse length requested from the mount; the engine re-issues commands, so this is a safety bound.
 const GUIDE_PULSE_MS: &str = "3000";
 
@@ -60,6 +80,17 @@ pub struct Zwo<P: Read + Write + Send> {
     place_unreadable: bool,
     /// The last `:GU#` reply, verbatim.
     last_flags: Option<String>,
+    /// Our last moving guide command and our last stop series, and whether a pulse is open (started, not yet stopped).
+    last_move_cmd: Option<Instant>,
+    last_stop_cmd: Option<Instant>,
+    pulse_open: bool,
+    watch: Option<PulseWatch>,
+    stuck: u32,
+    notes: Vec<MountNote>,
+    /// Consecutive polls that saw the guide move active, and how many times the guard has already stopped it.
+    active_polls: u32,
+    runaway_tries: u32,
+    last_not_ours: Option<Instant>,
 }
 
 impl Zwo<Box<dyn serialport::SerialPort>> {
@@ -104,11 +135,49 @@ impl<P: Read + Write + Send> Zwo<P> {
             Ok(flags) => !flags.contains(&b'n'),
             Err(_) => false,
         };
-        Ok(Zwo { port, model, device: device.into(), tracking, link_kind, link_alive, place_unreadable: false, last_flags: None })
+        Ok(Zwo { port, model, device: device.into(), tracking, link_kind, link_alive, place_unreadable: false, last_flags: None,
+            last_move_cmd: None, last_stop_cmd: None, pulse_open: false, watch: None, stuck: 0, notes: Vec::new(), active_polls: 0, runaway_tries: 0, last_not_ours: None })
     }
 
     fn cmd(&mut self, c: &str) -> Result<()> {
         send(&mut self.port, c, Reply::None).map(|_| ())
+    }
+
+    /// The four guide stops, all of them (a guide pulse of the mount is ended by its own axis stop).
+    fn stop_series(&mut self) -> Result<()> {
+        for c in [":Mge0000#", ":Mgw0000#", ":Mgn0000#", ":Mgs0000#"] { self.cmd(c)?; }
+        Ok(())
+    }
+
+    fn guide_flag(&mut self) -> Result<bool> {
+        let f = send(&mut self.port, ":GU#", Reply::EndsWith(END_CHAR))?;
+        self.last_flags = Some(String::from_utf8_lossy(&f).trim_end_matches('#').to_string());
+        Ok(guide_active_flag(&f))
+    }
+
+    /// A guide move seen on in two polls in a row with no pulse of ours open: if we pulsed in the last `OURS_WINDOW`, it is ours that did not
+    /// end: stop it (the series, then `:Q#` on the next poll that still sees it). Otherwise (a hand controller, ASIAIR, PHD2) NOTHING is sent:
+    /// only `mount_moving_not_ours`, at most once a minute (ADR 0030).
+    fn runaway_guard(&mut self, active: bool, now: Instant) {
+        if !active {
+            self.active_polls = 0;
+            self.runaway_tries = 0;
+            return;
+        }
+        self.active_polls += 1;
+        if self.active_polls < 2 || self.pulse_open || self.watch.is_some() { return; }
+        let last = self.last_move_cmd.into_iter().chain(self.last_stop_cmd).max();
+        let ran_ms = last.map_or(0, |t| now.saturating_duration_since(t).as_millis() as u64);
+        if last.is_some_and(|t| now.saturating_duration_since(t) <= OURS_WINDOW) {
+            let by = if self.runaway_tries == 0 { let _ = self.stop_series(); "stop_series_again" } else { let _ = self.cmd(":Q#"); "Q" };
+            self.runaway_tries += 1;
+            self.active_polls = 1; // the next poll that still sees it escalates
+            self.stuck += 1;
+            self.notes.push(MountNote { kind: "guide_pulse_stuck", ran_ms, ended_by: Some(by) });
+        } else if self.last_not_ours.is_none_or(|t| now.saturating_duration_since(t) >= NOT_OURS_EVERY) {
+            self.last_not_ours = Some(now);
+            self.notes.push(MountNote { kind: "mount_moving_not_ours", ran_ms: 0, ended_by: None });
+        }
     }
 }
 
@@ -122,6 +191,45 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
     fn link(&self) -> Option<LinkInfo> {
         Some(LinkInfo { kind: self.link_kind, up: self.link_alive.as_ref().map_or(true, |a| a.load(Ordering::Relaxed)) })
     }
+
+    /// The pulse-end confirmation (ADR 0030's rules: only a move of ours is stopped): the AM3 was seen to keep a guide move running for 14 s after
+    /// the stop series was acknowledged. Read the mount's guide flag after the stop; if it is still on, send the series again, then `:Q#`
+    /// (which does not change tracking), and say so. A clear flag at the first read ends the check: one read (about 75 ms over Bluetooth) per pulse.
+    fn pulse_watch(&mut self, now: Instant) -> Vec<MountNote> {
+        let mut out = std::mem::take(&mut self.notes);
+        let Some(w) = self.watch.as_ref() else { return out };
+        if now < w.due { return out; }
+        let (stage, stop_at, started) = (w.stage, w.stop_at, w.started);
+        let ran_ms = now.saturating_duration_since(started).as_millis() as u64;
+        match self.guide_flag() {
+            Err(_) => self.watch = None, // cannot tell: nothing to confirm
+            Ok(false) => {
+                self.watch = None;
+                if stage > 0 {
+                    self.stuck += 1;
+                    out.push(MountNote { kind: "guide_pulse_stuck", ran_ms, ended_by: Some(if stage == 1 { "stop_series_again" } else { "Q" }) });
+                }
+            }
+            Ok(true) => match stage {
+                0 => {
+                    let _ = self.stop_series();
+                    self.watch = Some(PulseWatch { stage: 1, due: stop_at + PULSE_CHECK_2, stop_at, started });
+                }
+                1 => {
+                    let _ = self.cmd(":Q#");
+                    self.watch = Some(PulseWatch { stage: 2, due: stop_at + PULSE_CHECK_3, stop_at, started });
+                }
+                _ => {
+                    self.watch = None;
+                    self.stuck += 1;
+                    out.push(MountNote { kind: "guide_pulse_stuck", ran_ms, ended_by: None });
+                }
+            },
+        }
+        out
+    }
+
+    fn pulses_stuck(&self) -> u32 { self.stuck }
 
     fn raw_flags(&self) -> Option<String> { self.last_flags.clone() }
 
@@ -145,6 +253,7 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
         let at_home = has(b'H');
         self.tracking = !has(b'n');
         self.last_flags = Some(String::from_utf8_lossy(&flags).trim_end_matches('#').to_string());
+        self.runaway_guard(guide_active_flag(&flags), Instant::now());
 
         Ok(MountState { tracking: Some(self.tracking), slewing: Some(slewing), at_home: Some(at_home), park, alt_az: Some(has(b'Z')) })
     }
@@ -303,6 +412,17 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
             // The mount has a single guide rate for both axes: use the larger request.
             let mult = (a1.0.abs().max(a2.0.abs()) / SIDEREAL_RATE.0).clamp(0.1, 0.9);
             self.cmd(&format!(":Rg{mult:.1}#"))?;
+        }
+        if moving {
+            self.last_move_cmd = Some(Instant::now());
+            self.pulse_open = true;
+            self.watch = None; // a new pulse: the flag is expected to be on
+        } else if self.pulse_open {
+            // the stop series above ended a pulse of ours: read the mount's own guide flag shortly after (`pulse_watch`)
+            let now = Instant::now();
+            self.pulse_open = false;
+            self.last_stop_cmd = Some(now);
+            self.watch = Some(PulseWatch { stage: 0, due: now + PULSE_CHECK_1, stop_at: now, started: self.last_move_cmd.unwrap_or(now) });
         }
         if a1.0 > 0.0 { self.cmd(&format!(":Mge{GUIDE_PULSE_MS}#"))?; }
         else if a1.0 < 0.0 { self.cmd(&format!(":Mgw{GUIDE_PULSE_MS}#"))?; }
@@ -762,5 +882,113 @@ mod tests {
         let (_, d) = parse_gast_pointing("x#15:47:53&-19*58:26#n#").unwrap();
         assert!((d + (19.0 + 58.0 / 60.0 + 26.0 / 3600.0)).abs() < 1e-9);
         assert_eq!(parse_gast_pointing("garbage"), None);
+    }
+
+    // ---- the end of a guide pulse is confirmed (2026-12-15: a 0.4 s pulse ran 14 s; the stop series was acknowledged) ----
+
+    const IDLE: &str = "NGM010000211#";
+    const ACTIVE: &str = "NGM010100211#";
+    const SERIES: &str = ":Mge0000#:Mgw0000#:Mgn0000#:Mgs0000#";
+
+    /// A tracking mount (`:GU#` without `n`) whose next replies are `extra`.
+    fn tracking_mount(extra: &str) -> Zwo<Mock> {
+        Zwo::new(Mock { written: String::new(), replies: format!("AM3#N#{extra}").bytes().collect() }, "mock").unwrap()
+    }
+
+    /// One pulse, started and stopped (the engine's `guide` then `guide(0,0)`); returns a clock a little after the stop.
+    fn one_pulse(m: &mut Zwo<Mock>) -> Instant {
+        m.guide(RadPerSec(0.0), RadPerSec(-0.5 * SIDEREAL_RATE.0)).unwrap();
+        m.guide(RadPerSec(0.0), RadPerSec(0.0)).unwrap();
+        m.port.written.clear();
+        Instant::now()
+    }
+
+    #[test]
+    fn the_guide_flag_is_the_fourth_digit_after_gm() {
+        assert!(guide_active_flag(b"NGM010100211"));
+        assert!(!guide_active_flag(b"NGM010000211"));
+        assert!(!guide_active_flag(b"nNHGM040400880")); // a 4 at that place (slewing) is not a guide move
+        assert!(!guide_active_flag(b"garbage"));
+    }
+
+    #[test]
+    fn a_pulse_that_ended_costs_one_read_and_nothing_else() {
+        let mut m = tracking_mount(IDLE);
+        let t = one_pulse(&mut m);
+        assert!(m.pulse_watch(t + Duration::from_millis(500)).is_empty());
+        assert_eq!(m.port.written, ":GU#", "one read, no stop sent again");
+        assert!(m.pulse_watch(t + Duration::from_secs(5)).is_empty());
+        assert_eq!(m.port.written, ":GU#", "nothing more is read once the flag was clear");
+        assert_eq!(m.pulses_stuck(), 0);
+    }
+
+    #[test]
+    fn a_pulse_still_active_gets_the_stop_series_again() {
+        let mut m = tracking_mount(&format!("{ACTIVE}{IDLE}"));
+        let t = one_pulse(&mut m);
+        assert!(m.pulse_watch(t + Duration::from_millis(500)).is_empty());
+        assert_eq!(m.port.written, format!(":GU#{SERIES}"));
+        m.port.written.clear();
+        let notes = m.pulse_watch(t + Duration::from_millis(1100));
+        assert_eq!(m.port.written, ":GU#", "cleared: no `:Q#`");
+        assert_eq!(notes.len(), 1);
+        assert_eq!((notes[0].kind, notes[0].ended_by), ("guide_pulse_stuck", Some("stop_series_again")));
+        assert_eq!(m.pulses_stuck(), 1);
+    }
+
+    #[test]
+    fn a_pulse_that_only_the_mount_stop_ends_and_one_nothing_ends() {
+        let mut m = tracking_mount(&format!("{ACTIVE}{ACTIVE}{IDLE}"));
+        let t = one_pulse(&mut m);
+        m.pulse_watch(t + Duration::from_millis(500));
+        m.pulse_watch(t + Duration::from_millis(1100));
+        assert!(m.port.written.ends_with(":Q#"), "{}", m.port.written);
+        let notes = m.pulse_watch(t + Duration::from_millis(1700));
+        assert_eq!((notes[0].kind, notes[0].ended_by), ("guide_pulse_stuck", Some("Q")));
+        let mut m = tracking_mount(&format!("{ACTIVE}{ACTIVE}{ACTIVE}"));
+        let t = one_pulse(&mut m);
+        for ms in [500, 1100] { m.pulse_watch(t + Duration::from_millis(ms)); }
+        let notes = m.pulse_watch(t + Duration::from_millis(1700));
+        assert_eq!((notes[0].kind, notes[0].ended_by), ("guide_pulse_stuck", None), "given up after `:Q#`, and said so");
+        assert!(m.pulse_watch(t + Duration::from_secs(9)).is_empty(), "no loop");
+    }
+
+    #[test]
+    fn a_guide_move_nobody_of_ours_started_is_only_reported() {
+        let mut m = tracking_mount(&format!("{ACTIVE}0#{ACTIVE}0#{ACTIVE}0#{ACTIVE}0#"));
+        m.port.written.clear();
+        for _ in 0..4 { m.state().unwrap(); }
+        assert!(!m.port.written.contains(":Mg") && !m.port.written.contains(":Q#"), "nothing is sent to a move that is not ours: {}", m.port.written);
+        let notes = m.pulse_watch(Instant::now());
+        assert_eq!(notes.len(), 1, "once a minute at most");
+        assert_eq!(notes[0].kind, "mount_moving_not_ours");
+        assert_eq!(m.pulses_stuck(), 0);
+    }
+
+    #[test]
+    fn a_move_of_ours_seen_on_twice_after_its_stop_is_stopped_again() {
+        let mut m = tracking_mount(&format!("{IDLE}{ACTIVE}0#{ACTIVE}0#{ACTIVE}0#"));
+        let t = one_pulse(&mut m);
+        assert!(m.pulse_watch(t + Duration::from_millis(500)).is_empty()); // the watch is done: the flag was clear then
+        m.state().unwrap();
+        assert!(!m.port.written.contains(":Mg"), "once is not enough");
+        m.state().unwrap();
+        assert!(m.port.written.contains(SERIES), "{}", m.port.written);
+        assert!(!m.port.written.contains(":Q#"));
+        m.state().unwrap();
+        assert!(m.port.written.contains(":Q#"), "the next poll that still sees it uses the mount's stop");
+        let kinds: Vec<_> = m.pulse_watch(Instant::now()).iter().map(|n| (n.kind, n.ended_by)).collect();
+        assert_eq!(kinds, vec![("guide_pulse_stuck", Some("stop_series_again")), ("guide_pulse_stuck", Some("Q"))]);
+    }
+
+    #[test]
+    fn a_pulse_in_progress_is_never_cut_by_the_guard() {
+        let mut m = tracking_mount(&format!("{ACTIVE}0#{ACTIVE}0#"));
+        m.guide(RadPerSec(0.0), RadPerSec(-0.5 * SIDEREAL_RATE.0)).unwrap();
+        m.port.written.clear();
+        m.state().unwrap();
+        m.state().unwrap();
+        assert!(!m.port.written.contains(":Mg") && !m.port.written.contains(":Q#"), "{}", m.port.written);
+        assert!(m.pulse_watch(Instant::now()).is_empty());
     }
 }

@@ -2275,6 +2275,12 @@
             "description": "The driver can sync the mount's pointing model to a known object (the Aim tab's Sync).",
             "type": "boolean"
           },
+          "guide_pulses_stuck": {
+            "description": "Guide pulses that did not end when told to (ZWO: the mount's guide flag stayed on after the stop; the journal has `guide_pulse_stuck` for each).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
           "info": {
             "type": "string"
           },
@@ -2386,6 +2392,7 @@
           "can_search_home",
           "can_set_site_time",
           "can_sync",
+          "guide_pulses_stuck",
           "info",
           "link_up",
           "rate",
