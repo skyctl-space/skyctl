@@ -630,10 +630,13 @@ async fn a_page_of_another_origin_cannot_use_a_cookie_and_the_hosts_are_the_boxs
     };
     assert_eq!(tls("https://localhost:8080").await, StatusCode::OK);
     assert_eq!(tls("http://localhost:8080").await, StatusCode::FORBIDDEN);
-    // an origin an admin listed is the one exception
+    // an origin an admin listed is for TOKENS: a request with a cookie from it is refused all the same (N10)
     assert_eq!(t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": ["http://localhost:3000"] }))).await.status, StatusCode::OK);
-    assert_eq!(t.send("POST", "/api/notices/ack", &[("cookie", &admin), ("origin", "http://localhost:3000")], body()).await.status, StatusCode::OK);
-    assert_eq!(t.send("POST", "/api/notices/ack", &[("cookie", &admin), ("origin", "http://localhost:3001")], body()).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.send("POST", "/api/notices/ack", &[("cookie", &admin), ("origin", "http://localhost:3000")], body()).await.status, StatusCode::FORBIDDEN, "a listed origin with a cookie");
+    assert_eq!(t.send("POST", "/api/notices/ack", &[("authorization", &basic(PW)), ("origin", "http://localhost:3000")], body()).await.status, StatusCode::FORBIDDEN, "a listed origin with Basic");
+    let (tok, _) = t.token(&admin).await;
+    assert_eq!(t.send("POST", "/api/notices/ack", &[("authorization", &format!("Bearer {tok}")), ("origin", "http://localhost:3000")], body()).await.status, StatusCode::OK, "a listed origin with a token");
+    assert_eq!(t.send("POST", "/api/notices/ack", &[("authorization", &format!("Bearer {tok}")), ("origin", "http://localhost:3001")], body()).await.status, StatusCode::OK, "a token needs no Origin at all");
     assert_eq!(t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": [] }))).await.status, StatusCode::OK);
     // an open box refuses a state-changing call from another page too (the cookie is not the only thing a browser sends by itself)
     let open = boxed("csrf-open");
@@ -662,8 +665,8 @@ fn the_host_list_takes_what_the_owner_adds() {
     std::env::remove_var("SKYCTL_ALLOWED_HOSTS");
     assert!(acc.host_allowed("pi.lan") && acc.host_allowed("sun.example.com"));
     assert!(!acc.host_allowed("evil.lan") && !acc.host_allowed(""));
-    assert!(acc.origin_allowed("http://pi.lan:8080", Some("pi.lan:8080"), false) && !acc.origin_allowed("http://evil.lan:8080", Some("pi.lan:8080"), false) && !acc.origin_allowed("null", Some("pi.lan"), false) && !acc.origin_allowed("http://pi.lan@evil.com", Some("pi.lan"), false));
-    assert!(!acc.origin_allowed("http://pi.lan:8080", None, false), "no Host, no own origin");
+    assert!(acc.origin_allowed("http://pi.lan:8080", Some("pi.lan:8080"), false, true) && !acc.origin_allowed("http://evil.lan:8080", Some("pi.lan:8080"), false, true) && !acc.origin_allowed("null", Some("pi.lan"), false, true) && !acc.origin_allowed("http://pi.lan@evil.com", Some("pi.lan"), false, true));
+    assert!(!acc.origin_allowed("http://pi.lan:8080", None, false, true), "no Host, no own origin");
 }
 
 #[tokio::test]
@@ -1582,4 +1585,88 @@ async fn the_sign_in_limiter_and_the_audit_log_see_the_real_client_on_each_of_th
         assert!(log.contains("\"address\":\"127.0.0.1\"") && log.contains("security.login_failed"), "{log}");
         let _ = stop.send(true);
     }
+}
+
+// ====================================================================================================================================
+// second review of #507: N1, N5, N8, N9, N10
+
+async fn ws_status(addr: SocketAddr, headers: &[(&str, &str)]) -> Result<usize, u16> {
+    use futures_util::StreamExt;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let mut rq = format!("ws://{addr}/api/ws").into_client_request().unwrap();
+    for (k, v) in headers {
+        rq.headers_mut().insert(axum::http::HeaderName::from_bytes(k.as_bytes()).unwrap(), v.parse().unwrap());
+    }
+    match tokio_tungstenite::connect_async(rq).await {
+        Ok((mut ws, _)) => {
+            let first = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next()).await.expect("a first message").unwrap().unwrap();
+            Ok(first.into_text().unwrap().len())
+        }
+        Err(tokio_tungstenite::tungstenite::Error::Http(r)) => Err(r.status().as_u16()),
+        Err(e) => panic!("{e}"),
+    }
+}
+
+#[tokio::test]
+async fn a_page_of_another_site_cannot_open_the_status_socket_on_an_open_box_or_from_the_box_itself() {
+    // an OPEN box: the same page may, a foreign one may not
+    let open = boxed("n1-open");
+    let addr = serve_real(&open).await;
+    let own = format!("http://{addr}");
+    assert!(ws_status(addr, &[("origin", &own)]).await.is_ok(), "the box's own page opens the socket");
+    assert!(ws_status(addr, &[]).await.is_ok(), "a tool with no Origin does too");
+    for evil in ["http://evil.example", "null", "http://localhost:3000", "https://127.0.0.1", "http://203.0.113.9"] {
+        assert_eq!(ws_status(addr, &[("origin", evil)]).await, Err(403), "open box, Origin {evil}");
+    }
+    // a box WITH a password, a browser on the box itself (the loopback exemption: no cookie, no Origin) may read; a page of another site may not
+    let t = boxed("n1-loopback");
+    t.set_password(PW).await;
+    let addr = serve_real(&t).await;
+    assert!(ws_status(addr, &[]).await.is_ok(), "the box's own tools (no Origin) read from loopback");
+    for evil in ["http://evil.example", "null", "http://localhost:3000"] {
+        assert_eq!(ws_status(addr, &[("origin", evil)]).await, Err(403), "loopback with a foreign Origin has no exemption: {evil}");
+    }
+    assert_eq!(ws_status(addr, &[("origin", &format!("http://{addr}"))]).await, Err(401), "not even the own origin without a credential: it is a browser");
+    // plain reads of the same kind: a foreign Origin from loopback is not served either
+    let r = t.from("127.0.0.1", "GET", "/api/status", &[("origin", "http://evil.example")], None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.from("127.0.0.1", "GET", "/api/status", &[], None).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_socket_opened_with_basic_closes_when_the_password_changes() {
+    let t = boxed("n5");
+    let admin = t.set_password(PW).await;
+    let addr = serve_real(&t).await;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let mut rq = format!("ws://{addr}/api/ws").into_client_request().unwrap();
+    rq.headers_mut().insert("authorization", basic(PW).parse().unwrap());
+    rq.headers_mut().insert("x-forwarded-for", "203.0.113.5".parse().unwrap()); // (not the box's own tool: the password is what lets it in)
+    let (mut ws, _) = tokio_tungstenite::connect_async(rq).await.expect("a Basic socket opens");
+    let changed = t.browser(&admin, "PUT", "/api/auth/password", Some(json!({ "new": "a different password", "current": PW }))).await;
+    assert_eq!(changed.status, StatusCode::OK);
+    assert!(ws_ended(&mut ws).await, "the socket opened with the old password closes when the password changes");
+}
+
+#[test]
+fn the_no_reminder_switch_is_honoured_only_on_a_test_server() {
+    assert!(crate::access_http::reminder_hidden(Some("1"), true));
+    assert!(!crate::access_http::reminder_hidden(Some("1"), false), "a production box never hides the reminder");
+    assert!(!crate::access_http::reminder_hidden(None, true));
+    assert!(!crate::access_http::reminder_hidden(Some("0"), true));
+}
+
+#[tokio::test]
+async fn a_request_with_no_host_is_served_only_to_the_box_itself() {
+    let t = boxed("n9");
+    let mut rq = axum::http::Request::builder().method("GET").uri("/api/hello").body(Body::empty()).unwrap();
+    rq.extensions_mut().insert(ConnectInfo(SocketAddr::new("203.0.113.5".parse().unwrap(), 5)));
+    assert_eq!(t.app.clone().oneshot(rq).await.unwrap().status(), StatusCode::MISDIRECTED_REQUEST, "a remote caller with no Host");
+    let mut rq = axum::http::Request::builder().method("GET").uri("/api/hello").body(Body::empty()).unwrap();
+    rq.extensions_mut().insert(ConnectInfo(SocketAddr::new("127.0.0.1".parse().unwrap(), 5)));
+    assert_eq!(t.app.clone().oneshot(rq).await.unwrap().status(), StatusCode::OK, "the box itself");
+    // an absolute request line names its host, which is checked
+    let mut rq = axum::http::Request::builder().method("GET").uri("http://evil.example/api/status").body(Body::empty()).unwrap();
+    rq.extensions_mut().insert(ConnectInfo(SocketAddr::new("203.0.113.5".parse().unwrap(), 5)));
+    assert_eq!(t.app.clone().oneshot(rq).await.unwrap().status(), StatusCode::MISDIRECTED_REQUEST);
 }

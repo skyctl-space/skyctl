@@ -34,7 +34,7 @@ use skyctl_access::roles::{min_role, Role};
 use skyctl_access::store::{check_policy, IdKind, Identity, Policy, SessionKind, State as AuthState, Store};
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -180,6 +180,8 @@ pub struct Access {
     extra_hosts: Vec<String>,
     basic_seen: Mutex<HashMap<String, (bool, Instant)>>,
     env_password_set: AtomicBool,
+    /// Raised by every password set, change, removal and reset: a socket opened with HTTP Basic is alive only while it is the value it was checked at.
+    password_gen: AtomicU64,
     /// `SKYCTL_TEST_NO_REMINDER=1` (the browser tests' default server only): an open box says `reminder: false`, so the chip and the gear's dot stay away.
     no_reminder: bool,
 }
@@ -226,7 +228,9 @@ impl Access {
             extra_hosts: std::env::var("SKYCTL_ALLOWED_HOSTS").unwrap_or_default().split(',').map(|h| h.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|h| !h.is_empty()).collect(),
             basic_seen: Mutex::new(HashMap::new()),
             env_password_set: AtomicBool::new(false),
-            no_reminder: std::env::var("SKYCTL_TEST_NO_REMINDER").is_ok_and(|v| v == "1"),
+            password_gen: AtomicU64::new(0),
+            // only on a test server (SKYCTL_TEST_ROUTES=1): a production box never hides its "no password" reminder (review 2 of #507, N8)
+            no_reminder: reminder_hidden(std::env::var("SKYCTL_TEST_NO_REMINDER").ok().as_deref(), crate::api::Options::from_env().test_routes),
         })
     }
 
@@ -257,7 +261,8 @@ impl Access {
             (PKind::Session, Some(id)) => self.store.session_alive(id, now),
             (PKind::Token, Some(id)) => self.store.token_alive(id, now),
             (PKind::Open, _) => self.store.is_open(),
-            (PKind::Basic, _) => !self.store.is_open(),
+            (PKind::Basic, Some(id)) => !self.store.is_open() && id == format!("basic@{}", self.password_gen.load(Ordering::SeqCst)),
+            (PKind::Basic, None) => !self.store.is_open(),
             _ => true,
         }
     }
@@ -364,9 +369,12 @@ impl Access {
     /// `secure` whether the connection is HTTPS: the scheme and the `host[:port]` must both be the same), or an origin an admin listed. Not every
     /// name and address the box answers to: a page from another port of this computer, from another device by its address or from `localhost` is
     /// another site (review of #507, H1).
-    pub fn origin_allowed(&self, origin: &str, host: Option<&str>, secure: bool) -> bool {
+    ///
+    /// A listed origin is for cross-origin API clients that use TOKENS (and tickets): it is NOT accepted for a caller that came with a cookie or
+    /// cached Basic credentials (`ambient`), which only the box's own origin may use (review 2 of #507, N10).
+    pub fn origin_allowed(&self, origin: &str, host: Option<&str>, secure: bool, ambient: bool) -> bool {
         let o = origin.trim().trim_end_matches('/').to_ascii_lowercase();
-        if self.store.allowed_origins().iter().any(|a| a.eq_ignore_ascii_case(&o)) {
+        if !ambient && self.store.allowed_origins().iter().any(|a| a.eq_ignore_ascii_case(&o)) {
             return true;
         }
         let scheme = if secure { "https" } else { "http" };
@@ -428,6 +436,7 @@ impl Access {
     }
 
     fn forget_basic(&self) {
+        self.password_gen.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut m) = self.basic_seen.lock() {
             m.clear();
         }
@@ -448,6 +457,11 @@ async fn detached(f: impl std::future::Future<Output = Response> + Send + 'stati
         Ok(r) => r,
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
+}
+
+/// May an open box leave out its "no password" reminder? Only when the test switch is set AND this is a test server (`SKYCTL_TEST_ROUTES=1`).
+pub fn reminder_hidden(switch: Option<&str>, test_server: bool) -> bool {
+    switch == Some("1") && test_server
 }
 
 /// `host:80` is `host` on http and `host:443` is `host` on https: the same origin either way.
@@ -588,7 +602,7 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
             let (acc2, addr) = (acc.clone(), conn.address.clone());
             // in a task of its own: a connection that closes meanwhile must not skip the count of a wrong guess
             match tokio::spawn(async move { acc2.basic_check(key, pw, addr).await }).await {
-                Ok(Ok(true)) => return Auth::Who(Principal { kind: PKind::Basic, role: Some(Role::Admin), id: None, label: "password (Basic)".into(), ambient: true }),
+                Ok(Ok(true)) => return Auth::Who(Principal { kind: PKind::Basic, role: Some(Role::Admin), id: Some(format!("basic@{}", acc.password_gen.load(Ordering::SeqCst))), label: "password (Basic)".into(), ambient: true }),
                 Ok(Ok(false)) | Err(_) => {}
                 Ok(Err(Auth::Limited(w))) => return Auth::Limited(w),
                 Ok(Err(_)) => return Auth::Busy,
@@ -597,7 +611,8 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
     }
     // the box's own tools: a plain read from its own address
     let is_read = matches!(resolved.tag.as_deref(), Some("read") | Some("debug"));
-    if is_read && matches!(*method, Method::GET | Method::HEAD) && conn.address.parse::<IpAddr>().is_ok_and(|a| a.is_loopback()) && !forwarded(h) {
+    // (a browser is not one of the box's own tools: with an Origin header there is no loopback exemption, review 2 of #507, N1)
+    if is_read && matches!(*method, Method::GET | Method::HEAD) && conn.address.parse::<IpAddr>().is_ok_and(|a| a.is_loopback()) && !forwarded(h) && !h.contains_key(header::ORIGIN) {
         return Auth::Who(Principal { kind: PKind::Loopback, role: Some(Role::Device), id: None, label: "this box".into(), ambient: false });
     }
     Auth::Who(Principal::anonymous())
@@ -684,10 +699,21 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     let address = peer(&req).map_or_else(|| "unknown".to_string(), |p| p.ip().to_string());
     let conn = Conn { address, secure: req.extensions().get::<Https>().is_some(), host: host_header.clone().unwrap_or_default() };
 
-    // 1. DNS rebinding: a page on another name that points at the box must not reach it
-    if let Some(h) = &host_header {
-        if !acc.host_allowed(&split_host(h)) {
-            return deny(StatusCode::MISDIRECTED_REQUEST, "error.access.host_not_allowed", &[("host", h.clone())]);
+    // 1. DNS rebinding: a page on another name that points at the box must not reach it. The name is the Host header, or the authority of an
+    // absolute request line; with neither, only a caller on the box itself (or an in-process test with no socket) is let through
+    // (review 2 of #507, N9)
+    let named = host_header.clone().or_else(|| uri.authority().map(|a| a.to_string()));
+    match &named {
+        Some(h) => {
+            if !acc.host_allowed(&split_host(h)) {
+                return deny(StatusCode::MISDIRECTED_REQUEST, "error.access.host_not_allowed", &[("host", h.clone())]);
+            }
+        }
+        None => {
+            let remote = peer(&req).is_some_and(|p| !p.ip().is_loopback());
+            if remote {
+                return deny(StatusCode::MISDIRECTED_REQUEST, "error.access.host_not_allowed", &[("host", String::new())]);
+            }
         }
     }
     // 2. CORS: only a page an admin listed gets an answer a browser will read
@@ -718,11 +744,13 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
 
     // 4. CSRF: a browser attaches a cookie or cached Basic credentials to whatever page asks; the Origin says which page asked
     let unsafe_method = !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS);
-    // a bearer token is never sent by a browser on its own, so it needs no Origin; every other caller of a state-changing route does, and a
-    // reader that came with a cookie or cached Basic credentials too
-    if who.kind != PKind::Token && (unsafe_method || who.ambient) {
+    // a bearer token is never sent by a browser on its own, so it needs no Origin. Every other caller: a state-changing request, a reader that
+    // came with a cookie or cached Basic credentials, and ANY request that is not public or a page and carries an Origin (an open box, the box's
+    // own tools: a page of another site that opens a WebSocket reads every message), must come from the box's own origin
+    let must = who.kind != PKind::Token && !resolved.public && !resolved.page;
+    if who.kind != PKind::Token && (unsafe_method || who.ambient || (must && origin.is_some())) {
         let refused = match origin.as_deref() {
-            Some(o) => !acc.origin_allowed(o, host_header.as_deref(), conn.secure),
+            Some(o) => !acc.origin_allowed(o, named.as_deref(), conn.secure, who.ambient),
             None => unsafe_method && who.ambient && who.kind == PKind::Session,
         };
         if refused {
