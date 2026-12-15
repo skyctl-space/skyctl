@@ -2992,5 +2992,15 @@
   "statusstrip.everything_recorded_so_far_kept": "Tout ce qui a été enregistré jusqu'ici est conservé.",
   "statusstrip.bursts_still_to_come_not_taken": "Les rafales restantes ne seront pas prises.",
   "statusstrip.keep_it_paused": "Laisser en pause",
-  "statusstrip.everything_recorded_so_far_saved": "Tout ce qui a été enregistré jusqu'ici est sauvegardé."
+  "statusstrip.everything_recorded_so_far_saved": "Tout ce qui a été enregistré jusqu'ici est sauvegardé.",
+  "srv.error.box.name_empty": "le nom ne peut pas être vide",
+  "srv.error.box.name_too_long": "le nom compte au plus {max} caractères",
+  "srv.error.box.name_characters": "le nom ne peut pas contenir de saut de ligne, de caractère de contrôle ni de caractère invisible",
+  "srv.error.box.mode_not_supported_yet": "ce mode n'est pas encore disponible",
+  "srv.error.box.mode_unknown": "mode inconnu : {mode}",
+  "srv.error.box.mode_change_while_recording": "le mode ne peut pas changer pendant un enregistrement",
+  "srv.error.box.setup_step_unknown": "étape de configuration inconnue : {step}",
+  "srv.error.box.setup_step_reserved": "cette étape de configuration n'est pas encore disponible",
+  "srv.error.box.setup_step_backward": "la configuration ne fait qu'avancer",
+  "srv.error.box.cannot_save": "impossible d'enregistrer les réglages du boîtier"
 }

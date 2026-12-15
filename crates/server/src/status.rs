@@ -994,6 +994,11 @@ pub struct Status {
     pub server_time_unix_ms: i64,
     /// The box's own time zone (IANA name and the UTC offset now), where the system names it, else null. File and folder names are in this local time (ADR 0031). Set by the HTTP side.
     pub server_tz: Option<crate::servertz::ServerTz>,
+    /// The box's id, name and mode (ADR 0060, 0061). Set by the HTTP side from the settings (`boxinfo.rs`), never by the engine.
+    #[serde(rename = "box")]
+    pub box_info: Option<crate::boxinfo::BoxStatus>,
+    /// Where the first-run setup stands (the next step to show; `done` once finished): the box keeps it, so every client resumes at the same place. Set by the HTTP side.
+    pub setup: Option<crate::boxinfo::SetupStatus>,
     /// Set when the camera opened but gave no picture several times in a row and the app stopped reconnecting it (issue #329); cleared by opening the camera by hand.
     pub camera_gave_up: Option<CameraGaveUpStatus>,
     /// Cameras that are plugged in but cannot be used because the maker's library is not installed (or would not load), with what to do about it: said in the status bar instead of a camera that is silently not listed.
@@ -1069,6 +1074,8 @@ impl Default for Status {
             epoch: String::new(),
             server_time_unix_ms: 0,
             server_tz: None,
+            box_info: None,
+            setup: None,
             camera_gave_up: None,
             camera_sdk: vec![],
             toupcam_sdk: crate::sdkcheck::toupcam_info(),

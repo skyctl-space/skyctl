@@ -217,6 +217,28 @@
         ],
         "type": "object"
       },
+      "BoxStatus": {
+        "properties": {
+          "id": {
+            "description": "The box id (`b_...`), public by design.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "What kind of imaging the box is for (`solar`).",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name people read (the page title, the header, Settings > Box).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "mode",
+          "name"
+        ],
+        "type": "object"
+      },
       "Calibration": {
         "properties": {
           "img_to_axes": {
@@ -3323,6 +3345,18 @@
         ],
         "type": "object"
       },
+      "SetupStatus2": {
+        "properties": {
+          "step": {
+            "description": "The next step of the first-run setup to show (`name`, `mode`, `location`, `done`): where the box says the setup stands, the same for every client.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "type": "object"
+      },
       "SiteStatus": {
         "description": "Observer site (east-positive longitude), as saved on the Pi.",
         "properties": {
@@ -3718,6 +3752,17 @@
           "auto_flip": {
             "$ref": "#/components/schemas/AutoFlipStatus"
           },
+          "box": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoxStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The box's id, name and mode (ADR 0060, 0061). Set by the HTTP side from the settings (`boxinfo.rs`), never by the engine."
+          },
           "camera": {
             "anyOf": [
               {
@@ -4043,6 +4088,17 @@
           },
           "session_log": {
             "$ref": "#/components/schemas/SessionLogStatus"
+          },
+          "setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetupStatus2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the first-run setup stands (the next step to show; `done` once finished): the box keeps it, so every client resumes at the same place. Set by the HTTP side."
           },
           "site": {
             "anyOf": [
@@ -4440,6 +4496,77 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/box": {
+      "get": {
+        "description": "The box's identity and setup state: `{box_id, name, mode, setup: {step, done_at}, hostname, addresses, ports, version}`.",
+        "operationId": "get_api_box",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The box's name, mode, setup step, host name and addresses.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read"
+      },
+      "put": {
+        "description": "Body: `{name?, mode?, setup?: {step}}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar`; `deepsky` is a 400 with the key `error.box.mode_not_supported_yet`; a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`.",
+        "operationId": "put_api_box",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Names the box, sets its mode, moves the first-run setup forward.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings"
+      }
+    },
     "/api/calibration": {
       "get": {
         "description": "The darks and flats in the open camera's library with what differs from the camera now (`files[].differs`, `matches`, `chosen`, `in_live_view`), the camera's settings (`settings`) and the dark and flat the recorder would choose (`dark`, `flat`: `file`, `match` exact, nearest or none, `differs`): the same choice it makes for every burst. An entry is its saved master (`files[].master`, a 32-bit float FITS with `frames` the number of frames it is the mean of, `master_bytes`) and, when they were kept or the library is older, its raw frames (`frames_kept`, `frame_bytes`); `file` is the master when there is one, otherwise the raw recording. `keep_frames` is the setting that keeps the frames of new ones. `camera` is null without an open camera",
@@ -8002,6 +8129,37 @@
           "session"
         ],
         "x-safety": "session"
+      }
+    },
+    "/api/hello": {
+      "get": {
+        "description": "What a client needs before it signs in: `{box_id, name, version, api, mode, setup, auth, ports}`. No secret, no site, no serial number, no address list; open to any page (CORS `*`). `setup` is the next first-run step (`name`, `mode`, `location`, `done`).",
+        "operationId": "get_api_hello",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Who this box is, before signing in: box id, name, version, mode, setup step.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read"
       }
     },
     "/api/mount/auto-site-time": {
