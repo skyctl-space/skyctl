@@ -200,6 +200,7 @@
     "slew_speeds": [],
     "tracking": false
   },
+  "occluder": null,
   "optics": {
     "binning": 1,
     "effective_focal_mm": "float",
@@ -238,5 +239,19 @@
     "latitude": "float",
     "longitude": "float"
   },
-  "solve": null
+  "solve": null,
+  "sun": {
+    "fit_rms": null,
+    "partial": true,
+    "pos": {
+      "x": "float",
+      "y": "float"
+    },
+    "radius": "float",
+    "radius_from_optics": null
+  },
+  "target": {
+    "id": "sun",
+    "name": "Sun"
+  }
 }

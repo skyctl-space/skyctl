@@ -262,6 +262,8 @@ async fn scenarios_flip_search_finds_the_sun_in_the_dark() {
     let mut s = flip_with_the_sun_out_of_frame("flip-search-finds", (None, None)).await;
     // the search is pinned, not how the flip ends once the Sun is back (the last look races with the tracker finding it again)
     s.scrub_flip_outcome = true;
+    // and the status keys that say how it ended or what the tracker thought at that moment (the same race)
+    s.drop_status = vec!["last_flip", "flip_rotation", "tracking", "notices", "error", "error_key", "error_params"];
     s.until(60.0, "the search starts in the dark", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
     s.until(60.0, "the third look", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching" && f.detail.starts_with("step 3 of"))).await;
     s.checkpoint("searching");
@@ -276,6 +278,9 @@ async fn scenarios_flip_search_finds_the_sun_in_the_dark() {
 /// back to the aim and holds, and tracks again.
 async fn a_search_that_gives_up(name: &'static str, limits: (Option<f64>, Option<f64>)) {
     let mut s = flip_with_the_sun_out_of_frame(name, limits).await;
+    // the status's last error text is the tracker's reason for losing the Sun ("the picture went dark" or "no usable limb arc"), which it had
+    // judged or not yet when the checkpoint is taken: left out of THIS scenario only
+    s.drop_status = vec!["error", "error_key", "error_params"];
     s.until(60.0, "the search starts in the dark", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
     s.until(120.0, "the flip is finished", |st| st.flip.is_none() && st.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
     s.until(120.0, "the mount is back at the aim and tracks", |st| st.mount.as_ref().is_some_and(|m| m.tracking && m.slewing != Some(true))).await;

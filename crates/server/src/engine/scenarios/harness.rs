@@ -211,9 +211,6 @@ fn scrub_flip(kind: &str, detail: &mut Value) {
     if kind == "notice" { for k in ["text", "params", "level"] { o.remove(k); } }
 }
 
-/// Keys of the status that say how a flip ended (see `scrub_flip`).
-const FLIP_OUTCOME_STATUS: &[&str] = &["last_flip", "flip_rotation", "tracking", "sun", "notices", "target", "pointing_prompt", "occluder"];
-
 /// A notice is raised on its own path, often in the same turn as the event it tells about (`flip_done` and the notice of the flip's result), and
 /// which comes first has differed between a Mac and the CI runner. So a notice and the line before it and after it are one group, and a group is
 /// written in sorted order: the events of one turn are compared as a set. A line of chatter (`~`) ends a group.
@@ -281,7 +278,7 @@ pub(super) fn camera_trace(entries: &[String]) -> String {
 /// Keys of the status that are measurements of the machine, the clock or the run, not of what the engine decided.
 const STATUS_DROP: &[&str] = &[
     "perf", "memory", "seq", "epoch", "event_head", "server_time_unix_ms", "server_tz", "fps", "mean", "saturated", "histogram", "histograms", "version",
-    "engine_stalled_s", "uptime_s", "preview_seq", "temperature_c", "temp_c", "last_file", "frames", "disk_free_bytes", "frame_seq", "age_s", "error", "error_key", "error_params",
+    "engine_stalled_s", "uptime_s", "preview_seq", "temperature_c", "temp_c", "last_file", "frames", "disk_free_bytes", "frame_seq", "age_s",
 ];
 
 /// The status reduced to its shape: strings, enums, booleans, option-ness and short array lengths stay; numbers become their kind (a float is "float").
@@ -425,6 +422,8 @@ pub(super) struct Scn {
     checkpoints: Vec<(String, Value)>,
     /// Leave out how a flip ended (see `scrub_flip`).
     pub scrub_flip_outcome: bool,
+    /// Top-level keys of the status left out of THIS scenario's checkpoints, each for a race named where it is set (never a global list).
+    pub drop_status: Vec<&'static str>,
     _turn: tokio::sync::SemaphorePermit<'static>,
 }
 
@@ -440,7 +439,7 @@ impl Scn {
         CAMERA_LEDGERS.lock().unwrap().get_or_insert_with(HashMap::new).insert(storage.dir(), camera.clone());
         let sky = SimSky::new();
         let (h, _jh) = spawn_with_sky(storage, Arc::new(AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky.clone());
-        Scn { name, h, sky, dir, mount: Arc::new(Ledger::default()), camera, switches: Arc::new(MountSwitches::default()), checkpoints: Vec::new(), scrub_flip_outcome: false, _turn: turn }
+        Scn { name, h, sky, dir, mount: Arc::new(Ledger::default()), camera, switches: Arc::new(MountSwitches::default()), checkpoints: Vec::new(), scrub_flip_outcome: false, drop_status: Vec::new(), _turn: turn }
     }
 
     /// A command, with the rule that the status is published before the reply (a client that gets the reply and reads the status sees the effect).
@@ -507,7 +506,7 @@ impl Scn {
     pub fn checkpoint(&mut self, name: &str) {
         let mut v = serde_json::to_value(&*self.h.status.borrow()).unwrap();
         host_free(&mut v);
-        if self.scrub_flip_outcome { if let Some(o) = v.as_object_mut() { for k in FLIP_OUTCOME_STATUS { o.remove(*k); } } }
+        if let Some(o) = v.as_object_mut() { for k in &self.drop_status { o.remove(*k); } }
         self.checkpoints.push((name.to_string(), status_shape(&v, "")));
     }
 
