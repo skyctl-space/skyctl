@@ -75,7 +75,7 @@ What the box does for this, in plain words:
 
 ### Letting a Tailscale login in
 
-An Admin can list Tailscale logins and give each one a role, **Device** or **Admin** (the Remote access page will do this; until it arrives it is `PUT /api/remote/identities`, see the API reference). A phone signed in to your tailnet as that login then opens the box without typing the password. A login that is not on the list gets nothing: it sees the sign-in page like anyone else, and so does a device that carries tags (it has no person). Roles are the ones above.
+An Admin can list Tailscale logins and give each one a role, **Device** or **Admin** (Settings, Remote access has the list; scripts use `PUT /api/remote/identities`, see the API reference). A phone signed in to your tailnet as that login then opens the box without typing the password. A login that is not on the list gets nothing: it sees the sign-in page like anyone else, and so does a device that carries tags (it has no person). Roles are the ones above.
 
 Good to know:
 

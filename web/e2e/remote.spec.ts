@@ -1,0 +1,280 @@
+import { expect, test, Page } from '@playwright/test'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { openSettings } from './reset'
+
+/**
+ * Settings > Remote access (ADR 0069, setup track slice 3, P6.S3.4) against the real server with a STAND-IN `tailscale`
+ * (web/e2e/fixtures/fake-tailscale/, first on the server's PATH, see playwright.config.ts). The test switches what the fake says by writing files in the
+ * folder `.e2e-remote-<phone|desktop>/ts` (status.json, serve.json, login.txt, install.hold, install.fail). Nothing here touches a network or a real Tailscale.
+ *
+ * The server is one of its own (a password cannot be taken off again), so the tests run in order, each from where the one before ended; no retry (a retry
+ * would start again from the first test on a server that already has a password). REMOTE_SHOTS=<dir> saves a screenshot of each state.
+ */
+test.describe.configure({ mode: 'serial', retries: 0 })
+
+const PASSWORD = 'correct horse battery'
+const OWNER = 'owner@example.test'
+const NAME = 'box.example.ts.net'
+const LINK = 'https://login.example.test/a/0123456789ab'
+const dir = (project: string) => path.resolve(`.e2e-${project}`, 'ts')
+const fake = (project: string) => ({
+  dir: dir(project),
+  put: (file: string, text: string) => writeFileSync(path.join(dir(project), file), text),
+  rm: (file: string) => rmSync(path.join(dir(project), file), { force: true }),
+  has: (file: string) => existsSync(path.join(dir(project), file)),
+  calls: () => (existsSync(path.join(dir(project), 'calls.log')) ? readFileSync(path.join(dir(project), 'calls.log'), 'utf8') : ''),
+})
+
+/** What `tailscale status --json` prints for a box in a state. */
+const statusJson = (o: { state: string; https?: boolean; expiry?: string; named?: boolean }) => JSON.stringify({
+  BackendState: o.state,
+  AuthURL: '',
+  TailscaleIPs: o.named === false ? [] : ['100.64.0.5', 'fd7a:115c:a1e0::5'],
+  CertDomains: o.https ? [NAME] : [],
+  Self: o.named === false ? {} : { DNSName: `${NAME}.`, UserID: 1, KeyExpiry: o.expiry ?? '0001-01-01T00:00:00Z' },
+  User: { '1': { LoginName: OWNER } },
+})
+const serveJson = (funnel: boolean) => JSON.stringify({ Web: { [`${NAME}:443`]: { Handlers: { '/': { Proxy: 'http://127.0.0.1:8081' } } } }, ...(funnel ? { AllowFunnel: { [`${NAME}:443`]: true } } : {}) })
+
+/** A fresh browser context has no session: sign in as the Admin the way the sign-in sheet does, then open the page. */
+async function adminPage(page: Page) {
+  const r = await page.request.post('/api/auth/login', { data: { password: PASSWORD, remember: true, label: 'e2e' } })
+  expect(r.ok()).toBeTruthy()
+  await page.goto('/')
+  await expect(page.getByTestId('settings-gear')).toBeVisible()
+}
+const remotePage = (page: Page) => page.getByTestId('remote-page')
+async function openRemote(page: Page, state: string) {
+  await openSettings(page, 'remote')
+  await expect(remotePage(page)).toHaveAttribute('data-state', state, { timeout: 15_000 })
+  return remotePage(page)
+}
+/** A call of the page's own, from the browser (it carries the Origin header the box asks of a signed-in session). */
+const call = (page: Page, method: string, url: string, body?: unknown) => page.evaluate(async ([m, u, b]) => {
+  const r = await fetch(`/api${u as string}`, { method: m as string, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined })
+  return { status: r.status, text: await r.text() }
+}, [method, url, body] as const)
+async function shot(page: Page, name: string) {
+  const out = process.env.REMOTE_SHOTS
+  if (!out) return
+  mkdirSync(out, { recursive: true })
+  await page.screenshot({ path: path.join(out, `${test.info().project.name.replace('remote-', '')}-${name}.png`) })
+}
+/** The QR code of a block: the night themes keep it behind a button. */
+async function seeQr(page: Page, id: string) {
+  const show = page.getByTestId(`${id}-show-qr`)
+  if (await show.count()) await show.click()
+  await expect(page.getByTestId(`${id}-qr`).getByTestId('qr-code')).toBeVisible()
+}
+
+test.beforeAll(() => {
+  // the fake starts with no Tailscale on the box: no binary in ts/bin (the install puts it there), and a status for the day it is there
+  const f = fake(test.info().project.name)
+  f.put('calls.log', '')
+  f.put('status.json', statusJson({ state: 'NeedsLogin', named: false }))
+  f.put('login.txt', `\nTo authenticate, visit:\n\n\t${LINK}\n`)
+})
+
+test('a box with no password says so, and the button goes to Security', async ({ page }) => {
+  await page.goto('/')
+  const pg = await openRemote(page, 'needs-password')
+  await expect(pg).toContainText('Set a password first.')
+  await expect(pg.getByTestId('remote-install')).toHaveCount(0)
+  await shot(page, '1-needs-password')
+  await pg.getByTestId('remote-open-security').click()
+  await expect(page.getByTestId('settings-page')).toHaveAttribute('data-section', 'security')
+  // the password is set here, for the rest of the tests (the one who sets it holds a session)
+  const r = await page.request.put('/api/auth/password', { data: { new: PASSWORD } })
+  expect(r.ok()).toBeTruthy()
+})
+
+test('not installed: what Install does and the commands it runs; greyed with its reason during a recording', async ({ page }) => {
+  await adminPage(page)
+  const pg = await openRemote(page, 'not-installed')
+  await expect(pg.getByTestId('remote-install')).toContainText('adds Tailscale\'s own signed package source')
+  await pg.getByText('The commands it runs').click()
+  await expect(pg.getByText('curl -fsSL https://tailscale.com/install.sh | sh')).toBeVisible()
+  await expect(pg.getByText('sudo tailscale set --operator=skyctl')).toBeVisible()
+  await expect(pg.getByTestId('remote-install-button')).toBeEnabled()
+  await shot(page, '2-not-installed')
+  // a recording runs: the box refuses Install, the page greys it and says why
+  expect((await call(page, 'POST', '/camera/open', { driver: 'simulator', id: 'sim0' })).status).toBe(200)
+  try {
+    await expect.poll(async () => (await call(page, 'POST', '/capture/sequence', { name: 'remote', frames: 400, format: 'ser' })).text, { timeout: 15_000 }).toContain('buffer_frames')
+    const install = pg.getByTestId('remote-install-button')
+    await expect(install).toBeDisabled()
+    await expect(pg).toContainText('Off while a recording runs')
+    await shot(page, '3-recording-greyed')
+  } finally {
+    await call(page, 'POST', '/capture/stop', {})
+  }
+  await expect.poll(async () => JSON.parse((await call(page, 'GET', '/status')).text).capture.state, { timeout: 30_000 }).toBe('idle')
+  await expect(pg.getByTestId('remote-install-button')).toBeEnabled()
+})
+
+test('an install that fails shows the message and the commands to copy', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('install.fail', '')
+  try {
+    await adminPage(page)
+    const pg = await openRemote(page, 'not-installed')
+    await pg.getByTestId('remote-install-button').click()
+    const failed = pg.getByTestId('remote-install-failed')
+    await expect(failed).toContainText('no internet', { timeout: 20_000 })
+    await expect(failed.getByLabel('Command 1')).toHaveValue('curl -fsSL https://tailscale.com/install.sh | sh')
+    await expect(failed.getByLabel('Command 2')).toHaveValue('sudo tailscale set --operator=skyctl')
+    await shot(page, '4-install-failed')
+  } finally {
+    f.rm('install.fail')
+  }
+})
+
+test('an install shows its progress while it runs, and the page follows it to the sign-in step', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('install.hold', '')
+  try {
+    await adminPage(page)
+    const pg = await openRemote(page, 'not-installed')
+    await pg.getByTestId('remote-install-button').click()
+    const progress = pg.getByTestId('remote-installing')
+    await expect(progress).toBeVisible()
+    await expect(progress).toContainText('up to 15 minutes')
+    await expect(progress).toContainText(/Running for \d+:\d\d/)
+    await expect(pg.getByTestId('remote-install-button')).toHaveCount(0)
+    await shot(page, '5-installing')
+  } finally {
+    f.rm('install.hold')
+  }
+  await expect(remotePage(page)).toHaveAttribute('data-state', 'signed-out', { timeout: 30_000 })
+  expect(f.calls()).toContain('systemctl start skyctl-remote@tailscale-install.service')
+  expect(f.calls()).toContain('systemctl start skyctl-remote@tailscale-operator.service')
+})
+
+test('signed out: Sign in gives the link and a QR code, and the page notices when it is done', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  await adminPage(page)
+  const pg = await openRemote(page, 'signed-out')
+  await shot(page, '6-signed-out')
+  await pg.getByTestId('remote-login-button').click()
+  await expect(pg.getByTestId('remote-login-url')).toHaveAttribute('href', LINK)
+  await seeQr(page, 'remote-login')
+  await shot(page, '7-sign-in-link')
+  // the person approves the box in their Tailscale account: the box is on the tailnet, HTTPS certificates are still off
+  f.put('status.json', statusJson({ state: 'Running', https: false }))
+  await expect(remotePage(page)).toHaveAttribute('data-state', 'https-off', { timeout: 20_000 })
+  await expect(pg.getByTestId('remote-login-link')).toHaveCount(0)
+})
+
+test('connected, HTTPS off: the DNS page, the public name and a neutral name; the key expiry is said', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('status.json', statusJson({ state: 'Running', https: false, expiry: '2027-06-30T12:00:00Z' }))
+  await adminPage(page)
+  const pg = await openRemote(page, 'https-off')
+  await expect(pg.getByTestId('remote-name')).toHaveText(NAME)
+  await expect(pg.getByTestId('remote-ips')).toContainText('100.64.0.5')
+  await expect(pg.getByTestId('remote-key-expiry')).toContainText('Disable key expiry in the Tailscale admin console.')
+  const off = pg.getByTestId('remote-https-off')
+  await expect(off).toContainText('Turn on HTTPS certificates in your tailnet\'s DNS page')
+  await expect(off).toContainText('public certificate logs')
+  await expect(off).toContainText('neutral name')
+  await expect(pg.getByTestId('remote-serve')).toHaveCount(0)
+  await shot(page, '8-https-off')
+  // the same box with its HTTPS certificates on and a key that does not expire
+  f.put('status.json', statusJson({ state: 'Running', https: true }))
+  await off.getByRole('button', { name: 'Check again' }).click()
+  await expect(remotePage(page)).toHaveAttribute('data-state', 'connected', { timeout: 15_000 })
+  await expect(pg.getByTestId('remote-key-expiry')).toHaveCount(0)
+  await expect(pg).toContainText('The box\'s key does not expire.')
+  await shot(page, '9-connected')
+})
+
+test('Turn on remote access serves the address with its QR code; Turn off undoes it; a funnel is a warning', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('status.json', statusJson({ state: 'Running', https: true }))
+  f.rm('serve.json')
+  await adminPage(page)
+  const pg = await openRemote(page, 'connected')
+  await pg.getByTestId('remote-serve').click()
+  const on = pg.getByTestId('remote-serving')
+  await expect(on).toBeVisible({ timeout: 15_000 })
+  await expect(remotePage(page)).toHaveAttribute('data-state', 'serving')
+  await expect(on.getByLabel('Remote address')).toHaveValue(`https://${NAME}`)
+  await seeQr(page, 'remote-serving')
+  expect(f.calls()).toContain('serve --bg --https=443 http://127.0.0.1:8081')
+  await shot(page, '10-serving')
+  // somebody turned a funnel on by hand: the page says the box is open to the whole internet
+  f.put('serve.json', serveJson(true))
+  await page.goto('/')
+  const again = await openRemote(page, 'serving')
+  await expect(again.getByTestId('remote-funnel')).toContainText('open to the whole internet')
+  await shot(page, '11-funnel')
+  f.put('serve.json', serveJson(false))
+  await page.goto('/')
+  const quiet = await openRemote(page, 'serving')
+  await expect(quiet.getByTestId('remote-funnel')).toHaveCount(0)
+  await quiet.getByTestId('remote-unserve').click()
+  await expect(remotePage(page)).toHaveAttribute('data-state', 'connected', { timeout: 15_000 })
+  expect(f.calls()).toContain('serve --https=443 off')
+})
+
+test('the logins: the one that signed the box in is offered as Admin; two roles; saved on the box; sharing with a friend is explained', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('status.json', statusJson({ state: 'Running', https: true }))
+  await adminPage(page)
+  const pg = await openRemote(page, 'connected')
+  const logins = pg.getByTestId('remote-identities')
+  await expect(logins.getByTestId('remote-logins-none')).toBeVisible()
+  await expect(logins.getByTestId('remote-logins-save')).toBeDisabled()
+  await logins.getByTestId('remote-offer-owner').click()
+  await expect(logins.getByTestId('remote-login-row')).toHaveCount(1)
+  await expect(logins.getByLabel(`Role of ${OWNER}`)).toHaveValue('admin')
+  await expect(logins.getByTestId('remote-offer-owner')).toHaveCount(0)
+  // only the two roles that exist
+  await expect(logins.getByLabel(`Role of ${OWNER}`).locator('option')).toHaveText(['Device', 'Admin'])
+  // not a login: not added, and the reason is written
+  await logins.getByLabel('Tailscale login').fill('not a login')
+  await expect(logins.getByTestId('remote-login-add')).toBeDisabled()
+  await expect(logins).toContainText('Write a login like name@example.com')
+  await logins.getByLabel('Tailscale login').fill('friend@example.test')
+  await logins.getByTestId('remote-login-add').click()
+  await expect(logins.getByTestId('remote-login-row')).toHaveCount(2)
+  await logins.getByTestId('remote-logins-save').click()
+  await expect(logins.getByTestId('remote-logins-saved')).toBeVisible()
+  const saved = JSON.parse((await call(page, 'GET', '/remote')).text) as { identities: Record<string, string> }
+  expect(saved.identities).toEqual({ [OWNER]: 'admin', 'friend@example.test': 'device' })
+  await shot(page, '12-logins')
+  // sharing the machine with a friend, in plain words, with Tailscale's own documentation
+  const share = pg.getByTestId('remote-share')
+  await expect(share).toContainText('share this machine')
+  await expect(share).toContainText('Send your friend the link')
+  await expect(share).toContainText('Settings, Security, Add a device')
+  await expect(share.getByTestId('remote-share-link')).toHaveAttribute('href', 'https://tailscale.com/kb/1084/sharing')
+  await share.scrollIntoViewIfNeeded()
+  await shot(page, '13-sharing')
+  // and removed again
+  await logins.getByTestId('remote-login-row').filter({ hasText: 'friend@example.test' }).getByRole('button', { name: 'Remove' }).click()
+  await logins.getByTestId('remote-logins-save').click()
+  await expect.poll(async () => Object.keys((JSON.parse((await call(page, 'GET', '/remote')).text) as { identities: object }).identities)).toEqual([OWNER])
+})
+
+test('Sign out of Tailscale asks first, and leaves the box signed out', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('status.json', statusJson({ state: 'Running', https: true }))
+  await adminPage(page)
+  const pg = await openRemote(page, 'connected')
+  await pg.getByTestId('remote-logout').click()
+  await expect(pg.getByTestId('remote-logout-confirm')).toContainText('The box leaves your tailnet')
+  await pg.getByTestId('remote-logout-confirm').getByRole('button', { name: 'Cancel' }).click()
+  await expect(pg.getByTestId('remote-logout-confirm')).toHaveCount(0)
+  await pg.getByTestId('remote-logout').click()
+  await pg.getByTestId('remote-logout-confirm').getByRole('button', { name: 'Sign out of Tailscale' }).click()
+  await expect(remotePage(page)).toHaveAttribute('data-state', 'signed-out', { timeout: 15_000 })
+})
+
+test('the list of settings says where remote access stands', async ({ page }) => {
+  await adminPage(page)
+  await page.getByTestId('settings-gear').click()
+  await expect(page.getByTestId('settings-row-remote')).toContainText('Remote access')
+  await expect(page.getByTestId('settings-row-remote')).toContainText('Not signed in to Tailscale')
+})

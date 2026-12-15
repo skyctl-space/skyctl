@@ -12,6 +12,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | --- | --- |
 | [Box](#box) | The box's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
 | [Security](#security) | The password, the devices that have access, Add a device (a code or a QR code), tokens for scripts and the security log. |
+| [Remote access](#remote) | Reaching the box from away with Tailscale: install, sign in, the secure address, who comes in, sharing it with a friend. |
 | [Language](#language) | The language of the page, on this phone. |
 | [Site and clock](#site-and-clock) | Your latitude and longitude, and whether the clock is synchronised. |
 | [Storage](#storage) | Where recordings go, free space, Eject drive. |
@@ -34,6 +35,14 @@ Everything the [first-run setup](first-run.md) asked, and a little more.
 
 Set or change the password, see which devices have access and sign one out, add a phone with a six-digit code or a QR code, make tokens for scripts, and read the security log. There are two roles: an **Admin** (the password) and a **Device** (an added phone or a token), and only an Admin can change anything here; a device sees the controls greyed with the reason. While the box has no password a chip on the picture, the dot on the gear and a status-bar advice say so. Everything is explained in [Passwords, devices and who can do what](passwords-and-devices.md).
 
+<a id="remote"></a>
+
+## Remote access
+
+Reach the box from away (a field, a friend's house, mobile data) through **Tailscale**, a private network of your own devices. The section is listed only on a box that has it, and it needs a password first (Settings, Security): the page says so and has a button that goes there. The steps are in order and the page shows the next one: **Install Tailscale** (with the commands it runs, and a progress line while it works: it can take up to 15 minutes), **Sign in** (a link, and a QR code for the phone), turn on **HTTPS certificates** in your tailnet's DNS page (the page says that the machine's name then appears in public certificate logs, and suggests a neutral name first), then **Turn on remote access**, which shows the address `https://<box>.<your-tailnet>.ts.net` with a QR code and **Turn off remote access**. A Tailscale key that will expire is flagged with *Disable key expiry in the Tailscale admin console*. A funnel (a way to reach the box from the whole internet) is never turned on by SkyCtl; one found on is shown as a warning.
+
+Below that, the list of **Tailscale logins** that come in without a password, each as a **Device** or an **Admin** (the login that signed the box in is offered as Admin), and a short text on **sharing the machine with a friend** instead of adding them to your tailnet. *Install* and *Sign in* are greyed with their reason while a recording runs (they change the network). The whole story, with the friend's steps, is in [Remote access with Tailscale](remote-access.md).
+
 ## Language
 
 The language of the page: **Automatic** (the language of the browser on this device, English when it is not one we have), **English**, **Español** or **Français**. The choice is kept in the browser of this device, not on the Pi, so a phone and a laptop on the same Pi can use different languages. The page changes at once.
@@ -46,7 +55,7 @@ It is its own section because it is the one setting here that belongs to **this 
 
 Type your latitude and longitude in degrees, east positive (a site west of Greenwich has a negative longitude), and save. It stays on the Pi and is used by **Go to Sun**. The section also shows whether the Pi's clock is synchronised to a time server, which Go to Sun needs.
 
-*Use this device's location* works only on a secure page (browsers share a location only with HTTPS), and SkyCtl serves plain `http://`, so the button is not offered: type the latitude and longitude, and a line says so (see [Phone setup](phone-setup.md)). A remote link (Tailscale or Cloudflare, planned) will serve a secure page.
+*Use this device's location* works only on a secure page (browsers share a location only with HTTPS), and SkyCtl serves plain `http://`, so the button is not offered: type the latitude and longitude, and a line says so (see [Phone setup](phone-setup.md)). The [remote address](remote-access.md) over Tailscale is a secure page, and the button works there.
 
 ## Storage
 

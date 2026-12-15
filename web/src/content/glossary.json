@@ -313,5 +313,10 @@
     "id": "admin-and-device",
     "term": "Admin and device",
     "short": "The two roles on the box. An admin signs in with the password and can change the security settings. A device (a paired phone or tablet, or a token for a script) can do everything else but cannot change security. While the box has no password, everyone is an admin."
+  },
+  {
+    "id": "tailscale",
+    "term": "Tailscale and tailnet",
+    "short": "Tailscale links your own devices into a private network, your tailnet, over the internet. With it on, the box has a secure address that only the devices of your tailnet (and machines you share it with) can open. Settings, Remote access sets it up."
   }
 ]

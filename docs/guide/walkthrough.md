@@ -28,6 +28,7 @@ All you need to record: the camera and a drive. No mount, no optics. Needs a cam
 9. **Settings.** The gear opens Settings: the box's name, mode and address (and the first-run setup, to run again), security, language, where it saves, the site and the clock, power, and help and records. Things that change what a recording does are greyed while one runs.
 10. **Language.** The language of the page, kept on this device: English, Spanish or French. Words about the sky and the camera (stack, flat, dark, gain) stay in English. The server's logs and the API stay in English. It is in Settings, Language.
 11. **Protect the box with a password.** A password keeps other people on your network from moving the telescope. Settings, Security sets or changes it, lists the devices that have access and lets you sign one out. Add a device shows six digits and a QR code: a friend's phone scans it or types the digits and is connected without the password, as a device that can do everything except change security. Until you set a password, a chip on the picture says so.
+12. **Reach the box from away.** Settings, Remote access sets up Tailscale: install it, sign in, and the box gets a secure address that only your own devices can open, with no port opened on your router. A friend can be given the box by sharing the machine with them, without joining your tailnet. It needs a password first.
 
 ## 2. A sharper, cleaner picture
 

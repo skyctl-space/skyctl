@@ -9,6 +9,9 @@ const port = process.env.E2E_PORT ?? '18101'
 // the security tests set a password, which every later test would have to sign in to: they run on servers of their own (one per project, so the second
 // project does not meet the first one's password), started with no password and left behind when the run ends
 const securedPorts = { phone: Number(port) + 1, desktop: Number(port) + 2 }
+// the Remote access tests (remote.spec.ts) have servers of their own too: a password, and a stand-in `tailscale` first on the PATH (web/e2e/fixtures/fake-tailscale/)
+const remotePorts = { phone: Number(port) + 3, desktop: Number(port) + 4 }
+const remoteCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p ${dir}/ts/bin && FAKE_TS_STATE="$PWD/${dir}/ts" PATH="$PWD/${dir}/ts/bin:$PWD/e2e/fixtures/fake-tailscale/bin:$PATH" SKYCTL_REMOTE_BIND=off SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
 const serverCommand = (p: number, dir: string, reminder = true) => `rm -rf ${dir} && ${reminder ? '' : 'SKYCTL_TEST_NO_REMINDER=1 '}SKYCTL_TEST_ROUTES=1 SKYCTL_POWER_OFF_DRY_RUN=1 SKYCTL_POWER_OFF_COUNTDOWN_S=4 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
 export default defineConfig({
   testDir: './e2e',
@@ -23,10 +26,12 @@ export default defineConfig({
     // the tests match English text: the browser says it speaks English (the page's language setting then follows it), whatever the machine's own language is
     locale: 'en-US' },
   projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /security\.spec/ },
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /security\.spec/ },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /security\.spec|remote\.spec/ },
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /security\.spec|remote\.spec/ },
     { name: 'secured-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${securedPorts.phone}` }, testMatch: /security\.spec/ },
     { name: 'secured-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${securedPorts.desktop}` }, testMatch: /security\.spec/ },
+    { name: 'remote-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${remotePorts.phone}` }, testMatch: /remote\.spec/ },
+    { name: 'remote-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${remotePorts.desktop}` }, testMatch: /remote\.spec/ },
   ],
   webServer: external ? undefined : [
     {
@@ -40,6 +45,12 @@ export default defineConfig({
     },
     ...[['.e2e-secured-phone', securedPorts.phone], ['.e2e-secured-desktop', securedPorts.desktop]].map(([dir, p]) => ({
       command: serverCommand(p as number, dir as string),
+      url: `http://127.0.0.1:${p}/api/status`,
+      reuseExistingServer: false,
+      timeout: 20_000,
+    })),
+    ...[['.e2e-remote-phone', remotePorts.phone], ['.e2e-remote-desktop', remotePorts.desktop]].map(([dir, p]) => ({
+      command: remoteCommand(p as number, dir as string),
       url: `http://127.0.0.1:${p}/api/status`,
       reuseExistingServer: false,
       timeout: 20_000,

@@ -148,6 +148,13 @@
           "text": "A password keeps other people on your network from moving the telescope. Settings, Security sets or changes it, lists the devices that have access and lets you sign one out. Add a device shows six digits and a QR code: a friend's phone scans it or types the digits and is connected without the password, as a device that can do everything except change security. Until you set a password, a chip on the picture says so.",
           "target": "[data-tour='settings-security']",
           "settings": "security"
+        },
+        {
+          "id": "remote",
+          "title": "Reach the box from away",
+          "text": "Settings, Remote access sets up [[tailscale|Tailscale]]: install it, sign in, and the box gets a secure address that only your own devices can open, with no port opened on your router. A friend can be given the box by sharing the machine with them, without joining your tailnet. It needs a password first.",
+          "target": "[data-tour='settings-remote']",
+          "settings": "remote"
         }
       ]
     },

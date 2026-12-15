@@ -58,8 +58,8 @@ test('the list has the box and place sections and Help; Power is absent where th
     await expect(list.getByTestId(`settings-row-${id}`), title).toContainText(title)
   }
   await expect(list.getByTestId('settings-row-power')).toHaveCount(0)
-  // Remote access is not shown yet
-  await expect(list).not.toContainText('Remote access')
+  // Remote access is listed where the server has it (remote.spec.ts is about the page)
+  await expect(list.getByTestId('settings-row-remote')).toContainText('Remote access')
   // a machine with a battery gets the section, with its state as the status line
   await post(page, '/debug/sim-power', { battery_percent: 42, can_sleep: true, has_lid: true })
   await expect(list.getByTestId('settings-row-power')).toContainText('battery 42%')

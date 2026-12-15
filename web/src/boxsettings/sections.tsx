@@ -5,12 +5,13 @@ import { registerGroup, registerSection } from './registry'
 import { BoxPage } from './BoxPage'
 import { AdvancedPage, HelpPage, LanguagePage, SiteSettings } from './pages'
 import { SecurityPage } from './security/SecurityPage'
+import { startRemoteSection } from './remote/section'
 
 /**
  * The sections of the solar UI (ADR 0056), in the order of the list. The pages are the components that More used to hold, unchanged; a
  * section only wraps one. A deep-sky UI calls `registerSection` for its own, in the same way, and may register an id of these to replace it.
  *
- * Not registered yet: Remote access (it is shown when it exists, owner's decision of 2026-12-14).
+ * Remote access is registered by `remote/section.tsx` and shown only where the box answers `GET /api/remote` (owner's decision of 2026-12-14).
  */
 export function registerSolarSections(): void {
   registerGroup({ id: 'box', title: () => t('settings.group_box'), order: 10 })
@@ -31,6 +32,7 @@ export function registerSolarSections(): void {
     safeDuringRecording: true, danger: true, keywords: ['password', 'pin', 'devices', 'tokens', 'sign in', 'pair', 'qr', 'phone', 'audit'],
     render: (c, nav) => <SecurityPage c={c} nav={nav} />,
   })
+  startRemoteSection()
   registerSection({
     id: 'language', title: () => t('moretab.language'), icon: 'globe', group: 'box', order: 30, scope: 'device',
     summary: () => ({ text: LANGUAGES.find((l) => l.id === currentLanguage())?.name ?? t('moretab.english') }),
