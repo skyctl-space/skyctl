@@ -215,9 +215,17 @@ pub struct Attempt {
     pub radius_deg: f64,
     /// The part of the whole time limit this search may use (the last one takes what is left).
     pub share: f64,
-    /// What the card says while it runs.
+    /// The most this search may take (None: its share, then what is left).
+    pub max: Option<Duration>,
+    /// The message key of what the card says while it runs (`seconds` is the search's own limit when it has one).
     pub label: &'static str,
 }
+
+/// With a known scale the first search, near the mount, gets at most this long: a mount that is far off (no absolute encoders, moved by another
+/// program) never answers, and the blind search with the scale takes seconds, so waiting longer only delays it (issue 428: 72 degrees off).
+/// One after the other rather than both at once: two solvers would share the Pi's cores and the work folder's output files, and a search that
+/// is going to solve near the mount does so in a few seconds.
+pub const NEAR_FIRST_PASS: Duration = Duration::from_secs(18);
 
 /// How far the second, wider search around the mount's position goes when the scale is not known.
 const WIDE_RADIUS_DEG: f64 = 25.0;
@@ -229,17 +237,17 @@ const WIDE_RADIUS_DEG: f64 = 25.0;
 /// - Without a scale the whole sky is slow, so the radius is widened first, and the whole sky gets what is left.
 /// - Without a position (no mount) there is one search.
 pub fn plan_attempts(req: &Request) -> Vec<Attempt> {
-    let Some(h) = req.hint else { return vec![Attempt { hint: None, radius_deg: 0.0, share: 1.0, label: "Solving the picture" }] };
+    let Some(h) = req.hint else { return vec![Attempt { hint: None, radius_deg: 0.0, share: 1.0, max: None, label: "solve.solving" }] };
     if req.scale_range.is_some() {
         vec![
-            Attempt { hint: Some(h), radius_deg: req.radius_deg, share: 0.35, label: "Looking near where the mount points" },
-            Attempt { hint: None, radius_deg: 0.0, share: 1.0, label: "Looking over the whole sky with the scale" },
+            Attempt { hint: Some(h), radius_deg: req.radius_deg, share: 0.35, max: Some(NEAR_FIRST_PASS), label: "solve.looking_near_first" },
+            Attempt { hint: None, radius_deg: 0.0, share: 1.0, max: None, label: "solve.looking_sky_scale" },
         ]
     } else {
         vec![
-            Attempt { hint: Some(h), radius_deg: req.radius_deg, share: 0.3, label: "Looking near where the mount points" },
-            Attempt { hint: Some(h), radius_deg: WIDE_RADIUS_DEG.max(req.radius_deg), share: 0.25, label: "Looking wider around where the mount points" },
-            Attempt { hint: None, radius_deg: 0.0, share: 1.0, label: "Looking over the whole sky" },
+            Attempt { hint: Some(h), radius_deg: req.radius_deg, share: 0.3, max: None, label: "solve.looking_near" },
+            Attempt { hint: Some(h), radius_deg: WIDE_RADIUS_DEG.max(req.radius_deg), share: 0.25, max: None, label: "solve.looking_wider" },
+            Attempt { hint: None, radius_deg: 0.0, share: 1.0, max: None, label: "solve.looking_sky" },
         ]
     }
 }
@@ -249,8 +257,10 @@ fn hopeless(e: &str) -> bool {
     (e.starts_with("only ") && e.contains("stars were found")) || e.contains("found no stars") || e.starts_with("cannot run")
 }
 
-fn say(req: &Request, text: &str) {
-    if let Some(p) = &req.progress { *p.lock().unwrap_or_else(|e| e.into_inner()) = text.to_string(); }
+/// Puts the keyed text of `key` on the card (`seconds`: the search's limit, when it has one).
+fn say(req: &Request, key: &str, limit: Option<Duration>) {
+    let params: Vec<(&str, String)> = limit.map(|l| ("seconds", l.as_secs().to_string())).into_iter().collect();
+    if let Some(p) = &req.progress { *p.lock().unwrap_or_else(|e| e.into_inner()) = (crate::msg::keyed)(key, &params); } // not a literal key: the catalog test reads only literal ones
 }
 
 /// Runs the searches of `plan_attempts` one after the other with `run` (which gets the request for that search and the time it may take) until one
@@ -263,8 +273,9 @@ pub fn run_attempts(req: &Request, mut run: impl FnMut(&Request, Duration) -> Re
     for (i, a) in plan.into_iter().enumerate() {
         let left = req.timeout.saturating_sub(started.elapsed());
         if i > 0 && left < Duration::from_secs(3) { break; }
-        let budget = if i + 1 == n { left } else { req.timeout.mul_f64(a.share).min(left) };
-        say(req, a.label);
+        let mut budget = if i + 1 == n { left } else { req.timeout.mul_f64(a.share).min(left) };
+        if let Some(m) = a.max { budget = budget.min(m); }
+        say(req, a.label, a.max.map(|_| budget));
         let r = Request { hint: a.hint, radius_deg: a.radius_deg, ..req.clone() };
         match run(&r, budget) {
             Ok(s) => return Ok(s),
@@ -272,7 +283,10 @@ pub fn run_attempts(req: &Request, mut run: impl FnMut(&Request, Duration) -> Re
             Err(e) => last = e,
         }
     }
-    Err(if n > 1 { format!("{last} (looked near where the mount points, then further)") } else { last })
+    // every search failed with the mount's position as the guide: that position may be the cause (a mount without absolute encoders can be far off)
+    if n < 2 { return Err(last); }
+    let detail = last.trim_end_matches('.').to_string();
+    Err(crate::msg::keyed("solve.failed_everywhere", &[("detail", detail)]))
 }
 
 /// What the simulators answer: the sky position (equinox of date) the "telescope" really points at, or None for "the mount's own reading".
@@ -521,10 +535,27 @@ mod tests {
         }).unwrap();
         assert_eq!(sol.stars, Some(18));
         assert_eq!(seen.len(), 2);
-        assert_eq!((seen[0].0, seen[0].1, seen[0].2), (Some((9.9, 19.3)), 5.0, 42), "the first search: near the mount, a third of the time");
-        assert_eq!(seen[0].3, "Looking near where the mount points");
+        assert_eq!((seen[0].0, seen[0].1, seen[0].2), (Some((9.9, 19.3)), 5.0, NEAR_FIRST_PASS.as_secs()), "the first search: near the mount, a short first pass (not 35 percent of 120 s)");
+        assert_eq!(seen[0].3, "Looking near where the mount points (up to 18 s, then over the whole sky with the scale)…");
         assert!(seen[1].0.is_none() && seen[1].2 >= 119, "the second: no position, with the scale, what is left of the 120 s: {seen:?}");
-        assert_eq!(seen[1].3, "Looking over the whole sky with the scale");
+        assert!(seen[1].3.starts_with("Looking over the whole sky with the scale"), "{}", seen[1].3);
+    }
+
+    #[test]
+    fn a_short_first_pass_is_a_ceiling_not_a_floor_and_the_blind_search_gets_the_rest() {
+        // a short total limit: the first pass is its share, never more than the ceiling
+        let r = Request { timeout: Duration::from_secs(20), ..req(true, Some((1.0, 2.0))) };
+        let mut budgets = Vec::new();
+        let _ = run_attempts(&r, |_, b| { budgets.push(b); Err("no".to_string()) });
+        assert_eq!(budgets[0], Duration::from_secs(7));
+        assert!(budgets[1] >= Duration::from_secs(19), "{budgets:?}");
+        // the ceiling is what a mount that never answers costs: the first search ends at it, the whole sky starts with the rest of the 120 s
+        let r = req(true, Some((1.0, 2.0)));
+        let mut budgets = Vec::new();
+        let _ = run_attempts(&r, |_, b| { budgets.push(b); Err("no".to_string()) });
+        assert!(budgets[0] <= NEAR_FIRST_PASS && budgets[1] >= Duration::from_secs(119) - NEAR_FIRST_PASS, "{budgets:?}");
+        // without a scale nothing changes: no ceiling
+        assert!(plan_attempts(&req(true, None)).iter().all(|a| a.max.is_none()));
     }
 
     #[test]
@@ -532,7 +563,8 @@ mod tests {
         let mut radii = Vec::new();
         let e = run_attempts(&req(true, None), |a, _| { radii.push((a.hint.is_some(), a.radius_deg)); Err("the 40 stars found did not match the star catalogue".to_string()) }).unwrap_err();
         assert_eq!(radii, vec![(true, 5.0), (true, 25.0), (false, 0.0)]);
-        assert!(e.contains("did not match") && e.contains("then further"), "{e}");
+        assert!(e.contains("did not match") && e.contains("may be far off") && e.contains("Sync"), "{e}");
+        assert_eq!(crate::msg::lookup(&e).map(|(k, _)| k).as_deref(), Some("solve.failed_everywhere"), "the failure is one keyed sentence");
         // a solve at the first search ends there
         let mut n = 0;
         run_attempts(&req(true, None), |_, _| { n += 1; Ok(found()) }).unwrap();
