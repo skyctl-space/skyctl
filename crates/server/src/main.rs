@@ -1,5 +1,9 @@
 //! SkyCtl server: camera + mount + tracking + capture, controlled from a web page.
 
+mod access_cli;
+mod access_http;
+#[cfg(test)]
+mod access_tests;
 mod api;
 mod openapi;
 mod platesolve;
@@ -75,9 +79,6 @@ struct Args {
     /// Where settings chosen in the web UI are saved.
     #[arg(long, default_value = "skyctl.json", env = "SKYCTL_CONFIG")]
     config_file: PathBuf,
-    /// Password for the web UI and API (HTTP Basic, any user name). Empty: no password.
-    #[arg(long, default_value = "", env = "SKYCTL_PASSWORD", hide_env_values = true)]
-    password: String,
     /// Built web UI (web/dist).
     #[arg(long, default_value = "web/dist", env = "SKYCTL_WEB_DIR")]
     web_dir: PathBuf,
@@ -85,6 +86,15 @@ struct Args {
     /// `skyctl-diag` with the app stopped; it runs in its own process, so a crashing camera library cannot take the app with it.
     #[arg(long)]
     diag_cameras: bool,
+    /// The folder of the access files (`auth.json`, `reset-code.json`, `audit/`). Default: the folder of the settings file (`/var/lib/skyctl` in the package).
+    #[arg(long, env = "SKYCTL_STATE_DIR")]
+    state_dir: Option<PathBuf>,
+    /// Print a code that resets a lost password (valid 15 minutes, used once) and exit. Run it with sudo, at the box (ADR 0066).
+    #[arg(long)]
+    reset_password: bool,
+    /// Used by `skyctl-reset.service`: when this file exists (on the boot partition), move it away and clear the password, the sessions and the tokens, then exit.
+    #[arg(long, value_name = "FILE")]
+    reset_from_boot_file: Option<PathBuf>,
 }
 
 fn main() -> std::io::Result<()> {
@@ -108,6 +118,15 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     let args = Args::parse();
     if args.diag_cameras {
         std::process::exit(diag::run());
+    }
+    if args.reset_password || args.reset_from_boot_file.is_some() {
+        // the box's own account commands: they read no settings and start no engine (run as root, by a person or by `skyctl-reset.service`)
+        // the folder the box's own settings name (the unit loads /etc/default/skyctl; `sudo` does not, so it is read here), else /var/lib/skyctl
+        let state = access_cli::reset_state_dir(args.state_dir.as_deref(), std::path::Path::new("/etc/default/skyctl"));
+        std::process::exit(match &args.reset_from_boot_file {
+            Some(f) => access_cli::reset_from_boot_file(f, &state),
+            None => access_cli::reset_password(&state),
+        });
     }
     if !args.web_dir.join("index.html").exists() {
         log::warn!("no web UI at {} (build it with `npm run build` in web/); the API still works", args.web_dir.display());
@@ -136,15 +155,20 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
             }
         });
     }
+    // who may call what (ADRs 0064 to 0067): its files live next to the settings (/var/lib/skyctl in the package), 0600
+    let state_dir = access_cli::state_dir(args.state_dir.as_deref(), storage.config_file());
+    storage.protect(&state_dir);
+    let access = access_http::Access::new(&state_dir, handle.journal.clone());
+    // a password to import ONCE (the variable only: a flag would show in `ps`): hashed into the password file, ignored from then on
+    access.import_env_password(&std::env::var("SKYCTL_PASSWORD").unwrap_or_default());
+    match access.state() {
+        skyctl_access::store::State::Open => log::warn!("the box has no password: everyone on the network may use it (set one in Settings, Security)"),
+        skyctl_access::store::State::Password => log::info!("password protection is on"),
+        skyctl_access::store::State::Locked(why) => log::error!("{why}: nobody can sign in until the password is reset at the box (sudo skyctl-server --reset-password)"),
+    }
     let journal = handle.journal.clone();
-    let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts: api::Options::from_env() }, args.web_dir);
-
-    let app = if args.password.is_empty() {
-        app
-    } else {
-        log::info!("password protection is on");
-        app.layer(axum::middleware::from_fn_with_state(std::sync::Arc::new(args.password.clone()), security::require_password))
-    };
+    let auth_word = access.auth_word();
+    let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts: api::Options::from_env(), access }, args.web_dir);
     let shutdown = async {
         let _ = tokio::signal::ctrl_c().await;
         log::info!("shutting down");
@@ -158,7 +182,7 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
         log::info!("SkyCtl listening on http://{}", l.local_addr()?);
     }
     boxinfo::set_ports(bound.ports());
-    announce::start(std::sync::Arc::new(announce::Avahi::default()), announce_info(&config_file, bound.visible_port(), journal.box_id()));
+    announce::start(std::sync::Arc::new(announce::Avahi::default()), announce_info(&config_file, bound.visible_port(), journal.box_id(), auth_word));
     // one shutdown for all listeners
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {
@@ -179,7 +203,7 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
 }
 
 /// What the box announces on the network: its id, name, mode, setup step and port (the box identity of ADR 0060). No site, no serial number.
-fn announce_info(config_file: &std::path::Path, port: u16, box_id: &str) -> announce::Info {
+fn announce_info(config_file: &std::path::Path, port: u16, box_id: &str, auth: &str) -> announce::Info {
     let b = boxinfo::load(config_file);
     announce::Info {
         name: boxinfo::effective_name(&b, box_id),
@@ -187,7 +211,7 @@ fn announce_info(config_file: &std::path::Path, port: u16, box_id: &str) -> anno
         version: env!("CARGO_PKG_VERSION").to_string(),
         mode: b.mode,
         setup: b.setup.step,
-        auth: if std::env::var("SKYCTL_PASSWORD").is_ok_and(|p| !p.is_empty()) { "password".into() } else { "open".into() },
+        auth: auth.to_string(), // "open" or "password", from the access store (not from the environment variable, which is only imported)
         port,
         hostname: boxinfo::hostname().unwrap_or_default(),
     }

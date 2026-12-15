@@ -33,7 +33,7 @@ The SkyCtl icon is now on the Home Screen and opens full screen, with no address
 
 ## Password
 
-Edit `/etc/default/skyctl`, set `SKYCTL_PASSWORD=...` and restart the service (`sudo systemctl restart skyctl`). The browser asks for it (the user name can be anything). The password is HTTP Basic: **on a plain http page the password is not encrypted: use it on a network you trust.**
+Set the password in **Settings (the gear), Security** (the manual page "Passwords, devices and who can do what" comes with the page itself). A box with `SKYCTL_PASSWORD=...` in `/etc/default/skyctl` (the old way) keeps working: the password is imported once, and you can delete the line. Scripts that sent the password as HTTP Basic still work for one more release; give them a token instead. **On a plain http page the password is not encrypted: use it on a network you trust.**
 
 This is access control for a telescope on a LAN, not a hardened internet service. Do not expose the port to the internet.
 

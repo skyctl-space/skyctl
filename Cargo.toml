@@ -24,9 +24,16 @@ skyctl-tracking = { path = "crates/tracking" }
 skyctl-capture = { path = "crates/capture" }
 skyctl-stack = { path = "crates/stack" }
 skyctl-ring = { path = "crates/ring" }
+skyctl-access = { path = "crates/access" }
 
 # Do not set `panic = "abort"` here (nor in any other profile): the Player One driver turns a panic inside the vendor wrapper crate into a
 # camera error with `catch_unwind` (crates/camera/src/sdkguard.rs); with abort the app would die instead.
 [profile.release]
 opt-level = 3
 lto = "thin"
+
+# argon2id at 19 MiB is slow without optimisation: the unit tests sign in often
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

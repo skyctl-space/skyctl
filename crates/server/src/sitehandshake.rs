@@ -343,10 +343,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
         let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
-        let app = crate::api::router(AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), opts: Default::default() }, dir.clone());
+        let app = crate::api::router(AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() }, dir.clone());
         let post = |path: &str, body: String| {
             let app = app.clone();
-            let rq = axum::http::Request::post(path.to_string()).header("content-type", "application/json").header("host", "garden.local:8080").body(Body::from(body)).unwrap();
+            let rq = axum::http::Request::post(path.to_string()).header("content-type", "application/json").header("host", "localhost:8080").body(Body::from(body)).unwrap();
             async move {
                 let r = app.oneshot(rq).await.unwrap();
                 let st = r.status();
@@ -356,7 +356,7 @@ mod tests {
         let (st, v) = post("/api/site/handshake", String::new()).await;
         assert_eq!(st, StatusCode::OK);
         assert_eq!(v["expires_in"], 600);
-        assert_eq!(v["return_urls"][0], "http://garden.local:8080/");
+        assert_eq!(v["return_urls"][0], "http://localhost:8080/");
         let nonce = v["nonce"].as_str().unwrap().to_string();
         let (_, v) = post("/api/site/handshake/check", json!({ "nonce": "0".repeat(32) }).to_string()).await;
         assert_eq!(v["ok"], false);

@@ -180,6 +180,10 @@ pub async fn stack_thumb(State(st): State<AppState>, UrlPath(rel): UrlPath<Strin
     if !clean_relative(&rel) || !rel.ends_with(".fits") {
         return StatusCode::BAD_REQUEST.into_response();
     }
+    // through the one door: a link in stacks/ that leads out of the capture folder is not a stack
+    if st.storage.capture_path(&format!("stacks/{rel}")).is_err() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let root = st.storage.dir().join("stacks");
     let (fits, thumb) = (root.join(&rel), root.join(".thumbs").join(format!("{}.png", rel.replace('/', "__"))));
     let made = tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {

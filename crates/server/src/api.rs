@@ -26,6 +26,8 @@ pub struct AppState {
     pub demand: std::sync::Arc<crate::preview::Demand>,
     /// Settings of the server itself (keep-alive, test routes). `Options::default()` is what production runs with.
     pub opts: Options,
+    /// Who may call what: the password, sessions, tokens, pairing and the audit log (`access_http.rs`, ADRs 0064 to 0067).
+    pub access: std::sync::Arc<crate::access_http::Access>,
 }
 
 /// How often the status socket carries a protocol-level ping (ADR 0057). A tunnel (Cloudflare) cuts a connection that is quiet for 100 s;
@@ -247,6 +249,20 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/startup", put(startup_put))
         .route("/api/ui", get(ui_get).put(ui_put))
         .route("/api/preview", get(preview_get).put(preview_put))
+        .route("/api/auth/login", post(crate::access_http::login))
+        .route("/api/auth/logout", post(crate::access_http::logout))
+        .route("/api/auth/me", get(crate::access_http::me))
+        .route("/api/auth/password", put(crate::access_http::put_password).delete(crate::access_http::delete_password))
+        .route("/api/auth/ws-ticket", post(crate::access_http::ws_ticket))
+        .route("/api/auth/pairing", post(crate::access_http::pairing_create))
+        .route("/api/auth/pairing/:id", get(crate::access_http::pairing_get).delete(crate::access_http::pairing_delete))
+        .route("/api/auth/pair", post(crate::access_http::pair))
+        .route("/api/auth/sessions", get(crate::access_http::sessions_list))
+        .route("/api/auth/sessions/:id", axum::routing::delete(crate::access_http::session_delete))
+        .route("/api/auth/tokens", get(crate::access_http::tokens_list).post(crate::access_http::token_create))
+        .route("/api/auth/tokens/:id", axum::routing::delete(crate::access_http::token_delete))
+        .route("/api/security", get(crate::access_http::security_get).put(crate::access_http::security_put))
+        .route("/api/audit", get(crate::access_http::audit_get))
         .route("/api/box/hostname", put(crate::hostname::put));
     let app = if state.opts.test_routes {
         app.merge(test_routes())
@@ -256,6 +272,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
     app.fallback_service(spa)
         .layer(axum::middleware::from_fn(no_stale_pages))
         .layer(axum::middleware::from_fn_with_state(crate::idempotency::Store::default(), crate::idempotency::layer))
+        // outside the idempotency layer: who is calling is decided before any stored answer can be replayed (ADR 0064, decision 8)
+        .layer(axum::middleware::from_fn_with_state(state.access.clone(), crate::access_http::layer))
         .with_state(state)
 }
 
@@ -301,12 +319,20 @@ pub fn error_body(e: &str) -> Value {
 async fn status(State(st): State<AppState>) -> Json<Value> {
     let mut s = st.engine.status_now();
     crate::boxinfo::stamp(&mut s, st.storage.config_file(), st.engine.journal.box_id());
+    stamp_access(&mut s, &st.access);
     Json(serde_json::to_value(s).unwrap_or_default())
 }
 
-async fn ws(State(st): State<AppState>, up: WebSocketUpgrade) -> Res {
+/// `access` and `pairing` on a status: filled on the HTTP side, the same for every caller (the page learns its own role from `GET /api/auth/me`).
+fn stamp_access(s: &mut crate::status::Status, access: &crate::access_http::Access) {
+    s.access = Some(access.status());
+    s.pairing = access.pairing_status();
+}
+
+async fn ws(State(st): State<AppState>, axum::Extension(who): axum::Extension<crate::access_http::Principal>, up: WebSocketUpgrade) -> Res {
     let (every, missed) = (st.opts.ws_ping_interval, st.opts.ws_missed_pings);
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), every, missed))
+    let access = st.access.clone();
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, who, every, missed))
 }
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
@@ -322,7 +348,7 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": page.events, "gap": gap }))
 }
 
-async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, ping_every: Duration, missed_pings: u32) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
     // keep-alive: a ping every `ping_every`; a client that has said nothing for `missed_pings` intervals is gone (a dead link that never closed)
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -333,10 +359,16 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
     let mut feed = JournalFeed::default();
     let mut skip_status = false;
     loop {
+        // signed out, token revoked, password changed: what the credential opened is closed with it (it wakes at least once a second)
+        if !access.principal_alive(&who) {
+            let _ = sock.send(Message::Close(None)).await;
+            return;
+        }
         if !skip_status {
             let mut now = rx.borrow_and_update().clone();
             engine.mark_stall(&mut now);
             crate::boxinfo::stamp(&mut now, &config_file, engine.journal.box_id());
+            stamp_access(&mut now, &access);
             was_stalled = now.engine_stalled_s.is_some();
             let txt = serde_json::to_string(&now).unwrap_or_default();
             if sock.send(Message::Text(txt)).await.is_err() {
@@ -859,16 +891,25 @@ async fn snapshot(State(st): State<AppState>) -> Res {
 }
 
 /// multipart/x-mixed-replace stream; works in a plain <img> tag.
-async fn mjpeg(State(st): State<AppState>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Res {
+async fn mjpeg(State(st): State<AppState>, axum::Extension(who): axum::Extension<crate::access_http::Principal>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Res {
     const B: &str = "skyctlframe";
     // ?fps=N caps this viewer's frame rate (saves Wi-Fi bandwidth)
     let min_gap = q.get("fps").and_then(|v| v.parse::<f64>().ok()).filter(|f| *f >= 0.5).map(|f| Duration::from_secs_f64(1.0 / f.min(30.0)));
     let rx = st.engine.preview.clone();
     let guard = st.demand.viewer();
-    let stream = futures_util::stream::unfold((rx, std::time::Instant::now() - Duration::from_secs(10), guard), move |(mut rx, mut last, guard)| async move {
+    let access = st.access.clone();
+    let stream = futures_util::stream::unfold((rx, std::time::Instant::now() - Duration::from_secs(10), guard), move |(mut rx, mut last, guard)| {
+        let (access, who) = (access.clone(), who.clone());
+        async move {
         loop {
-            if rx.changed().await.is_err() {
+            // the view ends with the session that opened it (looked at least once a second, also when the camera sends nothing)
+            if !access.principal_alive(&who) {
                 return None;
+            }
+            match tokio::time::timeout(Duration::from_secs(1), rx.changed()).await {
+                Err(_) => continue,
+                Ok(Err(_)) => return None,
+                Ok(Ok(())) => {}
             }
             if min_gap.is_some_and(|g| last.elapsed() < g) {
                 continue;
@@ -882,6 +923,7 @@ async fn mjpeg(State(st): State<AppState>, axum::extract::Query(q): axum::extrac
                 return Some((Ok::<_, std::convert::Infallible>(chunk), (rx, last, guard)));
             }
         }
+        }
     });
     Response::builder()
         .header(header::CONTENT_TYPE, format!("multipart/x-mixed-replace; boundary={B}"))
@@ -892,8 +934,12 @@ async fn mjpeg(State(st): State<AppState>, axum::extract::Query(q): axum::extrac
 
 /// Serves a capture file from the *current* storage directory (it can change at run time).
 async fn download(State(st): State<AppState>, axum::extract::Path(path): axum::extract::Path<String>, req: axum::extract::Request) -> Res {
-    if path.split('/').any(|c| c == ".." || c.is_empty()) {
+    if path.split('/').any(|c| c == ".." || c.is_empty() || c.starts_with('.')) {
         return StatusCode::BAD_REQUEST.into_response();
+    }
+    // never the box's own files, whatever the capture folder is or links to
+    if st.storage.capture_path(&path).is_err() {
+        return StatusCode::NOT_FOUND.into_response();
     }
     let (mut parts, body) = req.into_parts();
     parts.uri = match format!("/{path}").parse() {
@@ -953,14 +999,15 @@ async fn storage_get(State(st): State<AppState>) -> Json<Value> {
 
 #[derive(Deserialize)]
 struct StoragePath { path: String }
-async fn storage_put(State(st): State<AppState>, Json(b): Json<StoragePath>) -> Res {
+async fn storage_put(State(st): State<AppState>, axum::Extension(who): axum::Extension<crate::access_http::Principal>, Json(b): Json<StoragePath>) -> Res {
     if st.engine.status.borrow().capture.state != "idle" {
         return (StatusCode::CONFLICT, Json(json!({ "error": "a capture is running" }))).into_response();
     }
     let s = st.storage.clone();
-    match tokio::task::spawn_blocking(move || s.select(std::path::Path::new(&b.path))).await {
+    let admin = who.is_admin();
+    match tokio::task::spawn_blocking(move || s.select_as(std::path::Path::new(&b.path), admin)).await {
         Ok(Ok(info)) => Json(json!(info)).into_response(),
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        Ok(Err(e)) => (if e.starts_with("only an admin") { StatusCode::FORBIDDEN } else { StatusCode::BAD_REQUEST }, Json(json!({ "error": e }))).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
     }
 }
@@ -1224,8 +1271,11 @@ async fn flats_applied(s: State<AppState>, Json(b): Json<FlatApplied>) -> Res {
 struct PathQuery { path: String }
 /// Header, timing and brightness statistics of one SER file, with a "mostly dark" flag.
 async fn file_stats(State(st): State<AppState>, axum::extract::Query(q): axum::extract::Query<PathQuery>) -> Res {
-    let root = st.storage.dir();
-    match tokio::task::spawn_blocking(move || crate::files::resolve(&root, &q.path).and_then(|p| crate::files::ser_stats(&p, 12))).await {
+    let p = match st.storage.capture_path(&q.path) {
+        Ok(p) => p,
+        Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+    };
+    match tokio::task::spawn_blocking(move || crate::files::ser_stats(&p, 12)).await {
         Ok(Ok(s)) => Json(json!(s)).into_response(),
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
@@ -1243,6 +1293,9 @@ async fn file_delete(State(st): State<AppState>, Json(b): Json<DeleteBody>) -> R
         return (StatusCode::CONFLICT, Json(json!({ "error": "a capture is running or still writing" }))).into_response();
     }
     let root = st.storage.dir();
+    if let Err(e) = st.storage.capture_path(&b.path) {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
+    }
     match tokio::task::spawn_blocking(move || crate::files::delete(&root, &b.path)).await {
         Ok(Ok(freed)) => Json(json!({ "freed": freed })).into_response(),
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
@@ -1682,7 +1735,7 @@ mod stall_tests {
 
     async fn get_status(engine: crate::engine::Handle, dir: &std::path::Path) -> Value {
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
-        let st = AppState { engine, storage, stretch: Default::default(), demand: Default::default(), opts: Default::default() };
+        let st = AppState { engine, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() };
         let app = router(st, dir.to_path_buf());
         let r = app.oneshot(axum::http::Request::get("/api/status").body(Body::empty()).unwrap()).await.unwrap();
         let bytes = axum::body::to_bytes(r.into_body(), 10_000_000).await.unwrap();
@@ -1722,7 +1775,7 @@ mod journal_ws_tests {
     }
     fn app_with(engine: crate::engine::Handle, dir: &std::path::Path, opts: Options) -> Router {
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
-        router(AppState { engine, storage, stretch: Default::default(), demand: Default::default(), opts }, dir.to_path_buf())
+        router(AppState { engine, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.to_path_buf())
     }
 
     async fn serve(engine: crate::engine::Handle, dir: &std::path::Path) -> std::net::SocketAddr {
@@ -1907,7 +1960,7 @@ mod idempotency_tests {
         std::fs::create_dir_all(&dir).unwrap();
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
         let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
-        let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), opts: Default::default() }, dir.clone());
+        let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() }, dir.clone());
         (dir, h, app)
     }
 
@@ -1990,7 +2043,7 @@ mod test_routes_tests {
         std::fs::create_dir_all(&dir).unwrap();
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
         let (engine, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
-        let app = router(AppState { engine, storage, stretch: Default::default(), demand: Default::default(), opts }, dir.clone());
+        let app = router(AppState { engine, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.clone());
         let rq = axum::http::Request::builder().method(method).uri(path).header("content-type", "application/json").body(Body::from("{}")).unwrap();
         let st = app.oneshot(rq).await.unwrap().status();
         let _ = std::fs::remove_dir_all(&dir);

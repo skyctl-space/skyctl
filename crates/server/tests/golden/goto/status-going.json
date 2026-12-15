@@ -1,4 +1,5 @@
 {
+  "access": null,
   "after_burst": {
     "last": null,
     "margin": "float",
@@ -187,6 +188,7 @@
     "solar_radius_arcsec": "float",
     "target_radius_arcsec": "float"
   },
+  "pairing": null,
   "power_off": null,
   "profile": "sun_ha",
   "rehearsal": null,

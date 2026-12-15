@@ -36,6 +36,7 @@ skyctl-tracking.workspace = true
 skyctl-capture.workspace = true
 skyctl-stack.workspace = true
 skyctl-ring.workspace = true
+skyctl-access.workspace = true
 serde.workspace = true
 schemars.workspace = true
 # the awake lock is taken from logind over D-Bus (pure Rust; the Bluetooth mount link uses it too)
@@ -47,6 +48,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 axum = { version = "0.7", features = ["ws"] }
 tower-http = { version = "0.5", features = ["fs"] }
 base64 = "0.22"
+http-body-util = "0.1"
 futures-util = "0.3"
 clap = { version = "4", features = ["derive", "env"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -89,6 +91,7 @@ assets = [
   ["../../web/dist/**/*", "opt/skyctl/web/", "644"],
   ["../../packaging/skyctl.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-stack.service", "lib/systemd/system/", "644"],
+  ["../../packaging/skyctl-reset.service", "lib/systemd/system/", "644"],
   ["target/release/skyctl-stack", "usr/bin/", "755"],
   ["../../packaging/skyctl.default", "etc/default/skyctl", "644"],
   # the key that signs the apt repository (the same key as before the rename): the migration of the old apt source points at it

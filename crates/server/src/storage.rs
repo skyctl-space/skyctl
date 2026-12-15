@@ -197,6 +197,31 @@ pub struct Storage {
     /// The Pi's own data folder (the default): recording here is allowed, with a reserve kept free.
     internal_dir: PathBuf,
     used_cache: Mutex<Option<(PathBuf, std::time::Instant, u64)>>,
+    /// The folders that hold the box's own secrets (the state folder: `auth.json`, `audit/`, the settings): never chosen as the capture folder, never
+    /// served or deleted through the file routes (review of #507, B2).
+    protected: Mutex<Vec<PathBuf>>,
+}
+
+/// `p` made absolute and with every link resolved as far as it exists (the part that does not exist yet is added back as written).
+pub fn canon_loose(p: &Path) -> PathBuf {
+    let mut rest: Vec<std::ffi::OsString> = vec![];
+    let mut cur = p.to_path_buf();
+    loop {
+        if let Ok(c) = cur.canonicalize() {
+            let mut out = c;
+            for r in rest.iter().rev() {
+                out.push(r);
+            }
+            return out;
+        }
+        match (cur.file_name().map(|n| n.to_os_string()), cur.parent().map(Path::to_path_buf)) {
+            (Some(n), Some(par)) => {
+                rest.push(n);
+                cur = par;
+            }
+            _ => return p.to_path_buf(),
+        }
+    }
 }
 
 impl Storage {
@@ -240,7 +265,53 @@ impl Storage {
         if !dir.exists() && required_mount.is_none() {
             let _ = std::fs::create_dir_all(&dir);
         }
-        Storage { state: Mutex::new(State { dir, required_mount, uuid, rel, checked: None }), config_file, internal_dir, used_cache: Mutex::new(None) }
+        Storage { state: Mutex::new(State { dir, required_mount, uuid, rel, checked: None }), config_file, internal_dir, used_cache: Mutex::new(None), protected: Mutex::new(vec![]) }
+    }
+
+    /// THE way to a file or folder of the capture folder named by a request: the relative name must be plain, the resolved path must stay under the
+    /// capture folder (a link that leads out is refused) and must not be one of the box's own files. Every file route uses it: list, search,
+    /// archive, download, delete, statistics, thumbnails (review 2 of #507, N3).
+    pub fn capture_path(&self, rel: &str) -> Result<PathBuf, String> {
+        let p = if rel.is_empty() { self.dir() } else { crate::files::resolve(&self.dir(), rel)? };
+        if self.is_protected(&p) {
+            return Err("this belongs to the box itself and is not a capture".into());
+        }
+        Ok(p)
+    }
+
+    /// Declares the folder of the box's own files (`auth.json`, `reset-code.json`, `audit/`, the settings): see [`Storage::is_protected`].
+    pub fn protect(&self, dir: &Path) {
+        let c = canon_loose(dir);
+        if let Ok(mut v) = self.protected.lock() {
+            if !v.contains(&c) {
+                v.push(c);
+            }
+        }
+    }
+
+    /// Must this path never be chosen as the capture folder, served or deleted? True for the state folder and anything above it, for what the
+    /// state folder holds apart from the capture folders (the Pi's default one and the one in use), and for the secret files by name wherever they are.
+    pub fn is_protected(&self, path: &Path) -> bool {
+        let p = canon_loose(path);
+        let dirs = self.protected.lock().map(|v| v.clone()).unwrap_or_default();
+        let internal = canon_loose(&self.internal_dir);
+        let current = canon_loose(&self.dir());
+        let settings = canon_loose(&self.config_file);
+        for st in &dirs {
+            if st.starts_with(&p) || p == settings {
+                return true; // the state folder itself or a folder that contains it
+            }
+            if p.starts_with(st) {
+                let own_name = p.strip_prefix(st).ok().and_then(|r| r.components().next()).and_then(|c| c.as_os_str().to_str().map(str::to_string)).unwrap_or_default();
+                if matches!(own_name.as_str(), "auth.json" | "reset-code.json" | "audit" | "local-read-token" | "env-password-imported") || own_name.starts_with("auth.") {
+                    return true;
+                }
+                if !p.starts_with(&internal) && !p.starts_with(&current) {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     pub fn config_file(&self) -> &Path {
@@ -425,8 +496,27 @@ impl Storage {
 
     /// Selects a directory (created if missing) after verifying it is writable, and saves the choice.
     pub fn select(&self, path: &Path) -> Result<Info, String> {
+        self.select_as(path, true)
+    }
+
+    /// [`Storage::select`] for a caller: only an admin may choose a folder that is not on a drive the page lists (the Pi's own folder or a
+    /// removable or fixed drive's mount); nobody may choose the folder of the box's own files or one that contains it.
+    pub fn select_as(&self, path: &Path, admin: bool) -> Result<Info, String> {
         if !path.is_absolute() {
             return Err("path must be absolute".into());
+        }
+        if path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+            return Err("path must not contain ..".into());
+        }
+        if self.is_protected(path) {
+            return Err("this folder holds the box's own settings and passwords: choose another".into());
+        }
+        if !admin {
+            let want = canon_loose(path);
+            let listed = self.candidates().into_iter().filter(|i| !i.internal).flat_map(|i| [Some(i.path), i.mount_point]).flatten().map(|p| canon_loose(Path::new(&p))).chain([canon_loose(&self.internal_dir)]).filter(|r| r.parent().is_some()).any(|root| want.starts_with(&root)); // (never the whole filesystem)
+            if !listed {
+                return Err("only an admin may choose a folder that is not on a drive the page lists".into());
+            }
         }
         let mounts = read_mounts();
         if let Some(m) = containing_mount(path, &mounts) {

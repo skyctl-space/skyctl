@@ -58,7 +58,11 @@ fn walk(p: &Path, budget: &mut usize) -> (u64, usize, bool) {
             return (bytes, files, true);
         }
         *budget -= 1;
-        let Ok(md) = e.metadata() else { continue };
+        // a capture is never a link: nothing here follows one out of the folder (review 2 of #507, N3)
+        let Ok(md) = std::fs::symlink_metadata(e.path()) else { continue };
+        if md.file_type().is_symlink() {
+            continue;
+        }
         if md.is_dir() {
             let (b, f, c) = walk(&e.path(), budget);
             bytes += b;
@@ -176,7 +180,7 @@ fn list(root: &Path, rel: &str) -> Result<Value, String> {
     if !rel_ok(rel) {
         return Err("invalid path".into());
     }
-    let dir = if rel.is_empty() { root.to_path_buf() } else { root.join(rel) };
+    let dir = if rel.is_empty() { root.to_path_buf() } else { crate::files::resolve(root, rel)? };
     let rd = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", if rel.is_empty() { "the drive" } else { rel }))?;
     let depth = if rel.is_empty() { 0 } else { rel.split('/').count() };
     let links = stack_links(root);
@@ -184,7 +188,7 @@ fn list(root: &Path, rel: &str) -> Result<Value, String> {
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().to_string();
-            (!hidden(&name)).then(|| e.metadata().ok().map(|m| (name, m, e.path()))).flatten()
+            (!hidden(&name)).then(|| std::fs::symlink_metadata(e.path()).ok().filter(|m| !m.file_type().is_symlink()).map(|m| (name, m, e.path()))).flatten()
         })
         .collect();
     let names: Vec<&str> = raw.iter().map(|(n, ..)| n.as_str()).collect();
@@ -241,7 +245,8 @@ fn search(root: &Path, q: &str) -> Result<Value, String> {
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
             if hidden(&name) { continue; }
-            let Ok(md) = e.metadata() else { continue };
+            let Ok(md) = std::fs::symlink_metadata(e.path()) else { continue };
+            if md.file_type().is_symlink() { continue; }
             let rpath = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
             let is_dir = md.is_dir();
             if is_dir && depth < SEARCH_DEPTH { todo.push((e.path(), rpath.clone(), depth + 1)); }
@@ -329,7 +334,10 @@ struct Item {
 }
 
 fn collect(src: &Path, arc: &str, out: &mut Vec<Item>) -> Result<(), String> {
-    let md = std::fs::metadata(src).map_err(|e| format!("{}: {e}", src.display()))?;
+    let md = std::fs::symlink_metadata(src).map_err(|e| format!("{}: {e}", src.display()))?;
+    if md.file_type().is_symlink() {
+        return Ok(()); // a link is never archived: a capture is not a link
+    }
     if md.is_dir() {
         out.push(Item { arc: arc.to_string(), path: src.to_path_buf(), size: 0, mtime: mtime(&md).unwrap_or(0), dir: true });
         let mut kids: Vec<_> = std::fs::read_dir(src).map_err(|e| e.to_string())?.flatten().collect();
@@ -396,7 +404,16 @@ async fn plan_archive(st: &AppState, path: &str, names: Option<Vec<String>>) -> 
         return Err(bad(StatusCode::CONFLICT, "a capture is running or still writing: wait until it finishes"));
     }
     let root = st.storage.dir();
-    let tops: Vec<(PathBuf, String)> = rels.iter().map(|r| (root.join(r), r.rsplit('/').next().unwrap_or(r).to_string())).collect();
+    let mut tops: Vec<(PathBuf, String)> = vec![];
+    for r in &rels {
+        // the one door: the path stays under the capture folder (links resolved) and is not one of the box's own files
+        let p = st.storage.capture_path(r).map_err(|e| bad(StatusCode::BAD_REQUEST, &e))?;
+        if std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err(bad(StatusCode::BAD_REQUEST, "invalid path"));
+        }
+        tops.push((p, r.rsplit('/').next().unwrap_or(r).to_string()));
+    }
+    let _ = &root;
     let top = if tops.len() == 1 { tops[0].1.clone() } else { "selection".to_string() };
     match tokio::task::spawn_blocking(move || build_items(&tops))
     .await

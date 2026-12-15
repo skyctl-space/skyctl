@@ -21,7 +21,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
-use std::hash::{Hash, Hasher};
+
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
@@ -59,7 +59,7 @@ impl Stored {
 }
 
 struct Entry {
-    fingerprint: u64,
+    fingerprint: String,
     at: Instant,
     rx: watch::Receiver<Option<Arc<Stored>>>,
 }
@@ -84,7 +84,7 @@ enum Slot {
 }
 
 impl Store {
-    fn slot(&self, key: &str, fingerprint: u64) -> Slot {
+    fn slot(&self, key: &str, fingerprint: String) -> Slot {
         let Ok(mut g) = self.inner.lock() else { return Slot::Conflict };
         let now = Instant::now();
         // forget what is old (the order list is in time order)
@@ -148,21 +148,33 @@ fn client_key(h: &HeaderMap) -> Result<Option<String>, ()> {
     Ok(Some(s.to_string()))
 }
 
-fn fingerprint(method: &Method, target: &str, body: &[u8]) -> u64 {
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    method.as_str().hash(&mut h);
-    target.hash(&mut h);
-    body.hash(&mut h);
-    h.finish()
+/// What a request is, as SHA-256 (not a hash a caller can search for a clash of).
+fn fingerprint(method: &Method, target: &str, body: &[u8]) -> String {
+    let mut all = Vec::with_capacity(body.len() + target.len() + 16);
+    all.extend_from_slice(method.as_str().as_bytes());
+    all.push(0);
+    all.extend_from_slice(target.as_bytes());
+    all.push(0);
+    all.extend_from_slice(body);
+    skyctl_access::sha_hex_bytes(&all)
 }
 
 /// The middleware (see the module text).
 pub async fn layer(State(store): State<Store>, req: Request, next: Next) -> Response {
-    let changes = matches!(*req.method(), Method::POST | Method::PUT | Method::DELETE);
+    // an answer that holds a session cookie or a token is never kept for a replay (review of #507, M8): sign-in, pairing and the rest of /api/auth
+    let secret_path = req.uri().path().starts_with("/api/auth/");
+    let changes = matches!(*req.method(), Method::POST | Method::PUT | Method::DELETE) && !secret_path;
     let Ok(key) = client_key(req.headers()) else {
         return error(StatusCode::BAD_REQUEST, "Idempotency-Key and X-Request-Id are 1 to 128 printable characters without spaces");
     };
     let id = key.clone().unwrap_or_else(|| store.make_id());
+    // the stored answers are kept per caller: another principal's replay of the same key is a new request, never answered from the cache (ADR 0064)
+    // (a caller with no credential is told apart by the address it comes from)
+    let key = key.map(|k| match (req.extensions().get::<crate::access_http::Principal>(), req.extensions().get::<crate::access_http::Conn>()) {
+        (Some(p), Some(c)) if p.kind == crate::access_http::PKind::Anonymous => format!("{}|{}|{k}", p.key(), c.address),
+        (Some(p), _) => format!("{}|{k}", p.key()),
+        _ => k,
+    });
     let Some(key) = key.filter(|_| changes) else {
         // no key, or a read: runs as it always did, with an id for the journal and the answer
         let mut res = REQUEST_ID.scope(id.clone(), next.run(req)).await;
@@ -208,6 +220,6 @@ pub async fn layer(State(store): State<Store>, req: Request, next: Next) -> Resp
 
 #[cfg(test)]
 impl Store {
-    pub fn slot_for_test(&self, key: &str) -> bool { matches!(self.slot(key, 1), Slot::Run(_)) }
+    pub fn slot_for_test(&self, key: &str) -> bool { matches!(self.slot(key, "1".to_string()), Slot::Run(_)) }
     pub fn len_for_test(&self) -> usize { self.inner.lock().unwrap().map.len() }
 }

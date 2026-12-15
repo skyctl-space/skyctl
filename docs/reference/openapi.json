@@ -1,6 +1,43 @@
 {
   "components": {
     "schemas": {
+      "AccessStatus": {
+        "properties": {
+          "env_password_left": {
+            "description": "`SKYCTL_PASSWORD` is still set in the box's settings although the password was imported: delete the line from `/etc/default/skyctl`.",
+            "type": "boolean"
+          },
+          "locked": {
+            "description": "`auth.json` cannot be read: nobody can sign in until the password is reset at the box (`skyctl-server --reset-password`).",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "`open`: no password, everyone is an admin; `password`: sign-in is needed.",
+            "type": "string"
+          },
+          "open": {
+            "description": "`mode == \"open\"`, for a page that wants a plain boolean.",
+            "type": "boolean"
+          },
+          "reminder": {
+            "description": "Nobody is signed in yet and the page shows its reminder (the chip `No password · Set one`, the gear's dot): true while the box is open.",
+            "type": "boolean"
+          },
+          "throttled": {
+            "description": "Sign-in is being throttled: many wrong guesses from many addresses spent the box's budget, so it lets one try through every 5 seconds (a device that already signed in during this run and the reset code are not held; loopback is). A signed-in device shows a notice (\"sign-in is being throttled\"); a person who is locked out is told why in the 429 of `login` and `pair` (`error.access.throttled`).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "env_password_left",
+          "locked",
+          "mode",
+          "open",
+          "reminder",
+          "throttled"
+        ],
+        "type": "object"
+      },
       "AfterBurstStatus": {
         "description": "What happens after each burst (docs/guide/recording-modes.md), and whether the stacker is there to do it.",
         "properties": {
@@ -2487,6 +2524,23 @@
         ],
         "type": "object"
       },
+      "PairingStatus": {
+        "properties": {
+          "id": {
+            "description": "The newest pairing grant (`p_...`; the id is not a secret, the QR secret and the code never appear).",
+            "type": "string"
+          },
+          "state": {
+            "description": "`waiting`, `used` (a device paired: \"Phone connected\"), `expired` or `burned`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state"
+        ],
+        "type": "object"
+      },
       "ParkState": {
         "description": "Park state as reported by the mount itself. Read-only information: SkyCtl does not park or unpark (on ZWO mounts that is a different thing from going home); it only knows that a parked mount refuses to move.",
         "enum": [
@@ -3746,6 +3800,17 @@
       },
       "Status": {
         "properties": {
+          "access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccessStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether sign-in is needed: `mode` is `open` (no password, everyone is an admin: the page shows the reminder) or `password` (ADR 0064). The same for every caller; a caller's own role is `GET /api/auth/me`. Set by the HTTP side."
+          },
           "after_burst": {
             "$ref": "#/components/schemas/AfterBurstStatus"
           },
@@ -3993,6 +4058,17 @@
           },
           "optics": {
             "$ref": "#/components/schemas/OpticsStatus"
+          },
+          "pairing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PairingStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest pairing grant an admin made, while it waits or just ended (`waiting`, `used`, `expired`, `burned`): the page shows \"Phone connected\". Never the code or the secret. Set by the HTTP side."
           },
           "perf": {
             "$ref": "#/components/schemas/PerfStatus"
@@ -4483,19 +4559,669 @@
     },
     "securitySchemes": {
       "basic": {
-        "description": "Only when a password is set (SKYCTL_PASSWORD): any user name, the password.",
+        "description": "Only when a password is set: any user name, the password (admin). Still accepted for one more release after sessions came in, never asked for; sign in or use a token instead.",
         "scheme": "basic",
         "type": "http"
+      },
+      "bearer": {
+        "description": "A token made by an admin (Settings, Security, Tokens): `Authorization: Bearer sk_d_...`. Role `device`. For scripts and the MCP server.",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "cookie": {
+        "description": "The session cookie set by `POST /api/auth/login` or by pairing a device.",
+        "in": "cookie",
+        "name": "skyctl_session",
+        "type": "apiKey"
       }
     }
   },
   "info": {
-    "description": "The recorder, mount, tracker and guider of a SkyCtl Pi. JSON over HTTP; errors are 400 {\"error\": \"...\"}. The web page uses only this API. This is an access-controlled LAN service, not an internet service: set a password (on a plain http page it is not encrypted: use a network you trust) before giving anything outside your network access to it. Every operation carries a safety tag (`x-safety`, the first of its `tags`): an agent can be allowed `read` and `debug` freely and asked to confirm the rest. The state an agent reads most is `GET /api/status` (schema `Status`).",
+    "description": "The recorder, mount, tracker and guider of a SkyCtl Pi. JSON over HTTP; errors are 400 {\"error\": \"...\"}. The web page uses only this API. This is an access-controlled LAN service, not an internet service: set a password (on a plain http page it is not encrypted: use a network you trust) before giving anything outside your network access to it. Every operation carries a safety tag (`x-safety`, the first of its `tags`): an agent can be allowed `read` and `debug` freely and asked to confirm the rest. Every operation also names the lowest role that may call it (`x-skyctl-role`: `device` or `admin`) and whether it needs no credential (`x-skyctl-public`). The state an agent reads most is `GET /api/status` (schema `Status`).",
     "title": "SkyCtl API",
     "version": "0.25.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/audit": {
+      "get": {
+        "description": "Query `since` (a seq) and `limit`. `{box_id, epoch, head, events, gap, more}` in the journal's shape. No record holds a password, hash, cookie, token, pairing code or secret.",
+        "operationId": "get_api_audit",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The security log: sign-ins, failures, pairing, tokens, and what moved, deleted or changed, with who.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "description": "Body `{password, remember?, label?}`. Answers `{role: \"admin\", kind: \"session\", expires, id}` and sets the cookie `skyctl_session` (HttpOnly, SameSite=Lax, Path=/, Secure only on HTTPS; 30 days sliding with `remember`, else a browser session). 401 for a wrong password, 429 with `retry_after_s` (5 free tries per address, then 1, 2, 4 ... 60 s; 20 failures block the address 10 minutes), 409 while the box has no password.",
+        "operationId": "post_api_auth_login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sign in with the password: sets the session cookie.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": true,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "description": "Needs no role (a paired device signs itself out with it). 204 and the cookie cleared; a call without a session does nothing.",
+        "operationId": "post_api_auth_logout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sign out: ends the session the cookie names and clears the cookie.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": true,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "description": "`{role, kind, label, id}`. An open box (no password) answers `{role: \"admin\", kind: \"open\"}`.",
+        "operationId": "get_api_auth_me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Who the caller is: role, kind (session, token, basic, open, loopback) and label.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/auth/pair": {
+      "post": {
+        "description": "Body `{code | secret, label?, token?}` (`secret` is `<id>.<secret>` from the QR fragment). Rate limited per address; a wrong try never says whether the code was wrong, expired or burned. Answers `{role: \"device\", box_id}` and sets the cookie; with `token: true` it answers `{token, role, box_id}` instead (for a page on another origin or a script). A token made this way ends after 30 days, is listed under sessions and ends with a password change.",
+        "operationId": "post_api_auth_pair",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Pair this device with a code or the QR secret: sets the session cookie (or gives a token).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": true,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/pairing": {
+      "post": {
+        "description": "Body `{label?}` (role is always `device`). Answers `{id, code, qr_url, expires_at, expires_in, role}`. `qr_url` is `http://<host>/#pair=<id>.<secret>`: the secret travels in the fragment only. Five wrong codes burn it. Refused while the box has no password.",
+        "operationId": "post_api_auth_pairing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Make a pairing grant: a 6-digit code and a QR secret for one new device (5 minutes, once).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/pairing/{id}": {
+      "delete": {
+        "description": "204, or 404 when it is not waiting.",
+        "operationId": "delete_api_auth_pairing_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Cancel a waiting pairing grant.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      },
+      "get": {
+        "description": "`{state, device}`.",
+        "operationId": "get_api_auth_pairing_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "How a pairing grant stands: waiting, used (with the device), expired or burned.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/password": {
+      "delete": {
+        "description": "Body `{current}`. Every session and token ends and the box is open to everyone on the network again, with the reminder chip.",
+        "operationId": "delete_api_auth_password",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Remove the password (admin, with the current one): the box is open again.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      },
+      "put": {
+        "description": "Body `{new, current?, reset_code?, remember?}`. At least 8 characters, not one of the 20 most common. An open box takes the first password from anyone and signs the caller in. With a password, an admin gives `current`: EVERY other session AND EVERY token ends (a token made with a stolen password must not survive; the MCP server and scripts need a new token), the session that made the change stays, and the answer is 200 `{role, kind, revoked: {sessions, tokens}}`. `reset_code` (from `sudo skyctl-server --reset-password`) works once within 15 minutes, ends every session and token too, and signs the caller in (200 like login, with `revoked`). Sockets and live views the ended credentials had opened are closed within a second. 401 for a wrong current password or code (counted by the rate limit).",
+        "operationId": "put_api_auth_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Set the first password, change it (admin, with the current one) or set it with a reset code.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": true,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/sessions": {
+      "get": {
+        "description": "`[{id, kind: login|pair|token, label, role, created, last_seen, last_address, current}]` (a token has `kind: \"token\"`, an id that begins `t_` and `expires`).",
+        "operationId": "get_api_auth_sessions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The signed-in and paired devices and the tokens: label, kind, role, dates, last address. Never a secret.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/sessions/{id}": {
+      "delete": {
+        "description": "204; 400 for your own session, 404 for an unknown one.",
+        "operationId": "delete_api_auth_sessions_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sign a device out, or revoke a token (an id that begins `t_`); not the session you are using.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/tokens": {
+      "get": {
+        "description": "`[{id, label, role, created, last_used, expires}]`.",
+        "operationId": "get_api_auth_tokens",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The tokens: label, role, dates. Never the secret.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      },
+      "post": {
+        "description": "Body `{label, expires_days?}`. Answers `{id, token, role: \"device\", label}`; the token looks like `sk_d_...` and is kept only as a hash. Send `Authorization: Bearer <token>`; no `Origin` is needed. There is no admin token.",
+        "operationId": "post_api_auth_tokens",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Make a bearer token for a script or the MCP server (role device), shown once.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/tokens/{id}": {
+      "delete": {
+        "description": "204, or 404.",
+        "operationId": "delete_api_auth_tokens_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Revoke a token.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/ws-ticket": {
+      "post": {
+        "description": "Body (optional) `{path}`, default `/api/ws`; the ticket works for that path only, once, and only while the session or token that asked for it is still there. `{ticket, expires_in: 30}`. For a page on another origin, which cannot send the cookie.",
+        "operationId": "post_api_auth_ws_ticket",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "A one-use ticket (30 s) for the WebSocket or the live view: `/api/ws?ticket=`.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/box": {
       "get": {
         "description": "The box's identity and setup state: `{box_id, name, mode, setup: {step, done_at}, hostname, addresses, ports, version}`.",
@@ -4524,7 +5250,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       },
       "put": {
         "description": "Body: `{name?, mode?, setup?: {step}}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar`; `deepsky` is a 400 with the key `error.box.mode_not_supported_yet`; a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`.",
@@ -4564,7 +5292,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/box/clock": {
@@ -4606,7 +5336,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/box/hostname": {
@@ -4648,7 +5380,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/box/time": {
@@ -4679,7 +5413,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/box/timezone": {
@@ -4721,7 +5457,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/calibration": {
@@ -4752,7 +5490,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/calibration/keep-frames": {
@@ -4794,7 +5534,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/calibration/masters": {
@@ -4836,7 +5578,9 @@
         "tags": [
           "destructive"
         ],
-        "x-safety": "destructive"
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/camera/binning": {
@@ -4878,7 +5622,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/camera/close": {
@@ -4920,7 +5666,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/camera/control": {
@@ -4962,7 +5710,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/camera/cooler": {
@@ -5004,7 +5754,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/camera/expose": {
@@ -5046,7 +5798,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/camera/manual-exposure": {
@@ -5088,7 +5842,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/camera/open": {
@@ -5130,7 +5886,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/camera/read-mode": {
@@ -5172,7 +5930,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/camera/roi": {
@@ -5214,7 +5974,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/cameras": {
@@ -5245,7 +6007,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/after-burst": {
@@ -5287,7 +6051,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/auto-resume": {
@@ -5329,7 +6095,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/buffer": {
@@ -5371,7 +6139,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/bursts": {
@@ -5413,7 +6183,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/darks": {
@@ -5455,7 +6227,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/direct-io": {
@@ -5497,7 +6271,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/flat-darks": {
@@ -5539,7 +6315,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/flats": {
@@ -5581,7 +6359,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/lanes": {
@@ -5623,7 +6403,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/last-exposure": {
@@ -5665,7 +6447,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/pause": {
@@ -5707,7 +6491,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/prominence": {
@@ -5749,7 +6535,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/resume": {
@@ -5791,7 +6579,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/resume-pending/cancel": {
@@ -5833,7 +6623,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/sequence": {
@@ -5875,7 +6667,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/single": {
@@ -5917,7 +6711,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/capture/stop": {
@@ -5959,7 +6755,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/catalog/export": {
@@ -6001,7 +6799,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/catalog/refresh": {
@@ -6043,7 +6843,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/colour": {
@@ -6085,7 +6887,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/cooler-off-when-done": {
@@ -6127,7 +6931,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/coronagraph": {
@@ -6169,7 +6975,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/darks/applied": {
@@ -6211,7 +7019,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/datasheet/{kind}": {
@@ -6252,7 +7062,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/events": {
@@ -6283,7 +7095,9 @@
         "tags": [
           "debug"
         ],
-        "x-safety": "debug"
+        "x-safety": "debug",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/internal/{path}": {
@@ -6324,7 +7138,9 @@
         "tags": [
           "debug"
         ],
-        "x-safety": "debug"
+        "x-safety": "debug",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/logs": {
@@ -6355,7 +7171,9 @@
         "tags": [
           "debug"
         ],
-        "x-safety": "debug"
+        "x-safety": "debug",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/lost-frames": {
@@ -6397,7 +7215,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/mount": {
@@ -6428,7 +7248,9 @@
         "tags": [
           "debug"
         ],
-        "x-safety": "debug"
+        "x-safety": "debug",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/mount-query": {
@@ -6459,7 +7281,9 @@
         "tags": [
           "debug"
         ],
-        "x-safety": "debug"
+        "x-safety": "debug",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/sim-box-setup": {
@@ -6501,7 +7325,9 @@
         "tags": [
           "test"
         ],
-        "x-safety": "test"
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/sim-camera-drop": {
@@ -6543,7 +7369,9 @@
         "tags": [
           "test"
         ],
-        "x-safety": "test"
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/sim-mount-clock": {
@@ -6585,7 +7413,9 @@
         "tags": [
           "test"
         ],
-        "x-safety": "test"
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/sim-power": {
@@ -6627,7 +7457,9 @@
         "tags": [
           "test"
         ],
-        "x-safety": "test"
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/sim-solve-delay": {
@@ -6669,7 +7501,9 @@
         "tags": [
           "test"
         ],
-        "x-safety": "test"
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/sim-solve-scale": {
@@ -6711,7 +7545,9 @@
         "tags": [
           "test"
         ],
-        "x-safety": "test"
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/snapshot": {
@@ -6753,7 +7589,9 @@
         "tags": [
           "debug"
         ],
-        "x-safety": "debug"
+        "x-safety": "debug",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/state": {
@@ -6784,7 +7622,9 @@
         "tags": [
           "debug"
         ],
-        "x-safety": "debug"
+        "x-safety": "debug",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/diag": {
@@ -6815,7 +7655,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/diag/collect": {
@@ -6857,7 +7699,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/diag/download": {
@@ -6888,7 +7732,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/docs": {
@@ -6921,7 +7767,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/eclipse": {
@@ -6963,7 +7811,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/eclipse/next": {
@@ -6994,7 +7844,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/eclipse/rehearsal": {
@@ -7036,7 +7888,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/events": {
@@ -7067,7 +7921,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/files": {
@@ -7098,7 +7954,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/files/archive": {
@@ -7132,7 +7990,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       },
       "post": {
         "description": "Body `{\"path\",\"names\":[...]}` (up to 100000 names inside `path`; no names = the whole folder). Does every check of the download (no `/` or duplicate names, 409 while a capture is running except under `stacks/`, names that do not fit in tar) and answers JSON errors, then keeps the plan 10 minutes in memory and answers `{token,size,files}`. Exists because a URL with a few hundred names is too long for HTTP/2 (431)",
@@ -7175,7 +8035,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/files/delete": {
@@ -7217,7 +8079,9 @@
         "tags": [
           "destructive"
         ],
-        "x-safety": "destructive"
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/files/list": {
@@ -7248,7 +8112,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/files/search": {
@@ -7279,7 +8145,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/files/stats": {
@@ -7310,7 +8178,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/filter-wheel/close": {
@@ -7352,7 +8222,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/filter-wheel/open": {
@@ -7394,7 +8266,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/filter-wheel/select": {
@@ -7436,7 +8310,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/filter-wheel/settings": {
@@ -7478,7 +8354,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/filter-wheels": {
@@ -7509,7 +8387,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/flat-cover/cap": {
@@ -7551,7 +8431,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/flat-cover/connect": {
@@ -7593,7 +8475,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/flat-cover/disconnect": {
@@ -7635,7 +8519,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/flat-cover/light": {
@@ -7677,7 +8563,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/flat-covers": {
@@ -7708,7 +8596,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/flats/applied": {
@@ -7750,7 +8640,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/focus": {
@@ -7792,7 +8684,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/focuser/autofocus": {
@@ -7834,7 +8728,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/focuser/autofocus/stop": {
@@ -7876,7 +8772,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/focuser/close": {
@@ -7918,7 +8816,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/focuser/halt": {
@@ -7960,7 +8860,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/focuser/move": {
@@ -8002,7 +8904,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/focuser/open": {
@@ -8044,7 +8948,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/focuser/save-position": {
@@ -8086,7 +8992,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/focuser/settings": {
@@ -8128,7 +9036,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/focusers": {
@@ -8159,7 +9069,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/guiding/calibrate": {
@@ -8201,7 +9113,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/guiding/params": {
@@ -8243,7 +9157,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/guiding/start": {
@@ -8285,7 +9201,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/guiding/stop": {
@@ -8327,7 +9245,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/hello": {
@@ -8358,7 +9278,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": true,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/auto-site-time": {
@@ -8400,7 +9322,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/autoflip": {
@@ -8442,7 +9366,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/connect": {
@@ -8484,7 +9410,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/detect": {
@@ -8515,7 +9443,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/disconnect": {
@@ -8557,7 +9487,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/drivers": {
@@ -8588,7 +9520,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/flip": {
@@ -8630,7 +9564,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/flip-rotation": {
@@ -8672,7 +9608,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/goto": {
@@ -8714,7 +9652,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/goto-sun": {
@@ -8756,7 +9696,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/home": {
@@ -8798,7 +9740,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/pointing-offset": {
@@ -8840,7 +9784,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/ports": {
@@ -8871,7 +9817,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/scan": {
@@ -8902,7 +9850,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/search-home": {
@@ -8944,7 +9894,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/slew": {
@@ -8986,7 +9938,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/stop": {
@@ -9028,7 +9982,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/sync": {
@@ -9070,7 +10026,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/sync-site-time": {
@@ -9112,7 +10070,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/mount/tracking": {
@@ -9154,7 +10114,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/notices/ack": {
@@ -9196,7 +10158,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/openapi.json": {
@@ -9229,7 +10193,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/optics": {
@@ -9271,7 +10237,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/optics/sampling": {
@@ -9302,7 +10270,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/optics/setups": {
@@ -9333,7 +10303,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/optics/setups/{name}": {
@@ -9374,7 +10346,9 @@
         "tags": [
           "destructive"
         ],
-        "x-safety": "destructive"
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       },
       "put": {
         "description": "Saves the optical setup (focal length, pixel size, profile) under a name.",
@@ -9424,7 +10398,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/optics/setups/{name}/apply": {
@@ -9476,7 +10452,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/power": {
@@ -9518,7 +10496,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/power-off-when-done": {
@@ -9560,7 +10540,9 @@
         "tags": [
           "destructive"
         ],
-        "x-safety": "destructive"
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/preview": {
@@ -9591,7 +10573,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       },
       "put": {
         "description": "Sets the preview settings.",
@@ -9631,7 +10615,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/profile": {
@@ -9673,7 +10659,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/rotator/close": {
@@ -9715,7 +10703,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/rotator/halt": {
@@ -9757,7 +10747,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/rotator/move": {
@@ -9799,7 +10791,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/rotator/open": {
@@ -9841,7 +10835,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/rotator/settings": {
@@ -9883,7 +10879,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/rotator/sync": {
@@ -9925,7 +10923,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/rotators": {
@@ -9956,7 +10956,84 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/security": {
+      "get": {
+        "description": "`{allowed_origins: []}`.",
+        "operationId": "get_api_security",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The page origins an admin allowed to call this box (CORS).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      },
+      "put": {
+        "description": "Body `{allowed_origins: [..]}`. A page at a listed origin gets CORS headers (never credentials: cookies do not cross origins) and can call with a token.",
+        "operationId": "put_api_security",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Set the allowed page origins (`http://name:port` or `https://...`, at most 20).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
       }
     },
     "/api/session-log": {
@@ -9998,7 +11075,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/site": {
@@ -10040,7 +11119,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/site/handshake": {
@@ -10082,7 +11163,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/site/handshake/check": {
@@ -10124,7 +11207,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/solve": {
@@ -10166,7 +11251,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/solve/cancel": {
@@ -10208,7 +11295,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/solve/sync": {
@@ -10250,7 +11339,9 @@
         "tags": [
           "moves"
         ],
-        "x-safety": "moves"
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/solver/download": {
@@ -10292,7 +11383,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/solver/settings": {
@@ -10334,7 +11427,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/stack": {
@@ -10365,7 +11460,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/stack/best": {
@@ -10407,7 +11504,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/stack/config": {
@@ -10449,7 +11548,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/stack/measure": {
@@ -10480,7 +11581,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       },
       "post": {
         "description": "Stack: measure old stacks. Body: `{\"path\":\"stacks/...\",\"again\"?}`: asks the stacker service to measure the stack (or every stack in the folder) that has no measurements yet (`again` measures all): level, sharpness, noise, one-sided shading, written into the FITS header (STKLEVEL, STKSHARP, STKNOISE, STKGRAD; the pixels are not changed) and into `stacks/manifest.json`. The stacker does it at low priority, one stack at a time, only while no recording is under way. 409 while capturing or when no stacker is running. Returns `{queued, already_measured}`",
@@ -10520,7 +11623,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/stack/restack": {
@@ -10562,7 +11667,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/stack/seeing": {
@@ -10593,7 +11700,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       },
       "post": {
         "description": "Stack: work out the seeing of bursts. Body: `{\"path\"?}` (a folder or one recording of the drive, default the whole drive): asks the stacker service to read each recording there that has no seeing yet and summarise how good its frames were, as it does to rank them before stacking: `top_mean` (the mean detail of the best 25 % of the frames, higher is better), `median`, `good_frames` (frames with 80 % of the top mean) and `jitter_px` (the wobble of the picture between frames). Nothing is stacked and no file changes; the summary goes into `stacks/manifest.json` (a recording that was stacked) or `stacks/seeing.json`, and Files lists it as `seeing` on the recording. The stacker does it at low priority, one recording at a time, only while no recording is under way. 409 while capturing or when no stacker is running. Returns `{queued, already_measured}`",
@@ -10633,7 +11742,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/stack/thumb/{path}": {
@@ -10677,7 +11788,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/startup": {
@@ -10719,7 +11832,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/status": {
@@ -10752,7 +11867,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/storage": {
@@ -10783,7 +11900,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       },
       "put": {
         "description": "Storage: set. Body: `{\"path\"}`: choose a location (a folder on a drive); refused while capturing",
@@ -10823,7 +11942,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/storage/eject": {
@@ -10865,7 +11986,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/storage/reserve": {
@@ -10907,7 +12030,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/tags": {
@@ -10938,7 +12063,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       },
       "put": {
         "description": "Sets the tags of a recording or folder.",
@@ -10978,7 +12105,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/tracking/start": {
@@ -11020,7 +12149,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/tracking/stop": {
@@ -11062,7 +12193,9 @@
         "tags": [
           "session"
         ],
-        "x-safety": "session"
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/ui": {
@@ -11093,7 +12226,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       },
       "put": {
         "description": "Saves user-interface settings.",
@@ -11133,7 +12268,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/ws": {
@@ -11159,7 +12296,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/files/{path}": {
@@ -11203,7 +12342,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/snapshot.jpg": {
@@ -11237,7 +12378,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/stream.mjpg": {
@@ -11271,11 +12414,19 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     }
   },
   "security": [
+    {
+      "bearer": []
+    },
+    {
+      "cookie": []
+    },
     {
       "basic": []
     }
@@ -11313,6 +12464,10 @@
     {
       "description": "Hooks for the simulators only (they refuse on real equipment).",
       "name": "test"
+    },
+    {
+      "description": "Passwords, sign-in, devices, tokens, pairing and the audit log. Only an admin (signed in with the password) may call them, except the few `public` ones: always ask a person.",
+      "name": "security"
     }
   ]
 }

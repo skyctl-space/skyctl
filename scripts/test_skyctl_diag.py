@@ -51,6 +51,138 @@ class Redaction(unittest.TestCase):
         self.assertEqual(j["l"][0]["token"], "<removed>")
 
 
+class AccessSecrets(unittest.TestCase):
+    """Slice 2 of the setup track: the box keeps a password hash, sessions, tokens, pairing and reset codes and an audit log (ADRs 0064 to 0067).
+    None of it may reach a diagnostics bundle."""
+
+    CANARIES = ("sk_d_Zx9Qw3Er5Ty7Ui1Op2As4Df6Gh8Jk0Lm", "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA", "canaryCookieSecretValue0123456789abcdefABCDEF", "RESETCANARY-XYZ")
+
+    def test_a_line_that_quotes_a_token_a_hash_or_a_cookie_is_cleaned(self):
+        t = ('Authorization: Bearer sk_d_Zx9Qw3Er5Ty7Ui1Op2As4Df6Gh8Jk0Lm\n'
+             '{"password": "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA"}\n'
+             'Cookie: skyctl_session=canaryCookieSecretValue0123456789abcdefABCDEF; other=1\n')
+        r = d.redact_text(t)
+        for secret in self.CANARIES[:3]:
+            self.assertNotIn(secret, r)
+        self.assertIn("other=1", r)
+
+    def test_the_json_keys_of_the_access_files_are_removed(self):
+        j = d.redact_json({"password": "$argon2id$x", "sessions": [{"hash": "abc", "label": "phone"}], "hash": "abc", "reset_code": "RESETCANARY-XYZ", "cookie": "c", "label": "ok"})
+        text = json.dumps(j)
+        self.assertNotIn("abc", text)
+        self.assertNotIn("RESETCANARY", text)
+        self.assertEqual(j["label"], "ok")
+
+    def test_the_bundle_never_reads_the_access_files_even_when_they_are_in_the_data_folder(self):
+        with tempfile.TemporaryDirectory() as t:
+            data = os.path.join(t, "data")
+            os.makedirs(os.path.join(data, "audit"))
+            os.makedirs(os.path.join(data, "logs", "2026-12-15"))
+            with open(os.path.join(data, "auth.json"), "w") as f:
+                f.write(json.dumps({"password": self.CANARIES[1], "sessions": [{"hash": self.CANARIES[2]}], "tokens": [{"hash": self.CANARIES[0]}]}))
+            with open(os.path.join(data, "reset-code.json"), "w") as f:
+                f.write(json.dumps({"hash": self.CANARIES[3]}))
+            with open(os.path.join(data, "audit", "2026-12-15.jsonl"), "w") as f:
+                f.write('{"seq":1,"event":"security.login_failed","address":"192.168.1.23"}\n')
+            with open(os.path.join(data, "skyctl.json"), "w") as f:
+                f.write(json.dumps({"box": {"name": "x"}}))
+            with open(os.path.join(data, "logs", "2026-12-15", "events.jsonl"), "w") as f:
+                f.write('{"event":"x"}\n')
+            d.STATE_DIR = os.path.join(t, "state")
+            d.APP_DIR = os.path.join(t, "no-app")
+            d.APP_DATA = data
+            d.API = "https://127.0.0.1:1"
+            target = d.collect(assume_yes=True, camera=True, out_dir=t)
+            with tarfile.open(target) as tar:
+                names = tar.getnames()
+                body = b"".join(tar.extractfile(m).read() for m in tar.getmembers() if m.isfile())
+            for n in names:
+                for bad in ("auth.json", "reset-code", "audit"):
+                    self.assertNotIn(bad, os.path.basename(n), n)
+            for secret in self.CANARIES:
+                self.assertNotIn(secret.encode(), body)
+            self.assertNotIn(b"192.168.1.23", body)
+            self.assertTrue(any(n.endswith("/settings.json") for n in names))
+
+
+class Links(unittest.TestCase):
+    """N7 of the second review of #507: the collector runs as root and the state folder belongs to the service's account."""
+
+    def test_a_link_in_the_state_folder_is_never_followed(self):
+        with tempfile.TemporaryDirectory() as t:
+            data = os.path.join(t, "data")
+            os.makedirs(os.path.join(data, "audit"))
+            os.makedirs(os.path.join(data, "logs", "2026-12-14"))
+            os.makedirs(os.path.join(data, "logs", "2026-12-15"))
+            secret = os.path.join(t, "root-only.txt")
+            with open(secret, "w") as f:
+                f.write('{"event":"ROOT-ONLY-CANARY"}\n')
+            with open(os.path.join(data, "audit", "2026-12-15.jsonl"), "w") as f:
+                f.write('{"event":"AUDIT-CANARY"}\n')
+            with open(os.path.join(data, "logs", "2026-12-14", "events.jsonl"), "w") as f:
+                f.write('{"event":"fine"}\n')
+            os.symlink(secret, os.path.join(data, "logs", "2026-12-15", "x.jsonl"))          # a file that is a link
+            os.symlink(os.path.join(data, "audit"), os.path.join(data, "logs", "2026-12-16"))  # a day folder that is a link
+            os.symlink(secret, os.path.join(data, "skyctl.json"))                              # the settings file that is a link
+            d.APP_DATA = data
+            out = os.path.join(t, "out")
+            d.app_internal_logs(out)
+            body = ""
+            for root, _, files in os.walk(out):
+                for name in files:
+                    body += open(os.path.join(root, name)).read()
+            self.assertIn("fine", body)
+            self.assertNotIn("ROOT-ONLY-CANARY", body)
+            self.assertNotIn("AUDIT-CANARY", body)
+            self.assertNotIn("ROOT-ONLY-CANARY", d.settings_json())
+
+
+class LocalToken(unittest.TestCase):
+    """F1 and F6 of the third review of #507."""
+
+    def test_the_collector_signs_in_with_the_boxs_own_read_only_token_first(self):
+        with tempfile.TemporaryDirectory() as t:
+            d.APP_DATA = t
+            old = d.service_setting
+            try:
+                d.service_setting = lambda k: {"SKYCTL_PASSWORD": "service-password-123", "SKYCTL_TOKEN": "sk_d_fromsettings000000000000"}.get(k, "")
+                self.assertTrue(d.credential()[0].startswith("Bearer sk_d_"), "SKYCTL_TOKEN before the password")
+                with open(os.path.join(t, "local-read-token"), "w") as f:
+                    f.write("sk_r_" + "a" * 43 + "\n")
+                os.chmod(os.path.join(t, "local-read-token"), 0o600)
+                header, secrets = d.credential()
+                self.assertEqual(header, "Bearer sk_r_" + "a" * 43, "the local token wins")
+                self.assertIn("sk_r_" + "a" * 43, secrets)
+                # what the bundle carries is cleaned of it
+                self.assertNotIn("sk_r_" + "a" * 43, d.redact_text("Authorization: Bearer sk_r_" + "a" * 43))
+                # a link or a hard link is not the token (a file of the box that is not this)
+                os.remove(os.path.join(t, "local-read-token"))
+                os.symlink(os.path.join(t, "x"), os.path.join(t, "local-read-token"))
+                self.assertTrue(d.credential()[0].startswith("Bearer sk_d_"), "a link is not read")
+            finally:
+                d.service_setting = old
+
+    def test_a_hard_link_to_another_file_of_the_state_folder_is_not_a_log(self):
+        with tempfile.TemporaryDirectory() as t:
+            data = os.path.join(t, "data")
+            os.makedirs(os.path.join(data, "audit"))
+            os.makedirs(os.path.join(data, "logs", "2026-12-15"))
+            with open(os.path.join(data, "audit", "2026-12-15.jsonl"), "w") as f:
+                f.write('{"event":"AUDIT-CANARY"}\n')
+            os.link(os.path.join(data, "audit", "2026-12-15.jsonl"), os.path.join(data, "logs", "2026-12-15", "x.jsonl"))
+            with open(os.path.join(data, "logs", "2026-12-15", "events.jsonl"), "w") as f:
+                f.write('{"event":"fine"}\n')
+            d.APP_DATA = data
+            out = os.path.join(t, "out")
+            d.app_internal_logs(out)
+            body = ""
+            for root, _, files in os.walk(out):
+                for name in files:
+                    body += open(os.path.join(root, name)).read()
+            self.assertIn("fine", body)
+            self.assertNotIn("AUDIT-CANARY", body)
+
+
 class Crash(unittest.TestCase):
     def test_a_segfault_is_named(self):
         self.assertIn("SIGSEGV", d.describe_exit({"Result": "core-dump", "ExecMainStatus": "11"}))

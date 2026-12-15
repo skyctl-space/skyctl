@@ -51,8 +51,8 @@ class PiTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.httpd.shutdown()
 
-    def server(self, allow=(), password=None):
-        return mcp.Server(mcp.Pi(self.url, password), allow)
+    def server(self, allow=(), password=None, token=None):
+        return mcp.Server(mcp.Pi(self.url, password, token=token), allow)
 
     def rpc(self, s, method, params=None, mid=1):
         return s.handle({"jsonrpc": "2.0", "id": mid, "method": method, "params": params or {}})
@@ -170,6 +170,17 @@ class PiTests(unittest.TestCase):
         auth = [a for (_, p, _, a) in SEEN if p == "/api/status"][-1]
         self.assertEqual(base64.b64decode(auth.split()[1]).decode(), "skyctl:s3cret")
 
+    def test_a_token_is_sent_as_a_bearer_token_and_wins_over_the_password(self):
+        SEEN.clear()
+        self.rpc(self.server(token="sk_d_abc123"), "tools/call", {"name": "get_api_status"})
+        self.assertEqual([a for (_, p, _, a) in SEEN if p == "/api/status"][-1], "Bearer sk_d_abc123")
+        SEEN.clear()
+        self.rpc(self.server(password="s3cret", token="sk_d_abc123"), "tools/call", {"name": "get_api_status"})
+        self.assertEqual([a for (_, p, _, a) in SEEN if p == "/api/status"][-1], "Bearer sk_d_abc123")
+        SEEN.clear()
+        self.rpc(self.server(), "tools/call", {"name": "get_api_status"})
+        self.assertIsNone([a for (_, p, _, a) in SEEN if p == "/api/status"][-1])
+
     def test_an_unreachable_pi_is_an_error_not_a_crash(self):
         s = mcp.Server(mcp.Pi("http://127.0.0.1:9", timeout=2), [])
         r = self.rpc(s, "tools/list")
@@ -178,17 +189,25 @@ class PiTests(unittest.TestCase):
 
 class StartupTests(unittest.TestCase):
     def run_script(self, *args, stdin="", env=None):
-        e = dict(os.environ); e.pop("SKYCTL_PASSWORD", None); e.update(env or {})
+        e = dict(os.environ); e.pop("SKYCTL_PASSWORD", None); e.pop("SKYCTL_TOKEN", None); e.update(env or {})
         return subprocess.run([sys.executable, os.path.join(HERE, "skyctl-mcp.py"), *args], input=stdin, capture_output=True, text=True, timeout=30, env=e)
 
     def test_it_refuses_to_offer_more_than_reading_to_a_pi_elsewhere_without_a_password(self):
         r = self.run_script("--url", "https://pi.example", "--allow", "moves")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("without a password", r.stderr)
+        self.assertIn("without a credential", r.stderr)
         self.assertNotEqual(self.run_script("--url", "http://127.0.0.1:1", "--allow", "bogus").returncode, 0)
         # reading needs no password, and a password makes the rest possible: both start (and end at once, with no input)
         self.assertEqual(self.run_script("--url", "https://pi.example").returncode, 0)
         self.assertEqual(self.run_script("--url", "https://pi.example", "--allow", "moves", env={"SKYCTL_PASSWORD": "x"}).returncode, 0)
+        # a token from the environment or a file is a credential too, and is never taken from the command line
+        self.assertEqual(self.run_script("--url", "https://pi.example", "--allow", "moves", env={"SKYCTL_TOKEN": "sk_d_x"}).returncode, 0)
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".token") as f:
+            f.write("sk_d_fromfile\n")
+            f.flush()
+            self.assertEqual(self.run_script("--url", "https://pi.example", "--allow", "moves", "--token-file", f.name).returncode, 0)
+        self.assertNotEqual(self.run_script("--url", "https://pi.example", "--allow", "moves", "--token", "sk_d_x").returncode, 0)
 
     def test_it_speaks_json_rpc_lines_on_stdio(self):
         httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler); httpd.password = None

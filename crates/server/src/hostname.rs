@@ -250,7 +250,7 @@ mod api_tests {
         std::fs::create_dir_all(&dir).unwrap();
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
         let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
-        let app = crate::api::router(crate::api::AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), opts: Default::default() }, dir.clone());
+        let app = crate::api::router(crate::api::AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() }, dir.clone());
         let r = app.oneshot(axum::http::Request::put("/api/box/hostname").header("content-type", "application/json").body(Body::from(r#"{"hostname":"Not A Name"}"#)).unwrap()).await.unwrap();
         assert_eq!(r.status(), 400);
         let v: serde_json::Value = serde_json::from_slice(&axum::body::to_bytes(r.into_body(), 100_000).await.unwrap()).unwrap();

@@ -1,0 +1,1422 @@
+//! Who may call what: the HTTP side of `skyctl-access` (ADRs 0064 to 0067).
+//!
+//! **The middleware** ([`layer`]) sits OUTSIDE the idempotency layer, so the role is checked before any stored answer is replayed (and the
+//! stored answers are keyed by principal). For every request it
+//!
+//! 1. refuses a `Host` that is not one of the box's names (DNS rebinding);
+//! 2. answers a CORS preflight only for an origin an admin listed;
+//! 3. finds the route in `api-routes.json` (tag, public) and who is calling: the box is OPEN (everyone is an admin) until a password exists;
+//!    after that a bearer token, the session cookie, a one-use WebSocket ticket or (one more release) HTTP Basic;
+//! 4. refuses a state-changing request, or any request with a cookie or Basic, whose `Origin` is not one of the box's own (CSRF), `Origin: null` included;
+//! 5. checks the role: the tag gives the lowest role (`skyctl_access::roles::min_role`); `public` routes, the page and its assets need none;
+//! 6. after the answer, writes the audit record of a `moves`, `destructive`, `settings` or `security` request made by a session or token.
+//!
+//! **No loopback exemption.** A request from 127.0.0.1 is judged like any other: with a password the box's own tools sign in (`skyctl-diag` and
+//! `skyctl-check` send Basic with the password of `/etc/default/skyctl`), because a reverse proxy or a tunnel on the same machine (Caddy,
+//! `tailscale serve`, cloudflared) makes ALL remote traffic come from loopback, and an exemption for it would be one for the whole network.
+//! An open box (no password) is open to everyone, loopback included.
+//!
+//! The handlers below are the routes under `/api/auth/*`, `/api/security` and `/api/audit`.
+
+use crate::api::{error_body, AppState};
+use crate::openapi::RouteInfo;
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{ConnectInfo, Extension, Path, Query, Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use skyctl_access::audit::{Actor, Audit};
+use skyctl_access::pairing::{Pairing, Tickets};
+use skyctl_access::ratelimit::Limiter;
+use skyctl_access::roles::{min_role, Role};
+use skyctl_access::store::{check_policy, IdKind, Identity, Policy, SessionKind, State as AuthState, Store};
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+pub const COOKIE: &str = "skyctl_session";
+/// Argon2 checks that run at once (each takes 19 MiB and a core for 50 to 250 ms).
+pub const ARGON_AT_ONCE: usize = 2;
+/// Checks waiting for their turn; one more is refused ("busy"), so guesses cannot queue without end.
+pub const ARGON_QUEUE: usize = 16;
+pub const JSON_BODY_LIMIT: u64 = 1024 * 1024;
+/// What a caller with no credential may send (sign-in, a pairing code, the first password): a few KiB.
+pub const ANON_BODY_LIMIT: u64 = 4096;
+const BASIC_OK_FOR: Duration = Duration::from_secs(600);
+const BASIC_WRONG_FOR: Duration = Duration::from_secs(60);
+pub const MAX_LABEL_CHARS: usize = 40;
+/// The file in the state folder (0600, the service's account) that holds the read-only token for the box's own tools (review 3 of #507, F1).
+pub const LOCAL_TOKEN_FILE: &str = "local-read-token";
+/// Written in the state folder when `SKYCTL_PASSWORD` has been imported: from then on the variable is never imported again.
+pub const ENV_IMPORTED_MARKER: &str = "env-password-imported";
+/// A token that a pairing gives (`token: true`) ends after this many days, like a paired session that is not used (review of #507, M2).
+pub const PAIRED_TOKEN_DAYS: u32 = 30;
+
+// ---------------------------------------------------------------------------------------------------------------------------------- types
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PKind {
+    /// No credential (a public route, the page).
+    Anonymous,
+    /// The box has no password: everyone is an admin.
+    Open,
+    Session,
+    Token,
+    Basic,
+    /// The read-only token the box writes at each start for its own tools (`<state>/local-read-token`): `read` and `debug` routes, GET only.
+    LocalRead,
+}
+
+/// Who is calling, as the middleware decided. Put in the request's extensions.
+#[derive(Clone, Debug)]
+pub struct Principal {
+    pub kind: PKind,
+    pub role: Option<Role>,
+    pub id: Option<String>,
+    pub label: String,
+    /// The credential is one a browser sends by itself (a cookie, Basic): the `Origin` rules apply.
+    pub ambient: bool,
+}
+
+impl Principal {
+    pub fn anonymous() -> Principal {
+        Principal { kind: PKind::Anonymous, role: None, id: None, label: String::new(), ambient: false }
+    }
+    pub fn open() -> Principal {
+        Principal { kind: PKind::Open, role: Some(Role::Admin), id: None, label: "open box".into(), ambient: false }
+    }
+    fn from_identity(i: &Identity, ambient: bool) -> Principal {
+        let kind = match i.kind {
+            IdKind::Session => PKind::Session,
+            IdKind::Token => PKind::Token,
+        };
+        Principal { kind, role: Some(i.role), id: Some(i.id.clone()), label: i.label.clone(), ambient }
+    }
+    pub fn is_admin(&self) -> bool {
+        self.role == Some(Role::Admin)
+    }
+    /// What the idempotency cache and the audit know this caller by (never a secret).
+    pub fn key(&self) -> String {
+        format!("{:?}:{}", self.kind, self.id.as_deref().unwrap_or(""))
+    }
+    pub fn kind_str(&self) -> &'static str {
+        match self.kind {
+            PKind::Anonymous => "anonymous",
+            PKind::Open => "open",
+            PKind::Session => "session",
+            PKind::Token => "token",
+            PKind::Basic => "basic",
+            PKind::LocalRead => "local-read",
+        }
+    }
+    fn actor(&self) -> Option<Actor> {
+        let role = self.role?;
+        Some(Actor { kind: self.kind_str().to_string(), id: self.id.clone(), label: self.label.clone(), role: role.as_str().to_string() })
+    }
+}
+
+/// How the request arrived (put in the extensions): the peer's address (for the rate limits and the audit), whether the connection is HTTPS (a
+/// listener that terminates TLS, or the tailnet's, inserts [`Https`]; the plain listener never does) and the `Host` the caller used.
+#[derive(Clone, Debug)]
+pub struct Conn {
+    pub address: String,
+    pub secure: bool,
+    pub host: String,
+}
+
+/// Inserted into a request's extensions by a listener whose connections are HTTPS.
+#[derive(Clone, Copy, Debug)]
+pub struct Https;
+
+#[derive(Clone, serde::Serialize, PartialEq, Debug, schemars::JsonSchema)]
+pub struct AccessStatus {
+    /// `open`: no password, everyone is an admin; `password`: sign-in is needed.
+    pub mode: String,
+    /// Nobody is signed in yet and the page shows its reminder (the chip `No password · Set one`, the gear's dot): true while the box is open.
+    pub reminder: bool,
+    /// `mode == "open"`, for a page that wants a plain boolean.
+    pub open: bool,
+    /// `auth.json` cannot be read: nobody can sign in until the password is reset at the box (`skyctl-server --reset-password`).
+    pub locked: bool,
+    /// Sign-in is being throttled: many wrong guesses from many addresses spent the box's budget, so it lets one try through every 5 seconds (a device that
+    /// already signed in during this run and the reset code are not held; loopback is). A signed-in device shows a notice ("sign-in is being throttled");
+    /// a person who is locked out is told why in the 429 of `login` and `pair` (`error.access.throttled`).
+    pub throttled: bool,
+    /// `SKYCTL_PASSWORD` is still set in the box's settings although the password was imported: delete the line from `/etc/default/skyctl`.
+    pub env_password_left: bool,
+}
+
+#[derive(Clone, serde::Serialize, PartialEq, Debug, schemars::JsonSchema)]
+pub struct PairingStatus {
+    /// The newest pairing grant (`p_...`; the id is not a secret, the QR secret and the code never appear).
+    pub id: String,
+    /// `waiting`, `used` (a device paired: "Phone connected"), `expired` or `burned`.
+    pub state: String,
+}
+
+struct CompiledRoute {
+    info: RouteInfo,
+    segments: Vec<String>,
+    literals: usize,
+}
+
+/// What the route table says about a request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Resolved {
+    pub tag: Option<String>,
+    pub public: bool,
+    /// A page or an asset of the web app (served to anyone; carries no data).
+    pub page: bool,
+}
+
+pub struct Access {
+    pub store: Store,
+    pub limiter: Limiter,
+    pub pairing: Pairing,
+    pub tickets: Tickets<Principal>,
+    pub audit: Audit,
+    pub journal: Arc<crate::journal::Journal>,
+    gate: Arc<tokio::sync::Semaphore>,
+    waiting: Arc<AtomicUsize>,
+    routes: Vec<CompiledRoute>,
+    extra_hosts: Vec<String>,
+    basic_seen: Mutex<HashMap<String, (bool, Instant)>>,
+    env_password_set: AtomicBool,
+    /// Raised by every password set, change, removal and reset: a socket opened with HTTP Basic is alive only while it is the value it was checked at.
+    password_gen: AtomicU64,
+    /// SHA-256 of the current local read-only token (see [`LOCAL_TOKEN_FILE`]); memory only, new at every start and at every password change.
+    local_read: Mutex<String>,
+    /// `SKYCTL_TEST_NO_REMINDER=1` (the browser tests' default server only): an open box says `reminder: false`, so the chip and the gear's dot stay away.
+    no_reminder: bool,
+}
+
+fn compile(r: RouteInfo) -> CompiledRoute {
+    let segments: Vec<String> = r.path.split('/').map(str::to_string).collect();
+    let literals = segments.iter().filter(|s| !s.starts_with(':') && !s.starts_with('*')).count();
+    CompiledRoute { info: r, segments, literals }
+}
+
+fn segments_match(pattern: &[String], path: &[&str]) -> bool {
+    for (i, p) in pattern.iter().enumerate() {
+        if p.starts_with('*') {
+            return path.len() > i && !path[i..].iter().all(|s| s.is_empty());
+        }
+        let Some(seg) = path.get(i) else { return false };
+        if p.starts_with(':') {
+            if seg.is_empty() {
+                return false;
+            }
+        } else if p != seg {
+            return false;
+        }
+    }
+    pattern.len() == path.len()
+}
+
+pub fn is_api_path(path: &str) -> bool {
+    path == "/api" || path.starts_with("/api/") || path.starts_with("/files/") || path == "/stream.mjpg" || path == "/snapshot.jpg"
+}
+
+impl Access {
+    pub fn new(state_dir: &std::path::Path, journal: Arc<crate::journal::Journal>) -> Arc<Access> {
+        let acc = Arc::new(Access {
+            store: Store::open(state_dir),
+            limiter: Limiter::default(),
+            pairing: Pairing::default(),
+            tickets: Tickets::default(),
+            audit: Audit::open(&crate::access_cli::audit_dir(state_dir)),
+            journal,
+            gate: Arc::new(tokio::sync::Semaphore::new(ARGON_AT_ONCE)),
+            waiting: Arc::new(AtomicUsize::new(0)),
+            routes: crate::openapi::route_table().into_iter().map(compile).collect(),
+            extra_hosts: std::env::var("SKYCTL_ALLOWED_HOSTS").unwrap_or_default().split(',').map(|h| h.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|h| !h.is_empty()).collect(),
+            basic_seen: Mutex::new(HashMap::new()),
+            env_password_set: AtomicBool::new(false),
+            password_gen: AtomicU64::new(0),
+            local_read: Mutex::new(String::new()),
+            // only on a test server (SKYCTL_TEST_ROUTES=1): a production box never hides its "no password" reminder (review 2 of #507, N8)
+            no_reminder: reminder_hidden(std::env::var("SKYCTL_TEST_NO_REMINDER").ok().as_deref(), crate::api::Options::from_env().test_routes),
+        });
+        // a new read-only token for the box's own tools at every start
+        acc.rotate_local_token();
+        acc
+    }
+
+    /// A box with its own folder and its own journal, with no password (the tests).
+    #[cfg(test)]
+    pub fn temp() -> Arc<Access> {
+        let d = std::env::temp_dir().join(format!("skyctl-access-http-{}-{}", std::process::id(), skyctl_access::new_id("")));
+        std::fs::create_dir_all(&d).unwrap();
+        Access::new(&d, Arc::new(crate::journal::Journal::default()))
+    }
+
+    /// What the table says about a request: the route's tag and whether it is public, or a page, or nothing known.
+    pub fn resolve(&self, method: &Method, path: &str) -> Resolved {
+        let m = if method == Method::HEAD { "GET" } else { method.as_str() };
+        let parts: Vec<&str> = path.split('/').collect();
+        let best = self.routes.iter().filter(|r| r.info.method == m && segments_match(&r.segments, &parts)).max_by_key(|r| r.literals);
+        match best {
+            Some(r) => Resolved { tag: Some(r.info.tag.clone()), public: r.info.public, page: false },
+            None => Resolved { tag: None, public: false, page: (m == "GET") && !is_api_path(path) },
+        }
+    }
+
+    /// Is the credential behind this principal still good? A socket or a live view that was opened with it is closed when it is not: the session was
+    /// signed out, the token revoked, the password changed (everything ended) or, for an open box, a password was set since.
+    pub fn principal_alive(&self, p: &Principal) -> bool {
+        let now = skyctl_access::unix_now();
+        match (p.kind, p.id.as_deref()) {
+            (PKind::Session, Some(id)) => self.store.session_alive(id, now),
+            (PKind::Token, Some(id)) => self.store.token_alive(id, now),
+            (PKind::Open, _) => self.store.is_open(),
+            (PKind::Basic, Some(id)) => !self.store.is_open() && id == format!("basic@{}", self.password_gen.load(Ordering::SeqCst)),
+            (PKind::Basic, None) => !self.store.is_open(),
+            (PKind::LocalRead, Some(id)) => id == self.local_read_id(),
+            _ => true,
+        }
+    }
+
+    pub fn auth_word(&self) -> &'static str {
+        if self.store.is_open() { "open" } else { "password" }
+    }
+
+    pub fn state(&self) -> AuthState {
+        self.store.state()
+    }
+
+    /// `status.access`.
+    pub fn status(&self) -> AccessStatus {
+        let st = self.store.state();
+        let open = st == AuthState::Open;
+        AccessStatus {
+            mode: if open { "open" } else { "password" }.to_string(),
+            reminder: open && !self.no_reminder,
+            open,
+            locked: matches!(st, AuthState::Locked(_)),
+            throttled: self.limiter.throttled(Instant::now()),
+            env_password_left: !open && self.env_password_set.load(Ordering::Relaxed),
+        }
+    }
+
+    pub fn pairing_status(&self) -> Option<PairingStatus> {
+        self.pairing.latest(Instant::now()).map(|(id, s)| PairingStatus { id, state: s.as_str().to_string() })
+    }
+
+    /// Imports `SKYCTL_PASSWORD` once (ADR 0064): hashed into `auth.json` when the box has no password; afterwards the variable is ignored. "Once"
+    /// is kept by a marker file in the state folder, written at the first import (or at the first start that finds a password already there): a
+    /// reset or a removed password leaves the box open, and the old line of the settings file must not bring the old password back (review of
+    /// #507, M6). The password policy is NOT applied here: a weak password that already protected the box is better than an open box.
+    pub fn import_env_password(&self, pw: &str) {
+        if pw.is_empty() {
+            return;
+        }
+        self.env_password_set.store(true, Ordering::Relaxed);
+        let marker = self.store.dir().join(ENV_IMPORTED_MARKER);
+        if self.store.state() != AuthState::Open {
+            if !marker.exists() {
+                let _ = skyctl_access::store::write_private(&marker, b"SKYCTL_PASSWORD has been dealt with: it is never imported again\n");
+            }
+            return;
+        }
+        if marker.exists() {
+            log::info!("SKYCTL_PASSWORD is set but was imported before (and the box was reset or its password removed since): it is ignored");
+            return;
+        }
+        if check_policy(pw).is_err() {
+            log::warn!("the password in SKYCTL_PASSWORD is shorter or more common than a password set in Settings may be: change it in Settings, Security");
+        }
+        match skyctl_access::store::hash_password(pw).and_then(|phc| self.store.set_password_if_none(phc).map_err(|e| e.to_string())) {
+            Ok(true) => {
+                let _ = skyctl_access::store::write_private(&marker, b"SKYCTL_PASSWORD has been imported: it is never imported again\n");
+                self.record("security.password_imported", None, None, json!({ "from": "SKYCTL_PASSWORD" }));
+                log::warn!("SKYCTL_PASSWORD was imported into the box's password file; delete the line from the settings file (the variable is ignored from now on)");
+            }
+            Ok(false) => {}
+            Err(e) => log::error!("SKYCTL_PASSWORD could not be imported: {e}"),
+        }
+    }
+
+    /// Writes an audit record (finished before the caller answers) and, for `security.*`, a one-line mirror in the journal (no address, no
+    /// label: what the status bar and the fleet view may see).
+    pub fn record(&self, event: &str, actor: Option<&Actor>, address: Option<&str>, detail: Value) {
+        if self.audit.append(event, actor, address, detail) == 0 {
+            log::error!("the audit log could not be written ({event})");
+        }
+        if event.starts_with("security.") {
+            self.journal.append(json!({ "t": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "event": event, "detail": {} }));
+        }
+    }
+
+    // ------------------------------------------------------------------ hosts and origins
+
+    fn host_names(&self) -> Vec<String> {
+        let live = std::fs::read_to_string("/proc/sys/kernel/hostname").ok().map(|t| t.trim().to_ascii_lowercase()).filter(|t| !t.is_empty());
+        let mut v: Vec<String> = live.into_iter().collect();
+        if let Some(h) = crate::boxinfo::hostname() {
+            v.push(h.to_ascii_lowercase());
+        }
+        v
+    }
+
+    /// Is this host (no port) one of the box's names, an IP literal, `localhost`, the hotspot, or one an admin added with `SKYCTL_ALLOWED_HOSTS`?
+    pub fn host_allowed(&self, host: &str) -> bool {
+        let h = host.trim().trim_end_matches('.').to_ascii_lowercase();
+        if h.is_empty() {
+            return false;
+        }
+        if h.parse::<IpAddr>().is_ok() || h == "localhost" || self.extra_hosts.contains(&h) {
+            return true;
+        }
+        let base = h.strip_suffix(".local").unwrap_or(&h);
+        self.host_names().iter().any(|n| {
+            // a host name that already ends in .local (some systems say so) is its own base
+            let n = n.strip_suffix(".local").unwrap_or(n.as_str());
+            base == n || base.strip_prefix(n).and_then(|r| r.strip_prefix('-')).is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+        })
+    }
+
+    /// May a page at this `Origin` call the box? Only the box's OWN origin, the one of this very request (`host` is the `Host` header it came with and
+    /// `secure` whether the connection is HTTPS: the scheme and the `host[:port]` must both be the same), or an origin an admin listed. Not every
+    /// name and address the box answers to: a page from another port of this computer, from another device by its address or from `localhost` is
+    /// another site (review of #507, H1).
+    ///
+    /// A listed origin is for cross-origin API clients that use TOKENS (and tickets): it is NOT accepted for a caller that came with a cookie or
+    /// cached Basic credentials (`ambient`), which only the box's own origin may use (review 2 of #507, N10).
+    pub fn origin_allowed(&self, origin: &str, host: Option<&str>, secure: bool, ambient: bool) -> bool {
+        let o = origin.trim().trim_end_matches('/').to_ascii_lowercase();
+        if !ambient && self.store.allowed_origins().iter().any(|a| a.eq_ignore_ascii_case(&o)) {
+            return true;
+        }
+        let scheme = if secure { "https" } else { "http" };
+        let Some(rest) = o.strip_prefix(&format!("{scheme}://")) else { return false };
+        if rest.is_empty() || rest.contains(['/', '@', ' ']) {
+            return false;
+        }
+        host.is_some_and(|h| default_port_off(rest, scheme) == default_port_off(&h.trim().to_ascii_lowercase(), scheme))
+    }
+
+    /// The origin is exactly one an admin listed (cross-origin pages that may call the box with a token).
+    fn origin_listed(&self, origin: &str) -> bool {
+        let o = origin.trim().trim_end_matches('/');
+        self.store.allowed_origins().iter().any(|a| a.eq_ignore_ascii_case(o))
+    }
+
+    // ------------------------------------------------------------------ argon2 off the async threads, two at a time
+
+    /// Runs `f` (an argon2 hash or check) off the async threads, two at a time, with a queue of [`ARGON_QUEUE`]; `None` when the queue is full.
+    /// The place in the queue and the permit are owned by the WORK: a request that is dropped (a client that closed the connection) frees its place
+    /// if it was still waiting, and once the work runs the place and the permit are released when the work ends, not when someone is there to see it.
+    async fn blocking<T: Send + 'static>(self: &Arc<Self>, f: impl FnOnce(&Access) -> T + Send + 'static) -> Option<T> {
+        if self.waiting.fetch_add(1, Ordering::SeqCst) >= ARGON_QUEUE {
+            self.waiting.fetch_sub(1, Ordering::SeqCst);
+            return None;
+        }
+        let place = Place(self.waiting.clone());
+        let permit = self.gate.clone().acquire_owned().await.ok()?;
+        let me = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let out = f(&*me);
+            drop(permit);
+            drop(place);
+            out
+        })
+        .await
+        .ok()
+    }
+
+    /// The number of argon2 checks waiting or running (tests).
+    #[cfg(test)]
+    pub fn argon_places_taken(&self) -> usize {
+        self.waiting.load(Ordering::SeqCst)
+    }
+
+    #[cfg(test)]
+    pub async fn blocking_for_test(self: &Arc<Self>, f: impl FnOnce() + Send + 'static) -> Option<()> {
+        self.blocking(move |_| f()).await
+    }
+
+    pub async fn verify(self: &Arc<Self>, pw: &str) -> Option<bool> {
+        let pw = pw.to_string();
+        self.blocking(move |a| a.store.verify_password(&pw)).await
+    }
+
+    pub async fn hash(self: &Arc<Self>, pw: &str) -> Option<Result<String, String>> {
+        let pw = pw.to_string();
+        self.blocking(move |_| skyctl_access::store::hash_password(&pw)).await
+    }
+
+    /// A password was set, changed, removed or reset: what Basic had proved is forgotten (the cache first, THEN the generation, so that no request can
+    /// land between the two with the old password and the new generation, review 3 of #507, F4), and the box's own read-only token is replaced.
+    fn forget_basic(&self) {
+        if let Ok(mut m) = self.basic_seen.lock() {
+            m.clear();
+        }
+        self.password_gen.fetch_add(1, Ordering::SeqCst);
+        self.rotate_local_token();
+    }
+
+    /// Makes a new read-only token for the box's own tools and writes it to `<state>/local-read-token` (0600, the service's account). Valid for `read` and
+    /// `debug` routes, GET only, never for anything that changes anything; new at every start and at every password change or reset. The network
+    /// cannot have it: only an account that can read the state folder (root, the service) does.
+    pub fn rotate_local_token(&self) {
+        let secret = format!("sk_r_{}", skyctl_access::new_secret());
+        if let Err(e) = skyctl_access::store::write_private(&self.store.dir().join(LOCAL_TOKEN_FILE), secret.as_bytes()) {
+            log::warn!("the local read-only token could not be written: {e}");
+        }
+        if let Ok(mut h) = self.local_read.lock() {
+            *h = skyctl_access::sha_hex(&secret);
+        }
+    }
+
+    fn local_read_id(&self) -> String {
+        self.local_read.lock().map(|h| h.chars().take(12).collect()).unwrap_or_default()
+    }
+
+    fn is_local_read(&self, token: &str) -> bool {
+        let h = skyctl_access::sha_hex(token);
+        self.local_read.lock().is_ok_and(|cur| !cur.is_empty() && skyctl_access::ct_eq(cur.as_bytes(), h.as_bytes()))
+    }
+}
+
+/// A place in the argon2 queue: given back when this is dropped.
+struct Place(Arc<AtomicUsize>);
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Runs a handler's work to its end even when the client has gone: a closed connection must not skip the count of a wrong guess.
+async fn detached(f: impl std::future::Future<Output = Response> + Send + 'static) -> Response {
+    match tokio::spawn(f).await {
+        Ok(r) => r,
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// May an open box leave out its "no password" reminder? Only when the test switch is set AND this is a test server (`SKYCTL_TEST_ROUTES=1`).
+pub fn reminder_hidden(switch: Option<&str>, test_server: bool) -> bool {
+    switch == Some("1") && test_server
+}
+
+/// `host:80` is `host` on http and `host:443` is `host` on https: the same origin either way.
+fn default_port_off(authority: &str, scheme: &str) -> String {
+    let default = if scheme == "https" { ":443" } else { ":80" };
+    authority.strip_suffix(default).unwrap_or(authority).to_string()
+}
+
+/// `host`, `host:port`, `[::1]` or `[::1]:8080` to the host alone.
+pub fn split_host(authority: &str) -> String {
+    let a = authority.trim();
+    if let Some(rest) = a.strip_prefix('[') {
+        return rest.split(']').next().unwrap_or("").to_string();
+    }
+    match a.rsplit_once(':') {
+        Some((h, p)) if p.bytes().all(|b| b.is_ascii_digit()) && !h.contains(':') => h.to_string(),
+        _ => a.to_string(),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------- responses
+
+/// 429: the wait, and WHY. When the wait is the box-wide pace (many wrong guesses from many addresses, not this client's own), the message says so and
+/// points the owner to a device that is signed in or to the reset code (review 3 of #507, N2).
+fn too_many_for(acc: &Access, address: &str, wait: Duration) -> Response {
+    let throttled = acc.limiter.throttled(Instant::now()) && acc.limiter.own_wait(address, Instant::now()).is_none();
+    too_many(wait, throttled)
+}
+
+fn too_many(wait: Duration, throttled: bool) -> Response {
+    let secs = (wait.as_secs() + u64::from(wait.subsec_nanos() > 0)).max(1);
+    let seconds = secs.to_string();
+    let text = crate::msg::keyed(if throttled { "error.access.throttled" } else { "error.access.too_many_tries" }, &[("seconds", seconds)]);
+    let mut body = error_body(&text);
+    body["retry_after_s"] = json!(secs);
+    let mut r = (StatusCode::TOO_MANY_REQUESTS, Json(body)).into_response();
+    if let Ok(v) = HeaderValue::from_str(&secs.to_string()) {
+        r.headers_mut().insert(header::RETRY_AFTER, v);
+    }
+    r
+}
+
+fn bad_body(e: JsonRejection) -> Response {
+    (StatusCode::BAD_REQUEST, Json(json!({ "error": e.body_text() }))).into_response()
+}
+
+fn no_store(mut r: Response) -> Response {
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
+}
+
+/// The `Set-Cookie` of a session: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` only on HTTPS, 30 days with `remember`, else a browser-session cookie.
+pub fn session_cookie(secret: &str, remember: bool, secure: bool) -> String {
+    let mut c = format!("{COOKIE}={secret}; HttpOnly; SameSite=Lax; Path=/");
+    if remember {
+        c.push_str(&format!("; Max-Age={}", skyctl_access::store::TTL_REMEMBER));
+    }
+    if secure {
+        c.push_str("; Secure");
+    }
+    c
+}
+
+fn cleared_cookie(secure: bool) -> String {
+    format!("{COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}", if secure { "; Secure" } else { "" })
+}
+
+fn with_cookie(mut r: Response, cookie: &str) -> Response {
+    if let Ok(v) = HeaderValue::from_str(cookie) {
+        r.headers_mut().append(header::SET_COOKIE, v);
+    }
+    r
+}
+
+fn cookie_secret(h: &HeaderMap) -> Option<String> {
+    for v in h.get_all(header::COOKIE) {
+        for part in v.to_str().unwrap_or("").split(';') {
+            if let Some(s) = part.trim().strip_prefix(&format!("{COOKIE}=")) {
+                if !s.is_empty() {
+                    return Some(s.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn query_param(uri: &axum::http::Uri, name: &str) -> Option<String> {
+    uri.query()?.split('&').find_map(|kv| kv.strip_prefix(name).and_then(|r| r.strip_prefix('=')).map(str::to_string))
+}
+
+fn peer(req: &Request) -> Option<SocketAddr> {
+    req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------- the middleware
+
+enum Auth {
+    Who(Principal),
+    Limited(Duration),
+    Busy,
+}
+
+async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri, h: &HeaderMap, conn: &Conn, resolved: &Resolved) -> Auth {
+    match acc.store.state() {
+        AuthState::Open => return Auth::Who(Principal::open()),
+        AuthState::Locked(_) => return Auth::Who(Principal::anonymous()),
+        AuthState::Password => {}
+    }
+    let now = skyctl_access::unix_now();
+    let auth = h.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok());
+    if let Some(t) = auth.and_then(|a| a.strip_prefix("Bearer ")) {
+        if t.trim().starts_with("sk_r_") {
+            if acc.is_local_read(t.trim()) {
+                return Auth::Who(Principal { kind: PKind::LocalRead, role: Some(Role::Device), id: Some(acc.local_read_id()), label: "this box's tools (read only)".into(), ambient: false });
+            }
+        } else if let Some(i) = acc.store.token_by_secret(t.trim(), now) {
+            return Auth::Who(Principal::from_identity(&i, false));
+        }
+    }
+    if let Some(c) = cookie_secret(h) {
+        if let Some(i) = acc.store.session_by_secret(&c, &conn.address, now) {
+            return Auth::Who(Principal::from_identity(&i, true));
+        }
+    }
+    if *method == Method::GET {
+        if let Some(t) = query_param(uri, "ticket") {
+            // for this path only, and only while the session or token that asked for it is still there
+            if let Some(mut p) = acc.tickets.redeem(&t, uri.path(), Instant::now()) {
+                if acc.principal_alive(&p) {
+                    p.ambient = false;
+                    return Auth::Who(p);
+                }
+            }
+        }
+    }
+    // HTTP Basic: the old way in, accepted for one more release and never asked for. The password is the admin's.
+    if !resolved.public {
+        if let Some(pw) = crate::security::basic_password(auth) {
+            let key = skyctl_access::sha_hex(auth.unwrap_or(""));
+            let (acc2, addr) = (acc.clone(), conn.address.clone());
+            // in a task of its own: a connection that closes meanwhile must not skip the count of a wrong guess
+            match tokio::spawn(async move { acc2.basic_check(key, pw, addr).await }).await {
+                Ok(Ok(true)) => return Auth::Who(Principal { kind: PKind::Basic, role: Some(Role::Admin), id: Some(format!("basic@{}", acc.password_gen.load(Ordering::SeqCst))), label: "password (Basic)".into(), ambient: true }),
+                Ok(Ok(false)) | Err(_) => {}
+                Ok(Err(Auth::Limited(w))) => return Auth::Limited(w),
+                Ok(Err(_)) => return Auth::Busy,
+            }
+        }
+    }
+    Auth::Who(Principal::anonymous())
+}
+
+impl Access {
+    /// Is this Basic header the password? A wrong header is remembered for a minute (a browser that keeps sending a stale password costs one
+    /// guess a minute, not one a request); a right one for ten. Guesses count on the same limiter as the sign-in form.
+    async fn basic_check(self: &Arc<Self>, key: String, pw: String, address: String) -> Result<bool, Auth> {
+        let seen = self.basic_seen.lock().ok().and_then(|m| m.get(&key).copied());
+        if let Some((ok, until)) = seen {
+            if until > Instant::now() {
+                return Ok(ok);
+            }
+        }
+        let tr = match self.limiter.begin(&address, Instant::now(), true) {
+            Ok(t) => t,
+            Err(wait) => return Err(Auth::Limited(wait)),
+        };
+        let Some(ok) = self.verify(&pw).await else {
+            self.limiter.release(tr);
+            return Err(Auth::Busy);
+        };
+        if ok {
+            self.limiter.succeed(tr);
+        } else {
+            let f = self.limiter.fail(tr, Instant::now());
+            self.record_failure("basic", &address, f);
+        }
+        if let Ok(mut m) = self.basic_seen.lock() {
+            if m.len() > 256 {
+                m.clear();
+            }
+            m.insert(key, (ok, Instant::now() + if ok { BASIC_OK_FOR } else { BASIC_WRONG_FOR }));
+        }
+        Ok(ok)
+    }
+
+    /// A wrong password: the audit record (counted, so a flood is a few lines), and for a block or the alarm one more.
+    fn record_failure(&self, via: &str, address: &str, f: skyctl_access::ratelimit::Failed) {
+        self.record("security.login_failed", None, Some(address), json!({ "via": via, "count": f.count, "window_s": skyctl_access::ratelimit::WINDOW.as_secs() }));
+        if f.blocked {
+            self.record("security.address_blocked", None, Some(address), json!({ "minutes": skyctl_access::ratelimit::BLOCK_FOR.as_secs() / 60 }));
+        }
+        if f.alarm {
+            self.record("security.many_failed_logins", None, None, json!({ "failures": skyctl_access::ratelimit::ALARM_AFTER, "window_s": skyctl_access::ratelimit::ALARM_WINDOW.as_secs() }));
+        }
+    }
+}
+
+/// The decision of the table for a caller: allowed, "sign in" (401) or "not for your role" (403).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Decision {
+    Allow,
+    SignIn,
+    Forbidden,
+}
+
+pub fn decide(resolved: &Resolved, who: &Principal) -> Decision {
+    if resolved.public || resolved.page {
+        return Decision::Allow;
+    }
+    // a route the table does not know is an API route the router will 404 or 405: it still needs a caller
+    let need = resolved.tag.as_deref().map_or(Some(Role::Device), min_role);
+    match (who.role, need) {
+        (None, _) => Decision::SignIn,
+        (Some(_), None) => Decision::Forbidden, // a tag with no role: nobody
+        (Some(r), Some(n)) => {
+            if r.allows(n) { Decision::Allow } else { Decision::Forbidden }
+        }
+    }
+}
+
+fn cors_headers(r: &mut Response, origin: &str) {
+    if let Ok(v) = HeaderValue::from_str(origin) {
+        r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, v);
+        r.headers_mut().append(header::VARY, HeaderValue::from_static("Origin"));
+    }
+}
+
+pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next) -> Response {
+    let headers = req.headers().clone();
+    let method = req.method().clone();
+    let uri = req.uri().clone();
+    let path = uri.path().to_string();
+    let host_header = headers.get(header::HOST).and_then(|v| v.to_str().ok()).map(str::to_string);
+    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()).map(str::to_string);
+    // two Origin headers, or one that is not visible ASCII, are not what a browser sends: refused (review 3 of #507, F3)
+    let bad_origin = headers.get_all(header::ORIGIN).iter().count() > 1 || headers.get_all(header::ORIGIN).iter().any(|v| v.to_str().is_err());
+    let address = peer(&req).map_or_else(|| "unknown".to_string(), |p| p.ip().to_string());
+    let conn = Conn { address, secure: req.extensions().get::<Https>().is_some(), host: host_header.clone().unwrap_or_default() };
+
+    // 1. DNS rebinding: a page on another name that points at the box must not reach it. The name is the Host header, or the authority of an
+    // absolute request line; with neither, only a caller on the box itself (or an in-process test with no socket) is let through
+    // (review 2 of #507, N9)
+    let named = host_header.clone().or_else(|| uri.authority().map(|a| a.to_string()));
+    match &named {
+        Some(h) => {
+            if !acc.host_allowed(&split_host(h)) {
+                return deny(StatusCode::MISDIRECTED_REQUEST, "error.access.host_not_allowed", &[("host", h.clone())]);
+            }
+        }
+        None => {
+            let remote = peer(&req).is_some_and(|p| !p.ip().is_loopback());
+            if remote {
+                return deny(StatusCode::MISDIRECTED_REQUEST, "error.access.host_not_allowed", &[("host", String::new())]);
+            }
+        }
+    }
+    if bad_origin {
+        return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
+    }
+    // 2. CORS: only a page an admin listed gets an answer a browser will read
+    if method == Method::OPTIONS {
+        if let Some(o) = origin.as_deref().filter(|o| acc.origin_listed(o)) {
+            let mut r = Response::new(axum::body::Body::empty());
+            *r.status_mut() = StatusCode::NO_CONTENT;
+            cors_headers(&mut r, o);
+            r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST, PUT, DELETE, OPTIONS"));
+            r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("authorization, content-type, idempotency-key, x-request-id"));
+            r.headers_mut().insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
+            return r;
+        }
+    }
+    let is_json = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|c| c.starts_with("application/json"));
+    let content_length = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
+    if is_json && content_length.is_some_and(|n| n > JSON_BODY_LIMIT) {
+        return deny(StatusCode::PAYLOAD_TOO_LARGE, "error.access.body_too_big", &[]);
+    }
+
+    // 3. who, and what the route needs
+    let resolved = acc.resolve(&method, &path);
+    let who = match authenticate(&acc, &method, &uri, &headers, &conn, &resolved).await {
+        Auth::Who(p) => p,
+        Auth::Limited(wait) => return too_many_for(&acc, &conn.address, wait),
+        Auth::Busy => return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]),
+    };
+
+    // 4. CSRF: a browser attaches a cookie or cached Basic credentials to whatever page asks; the Origin says which page asked
+    let unsafe_method = !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS);
+    // a bearer token is never sent by a browser on its own, so it needs no Origin. Every other caller: a state-changing request, a reader that
+    // came with a cookie or cached Basic credentials, and ANY request that is not public or a page and carries an Origin (an open box, the box's
+    // own tools: a page of another site that opens a WebSocket reads every message), must come from the box's own origin
+    let must = who.kind != PKind::Token && !resolved.public && !resolved.page;
+    if who.kind != PKind::Token && (unsafe_method || who.ambient || (must && origin.is_some())) {
+        let refused = match origin.as_deref() {
+            Some(o) => !acc.origin_allowed(o, named.as_deref(), conn.secure, who.ambient),
+            None => unsafe_method && who.ambient && who.kind == PKind::Session,
+        };
+        if refused {
+            return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
+        }
+    }
+
+    // 5. the role
+    match decide(&resolved, &who) {
+        Decision::Allow => {}
+        Decision::SignIn => {
+            return match acc.store.state() {
+                AuthState::Locked(_) => deny(StatusCode::UNAUTHORIZED, "error.access.locked", &[]),
+                _ => deny(StatusCode::UNAUTHORIZED, "error.access.sign_in_required", &[]),
+            };
+        }
+        Decision::Forbidden => {
+            if let Some(a) = who.actor() {
+                acc.record("request", Some(&a), Some(&conn.address), json!({ "method": method.as_str(), "path": path, "tag": resolved.tag, "status": 403 }));
+            }
+            return deny(StatusCode::FORBIDDEN, "error.access.admin_only", &[]);
+        }
+    }
+
+    // the box's own read-only token reads and nothing else: GET (or HEAD) of a route tagged read or debug, whatever its role says
+    if who.kind == PKind::LocalRead && !resolved.public && !resolved.page && !(matches!(method, Method::GET | Method::HEAD) && matches!(resolved.tag.as_deref(), Some("read") | Some("debug"))) {
+        return deny(StatusCode::FORBIDDEN, "error.access.local_read_only", &[]);
+    }
+
+    // bodies are small where nobody has signed in (a few KiB: a password, a code) and where JSON is read (1 MB), whatever they say about their
+    // length: the idempotency layer would otherwise read up to 16 MiB for any caller (review of #507, M7)
+    let cap = if who.role.is_none() { Some(ANON_BODY_LIMIT) } else if is_json { Some(JSON_BODY_LIMIT) } else { None };
+    if let Some(n) = cap {
+        if content_length.is_some_and(|l| l > n) {
+            return deny(StatusCode::PAYLOAD_TOO_LARGE, "error.access.body_too_big", &[]);
+        }
+        let (parts, body) = req.into_parts();
+        req = Request::from_parts(parts, axum::body::Body::new(http_body_util::Limited::new(body, n as usize)));
+    }
+    req.extensions_mut().insert(who.clone());
+    req.extensions_mut().insert(conn.clone());
+    let mut res = next.run(req).await;
+    if let Some(o) = origin.as_deref().filter(|o| acc.origin_listed(o)) {
+        cors_headers(&mut res, o);
+    }
+
+    // 6. the audit: what a session or token moved, deleted, set or changed (an open box has no one to name, except for security changes)
+    if let Some(tag) = resolved.tag.as_deref().filter(|t| matches!(*t, "moves" | "destructive" | "settings" | "security")) {
+        if !resolved.public && !(who.kind == PKind::Open && tag != "security") {
+            let rid = res.headers().get("x-request-id").and_then(|v| v.to_str().ok()).map(str::to_string);
+            let a = who.actor().or_else(|| Principal::open().actor());
+            acc.record("request", a.as_ref(), Some(&conn.address), json!({ "method": method.as_str(), "path": path, "tag": tag, "request_id": rid, "status": res.status().as_u16() }));
+        }
+    }
+    res
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------- handlers
+
+fn me_body(p: &Principal) -> Value {
+    json!({ "role": p.role.map(Role::as_str), "kind": p.kind_str(), "label": p.label, "id": p.id })
+}
+
+fn clean_label(raw: &str, default: &str) -> Result<String, ()> {
+    let t = raw.trim();
+    if t.is_empty() {
+        return Ok(default.to_string());
+    }
+    if t.chars().count() > MAX_LABEL_CHARS || t.chars().any(|c| c.is_control()) {
+        return Err(());
+    }
+    Ok(t.to_string())
+}
+
+fn policy_error(p: Policy) -> Response {
+    match p {
+        Policy::TooShort => deny(StatusCode::BAD_REQUEST, "error.access.password_short", &[("min", skyctl_access::store::MIN_PASSWORD_CHARS.to_string())]),
+        Policy::Common => deny(StatusCode::BAD_REQUEST, "error.access.password_common", &[]),
+        Policy::TooLong => deny(StatusCode::BAD_REQUEST, "error.access.password_long", &[]),
+    }
+}
+
+fn save_failed(e: std::io::Error) -> Response {
+    deny(StatusCode::INTERNAL_SERVER_ERROR, "error.access.save_failed", &[("e", e.to_string())])
+}
+
+fn locked_response() -> Response {
+    deny(StatusCode::SERVICE_UNAVAILABLE, "error.access.locked", &[])
+}
+
+#[derive(Deserialize)]
+pub struct LoginBody {
+    password: String,
+    #[serde(default)]
+    remember: bool,
+    #[serde(default)]
+    label: String,
+}
+
+/// `POST /api/auth/login {password, remember, label?}`.
+pub async fn login(State(st): State<AppState>, Extension(conn): Extension<Conn>, body: Result<Json<LoginBody>, JsonRejection>) -> Response {
+    detached(async move {
+    let Json(b) = match body {
+        Ok(j) => j,
+        Err(e) => return bad_body(e),
+    };
+    let acc = st.access;
+    match acc.store.state() {
+        AuthState::Open => return deny(StatusCode::CONFLICT, "error.access.no_password", &[]),
+        AuthState::Locked(_) => return locked_response(),
+        AuthState::Password => {}
+    }
+    let Ok(label) = clean_label(&b.label, "Browser") else { return deny(StatusCode::BAD_REQUEST, "error.access.label_invalid", &[("max", MAX_LABEL_CHARS.to_string())]) };
+    let tr = match acc.limiter.begin(&conn.address, Instant::now(), true) {
+        Ok(t) => t,
+        Err(wait) => return too_many_for(&acc, &conn.address, wait),
+    };
+    let Some(ok) = acc.verify(&b.password).await else {
+        acc.limiter.release(tr);
+        return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]);
+    };
+    if !ok {
+        let f = acc.limiter.fail(tr, Instant::now());
+        acc.record_failure("login", &conn.address, f);
+        let wait = acc.limiter.check(&conn.address, Instant::now()).err().map_or(0, |d| d.as_secs().max(1));
+        let text = crate::msg::keyed("error.access.wrong_password", &[]);
+        let mut body = error_body(&text);
+        body["retry_after_s"] = json!(wait);
+        return (StatusCode::UNAUTHORIZED, Json(body)).into_response();
+    }
+    acc.limiter.succeed(tr);
+    signed_in(&acc, &conn, &label, b.remember, "security.login", json!({ "remember": b.remember }), None)
+    })
+    .await
+}
+
+/// A new admin session: the cookie, the record and the answer.
+fn signed_in(acc: &Arc<Access>, conn: &Conn, label: &str, remember: bool, event: &str, detail: Value, revoked: Option<skyctl_access::store::Revoked>) -> Response {
+    match acc.store.create_session(SessionKind::Login, label, Role::Admin, remember, &conn.address, skyctl_access::unix_now()) {
+        Ok((secret, info)) => {
+            let who = Principal { kind: PKind::Session, role: Some(Role::Admin), id: Some(info.id.clone()), label: info.label.clone(), ambient: true };
+            acc.record(event, who.actor().as_ref(), Some(&conn.address), detail);
+            let expires = skyctl_access::unix_now() + if remember { skyctl_access::store::TTL_REMEMBER } else { skyctl_access::store::TTL_BROWSER };
+            let mut body = json!({ "role": "admin", "kind": "session", "expires": expires, "id": info.id });
+            if let Some(r) = revoked {
+                body["revoked"] = json!(r); // what the password change or reset ended: {sessions, tokens}
+            }
+            no_store(with_cookie(Json(body).into_response(), &session_cookie(&secret, remember, conn.secure)))
+        }
+        Err(e) => save_failed(e),
+    }
+}
+
+/// `POST /api/auth/logout`: ends the session the cookie names (any role) and clears the cookie.
+pub async fn logout(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>) -> Response {
+    let acc = st.access;
+    if let (PKind::Session, Some(id)) = (who.kind, &who.id) {
+        let _ = acc.store.revoke_session(id);
+        acc.record("security.logout", who.actor().as_ref(), Some(&conn.address), json!({}));
+    }
+    no_store(with_cookie(StatusCode::NO_CONTENT.into_response(), &cleared_cookie(conn.secure)))
+}
+
+/// `GET /api/auth/me`.
+pub async fn me(Extension(who): Extension<Principal>) -> Response {
+    no_store(Json(me_body(&who)).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct PasswordBody {
+    new: String,
+    #[serde(default)]
+    current: Option<String>,
+    #[serde(default)]
+    reset_code: Option<String>,
+    #[serde(default)]
+    remember: bool,
+}
+
+/// `PUT /api/auth/password {new, current?, reset_code?}`: the first password of an open box (and it signs you in), a change by an admin who
+/// gives the current one (the session that made it stays, every other ends: 204), or a new password with a valid reset code (every session and
+/// token ends, the caller is signed in). A sign-in answers like `POST /api/auth/login`.
+pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<PasswordBody>, JsonRejection>) -> Response {
+    detached(async move {
+    let Json(b) = match body {
+        Ok(j) => j,
+        Err(e) => return bad_body(e),
+    };
+    let acc = st.access;
+    if let Err(p) = check_policy(&b.new) {
+        return policy_error(p);
+    }
+    let state = acc.store.state();
+    let now_i = Instant::now();
+    let keep: Option<String>;
+    let event: &str;
+    let mut reset_try: Option<skyctl_access::ratelimit::Try> = None;
+    if let Some(code) = b.reset_code.as_deref() {
+        // a lost password: the code printed at the box. It has 60 bits and its own per-address schedule: the box-wide pace never holds the owner
+        // from it (review 2 of #507, N2)
+        let tr = match acc.limiter.begin(&conn.address, now_i, false) {
+            Ok(t) => t,
+            Err(wait) => return too_many_for(&acc, &conn.address, wait),
+        };
+        // looked at here, used up only after the new password is hashed and saved: a busy box must not eat the owner's code (review of #507, M5)
+        if !skyctl_access::reset::check_code(acc.store.dir(), code, skyctl_access::unix_now()) {
+            let f = acc.limiter.fail(tr, now_i);
+            acc.record_failure("reset_code", &conn.address, f);
+            return deny(StatusCode::UNAUTHORIZED, "error.access.reset_code_wrong", &[]);
+        }
+        reset_try = Some(tr);
+        keep = None;
+        event = "security.reset_by_code";
+    } else if state == AuthState::Open {
+        keep = None;
+        event = "security.password_set";
+    } else if matches!(state, AuthState::Locked(_)) {
+        return locked_response();
+    } else {
+        // a change: an admin who knows the current password
+        if !who.is_admin() {
+            return deny(if who.role.is_some() { StatusCode::FORBIDDEN } else { StatusCode::UNAUTHORIZED }, if who.role.is_some() { "error.access.admin_only" } else { "error.access.sign_in_required" }, &[]);
+        }
+        let Some(current) = b.current.as_deref() else { return deny(StatusCode::BAD_REQUEST, "error.access.current_needed", &[]) };
+        let tr = match acc.limiter.begin(&conn.address, now_i, false) {
+            Ok(t) => t,
+            Err(wait) => return too_many_for(&acc, &conn.address, wait),
+        };
+        let Some(ok) = acc.verify(current).await else {
+            acc.limiter.release(tr);
+            return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]);
+        };
+        if !ok {
+            let f = acc.limiter.fail(tr, now_i);
+            acc.record_failure("password_change", &conn.address, f);
+            return deny(StatusCode::UNAUTHORIZED, "error.access.wrong_password", &[]);
+        }
+        acc.limiter.succeed(tr);
+        keep = who.id.clone().filter(|_| who.kind == PKind::Session);
+        event = "security.password_changed";
+    }
+    let Some(hashed) = acc.hash(&b.new).await else {
+        if let Some(tr) = reset_try.take() {
+            acc.limiter.release(tr);
+        }
+        return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]);
+    };
+    let phc = match hashed {
+        Ok(p) => p,
+        Err(e) => {
+            if let Some(tr) = reset_try.take() {
+                acc.limiter.release(tr);
+            }
+            return deny(StatusCode::INTERNAL_SERVER_ERROR, "error.access.save_failed", &[("e", e)]);
+        }
+    };
+    if let Some(tr) = reset_try.take() {
+        // now the code is used up (a second request with it at the same instant loses here)
+        if !skyctl_access::reset::redeem_code(acc.store.dir(), b.reset_code.as_deref().unwrap_or(""), skyctl_access::unix_now()) {
+            acc.limiter.fail(tr, Instant::now());
+            return deny(StatusCode::UNAUTHORIZED, "error.access.reset_code_wrong", &[]);
+        }
+        acc.limiter.succeed(tr);
+        let _ = acc.store.clear_allowed_origins();
+    }
+    let result = if event == "security.password_set" {
+        match acc.store.set_password_if_none(phc) {
+            Ok(true) => Ok(skyctl_access::store::Revoked::default()),
+            Ok(false) => return deny(StatusCode::CONFLICT, "error.access.password_exists", &[]),
+            Err(e) => Err(e),
+        }
+    } else {
+        acc.store.set_password(phc, keep.as_deref(), true)
+    };
+    let revoked = match result {
+        Ok(r) => r,
+        Err(e) => return save_failed(e),
+    };
+    acc.forget_basic();
+    // whoever set it is signed in (the first password, or a reset); a change keeps the session that made it
+    let detail = json!({ "sessions_revoked": revoked.sessions, "tokens_revoked": revoked.tokens });
+    if keep.is_some() || who.kind == PKind::Basic {
+        acc.record(event, who.actor().as_ref(), Some(&conn.address), detail);
+        return no_store(Json(json!({ "role": "admin", "kind": who.kind_str(), "revoked": revoked })).into_response());
+    }
+    signed_in(&acc, &conn, "Browser", b.remember, event, detail, Some(revoked))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+pub struct CurrentBody {
+    current: String,
+}
+
+/// `DELETE /api/auth/password {current}`: removes the password. The box is open again; every session and token ends.
+pub async fn delete_password(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<CurrentBody>, JsonRejection>) -> Response {
+    detached(async move {
+    let Json(b) = match body {
+        Ok(j) => j,
+        Err(e) => return bad_body(e),
+    };
+    let acc = st.access;
+    if acc.store.is_open() {
+        return deny(StatusCode::CONFLICT, "error.access.no_password", &[]);
+    }
+    let tr = match acc.limiter.begin(&conn.address, Instant::now(), false) {
+        Ok(t) => t,
+        Err(wait) => return too_many_for(&acc, &conn.address, wait),
+    };
+    let Some(ok) = acc.verify(&b.current).await else {
+        acc.limiter.release(tr);
+        return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]);
+    };
+    if !ok {
+        let f = acc.limiter.fail(tr, Instant::now());
+        acc.record_failure("password_remove", &conn.address, f);
+        return deny(StatusCode::UNAUTHORIZED, "error.access.wrong_password", &[]);
+    }
+    acc.limiter.succeed(tr);
+    match acc.store.remove_password() {
+        Ok(r) => {
+            acc.forget_basic();
+            acc.record("security.password_removed", who.actor().as_ref(), Some(&conn.address), json!({ "sessions_revoked": r.sessions, "tokens_revoked": r.tokens }));
+            no_store(with_cookie(StatusCode::NO_CONTENT.into_response(), &cleared_cookie(conn.secure)))
+        }
+        Err(e) => save_failed(e),
+    }
+    })
+    .await
+}
+
+#[derive(Deserialize, Default)]
+pub struct TicketBody {
+    #[serde(default)]
+    path: Option<String>,
+}
+
+/// `POST /api/auth/ws-ticket`: a one-use ticket, 30 seconds, for `/api/ws?ticket=`.
+pub async fn ws_ticket(State(st): State<AppState>, Extension(who): Extension<Principal>, body: Option<Json<TicketBody>>) -> Response {
+    // for one path: the socket by default, or the live view (`{"path": "/stream.mjpg"}`); a ticket shown anywhere else is refused
+    let path = body.and_then(|b| b.0.path).unwrap_or_else(|| "/api/ws".to_string());
+    if !path.starts_with('/') || path.contains(['?', '#']) || path.len() > 200 {
+        return deny(StatusCode::BAD_REQUEST, "error.access.ticket_path", &[]);
+    }
+    let t = st.access.tickets.issue(who, &path, Instant::now());
+    no_store(Json(json!({ "ticket": t, "expires_in": skyctl_access::pairing::TICKET_LIFETIME.as_secs() })).into_response())
+}
+
+#[derive(Deserialize, Default)]
+pub struct PairingBody {
+    #[serde(default)]
+    label: String,
+    /// Only `device` (pairing never grants an admin).
+    #[serde(default)]
+    role: Option<String>,
+}
+
+/// `POST /api/auth/pairing {label?}`: an admin makes a code and a QR secret (one grant, 5 minutes, once).
+pub async fn pairing_create(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Option<Json<PairingBody>>) -> Response {
+    let b = body.map(|j| j.0).unwrap_or_default();
+    let acc = st.access;
+    if b.role.as_deref().is_some_and(|r| r != "device") {
+        return deny(StatusCode::BAD_REQUEST, "error.access.role_not_grantable", &[]);
+    }
+    if acc.store.is_open() {
+        return deny(StatusCode::CONFLICT, "error.access.password_first", &[]);
+    }
+    let Ok(label) = clean_label(&b.label, "Device") else { return deny(StatusCode::BAD_REQUEST, "error.access.label_invalid", &[("max", MAX_LABEL_CHARS.to_string())]) };
+    let made = match acc.pairing.make(&label, Instant::now()) {
+        Ok(m) => m,
+        Err(_) => return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.pairing_too_many", &[]),
+    };
+    acc.record("security.pairing_made", who.actor().as_ref(), Some(&conn.address), json!({ "pairing": made.id, "label": label }));
+    let host = if conn.host.is_empty() { crate::boxinfo::hostname().map_or_else(|| "localhost".to_string(), |h| format!("{h}.local")) } else { conn.host.clone() };
+    let scheme = if conn.secure { "https" } else { "http" };
+    let expires = skyctl_access::unix_now() + made.expires_in.as_secs() as i64;
+    no_store(Json(json!({ "id": made.id, "code": made.code, "qr_url": format!("{scheme}://{host}/#pair={}.{}", made.id, made.secret), "expires_at": expires, "expires_in": made.expires_in.as_secs(), "role": "device" })).into_response())
+}
+
+/// `GET /api/auth/pairing/:id`.
+pub async fn pairing_get(State(st): State<AppState>, Path(id): Path<String>) -> Response {
+    let acc = st.access;
+    let Some((state, device)) = acc.pairing.state(&id, Instant::now()) else { return deny(StatusCode::NOT_FOUND, "error.access.not_found", &[]) };
+    let dev = device.and_then(|d| acc.store.list_sessions(None, skyctl_access::unix_now()).into_iter().find(|s| s.id == d)).map(|s| json!({ "id": s.id, "label": s.label }));
+    no_store(Json(json!({ "state": state.as_str(), "device": dev })).into_response())
+}
+
+/// `DELETE /api/auth/pairing/:id`.
+pub async fn pairing_delete(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, Path(id): Path<String>) -> Response {
+    let acc = st.access;
+    if !acc.pairing.cancel(&id, Instant::now()) {
+        return deny(StatusCode::NOT_FOUND, "error.access.not_found", &[]);
+    }
+    acc.record("security.pairing_cancelled", who.actor().as_ref(), Some(&conn.address), json!({ "pairing": id }));
+    StatusCode::NO_CONTENT.into_response()
+}
+
+#[derive(Deserialize)]
+pub struct PairBody {
+    /// The 6 digits.
+    #[serde(default)]
+    code: Option<String>,
+    /// `<id>.<secret>` from the QR code's fragment.
+    #[serde(default)]
+    secret: Option<String>,
+    #[serde(default)]
+    label: String,
+    /// Give a token instead of a cookie (another page origin, a script).
+    #[serde(default)]
+    token: bool,
+}
+
+/// `POST /api/auth/pair {code | secret, label, token?}`: a device is paired. Public, rate limited.
+pub async fn pair(State(st): State<AppState>, Extension(conn): Extension<Conn>, body: Result<Json<PairBody>, JsonRejection>) -> Response {
+    let Json(b) = match body {
+        Ok(j) => j,
+        Err(e) => return bad_body(e),
+    };
+    let acc = st.access;
+    if acc.store.is_open() {
+        return deny(StatusCode::CONFLICT, "error.access.password_first", &[]);
+    }
+    if matches!(acc.store.state(), AuthState::Locked(_)) {
+        return locked_response();
+    }
+    let Ok(label) = clean_label(&b.label, "") else { return deny(StatusCode::BAD_REQUEST, "error.access.label_invalid", &[("max", MAX_LABEL_CHARS.to_string())]) };
+    let now = Instant::now();
+    let tr = match acc.limiter.begin(&conn.address, now, true) {
+        Ok(t) => t,
+        Err(wait) => return too_many_for(&acc, &conn.address, wait),
+    };
+    let claimed = match (&b.code, &b.secret) {
+        (Some(c), _) => acc.pairing.claim_code(c.trim(), now),
+        (None, Some(s)) => match s.split_once('.') {
+            Some((id, secret)) => acc.pairing.claim_secret(id, secret, now),
+            None => Err(()),
+        },
+        (None, None) => {
+            acc.limiter.release(tr);
+            return deny(StatusCode::BAD_REQUEST, "error.access.pair_needs_code", &[]);
+        }
+    };
+    let Ok(grant) = claimed else {
+        let f = acc.limiter.fail(tr, now);
+        acc.record("security.pair_failed", None, Some(&conn.address), json!({ "count": f.count }));
+        if f.blocked {
+            acc.record("security.address_blocked", None, Some(&conn.address), json!({ "minutes": skyctl_access::ratelimit::BLOCK_FOR.as_secs() / 60 }));
+        }
+        return deny(StatusCode::BAD_REQUEST, "error.access.pair_wrong", &[]);
+    };
+    acc.limiter.succeed(tr);
+    let name = if label.is_empty() { grant.label.clone() } else { label };
+    let box_id = st.engine.journal.box_id().to_string();
+    let now_i = skyctl_access::unix_now();
+    if b.token {
+        return match acc.store.create_token(&name, Some(PAIRED_TOKEN_DAYS), now_i) {
+            Ok((token, info)) => {
+                acc.pairing.set_device(&grant.id, &info.id);
+                acc.record("security.pair_used", None, Some(&conn.address), json!({ "pairing": grant.id, "token_id": info.id, "label": name }));
+                no_store(Json(json!({ "token": token, "role": "device", "box_id": box_id })).into_response())
+            }
+            Err(e) => save_failed(e),
+        };
+    }
+    match acc.store.create_session(SessionKind::Pair, &name, Role::Device, true, &conn.address, now_i) {
+        Ok((secret, info)) => {
+            acc.pairing.set_device(&grant.id, &info.id);
+            acc.record("security.pair_used", None, Some(&conn.address), json!({ "pairing": grant.id, "session_id": info.id, "label": name }));
+            no_store(with_cookie(Json(json!({ "role": "device", "box_id": box_id })).into_response(), &session_cookie(&secret, true, conn.secure)))
+        }
+        Err(e) => save_failed(e),
+    }
+}
+
+/// `GET /api/auth/sessions`: every signed-in or paired session (`kind` `login` or `pair`) and every token (`kind` `token`), never a secret.
+pub async fn sessions_list(State(st): State<AppState>, Extension(who): Extension<Principal>) -> Response {
+    let now = skyctl_access::unix_now();
+    let mut list: Vec<Value> = st.access.store.list_sessions(who.id.as_deref().filter(|_| who.kind == PKind::Session), now).into_iter().map(|s| json!(s)).collect();
+    for t in st.access.store.list_tokens(now) {
+        list.push(json!({ "id": t.id, "kind": "token", "label": t.label, "role": t.role, "created": t.created, "last_seen": t.last_used, "last_address": "", "current": false, "expires": t.expires }));
+    }
+    no_store(Json(list).into_response())
+}
+
+/// `DELETE /api/auth/sessions/:id`: signs a device out, or revokes a token (an id that begins `t_`); not the session the caller is using.
+pub async fn session_delete(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, Path(id): Path<String>) -> Response {
+    if id.starts_with("t_") {
+        return token_delete(State(st), Extension(conn), Extension(who), Path(id)).await;
+    }
+    let acc = st.access;
+    if who.kind == PKind::Session && who.id.as_deref() == Some(id.as_str()) {
+        return deny(StatusCode::BAD_REQUEST, "error.access.own_session", &[]);
+    }
+    match acc.store.revoke_session(&id) {
+        Ok(true) => {
+            acc.record("security.session_revoked", who.actor().as_ref(), Some(&conn.address), json!({ "session_id": id }));
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Ok(false) => deny(StatusCode::NOT_FOUND, "error.access.not_found", &[]),
+        Err(e) => save_failed(e),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct TokenBody {
+    #[serde(default)]
+    label: String,
+    #[serde(default)]
+    expires_days: Option<u32>,
+    /// Only `device`: there is no admin token.
+    #[serde(default)]
+    role: Option<String>,
+}
+
+/// `POST /api/auth/tokens {label, expires_days?}`: a bearer token for a script or the MCP server, shown once. Role `device`.
+pub async fn token_create(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<TokenBody>, JsonRejection>) -> Response {
+    let Json(b) = match body {
+        Ok(j) => j,
+        Err(e) => return bad_body(e),
+    };
+    let acc = st.access;
+    if b.role.as_deref().is_some_and(|r| r != "device") {
+        return deny(StatusCode::BAD_REQUEST, "error.access.role_not_grantable", &[]);
+    }
+    if acc.store.is_open() {
+        return deny(StatusCode::CONFLICT, "error.access.password_first", &[]);
+    }
+    let Ok(label) = clean_label(&b.label, "Script") else { return deny(StatusCode::BAD_REQUEST, "error.access.label_invalid", &[("max", MAX_LABEL_CHARS.to_string())]) };
+    if b.expires_days.is_some_and(|d| d == 0 || d > 3650) {
+        return deny(StatusCode::BAD_REQUEST, "error.access.expiry_invalid", &[]);
+    }
+    match acc.store.create_token(&label, b.expires_days, skyctl_access::unix_now()) {
+        Ok((token, info)) => {
+            acc.record("security.token_made", who.actor().as_ref(), Some(&conn.address), json!({ "token_id": info.id, "label": label, "expires_days": b.expires_days }));
+            no_store(Json(json!({ "id": info.id, "token": token, "role": "device", "label": label })).into_response())
+        }
+        Err(e) => save_failed(e),
+    }
+}
+
+/// `GET /api/auth/tokens`: the tokens (label, role, dates), never the secret.
+pub async fn tokens_list(State(st): State<AppState>) -> Response {
+    no_store(Json(st.access.store.list_tokens(skyctl_access::unix_now())).into_response())
+}
+
+/// `DELETE /api/auth/tokens/:id`.
+pub async fn token_delete(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, Path(id): Path<String>) -> Response {
+    let acc = st.access;
+    match acc.store.revoke_token(&id) {
+        Ok(true) => {
+            acc.record("security.token_revoked", who.actor().as_ref(), Some(&conn.address), json!({ "token_id": id }));
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Ok(false) => deny(StatusCode::NOT_FOUND, "error.access.not_found", &[]),
+        Err(e) => save_failed(e),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct SecurityBody {
+    #[serde(default)]
+    allowed_origins: Vec<String>,
+}
+
+/// A page origin an admin may list: `http://name:port` or `https://...`, nothing else.
+pub fn valid_origin(o: &str) -> Option<String> {
+    let o = o.trim().trim_end_matches('/').to_ascii_lowercase();
+    let rest = o.strip_prefix("http://").or_else(|| o.strip_prefix("https://"))?;
+    if rest.is_empty() || rest.len() > 200 || rest.contains(['/', '?', '#', '@', ' ']) || o == "null" {
+        return None;
+    }
+    Some(o)
+}
+
+/// `GET /api/security`: `{allowed_origins}`.
+pub async fn security_get(State(st): State<AppState>) -> Response {
+    no_store(Json(json!({ "allowed_origins": st.access.store.allowed_origins() })).into_response())
+}
+
+/// `PUT /api/security {allowed_origins}`.
+pub async fn security_put(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<SecurityBody>, JsonRejection>) -> Response {
+    let Json(b) = match body {
+        Ok(j) => j,
+        Err(e) => return bad_body(e),
+    };
+    let acc = st.access;
+    if b.allowed_origins.len() > 20 {
+        return deny(StatusCode::BAD_REQUEST, "error.access.origins_too_many", &[("max", "20".to_string())]);
+    }
+    let mut list = vec![];
+    for o in &b.allowed_origins {
+        match valid_origin(o) {
+            Some(v) => {
+                if !list.contains(&v) {
+                    list.push(v);
+                }
+            }
+            None => return deny(StatusCode::BAD_REQUEST, "error.access.origin_invalid", &[("origin", o.chars().take(80).collect())]),
+        }
+    }
+    match acc.store.set_allowed_origins(list.clone()) {
+        Ok(()) => {
+            acc.record("security.allowed_origins_changed", who.actor().as_ref(), Some(&conn.address), json!({ "count": list.len() }));
+            no_store(Json(json!({ "allowed_origins": list })).into_response())
+        }
+        Err(e) => save_failed(e),
+    }
+}
+
+/// `GET /api/audit?since=&limit=`: the security log, in the journal's shape.
+pub async fn audit_get(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let since = q.get("since").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let limit = q.get("limit").and_then(|v| v.parse().ok()).unwrap_or(skyctl_access::audit::DEFAULT_LIMIT);
+    let page = st.access.audit.read(since, limit);
+    no_store(Json(skyctl_access::audit::page_json(st.engine.journal.box_id(), &page)).into_response())
+}
+
+// (last in the file on purpose: the message-key test reads the text after a call that passes a variable key)
+fn deny(status: StatusCode, key: &str, params: &[(&str, String)]) -> Response {
+    let text = crate::msg::keyed(key, params);
+    (status, Json(error_body(&text))).into_response()
+}
