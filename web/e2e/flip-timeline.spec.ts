@@ -51,6 +51,30 @@ test.describe('the milestones of a flip, from the status', () => {
     expect(flipTimeline(status({ auto_flip: { enabled: true, record_min: 5, flip_min: 1, stage: 'late', message: '', resume_pending: false }, flip_target: { ...status().flip_target, minutes_to_meridian: -30 } }), newMemory(), NOW)).toBeNull()
   })
 
+  test('past the meridian with the message empty and the stage still waiting the overlay stays, and its header names the flip', () => {
+    const past = status({ flip_target: { ...status().flip_target, minutes_to_meridian: -0.3 } })
+    const t = flipTimeline(past, newMemory(), NOW)!
+    expect(t).not.toBeNull()
+    expect(t.view).toBe('armed')
+    expect(t.current).toBe(2)
+    expect(t.head).toBe('Meridian flip: starts in 1 min')
+    expect(flipTimeline(status({ flip_target: { ...status().flip_target, minutes_to_meridian: -3 } }), newMemory(), NOW)!.head).toBe('Meridian flip: starts any moment')
+    expect(flipTimeline(status(), newMemory(), NOW)!.head).toBe('Meridian flip: saves position in 5 min')
+  })
+
+  test('the steps follow the clock the server says, and say so when the mount and the Sun differ by more than a minute', () => {
+    const base = status().auto_flip as Record<string, unknown>
+    const mount = status({ auto_flip: { ...base, clock: 'mount', mount_min: 6, sun_min: 3.2 }, flip_target: { ...status().flip_target, minutes_to_meridian: 3.2 } })
+    const t = flipTimeline(mount, newMemory(), NOW)!
+    expect(t.steps[0].time).toBe(new Date(NOW + (6 - 5) * 60_000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })) // the mount's six minutes, not the Sun's 3.2
+    expect(t.steps[1].note).toBe("The flip follows the mount's own meridian, which is 2.8 min away from the Sun's. The times here are the mount's.")
+    const sun = flipTimeline(status({ auto_flip: { ...base, clock: 'sun', mount_min: 6, sun_min: 3.2 } }), newMemory(), NOW)!
+    expect(sun.steps[1].note).toBe("The flip follows the Sun's meridian; the mount's own is 2.8 min away from it.")
+    const near = flipTimeline(status({ auto_flip: { ...base, clock: 'mount', mount_min: 10.4, sun_min: 10 } }), newMemory(), NOW)!
+    expect(near.steps[1].note).toBeUndefined() // within a minute: nothing to say
+    expect(flipTimeline(status(), newMemory(), NOW)!.steps[1].note).toBeUndefined() // an older server: as before
+  })
+
   test('once the position is saved the Sun crossing is next, then the flip start', () => {
     const rec = status({ auto_flip: { enabled: true, record_min: 5, flip_min: 1, stage: 'recorded', message: '', resume_pending: false }, last_flip: { pre: { unix: NOW / 1000 - 60 } }, flip_target: { ...status().flip_target, minutes_to_meridian: 4 } })
     let t = flipTimeline(rec, newMemory(), NOW)!
@@ -186,7 +210,7 @@ test.describe('the flip timeline on the screen', () => {
     await page.request.put('/api/site', { data: { latitude: 40, longitude: wrap((m0 - 12) / 4) } }) // twelve minutes away
     const strip = page.getByTestId('flip-strip')
     await expect(strip).toBeVisible({ timeout: 10_000 })
-    await expect(strip).toContainText(/Saves position in \d+ min/)
+    await expect(strip).toContainText(/Meridian flip: saves position in \d+ min/)
     await expect(strip).toHaveAttribute('aria-label', /^Meridian flip, step 1 of 6, saves position in \d+ min\. Open the list$/)
     expect((await strip.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     // the list: the same six milestones, the first one now
@@ -199,6 +223,65 @@ test.describe('the flip timeline on the screen', () => {
     await expect(card).toContainText('Switch off Flip automatically')
   })
 
+  test('one overlay for the flip: its header names the flip, there is no second card, and it stays with an empty message past the meridian', async ({ page }, info) => {
+    const patch = { fn: ((s: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+      s.flip = null
+      s.flip_target = { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: 0.01, minutes_to_meridian: 9, rate: 'solar' }
+      s.auto_flip = { enabled: true, record_min: 2, flip_min: 1, stage: 'waiting', message: 'Meridian flip in 9 min (automatic; the position is recorded 2 min before).', resume_pending: false }
+    }) as Patch }
+    await patchStatusLive(page, patch)
+    await page.goto('/')
+    const strip = page.getByTestId('flip-strip')
+    await expect(strip).toBeVisible({ timeout: 10_000 })
+    await expect(strip).toContainText('Meridian flip: saves position in 7 min')
+    await expect(page.locator('.hud-w', { hasText: /Meridian flip/ })).toHaveCount(1) // the one element, not a strip and a card
+    await expect(page.getByTestId('flip-card')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Meridian flip overlay/ })).toHaveCount(0)
+    await page.screenshot({ path: info.outputPath('flip-overlay-armed.png') })
+    // past the meridian, the stage still waiting and the message empty: the overlay stays, saying the flip is about to start
+    patch.fn = (s) => {
+      s.flip = null
+      s.flip_target = { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: 0.01, minutes_to_meridian: -0.3, rate: 'solar' }
+      s.auto_flip = { enabled: true, record_min: 2, flip_min: 1, stage: 'waiting', message: '', resume_pending: false }
+    }
+    await expect(strip).toContainText('Meridian flip: starts in 1 min', { timeout: 10_000 })
+    await page.waitForTimeout(2500)
+    await expect(strip).toBeVisible() // it did not vanish
+    await strip.click()
+    const card = page.getByTestId('flip-card')
+    await expect(card.locator('li[aria-current="step"]')).toContainText('Flip starts')
+    await page.screenshot({ path: info.outputPath('flip-overlay-open.png') })
+    // closing the card leaves the overlay
+    await card.getByRole('button', { name: 'Close' }).click()
+    await expect(card).toHaveCount(0)
+    await expect(strip).toBeVisible()
+  })
+
+  test('the overlay is dragged like the other overlays and keeps its place across stages, inside the picture', async ({ page }, info) => {
+    const patch = { fn: runningPatch('slewing') }
+    await patchStatusLive(page, patch)
+    await page.goto('/')
+    const strip = page.getByTestId('flip-strip')
+    await expect(strip).toBeVisible()
+    const stage = (await page.locator('.hud-layer').boundingBox())!
+    const b0 = (await strip.boundingBox())!
+    expect(b0.x).toBeGreaterThanOrEqual(stage.x - 1)
+    expect(b0.x + b0.width).toBeLessThanOrEqual(stage.x + stage.width + 1)
+    expect(b0.y + b0.height).toBeLessThanOrEqual(stage.y + stage.height + 1)
+    await page.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(b0.x + b0.width / 2 - 40, b0.y + b0.height / 2 + 60, { steps: 6 })
+    await page.mouse.up()
+    const b1 = (await strip.boundingBox())!
+    expect(Math.abs(b1.y - b0.y)).toBeGreaterThan(20)
+    await expect(page.getByTestId('flip-card')).toHaveCount(0) // a drag is not a tap
+    patch.fn = runningPatch('searching', { search: search(7) })
+    await expect(strip).toHaveAttribute('data-step', '4', { timeout: 10_000 })
+    const b2 = (await strip.boundingBox())!
+    expect(Math.abs(b2.y - b1.y)).toBeLessThan(30) // the same place in the next stage
+    await page.screenshot({ path: info.outputPath('flip-overlay-dragged.png') })
+  })
+
   test('the strip follows the phases, with the time, the tone and a label for a screen reader', async ({ page }) => {
     const patch = { fn: runningPatch('slewing') }
     await patchStatusLive(page, patch)
@@ -209,7 +292,7 @@ test.describe('the flip timeline on the screen', () => {
     await expect(strip).toContainText('0:42')
     patch.fn = runningPatch('searching', { search: search(7) })
     await expect(strip).toHaveAttribute('data-step', '4', { timeout: 10_000 })
-    await expect(strip).toContainText('Searching, step 7 of 90')
+    await expect(strip).toContainText('Meridian flip: searching, step 7 of 90')
     expect(await strip.evaluate((e) => getComputedStyle(e).borderTopColor)).not.toBe(await strip.evaluate((e) => getComputedStyle(e).color)) // amber border while searching
     patch.fn = runningPatch('centring', { guiding_was_on: true })
     await expect(strip).toHaveAttribute('data-step', '5', { timeout: 10_000 })
@@ -300,7 +383,7 @@ test.describe('the flip timeline on the screen', () => {
     await page.goto('/')
     const strip = page.getByTestId('flip-strip')
     await expect(strip).toHaveAttribute('data-view', 'failed')
-    await expect(strip).toContainText('Flip did not finish')
+    await expect(strip).toContainText('Meridian flip: did not finish')
     const chip = page.locator('.chip.pointing')
     await expect(chip).toBeVisible()
     const a = (await strip.boundingBox())!, b = (await chip.boundingBox())!
@@ -350,7 +433,7 @@ test.describe('the flip timeline on the screen', () => {
     await card.getByRole('button', { name: 'STOP' }).click()
     await expect.poll(async () => (await (await page.request.get('/api/status')).json()).flip).toBeNull()
     await expect(strip).toHaveAttribute('data-view', 'failed')
-    await expect(strip).toContainText('Flip stopped')
+    await expect(strip).toContainText('Meridian flip: stopped')
   })
 
   for (const w of [320, 360, 390, 412]) {
@@ -363,7 +446,7 @@ test.describe('the flip timeline on the screen', () => {
       const sb = (await strip.boundingBox())!
       expect(sb.x).toBeGreaterThanOrEqual(0)
       expect(sb.x + sb.width).toBeLessThanOrEqual(w)
-      expect(sb.height).toBeGreaterThanOrEqual(44)
+      expect(sb.height).toBeGreaterThanOrEqual(43.9) // 44 px, less a sub-pixel of the overlay's translate
       await strip.click()
       const card = page.getByTestId('flip-card')
       await expect(card).toBeVisible()
