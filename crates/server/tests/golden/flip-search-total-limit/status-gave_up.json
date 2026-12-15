@@ -14,12 +14,15 @@
     "stacking": "int"
   },
   "auto_flip": {
+    "clock": "sun",
     "enabled": false,
     "flip_min": "float",
     "message": "",
+    "mount_min": null,
     "record_min": "float",
     "resume_pending": false,
-    "stage": "off"
+    "stage": "off",
+    "sun_min": null
   },
   "camera": {
     "bayer": null,
@@ -205,11 +208,12 @@
       "sun_y": "float",
       "unix": "float"
     },
-    "result": "the search for the Sun took longer than 6 seconds: the search stopped and the mo",
+    "result": "the search for the Sun took longer than 6 seconds (1 of 12 looks); the search st",
     "search": {
       "found": null,
       "looks": "int",
-      "of": "int"
+      "of": "int",
+      "sighted": false
     },
     "slew_s": "float",
     "summary": "the mount turned over (assumed: it was past its meridian, and the picture could ",
@@ -248,10 +252,10 @@
       "key": "notice.meridian_flip_afterwards",
       "level": "warning",
       "params": {
-        "result": "the search for the Sun took longer than 6 seconds: the search stopped and the mo",
+        "result": "the search for the Sun took longer than 6 seconds (1 of 12 looks); the search st",
         "summary": "the mount turned over (assumed: it was past its meridian, and the picture could "
       },
-      "text": "Meridian flip: the search for the Sun took longer than 6 seconds: the search sto"
+      "text": "Meridian flip: the search for the Sun took longer than 6 seconds (1 of 12 looks)"
     }
   ],
   "occluder": null,

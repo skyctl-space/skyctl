@@ -35,6 +35,18 @@ pub fn set_sim_goto_shortfall(sky: &SimSky, dra_hours: f64, ddec_deg: f64) {
     set_pending(&PENDING_SHORTFALL, sky, (dra_hours, ddec_deg));
 }
 
+/// Test hook: the simulated Sun is NOT where the next Go to sends the mount but `(dra_deg, ddec_deg)` away from it (east on the sky, north), and from then
+/// on every Go to puts the Sun's image at that distance from where it was sent, `px_per_deg` pixels to the degree: a pointing error that a search can find
+/// (the 2026-12-15 flip landed 1.1 degrees off). Kept per simulated sky; the first Go to after it defines where the Sun is.
+static PENDING_TRUTH: std::sync::Mutex<Vec<(u64, (f64, f64, f64))>> = std::sync::Mutex::new(Vec::new());
+
+/// See `PENDING_TRUTH`.
+pub fn set_sim_goto_error(sky: &SimSky, dra_deg: f64, ddec_deg: f64, px_per_deg: f64) {
+    let mut l = PENDING_TRUTH.lock().unwrap_or_else(|e| e.into_inner());
+    l.retain(|(id, _)| *id != sky.id());
+    l.push((sky.id(), (dra_deg, ddec_deg, px_per_deg)));
+}
+
 /// A simulated mount's own site and clock: `time_offset_s` is the mount's clock minus the real one.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct SimClock {
@@ -60,6 +72,8 @@ pub struct SimMount {
     pointing: (f64, f64),
     /// At the home position (after `go_home`, until it moves again).
     at_home: bool,
+    /// Where the Sun is on the sky (RA hours, Dec degrees) and the picture's pixels to the degree, once `set_sim_goto_error` was used.
+    truth: Option<((f64, f64), f64)>,
 }
 
 impl SimMount {
@@ -67,7 +81,7 @@ impl SimMount {
         // a newly connected simulated mount finds the simulated Sun at the frame centre: the shared sky drifts 15 px/s while nothing tracks,
         // so after a slow stretch (a long wait, a loaded CI runner) the Sun would otherwise be out of the frame for whatever runs next
         sky.recentre();
-        SimMount { clock: SimClock::default(), sky, tracking: false, guide: [0.0; 2], slew: [0.0; 2], goto_until: None, pointing: (15.8, -19.9), at_home: false }
+        SimMount { clock: SimClock::default(), sky, tracking: false, guide: [0.0; 2], slew: [0.0; 2], goto_until: None, pointing: (15.8, -19.9), at_home: false, truth: None }
     }
     fn take_hook(&mut self) {
         if let Some(c) = PENDING_CLOCK.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -115,6 +129,16 @@ impl Mount for SimMount {
     fn goto_equatorial(&mut self, ra: f64, dec: f64) -> Result<()> {
         let (sr, sd) = take_pending(&PENDING_SHORTFALL, &self.sky).unwrap_or((0.0, 0.0));
         self.pointing = (ra + sr, dec + sd);
+        if let Some((de, dn, k)) = take_truth(&self.sky) {
+            self.truth = Some(((ra + de / (15.0 * dec.to_radians().cos().abs().max(0.05)), dec + dn), k));
+        }
+        if let Some(((tra, tdec), k)) = self.truth {
+            // the image of the Sun: its distance from where the mount points, east and north on the sky, as x and y
+            let (px, py) = (self.pointing.0, self.pointing.1);
+            let (dx, dy) = ((tra - px) * 15.0 * tdec.to_radians().cos() * k, (tdec - py) * k);
+            self.sky.recentre();
+            self.sky.nudge(skyctl_core::Vec2::new(dx, dy));
+        }
         self.at_home = false;
         self.goto_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
         self.set_tracking(false)
@@ -163,6 +187,12 @@ impl Mount for SimMount {
         self.push();
         Ok(())
     }
+}
+
+fn take_truth(sky: &SimSky) -> Option<(f64, f64, f64)> {
+    let mut l = PENDING_TRUTH.lock().unwrap_or_else(|e| e.into_inner());
+    let i = l.iter().position(|(id, _)| *id == sky.id())?;
+    Some(l.remove(i).1)
 }
 
 fn now_unix() -> i64 {

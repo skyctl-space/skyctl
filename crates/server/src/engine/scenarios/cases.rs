@@ -274,6 +274,90 @@ async fn scenarios_flip_search_finds_the_sun_in_the_dark() {
     s.finish().await;
 }
 
+/// A flip that lands 1.1 degrees off (the simulated Sun is that far from where the mount was sent) is found by the axes of the new pattern in fewer
+/// looks than the old grid of 0.35 degrees would have needed, and the offset of the side the mount is on afterwards is learned and said so.
+/// Not pinned by a golden (the learning waits for the Sun to be steady, which takes the machine's time).
+#[tokio::test]
+async fn scenarios_flip_search_finds_an_error_of_1_1_degrees_and_learns_the_side() {
+    let s = Scn::start("flip-search-error").await;
+    set_site_with_the_sun_past_the_meridian(&s).await;
+    s.sun_session_up_to_tracking().await;
+    s.ok(Command::Calibrate).await;
+    s.until(120.0, "the calibration finishes", |st| st.guiding.state == "off" && st.guiding.calibration.is_some()).await;
+    s.ok(Command::TestFlipSearch { total_s: None, dark_s: None, settle_light_reference: true }).await;
+    let (scale, disc_arcsec) = { let st = s.h.status.borrow(); (st.optics.scale_arcsec_per_px.expect("the optics give a scale"), st.optics.target_radius_arcsec.expect("the disc's radius")) };
+    // the simulated mount points where the Sun is (its default is elsewhere in the sky, and an offset of 25 degrees is not an offset)
+    let (sra, sdec) = skyctl_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
+    skyctl_mount::simulator::set_sim_pointing(&s.sky, sra, sdec);
+    s.until(30.0, "the mount reports it points at the Sun", |st| st.mount.as_ref().and_then(|m| m.pointing.as_ref()).is_some_and(|p| (p.ra_hours - sra).abs() < 0.01 && p.age_s < 5.0)).await;
+    // the Sun is 1.1 degrees south of where the flip sends the mount (and the picture shows it that far out of the frame)
+    skyctl_mount::simulator::set_sim_goto_error(&s.sky, 0.0, -1.1, 3600.0 / scale);
+    let since = s.h.journal.head();
+    s.ok(Command::StartFlip { record_only: false, restore: false }).await;
+    let t1 = Instant::now();
+    let seq = loop {
+        if let Some(e) = s.h.journal.since(since, 2000).events.iter().find(|e| e["event"] == "flip_search_found") { break e["seq"].as_u64().unwrap() }
+        if t1.elapsed().as_secs_f64() > 90.0 * test_slack() {
+            let kinds: Vec<String> = s.h.journal.since(since, 2000).events.iter().filter(|e| !e["event"].as_str().unwrap_or("").starts_with("mount_")).map(|e| e.to_string()).collect();
+            let st = s.h.status.borrow();
+            panic!("no flip_search_found: events {kinds:?}, flip {:?}, sun {:?}, error {:?}", st.flip.as_ref().map(|f| (f.phase.clone(), f.detail.clone())), st.sun.as_ref().map(|p| p.pos), st.error);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    let look = s.h.journal.since(0, 2000).events.into_iter().find(|e| e["seq"].as_u64() == Some(seq)).unwrap()["detail"]["look"].as_u64().unwrap() as usize;
+    // the old grid's first look within the reach of the Sun (the disc's radius and half the frame's short side)
+    let reach = disc_arcsec / 3600.0 + (960.0 * scale / 3600.0) / 2.0;
+    let old = crate::pointing::search_offsets(crate::pointing::SEARCH_STEP_DEG, crate::pointing::SEARCH_RADIUS_DEG).iter().position(|p| p.0.hypot(p.1 + 1.1) <= reach).map(|i| i + 1).unwrap();
+    assert!(look < old, "found at look {look}, the old grid needed {old}");
+    s.until(180.0, "the flip is finished", |st| st.flip.is_none() && st.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
+    // the simulated mount cannot tell the app which way its guide commands point on the sky, so an off-centre Sun cannot be corrected for here: the Sun
+    // is put in the middle, as the guider (or the owner) does, and the offset of the new side is learned from it and said so
+    s.sky.recentre();
+    s.until_event(120.0, "pointing_offset_learned", since).await;
+    s.until(60.0, "the flip's record says the offset was learned", |st| st.last_flip.as_ref().is_some_and(|l| l["learned_offset"] == true)).await;
+    s.until(10.0, "the flip's summary says it", |st| st.notices.iter().any(|n| n.text.contains("learned the offset of this side"))).await;
+    s.until(10.0, "an offset is stored for the side the mount is on", |st| st.mount.as_ref().is_some_and(|m| m.pointing_offset.is_some())).await;
+}
+
+/// The flip's message is never empty while an automatic flip is enabled and the crossing is near or past, in the stages of the timeline that can be
+/// reached without waiting minutes (past the mount's meridian and not yet recorded, then recorded), and it says which clock it follows when the Sun's
+/// and the mount's differ (the Sun here is 10 minutes past its meridian, the mount is placed on its own).
+#[tokio::test]
+async fn scenarios_the_auto_flip_message_is_never_empty() {
+    let s = Scn::start("auto-flip-message").await;
+    set_site_with_the_sun_past_the_meridian(&s).await; // the Sun is 10 minutes of time past its meridian
+    s.sun_session_up_to_tracking().await;
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+    let (sra, sdec) = skyctl_tracking::solar::sun_equatorial(now());
+    let mount_at = |mins_to_meridian: f64| skyctl_mount::simulator::set_sim_pointing(&s.sky, sra + (10.0 + mins_to_meridian) / 60.0, sdec);
+    // phase 1: the mount is a few seconds past ITS meridian and does not track, so nothing is recorded and the flip does not start yet
+    s.ok(Command::MountTracking { enabled: Some(false), rate: None }).await;
+    mount_at(-0.1); // 6 seconds past its meridian
+    s.until(30.0, "the mount reports it is at its meridian", |st| st.mount.as_ref().and_then(|m| m.pointing.as_ref()).and_then(|p| p.minutes_to_meridian).is_some_and(|m| m.abs() < 0.5)).await;
+    s.ok(Command::SetAutoFlip { enabled: true, record_min: 5.0, flip_min: 1.0 }).await;
+    let t1 = Instant::now();
+    while !s.h.status.borrow().auto_flip.message.contains("is past the meridian; the mount flips when it reaches its own (about 1 min)") {
+        assert!(t1.elapsed().as_secs_f64() < 40.0 * test_slack(), "no message past the meridian: {:?}", s.h.status.borrow().auto_flip);
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+    let a = s.h.status.borrow().auto_flip.clone();
+    assert_eq!((a.stage, a.clock), ("waiting", "mount"), "{a:?}");
+    assert!(a.sun_min.is_some_and(|m| m < -5.0) && a.mount_min.is_some_and(|m| m.abs() < 2.0), "{a:?}");
+    assert!(a.message.contains("the flip follows the mount's own clock"), "the clocks differ by 10 minutes and the message says which one: {}", a.message);
+    // phase 2: the mount is 3 minutes before its meridian and tracks: the position is recorded (never an empty message on the way)
+    mount_at(3.0);
+    s.until(30.0, "the mount reports it is 3 minutes before its meridian", |st| st.mount.as_ref().and_then(|m| m.pointing.as_ref()).and_then(|p| p.minutes_to_meridian).is_some_and(|m| m > 2.0 && m < 4.0)).await;
+    s.ok(Command::MountTracking { enabled: Some(true), rate: None }).await;
+    let t0 = Instant::now();
+    loop {
+        { let st = s.h.status.borrow(); assert!(!st.auto_flip.enabled || !st.auto_flip.message.is_empty(), "empty in stage {}", st.auto_flip.stage); if st.auto_flip.stage == "recorded" { break } }
+        assert!(t0.elapsed().as_secs_f64() < 60.0 * test_slack(), "the position was not recorded");
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+    let st = s.h.status.borrow();
+    assert!(st.auto_flip.message.starts_with("Meridian flip in ") && st.auto_flip.message.contains("position recorded"), "{}", st.auto_flip.message);
+}
+
 /// The search gives up (the picture stays dark for the dark limit, or the whole search passes the total limit): a plain result, the mount goes
 /// back to the aim and holds, and tracks again.
 async fn a_search_that_gives_up(name: &'static str, limits: (Option<f64>, Option<f64>)) {
@@ -288,8 +372,43 @@ async fn a_search_that_gives_up(name: &'static str, limits: (Option<f64>, Option
     s.finish().await;
 }
 
+/// The dark limit (here 2 seconds, a look takes longer) does not cut a search that has not sighted the Sun: dark is the normal state of a search in
+/// the dark (2026-12-15: 15 of 88 looks, then "cloud?"). The search goes on past it and ends when the Sun is found.
 #[tokio::test]
-async fn scenarios_flip_search_gives_up_when_it_stays_dark() { a_search_that_gives_up("flip-search-dark-limit", (None, Some(6.0))).await }
+async fn scenarios_flip_search_dark_limit_does_not_cut_an_unsighted_search() {
+    let mut s = flip_with_the_sun_out_of_frame("flip-search-dark-limit", (None, Some(2.0))).await;
+    s.scrub_flip_outcome = true;
+    s.drop_status = vec!["last_flip", "flip_rotation", "tracking", "notices", "error", "error_key", "error_params"];
+    s.until(60.0, "the search starts in the dark", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
+    s.until(90.0, "the fourth look, past the dark limit", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching" && f.detail.starts_with("step 4 of"))).await;
+    assert!(s.h.journal.since(0, 2000).events.iter().all(|e| e["event"] != "flip_search_gave_up"), "the dark limit stopped a search that had not sighted the Sun");
+    s.sky.nudge(skyctl_core::Vec2::new(-1300.0, 0.0)); // the mount has come round to where the Sun is
+    s.until(60.0, "the search leaves", |st| st.flip.as_ref().is_none_or(|f| f.phase != "searching")).await;
+    s.until(120.0, "the flip is finished", |st| st.flip.is_none() && st.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
+    s.finish().await;
+}
+
+/// A cloud after a sighting still stops the search, in the cloud's words: the frame level rises over its floor at one look (a sighting), then the
+/// picture stays dark for the dark limit. The level is set by the test hook, so no part of the simulated optics decides it.
+#[tokio::test]
+async fn scenarios_flip_search_stops_for_a_cloud_after_a_sighting() {
+    let mut s = flip_with_the_sun_out_of_frame("flip-search-cloud", (None, Some(3.0))).await;
+    s.scrub_flip_outcome = true;
+    s.drop_status = vec!["last_flip", "flip_rotation", "tracking", "notices", "error", "error_key", "error_params"];
+    s.ok(Command::TestFlipLevel { level: Some(100.0) }).await; // the dark floor
+    s.until(60.0, "the search starts in the dark", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
+    s.until(60.0, "the second look", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching" && f.detail.starts_with("step 2 of"))).await;
+    let since = s.h.journal.head();
+    s.ok(Command::TestFlipLevel { level: Some(200.0) }).await; // twice the floor: light
+    s.until_event(60.0, "flip_search_sighted", since).await;
+    s.ok(Command::TestFlipLevel { level: Some(100.0) }).await; // and gone again, the picture still dark
+    s.until(120.0, "the flip is finished", |st| st.flip.is_none() && st.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
+    let result = s.h.status.borrow().last_flip.as_ref().and_then(|l| l["result"].as_str().map(String::from)).unwrap();
+    assert!(result.contains("was sighted and then the picture stayed dark") && result.contains("cloud"), "{result}");
+    let gave = s.h.journal.since(0, 2000).events.into_iter().find(|e| e["event"] == "flip_search_gave_up").expect("gave up");
+    assert_eq!(gave["detail"]["why"], "dark");
+    s.finish().await;
+}
 
 #[tokio::test]
 async fn scenarios_flip_search_gives_up_at_its_total_limit() { a_search_that_gives_up("flip-search-total-limit", (Some(6.0), None)).await }

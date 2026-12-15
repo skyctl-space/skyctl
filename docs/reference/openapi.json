@@ -114,6 +114,10 @@
       },
       "AutoFlipStatus": {
         "properties": {
+          "clock": {
+            "description": "Which clock the flip follows: `mount` (the mount's own hour angle, which decides when the flip starts) or `sun` (the Sun's, when the mount's position is not known). A Sun larger than the frame is framed by its limb, so the two can differ by minutes.",
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -124,6 +128,13 @@
           "message": {
             "description": "What is going on, in words, for the status bar and the overlay (empty when there is nothing worth saying).",
             "type": "string"
+          },
+          "mount_min": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "record_min": {
             "format": "double",
@@ -136,9 +147,18 @@
           "stage": {
             "description": "off, waiting (for the meridian), recorded (position saved), flipping, done (for this crossing)",
             "type": "string"
+          },
+          "sun_min": {
+            "description": "Minutes to the meridian by the Sun's hour angle and by the mount's own (negative after it); None when not known.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
+          "clock",
           "enabled",
           "flip_min",
           "message",

@@ -14,12 +14,15 @@
     "stacking": "int"
   },
   "auto_flip": {
+    "clock": "sun",
     "enabled": false,
     "flip_min": "float",
     "message": "",
+    "mount_min": null,
     "record_min": "float",
     "resume_pending": false,
-    "stage": "off"
+    "stage": "off",
+    "sun_min": null
   },
   "camera": {
     "bayer": null,
@@ -120,7 +123,7 @@
   },
   "flip": {
     "auto": false,
-    "detail": "step 3 of 88",
+    "detail": "step 3 of 12",
     "elapsed_s": "float",
     "guiding_was_on": false,
     "phase": "searching",

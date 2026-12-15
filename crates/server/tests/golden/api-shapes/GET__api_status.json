@@ -25,12 +25,15 @@
       "stacking": "int"
     },
     "auto_flip": {
+      "clock": "string",
       "enabled": "bool",
       "flip_min": "float",
       "message": "string",
+      "mount_min": "null",
       "record_min": "float",
       "resume_pending": "bool",
-      "stage": "string"
+      "stage": "string",
+      "sun_min": "null"
     },
     "camera": {
       "bayer": "null",
