@@ -32,3 +32,7 @@ QHY SDK (libqhyccd), version 26.07.28, (c) QHYCCD, used to drive QHY cameras. Th
 ## Sun and Moon positions (VSOP87 and ELP2000-82B)
 
 The eclipse support computes the Sun from **VSOP87** (Bretagnon P., Francou G., *Planetary theories in rectangular and spherical variables: VSOP87 solution*, Astronomy and Astrophysics 202, 309, 1988) and the Moon from **ELP2000-82B** (Chapront-Touze M., Chapront J., *The lunar ephemeris ELP 2000*, Astronomy and Astrophysics 124, 50, 1983; *ELP 2000-85*, A&A 190, 342, 1988). The numeric tables are as distributed by IMCCE (Observatoire de Paris, Bureau des longitudes), taken on 2026-12-14 from https://ftp.imcce.fr/pub/ephem/planets/vsop87/ and https://ftp.imcce.fr/pub/ephem/moon/elp82b/, truncated by amplitude (917 of 3538 VSOP87A terms for the Earth, 2282 of 37872 ELP2000-82B terms). Only the numbers were taken; the code that uses them is our own. They are in `crates/tracking/data/` with their credit, and acknowledged in More, Settings, *Help and records*, *Version and acknowledgements* ([ADR 0058](docs/adr/0058-the-sun-from-vsop87-and-the-moon-from-elp2000-82b.md)).
+
+## qrcode-generator (MIT)
+
+<https://github.com/kazuhikoarase/qrcode-generator> — Copyright (c) 2009 Kazuhiko Arase. Used in the web page (`web/src/access/QrCode.tsx`) to draw the pairing QR code in the browser: the address and its secret are never sent to a service. "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
