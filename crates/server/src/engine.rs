@@ -158,6 +158,12 @@ struct FlipSearch {
     since: Instant,
     seen_since: Option<Instant>,
     state_errors: u32,
+    /// When the search began (for `FLIP_SEARCH_TOTAL_S`).
+    started: Instant,
+    /// Since when the picture has been dark without a break (for `FLIP_SEARCH_DARK_S`); None while it is lit.
+    dark_since: Option<Instant>,
+    /// Set when the search has given up: the result to finish the flip with once the mount is back at the aim (it was sent there) and tracking again.
+    giving_up: Option<String>,
 }
 
 /// The target out of view this long after the slew and the flip starts looking for it (ADR 0047).
@@ -171,6 +177,12 @@ fn calibration_blind(last_fed: Instant, now: Instant) -> bool {
 }
 
 const FLIP_SEARCH_AFTER_S: u64 = 8;
+/// The most time the whole search for the target may take, from its first look (ADR 0047, addendum 2026-12-15). The spiral has about 80 looks, each a
+/// short slew and `FLIP_SEARCH_WAIT_S`: about 10 minutes at the slowest; past it the search gives up and the mount goes back to the aim.
+const FLIP_SEARCH_TOTAL_S: u64 = 600;
+/// The most time the picture may stay dark, without a break, during the search before it gives up: the target is then behind cloud or something else
+/// that no look round the aim will find (a break of light, even a short one, starts the count again). Started by the flip's own darkness judgement.
+const FLIP_SEARCH_DARK_S: u64 = 180;
 /// After a Go to (or a flip that did not centre the object) the screen asks the owner to centre it this long after the mount stops, if nothing was
 /// learned by itself in the meantime (learning needs the object centred for 5 s).
 const POINTING_PROMPT_AFTER_S: u64 = 15;
@@ -370,6 +382,10 @@ pub enum Command {
     StartFlip { record_only: bool, restore: bool },
     /// Debugging: engine internals as JSON.
     DebugState,
+    /// Test hook: shortens the limits of the flip's search for the target (seconds: whole search, dark without a break) and, when asked, makes the
+    /// darkness judge trust the light it sees now as its reference, as it does after a minute of analysis (so a test does not depend on how long the engine has been up).
+    #[cfg(test)]
+    TestFlipSearch { total_s: Option<f64>, dark_s: Option<f64>, settle_light_reference: bool },
     CalibrationLibrary,
     /// Debugging: save the latest frame and a note now; returns the path under the storage folder.
     DebugSnapshot,
@@ -1043,6 +1059,8 @@ pub struct Engine {
     dark_now: bool,
     /// the sensitivity (exposure times gain) when the picture last turned dark: a picture that is bright only because the exposure was raised since is not light
     dark_sens: f64,
+    /// The limits of the flip's search for the target (`FLIP_SEARCH_TOTAL_S`, `FLIP_SEARCH_DARK_S`); a field so that a test can shorten them.
+    flip_search_limits: (Duration, Duration),
     last_occluder_fit: Instant,
     auto_flip: AutoFlip,
     /// Turn recordings over after a turned-over flip (issue #81; the saved setting `flip_rotation.rotate_recordings`, off by default).
@@ -1404,6 +1422,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         held_since: None,
         dark_now: false,
         dark_sens: 0.0,
+        flip_search_limits: (Duration::from_secs(FLIP_SEARCH_TOTAL_S), Duration::from_secs(FLIP_SEARCH_DARK_S)),
         last_occluder_fit: Instant::now(),
         auto_pre: None,
         last_capture: None,
@@ -2701,11 +2720,11 @@ impl Engine {
                         // Never act on the model's position from before the slew: it is frozen where the Sun was. If the picture shows nothing
                         // (the pointing is off by more than the field, a dark frame, cloud), stop waiting and say so.
                         let since = *f.not_in_view_since.get_or_insert_with(Instant::now);
-                        if f.searched.is_none() && !self.dark_now && since.elapsed() >= Duration::from_secs(FLIP_SEARCH_AFTER_S) {
+                        if f.searched.is_none() && since.elapsed() >= Duration::from_secs(FLIP_SEARCH_AFTER_S) {
                             let steps = crate::pointing::search_offsets(crate::pointing::SEARCH_STEP_DEG, crate::pointing::SEARCH_RADIUS_DEG);
                             let n = steps.len();
                             f.searched = Some(json!({ "looks": 0, "of": n, "found": null }));
-                            f.search = Some(FlipSearch { steps, i: None, slewing: false, moved: false, since: Instant::now(), seen_since: None, state_errors: 0 });
+                            f.search = Some(FlipSearch { steps, i: None, slewing: false, moved: false, since: Instant::now(), seen_since: None, state_errors: 0, started: Instant::now(), dark_since: None, giving_up: None });
                             f.phase = "searching";
                             let sent = f.sent;
                             self.event("flip_search_started", json!({ "looks": n, "sent": sent }));
@@ -2741,17 +2760,54 @@ impl Engine {
             }
             "searching" => {
                 // ADR 0047, point 6: the target is not where the flip sent the mount. Look round that place, nearest first, a short slew and a few seconds
-                // at each step, until the tracker finds it. STOP ends it (it ends the flip), and so does a mount that stops answering, a limit, a dark picture
-                // or the radius being used up.
+                // at each step, until the tracker finds it. STOP ends it (it ends the flip), and so does a mount that stops answering, a limit (the whole search, or
+                // the picture dark for too long: `FLIP_SEARCH_TOTAL_S`, `FLIP_SEARCH_DARK_S`) or the radius being used up. A dark picture alone does not stop it.
                 let Some(mut fs) = f.search.take() else { return self.finish_flip("the search lost its state".into(), None) };
                 let sent = f.sent;
                 let rate = f.rate;
                 let n = fs.steps.len();
-                if self.dark_now {
+                // A dark picture does not stop the search (it is the usual picture when the target is out of the frame); only a limit does: the whole
+                // search past `flip_search_limits.0`, or the picture dark without a break past `.1` (cloud). Then the mount goes back to the aim and stays there.
+                if self.dark_now { fs.dark_since.get_or_insert_with(Instant::now); } else { fs.dark_since = None; }
+                let (total_limit, dark_limit) = self.flip_search_limits;
+                let span = |d: Duration| if d.as_secs() >= 120 { format!("{} minutes", d.as_secs() / 60) } else { format!("{} seconds", d.as_secs()) };
+                let why = if fs.giving_up.is_some() { None } else if fs.started.elapsed() >= total_limit { Some(("total", format!("the search for the {noun} took longer than {}", span(total_limit)))) }
+                    else if fs.dark_since.is_some_and(|t| t.elapsed() >= dark_limit) { Some(("dark", format!("the picture stayed dark for {} during the search for the {noun} (cloud?)", span(dark_limit)))) }
+                    else { None };
+                if let Some((kind, txt)) = why {
                     f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                     let looks = fs.i.map_or(0, |i| i + 1);
-                    let _ = self.mount.as_mut().map(|m| m.goto_equatorial(sent.0, sent.1));
-                    return self.finish_flip(format!("the picture went dark while looking for the {noun}: the search stopped and the mount was sent back to where the flip aimed it ({looks} of {n} looks made); put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
+                    let elapsed_s = fs.started.elapsed().as_secs_f64();
+                    fs.giving_up = Some(format!("{txt}: the search stopped and the mount was sent back to where the flip aimed it ({looks} of {n} looks made); put it back in its framing by hand, then press Hold position (the recording was not resumed)"));
+                    let Some(m) = self.mount.as_mut() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
+                    if let Err(e) = m.goto_equatorial(sent.0, sent.1) { log::warn!("the flip's search could not send the mount back to the aim: {e}"); }
+                    self.mount_tracking = false;
+                    fs.moved = false;
+                    fs.since = Instant::now();
+                    fs.state_errors = 0;
+                    f.search = Some(fs);
+                    self.event("flip_search_gave_up", json!({ "why": kind, "looks": looks, "of": n, "elapsed_s": elapsed_s }));
+                    return;
+                }
+                if let Some(res) = fs.giving_up.clone() {
+                    // back to the aim: wait for the slew to end (the mount holds there), switch tracking on again, then finish
+                    let Some(m) = self.mount.as_mut() else { return self.finish_flip(res, None) };
+                    match m.state() {
+                        Err(_) => {
+                            fs.state_errors += 1;
+                            if fs.state_errors > 10 { return self.finish_flip(res, None); }
+                        }
+                        Ok(st) => {
+                            fs.state_errors = 0;
+                            fs.moved = fs.moved || st.slewing == Some(true);
+                            if st.slewing == Some(false) && (fs.moved || fs.since.elapsed() > Duration::from_secs(8)) {
+                                if m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true)).is_ok() { self.mount_tracking = true; self.mount_rate = rate; self.rate_persisted = None; }
+                                return self.finish_flip(res, None);
+                            }
+                        }
+                    }
+                    f.search = Some(fs);
+                    return;
                 }
                 let Some(m) = self.mount.as_mut() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
                 let at = |i: usize| crate::pointing::apply(sent, fs.steps[i].0, fs.steps[i].1);
@@ -3770,6 +3826,13 @@ impl Engine {
                 Ok(json!({}))
             }
             Command::DebugState => Ok(self.debug_state()),
+            #[cfg(test)]
+            Command::TestFlipSearch { total_s, dark_s, settle_light_reference } => {
+                if let Some(t) = total_s { self.flip_search_limits.0 = Duration::from_secs_f64(t); }
+                if let Some(d) = dark_s { self.flip_search_limits.1 = Duration::from_secs_f64(d); }
+                if settle_light_reference { self.bright_ref = self.last_mean / self.sensitivity(); }
+                Ok(json!({ "bright_ref": self.bright_ref, "dark": self.dark_now }))
+            }
             Command::CalibrationLibrary => Ok(self.calibration_library()),
             Command::DebugSnapshot => {
                 let frame = self.last_frame.clone().ok_or("no frame received yet")?;
