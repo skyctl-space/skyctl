@@ -49,6 +49,8 @@ pub const ANON_BODY_LIMIT: u64 = 4096;
 const BASIC_OK_FOR: Duration = Duration::from_secs(600);
 const BASIC_WRONG_FOR: Duration = Duration::from_secs(60);
 pub const MAX_LABEL_CHARS: usize = 40;
+/// Written in the state folder when `SKYCTL_PASSWORD` has been imported: from then on the variable is never imported again.
+pub const ENV_IMPORTED_MARKER: &str = "env-password-imported";
 /// A token that a pairing gives (`token: true`) ends after this many days, like a paired session that is not used (review of #507, M2).
 pub const PAIRED_TOKEN_DAYS: u32 = 30;
 
@@ -285,19 +287,34 @@ impl Access {
         self.pairing.latest(Instant::now()).map(|(id, s)| PairingStatus { id, state: s.as_str().to_string() })
     }
 
-    /// Imports `SKYCTL_PASSWORD` once (ADR 0064): hashed into `auth.json` when the box has no password; afterwards the variable is ignored.
+    /// Imports `SKYCTL_PASSWORD` once (ADR 0064): hashed into `auth.json` when the box has no password; afterwards the variable is ignored. "Once"
+    /// is kept by a marker file in the state folder, written at the first import (or at the first start that finds a password already there): a
+    /// reset or a removed password leaves the box open, and the old line of the settings file must not bring the old password back (review of
+    /// #507, M6). The password policy is NOT applied here: a weak password that already protected the box is better than an open box.
     pub fn import_env_password(&self, pw: &str) {
         if pw.is_empty() {
             return;
         }
         self.env_password_set.store(true, Ordering::Relaxed);
+        let marker = self.store.dir().join(ENV_IMPORTED_MARKER);
         if self.store.state() != AuthState::Open {
+            if !marker.exists() {
+                let _ = skyctl_access::store::write_private(&marker, b"SKYCTL_PASSWORD has been dealt with: it is never imported again\n");
+            }
             return;
+        }
+        if marker.exists() {
+            log::info!("SKYCTL_PASSWORD is set but was imported before (and the box was reset or its password removed since): it is ignored");
+            return;
+        }
+        if check_policy(pw).is_err() {
+            log::warn!("the password in SKYCTL_PASSWORD is shorter or more common than a password set in Settings may be: change it in Settings, Security");
         }
         match skyctl_access::store::hash_password(pw).and_then(|phc| self.store.set_password_if_none(phc).map_err(|e| e.to_string())) {
             Ok(true) => {
+                let _ = skyctl_access::store::write_private(&marker, b"SKYCTL_PASSWORD has been imported: it is never imported again\n");
                 self.record("security.password_imported", None, None, json!({ "from": "SKYCTL_PASSWORD" }));
-                log::warn!("SKYCTL_PASSWORD was imported into the box's password file; delete the line from /etc/default/skyctl (the variable is ignored from now on)");
+                log::warn!("SKYCTL_PASSWORD was imported into the box's password file; delete the line from the settings file (the variable is ignored from now on)");
             }
             Ok(false) => {}
             Err(e) => log::error!("SKYCTL_PASSWORD could not be imported: {e}"),
@@ -415,6 +432,14 @@ impl Access {
             m.clear();
         }
     }
+}
+
+/// Serves `app` on `listener` WITH the peer's address, which the access middleware needs: each client gets its own entry in the rate limiter and the
+/// audit log names its address; without it every client would be "unknown" and one guesser would block everyone. **Every listener of the box goes
+/// through this function** (the port-80 one of #505, slice 3's remote one: behind `tailscale serve` every client still arrives from 127.0.0.1, so that
+/// listener needs its own key).
+pub async fn serve(listener: tokio::net::TcpListener, app: axum::Router, shutdown: impl std::future::Future<Output = ()> + Send + 'static) -> std::io::Result<()> {
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown).await
 }
 
 /// A place in the argon2 queue: given back when this is dropped.

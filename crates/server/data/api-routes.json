@@ -1183,7 +1183,7 @@
   "path": "/api/auth/password",
   "tag": "security",
   "summary": "Set the first password, change it (admin, with the current one) or set it with a reset code.",
-  "description": "Body `{new, current?, reset_code?, remember?}`. At least 8 characters, not one of the 20 most common. An open box takes the first password from anyone and signs the caller in; with a password, an admin gives `current` and keeps the session that made the change (204; every other session ends); `reset_code` (from `sudo skyctl-server --reset-password`) works once within 15 minutes, ends every session and token and signs the caller in. 401 for a wrong current password or code (counted by the rate limit).",
+  "description": "Body `{new, current?, reset_code?, remember?}`. At least 8 characters, not one of the 20 most common. An open box takes the first password from anyone and signs the caller in. With a password, an admin gives `current`: EVERY other session AND EVERY token ends (a token made with a stolen password must not survive; the MCP server and scripts need a new token), the session that made the change stays, and the answer is 200 `{role, kind, revoked: {sessions, tokens}}`. `reset_code` (from `sudo skyctl-server --reset-password`) works once within 15 minutes, ends every session and token too, and signs the caller in (200 like login, with `revoked`). Sockets and live views the ended credentials had opened are closed within a second. 401 for a wrong current password or code (counted by the rate limit).",
   "public": true
  },
  {
@@ -1197,8 +1197,8 @@
   "method": "POST",
   "path": "/api/auth/ws-ticket",
   "tag": "read",
-  "summary": "A one-use ticket (30 s) for the WebSocket: `/api/ws?ticket=`.",
-  "description": "`{ticket, expires_in: 30}`. Use it once; it carries the caller's role. For a page on another origin, which cannot send the cookie."
+  "summary": "A one-use ticket (30 s) for the WebSocket or the live view: `/api/ws?ticket=`.",
+  "description": "Body (optional) `{path}`, default `/api/ws`; the ticket works for that path only, once, and only while the session or token that asked for it is still there. `{ticket, expires_in: 30}`. For a page on another origin, which cannot send the cookie."
  },
  {
   "method": "POST",
@@ -1226,7 +1226,7 @@
   "path": "/api/auth/pair",
   "tag": "security",
   "summary": "Pair this device with a code or the QR secret: sets the session cookie (or gives a token).",
-  "description": "Body `{code | secret, label?, token?}` (`secret` is `<id>.<secret>` from the QR fragment). Rate limited per address; a wrong try never says whether the code was wrong, expired or burned. Answers `{role: \"device\", box_id}` and sets the cookie; with `token: true` it answers `{token, role, box_id}` instead (for a page on another origin or a script).",
+  "description": "Body `{code | secret, label?, token?}` (`secret` is `<id>.<secret>` from the QR fragment). Rate limited per address; a wrong try never says whether the code was wrong, expired or burned. Answers `{role: \"device\", box_id}` and sets the cookie; with `token: true` it answers `{token, role, box_id}` instead (for a page on another origin or a script). A token made this way ends after 30 days, is listed under sessions and ends with a password change.",
   "public": true
  },
  {

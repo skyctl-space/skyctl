@@ -73,9 +73,6 @@ struct Args {
     /// Where settings chosen in the web UI are saved.
     #[arg(long, default_value = "skyctl.json", env = "SKYCTL_CONFIG")]
     config_file: PathBuf,
-    /// A password to import (once) as the box's password: it is hashed into the password file and the variable is ignored from then on (delete it). Empty: none. Sign-in, devices and tokens are in Settings, Security.
-    #[arg(long, default_value = "", env = "SKYCTL_PASSWORD", hide_env_values = true)]
-    password: String,
     /// Built web UI (web/dist).
     #[arg(long, default_value = "web/dist", env = "SKYCTL_WEB_DIR")]
     web_dir: PathBuf,
@@ -155,7 +152,8 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     let state_dir = access_cli::state_dir(args.state_dir.as_deref(), storage.config_file());
     storage.protect(&state_dir);
     let access = access_http::Access::new(&state_dir, handle.journal.clone());
-    access.import_env_password(&args.password);
+    // a password to import ONCE (the variable only: a flag would show in `ps`): hashed into the password file, ignored from then on
+    access.import_env_password(&std::env::var("SKYCTL_PASSWORD").unwrap_or_default());
     match access.state() {
         skyctl_access::store::State::Open => log::warn!("the box has no password: everyone on the network may use it (set one in Settings, Security)"),
         skyctl_access::store::State::Password => log::info!("password protection is on"),
@@ -169,8 +167,8 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(&args.bind).await?;
     log::info!("SkyCtl listening on http://{}", listener.local_addr()?);
     boxinfo::set_ports(vec![listener.local_addr()?.port()]);
-    // the peer's address goes to the access middleware (rate limits, the audit, the loopback rule)
-    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(shutdown).await?;
+    // every listener is served with `access_http::serve`: the peer's address goes to the access middleware (rate limits, the audit, the loopback rule)
+    access_http::serve(listener, app, shutdown).await?;
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
     Ok(())

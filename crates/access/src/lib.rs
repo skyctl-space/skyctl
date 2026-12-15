@@ -53,10 +53,10 @@ pub fn new_secret() -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(random_bytes::<32>())
 }
 
-/// A short random id: a prefix and eight hex digits (not a secret).
+/// A short random id: a prefix and sixteen hex digits, 64 bits (not a secret; two ids of one box do not clash in practice, review of #507, L2).
 pub fn new_id(prefix: &str) -> String {
-    let b = random_bytes::<4>();
-    format!("{prefix}{:02x}{:02x}{:02x}{:02x}", b[0], b[1], b[2], b[3])
+    let b = random_bytes::<8>();
+    format!("{prefix}{}", b.iter().map(|x| format!("{x:02x}")).collect::<String>())
 }
 
 /// Now, in seconds since 1970.

@@ -1150,7 +1150,7 @@ async fn serve_real(t: &T) -> SocketAddr {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
     let app = t.app.clone();
-    tokio::spawn(async move { axum::serve(l, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap() });
+    tokio::spawn(async move { crate::access_http::serve(l, app, std::future::pending()).await.unwrap() });
     addr
 }
 
@@ -1448,4 +1448,82 @@ async fn ws_ended(ws: &mut TestWs) -> bool {
         }
     };
     tokio::time::timeout(std::time::Duration::from_secs(20), fut).await.unwrap_or(false)
+}
+
+#[tokio::test]
+async fn the_environment_password_does_not_come_back_after_a_reset_or_a_removal() {
+    let dir = tmp("m6");
+    let state = dir.join("state");
+    let new_box = || Access::new(&state, Arc::new(crate::journal::Journal::default()));
+    let a = new_box();
+    a.import_env_password("from the environment");
+    assert!(!a.store.is_open());
+    // the boot-file reset (what the reset unit does), then the service starts again with the same line in its settings file
+    skyctl_access::store::Store::reset_dir(&state).unwrap();
+    let b = new_box();
+    assert!(b.store.is_open(), "the reset opened the box");
+    b.import_env_password("from the environment");
+    assert!(b.store.is_open(), "the old password must not come back");
+    // the same after the password is removed in Settings
+    let c = new_box();
+    c.store.set_password(skyctl_access::store::hash_password("a new password of mine").unwrap(), None, true).unwrap();
+    c.store.remove_password().unwrap();
+    new_box().import_env_password("from the environment");
+    assert!(new_box().store.is_open());
+    // a box that had its password imported by an older build (no marker yet) gets the marker at the next start, so a later reset is final too
+    let d = tmp("m6-old");
+    let old = Access::new(&d.join("state"), Arc::new(crate::journal::Journal::default()));
+    old.store.set_password_if_none(skyctl_access::store::hash_password("imported long ago").unwrap()).unwrap();
+    old.import_env_password("imported long ago");
+    skyctl_access::store::Store::reset_dir(&d.join("state")).unwrap();
+    let again = Access::new(&d.join("state"), Arc::new(crate::journal::Journal::default()));
+    again.import_env_password("imported long ago");
+    assert!(again.store.is_open());
+}
+
+// ====================================================================================================================================
+// the gaps of the review: a walk with the REAL handlers, and the canary read as a device
+
+#[tokio::test]
+async fn every_readable_route_answers_for_a_device_without_one_secret_of_the_access_files() {
+    let t = boxed("canary-device");
+    let pw = "canary-password-77aa11";
+    let admin = t.set_password(pw).await;
+    let phone = t.pair(&admin, "phone").await;
+    let made = t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({}))).await.json;
+    let (token, _) = t.token(&admin).await;
+    t.acc.record("security.canary", None, Some("10.0.0.77"), json!({ "note": "x" }));
+    let auth_json = std::fs::read_to_string(t.dir.join("state/auth.json")).unwrap();
+    let mut secrets: Vec<String> = vec![pw.into(), admin.trim_start_matches("skyctl_session=").into(), phone.trim_start_matches("skyctl_session=").into(), token.clone(), made["code"].as_str().unwrap().into(), made["qr_url"].as_str().unwrap().rsplit('.').next().unwrap().into(), "$argon2".into()];
+    for part in auth_json.split('"') {
+        if part.len() == 64 && part.bytes().all(|b| b.is_ascii_hexdigit()) {
+            secrets.push(part.to_string()); // every stored hash of a session or a token
+        }
+    }
+    assert!(secrets.len() >= 10, "the fixture has hashes to look for");
+    let skip = ["/stream.mjpg", "/snapshot.jpg", "/api/ws", "/api/mount/scan", "/api/mount/detect", "/api/diag", "/api/diag/download", "/api/files/archive"];
+    let mut walked = 0;
+    for ri in crate::openapi::route_table().into_iter().filter(|r| r.method == "GET" && !skip.contains(&r.path.as_str())) {
+        let path = concrete(&ri.path);
+        for who in [("cookie", phone.clone()), ("authorization", format!("Bearer {token}"))] {
+            let r = t.send("GET", &path, &[(who.0, who.1.as_str())], None).await;
+            let want = if ri.tag == "security" { StatusCode::FORBIDDEN } else { r.status };
+            assert_eq!(r.status, want, "GET {path} as a device");
+            assert!(r.status.as_u16() < 500, "GET {path}: {} {}", r.status, r.text);
+            for s in &secrets {
+                if s.len() == 6 {
+                    assert!(!r.text.contains(&format!("\"{s}\"")), "GET {path} shows the pairing code");
+                } else {
+                    assert!(!r.text.contains(s.as_str()), "GET {path} shows a secret of the access files");
+                }
+            }
+            walked += 1;
+        }
+    }
+    assert!(walked > 60, "{walked}");
+    // and the files folder and the status through the files routes, with the capture folder next to the state folder
+    for p in ["/files/auth.json", "/files/../state/auth.json", "/files/state/auth.json", "/api/files/list?path=..", "/api/files/search?q=auth", "/api/files/stats?path=../state/auth.json"] {
+        let r = t.send("GET", p, &[("cookie", &phone)], None).await;
+        assert!(!r.text.contains("argon2") && !r.text.contains("\"hash\""), "{p}: {}", r.text);
+    }
 }

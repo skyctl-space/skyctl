@@ -13,6 +13,12 @@ use std::sync::Mutex;
 
 pub const KEEP_DAYS: i64 = 90;
 pub const MAX_BYTES: u64 = 5 * 1024 * 1024;
+/// One day keeps at most this much, in parts of [`PART_BYTES`]; when it is full the OLDEST part of that day goes. A flood therefore rewrites its
+/// own day and never reaches the days before it (review of #507, M4).
+pub const DAY_BYTES: u64 = 1024 * 1024;
+pub const PART_BYTES: u64 = 256 * 1024;
+/// The same record (same event, address and detail) within this long is written once; the next one says how many were left out.
+pub const REPEAT_WINDOW: std::time::Duration = std::time::Duration::from_secs(5);
 pub const MAX_LIMIT: usize = 1000;
 pub const DEFAULT_LIMIT: usize = 200;
 
@@ -28,6 +34,7 @@ pub struct Actor {
 struct Inner {
     seq: u64,
     since_prune: u32,
+    last: Option<(String, std::time::Instant, u64)>,
 }
 
 pub struct Audit {
@@ -70,24 +77,35 @@ pub fn scrub(v: &mut Value) {
     }
 }
 
+/// `YYYY-MM-DD.jsonl` is a day's newest part; `YYYY-MM-DD.N.jsonl` its older ones (N counts up). Oldest first.
 fn day_files(dir: &Path) -> Vec<(String, PathBuf, u64)> {
-    let mut v: Vec<(String, PathBuf, u64)> = std::fs::read_dir(dir)
+    let mut v: Vec<(String, u32, PathBuf, u64)> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().to_string();
-            let day = name.strip_suffix(".jsonl")?.to_string();
+            let stem = name.strip_suffix(".jsonl")?;
+            let (day, n) = match stem.split_once('.') {
+                Some((d, n)) => (d.to_string(), n.parse::<u32>().ok()?),
+                None => (stem.to_string(), u32::MAX),
+            };
             chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok()?;
-            Some((day, e.path(), e.metadata().map_or(0, |m| m.len())))
+            Some((day, n, e.path(), e.metadata().map_or(0, |m| m.len())))
         })
         .collect();
     v.sort();
-    v
+    v.into_iter().map(|(d, _, p, n)| (d, p, n)).collect()
+}
+
+/// The seq at the start of a line (`{"seq":41,`), without parsing the line.
+fn quick_seq(line: &str) -> Option<u64> {
+    let rest = line.strip_prefix("{\"seq\":")?;
+    rest.split(',').next()?.parse().ok()
 }
 
 fn last_seq(path: &Path) -> u64 {
-    std::fs::read_to_string(path).ok().and_then(|t| t.lines().rev().find_map(|l| serde_json::from_str::<Value>(l).ok()?["seq"].as_u64())).unwrap_or(0)
+    std::fs::read_to_string(path).ok().and_then(|t| t.lines().rev().find_map(quick_seq)).unwrap_or(0)
 }
 
 impl Audit {
@@ -114,7 +132,7 @@ impl Audit {
                 e
             }
         };
-        Audit { dir: dir.to_path_buf(), epoch, inner: Mutex::new(Inner { seq, since_prune: 1000 }) }
+        Audit { dir: dir.to_path_buf(), epoch, inner: Mutex::new(Inner { seq, since_prune: 1000, last: None }) }
     }
 
     pub fn epoch(&self) -> &str {
@@ -130,7 +148,26 @@ impl Audit {
     }
 
     /// Appends one record now. Returns its seq (0 if the disk refused: the caller logs it, the request still goes on).
-    pub fn append(&self, event: &str, actor: Option<&Actor>, address: Option<&str>, detail: Value) -> u64 {
+    pub fn append(&self, event: &str, actor: Option<&Actor>, address: Option<&str>, mut detail: Value) -> u64 {
+        // the same refusal or failed sign-in again and again is written once, and the next record says how many were left out
+        let key = format!("{event}|{actor:?}|{address:?}|{detail}");
+        {
+            let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+            let repeatable = event == "request" || event == "security.login_failed" || event == "security.pair_failed";
+            match g.last.take() {
+                Some((k, at, skipped)) if repeatable && k == key && at.elapsed() < REPEAT_WINDOW => {
+                    g.last = Some((k, at, skipped + 1));
+                    return g.seq;
+                }
+                Some((_, _, skipped)) if skipped > 0 => {
+                    if let Some(o) = detail.as_object_mut() {
+                        o.insert("repeats_left_out_before".into(), json!(skipped));
+                    }
+                }
+                _ => {}
+            }
+            g.last = repeatable.then(|| (key, std::time::Instant::now(), 0));
+        }
         let now = chrono::Utc::now();
         let day = now.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string();
         self.append_at(now, &day, event, actor, address, detail)
@@ -140,8 +177,11 @@ impl Audit {
         scrub(&mut detail);
         let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         let seq = g.seq + 1;
-        let line = json!({ "seq": seq, "t": t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "event": event, "actor": actor, "address": address, "detail": detail });
+        let rest = json!({ "t": t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "event": event, "actor": actor, "address": address, "detail": detail }).to_string();
+        // the seq is written first, so a reader can skip lines without parsing them
+        let line = format!("{{\"seq\":{seq},{}", &rest[1..]);
         let path = self.dir.join(format!("{day}.jsonl"));
+        self.roll(&path, day);
         let mut o = std::fs::OpenOptions::new();
         o.create(true).append(true);
         #[cfg(unix)]
@@ -163,6 +203,28 @@ impl Audit {
             self.prune(day);
         }
         seq
+    }
+
+    /// A day's newest file that has reached [`PART_BYTES`] becomes an older part and a new one starts; a day over [`DAY_BYTES`] loses its oldest parts.
+    fn roll(&self, path: &Path, day: &str) {
+        if std::fs::symlink_metadata(path).map_or(0, |m| m.len()) < PART_BYTES {
+            return;
+        }
+        let next = day_files(&self.dir)
+            .iter()
+            .filter(|(d, _, _)| d == day)
+            .filter_map(|(_, p, _)| p.file_name()?.to_str()?.strip_suffix(".jsonl")?.split_once('.')?.1.parse::<u32>().ok())
+            .max()
+            .map_or(1, |n| n + 1);
+        let _ = std::fs::rename(path, self.dir.join(format!("{day}.{next}.jsonl")));
+        let mut mine: Vec<(PathBuf, u64)> = day_files(&self.dir).into_iter().filter(|(d, _, _)| d == day).map(|(_, p, n)| (p, n)).collect();
+        let mut total: u64 = mine.iter().map(|f| f.1).sum();
+        while total > DAY_BYTES && mine.len() > 1 {
+            let (p, n) = mine.remove(0);
+            if std::fs::remove_file(&p).is_ok() {
+                total -= n;
+            }
+        }
     }
 
     /// Removes days older than 90, then the oldest days while the folder holds more than 5 MB. The day being written stays.
@@ -197,15 +259,16 @@ impl Audit {
         'files: for (_, path, _) in day_files(&self.dir) {
             let Ok(text) = std::fs::read_to_string(&path) else { continue };
             for l in text.lines() {
-                let Ok(v) = serde_json::from_str::<Value>(l) else { continue };
-                let Some(seq) = v["seq"].as_u64() else { continue };
+                let Some(seq) = quick_seq(l) else { continue };
                 oldest.get_or_insert(seq);
                 if seq > since {
                     if events.len() >= limit {
                         more = true;
                         break 'files;
                     }
-                    events.push(v);
+                    if let Ok(v) = serde_json::from_str::<Value>(l) {
+                        events.push(v);
+                    }
                 }
             }
         }
@@ -334,6 +397,49 @@ mod tests {
         let names: Vec<String> = day_files(&d).into_iter().map(|f| f.0).collect();
         assert!(!names.contains(&"2026-09-30".to_string()) && !names.contains(&"2026-12-01".to_string()), "{names:?}");
         assert!(names.contains(&"2026-12-15".to_string()), "the day being written stays");
+    }
+
+    #[test]
+    fn a_flood_rewrites_its_own_day_and_never_reaches_the_days_before_it() {
+        let d = tmp("flood");
+        let a = Audit::open(&d);
+        let now = chrono::Utc::now();
+        a.append_at(now, "2026-12-01", "older.day.one", None, None, json!({}));
+        a.append_at(now, "2026-12-02", "older.day.two", None, None, json!({}));
+        let big = "x".repeat(2000);
+        for i in 0..1500 {
+            a.append_at(now, "2026-12-03", "flood", None, Some("10.0.0.9"), json!({ "i": i, "pad": big }));
+        }
+        a.prune("2026-12-03");
+        let files = day_files(&d);
+        let today: u64 = files.iter().filter(|f| f.0 == "2026-12-03").map(|f| f.2).sum();
+        assert!(today <= DAY_BYTES + PART_BYTES, "today holds {today} bytes");
+        assert!(files.iter().any(|f| f.0 == "2026-12-01") && files.iter().any(|f| f.0 == "2026-12-02"), "the days before are still there: {files:?}");
+        assert!(files.iter().filter(|f| f.0 == "2026-12-03").count() >= 2, "the day is in parts");
+        let page = a.read(0, 5000);
+        assert_eq!(page.events[0]["event"], "older.day.one");
+        assert!(page.events.last().is_none() || page.events.len() <= 5000);
+        assert!(page.events.windows(2).all(|w| w[0]["seq"].as_u64() < w[1]["seq"].as_u64()), "oldest first, parts in order");
+    }
+
+    #[test]
+    fn the_same_refusal_again_within_seconds_is_written_once_and_the_next_record_counts_them() {
+        let d = tmp("repeat");
+        let a = Audit::open(&d);
+        let who = Actor { kind: "session".into(), id: Some("s_1".into()), label: "p".into(), role: "device".into() };
+        let first = a.append("request", Some(&who), Some("10.0.0.2"), json!({ "path": "/api/audit", "status": 403 }));
+        for _ in 0..50 {
+            a.append("request", Some(&who), Some("10.0.0.2"), json!({ "path": "/api/audit", "status": 403 }));
+        }
+        assert_eq!(a.head(), first, "fifty repeats wrote nothing");
+        a.append("request", Some(&who), Some("10.0.0.2"), json!({ "path": "/api/other", "status": 403 }));
+        let p = a.read(0, 10);
+        assert_eq!(p.events.len(), 2);
+        assert_eq!(p.events[1]["detail"]["repeats_left_out_before"], 50);
+        // a different event is never swallowed
+        a.append("security.login", Some(&who), Some("10.0.0.2"), json!({}));
+        a.append("security.login", Some(&who), Some("10.0.0.2"), json!({}));
+        assert_eq!(a.read(0, 10).events.len(), 4);
     }
 
     #[test]
