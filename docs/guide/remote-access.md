@@ -5,6 +5,10 @@ Away from home, the box is reached through **Tailscale**: a private network ("ta
 !!! note "Tested on simulators only"
     The steps below were built and tested against stand-ins for Tailscale and for the package manager. They have not yet been run with a real Tailscale account on a real box. Where the text says *unverified*, that is the point to watch on the first real try.
 
+## Where it is in the app
+
+**Settings, Remote access** (the gear, then *Remote access*) does all of the steps below from the page; nothing needs a terminal unless the install cannot do its job. The page shows where things stand and the one step that is next. The section is absent on a box whose software does not have remote access. While a recording runs, *Install* and *Sign in* are greyed with the reason written under them (they change the network connection); the rest works.
+
 ## What you need
 
 - A **password** on the box first (Settings, Security): remote access refuses to start on an open box.
@@ -16,9 +20,22 @@ Away from home, the box is reached through **Tailscale**: a private network ("ta
 1. **Install.** SkyCtl adds Tailscale's own signed package source for your system and installs the `tailscale` package. It is done by a small program that runs as root, `skyctl-remote`, which knows exactly two jobs (install Tailscale; allow SkyCtl to drive it) and refuses anything else. Supported: Debian 12, Raspberry Pi OS (Debian 12), Ubuntu 22.04, 24.04 and 26.04, on arm64 and amd64. Another system is told so, and shown Tailscale's own instructions.
 2. **Sign in.** SkyCtl runs `tailscale login` and shows you a link; open it on any device (the phone is the easy one) and approve the box in your Tailscale account.
 3. **Turn on HTTPS in your tailnet** (once, in the Tailscale admin console, DNS page: *HTTPS Certificates*). Without it the box cannot serve a secure address, and SkyCtl says so instead of failing. Turning it on makes the machine's name appear in public certificate logs: give the box a neutral name first (not your name or your town).
-4. **Serve.** SkyCtl runs `tailscale serve --bg --https=443 http://127.0.0.1:8081`. The box is then at `https://<box-name>.<your-tailnet>.ts.net`, for the devices in your tailnet only. Port 8081 is a second listener of SkyCtl on the box itself (not on the network) that always asks for a sign-in.
+4. **Turn on remote access.** SkyCtl runs `tailscale serve --bg --https=443 http://127.0.0.1:8081`. The box is then at `https://<box-name>.<your-tailnet>.ts.net`, for the devices in your tailnet only. Port 8081 is a second listener of SkyCtl on the box itself (not on the network) that always asks for a sign-in.
 
-To undo: **Stop serving**, and **Sign out of Tailscale** (the box leaves your tailnet; you can also remove it in the Tailscale admin console).
+To undo: **Turn off remote access**, and **Sign out of Tailscale** (the box leaves your tailnet; you can also remove it in the Tailscale admin console).
+
+Buttons, as the page names them: *Install Tailscale*, *Sign in* (it shows a link and a QR code), *Turn on remote access*, *Turn off remote access*, *Sign out of Tailscale*. While the install runs, the page says so and for how long, and keeps looking at the box: you can leave it open or come back. A key that expires is flagged on the page: open the Tailscale admin console and choose *Disable key expiry* for the box, or it drops off your tailnet on that date.
+
+## Letting a friend control your telescope
+
+Do not add a friend to your tailnet: they would see all your devices. **Share the machine** instead; they see only the box.
+
+1. In the Tailscale admin console, open the Machines page, choose the box and use *Share*. It makes a link.
+2. Send the link to your friend. They accept it in their own Tailscale account (they need one, free).
+3. Your friend opens the box's address (`https://<box>.<your-tailnet>.ts.net`, shown on the page and in its QR code) on a device where Tailscale is running.
+4. They sign in with the SkyCtl password, or with a code you make for them in Settings, Security, *Add a device*. If you added their Tailscale login to the list on the page, they are let in at once, with the role you chose. Give a friend **Device** unless you want them to be able to change the security settings.
+
+Tailscale's own explanation of sharing: <https://tailscale.com/kb/1084/sharing>. Tailscale's access rules decide which devices can reach the box: tag the box (`tag:skyctl`) and allow only your own devices to reach it. A share is a separate thing, and you can end it at any time in the admin console.
 
 ## If the install does not work
 
@@ -37,7 +54,7 @@ The box listens on a second port that only the box itself can reach (`127.0.0.1:
 
 ## Letting a Tailscale login in
 
-An Admin can list Tailscale logins and give each one a role, **Device** or **Admin** (the Remote access page will do this; until it arrives it is `PUT /api/remote/identities`, see the API reference). A phone signed in to your tailnet as that login then opens the box without typing the password. A login that is not on the list gets nothing: it sees the sign-in page like anyone else, and so does a device that carries tags (it has no person). Roles are the ones above.
+An Admin can list Tailscale logins and give each one a role, **Device** or **Admin** (Settings, Remote access has the list, and offers the login that signed the box in as Admin; scripts use `PUT /api/remote/identities`, see the API reference). A phone signed in to your tailnet as that login then opens the box without typing the password. A login that is not on the list gets nothing: it sees the sign-in page like anyone else, and so does a device that carries tags (it has no person). Roles are the ones above.
 
 Good to know:
 
@@ -56,7 +73,7 @@ Good to know:
 
 ## After a reboot (unverified)
 
-`tailscale serve --bg` is meant to keep its setting, but this has not been checked on a real box. As a precaution SkyCtl notes that you turned serving on and, when it starts, applies it again if Tailscale no longer has it. If the secure address does not answer after a reboot, open Remote access and tap **Serve** again, and tell us.
+`tailscale serve --bg` is meant to keep its setting, but this has not been checked on a real box. As a precaution SkyCtl notes that you turned serving on and, when it starts, applies it again if Tailscale no longer has it. If the secure address does not answer after a reboot, open Settings, Remote access and tap **Turn on remote access** again, and tell us.
 
 ## For scripts and agents
 

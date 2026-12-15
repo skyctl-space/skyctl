@@ -1,0 +1,3 @@
+#!/bin/sh
+# A stand-in `id -un` for web/e2e/remote.spec.ts: the account the box runs as, so the commands to copy name a fixed one.
+echo skyctl

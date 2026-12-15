@@ -181,6 +181,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Sync**
 :   Telling the mount that where it points now is where a known object is, with the object in the picture (centred, or on a ZWO mount anywhere in view). The mount's pointing model is corrected, so later Go to's land closer. It moves nothing.
 
+**Tailscale and tailnet**
+:   Tailscale links your own devices into a private network, your tailnet, over the internet. With it on, the box has a secure address that only the devices of your tailnet (and machines you share it with) can open. Settings, Remote access sets it up.
+
 **Tracking**
 :   The mount turning at the target's own speed so it stays in the frame instead of drifting out.
 

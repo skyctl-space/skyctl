@@ -1,0 +1,19 @@
+#!/bin/sh
+# A stand-in `systemctl` for web/e2e/remote.spec.ts: starting the helper's install unit "installs" the fake tailscale (copies it into $FAKE_TS_STATE/bin,
+# which is first on the server's PATH). While $FAKE_TS_STATE/install.hold exists the install keeps running (the page shows its progress); with
+# $FAKE_TS_STATE/install.fail it fails the way a box without internet does (exit code 66 of the helper).
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+S="${FAKE_TS_STATE:?FAKE_TS_STATE is not set}"
+echo "systemctl $*" >> "$S/calls.log"
+case "$1" in
+  start)
+    case "$2" in
+      *install*)
+        while [ -f "$S/install.hold" ]; do sleep 0.2; done
+        if [ -f "$S/install.fail" ]; then echo "Job for $2 failed." >&2; exit 1; fi
+        mkdir -p "$S/bin" && cp "$HERE/tailscale" "$S/bin/tailscale" && chmod +x "$S/bin/tailscale" ;;
+      *) exit 0 ;;
+    esac ;;
+  show) echo 66 ;;
+  *) exit 1 ;;
+esac

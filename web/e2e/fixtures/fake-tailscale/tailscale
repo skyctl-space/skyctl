@@ -1,0 +1,24 @@
+#!/bin/sh
+# A stand-in `tailscale` for web/e2e/remote.spec.ts. Never talks to a network. What it answers is in files of $FAKE_TS_STATE that the test writes:
+#   status.json  what `tailscale status --json` prints
+#   serve.json   what `tailscale serve status --json` prints (absent: nothing is served)
+#   login.txt    what `tailscale login` prints (the sign-in link)
+# `serve --bg ... <target>` writes serve.json for the box's own name; `serve --https=443 off` removes it; `logout` makes status.json NeedsLogin.
+# Every call is appended to $FAKE_TS_STATE/calls.log.
+S="${FAKE_TS_STATE:?FAKE_TS_STATE is not set}"
+echo "tailscale $*" >> "$S/calls.log"
+case "$1 $2" in
+  "status --json") cat "$S/status.json" ;;
+  "serve status") cat "$S/serve.json" 2>/dev/null || echo '{}' ;;
+  "login "*|"login")
+    cat "$S/login.txt" >&2
+    sleep 3 ;;
+  "serve --bg")
+    printf '{"Web":{"box.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8081"}}}}}' > "$S/serve.json" ;;
+  "serve --https=443")
+    [ "$3" = off ] && rm -f "$S/serve.json" ;;
+  "logout "|"logout")
+    printf '{"BackendState":"NeedsLogin","AuthURL":"","Self":{}}' > "$S/status.json"
+    echo "Logged out." ;;
+  *) echo "the fake tailscale does not do: $*" >&2; exit 2 ;;
+esac

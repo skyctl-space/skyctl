@@ -1841,3 +1841,14 @@ fieldset.locked:disabled { opacity: .55; }
 }
 
 
+
+/* Settings > Remote access (ADR 0069) */
+.remote-copy { display: flex; gap: .5rem; align-items: center; margin: .4rem 0; }
+.remote-copy .token-text { flex: 1 1 auto; min-width: 0; }
+.remote-copy button { flex: none; white-space: nowrap; }
+.remote-cmds { margin: .4rem 0; padding-left: 1.1rem; }
+.remote-cmds code { overflow-wrap: anywhere; }
+.remote-steps { margin: .4rem 0; padding-left: 1.3rem; }
+.remote-steps li { margin: .35rem 0; }
+.needs.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 9%, var(--surface)); }
+.dev-row select { min-height: var(--tap); }

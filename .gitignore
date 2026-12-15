@@ -19,3 +19,5 @@ playwright-report
 /capture.state
 /logs
 vendor/.cache/
+.e2e-remote-phone
+.e2e-remote-desktop
