@@ -133,6 +133,9 @@ pub struct MountStatus {
     /// `usb` or `ble`, and whether that link is alive (a Bluetooth link can drop; the engine then drops the mount).
     pub link: Option<&'static str>,
     pub link_up: bool,
+    /// Guide pulses that did not end when told to (ZWO: the mount's guide flag stayed on after the stop; the journal has `guide_pulse_stuck` for each).
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub guide_pulses_stuck: u32,
     /// The manual slew speeds this mount offers (multiples of sidereal), from the driver: the UI builds its list from them.
     pub slew_speeds: Vec<f64>,
     /// Whether the driver can search for the mechanical home position (`POST /api/mount/search-home`).
@@ -1153,3 +1156,5 @@ mod profile_tests {
         assert!(PROFILES.iter().all(|p| *p == "other" || profile_object(p).is_some()));
     }
 }
+
+fn is_zero_u32(n: &u32) -> bool { *n == 0 }

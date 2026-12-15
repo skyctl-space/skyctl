@@ -103,7 +103,24 @@ pub struct MountSiteTime {
     pub utc_offset_minutes: Option<i32>,
 }
 
+/// Something a driver saw by itself while watching its own pulses (`Mount::pulse_watch`): the engine puts it in the journal.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MountNote {
+    /// The journal event name (`guide_pulse_stuck`, `mount_moving_not_ours`).
+    pub kind: &'static str,
+    /// How long the move had run when it ended or was noticed.
+    pub ran_ms: u64,
+    /// What ended it (`stop_series_again`, `Q`), or None if nothing did / nothing was sent.
+    pub ended_by: Option<&'static str>,
+}
+
 pub trait Mount: Send {
+    /// Called by the engine on every turn with the clock: a driver whose mount may not end a guide pulse when told to confirms it here (reads
+    /// the mount's own flag shortly after the stop, sends the stop again, then the mount's stop) and says what it found. Only moves of OURS are
+    /// ever stopped. Default: nothing to watch.
+    fn pulse_watch(&mut self, _now: std::time::Instant) -> Vec<MountNote> { Vec::new() }
+    /// How many guide pulses did not end when told to since this driver started (shown in the mount status).
+    fn pulses_stuck(&self) -> u32 { 0 }
     /// Reads the site and the clock the mount holds (read-only: never changes the mount). `None`: this driver cannot read them.
     fn read_site_time(&mut self) -> Result<Option<MountSiteTime>> { Ok(None) }
     /// Tells the mount where and when it is (the official app does this on every connect).
