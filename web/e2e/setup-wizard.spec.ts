@@ -27,7 +27,7 @@ test('a new box opens the wizard at the welcome screen and walks name, mode and 
   await name.fill('')
   const next = page.getByRole('button', { name: 'Next', exact: true })
   await expect(next).toBeDisabled()
-  await expect(page.locator(`#${await next.getAttribute('aria-describedby')}`)).toContainText('Give it a name.')
+  await expect(page.locator(`[id="${await next.getAttribute('aria-describedby')}"]`)).toContainText('Give it a name.')
   await name.fill('Garden scope')
   await expect(page.getByText('12 of 40')).toBeVisible()
   // nothing sticks out sideways, even at 320 px
@@ -39,7 +39,7 @@ test('a new box opens the wizard at the welcome screen and walks name, mode and 
   await expect(page.getByTestId('setup-mode')).toBeVisible()
   const deep = page.getByRole('radio', { name: 'Deep sky' })
   await expect(deep).toBeDisabled()
-  await expect(page.locator(`#${await deep.getAttribute('aria-describedby')}`)).toContainText('Not supported yet')
+  await expect(page.locator(`[id="${await deep.getAttribute('aria-describedby')}"]`)).toContainText('Not supported yet')
   await expect(page.getByRole('radio', { name: 'Solar and planetary' })).toBeChecked()
   expect((await boxState(page)).name).toBe('Garden scope')
   expect((await boxState(page)).setup.step).toBe('mode')

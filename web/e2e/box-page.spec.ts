@@ -41,7 +41,7 @@ test('the mode shows Deep sky greyed with its reason; the box number and the ver
   const pg = page.getByTestId('box-page')
   const deep = pg.getByRole('radio', { name: 'Deep sky' })
   await expect(deep).toBeDisabled()
-  await expect(page.locator(`#${await deep.getAttribute('aria-describedby')}`)).toContainText('Not supported yet')
+  await expect(page.locator(`[id="${await deep.getAttribute('aria-describedby')}"]`)).toContainText('Not supported yet')
   await expect(pg.getByRole('radio', { name: 'Solar and planetary' })).toBeChecked()
   await expect(page.getByTestId('box-id')).toHaveText((await boxState(page)).box_id)
   await expect(pg).toContainText('By name')
@@ -75,7 +75,7 @@ test('the network name is greyed with its reason while a recording runs', async 
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).capture.state).not.toBe('idle')
   const host = page.getByTestId('box-host')
   await expect(host).toBeDisabled()
-  await expect(page.locator(`#${await host.getAttribute('aria-describedby')}`)).toContainText('while a recording runs')
+  await expect(page.locator(`[id="${await host.getAttribute('aria-describedby')}"]`)).toContainText('while a recording runs')
   // renaming the box is not disturbed by a recording
   await expect(page.getByTestId('box-name')).toBeEnabled()
 })

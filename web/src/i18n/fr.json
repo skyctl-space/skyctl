@@ -2196,7 +2196,7 @@
   "setup.step_place": "Où vous observez",
   "setup.steps": "Étapes de la configuration",
   "setup.title": "Configurer SkyCtl",
-  "setup.tour_hint": "Elle ne montre que l’essentiel. Vous pourrez la lancer plus tard avec le ? de l’en-tête.",
+  "setup.tour_hint": "Elle ne montre que l’essentiel. Vous pourrez la lancer plus tard avec le ? de l’en-tête.",
   "setup.tour_title": "Une visite de deux minutes ?",
   "setup.type_example": "Par exemple 45.7640 ou 45 45.8 N",
   "setup.type_help": "L’est est positif. L’ouest et le sud sont négatifs, ou écrivez W et S.",
