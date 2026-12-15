@@ -57,6 +57,8 @@ export interface Step {
   busy: 'run' | 'recording' | null
   /** Why a not-needed or waiting step is so. */
   why: 'no_flat_used' | 'dark_covers_it' | 'needs_flat' | null
+  /** The master saved for this camera is not on this drive (a new drive or folder): a calm "not on this drive", with Choose, Take and Skip as before. */
+  notOnDrive: boolean
 }
 
 export interface LineInput {
@@ -67,6 +69,8 @@ export interface LineInput {
   /** A dark or flat run is going (`capture.state === 'flats'`): which kind, and whether the frames are in and the master is being saved. */
   run: { kind: Kind; saving: boolean } | null
   recording: boolean
+  /** Kinds whose saved master file is not on this drive (`status.darks/flats.not_on_drive`). */
+  notOnDrive?: Partial<Record<Kind, boolean>>
 }
 
 /** The plan of each step as the library carries it (no plan: the best fit). The planet's flat arrives as `skip` with `defaulted` until Automatic is chosen. */
@@ -96,7 +100,7 @@ export function stepStates(i: LineInput): Step[] {
   const files = lib?.files ?? []
   const entry = (f: string | null | undefined) => (f ? files.find((x) => x.file === f) ?? null : null)
   const plan = planOf(lib)
-  const base = (kind: Kind): Step => ({ kind, state: 'todo', file: null, entry: null, match: null, differs: [], cure: null, skipped: plan[kind] === 'skip' || (plan[kind] === 'auto' && !!lib?.plan?.defaulted.includes(kind)), defaulted: !!lib?.plan?.defaulted.includes(kind) && plan[kind] === 'auto', stillApplied: false, busy: i.recording ? 'recording' : i.run ? 'run' : null, why: null })
+  const base = (kind: Kind): Step => ({ kind, state: 'todo', file: null, entry: null, match: null, differs: [], cure: null, skipped: plan[kind] === 'skip' || (plan[kind] === 'auto' && !!lib?.plan?.defaulted.includes(kind)), defaulted: !!lib?.plan?.defaulted.includes(kind) && plan[kind] === 'auto', stillApplied: false, notOnDrive: false, busy: i.recording ? 'recording' : i.run ? 'run' : null, why: null })
   const out: Record<Kind, Step> = { flat: base('flat'), flat_dark: base('flat_dark'), dark: base('dark') }
   if (!i.cameraOpen || !lib) {
     for (const k of KINDS) out[k].state = 'no_camera'
@@ -118,6 +122,7 @@ export function stepStates(i: LineInput): Step[] {
       if (was && was.differs.length) { s.state = 'no_longer_fits'; s.file = was.file; s.entry = was; s.differs = was.differs; s.cure = cureFor(was, was.differs) }
     }
   }
+  for (const kind of ['dark', 'flat'] as const) if (i.notOnDrive?.[kind] && out[kind].state === 'todo') out[kind].notOnDrive = true
   // the flat dark: a dark at the flat's own exposure, needed only when the flat is long
   const fd = out.flat_dark, flat = out.flat, dark = out.dark
   const flatReady = flat.state === 'ready' || flat.state === 'chosen'

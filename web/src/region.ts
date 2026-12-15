@@ -236,3 +236,6 @@ export function dataNote(r: Rect, s: Sensor): string {
 
 /** Client pixels on the picture to sensor pixels (the picture fills its box). */
 export const toSensor = (clientDelta: number, boxSize: number, sensorSize: number) => (clientDelta / boxSize) * sensorSize
+
+/** The region being chosen is not the one the camera reads now: it only takes effect after Apply, a recording started before that uses the old one. */
+export const isPending = (chosen: Rect, applied: Rect | null): boolean => applied != null && (chosen.x !== applied.x || chosen.y !== applied.y || chosen.w !== applied.w || chosen.h !== applied.h)

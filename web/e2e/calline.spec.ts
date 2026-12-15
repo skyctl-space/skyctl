@@ -37,6 +37,17 @@ test('nothing in the library: flat and dark are to do, the flat dark waits for t
   expect(summary(s, false).key).toBe('calline.summary_none')
 })
 
+test('a master saved for this camera that is not on this drive is a calm state, still to do, with the same actions', () => {
+  const s = stepStates(input(lib([], null, null), { notOnDrive: { flat: true, dark: false } }))
+  expect(by(s, 'flat').state).toBe('todo')
+  expect(by(s, 'flat').notOnDrive).toBe(true)
+  expect(by(s, 'dark').notOnDrive).toBe(false)
+  // a master that fits is applied whatever the readout says
+  const fits = stepStates(input(lib([dark], dark.file, null), { notOnDrive: { dark: true } }))
+  expect(by(fits, 'dark').state).toBe('ready')
+  expect(by(fits, 'dark').notOnDrive).toBe(false)
+})
+
 test('no camera: every step says so', () => {
   const s = stepStates(input(null, { cameraOpen: false }))
   expect(s.every((x) => x.state === 'no_camera')).toBe(true)

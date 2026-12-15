@@ -1082,6 +1082,8 @@ pub struct Engine {
     resume_at: Option<Instant>,
     /// When the guiding calibration in use was saved, if it is one restored from an earlier session (not made now): shown on the Track tab (issue #135).
     cal_restored_from: Option<String>,
+    /// When the saved guiding calibration was refused at restore (the pier side rule): shown on the guiding card, not as a notice.
+    cal_refused_from: Option<String>,
     /// The side of the pier the guiding calibration in use is for (measured on it, restored for it, or turned over to it): None when that is not known.
     cal_side: Option<crate::calstore::Side>,
     /// What each guiding correction was expected to do and what the picture did (guidediag.rs): for the event log.
@@ -1431,6 +1433,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         resume_after_flip: None,
         resume_at: None,
         cal_restored_from: None,
+        cal_refused_from: None,
         cal_side: None,
         gdiag: Default::default(),
         resume_after_drop: load_resume(&storage),
@@ -2986,8 +2989,8 @@ impl Engine {
                 (Some(t), Some(n)) => crate::calkey::differences(t, n, crate::calkey::Kind::Flat),
                 _ => Vec::new(),
             };
-            self.status.darks = DarksStatus { available: s.dark.is_some(), applied: s.dark_enabled && s.dark.is_some(), name: s.dark_name.clone(), exposure_us: s.dark_exposure_us, gain: s.dark_gain, matches_camera: dark_differs.is_empty(), differs: dark_differs, load_error: self.pending_cal.iter().find(|p| p.kind == "dark").map(|p| p.why.clone()) };
-            self.status.flats = FlatsStatus { available: s.field.is_some(), applied: s.enabled && s.field.is_some(), name: s.name.clone(), differs: flat_differs, flat_dark: s.flat_dark_name.clone(), load_error: self.pending_cal.iter().find(|p| p.kind == "flat").map(|p| p.why.clone()) };
+            self.status.darks = DarksStatus { available: s.dark.is_some(), applied: s.dark_enabled && s.dark.is_some(), name: s.dark_name.clone(), exposure_us: s.dark_exposure_us, gain: s.dark_gain, matches_camera: dark_differs.is_empty(), differs: dark_differs, load_error: self.pending_cal.iter().find(|p| p.kind == "dark").map(|p| p.why.clone()), not_on_drive: self.pending_cal.iter().any(|p| p.kind == "dark" && p.absent) };
+            self.status.flats = FlatsStatus { available: s.field.is_some(), applied: s.enabled && s.field.is_some(), name: s.name.clone(), differs: flat_differs, flat_dark: s.flat_dark_name.clone(), load_error: self.pending_cal.iter().find(|p| p.kind == "flat").map(|p| p.why.clone()), not_on_drive: self.pending_cal.iter().any(|p| p.kind == "flat" && p.absent) };
         }
         let gp = self.guide_params;
         self.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.pause_guide_while_recording };
@@ -3001,6 +3004,7 @@ impl Engine {
         self.status.guiding.held = self.guide_hold.is_some();
         self.status.guiding.dead_reckoning = self.dead.is_some();
         self.status.guiding.calibration_from = if self.calibration.is_some() { self.cal_restored_from.clone() } else { None };
+        self.status.guiding.calibration_refused = if self.calibration.is_none() { self.cal_refused_from.clone() } else { None };
         self.status.session_log = SessionLogStatus { lost_frames: self.save_lost, lost_saved: self.lost_saved, enabled: self.slog.enabled(), lines: self.slog.lines, frames: self.slog.frames, bytes: self.slog.bytes, file: self.slog.file_name() };
         self.status.capture.eta_s = self.capture_eta();
         self.status.capture.home_when_done = matches!(&self.job, Job::Capture(j) if j.home_when_done);
@@ -4953,7 +4957,8 @@ impl Engine {
             (None, plan) => {
                 let why = match plan { crate::calstore::Restore::Refuse(w) => w, _ => "it could not be used".into() };
                 self.event("calibration_not_restored", json!({ "at": r.at, "why": why }));
-                self.notice_key("warning", "notice.the_guiding_calibration_from_was_not", &[("when", when.to_string()), ("why", why.to_string())]);
+                // a refusal at a new session is normal (ADR 0037): the journal has it and the guiding card says it; no warning
+                self.cal_refused_from = Some(when);
             }
         }
     }
@@ -5139,7 +5144,7 @@ impl Engine {
         let plan = crate::memory::plan_buffer(frame_bytes, self.buffer_mb, m.available_mb, crate::memory::stacker_headroom_mb(&m), hint);
         self.buffer_cap = plan.frames;
         self.event("buffer_sized", json!({ "frames": plan.frames, "frame_mb": frame_bytes as f64 / 1048576.0, "configured_mb": self.buffer_mb, "available_mb": m.available_mb,
-            "stacker_headroom_mb": crate::memory::stacker_headroom_mb(&m), "burst_frames": hint, "two_bursts_frames": plan.two_bursts, "holds_two_bursts": plan.holds_two, "limit": plan.limit }));
+            "stacker_headroom_mb": crate::memory::stacker_headroom_mb(&m), "stacker_private_peak_mb": m.stacker_private_peak_mb, "stacker_peak_mb": m.stacker_peak_mb, "burst_frames": hint, "two_bursts_frames": plan.two_bursts, "holds_two_bursts": plan.holds_two, "limit": plan.limit }));
         if !plan.holds_two {
             let text = crate::memory::too_small_text(&plan, frame_bytes, hint.unwrap_or(0.0), m.available_mb);
             self.notice("warning", text);
@@ -8681,7 +8686,7 @@ impl Engine {
                 enabled: entry.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true),
                 exposure_us: entry.get("exposure_us").and_then(|v| v.as_f64()),
                 gain: entry.get("gain").and_then(|v| v.as_f64()),
-                why: String::new(),
+                ..Default::default()
             };
             self.try_load_master(p, &key);
         }
@@ -8712,6 +8717,7 @@ impl Engine {
             }
             Err(e) => {
                 p.why = e;
+                p.absent = crate::calstore::master_absent(&self.storage.dir(), &p.rel);
                 // a live master of this kind that is the one named is not missing anything
                 let live_same = { let s = self.flat.lock().unwrap(); if p.kind == "flat" { s.name.as_deref() == Some(p.rel.as_str()) } else { s.dark_name.as_deref() == Some(p.rel.as_str()) } };
                 if live_same {
@@ -8722,7 +8728,8 @@ impl Engine {
                 if let Some(i) = was { self.pending_cal.remove(i); }
                 if !told {
                     log::warn!("{label}: cannot load {}: {}", p.rel, p.why);
-                    self.notice_key("warning", "notice.your_could_not_be_loaded_it", &[("label", label.to_string()), ("why", p.why.to_string())]);
+                    // a file that is not there (a new drive) is a calm state on the darks and flats line; a file that is there and cannot be read warns
+                    if !p.absent { self.notice_key("warning", "notice.your_could_not_be_loaded_it", &[("label", label.to_string()), ("why", p.why.to_string())]); }
                     self.event("calibration_load_failed", json!({ "kind": label, "master": p.rel, "camera": key, "why": p.why }));
                 }
                 self.pending_cal.push(p);
@@ -8738,7 +8745,7 @@ impl Engine {
         }
         self.pending_cal_at = Instant::now();
         let Some(key) = self.cal_camera.clone() else { return };
-        let todo: Vec<PendingCal> = self.pending_cal.iter().map(|p| PendingCal { kind: p.kind, rel: p.rel.clone(), enabled: p.enabled, exposure_us: p.exposure_us, gain: p.gain, why: String::new() }).collect();
+        let todo: Vec<PendingCal> = self.pending_cal.iter().map(|p| PendingCal { kind: p.kind, rel: p.rel.clone(), enabled: p.enabled, exposure_us: p.exposure_us, gain: p.gain, ..Default::default() }).collect();
         for p in todo {
             self.try_load_master(p, &key);
         }
@@ -9023,6 +9030,7 @@ struct CurStack {
 }
 
 /// A burst handed to the stacker that has not been answered yet.
+#[derive(Default)]
 struct PendingCal {
     kind: &'static str,
     rel: String,
@@ -9030,6 +9038,8 @@ struct PendingCal {
     exposure_us: Option<f64>,
     gain: Option<f64>,
     why: String,
+    /// The file is not there (another drive, or the folder is gone): normal at a new session, shown on the line, not as a warning.
+    absent: bool,
 }
 
 struct StackJob {
@@ -11204,10 +11214,12 @@ mod calibration_load_and_stop_tests {
         std::fs::write(dir.join("cfg.json"), saved_dark(rel)).unwrap();
         let h = spawn_in(&dir);
         h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
-        until(&h, 5.0, "the warning", |s| s.notices.iter().any(|n| n.level == "warning" && n.text.contains("Your dark could not be loaded"))).await;
+        // a file that is not there (a new drive) is a calm state on the line, not a warning
+        until(&h, 5.0, "not on this drive", |s| s.darks.not_on_drive).await;
         let s = h.status.borrow().clone();
         assert!(!s.darks.available);
         assert!(s.darks.load_error.is_some(), "the readout says why");
+        assert!(!s.notices.iter().any(|n| n.level == "warning"), "no warning for a master that is simply not on this drive");
 
         // the drive comes back: the dark is loaded by itself and the owner is told
         write_master(&dir, rel);
@@ -11216,6 +11228,22 @@ mod calibration_load_and_stop_tests {
         let s = h.status.borrow().clone();
         assert_eq!(s.darks.name.as_deref(), Some(rel));
         assert!(s.darks.load_error.is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A file that is there and cannot be read is a real problem: it still warns (and is not "not on this drive").
+    #[tokio::test]
+    async fn a_saved_master_that_is_there_but_unreadable_still_warns() {
+        let dir = fresh_dir("corrupt");
+        let rel = "calibration/darks/bad_master.png";
+        std::fs::write(dir.join("cfg.json"), saved_dark(rel)).unwrap();
+        let path = dir.join("data").join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"not a picture").unwrap();
+        let h = spawn_in(&dir);
+        h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+        until(&h, 5.0, "the warning", |s| s.notices.iter().any(|n| n.level == "warning" && n.text.contains("Your dark could not be loaded"))).await;
+        assert!(!h.status.borrow().darks.not_on_drive);
         let _ = std::fs::remove_dir_all(dir);
     }
 

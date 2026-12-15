@@ -138,6 +138,13 @@ pub fn restore(file: &Path, ctx: &Context, now_unix: i64, side_now: Option<Side>
     Some(Restored { cal, at: s.at, plan })
 }
 
+/// A saved dark or flat master whose file (and its float `_master.fits`) is not under the capture folder: the drive or folder it was on is
+/// not there. At a new session that is normal and is not a warning; a file that is there and cannot be read is (`engine::try_load_master`).
+pub fn master_absent(root: &Path, rel: &str) -> bool {
+    let Ok(p) = crate::files::resolve(root, rel) else { return false };
+    !p.exists() && !skyctl_stack::master::master_path(&skyctl_stack::master::stem_of(&p)).exists()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

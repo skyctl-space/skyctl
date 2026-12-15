@@ -635,6 +635,7 @@
             "description": "Direct writes (O_DIRECT) for recordings: the setting, and whether the last recording used them."
           },
           "disk_mb_s": {
+            "description": "MB/s handed to the file system over the last 5 s of the recording (comparable with the camera's rate; not a drive benchmark).",
             "format": "double",
             "type": "number"
           },
@@ -1087,13 +1088,18 @@
               "string",
               "null"
             ]
+          },
+          "not_on_drive": {
+            "description": "The saved master's file is not on this drive (a new drive or folder): a calm state, not an error. Absent when false.",
+            "type": "boolean"
           }
         },
         "required": [
           "applied",
           "available",
           "differs",
-          "matches_camera"
+          "matches_camera",
+          "not_on_drive"
         ],
         "type": "object"
       },
@@ -1445,12 +1451,17 @@
               "string",
               "null"
             ]
+          },
+          "not_on_drive": {
+            "description": "The saved master's file is not on this drive (a new drive or folder): a calm state, not an error. Absent when false.",
+            "type": "boolean"
           }
         },
         "required": [
           "applied",
           "available",
-          "differs"
+          "differs",
+          "not_on_drive"
         ],
         "type": "object"
       },
@@ -1938,6 +1949,13 @@
               "null"
             ]
           },
+          "calibration_refused": {
+            "description": "When the saved calibration found at a new session was refused (it may be for the other side of the pier): calibrate before guiding. Absent when none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "correction_held": {
             "description": "A correction is being held back right now because frames are being captured.",
             "type": "boolean"
@@ -2183,6 +2201,23 @@
             ]
           },
           "stacker_peak_mb": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stacker_private_mb": {
+            "description": "The stacker's PRIVATE memory (`RssAnon`: what it allocated itself, not the pages of the shared ring it maps, which are already counted as the ring), now and the highest sampled since it started. The headroom is made from these, not from the two above (2026-12-15: the ring's 4.9 GB counted twice shrank the next buffer to a sixth).",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stacker_private_peak_mb": {
             "format": "uint64",
             "minimum": 0.0,
             "type": [

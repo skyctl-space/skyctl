@@ -101,6 +101,8 @@ jobs:
         run: scripts/rename-to-skyctl.sh --check
       - name: The filters that decide which checks a pull request runs (sample cases)
         run: scripts/test-ci-needs-long-checks.sh
+      - name: The package's migration of the old default SKYCTL_BIND=0.0.0.0:8080 (ADR 0063, addendum)
+        run: sh scripts/test-postinst-bind-migration.sh
       - name: The MCP server for agents (against a mock Pi that serves the committed API description)
         run: python3 scripts/test_skyctl_mcp.py
       - name: The diagnostic collector (what it removes, that a bare machine still gives a bundle)

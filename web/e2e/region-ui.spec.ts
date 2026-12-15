@@ -394,3 +394,29 @@ test.describe('layout', () => {
     await expect(page.locator('.zoomed')).toHaveCSS('transform', /matrix\(1, 0, 0, 1, 0, 0\)|none/)
   })
 })
+
+// A region chosen but not applied is not what the camera reads: a recording started now would use the old one (issue #429).
+test.describe('not applied yet', () => {
+  test('the panel says so while the box differs from the camera\'s region, and stop saying so after Apply or Full frame', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await enter(page)
+    // the camera reads the whole sensor, the box starts as the centred half: not applied yet
+    const result = page.getByTestId('region-result')
+    await expect(result).toHaveAttribute('data-pending', 'true')
+    await expect(page.getByTestId('region-pending')).toHaveText('Not applied yet')
+    await expect(result).toContainText('Will read 640 × 480 at 320, 240')
+    expect((await roiNow(page)).width).toBe(SW) // and the camera still reads the whole frame
+    // the box back on the whole sensor is what the camera reads: nothing to apply
+    await page.getByRole('button', { name: 'Full frame' }).click()
+    await expect(result).toHaveAttribute('data-pending', 'false')
+    await expect(page.getByTestId('region-pending')).toHaveCount(0)
+    // a new change is pending again, and Apply makes it the camera's
+    await page.locator('#region-w').fill('640')
+    await page.locator('#region-w').press('Enter')
+    await expect(result).toHaveAttribute('data-pending', 'true')
+    await page.getByRole('button', { name: 'Apply region' }).click()
+    await expect(page.getByTestId('region-panel')).toHaveCount(0)
+    await expect.poll(async () => (await roiNow(page)).width).toBe(640)
+  })
+
+})

@@ -45,3 +45,12 @@ first thing a person types, so it must be short and unique.
 `http://<name>.local` works with no port on a fresh install. The unit file and the package scripts change, so the clean-container install tests
 and the owner's Pi check matter more than the unit tests. A phone that cannot resolve `.local` names (an Android 11 phone, a VPN on) still needs
 the IP, which the page shows beside the name. The tailnet name of the later remote-access slice is a third address, not a replacement.
+
+## Addendum (2026-12-15): a box upgraded from an old package
+
+Old packages wrote an active `SKYCTL_BIND=0.0.0.0:8080` (before 0.25 `RUSTFLARE_BIND`, which the 0.25 move copied to that line) into `/etc/default/skyctl`, a conffile that
+`apt` keeps on an upgrade. By decision 2 an explicit `SKYCTL_BIND` wins, so such a box never took port 80. The postinst now comments that line out, once,
+when it is EXACTLY `SKYCTL_BIND=0.0.0.0:8080` (spaces and quotes allowed) and is the only active bind line, with a comment saying the package did it and why; it logs one
+line. Any other value (another port or address, a second line, a `RUSTFLARE_BIND`) is the person's choice and is left alone, and the marker comment keeps the
+migration from running twice (a person who sets the old value again afterwards keeps it). The service is restarted by the postinst as for any upgrade.
+`scripts/test-postinst-bind-migration.sh` runs the function on temporary files in CI. Not yet tried through `apt` on a real Pi.
