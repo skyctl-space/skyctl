@@ -40,6 +40,7 @@ fn boxed(name: &str) -> T {
     let dir = tmp(name);
     let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
     let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+    storage.protect(&dir.join("state"));
     let acc = Access::new(&dir.join("state"), h.journal.clone());
     let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), opts: Options { test_routes: true, ..Default::default() }, access: acc.clone() }, dir.clone());
     T { app, acc, h, dir }
@@ -1035,4 +1036,67 @@ async fn argon_checks_run_two_at_a_time_and_a_long_queue_is_refused() {
     }
     assert_eq!(most.load(Ordering::SeqCst), crate::access_http::ARGON_AT_ONCE, "at most two checks at once");
     assert_eq!(refused, total - crate::access_http::ARGON_QUEUE, "what does not fit the queue is refused (busy), the rest is served");
+}
+
+// ====================================================================================================================================
+// review of #507, B2: the file routes never reach the box's own files
+
+#[tokio::test]
+async fn a_device_cannot_point_the_capture_folder_at_the_boxs_own_files_or_read_or_delete_them() {
+    let t = boxed("b2");
+    let admin = t.set_password(PW).await;
+    let phone = t.pair(&admin, "phone").await;
+    let (token, _) = t.token(&admin).await;
+    let bearer = format!("Bearer {token}");
+    let state = t.dir.join("state");
+    assert!(state.join("auth.json").exists());
+    t.acc.record("security.canary", None, None, json!({}));
+    let put = |who: (&'static str, String), path: String| {
+        let t = &t;
+        async move { t.send("PUT", "/api/storage", &[(who.0, who.1.as_str()), ("origin", ORIGIN)], Some(json!({ "path": path }))).await }
+    };
+    for who in [("cookie", phone.clone()), ("authorization", bearer.clone()), ("cookie", admin.clone())] {
+        // the state folder, what holds it, its audit folder, and a way round with ..
+        for p in [state.clone(), t.dir.clone(), t.dir.parent().unwrap().to_path_buf(), state.join("audit"), state.join("x").join("..")] {
+            let r = put(who.clone(), p.display().to_string()).await;
+            assert!(r.status == StatusCode::BAD_REQUEST || r.status == StatusCode::FORBIDDEN, "{who:?} {}: {} {}", p.display(), r.status, r.text);
+        }
+    }
+    // a device may choose a folder of the Pi's own disk, not another one; an admin may choose any that is safe
+    let inside = t.dir.join("data").join("chosen");
+    assert_eq!(put(("cookie", phone.clone()), inside.display().to_string()).await.status, StatusCode::OK);
+    let elsewhere = t.dir.join("elsewhere");
+    assert_eq!(put(("cookie", phone.clone()), elsewhere.display().to_string()).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(put(("authorization", bearer.clone()), "/etc".to_string()).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(put(("cookie", admin.clone()), elsewhere.display().to_string()).await.status, StatusCode::OK);
+    // through a link: the capture folder holds a link to the state folder
+    let data = t.acc.store.dir().parent().unwrap().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    assert_eq!(put(("cookie", admin.clone()), data.display().to_string()).await.status, StatusCode::OK);
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&state, data.join("link")).unwrap();
+        for p in ["/files/link/auth.json", "/files/link/audit/x.jsonl", "/files/link/reset-code.json", "/files/.hidden", "/files/a/../../state/auth.json"] {
+            for who in [("cookie", phone.clone()), ("authorization", bearer.clone())] {
+                let r = t.send("GET", p, &[(who.0, who.1.as_str())], None).await;
+                assert!(r.status != StatusCode::OK && !r.text.contains("argon2"), "{p}: {} {}", r.status, r.text);
+            }
+        }
+        let del = t.send("POST", "/api/files/delete", &[("cookie", &phone), ("origin", ORIGIN)], Some(json!({ "path": "link/auth.json", "confirm": true }))).await;
+        assert_eq!(del.status, StatusCode::BAD_REQUEST, "{}", del.text);
+        assert!(state.join("auth.json").exists());
+        // the settings and the other files of the state folder too
+        let r = t.send("GET", "/files/link/skyctl.json", &[("cookie", &phone)], None).await;
+        assert_ne!(r.status, StatusCode::OK);
+        // an ordinary capture is served
+        std::fs::write(data.join("day.txt"), "a capture").unwrap();
+        let r = t.send("GET", "/files/day.txt", &[("cookie", &phone)], None).await;
+        assert_eq!((r.status, r.text.as_str()), (StatusCode::OK, "a capture"));
+    }
+    // whatever a device can fetch, none of it is the text of the access file
+    let mut all = String::new();
+    for p in ["/api/files/list?path=", "/api/files/stats", "/api/storage"] {
+        all += &t.send("GET", p, &[("cookie", &phone)], None).await.text;
+    }
+    assert!(!all.contains("argon2") && !all.contains("password\""));
 }

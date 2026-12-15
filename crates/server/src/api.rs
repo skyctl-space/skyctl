@@ -911,8 +911,12 @@ async fn mjpeg(State(st): State<AppState>, axum::extract::Query(q): axum::extrac
 
 /// Serves a capture file from the *current* storage directory (it can change at run time).
 async fn download(State(st): State<AppState>, axum::extract::Path(path): axum::extract::Path<String>, req: axum::extract::Request) -> Res {
-    if path.split('/').any(|c| c == ".." || c.is_empty()) {
+    if path.split('/').any(|c| c == ".." || c.is_empty() || c.starts_with('.')) {
         return StatusCode::BAD_REQUEST.into_response();
+    }
+    // never the box's own files, whatever the capture folder is or links to
+    if st.storage.is_protected(&st.storage.dir().join(&path)) {
+        return StatusCode::NOT_FOUND.into_response();
     }
     let (mut parts, body) = req.into_parts();
     parts.uri = match format!("/{path}").parse() {
@@ -972,14 +976,15 @@ async fn storage_get(State(st): State<AppState>) -> Json<Value> {
 
 #[derive(Deserialize)]
 struct StoragePath { path: String }
-async fn storage_put(State(st): State<AppState>, Json(b): Json<StoragePath>) -> Res {
+async fn storage_put(State(st): State<AppState>, axum::Extension(who): axum::Extension<crate::access_http::Principal>, Json(b): Json<StoragePath>) -> Res {
     if st.engine.status.borrow().capture.state != "idle" {
         return (StatusCode::CONFLICT, Json(json!({ "error": "a capture is running" }))).into_response();
     }
     let s = st.storage.clone();
-    match tokio::task::spawn_blocking(move || s.select(std::path::Path::new(&b.path))).await {
+    let admin = who.is_admin();
+    match tokio::task::spawn_blocking(move || s.select_as(std::path::Path::new(&b.path), admin)).await {
         Ok(Ok(info)) => Json(json!(info)).into_response(),
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        Ok(Err(e)) => (if e.starts_with("only an admin") { StatusCode::FORBIDDEN } else { StatusCode::BAD_REQUEST }, Json(json!({ "error": e }))).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
     }
 }
@@ -1262,6 +1267,9 @@ async fn file_delete(State(st): State<AppState>, Json(b): Json<DeleteBody>) -> R
         return (StatusCode::CONFLICT, Json(json!({ "error": "a capture is running or still writing" }))).into_response();
     }
     let root = st.storage.dir();
+    if crate::files::resolve(&root, &b.path).is_ok_and(|p| st.storage.is_protected(&p)) {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "this belongs to the box itself and is not a capture" }))).into_response();
+    }
     match tokio::task::spawn_blocking(move || crate::files::delete(&root, &b.path)).await {
         Ok(Ok(freed)) => Json(json!({ "freed": freed })).into_response(),
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),

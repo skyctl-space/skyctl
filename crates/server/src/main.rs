@@ -153,6 +153,7 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     }
     // who may call what (ADRs 0064 to 0067): its files live next to the settings (/var/lib/skyctl in the package), 0600
     let state_dir = access_cli::state_dir(args.state_dir.as_deref(), storage.config_file());
+    storage.protect(&state_dir);
     let access = access_http::Access::new(&state_dir, handle.journal.clone());
     access.import_env_password(&args.password);
     match access.state() {
