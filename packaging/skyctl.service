@@ -1,6 +1,6 @@
 [Unit]
 Description=SkyCtl solar and planetary imaging server
-Documentation=https://github.com/ddompe/rustflare
+Documentation=https://github.com/skyctl-space/skyctl
 After=network-online.target
 Wants=network-online.target
 

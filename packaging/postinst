@@ -5,7 +5,7 @@ configure)
     MIGRATED=0
     RENAME_FAILED=0
     # the apt line a person who follows the manual's recipe gets from the migration below (the address changes with the move of the repository)
-    NEW_SOURCE_URL="https://ddompe.github.io/rustflare"
+    NEW_SOURCE_URL="https://skyctl-space.github.io/skyctl"
     # rustflare-legacy:begin
     # ---- Coming from the package of the old name (RustFlare, up to 0.24), ADR 0059. Every step is safe to run twice and does nothing on a fresh install.
     # The units of the old name must not be running while the account and the folders change names. (The transitional package, or the old prerm when

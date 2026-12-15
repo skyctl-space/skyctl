@@ -31,7 +31,7 @@ A clear night with a planet (Saturn or Jupiter, Mars when it is up) on the ASI53
 - [ ] A burst of 60 to 90 seconds in a region of about 512 x 512 at 16-bit (the drive writes fast enough on USB 3; keep bursts under the buffer).
 - [ ] After each burst, make a stack (or stack from memory): it is **colour**, the colours are plausible (the stack is not white balanced), no checkerboard or zipper pattern, no colour fringes on the limb.
 - [ ] The stack's FITS header says it is colour and which Bayer pattern.
-- **Passed when:** a real colour burst stacks cleanly. This closes [#369](https://github.com/ddompe/rustflare/issues/369) (with a Player One Uranus-C Pro or the ASI533MC).
+- **Passed when:** a real colour burst stacks cleanly. This closes [#369](https://github.com/skyctl-space/skyctl/issues/369) (with a Player One Uranus-C Pro or the ASI533MC).
 
 ## 5. Seeing across bursts (#122)
 
@@ -47,7 +47,7 @@ A clear night with a planet (Saturn or Jupiter, Mars when it is up) on the ASI53
 
 ## 8. If time allows (not wanted for 1.0)
 
-- [ ] Plate solving at a shorter focal length with the longer Still exposure ([#225](https://github.com/ddompe/rustflare/issues/225)); Moon in the same night: use the [Moon checklist](session-moon.md).
+- [ ] Plate solving at a shorter focal length with the longer Still exposure ([#225](https://github.com/skyctl-space/skyctl/issues/225)); Moon in the same night: use the [Moon checklist](session-moon.md).
 
 ## After the session
 

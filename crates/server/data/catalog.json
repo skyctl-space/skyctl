@@ -808,7 +808,7 @@
       "adc_bits": 12,
       "notes": "The name, resolution, pixel size, mono flag and 12-bit RAW are what libtoupcam 60 (Toupcam_EnumV2) reports for the camera tried on 2026-12-10, a USB 2 camera (480 Mbit/s); the sensor size is resolution times pixel size. Not cooled (no TEC flag). The SDK's model code is kept as the name: the maker's product name for it was not checked.",
       "sources": [
-        "https://github.com/ddompe/rustflare/blob/main/docs/project/2026-12-10-device-trial.md"
+        "https://github.com/skyctl-space/skyctl/blob/main/docs/project/2026-12-10-device-trial.md"
       ]
     }
   ],

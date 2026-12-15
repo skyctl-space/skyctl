@@ -4,7 +4,7 @@ An update restarts the service, so do not update in the middle of an observation
 
 ## With a downloaded package
 
-Each release has a package for the Raspberry Pi (arm64) and one for an x86-64 Linux computer (amd64), and a checksum file, on the [releases page](https://github.com/ddompe/rustflare/releases). Download both, check, install:
+Each release has a package for the Raspberry Pi (arm64) and one for an x86-64 Linux computer (amd64), and a checksum file, on the [releases page](https://github.com/skyctl-space/skyctl/releases). Download both, check, install:
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS      # the .deb must say OK
@@ -21,13 +21,13 @@ SkyCtl was called RustFlare up to version 0.24. Version 0.25 is the first under 
 ```sh
 sudo systemctl stop rustflare rustflare-stack            # stop the old service
 sudo cp -a /etc/default/rustflare /root/rustflare.default.bak 2>/dev/null; sudo tar czf /root/rustflare-state.tgz --exclude=rustflare/captures -C /var/lib rustflare   # a backup of the settings (not the recordings)
-curl -fsSL https://ddompe.github.io/rustflare/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+curl -fsSL https://skyctl-space.github.io/skyctl/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://skyctl-space.github.io/skyctl stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
 sudo rm -f /etc/apt/sources.list.d/rustflare.list
 sudo apt update && sudo apt install skyctl
 ```
 
-(Someone who never reads this is moved by `sudo apt update && sudo apt full-upgrade` from the old address; that also installs a small package called `rustflare` that only keeps the old command names working.)
+**A box that still has the old apt line** (`deb ... https://ddompe.github.io/rustflare stable main`, from the manual of the old name) keeps it, and keeps running the version it has, until its first upgrade. That address no longer belongs to the project's own site: for three months (after the release of 0.25) a small signed copy of the repository is served there, holding the current `skyctl` and the small package `rustflare` that makes apt move the box. So `sudo apt update && sudo apt full-upgrade` on such a box installs both (use `full-upgrade`: a plain `apt upgrade` keeps back a package that needs a new one), and the package then rewrites the old line to the new address. After the three months the old address stops answering and a box that has not been upgraded sees an error on `apt update` for that source: do the steps above then, the new address works already. <!-- rustflare-legacy -->
 
 **What the package does for you:** the service account `rustflare` is renamed `skyctl` with the same user number (so every file it owns stays its own), `/var/lib/rustflare` becomes `/var/lib/skyctl` (a link is left at the old path), the settings you had in `/etc/default/rustflare` go to `/etc/default/skyctl` under their new names, the login you chose with `rustflare-user` is kept, the permission files are replaced, and the services are switched on again (left off if you had switched the old one off).
 
@@ -57,8 +57,8 @@ If the service restarts while a real camera is tracking (an update, a crash, a r
 With the repository, the Pi installs and upgrades SkyCtl with plain `apt`, and every package is checked against the project's signature. Set it up once on each Pi:
 
 ```sh
-curl -fsSL https://ddompe.github.io/rustflare/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+curl -fsSL https://skyctl-space.github.io/skyctl/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://skyctl-space.github.io/skyctl stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
 sudo apt update && sudo apt install skyctl
 ```
 

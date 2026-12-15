@@ -253,7 +253,7 @@ for n in files:
     if not any(m is n for m in merged):
         merged.append(n)
 files = merged
-json.dump({"repo": "ddompe/rustflare", "release_tag": tag, "files": files}, open(old, "w"), indent=2)
+json.dump({"repo": "skyctl-space/skyctl", "release_tag": tag, "files": files}, open(old, "w"), indent=2)
 open(old, "a").write("\n")
 PY
 
@@ -264,9 +264,9 @@ echo
 echo "Manifest rewritten: vendor/sdk-manifest.json (review the diff, commit it). The owner then uploads the assets (this script uploads nothing):"
 echo
 if [ "$ADD_ONLY" = 1 ]; then
-  echo "  gh release upload $TAG $OUT/* --repo ddompe/rustflare      # ADDS to the existing release $TAG (--clobber only to replace an asset)"
+  echo "  gh release upload $TAG $OUT/* --repo skyctl-space/skyctl      # ADDS to the existing release $TAG (--clobber only to replace an asset)"
 else
-  echo "  gh release create $TAG --repo ddompe/rustflare --prerelease --title \"$TAG (vendor SDK libraries)\" \\"
+  echo "  gh release create $TAG --repo skyctl-space/skyctl --prerelease --title \"$TAG (vendor SDK libraries)\" \\"
   echo "     --notes \"Vendor SDK libraries used by the .deb packages; sha256 in vendor/sdk-manifest.json. Not source: do not download for use.\" \\"
   echo "     --target main $OUT/*"
 fi

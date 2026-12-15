@@ -16,8 +16,8 @@ A mini PC or a laptop is a stronger observatory computer than a Pi: real USB 3 p
 On the computer (the architecture in the sources line is filled in for you):
 
 ```sh
-curl -fsSL https://ddompe.github.io/rustflare/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+curl -fsSL https://skyctl-space.github.io/skyctl/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://skyctl-space.github.io/skyctl stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
 sudo apt update && sudo apt install skyctl
 ```
 

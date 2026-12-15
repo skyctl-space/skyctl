@@ -231,7 +231,7 @@ test.describe('the flip timeline on the screen', () => {
     await expect(card).toBeVisible()
     await expect(strip).toHaveAttribute('aria-expanded', 'true')
     const more = card.getByRole('link', { name: 'Read more' })
-    await expect(more).toHaveAttribute('href', 'https://github.com/ddompe/rustflare/blob/main/docs/guide/aim.md#meridian-flip')
+    await expect(more).toHaveAttribute('href', 'https://github.com/skyctl-space/skyctl/blob/main/docs/guide/aim.md#meridian-flip')
     const web = card.getByRole('link', { name: /^Search the web/ })
     await expect(web).toHaveAttribute('href', /^https:\/\/www\.google\.com\/search\?q=what%20is%20a%20meridian%20flip%20german%20equatorial%20mount$/)
     for (const l of [more, web]) { await expect(l).toHaveAttribute('target', '_blank'); await expect(l).toHaveAttribute('rel', 'noopener noreferrer') }

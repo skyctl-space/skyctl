@@ -56,12 +56,12 @@ The case to catch: light returning dimly after the picture was dark for more tha
 
 ## 5. Along the way, if there is time (not gates)
 
-- [ ] **The stacker's speed while the camera streams ([#90](https://github.com/ddompe/rustflare/issues/90)).** The same burst stacked twice, once with the camera idle and once while it streams (a sequence running, the stacker working between bursts): compare the seconds per frame and the cores used in the stacker's log (`stack.jsonl`, the `job` lines: `wall_s`, `frames`, `cpu_cores_used`, `core_busy_pct`, and `during.recorder_states`). The issue says about a third slower while streaming; write down the two numbers, the cores each ran on and the temperature and clock (`freq_mhz`). Today's logs cannot answer it: only one job ran while streaming and the others were different burst sizes.
+- [ ] **The stacker's speed while the camera streams ([#90](https://github.com/skyctl-space/skyctl/issues/90)).** The same burst stacked twice, once with the camera idle and once while it streams (a sequence running, the stacker working between bursts): compare the seconds per frame and the cores used in the stacker's log (`stack.jsonl`, the `job` lines: `wall_s`, `frames`, `cpu_cores_used`, `core_busy_pct`, and `during.recorder_states`). The issue says about a third slower while streaming; write down the two numbers, the cores each ran on and the temperature and clock (`freq_mhz`). Today's logs cannot answer it: only one job ran while streaming and the others were different burst sizes.
 - [ ] A restart of the service in the middle of a sequence: it carries on by itself at the next burst number (ADR 0034).
-- [ ] The stacker survives four or five pause and resume cycles of one recording ([#380](https://github.com/ddompe/rustflare/issues/380)).
-- [ ] After the flats: *Take flat darks*, and a new stack has `FLATDARK = T` ([#382](https://github.com/ddompe/rustflare/issues/382)).
-- [ ] Eject the drive with the camera open, then put it back ([#379](https://github.com/ddompe/rustflare/issues/379)).
-- [ ] In Files, select 300 or more items and download them ([#381](https://github.com/ddompe/rustflare/issues/381)).
+- [ ] The stacker survives four or five pause and resume cycles of one recording ([#380](https://github.com/skyctl-space/skyctl/issues/380)).
+- [ ] After the flats: *Take flat darks*, and a new stack has `FLATDARK = T` ([#382](https://github.com/skyctl-space/skyctl/issues/382)).
+- [ ] Eject the drive with the camera open, then put it back ([#379](https://github.com/skyctl-space/skyctl/issues/379)).
+- [ ] In Files, select 300 or more items and download them ([#381](https://github.com/skyctl-space/skyctl/issues/381)).
 
 ## 6. The end of the session (#155), last
 

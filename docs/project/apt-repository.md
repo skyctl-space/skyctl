@@ -22,26 +22,26 @@ How the maintainer publishes the signed apt repository. Using it on a Pi is desc
 
 3. **Turn on Pages**: Settings > Pages > Source: **GitHub Actions**.
 
-4. **Publish**: push a release tag (`git tag v0.2.7 && git push origin v0.2.7`, matching the version in `Cargo.toml`). The *Release* workflow builds the `.deb`; the *Apt repository* workflow then rebuilds and signs the repository and deploys it to `https://ddompe.github.io/rustflare/`. You can also start *Apt repository* by hand from the Actions tab.
+4. **Publish**: push a release tag (`git tag v0.2.7 && git push origin v0.2.7`, matching the version in `Cargo.toml`). The *Release* workflow builds the `.deb`; the *Apt repository* workflow then rebuilds and signs the repository and deploys it to `https://skyctl-space.github.io/skyctl/`. You can also start *Apt repository* by hand from the Actions tab.
 
 ## On each Pi or Linux computer
 
 ```
-curl -fsSL https://ddompe.github.io/rustflare/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://ddompe.github.io/rustflare stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+curl -fsSL https://skyctl-space.github.io/skyctl/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://skyctl-space.github.io/skyctl stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
 sudo apt update && sudo apt install skyctl
 ```
 
 Afterwards `sudo apt update && sudo apt upgrade` updates SkyCtl along with the system.
 
-**One pool and one `Packages` file per architecture** (`pool/main/arm64`, `pool/main/amd64`, `dists/stable/main/binary-arm64` and `binary-amd64`), and `Architectures: arm64 amd64` in the signed `Release`. Releases before 0.14.0 have no amd64 package, so the amd64 list starts at 0.14.0. After the first release with both, check that `https://ddompe.github.io/rustflare/dists/stable/main/binary-amd64/Packages` lists it. As before, an update restarts the service, so do not upgrade in the middle of an observation.
+**One pool and one `Packages` file per architecture** (`pool/main/arm64`, `pool/main/amd64`, `dists/stable/main/binary-arm64` and `binary-amd64`), and `Architectures: arm64 amd64` in the signed `Release`. Releases before 0.14.0 have no amd64 package, so the amd64 list starts at 0.14.0. After the first release with both, check that `https://skyctl-space.github.io/skyctl/dists/stable/main/binary-amd64/Packages` lists it. As before, an update restarts the service, so do not upgrade in the middle of an observation.
 
 ## The rename to SkyCtl: two package names, the old address, the old key file
 
 <!-- rustflare-legacy:begin -->
 The repository lists both package names (ADR 0059): `skyctl` for each architecture, and the old name's packages (`rustflare_*` of every release, and the transitional `rustflare` 0.25, architecture all, listed in both `Packages` files so a box that has the old package is moved by `apt full-upgrade`). The key is the same; it is also published under its old file name (`rustflare.gpg`, `rustflare.asc`) for one more release, and the `skyctl` package ships it as `/usr/share/keyrings/skyctl-archive-keyring.gpg`. When the package of the old name is dropped (0.27), the old key file name and the old packages go from the workflow too.
 
-**The old address.** The repository's address is `<owner>.github.io/<repository>`, and GitHub does not redirect Pages when a repository moves: after the transfer the old address (`ddompe.github.io/rustflare`) is gone. For three months a small user-site repository `ddompe/ddompe.github.io` serves, under `/rustflare/`, a signed stub repository (the same `dists/stable/...`, `pool/` holding the transitional package and the current `skyctl` packages for both architectures, and `rustflare.gpg`), signed with the same key, so that a box that follows the old manual still moves with `sudo apt update && sudo apt full-upgrade`. Whether a user site serves `/rustflare/` once no project site of that name exists is assumed, not read anywhere: prove it with a throwaway folder first. Never create a repository `ddompe/rustflare` again (it would end every redirect). Retire the stub three months after the release.
+**The old address.** The repository's address is `<owner>.github.io/<repository>`, and GitHub does not redirect Pages when a repository moves: after the transfer the old address (`ddompe.github.io/rustflare`) is gone. For three months a small user-site repository `ddompe/ddompe.github.io` serves, under `/rustflare/`, a signed stub repository (the same `dists/stable/...`, `pool/` holding the transitional package and the current `skyctl` packages for both architectures, and `rustflare.gpg`), signed with the same key, so that a box that follows the old manual still moves with `sudo apt update && sudo apt full-upgrade`. Whether a user site serves `/rustflare/` once no project site of that name exists is assumed, not read anywhere: prove it with a throwaway folder first. Never create a repository `skyctl-space/skyctl` again (it would end every redirect). Retire the stub three months after the release. <!-- rustflare-legacy -->
 <!-- rustflare-legacy:end -->
 
 ## Rotating the key
