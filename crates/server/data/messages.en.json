@@ -218,6 +218,7 @@
   "error.this_wheel_cannot_be_set_to": "this wheel cannot be set to {n} slots",
   "error.tracking_and_guiding_need_the_live": "tracking and guiding need the live picture: stop tracking first, then use long exposures",
   "error.tracking_lost": "tracking lost: {why}",
+  "error.the_sun_measures_the_wrong_size_guiding": "the {noun} measures the wrong size for a minute (shade or cloud?): guiding paused until it measures right again",
   "error.tracking_lost_for_too_long_guiding": "tracking lost for too long: guiding paused until the {noun} is back",
   "error.tracking_lost_guiding_goes_on_from": "tracking lost: {why}. Guiding goes on from the measured drift",
   "error.unknown_action_use_start_or_stop": "unknown action {other}: use start or stop",

@@ -2826,6 +2826,7 @@
   "srv.error.the_solution_is_too_old_solve": "the solution is too old: solve again",
   "srv.error.the_solver_is_not_installed_sudo": "the solver is not installed: sudo apt install astrometry.net",
   "srv.error.the_solver_stopped_without_an_answer": "the solver stopped without an answer",
+  "srv.error.the_sun_measures_the_wrong_size_guiding": "the {noun} measures the wrong size for a minute (shade or cloud?): guiding paused until it measures right again",
   "srv.error.the_target_is_lost": "the target is lost",
   "srv.error.the_time_between_cycles_must_be": "the time between cycles must be at least 1 s",
   "srv.error.there_is_no_room_to_sweep": "there is no room to sweep here: move the focuser away from its end",

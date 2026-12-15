@@ -7009,6 +7009,8 @@ impl Engine {
         let meas = if dark { None } else { meas };
         // dim light (not dark): a circle may confirm the model but never re-lock it (not for a planet, whose light does not follow the Sun's rules)
         self.sun_model.set_dim(self.status.profile != "planet" && crate::sunmodel::too_dim_to_relock(self.good_level.map(|g| light_expected(g, sens)), level));
+        // an eclipse possible or seen: the model's radius guard is off (outside it the Sun's radius is a constant)
+        self.sun_model.set_eclipse(self.eclipse_mode != "off" && (self.eclipse_mode == "force" || self.status.eclipse.is_some()));
         let est = self.sun_model.update(meas, now, dims, free, None);
         let was_held = self.sun_held;
         self.sun_held = est.is_some_and(|e| e.predicted && e.since_measured_s > 1.0);
@@ -7168,6 +7170,15 @@ impl Engine {
         // drift is steady for that long (it is the mount's), and how far the pulses may have moved the picture is a fraction of the Sun's size
         // (the drift may be a pixel a second or more at a fine scale), not a fixed number of pixels.
         let moved_limit = self.status.sun.map_or(300.0, |s| (2.0 * s.radius).max(300.0));
+        // the picture shows something of the wrong size for a minute (shade, a tree: 2026-12-15, #568): hold, and go on by itself when the Sun measures right again
+        if crate::sunmodel::radius_hold(self.sun_model.radius_refused_s()) {
+            let held = self.calibration.map(|c| (target, c));
+            self.event("guiding_held_wrong_radius", json!({ "refused_s": self.sun_model.radius_refused_s() }));
+            self.stop_guiding_quietly();
+            self.guide_hold = held;
+            self.status.error = Some(crate::msg::keyed("error.the_sun_measures_the_wrong_size_guiding", &[("noun", self.noun_term())]));
+            return;
+        }
         if dr.age(now) > Duration::from_secs(45 * 60) || dr.moved_px(applied) > moved_limit || !self.mount_tracking {
             let held = self.calibration.map(|c| (target, c));
             self.event("dead_reckoning_gave_up", json!({ "age_s": dr.age(now).as_secs_f64(), "moved_px": dr.moved_px(applied) }));

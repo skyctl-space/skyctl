@@ -69,6 +69,10 @@ pub struct SunModel {
     learned: Option<Vec2>,
     /// Since when measurements with a refused radius have been coming and none was accepted (see `RELOCK_RADIUS_TOL`).
     radius_refused_since: Option<Instant>,
+    /// What `update` last reported as `Estimate::radius_refused_s`.
+    radius_refused_s: f64,
+    /// An eclipse is possible or seen (the engine's word): the radius guard is off and the re-lock rules are the old ones.
+    eclipse: bool,
     /// The picture is dim (see `DIM_FRACTION`): a measurement may confirm the model but never re-lock it.
     dim: bool,
     /// Smallest believable step, pixels. 0 for the Sun: its gates are a fraction of its radius (300 to 1,200 px). A planet 25 px across
@@ -117,6 +121,14 @@ pub fn too_dim_to_relock(good: Option<f64>, level: f64) -> bool {
     good.is_some_and(|g| level < DIM_FRACTION * g)
 }
 
+/// The guider holds (no pulses, a notice) once the radius of the measurements has been refused for this many seconds (issue #568).
+pub const RADIUS_HOLD_S: f64 = 60.0;
+
+/// True when the guider must hold because the radius has been refused for a minute (`SunModel::radius_refused_s`).
+pub fn radius_hold(refused_s: f64) -> bool {
+    refused_s > RADIUS_HOLD_S
+}
+
 impl SunModel {
     /// The picture is dim: a measurement that disagrees with the model is dropped, not kept to re-lock on later.
     pub fn set_dim(&mut self, dim: bool) {
@@ -124,6 +136,16 @@ impl SunModel {
             self.pending.clear(); // what was gathered in better light is not a witness for this
         }
         self.dim = dim;
+    }
+
+    /// Eclipse mode on: the radius guard and the 10 % re-lock rule are off (the old behaviour exactly). Off: the Sun's radius is a constant.
+    pub fn set_eclipse(&mut self, on: bool) {
+        self.eclipse = on;
+    }
+
+    /// Seconds the radius of the measurements has been refused while the model predicts (see `Estimate::radius_refused_s`).
+    pub fn radius_refused_s(&self) -> f64 {
+        self.radius_refused_s
     }
 
     /// The absolute floor of the gates in pixels (see `gate_floor_px`); 0 restores the Sun's gates exactly.
@@ -152,6 +174,7 @@ impl SunModel {
         self.pending.clear();
         self.history.clear();
         self.radius_refused_since = None;
+        self.radius_refused_s = 0.0;
     }
 
     /// The model's current estimate without feeding it anything.
@@ -200,7 +223,7 @@ impl SunModel {
         s.at = now;
         let mut predicted = true;
         // the Sun's established radius (not for a planet or the Moon): what a measurement's radius is held against
-        let radius_ref = if self.gate_floor_px > 0.0 { None } else { s.good_radius.or(s.radius_ref) };
+        let radius_ref = if self.gate_floor_px > 0.0 || self.eclipse { None } else { s.good_radius.or(s.radius_ref) };
         let mut refused = false;
         let meas = match (meas, radius_ref) {
             (Some(m), Some(p)) if m.radius / p > WILD_RADIUS_FACTOR || m.radius / p < 1.0 / WILD_RADIUS_FACTOR => { refused = true; None }
@@ -330,6 +353,7 @@ impl SunModel {
             self.radius_refused_since.get_or_insert(now);
         }
         let radius_refused_s = self.radius_refused_since.map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f64());
+        self.radius_refused_s = radius_refused_s;
         let since = now.saturating_duration_since(s.last_measured).as_secs_f64();
         Some(Estimate {
             sun: SunLocation { pos: s.pos, radius: s.radius, partial: s.partial, radius_from_optics: None, fit_rms: None },
@@ -682,5 +706,37 @@ mod tests {
         let mut e = None;
         for i in 100..300 { e = m.update(Some(loc(900.0, 300.0, 23.0)), t0 + Duration::from_millis(100 * i), (1280, 960), false, None); }
         assert!((e.unwrap().sun.pos.x - 900.0).abs() < 30.0, "{:?}", e.unwrap().sun);
+    }
+
+    #[test]
+    fn with_eclipse_mode_on_the_old_rules_hold_and_a_radius_that_changes_20_percent_is_taken() {
+        let t0 = Instant::now();
+        let mut m = established(t0);
+        m.set_eclipse(true);
+        // a steady new place with a radius 20 % off: re-locked, as before the guard (a young or confirmed model alike was free of it only
+        // under 40 confirmations; the old rule for a confirmed one is 10 % of the model's radius, so use 8 % here and a bigger one below)
+        let e = run(&mut m, t0, 100, 200, |_| Some(loc(1800.0, 1100.0, 1230.0 * 1.08)));
+        assert!(!e.predicted && (e.sun.pos.x - 1800.0).abs() < 60.0 && e.radius_refused_s == 0.0, "{e:?}");
+        // the same 20 % wrong radius that the guard refuses outside an eclipse is not counted as refused in eclipse mode
+        let (mut g, t1) = (established(t0), t0);
+        let _ = t1;
+        let eg = run(&mut g, t0, 100, 400, |_| Some(loc(1800.0, 1100.0, 1230.0 * 1.2)));
+        assert!(eg.predicted && eg.radius_refused_s > 10.0, "outside an eclipse: {eg:?}");
+        let mut c = established(t0);
+        c.set_eclipse(true);
+        let ec = run(&mut c, t0, 100, 400, |_| Some(loc(1800.0, 1100.0, 1230.0 * 1.2)));
+        assert!(ec.radius_refused_s == 0.0, "eclipse mode: {ec:?}");
+    }
+
+    #[test]
+    fn the_guider_holds_after_a_minute_of_refused_radius_and_goes_on_when_the_sun_agrees_again() {
+        let t0 = Instant::now();
+        let mut m = established(t0);
+        let e = run(&mut m, t0, 100, 1000, |_| Some(loc(-9000.0, -15000.0, 18505.0))); // 40 s
+        assert!(!radius_hold(e.radius_refused_s), "{e:?}");
+        let e = run(&mut m, t0, 1100, 1000, |_| Some(loc(-9000.0, -15000.0, 18505.0))); // 80 s
+        assert!(radius_hold(e.radius_refused_s), "{e:?}");
+        let e = run(&mut m, t0, 2100, 100, |_| Some(loc(1000.0, 700.0, 1230.0)));
+        assert!(!e.predicted && !radius_hold(e.radius_refused_s), "{e:?}");
     }
 }
