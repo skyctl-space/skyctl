@@ -1084,7 +1084,7 @@ progress.buf { height: .5rem; }
 .region-lock { margin: .6rem 0 0; }
 .region-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin-top: .6rem; }
 .region-btns button { padding: 0 .3rem; font-size: .92rem; white-space: normal; line-height: 1.15; }
-.region-result { margin: 0 0 .35rem; font-size: .88rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.region-result { margin: 0 0 .35rem; font-size: .88rem; line-height: 1.3; font-variant-numeric: tabular-nums; /* always two lines tall, "Not applied yet." or not, so the picture never changes size when it comes and goes (ADR 0022) */ height: 2.6em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .region-apply { position: sticky; bottom: 0; margin: auto calc(-1 * var(--pad)) 0; padding: .55rem var(--pad) .6rem; background: var(--bg); border-top: 1px solid var(--line-soft); z-index: 2; }
 .region-apply button { width: 100%; min-height: 44px; }
 @media (max-height: 700px) and (orientation: portrait) { .region-help, .region-title { display: none; } .panel.choosing { padding-top: .5rem; } }
