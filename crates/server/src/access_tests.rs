@@ -1717,3 +1717,50 @@ async fn an_attacker_who_spends_the_boxs_budget_cannot_keep_the_owner_out() {
     let reset = t.from("198.51.100.77", "PUT", "/api/auth/password", &[("origin", ORIGIN)], Some(json!({ "new": "after the reset", "reset_code": code }))).await;
     assert_eq!(reset.status, StatusCode::OK, "a valid reset code gets through the throttle: {}", reset.text);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_archive_the_list_and_the_search_never_follow_a_link_out_of_the_capture_folder() {
+    let t = boxed("n3");
+    let admin = t.set_password(PW).await;
+    let phone = t.pair(&admin, "phone").await;
+    let (token, _) = t.token(&admin).await;
+    let state = t.dir.join("state");
+    let data = t.dir.join("data");
+    std::fs::create_dir_all(data.join("2026-12-15")).unwrap();
+    std::fs::write(data.join("2026-12-15/seq.txt"), "a capture").unwrap();
+    // a link at the top and a link inside a day folder, both to the state folder; and a link to a file
+    std::os::unix::fs::symlink(&state, data.join("link")).unwrap();
+    std::os::unix::fs::symlink(&state, data.join("2026-12-15/inner")).unwrap();
+    std::os::unix::fs::symlink(state.join("auth.json"), data.join("2026-12-15/auth-copy.txt")).unwrap();
+    let phone_h = [("cookie", phone.as_str())];
+    let bearer = format!("Bearer {token}");
+    let all = |r: &R| r.text.clone();
+    let mut seen = String::new();
+    for p in ["/api/files/archive?path=link", "/api/files/archive?path=2026-12-15", "/api/files/archive?path=2026-12-15/inner", "/api/files/list?path=link", "/api/files/list?path=2026-12-15/inner", "/api/files/list?path=2026-12-15", "/api/files/list?path=", "/api/files/search?q=auth", "/api/files/search?q=inner", "/api/files/stats?path=link/auth.json", "/files/2026-12-15/auth-copy.txt", "/files/2026-12-15/inner/auth.json"] {
+        let r = t.send("GET", p, &phone_h, None).await;
+        seen += &all(&r);
+        // a tar or JSON answer: neither the hash nor the names of the state folder nor the link itself
+        assert!(!r.text.contains("argon2") && !r.text.contains("\"hash\"") && !r.text.contains("reset-code"), "{p}: {}", r.text.chars().take(300).collect::<String>());
+    }
+    for names in [json!(["link"]), json!(["2026-12-15"])] {
+        let prep = t.send("POST", "/api/files/archive", &[("authorization", bearer.as_str())], Some(json!({ "path": "", "names": names }))).await;
+        if let Some(tok) = prep.json["token"].as_str() {
+            let tar = t.send("GET", &format!("/api/files/archive?token={tok}"), &[("authorization", bearer.as_str())], None).await;
+            assert!(!tar.text.contains("argon2") && !tar.text.contains("audit"), "the tar holds nothing of the state folder");
+            assert!(tar.text.contains("a capture") || names == json!(["link"]), "an ordinary capture is archived");
+        } else {
+            assert_eq!(prep.status, StatusCode::BAD_REQUEST, "a link is refused: {}", prep.text);
+        }
+    }
+    // the day folder is listed without its links; the capture is still there and downloads
+    let day = t.send("GET", "/api/files/list?path=2026-12-15", &phone_h, None).await;
+    assert!(day.text.contains("seq.txt") && !day.text.contains("inner") && !day.text.contains("auth-copy"), "{}", day.text);
+    assert_eq!(t.send("GET", "/files/2026-12-15/seq.txt", &phone_h, None).await.text, "a capture");
+    let tar = t.send("GET", "/api/files/archive?path=2026-12-15", &phone_h, None).await;
+    assert_eq!(tar.status, StatusCode::OK);
+    assert!(tar.text.contains("a capture") && !tar.text.contains("argon2"));
+    assert!(!seen.contains("argon2"));
+    // the one door, directly
+    assert!(t.h.status.borrow().capture.state == "idle");
+}

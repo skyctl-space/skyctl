@@ -129,7 +129,12 @@ pub fn resolve(root: &Path, rel: &str) -> Result<PathBuf, String> {
     if p.is_absolute() || p.components().any(|c| !matches!(c, Component::Normal(_))) || rel.is_empty() {
         return Err("invalid path".into());
     }
-    Ok(root.join(p))
+    let joined = root.join(p);
+    // a link inside the capture folder that leads out of it is not a capture (review 2 of #507, N3): the resolved path must stay under the resolved root
+    if !crate::storage::canon_loose(&joined).starts_with(crate::storage::canon_loose(root)) {
+        return Err("invalid path".into());
+    }
+    Ok(joined)
 }
 
 /// Deletes one capture (file or PNG burst folder) and its `.json` sidecar. Exact names only, never globs.

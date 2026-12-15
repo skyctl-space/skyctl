@@ -268,6 +268,17 @@ impl Storage {
         Storage { state: Mutex::new(State { dir, required_mount, uuid, rel, checked: None }), config_file, internal_dir, used_cache: Mutex::new(None), protected: Mutex::new(vec![]) }
     }
 
+    /// THE way to a file or folder of the capture folder named by a request: the relative name must be plain, the resolved path must stay under the
+    /// capture folder (a link that leads out is refused) and must not be one of the box's own files. Every file route uses it: list, search,
+    /// archive, download, delete, statistics, thumbnails (review 2 of #507, N3).
+    pub fn capture_path(&self, rel: &str) -> Result<PathBuf, String> {
+        let p = if rel.is_empty() { self.dir() } else { crate::files::resolve(&self.dir(), rel)? };
+        if self.is_protected(&p) {
+            return Err("this belongs to the box itself and is not a capture".into());
+        }
+        Ok(p)
+    }
+
     /// Declares the folder of the box's own files (`auth.json`, `reset-code.json`, `audit/`, the settings): see [`Storage::is_protected`].
     pub fn protect(&self, dir: &Path) {
         let c = canon_loose(dir);

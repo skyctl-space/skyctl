@@ -933,7 +933,7 @@ async fn download(State(st): State<AppState>, axum::extract::Path(path): axum::e
         return StatusCode::BAD_REQUEST.into_response();
     }
     // never the box's own files, whatever the capture folder is or links to
-    if st.storage.is_protected(&st.storage.dir().join(&path)) {
+    if st.storage.capture_path(&path).is_err() {
         return StatusCode::NOT_FOUND.into_response();
     }
     let (mut parts, body) = req.into_parts();
@@ -1266,8 +1266,11 @@ async fn flats_applied(s: State<AppState>, Json(b): Json<FlatApplied>) -> Res {
 struct PathQuery { path: String }
 /// Header, timing and brightness statistics of one SER file, with a "mostly dark" flag.
 async fn file_stats(State(st): State<AppState>, axum::extract::Query(q): axum::extract::Query<PathQuery>) -> Res {
-    let root = st.storage.dir();
-    match tokio::task::spawn_blocking(move || crate::files::resolve(&root, &q.path).and_then(|p| crate::files::ser_stats(&p, 12))).await {
+    let p = match st.storage.capture_path(&q.path) {
+        Ok(p) => p,
+        Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+    };
+    match tokio::task::spawn_blocking(move || crate::files::ser_stats(&p, 12)).await {
         Ok(Ok(s)) => Json(json!(s)).into_response(),
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
@@ -1285,8 +1288,8 @@ async fn file_delete(State(st): State<AppState>, Json(b): Json<DeleteBody>) -> R
         return (StatusCode::CONFLICT, Json(json!({ "error": "a capture is running or still writing" }))).into_response();
     }
     let root = st.storage.dir();
-    if crate::files::resolve(&root, &b.path).is_ok_and(|p| st.storage.is_protected(&p)) {
-        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "this belongs to the box itself and is not a capture" }))).into_response();
+    if let Err(e) = st.storage.capture_path(&b.path) {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
     }
     match tokio::task::spawn_blocking(move || crate::files::delete(&root, &b.path)).await {
         Ok(Ok(freed)) => Json(json!({ "freed": freed })).into_response(),
