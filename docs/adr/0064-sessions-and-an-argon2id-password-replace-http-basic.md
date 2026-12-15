@@ -25,9 +25,10 @@ HTTP only since 2026-12-14 (ADR 0016 addendum), so whatever is sent at sign-in c
    slice 3). With "Remember this phone" it lasts 30 days, sliding; without, it is a browser-session cookie. The session table keeps role,
    label, created, last seen and last address. Changing the password revokes every other session.
 3. **Bearer tokens for scripts and the MCP server**, in slice 2: `Authorization: Bearer sk_d_<random>`, created by an admin,
-   shown once, stored as a SHA-256, with a label, the role Device (never Admin, ADR 0065), an optional expiry, revocable. (The letter after
-   `sk_` names the role, so a future role gets its own prefix.) A token works without an
-   `Origin`.
+   shown once, stored as a SHA-256, with a label, the role Device (never Admin, ADR 0065), an expiry (`expires_days`, default 90), revocable.
+   (The letter after `sk_` names the role, so a future role gets its own prefix.) A token works without an `Origin`. A token keeps how it
+   was made: one made by pairing (ADR 0065) is revoked by a password change like a paired session; one an admin made for a script
+   survives a password change and is revoked by hand or by a reset (ADR 0066).
 4. **The box is open until a password is set.** With no password everything works as today, on the LAN. The page shows a chip on the
    picture that cannot be dismissed, `No password · Set one` (ADR 0022), the gear's one dot (ADR 0056: security needs attention), and a
    status-bar message that can be. `status.access = {mode: "open" | "password", reminder}`. Remote access refuses to start, and its
@@ -35,21 +36,28 @@ HTTP only since 2026-12-14 (ADR 0016 addendum), so whatever is sent at sign-in c
    identity is used (it is also the anchor of the reset, ADR 0066).
 5. **With a password**, every route except the `public` ones (sign-in, pairing, `/api/hello`), `/`, `/assets/*` and the page itself needs
    a session, a bearer token, or (one more release) Basic. A 401 never carries `WWW-Authenticate: Basic`, so no browser dialog appears.
-   The WebSocket authenticates at the upgrade by the cookie or a one-use `?ticket=` valid 30 s (`POST /api/auth/ws-ticket`).
+   The WebSocket authenticates at the upgrade by the cookie or a `?ticket=` valid 30 s (`POST /api/auth/ws-ticket`). A ticket
+   is single use, is redeemed only for `/api/ws` and the live view, and its holder is looked up again when it is redeemed, so a ticket
+   taken before a sign-out does not outlive it.
 6. **The plain-HTTP truth, said on the page.** On the LAN the password at sign-in and the session cookie travel in clear: anyone on the
    same network who listens can read them. The sign-in field says "Not encrypted on this network. Anyone on it could read the password."
    and the Security page "Not encrypted (HTTP). Use remote access away from home." Tokens, pairing secrets and reset codes never go in a
    URL path or query string (a fragment at most), so they stay out of logs.
-7. **Guessing is slowed per source address.** 5 free tries; then a delay that doubles from 1 s up to 60 s; 20 failures in 10 minutes block
-   the address for 10 minutes (429 with `retry_after_s`); 100 failures in an hour across all addresses raise a notice. The address is the
-   socket's peer; no forwarded header is trusted on the LAN listener. Argon2 checks run off the async threads and at most two at a time,
+7. **Guessing is slowed per source address, and for the box as a whole.** 5 free tries; then a delay that doubles from 1 s up to 60 s;
+   20 failures in 10 minutes block the address for 10 minutes (429 with `retry_after_s`). The address is the socket's peer (no forwarded
+   header is trusted on the LAN listener); an IPv6 address is keyed by its /64 and an IPv4-mapped one as IPv4, so a client cannot take a
+   fresh address for every few guesses. A global failure budget sits above it: when the failures of all addresses in the last 10 minutes
+   pass it, every address without a success this run is slowed to a few tries a minute for the box as a whole until the window clears, and
+   the status bar raises a notice. Wrong Basic credentials count on the same limiter as sign-ins and pairing codes. Argon2 checks run off the async threads and at most two at a time,
    so guesses cannot starve the box of memory or CPU. JSON bodies are limited to 1 MB.
 8. **The idempotency replay of ADR 0057 comes after the check.** The authentication and role middleware sits outside the idempotency
    layer, and the stored answers are keyed by principal, so a replayed `Idempotency-Key` from someone else is never answered from the
    cache.
 9. **Migration from Basic.** When `SKYCTL_PASSWORD` is set (it already takes the old name's value, ADR 0059) and `auth.json` has no
    password, the server hashes it into `auth.json` once, writes `security.password_imported` to the audit log (ADR 0067) and shows a
-   notice to delete the line from `/etc/default/skyctl`. From then on the variable is ignored. HTTP Basic, checked against the stored
+   notice to delete the line from `/etc/default/skyctl`. From then on the variable is ignored: the import writes a marker in the state folder
+   and never runs again, not after a reset (ADR 0066) nor after the password is removed, and it applies the password policy (a refused
+   password is logged, not imported). HTTP Basic, checked against the stored
    hash, is still accepted (never asked for) for one release after this ships, so a browser's cached credentials and old scripts keep
    working; it stops being accepted in the release after 0.27.
 

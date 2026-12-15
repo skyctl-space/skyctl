@@ -36,10 +36,10 @@ observer role is deferred to the fleet work (ADR 0065): it would be a new enum v
 | POST | `/api/auth/login` | `security`, `public` | anyone, rate limited | `{password, remember}` → cookie, `{role, expires}` |
 | POST | `/api/auth/logout` | `security` | the session itself | → 204, cookie cleared |
 | GET | `/api/auth/me` | `read` | any authenticated | → `{role, kind: "session" \| "token" \| "basic" \| "open", label}` |
-| PUT | `/api/auth/password` | `security`, `public` | open box (first password), admin with `current`, or anyone with a valid `reset_code` | `{new, current?, reset_code?}` → 204; revokes every other session |
-| POST | `/api/auth/ws-ticket` | `read` | any authenticated | → `{ticket, expires_in: 30}`, one use, sent as `/api/ws?ticket=` |
+| PUT | `/api/auth/password` | `security`, `public` | open box (first password), admin with `current`, or anyone with a valid `reset_code` | `{new, current?, reset_code?}` → 204; revokes every other session and every pairing-made token; a reset code is consumed only once the new password is stored |
+| POST | `/api/auth/ws-ticket` | `read` | any authenticated | → `{ticket, expires_in: 30}`, single use, only for `/api/ws` and the live view, the holder checked again at redeem |
 | POST | `/api/auth/pairing` | `security` | admin | `{label}` → `{id, code, qr_url, expires_at}`; the grant is always `device` |
-| GET | `/api/auth/pairing/:id` | `security` | admin | → `{state: "waiting" \| "used" \| "expired" \| "burned", device?}` |
+| GET | `/api/auth/pairing/:id` | `security` | admin | → `{state: "waiting" \| "used" \| "expired", code_closed, device?}` |
 | DELETE | `/api/auth/pairing/:id` | `security` | admin | → 204 |
 | POST | `/api/auth/pair` | `security`, `public` | anyone with the code, rate limited | `{code \| secret, label}` → cookie for a browser, and `{token?, role, box_id}` |
 | GET | `/api/auth/sessions` | `security` | admin | → `[{id, kind, label, role, created, last_seen, last_address, current}]`, never a secret |
@@ -51,7 +51,13 @@ observer role is deferred to the fleet work (ADR 0065): it would be a new enum v
 | GET | `/api/audit?since=` | `security` | admin | → `{box_id, epoch, head, events: [...], gap, more}` (the journal's shape, ADR 0054) |
 
 `qr_url` is `http://<host>/#pair=<id>.<secret>` (128-bit secret, in the fragment). The 6-digit `code` and the QR secret are one grant: 5
-minutes, single use, burned after 5 wrong tries from any address.
+minutes, single use. Separate counters: 5 wrong codes close the code only (`code_closed: true` in the pairing state), the QR secret stays
+valid until used or expired. A token made by pairing expires (90 days by default), is listed with the devices and is revoked by a password
+change; a token made by an admin (`expires_days`, default 90) survives a password change.
+
+Origin rule: a state-changing request with a cookie or Basic must carry an `Origin` equal to its own scheme and `Host` (host and port), or
+one in `allowed_origins`; bearer tokens are exempt. The guess limiter keys IPv6 by /64, has a global failure budget, and counts sign-in,
+Basic and pairing-code failures together.
 
 ## Status additions
 

@@ -25,7 +25,7 @@ another token's label).
    (`{kind: session | token | open, id, label, role}`, never the secret), the route, the request id (ADR 0057), the source address and
    the outcome (accepted, refused, the status code). Sign-ins succeeded and failed (failures aggregated: "12 failed sign-ins from one
    address in 5 minutes"), sign-outs, password set, changed, imported (ADR 0064) and reset (ADR 0066), pairing codes made, used, expired
-   and burned, sessions and tokens created and revoked, remote access and tailnet mappings changed, and a corrupt `auth.json`. `read`
+   and closed, sessions and tokens created and revoked, remote access and tailnet mappings changed, and a corrupt `auth.json`. `read`
    and `debug` requests are not logged. While the box is open the moves and settings are not logged per request (there is no actor to
    name); security changes are.
 4. **No secrets, ever.** No password, hash, session or token secret, pairing code or secret, reset code or cookie value goes into the

@@ -33,18 +33,34 @@ Typing a password or a token on a phone at the telescope is slow and error-prone
    greyed with `Only an Admin can change this.` and a way to sign in with the password. The greying is a courtesy, never the protection.
 5. **Pairing.** On the box an admin gives the device a label, then the box shows one grant in two forms: a QR code holding
    `http://<host>/#pair=<id>.<secret>` with a 128-bit secret (in the fragment, so it never reaches a server log), and a 6-digit code for
-   typing. The grant lasts 5 minutes, is used once, and is burned after 5 wrong tries from any address, on top of the per-address limiter
-   of ADR 0064. `POST /api/auth/pair` turns it into a session cookie for a browser and always answers `{token?, role, box_id}`. The code is
-   never written to a log line or the journal.
+   typing. The grant lasts 5 minutes and is used once. The two forms keep separate counters: 5 wrong 6-digit codes close the code only,
+   and the 128-bit QR secret stays valid until it is used or expires, so a stranger typing wrong codes cannot cancel the owner's QR; the
+   per-address limiter of ADR 0064 applies on top. `POST /api/auth/pair` turns it into a session cookie for a browser and always answers
+   `{token?, role, box_id}`. A token made by pairing is listed with the devices, revocable, expires (`expires_days`, default 90) and is
+   revoked by a password change, like a paired session. The code and the secret are never written to a log line or the journal.
 6. **Pairing and tokens grant Device only; Admin comes only from the password.** One admin credential is easier to reason about and to
    reset (ADR 0066): a lost phone or a leaked script token can be signed out, and can never lock the owner out or change the password.
 7. **Origins and hosts.** A request whose `Host` is not one of the box's names (its host name, `<name>.local`, the name avahi holds,
    `localhost`), an IP literal, the hotspot address `10.42.0.1`, the tailnet names in slice 3 or a name in `SKYCTL_ALLOWED_HOSTS` is
-   refused (DNS rebinding). A state-changing request that carries a cookie must be JSON and carry an `Origin` from that list; `Origin: null`
-   is refused. Bearer tokens need no `Origin`. CORS headers are sent only for `/api/hello` and for origins an admin lists in
+   refused (DNS rebinding). A state-changing request that carries a cookie or Basic credentials must carry an `Origin` equal to the
+   request's own origin (its scheme, and the `Host` header's host and port, case ignored, default ports normalised) or one an admin listed
+   in `security.allowed_origins`; anything else is refused, `Origin: null` included. Being an IP literal, `localhost` or another port of
+   the box does not make an origin acceptable. Bearer tokens are exempt (a browser never sends them by itself). CORS headers are sent only for `/api/hello` and for origins an admin lists in
    `security.allowed_origins`; cookies never go cross-origin.
 8. **Devices are listed and revoked.** An admin sees every session and token (label, role, kind, created, last seen, last address; never
    a secret) and signs any out except their own current one.
+
+## Accepted risks
+
+- **An open box belongs to whoever sets the first password.** Until then every device on the network is an admin, and any of them can set
+  the password before the owner does; the owner then resets at the box (ADR 0066). The undismissable chip is the only defence.
+- **Plain HTTP exposes the password, the cookie and the codes on the LAN.** At sign-in (and with every request under Basic while it is
+  accepted) the password, the session cookie, tokens, the pairing code and the QR secret cross the network in clear; anyone who can listen
+  becomes an admin or a device without guessing. Hashing and rate limits do not change that. The page says so (ADR 0064); away from home
+  the answer is remote access over HTTPS.
+- **A paired device is nearly an admin.** By design it drives the mount, changes every setting, deletes recordings and arms the
+  power-off; admin adds only the `security` routes. A pairing code or a token goes only to someone you would hand the telescope to,
+  an AI agent with the MCP server included.
 
 ## Alternatives considered
 

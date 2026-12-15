@@ -23,11 +23,18 @@ at the box: a shell on it (a keyboard, or SSH, which needs the box's own account
 3. **What a reset erases.** The code (once the new password is set) and the boot file both revoke every session and token. The boot file
    also clears the password, so the box is open again with the chip of ADR 0064 showing, and clears the tailnet identity mappings and
    `tailscale serve` (`tailscale serve reset` when Tailscale is installed), so no remote path survives with the old grants. The code path
-   sets the new password at once and clears the same remote state.
-4. **What a reset never touches.** Recordings, calibration masters, settings in `skyctl.json`, the box's name and id, and the Tailscale
+   sets the new password at once and clears the same remote state. The code is consumed only after the new password is hashed and stored:
+   a busy or failed save leaves the code usable. `SKYCTL_PASSWORD` is not imported again after a reset (ADR 0064, the import marker), so
+   a reset meant to open the box, or to get rid of a known password, never brings the old one back.
+4. **Root does as little as possible.** Both commands do only the root parts as root (moving the boot file away, `tailscale serve
+   reset`); then they drop to the uid and gid of the state folder's owner (supplementary groups cleared) before opening any file in
+   `/var/lib/skyctl/`, so they never hand a file to the service account or write through a link planted there. Files in that folder are
+   opened without following symbolic links, and temporary files are created new under a random name. The unit runs with
+   `ProtectHome=yes`, `PrivateTmp=yes` and `NoNewPrivileges=yes`.
+5. **What a reset never touches.** Recordings, calibration masters, settings in `skyctl.json`, the box's name and id, and the Tailscale
    connection itself: neither path runs `tailscale down` or `tailscale logout`, because that would cut an SSH session that came over the
    tailnet, the one way back to a remote box.
-5. **It is recorded.** The audit log (ADR 0067) gets `security.reset_code_issued` (when the command runs), `security.reset_by_code` or
+6. **It is recorded.** The audit log (ADR 0067) gets `security.reset_code_issued` (when the command runs), `security.reset_by_code` or
    `security.reset_by_file`, with what was revoked (counts, never secrets). The journal gets the one-line mirror.
 
 ## Alternatives considered
