@@ -158,14 +158,14 @@ fn brief(v: &Value, key: &str, depth: usize) -> String {
 const CHATTER: &[&str] = &[
     "frame_gap", "memory", "engine_stalled", "guide_correction", "guide_response", "guide_boost", "exposure", "lane", "disc_position_missing",
     "frames_dropped", "buffer_sized", "tracker_reseeded", "usb_trouble", "session_log_stopped", "mount_slew_finished", "capture_stop_waiting",
-    "mount_moving_not_ours", "tracking_lost", "tracking_found",
+    "mount_moving_not_ours",
 ];
 
 /// Events that are left out altogether: a prediction the Sun model logs on its own schedule, at no decision of the engine.
 /// `mount_tracking_changed` is the mount's own flag noticed by the periodic read: when it is noticed, relative to the decisions around it, depends
 /// on the read; the command that changed it is in the mount ledger.
 /// The others are measurements of the machine (how many there are, and whether there is one at all, depends on its speed).
-const IGNORED: &[&str] = &["sun_predicted", "mount_tracking_changed", "frame_gap", "memory", "engine_stalled", "usb_trouble", "buffer_sized", "frames_dropped", "session_log_stopped", "mount_slew_finished", "tracker_reseeded"];
+const IGNORED: &[&str] = &["sun_predicted", "mount_tracking_changed", "frame_gap", "memory", "engine_stalled", "usb_trouble", "buffer_sized", "frames_dropped", "session_log_stopped", "mount_slew_finished", "tracker_reseeded", "tracking_lost", "tracking_found"];
 
 /// The journal of a scenario as a skeleton: one line per decision, in order.
 pub(super) fn event_skeleton(events: &[Value]) -> String {

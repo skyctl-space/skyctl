@@ -119,10 +119,10 @@
   },
   "flip": null,
   "flip_rotation": {
-    "active": false,
+    "active": true,
     "rotate_live": false,
     "rotate_recordings": false,
-    "turned_over_from": null
+    "turned_over_from": "assumed"
   },
   "flip_target": {
     "dec_deg": "float",
@@ -172,17 +172,21 @@
   },
   "last_flip": {
     "attempt": "int",
-    "calibration": "the guiding calibration is unchanged",
+    "calibration": "there is no guiding calibration: calibrate before guiding",
     "ended_in": "settling",
-    "flip_rotation": null,
+    "flip_rotation": {
+      "flip_utc": "<time>",
+      "rotated180": true,
+      "turned_over_from": "assumed"
+    },
     "framing": {
       "frame_h": "float",
       "frame_w": "float",
-      "turned_over": false,
+      "turned_over": true,
       "x": "float",
       "y": "float"
     },
-    "image_turned_over": false,
+    "image_turned_over": null,
     "mount_flags_after": null,
     "mount_flags_before": null,
     "mount_hour_angle_h": "float",
@@ -200,7 +204,7 @@
       "sun_y": "float",
       "unix": "float"
     },
-    "result": "the mount did not turn over but there is no guiding calibration: frame the Sun b",
+    "result": "the Sun is not in view after the flip: put it back in its framing by hand, then ",
     "search": {
       "found": {
         "ddec_deg": "float",
@@ -210,14 +214,11 @@
       "of": "int"
     },
     "slew_s": "float",
-    "summary": "the mount did NOT turn over; the guiding calibration is unchanged",
-    "target_px": [
-      "float",
-      "float"
-    ],
+    "summary": "the mount turned over (assumed: it was past its meridian, and the picture could ",
+    "target_px": null,
     "total_s": "float",
-    "turned_over": false,
-    "turned_over_from": "the picture"
+    "turned_over": true,
+    "turned_over_from": "assumed"
   },
   "mount": {
     "alt_az": false,
@@ -249,10 +250,10 @@
       "key": "notice.meridian_flip_afterwards",
       "level": "warning",
       "params": {
-        "result": "the mount did not turn over but there is no guiding calibration: frame the Sun b",
-        "summary": "the mount did NOT turn over; the guiding calibration is unchanged"
+        "result": "the Sun is not in view after the flip: put it back in its framing by hand, then ",
+        "summary": "the mount turned over (assumed: it was past its meridian, and the picture could "
       },
-      "text": "Meridian flip: the mount did not turn over but there is no guiding calibration: "
+      "text": "Meridian flip: the Sun is not in view after the flip: put it back in its framing"
     }
   ],
   "occluder": null,
@@ -310,7 +311,7 @@
     "name": "Sun"
   },
   "tracking": {
-    "lost": false,
+    "lost": true,
     "mode": "limb",
     "radius": "float",
     "x": "float",

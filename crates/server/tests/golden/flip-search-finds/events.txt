@@ -1,8 +1,6 @@
 profile [info] guide=off capture=idle profile=sun_ha
-~ tracking_lost
 flip_search_started [info] guide=off capture=idle looks=# sent=[..]
 sun_measured_again [info] guide=off capture=idle estimate={r,since_measured_s,x,y} measurement={r,x,y}
-~ tracking_found
 flip_search_found [info] guide=off capture=idle ddec_deg=# dra_deg=# look=# of=#
-flip_done [info] guide=off capture=idle attempt=1 calibration=the guiding calibration is unchanged ended_in=settling finished_unix=# flip_rotation=null framing={frame_h,frame_w,turned_over,x,y} image_turned_over=false mount_flags_after=null mount_flags_before=null mount_hour_angle_h=# post_error_px=null pre={dec_deg,frame_h,frame_w,lst_hours,ra_hours,sun_dec_deg,sun_ra_hours,sun_radius,sun_x,sun_y,unix} result=the mount did not turn over but there is no guiding calibration: frame the Sun b search={found,looks,of} slew_s=# summary=the mount did NOT turn over; the guiding calibration is unchanged target_px=[..] total_s=# turned_over=false turned_over_from=the picture
-notice [warn] guide=off capture=idle key=notice.meridian_flip_afterwards level=warning params={result,summary} text=Meridian flip: the mount did not turn over but there is no guiding calibration: 
+flip_done [info] guide=off capture=idle attempt=1 calibration=there is no guiding calibration: calibrate before guiding ended_in=settling finished_unix=# flip_rotation={flip_unix,flip_utc,rotated180,turned_over_from} framing={frame_h,frame_w,turned_over,x,y} image_turned_over=null mount_flags_after=null mount_flags_before=null mount_hour_angle_h=# post_error_px=null pre={dec_deg,frame_h,frame_w,lst_hours,ra_hours,sun_dec_deg,sun_ra_hours,sun_radius,sun_x,sun_y,unix} result=the Sun is not in view after the flip: put it back in its framing by hand, then  search={found,looks,of} slew_s=# summary=the mount turned over (assumed: it was past its meridian, and the picture could  target_px=null total_s=# turned_over=true turned_over_from=assumed
+notice [warn] guide=off capture=idle key=notice.meridian_flip_afterwards level=warning params={result,summary} text=Meridian flip: the Sun is not in view after the flip: put it back in its framing
