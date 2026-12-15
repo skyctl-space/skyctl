@@ -70,6 +70,7 @@ pub const TEST_ROUTES: &[&str] = &[
     "/api/debug/sim-solve-scale",
     "/api/debug/sim-solve-delay",
     "/api/debug/sim-power",
+    "/api/debug/sim-box-setup",
 ];
 
 fn test_routes() -> Router<AppState> {
@@ -79,6 +80,7 @@ fn test_routes() -> Router<AppState> {
         .route("/api/debug/sim-solve-scale", put(sim_solve_scale))
         .route("/api/debug/sim-solve-delay", put(sim_solve_delay))
         .route("/api/debug/sim-power", post(sim_power))
+        .route("/api/debug/sim-box-setup", post(crate::boxinfo::sim_box_setup))
 }
 
 async fn test_route_off() -> Res {

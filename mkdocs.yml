@@ -6,6 +6,7 @@ nav:
   - User guide:
       - Installation guide: guide/install.md
       - Getting started: guide/getting-started.md
+      - The first minutes (setup): guide/first-run.md
       - A Linux computer, mini PC or laptop: guide/linux-computer.md
       - What it does: guide/features.md
       - The screen: guide/screen.md

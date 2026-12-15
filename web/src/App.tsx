@@ -25,6 +25,8 @@ import { needsAttention, useRegistry } from './boxsettings/registry'
 import { MOVED_TO_SETTINGS } from './boxsettings/moved'
 import { closeSettings, openSettings, parseHash, useSettingsHash } from './boxsettings/route'
 import { GearIcon } from './boxsettings/icons'
+import { Wizard } from './setup/Wizard'
+import { useWizardOpen } from './setup/state'
 import { useLanguage } from './i18n'
 import { FirstRun, GuidesMenu, Tour, TourLevel } from './components/Tour'
 import { t as tx } from './i18n'
@@ -82,6 +84,7 @@ export function App() {
   const [tour, setTour] = useState<TourLevel[] | null>(null)
   useEffect(() => { if (!tourSeen && status && guide === 'none' && !tour) setGuide('first') }, [status !== null]) // eslint-disable-line react-hooks/exhaustive-deps
   const markSeen = () => { setTourSeen(true); api('PUT', '/ui', { key: 'ui.tour_seen', value: true }).catch(() => {}) } // at once: the usual save waits a moment
+  const wizardOpen = useWizardOpen(status) // the first-run wizard comes before the tour's question
   const startTour = (levels: TourLevel[]) => { markSeen(); setGuide('none'); setFull(false); setTour(levels) }
   const finishLevel = (id: string) => setTourDone(tourDone.includes(id) ? tourDone : [...tourDone, id])
   /** the Aim tab's Mount time and place section is open: the notes sheet then leaves the sending to it */
@@ -228,9 +231,10 @@ export function App() {
         <FullRecStop status={status} onStop={() => api('POST', '/capture/stop').catch((e) => reportError(e, tx('app.stop')))} />
       )}
       {full && <button type="button" className="fullbtn" aria-pressed onClick={() => setFull(false)}>{tx('app.show_controls')}</button>}
-      {guide === 'first' && <FirstRun onPick={startTour} onSkip={() => { markSeen(); setGuide('none') }} />}
+      {guide === 'first' && !wizardOpen && <FirstRun onPick={startTour} onSkip={() => { markSeen(); setGuide('none') }} />}
       {guide === 'menu' && <GuidesMenu done={tourDone} onStart={startTour} onClose={() => setGuide('none')} />}
       {tour && <Tour levels={tour} setTab={setTab} onLevelDone={finishLevel} onClose={() => setTour(null)} />}
+      <Wizard status={status} onTour={() => setGuide('first')} onCamera={() => { markSeen(); setGuide('none'); setTab('camera') }} />
       <SettingsShell mode="solar" status={status} storage={storage} openFiles={openFiles} />
       {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
       {calOpen && <CalibrationModal status={status} start={calOpen} onClose={() => setCalOpen(null)} />}

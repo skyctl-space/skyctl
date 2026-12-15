@@ -1,0 +1,129 @@
+import { useCallback, useEffect, useId, useState } from 'react'
+import { api } from '../api'
+import { ErrorLine, Field, Segmented, useAction } from '../components/ui'
+import { t } from '../i18n'
+import { NAME_MAX, Reach } from '../setup/steps/Name'
+import { addressAfterRename, hostFromName } from '../setup/host'
+import { clockDriftS, phoneZone } from '../setup/steps/Place'
+import { openWizard } from '../setup/state'
+import type { BoxInfo } from '../setup/types'
+import { closeSettings } from './route'
+import type { Ctx } from './registry'
+
+/**
+ * The box (ADR 0060, 0061, 0063): its name, its mode, how to reach it, its time zone and clock, its number, and the first-run setup (Finish setup while
+ * it is not done, Run setup again after). Everything the wizard asked can be changed here. A change that a recording would disturb (the network name,
+ * the time zone) is greyed with its reason; renaming the box and reading its numbers never are.
+ */
+export function BoxPage({ c }: { c: Ctx }) {
+  const status = c.status
+  const [box, setBox] = useState<BoxInfo | null>(null)
+  const [name, setName] = useState('')
+  const [dirty, setDirty] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [host, setHost] = useState('')
+  const [hostDirty, setHostDirty] = useState(false)
+  const rename = useAction()
+  const hostAct = useAction()
+  const zone = useAction()
+  const clock = useAction()
+  const whyRec = useId()
+  const loaded = useAction()
+
+  const reload = useCallback(() => loaded.run(async () => {
+    const b = await api<BoxInfo>('GET', '/box')
+    setBox(b)
+    setName((cur) => (dirty ? cur : b.name))
+    setHost((cur) => (hostDirty ? cur : b.hostname ?? ''))
+  }), []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void reload() }, [reload])
+  // the name arrives with the status too: show it until the person types
+  useEffect(() => { if (!dirty && status?.box?.name) setName(status.box.name) }, [status?.box?.name, dirty])
+
+  const recording = c.recording
+  const saveName = () => rename.run(async () => {
+    const b = await api<BoxInfo>('PUT', '/box', { name: name.trim() })
+    setBox(b); setName(b.name); setDirty(false); setSaved(true)
+  })
+  const saveHost = () => hostAct.run(async () => {
+    const r = await api<{ hostname: string; mdns_name: string }>('PUT', '/box/hostname', { hostname: hostFromName(host) })
+    setHostDirty(false)
+    const to = addressAfterRename(new URL(window.location.href), r.mdns_name)
+    if (to) window.setTimeout(() => window.location.assign(to), 2500)
+    await reload()
+  })
+  const phone = phoneZone()
+  const boxZone = status?.server_tz?.name ?? null
+  const zoneOff = !!phone && !!boxZone && phone !== boxZone
+  const drift = status ? clockDriftS(status) : null
+  const ntp = status?.clock?.ntp_synchronized
+  const step = status?.setup?.step ?? box?.setup.step
+  const empty = name.trim() === ''
+  const hostName = hostFromName(host)
+
+  return (
+    <div data-testid="box-page">
+      <Field label={t('settings.box_name')} hint={t('setup.name_count', { count: name.length })}>
+        {(id) => <input id={id} value={name} maxLength={NAME_MAX} autoComplete="off" data-testid="box-name" onChange={(e) => { setName(e.target.value); setDirty(true); setSaved(false) }} />}
+      </Field>
+      {empty && <p className="hint-text gate-why" role="note">{t('setup.name_empty')}</p>}
+      <div className="btnrow tight">
+        <button type="button" className="grow" data-testid="box-name-save" disabled={rename.busy || empty || !dirty} onClick={saveName}>{t('moretab.save')}</button>
+        {dirty && <button type="button" data-testid="box-name-discard" onClick={() => { setName(box?.name ?? status?.box?.name ?? ''); setDirty(false) }}>{t('settings.box_discard')}</button>}
+      </div>
+      {saved && !dirty && <p className="hint-text" role="status" data-testid="box-name-saved">{t('moretab.saved')}</p>}
+      <ErrorLine error={rename.err} />
+
+      <h2 className="subhead">{t('settings.box_mode')}</h2>
+      <Segmented value={status?.box?.mode ?? box?.mode ?? 'solar'} onChange={() => { /* one mode today: nothing to change */ }} label={t('settings.box_mode')}
+        options={[
+          { id: 'solar', label: t('settings.mode_solar') },
+          { id: 'deepsky', label: t('setup.mode_deepsky'), off: t('setup.mode_deepsky_off') },
+        ]} />
+      <p className="hint-text">{t('settings.box_mode_hint')}</p>
+
+      <h2 className="subhead">{t('settings.box_reach')}</h2>
+      <Reach addresses={box?.addresses ?? []} boxId={undefined} />
+      {box?.hostname !== undefined && box?.hostname !== null && (
+        <>
+          <Field label={t('settings.box_host')} hint={t('settings.box_host_hint', { host: `${hostName || box.hostname}.local` })}>
+            {(id) => <input id={id} value={host} autoComplete="off" autoCapitalize="none" spellCheck={false} data-testid="box-host" disabled={recording} aria-describedby={recording ? whyRec : undefined} onChange={(e) => { setHost(e.target.value); setHostDirty(true) }} />}
+          </Field>
+          <button type="button" data-testid="box-host-save" disabled={hostAct.busy || recording || !hostDirty || hostName === '' || hostName === box.hostname} aria-describedby={recording ? whyRec : undefined} onClick={saveHost}>{t('settings.box_host_save')}</button>
+          <ErrorLine error={hostAct.err} />
+        </>
+      )}
+      {recording && <p className="hint-text gate-why" id={whyRec} role="note">{t('settings.box_recording')}</p>}
+
+      <h2 className="subhead">{t('settings.box_time')}</h2>
+      <dl className="settings-facts">
+        <div><dt>{t('settings.box_zone')}</dt><dd data-testid="box-zone">{boxZone ?? t('settings.box_zone_unknown')}</dd></div>
+        <div><dt>{t('settings.box_clock')}</dt><dd>{ntp === true ? t('moretab.synchronised_to_a_time_server') : ntp === false ? t('settings.box_clock_manual') : t('moretab.clock_unknown')}</dd></div>
+      </dl>
+      {zoneOff && (
+        <>
+          <p className="hint-text">{t('setup.zone_differs', { box_tz: boxZone ?? '', phone_tz: phone ?? '' })}</p>
+          <button type="button" data-testid="box-zone-set" disabled={zone.busy || recording} aria-describedby={recording ? whyRec : undefined} onClick={() => zone.run(() => api('PUT', '/box/timezone', { tz: phone }))}>{t('setup.zone_use_phone')}</button>
+          <ErrorLine error={zone.err} />
+        </>
+      )}
+      {ntp === false && drift !== null && Math.abs(drift) > 2 && (
+        <>
+          <p className="hint-text">{t('setup.clock_differs', { seconds: Math.round(Math.abs(drift)) })}</p>
+          <button type="button" data-testid="box-clock-set" disabled={clock.busy || recording} aria-describedby={recording ? whyRec : undefined} onClick={() => clock.run(() => api('PUT', '/box/clock', { unix_ms: Date.now() }))}>{t('setup.clock_use_phone')}</button>
+          <ErrorLine error={clock.err} />
+        </>
+      )}
+
+      <h2 className="subhead">{t('settings.box_this')}</h2>
+      <dl className="settings-facts">
+        <div><dt>{t('setup.box_number')}</dt><dd data-testid="box-id">{box?.box_id ?? status?.box?.id ?? '…'}</dd></div>
+        <div><dt>{t('settings.box_version')}</dt><dd>{status?.version ?? '…'}</dd></div>
+      </dl>
+
+      <h2 className="subhead">{t('settings.box_setup')}</h2>
+      <p className="hint-text">{step && step !== 'done' ? t('settings.box_setup_unfinished') : t('settings.box_setup_done')}</p>
+      <button type="button" data-testid="box-setup" onClick={() => { closeSettings(); window.setTimeout(openWizard, 200) }}>{step && step !== 'done' ? t('settings.box_finish_setup') : t('settings.box_run_setup')}</button>
+    </div>
+  )
+}
