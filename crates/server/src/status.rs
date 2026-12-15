@@ -710,7 +710,7 @@ pub struct FlipRotationStatus {
     pub turned_over_from: Option<&'static str>,
 }
 
-#[derive(Clone, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct AutoFlipStatus {
     pub enabled: bool,
     pub record_min: f64,
@@ -719,6 +719,12 @@ pub struct AutoFlipStatus {
     pub stage: &'static str,
     /// What is going on, in words, for the status bar and the overlay (empty when there is nothing worth saying).
     pub message: String,
+    /// Which clock the flip follows: `mount` (the mount's own hour angle, which decides when the flip starts) or `sun` (the Sun's, when the mount's
+    /// position is not known). A Sun larger than the frame is framed by its limb, so the two can differ by minutes.
+    pub clock: &'static str,
+    /// Minutes to the meridian by the Sun's hour angle and by the mount's own (negative after it); None when not known.
+    pub sun_minutes: Option<f64>,
+    pub mount_minutes: Option<f64>,
     /// A recording was paused for the flip and starts again afterwards.
     pub resume_pending: bool,
 }
@@ -1081,7 +1087,7 @@ impl Default for Status {
             solver: SolverStatus { program: false, settings: Default::default(), plan: crate::solverdata::plan(13.9, 0), installed: vec![], field_arcmin: None, ready: false, reason: None, download: Default::default(), dir: String::new() },
             solve: None,
             flip: None,
-            auto_flip: AutoFlipStatus { enabled: false, record_min: 5.0, flip_min: 1.0, stage: "off", message: String::new(), resume_pending: false },
+            auto_flip: AutoFlipStatus { enabled: false, record_min: 5.0, flip_min: 1.0, stage: "off", message: String::new(), clock: "sun", sun_minutes: None, mount_minutes: None, resume_pending: false },
             flip_rotation: FlipRotationStatus { rotate_recordings: false, rotate_live: false, active: false, flip_unix: None, turned_over_from: None },
             last_flip: None,
             startup: StartupStatus::default(),

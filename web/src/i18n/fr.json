@@ -3507,5 +3507,13 @@
   "access.msg_throttled": "La connexion est limitée · beaucoup d'essais erronés",
   "access.msg_throttled_detail": "Beaucoup de mots de passe erronés ont été essayés depuis beaucoup d'endroits, donc le boîtier laisse passer un essai de connexion toutes les 5 secondes. Les appareils déjà connectés ne sont pas retenus. Cela se dissipe seul en quelques minutes. Si ce n'était pas vous, choisissez un mot de passe plus long.",
   "access.msg_env_left": "Retirez la ligne de mot de passe de /etc/default/skyctl",
-  "access.msg_env_left_detail": "Le boîtier a importé une fois le mot de passe avec lequel il a démarré dans son propre fichier. La ligne SKYCTL_PASSWORD de /etc/default/skyctl n'est plus utilisée : supprimez-la."
+  "access.msg_env_left_detail": "Le boîtier a importé une fois le mot de passe avec lequel il a démarré dans son propre fichier. La ligne SKYCTL_PASSWORD de /etc/default/skyctl n'est plus utilisée : supprimez-la.",
+  "srv.flip.learned_offset": "le décalage de ce côté est appris : le prochain Go to l'utilise",
+  "srv.flip.search_cloud": "{noun_the} a été aperçu puis l'image est restée sombre, un nuage est donc probable ({looks} regards sur {n}) ; la recherche s'est arrêtée et la monture est revenue là où le retournement l'avait pointée : remettez-le dans son cadrage à la main, puis appuyez sur Hold position (l'enregistrement n'a pas repris)",
+  "srv.flip.search_not_found": "{noun_the} n'a pas été trouvé près de la position visée ({looks} regards sur {n}) ; la monture est revenue à la position visée : remettez-le dans son cadrage à la main, puis appuyez sur Hold position (l'enregistrement n'a pas repris)",
+  "srv.flip.search_sighted_not_placed": "de la lumière a été vue près de la position visée mais {noun_the} n'a pas été placé dans le cadre ({looks} regards sur {n}) ; la monture est revenue à la position visée : remettez-le dans son cadrage à la main, puis appuyez sur Hold position (l'enregistrement n'a pas repris)",
+  "srv.flip.search_took_too_long": "la recherche de {noun_the} a duré plus de {span} ({looks} regards sur {n}) ; la recherche s'est arrêtée et la monture est revenue là où le retournement l'avait pointée : remettez-le dans son cadrage à la main, puis appuyez sur Hold position (l'enregistrement n'a pas repris)",
+  "srv.flip.status_clock_differs": "{noun_The} est à {sun_min} min du méridien et la monture à {mount_min} min : le retournement suit l'horloge propre de la monture.",
+  "srv.flip.status_past_meridian": "{noun_The} a passé le méridien ; la monture se retourne quand elle atteint le sien (dans environ {minutes} min).",
+  "srv.notice.flip_offset_learned": "Retournement au méridien : le décalage de ce côté est appris : le prochain Go to l'utilise."
 }

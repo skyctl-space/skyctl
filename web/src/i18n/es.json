@@ -3481,5 +3481,13 @@
   "access.msg_throttled": "El inicio de sesión está limitado · muchos intentos erróneos",
   "access.msg_throttled_detail": "Se probaron muchas contraseñas erróneas desde muchos sitios, así que la caja deja pasar un intento de inicio de sesión cada 5 segundos. Los dispositivos que ya tienen la sesión iniciada no se frenan. Se despeja solo en unos minutos. Si no fue usted, ponga una contraseña más larga.",
   "access.msg_env_left": "Quite la línea de contraseña de /etc/default/skyctl",
-  "access.msg_env_left_detail": "La caja importó una vez la contraseña con que se inició a su propio archivo. La línea SKYCTL_PASSWORD de /etc/default/skyctl ya no se usa: bórrela."
+  "access.msg_env_left_detail": "La caja importó una vez la contraseña con que se inició a su propio archivo. La línea SKYCTL_PASSWORD de /etc/default/skyctl ya no se usa: bórrela.",
+  "srv.flip.learned_offset": "se aprendió el desfase de este lado: el próximo Go to lo usa",
+  "srv.flip.search_cloud": "{noun_the} fue avistado y luego la imagen siguió oscura, así que probablemente hay una nube ({looks} de {n} miradas); la búsqueda se detuvo y la montura volvió al punto al que apuntó el giro: vuelve a ponerlo en su encuadre a mano y pulsa Hold position (la grabación no se reanudó)",
+  "srv.flip.search_not_found": "no se encontró {noun_the} cerca de la posición apuntada ({looks} de {n} miradas); la montura volvió a la posición apuntada: vuelve a ponerlo en su encuadre a mano y pulsa Hold position (la grabación no se reanudó)",
+  "srv.flip.search_sighted_not_placed": "se vio luz cerca de la posición apuntada pero {noun_the} no quedó en el encuadre ({looks} de {n} miradas); la montura volvió a la posición apuntada: vuelve a ponerlo en su encuadre a mano y pulsa Hold position (la grabación no se reanudó)",
+  "srv.flip.search_took_too_long": "la búsqueda de {noun_the} duró más de {span} ({looks} de {n} miradas); la búsqueda se detuvo y la montura volvió al punto al que apuntó el giro: vuelve a ponerlo en su encuadre a mano y pulsa Hold position (la grabación no se reanudó)",
+  "srv.flip.status_clock_differs": "{noun_The} está a {sun_min} min del meridiano y la montura a {mount_min} min: el giro sigue el reloj propio de la montura.",
+  "srv.flip.status_past_meridian": "{noun_The} ya pasó el meridiano; la montura gira cuando llegue al suyo (en unos {minutes} min).",
+  "srv.notice.flip_offset_learned": "Giro de meridiano: se aprendió el desfase de este lado: el próximo Go to lo usa."
 }

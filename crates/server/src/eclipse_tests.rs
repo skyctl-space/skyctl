@@ -1167,7 +1167,7 @@ async fn a_flip_that_misses_the_sun_looks_round_the_aim_and_goes_on_when_it_find
     assert!(found.is_object(), "the search found it: {l}");
     assert!(l["search"]["looks"].as_u64().unwrap() >= 3, "{l}");
     let (dra, ddec) = (found["dra_deg"].as_f64().unwrap(), found["ddec_deg"].as_f64().unwrap());
-    assert!(((dra * dra + ddec * ddec).sqrt() - 0.35).abs() < 0.5, "the look was near the aim: {l}");
+    assert!((dra * dra + ddec * ddec).sqrt() <= crate::pointing::SEARCH_RADIUS_DEG + 1e-9, "the look was inside the search radius: {l}");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1209,13 +1209,16 @@ async fn assert_gave_up(h: &Handle, dir: &std::path::Path, why: &str, words: &st
     wait_for(h, 60.0, "tracking resumes at the aim", |s| s.mount.as_ref().is_some_and(|m| m.tracking)).await;
 }
 
-/// A picture that stays dark (cloud) for the dark limit ends the search with a plain message; the limit is shortened for the test.
+/// A picture that stays dark does NOT end a search that has not sighted the Sun (#553): the dark limit is a cloud guard that applies only after a
+/// sighting. With the limit shortened to 3 seconds, a look later the search is still going; STOP ends it.
 #[tokio::test]
-async fn the_search_gives_up_when_the_picture_stays_dark_and_the_mount_holds() {
+async fn a_dark_picture_does_not_end_a_search_that_has_not_sighted_the_sun() {
     let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
-    let (h, _sky, dir) = flip_with_the_sun_out_of_frame((None, Some(6.0))).await;
+    let (h, _sky, dir) = flip_with_the_sun_out_of_frame((None, Some(3.0))).await;
     wait_for(&h, 60.0, "the search starts in the dark", |s| s.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
-    assert_gave_up(&h, &dir, "dark", "stayed dark").await;
+    wait_for(&h, 90.0, "the third look, past the dark limit", |s| s.flip.as_ref().is_some_and(|f| f.phase == "searching" && f.detail.starts_with("step 3 of"))).await;
+    assert!(named_events(&dir, "flip_search_gave_up").is_empty(), "the dark limit stopped a search that had not sighted the Sun");
+    h.call(Command::MountStop).await.unwrap();
     let _ = std::fs::remove_dir_all(dir);
 }
 
