@@ -3208,5 +3208,22 @@
   "access.msg_throttled": "Sign-in is being throttled · many wrong tries",
   "access.msg_throttled_detail": "Many wrong passwords were tried from many places, so the box lets one sign-in try through every 5 seconds. Devices that are already signed in are not held. It clears by itself in a few minutes. If it was not you, set a longer password.",
   "access.msg_env_left": "Remove the password line from /etc/default/skyctl",
-  "access.msg_env_left_detail": "The box imported the password it was started with into its own file once. The line SKYCTL_PASSWORD in /etc/default/skyctl is not used any more: delete it."
+  "access.msg_env_left_detail": "The box imported the password it was started with into its own file once. The line SKYCTL_PASSWORD in /etc/default/skyctl is not used any more: delete it.",
+  "fliptimeline.head_saves_in": "Meridian flip: saves position in {m0} min",
+  "fliptimeline.head_saving": "Meridian flip: saving the position",
+  "fliptimeline.head_crosses_in": "Meridian flip: the {body} crosses in {value} min",
+  "fliptimeline.head_starts_in": "Meridian flip: starts in {m2} min",
+  "fliptimeline.head_starts_now": "Meridian flip: starts any moment",
+  "fliptimeline.head_searching_step": "Meridian flip: searching, step {look} of {of}",
+  "fliptimeline.head_searching": "Meridian flip: searching",
+  "fliptimeline.head_finding": "Meridian flip: finding the {body}",
+  "fliptimeline.head_reframing": "Meridian flip: re-framing",
+  "fliptimeline.head_calibrating": "Meridian flip: calibrating guiding",
+  "fliptimeline.head_turning": "Meridian flip: turning over",
+  "fliptimeline.head_resuming": "Meridian flip: resuming the recording",
+  "fliptimeline.head_done": "Meridian flip: done",
+  "fliptimeline.head_stopped": "Meridian flip: stopped",
+  "fliptimeline.head_failed": "Meridian flip: did not finish",
+  "fliptimeline.clock_mount": "The flip follows the mount's own meridian, which is {minutes} min away from the {body}'s. The times here are the mount's.",
+  "fliptimeline.clock_sun": "The flip follows the {body}'s meridian; the mount's own is {minutes} min away from it."
 }

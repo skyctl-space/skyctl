@@ -10,6 +10,7 @@ import { dms, hms, meridianText, spanText } from './MountPosition'
 import { ExposureBar, useExposureProgress } from './LongExposure'
 import { t as tx, rich, fmtNumber } from '../i18n'
 import { darkView, darkDeltaText } from '../calline'
+import { FlipOverlay } from './FlipTimeline'
 
 /**
  * Overlay widgets on top of the live view: recording, RAM buffer, guiding (with an error sparkline), histogram, and a
@@ -20,7 +21,7 @@ import { darkView, darkDeltaText } from '../calline'
  * size or the screen shape: left = fx * (W - w), top = fy * (H - h). Widgets only react to their own pointer events and
  * stop them there, so dragging one never pans the image and a drag on the picture never moves one.
  */
-export type HudId = 'rec' | 'buffer' | 'guide' | 'hist' | 'strip' | 'mask' | 'focus' | 'flip' | 'mount' | 'exposure'
+export type HudId = 'rec' | 'buffer' | 'guide' | 'hist' | 'strip' | 'mask' | 'focus' | 'flipbar' | 'mount' | 'exposure'
 interface W { on: boolean; fx: number; fy: number; min: boolean }
 type Layout = Record<HudId, W>
 
@@ -32,7 +33,7 @@ export const HUD_ITEMS: { id: HudId; label: string; short: string; when: string 
   { id: 'strip', get label() { return tx('hud.status_fps_storage_exposure_mount') }, get short() { return tx('hud.status') }, when: '' },
   { id: 'mask', get label() { return tx('hud.prominence_mask_size') }, get short() { return tx('hud.mask_size_2') }, get when() { return tx('hud.shows_with_the_prominence_view') } },
   { id: 'focus', get label() { return tx('hud.focus_score') }, get short() { return tx('hud.focus_score') }, get when() { return tx('hud.shows_with_focus_assist') } },
-  { id: 'flip', get label() { return tx('hud.meridian_flip') }, get short() { return tx('hud.meridian_flip') }, get when() { return tx('hud.shows_when_a_flip_is') } },
+  { id: 'flipbar', get label() { return tx('hud.meridian_flip') }, get short() { return tx('hud.meridian_flip') }, get when() { return tx('hud.shows_when_a_flip_is') } },
   { id: 'mount', get label() { return tx('hud.mount_position_and_meridian') }, get short() { return tx('hud.mount_position') }, get when() { return tx('hud.shows_while_a_mount_reports') } },
   { id: 'exposure', get label() { return tx('hud.still_exposure_progress') }, get short() { return tx('hud.exposure') }, get when() { return tx('hud.shows_in_still_mode') } },
 ]
@@ -49,8 +50,9 @@ const defaults = (on: boolean): Layout => ({
   // so the two can never overlap whatever height the picture has
   mask: { on: true, fx: on ? 0.5 : 1, fy: on ? 0.5 : 0.51, min: false },
   focus: { on: true, fx: 0, fy: on ? 0.22 : 0.3, min: !on }, // phones: a one-line score, tap for the graph
-  // phones: the status bar says it (and the widget shows in Hide controls mode); wide screens: low in the middle
-  flip: { on, fx: 0.5, fy: on ? 0.92 : 0.1, min: false },
+  // the one Meridian flip overlay (the dots, then the steps in a card): low in the middle on wide screens, under the fps chip on phones (the picture is the only
+  // place it can be; it stays inside the picture, so it never covers the Sun's controls or the Start strip)
+  flipbar: { on: true, fx: 0.5, fy: on ? 0.93 : 0.2, min: true },
   // wide screens: top right (the guiding graph is top left, the status strip top middle). Phones: bottom left, as the one-line meridian countdown (tap for the rest): the top row is the status strip's, and the recording and buffer widgets that would use the bottom are off on phones
   mount: { on: true, fx: on ? 1 : 0, fy: on ? 0 : 1, min: !on },
   exposure: { on: true, fx: 0.5, fy: 0.8, min: false },
@@ -80,7 +82,7 @@ export function useHudLayout(): HudApi {
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
 
-function Widget({ id, label, w, api, mini, children }: { id: HudId; label: string; w: W; api: HudApi; mini: ReactNode; children: ReactNode }) {
+export function Widget({ id, label, w, api, mini, children, onTap, testId, ariaLabel, expanded, className, attrs }: { id: HudId; label: string; w: W; api: HudApi; mini: ReactNode; children?: ReactNode; /** a tap does this instead of minimising (the flip overlay opens its card) */ onTap?: () => void; testId?: string; ariaLabel?: string; expanded?: boolean; className?: string; attrs?: Record<string, string | number> }) {
   const ref = useRef<HTMLDivElement>(null)
   const drag = useRef<{ sx: number; sy: number; left: number; top: number; rx: number; ry: number; moved: boolean; fx: number; fy: number } | null>(null)
   const setVars = (fx: number, fy: number) => { ref.current?.style.setProperty('--fx', String(fx)); ref.current?.style.setProperty('--fy', String(fy)) }
@@ -107,24 +109,27 @@ function Widget({ id, label, w, api, mini, children }: { id: HudId; label: strin
     if (!d) return
     e.stopPropagation()
     if (d.moved) api.move(id, d.fx, d.fy)
+    else if (onTap) onTap()
     else api.setMin(id, !w.min)
   }
   const cancel = () => { drag.current = null; setVars(w.fx, w.fy) }
   const key = (e: KeyboardEvent) => {
     const step = 0.05
     const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); api.setMin(id, !w.min) }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (onTap) onTap(); else api.setMin(id, !w.min) }
     else if (d[e.key]) { e.preventDefault(); api.move(id, clamp(w.fx + d[e.key][0]), clamp(w.fy + d[e.key][1])) }
   }
   return (
     <div
       ref={ref}
-      className={`hud-w ${w.min ? 'min' : ''}`}
+      className={`hud-w ${w.min ? 'min' : ''}${className ? ` ${className}` : ''}`}
+      data-testid={testId}
+      {...attrs}
       style={{ '--fx': w.fx, '--fy': w.fy } as React.CSSProperties}
       role="button"
       tabIndex={0}
-      aria-expanded={!w.min}
-      aria-label={`${label} overlay. Tap to ${w.min ? 'expand' : 'minimise'}, drag or use arrow keys to move.`}
+      aria-expanded={expanded ?? !w.min}
+      aria-label={ariaLabel ?? `${label} overlay. Tap to ${w.min ? 'expand' : 'minimise'}, drag or use arrow keys to move.`}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
@@ -257,7 +262,6 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
       </Widget>,
     )
   }
-  const af = status.auto_flip
   const hidden = typeof document !== 'undefined' && !!document.querySelector('.app[data-full]') // Hide controls: no status bar, so show it
   const pt = status.mount?.pointing
   if ((w('mount').on || hidden) && pt) {
@@ -275,15 +279,7 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
       </Widget>,
     )
   }
-  if ((w('flip').on || hidden) && af && af.enabled && af.message && af.stage !== 'late' && af.stage !== 'done') { // 'late' and 'done' are said once in the status bar, where they can be dismissed
-    out.push(
-      <Widget key="flip" id="flip" label={tx('hud.meridian_flip')} w={w('flip')} api={api}
-        mini={<span>{tx('hud.flip')}{' '}<b className="cv">{af.stage === 'flipping' ? 'now' : af.stage}</b></span>}>
-        <div>{rich('hud.meridian_flip_2')}</div>
-        <div className="flip-msg">{af.message}</div>
-      </Widget>,
-    )
-  }
+  if (w('flipbar').on) out.push(<FlipOverlay key="flipbar" status={status} w={w('flipbar')} api={api} />)
   if (w('exposure').on && expProgress) {
     out.push(
       <Widget key="exposure" id="exposure" label={tx('hud.long_exposure_progress')} w={w('exposure')} api={api}

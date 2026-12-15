@@ -20,6 +20,8 @@ export interface Step {
   time: string | null
   /** A second line, only for the one step that needs it ("Guiding is calibrated again if it was on"). */
   sub?: string
+  /** A line that is always shown under the step (which meridian the flip follows, when the mount's and the Sun's differ). */
+  note?: string
 }
 export type FlipView = 'armed' | 'running' | 'done' | 'failed'
 export type FlipTone = 'info' | 'warn' | 'ok' | 'bad'
@@ -30,6 +32,8 @@ export interface Timeline {
   current: number
   /** The current step in words, for the strip ("Turning over"). */
   words: string
+  /** The same as one sentence that names the flip first, for the overlay's header ("Meridian flip: turning over"). */
+  head: string
   tone: FlipTone
   /** Seconds since the flip started (running) or how long it took (finished); null before it starts. */
   elapsed_s: number | null
@@ -103,7 +107,10 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
   const a = s.auto_flip, f = s.flip, ft = s.flip_target
   const last = lastOf(s)
   const body = noun(profileOf(s))
-  const mins = ft?.minutes_to_meridian ?? null
+  // the flip starts by the meridian of the clock the server says (the mount's own, or the Sun's); an older server says nothing: the target's number
+  const clockMin = a?.clock === 'mount' ? a.mount_min : a?.clock === 'sun' ? a.sun_min : undefined
+  const mins = typeof clockMin === 'number' && Number.isFinite(clockMin) ? clockMin : ft?.minutes_to_meridian ?? null
+  const apart = typeof a?.mount_min === 'number' && typeof a?.sun_min === 'number' ? Math.abs(a.mount_min - a.sun_min) : 0
   const meridianMs = mins != null ? now + mins * 60_000 : null
 
   let view: FlipView | null = null
@@ -116,14 +123,15 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
     else if (!m.fromLoad || age < FAILED_SHOW_MS) view = 'failed'
   }
   if (!view && a?.enabled && ft && mins != null) {
-    if (a.stage === 'recorded' || (a.stage === 'waiting' && mins > 0 && mins <= Math.max(NEAR_MIN, a.record_min + 1))) view = 'armed'
+    // past the meridian the flip is still to come (the server may say 'waiting' for a minute before 'recorded'): the overlay stays until it runs
+    if (a.stage === 'recorded' || a.stage === 'flipping' || (a.stage === 'waiting' && mins <= Math.max(NEAR_MIN, a.record_min + 1) && mins > -NEAR_MIN)) view = 'armed'
   }
   if (!view) return null
 
   const record = view === 'armed' ? m.recording || s.capture.state !== 'idle' : m.recording
   const stage = a?.stage
   let current: number
-  if (view === 'armed') current = stage === 'waiting' ? 0 : mins != null && mins > 0 ? 1 : 2
+  if (view === 'armed') current = stage === 'waiting' && mins != null && mins > 0 ? 0 : mins != null && mins > 0 ? 1 : 2
   else if (view === 'running') current = stepOfPhase(f!.phase)
   else if (view === 'done') current = 5
   else current = Math.min(5, stepOfPhase(m.lastPhase ?? last?.ended_in))
@@ -141,7 +149,8 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
   const time = (ms: number | null) => (ms != null ? clock(ms) : null)
   const steps: Step[] = [
     { id: 'saved', title: tx('fliptimeline.position_saved'), why: tx('fliptimeline.where_the_mount_points_and', { body }), state: 'todo', time: time(savedMs) },
-    { id: 'cross', title: tx('fliptimeline.the_body_crosses_the_meridian', { body }), why: tx('fliptimeline.the_mount_cannot_track_far'), state: 'todo', time: time(meridianMs) },
+    { id: 'cross', title: tx('fliptimeline.the_body_crosses_the_meridian', { body }), why: tx('fliptimeline.the_mount_cannot_track_far'), state: 'todo', time: time(meridianMs),
+      note: apart > 1 && a?.clock ? tx(a.clock === 'mount' ? 'fliptimeline.clock_mount' : 'fliptimeline.clock_sun', { body, minutes: apart.toFixed(1) }) : undefined },
     { id: 'start', title: tx('fliptimeline.flip_starts'), why: record ? tx('fliptimeline.the_recording_pauses_and_the') : tx('fliptimeline.the_mount_turns_over_to'), state: 'todo', time: time(startMs) },
     { id: 'find', title: tx('fliptimeline.find_the_body', { body }), why: tx('fliptimeline.the_mount_aims_where_the', { body }), state: 'todo', time: null },
     { id: 'centre', title: tx('fliptimeline.back_to_its_framing'), why: tx('fliptimeline.the_guider_brings_it_back'), state: 'todo', time: null, sub: guiding ? tx('fliptimeline.guiding_is_calibrated_again_if') : undefined },
@@ -161,25 +170,25 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
   const search = view === 'running' && f?.phase === 'searching' ? f.search ?? null : null
   const phase = f?.phase
   let words: string
+  let head: string
   let tone: FlipTone = 'info'
   if (view === 'armed') {
-    if (current === 0) { const m0 = Math.ceil((mins ?? 0) - (a?.record_min ?? 0)); words = m0 > 0 ? tx('fliptimeline.saves_position_in_m0_min', { m0 }) : tx('fliptimeline.saving_the_position') }
-    else if (current === 1) words = tx('fliptimeline.body_crosses_in_value_min', { body, value: Math.max(1, Math.ceil(mins ?? 0)) })
-    else { const m2 = (mins ?? 0) + (a?.flip_min ?? 0); words = m2 > 0.5 ? tx('fliptimeline.flip_starts_in_m2_min', { m2: Math.ceil(m2) }) : tx('fliptimeline.flip_starts_any_moment') }
+    if (current === 0) { const m0 = Math.ceil((mins ?? 0) - (a?.record_min ?? 0)); words = m0 > 0 ? tx('fliptimeline.saves_position_in_m0_min', { m0 }) : tx('fliptimeline.saving_the_position'); head = m0 > 0 ? tx('fliptimeline.head_saves_in', { m0 }) : tx('fliptimeline.head_saving') }
+    else if (current === 1) { const value = Math.max(1, Math.ceil(mins ?? 0)); words = tx('fliptimeline.body_crosses_in_value_min', { body, value }); head = tx('fliptimeline.head_crosses_in', { body, value }) }
+    else { const m2 = (mins ?? 0) + (a?.flip_min ?? 0); words = m2 > 0.5 ? tx('fliptimeline.flip_starts_in_m2_min', { m2: Math.ceil(m2) }) : tx('fliptimeline.flip_starts_any_moment'); head = m2 > 0.5 ? tx('fliptimeline.head_starts_in', { m2: Math.ceil(m2) }) : tx('fliptimeline.head_starts_now') }
   } else if (view === 'running') {
-    if (phase === 'searching') { tone = 'warn'; words = search && search.look > 0 ? tx('fliptimeline.searching_step_look_of_of', { look: search.look, of: search.of }) : tx('fliptimeline.searching') }
-    else if (phase === 'settling') words = tx('fliptimeline.finding_the_body', { body })
-    else if (phase === 'centring') words = 'Re-framing'
-    else if (phase === 'recalibrating') words = tx('fliptimeline.calibrating_guiding')
-    else if (phase === 're-centring') words = 'Re-framing'
-    else words = tx('fliptimeline.turning_over')
-  } else if (view === 'done') { tone = 'ok'; words = pending && record ? tx('fliptimeline.resuming_the_recording') : tx('fliptimeline.flip_done') }
-  else { tone = 'bad'; words = last?.result?.startsWith('cancelled') ? tx('fliptimeline.flip_stopped') : tx('fliptimeline.flip_did_not_finish') }
+    if (phase === 'searching') { tone = 'warn'; const look = search?.look ?? 0; words = search && look > 0 ? tx('fliptimeline.searching_step_look_of_of', { look, of: search.of }) : tx('fliptimeline.searching'); head = search && look > 0 ? tx('fliptimeline.head_searching_step', { look, of: search.of }) : tx('fliptimeline.head_searching') }
+    else if (phase === 'settling') { words = tx('fliptimeline.finding_the_body', { body }); head = tx('fliptimeline.head_finding', { body }) }
+    else if (phase === 'centring' || phase === 're-centring') { words = 'Re-framing'; head = tx('fliptimeline.head_reframing') }
+    else if (phase === 'recalibrating') { words = tx('fliptimeline.calibrating_guiding'); head = tx('fliptimeline.head_calibrating') }
+    else { words = tx('fliptimeline.turning_over'); head = tx('fliptimeline.head_turning') }
+  } else if (view === 'done') { tone = 'ok'; const resuming = pending && record; words = resuming ? tx('fliptimeline.resuming_the_recording') : tx('fliptimeline.flip_done'); head = resuming ? tx('fliptimeline.head_resuming') : tx('fliptimeline.head_done') }
+  else { tone = 'bad'; const stopped = !!last?.result?.startsWith('cancelled'); words = stopped ? tx('fliptimeline.flip_stopped') : tx('fliptimeline.flip_did_not_finish'); head = stopped ? tx('fliptimeline.head_stopped') : tx('fliptimeline.head_failed') }
 
   const raw = view === 'failed' ? last?.result ?? '' : ''
   const result = view === 'failed' ? (raw.startsWith('cancelled') ? tx('fliptimeline.you_stopped_the_flip_raw', { raw: raw.replace(/^cancelled:\s*/, '') }) : cap(raw.replace(/\s+/g, ' ').trim())) || null : null
   const elapsed = view === 'running' ? f!.elapsed_s : view === 'armed' ? null : last?.total_s ?? null
-  return { view, steps, current, words, tone, elapsed_s: elapsed, search, result, key: view === 'done' || view === 'failed' ? `fin:${m.finishedAt}` : 'live' }
+  return { view, steps, current, words, head, tone, elapsed_s: elapsed, search, result, key: view === 'done' || view === 'failed' ? `fin:${m.finishedAt}` : 'live' }
 }
 
 /** The label a screen reader gets for the strip: "Meridian flip, step 3 of 6, turning over, 0:42. Open the list". */
