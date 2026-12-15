@@ -55,7 +55,8 @@ function kindOf(e: JournalEvent): { id: string; key: string; severity: DigestSev
   if (e.event === 'capture_end') {
     const note = typeof d.note === 'string' ? d.note : ''
     if (note === 'failed') return { id: 'capture_failed', key: 'awaydigest.capture_failed', severity: 'error' }
-    if (note === 'saved') return { id: 'capture_saved', key: 'awaydigest.capture_saved', severity: 'info' }
+    // a sequence or burst recording ends with this note (the frames are then written to disk); only a single frame or a calibration says 'saved'
+    if (note === 'saved' || note.startsWith('captured')) return { id: 'capture_saved', key: 'awaydigest.capture_saved', severity: 'info' }
     if (note === 'stopped') return { id: 'capture_stopped', key: 'awaydigest.capture_stopped', severity: 'info' }
     return null
   }

@@ -49,7 +49,8 @@ test('a stack counts, it is not listed one by one', () => {
 
 test('a recording that failed is an error, one that was saved is not', () => {
   const l = digestMissed([ev('capture_end', '05:00', { note: 'saved' }), ev('capture_end', '05:10', { note: 'failed' }), ev('capture_end', '05:20', { note: 'captured; writing buffered frames to disk' })], 0, fmt)
-  expect(l.map((x) => [x.key, x.severity])).toEqual([['awaydigest.capture_failed', 'error'], ['awaydigest.capture_saved', 'info']])
+  // the third is how a sequence or burst recording really ends: it counts as saved, with the first
+  expect(l.map((x) => [x.key, x.severity, x.params.count])).toEqual([['awaydigest.capture_failed', 'error', 1], ['awaydigest.capture_saved', 'info', 2]])
 })
 
 test('a warning or an error notice keeps the server\'s own key, parameters and text; an information notice is dropped', () => {
