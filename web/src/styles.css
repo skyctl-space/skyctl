@@ -556,7 +556,7 @@ button:disabled.danger { background: var(--raised); color: var(--faint); border-
 .sbar-idle { font-weight: 400; opacity: .6; }
 .sbar.bad { background: #4a1816; border-top-color: var(--bad); } .sbar.bad .sbar-btn { color: #ffe1dd; }
 .sbar.warn { background: #3d3112; border-top-color: #b8860b; } .sbar.warn .sbar-btn { color: #ffeeb8; }
-.sbar-pop { position: absolute; left: 0; right: 0; bottom: 100%; padding: .7rem 1rem; background: inherit; border-top: 1px solid var(--line); font-weight: 600; z-index: 20; box-shadow: 0 -6px 16px #0008; }
+.sbar-pop { max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; position: absolute; left: 0; right: 0; bottom: 100%; padding: .7rem 1rem; background: inherit; border-top: 1px solid var(--line); font-weight: 600; z-index: 20; box-shadow: 0 -6px 16px #0008; }
 :root[data-theme='day'] .sbar.bad, :root[data-theme='day'] .sbar.bad .sbar-pop { background: #fde4e0; } :root[data-theme='day'] .sbar.bad .sbar-btn { color: #5c1410; }
 :root[data-theme='day'] .sbar.warn, :root[data-theme='day'] .sbar.warn .sbar-pop { background: #fdf0c4; } :root[data-theme='day'] .sbar.warn .sbar-btn { color: #5c4510; }
 

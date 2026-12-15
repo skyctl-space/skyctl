@@ -1,17 +1,18 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { fmtTime, t } from './i18n'
+import { t, tr } from './i18n'
+import type { Params } from './i18n'
+import type { DigestLine } from './journalDigest'
 
 /**
  * The event journal on the page (ADR 0054). The status is a snapshot that always replaces the last one; the journal is what happened, with a
  * position (`seq`) and the server run it belongs to (`epoch`). The page keeps the last position it saw; when the socket comes back it says where it
- * was (`{"resume":{"epoch","since"}}`) and the server sends the events it missed, which the status bar then lists ("While you were away").
+ * was (`{"resume":{"epoch","since"}}`) and the server sends the events it missed, which the status bar then sums up ("While you were away", `journalDigest.ts`).
  */
 export interface JournalEvent { type?: 'event'; v?: number; seq: number; epoch?: string; t: string; event: string; severity?: 'info' | 'warn' | 'error'; detail?: Record<string, unknown> | null }
 export interface JournalGap { epoch?: string; from: number; to: number; lost: number; reason: 'aged_out' | 'epoch_changed' | 'dropped' | string }
 
-/** At most this many missed events are kept in memory (the rest are counted); the status bar lists 8 of them. */
+/** At most this many missed events are kept in memory (the rest are counted). */
 export const MISSED_KEPT = 200
-export const MISSED_SHOWN = 8
 /** No message from the server for this long, on a socket that still looks open, counts as a lost connection (the server sends the status at least once a second). */
 export const SILENT_AFTER_S = 5
 
@@ -123,34 +124,8 @@ export function useStaleSeconds(): number {
 /** The connection is lost: the socket is closed, or has been silent for longer than the server ever is. */
 export const isLost = (j: JournalState, staleS: number) => !j.connected || staleS >= SILENT_AFTER_S
 
-// Plain words for the events worth a line, by key (en.json `journal.ev.*`); the event names themselves stay English (they are the API).
-const WORDED = ['mount_tracking_changed', 'mount_slew_finished', 'mount_home_changed', 'mount_link_lost', 'mount_reconnected', 'mount_moving_not_ours', 'engine_stalled', 'usb_trouble', 'auto_flip_started', 'mount_sync', 'mount_stopped_tracking']
-const PLAIN: Record<string, () => string> = {
-  mount_slew_finished: () => t('journal.ev.mount_slew_finished'),
-  mount_link_lost: () => t('journal.ev.mount_link_lost'),
-  mount_reconnected: () => t('journal.ev.mount_reconnected'),
-  mount_moving_not_ours: () => t('journal.ev.mount_moving_not_ours'),
-  usb_trouble: () => t('journal.ev.usb_trouble'),
-  auto_flip_started: () => t('journal.ev.auto_flip_started'),
-  mount_sync: () => t('journal.ev.mount_sync'),
-}
-/** Plain words for an event, or null when it is not worth a line (it is counted in "and N more"). */
-export function describe(e: JournalEvent): string | null {
-  const d = e.detail ?? {}
-  if (e.event === 'notice') return String(d.text ?? '') || t('journal.ev.notice')
-  if (!WORDED.includes(e.event)) return null
-  if (e.event === 'mount_tracking_changed') return t(d.tracking ? 'journal.ev.mount_tracking_on' : 'journal.ev.mount_tracking_off')
-  if (e.event === 'mount_home_changed') return t(d.at_home ? 'journal.ev.mount_at_home' : 'journal.ev.mount_left_home')
-  if (e.event === 'mount_stopped_tracking') return t(d.why ? 'journal.ev.mount_stopped_tracking_why' : 'journal.ev.mount_stopped_tracking', { why: String(d.why ?? '') })
-  if (e.event === 'engine_stalled') return t('journal.ev.engine_stalled', { seconds: String(d.seconds ?? '?') })
-  return PLAIN[e.event]?.() ?? null
-}
-
-export interface MissedSummary { lines: string[]; more: number; total: number }
-/** Up to MISSED_SHOWN lines, newest last, and how many events were not listed. */
-export function summarise(j: Pick<JournalState, 'missed' | 'missedExtra'>): MissedSummary {
-  const lines = j.missed.flatMap((e) => { const w = describe(e); return w ? [`${fmtTime(new Date(e.t), { hour: '2-digit', minute: '2-digit', second: '2-digit' })} ${w}`] : [] })
-  const shown = lines.slice(-MISSED_SHOWN)
-  const total = j.missed.length + j.missedExtra
-  return { lines: shown, more: Math.max(0, total - shown.length), total }
+/** The page's words for one line of the digest (`journalDigest.ts`): a notice in its own key and parameters, else the sentence's key by count. */
+export function digestText(l: DigestLine): string {
+  if (l.notice) return t('awaydigest.notice', { text: tr(l.notice.key, l.notice.params as Params | undefined, l.notice.text), ...l.params })
+  return t(l.key, l.params) // the plural form is picked from `count`
 }
