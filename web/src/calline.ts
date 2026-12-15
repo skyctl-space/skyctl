@@ -1,22 +1,23 @@
-import type { Library, LibraryFile, CalKeyJson } from './components/CalibrationModal'
+import type { Library, LibraryFile, CalKeyJson, PlanChoice } from './components/CalibrationModal'
 import type { ProfileId } from './profile'
 import { currentLanguage, fmtNumber, t } from './i18n'
 
 /**
  * The line of boxes of "Darks and flats": one pure state machine, no React, so it is tested alone (`e2e/calline.spec.ts`) and the sheet, the Record
- * tab's row and the status-bar message all say the same thing. It reads what the server already says (`GET /calibration`: the matcher the recorder
- * uses) and adds three client-side things: what the person chose to skip, what fitted before (to say what no longer fits) and what is running.
- * Nothing here changes what the recorder applies (stage 1, no engine change): see docs/project/darks-flats-guided-proposal-2026-12-15.md.
+ * tab's row and the status-bar message all say the same thing. It reads what the server says (`GET /calibration`: the plan the person set and the
+ * dark and flat the recorder applies under it, with the same matcher it uses for every burst) and adds two client-side things: what fitted before
+ * (to say what no longer fits) and what is running. Choose and Skip are the plan (`PUT /calibration/plan`): the recorder and the stacker obey it.
+ * See docs/project/darks-flats-guided-proposal-2026-12-15.md and ADR 0033 (addendum).
  */
 
 export type Kind = 'flat' | 'flat_dark' | 'dark'
 /** The order you do them at the telescope: the flat needs the telescope as it will record, then the cap goes on once. */
 export const KINDS: readonly Kind[] = ['flat', 'flat_dark', 'dark']
 
-export type StateId = 'no_camera' | 'ready' | 'todo' | 'no_longer_fits' | 'taking' | 'saving' | 'skipped' | 'after_flat' | 'not_needed'
+export type StateId = 'no_camera' | 'ready' | 'chosen' | 'todo' | 'no_longer_fits' | 'taking' | 'saving' | 'skipped' | 'after_flat' | 'not_needed'
 
-/** What the person said about a step, per camera and profile: `skip` stops the reminder, `use` is the default. */
-export type SkipMap = Partial<Record<Kind, 'skip' | 'use'>>
+/** What the person decided for a step (the server's plan, per camera and profile). */
+export type PlanOf = Record<Kind, PlanChoice>
 /** The master that fitted last time, per kind (the `file` of the library), for the step that no longer fits. */
 export type Remembered = Partial<Record<Kind, string>>
 
@@ -46,10 +47,10 @@ export interface Step {
   differs: string[]
   /** The one settable control that explains it, with the master's value (gain, offset or exposure), when exactly one thing differs. */
   cure: Cure | null
-  /** The person skipped this step (or the planet's default did). */
+  /** The plan says none (the person skipped this step, or the planet's default did: `defaulted`). */
   skipped: boolean
-  /** Skipped, but a master that fits exists and the recorder still applies it (stage 1). */
-  stillApplied: boolean
+  /** Only the profile's default decides this step (nothing was chosen): the planet's flat. */
+  defaulted: boolean
   /** What stops the actions: a run of calibration frames, or a recording. */
   busy: 'run' | 'recording' | null
   /** Why a not-needed or waiting step is so. */
@@ -60,18 +61,18 @@ export interface LineInput {
   lib: Library | null
   cameraOpen: boolean
   profile: ProfileId
-  skips: SkipMap
   remembered: Remembered
   /** A dark or flat run is going (`capture.state === 'flats'`): which kind, and whether the frames are in and the master is being saved. */
   run: { kind: Kind; saving: boolean } | null
   recording: boolean
 }
 
-/** The planet starts with its flat skipped (most planetary imagers do not take one); one tap undoes it. */
-export function isSkipped(profile: ProfileId, kind: Kind, skips: SkipMap): boolean {
-  const s = skips[kind]
-  return s ? s === 'skip' : profile === 'planet' && kind === 'flat'
+/** The plan of each step as the library carries it (no plan: the best fit). The planet's flat arrives as `skip` with `defaulted` until Automatic is chosen. */
+export function planOf(lib: Library | null): PlanOf {
+  const p = lib?.plan
+  return { dark: p?.dark ?? 'auto', flat: p?.flat ?? 'auto', flat_dark: p?.flat_dark ?? 'auto' }
 }
+const chosenFile = (c: PlanChoice): string | null => (typeof c === 'object' ? c.file : null)
 
 const within = (a: number | null | undefined, b: number | null | undefined, frac: number) => a != null && b != null && b > 0 && Math.abs(a - b) / b <= frac
 
@@ -92,32 +93,43 @@ export function stepStates(i: LineInput): Step[] {
   const { lib } = i
   const files = lib?.files ?? []
   const entry = (f: string | null | undefined) => (f ? files.find((x) => x.file === f) ?? null : null)
-  const base = (kind: Kind): Step => ({ kind, state: 'todo', file: null, entry: null, match: null, differs: [], cure: null, skipped: isSkipped(i.profile, kind, i.skips), stillApplied: false, busy: i.recording ? 'recording' : i.run ? 'run' : null, why: null })
+  const plan = planOf(lib)
+  const base = (kind: Kind): Step => ({ kind, state: 'todo', file: null, entry: null, match: null, differs: [], cure: null, skipped: plan[kind] === 'skip', defaulted: !!lib?.plan?.defaulted.includes(kind), busy: i.recording ? 'recording' : i.run ? 'run' : null, why: null })
   const out: Record<Kind, Step> = { flat: base('flat'), flat_dark: base('flat_dark'), dark: base('dark') }
   if (!i.cameraOpen || !lib) {
     for (const k of KINDS) out[k].state = 'no_camera'
     return KINDS.map((k) => out[k])
   }
-  // dark and flat: the automatic pick, as the recorder makes it
+  // dark and flat: what the recorder applies under the plan (auto: the best fit)
   for (const kind of ['dark', 'flat'] as const) {
     const s = out[kind]
     const pick = kind === 'dark' ? lib.dark : lib.flat
-    if (pick?.file && (pick.match === 'exact' || pick.match === 'temperature')) { s.state = 'ready'; s.file = pick.file; s.entry = entry(pick.file); s.match = pick.match }
-    else {
+    const own = chosenFile(plan[kind])
+    if (s.skipped) { s.state = 'skipped'; continue }
+    if (pick?.file && (pick.match === 'exact' || pick.match === 'temperature')) { s.state = own ? 'chosen' : 'ready'; s.file = pick.file; s.entry = entry(pick.file); s.match = pick.match }
+    else if (pick?.match === 'pin_not_fitting') {
+      // the master the person chose differs from the camera now: nothing is applied (never another one)
+      const was = entry(pick.chosen ?? own)
+      s.state = 'no_longer_fits'; s.file = was?.file ?? own; s.entry = was; s.differs = pick.differs; s.cure = was ? cureFor(was, pick.differs) : null
+    } else if (pick?.match !== 'pin_missing') {
       const was = entry(i.remembered[kind])
-      if (was && was.differs.length && !s.skipped) { s.state = 'no_longer_fits'; s.file = was.file; s.entry = was; s.differs = was.differs; s.cure = cureFor(was, was.differs) }
+      if (was && was.differs.length) { s.state = 'no_longer_fits'; s.file = was.file; s.entry = was; s.differs = was.differs; s.cure = cureFor(was, was.differs) }
     }
-    if (s.skipped) { s.stillApplied = s.state === 'ready'; s.state = 'skipped' }
   }
   // the flat dark: a dark at the flat's own exposure, needed only when the flat is long
   const fd = out.flat_dark, flat = out.flat, dark = out.dark
-  const flatReady = flat.state === 'ready'
+  const flatReady = flat.state === 'ready' || flat.state === 'chosen'
   const imaging = lib.settings?.exposure_us ?? null
   const flatEntry = flatReady ? flat.entry : null
-  if (fd.skipped) { fd.state = 'skipped'; fd.stillApplied = !!flatEntry?.flat_dark?.file && flatEntry.flat_dark.match !== 'nearest' }
+  const fdPick = lib.flat_dark
+  if (fd.skipped) fd.state = 'skipped'
   else if (flat.state === 'skipped') { fd.state = 'not_needed'; fd.why = 'no_flat_used' }
   else if (!flatReady) { fd.state = 'after_flat'; fd.why = 'needs_flat' }
-  else {
+  else if (chosenFile(plan.flat_dark) && fdPick?.match !== 'pin_missing') {
+    // a flat dark the person chose: the recorder applies it only at the flat's own exposure
+    if (fdPick?.file && fdPick.match === 'exact') { fd.state = 'chosen'; fd.file = fdPick.file; fd.entry = entry(fdPick.file); fd.match = 'exact' }
+    else { const was = entry(fdPick?.chosen ?? chosenFile(plan.flat_dark)); fd.state = 'no_longer_fits'; fd.file = was?.file ?? null; fd.entry = was; fd.differs = fdPick?.differs ?? []; fd.cure = null }
+  } else {
     const d = flatEntry?.flat_dark
     if (d?.file && (d.match === 'exact' || d.match === 'temperature')) { fd.state = 'ready'; fd.file = d.file; fd.entry = entry(d.file); fd.match = d.match }
     else if (within(flatEntry?.flat_exposure_us, imaging, 0.03) && dark.state === 'ready') { fd.state = 'not_needed'; fd.why = 'dark_covers_it' }
@@ -128,8 +140,8 @@ export function stepStates(i: LineInput): Step[] {
   return KINDS.map((k) => out[k])
 }
 
-/** The master of a step counts as applied to the next recording (ready, or skipped but still applied in stage 1). */
-const uses = (s: Step) => s.state === 'ready' || (s.state === 'skipped' && s.stillApplied)
+/** The master of a step is applied to the next recording (ready, or the one the person chose). */
+const uses = (s: Step) => s.state === 'ready' || s.state === 'chosen'
 
 export type Summary =
   | { key: string; params?: Record<string, string | number> }
@@ -153,7 +165,7 @@ export function rowValue(steps: Step[]): string {
   const by = (k: Kind) => steps.find((s) => s.kind === k)!
   const bad = steps.filter((s) => s.state === 'no_longer_fits')
   if (bad.length) return t('calline.row_value_no_longer_fits', { setting: listText([...new Set(bad.flatMap((s) => s.differs))].map(wordText)) })
-  const code = (s: Step) => (s.state === 'ready' ? 'r' : s.state === 'skipped' ? 's' : 't')
+  const code = (s: Step) => (s.state === 'ready' || s.state === 'chosen' ? 'r' : s.state === 'skipped' ? 's' : 't')
   const key = ROW_KEYS[code(by('dark')) + code(by('flat'))]
   return t(key)
 }

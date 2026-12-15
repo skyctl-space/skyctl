@@ -5626,7 +5626,7 @@
     },
     "/api/calibration/plan": {
       "put": {
-        "description": "Body: `{\"kind\": \"dark\"|\"flat\"|\"flat_dark\", \"choice\": \"auto\"|\"skip\"|{\"file\": \"calibration/...\"}}`. `auto` is the best fit (today's rule), `skip` applies none (the stack's note says `skipped by choice`), `{file}` applies that master only while it fits these settings (otherwise none is applied, never another one, and the note says so). Kept per camera and profile in the settings file (`calibration_plan`); the Planet profile's flat starts as skip until `auto` is set on purpose. Refused (400) while a recording runs. Returns the plan: `{dark, flat, flat_dark, defaulted}`; `GET /api/calibration` carries it as `plan`",
+        "description": "Body: `{\"kind\": \"dark\"|\"flat\"|\"flat_dark\", \"choice\": \"auto\"|\"skip\"|{\"file\": \"calibration/...\"}}`. `auto` is the best fit (today's rule), `skip` applies none (the stack's note says `skipped by choice`), `{file}` applies that master only while it fits these settings (otherwise none is applied, never another one, and the note says so). Kept per camera and profile in the settings file (`calibration_plan`); the Planet profile's flat starts as skip until `auto` is set on purpose. `\"default\"` forgets the choice (the profile's default again). Refused (400) while a recording runs. Returns the plan: `{dark, flat, flat_dark, defaulted}`; `GET /api/calibration` carries it as `plan`",
         "operationId": "put_api_calibration_plan",
         "requestBody": {
           "content": {

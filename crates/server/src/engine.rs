@@ -8540,9 +8540,9 @@ impl Engine {
         let lib: Vec<_> = self.scan_library().into_iter().filter(|f| f.key.camera == now.camera).collect();
         // the dark and flat the recorder applies, under the plan of this camera and profile (`catalog::choose_all`); `auto` is the plain best fit
         let plans = self.calibration_plans();
-        let (d, f, _) = crate::catalog::choose_all(&lib, &now, &plans, self.status.profile);
+        let (d, f, fd) = crate::catalog::choose_all(&lib, &now, &plans, self.status.profile);
         let pick = |c: crate::catalog::Choice| json!({ "file": c.file, "match": c.quality, "differs": c.differs, "chosen": c.chosen });
-        let (dark, flat) = (pick(d), pick(f));
+        let (dark, flat, flat_dark) = (pick(d), pick(f), pick(fd));
         let live = { let s = self.flat.lock().unwrap(); (s.dark_name.clone(), s.name.clone()) };
         let mut files: Vec<Value> = lib
             .iter()
@@ -8574,7 +8574,7 @@ impl Engine {
             })
             .collect();
         files.sort_by(|a, b| b["written_utc"].as_str().cmp(&a["written_utc"].as_str()));
-        json!({ "camera": now.camera, "settings": now, "dark": dark, "flat": flat, "plan": plans.to_json(&now.camera, self.status.profile), "files": files, "keep_frames": self.keep_cal_frames })
+        json!({ "camera": now.camera, "settings": now, "dark": dark, "flat": flat, "flat_dark": flat_dark, "plan": plans.to_json(&now.camera, self.status.profile), "files": files, "keep_frames": self.keep_cal_frames })
     }
 
     /// What the person decided the recorder applies (`PUT /api/calibration/plan`, kept in the settings file): read fresh, the file is small and a burst ends rarely.

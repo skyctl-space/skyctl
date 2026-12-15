@@ -9,18 +9,20 @@ const put = (page: Page, path: string, body: unknown) => page.request.put(`/api$
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
 const control = async (page: Page, id: string) => ((await status(page)).camera.controls as { id: string; value: number }[]).find((c) => c.id === id)!.value
 
+const resetPlan = async (page: Page) => { for (const kind of ['dark', 'flat', 'flat_dark']) await put(page, '/calibration/plan', { kind, choice: 'default' }) }
+
 let gain0 = 0
 test.beforeEach(async ({ page }) => {
   await resetSimulators(page)
   gain0 = await control(page, 'gain')
-  // what the line remembers (what fitted before, what was skipped) is kept on the box: start from nothing
+  // what the line remembers (what fitted before) is kept on the box, and so is the plan (Choose and Skip): start from nothing
   await put(page, '/ui', { key: 'calibration.ready', value: {} })
-  await put(page, '/ui', { key: 'calibration.skips', value: {} })
+  await resetPlan(page)
 })
 test.afterEach(async ({ page }) => {
   await put(page, '/camera/control', { id: 'gain', value: gain0 })
   await put(page, '/ui', { key: 'calibration.ready', value: {} })
-  await put(page, '/ui', { key: 'calibration.skips', value: {} })
+  await resetPlan(page)
   await put(page, '/ui', { key: 'capture.dark_frames', value: '30' })
   await stopCapture(page)
   const files = (await (await page.request.get('/api/files')).json()) as { files?: { path: string }[] }
@@ -79,17 +81,20 @@ test('Skip says what it costs, makes the flat dark not needed, and Change undoes
   const dlg = await openFromRecord(page)
   await step(page, 'flat').getByRole('button', { name: 'Skip' }).click()
   await expect(step(page, 'flat')).toHaveAttribute('data-state', 'skipped')
+  // Skip is the plan on the box: the recorder and the stacker obey it
+  await expect.poll(async () => (await (await page.request.get('/api/calibration')).json()).plan.flat).toBe('skip')
   await expect(step(page, 'flat')).toContainText('Skipped: stacks keep dust shadows and vignetting.')
   await expect(step(page, 'flat')).toContainText('Recordings stay raw')
   await expect(step(page, 'flat_dark')).toHaveAttribute('data-state', 'not_needed')
   await expect(step(page, 'flat_dark')).toContainText('Not needed: no flat is used.')
   await step(page, 'flat').getByRole('button', { name: 'Change' }).click()
   await expect(step(page, 'flat')).toHaveAttribute('data-state', 'todo')
+  await expect.poll(async () => (await (await page.request.get('/api/calibration')).json()).plan.flat).toBe('auto')
   await expect(step(page, 'flat_dark')).toHaveAttribute('data-state', 'after_flat')
   await expect(dlg).toBeVisible()
 })
 
-test('Choose explains what fits and what does not, and only Automatic can be set', async ({ page }) => {
+test('Choose explains what fits and what does not, what does not fit cannot be chosen', async ({ page }) => {
   // a dark at another gain is in the library after this: it does not fit these settings and says why (gains within 1 percent count as the same, so they are far apart)
   const g1 = await freeGain(page)
   const g2 = await freeGain(page, [g1])
@@ -110,8 +115,62 @@ test('Choose explains what fits and what does not, and only Automatic can be set
   await expect(off).toHaveAttribute('aria-disabled', 'true')
   await expect(off).toContainText('Differs: gain')
   await expect(off).toContainText('A master that differs is never applied.')
+  await off.click({ force: true })
+  expect((await (await page.request.get('/api/calibration')).json()).plan.dark, 'a master that does not fit is not selectable').toBe('auto')
   await panel.getByRole('button', { name: 'Back' }).click()
   await expect(panel).toHaveCount(0)
+})
+
+test('Choose pins a master that the recorder applies only while it fits; Skip makes it apply none', async ({ page }) => {
+  const g1 = await freeGain(page)
+  const g2 = await freeGain(page, [g1])
+  await put(page, '/camera/control', { id: 'gain', value: g1 })
+  await post(page, '/capture/darks', { frames: 3 })
+  await expect.poll(async () => (await status(page)).capture.state, { timeout: 60_000 }).toBe('idle')
+  const lib = async () => (await page.request.get('/api/calibration')).json()
+  await expect.poll(async () => (await lib()).dark.file, { timeout: 30_000 }).not.toBeNull()
+  const made = (await lib()).dark.file as string
+  const dlg = await openFromRecord(page)
+  const dark = step(page, 'dark')
+  await expect(dark).toHaveAttribute('data-state', 'ready')
+  // Choose the master that fits: the plan names it and the step says it was chosen
+  await dark.getByRole('button', { name: 'Choose' }).click()
+  await dlg.getByTestId('choose-dark').locator('.cb-opt:not(.auto):not(.off)').first().click()
+  await expect(dark).toHaveAttribute('data-state', 'chosen')
+  await expect(dark).toContainText('Chosen by you')
+  expect((await lib()).plan.dark).toEqual({ file: made })
+  // Skip: the recorder applies none, and says why in the library
+  await dark.getByRole('button', { name: 'Skip' }).click()
+  await expect(dark).toHaveAttribute('data-state', 'skipped')
+  await expect.poll(async () => (await lib()).dark.match).toBe('skipped')
+  expect((await lib()).dark.file).toBeNull()
+  await dark.getByRole('button', { name: 'Change' }).click()
+  await expect(dark).toHaveAttribute('data-state', 'ready')
+  // chosen again, then the gain moves: the chosen master no longer fits, so NOTHING is applied (never another one) and it can be put back
+  await dark.getByRole('button', { name: 'Choose' }).click()
+  await dlg.getByTestId('choose-dark').locator('.cb-opt:not(.auto):not(.off)').first().click()
+  await expect(dark).toHaveAttribute('data-state', 'chosen')
+  await put(page, '/camera/control', { id: 'gain', value: g2 })
+  await expect(dark).toHaveAttribute('data-state', 'no_longer_fits', { timeout: 15_000 })
+  const l = await lib()
+  expect([l.dark.file, l.dark.match, l.dark.chosen, l.dark.differs]).toEqual([null, 'pin_not_fitting', made, ['gain']])
+  await dark.getByTestId('putback-dark').click()
+  await expect(dark).toHaveAttribute('data-state', 'chosen', { timeout: 15_000 })
+})
+
+test('while a dark is being taken the camera controls are greyed with their reason and the server refuses them', async ({ page }) => {
+  await put(page, '/camera/control', { id: 'gain', value: await freeGain(page) })
+  await post(page, '/capture/darks', { frames: 400 })
+  await expect.poll(async () => (await status(page)).capture.calibration?.kind, { timeout: 30_000 }).toBe('dark')
+  const refused = await put(page, '/camera/control', { id: 'gain', value: 342 })
+  expect(refused.status()).toBe(409)
+  expect((await refused.json()).key).toBe('error.not_while_a_dark_or_flat_is_being_taken')
+  await page.goto('/')
+  await page.getByRole('tab', { name: /^Camera/ }).click()
+  await expect(page.getByRole('slider', { name: /^Gain/ })).toBeDisabled()
+  await expect(page.locator('.gate-why', { hasText: 'A dark is being taken: wait for it, or Stop it.' }).first()).toBeVisible()
+  await stopCapture(page)
+  await expect(page.getByRole('slider', { name: /^Gain/ })).toBeEnabled({ timeout: 15_000 })
 })
 
 test('Take new a dark: the hands, the frames, then the master is ready and the line says what it will use; a changed gain says what no longer fits and puts it back', async ({ page }) => {

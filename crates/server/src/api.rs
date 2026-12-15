@@ -1203,14 +1203,15 @@ async fn calibration_keep_frames(s: State<AppState>, Json(b): Json<KeepFramesBod
 #[derive(Deserialize)]
 struct PlanBody { kind: String, choice: Value }
 /// What the recorder and the stacker apply for one step of the line, for the open camera and the profile (ADR 0033, addendum): `auto` (the best
-/// fit), `skip` (none) or `{"file"}` (that master while it fits). Kept in the settings file (`calibration_plan`) and shown by `GET /api/calibration`.
+/// fit), `skip` (none) or `{"file"}` (that master while it fits); `default` forgets the choice (the profile's default again). Kept in the settings file (`calibration_plan`) and shown by `GET /api/calibration`.
 /// Refused while a recording runs: its stacks must not change calibration half-way.
 async fn calibration_plan(State(st): State<AppState>, Json(b): Json<PlanBody>) -> Res {
     let bad = |m: String| (StatusCode::BAD_REQUEST, Json(error_body(&m))).into_response();
     let Some(step) = crate::catalog::Step::parse(&b.kind) else { return bad(crate::msg::keyed("error.the_calibration_kind_must_be_dark_flat_or", &[])) };
+    // `"default"` forgets the plan: the step follows the profile's default again (what a test or a reset wants)
     let pick = match crate::catalog::Pick::from_json(&b.choice) {
         Some(crate::catalog::Pick::File(f)) if !f.starts_with("calibration/") || f.split('/').any(|c| c == "..") => None,
-        p => p,
+        p => p.map(Some).or_else(|| (b.choice == json!("default")).then_some(None)),
     };
     let Some(pick) = pick else { return bad(crate::msg::keyed("error.the_calibration_choice_must_be_auto_skip_or", &[])) };
     let s = st.engine.status_now();
@@ -1222,7 +1223,7 @@ async fn calibration_plan(State(st): State<AppState>, Json(b): Json<PlanBody>) -
     let file = st.storage.config_file();
     let result = crate::config::update(file, |m| {
         let plans = crate::catalog::Plans::from_config(m);
-        m.insert("calibration_plan".into(), plans.with(&camera, profile, step, &pick));
+        m.insert("calibration_plan".into(), match &pick { Some(p) => plans.with(&camera, profile, step, p), None => plans.without(&camera, profile, step) });
     });
     match result {
         Ok(()) => Json(crate::catalog::Plans::from_config(&crate::config::read(file)).to_json(&camera, profile)).into_response(),

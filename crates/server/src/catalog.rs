@@ -204,6 +204,14 @@ impl Plans {
             "flat_dark": self.get(camera, profile, Step::FlatDark).to_json(), "defaulted": self.defaulted(camera, profile),
         })
     }
+    /// The value of the settings file's `calibration_plan` with one plan removed: the step follows the profile's default again.
+    pub fn without(&self, camera: &str, profile: &str, step: Step) -> Value {
+        let mut all = self.0.clone();
+        if let Some(o) = all.get_mut(&Self::id(camera, profile)).and_then(|e| e.as_object_mut()) {
+            o.remove(step.word());
+        }
+        Value::Object(all)
+    }
     /// The value of the settings file's `calibration_plan` with one plan changed.
     pub fn with(&self, camera: &str, profile: &str, step: Step, pick: &Pick) -> Value {
         let mut all = self.0.clone();
