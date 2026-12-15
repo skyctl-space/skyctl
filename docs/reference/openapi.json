@@ -1088,13 +1088,18 @@
               "string",
               "null"
             ]
+          },
+          "not_on_drive": {
+            "description": "The saved master's file is not on this drive (a new drive or folder): a calm state, not an error. Absent when false.",
+            "type": "boolean"
           }
         },
         "required": [
           "applied",
           "available",
           "differs",
-          "matches_camera"
+          "matches_camera",
+          "not_on_drive"
         ],
         "type": "object"
       },
@@ -1446,12 +1451,17 @@
               "string",
               "null"
             ]
+          },
+          "not_on_drive": {
+            "description": "The saved master's file is not on this drive (a new drive or folder): a calm state, not an error. Absent when false.",
+            "type": "boolean"
           }
         },
         "required": [
           "applied",
           "available",
-          "differs"
+          "differs",
+          "not_on_drive"
         ],
         "type": "object"
       },
@@ -1934,6 +1944,13 @@
           },
           "calibration_from": {
             "description": "When the calibration in use was saved, when it is one restored from an earlier session (the camera may have been turned since).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "calibration_refused": {
+            "description": "When the saved calibration found at a new session was refused (it may be for the other side of the pier): calibrate before guiding. Absent when none.",
             "type": [
               "string",
               "null"

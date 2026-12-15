@@ -22,10 +22,11 @@ export function useCalLine(status: Status | null, lib: Library | null) {
   const recording = !!c && ((c.state !== 'idle' && c.state !== 'flats') || !!c.paused || !!c.stopping)
   const cal = c?.calibration
   const run = cal ? { kind: cal.kind, saving: cal.total > 0 && cal.done >= cal.total } : null
+  const missing = { dark: !!status?.darks?.not_on_drive, flat: !!status?.flats?.not_on_drive }
   const runKey = run ? `${run.kind}${run.saving}` : ''
   const steps: Step[] = useMemo(
-    () => stepStates({ lib, cameraOpen: !!status?.camera, profile, remembered, run, recording }),
-    [lib, !!status?.camera, profile, allSeen[id], runKey, recording], // eslint-disable-line react-hooks/exhaustive-deps
+    () => stepStates({ lib, cameraOpen: !!status?.camera, profile, remembered, run, recording, notOnDrive: missing }),
+    [lib, !!status?.camera, profile, allSeen[id], runKey, recording, missing.dark, missing.flat], // eslint-disable-line react-hooks/exhaustive-deps
   )
   // what fits now is what is remembered, so that the day it stops fitting can be said
   useEffect(() => {

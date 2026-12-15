@@ -74,6 +74,7 @@ function WillUse({ s, lib }: { s: Step; lib: Library | null }) {
   if (s.state === 'after_flat') return <p className="cb-use">{t('calline.why_needs_flat')}</p>
   if (s.state === 'not_needed') return <p className="cb-use">{t(s.why === 'dark_covers_it' ? 'calline.why_dark_covers_it' : 'calline.why_no_flat_used')}</p>
   if (s.state === 'no_camera') return <p className="cb-use">{t('calline.why_no_camera')}</p>
+  if (s.notOnDrive) return <p className="cb-use">{t(s.kind === 'flat' ? 'calline.flat_not_on_drive' : 'calline.dark_not_on_drive')}</p>
   return <p className="cb-use">{t('calline.will_use_nothing')}</p>
 }
 const settingValue = (word: string, v: number | null) => (v == null ? '?' : word === 'exposure' ? ms(v) : fmtNumber(Math.round(v)))
