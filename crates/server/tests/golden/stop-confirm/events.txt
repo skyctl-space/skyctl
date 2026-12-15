@@ -1,0 +1,8 @@
+mount_stop_retry [info] guide=off capture=idle tracking=true attempt=1 error=null reply=1 since_stop_ms=#
+~ mount_slew_finished
+mount_stop_confirmed [info] guide=off capture=idle tracking=true latency_ms=# retries=1
+mount_stop_retry [info] guide=off capture=idle tracking=true attempt=1 error=null reply=1 since_stop_ms=#
+mount_stop_retry [info] guide=off capture=idle tracking=true attempt=2 error=null reply=1 since_stop_ms=#
+mount_stop_retry [info] guide=off capture=idle tracking=true attempt=3 error=null reply=1 since_stop_ms=#
+mount_stop_unconfirmed [warn] guide=off capture=idle tracking=true retries=3 since_stop_ms=#
+notice [warn] guide=off capture=idle tracking=true key=notice.the_mount_still_reports_moving_after level=warning params={} text=The mount still reports moving after the stop was sent several times. Stop it by

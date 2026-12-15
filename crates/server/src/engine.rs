@@ -27,6 +27,8 @@ mod wheel;
 mod rotator;
 #[cfg(test)]
 mod rotator_tests;
+#[cfg(test)]
+mod scenarios;
 mod cover;
 
 /// What to reconnect at startup. Saved in the settings file under `startup`.
@@ -5231,7 +5233,10 @@ impl Engine {
     fn open_camera(&mut self, driver: &str, id: &str) -> Result<(), String> {
         self.close_camera();
         let d = self.drivers.iter().find(|d| d.name() == driver).ok_or(format!("unknown driver {driver}"))?;
+        #[cfg(not(test))]
         let mut cam = d.open(id).map_err(s)?;
+        #[cfg(test)]
+        let mut cam = match scenarios::camera_hook(&self.storage.dir(), &self.sky, id) { Some(c) => c, None => d.open(id).map_err(s)? }; // the scenario harness: a ledger of what the camera was told
         let info = cam.info();
         // The read mode the user chose for this camera comes first: it changes the frame size and the ranges of the controls read next. A refusal is a log line, not a failure.
         if cam.read_modes().len() > 1 {

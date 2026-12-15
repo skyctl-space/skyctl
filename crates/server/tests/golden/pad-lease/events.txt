@@ -1,0 +1,3 @@
+pad_lease_expired [info] guide=off capture=idle tracking=true axis=primary error=null lease_s=# silent_s=#
+notice [warn] guide=off capture=idle tracking=true key=notice.the_pad_button_was_held_but_the_page level=warning params={} text=The pad's button was held but the page stopped answering: the move was stopped
+mount_stop_confirmed [info] guide=off capture=idle tracking=true latency_ms=# retries=0

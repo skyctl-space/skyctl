@@ -1,0 +1,9 @@
+goto [info] guide=off capture=idle tracking=false altitude_deg=# dec_deg=# pointing_offset=null ra_hours=# target=jupiter
+goto_residual [info] guide=off capture=idle tracking=false attempt=0 limit_arcsec=# residual_arcsec=# sent_again=false target=jupiter
+~ mount_slew_finished
+goto [info] guide=off capture=idle tracking=false altitude_deg=# dec_deg=# pointing_offset=null ra_hours=# target=moon
+goto_residual [info] guide=off capture=idle tracking=false attempt=0 limit_arcsec=# residual_arcsec=# sent_again=true target=moon
+goto_residual [info] guide=off capture=idle tracking=false attempt=1 limit_arcsec=# residual_arcsec=# sent_again=false target=moon
+~ mount_slew_finished
+goto [info] guide=off capture=idle tracking=false altitude_deg=# dec_deg=# pointing_offset=null ra_hours=# target=sun
+~ mount_slew_finished

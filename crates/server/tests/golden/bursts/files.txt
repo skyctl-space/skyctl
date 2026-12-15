@@ -1,0 +1,12 @@
+<date>/
+<date>/sun_ha_Simulated-solar-camera/
+<date>/sun_ha_Simulated-solar-camera/burst_<N>_scenario_b001.json keys: calibration_key,camera,controls,cooler_target_c,details,filter,filter_wheel,focuser,kind,mount,mount_tracking,power,rotator,sensor_temp_c,tracking,written_utc
+<date>/sun_ha_Simulated-solar-camera/burst_<N>_scenario_b001.ser
+<date>/sun_ha_Simulated-solar-camera/burst_<N>_scenario_b001.ser.ready
+<date>/sun_ha_Simulated-solar-camera/burst_<N>_scenario_b002.json keys: calibration_key,camera,controls,cooler_target_c,details,filter,filter_wheel,focuser,kind,mount,mount_tracking,power,rotator,sensor_temp_c,tracking,written_utc
+<date>/sun_ha_Simulated-solar-camera/burst_<N>_scenario_b002.ser
+<date>/sun_ha_Simulated-solar-camera/burst_<N>_scenario_b002.ser.ready
+<date>/sun_ha_Simulated-solar-camera/burst_<N>_scenario_b003.json keys: calibration_key,camera,controls,cooler_target_c,details,filter,filter_wheel,focuser,kind,mount,mount_tracking,power,rotator,sensor_temp_c,tracking,written_utc
+<date>/sun_ha_Simulated-solar-camera/burst_<N>_scenario_b003.ser
+<date>/sun_ha_Simulated-solar-camera/burst_<N>_scenario_b003.ser.ready
+<date>/sun_ha_Simulated-solar-camera/catalog.json keys: camera,recordings,setup,version
