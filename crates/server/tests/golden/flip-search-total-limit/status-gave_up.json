@@ -107,11 +107,7 @@
     "name": null
   },
   "eclipse": null,
-  "error": "tracking lost: the picture went dark (a shadow or a cloud over the telescope): n",
-  "error_key": "error.tracking_lost",
-  "error_params": {
-    "why": "the picture went dark (a shadow or a cloud over the telescope): nothing can be m"
-  },
+  "error": null,
   "filter_wheel": null,
   "flat_cover": null,
   "flats": {
@@ -124,10 +120,10 @@
   },
   "flip": null,
   "flip_rotation": {
-    "active": false,
+    "active": true,
     "rotate_live": false,
     "rotate_recordings": false,
-    "turned_over_from": null
+    "turned_over_from": "assumed"
   },
   "flip_target": {
     "dec_deg": "float",
@@ -177,13 +173,17 @@
   },
   "last_flip": {
     "attempt": "int",
-    "calibration": "the guiding calibration is unchanged",
+    "calibration": "there is no guiding calibration: calibrate before guiding",
     "ended_in": "searching",
-    "flip_rotation": null,
+    "flip_rotation": {
+      "flip_utc": "<time>",
+      "rotated180": true,
+      "turned_over_from": "assumed"
+    },
     "framing": {
       "frame_h": "float",
       "frame_w": "float",
-      "turned_over": false,
+      "turned_over": true,
       "x": "float",
       "y": "float"
     },
@@ -212,10 +212,10 @@
       "of": "int"
     },
     "slew_s": "float",
-    "summary": "the mount did NOT turn over; the guiding calibration is unchanged",
+    "summary": "the mount turned over (assumed: it was past its meridian, and the picture could ",
     "target_px": null,
     "total_s": "float",
-    "turned_over": false,
+    "turned_over": true,
     "turned_over_from": "assumed"
   },
   "mount": {
@@ -249,7 +249,7 @@
       "level": "warning",
       "params": {
         "result": "the search for the Sun took longer than 6 seconds: the search stopped and the mo",
-        "summary": "the mount did NOT turn over; the guiding calibration is unchanged"
+        "summary": "the mount turned over (assumed: it was past its meridian, and the picture could "
       },
       "text": "Meridian flip: the search for the Sun took longer than 6 seconds: the search sto"
     }

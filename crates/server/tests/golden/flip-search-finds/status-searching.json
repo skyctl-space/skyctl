@@ -107,11 +107,7 @@
     "name": null
   },
   "eclipse": null,
-  "error": "tracking lost: the picture went dark (a shadow or a cloud over the telescope): n",
-  "error_key": "error.tracking_lost",
-  "error_params": {
-    "why": "the picture went dark (a shadow or a cloud over the telescope): nothing can be m"
-  },
+  "error": null,
   "filter_wheel": null,
   "flat_cover": null,
   "flats": {
