@@ -6,6 +6,7 @@ use skyctl_core::{Camera, ControlDesc, Frame, Mount, MountState, ReadMode, Roi, 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use super::ledger::{self, FrameLedger};
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // What the engine sent to the mount and to the camera, in order.
@@ -424,6 +425,10 @@ pub(super) struct Scn {
     pub scrub_flip_outcome: bool,
     /// Top-level keys of the status left out of THIS scenario's checkpoints, each for a race named where it is set (never a global list).
     pub drop_status: Vec<&'static str>,
+    /// What happened to every frame the camera delivered (see `ledger.rs`); recorded by every scenario, a golden only for those that ask (`frames_golden`).
+    pub frames: Arc<FrameLedger>,
+    /// This scenario's golden is the frame ledger alone (`frames.txt`): the ledger scenarios do not repeat the events, the status and the files of the others.
+    frames_only: bool,
     _turn: tokio::sync::SemaphorePermit<'static>,
 }
 
@@ -437,9 +442,11 @@ impl Scn {
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
         let camera = Arc::new(Ledger::default());
         CAMERA_LEDGERS.lock().unwrap().get_or_insert_with(HashMap::new).insert(storage.dir(), camera.clone());
+        let frames = Arc::new(FrameLedger::default());
+        ledger::register(storage.dir(), frames.clone());
         let sky = SimSky::new();
         let (h, _jh) = spawn_with_sky(storage, Arc::new(AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky.clone());
-        Scn { name, h, sky, dir, mount: Arc::new(Ledger::default()), camera, switches: Arc::new(MountSwitches::default()), checkpoints: Vec::new(), scrub_flip_outcome: false, drop_status: Vec::new(), _turn: turn }
+        Scn { name, h, sky, dir, mount: Arc::new(Ledger::default()), camera, switches: Arc::new(MountSwitches::default()), checkpoints: Vec::new(), scrub_flip_outcome: false, drop_status: Vec::new(), frames, frames_only: false, _turn: turn }
     }
 
     /// A command, with the rule that the status is published before the reply (a client that gets the reply and reads the status sees the effect).
@@ -502,6 +509,9 @@ impl Scn {
         self.until(15.0, "the mount's own position is read", |s| s.mount.as_ref().and_then(|m| m.pointing.as_ref()).is_some()).await;
     }
 
+    /// The golden of this scenario is the frame ledger (`frames.txt`) and nothing else; `finish` also asserts the two ledger properties.
+    pub fn frames_golden(&mut self) { self.frames_only = true; }
+
     /// Records the shape of the status now under `name` (golden `status-<name>.json`).
     pub fn checkpoint(&mut self, name: &str) {
         let mut v = serde_json::to_value(&*self.h.status.borrow()).unwrap();
@@ -522,12 +532,17 @@ impl Scn {
             ("files.txt".into(), file_tree(&self.dir.join("data"))),
         ];
         for (n, v) in &self.checkpoints { parts.push((format!("status-{n}.json"), serde_json::to_string_pretty(v).unwrap() + "\n")) }
+        let rows = self.frames.rows();
+        let broken = if self.frames_only { ledger::check(&rows) } else { vec![] };
+        if self.frames_only { parts = vec![("frames.txt".into(), ledger::summary(&rows))] }
         if recording() { let _ = std::fs::remove_dir_all(golden_dir(self.name)); }
         let bad: Vec<String> = parts.iter().filter_map(|(f, t)| check_golden(self.name, f, t)).collect();
         // a golden of this scenario that this run did not produce is stale
         let stale: Vec<String> = std::fs::read_dir(golden_dir(self.name)).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| !parts.iter().any(|(f, _)| f == n)).collect();
         if let Some(m) = CAMERA_LEDGERS.lock().unwrap().as_mut() { m.retain(|_, l| !Arc::ptr_eq(l, &self.camera)) }
+        ledger::unregister(&self.frames);
         let _ = std::fs::remove_dir_all(&self.dir);
+        assert!(broken.is_empty(), "scenario {}: the frame ledger's properties do not hold:\n{}", self.name, broken.join("\n"));
         assert!(bad.is_empty() && stale.is_empty(), "scenario {}:\n{}\nstale golden files (not produced by this run): {stale:?}", self.name, bad.join("\n"));
     }
 }

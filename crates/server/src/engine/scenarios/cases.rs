@@ -293,3 +293,113 @@ async fn scenarios_flip_search_gives_up_when_it_stays_dark() { a_search_that_giv
 
 #[tokio::test]
 async fn scenarios_flip_search_gives_up_at_its_total_limit() { a_search_that_gives_up("flip-search-total-limit", (Some(6.0), None)).await }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The frame ledger (N6): what happened to every frame the camera delivered, for the recording paths. The golden of each of these is
+// `frames.txt` alone (`frames_golden`), and `finish` asserts the two properties of `ledger.rs`: every frame that was used was exposed with the
+// settings of its lane (or flat, or dark), and the frames of a burst are one unbroken run of the camera's sequence numbers.
+
+fn lane(name: &str, exposure_us: f64, gain: f64, mask_disc: bool, filter: Option<&str>) -> LaneSpec {
+    LaneSpec { name: name.into(), exposure_us, gain: Some(gain), frames: Some(4), seconds: None, mask_disc, filter: filter.map(String::from) }
+}
+
+/// Three bursts of four frames with a pause between them: no frame is skipped by rule, the four of each are numbered 1 to 4.
+#[tokio::test]
+async fn scenarios_ledger_bursts() {
+    let mut s = Scn::start("ledger-bursts").await;
+    s.frames_golden();
+    s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
+    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.ok(Command::CaptureBursts { name: Some("ledger".into()), frames: Some(4), seconds: None, interval_s: Some(1.0), bursts: Some(3), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
+    s.until(30.0, "the recording starts", |st| st.capture.state != "idle").await;
+    s.until(120.0, "the three bursts are saved", |st| st.capture.state == "idle" && st.capture.last_file.is_some()).await;
+    s.finish().await;
+}
+
+/// A lane recording (three lanes of different exposures and gains, one masked, two cycles) while the Sun is tracked and the guider holds: each lane
+/// change skips two frames and the frames kept were taken at the lane's own settings.
+#[tokio::test]
+async fn scenarios_ledger_lanes_guide() {
+    let mut s = Scn::start("ledger-lanes-guide").await;
+    s.frames_golden();
+    s.sun_session_up_to_tracking().await;
+    s.ok(Command::Calibrate).await;
+    s.until(120.0, "the calibration finishes", |st| st.guiding.state == "off" && st.guiding.calibration.is_some()).await;
+    s.ok(Command::StartGuiding { center: false }).await;
+    s.until(30.0, "guiding", |st| st.guiding.state == "guiding").await;
+    let lanes = vec![lane("disc", 2000.0, 100.0, false, None), lane("mid", 20_000.0, 120.0, false, None), lane("prom", 100_000.0, 150.0, true, None)];
+    s.ok(Command::CaptureLanes { name: Some("ledger".into()), kind: None, cycle_interval_s: None, lanes, cycles: Some(2), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false }).await;
+    s.until(30.0, "the recording starts", |st| st.capture.state != "idle").await;
+    s.until(120.0, "the lanes are saved", |st| st.capture.state == "idle" && st.capture.last_file.is_some()).await;
+    s.finish().await;
+}
+
+/// Darks, then flats (the exposure is searched, then the frames are collected): the frames that were in flight when the exposure changed are
+/// skipped, and every frame written was taken at the exposure the run settled on.
+#[tokio::test]
+async fn scenarios_ledger_flats_darks() {
+    let mut s = Scn::start("ledger-flats-darks").await;
+    s.frames_golden();
+    s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
+    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.ok(Command::CaptureDarks { name: Some("ledger".into()), frames: 3 }).await;
+    s.until(60.0, "the dark master is saved", |st| st.capture.state == "idle" && st.darks.available).await;
+    s.ok(Command::SetControl { id: "sim_scene".into(), value: 1.0 }).await; // the simulator's flat field
+    s.ok(Command::CaptureFlats { name: Some("ledger".into()), frames: 3, level: Some(0.5) }).await;
+    s.until(120.0, "the flat master is saved", |st| st.capture.state == "idle" && st.flats.available).await;
+    s.finish().await;
+}
+
+/// Two prominence pairs (the disc, then a long exposure after the frames in flight are skipped).
+#[tokio::test]
+async fn scenarios_ledger_prominence() {
+    let mut s = Scn::start("ledger-prominence").await;
+    s.frames_golden();
+    s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
+    s.ok(Command::SetProfile { id: "sun_ha".into() }).await;
+    s.ok(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await;
+    s.until(15.0, "the Sun is found", |st| st.sun.is_some()).await;
+    for (name, factor) in [("one", 8.0), ("two", 16.0)] {
+        s.ok(Command::CaptureProminence { name: Some(name.into()), factor }).await;
+        s.until(30.0, "the pair is saved", |st| st.capture.state == "idle" && st.capture.last_file.as_ref().is_some_and(|f| f.contains(name))).await;
+    }
+    s.finish().await;
+}
+
+/// KNOWN GAP (found by the frame ledger on main, not fixed here: this pull request changes no behaviour). A lane that sets no gain ("optional gain" in the
+/// Record tab) is taken at the gain the PREVIOUS lane left on the camera, not at the gain the camera had when the recording began: with lane `hi` at gain
+/// 150 followed by lane `plain` with none, every frame of `plain` is taken at 150 (the camera started at 100, and `restore_lanes` puts 100 back only at the
+/// end). `step_capture` sets the gain only `if let Some(g) = spec.gain`. Whether "no gain" should mean "the starting gain" or "leave it as it is" is a
+/// decision for the owner; this test states the first reading and fails today. Run it with `--ignored` to see the frames.
+#[tokio::test]
+#[ignore = "known gap: a lane without a gain keeps the previous lane's gain (see the doc comment and the pull request)"]
+async fn scenarios_ledger_a_lane_without_a_gain_is_taken_at_the_starting_gain() {
+    let mut s = Scn::start("ledger-lane-without-gain").await;
+    s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
+    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    let mut plain = lane("plain", 20_000.0, 0.0, false, None);
+    plain.gain = None;
+    let lanes = vec![lane("hi", 2000.0, 150.0, false, None), plain];
+    s.ok(Command::CaptureLanes { name: Some("ledger".into()), kind: None, cycle_interval_s: None, lanes, cycles: Some(2), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false }).await;
+    s.until(30.0, "the recording starts", |st| st.capture.state != "idle").await;
+    s.until(120.0, "the lanes are saved", |st| st.capture.state == "idle" && st.capture.last_file.is_some()).await;
+    let broken = super::ledger::check(&s.frames.rows());
+    assert!(broken.is_empty(), "the frame ledger's properties do not hold:\n{}", broken.join("\n"));
+}
+
+/// A lane recording through the filter wheel: the wheel turns before the first lane and again before the second, and the frames exposed while it
+/// turned and settled are skipped as well as the lane change's.
+#[tokio::test]
+async fn scenarios_ledger_wheel_turn() {
+    let mut s = Scn::start("ledger-wheel-turn").await;
+    s.frames_golden();
+    s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
+    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.ok(Command::OpenFilterWheel { driver: "simulator".into(), id: "0".into() }).await;
+    s.ok(Command::FilterWheelSettings { names: Some(vec!["L".into(), "Ha".into(), "OIII".into(), "SII".into(), "R".into()]), slots: None }).await;
+    let lanes = vec![lane("a", 2000.0, 100.0, false, Some("Ha")), lane("b", 20_000.0, 120.0, false, Some("OIII"))];
+    s.ok(Command::CaptureLanes { name: Some("ledger".into()), kind: None, cycle_interval_s: None, lanes, cycles: Some(1), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false }).await;
+    s.until(30.0, "the recording starts", |st| st.capture.state != "idle").await;
+    s.until(120.0, "the lanes are saved", |st| st.capture.state == "idle" && st.capture.last_file.is_some()).await;
+    s.finish().await;
+}

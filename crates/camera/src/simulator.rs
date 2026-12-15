@@ -55,7 +55,7 @@ impl CameraDriver for SimulatorDriver {
         }
         // the shared sky drifts while nothing tracks it: a camera opened after a long wait would find the Sun out of the frame, so it starts centred
         self.sky.recentre();
-        Ok(Box::new(SimCamera { colour: id != "sim0", cooler: (id == "sim_cooled").then(SimCooler::new), sky: self.sky.clone(), exposure_us: 2000.0, gain: 100.0, offset: 10.0, high_bit: true, scene: 0, roi: None, bin: 1, zoom: 1.0, defocus: 0.0, phase: 0.5, seeing: 0.0, eclipse: 0.0, eclipse_miss: 0.0, moon_ratio: MOON_RADIUS_RATIO, lunar_eclipse: 0.0, read_mode: 0, read_mode_names: match id { "sim_cooled" => vec!["Standard", "Low noise"], "sim_osc" => vec!["Standard"], _ => vec![] }, rng: 0x9E3779B97F4A7C15 }))
+        Ok(Box::new(SimCamera { colour: id != "sim0", cooler: (id == "sim_cooled").then(SimCooler::new), sky: self.sky.clone(), exposure_us: 2000.0, gain: 100.0, offset: 10.0, high_bit: true, scene: 0, roi: None, bin: 1, zoom: 1.0, defocus: 0.0, phase: 0.5, seeing: 0.0, eclipse: 0.0, eclipse_miss: 0.0, moon_ratio: MOON_RADIUS_RATIO, lunar_eclipse: 0.0, read_mode: 0, read_mode_names: match id { "sim_cooled" => vec!["Standard", "Low noise"], "sim_osc" => vec!["Standard"], _ => vec![] }, rng: 0x9E3779B97F4A7C15, delivered: 0 }))
     }
 }
 
@@ -121,6 +121,8 @@ struct SimCamera {
     read_mode: usize,
     read_mode_names: Vec<&'static str>,
     rng: u64,
+    /// Frames delivered so far (stamped on each as `Frame::seq`, with the exposure and gain it was taken at: the engine's test-only frame ledger).
+    delivered: u64,
 }
 
 impl SimCamera {
@@ -303,7 +305,9 @@ impl Camera for SimCamera {
         }
         let full_frame = Frame::new(W, H, if self.high_bit { PixelFormat::Mono16 } else { PixelFormat::Mono8 }, data);
         let bin = self.bin.max(1);
-        Ok(binned(match self.roi {
+        self.delivered += 1;
+        let (seq, meta) = (self.delivered, skyctl_core::FrameMeta { exposure_us: self.exposure_us, gain: self.gain });
+        let mut out = binned(match self.roi {
             None => full_frame,
             Some(r) => {
                 let bpp = full_frame.format.bytes_per_pixel();
@@ -314,7 +318,10 @@ impl Camera for SimCamera {
                 }
                 Frame::new(r.width, r.height, full_frame.format, d)
             }
-        }, bin))
+        }, bin);
+        out.seq = seq;
+        out.meta = Some(meta);
+        Ok(out)
     }
 
     fn sensor_size(&self) -> Option<(u32, u32)> { Some((W, H)) }
