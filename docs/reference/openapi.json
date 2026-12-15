@@ -594,6 +594,7 @@
             "description": "Direct writes (O_DIRECT) for recordings: the setting, and whether the last recording used them."
           },
           "disk_mb_s": {
+            "description": "MB/s handed to the file system over the last 5 s of the recording (comparable with the camera's rate; not a drive benchmark).",
             "format": "double",
             "type": "number"
           },
