@@ -134,7 +134,7 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
           <li className="rec-pair">
             <ul>
               <Row title={tx('calline.row_title')} value={rowValue(calLine.steps)} tour="row-calibration" onClick={openCalibration} />
-              <Row title={tx('recordtab.single_frame_prominence_pair')} value={tx('recordtab.stills')} onClick={open('stills')} />
+              <Row title={tx('recordtab.single_frame_prominence_pair')} value={tx('recordtab.stills')} quiet onClick={open('stills')} />
             </ul>
           </li>
         </ul>
@@ -207,12 +207,12 @@ function PlanSignal({ slowDriveSecs }: { slowDriveSecs: number | null }) {
   return null
 }
 
-function Row({ title, value, tag, tour, onClick }: { title: string; value: string; tag?: string; tour?: string; onClick: () => void }) {
+function Row({ title, value, tag, tour, quiet, onClick }: { title: string; value: string; tag?: string; tour?: string; /** its value says little: a phone leaves it out so that two rows can share a line */ quiet?: boolean; onClick: () => void }) {
   return (
     <li>
       <button type="button" className="rec-row" data-tour={tour} onClick={onClick}>
         <span className="rr-t">{title}</span>
-        <span className="rr-v">{tag && <b className="tag warn-text">{tag}</b>}{value}</span>
+        <span className={`rr-v${quiet ? ' rr-quiet' : ''}`}>{tag && <b className="tag warn-text">{tag}</b>}{value}</span>
         <svg className="chev rr-chev" viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
     </li>

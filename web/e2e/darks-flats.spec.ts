@@ -23,8 +23,17 @@ test.afterEach(async ({ page }) => {
   await put(page, '/ui', { key: 'calibration.skips', value: {} })
   await put(page, '/ui', { key: 'capture.dark_frames', value: '30' })
   await stopCapture(page)
+  const files = (await (await page.request.get('/api/files')).json()) as { files?: { path: string }[] }
+  for (const f of files.files ?? []) if (f.path.includes('dfrec')) await page.request.delete(`/api/files/${f.path}`)
 })
 
+/** A gain that no master of the library was taken at (the library is shared by every test and both projects, and the matcher counts gains within 1 percent as one), so what a test sees never depends on the tests before it. */
+async function freeGain(page: Page, avoid: number[] = []): Promise<number> {
+  const files = ((await (await page.request.get('/api/calibration')).json()).files ?? []) as { settings: { gain: number | null } }[]
+  const taken = [...files.map((f) => f.settings.gain).filter((g): g is number => g != null), ...avoid]
+  for (let g = 400; g >= 20; g -= 7) if (!taken.some((x) => Math.abs(x - g) <= 0.03 * Math.max(x, g))) return g
+  throw new Error('no free gain')
+}
 const step = (page: Page, kind: 'flat' | 'flat_dark' | 'dark') => page.locator(`[data-step="${kind}"]`)
 async function openFromRecord(page: Page) {
   await page.goto('/')
@@ -36,7 +45,7 @@ async function openFromRecord(page: Page) {
 }
 
 test('the Record tab has a Darks and flats row that opens the three boxes in the order you do them', async ({ page }) => {
-  await put(page, '/camera/control', { id: 'gain', value: 250 })
+  await put(page, '/camera/control', { id: 'gain', value: await freeGain(page) })
   const dlg = await openFromRecord(page)
   const names = await dlg.locator('.cb-main').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
   expect(names).toEqual([expect.stringMatching(/^Step 1: Flat, /), expect.stringMatching(/^Step 2: Flat dark, /), expect.stringMatching(/^Step 3: Dark, /)])
@@ -66,7 +75,7 @@ test('Camera tab > Manage opens the same sheet, whose Library button opens the o
 })
 
 test('Skip says what it costs, makes the flat dark not needed, and Change undoes it', async ({ page }) => {
-  await put(page, '/camera/control', { id: 'gain', value: 250 })
+  await put(page, '/camera/control', { id: 'gain', value: await freeGain(page) })
   const dlg = await openFromRecord(page)
   await step(page, 'flat').getByRole('button', { name: 'Skip' }).click()
   await expect(step(page, 'flat')).toHaveAttribute('data-state', 'skipped')
@@ -82,11 +91,13 @@ test('Skip says what it costs, makes the flat dark not needed, and Change undoes
 
 test('Choose explains what fits and what does not, and only Automatic can be set', async ({ page }) => {
   // a dark at another gain is in the library after this: it does not fit these settings and says why (gains within 1 percent count as the same, so they are far apart)
-  await put(page, '/camera/control', { id: 'gain', value: 350 })
+  const g1 = await freeGain(page)
+  const g2 = await freeGain(page, [g1])
+  await put(page, '/camera/control', { id: 'gain', value: g1 })
   await post(page, '/capture/darks', { frames: 3 })
-  await expect.poll(async () => (await (await page.request.get('/api/calibration')).json()).files.some((f: { kind: string; settings: { gain: number } }) => f.kind === 'dark' && f.settings.gain === 350), { timeout: 60_000 }).toBe(true)
+  await expect.poll(async () => (await (await page.request.get('/api/calibration')).json()).files.some((f: { kind: string; settings: { gain: number } }) => f.kind === 'dark' && f.settings.gain === g1), { timeout: 60_000 }).toBe(true)
   await expect.poll(async () => (await status(page)).capture.state, { timeout: 60_000 }).toBe('idle')
-  await put(page, '/camera/control', { id: 'gain', value: 250 })
+  await put(page, '/camera/control', { id: 'gain', value: g2 })
   const dlg = await openFromRecord(page)
   const dark = step(page, 'dark')
   await expect(dark).toHaveAttribute('data-state', 'todo')
@@ -104,7 +115,9 @@ test('Choose explains what fits and what does not, and only Automatic can be set
 })
 
 test('Take new a dark: the hands, the frames, then the master is ready and the line says what it will use; a changed gain says what no longer fits and puts it back', async ({ page }) => {
-  await put(page, '/camera/control', { id: 'gain', value: 150 })
+  const g1 = await freeGain(page)
+  const g2 = await freeGain(page, [g1])
+  await put(page, '/camera/control', { id: 'gain', value: g1 })
   const dlg = await openFromRecord(page)
   const dark = step(page, 'dark')
   await dark.getByRole('button', { name: 'Take new' }).click()
@@ -119,18 +132,18 @@ test('Take new a dark: the hands, the frames, then the master is ready and the l
   await expect(dark).toContainText('master of 3 frames')
   await expect(dlg.getByTestId('calline-summary')).toHaveText('The next recording gets a dark, no flat.')
   // the gain changes: the dark no longer fits, the status bar says so, and one tap sets the gain back
-  await put(page, '/camera/control', { id: 'gain', value: 200 })
+  await put(page, '/camera/control', { id: 'gain', value: g2 })
   await expect(dark).toHaveAttribute('data-state', 'no_longer_fits', { timeout: 15_000 })
-  await expect(dark).toContainText('Taken at gain 150; the camera is at 200.')
+  await expect(dark).toContainText(`Taken at gain ${g1}; the camera is at ${g2}.`)
   await expect(page.locator('.sbar-btn')).toContainText('The dark no longer fits: gain')
   await dark.getByTestId('putback-dark').click()
   await expect(dark).toHaveAttribute('data-state', 'ready', { timeout: 15_000 })
   await expect(page.locator('.sbar-btn')).not.toContainText('no longer fits')
-  expect(await control(page, 'gain')).toBe(150)
+  expect(await control(page, 'gain')).toBe(g1)
 })
 
 test('a recording greys every action with its reason, and the sheet still opens', async ({ page }) => {
-  await put(page, '/camera/control', { id: 'gain', value: 250 })
+  await put(page, '/camera/control', { id: 'gain', value: await freeGain(page) })
   await page.goto('/')
   await page.getByRole('tab', { name: /^Camera/ }).click()
   await post(page, '/capture/sequence', { name: 'dfrec', frames: 400, format: 'ser' })
@@ -146,7 +159,7 @@ test('a recording greys every action with its reason, and the sheet still opens'
 })
 
 test('the page does not scroll with the sheet open, and nothing sticks out of it', async ({ page }) => {
-  await put(page, '/camera/control', { id: 'gain', value: 250 })
+  await put(page, '/camera/control', { id: 'gain', value: await freeGain(page) })
   const dlg = await openFromRecord(page)
   await step(page, 'dark').getByRole('button', { name: 'Take new' }).click()
   const m = await page.evaluate(() => ({ sh: document.documentElement.scrollHeight, ch: document.documentElement.clientHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))
