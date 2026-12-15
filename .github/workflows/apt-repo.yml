@@ -98,7 +98,7 @@ jobs:
           <p>For a Raspberry Pi (arm64) or an x86-64 Linux computer (amd64); the architecture is taken from your system.</p>
           HTML
       # rustflare-legacy:begin
-      # The bridge for the OLD address (https://skyctl-space.github.io/skyctl, dead since the repository moved, ADR 0059): a box that follows the manual of the old
+      # The bridge for the OLD address (https://ddompe.github.io/rustflare, dead since the repository moved, ADR 0059): a box that follows the manual of the old
       # name still has that line, and `apt update && apt full-upgrade` must find the transitional package `rustflare` and the current `skyctl` there. The same key
       # signs it (a box has it as rustflare.gpg). It is only a workflow ARTIFACT, named bridge-site: nothing deploys it. The owner downloads it and publishes it as
       # the folder rustflare/ of the user site ddompe/ddompe.github.io for three months. It holds public, signed content only: the packages, the Release files, the
