@@ -32,15 +32,27 @@ export interface LibraryFile {
 interface Pick { file: string | null; match: 'exact' | 'temperature' | 'nearest' | 'none'; differs: string[] }
 export interface Library { camera: string | null; /** the camera's key now */ settings?: CalKeyJson; dark: Pick | null; flat: Pick | null; files: LibraryFile[]; keep_frames?: boolean }
 
+const CAL_CONTROLS = ['exposure_us', 'gain', 'offset', 'high_bit_depth']
+/** Parts of the page that ask for the same library at the same moment (the Record row, the status-bar signal, the sheet) share one reading. */
+let recent: { key: string; at: number; p: Promise<Library> } | null = null
+function readLibrary(key: string): Promise<Library> {
+  if (recent && recent.key === key && Date.now() - recent.at < 2000) return recent.p
+  const p = api<Library>('GET', '/calibration')
+  recent = { key, at: Date.now(), p }
+  p.catch(() => { if (recent?.p === p) recent = null })
+  return p
+}
+
 /** The camera's calibration library with what differs from the camera now (`GET /calibration`: the matcher the recorder uses). */
 export function useLibrary(status: Status | null, live = true, reload = 0): Library | null {
   const [lib, setLib] = useState<Library | null>(null)
   const key = `${status?.camera?.name ?? ''}|${status?.darks?.name ?? ''}|${status?.flats?.name ?? ''}|${status?.capture.state ?? ''}|${status?.roi ? [status.roi.x, status.roi.y, status.roi.width, status.roi.height].join('x') : ''}|${status?.camera?.binning ?? ''}|${status?.optics?.setup?.active ?? ''}|${status?.filter_wheel?.filter ?? ''}`
-  const exp = status?.camera?.controls?.map((c) => c.value).join(',') ?? ''
+  // only the controls a master depends on: a reading that changes by itself must not read the library again and again (the library is scanned by the engine)
+  const exp = status?.camera?.controls?.filter((c) => CAL_CONTROLS.includes(c.id)).map((c) => c.value).join(',') ?? ''
   useEffect(() => {
     if (!live || !status?.camera) { setLib(null); return }
     let on = true
-    api<Library>('GET', '/calibration').then((l) => on && setLib(l)).catch((e) => reportError(e, t('calibrationmodal.reading_the_calibration_library')))
+    readLibrary(`${key}|${exp}|${reload}`).then((l) => on && setLib(l)).catch((e) => reportError(e, t('calibrationmodal.reading_the_calibration_library')))
     return () => { on = false }
   }, [live, key, exp, reload]) // eslint-disable-line react-hooks/exhaustive-deps
   return lib

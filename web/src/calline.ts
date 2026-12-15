@@ -202,7 +202,9 @@ export function checksFor(f: LibraryFile, kind: Kind): Check[] {
 export function choices(lib: Library | null, kind: Kind, flatFile: string | null): Choice[] {
   if (!lib) return []
   const flatEntry = flatFile ? lib.files.find((x) => x.file === flatFile) ?? null : null
-  const pick = kind === 'dark' ? lib.dark?.file : kind === 'flat' ? lib.flat?.file : flatEntry?.flat_dark?.file
+  // the server names the nearest master even when it is never applied: only an exact one (or a dark that differs in temperature) is the automatic pick
+  const applied = (p: { file: string | null; match: string } | null | undefined) => (p?.file && (p.match === 'exact' || p.match === 'temperature') ? p.file : null)
+  const pick = kind === 'dark' ? applied(lib.dark) : kind === 'flat' ? applied(lib.flat) : applied(flatEntry?.flat_dark)
   const list = lib.files.filter((f) => (kind === 'flat' ? f.kind === 'flat' : f.kind === 'dark'))
   const rows = list.map((f): Choice => {
     let differs = f.differs.filter((w) => !(kind !== 'flat' && w === 'temperature'))

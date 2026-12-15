@@ -134,3 +134,10 @@ test('the styles of the line use theme tokens only, so the day and the red night
   const mine = css.slice(at).split('\n').filter((l) => !l.trim().startsWith('/*')).join('\n')
   expect(mine.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g) ?? []).toEqual([])
 })
+
+test('a nearest master that is never applied is listed as not fitting and is not the automatic pick', () => {
+  const near = file({ file: 'calibration/Sim/darks/d7', kind: 'dark', differs: ['gain'], matches: false })
+  const l: Library = { ...lib([near], null, null), dark: { file: near.file, match: 'nearest', differs: ['gain'] } }
+  const rows = choices(l, 'dark', null)
+  expect(rows.map((r) => [r.fits, r.automatic])).toEqual([[false, false]])
+})
