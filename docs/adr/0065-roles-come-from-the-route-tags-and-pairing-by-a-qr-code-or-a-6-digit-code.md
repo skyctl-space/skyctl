@@ -37,7 +37,7 @@ Typing a password or a token on a phone at the telescope is slow and error-prone
    and the 128-bit QR secret stays valid until it is used or expires, so a stranger typing wrong codes cannot cancel the owner's QR; the
    per-address limiter of ADR 0064 applies on top. `POST /api/auth/pair` turns it into a session cookie for a browser and always answers
    `{token?, role, box_id}`. A token made by pairing is listed with the devices, revocable, expires (`expires_days`, default 90) and is
-   revoked by a password change, like a paired session. The code and the secret are never written to a log line or the journal.
+   revoked by a password change, like every session and every token (ADR 0064). The code and the secret are never written to a log line or the journal.
 6. **Pairing and tokens grant Device only; Admin comes only from the password.** One admin credential is easier to reason about and to
    reset (ADR 0066): a lost phone or a leaked script token can be signed out, and can never lock the owner out or change the password.
 7. **Origins and hosts.** A request whose `Host` is not one of the box's names (its host name, `<name>.local`, the name avahi holds,
@@ -75,7 +75,9 @@ Typing a password or a token on a phone at the telescope is slow and error-prone
 
 Adding a route means choosing its tag, and with it its role: the review question "who may call this?" is answered in one file. A paired
 device can do everything at the telescope, including deleting files, which matches how the owner's own phone is used; only the security
-settings need the password. **Observers are deferred to the fleet work**: the role enum, the tag-to-minimum-role table, the `security` tag
+settings need the password. A password change or a reset signs out every device and revokes every token: scripts and the MCP server need
+a new token afterwards, and the Security page says "Other devices and every token are signed out." before the person confirms.
+**Observers are deferred to the fleet work**: the role enum, the tag-to-minimum-role table, the `security` tag
 and the build failure for a route with no role stay, so an observer role (and the "watch without a password" switch for clubs) can return
 as a new enum value, a table change and a per-route raise, with the redacted status it needs. The UI contract's tag table gains
 `security`, shown like `destructive`.

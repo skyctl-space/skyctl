@@ -23,12 +23,13 @@ HTTP only since 2026-12-14 (ADR 0016 addendum), so whatever is sent at sign-in c
 2. **Browser sessions.** `POST /api/auth/login {password, remember}` sets the cookie `skyctl_session`: a 256-bit random secret, stored on
    the server only as its SHA-256, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` only when the request came over HTTPS (the tailnet in
    slice 3). With "Remember this phone" it lasts 30 days, sliding; without, it is a browser-session cookie. The session table keeps role,
-   label, created, last seen and last address. Changing the password revokes every other session.
+   label, created, last seen and last address. Changing the password revokes every other session and every token (see 3).
 3. **Bearer tokens for scripts and the MCP server**, in slice 2: `Authorization: Bearer sk_d_<random>`, created by an admin,
    shown once, stored as a SHA-256, with a label, the role Device (never Admin, ADR 0065), an expiry (`expires_days`, default 90), revocable.
-   (The letter after `sk_` names the role, so a future role gets its own prefix.) A token works without an `Origin`. A token keeps how it
-   was made: one made by pairing (ADR 0065) is revoked by a password change like a paired session; one an admin made for a script
-   survives a password change and is revoked by hand or by a reset (ADR 0066).
+   (The letter after `sk_` names the role, so a future role gets its own prefix.) A token works without an `Origin`. A password change
+   or a reset (ADR 0066) revokes **all** sessions but the caller's and **all** tokens, made by pairing or by an admin alike: the usual
+   reason to change a password is a suspected compromise, and a token minted with a stolen password must not survive it. Before the
+   person confirms, the Security page says "Other devices and every token are signed out."
 4. **The box is open until a password is set.** With no password everything works as today, on the LAN. The page shows a chip on the
    picture that cannot be dismissed, `No password · Set one` (ADR 0022), the gear's one dot (ADR 0056: security needs attention), and a
    status-bar message that can be. `status.access = {mode: "open" | "password", reminder}`. Remote access refuses to start, and its
@@ -73,6 +74,7 @@ HTTP only since 2026-12-14 (ADR 0016 addendum), so whatever is sent at sign-in c
 ## Consequences
 
 The owner gets sign-out, a device list (ADR 0065) and tokens for scripts. An upgraded box keeps its password and its scripts for one more
-release. What the page and the guide say about plain HTTP must stay true: on a shared or untrusted network the password can be read, and
+release. After a password change, scripts and the MCP server need a new token, and every paired phone pairs again: the price of
+making a change of password end every grant made with the old one. What the page and the guide say about plain HTTP must stay true: on a shared or untrusted network the password can be read, and
 the answer is remote access over the tailnet (HTTPS), not a certificate on the box. The access store is its own crate (`skyctl-access`, no
 engine, no HTTP), so the engine thread never touches it.
