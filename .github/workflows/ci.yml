@@ -103,6 +103,8 @@ jobs:
         run: scripts/test-ci-needs-long-checks.sh
       - name: The package's migration of the old default SKYCTL_BIND=0.0.0.0:8080 (ADR 0063, addendum)
         run: sh scripts/test-postinst-bind-migration.sh
+      - name: The remote-access helper refuses every verb but its two and pins Tailscale's source to the supported systems (ADR 0069)
+        run: sh scripts/test-skyctl-remote.sh
       - name: The MCP server for agents (against a mock Pi that serves the committed API description)
         run: python3 scripts/test_skyctl_mcp.py
       - name: The diagnostic collector (what it removes, that a bare machine still gives a bundle)
@@ -428,6 +430,9 @@ jobs:
           test -x /opt/skyctl/skyctl-server && test -x /usr/bin/skyctl-stack
           test -e /opt/skyctl/libPlayerOneCamera.so.3
           test -e /usr/share/skyctl/10-cpu-pinning.conf.example
+          # the remote-access helper (ADR 0069): present, and refusing any verb but its two (nothing is installed from the network in CI)
+          test -x /usr/lib/skyctl/skyctl-remote && test -e /lib/systemd/system/skyctl-remote@.service
+          rc=0; /usr/lib/skyctl/skyctl-remote not-a-verb >/dev/null 2>&1 || rc=$?; test "$rc" = 64
           # not a Raspberry Pi: no core pinning out of the box
           test ! -e /etc/systemd/system/skyctl-stack.service.d/10-cpu-pinning.conf
           # the missing library of the Player One SDK or libusb would show here
@@ -475,11 +480,11 @@ jobs:
           /usr/bin/skyctl-check || true
       - name: Smoke test on the simulators, with the installed binary
         run: scripts/smoke.sh /opt/skyctl/skyctl-server ./data-smoke
-      - name: Removing the package takes the polkit rules it wrote away (the four, the diagnostics and the host-name one included)
+      - name: Removing the package takes the polkit rules it wrote away (the four, the diagnostics, the host-name and the remote-access ones included)
         run: |
           # a container has no polkit, so the postinst wrote none: stand in for what it writes on a computer that has it
           mkdir -p /etc/polkit-1/rules.d
-          for r in stack poweroff diag hostname; do touch /etc/polkit-1/rules.d/50-skyctl-$r.rules; done
+          for r in stack poweroff diag hostname remote; do touch /etc/polkit-1/rules.d/50-skyctl-$r.rules; done
           DEBIAN_FRONTEND=noninteractive apt-get remove -y skyctl
           ls /etc/polkit-1/rules.d
           test -z "$(ls /etc/polkit-1/rules.d | grep skyctl)"
