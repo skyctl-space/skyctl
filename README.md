@@ -66,11 +66,11 @@ Real pictures from real sessions, none of them simulated: the app on a tablet an
 - You want **raw recordings** you can process in the stacker of your choice, and a way to **keep the target centred** while you record.
 - You are comfortable installing a package on a small Linux computer, or following the guide to do so. No programming is needed to use it.
 
-It is not for deep-sky imaging (no plate solving, no star guiding): see [how it differs](#how-it-differs-from-other-projects).
+It is not for deep-sky imaging (plate solving is there to check where the telescope points, but there is no star guiding and no deep-sky framing or stacking): see [how it differs](#how-it-differs-from-other-projects).
 
 ## Why it exists
 
-Most astronomy control software is built for deep-sky imaging: long exposures, plate solving, guide stars. The Sun has none of that. It is enormous and bright, there are no stars to solve against in the daytime, the seeing changes the picture every few milliseconds, and what you want is thousands of short frames, kept raw, to be stacked afterwards. A tracker has to follow the *disc* it sees, not a star, and clouds, shadows and a hand over the lens must not send the mount somewhere else.
+Most astronomy control software is built for deep-sky imaging: long exposures, plate solving, guide stars. The Sun has none of that. It is enormous and bright, there are no stars to solve against or guide on in the daytime, the seeing changes the picture every few milliseconds, and what you want is thousands of short frames, kept raw, to be stacked afterwards. A tracker has to follow the *disc* it sees, not a star, and clouds, shadows and a hand over the lens must not send the mount somewhere else.
 
 SkyCtl is built around that:
 
@@ -98,14 +98,14 @@ This is what a first session looks like. Each step is a tab or a strip on the on
 
 | When you are... | SkyCtl gives you |
 |---|---|
-| **Aiming** | Go to the Sun, Moon and four planets; a slew pad with speeds from the mount; home and search home; the state the mount itself reports; mount time and place check and sync |
+| **Aiming** | Go to the Sun, Moon and four planets; plate solving for where the telescope really points; a slew pad with speeds from the mount; home and search home; the state the mount itself reports; mount time and place check and sync |
 | **Holding the target** | Disc, partial disc and surface-feature tracking; automatic calibration of both axes; a gentle drift-only guider with an error graph; recovery after a camera or mount drops |
 | **Setting up the camera** | Exposure, gain, offset, 8 or 16 bit, a frame-size (ROI) choice for higher frame rates, a histogram per colour, temperature, the cooler, fan and anti-dew heater of cooled ZWO cameras, darks and flats |
 | **Focusing** | Focus assist for the Sun and for planets, an electronic focuser (ZWO EAF; Gemini), autofocus, and a saved in-focus position per optical setup |
 | **Recording** | SER, PNG and FITS; single frames, sequences, scheduled bursts, HDR lanes and prominence lanes; a RAM buffer; FAT32-safe file splitting; a safe-eject button; folders and a `catalog.json` that explain themselves |
 | **Stacking** | A multi-point, low-priority stacker; keep best frames, with flats and darks; stacks as thumbnails and re-stack from the Files room |
-| **Running it** | Signed apt updates; a field Wi-Fi hotspot; password; a battery and power monitor that stops and saves a recording before a laptop runs flat, and warns a Pi of a weak supply; keep-awake while recording |
-| **Working with others** | A documented HTTP API with an OpenAPI description and a small MCP server, so scripts and assistants can read state and, with permission, act |
+| **Running it** | Signed apt updates; the Settings modal (the gear); a field Wi-Fi hotspot; password; a battery and power monitor that stops and saves a recording before a laptop runs flat, and warns a Pi of a weak supply; keep-awake while recording |
+| **Working with others** | A documented HTTP API with an OpenAPI description, an event journal and a small MCP server, so scripts and assistants can read state and, with permission, act; the interface in English, Spanish and French |
 
 The complete list is in [What it does](docs/guide/features.md).
 
@@ -113,7 +113,7 @@ The complete list is in [What it does](docs/guide/features.md).
 
 | | |
 |---|---|
-| **Deep-sky suites** (KStars/Ekos with INDI, N.I.N.A., ASIAIR and similar) | Excellent for long-exposure imaging, plate solving and star guiding. SkyCtl is not trying to be one: it has no plate solving or star guider, and does the solar and planetary side instead. |
+| **Deep-sky suites** (KStars/Ekos with INDI, N.I.N.A., ASIAIR and similar) | Excellent for long-exposure imaging, plate solving and star guiding. SkyCtl is not trying to be one: it has plate solving (astrometry.net, to check where the telescope points and the scale of your optics) but no star guider and no deep-sky workflow, and does the solar, lunar and planetary side instead. |
 | **Desktop capture programs** (FireCapture, SharpCap) | Mature, rich capture tools on a PC at the telescope. SkyCtl runs headless on a small computer, adds mount control and disc tracking, and is controlled from a phone. It does not replace their processing features. |
 | **Stackers and processors** (AutoStakkert, Siril, PIPP) | SkyCtl records files these tools open, and includes its own stacker for a quick result at the telescope. For your best final image, use whichever stacker you prefer on the raw recordings. |
 | **Vidoxide** | SkyCtl borrows ideas and code from it ([NOTICE.md](NOTICE.md)); SkyCtl is a headless server with a web interface, mount control, disc tracking and a stacker. |
