@@ -2543,6 +2543,7 @@
   "srv.notice.direct_writes_are_switched_on_but": "Direct writes are switched on but this drive does not allow them ({p}): recording the normal way, through the page cache.",
   "srv.notice.dry_run_the_computer_would_be": "Dry run: the computer would be powered off now (the battery is nearly empty).",
   "srv.notice.dry_run_the_pi_would_be": "Dry run: the Pi would be powered off now.",
+  "srv.notice.guiding_stopped_after_repeated_divergences": "Guiding stopped: the error kept growing after the corrections {count} times within {minutes} minutes, so the mount is not moving the way the calibration says (a pier flip, or a calibration made on a bad measurement). Calibrate again, then Hold position.",
   "srv.notice.interrupted_run_master": "The {what} run was stopped after {n} frames: a master {what} was made from them (marked as interrupted).",
   "srv.notice.interrupted_run_master_frames_deleted": "The {what} run was stopped after {n} frames: a master {what} was made from them (marked as interrupted), and the individual frames were deleted.",
   "srv.notice.interrupted_run_too_few": "The {what} run was stopped after {n} frames: too few for a master (at least {min} are needed).",
