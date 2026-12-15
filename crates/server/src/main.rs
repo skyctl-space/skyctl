@@ -165,8 +165,7 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     });
     let mut servers = tokio::task::JoinSet::new();
     for l in bound.listeners {
-        let (app, mut rx) = (app.clone(), stop_rx.clone());
-        servers.spawn(async move { axum::serve(l, app).with_graceful_shutdown(async move { let _ = rx.wait_for(|s| *s).await; }).await });
+        servers.spawn(listen::serve(l, app.clone(), stop_rx.clone()));
     }
     drop(app);
     while let Some(r) = servers.join_next().await {
