@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/capture/stop",
+  "route": "POST /api/capture/stop",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

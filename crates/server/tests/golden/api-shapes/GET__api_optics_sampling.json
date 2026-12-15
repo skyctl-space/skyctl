@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/optics/sampling",
+  "route": "GET /api/optics/sampling",
+  "shape": {
+    "message": "string",
+    "ready": "bool"
+  },
+  "status": 200
+}

@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/mount/pointing-offset with a body of keys [\"clear\", \"learn\"]",
+  "route": "POST /api/mount/pointing-offset",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

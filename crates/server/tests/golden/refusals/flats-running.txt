@@ -1,0 +1,27 @@
+# state: flats-running; the answer of each guarded command (status class, then the message key of a refusal)
+MountGoto: 400 error.a_capture_is_running
+StartFlip: 400 error.a_capture_is_running
+MountSync: ok
+OpenCamera: 400 error.a_capture_is_running
+CloseCamera: 400 error.a_capture_is_running
+SetRoi: 400 error.a_capture_is_running
+SetBinning: 400 error.a_capture_is_running
+SetReadMode: 400 error.a_capture_is_running
+Calibrate: 400 error.start_tracking_first
+StartGuiding: 400 error.start_tracking_first
+StartTracking: 400 error.not_while_capturing_flats
+CaptureSingle: 400 error.a_capture_is_running
+CaptureSequence: 400 error.a_capture_is_running
+CaptureBursts: 400 error.a_capture_is_running
+CaptureLanes: 400 error.a_capture_is_running
+CaptureFlats: 400 error.a_capture_is_running
+CaptureProminence: 400 error.a_capture_is_running
+CaptureDarks: 400 error.a_capture_is_running
+CaptureFlatDarks: 400 error.a_capture_is_running
+AutofocusStart: 400 error.while_a_recording_runs_it_would
+FocuserMove: 400 error.while_a_recording_runs_it_would
+FocuserSettings: ok
+MountHome: 400 error.a_capture_is_running
+MountSearchHome: 400 error.a_capture_is_running
+MountSlew: ok
+MountStop: ok

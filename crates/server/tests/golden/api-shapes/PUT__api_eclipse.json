@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/eclipse with a body of keys [\"mode\"]",
+  "route": "PUT /api/eclipse",
+  "shape": {
+    "mode": "string",
+    "trace": "bool"
+  },
+  "status": 200
+}

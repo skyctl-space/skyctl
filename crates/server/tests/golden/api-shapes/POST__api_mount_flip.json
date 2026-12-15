@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/mount/flip with a body of keys [\"record_only\"]",
+  "route": "POST /api/mount/flip",
+  "shape": {
+    "recorded": "bool"
+  },
+  "status": 200
+}

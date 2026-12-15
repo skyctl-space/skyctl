@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "POST /api/stack/restack with a body of keys []",
+  "route": "POST /api/stack/restack",
+  "shape": "string",
+  "status": 422
+}

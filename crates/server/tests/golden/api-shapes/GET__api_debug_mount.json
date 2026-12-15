@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/debug/mount",
+  "route": "GET /api/debug/mount",
+  "shape": [],
+  "status": 200
+}

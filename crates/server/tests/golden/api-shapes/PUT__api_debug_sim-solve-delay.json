@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/debug/sim-solve-delay with a body of keys [\"seconds\"]",
+  "route": "PUT /api/debug/sim-solve-delay",
+  "shape": {},
+  "status": 200
+}

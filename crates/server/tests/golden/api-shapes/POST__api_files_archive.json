@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/files/archive with a body of keys []",
+  "route": "POST /api/files/archive",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

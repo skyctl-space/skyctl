@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "POST /api/stack/measure with a body of keys []",
+  "route": "POST /api/stack/measure",
+  "shape": "string",
+  "status": 422
+}

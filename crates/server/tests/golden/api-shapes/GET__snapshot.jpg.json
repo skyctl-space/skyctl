@@ -1,0 +1,8 @@
+{
+  "content_type": "",
+  "request": "GET /snapshot.jpg",
+  "route": "GET /snapshot.jpg",
+  "shape": "null",
+  "status": "2xx",
+  "top_level_only": "a picture exists or not depending on how soon the preview was made: 200 or 204"
+}

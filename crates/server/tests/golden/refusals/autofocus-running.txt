@@ -1,0 +1,27 @@
+# state: autofocus-running; the answer of each guarded command (status class, then the message key of a refusal)
+MountGoto: ok
+StartFlip: ok
+MountSync: 400 (no key) "the Sun is # px from the middle of the sensor (the optical axis): cent"
+OpenCamera: ok
+CloseCamera: ok
+SetRoi: ok
+SetBinning: ok
+SetReadMode: 400 error.this_camera_has_no_read_mode_to
+Calibrate: 400 error.start_tracking_first
+StartGuiding: 400 error.start_tracking_first
+StartTracking: ok
+CaptureSingle: ok
+CaptureSequence: ok
+CaptureBursts: ok
+CaptureLanes: ok
+CaptureFlats: ok
+CaptureProminence: ok
+CaptureDarks: ok
+CaptureFlatDarks: 400 (no key) "no flat to take flat darks for: take flats first, or name one"
+AutofocusStart: 400 error.autofocus_is_already_running
+FocuserMove: 400 error.autofocus_is_running_stop_it_first
+FocuserSettings: ok
+MountHome: ok
+MountSearchHome: 400 error.this_mount_cannot_search_for_its
+MountSlew: ok
+MountStop: ok

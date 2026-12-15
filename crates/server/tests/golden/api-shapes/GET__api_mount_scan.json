@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/mount/scan",
+  "route": "GET /api/mount/scan",
+  "shape": {
+    "error": "(host)"
+  },
+  "status": "4xx",
+  "top_level_only": "the Bluetooth adapter of the machine"
+}

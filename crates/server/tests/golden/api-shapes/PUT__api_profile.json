@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/profile with a body of keys [\"id\"]",
+  "route": "PUT /api/profile",
+  "shape": {},
+  "status": 200
+}

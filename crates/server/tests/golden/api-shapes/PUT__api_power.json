@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/power with a body of keys []",
+  "route": "PUT /api/power",
+  "shape": {},
+  "status": 200
+}

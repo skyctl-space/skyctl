@@ -1,0 +1,14 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/mount/goto with a body of keys [\"allow_below_horizon\", \"allow_unsynced_clock\", \"confirm\", \"target\"]",
+  "route": "POST /api/mount/goto",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {
+      "alt": "string",
+      "name": "string"
+    }
+  },
+  "status": 400
+}

@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/filter-wheel/settings with a body of keys []",
+  "route": "PUT /api/filter-wheel/settings",
+  "shape": {},
+  "status": 200
+}

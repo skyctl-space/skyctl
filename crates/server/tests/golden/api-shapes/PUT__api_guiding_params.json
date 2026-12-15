@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/guiding/params with a body of keys [\"deadband_px\", \"fast_above_px\", \"fast_speed\", \"gain\", \"speed\", \"window_s\"]",
+  "route": "PUT /api/guiding/params",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

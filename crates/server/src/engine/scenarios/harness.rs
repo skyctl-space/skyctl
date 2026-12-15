@@ -277,7 +277,7 @@ pub(super) fn camera_trace(entries: &[String]) -> String {
 }
 
 /// Keys of the status that are measurements of the machine, the clock or the run, not of what the engine decided.
-const STATUS_DROP: &[&str] = &[
+pub(super) const STATUS_DROP: &[&str] = &[
     "perf", "memory", "seq", "epoch", "event_head", "server_time_unix_ms", "server_tz", "fps", "mean", "saturated", "histogram", "histograms", "version",
     "engine_stalled_s", "uptime_s", "preview_seq", "temperature_c", "temp_c", "last_file", "frames", "disk_free_bytes", "frame_seq", "age_s",
 ];
@@ -315,7 +315,7 @@ const HOST_NESTED: &[(&str, &str)] = &[
     ("mount", "site_time"), ("mount", "slewing"), ("mount", "info"), ("mount", "link"), ("mount", "link_up"),
 ];
 
-fn host_free(v: &mut Value) {
+pub(super) fn host_free(v: &mut Value) {
     let Some(o) = v.as_object_mut() else { return };
     for k in HOST_TOP { o.remove(*k); }
     for (obj, key) in HOST_NESTED {
@@ -373,7 +373,7 @@ fn golden_dir(scenario: &str) -> PathBuf { Path::new(env!("CARGO_MANIFEST_DIR"))
 pub(super) fn recording() -> bool { std::env::var("RECORD_GOLDENS").is_ok_and(|v| !v.is_empty() && v != "0") }
 
 /// A line diff (longest common subsequence) for the failure message: the changed lines with one line of context on each side.
-fn line_diff(old: &str, new: &str) -> String {
+pub(super) fn line_diff(old: &str, new: &str) -> String {
     let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
     let mut t = vec![vec![0usize; b.len() + 1]; a.len() + 1];
     for i in (0..a.len()).rev() { for j in (0..b.len()).rev() { t[i][j] = if a[i] == b[j] { t[i + 1][j + 1] + 1 } else { t[i + 1][j].max(t[i][j + 1]) } } }
@@ -394,7 +394,7 @@ fn line_diff(old: &str, new: &str) -> String {
 }
 
 /// Compares `actual` with the golden file (or writes it when `RECORD_GOLDENS=1`). Returns a message when it differs.
-fn check_golden(scenario: &str, file: &str, actual: &str) -> Option<String> {
+pub(super) fn check_golden(scenario: &str, file: &str, actual: &str) -> Option<String> {
     let path = golden_dir(scenario).join(file);
     if recording() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -417,6 +417,7 @@ pub(super) struct Scn {
     pub h: Handle,
     pub sky: SimSky,
     pub dir: PathBuf,
+    pub storage: Arc<Storage>,
     pub mount: Arc<Ledger>,
     pub camera: Arc<Ledger>,
     pub switches: Arc<MountSwitches>,
@@ -445,8 +446,8 @@ impl Scn {
         let frames = Arc::new(FrameLedger::default());
         ledger::register(storage.dir(), frames.clone());
         let sky = SimSky::new();
-        let (h, _jh) = spawn_with_sky(storage, Arc::new(AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky.clone());
-        Scn { name, h, sky, dir, mount: Arc::new(Ledger::default()), camera, switches: Arc::new(MountSwitches::default()), checkpoints: Vec::new(), scrub_flip_outcome: false, drop_status: Vec::new(), frames, frames_only: false, _turn: turn }
+        let (h, _jh) = spawn_with_sky(storage.clone(), Arc::new(AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky.clone());
+        Scn { name, h, sky, dir, storage, mount: Arc::new(Ledger::default()), camera, switches: Arc::new(MountSwitches::default()), checkpoints: Vec::new(), scrub_flip_outcome: false, drop_status: Vec::new(), frames, frames_only: false, _turn: turn }
     }
 
     /// A command, with the rule that the status is published before the reply (a client that gets the reply and reads the status sees the effect).
@@ -518,6 +519,13 @@ impl Scn {
         host_free(&mut v);
         if let Some(o) = v.as_object_mut() { for k in &self.drop_status { o.remove(*k); } }
         self.checkpoints.push((name.to_string(), status_shape(&v, "")));
+    }
+
+    /// Ends a test that has no golden files of the engine's own (the API shapes, the refusal matrix): forgets the camera ledger and the folder.
+    pub fn discard(self) {
+        if let Some(m) = CAMERA_LEDGERS.lock().unwrap().as_mut() { m.retain(|_, l| !Arc::ptr_eq(l, &self.camera)) }
+        ledger::unregister(&self.frames);
+        let _ = std::fs::remove_dir_all(&self.dir);
     }
 
     /// Compares everything with the golden files (or records them with `RECORD_GOLDENS=1`), and fails with the differences of all of them.

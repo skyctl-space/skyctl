@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/filter-wheel/select with a body of keys [\"slot\"]",
+  "route": "POST /api/filter-wheel/select",
+  "shape": {},
+  "status": 200
+}

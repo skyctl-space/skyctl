@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/storage with a body of keys [\"path\"]",
+  "route": "PUT /api/storage",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

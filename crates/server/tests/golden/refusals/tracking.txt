@@ -1,0 +1,27 @@
+# state: tracking; the answer of each guarded command (status class, then the message key of a refusal)
+MountGoto: ok
+StartFlip: ok
+MountSync: ok, or 400 (the Sun is # px from the middle of the sensor, the mount has tracked across the meridian, or the mount is moving: it depends on where the Sun is, the hour of the day and the guider's pulses)
+OpenCamera: ok
+CloseCamera: ok
+SetRoi: ok
+SetBinning: ok
+SetReadMode: 400 error.this_camera_has_no_read_mode_to
+Calibrate: ok
+StartGuiding: 400 error.calibrate_first
+StartTracking: ok
+CaptureSingle: ok
+CaptureSequence: ok
+CaptureBursts: ok
+CaptureLanes: ok
+CaptureFlats: ok
+CaptureProminence: ok
+CaptureDarks: ok
+CaptureFlatDarks: 400 (no key) "no flat to take flat darks for: take flats first, or name one"
+AutofocusStart: ok
+FocuserMove: ok
+FocuserSettings: ok
+MountHome: ok
+MountSearchHome: 400 error.this_mount_cannot_search_for_its
+MountSlew: ok
+MountStop: ok

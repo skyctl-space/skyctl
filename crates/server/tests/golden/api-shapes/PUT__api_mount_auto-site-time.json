@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/mount/auto-site-time with a body of keys [\"enabled\"]",
+  "route": "PUT /api/mount/auto-site-time",
+  "shape": {},
+  "status": 200
+}

@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/session-log with a body of keys [\"enabled\"]",
+  "route": "PUT /api/session-log",
+  "shape": {},
+  "status": 200
+}

@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/files/list",
+  "route": "GET /api/files/list",
+  "shape": {
+    "entries": [],
+    "path": "string"
+  },
+  "status": 200
+}

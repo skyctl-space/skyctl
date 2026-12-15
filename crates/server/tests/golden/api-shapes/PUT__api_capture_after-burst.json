@@ -1,0 +1,12 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/capture/after-burst with a body of keys []",
+  "route": "PUT /api/capture/after-burst",
+  "shape": {
+    "margin": "float",
+    "mode": "string",
+    "raw_keep_percent": "float",
+    "stack_keep_percent": "float"
+  },
+  "status": 200
+}

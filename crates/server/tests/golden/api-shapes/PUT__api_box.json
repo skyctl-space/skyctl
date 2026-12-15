@@ -1,0 +1,17 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/box with a body of keys []",
+  "route": "PUT /api/box",
+  "shape": {
+    "addresses": "(host)",
+    "box_id": "(host)",
+    "hostname": "(host)",
+    "mode": "(host)",
+    "name": "(host)",
+    "ports": "(host)",
+    "setup": "(host)",
+    "version": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "answers the same host-probed box record"
+}

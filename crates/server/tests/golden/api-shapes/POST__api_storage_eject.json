@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/storage/eject with a body of keys [\"mount_point\"]",
+  "route": "POST /api/storage/eject",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

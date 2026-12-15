@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/cooler-off-when-done with a body of keys [\"enabled\"]",
+  "route": "PUT /api/cooler-off-when-done",
+  "shape": {
+    "armed": "bool"
+  },
+  "status": 200
+}
