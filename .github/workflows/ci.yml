@@ -18,7 +18,7 @@ concurrency:
 # The checks run side by side: the app is built once, then the unit tests, the two real-time eclipse simulations, the smoke test and four shards of
 # the browser tests run at the same time (about 8 minutes in all, where one job running them in turn took about 22).
 # The two eclipse simulations are long and only depend on the tracking, the simulators, the engine and the guiding: a pull request runs them when
-# it touches those files (or this workflow), and every push to main runs them, so a skipped pull request cannot leave a regression unseen.
+# it touches those files (scripts/ci-needs-long-checks.sh lists them: the engine and engine/, the camera, mount, core and tracking crates; or this workflow), and every push to main runs them, so a skipped pull request cannot leave a regression unseen.
 jobs:
   changes:
     name: Which long checks are needed
@@ -38,7 +38,7 @@ jobs:
           git fetch --no-tags origin "${{ github.base_ref }}"
           files="$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")"
           echo "$files"
-          if echo "$files" | grep -Eq '^(crates/(tracking|core|mount)/|crates/camera/src/simulator\.rs|crates/server/src/(engine|occluder|sunmodel|eclipse_tests|sessionlog|status|calstore)\.rs|crates/server/Cargo\.toml|Cargo\.(toml|lock)|\.github/workflows/ci\.yml)'; then
+          if [ "$(echo "$files" | scripts/ci-needs-long-checks.sh)" = true ]; then
             echo "eclipse=true" >> "$GITHUB_OUTPUT"
           else
             echo "eclipse=false" >> "$GITHUB_OUTPUT"
@@ -68,6 +68,8 @@ jobs:
         run: node web/scripts/gen-guide-docs.mjs --check
       - name: The translation files (every key used exists, no file has a key English lacks, parameters, numbers and units kept, the server's messages match its catalog)
         run: node web/scripts/check-i18n.mjs
+      - name: The filter that decides whether a pull request runs the eclipse simulations (sample cases)
+        run: scripts/test-ci-needs-long-checks.sh
       - name: The MCP server for agents (against a mock Pi that serves the committed API description)
         run: python3 scripts/test_skyctl_mcp.py
       - name: The diagnostic collector (what it removes, that a bare machine still gives a bundle)
