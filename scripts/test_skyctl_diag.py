@@ -105,6 +105,38 @@ class AccessSecrets(unittest.TestCase):
             self.assertTrue(any(n.endswith("/settings.json") for n in names))
 
 
+class Links(unittest.TestCase):
+    """N7 of the second review of #507: the collector runs as root and the state folder belongs to the service's account."""
+
+    def test_a_link_in_the_state_folder_is_never_followed(self):
+        with tempfile.TemporaryDirectory() as t:
+            data = os.path.join(t, "data")
+            os.makedirs(os.path.join(data, "audit"))
+            os.makedirs(os.path.join(data, "logs", "2026-12-14"))
+            os.makedirs(os.path.join(data, "logs", "2026-12-15"))
+            secret = os.path.join(t, "root-only.txt")
+            with open(secret, "w") as f:
+                f.write('{"event":"ROOT-ONLY-CANARY"}\n')
+            with open(os.path.join(data, "audit", "2026-12-15.jsonl"), "w") as f:
+                f.write('{"event":"AUDIT-CANARY"}\n')
+            with open(os.path.join(data, "logs", "2026-12-14", "events.jsonl"), "w") as f:
+                f.write('{"event":"fine"}\n')
+            os.symlink(secret, os.path.join(data, "logs", "2026-12-15", "x.jsonl"))          # a file that is a link
+            os.symlink(os.path.join(data, "audit"), os.path.join(data, "logs", "2026-12-16"))  # a day folder that is a link
+            os.symlink(secret, os.path.join(data, "skyctl.json"))                              # the settings file that is a link
+            d.APP_DATA = data
+            out = os.path.join(t, "out")
+            d.app_internal_logs(out)
+            body = ""
+            for root, _, files in os.walk(out):
+                for name in files:
+                    body += open(os.path.join(root, name)).read()
+            self.assertIn("fine", body)
+            self.assertNotIn("ROOT-ONLY-CANARY", body)
+            self.assertNotIn("AUDIT-CANARY", body)
+            self.assertNotIn("ROOT-ONLY-CANARY", d.settings_json())
+
+
 class Crash(unittest.TestCase):
     def test_a_segfault_is_named(self):
         self.assertIn("SIGSEGV", d.describe_exit({"Result": "core-dump", "ExecMainStatus": "11"}))

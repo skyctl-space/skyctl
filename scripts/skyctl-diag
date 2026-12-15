@@ -326,22 +326,39 @@ def app_logs(since="7 days ago"):
     return "===== lines that matter (" + str(len(hits)) + ")\n" + "\n".join(hits[-600:]) + "\n\n===== whole log\n" + j
 
 
+def read_plain_file(path, under, limit=25 * 1024 * 1024):
+    """The text of a regular file that is really inside `under`, or None. This program runs as root and the folder belongs to the service's account:
+    a link there (a day folder that points at the audit log, a file that points at /etc/shadow) is not followed (review 2 of #507, N7)."""
+    try:
+        if os.path.islink(path) or not os.path.realpath(path).startswith(os.path.realpath(under) + os.sep):
+            return None
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, errors="replace") as f:
+            if os.fstat(f.fileno()).st_size > limit or not os.path.isfile(path):
+                return None
+            return f.read()
+    except OSError:
+        return None
+
+
 def app_internal_logs(dest):
     """The always-on logs on the computer's own disk: events and mount commands of the last days (small)."""
     root = os.path.join(APP_DATA, "logs")
-    days = sorted(glob.glob(os.path.join(root, "*")))[-3:]
+    days = [d for d in sorted(glob.glob(os.path.join(root, "*"))) if not os.path.islink(d) and os.path.isdir(d)][-3:]
     for d in days:
         for f in glob.glob(os.path.join(d, "*.jsonl")):
-            if os.path.getsize(f) <= 25 * 1024 * 1024:
-                with open(f, errors="replace") as src:
-                    write(os.path.join(dest, "app-logs", os.path.basename(d), os.path.basename(f)), redact_log(src.read()))
+            text = read_plain_file(f, root)
+            if text is not None:
+                write(os.path.join(dest, "app-logs", os.path.basename(d), os.path.basename(f)), redact_log(text))
 
 
 def settings_json():
     p = os.path.join(APP_DATA, "skyctl.json")
     try:
-        with open(p) as f:
-            cfg = json.load(f)
+        text = read_plain_file(p, APP_DATA)
+        if text is None:
+            return f"(could not read {p}: not a plain file of the data folder)"
+        cfg = json.loads(text)
         learn(cfg)
         return json.dumps(redact_json(cfg), indent=2)
     except Exception as e:  # noqa: BLE001
