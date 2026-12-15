@@ -871,6 +871,9 @@ pub struct DarksStatus {
     pub matches_camera: bool,
     /// What differs between the settings the dark was taken with and the camera's now: camera, region, bit depth, gain, offset, exposure, temperature.
     pub differs: Vec<&'static str>,
+    /// The sensor temperature (Celsius) the master dark was taken at, from its calibration key. Absent when unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub temp_c: Option<f64>,
     /// The saved dark could not be read (the drive is away) and is tried again: why. Null when there is nothing pending.
     pub load_error: Option<String>,
     /// The saved master's file is not on this drive (a new drive or folder): a calm state, not an error. Absent when false.
@@ -1057,7 +1060,7 @@ impl Default for Status {
             session_log: SessionLogStatus { lost_frames: true, lost_saved: 0, enabled: false, lines: 0, frames: 0, bytes: 0, file: None },
             roi: None,
             perf: PerfStatus::default(),
-            darks: DarksStatus { available: false, applied: false, name: None, exposure_us: None, gain: None, matches_camera: false, differs: vec![], load_error: None, not_on_drive: false },
+            darks: DarksStatus { available: false, applied: false, name: None, exposure_us: None, gain: None, matches_camera: false, differs: vec![], temp_c: None, load_error: None, not_on_drive: false },
             coronagraph: CoronagraphStatus { enabled: false, scale: 1.03 },
             focus: FocusStatus::default(),
             colour: ColourStatus { mode: "auto", r: 1.0, b: 1.0, applied: [1.0; 3] },

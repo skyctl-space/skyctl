@@ -1091,6 +1091,14 @@
           "not_on_drive": {
             "description": "The saved master's file is not on this drive (a new drive or folder): a calm state, not an error. Absent when false.",
             "type": "boolean"
+          },
+          "temp_c": {
+            "description": "The sensor temperature (Celsius) the master dark was taken at, from its calibration key. Absent when unknown.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [

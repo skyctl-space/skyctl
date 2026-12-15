@@ -3,7 +3,7 @@ import { api, Status } from '../api'
 import { Field, useAction, ErrorLine } from './ui'
 import { Modal } from './Modal'
 import { Library, LibraryFile, LibraryView, PlanChoice, useLibrary } from './CalibrationModal'
-import { baseName, Choice, choices, durationText, Kind, listText, planOf, StateId, Step, summary, wordText } from '../calline'
+import { baseName, darkDeltaText, Choice, choices, durationText, Kind, listText, planOf, StateId, Step, summary, wordText } from '../calline'
 import { useCalLine } from '../useCalLine'
 import { useSetting } from '../settings'
 import { noun, ProfileId } from '../profile'
@@ -38,7 +38,7 @@ function Mark({ state }: { state: StateId }) {
 const Lock = () => <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false" className="cb-lock"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
 
 /** What a step shows under its name: what it will apply, or why not. One whole sentence per case. */
-function WillUse({ s, lib }: { s: Step; lib: Library | null }) {
+function WillUse({ s, lib, status }: { s: Step; lib: Library | null; status: Status | null }) {
   const f = s.entry
   const name = f ? baseName(f.file) : ''
   const date = f?.written_utc ? f.written_utc.slice(0, 10) : ''
@@ -48,7 +48,10 @@ function WillUse({ s, lib }: { s: Step; lib: Library | null }) {
     return (
       <>
         <p className="cb-use">{t(s.busy === 'recording' ? 'calline.in_use' : 'calline.will_use', { name, date, count: frames })}</p>
-        {s.match === 'temperature' && then != null && now != null && <p className="hint-text">{t('calline.temperature_applied', { then: fmtNumber(Math.round(then)), now: fmtNumber(Math.round(now)) })}</p>}
+        {s.match === 'temperature' && then != null && now != null && (status?.camera && !status.camera.cooler?.available
+          // an uncooled sensor warms while it records: the difference is stated, in the green of "applied"
+          ? <p className="hint-text ok" data-testid="dark-temp-note">{t('calline.temperature_applied_uncooled', { then: fmtNumber(Math.round(then)), now: fmtNumber(Math.round(now)), difference: darkDeltaText(Math.round(now) - Math.round(then)) })}</p>
+          : <p className="hint-text">{t('calline.temperature_applied', { then: fmtNumber(Math.round(then)), now: fmtNumber(Math.round(now)) })}</p>)}
         {s.kind === 'dark' && lib?.settings?.roi && <p className="hint-text">{t('calline.region_note', { width: lib.settings.roi[2], height: lib.settings.roi[3], x: lib.settings.roi[0], y: lib.settings.roi[1] })}</p>}
       </>
     )
@@ -245,7 +248,7 @@ function StepBox({ s, n, lib, status, profile, flat, panel, setPanel, skip, putB
           <span className="cb-state" data-testid={`state-${s.kind}`}><Mark state={s.state} /><span>{word}</span>{s.busy === 'recording' && <span className="cb-locked"><Lock /><span className="sr-only">{t('calline.state_locked')}</span></span>}</span>
         </header>
         <WhatToDo s={s} profile={profile} flat={flat} lib={lib} />
-        <WillUse s={s} lib={lib} />
+        <WillUse s={s} lib={lib} status={status} />
         {s.cure && s.state === 'no_longer_fits' && !s.busy && (
           <div className="btnrow tight"><button type="button" className="grow" onClick={() => putBack(s)} data-testid={`putback-${s.kind}`}>{t('calline.put_back', { setting: wordText(s.cure.word), value: settingValue(s.cure.word, s.cure.value) })}</button></div>
         )}
