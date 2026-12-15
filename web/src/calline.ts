@@ -1,5 +1,6 @@
 import type { Library, LibraryFile, CalKeyJson, PlanChoice } from './components/CalibrationModal'
 import type { ProfileId } from './profile'
+import type { Status } from './api'
 import { currentLanguage, fmtNumber, t } from './i18n'
 
 /**
@@ -248,3 +249,25 @@ export function durationText(secs: number): string {
   const s = Math.max(0, Math.round(secs))
   return s < 120 ? t('calline.duration_s', { s }) : t('calline.duration_min', { m: Math.round(s / 60) })
 }
+
+// ---- the dark of an uncooled camera: only its temperature differs ----
+
+/**
+ * The live dark, as the overlay and the Camera tab's line say it: `applied` and the tone, with the temperature difference stated when the camera has no
+ * cooler and temperature is the ONLY thing that differs (an uncooled sensor warms while it records: expected, the dark is applied as before). A cooled
+ * camera, and any other difference, stays a mismatch. `delta` is the camera minus the master, rounded, never 0 here (the server's tolerance is 3 C).
+ */
+export interface DarkView { tone: 'ok' | 'warn' | 'muted'; word: 'applied' | 'mismatch' | 'none'; temp: { then: number; now: number; delta: number } | null }
+export function darkView(status: Status | null | undefined): DarkView {
+  const d = status?.darks
+  if (!d?.applied) return { tone: 'muted', word: 'none', temp: null }
+  if (d.matches_camera) return { tone: 'ok', word: 'applied', temp: null }
+  const cam = status?.camera
+  const now = cam?.temperature_c
+  if (cam && !cam.cooler?.available && d.differs.length === 1 && d.differs[0] === 'temperature' && d.temp_c != null && now != null) {
+    return { tone: 'ok', word: 'applied', temp: { then: d.temp_c, now, delta: Math.round(now - d.temp_c) } }
+  }
+  return { tone: 'warn', word: 'mismatch', temp: null }
+}
+/** "4 °C warmer than the dark": the stated difference, whole phrase per direction. */
+export const darkDeltaText = (delta: number) => t(delta < 0 ? 'calline.dark_colder' : 'calline.dark_warmer', { delta: fmtNumber(Math.abs(delta)) })
