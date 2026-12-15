@@ -1,6 +1,38 @@
 {
   "components": {
     "schemas": {
+      "AccessStatus": {
+        "properties": {
+          "env_password_left": {
+            "description": "`SKYCTL_PASSWORD` is still set in the box's settings although the password was imported: delete the line from `/etc/default/skyctl`.",
+            "type": "boolean"
+          },
+          "locked": {
+            "description": "`auth.json` cannot be read: nobody can sign in until the password is reset at the box (`skyctl-server --reset-password`).",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "`open`: no password, everyone is an admin; `password`: sign-in is needed.",
+            "type": "string"
+          },
+          "open": {
+            "description": "`mode == \"open\"`, for a page that wants a plain boolean.",
+            "type": "boolean"
+          },
+          "reminder": {
+            "description": "Nobody is signed in yet and the page shows its reminder (the chip `No password · Set one`, the gear's dot): true while the box is open.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "env_password_left",
+          "locked",
+          "mode",
+          "open",
+          "reminder"
+        ],
+        "type": "object"
+      },
       "AfterBurstStatus": {
         "description": "What happens after each burst (docs/guide/recording-modes.md), and whether the stacker is there to do it.",
         "properties": {
@@ -2487,6 +2519,23 @@
         ],
         "type": "object"
       },
+      "PairingStatus": {
+        "properties": {
+          "id": {
+            "description": "The newest pairing grant (`p_...`; the id is not a secret, the QR secret and the code never appear).",
+            "type": "string"
+          },
+          "state": {
+            "description": "`waiting`, `used` (a device paired: \"Phone connected\"), `expired` or `burned`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state"
+        ],
+        "type": "object"
+      },
       "ParkState": {
         "description": "Park state as reported by the mount itself. Read-only information: SkyCtl does not park or unpark (on ZWO mounts that is a different thing from going home); it only knows that a parked mount refuses to move.",
         "enum": [
@@ -3746,6 +3795,17 @@
       },
       "Status": {
         "properties": {
+          "access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccessStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether sign-in is needed: `mode` is `open` (no password, everyone is an admin: the page shows the reminder) or `password` (ADR 0064). The same for every caller; a caller's own role is `GET /api/auth/me`. Set by the HTTP side."
+          },
           "after_burst": {
             "$ref": "#/components/schemas/AfterBurstStatus"
           },
@@ -3993,6 +4053,17 @@
           },
           "optics": {
             "$ref": "#/components/schemas/OpticsStatus"
+          },
+          "pairing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PairingStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest pairing grant an admin made, while it waits or just ended (`waiting`, `used`, `expired`, `burned`): the page shows \"Phone connected\". Never the code or the secret. Set by the HTTP side."
           },
           "perf": {
             "$ref": "#/components/schemas/PerfStatus"
@@ -4507,6 +4578,645 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/audit": {
+      "get": {
+        "description": "Query `since` (a seq) and `limit`. `{box_id, epoch, head, events, gap, more}` in the journal's shape. No record holds a password, hash, cookie, token, pairing code or secret.",
+        "operationId": "get_api_audit",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The security log: sign-ins, failures, pairing, tokens, and what moved, deleted or changed, with who.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "description": "Body `{password, remember?, label?}`. Answers `{role: \"admin\", kind: \"session\", expires, id}` and sets the cookie `skyctl_session` (HttpOnly, SameSite=Lax, Path=/, Secure only on HTTPS; 30 days sliding with `remember`, else a browser session). 401 for a wrong password, 429 with `retry_after_s` (5 free tries per address, then 1, 2, 4 ... 60 s; 20 failures block the address 10 minutes), 409 while the box has no password.",
+        "operationId": "post_api_auth_login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sign in with the password: sets the session cookie.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": true,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "description": "Needs no role (a paired device signs itself out with it). 204 and the cookie cleared; a call without a session does nothing.",
+        "operationId": "post_api_auth_logout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sign out: ends the session the cookie names and clears the cookie.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": true,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "description": "`{role, kind, label, id}`. An open box (no password) answers `{role: \"admin\", kind: \"open\"}`.",
+        "operationId": "get_api_auth_me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Who the caller is: role, kind (session, token, basic, open, loopback) and label.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/auth/pair": {
+      "post": {
+        "description": "Body `{code | secret, label?, token?}` (`secret` is `<id>.<secret>` from the QR fragment). Rate limited per address; a wrong try never says whether the code was wrong, expired or burned. Answers `{role: \"device\", box_id}` and sets the cookie; with `token: true` it answers `{token, role, box_id}` instead (for a page on another origin or a script).",
+        "operationId": "post_api_auth_pair",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Pair this device with a code or the QR secret: sets the session cookie (or gives a token).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": true,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/pairing": {
+      "post": {
+        "description": "Body `{label?}` (role is always `device`). Answers `{id, code, qr_url, expires_at, expires_in, role}`. `qr_url` is `http://<host>/#pair=<id>.<secret>`: the secret travels in the fragment only. Five wrong codes burn it. Refused while the box has no password.",
+        "operationId": "post_api_auth_pairing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Make a pairing grant: a 6-digit code and a QR secret for one new device (5 minutes, once).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/pairing/{id}": {
+      "delete": {
+        "description": "204, or 404 when it is not waiting.",
+        "operationId": "delete_api_auth_pairing_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Cancel a waiting pairing grant.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      },
+      "get": {
+        "description": "`{state, device}`.",
+        "operationId": "get_api_auth_pairing_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "How a pairing grant stands: waiting, used (with the device), expired or burned.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/password": {
+      "delete": {
+        "description": "Body `{current}`. Every session and token ends and the box is open to everyone on the network again, with the reminder chip.",
+        "operationId": "delete_api_auth_password",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Remove the password (admin, with the current one): the box is open again.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      },
+      "put": {
+        "description": "Body `{new, current?, reset_code?, remember?}`. At least 8 characters, not one of the 20 most common. An open box takes the first password from anyone and signs the caller in; with a password, an admin gives `current` and keeps the session that made the change (204; every other session ends); `reset_code` (from `sudo skyctl-server --reset-password`) works once within 15 minutes, ends every session and token and signs the caller in. 401 for a wrong current password or code (counted by the rate limit).",
+        "operationId": "put_api_auth_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Set the first password, change it (admin, with the current one) or set it with a reset code.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": true,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/sessions": {
+      "get": {
+        "description": "`[{id, kind: login|pair|token, label, role, created, last_seen, last_address, current}]` (a token has `kind: \"token\"`, an id that begins `t_` and `expires`).",
+        "operationId": "get_api_auth_sessions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The signed-in and paired devices and the tokens: label, kind, role, dates, last address. Never a secret.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/sessions/{id}": {
+      "delete": {
+        "description": "204; 400 for your own session, 404 for an unknown one.",
+        "operationId": "delete_api_auth_sessions_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sign a device out, or revoke a token (an id that begins `t_`); not the session you are using.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/tokens": {
+      "get": {
+        "description": "`[{id, label, role, created, last_used, expires}]`.",
+        "operationId": "get_api_auth_tokens",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The tokens: label, role, dates. Never the secret.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      },
+      "post": {
+        "description": "Body `{label, expires_days?}`. Answers `{id, token, role: \"device\", label}`; the token looks like `sk_d_...` and is kept only as a hash. Send `Authorization: Bearer <token>`; no `Origin` is needed. There is no admin token.",
+        "operationId": "post_api_auth_tokens",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Make a bearer token for a script or the MCP server (role device), shown once.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/tokens/{id}": {
+      "delete": {
+        "description": "204, or 404.",
+        "operationId": "delete_api_auth_tokens_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Revoke a token.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/auth/ws-ticket": {
+      "post": {
+        "description": "`{ticket, expires_in: 30}`. Use it once; it carries the caller's role. For a page on another origin, which cannot send the cookie.",
+        "operationId": "post_api_auth_ws_ticket",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "A one-use ticket (30 s) for the WebSocket: `/api/ws?ticket=`.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/box": {
       "get": {
         "description": "The box's identity and setup state: `{box_id, name, mode, setup: {step, done_at}, hostname, addresses, ports, version}`.",
@@ -10035,6 +10745,81 @@
         "x-safety": "read",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
+      }
+    },
+    "/api/security": {
+      "get": {
+        "description": "`{allowed_origins: []}`.",
+        "operationId": "get_api_security",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The page origins an admin allowed to call this box (CORS).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      },
+      "put": {
+        "description": "Body `{allowed_origins: [..]}`. A page at a listed origin gets CORS headers (never credentials: cookies do not cross origins) and can call with a token.",
+        "operationId": "put_api_security",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Set the allowed page origins (`http://name:port` or `https://...`, at most 20).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
       }
     },
     "/api/session-log": {

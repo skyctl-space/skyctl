@@ -999,6 +999,10 @@ pub struct Status {
     pub box_info: Option<crate::boxinfo::BoxStatus>,
     /// Where the first-run setup stands (the next step to show; `done` once finished): the box keeps it, so every client resumes at the same place. Set by the HTTP side.
     pub setup: Option<crate::boxinfo::SetupStatus>,
+    /// Whether sign-in is needed: `mode` is `open` (no password, everyone is an admin: the page shows the reminder) or `password` (ADR 0064). The same for every caller; a caller's own role is `GET /api/auth/me`. Set by the HTTP side.
+    pub access: Option<crate::access_http::AccessStatus>,
+    /// The newest pairing grant an admin made, while it waits or just ended (`waiting`, `used`, `expired`, `burned`): the page shows "Phone connected". Never the code or the secret. Set by the HTTP side.
+    pub pairing: Option<crate::access_http::PairingStatus>,
     /// Set when the camera opened but gave no picture several times in a row and the app stopped reconnecting it (issue #329); cleared by opening the camera by hand.
     pub camera_gave_up: Option<CameraGaveUpStatus>,
     /// Cameras that are plugged in but cannot be used because the maker's library is not installed (or would not load), with what to do about it: said in the status bar instead of a camera that is silently not listed.
@@ -1076,6 +1080,8 @@ impl Default for Status {
             server_tz: None,
             box_info: None,
             setup: None,
+            access: None,
+            pairing: None,
             camera_gave_up: None,
             camera_sdk: vec![],
             toupcam_sdk: crate::sdkcheck::toupcam_info(),

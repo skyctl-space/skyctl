@@ -163,6 +163,11 @@ pub async fn layer(State(store): State<Store>, req: Request, next: Next) -> Resp
         return error(StatusCode::BAD_REQUEST, "Idempotency-Key and X-Request-Id are 1 to 128 printable characters without spaces");
     };
     let id = key.clone().unwrap_or_else(|| store.make_id());
+    // the stored answers are kept per caller: another principal's replay of the same key is a new request, never answered from the cache (ADR 0064)
+    let key = key.map(|k| match req.extensions().get::<crate::access_http::Principal>() {
+        Some(p) => format!("{}|{k}", p.key()),
+        None => k,
+    });
     let Some(key) = key.filter(|_| changes) else {
         // no key, or a read: runs as it always did, with an id for the journal and the answer
         let mut res = REQUEST_ID.scope(id.clone(), next.run(req)).await;

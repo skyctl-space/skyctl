@@ -350,7 +350,7 @@ pub async fn hello(State(st): State<AppState>) -> Response {
         "api": API_VERSION,
         "mode": b.mode,
         "setup": b.setup.step,
-        "auth": "open",
+        "auth": st.access.auth_word(),
         "ports": ports(),
     });
     let mut r = Json(body).into_response();
@@ -586,7 +586,7 @@ mod route_tests {
         }
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
         let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
-        let app = crate::api::router(AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), opts: Default::default() }, dir.clone());
+        let app = crate::api::router(AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() }, dir.clone());
         (dir, app)
     }
 

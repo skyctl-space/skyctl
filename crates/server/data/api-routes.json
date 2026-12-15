@@ -1154,5 +1154,135 @@
   "tag": "read",
   "summary": "The newest diagnostic file (.tgz), personal data removed",
   "description": "The newest diagnostic file (.tgz): lsusb, dmesg, logs, the camera test and the crashes the recorder caught. Coordinates, tokens and serial numbers are removed."
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/login",
+  "tag": "security",
+  "summary": "Sign in with the password: sets the session cookie.",
+  "description": "Body `{password, remember?, label?}`. Answers `{role: \"admin\", kind: \"session\", expires, id}` and sets the cookie `skyctl_session` (HttpOnly, SameSite=Lax, Path=/, Secure only on HTTPS; 30 days sliding with `remember`, else a browser session). 401 for a wrong password, 429 with `retry_after_s` (5 free tries per address, then 1, 2, 4 ... 60 s; 20 failures block the address 10 minutes), 409 while the box has no password.",
+  "public": true
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/logout",
+  "tag": "security",
+  "summary": "Sign out: ends the session the cookie names and clears the cookie.",
+  "description": "Needs no role (a paired device signs itself out with it). 204 and the cookie cleared; a call without a session does nothing.",
+  "public": true
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/me",
+  "tag": "read",
+  "summary": "Who the caller is: role, kind (session, token, basic, open, loopback) and label.",
+  "description": "`{role, kind, label, id}`. An open box (no password) answers `{role: \"admin\", kind: \"open\"}`."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/auth/password",
+  "tag": "security",
+  "summary": "Set the first password, change it (admin, with the current one) or set it with a reset code.",
+  "description": "Body `{new, current?, reset_code?, remember?}`. At least 8 characters, not one of the 20 most common. An open box takes the first password from anyone and signs the caller in; with a password, an admin gives `current` and keeps the session that made the change (204; every other session ends); `reset_code` (from `sudo skyctl-server --reset-password`) works once within 15 minutes, ends every session and token and signs the caller in. 401 for a wrong current password or code (counted by the rate limit).",
+  "public": true
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/auth/password",
+  "tag": "security",
+  "summary": "Remove the password (admin, with the current one): the box is open again.",
+  "description": "Body `{current}`. Every session and token ends and the box is open to everyone on the network again, with the reminder chip."
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/ws-ticket",
+  "tag": "read",
+  "summary": "A one-use ticket (30 s) for the WebSocket: `/api/ws?ticket=`.",
+  "description": "`{ticket, expires_in: 30}`. Use it once; it carries the caller's role. For a page on another origin, which cannot send the cookie."
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/pairing",
+  "tag": "security",
+  "summary": "Make a pairing grant: a 6-digit code and a QR secret for one new device (5 minutes, once).",
+  "description": "Body `{label?}` (role is always `device`). Answers `{id, code, qr_url, expires_at, expires_in, role}`. `qr_url` is `http://<host>/#pair=<id>.<secret>`: the secret travels in the fragment only. Five wrong codes burn it. Refused while the box has no password."
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/pairing/:id",
+  "tag": "security",
+  "summary": "How a pairing grant stands: waiting, used (with the device), expired or burned.",
+  "description": "`{state, device}`."
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/auth/pairing/:id",
+  "tag": "security",
+  "summary": "Cancel a waiting pairing grant.",
+  "description": "204, or 404 when it is not waiting."
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/pair",
+  "tag": "security",
+  "summary": "Pair this device with a code or the QR secret: sets the session cookie (or gives a token).",
+  "description": "Body `{code | secret, label?, token?}` (`secret` is `<id>.<secret>` from the QR fragment). Rate limited per address; a wrong try never says whether the code was wrong, expired or burned. Answers `{role: \"device\", box_id}` and sets the cookie; with `token: true` it answers `{token, role, box_id}` instead (for a page on another origin or a script).",
+  "public": true
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/sessions",
+  "tag": "security",
+  "summary": "The signed-in and paired devices and the tokens: label, kind, role, dates, last address. Never a secret.",
+  "description": "`[{id, kind: login|pair|token, label, role, created, last_seen, last_address, current}]` (a token has `kind: \"token\"`, an id that begins `t_` and `expires`)."
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/auth/sessions/:id",
+  "tag": "security",
+  "summary": "Sign a device out, or revoke a token (an id that begins `t_`); not the session you are using.",
+  "description": "204; 400 for your own session, 404 for an unknown one."
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/tokens",
+  "tag": "security",
+  "summary": "Make a bearer token for a script or the MCP server (role device), shown once.",
+  "description": "Body `{label, expires_days?}`. Answers `{id, token, role: \"device\", label}`; the token looks like `sk_d_...` and is kept only as a hash. Send `Authorization: Bearer <token>`; no `Origin` is needed. There is no admin token."
+ },
+ {
+  "method": "GET",
+  "path": "/api/auth/tokens",
+  "tag": "security",
+  "summary": "The tokens: label, role, dates. Never the secret.",
+  "description": "`[{id, label, role, created, last_used, expires}]`."
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/auth/tokens/:id",
+  "tag": "security",
+  "summary": "Revoke a token.",
+  "description": "204, or 404."
+ },
+ {
+  "method": "GET",
+  "path": "/api/security",
+  "tag": "security",
+  "summary": "The page origins an admin allowed to call this box (CORS).",
+  "description": "`{allowed_origins: []}`."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/security",
+  "tag": "security",
+  "summary": "Set the allowed page origins (`http://name:port` or `https://...`, at most 20).",
+  "description": "Body `{allowed_origins: [..]}`. A page at a listed origin gets CORS headers (never credentials: cookies do not cross origins) and can call with a token."
+ },
+ {
+  "method": "GET",
+  "path": "/api/audit",
+  "tag": "security",
+  "summary": "The security log: sign-ins, failures, pairing, tokens, and what moved, deleted or changed, with who.",
+  "description": "Query `since` (a seq) and `limit`. `{box_id, epoch, head, events, gap, more}` in the journal's shape. No record holds a password, hash, cookie, token, pairing code or secret."
  }
 ]

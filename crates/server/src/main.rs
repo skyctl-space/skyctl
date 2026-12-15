@@ -1,6 +1,7 @@
 //! SkyCtl server: camera + mount + tracking + capture, controlled from a web page.
 
 mod access_cli;
+mod access_http;
 mod api;
 mod openapi;
 mod platesolve;
@@ -70,7 +71,7 @@ struct Args {
     /// Where settings chosen in the web UI are saved.
     #[arg(long, default_value = "skyctl.json", env = "SKYCTL_CONFIG")]
     config_file: PathBuf,
-    /// Password for the web UI and API (HTTP Basic, any user name). Empty: no password.
+    /// A password to import (once) as the box's password: it is hashed into the password file and the variable is ignored from then on (delete it). Empty: none. Sign-in, devices and tokens are in Settings, Security.
     #[arg(long, default_value = "", env = "SKYCTL_PASSWORD", hide_env_values = true)]
     password: String,
     /// Built web UI (web/dist).
@@ -148,14 +149,16 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
             }
         });
     }
-    let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts: api::Options::from_env() }, args.web_dir);
-
-    let app = if args.password.is_empty() {
-        app
-    } else {
-        log::info!("password protection is on");
-        app.layer(axum::middleware::from_fn_with_state(std::sync::Arc::new(args.password.clone()), security::require_password))
-    };
+    // who may call what (ADRs 0064 to 0067): its files live next to the settings (/var/lib/skyctl in the package), 0600
+    let state_dir = access_cli::state_dir(args.state_dir.as_deref(), storage.config_file());
+    let access = access_http::Access::new(&state_dir, handle.journal.clone());
+    access.import_env_password(&args.password);
+    match access.state() {
+        skyctl_access::store::State::Open => log::warn!("the box has no password: everyone on the network may use it (set one in Settings, Security)"),
+        skyctl_access::store::State::Password => log::info!("password protection is on"),
+        skyctl_access::store::State::Locked(why) => log::error!("{why}: nobody can sign in until the password is reset at the box (sudo skyctl-server --reset-password)"),
+    }
+    let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts: api::Options::from_env(), access }, args.web_dir);
     let shutdown = async {
         let _ = tokio::signal::ctrl_c().await;
         log::info!("shutting down");
@@ -163,7 +166,8 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(&args.bind).await?;
     log::info!("SkyCtl listening on http://{}", listener.local_addr()?);
     boxinfo::set_ports(vec![listener.local_addr()?.port()]);
-    axum::serve(listener, app).with_graceful_shutdown(shutdown).await?;
+    // the peer's address goes to the access middleware (rate limits, the audit, the loopback rule)
+    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(shutdown).await?;
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
     Ok(())
