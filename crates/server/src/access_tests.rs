@@ -277,7 +277,7 @@ async fn the_loopback_exemption_is_a_plain_read_from_the_box_itself_and_nothing_
 async fn an_open_box_says_so_and_setting_the_first_password_signs_you_in() {
     let t = boxed("first");
     let s = t.send("GET", "/api/status", &[], None).await;
-    assert_eq!(s.json["access"], json!({ "mode": "open", "reminder": true, "open": true, "locked": false, "env_password_left": false }));
+    assert_eq!(s.json["access"], json!({ "mode": "open", "reminder": true, "open": true, "locked": false, "throttled": false, "env_password_left": false }));
     assert_eq!(t.send("GET", "/api/hello", &[], None).await.json["auth"], "open");
     let me = t.send("GET", "/api/auth/me", &[], None).await;
     assert_eq!((me.json["role"].as_str(), me.json["kind"].as_str()), (Some("admin"), Some("open")));
@@ -1188,7 +1188,9 @@ async fn sign_ins_that_are_abandoned_mid_check_do_not_lock_sign_in_and_still_cou
     let ok = t.from("10.0.0.99", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await;
     assert_eq!(ok.status, StatusCode::OK, "{}", ok.text);
     // a guess that was abandoned is still a guess: the address that made them is slowed
-    assert!(t.acc.limiter.check("127.0.0.1", std::time::Instant::now()).is_err(), "abandoned guesses must be counted");
+    // (a burst of 40 from one address is admitted five at a time, N4: the abandoned five are counted, the rest were refused before argon2)
+    let log = read_all_files(&t.dir.join("state/audit"));
+    assert!(log.contains("\"count\":5") && log.contains("security.login_failed"), "abandoned guesses must be counted: {log}");
     // and again, through Basic
     let t2 = boxed("abandoned-basic");
     t2.set_password(PW).await;
@@ -1669,4 +1671,49 @@ async fn a_request_with_no_host_is_served_only_to_the_box_itself() {
     let mut rq = axum::http::Request::builder().method("GET").uri("http://evil.example/api/status").body(Body::empty()).unwrap();
     rq.extensions_mut().insert(ConnectInfo(SocketAddr::new("203.0.113.5".parse().unwrap(), 5)));
     assert_eq!(t.app.clone().oneshot(rq).await.unwrap().status(), StatusCode::MISDIRECTED_REQUEST);
+}
+
+#[tokio::test]
+async fn eighteen_guesses_at_once_get_five_tries_not_sixteen() {
+    let t = boxed("n4");
+    t.set_password(PW).await;
+    let reqs: Vec<_> = (0..18).map(|_| t.from("203.0.113.50", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": "a wrong guess" })))).collect();
+    let answers = futures_util::future::join_all(reqs).await;
+    let hashed = answers.iter().filter(|r| r.status == StatusCode::UNAUTHORIZED).count();
+    let refused = answers.iter().filter(|r| r.status == StatusCode::TOO_MANY_REQUESTS).count();
+    assert_eq!((hashed, refused), (5, 13), "the rule gives five free tries to an address, whatever the burst");
+    // and at the opening of the box-wide pace: 18 addresses at once get ONE try
+    let t = boxed("n4-global");
+    t.set_password(PW).await;
+    for i in 0..30 {
+        t.acc.limiter.failure(&format!("10.7.0.{i}"), std::time::Instant::now());
+    }
+    let peers: Vec<String> = (0..18).map(|i| format!("198.51.100.{i}")).collect();
+    let reqs: Vec<_> = peers.iter().map(|p| t.from(p, "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": "a wrong guess" })))).collect();
+    let answers = futures_util::future::join_all(reqs).await;
+    assert_eq!(answers.iter().filter(|r| r.status == StatusCode::UNAUTHORIZED).count(), 1, "one try per opening of the pace");
+}
+
+#[tokio::test]
+async fn an_attacker_who_spends_the_boxs_budget_cannot_keep_the_owner_out() {
+    let t = boxed("n2");
+    let admin = t.set_password(PW).await;
+    // an address that signed in earlier in this run
+    assert_eq!(t.from("192.168.1.20", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await.status, StatusCode::OK);
+    // thirty wrong guesses from thirty addresses: the box-wide budget is spent, and the pace has just been taken by a stranger's try
+    for i in 0..30 {
+        t.acc.limiter.failure(&format!("10.7.0.{i}"), std::time::Instant::now());
+    }
+    let attacker = t.from("198.51.100.1", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": "a wrong guess" }))).await;
+    assert_eq!(attacker.status, StatusCode::UNAUTHORIZED, "the attacker's try takes the pace");
+    let st = t.browser(&admin, "GET", "/api/status", None).await;
+    assert_eq!(st.json["access"]["throttled"], true, "the page can say sign-in is being throttled");
+    // a stranger waits for the pace, as designed
+    assert_eq!(t.from("198.51.100.2", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await.status, StatusCode::TOO_MANY_REQUESTS);
+    // the owner is not held: the box itself, an address that signed in, and a valid reset code from anywhere
+    assert_eq!(t.from("127.0.0.1", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await.status, StatusCode::OK, "the box itself");
+    assert_eq!(t.from("192.168.1.20", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await.status, StatusCode::OK, "an address that signed in this run");
+    let code = skyctl_access::reset::issue_code(t.acc.store.dir(), skyctl_access::unix_now()).unwrap();
+    let reset = t.from("198.51.100.77", "PUT", "/api/auth/password", &[("origin", ORIGIN)], Some(json!({ "new": "after the reset", "reset_code": code }))).await;
+    assert_eq!(reset.status, StatusCode::OK, "a valid reset code gets through the throttle: {}", reset.text);
 }

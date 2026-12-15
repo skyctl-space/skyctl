@@ -6,7 +6,8 @@
 //!
 //! Two things keep a guesser from simply changing address (review of #507, H3): an IPv6 address counts as its /64 (a phone or a laptop has 2^64 of
 //! them by SLAAC), and the box as a whole has a budget: once [`GLOBAL_BUDGET`] guesses failed in ten minutes, everyone (whatever the address) gets
-//! one try per [`GLOBAL_PACE`] until the window clears. The owner signing in during an attack waits at most that long.
+//! one try per [`GLOBAL_PACE`] until the window clears, handed out in turn (a reservation made at [`Limiter::begin`], before the slow check). That pace never holds the
+//! box itself (loopback), an address that signed in during this run, or a secret with a schedule of its own (the reset code).
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -44,6 +45,8 @@ pub fn key_of(address: &str) -> String {
 
 #[derive(Default)]
 struct Entry {
+    /// Tries that began and have not ended: they use up the free tries, so a burst cannot get more than the rule gives.
+    inflight: usize,
     failures: Vec<Instant>,
     not_before: Option<Instant>,
     blocked_until: Option<Instant>,
@@ -55,6 +58,21 @@ struct Inner {
     all_failures: Vec<Instant>,
     alarm_at: Option<Instant>,
     global_next: Option<Instant>,
+    /// A box-wide try (the budget is spent) that has begun and not ended.
+    global_inflight: usize,
+    /// Addresses that signed in successfully during this run (at most [`KNOWN_MAX`]): the box-wide pace never holds them back.
+    known: Vec<String>,
+}
+
+/// How many addresses that signed in are remembered.
+pub const KNOWN_MAX: usize = 64;
+
+/// A try that began ([`Limiter::begin`]): it ends with [`Limiter::fail`], [`Limiter::succeed`] or [`Limiter::release`].
+#[derive(Debug)]
+#[must_use = "a try that began must end"]
+pub struct Try {
+    key: String,
+    global: bool,
 }
 
 #[derive(Default)]
@@ -82,73 +100,157 @@ pub fn delay_after(n: usize) -> Duration {
     Duration::from_secs(1u64 << steps).min(MAX_DELAY)
 }
 
+fn wait_of(t: Option<Instant>, now: Instant) -> Option<Duration> {
+    t.filter(|t| *t > now).map(|t| t - now)
+}
+
+/// Failures of the last [`WINDOW`], from all addresses: is the box-wide budget spent?
+fn spent(g: &Inner, now: Instant) -> bool {
+    g.all_failures.iter().filter(|t| now.duration_since(**t) < WINDOW).count() >= GLOBAL_BUDGET
+}
+
+/// The box itself and addresses that signed in during this run are never held by the box-wide pace.
+fn exempt(g: &Inner, key: &str, address: &str) -> bool {
+    g.known.iter().any(|k| k == key) || address.parse::<std::net::IpAddr>().is_ok_and(|a| a.is_loopback() || matches!(a, std::net::IpAddr::V6(v6) if v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback())))
+}
+
+fn evict_oldest(g: &mut Inner) {
+    let oldest = g.by_address.iter().filter(|(_, e)| e.inflight == 0).min_by_key(|(_, e)| e.failures.last().copied()).map(|(k, _)| k.clone());
+    if let Some(k) = oldest {
+        g.by_address.remove(&k);
+    }
+}
+
+fn failure_in(g: &mut Inner, key: &str, now: Instant) -> Failed {
+    if g.by_address.len() >= MAX_ADDRESSES && !g.by_address.contains_key(key) {
+        evict_oldest(g);
+    }
+    let e = g.by_address.entry(key.to_string()).or_default();
+    e.failures.retain(|t| now.duration_since(*t) < WINDOW);
+    e.failures.push(now);
+    let count = e.failures.len();
+    let mut blocked = false;
+    if count >= BLOCK_AFTER {
+        e.blocked_until = Some(now + BLOCK_FOR);
+        e.failures.clear(); // a new window starts when the block ends
+        blocked = true;
+    } else {
+        let d = delay_after(count);
+        e.not_before = (!d.is_zero()).then_some(now + d);
+    }
+    g.all_failures.retain(|t| now.duration_since(*t) < ALARM_WINDOW);
+    g.all_failures.push(now);
+    let alarm = g.all_failures.len() >= ALARM_AFTER && g.alarm_at.is_none_or(|t| now.duration_since(t) >= ALARM_WINDOW);
+    if alarm {
+        g.alarm_at = Some(now);
+    }
+    Failed { count: if blocked { BLOCK_AFTER } else { count }, blocked, alarm }
+}
+
 impl Limiter {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// May this address try now? `Err(wait)`: not for that long. Does not count anything.
+    /// May this address try now? `Err(wait)`: not for that long. Looks only: nothing is reserved or counted (see [`Limiter::begin`]).
     pub fn check(&self, address: &str, now: Instant) -> Result<(), Duration> {
         let g = self.lock();
-        let wait = |t: Option<Instant>| t.filter(|t| *t > now).map(|t| t - now);
-        let own = g.by_address.get(&key_of(address)).and_then(|e| wait(e.blocked_until).into_iter().chain(wait(e.not_before)).max());
-        match own.into_iter().chain(wait(g.global_next)).max() {
+        let key = key_of(address);
+        let own = g.by_address.get(&key).and_then(|e| wait_of(e.blocked_until, now).into_iter().chain(wait_of(e.not_before, now)).max());
+        let global = if spent(&g, now) && !exempt(&g, &key, address) { wait_of(g.global_next, now) } else { None };
+        match own.into_iter().chain(global).max() {
             Some(d) => Err(d),
             None => Ok(()),
         }
     }
 
-    /// Like [`Limiter::check`] for someone who already proved who they are (an admin session changing the password): only this address's own
-    /// schedule applies, never the box-wide pace.
-    pub fn check_known(&self, address: &str, now: Instant) -> Result<(), Duration> {
-        let g = self.lock();
-        let wait = |t: Option<Instant>| t.filter(|t| *t > now).map(|t| t - now);
-        match g.by_address.get(&key_of(address)).and_then(|e| wait(e.blocked_until).into_iter().chain(wait(e.not_before)).max()) {
-            Some(d) => Err(d),
-            None => Ok(()),
-        }
-    }
-
-    /// A wrong guess from this address.
+    /// A wrong guess from this address (counted without a [`Try`]: tests, and what the caller has no try for).
     pub fn failure(&self, address: &str, now: Instant) -> Failed {
-        let address = key_of(address);
-        let address = address.as_str();
+        let key = key_of(address);
         let mut g = self.lock();
-        if g.by_address.len() >= MAX_ADDRESSES && !g.by_address.contains_key(address) {
-            // forget the address whose last failure is the oldest
-            let oldest = g.by_address.iter().min_by_key(|(_, e)| e.failures.last().copied()).map(|(k, _)| k.clone());
-            if let Some(k) = oldest {
-                g.by_address.remove(&k);
-            }
-        }
-        let e = g.by_address.entry(address.to_string()).or_default();
-        e.failures.retain(|t| now.duration_since(*t) < WINDOW);
-        e.failures.push(now);
-        let count = e.failures.len();
-        let mut blocked = false;
-        if count >= BLOCK_AFTER {
-            e.blocked_until = Some(now + BLOCK_FOR);
-            e.failures.clear(); // a new window starts when the block ends
-            blocked = true;
-        } else {
-            let d = delay_after(count);
-            e.not_before = (!d.is_zero()).then_some(now + d);
-        }
-        g.all_failures.retain(|t| now.duration_since(*t) < ALARM_WINDOW);
-        g.all_failures.push(now);
-        if g.all_failures.iter().filter(|t| now.duration_since(**t) < WINDOW).count() >= GLOBAL_BUDGET {
-            g.global_next = Some(now + GLOBAL_PACE);
-        }
-        let alarm = g.all_failures.len() >= ALARM_AFTER && g.alarm_at.is_none_or(|t| now.duration_since(t) >= ALARM_WINDOW);
-        if alarm {
-            g.alarm_at = Some(now);
-        }
-        Failed { count: if blocked { BLOCK_AFTER } else { count }, blocked, alarm }
+        failure_in(&mut g, &key, now)
     }
 
     /// A right guess: the address starts again.
     pub fn success(&self, address: &str) {
         self.lock().by_address.remove(&key_of(address));
+    }
+
+    /// Reserves a try under the one lock, BEFORE the slow check of the password, so that a burst of requests gets the tries the rule gives and no
+    /// more. Refused while this address is blocked or waits, while its free tries are used up (the ones in flight count), and, with `global` and
+    /// the box-wide budget spent, while another box-wide try is in flight or the pace has not opened; the pace is taken here, at the beginning.
+    /// `global: false` is for who already proved who they are, or for a secret with a schedule of its own (the reset code).
+    pub fn begin(&self, address: &str, now: Instant, global: bool) -> Result<Try, Duration> {
+        let key = key_of(address);
+        let mut g = self.lock();
+        let (own_wait, failures, inflight) = match g.by_address.get(&key) {
+            Some(e) => (wait_of(e.blocked_until, now).into_iter().chain(wait_of(e.not_before, now)).max(), e.failures.iter().filter(|t| now.duration_since(**t) < WINDOW).count(), e.inflight),
+            None => (None, 0, 0),
+        };
+        if let Some(d) = own_wait {
+            return Err(d);
+        }
+        // the free tries are used up by the tries in flight too; after them, one try at a time
+        if (failures < FREE_TRIES && failures + inflight >= FREE_TRIES) || (failures >= FREE_TRIES && inflight > 0) {
+            return Err(Duration::from_secs(1));
+        }
+        let mut takes_global = false;
+        if global && !exempt(&g, &key, address) && spent(&g, now) {
+            if let Some(d) = wait_of(g.global_next, now) {
+                return Err(d);
+            }
+            if g.global_inflight > 0 {
+                return Err(GLOBAL_PACE);
+            }
+            g.global_next = Some(now + GLOBAL_PACE);
+            g.global_inflight += 1;
+            takes_global = true;
+        }
+        if g.by_address.len() >= MAX_ADDRESSES && !g.by_address.contains_key(&key) {
+            evict_oldest(&mut g);
+        }
+        g.by_address.entry(key.clone()).or_default().inflight += 1;
+        Ok(Try { key, global: takes_global })
+    }
+
+    fn end(g: &mut Inner, t: &Try) {
+        if let Some(e) = g.by_address.get_mut(&t.key) {
+            e.inflight = e.inflight.saturating_sub(1);
+        }
+        if t.global {
+            g.global_inflight = g.global_inflight.saturating_sub(1);
+        }
+    }
+
+    /// The try was a wrong guess.
+    pub fn fail(&self, t: Try, now: Instant) -> Failed {
+        let mut g = self.lock();
+        Self::end(&mut g, &t);
+        failure_in(&mut g, &t.key, now)
+    }
+
+    /// The try was right: the address starts again and is remembered as one that signed in.
+    pub fn succeed(&self, t: Try) {
+        let mut g = self.lock();
+        Self::end(&mut g, &t);
+        g.by_address.remove(&t.key);
+        if !g.known.contains(&t.key) {
+            if g.known.len() >= KNOWN_MAX {
+                g.known.remove(0);
+            }
+            g.known.push(t.key.clone());
+        }
+    }
+
+    /// The try came to no verdict (the box was busy): nothing is counted.
+    pub fn release(&self, t: Try) {
+        let mut g = self.lock();
+        Self::end(&mut g, &t);
+    }
+
+    /// Is the box-wide budget spent, so that sign-in is being throttled? (For the status: the page says why.)
+    pub fn throttled(&self, now: Instant) -> bool {
+        spent(&self.lock(), now)
     }
 
     pub fn addresses_remembered(&self) -> usize {
@@ -179,7 +281,6 @@ mod tests {
             assert!(l.check("a", now).is_ok(), "try {i}");
             l.failure("a", now);
         }
-        // the sixth try is allowed (the fifth failure had no delay); its failure earns 1 s
         assert!(l.check("a", now).is_ok());
         l.failure("a", now);
         assert_eq!(l.check("a", now), Err(secs(1)));
@@ -188,13 +289,11 @@ mod tests {
         assert!(l.check("a", now).is_ok());
         l.failure("a", now);
         assert_eq!(l.check("a", now), Err(secs(2)));
-        // another address is not touched
         assert!(l.check("b", now).is_ok());
     }
 
     #[test]
     fn twenty_failures_block_the_address_for_ten_minutes_then_it_starts_again() {
-        // an attacker that ignores the delays (the server refuses such a try, but the failure is still counted by the caller)
         let l = Limiter::default();
         let t0 = Instant::now();
         let mut f = None;
@@ -204,9 +303,8 @@ mod tests {
         let f = f.unwrap();
         assert!(f.blocked && f.count == BLOCK_AFTER);
         assert_eq!(l.check("fast", t0 + secs(1)), Err(secs(599)));
-        assert_eq!(l.check("fast", t0 + secs(599)).is_err(), true);
+        assert!(l.check("fast", t0 + secs(599)).is_err());
         assert!(l.check("fast", t0 + secs(600)).is_ok());
-        // after the block the count starts from nothing: five free tries again
         for _ in 0..FREE_TRIES {
             l.failure("fast", t0 + secs(601));
         }
@@ -243,7 +341,6 @@ mod tests {
         let t0 = Instant::now();
         let mut alarms = 0;
         for i in 0..150 {
-            // many addresses, so none is blocked first
             if l.failure(&format!("10.0.{}.{}", i / 200, i % 200), t0 + Duration::from_secs(i as u64)).alarm {
                 alarms += 1;
             }
@@ -256,7 +353,6 @@ mod tests {
         let l = Limiter::default();
         let t0 = Instant::now();
         for i in 0..20u16 {
-            // twenty addresses of one /64 are one client
             l.failure(&format!("2001:db8:1:2:{i:x}::{i:x}"), t0);
         }
         assert!(l.check("2001:db8:1:2:ffff::1", t0).is_err(), "the same /64 is blocked");
@@ -271,26 +367,95 @@ mod tests {
         assert!(l.check("::ffff:10.1.2.3", t0).is_err());
     }
 
-    #[test]
-    fn once_the_box_has_had_thirty_failures_every_address_waits_and_the_window_clears() {
-        let l = Limiter::default();
-        let t0 = Instant::now();
-        // thirty different addresses, one wrong try each: none is slowed by its own count
+    fn spend_the_budget(l: &Limiter, t0: Instant) {
         for i in 0..GLOBAL_BUDGET {
-            assert!(l.check(&format!("10.2.0.{i}"), t0).is_ok(), "try {i}");
             l.failure(&format!("10.2.0.{i}"), t0);
         }
-        // a new address now waits for the box's pace
-        let w = l.check("10.2.9.9", t0).unwrap_err();
-        assert!(w <= GLOBAL_PACE && w > Duration::from_secs(4), "{w:?}");
-        assert!(l.check("10.2.9.9", t0 + GLOBAL_PACE).is_ok(), "one try per pace");
-        // someone who has proved who they are (an admin session changing the password) is not held by it
-        assert!(l.check_known("10.2.9.9", t0).is_ok());
+    }
+
+    #[test]
+    fn once_the_box_has_had_thirty_failures_the_pace_is_one_try_in_turn_and_the_window_clears() {
+        let l = Limiter::default();
+        let t0 = Instant::now();
+        spend_the_budget(&l, t0);
+        assert!(l.throttled(t0));
+        // the first try takes the pace; the next, from anyone, waits for it
+        let first = l.begin("10.2.9.9", t0, true).expect("the pace opens for the first");
+        let w = l.begin("10.2.9.8", t0, true).unwrap_err();
+        assert!(w > Duration::from_secs(4) && w <= GLOBAL_PACE, "{w:?}");
+        assert!(l.check("10.2.9.8", t0).is_err());
+        l.fail(first, t0);
+        assert!(l.begin("10.2.9.8", t0 + GLOBAL_PACE, true).is_ok(), "one try per pace");
         // ten minutes later the window has cleared
-        assert!(l.check("10.2.9.9", t0 + WINDOW + Duration::from_secs(1)).is_ok());
-        let f = l.failure("10.2.9.9", t0 + WINDOW + Duration::from_secs(1));
-        assert_eq!(f.count, 1);
-        assert!(l.check("10.2.9.8", t0 + WINDOW + Duration::from_secs(1)).is_ok(), "the budget counts the window, not for ever");
+        let l2 = Limiter::default();
+        spend_the_budget(&l2, t0);
+        assert!(!l2.throttled(t0 + WINDOW + secs(1)));
+        assert!(l2.begin("10.2.9.9", t0 + WINDOW + secs(1), true).is_ok());
+    }
+
+    #[test]
+    fn the_owner_is_never_locked_out_by_the_pace() {
+        let l = Limiter::default();
+        let t0 = Instant::now();
+        spend_the_budget(&l, t0);
+        // the box itself, in either spelling
+        for a in ["127.0.0.1", "::1", "::ffff:127.0.0.1"] {
+            let t = l.begin(a, t0, true).unwrap_or_else(|w| panic!("{a} waits {w:?}"));
+            l.release(t);
+        }
+        // an address that signed in during this run
+        let a = l.begin("192.168.1.20", t0 + secs(1), true).unwrap();
+        l.succeed(a);
+        let later = t0 + secs(7);
+        let held = l.begin("192.168.1.99", later, true).unwrap(); // takes the pace
+        for _ in 0..3 {
+            let t = l.begin("192.168.1.20", later, true).expect("a known address is not held, even with the pace taken");
+            l.release(t);
+        }
+        // a secret with its own schedule (the reset code) does not wait for the pace either
+        let t = l.begin("192.168.1.77", later, false).expect("global: false");
+        l.release(t);
+        // a stranger does wait
+        assert!(l.begin("192.168.1.55", later, true).is_err());
+        l.release(held);
+        // `check` agrees
+        assert!(l.check("127.0.0.1", later).is_ok() && l.check("192.168.1.20", later).is_ok() && l.check("192.168.1.55", later).is_err());
+    }
+
+    #[test]
+    fn a_burst_gets_the_free_tries_and_no_more() {
+        let l = Limiter::default();
+        let t0 = Instant::now();
+        let mut tries = vec![];
+        let mut refused = 0;
+        for _ in 0..18 {
+            match l.begin("203.0.113.5", t0, true) {
+                Ok(t) => tries.push(t),
+                Err(_) => refused += 1,
+            }
+        }
+        assert_eq!((tries.len(), refused), (FREE_TRIES, 13), "18 at once from one address: five are allowed");
+        // they all fail: the sixth is allowed (the schedule), its failure earns a wait
+        for t in tries {
+            l.fail(t, t0);
+        }
+        let sixth = l.begin("203.0.113.5", t0, true).expect("the sixth try");
+        l.fail(sixth, t0);
+        assert!(l.begin("203.0.113.5", t0, true).is_err());
+        // with the box-wide pace spent, 18 addresses at once get ONE try
+        let l = Limiter::default();
+        spend_the_budget(&l, t0);
+        let ok = (0..18).filter_map(|i| l.begin(&format!("198.51.100.{i}"), t0, true).ok()).count();
+        assert_eq!(ok, 1, "one try per opening of the pace");
+        // a try that came to no verdict gives its place back and counts for nothing
+        let l = Limiter::default();
+        let t = l.begin("203.0.113.6", t0, true).unwrap();
+        l.release(t);
+        assert!(l.check("203.0.113.6", t0).is_ok());
+        for _ in 0..FREE_TRIES {
+            let t = l.begin("203.0.113.6", t0, true).unwrap();
+            l.release(t);
+        }
     }
 
     #[test]

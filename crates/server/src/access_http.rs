@@ -140,6 +140,9 @@ pub struct AccessStatus {
     pub open: bool,
     /// `auth.json` cannot be read: nobody can sign in until the password is reset at the box (`skyctl-server --reset-password`).
     pub locked: bool,
+    /// Sign-in is being throttled: many wrong guesses from many addresses spent the box's budget, so it lets one try through every 5 seconds (the box itself and
+    /// a device that already signed in are not held). The page says so instead of letting a right password fail without a reason.
+    pub throttled: bool,
     /// `SKYCTL_PASSWORD` is still set in the box's settings although the password was imported: delete the line from `/etc/default/skyctl`.
     pub env_password_left: bool,
 }
@@ -284,6 +287,7 @@ impl Access {
             reminder: open && !self.no_reminder,
             open,
             locked: matches!(st, AuthState::Locked(_)),
+            throttled: self.limiter.throttled(Instant::now()),
             env_password_left: !open && self.env_password_set.load(Ordering::Relaxed),
         }
     }
@@ -628,14 +632,18 @@ impl Access {
                 return Ok(ok);
             }
         }
-        if let Err(wait) = self.limiter.check(&address, Instant::now()) {
-            return Err(Auth::Limited(wait));
-        }
-        let Some(ok) = self.verify(&pw).await else { return Err(Auth::Busy) };
+        let tr = match self.limiter.begin(&address, Instant::now(), true) {
+            Ok(t) => t,
+            Err(wait) => return Err(Auth::Limited(wait)),
+        };
+        let Some(ok) = self.verify(&pw).await else {
+            self.limiter.release(tr);
+            return Err(Auth::Busy);
+        };
         if ok {
-            self.limiter.success(&address);
+            self.limiter.succeed(tr);
         } else {
-            let f = self.limiter.failure(&address, Instant::now());
+            let f = self.limiter.fail(tr, Instant::now());
             self.record_failure("basic", &address, f);
         }
         if let Ok(mut m) = self.basic_seen.lock() {
@@ -859,12 +867,16 @@ pub async fn login(State(st): State<AppState>, Extension(conn): Extension<Conn>,
         AuthState::Password => {}
     }
     let Ok(label) = clean_label(&b.label, "Browser") else { return deny(StatusCode::BAD_REQUEST, "error.access.label_invalid", &[("max", MAX_LABEL_CHARS.to_string())]) };
-    if let Err(wait) = acc.limiter.check(&conn.address, Instant::now()) {
-        return too_many(wait);
-    }
-    let Some(ok) = acc.verify(&b.password).await else { return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]) };
+    let tr = match acc.limiter.begin(&conn.address, Instant::now(), true) {
+        Ok(t) => t,
+        Err(wait) => return too_many(wait),
+    };
+    let Some(ok) = acc.verify(&b.password).await else {
+        acc.limiter.release(tr);
+        return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]);
+    };
     if !ok {
-        let f = acc.limiter.failure(&conn.address, Instant::now());
+        let f = acc.limiter.fail(tr, Instant::now());
         acc.record_failure("login", &conn.address, f);
         let wait = acc.limiter.check(&conn.address, Instant::now()).err().map_or(0, |d| d.as_secs().max(1));
         let text = crate::msg::keyed("error.access.wrong_password", &[]);
@@ -872,7 +884,7 @@ pub async fn login(State(st): State<AppState>, Extension(conn): Extension<Conn>,
         body["retry_after_s"] = json!(wait);
         return (StatusCode::UNAUTHORIZED, Json(body)).into_response();
     }
-    acc.limiter.success(&conn.address);
+    acc.limiter.succeed(tr);
     signed_in(&acc, &conn, &label, b.remember, "security.login", json!({ "remember": b.remember }), None)
     })
     .await
@@ -938,17 +950,21 @@ pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension
     let now_i = Instant::now();
     let keep: Option<String>;
     let event: &str;
+    let mut reset_try: Option<skyctl_access::ratelimit::Try> = None;
     if let Some(code) = b.reset_code.as_deref() {
-        // a lost password: the code printed at the box
-        if let Err(wait) = acc.limiter.check(&conn.address, now_i) {
-            return too_many(wait);
-        }
+        // a lost password: the code printed at the box. It has 60 bits and its own per-address schedule: the box-wide pace never holds the owner
+        // from it (review 2 of #507, N2)
+        let tr = match acc.limiter.begin(&conn.address, now_i, false) {
+            Ok(t) => t,
+            Err(wait) => return too_many(wait),
+        };
         // looked at here, used up only after the new password is hashed and saved: a busy box must not eat the owner's code (review of #507, M5)
         if !skyctl_access::reset::check_code(acc.store.dir(), code, skyctl_access::unix_now()) {
-            let f = acc.limiter.failure(&conn.address, now_i);
+            let f = acc.limiter.fail(tr, now_i);
             acc.record_failure("reset_code", &conn.address, f);
             return deny(StatusCode::UNAUTHORIZED, "error.access.reset_code_wrong", &[]);
         }
+        reset_try = Some(tr);
         keep = None;
         event = "security.reset_by_code";
     } else if state == AuthState::Open {
@@ -962,30 +978,45 @@ pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension
             return deny(if who.role.is_some() { StatusCode::FORBIDDEN } else { StatusCode::UNAUTHORIZED }, if who.role.is_some() { "error.access.admin_only" } else { "error.access.sign_in_required" }, &[]);
         }
         let Some(current) = b.current.as_deref() else { return deny(StatusCode::BAD_REQUEST, "error.access.current_needed", &[]) };
-        if let Err(wait) = acc.limiter.check_known(&conn.address, now_i) {
-            return too_many(wait);
-        }
-        let Some(ok) = acc.verify(current).await else { return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]) };
+        let tr = match acc.limiter.begin(&conn.address, now_i, false) {
+            Ok(t) => t,
+            Err(wait) => return too_many(wait),
+        };
+        let Some(ok) = acc.verify(current).await else {
+            acc.limiter.release(tr);
+            return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]);
+        };
         if !ok {
-            let f = acc.limiter.failure(&conn.address, now_i);
+            let f = acc.limiter.fail(tr, now_i);
             acc.record_failure("password_change", &conn.address, f);
             return deny(StatusCode::UNAUTHORIZED, "error.access.wrong_password", &[]);
         }
-        acc.limiter.success(&conn.address);
+        acc.limiter.succeed(tr);
         keep = who.id.clone().filter(|_| who.kind == PKind::Session);
         event = "security.password_changed";
     }
-    let Some(hashed) = acc.hash(&b.new).await else { return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]) };
+    let Some(hashed) = acc.hash(&b.new).await else {
+        if let Some(tr) = reset_try.take() {
+            acc.limiter.release(tr);
+        }
+        return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]);
+    };
     let phc = match hashed {
         Ok(p) => p,
-        Err(e) => return deny(StatusCode::INTERNAL_SERVER_ERROR, "error.access.save_failed", &[("e", e)]),
+        Err(e) => {
+            if let Some(tr) = reset_try.take() {
+                acc.limiter.release(tr);
+            }
+            return deny(StatusCode::INTERNAL_SERVER_ERROR, "error.access.save_failed", &[("e", e)]);
+        }
     };
-    if event == "security.reset_by_code" {
+    if let Some(tr) = reset_try.take() {
         // now the code is used up (a second request with it at the same instant loses here)
         if !skyctl_access::reset::redeem_code(acc.store.dir(), b.reset_code.as_deref().unwrap_or(""), skyctl_access::unix_now()) {
+            acc.limiter.fail(tr, Instant::now());
             return deny(StatusCode::UNAUTHORIZED, "error.access.reset_code_wrong", &[]);
         }
-        acc.limiter.success(&conn.address);
+        acc.limiter.succeed(tr);
     }
     let result = if event == "security.password_set" {
         match acc.store.set_password_if_none(phc) {
@@ -1028,16 +1059,20 @@ pub async fn delete_password(State(st): State<AppState>, Extension(conn): Extens
     if acc.store.is_open() {
         return deny(StatusCode::CONFLICT, "error.access.no_password", &[]);
     }
-    if let Err(wait) = acc.limiter.check(&conn.address, Instant::now()) {
-        return too_many(wait);
-    }
-    let Some(ok) = acc.verify(&b.current).await else { return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]) };
+    let tr = match acc.limiter.begin(&conn.address, Instant::now(), false) {
+        Ok(t) => t,
+        Err(wait) => return too_many(wait),
+    };
+    let Some(ok) = acc.verify(&b.current).await else {
+        acc.limiter.release(tr);
+        return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]);
+    };
     if !ok {
-        let f = acc.limiter.failure(&conn.address, Instant::now());
+        let f = acc.limiter.fail(tr, Instant::now());
         acc.record_failure("password_remove", &conn.address, f);
         return deny(StatusCode::UNAUTHORIZED, "error.access.wrong_password", &[]);
     }
-    acc.limiter.success(&conn.address);
+    acc.limiter.succeed(tr);
     match acc.store.remove_password() {
         Ok(r) => {
             acc.forget_basic();
@@ -1146,26 +1181,30 @@ pub async fn pair(State(st): State<AppState>, Extension(conn): Extension<Conn>, 
     }
     let Ok(label) = clean_label(&b.label, "") else { return deny(StatusCode::BAD_REQUEST, "error.access.label_invalid", &[("max", MAX_LABEL_CHARS.to_string())]) };
     let now = Instant::now();
-    if let Err(wait) = acc.limiter.check(&conn.address, now) {
-        return too_many(wait);
-    }
+    let tr = match acc.limiter.begin(&conn.address, now, true) {
+        Ok(t) => t,
+        Err(wait) => return too_many(wait),
+    };
     let claimed = match (&b.code, &b.secret) {
         (Some(c), _) => acc.pairing.claim_code(c.trim(), now),
         (None, Some(s)) => match s.split_once('.') {
             Some((id, secret)) => acc.pairing.claim_secret(id, secret, now),
             None => Err(()),
         },
-        (None, None) => return deny(StatusCode::BAD_REQUEST, "error.access.pair_needs_code", &[]),
+        (None, None) => {
+            acc.limiter.release(tr);
+            return deny(StatusCode::BAD_REQUEST, "error.access.pair_needs_code", &[]);
+        }
     };
     let Ok(grant) = claimed else {
-        let f = acc.limiter.failure(&conn.address, now);
+        let f = acc.limiter.fail(tr, now);
         acc.record("security.pair_failed", None, Some(&conn.address), json!({ "count": f.count }));
         if f.blocked {
             acc.record("security.address_blocked", None, Some(&conn.address), json!({ "minutes": skyctl_access::ratelimit::BLOCK_FOR.as_secs() / 60 }));
         }
         return deny(StatusCode::BAD_REQUEST, "error.access.pair_wrong", &[]);
     };
-    acc.limiter.success(&conn.address);
+    acc.limiter.succeed(tr);
     let name = if label.is_empty() { grant.label.clone() } else { label };
     let box_id = st.engine.journal.box_id().to_string();
     let now_i = skyctl_access::unix_now();
