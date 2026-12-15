@@ -6,7 +6,7 @@
 #              scripts that only decide what CI runs)
 #   rust       run the Rust unit tests and build both packages: a file that is neither low-risk nor part of the web page (web/ only, except web/public/devices,
 #              which a Rust test reads). A web-only change cannot change the Rust build; the web build and the browser tests still run.
-#   packaging  install the amd64 package in clean containers and run the upgrade-from-RustFlare tests: the package, how it is built, the lockfile and the
+#   packaging  install the amd64 package in clean containers and run the upgrade-from-RustFlare tests: the package, how it is built, the lockfile and the # rustflare-legacy
 #              manifests, the vendor libraries, or the workflows
 #   eclipse    the two real-time eclipse simulations (see scripts/ci-needs-long-checks.sh)
 #
@@ -18,7 +18,7 @@ files="$(cat)"
 # the files a Rust test or the build reads that look like documents: the API description (test `openapi`)
 lowrisk='^(docs/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-needs-long-checks|ci-scope|test-ci-needs-long-checks)\.sh$)'
 webonly='^web/'
-packaging='^(packaging/|vendor/|scripts/(build-deb|build-transitional-deb|test-upgrade-from-rustflare|fetch-vendor-sdks|update-vendor-sdks)\.sh$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|\.github/workflows/(ci|release)\.yml$)'
+packaging='^(packaging/|vendor/|scripts/(build-deb|build-transitional-deb|test-upgrade-from-rustflare|fetch-vendor-sdks|update-vendor-sdks)\.sh$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|\.github/workflows/(ci|release)\.yml$)' # rustflare-legacy
 
 app=false; rust=false; pack=false
 while IFS= read -r f; do
