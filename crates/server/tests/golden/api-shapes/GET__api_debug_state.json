@@ -1,0 +1,30 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/debug/state",
+  "route": "GET /api/debug/state",
+  "shape": {
+    "auto_flip": "(host)",
+    "auto_flip_attempts": "(host)",
+    "calibration_generation": "(host)",
+    "dead_reckoning": "(host)",
+    "flip_phase": "(host)",
+    "flip_rotation": "(host)",
+    "fps": "(host)",
+    "guide_hold": "(host)",
+    "job": "(host)",
+    "lanes": "(host)",
+    "learned_drift_px_s": "(host)",
+    "lost": "(host)",
+    "lost_saved": "(host)",
+    "mount_flags": "(host)",
+    "mount_tracking": "(host)",
+    "save_lost_frames": "(host)",
+    "seconds_since_exposure_change": "(host)",
+    "sun_for_mask": "(host)",
+    "sun_held": "(host)",
+    "tracker_position": "(host)",
+    "unguided_drift_px_s": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "the engine's internal state: memory, host and sizes"
+}

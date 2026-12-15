@@ -1,0 +1,25 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/optics/setups/probe with a body of keys []",
+  "route": "PUT /api/optics/setups/:name",
+  "shape": {
+    "active": "string",
+    "modified": "bool",
+    "saved": {
+      "aperture_mm": "null",
+      "binning": "int",
+      "dark": "null",
+      "dark_exposure_us": "null",
+      "dark_gain": "null",
+      "flat": "null",
+      "focal_length_mm": "float",
+      "focal_multiplier": "float",
+      "focuser_position": "null",
+      "name": "string",
+      "notes": "null",
+      "pixel_size_um": "null",
+      "profile": "string"
+    }
+  },
+  "status": 200
+}

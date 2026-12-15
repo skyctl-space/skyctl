@@ -1,0 +1,23 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/stack/seeing",
+  "route": "GET /api/stack/seeing",
+  "shape": {
+    "combine": {
+      "current": "null",
+      "done": "int",
+      "failed": "int",
+      "last_error": "null",
+      "queued": "int"
+    },
+    "seeing": {
+      "current": "null",
+      "done": "int",
+      "failed": "int",
+      "last_error": "null",
+      "queued": "int"
+    },
+    "updated": "null"
+  },
+  "status": 200
+}

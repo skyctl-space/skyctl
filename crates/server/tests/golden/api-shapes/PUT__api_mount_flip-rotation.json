@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/mount/flip-rotation with a body of keys []",
+  "route": "PUT /api/mount/flip-rotation",
+  "shape": {
+    "active": "bool",
+    "rotate_live": "bool",
+    "rotate_recordings": "bool"
+  },
+  "status": 200
+}

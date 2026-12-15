@@ -1,0 +1,8 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/rotators",
+  "route": "GET /api/rotators",
+  "shape": "array (host)",
+  "status": "2xx",
+  "top_level_only": "the USB and serial devices found on the machine, besides the simulators"
+}

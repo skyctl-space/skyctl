@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/auth/sessions",
+  "route": "GET /api/auth/sessions",
+  "shape": [],
+  "status": 200
+}

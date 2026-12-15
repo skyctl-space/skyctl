@@ -99,6 +99,8 @@ assets = [
   ["../../packaging/99-skyctl.rules", "lib/udev/rules.d/", "644"],
   ["../../packaging/50-skyctl-persistent-journal.conf", "etc/systemd/journald.conf.d/", "644"],
   ["../../packaging/skyctl-user", "usr/bin/", "755"],
+  ["../../packaging/skyctl-remote", "usr/lib/skyctl/", "755"],
+  ["../../packaging/skyctl-remote@.service", "lib/systemd/system/", "644"],
   ["../../scripts/skyctl-diag", "usr/bin/", "755"],
   ["../../packaging/skyctl-diag-watch.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-diag-collect.service", "lib/systemd/system/", "644"],

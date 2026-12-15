@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/mount/drivers",
+  "route": "GET /api/mount/drivers",
+  "shape": [
+    "string"
+  ],
+  "status": 200
+}

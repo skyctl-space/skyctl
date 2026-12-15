@@ -556,7 +556,7 @@ button:disabled.danger { background: var(--raised); color: var(--faint); border-
 .sbar-idle { font-weight: 400; opacity: .6; }
 .sbar.bad { background: #4a1816; border-top-color: var(--bad); } .sbar.bad .sbar-btn { color: #ffe1dd; }
 .sbar.warn { background: #3d3112; border-top-color: #b8860b; } .sbar.warn .sbar-btn { color: #ffeeb8; }
-.sbar-pop { position: absolute; left: 0; right: 0; bottom: 100%; padding: .7rem 1rem; background: inherit; border-top: 1px solid var(--line); font-weight: 600; z-index: 20; box-shadow: 0 -6px 16px #0008; }
+.sbar-pop { max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; position: absolute; left: 0; right: 0; bottom: 100%; padding: .7rem 1rem; background: inherit; border-top: 1px solid var(--line); font-weight: 600; z-index: 20; box-shadow: 0 -6px 16px #0008; }
 :root[data-theme='day'] .sbar.bad, :root[data-theme='day'] .sbar.bad .sbar-pop { background: #fde4e0; } :root[data-theme='day'] .sbar.bad .sbar-btn { color: #5c1410; }
 :root[data-theme='day'] .sbar.warn, :root[data-theme='day'] .sbar.warn .sbar-pop { background: #fdf0c4; } :root[data-theme='day'] .sbar.warn .sbar-btn { color: #5c4510; }
 
@@ -1542,11 +1542,9 @@ fieldset.locked:disabled { opacity: .55; }
 .rail:has(.rail-tools) { z-index: 12; }
 
 /* the meridian flip timeline (ADR 0022 chip rules, ADR 0046 card): a strip over the top of the picture and, behind a tap on it, the list in a card */
-.flipbar-wrap { position: absolute; z-index: 9; top: .4rem; left: .4rem; max-width: min(19rem, calc(100% - .8rem)); pointer-events: none; }
-.flipbar-wrap > * { pointer-events: auto; }
-.flipbar { display: flex; align-items: center; gap: .55rem; min-height: 44px; max-width: 100%; padding: 0 .8rem; border-radius: 999px; background: var(--surface); color: var(--fg); border: 2px solid var(--info); font-size: .85rem; font-weight: 700; text-align: left; font-variant-numeric: tabular-nums; box-shadow: 0 2px 10px #0008; }
-.flipbar.warn { border-color: var(--warn); } .flipbar.ok { border-color: var(--ok); } .flipbar.bad { border-color: var(--bad); }
-.flipbar:focus-visible { outline: none; box-shadow: var(--focus); }
+.hud-w.flipw { width: max-content; gap: .55rem; white-space: normal; max-width: min(21rem, 100%); font-weight: 700; text-align: left; border: 2px solid var(--info); border-radius: 999px; padding: 0 .8rem; background: var(--surface); color: var(--fg); text-shadow: none; box-shadow: 0 2px 10px #0008; }
+.hud-w.flipw.warn { border-color: var(--warn); } .hud-w.flipw.ok { border-color: var(--ok); } .hud-w.flipw.bad { border-color: var(--bad); }
+.hud-w.flipw:focus-visible { outline: none; box-shadow: var(--focus); }
 .fdots { display: inline-flex; align-items: center; gap: 5px; flex: none; }
 .fdots i { width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; flex: none; }
 .fdots i.done { background: var(--ok); }
@@ -1579,15 +1577,8 @@ fieldset.locked:disabled { opacity: .55; }
 .fmap .seen { fill: var(--faint); } .fmap .next { fill: none; stroke: var(--line); stroke-width: .03; }
 .flast { border-left: 3px solid var(--warn); padding: .1rem 0 .1rem .6rem; margin: .3rem 0 .6rem; font-size: .88rem; }
 .flast p { margin: .2rem 0; }
-@media (min-width: 700px) and (min-height: 521px), (min-width: 700px) and (orientation: portrait) {
-  .view:has(.flipbar-wrap) .chips-wrap { top: calc(.4rem + 64px); }
-}
-@media (max-width: 699px) and (orientation: portrait) {
-  .flipbar-wrap { max-width: calc(100% - .8rem); }
-  .view:has(.flipbar-wrap) .hud[data-testid='size-label'] { top: 3.4rem; }
-}
 @media (max-width: 400px) {
-  .flipbar { gap: .4rem; padding: 0 .6rem; }
+  .hud-w.flipw { gap: .4rem; padding: 0 .6rem; }
   .fdots { gap: 4px; }
   .fdots i { width: 9px; height: 9px; }
 }

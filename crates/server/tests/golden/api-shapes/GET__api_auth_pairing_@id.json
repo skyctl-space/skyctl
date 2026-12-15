@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/auth/pairing/probe",
+  "route": "GET /api/auth/pairing/:id",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 404
+}

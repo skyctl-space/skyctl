@@ -55,6 +55,48 @@ const CONFIRM_PX: f64 = 40.0;
 /// The longest single guide command: the mount ends a timed pulse by itself after 3 s.
 const MAX_PULSE_CHUNK: Duration = Duration::from_millis(2500);
 
+/// The longest single guide pulse the guider itself asks for, on either axis. A live ZWO AM3 session (2026-12-15, Sun, Dec drift 7 px/min) answered
+/// Dec pulses of 0.24 to 0.5 s as calibrated (gain 0.9 to 1.0) but pulses of 0.8 s and more 3 to 8 times too far, the wrong way round, and
+/// the guider stopped three times. A bigger error is corrected by several short pulses, one per judgement, `GUIDE_SETTLE` apart.
+pub const MAX_GUIDE_PULSE: Duration = Duration::from_millis(400);
+/// While the error is beyond `FAR_DEADBANDS` dead bands the pulse cap grows in proportion to it (error / `FAR_DEADBANDS` dead bands times the cap), up to this:
+/// a 400 ms cap and one judgement per 8 s correct under 20 px/min, less than the Sun drifts in a simulator (12 to 15 px/min) and the 112 px a mount
+/// fault left on 2026-12-15 could not be walked back. The pulse is still worked out from the calibrated rate (and `AGGRESSION`), so it never overshoots by design.
+pub const MAX_GUIDE_PULSE_FAR: Duration = Duration::from_millis(1500);
+/// The error, in dead bands, up to which the cap stays `MAX_GUIDE_PULSE`.
+pub const FAR_DEADBANDS: f64 = 3.0;
+/// The wait after a pulse while the error is beyond `FAR_DEADBANDS` dead bands (shorter than `GUIDE_SETTLE`).
+pub const GUIDE_SETTLE_FAR: Duration = Duration::from_secs(4);
+/// The least time between the end of a pulse and the next judgement: the mount and the measurement settle before the response is read
+/// (the window of 10 s is then half full at the first judgement). `GuideParams::settle` is this by default.
+pub const GUIDE_SETTLE: Duration = Duration::from_secs(8);
+/// The Dec axis is acted on at half the overall dead band (the user's `deadband_px` stays the upper bound), never below this: the averaged
+/// position of the Sun's partial limb jitters by +-2 to 3 px, so 5 px is just above the noise (the owner's session showed 9.5 px error "averaged").
+pub const DEC_DEADBAND_FLOOR_PX: f64 = 5.0;
+pub const DEC_DEADBAND_SHARE: f64 = 0.5;
+
+/// Back-off after a divergence (the error kept growing after corrections): no pulses for `BACKOFF_PAUSE` (the mount keeps tracking), then the
+/// next `BACKOFF_HALF` corrections run at half the gain and half the longest pulse, the next `BACKOFF_RAMP` at three quarters, then normal.
+/// The guider stops for good only at `BACKOFF_STOP_AFTER` divergences within `BACKOFF_WINDOW`.
+pub const BACKOFF_PAUSE: Duration = Duration::from_secs(15);
+pub const BACKOFF_HALF: u32 = 3;
+pub const BACKOFF_RAMP: u32 = 2;
+pub const BACKOFF_STOP_AFTER: usize = 3;
+pub const BACKOFF_WINDOW: Duration = Duration::from_secs(600);
+/// The loop corrects at most this fraction of the measured error per cycle (the user's `gain` is used when it is lower). A correction of the
+/// whole error is stable only while the mount answers with a gain below 2; the live AM3 answered 1.0 to 1.4 normally and 1.8 to 2.6 in spikes
+/// (the Dec rate itself came out 12.4, 18.4 and 15.6 px/s in three calibrations), with pulse motion arriving late: gains of 2.27 and then -6.35.
+/// At 0.55 the loop stays stable up to a true gain of 3.6.
+pub const AGGRESSION: f64 = 0.55;
+/// The effective rate of an axis is the median of its last `RATE_RESPONSES` measured responses (needs `RATE_MIN_RESPONSES`), from pulses that were
+/// expected to move the image at least `RATE_MIN_PX`, each response limited to a factor of `RATE_BOUNDS` of the calibrated rate.
+pub const RATE_RESPONSES: usize = 5;
+pub const RATE_MIN_RESPONSES: usize = 3;
+pub const RATE_MIN_PX: f64 = 3.0;
+pub const RATE_BOUNDS: (f64, f64) = (0.5, 1.5);
+/// A sparse (burst) judgement may queue at most this many short pulses on one axis, `GUIDE_SETTLE` apart.
+const SPARSE_MAX_PULSES: usize = 3;
+
 /// Guide speeds in multiples of the sidereal rate, signed, per axis.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct GuideCommand {
@@ -98,6 +140,21 @@ pub struct GuideParams {
     pub axis_deadband_px: [f64; 2],
     /// The guider may raise the speed of an axis by itself when its pulses are cut short by `max_pulse` (see `BOOST_AFTER`). On by default.
     pub self_boost: bool,
+    /// Longest pulse on either axis (`MAX_GUIDE_PULSE`); a longer correction is made by several judgements.
+    pub pulse_cap: Duration,
+    /// Least time from the end of a pulse to the next judgement (`GUIDE_SETTLE`; the shorter `min_interval` still applies).
+    pub settle: Duration,
+    /// The cap grows to this while the error is far (`MAX_GUIDE_PULSE_FAR`), and the settle shortens to `settle_far` (`GUIDE_SETTLE_FAR`).
+    pub pulse_cap_far: Duration,
+    pub settle_far: Duration,
+    /// Declination acts at this error (px) instead of the dead band: `None` derives it (`dec_deadband`), `Some(x)` pins it (tests, the old behaviour).
+    pub dec_deadband_px: Option<f64>,
+    /// Back off on a divergence instead of stopping at once (see `BACKOFF_PAUSE`). Off: the first divergence stops.
+    pub backoff: bool,
+    /// The most of the error corrected per cycle (`AGGRESSION`); the lower of this and `gain` is used.
+    pub aggression: f64,
+    /// Size pulses with the rate measured from the responses (`RATE_RESPONSES`), not only the calibrated one.
+    pub adaptive_rate: bool,
 }
 
 impl Default for GuideParams {
@@ -116,11 +173,44 @@ impl Default for GuideParams {
             integral_limit_px: 0.0,
             axis_deadband_px: [0.0, 0.0],
             self_boost: true,
+            pulse_cap: MAX_GUIDE_PULSE,
+            settle: GUIDE_SETTLE,
+            pulse_cap_far: MAX_GUIDE_PULSE_FAR,
+            settle_far: GUIDE_SETTLE_FAR,
+            dec_deadband_px: None,
+            backoff: true,
+            aggression: AGGRESSION,
+            adaptive_rate: true,
         }
     }
 }
 
 impl GuideParams {
+    /// The guider as it was before 2026-12-15: pulses up to `max_pulse`, one dead band for both axes, the first divergence stops. For the tests that
+    /// show what the new behaviour fixes.
+    pub fn legacy(mut self) -> GuideParams {
+        self.pulse_cap = Duration::from_secs(3600);
+        self.settle = Duration::ZERO;
+        self.pulse_cap_far = self.pulse_cap;
+        self.settle_far = Duration::ZERO;
+        self.dec_deadband_px = Some(self.deadband_px);
+        self.backoff = false;
+        self.aggression = f64::INFINITY;
+        self.adaptive_rate = false;
+        self
+    }
+
+    /// The error (px, along the declination axis) at which that axis is corrected: half the dead band, but not below the noise floor
+    /// `DEC_DEADBAND_FLOOR_PX`, and never above the dead band the user chose (a dead band the user made smaller than the floor is theirs).
+    /// The planet profile (integral term) keeps one dead band.
+    pub fn dec_deadband(&self) -> f64 {
+        match self.dec_deadband_px {
+            Some(v) => v,
+            None if self.ki > 0.0 => self.deadband_px,
+            None => (self.deadband_px * DEC_DEADBAND_SHARE).max(DEC_DEADBAND_FLOOR_PX).min(self.deadband_px),
+        }
+    }
+
     /// The planet profile's tuning, applied on top of the usual parameters (the Sun and the Moon do not use it): a planet's centre is
     /// measured to a pixel and its drift is steady, so a small integral term removes the offset a proportional loop leaves against it,
     /// and right-ascension errors below 6 px are left alone (the pulses there respond weakly and chase a slow wander).
@@ -187,6 +277,34 @@ pub struct Guider {
     capped_sign: [f64; 2],
     free_run: [u32; 2],
     boosts: Vec<GuideBoost>,
+    /// Divergences seen (times), for the back-off; no pulses until `backoff_until`; corrections left at reduced strength; a raise of the
+    /// declination speed is not allowed once the guider has diverged.
+    divergences: VecDeque<Instant>,
+    backoff_until: Option<Instant>,
+    caution_left: u32,
+    dec_boost_locked: bool,
+    backoffs: Vec<GuideBackoff>,
+    /// Direction (sign) of the last pulse per axis, and whether a reversal of it has been seen once already (it needs a second judgement).
+    last_dir: [f64; 2],
+    reversal_seen: [bool; 2],
+    /// Per axis: what the last pulse was expected to move (axis coordinates, signed) and the error along the axis before it.
+    last_pulse: [Option<(f64, f64)>; 2],
+    /// Measured responses over expected, per axis, newest last; the median (bounded) is the factor on the calibrated rate in use.
+    responses: [VecDeque<f64>; 2],
+}
+
+/// The guider backed off after a divergence (for the `guiding_backoff` event).
+#[derive(Clone, Debug, PartialEq)]
+pub struct GuideBackoff {
+    /// Divergences within `BACKOFF_WINDOW`, this one included.
+    pub count: usize,
+    pub pause_s: f64,
+    pub growing_judgements: u32,
+    pub last_offset_px: Option<f64>,
+    pub offset_px: f64,
+    /// Strength (gain and longest pulse) of the first corrections after the pause.
+    pub resume_strength: f64,
+    pub corrections_at_reduced_strength: u32,
 }
 
 /// The guider changed the guide speed of one axis (for the `guide_boost` event).
@@ -226,7 +344,7 @@ const TREND_STEP_SLACK_PX: f64 = 3.0;
 
 impl Guider {
     pub fn new(target: Vec2, cal: Calibration, params: GuideParams) -> Guider {
-        Guider { target, cal, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, budget: None, boost: [1.0; 2], capped_run: [0; 2], capped_sign: [0.0; 2], free_run: [0; 2], boosts: vec![] }
+        Guider { target, cal, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, budget: None, boost: [1.0; 2], capped_run: [0; 2], capped_sign: [0.0; 2], free_run: [0; 2], boosts: vec![], divergences: VecDeque::new(), backoff_until: None, caution_left: 0, dec_boost_locked: false, backoffs: vec![], last_dir: [0.0; 2], reversal_seen: [false; 2], last_pulse: [None; 2], responses: [VecDeque::new(), VecDeque::new()] }
     }
 
     /// The error kept growing after corrections, three judgements in a row: the guider should stop, the mount is not doing what the calibration says.
@@ -250,6 +368,74 @@ impl Guider {
     /// and the corrections in the trend window. For the log line that says why guiding stopped.
     pub fn divergence_state(&self) -> (u32, Option<f64>, usize) {
         (self.growing, self.last_offset_len, self.trend.len())
+    }
+
+    /// The factor on the calibrated rate of `axis` that the measured responses say is in force now (1.0 until enough are measured).
+    pub fn effective_rate_factor(&self, axis: usize) -> f64 {
+        if !self.params.adaptive_rate || self.responses[axis].len() < RATE_MIN_RESPONSES { return 1.0; }
+        let mut v: Vec<f64> = self.responses[axis].iter().copied().collect();
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v[v.len() / 2].clamp(RATE_BOUNDS.0, RATE_BOUNDS.1)
+    }
+
+    /// Back-offs since the last call (for the log).
+    pub fn take_backoffs(&mut self) -> Vec<GuideBackoff> {
+        std::mem::take(&mut self.backoffs)
+    }
+
+    /// Whether the guider is in its pause after a divergence.
+    pub fn in_backoff(&self, now: Instant) -> bool {
+        self.backoff_until.is_some_and(|t| now < t)
+    }
+
+    /// Strength of the next correction: 1 normally, 0.5 for the first `BACKOFF_HALF` corrections after a back-off, 0.75 for the next `BACKOFF_RAMP`.
+    /// An error beyond `FAR_DEADBANDS` dead bands: corrected with longer pulses and a shorter wait.
+    fn is_far(&self, len: f64) -> bool {
+        // while the position is carried on without a measurement (`budget`), nothing is "far": the learned drift is all there is to go by
+        self.budget.is_none() && len > FAR_DEADBANDS * self.params.deadband_px
+    }
+
+    /// The pulse cap for an error of `len` px: `pulse_cap` inside `FAR_DEADBANDS` dead bands, then in proportion to the error up to `pulse_cap_far`.
+    fn cap_for(&self, len: f64) -> Duration {
+        let far = FAR_DEADBANDS * self.params.deadband_px;
+        if far <= 0.0 || len <= far || self.budget.is_some() {
+            return self.params.pulse_cap;
+        }
+        self.params.pulse_cap.mul_f64(len / far).min(self.params.pulse_cap_far.max(self.params.pulse_cap))
+    }
+
+    fn caution(&self) -> f64 {
+        if self.caution_left > BACKOFF_RAMP { 0.5 } else if self.caution_left > 0 { 0.75 } else { 1.0 }
+    }
+
+    /// The divergence rules fired: stop for good at the third within `BACKOFF_WINDOW` (or at once without back-off), else pause, forget what
+    /// the judgements believed, and come back cautiously. A raised declination speed is taken back and not raised again.
+    fn diverge(&mut self, now: Instant, len: f64) {
+        if !self.params.backoff { self.diverged = true; return; }
+        self.divergences.push_back(now);
+        while self.divergences.front().is_some_and(|t| now.duration_since(*t) > BACKOFF_WINDOW) { self.divergences.pop_front(); }
+        if self.divergences.len() >= BACKOFF_STOP_AFTER { self.diverged = true; return; }
+        self.caution_left = BACKOFF_HALF + BACKOFF_RAMP;
+        self.backoffs.push(GuideBackoff { count: self.divergences.len(), pause_s: BACKOFF_PAUSE.as_secs_f64(), growing_judgements: self.growing, last_offset_px: self.last_offset_len, offset_px: len, resume_strength: 0.5, corrections_at_reduced_strength: self.caution_left });
+        self.backoff_until = Some(now + BACKOFF_PAUSE);
+        self.judge_after = Some(now + BACKOFF_PAUSE);
+        self.growing = 0;
+        self.trend.clear();
+        self.last_offset_len = None;
+        self.last_sent = false;
+        self.pending.clear();
+        self.pending_offset = None;
+        self.samples.clear();
+        self.quick = false;
+        self.dec_boost_locked = true;
+        if self.boost[1] > 1.0 {
+            self.boosts.push(GuideBoost { axis: 2, from_speed: self.axis_speed(1), to_speed: self.params.speed, offset_px: len });
+            self.boost[1] = 1.0;
+        }
+        self.capped_run = [0; 2];
+        self.free_run = [0; 2];
+        self.responses = [VecDeque::new(), VecDeque::new()];
+        self.last_pulse = [None; 2];
     }
 
     /// Speed changes the guider made since the last call (for the log).
@@ -283,7 +469,7 @@ impl Guider {
                 // keep up with leaves it there, while a calibration that under-estimates the rate overshoots and the error flips side
                 if self.capped_sign[i] == sign[i] { self.capped_run[i] += 1 } else { self.capped_run[i] = 1 }
                 self.capped_sign[i] = sign[i];
-                if self.capped_run[i] >= BOOST_AFTER && self.boost[i] < ceiling {
+                if self.capped_run[i] >= BOOST_AFTER && self.boost[i] < ceiling && !(i == 1 && self.dec_boost_locked) {
                     self.boost[i] = (self.boost[i] * load[i].max(BOOST_STEP)).min(ceiling);
                 }
             } else {
@@ -343,7 +529,8 @@ impl Guider {
             None => {
                 self.pulse_end = None;
                 self.samples.clear(); // positions measured while moving say nothing about the drift
-                self.judge_after = Some(now + if self.quick { Duration::from_secs(2) } else { self.params.min_interval });
+                let far = self.is_far(self.last_offset_len.unwrap_or(0.0));
+                self.judge_after = Some(now + if self.quick && self.params.settle.is_zero() { Duration::from_secs(2) } else if far { self.params.settle_far.min(self.params.settle) } else { self.params.min_interval.max(self.params.settle) });
                 Some(GuideCommand::STOP)
             }
         }
@@ -392,11 +579,29 @@ impl Guider {
         if self.hold {
             return None; // measured and judged, but nothing is sent now and no state moves on (the watchdog, the confirmation, the integral)
         }
+        let sent_before = self.last_sent;
+        // what the pulses of the last correction did, along each axis: the change of the error, less the drift over the interval
+        if let Some(t) = self.last_judge.filter(|_| sent_before) {
+            let dt = now.duration_since(t).as_secs_f64();
+            let now_axes = self.cal.img_to_axes.apply(offset);
+            let drift_axes = self.drift.map_or(Vec2::default(), |d| self.cal.img_to_axes.apply(d));
+            for (i, (cur, dr)) in [(now_axes.x, drift_axes.x), (now_axes.y, drift_axes.y)].into_iter().enumerate() {
+                if let Some((expected, before)) = self.last_pulse[i].take() {
+                    if expected.abs() >= RATE_MIN_PX && self.params.adaptive_rate {
+                        let moved = before - cur - dr * dt;
+                        let r = (moved / expected).clamp(0.25, 3.0);
+                        self.responses[i].push_back(r);
+                        while self.responses[i].len() > RATE_RESPONSES { self.responses[i].pop_front(); }
+                    }
+                }
+            }
+        }
+        self.last_pulse = [None; 2];
         // watchdog: did the offset grow after the pulses sent for the last one? (by more than the seeing could explain)
         let len = offset.len();
         if let Some(prev) = self.last_offset_len.filter(|_| self.last_sent) {
             if len > 1.15 * prev + 3.0 { self.growing += 1 } else { self.growing = 0 }
-            if self.growing >= DIVERGE_AFTER && len > 3.0 * self.params.deadband_px { self.diverged = true; }
+            if self.growing >= DIVERGE_AFTER && len > 3.0 * self.params.deadband_px { self.diverge(now, len); if !self.diverged { return None; } }
         } else {
             self.growing = 0;
         }
@@ -407,7 +612,7 @@ impl Guider {
         while self.trend.front().is_some_and(|(t, _)| now.duration_since(*t) > TREND_WINDOW) { self.trend.pop_front(); }
         if let Some(&(_, first)) = self.trend.front() {
             let steady = self.trend.iter().zip(self.trend.iter().skip(1)).all(|(a, b)| b.1 >= a.1 - TREND_STEP_SLACK_PX);
-            if self.trend.len() > TREND_MIN_CORRECTIONS && steady && len - first > TREND_GROWTH_PX && len > 3.0 * self.params.deadband_px { self.diverged = true; }
+            if self.trend.len() > TREND_MIN_CORRECTIONS && steady && len - first > TREND_GROWTH_PX && len > 3.0 * self.params.deadband_px { self.diverge(now, len); if !self.diverged { return None; } }
         }
         self.last_offset_len = Some(len);
         self.last_sent = false;
@@ -418,9 +623,14 @@ impl Guider {
             Some(d) => offset - d * (interval.as_secs_f64() * self.params.ff_fraction),
             None => offset,
         };
-        if err.len() < self.params.deadband_px {
+        // Declination acts earlier than the overall dead band (the mount drifts there with polar misalignment, and one long correction per
+        // dead band is what the mount answers worst): when only its error is over `dec_deadband`, only Dec is corrected (see `ra_active`).
+        let dec_err = self.cal.img_to_axes.apply(err).y.abs();
+        let ra_active = err.len() >= self.params.deadband_px;
+        if !ra_active && dec_err < self.params.dec_deadband() {
             self.quick = false;
             self.pending_offset = None;
+            self.reversal_seen = [false; 2];
             self.account_caps([0.0, 0.0], [0.0, 0.0], len);
             if self.sparse { self.samples.clear(); } // the next burst starts a fresh average
             return None;
@@ -451,20 +661,36 @@ impl Guider {
         let big = err.len() > self.params.fast_above_px;
         self.quick = big;
         let (speed, mut max_pulse) = if big { (self.params.fast_speed, self.params.max_pulse * 2) } else { (self.params.speed, self.params.max_pulse) };
-        if self.sparse {
-            // judged rarely (once per burst): the correction for the whole gap must fit in one go, so allow it to run as long as the gap
-            max_pulse = max_pulse.max(interval.mul_f64(0.6));
-        }
-        let a = self.cal.img_to_axes.apply(err * self.params.gain);
+        // Every pulse is short: a longer correction is several judgements (or, judged rarely in bursts, up to SPARSE_MAX_PULSES pulses
+        // `settle` apart), and the first ones after a back-off are weaker.
+        let caution = self.caution();
+        let cap = self.cap_for(len).min(max_pulse).mul_f64(caution);
+        let sparse_pulses = if self.sparse && self.budget.is_none() { SPARSE_MAX_PULSES } else { 1 };
+        max_pulse = cap * sparse_pulses as u32;
+        let a = self.cal.img_to_axes.apply(err * (self.params.gain.min(self.params.aggression) * caution));
+        let axes_before = self.cal.img_to_axes.apply(offset);
         let mut budget = self.budget;
         let mut load = [0.0f64; 2];
+        let mut held_back = false;
         for (i, px) in [a.x, a.y].into_iter().enumerate() {
             // an axis that was raised has its own speed (the large-error speed is the ceiling anyway, so it is left alone)
-            let speed = if big { speed } else { speed * self.boost[i] };
-            let rate = self.cal.rate[i] * speed; // image px per second while pulsing
-            if rate <= 0.0 || px.abs() < self.params.axis_deadband_px[i] * self.params.gain {
+            // Declination never runs faster than the user's speed (several capped pulses instead, 2026-12-15); the length is worked out
+            // with the speed that is sent, and the rate is the calibrated one times what the responses measured.
+            let speed = if i == 1 && !self.params.backoff { if big { speed } else { speed * self.boost[i] } } else if i == 1 { self.params.speed } else if big { speed } else { speed * self.boost[i] };
+            let rate = self.cal.rate[i] * speed * self.effective_rate_factor(i); // image px per second while pulsing
+            if rate <= 0.0 || px.abs() < self.params.axis_deadband_px[i] * self.params.gain || (i == 0 && !ra_active) {
                 continue;
             }
+            // A correction that turns round right after the one before it (an overshoot, or the last pulse's motion still arriving: live
+            // 2026-12-15, a gain of 2.27 then -6.35 a few seconds apart) is not sent on one measurement: it waits for the next judgement.
+            let sign = px.signum();
+            if self.params.backoff && sent_before && self.last_dir[i] != 0.0 && sign != self.last_dir[i] && !self.reversal_seen[i] {
+                self.reversal_seen[i] = true;
+                held_back = true;
+                continue;
+            }
+            self.reversal_seen[i] = false;
+            self.last_dir[i] = sign;
             let wanted = px.abs() / rate;
             load[i] = wanted / max_pulse.as_secs_f64();
             let mut dur = Duration::from_secs_f64(wanted.min(max_pulse.as_secs_f64()));
@@ -479,16 +705,26 @@ impl Guider {
             let cmd = if i == 0 { GuideCommand { primary: v, secondary: 0.0 } } else { GuideCommand { primary: 0.0, secondary: v } };
             // The mount stops a guide pulse by itself after 3 s: a longer correction is sent as back-to-back pulses of at most 2.5 s.
             let mut left = dur;
+            let mut first = true;
             while left > Duration::ZERO {
-                let chunk = left.min(MAX_PULSE_CHUNK);
+                let chunk = left.min(MAX_PULSE_CHUNK).min(cap.max(Duration::from_millis(100)));
+                if !first && self.sparse { self.pending.push_back((GuideCommand::STOP, self.params.settle)); }
+                first = false;
                 self.pending.push_back((cmd, chunk));
                 left -= chunk;
             }
             let dir = if i == 0 { self.cal.primary_dir } else { self.cal.secondary_dir };
-            self.applied = self.applied + dir * (self.cal.rate[i] * v * dur.as_secs_f64());
+            self.applied = self.applied + dir * (self.cal.rate[i] * self.effective_rate_factor(i) * v * dur.as_secs_f64());
+            self.last_pulse[i] = Some((px.signum() * self.cal.rate[i] * speed * dur.as_secs_f64(), if i == 0 { axes_before.x } else { axes_before.y }));
         }
         if !big { self.account_caps(load, [a.x.signum(), a.y.signum()], len); }
+        if held_back && self.pending.is_empty() {
+            self.samples.clear(); // measure again, afresh, before turning round
+            self.judge_after = Some(now + if self.is_far(len) { self.params.settle_far } else { self.params.settle }.mul_f64(0.5));
+            return None;
+        }
         let (cmd, dur) = self.pending.pop_front()?;
+        self.caution_left = self.caution_left.saturating_sub(1);
         self.last_sent = true;
         self.pulse_end = Some(now + dur);
         self.samples.clear();
@@ -1026,11 +1262,11 @@ mod tests {
 
     /// Fake world: the true image position integrates drift + commanded guide motion in 100 ms steps;
     /// measurements add seeing jitter (deterministic pseudo-random, uniform within +-`jitter` px).
-    struct World { t0: Instant, now: Instant, pos: Vec2, cmd: GuideCommand, cmd_age: f64, drift: Vec2, jitter: f64, rng: u64, axes: Option<(Vec2, Vec2)>, wander: Option<(Vec2, f64, f64)>, pulse_limit: Option<f64> }
+    struct World { t0: Instant, now: Instant, pos: Vec2, cmd: GuideCommand, cmd_age: f64, drift: Vec2, jitter: f64, rng: u64, axes: Option<(Vec2, Vec2)>, wander: Option<(Vec2, f64, f64)>, pulse_limit: Option<f64>, pps: f64, dec_fault: Option<(f64, f64)>, sec_run: f64, sec_nom: f64, tail: Option<(f64, f64)>, tail_vel: Vec2, tail_left: f64 }
     impl World {
         fn new(drift: Vec2, jitter: f64) -> World {
             let t = Instant::now();
-            World { t0: t, now: t, pos: Vec2::new(640.0, 480.0), cmd: GuideCommand::STOP, cmd_age: 0.0, drift, jitter, rng: 0x2545F4914F6CDD1D, axes: None, wander: None, pulse_limit: None }
+            World { t0: t, now: t, pos: Vec2::new(640.0, 480.0), cmd: GuideCommand::STOP, cmd_age: 0.0, drift, jitter, rng: 0x2545F4914F6CDD1D, axes: None, wander: None, pulse_limit: None, pps: PX_PER_SIDEREAL, dec_fault: None, sec_run: 0.0, sec_nom: 0.0, tail: None, tail_vel: Vec2::default(), tail_left: 0.0 }
         }
         fn noise(&mut self) -> f64 {
             self.rng ^= self.rng << 13; self.rng ^= self.rng >> 7; self.rng ^= self.rng << 17;
@@ -1051,7 +1287,29 @@ mod tests {
                 let w = std::f64::consts::TAU / period;
                 self.pos = self.pos + dir * (amp * w * (w * self.elapsed()).cos() * 0.1);
             }
-            self.pos = self.pos + (self.drift + p * (c.primary * PX_PER_SIDEREAL) + q * (c.secondary * PX_PER_SIDEREAL)) * 0.1;
+            self.pos = self.pos + (self.drift + p * (c.primary * self.pps) + q * (c.secondary * self.pps)) * 0.1;
+            if self.tail_left > 0.0 { self.pos = self.pos + self.tail_vel * 0.1; self.tail_left -= 0.1; }
+            // a mount whose declination pulse motion keeps arriving after the pulse: `fraction` of it again, spread over the next `secs`
+            if let Some((fraction, secs)) = self.tail {
+                if c.secondary != 0.0 { self.sec_run += 0.1; self.sec_nom += c.secondary * self.pps * 0.1; }
+                else if self.sec_run > 0.0 {
+                    self.tail_vel = q * (self.sec_nom * fraction / secs);
+                    self.tail_left = secs;
+                    self.sec_run = 0.0;
+                    self.sec_nom = 0.0;
+                }
+            }
+            // the 2026-12-15 AM3: a declination pulse longer than `limit` seconds moves the image `factor` times too far, the wrong way round
+            if let Some((limit, factor)) = self.dec_fault {
+                if c.secondary != 0.0 {
+                    self.sec_run += 0.1;
+                    self.sec_nom += c.secondary * self.pps * 0.1;
+                } else if self.sec_run > 0.0 {
+                    if self.sec_run > limit { self.pos = self.pos + q * (self.sec_nom * -(factor + 1.0)); }
+                    self.sec_run = 0.0;
+                    self.sec_nom = 0.0;
+                }
+            }
             self.now += Duration::from_millis(100);
         }
         /// What the tracker would report: the true position plus seeing jitter.
@@ -1180,7 +1438,7 @@ mod tests {
         }
         let mut w = World::new(TRACKING_DRIFT, 3.5);
         let cal = calibrate(&mut w);
-        let mut g = Guider::new(w.pos, cal, GuideParams::default());
+        let mut g = Guider::new(w.pos, cal, GuideParams::default().legacy());
         g.set_sparse(true);
         g.set_drift(Some(TRACKING_DRIFT));
         assert!(run_bursts(&mut w, &mut g, 900.0, true).is_none(), "a healthy burst guider was flagged");
@@ -1228,7 +1486,7 @@ mod tests {
         // ~8 px/min of drift (a typical residual after polar alignment) under +-3.5 px of seeing
         let mut w = World::new(Vec2::new(0.12, -0.08), 3.5);
         let cal = calibrate(&mut w);
-        let mut g = Guider::new(w.pos, cal, GuideParams::default());
+        let mut g = Guider::new(w.pos, cal, GuideParams::default().legacy());
         run(&mut w, &mut g, 60.0, 0.0); // settle in
         let (pulses, worst) = run(&mut w, &mut g, 300.0, 300.0);
         // uncorrected, ~0.14 px/s would move the image ~42 px in 300 s
@@ -1290,7 +1548,7 @@ mod tests {
     fn a_held_guider_sends_one_correction_sized_for_the_error_when_released() {
         let mut w = World::new(Vec2::new(0.0, 0.0), 0.5);
         let cal = calibrate(&mut w);
-        let mut g = Guider::new(w.pos, cal, GuideParams::default());
+        let mut g = Guider::new(w.pos, cal, GuideParams::default().legacy());
         g.set_hold(true, None);
         w.pos = w.pos + Vec2::new(12.0, 0.0); // pushed off by 12 px while held
         let mut sent = 0;
@@ -1319,7 +1577,7 @@ mod tests {
         // 28 px/min: far worse than a real mount; the guider must still hold it, just with more pulses
         let mut w = World::new(TRACKING_DRIFT, 3.5);
         let cal = calibrate(&mut w);
-        let mut g = Guider::new(w.pos, cal, GuideParams::default());
+        let mut g = Guider::new(w.pos, cal, GuideParams::default().legacy());
         run(&mut w, &mut g, 60.0, 0.0);
         let (_, worst) = run(&mut w, &mut g, 180.0, 180.0);
         assert!(worst < 9.0, "harsh drift not held: worst true error {worst:.1} px");
@@ -1365,28 +1623,28 @@ mod tests {
         let (mut w, cal) = dec_drift_world_calibrated(1.0);
         // the same mount, the same drift, with and without the guider's own speed raise
         let (mut w0, cal0) = dec_drift_world_calibrated(1.0);
-        let mut g0 = Guider::new(w0.pos, cal0, GuideParams { self_boost: false, ..GuideParams::default() });
+        let mut g0 = Guider::new(w0.pos, cal0, GuideParams { self_boost: false, ..GuideParams::default().legacy() });
         let (plain_worst, _) = steady_drift_run(&mut w0, &mut g0, 600.0);
-        let mut g = Guider::new(w.pos, cal, GuideParams::default());
+        let mut g = Guider::new(w.pos, cal, GuideParams::default().legacy());
         let (worst, diverged) = steady_drift_run(&mut w, &mut g, 600.0);
         let boosts = g.take_boosts();
         assert!(!diverged, "the guider gave up on a steady drift (boosts {boosts:?})");
-        assert!(worst < 4.0 * GuideParams::default().deadband_px && worst < 0.7 * plain_worst, "worst true error {worst:.1} px after the first 90 s against {plain_worst:.1} px without the raise (boosts {boosts:?})");
+        assert!(worst < 4.0 * GuideParams::default().legacy().deadband_px && worst < 0.7 * plain_worst, "worst true error {worst:.1} px after the first 90 s against {plain_worst:.1} px without the raise (boosts {boosts:?})");
         assert!(boosts.iter().any(|b| b.axis == 2 && b.to_speed > b.from_speed), "the declination speed was never raised: {boosts:?}");
         assert!(boosts.iter().all(|b| b.axis == 2), "the right ascension speed was raised too: {boosts:?}");
-        assert!(boosts.iter().all(|b| b.to_speed <= GuideParams::default().fast_speed + 1e-9), "{boosts:?}");
+        assert!(boosts.iter().all(|b| b.to_speed <= GuideParams::default().legacy().fast_speed + 1e-9), "{boosts:?}");
     }
 
     #[test]
     fn a_raised_speed_falls_back_when_the_drift_stops() {
         let (mut w, cal) = dec_drift_world_calibrated(1.0);
-        let mut g = Guider::new(w.pos, cal, GuideParams::default());
+        let mut g = Guider::new(w.pos, cal, GuideParams::default().legacy());
         run(&mut w, &mut g, 300.0, 0.0);
-        assert!(g.axis_speed(1) > GuideParams::default().speed + 1e-9, "no raise to fall back from");
+        assert!(g.axis_speed(1) > GuideParams::default().legacy().speed + 1e-9, "no raise to fall back from");
         g.take_boosts();
         w.drift = Vec2::default();
         run(&mut w, &mut g, 400.0, 0.0);
-        assert!((g.axis_speed(1) - GuideParams::default().speed).abs() < 1e-9, "still at {}", g.axis_speed(1));
+        assert!((g.axis_speed(1) - GuideParams::default().legacy().speed).abs() < 1e-9, "still at {}", g.axis_speed(1));
         let back = g.take_boosts();
         assert!(!back.is_empty() && back.iter().all(|b| b.to_speed < b.from_speed), "{back:?}");
     }
@@ -1403,7 +1661,7 @@ mod tests {
         // being 1.8 times stronger than the calibration says it overshoots, so the error flips side
         let e = 1.15 * (cal.rate[1] * 0.2 * 1.5) / 0.7;
         w.pos = w.pos + q * e;
-        let mut g = Guider::new(w.pos - q * e, cal, GuideParams::default());
+        let mut g = Guider::new(w.pos - q * e, cal, GuideParams::default().legacy());
         let mut model = DriftModel::default();
         let start = w.elapsed();
         let mut worst_late = 0f64;
@@ -1417,7 +1675,7 @@ mod tests {
         }
         assert!(g.take_boosts().is_empty(), "the speed was raised for a calibration that only under-estimates the rate");
         assert!(!g.diverged(), "the guider gave up");
-        assert!(worst_late < 3.0 * GuideParams::default().deadband_px, "did not converge: {worst_late:.1} px late in the run");
+        assert!(worst_late < 3.0 * GuideParams::default().legacy().deadband_px, "did not converge: {worst_late:.1} px late in the run");
     }
 
     /// A boost must not hide a calibration with the wrong sign: with pulses that were cut short and an axis that moves the other way, the
@@ -1451,7 +1709,7 @@ mod tests {
         let cal = calibrate(&mut w);
         let target = w.pos;
         w.pos = w.pos + Vec2::new(40.0, -45.0); // e.g. after a manual slew
-        let mut g = Guider::new(target, cal, GuideParams::default());
+        let mut g = Guider::new(target, cal, GuideParams::default().legacy());
         let (_, worst) = run(&mut w, &mut g, 120.0, 20.0);
         assert!(worst < 10.0, "still {worst:.1} px off after 100 s");
     }
@@ -1461,7 +1719,7 @@ mod tests {
         let mut w = World::new(TRACKING_DRIFT, 2.0);
         let cal = calibrate(&mut w);
         let target = w.pos;
-        let mut g = Guider::new(target, cal, GuideParams::default());
+        let mut g = Guider::new(target, cal, GuideParams::default().legacy());
         let mut dm = DriftModel::default();
         // five minutes of good guiding teaches the drift
         let start = w.elapsed();
@@ -1498,7 +1756,7 @@ mod tests {
             let mut w = World::new(TRACKING_DRIFT, 1.0);
             let cal = calibrate(&mut w);
             let target = w.pos;
-            let mut g = Guider::new(target, cal, GuideParams::default());
+            let mut g = Guider::new(target, cal, GuideParams::default().legacy());
             g.set_sparse(true);
             if ff { g.set_drift(Some(TRACKING_DRIFT)); }
             let mut worst = 0f64;
@@ -1532,7 +1790,7 @@ mod tests {
         let mut w = World::new(Vec2::new(0.0, 0.0), 1.0);
         let cal = calibrate(&mut w);
         let target = w.pos;
-        let mut g = Guider::new(target, cal, GuideParams::default());
+        let mut g = Guider::new(target, cal, GuideParams::default().legacy());
         g.set_sparse(true);
         let (mut pulses_during_excursion, mut moved_back) = (0, false);
         for i in 0..9000u32 {
@@ -1598,8 +1856,8 @@ mod tests {
     #[test]
     fn planet_tuning_removes_the_steady_offset_without_oscillating() {
         // the Sun's tuning as the session had it: without the guider's own speed raise (added later), which this scenario would partly cure
-        let sun = GuideParams { self_boost: false, ..GuideParams::default() };
-        let planet = GuideParams { self_boost: false, ..GuideParams::default().planet() };
+        let sun = GuideParams { self_boost: false, ..GuideParams::default().legacy() };
+        let planet = GuideParams { self_boost: false, ..GuideParams::default().legacy().planet() };
         for amp in [0.0, 10.0, 15.0] {
             let r = |p: GuideParams, known: bool| planet_run(p, known, amp);
             let (s_k, s_u, p_k, p_u) = (r(sun, true), r(sun, false), r(planet, true), r(planet, false));
@@ -1623,7 +1881,7 @@ mod tests {
         let cal = calibrate(&mut w);
         let (p, q) = axis_dirs();
         w.drift = q * 1.0;
-        let mut g = Guider::new(w.pos, cal, GuideParams::default().planet());
+        let mut g = Guider::new(w.pos, cal, GuideParams::default().legacy().planet());
         g.set_drift(Some(q * 1.0));
         run(&mut w, &mut g, 200.0, 0.0);
         assert!(!g.diverged());
@@ -1931,5 +2189,278 @@ mod tests {
             w.tick();
         }
         panic!("calibration never finished");
+    }
+
+    // ---- the owner's Sun session of 2026-12-15: a steady Dec drift, a mount that answers long Dec pulses wrongly
+
+    /// The live numbers: calibration about 16 px/s per axis at guide speed 0.5 (so 32 px/s at 1x), Dec drift -7.4 px/min, RA -0.6 px/min, a
+    /// +-2 px wobble of the measured limb, a dead band of 12 px; the mount moves the image 3 times too far the wrong way after a Dec pulse over 0.75 s.
+    fn live_world(fault: bool) -> (World, Calibration) {
+        let mut w = World::new(Vec2::default(), 1.0);
+        w.pps = 32.0;
+        let cal = calibrate(&mut w);
+        let (p, q) = axis_dirs();
+        w.drift = p * (-0.6 / 60.0) + q * (-7.4 / 60.0);
+        w.wander = Some((q, 2.0, 45.0));
+        if fault { w.dec_fault = Some((0.75, 3.0)); }
+        (w, cal)
+    }
+
+    fn live_params() -> GuideParams {
+        GuideParams { deadband_px: 12.0, gain: 1.0, speed: 0.5, fast_speed: 0.8, ..GuideParams::default() }
+    }
+
+    struct LiveRun { diverged_at: Option<f64>, worst_after_warmup: f64, longest_pulse: f64, pulses: usize, backoffs: usize }
+
+    /// As the engine runs it (the drift model feeds the guider), for `secs` simulated seconds, stopping at a stop.
+    fn live_run(w: &mut World, g: &mut Guider, secs: f64) -> LiveRun {
+        let mut model = DriftModel::default();
+        let mut r = LiveRun { diverged_at: None, worst_after_warmup: 0.0, longest_pulse: 0.0, pulses: 0, backoffs: 0 };
+        let start = w.elapsed();
+        while w.elapsed() - start < secs {
+            let m = w.measured();
+            if let Some(c) = g.step(w.now, m) {
+                if c != GuideCommand::STOP {
+                    r.pulses += 1;
+                    r.longest_pulse = r.longest_pulse.max(g.pulse_remaining(w.now).map_or(0.0, |d| d.as_secs_f64()));
+                }
+                w.issue(c);
+            }
+            model.observe(w.now, m, g.applied());
+            g.set_drift(model.drift());
+            r.backoffs += g.take_backoffs().len();
+            w.tick();
+            if g.diverged() { r.diverged_at = Some(w.elapsed() - start); break; }
+            if w.elapsed() - start > 300.0 { r.worst_after_warmup = r.worst_after_warmup.max((w.pos - g.target).len()); }
+        }
+        r
+    }
+
+    #[test]
+    fn the_old_guider_diverges_on_the_live_mount_and_the_new_one_holds_for_an_hour() {
+        let (mut w, cal) = live_world(true);
+        let mut old = Guider::new(w.pos, cal, live_params().legacy());
+        let r = live_run(&mut w, &mut old, 1800.0);
+        assert!(r.diverged_at.is_some_and(|t| t < 1800.0), "the old guider did not diverge in 30 minutes (longest pulse {:.2} s, {} pulses)", r.longest_pulse, r.pulses);
+        assert!(r.longest_pulse > 0.75, "the old guider never sent a long pulse: {:.2} s", r.longest_pulse);
+
+        let (mut w, cal) = live_world(true);
+        let mut g = Guider::new(w.pos, cal, live_params());
+        let r = live_run(&mut w, &mut g, 3600.0);
+        assert!(r.diverged_at.is_none(), "the new guider stopped at {:?} s", r.diverged_at);
+        assert_eq!(r.backoffs, 0, "the new guider needed a back-off on a healthy mount");
+        assert!(r.longest_pulse <= MAX_GUIDE_PULSE_FAR.as_secs_f64() + 1e-6, "a pulse of {:.2} s", r.longest_pulse);
+        assert!(r.pulses > 20, "{} pulses: it did not correct the drift", r.pulses);
+        // the 12 px dead band stays the bound (the Dec action level is lower): the true error, with the 2 px wobble on top, stays near it
+        assert!(r.worst_after_warmup < 15.0, "worst true error {:.1} px", r.worst_after_warmup);
+    }
+
+    #[test]
+    fn declination_acts_at_half_the_dead_band_and_never_below_the_noise_floor_or_above_the_users_dead_band() {
+        let p = |db: f64| GuideParams { deadband_px: db, ..GuideParams::default() }.dec_deadband();
+        assert_eq!(p(12.0), 6.0);
+        assert_eq!(p(8.0), 5.0, "the noise floor");
+        assert_eq!(p(3.0), 3.0, "a dead band the user made smaller than the floor is theirs");
+        assert_eq!(p(30.0), 15.0);
+        assert_eq!(GuideParams { deadband_px: 12.0, ..GuideParams::default().planet() }.dec_deadband(), 12.0, "the planet keeps one dead band");
+        assert_eq!(GuideParams { deadband_px: 12.0, ..GuideParams::default() }.legacy().dec_deadband(), 12.0);
+    }
+
+    #[test]
+    fn one_wild_response_makes_the_guider_back_off_and_resume_and_three_stop_it() {
+        // a flipped mount (reversed axes) and a Sun kicked 55 px away: the error keeps growing under the corrections
+        let (mut w, cal) = live_world(false);
+        let (p, q) = axis_dirs();
+        let mut g = Guider::new(w.pos, cal, live_params());
+        live_run(&mut w, &mut g, 240.0);
+        assert!(!g.diverged());
+        let mut model = DriftModel::default();
+        let reverse = |w: &mut World| { w.axes = Some((p * -1.0, q * -1.0)); w.pos = w.pos + Vec2::new(30.0, 45.0); };
+        let drive_until_backoff = |w: &mut World, g: &mut Guider, model: &mut DriftModel, secs: f64| -> Option<(f64, usize)> {
+            let start = w.elapsed();
+            while w.elapsed() - start < secs {
+                let m = w.measured();
+                if let Some(c) = g.step(w.now, m) { w.issue(c); }
+                model.observe(w.now, m, g.applied());
+                g.set_drift(model.drift());
+                w.tick();
+                let b = g.take_backoffs();
+                if let Some(b) = b.first() { return Some((w.elapsed(), b.count)); }
+                if g.diverged() { return None; }
+            }
+            None
+        };
+        reverse(&mut w);
+        let (t_backoff, count) = drive_until_backoff(&mut w, &mut g, &mut model, 400.0).expect("no back-off on a mount that goes the wrong way");
+        assert_eq!(count, 1);
+        assert!(!g.diverged(), "the first divergence stopped the guider");
+        // the mount is right again: during the pause nothing is sent, afterwards the guider resumes and brings the Sun back, and never stops
+        w.axes = None;
+        w.pos = w.pos - Vec2::new(0.0, 0.0);
+        let mut pulses_in_pause = 0;
+        while w.elapsed() - t_backoff < BACKOFF_PAUSE.as_secs_f64() - 0.5 {
+            let m = w.measured();
+            if g.step(w.now, m).is_some_and(|c| c != GuideCommand::STOP) { pulses_in_pause += 1; }
+            w.tick();
+        }
+        assert_eq!(pulses_in_pause, 0, "pulses during the pause");
+        assert!(g.in_backoff(w.now));
+        let r = live_run(&mut w, &mut g, 900.0);
+        assert!(r.diverged_at.is_none() && r.pulses > 3, "resumed: {:?} stop, {} pulses", r.diverged_at, r.pulses);
+        assert!(r.longest_pulse <= MAX_GUIDE_PULSE_FAR.as_secs_f64() + 1e-6);
+        assert!((w.pos - g.target).len() < 25.0, "the Sun is {:.0} px from the target", (w.pos - g.target).len());
+        assert_eq!(g.axis_speed(1), live_params().speed, "the Dec speed was raised after a divergence");
+
+        // three divergences within ten minutes stop it for good
+        let (mut w, cal) = live_world(false);
+        let mut g = Guider::new(w.pos, cal, live_params());
+        let mut model = DriftModel::default();
+        live_run(&mut w, &mut g, 240.0);
+        w.axes = Some((p * -1.0, q * -1.0));
+        let start = w.elapsed();
+        let mut seen = 0;
+        while w.elapsed() - start < 600.0 && !g.diverged() {
+            w.pos = w.pos + Vec2::new(0.0, 0.0);
+            if let Some((_, n)) = drive_until_backoff(&mut w, &mut g, &mut model, 600.0) { seen = n; reverse(&mut w); }
+        }
+        assert!(g.diverged(), "three divergences did not stop the guider (saw {seen} back-offs)");
+        assert_eq!(seen, 2, "it should have backed off twice and stopped at the third");
+        assert!(w.elapsed() - start < 600.0);
+    }
+
+    #[test]
+    fn a_mount_whose_pulse_motion_arrives_late_does_not_make_the_guider_swing_and_a_stale_target_is_approached_in_short_steps() {
+        // each Dec pulse moves the image twice as far as calibrated, the second half over the 6 s after the pulse
+        let (mut w, cal) = live_world(false);
+        w.tail = Some((1.0, 6.0));
+        let (_, q) = axis_dirs();
+        let mut g = Guider::new(w.pos, cal, live_params());
+        // the Sun is 66 px off the hold target when guiding starts again (twelve minutes without guiding)
+        w.pos = w.pos + q * 66.0;
+        let (mut model, mut flips, mut last_sign, mut longest) = (DriftModel::default(), 0, 0.0f64, 0.0f64);
+        let start = w.elapsed();
+        let mut worst_late: f64 = 0.0;
+        while w.elapsed() - start < 1500.0 {
+            let m = w.measured();
+            if let Some(c) = g.step(w.now, m) {
+                if c.secondary != 0.0 {
+                    if last_sign != 0.0 && c.secondary.signum() != last_sign { flips += 1; }
+                    last_sign = c.secondary.signum();
+                }
+                if c != GuideCommand::STOP { longest = longest.max(g.pulse_remaining(w.now).map_or(0.0, |d| d.as_secs_f64())); }
+                w.issue(c);
+            }
+            model.observe(w.now, m, g.applied());
+            g.set_drift(model.drift());
+            w.tick();
+            assert!(!g.diverged(), "stopped at {:.0} s", w.elapsed() - start);
+            if w.elapsed() - start > 600.0 { worst_late = worst_late.max((w.pos - g.target).len()); }
+        }
+        assert!(longest <= MAX_GUIDE_PULSE_FAR.as_secs_f64() + 1e-6, "a pulse of {longest:.2} s");
+        assert!(flips <= 6, "{flips} reversals of the declination correction: it swings");
+        assert!(worst_late < 20.0, "worst true error {worst_late:.1} px late in the run");
+    }
+
+    #[test]
+    fn a_mount_that_answers_2_3_times_too_strongly_is_held_by_the_damped_loop_and_the_old_loop_swings() {
+        let run = |params: GuideParams, secs: f64| {
+            let (mut w, cal) = live_world(false);
+            w.pps *= 2.3; // the mount answers 2.3 times the calibrated rate
+            let mut g = Guider::new(w.pos, cal, params);
+            let r = live_run(&mut w, &mut g, secs);
+            (r, g)
+        };
+        let (r, g) = run(live_params(), 2400.0);
+        assert!(r.diverged_at.is_none(), "the damped loop stopped at {:?} s", r.diverged_at);
+        assert!(r.worst_after_warmup < 16.0, "worst true error {:.1} px", r.worst_after_warmup);
+        let f = g.effective_rate_factor(1);
+        assert!(f > 1.2, "the measured Dec rate factor is {f:.2}, expected near the bound of {}", RATE_BOUNDS.1);
+        let (r, _) = run(live_params().legacy(), 1800.0);
+        assert!(r.diverged_at.is_some() || r.worst_after_warmup > 30.0, "the old loop held (worst {:.1} px)", r.worst_after_warmup);
+    }
+
+    /// The simulators' Sun drifts at 0.2 to 0.25 px/s (12 to 15 px/min): the guider has to correct faster than that, with the drift model feeding it.
+    #[test]
+    fn a_steady_drift_of_a_quarter_pixel_a_second_is_held_within_6_px_for_10_minutes() {
+        let mut w = World::new(Vec2::default(), 1.0);
+        w.pps = 32.0;
+        let cal = calibrate(&mut w);
+        let (p, q) = axis_dirs();
+        w.drift = p * 0.15 + q * 0.2;
+        let mut g = Guider::new(w.pos, cal, GuideParams { deadband_px: 3.0, gain: 1.0, speed: 0.5, fast_speed: 0.8, ..GuideParams::default() });
+        let (mut model, start, mut worst) = (DriftModel::default(), w.elapsed(), 0f64);
+        while w.elapsed() - start < 600.0 {
+            let m = w.measured();
+            if let Some(c) = g.step(w.now, m) { w.issue(c); }
+            model.observe(w.now, m, g.applied());
+            g.set_drift(model.drift());
+            w.tick();
+            assert!(!g.diverged(), "stopped at {:.0} s", w.elapsed() - start);
+            if w.elapsed() - start > 60.0 { worst = worst.max((w.pos - g.target).len()); }
+        }
+        assert!(worst < 6.0, "worst true error {worst:.1} px");
+    }
+
+    /// An offset left by a fault (112 px on 2026-12-15) is walked down by growing pulses and a shorter wait, not by one 400 ms pulse every 8 s.
+    #[test]
+    fn a_start_offset_of_100_px_is_walked_down_inside_the_dead_band_in_three_minutes_without_overshoot() {
+        let mut w = World::new(Vec2::default(), 1.0);
+        w.pps = 32.0;
+        let cal = calibrate(&mut w);
+        let (p, q) = axis_dirs();
+        w.drift = p * 0.1 + q * 0.12;
+        let mut g = Guider::new(w.pos, cal, GuideParams { deadband_px: 3.0, gain: 1.0, speed: 0.5, fast_speed: 0.8, ..GuideParams::default() });
+        // the Sun sits 100 px away along the image's x and y mix
+        w.pos = w.pos + Vec2::new(70.0, 71.0);
+        let (mut model, start) = (DriftModel::default(), w.elapsed());
+        let (mut inside_at, mut worst_other_way) = (None, 0f64);
+        let start_err = w.pos - g.target;
+        while w.elapsed() - start < 180.0 {
+            let m = w.measured();
+            if let Some(c) = g.step(w.now, m) { w.issue(c); }
+            model.observe(w.now, m, g.applied());
+            g.set_drift(model.drift());
+            w.tick();
+            assert!(!g.diverged(), "stopped at {:.0} s", w.elapsed() - start);
+            let e = w.pos - g.target;
+            if e.x * start_err.x + e.y * start_err.y < 0.0 { worst_other_way = worst_other_way.max(e.len()); }
+            if inside_at.is_none() && e.len() < 3.0 { inside_at = Some(w.elapsed() - start); }
+        }
+        assert!(inside_at.is_some_and(|t| t < 180.0), "never within the dead band in 3 minutes (final {:.1} px)", (w.pos - g.target).len());
+        assert!(worst_other_way < 20.0, "overshot to {worst_other_way:.1} px the other way");
+    }
+
+    /// One pulse that moves the image 10 times too far (the live ZWO fault) is a divergence: the guider backs off and recovers, it does not stop.
+    #[test]
+    fn a_stuck_pulse_that_moves_the_image_ten_times_too_far_makes_the_guider_back_off_and_recover() {
+        let mut w = World::new(Vec2::default(), 1.0);
+        w.pps = 32.0;
+        let cal = calibrate(&mut w);
+        let (p, q) = axis_dirs();
+        w.drift = p * 0.05 + q * 0.1;
+        let mut g = Guider::new(w.pos, cal, GuideParams { deadband_px: 6.0, gain: 1.0, speed: 0.5, fast_speed: 0.8, ..GuideParams::default() });
+        let (mut model, start) = (DriftModel::default(), w.elapsed());
+        let (mut backoffs, mut faulted, mut worst_late) = (0usize, false, 0f64);
+        while w.elapsed() - start < 900.0 {
+            let m = w.measured();
+            if let Some(c) = g.step(w.now, m) {
+                // the first Dec pulse after two minutes: the mount keeps moving, 10 times the pulse (and the wrong way: 5 times that again)
+                if !faulted && w.elapsed() - start > 120.0 && c.secondary != 0.0 {
+                    faulted = true;
+                    let nominal = c.secondary * w.pps * g.pulse_remaining(w.now).map_or(0.4, |d| d.as_secs_f64());
+                    w.pos = w.pos + q * (nominal * 9.0);
+                }
+                w.issue(c);
+            }
+            model.observe(w.now, m, g.applied());
+            g.set_drift(model.drift());
+            backoffs += g.take_backoffs().len();
+            w.tick();
+            assert!(!g.diverged(), "stopped for good at {:.0} s", w.elapsed() - start);
+            if w.elapsed() - start > 600.0 { worst_late = worst_late.max((w.pos - g.target).len()); }
+        }
+        assert!(faulted, "the fault was never injected");
+        assert!(backoffs <= 2, "{backoffs} back-offs");
+        assert!(worst_late < 15.0, "worst true error {worst_late:.1} px late in the run");
     }
 }

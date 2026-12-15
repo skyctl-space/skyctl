@@ -1,0 +1,7 @@
+{
+  "content_type": "text/html",
+  "request": "GET /api/docs",
+  "route": "GET /api/docs",
+  "shape": "string",
+  "status": 200
+}

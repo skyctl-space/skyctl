@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/files/archive",
+  "route": "GET /api/files/archive",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

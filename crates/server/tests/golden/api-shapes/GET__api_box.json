@@ -1,0 +1,17 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/box",
+  "route": "GET /api/box",
+  "shape": {
+    "addresses": "(host)",
+    "box_id": "(host)",
+    "hostname": "(host)",
+    "mode": "(host)",
+    "name": "(host)",
+    "ports": "(host)",
+    "setup": "(host)",
+    "version": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "the host name, the mDNS name, the setup state and the version come from the machine"
+}

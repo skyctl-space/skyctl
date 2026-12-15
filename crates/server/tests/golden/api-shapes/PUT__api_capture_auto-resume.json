@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/capture/auto-resume with a body of keys [\"enabled\"]",
+  "route": "PUT /api/capture/auto-resume",
+  "shape": {
+    "enabled": "bool",
+    "window_min": "int"
+  },
+  "status": 200
+}

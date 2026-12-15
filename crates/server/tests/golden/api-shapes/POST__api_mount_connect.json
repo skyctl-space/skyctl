@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/mount/connect with a body of keys [\"driver\"]",
+  "route": "POST /api/mount/connect",
+  "shape": {},
+  "status": 200
+}

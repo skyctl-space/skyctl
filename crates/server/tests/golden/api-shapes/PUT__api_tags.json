@@ -1,0 +1,14 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/tags with a body of keys [\"full\", \"scope\", \"tag\"]",
+  "route": "PUT /api/tags",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {
+      "full": "string",
+      "scope": "string"
+    }
+  },
+  "status": 400
+}

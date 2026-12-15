@@ -1,0 +1,15 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/audit",
+  "route": "GET /api/audit",
+  "shape": {
+    "box_id": "(host)",
+    "epoch": "(host)",
+    "events": "(host)",
+    "gap": "(host)",
+    "head": "(host)",
+    "more": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "the audit log: its events depend on who called what, in the order of the run"
+}

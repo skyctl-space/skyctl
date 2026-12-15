@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/eclipse/next",
+  "route": "GET /api/eclipse/next",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

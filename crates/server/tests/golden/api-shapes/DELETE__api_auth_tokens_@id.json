@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "DELETE /api/auth/tokens/probe",
+  "route": "DELETE /api/auth/tokens/:id",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 404
+}

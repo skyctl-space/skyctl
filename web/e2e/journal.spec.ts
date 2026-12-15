@@ -2,7 +2,7 @@ import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 
 // The event journal (ADR 0054): a page that was away learns what happened while it was gone. The socket is cut with page.routeWebSocket (the server
-// keeps running), events are made on the simulated mount, and the status bar lists them when the socket is back.
+// keeps running), events are made on the simulated mount, and the status bar sums them up when the socket is back.
 
 test.beforeEach(async ({ page }) => { await resetSimulators(page) })
 
@@ -58,11 +58,10 @@ test('a page that was away lists what happened, once, and dims the old values me
   await expect(page.locator('.sbar-pop')).toContainText('Connection lost')
   await page.locator('.sbar-btn').click()
 
-  // while it is away: the mount's tracking is switched on and off
-  await post(page, '/mount/tracking', { enabled: true })
-  await expect.poll(async () => (await head(page)) > seen, { timeout: 10_000 }).toBe(true)
-  await post(page, '/mount/tracking', { enabled: false })
-  await expect.poll(async () => (await head(page)) > seen + 1, { timeout: 10_000 }).toBe(true)
+  // while it is away: a short recording is made and saved (the mount's tracking switching is noise, not worth a line)
+  expect((await post(page, '/capture/sequence', { name: 'journal-away', frames: 5, format: 'ser' })).ok()).toBe(true)
+  await expect.poll(async () => (await head(page)) > seen + 1, { timeout: 30_000 }).toBe(true)
+  await expect.poll(async () => (await (await page.request.get('/api/status')).json()).capture.state, { timeout: 30_000 }).toBe('idle')
 
   // back: the page asks from where it was and the status bar lists the events, each once
   g.blocked = false
@@ -72,11 +71,12 @@ test('a page that was away lists what happened, once, and dims the old values me
   await expect(bar).toContainText('While you were away', { timeout: 10_000 })
   await bar.click()
   const pop = page.locator('.sbar-pop')
-  await expect(pop).toContainText("The mount's tracking was switched off")
-  await expect(pop).toContainText("The mount's tracking was switched on")
-  const text = (await pop.innerText()).split("The mount's tracking was switched off").length - 1
-  expect(text).toBe(1)
-  await expect(pop.getByRole('link', { name: 'All events' })).toHaveAttribute('href', /\/api\/events/)
+  await expect(pop).toContainText('1 recording was saved')
+  // a digest: sentences, once each, never an event's name or its JSON
+  expect((await pop.innerText()).split('recording was saved').length - 1).toBe(1)
+  await expect(pop).not.toContainText('capture_end')
+  await expect(pop).not.toContainText('{')
+  await expect(pop.getByRole('link')).toHaveCount(0)
   const resume = g.sent.filter((m) => m.includes('"hello"')).pop() ?? ''
   expect(JSON.parse(resume).resume.since).toBeGreaterThanOrEqual(seen)
   await pop.getByRole('button', { name: 'Dismiss' }).first().click()

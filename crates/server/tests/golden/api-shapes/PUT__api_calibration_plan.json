@@ -1,0 +1,12 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/calibration/plan with a body of keys [\"choice\", \"kind\"]",
+  "route": "PUT /api/calibration/plan",
+  "shape": {
+    "dark": "string",
+    "defaulted": [],
+    "flat": "string",
+    "flat_dark": "string"
+  },
+  "status": 200
+}

@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/stack/best with a body of keys []",
+  "route": "POST /api/stack/best",
+  "shape": {
+    "error": "string"
+  },
+  "status": 409
+}

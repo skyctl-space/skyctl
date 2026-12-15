@@ -342,7 +342,7 @@ async fn scenarios_the_auto_flip_message_is_never_empty() {
     }
     let a = s.h.status.borrow().auto_flip.clone();
     assert_eq!((a.stage, a.clock), ("waiting", "mount"), "{a:?}");
-    assert!(a.sun_minutes.is_some_and(|m| m < -5.0) && a.mount_minutes.is_some_and(|m| m.abs() < 2.0), "{a:?}");
+    assert!(a.sun_min.is_some_and(|m| m < -5.0) && a.mount_min.is_some_and(|m| m.abs() < 2.0), "{a:?}");
     assert!(a.message.contains("the flip follows the mount's own clock"), "the clocks differ by 10 minutes and the message says which one: {}", a.message);
     // phase 2: the mount is 3 minutes before its meridian and tracks: the position is recorded (never an empty message on the way)
     mount_at(3.0);

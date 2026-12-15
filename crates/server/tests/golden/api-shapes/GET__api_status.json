@@ -1,0 +1,326 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/status",
+  "route": "GET /api/status",
+  "shape": {
+    "access": {
+      "env_password_left": "bool",
+      "locked": "bool",
+      "mode": "string",
+      "open": "bool",
+      "reminder": "bool",
+      "throttled": "bool"
+    },
+    "after_burst": {
+      "last": "null",
+      "margin": "float",
+      "mode": "string",
+      "raw_keep_percent": "float",
+      "stack_frames": "null",
+      "stack_keep_percent": "float",
+      "stack_left_s": "null",
+      "stack_s_per_frame": "float",
+      "stacked": "int",
+      "stacker_connected": "bool",
+      "stacking": "int"
+    },
+    "auto_flip": {
+      "clock": "string",
+      "enabled": "bool",
+      "flip_min": "float",
+      "message": "string",
+      "mount_min": "null",
+      "record_min": "float",
+      "resume_pending": "bool",
+      "stage": "string",
+      "sun_min": "null"
+    },
+    "camera": {
+      "bayer": "null",
+      "binning": "int",
+      "binning_modes": [
+        "int"
+      ],
+      "bits": "int",
+      "choices": [],
+      "controls": [
+        {
+          "id": "string",
+          "label": "string",
+          "log": "bool",
+          "max": "float",
+          "min": "float",
+          "step": "float",
+          "unit": "null|string",
+          "value": "float"
+        }
+      ],
+      "cooler": {
+        "available": "bool",
+        "fan": "null",
+        "heater": "null",
+        "on": "bool",
+        "power_pct": "null",
+        "target_c": "null",
+        "target_max_c": "null",
+        "target_min_c": "null"
+      },
+      "driver": "string",
+      "exposing": "bool",
+      "height": "int",
+      "id": "string",
+      "manual_exposure": "bool",
+      "name": "string",
+      "peak": "float",
+      "picture_ready": "bool",
+      "width": "int"
+    },
+    "camera_gave_up": "null",
+    "capture": {
+      "auto_resume": {
+        "enabled": "bool",
+        "window_min": "int"
+      },
+      "burst": "null",
+      "bursts_total": "null",
+      "calibration": "null",
+      "done": "int",
+      "eta_s": "null",
+      "file": "null",
+      "frames_lost": "null",
+      "home_when_done": "bool",
+      "last_resume": "null",
+      "next_in_s": "null",
+      "paused": "bool",
+      "paused_reason": "null",
+      "phase": "string",
+      "plan": "null",
+      "resume_pending": "null",
+      "resumes": "int",
+      "state": "string",
+      "stopped_early": "null",
+      "stopping": "null",
+      "total": "null"
+    },
+    "colour": {
+      "applied": [
+        "float"
+      ],
+      "b": "float",
+      "mode": "string",
+      "r": "float"
+    },
+    "cooler_off_when_done": "bool",
+    "coronagraph": {
+      "enabled": "bool",
+      "scale": "float"
+    },
+    "darks": {
+      "applied": "bool",
+      "available": "bool",
+      "differs": [
+        "string"
+      ],
+      "exposure_us": "null",
+      "gain": "null",
+      "load_error": "null",
+      "matches_camera": "bool",
+      "name": "null"
+    },
+    "eclipse": "null",
+    "error": "null",
+    "filter_wheel": {
+      "driver": "string",
+      "filter": "string",
+      "filters": [
+        "string"
+      ],
+      "id": "string",
+      "identity": "string",
+      "moving": "bool",
+      "name": "string",
+      "position": "int",
+      "slot_choices": [
+        "int"
+      ],
+      "slots": "int",
+      "stuck": "bool",
+      "target": "null"
+    },
+    "flat_cover": {
+      "brightness": "int",
+      "brightness_max": "int",
+      "cap": "string",
+      "driver": "string",
+      "has_light": "bool",
+      "id": "string",
+      "light_on": "bool",
+      "name": "string",
+      "target_open": "null"
+    },
+    "flats": {
+      "applied": "bool",
+      "available": "bool",
+      "differs": [],
+      "flat_dark": "null",
+      "load_error": "null",
+      "name": "null"
+    },
+    "flip": "null",
+    "flip_rotation": {
+      "active": "bool",
+      "rotate_live": "bool",
+      "rotate_recordings": "bool",
+      "turned_over_from": "null"
+    },
+    "flip_target": "null",
+    "focus": {
+      "best": "null",
+      "best_age_s": "null",
+      "best_err": "null",
+      "enabled": "bool",
+      "history": [],
+      "live": "null",
+      "lucky": "null",
+      "lucky_err": "null",
+      "note": "null"
+    },
+    "focuser": {
+      "autofocus": "null",
+      "backlash": "int",
+      "beep": "bool",
+      "driver": "string",
+      "firmware": "null",
+      "hand_control": "bool",
+      "hardware_max_step": "int",
+      "id": "string",
+      "max_step": "int",
+      "moving": "bool",
+      "name": "string",
+      "position": "int",
+      "reverse": "bool",
+      "setup": "null",
+      "setup_position": "null",
+      "target": "null"
+    },
+    "goto": "null",
+    "guide_params": {
+      "deadband_px": "float",
+      "fast_above_px": "float",
+      "fast_speed": "float",
+      "gain": "float",
+      "pause_while_recording": "bool",
+      "speed": "float",
+      "window_s": "float"
+    },
+    "guiding": {
+      "calibration": "null",
+      "calibration_from": "null",
+      "correction_held": "bool",
+      "dead_reckoning": "bool",
+      "error_px": "null",
+      "held": "bool",
+      "last_forced": "null",
+      "pulses_between": "int",
+      "pulses_capturing": "int",
+      "pulses_forced": "int",
+      "pulses_held": "int",
+      "state": "string",
+      "target": "null"
+    },
+    "last_flip": "null",
+    "mount": {
+      "alt_az": "bool",
+      "at_home": "bool",
+      "auto_sync_site_time": "bool",
+      "can_search_home": "bool",
+      "can_set_site_time": "bool",
+      "can_sync": "bool",
+      "park": "string",
+      "pointing": {
+        "altitude_deg": "null",
+        "azimuth_deg": "null",
+        "dec_deg": "float",
+        "hour_angle_h": "null",
+        "minutes_to_meridian": "null",
+        "ra_hours": "float"
+      },
+      "pointing_offset": "null",
+      "pointing_prompt": "null",
+      "rate": "string",
+      "slew_speeds": [],
+      "tracking": "bool"
+    },
+    "notices": [],
+    "occluder": "null",
+    "optics": {
+      "binning": "int",
+      "effective_focal_mm": "null",
+      "expected_radius_px": "null",
+      "focal_length_mm": "null",
+      "focal_multiplier": "float",
+      "pixel_size_override_um": "null",
+      "pixel_size_source": "string",
+      "pixel_size_um": "float",
+      "scale_arcsec_per_px": "null",
+      "solar_radius_arcsec": "float",
+      "target_radius_arcsec": "float"
+    },
+    "pairing": "null",
+    "power_off": "null",
+    "profile": "string",
+    "rehearsal": "null",
+    "roi": {
+      "height": "int",
+      "limits": {
+        "min_h": "int",
+        "min_w": "int",
+        "step_h": "int",
+        "step_w": "int",
+        "step_x": "int",
+        "step_y": "int"
+      },
+      "sensor_height": "int",
+      "sensor_width": "int",
+      "width": "int",
+      "x": "int",
+      "y": "int"
+    },
+    "rotator": {
+      "angle_deg": "float",
+      "driver": "string",
+      "firmware": "string",
+      "hand_control": "bool",
+      "id": "string",
+      "identity": "string",
+      "label": "null",
+      "max_deg": "float",
+      "min_deg": "float",
+      "moving": "bool",
+      "name": "string",
+      "offset_deg": "float",
+      "reverse": "bool",
+      "sky_pa_deg": "float",
+      "stuck": "bool",
+      "target_deg": "null"
+    },
+    "site": "null",
+    "solve": "null",
+    "sun": {
+      "fit_rms": "null",
+      "partial": "bool",
+      "pos": {
+        "x": "float",
+        "y": "float"
+      },
+      "radius": "float",
+      "radius_from_optics": "null"
+    },
+    "target": {
+      "id": "string",
+      "name": "string"
+    },
+    "tracking": "null"
+  },
+  "status": 200
+}

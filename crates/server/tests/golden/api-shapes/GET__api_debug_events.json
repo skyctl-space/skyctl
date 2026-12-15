@@ -1,0 +1,8 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/debug/events",
+  "route": "GET /api/debug/events",
+  "shape": "array (host)",
+  "status": "2xx",
+  "top_level_only": "the events of the log on the drive: which kinds there are depends on the run"
+}

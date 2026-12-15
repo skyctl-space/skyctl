@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/colour with a body of keys [\"mode\"]",
+  "route": "PUT /api/colour",
+  "shape": {},
+  "status": 200
+}

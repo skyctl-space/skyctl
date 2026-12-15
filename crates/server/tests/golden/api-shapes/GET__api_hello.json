@@ -1,0 +1,17 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/hello",
+  "route": "GET /api/hello",
+  "shape": {
+    "api": "(host)",
+    "auth": "(host)",
+    "box_id": "(host)",
+    "mode": "(host)",
+    "name": "(host)",
+    "ports": "(host)",
+    "setup": "(host)",
+    "version": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "the host name and the addresses of the machine"
+}

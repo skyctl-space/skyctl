@@ -1,27 +1,32 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, FlipSearch, Status } from '../api'
 import { useCard, closeCard } from '../pictureCard'
 import { flipTimeline, FlipMemory, newMemory, remember, stripLabel, searchText, mmss, framingMarker, setFramingMarker, Timeline, Step } from '../flipTimeline'
 import { noun, profileOf } from '../profile'
 import { ErrorLine, useAction } from './ui'
 import { PictureCard } from './PictureCard'
+import { Widget, HudApi } from './Hud'
 import { t as tx } from '../i18n'
 
 /** The manual's section on the flip, and a web search for a person with a connection: the Pi may have none in the field, so the sentences in the list come first. */
 export const MANUAL_URL = 'https://github.com/skyctl-space/skyctl/blob/main/docs/guide/aim.md#meridian-flip'
 export const SEARCH_URL = 'https://www.google.com/search?q=' + encodeURIComponent('what is a meridian flip german equatorial mount')
 
+// what the page saw of the flip and what the person hid live here, not in a component: the overlay is unmounted when the picture is (a selection, a
+// reconnect), and a flip that was hidden must stay hidden when it comes back
+let memory: FlipMemory = newMemory()
+let seen = false
+let dismissedKey: string | null = null
+
 /** Remembers what the page saw of the flip, ticks while there is something to show, and keeps what was dismissed. */
 export function useFlipTimeline(status: Status | null) {
-  const mem = useRef<FlipMemory>(newMemory())
-  const first = useRef(true)
   const [now, setNow] = useState(() => Date.now())
-  const [dismissed, setDismissed] = useState<string | null>(null)
+  const [, force] = useState(0)
   const at = Date.now()
-  mem.current = remember(mem.current, status, at, first.current)
-  if (status) first.current = false
-  const tl = flipTimeline(status, mem.current, at)
-  const live = !!tl || mem.current.finishedAt != null
+  memory = remember(memory, status, at, !seen)
+  if (status) seen = true
+  const tl = flipTimeline(status, memory, at)
+  const live = !!tl || memory.finishedAt != null
   useEffect(() => {
     if (!live) return
     const t = window.setInterval(() => setNow(Date.now()), 1000)
@@ -30,36 +35,39 @@ export function useFlipTimeline(status: Status | null) {
   void now // the tick re-renders so a finished flip leaves after its 30 s
   // the dismissal of a flip that has not ended carries over to its end (it is the same flip); a new flip is a new key
   useEffect(() => {
-    if (dismissed === 'live' && tl && tl.key !== 'live') setDismissed(tl.key)
-    else if (dismissed === 'live' && !tl) setDismissed(null)
-  }, [dismissed, tl?.key]) // eslint-disable-line react-hooks/exhaustive-deps
-  const shown = tl && tl.key !== dismissed ? tl : null
-  return { tl: shown, dismiss: () => tl && setDismissed(tl.key), memory: mem.current }
+    if (dismissedKey === 'live' && tl && tl.key !== 'live') { dismissedKey = tl.key; force((n) => n + 1) }
+    else if (dismissedKey === 'live' && !tl) { dismissedKey = null; force((n) => n + 1) }
+  }, [tl?.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = tl && tl.key !== dismissedKey ? tl : null
+  return { tl: shown, dismiss: () => { if (tl) { dismissedKey = tl.key; force((n) => n + 1) } }, memory }
 }
 
-/** The strip over the top of the picture and, behind a tap on it, the list in a card. Absent when there is no flip to show. */
-export function FlipTimeline({ status }: { status: Status | null }) {
+/**
+ * The one Meridian flip overlay over the picture: a draggable widget (the same one the recording, guiding and mount overlays are, so its place is
+ * kept with theirs) whose one line names the flip first and says the next step with the dots as the progress; a tap opens the six steps in a card.
+ * Absent when there is no flip to show. The card's close button and Escape put the card away and leave the overlay; "Hide this timeline" hides the
+ * overlay for this flip (a new flip shows it again).
+ */
+export function FlipOverlay({ status, w, api }: { status: Status | null; w: ReturnType<HudApi['get']>; api: HudApi }) {
   const { tl, dismiss, memory } = useFlipTimeline(status)
   const marker = tl && tl.view === 'failed' ? framingMarker(status, memory.finishedAt, Date.now()) : null
   const markerKey = JSON.stringify(marker)
   useEffect(() => { setFramingMarker(marker) }, [markerKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => setFramingMarker(null), [])
   const [open, openIt, closeIt] = useCard('flip')
-  const btn = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (open && !tl) closeIt() }, [open, !!tl]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!tl || !status) return null
-  const back = () => { closeIt(); btn.current?.focus() }
+  const back = () => { closeIt(); (document.querySelector('[data-testid="flip-strip"]') as HTMLElement | null)?.focus() }
   return (
     <>
-      <div className="flipbar-wrap">
-        <button ref={btn} type="button" className={tx('fliptimeline.flipbar_tone', { tone: tl.tone })} data-testid="flip-strip" data-view={tl.view} data-step={tl.current + 1} aria-haspopup="dialog" aria-expanded={open}
-          aria-label={stripLabel(tl, open)} title={tx('fliptimeline.meridian_flip_the_steps')} onClick={() => (open ? back() : openIt())}>
+      <Widget id="flipbar" label={tx('hud.meridian_flip')} w={{ ...w, min: true }} api={api} onTap={() => (open ? back() : openIt())} testId="flip-strip" expanded={open} ariaLabel={stripLabel(tl, open)}
+        className={`flipw ${tl.tone}`} attrs={{ 'data-view': tl.view, 'data-step': tl.current + 1, 'aria-haspopup': 'dialog', title: tx('fliptimeline.meridian_flip_the_steps') }}
+        mini={<>
           <span className="fdots" aria-hidden="true">{tl.steps.map((st) => <i key={st.id} className={st.state} />)}</span>
-          <span className="fwords">{tl.words}</span>
+          <span className="fwords">{tl.head}</span>
           {tl.elapsed_s != null && <span className="ftimer">{mmss(tl.elapsed_s)}</span>}
           <svg className={`fchev${open ? ' up' : ''}`} viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
-      </div>
+        </>} />
       {open && <FlipCard status={status} tl={tl} ring={!!marker} onClose={back} dismiss={() => { dismiss(); closeCard('flip') }} />}
     </>
   )
@@ -129,6 +137,7 @@ function FlipCard({ status, tl, ring, onClose, dismiss }: { status: Status; tl: 
                 </div>
                 <span className="sr-only">{STATE_WORD[st.state]}. </span>
                 <p className="hint-text fwhy">{st.why}</p>
+                {st.note && <p className="hint-text fwhy" data-testid="flip-clock-note">{st.note}</p>}
                 {here && st.sub && <p className="hint-text fwhy">{st.sub}</p>}
                 {here && st.id === 'find' && tl.search && (
                   <div className="fsearch">

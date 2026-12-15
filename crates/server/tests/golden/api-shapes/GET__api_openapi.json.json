@@ -1,0 +1,16 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/openapi.json",
+  "route": "GET /api/openapi.json",
+  "shape": {
+    "components": "(host)",
+    "info": "(host)",
+    "openapi": "(host)",
+    "paths": "(host)",
+    "security": "(host)",
+    "servers": "(host)",
+    "tags": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "the OpenAPI document itself: pinned by the four tests of `openapi.rs` and `docs/reference/openapi.json` (a 300 KB shape here would only repeat it)"
+}

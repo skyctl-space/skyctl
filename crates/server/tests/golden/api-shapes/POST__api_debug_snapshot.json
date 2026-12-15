@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/debug/snapshot with a body of keys []",
+  "route": "POST /api/debug/snapshot",
+  "shape": {
+    "note": "string",
+    "png": "string"
+  },
+  "status": 200
+}

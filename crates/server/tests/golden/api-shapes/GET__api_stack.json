@@ -1,0 +1,35 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/stack",
+  "route": "GET /api/stack",
+  "shape": {
+    "calibration": [],
+    "config": {
+      "ap_half": "int",
+      "darks": [],
+      "disc_mask": "bool",
+      "disc_scale": "float",
+      "enabled": "bool",
+      "flat": "null",
+      "float": "bool",
+      "include_unmarked": "bool",
+      "keep_percent": "float",
+      "min_gap_s": "float",
+      "min_structure": "float",
+      "multipoint": "bool",
+      "policy": "string",
+      "search": "int",
+      "telemetry": "bool",
+      "threads": "int"
+    },
+    "restart": {
+      "attempts": "int",
+      "error": "string"
+    },
+    "service": "string",
+    "stacks": [],
+    "status": "null",
+    "total": "int"
+  },
+  "status": 200
+}

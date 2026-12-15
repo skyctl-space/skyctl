@@ -18,11 +18,11 @@
     "enabled": false,
     "flip_min": "float",
     "message": "",
-    "mount_minutes": null,
+    "mount_min": null,
     "record_min": "float",
     "resume_pending": false,
     "stage": "off",
-    "sun_minutes": null
+    "sun_min": null
   },
   "camera": null,
   "camera_gave_up": null,

@@ -1,0 +1,20 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/solver/settings with a body of keys []",
+  "route": "PUT /api/solver/settings",
+  "shape": {
+    "plan": {
+      "bytes": "int",
+      "field_arcmin": "float",
+      "limited": "bool",
+      "recommended_bytes": "int",
+      "recommended_series": [
+        "int"
+      ],
+      "series": [
+        "int"
+      ]
+    }
+  },
+  "status": 200
+}

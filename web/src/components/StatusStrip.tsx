@@ -243,23 +243,21 @@ export function useAskTimeout(asking: unknown, back: () => void) {
   }, [asking])
 }
 
-/** The inline question before a stop (or before ending a paused recording): Keep recording (Keep it paused) is the default focus. Nothing already recorded is ever lost by either. Used by the bar and by Hide controls. */
-export function StopAsk({ status, paused, onKeep, onConfirm }: { status: Status; paused: boolean; onKeep: () => void; onConfirm: () => void }) {
+/** The inline question before a stop: Keep recording is the default focus. Nothing already recorded is lost. (Ending a PAUSED recording asks nothing: it loses nothing and the bar's button ends it at once.) Used by the bar and by Hide controls. */
+export function StopAsk({ status, onKeep, onConfirm }: { status: Status; onKeep: () => void; onConfirm: () => void }) {
   const c = status.capture
   const after = afterText(status)
   const left = c.bursts_total && c.burst != null ? c.bursts_total - c.burst : 0
-  const sub = paused
-    ? `${tx('statusstrip.everything_recorded_so_far_kept')}${left > 0 ? ` ${tx('statusstrip.bursts_still_to_come_not_taken')}` : ''}`
-    : `${tx('statusstrip.everything_recorded_so_far_saved')}${left > 0 ? ` ${tx('statusstrip.bursts_to_come_not_taken', { count: left })}` : ''}`
-  const title = paused ? tx('statusstrip.end_the_recording') : tx('statusstrip.stop_recording')
+  const sub = `${tx('statusstrip.everything_recorded_so_far_saved')}${left > 0 ? ` ${tx('statusstrip.bursts_to_come_not_taken', { count: left })}` : ''}`
+  const title = tx('statusstrip.stop_recording')
   return (
     <div className="recbar confirm" role="alertdialog" aria-label={title}>
       <div className="rec-text">
         <b>{title}</b>
         <span className="muted rec-sub">{sub}{after || c.home_when_done ? tx('statusstrip.a_stop_does_not_do') : ''}</span>
       </div>
-      <button type="button" className="quick-rec" autoFocus onClick={onKeep}>{paused ? tx('statusstrip.keep_it_paused') : tx('statusstrip.keep_recording')}</button>
-      <button type="button" className={paused ? undefined : 'danger'} onClick={onConfirm}>{paused ? tx('statusstrip.end_recording') : tx('statusstrip.stop')}</button>
+      <button type="button" className="quick-rec" autoFocus onClick={onKeep}>{tx('statusstrip.keep_recording')}</button>
+      <button type="button" className="danger" onClick={onConfirm}>{tx('statusstrip.stop')}</button>
     </div>
   )
 }
@@ -273,7 +271,7 @@ export function FullRecStop({ status, onStop }: { status: Status; onStop: () => 
   const [asking, setAsking] = useState(false)
   useAskTimeout(asking, () => setAsking(false))
   useEffect(() => { if (c.state === 'idle') setAsking(false) }, [c.state])
-  if (asking) return <div className="fullrec-ask"><StopAsk status={status} paused={false} onKeep={() => setAsking(false)} onConfirm={() => { setAsking(false); onStop() }} /></div>
+  if (asking) return <div className="fullrec-ask"><StopAsk status={status} onKeep={() => setAsking(false)} onConfirm={() => { setAsking(false); onStop() }} /></div>
   return (
     <button type="button" className="fullrec" onClick={() => (stopAsks(status) ? setAsking(true) : onStop())}><ToneIcon tone="rec" size={12} /> {c.state === 'flushing' ? tx('statusstrip.saving') : tx('statusstrip.recording')}{c.total ? ` ${c.done}/${c.total}` : ` ${c.done}`}{' '}{tx('statusstrip.stop_2')}</button>
   )
@@ -285,16 +283,16 @@ export function FullRecStop({ status, onStop }: { status: Status; onStop: () => 
  */
 function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   const c = status.capture
-  const [asking, setAsking] = useState<'stop' | 'paused' | null>(null)
-  useAskTimeout(asking, () => setAsking(null))
+  const [asking, setAsking] = useState(false)
+  useAskTimeout(asking, () => setAsking(false))
   const stopping = c.stopping ?? null
   const running = ['single', 'sequence', 'bursts', 'flats'].includes(c.state)
-  useEffect(() => { if (!running && !c.paused) setAsking(null) }, [running, c.paused])
+  useEffect(() => { if (!running && !c.paused) setAsking(false) }, [running, c.paused])
   const pause = () => { api('POST', '/capture/pause').catch((e) => reportError(e, tx('statusstrip.pause'))) }
   const after = afterText(status)
   const burstText = c.burst != null ? (c.bursts_total ? tx('statusstrip.burst_of_total', { burst: c.burst, total: c.bursts_total }) : tx('statusstrip.burst_n', { burst: c.burst })) : ''
 
-  if (asking) return <StopAsk status={status} paused={asking === 'paused'} onKeep={() => setAsking(null)} onConfirm={() => { setAsking(null); onStop() }} />
+  if (asking) return <StopAsk status={status} onKeep={() => setAsking(false)} onConfirm={() => { setAsking(false); onStop() }} />
   const rp = c.resume_pending
   if (rp && !running && !stopping && c.state !== 'flushing') {
     return (
@@ -309,7 +307,7 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
       <div className="recbar paused" role="status">
         <div className="rec-text">{rich('statusstrip.recording_paused')}{' '}<span className="muted rec-sub">{c.paused_reason ?? ''}{c.paused_reason === 'paused by you' ? tx('statusstrip.resume_carries_on_with_the') : tx('statusstrip.starts_again_by_itself_when')}</span></div>
         {c.paused_reason === 'paused by you' && <button type="button" className="quick-rec" onClick={() => api('POST', '/capture/resume').catch((e) => reportError(e, tx('statusstrip.resume')))}>{tx('statusstrip.resume')}</button>}
-        <button type="button" onClick={() => setAsking('paused')}>{tx('statusstrip.end_recording')}</button>
+        <button type="button" onClick={onStop}>{tx('statusstrip.end_recording')}</button>
       </div>
     )
   }
@@ -345,7 +343,7 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   const fraction = planFraction(c)
   return (
     <div className="recbar">
-      <button type="button" className="rec-stop" aria-label={tx('statusstrip.stop')} onClick={() => (confirms ? setAsking('stop') : onStop())}><RecordGlyph stop fraction={fraction} pulse /></button>
+      <button type="button" className="rec-stop" aria-label={tx('statusstrip.stop')} onClick={() => (confirms ? setAsking(true) : onStop())}><RecordGlyph stop fraction={fraction} pulse /></button>
       <div className="rec-text">
         <b>{c.state === 'flats' ? tx('statusstrip.flats') : tx('statusstrip.recording')}</b>
         <span className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</span><span className="cl">{tx('statusstrip.frames')}</span>

@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/catalog/export with a body of keys [\"path\"]",
+  "route": "POST /api/catalog/export",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

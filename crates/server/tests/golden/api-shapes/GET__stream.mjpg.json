@@ -1,0 +1,7 @@
+{
+  "content_type": "multipart/x-mixed-replace",
+  "request": "GET /stream.mjpg",
+  "route": "GET /stream.mjpg",
+  "shape": "null",
+  "status": 200
+}

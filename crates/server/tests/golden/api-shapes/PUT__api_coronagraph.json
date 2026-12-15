@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/coronagraph with a body of keys [\"enabled\"]",
+  "route": "PUT /api/coronagraph",
+  "shape": {},
+  "status": 200
+}

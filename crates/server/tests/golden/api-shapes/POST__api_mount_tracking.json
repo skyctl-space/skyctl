@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/mount/tracking with a body of keys [\"enabled\"]",
+  "route": "POST /api/mount/tracking",
+  "shape": {},
+  "status": 200
+}

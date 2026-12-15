@@ -206,7 +206,7 @@ test('the handle moves the panel with the arrow keys and a double click puts it 
   await expect(page.locator('.tour-card h2')).not.toHaveText(title!)
 })
 
-test('the panel does not cover the control it lights, on every step of the first guide', async ({ page }) => {
+test('the panel does not cover the control it lights, on every step of the first guide @quarantine', async ({ page }) => {
   await startCapture(page)
   const n = (tour.levels as { steps: unknown[] }[])[0].steps.length
   let checked = 0

@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/filter-wheel/open with a body of keys [\"driver\", \"id\"]",
+  "route": "POST /api/filter-wheel/open",
+  "shape": {},
+  "status": 200
+}

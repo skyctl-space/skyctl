@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/optics with a body of keys [\"binning\", \"focal_length_mm\", \"focal_multiplier\"]",
+  "route": "PUT /api/optics",
+  "shape": {},
+  "status": 200
+}
