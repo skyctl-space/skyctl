@@ -303,7 +303,7 @@ impl Storage {
             }
             if p.starts_with(st) {
                 let own_name = p.strip_prefix(st).ok().and_then(|r| r.components().next()).and_then(|c| c.as_os_str().to_str().map(str::to_string)).unwrap_or_default();
-                if matches!(own_name.as_str(), "auth.json" | "reset-code.json" | "audit") || own_name.starts_with("auth.") {
+                if matches!(own_name.as_str(), "auth.json" | "reset-code.json" | "audit" | "local-read-token" | "env-password-imported") || own_name.starts_with("auth.") {
                     return true;
                 }
                 if !p.starts_with(&internal) && !p.starts_with(&current) {

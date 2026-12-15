@@ -213,7 +213,7 @@ mod tests {
         assert_eq!(reset_password(&d), 0);
         let text = std::fs::read_to_string(d.join(reset::FILE)).unwrap();
         assert!(text.contains("hash"));
-        let audit = std::fs::read_dir(audit_dir(&d)).unwrap().flatten().map(|e| std::fs::read_to_string(e.path()).unwrap_or_default()).collect::<String>();
-        assert!(audit.contains("security.reset_code_issued"));
+        let page = Audit::open(&audit_dir(&d)).read(0, 10);
+        assert!(page.events.iter().any(|e| e["event"] == "security.reset_code_issued"), "{:?}", page.events);
     }
 }

@@ -50,6 +50,8 @@ pub const ANON_BODY_LIMIT: u64 = 4096;
 const BASIC_OK_FOR: Duration = Duration::from_secs(600);
 const BASIC_WRONG_FOR: Duration = Duration::from_secs(60);
 pub const MAX_LABEL_CHARS: usize = 40;
+/// The file in the state folder (0600, the service's account) that holds the read-only token for the box's own tools (review 3 of #507, F1).
+pub const LOCAL_TOKEN_FILE: &str = "local-read-token";
 /// Written in the state folder when `SKYCTL_PASSWORD` has been imported: from then on the variable is never imported again.
 pub const ENV_IMPORTED_MARKER: &str = "env-password-imported";
 /// A token that a pairing gives (`token: true`) ends after this many days, like a paired session that is not used (review of #507, M2).
@@ -66,6 +68,8 @@ pub enum PKind {
     Session,
     Token,
     Basic,
+    /// The read-only token the box writes at each start for its own tools (`<state>/local-read-token`): `read` and `debug` routes, GET only.
+    LocalRead,
 }
 
 /// Who is calling, as the middleware decided. Put in the request's extensions.
@@ -107,6 +111,7 @@ impl Principal {
             PKind::Session => "session",
             PKind::Token => "token",
             PKind::Basic => "basic",
+            PKind::LocalRead => "local-read",
         }
     }
     fn actor(&self) -> Option<Actor> {
@@ -184,6 +189,8 @@ pub struct Access {
     env_password_set: AtomicBool,
     /// Raised by every password set, change, removal and reset: a socket opened with HTTP Basic is alive only while it is the value it was checked at.
     password_gen: AtomicU64,
+    /// SHA-256 of the current local read-only token (see [`LOCAL_TOKEN_FILE`]); memory only, new at every start and at every password change.
+    local_read: Mutex<String>,
     /// `SKYCTL_TEST_NO_REMINDER=1` (the browser tests' default server only): an open box says `reminder: false`, so the chip and the gear's dot stay away.
     no_reminder: bool,
 }
@@ -217,7 +224,7 @@ pub fn is_api_path(path: &str) -> bool {
 
 impl Access {
     pub fn new(state_dir: &std::path::Path, journal: Arc<crate::journal::Journal>) -> Arc<Access> {
-        Arc::new(Access {
+        let acc = Arc::new(Access {
             store: Store::open(state_dir),
             limiter: Limiter::default(),
             pairing: Pairing::default(),
@@ -231,9 +238,13 @@ impl Access {
             basic_seen: Mutex::new(HashMap::new()),
             env_password_set: AtomicBool::new(false),
             password_gen: AtomicU64::new(0),
+            local_read: Mutex::new(String::new()),
             // only on a test server (SKYCTL_TEST_ROUTES=1): a production box never hides its "no password" reminder (review 2 of #507, N8)
             no_reminder: reminder_hidden(std::env::var("SKYCTL_TEST_NO_REMINDER").ok().as_deref(), crate::api::Options::from_env().test_routes),
-        })
+        });
+        // a new read-only token for the box's own tools at every start
+        acc.rotate_local_token();
+        acc
     }
 
     /// A box with its own folder and its own journal, with no password (the tests).
@@ -265,6 +276,7 @@ impl Access {
             (PKind::Open, _) => self.store.is_open(),
             (PKind::Basic, Some(id)) => !self.store.is_open() && id == format!("basic@{}", self.password_gen.load(Ordering::SeqCst)),
             (PKind::Basic, None) => !self.store.is_open(),
+            (PKind::LocalRead, Some(id)) => id == self.local_read_id(),
             _ => true,
         }
     }
@@ -438,11 +450,36 @@ impl Access {
         self.blocking(move |_| skyctl_access::store::hash_password(&pw)).await
     }
 
+    /// A password was set, changed, removed or reset: what Basic had proved is forgotten (the cache first, THEN the generation, so that no request can
+    /// land between the two with the old password and the new generation, review 3 of #507, F4), and the box's own read-only token is replaced.
     fn forget_basic(&self) {
-        self.password_gen.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut m) = self.basic_seen.lock() {
             m.clear();
         }
+        self.password_gen.fetch_add(1, Ordering::SeqCst);
+        self.rotate_local_token();
+    }
+
+    /// Makes a new read-only token for the box's own tools and writes it to `<state>/local-read-token` (0600, the service's account). Valid for `read` and
+    /// `debug` routes, GET only, never for anything that changes anything; new at every start and at every password change or reset. The network
+    /// cannot have it: only an account that can read the state folder (root, the service) does.
+    pub fn rotate_local_token(&self) {
+        let secret = format!("sk_r_{}", skyctl_access::new_secret());
+        if let Err(e) = skyctl_access::store::write_private(&self.store.dir().join(LOCAL_TOKEN_FILE), secret.as_bytes()) {
+            log::warn!("the local read-only token could not be written: {e}");
+        }
+        if let Ok(mut h) = self.local_read.lock() {
+            *h = skyctl_access::sha_hex(&secret);
+        }
+    }
+
+    fn local_read_id(&self) -> String {
+        self.local_read.lock().map(|h| h.chars().take(12).collect()).unwrap_or_default()
+    }
+
+    fn is_local_read(&self, token: &str) -> bool {
+        let h = skyctl_access::sha_hex(token);
+        self.local_read.lock().is_ok_and(|cur| !cur.is_empty() && skyctl_access::ct_eq(cur.as_bytes(), h.as_bytes()))
     }
 }
 
@@ -487,10 +524,17 @@ pub fn split_host(authority: &str) -> String {
 
 // ---------------------------------------------------------------------------------------------------------------------------------- responses
 
-fn too_many(wait: Duration) -> Response {
+/// 429: the wait, and WHY. When the wait is the box-wide pace (many wrong guesses from many addresses, not this client's own), the message says so and
+/// points the owner to a device that is signed in or to the reset code (review 3 of #507, N2).
+fn too_many_for(acc: &Access, address: &str, wait: Duration) -> Response {
+    let throttled = acc.limiter.throttled(Instant::now()) && acc.limiter.own_wait(address, Instant::now()).is_none();
+    too_many(wait, throttled)
+}
+
+fn too_many(wait: Duration, throttled: bool) -> Response {
     let secs = (wait.as_secs() + u64::from(wait.subsec_nanos() > 0)).max(1);
     let seconds = secs.to_string();
-    let text = crate::msg::keyed("error.access.too_many_tries", &[("seconds", seconds)]);
+    let text = crate::msg::keyed(if throttled { "error.access.throttled" } else { "error.access.too_many_tries" }, &[("seconds", seconds)]);
     let mut body = error_body(&text);
     body["retry_after_s"] = json!(secs);
     let mut r = (StatusCode::TOO_MANY_REQUESTS, Json(body)).into_response();
@@ -570,7 +614,11 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
     let now = skyctl_access::unix_now();
     let auth = h.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok());
     if let Some(t) = auth.and_then(|a| a.strip_prefix("Bearer ")) {
-        if let Some(i) = acc.store.token_by_secret(t.trim(), now) {
+        if t.trim().starts_with("sk_r_") {
+            if acc.is_local_read(t.trim()) {
+                return Auth::Who(Principal { kind: PKind::LocalRead, role: Some(Role::Device), id: Some(acc.local_read_id()), label: "this box's tools (read only)".into(), ambient: false });
+            }
+        } else if let Some(i) = acc.store.token_by_secret(t.trim(), now) {
             return Auth::Who(Principal::from_identity(&i, false));
         }
     }
@@ -689,6 +737,8 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     let path = uri.path().to_string();
     let host_header = headers.get(header::HOST).and_then(|v| v.to_str().ok()).map(str::to_string);
     let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()).map(str::to_string);
+    // two Origin headers, or one that is not visible ASCII, are not what a browser sends: refused (review 3 of #507, F3)
+    let bad_origin = headers.get_all(header::ORIGIN).iter().count() > 1 || headers.get_all(header::ORIGIN).iter().any(|v| v.to_str().is_err());
     let address = peer(&req).map_or_else(|| "unknown".to_string(), |p| p.ip().to_string());
     let conn = Conn { address, secure: req.extensions().get::<Https>().is_some(), host: host_header.clone().unwrap_or_default() };
 
@@ -708,6 +758,9 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
                 return deny(StatusCode::MISDIRECTED_REQUEST, "error.access.host_not_allowed", &[("host", String::new())]);
             }
         }
+    }
+    if bad_origin {
+        return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
     }
     // 2. CORS: only a page an admin listed gets an answer a browser will read
     if method == Method::OPTIONS {
@@ -731,7 +784,7 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     let resolved = acc.resolve(&method, &path);
     let who = match authenticate(&acc, &method, &uri, &headers, &conn, &resolved).await {
         Auth::Who(p) => p,
-        Auth::Limited(wait) => return too_many(wait),
+        Auth::Limited(wait) => return too_many_for(&acc, &conn.address, wait),
         Auth::Busy => return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]),
     };
 
@@ -766,6 +819,11 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
             }
             return deny(StatusCode::FORBIDDEN, "error.access.admin_only", &[]);
         }
+    }
+
+    // the box's own read-only token reads and nothing else: GET (or HEAD) of a route tagged read or debug, whatever its role says
+    if who.kind == PKind::LocalRead && !resolved.public && !resolved.page && !(matches!(method, Method::GET | Method::HEAD) && matches!(resolved.tag.as_deref(), Some("read") | Some("debug"))) {
+        return deny(StatusCode::FORBIDDEN, "error.access.local_read_only", &[]);
     }
 
     // bodies are small where nobody has signed in (a few KiB: a password, a code) and where JSON is read (1 MB), whatever they say about their
@@ -854,7 +912,7 @@ pub async fn login(State(st): State<AppState>, Extension(conn): Extension<Conn>,
     let Ok(label) = clean_label(&b.label, "Browser") else { return deny(StatusCode::BAD_REQUEST, "error.access.label_invalid", &[("max", MAX_LABEL_CHARS.to_string())]) };
     let tr = match acc.limiter.begin(&conn.address, Instant::now(), true) {
         Ok(t) => t,
-        Err(wait) => return too_many(wait),
+        Err(wait) => return too_many_for(&acc, &conn.address, wait),
     };
     let Some(ok) = acc.verify(&b.password).await else {
         acc.limiter.release(tr);
@@ -941,7 +999,7 @@ pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension
         // from it (review 2 of #507, N2)
         let tr = match acc.limiter.begin(&conn.address, now_i, false) {
             Ok(t) => t,
-            Err(wait) => return too_many(wait),
+            Err(wait) => return too_many_for(&acc, &conn.address, wait),
         };
         // looked at here, used up only after the new password is hashed and saved: a busy box must not eat the owner's code (review of #507, M5)
         if !skyctl_access::reset::check_code(acc.store.dir(), code, skyctl_access::unix_now()) {
@@ -965,7 +1023,7 @@ pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension
         let Some(current) = b.current.as_deref() else { return deny(StatusCode::BAD_REQUEST, "error.access.current_needed", &[]) };
         let tr = match acc.limiter.begin(&conn.address, now_i, false) {
             Ok(t) => t,
-            Err(wait) => return too_many(wait),
+            Err(wait) => return too_many_for(&acc, &conn.address, wait),
         };
         let Some(ok) = acc.verify(current).await else {
             acc.limiter.release(tr);
@@ -1047,7 +1105,7 @@ pub async fn delete_password(State(st): State<AppState>, Extension(conn): Extens
     }
     let tr = match acc.limiter.begin(&conn.address, Instant::now(), false) {
         Ok(t) => t,
-        Err(wait) => return too_many(wait),
+        Err(wait) => return too_many_for(&acc, &conn.address, wait),
     };
     let Some(ok) = acc.verify(&b.current).await else {
         acc.limiter.release(tr);
@@ -1169,7 +1227,7 @@ pub async fn pair(State(st): State<AppState>, Extension(conn): Extension<Conn>, 
     let now = Instant::now();
     let tr = match acc.limiter.begin(&conn.address, now, true) {
         Ok(t) => t,
-        Err(wait) => return too_many(wait),
+        Err(wait) => return too_many_for(&acc, &conn.address, wait),
     };
     let claimed = match (&b.code, &b.secret) {
         (Some(c), _) => acc.pairing.claim_code(c.trim(), now),

@@ -197,6 +197,12 @@ impl Limiter {
         }
     }
 
+    /// How long this address waits because of ITS OWN failures (a block or a delay), not because of the box-wide pace.
+    pub fn own_wait(&self, address: &str, now: Instant) -> Option<Duration> {
+        let g = self.lock();
+        g.by_address.get(&key_of(address)).and_then(|e| wait_of(e.blocked_until, now).into_iter().chain(wait_of(e.not_before, now)).max())
+    }
+
     /// A wrong guess from this address (counted without a [`Try`]: tests, and what the caller has no try for).
     pub fn failure(&self, address: &str, now: Instant) -> Failed {
         let key = key_of(address);

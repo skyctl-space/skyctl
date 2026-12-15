@@ -796,7 +796,7 @@ async fn the_environment_password_is_imported_once_and_then_ignored() {
     assert!(t.acc.store.verify_password("from the environment") && !t.acc.store.verify_password("a changed value"));
     // it can be signed in to like any other
     assert_eq!(t.send("POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": "from the environment" }))).await.status, StatusCode::OK);
-    let log = std::fs::read_to_string(std::fs::read_dir(t.acc.audit.dir()).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "jsonl")).unwrap()).unwrap();
+    let log = read_all_files(t.acc.audit.dir());
     assert!(log.contains("security.password_imported") && !log.contains("from the environment"));
     // nothing imported from an empty value
     let none = boxed("import-none");
@@ -1771,4 +1771,137 @@ async fn the_archive_the_list_and_the_search_never_follow_a_link_out_of_the_capt
     assert!(!seen.contains("argon2"));
     // the one door, directly
     assert!(t.h.status.borrow().capture.state == "idle");
+}
+
+// ====================================================================================================================================
+// third review of #507: F1, F3, N2 (the reason in the 429)
+
+fn local_token(t: &T) -> String {
+    std::fs::read_to_string(t.acc.store.dir().join(crate::access_http::LOCAL_TOKEN_FILE)).expect("the box writes its tools' token at start").trim().to_string()
+}
+
+#[tokio::test]
+async fn the_boxs_own_tools_read_with_a_local_token_that_can_do_nothing_else() {
+    let t = boxed("f1");
+    let admin = t.set_password(PW).await;
+    let tok = local_token(&t);
+    assert!(tok.starts_with("sk_r_"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(t.acc.store.dir().join(crate::access_http::LOCAL_TOKEN_FILE)).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    let bearer = format!("Bearer {tok}");
+    // it reads what the tools need, from any address (the credential is the proof, not the address)
+    for p in ["/api/status", "/api/debug/state", "/api/debug/events", "/api/auth/me", "/api/debug/logs"] {
+        let r = t.from("203.0.113.5", "GET", p, &[("authorization", bearer.as_str())], None).await;
+        assert_eq!(r.status, StatusCode::OK, "GET {p}: {}", r.text);
+    }
+    assert_eq!(t.send("GET", "/api/auth/me", &[("authorization", bearer.as_str())], None).await.json["kind"], "local-read");
+    // and nothing else: every route of the table, by the tag and the method
+    let stub = stub_router(t.acc.clone());
+    for ri in crate::openapi::route_table() {
+        let r = send_to(&stub, &ri.method, &concrete(&ri.path), &[("authorization", bearer.as_str())], None, "10.0.0.9", false).await;
+        let reads = ri.method == "GET" && matches!(ri.tag.as_str(), "read" | "debug");
+        let want = if ri.public || reads { 200 } else { 403 };
+        assert_eq!(r.status.as_u16(), want, "{} {} with the local token", ri.method, ri.path);
+    }
+    for (m, p) in [("POST", "/api/notices/ack"), ("PUT", "/api/preview"), ("POST", "/api/debug/snapshot"), ("POST", "/api/auth/ws-ticket"), ("GET", "/api/auth/sessions"), ("GET", "/api/audit"), ("POST", "/api/mount/slew"), ("POST", "/api/files/delete")] {
+        let r = t.send(m, p, &[("authorization", bearer.as_str())], Some(json!({ "confirm": true, "stretch": true }))).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{m} {p}: {}", r.text);
+    }
+    // a wrong one is nobody; a device token or a password is not mistaken for it
+    assert_eq!(t.send("GET", "/api/status", &[("authorization", "Bearer sk_r_nonsense")], None).await.status, StatusCode::UNAUTHORIZED);
+    // it is the box's own: never served, listed, archived or put in an answer
+    let phone = t.pair(&admin, "phone").await;
+    let mut answers = String::new();
+    for p in ["/files/local-read-token", "/api/files/list?path=", "/api/files/search?q=local", "/api/auth/sessions", "/api/auth/tokens", "/api/status", "/api/debug/state"] {
+        let r = t.browser(&admin, "GET", p, None).await;
+        answers += &r.text;
+        let r = t.send("GET", p, &[("cookie", &phone)], None).await;
+        answers += &r.text;
+    }
+    assert!(!answers.contains(&tok) && !answers.contains("sk_r_"), "the local token is in an answer");
+    assert!(t.h.status.borrow().capture.state == "idle");
+    assert!(t.acc.audit.read(0, 100).events.iter().all(|e| !e.to_string().contains("sk_r_")));
+    // a password change (or a reset) replaces it: the old one is dead, the file holds a new one
+    assert_eq!(t.browser(&admin, "PUT", "/api/auth/password", Some(json!({ "new": "a different password", "current": PW }))).await.status, StatusCode::OK);
+    assert_eq!(t.send("GET", "/api/status", &[("authorization", bearer.as_str())], None).await.status, StatusCode::UNAUTHORIZED);
+    let fresh = local_token(&t);
+    assert_ne!(fresh, tok);
+    assert_eq!(t.send("GET", "/api/status", &[("authorization", &format!("Bearer {fresh}"))], None).await.status, StatusCode::OK);
+    // a new start makes a new one too
+    let again = Access::new(t.acc.store.dir(), t.h.journal.clone());
+    assert_ne!(std::fs::read_to_string(again.store.dir().join(crate::access_http::LOCAL_TOKEN_FILE)).unwrap().trim(), fresh);
+}
+
+#[tokio::test]
+async fn the_local_token_closes_its_open_socket_when_it_is_replaced_and_is_protected_like_auth_json() {
+    let t = boxed("f1-ws");
+    t.set_password(PW).await;
+    let addr = serve_real(&t).await;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let mut rq = format!("ws://{addr}/api/ws").into_client_request().unwrap();
+    rq.headers_mut().insert("authorization", format!("Bearer {}", local_token(&t)).parse().unwrap());
+    let (mut ws, _) = tokio_tungstenite::connect_async(rq).await.expect("a socket for the box's tools");
+    t.acc.rotate_local_token();
+    assert!(ws_ended(&mut ws).await, "the socket of the replaced token closes");
+    assert!(t.h.status.borrow().capture.state == "idle");
+    // protected like the other secrets of the state folder
+    let st = t.acc.store.dir().to_path_buf();
+    let storage = crate::storage::Storage::load(t.dir.join("cfg2.json"), t.dir.join("data"));
+    storage.protect(&st);
+    assert!(storage.is_protected(&st.join("local-read-token")) && storage.is_protected(&st.join("auth.json")));
+}
+
+#[tokio::test]
+async fn two_origin_headers_or_one_that_is_not_ascii_are_refused() {
+    let t = boxed("f3");
+    for open_box in [true, false] {
+        if !open_box {
+            t.set_password(PW).await;
+        }
+        let base = |t: &T| {
+            let mut rq = axum::http::Request::builder().method("GET").uri("/api/hello").header("host", HOST).body(Body::empty()).unwrap();
+            rq.extensions_mut().insert(ConnectInfo(SocketAddr::new("10.0.0.2".parse().unwrap(), 5)));
+            let _ = t;
+            rq
+        };
+        let mut two = base(&t);
+        two.headers_mut().append("origin", ORIGIN.parse().unwrap());
+        two.headers_mut().append("origin", "http://evil.example".parse().unwrap());
+        assert_eq!(t.app.clone().oneshot(two).await.unwrap().status(), StatusCode::FORBIDDEN, "two Origin headers (open box: {open_box})");
+        let mut odd = base(&t);
+        odd.headers_mut().insert("origin", axum::http::HeaderValue::from_bytes(b"http://localhost:8080\xff").unwrap());
+        assert_eq!(t.app.clone().oneshot(odd).await.unwrap().status(), StatusCode::FORBIDDEN, "an Origin that is not ASCII (open box: {open_box})");
+        let mut one = base(&t);
+        one.headers_mut().append("origin", ORIGIN.parse().unwrap());
+        assert_eq!(t.app.clone().oneshot(one).await.unwrap().status(), StatusCode::OK, "one good Origin is fine");
+    }
+}
+
+#[tokio::test]
+async fn a_429_says_why_when_it_is_the_box_wide_pace_and_not_the_clients_own_wait() {
+    let t = boxed("n2-msg");
+    t.set_password(PW).await;
+    for i in 0..30 {
+        t.acc.limiter.failure(&format!("10.7.0.{i}"), std::time::Instant::now());
+    }
+    // the first stranger takes the pace; the next is told it is the box-wide throttle and what to do
+    let _ = t.from("198.51.100.1", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": "a wrong guess" }))).await;
+    let r = t.from("198.51.100.2", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(r.json["key"], "error.access.throttled", "{}", r.json);
+    assert!(r.json["error"].as_str().unwrap().contains("already signed in") && r.json["error"].as_str().unwrap().contains("reset code"));
+    assert!(r.json["retry_after_s"].as_u64().unwrap() >= 1);
+    let p = t.from("198.51.100.3", "POST", "/api/auth/pair", &[], Some(json!({ "code": "123456" }))).await;
+    assert_eq!((p.status, p.json["key"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("error.access.throttled")), "pairing says it too");
+    // a client that is slow because of ITS OWN wrong guesses is told that, not blamed on the box
+    let t2 = boxed("n2-own");
+    t2.set_password(PW).await;
+    for _ in 0..6 {
+        t2.from("198.51.100.9", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": "wrong" }))).await;
+    }
+    let own = t2.from("198.51.100.9", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await;
+    assert_eq!((own.status, own.json["key"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("error.access.too_many_tries")));
 }
