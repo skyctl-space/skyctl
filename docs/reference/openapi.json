@@ -22,6 +22,10 @@
           "reminder": {
             "description": "Nobody is signed in yet and the page shows its reminder (the chip `No password · Set one`, the gear's dot): true while the box is open.",
             "type": "boolean"
+          },
+          "throttled": {
+            "description": "Sign-in is being throttled: many wrong guesses from many addresses spent the box's budget, so it lets one try through every 5 seconds (the box itself and a device that already signed in are not held). The page says so instead of letting a right password fail without a reason.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -29,7 +33,8 @@
           "locked",
           "mode",
           "open",
-          "reminder"
+          "reminder",
+          "throttled"
         ],
         "type": "object"
       },
@@ -5331,7 +5336,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/box/hostname": {
@@ -5406,7 +5413,9 @@
         "tags": [
           "read"
         ],
-        "x-safety": "read"
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/box/timezone": {
@@ -5448,7 +5457,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/calibration": {
@@ -7314,7 +7325,9 @@
         "tags": [
           "test"
         ],
-        "x-safety": "test"
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/debug/sim-camera-drop": {
@@ -11150,7 +11163,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/site/handshake/check": {
@@ -11192,7 +11207,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/solve": {
