@@ -22,7 +22,10 @@
 |---|---|
 | `SKYCTL_BIND` | Address and port for plain HTTP (default `0.0.0.0:8080`) |
 | `SKYCTL_DATA_DIR` | Default capture folder on the SD card. A drive chosen in the UI takes precedence |
-| `SKYCTL_PASSWORD` | Password for the UI and API (HTTP Basic, any user name). On a plain http page the password is not encrypted: use it on a network you trust |
+| `SKYCTL_PASSWORD` | A password to import ONCE as the box's password (it is hashed into `auth.json`; delete the line afterwards: the variable is ignored from then on). Passwords are set and changed in Settings, Security ([API](api.md#security-passwords-sessions-devices-tokens)). On a plain http page the password is not encrypted: use it on a network you trust |
+| `SKYCTL_STATE_DIR` | The folder of `auth.json` (password, sessions, tokens), `reset-code.json` and `audit/` (default: the folder of the settings file, `/var/lib/skyctl`) |
+| `SKYCTL_ALLOWED_HOSTS` | More host names the box answers to, comma separated (it answers to its own name, `<name>.local`, `localhost` and any IP address; any other `Host` is refused: DNS rebinding) |
+| `SKYCTL_TEST_NO_REMINDER` | `1` on the browser tests' default server only: an open box says `reminder: false`, so the "No password" chip stays away |
 | `SKYCTL_CONFIG`, `SKYCTL_WEB_DIR` | The settings file and the folder of the web UI (the service runs in `/var/lib/skyctl`, so the default `skyctl.json` lands there; the package sets the web folder) |
 
 ### Names from before the rename

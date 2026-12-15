@@ -75,6 +75,11 @@ _MOUNT_SITE = re.compile(r":S(?:[Ll][AaOo]|[tg])[^#\"\\]*#")
 _MAC = re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b")
 _COORD = re.compile(r"(?i)\b(lat(?:itude)?|lon(?:g(?:itude)?)?)(\"?\s*[:=]\s*)-?\d+(?:\.\d+)?")
 _SECRET = re.compile(r"(?i)(password|token|ble_token|secret)(\"?\s*[:=]\s*)\"?[^\s\",}]+")
+# what the access code keeps (ADRs 0064 to 0067): a token, a password hash, a session cookie. The bundle never reads auth.json, reset-code.json or audit/;
+# this is the second lock, for a line that quotes one
+_TOKEN = re.compile(r"\bsk_[a-z]_[A-Za-z0-9_-]{16,}")
+_ARGON = re.compile(r"\$argon2[a-z0-9]*\$[^\s\",}]+")
+_COOKIE = re.compile(r"(?i)(skyctl_session=)[^\s;\",}]+")
 _SERIAL_IN_PATH = re.compile(r"(usb-[A-Za-z0-9_.]+?)_([A-Za-z0-9]{4,})-if")
 
 
@@ -88,7 +93,7 @@ _SKY_TEXT = re.compile(r"(?i)(?<![A-Za-z])(altitude|azimuth|hour[ _]angle|meridi
 #  - a number that is the site in disguise (ADR-free rule, issue 479): with the time (which the bundle must keep) the hour angle gives the
 #    longitude (longitude = LST - RA - GMST), the Sun's altitude with its declination gives the latitude, and the minutes to the meridian give
 #    the longitude again. What stays: the side of the pier, durations, residuals, flags, RA and Dec (the sky, the same everywhere).
-_SECRET_KEY = re.compile(r"(?i)(^|_)(latitude|longitude|lat|lon|lng|elevation|ssid|psk|password|passwd|passphrase|token|secret|credentials?|address|mac|bssid|uuid)(_|$)|^site$|(^|_)serials?$|serial_?(number|no)|ble_?(address|token)|(password|token|secret)")
+_SECRET_KEY = re.compile(r"(?i)(^|_)(latitude|longitude|lat|lon|lng|elevation|ssid|psk|password|passwd|passphrase|token|secret|credentials?|address|mac|bssid|uuid)(_|$)|^site$|(^|_)serials?$|serial_?(number|no)|ble_?(address|token)|(password|token|secret)|(^|_)(hash|cookie|authorization)(_|$)|reset_?code|pairing_?code|tailscale_identities")
 _SKY_KEY = re.compile(r"(?i)hour_?angle|(^|_)ha(_|$)|altitude|azimuth|meridian|sidereal|(^|_)lst(_|$)|(^|_)(alt|az)(_|$)")
 _LIMIT_KEY = re.compile(r"(?i)limit|(^|_)(min|max)_")  # a setting such as "min_altitude_deg" is a number the owner chose, not where the box is
 
@@ -109,6 +114,9 @@ def redact_text(text):
     text = _SECRET.sub(lambda m: f"{m.group(1)}{m.group(2)}<removed>", text)
     text = _BEARER.sub(lambda m: m.group(1) + " <removed>", text)
     text = _SKY_TEXT.sub(lambda m: m.group(1) + m.group(2) + "<removed>", text)
+    text = _TOKEN.sub("<token removed>", text)
+    text = _ARGON.sub("<hash removed>", text)
+    text = _COOKIE.sub(lambda m: m.group(1) + "<removed>", text)
     text = _SERIAL_IN_PATH.sub(r"\1_<serial removed>-if", text)
     return text
 

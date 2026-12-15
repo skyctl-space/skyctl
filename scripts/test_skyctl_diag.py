@@ -51,6 +51,60 @@ class Redaction(unittest.TestCase):
         self.assertEqual(j["l"][0]["token"], "<removed>")
 
 
+class AccessSecrets(unittest.TestCase):
+    """Slice 2 of the setup track: the box keeps a password hash, sessions, tokens, pairing and reset codes and an audit log (ADRs 0064 to 0067).
+    None of it may reach a diagnostics bundle."""
+
+    CANARIES = ("sk_d_Zx9Qw3Er5Ty7Ui1Op2As4Df6Gh8Jk0Lm", "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA", "canaryCookieSecretValue0123456789abcdefABCDEF", "RESETCANARY-XYZ")
+
+    def test_a_line_that_quotes_a_token_a_hash_or_a_cookie_is_cleaned(self):
+        t = ('Authorization: Bearer sk_d_Zx9Qw3Er5Ty7Ui1Op2As4Df6Gh8Jk0Lm\n'
+             '{"password": "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA"}\n'
+             'Cookie: skyctl_session=canaryCookieSecretValue0123456789abcdefABCDEF; other=1\n')
+        r = d.redact_text(t)
+        for secret in self.CANARIES[:3]:
+            self.assertNotIn(secret, r)
+        self.assertIn("other=1", r)
+
+    def test_the_json_keys_of_the_access_files_are_removed(self):
+        j = d.redact_json({"password": "$argon2id$x", "sessions": [{"hash": "abc", "label": "phone"}], "hash": "abc", "reset_code": "RESETCANARY-XYZ", "cookie": "c", "label": "ok"})
+        text = json.dumps(j)
+        self.assertNotIn("abc", text)
+        self.assertNotIn("RESETCANARY", text)
+        self.assertEqual(j["label"], "ok")
+
+    def test_the_bundle_never_reads_the_access_files_even_when_they_are_in_the_data_folder(self):
+        with tempfile.TemporaryDirectory() as t:
+            data = os.path.join(t, "data")
+            os.makedirs(os.path.join(data, "audit"))
+            os.makedirs(os.path.join(data, "logs", "2026-12-15"))
+            with open(os.path.join(data, "auth.json"), "w") as f:
+                f.write(json.dumps({"password": self.CANARIES[1], "sessions": [{"hash": self.CANARIES[2]}], "tokens": [{"hash": self.CANARIES[0]}]}))
+            with open(os.path.join(data, "reset-code.json"), "w") as f:
+                f.write(json.dumps({"hash": self.CANARIES[3]}))
+            with open(os.path.join(data, "audit", "2026-12-15.jsonl"), "w") as f:
+                f.write('{"seq":1,"event":"security.login_failed","address":"192.168.1.23"}\n')
+            with open(os.path.join(data, "skyctl.json"), "w") as f:
+                f.write(json.dumps({"box": {"name": "x"}}))
+            with open(os.path.join(data, "logs", "2026-12-15", "events.jsonl"), "w") as f:
+                f.write('{"event":"x"}\n')
+            d.STATE_DIR = os.path.join(t, "state")
+            d.APP_DIR = os.path.join(t, "no-app")
+            d.APP_DATA = data
+            d.API = "https://127.0.0.1:1"
+            target = d.collect(assume_yes=True, camera=True, out_dir=t)
+            with tarfile.open(target) as tar:
+                names = tar.getnames()
+                body = b"".join(tar.extractfile(m).read() for m in tar.getmembers() if m.isfile())
+            for n in names:
+                for bad in ("auth.json", "reset-code", "audit"):
+                    self.assertNotIn(bad, os.path.basename(n), n)
+            for secret in self.CANARIES:
+                self.assertNotIn(secret.encode(), body)
+            self.assertNotIn(b"192.168.1.23", body)
+            self.assertTrue(any(n.endswith("/settings.json") for n in names))
+
+
 class Crash(unittest.TestCase):
     def test_a_segfault_is_named(self):
         self.assertIn("SIGSEGV", d.describe_exit({"Result": "core-dump", "ExecMainStatus": "11"}))

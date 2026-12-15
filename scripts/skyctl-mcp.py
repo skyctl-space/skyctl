@@ -23,11 +23,14 @@ tag** and the server only offers what it is allowed to:
 tune a session without being able to stop one.
 
 A tool that is not offered cannot be called either. The tools carry MCP annotations (`readOnlyHint`, `destructiveHint`) so a client can ask a person before
-a call. With any tag beyond read and debug allowed, and an address that is not this computer, a password is required (or the server refuses to start).
+a call. With any tag beyond read and debug allowed, and an address that is not this computer, a credential is required (or the server refuses to start).
+
+The credential is a TOKEN (Settings, Security, For scripts and the MCP server: a value that starts `sk_d_`, a device that can do everything but change
+security), read from --token-file or the SKYCTL_TOKEN environment variable and sent as `Authorization: Bearer`. The box's password still works for one more
+release (HTTP Basic, --password-file or SKYCTL_PASSWORD) and is what a token replaces: it stops being accepted in the release after 0.27.
 
 Resources: the status, the recent events, the mount conversation, the API description. Prompts: "why did the recording stop", "is guiding holding",
-"what did the mount do". The password is read from --password-file, or the SKYCTL_PASSWORD environment variable (not from the command line, where
-other users can see it).
+"what did the mount do". The token or the password is read from a file or the environment, never from the command line, where other users can see it.
 """
 import argparse, base64, json, os, ssl, sys, urllib.error, urllib.parse, urllib.request
 
@@ -66,10 +69,11 @@ RESOURCES = {
 class Pi:
     """The HTTP side: one Pi, optionally with a password (and, for an https:// address, a certificate authority)."""
 
-    def __init__(self, url, password=None, ca=None, insecure=False, timeout=30):
+    def __init__(self, url, password=None, ca=None, insecure=False, timeout=30, token=None):
         self.url = url.rstrip("/")
         self.timeout = timeout
-        self.auth = ("Basic " + base64.b64encode(("skyctl:" + password).encode()).decode()) if password else None
+        # a token is the way in (a device, never an admin); the password is the old way (HTTP Basic), kept for one more release
+        self.auth = ("Bearer " + token) if token else ("Basic " + base64.b64encode(("skyctl:" + password).encode()).decode()) if password else None
         self.ctx = None
         if self.url.startswith("https"):
             self.ctx = ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context()
@@ -225,7 +229,8 @@ def main():
     p.add_argument("--url", required=True, help="the Pi, for example http://astropi.local:8080")
     p.add_argument("--ca", help="a CA certificate file to trust (for an https:// address)")
     p.add_argument("--insecure", action="store_true", help="do not check the Pi's certificate (an https:// address, when no CA file is at hand)")
-    p.add_argument("--password-file", help="a file holding the Pi's password (or set SKYCTL_PASSWORD)")
+    p.add_argument("--token-file", help="a file holding a token made in Settings, Security (or set SKYCTL_TOKEN): sent as a Bearer token")
+    p.add_argument("--password-file", help="a file holding the Pi's password (or set SKYCTL_PASSWORD): the old way in, HTTP Basic, accepted for one more release")
     p.add_argument("--allow", default="", help="more safety tags to offer, comma separated: " + ", ".join(SAFETY[2:]) + " (control = settings and session)")
     a = p.parse_args()
     allow = [t.strip() for t in a.allow.split(",") if t.strip()]
@@ -234,10 +239,11 @@ def main():
     if bad:
         sys.exit(f"unknown safety tag {bad}: choose from {', '.join(SAFETY)} (or control)")
     password = open(a.password_file).read().strip() if a.password_file else os.environ.get("SKYCTL_PASSWORD") or os.environ.get("RUSTFLARE_PASSWORD")  # rustflare-legacy: until 0.27
-    if set(allow) - set(ALWAYS) and not password and not is_local(a.url):
-        sys.exit("refusing to offer settings, session, moves or destructive tools to a Pi that is not on this computer without a password: set one on the Pi "
-                 "(SKYCTL_PASSWORD in /etc/default/skyctl) and give it here with --password-file or SKYCTL_PASSWORD")
-    server = Server(Pi(a.url, password, a.ca, a.insecure), allow)
+    token = open(a.token_file).read().strip() if a.token_file else os.environ.get("SKYCTL_TOKEN") or None
+    if set(allow) - set(ALWAYS) and not (password or token) and not is_local(a.url):
+        sys.exit("refusing to offer settings, session, moves or destructive tools to a Pi that is not on this computer without a credential: set a password on the Pi, "
+                 "make a token in Settings, Security, and give it here with --token-file or SKYCTL_TOKEN (the old way: --password-file or SKYCTL_PASSWORD)")
+    server = Server(Pi(a.url, password, a.ca, a.insecure, token=token), allow)
     for line in sys.stdin:
         line = line.strip()
         if not line:
