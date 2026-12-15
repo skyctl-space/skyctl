@@ -2989,7 +2989,7 @@ impl Engine {
                 (Some(t), Some(n)) => crate::calkey::differences(t, n, crate::calkey::Kind::Flat),
                 _ => Vec::new(),
             };
-            self.status.darks = DarksStatus { available: s.dark.is_some(), applied: s.dark_enabled && s.dark.is_some(), name: s.dark_name.clone(), exposure_us: s.dark_exposure_us, gain: s.dark_gain, matches_camera: dark_differs.is_empty(), differs: dark_differs, load_error: self.pending_cal.iter().find(|p| p.kind == "dark").map(|p| p.why.clone()), not_on_drive: self.pending_cal.iter().any(|p| p.kind == "dark" && p.absent) };
+            self.status.darks = DarksStatus { available: s.dark.is_some(), applied: s.dark_enabled && s.dark.is_some(), name: s.dark_name.clone(), exposure_us: s.dark_exposure_us, gain: s.dark_gain, matches_camera: dark_differs.is_empty(), differs: dark_differs, temp_c: dark_taken.as_ref().and_then(|k| k.temp_c), load_error: self.pending_cal.iter().find(|p| p.kind == "dark").map(|p| p.why.clone()), not_on_drive: self.pending_cal.iter().any(|p| p.kind == "dark" && p.absent) };
             self.status.flats = FlatsStatus { available: s.field.is_some(), applied: s.enabled && s.field.is_some(), name: s.name.clone(), differs: flat_differs, flat_dark: s.flat_dark_name.clone(), load_error: self.pending_cal.iter().find(|p| p.kind == "flat").map(|p| p.why.clone()), not_on_drive: self.pending_cal.iter().any(|p| p.kind == "flat" && p.absent) };
         }
         let gp = self.guide_params;

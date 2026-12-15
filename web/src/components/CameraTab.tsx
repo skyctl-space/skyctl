@@ -7,6 +7,7 @@ import { ChoiceControl } from './ChoiceControl'
 import { Disclosure, ErrorLine, Section, Switch, useAction } from './ui'
 import { useSetting } from '../settings'
 import { calibrationLine } from './CalibrationModal'
+import { darkView } from '../calline'
 import { Histogram } from './Histogram'
 import { DeviceCard } from './DeviceCard'
 import { RoiControl } from './RoiControl'
@@ -282,7 +283,7 @@ export function CameraTab({ status, region, next, openOptics, openCalibration }:
       </Disclosure>
       {devices}
       <div className="cal-row" data-tour="flats-darks">
-        <div className="cal-line">{rich('cameratab.flats_and_darks')}<span className="hint-text" role="status">{calibrationLine(status)}</span></div>
+        <div className="cal-line">{rich('cameratab.flats_and_darks')}<span className={darkView(status).temp && !status?.flats?.differs.length ? 'hint-text ok' : 'hint-text'} role="status" data-testid="cal-line">{calibrationLine(status)}</span></div>
         <button type="button" onClick={openCalibration}>{t('cameratab.manage')}</button>
       </div>
       <DeviceCard kind="camera" data={sheet} />

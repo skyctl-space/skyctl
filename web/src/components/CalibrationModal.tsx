@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { darkView, darkDeltaText } from '../calline'
 import { api, reportError, Status } from '../api'
 import { ErrorLine, Segmented, Switch, useAction } from './ui'
 import { Flats } from './Flats'
@@ -77,13 +78,16 @@ const ms = (us: number | null) => (us == null ? null : t('calibrationmodal.us_ms
 /** The one line of the Camera tab's row: what is applied to the live view and whether it fits the camera now. */
 export function calibrationLine(status: Status | null): string {
   const f = status?.flats, d = status?.darks
+  const dv = darkView(status)
   const parts: string[] = []
   parts.push(f?.available ? (f.applied ? t('calibrationmodal.flat_applied') : t('calibrationmodal.flat_off')) : t('calibrationmodal.no_flat'))
-  parts.push(d?.available ? (d.applied ? t('calibrationmodal.dark_applied') : t('calibrationmodal.dark_off')) : t('calibrationmodal.no_dark'))
+  // an uncooled camera whose dark differs only in temperature: applied, the difference stated (the green tone is the row's, in the Camera tab)
+  parts.push(d?.available ? (d.applied ? (dv.temp ? t('calibrationmodal.dark_applied_temp', { difference: darkDeltaText(dv.temp.delta) }) : t('calibrationmodal.dark_applied')) : t('calibrationmodal.dark_off')) : t('calibrationmodal.no_dark'))
   const bad: string[] = []
   if (f?.available && f.applied && f.differs.length) bad.push(t('calibrationmodal.flat_differs_differs', { differs: f.differs.join(', ') }))
-  if (d?.available && d.applied && !d.matches_camera) bad.push(t('calibrationmodal.dark_differs_differs', { differs: d.differs.join(', ') || t('calibrationmodal.a_setting') }))
+  if (d?.available && d.applied && !d.matches_camera && !dv.temp) bad.push(t('calibrationmodal.dark_differs_differs', { differs: d.differs.join(', ') || t('calibrationmodal.a_setting') }))
   if (bad.length) return `${parts.join(' · ')} · ${bad.join(' · ')}`
+  if (dv.temp) return parts.join(' · ')
   if (f?.available && d?.available && f.applied && d.applied) return t('calibrationmodal.parts_both_match', { parts: parts.join(' · ') })
   return parts.join(' · ')
 }
