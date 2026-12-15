@@ -328,17 +328,21 @@ impl Access {
         })
     }
 
-    /// May a page at this `Origin` call the box? One of the box's own names, or an origin an admin listed.
-    pub fn origin_allowed(&self, origin: &str) -> bool {
+    /// May a page at this `Origin` call the box? Only the box's OWN origin, the one of this very request (`host` is the `Host` header it came with and
+    /// `secure` whether the connection is HTTPS: the scheme and the `host[:port]` must both be the same), or an origin an admin listed. Not every
+    /// name and address the box answers to: a page from another port of this computer, from another device by its address or from `localhost` is
+    /// another site (review of #507, H1).
+    pub fn origin_allowed(&self, origin: &str, host: Option<&str>, secure: bool) -> bool {
         let o = origin.trim().trim_end_matches('/').to_ascii_lowercase();
         if self.store.allowed_origins().iter().any(|a| a.eq_ignore_ascii_case(&o)) {
             return true;
         }
-        let Some(rest) = o.strip_prefix("http://").or_else(|| o.strip_prefix("https://")) else { return false };
-        if rest.contains('/') || rest.contains('@') {
+        let scheme = if secure { "https" } else { "http" };
+        let Some(rest) = o.strip_prefix(&format!("{scheme}://")) else { return false };
+        if rest.is_empty() || rest.contains(['/', '@', ' ']) {
             return false;
         }
-        self.host_allowed(&split_host(rest))
+        host.is_some_and(|h| default_port_off(rest, scheme) == default_port_off(&h.trim().to_ascii_lowercase(), scheme))
     }
 
     /// The origin is exactly one an admin listed (cross-origin pages that may call the box with a token).
@@ -412,6 +416,12 @@ async fn detached(f: impl std::future::Future<Output = Response> + Send + 'stati
         Ok(r) => r,
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
+}
+
+/// `host:80` is `host` on http and `host:443` is `host` on https: the same origin either way.
+fn default_port_off(authority: &str, scheme: &str) -> String {
+    let default = if scheme == "https" { ":443" } else { ":80" };
+    authority.strip_suffix(default).unwrap_or(authority).to_string()
 }
 
 /// `host`, `host:port`, `[::1]` or `[::1]:8080` to the host alone.
@@ -677,7 +687,7 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     // reader that came with a cookie or cached Basic credentials too
     if who.kind != PKind::Token && (unsafe_method || who.ambient) {
         let refused = match origin.as_deref() {
-            Some(o) => !acc.origin_allowed(o),
+            Some(o) => !acc.origin_allowed(o, host_header.as_deref(), conn.secure),
             None => unsafe_method && who.ambient && who.kind == PKind::Session,
         };
         if refused {

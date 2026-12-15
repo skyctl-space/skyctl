@@ -18,8 +18,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tower::ServiceExt;
 
-const HOST: &str = "10.0.0.5:8080";
-const ORIGIN: &str = "http://10.0.0.5:8080";
+// a NAME, not an address: the rule "the origin of this request" must not hide behind "any address is fine" (review of #507, H1)
+const HOST: &str = "localhost:8080";
+const ORIGIN: &str = "http://localhost:8080";
 const PW: &str = "correct horse battery";
 
 struct T {
@@ -322,7 +323,7 @@ async fn the_cookie_is_http_only_lax_and_secure_only_over_https() {
     let forget = t.send("POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await;
     assert!(!forget.headers.get("set-cookie").unwrap().to_str().unwrap().contains("Max-Age"));
     // over HTTPS (the tailnet, slice 3) it is Secure
-    let tls = send_to(&t.app, "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW })), "10.0.0.2", true).await;
+    let tls = send_to(&t.app, "POST", "/api/auth/login", &[("origin", "https://localhost:8080")], Some(json!({ "password": PW })), "10.0.0.2", true).await;
     let c = tls.headers.get("set-cookie").unwrap().to_str().unwrap();
     assert!(c.contains("; Secure") && c.contains("HttpOnly") && c.contains("SameSite=Lax"), "{c}");
     // the secret is not in the answer's body
@@ -602,15 +603,40 @@ async fn a_page_of_another_origin_cannot_use_a_cookie_and_the_hosts_are_the_boxs
     assert_eq!(t.send("GET", "/api/status", &[("cookie", &admin)], None).await.status, StatusCode::OK);
     // a read with a foreign Origin and the cookie is refused too (a socket opened by a page of another site)
     assert_eq!(t.send("GET", "/api/status", &[("cookie", &admin), ("origin", "http://evil.example")], None).await.status, StatusCode::FORBIDDEN);
-    // the box's own page works, by IP, by name and by name.local
-    let name = crate::boxinfo::hostname().unwrap_or_else(|| "skyctl".into()).trim_end_matches(".local").to_string();
-    for origin in [ORIGIN.to_string(), "http://localhost:8080".into(), "http://127.0.0.1".into(), "http://[::1]:8080".into(), "http://10.42.0.1".into(), format!("http://{name}.local:8080"), format!("http://{name}"), format!("https://{name}.local")] {
-        assert_eq!(t.send("POST", "/api/notices/ack", &[("cookie", &admin), ("origin", &origin)], body()).await.status, StatusCode::OK, "{origin}");
+    // the box's own page works: the origin of THIS request (its Host and its scheme), with or without the default port
+    for (host, origin) in [("localhost:8080", "http://localhost:8080"), ("LocalHost:8080", "http://localhost:8080/"), ("localhost", "http://localhost"), ("localhost:80", "http://localhost"), ("10.0.0.5:8080", "http://10.0.0.5:8080"), ("[::1]:8080", "http://[::1]:8080")] {
+        assert_eq!(t.send("POST", "/api/notices/ack", &[("cookie", &admin), ("origin", origin), ("host", host)], body()).await.status, StatusCode::OK, "{host} {origin}");
     }
+    // another origin of the same computer or the same network is another site: another port, another address, localhost for a box reached by name,
+    // the other scheme, any IP at all
+    for (host, origin) in [("localhost:8080", "http://localhost:9999"), ("localhost:8080", "http://localhost:3000"), ("localhost:8080", "http://127.0.0.1:8080"), ("localhost:8080", "https://localhost:8080"), ("localhost:8080", "http://localhost"),
+                           ("10.0.0.5:8080", "http://203.0.113.9"), ("10.0.0.5:8080", "http://192.168.77.77:8080"), ("10.0.0.5:8080", "https://10.0.0.5:8080"), ("10.0.0.5:8080", "http://10.0.0.5:9999"), ("10.0.0.5:8080", "http://localhost:8080"), ("10.0.0.5:8080", "http://10.0.0.5")] {
+        let r = t.send("POST", "/api/notices/ack", &[("cookie", &admin), ("origin", origin), ("host", host)], body()).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "Host {host} but Origin {origin} must be refused");
+    }
+    // the same on an open box, and with cached Basic credentials
+    let open0 = boxed("csrf-ip");
+    for origin in ["http://203.0.113.9", "http://127.0.0.1:3000", "http://localhost:3000", "http://10.0.0.5:9999"] {
+        assert_eq!(open0.send("POST", "/api/notices/ack", &[("origin", origin), ("host", "10.0.0.5:8080")], body()).await.status, StatusCode::FORBIDDEN, "open box, {origin}");
+    }
+    assert_eq!(t.send("POST", "/api/notices/ack", &[("authorization", &basic(PW)), ("origin", "http://203.0.113.9"), ("host", "10.0.0.5:8080")], body()).await.status, StatusCode::FORBIDDEN);
+    // over HTTPS the scheme must be https
+    let tls = |origin: &str| {
+        let (t, admin, origin) = (&t, admin.clone(), origin.to_string());
+        async move { send_to(&t.app, "POST", "/api/notices/ack", &[("cookie", admin.as_str()), ("origin", origin.as_str())], Some(json!({})), "10.0.0.2", true).await.status }
+    };
+    assert_eq!(tls("https://localhost:8080").await, StatusCode::OK);
+    assert_eq!(tls("http://localhost:8080").await, StatusCode::FORBIDDEN);
+    // an origin an admin listed is the one exception
+    assert_eq!(t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": ["http://localhost:3000"] }))).await.status, StatusCode::OK);
+    assert_eq!(t.send("POST", "/api/notices/ack", &[("cookie", &admin), ("origin", "http://localhost:3000")], body()).await.status, StatusCode::OK);
+    assert_eq!(t.send("POST", "/api/notices/ack", &[("cookie", &admin), ("origin", "http://localhost:3001")], body()).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": [] }))).await.status, StatusCode::OK);
     // an open box refuses a state-changing call from another page too (the cookie is not the only thing a browser sends by itself)
     let open = boxed("csrf-open");
     assert_eq!(open.send("POST", "/api/notices/ack", &[("origin", "http://evil.example")], body()).await.status, StatusCode::FORBIDDEN);
     assert_eq!(open.send("POST", "/api/notices/ack", &[], body()).await.status, StatusCode::OK, "a script without an Origin is fine");
+    let name = crate::boxinfo::hostname().unwrap_or_else(|| "skyctl".into()).trim_end_matches(".local").to_string();
     // DNS rebinding: a name that is not the box's own
     for host in ["evil.example", "evil.example:8080", "10.0.0.5.evil.example", "skyctl.example.com", "attacker.local.evil.com"] {
         let r = t.send("GET", "/api/hello", &[("host", host)], None).await;
@@ -633,7 +659,8 @@ fn the_host_list_takes_what_the_owner_adds() {
     std::env::remove_var("SKYCTL_ALLOWED_HOSTS");
     assert!(acc.host_allowed("pi.lan") && acc.host_allowed("sun.example.com"));
     assert!(!acc.host_allowed("evil.lan") && !acc.host_allowed(""));
-    assert!(acc.origin_allowed("http://pi.lan:8080") && !acc.origin_allowed("http://evil.lan:8080") && !acc.origin_allowed("null") && !acc.origin_allowed("http://pi.lan@evil.com"));
+    assert!(acc.origin_allowed("http://pi.lan:8080", Some("pi.lan:8080"), false) && !acc.origin_allowed("http://evil.lan:8080", Some("pi.lan:8080"), false) && !acc.origin_allowed("null", Some("pi.lan"), false) && !acc.origin_allowed("http://pi.lan@evil.com", Some("pi.lan"), false));
+    assert!(!acc.origin_allowed("http://pi.lan:8080", None, false), "no Host, no own origin");
 }
 
 #[tokio::test]
