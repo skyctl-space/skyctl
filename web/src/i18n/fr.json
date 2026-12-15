@@ -2866,7 +2866,7 @@
   "tour.not_now": "Pas maintenant",
   "tour.not_on_the_screen_right": "Pas à l'écran pour le moment",
   "tour.skip": "Passer",
-  "tour.step.calibrated.darks.text": "Les flats et les darks ont une seule ligne ici : Gérer ouvre la même feuille, et son bouton Bibliothèque la bibliothèque de la caméra. Pour un dark : cache en place, l'exposition et le gain que vous utiliserez, puis prise. Chaque caméra garde sa propre bibliothèque et chaque master dit s'il correspond à la caméra actuelle.",
+  "tour.step.calibrated.darks.text": "Les darks et les flats ont une ligne dans l'onglet Prise et un raccourci ici : Gérer ouvre la même feuille, et son bouton Bibliothèque la bibliothèque de la caméra. Pour un dark : cache en place, l'exposition et le gain que vous utiliserez, puis prise. Chaque caméra garde sa propre bibliothèque et chaque master dit s'il correspond à la caméra actuelle.",
   "tour.step.calibrated.darks.title": "Darks",
   "tour.step.calibrated.flats.text": "Une surface éclairée uniformément ou un diffuseur sur le télescope. Un [[flat]] appartient à toute la chaîne optique : prenez-en donc un pour chacune. Les enregistrements et les stacks choisissent eux-mêmes le master dans la bibliothèque (le flat le plus récent qui convient, le dark le plus proche en température). Après les flats, la feuille propose des [[flat-dark|darks de flat]] : un dark à l'exposition propre du flat, pour que le flat ne reporte pas dans vos images le courant d'obscurité d'une longue exposition.",
   "tour.step.calibrated.flats.title": "Flats",

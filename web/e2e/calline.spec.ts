@@ -125,3 +125,12 @@ test('Choose lists what fits first (the automatic pick on top), then what does n
   expect(rows[3].differs).toEqual(['gain', 'exposure'])
   expect(rows[0].checks.map((c) => c.word)).toContain('exposure')
 })
+
+test('the styles of the line use theme tokens only, so the day and the red night theme reach them', async () => {
+  const fs = await import('node:fs')
+  const css = fs.readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+  const at = css.indexOf('Darks and flats: the line of boxes')
+  expect(at).toBeGreaterThan(0)
+  const mine = css.slice(at).split('\n').filter((l) => !l.trim().startsWith('/*')).join('\n')
+  expect(mine.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g) ?? []).toEqual([])
+})
