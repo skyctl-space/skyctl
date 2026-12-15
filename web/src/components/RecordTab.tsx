@@ -127,11 +127,16 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
         <ul className="rec-rows" aria-label={tx('recordtab.recording_setup')}>
           <Row title={tx('recordtab.what_to_record')} value={`${kindName}${nm ? ` · ${nm}` : ''}${filterText ? ` · ${filterText}` : ''}`} tour="row-what" onClick={open('what')} />
           <Row title={tx('recordtab.how_much_and_how_often')} value={`${perBurst} · ${howOften}`} tour="row-amount" onClick={open('amount')} />
-          <Row title={tx('calline.row_title')} value={rowValue(calLine.steps)} tour="row-calibration" onClick={openCalibration} />
           <Row title={tx('recordtab.after_each_burst')} value={afterName} tour="after-burst" onClick={open('after')} />
           <Row title={tx('recordtab.saving_to')} value={drive ? (drive.available ? `${drive.label} · ${drive.free != null ? tx('recordtab.free_gb_free', { free: (drive.free / 1e9).toFixed(drive.free >= 1e10 ? 0 : 1) }) : ''}` : tx('recordtab.label_not_available', { label: drive.label })) : '…'} tag={drive?.link_mbps != null && drive.link_mbps >= 5000 ? tx('recordtab.usb_3') : drive?.link_mbps != null ? tx('recordtab.usb_2') : undefined} onClick={open('saving')} />
           <Row title={tx('recordtab.advanced')} value={`${format === 'ser' ? 'SER' : format.toUpperCase()} · ${onFull === 'wait' ? tx('recordtab.never_lose_frames_2') : tx('recordtab.keep_camera_speed_2')}${home ? tx('recordtab.mount_goes_home') : ''}${status.power_off ? tx('recordtab.pi_powers_off') : ''}`} onClick={open('advanced')} />
-          <Row title={tx('recordtab.single_frame_prominence_pair')} value={tx('recordtab.stills')} onClick={open('stills')} />
+          {/* the two rows that are used least share one line on a wide screen, so the idle Record tab still fits a tablet without scrolling (ADR 0022) */}
+          <li className="rec-pair">
+            <ul>
+              <Row title={tx('calline.row_title')} value={rowValue(calLine.steps)} tour="row-calibration" onClick={openCalibration} />
+              <Row title={tx('recordtab.single_frame_prominence_pair')} value={tx('recordtab.stills')} onClick={open('stills')} />
+            </ul>
+          </li>
         </ul>
         <PowerOffControl status={status} home={home} setHome={setHome} />
       </Section>
