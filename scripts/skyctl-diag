@@ -8,7 +8,8 @@
 
 Read-only: nothing is changed on the computer except that the app is stopped for about a minute for the camera test (and started again).
 The file has the computer's USB and kernel messages, the app's logs, what the camera driver says for each camera, and the crashes the
-recorder caught. Site coordinates, passwords, Bluetooth tokens and device serial numbers are removed before anything is written.
+recorder caught. Site coordinates, passwords, Bluetooth tokens, device serial numbers and the numbers that would give the place away (the hour
+angle, altitude and azimuth of the Sun or the mount) are removed before anything is written.
 Python 3 standard library only.
 """
 import datetime
@@ -71,10 +72,27 @@ _MOUNT_SITE = re.compile(r":S(?:[Ll][AaOo]|[tg])[^#\"\\]*#")
 _MAC = re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b")
 _COORD = re.compile(r"(?i)\b(lat(?:itude)?|lon(?:g(?:itude)?)?)(\"?\s*[:=]\s*)-?\d+(?:\.\d+)?")
 _SECRET = re.compile(r"(?i)(password|token|ble_token|secret)(\"?\s*[:=]\s*)\"?[^\s\",}]+")
-_SERIAL_IN_PATH = re.compile(r"(usb-[A-Za-z0-9_.]+?)_([A-Za-z0-9]{6,})-if")
+_SERIAL_IN_PATH = re.compile(r"(usb-[A-Za-z0-9_.]+?)_([A-Za-z0-9]{4,})-if")
 
 
-_SITE_REPLY = re.compile(r'("cmd":\s*":(?:GLS|GMGE|Gg|Gt|GU?LA|GL[AO])#",\s*"reply":\s*")[^"]*')
+_SITE_REPLY = re.compile(r'("cmd":\s*":(?:GLS|GMGE|Gg|Gt|GU?LA|GL[AO]|GAC|GA|GZ)#",\s*"reply":\s*")[^"]*')
+_BEARER = re.compile(r"(?i)\b(bearer|basic)[ \t]+[A-Za-z0-9._~+/=-]{6,}")
+# Where the Sun or the mount is in the LOCAL sky, as a number in a sentence (journal lines, error texts): "altitude -3", "hour angle 2.37", "az=181"
+_SKY_TEXT = re.compile(r"(?i)(?<![A-Za-z])(altitude|azimuth|hour[ _]angle|meridian|sidereal time|lst|alt|az)(?:_(?:deg|h|hours|min)\w*)?(?![A-Za-z])(\W{0,4}(?:deg\w*\W{0,3})?)[-+]?\d+(?:[.:]\d+)*")
+
+# JSON keys. Two reasons to drop a value, both by the key's name at any depth:
+#  - a secret or an identity: the place, passwords, tokens, device addresses, serial numbers;
+#  - a number that is the site in disguise (ADR-free rule, issue 479): with the time (which the bundle must keep) the hour angle gives the
+#    longitude (longitude = LST - RA - GMST), the Sun's altitude with its declination gives the latitude, and the minutes to the meridian give
+#    the longitude again. What stays: the side of the pier, durations, residuals, flags, RA and Dec (the sky, the same everywhere).
+_SECRET_KEY = re.compile(r"(?i)(^|_)(latitude|longitude|lat|lon|lng|elevation|ssid|psk|password|passwd|passphrase|token|secret|credentials?|address|mac|bssid|uuid)(_|$)|^site$|(^|_)serials?$|serial_?(number|no)|ble_?(address|token)|(password|token|secret)")
+_SKY_KEY = re.compile(r"(?i)hour_?angle|(^|_)ha(_|$)|altitude|azimuth|meridian|sidereal|(^|_)lst(_|$)|(^|_)(alt|az)(_|$)")
+_LIMIT_KEY = re.compile(r"(?i)limit|(^|_)(min|max)_")  # a setting such as "min_altitude_deg" is a number the owner chose, not where the box is
+
+
+def sensitive_key(k):
+    k = str(k)
+    return bool(_SECRET_KEY.search(k)) or (bool(_SKY_KEY.search(k)) and not _LIMIT_KEY.search(k))
 
 
 def redact_text(text):
@@ -86,27 +104,89 @@ def redact_text(text):
     text = _MAC.sub("<mac removed>", text)
     text = _COORD.sub(lambda m: f"{m.group(1)}{m.group(2)}<removed>", text)
     text = _SECRET.sub(lambda m: f"{m.group(1)}{m.group(2)}<removed>", text)
+    text = _BEARER.sub(lambda m: m.group(1) + " <removed>", text)
+    text = _SKY_TEXT.sub(lambda m: m.group(1) + m.group(2) + "<removed>", text)
     text = _SERIAL_IN_PATH.sub(r"\1_<serial removed>-if", text)
     return text
 
 
 def redact_json(v):
-    """Settings and API answers: the place, tokens and serial numbers go, whatever the key is nested under."""
+    """Settings and API answers: the place, tokens, serial numbers and the sky position of the site go, whatever the key is nested under."""
     if isinstance(v, dict):
         out = {}
         for k, x in v.items():
-            kl = k.lower()
+            sensitive = sensitive_key(k)
             k = redact_text(k)  # a serial number can be a key ("Apollo-M MINI (CAMP...)")
-            if "latitude" in kl or "longitude" in kl or kl in ("latitude", "longitude", "lat", "lon", "lng", "elevation", "site", "address", "ble_address", "ble_token", "password", "token", "serial", "serial_number", "ssid"):
-                out[k] = "<removed>"
-            else:
-                out[k] = redact_json(x)
+            out[k] = "<removed>" if sensitive and not isinstance(x, bool) else redact_json(x)
         return out
     if isinstance(v, list):
         return [redact_json(x) for x in v]
     if isinstance(v, str):
         return redact_text(v)
     return v
+
+
+def redact_log(text):
+    """A .jsonl log (events, mount commands): each line as JSON when it is one, so the keys decide, then the text rules on what is left."""
+    out = []
+    for line in text.splitlines():
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            out.append(redact_text(line))
+            continue
+        out.append(redact_text(json.dumps(redact_json(obj), separators=(",", ":"))) if isinstance(obj, (dict, list)) else redact_text(line))
+    return "\n".join(out) + ("\n" if text.endswith("\n") else "")
+
+
+# The values this computer knows are private (read from the settings and the app's answers BEFORE they are redacted), removed from every file at the
+# end wherever they turn up, in a form no rule above expects (a serial number in a sentence, a token in a URL, the place in a log line).
+_LEARNED = set()
+
+
+def learn(v, key=""):
+    if _SECRET_KEY.search(str(key)) and not isinstance(v, bool):
+        learn_all(v)
+    elif isinstance(v, dict):
+        for k, x in v.items():
+            learn(x, k)
+    elif isinstance(v, list):
+        for x in v:
+            learn(x, key)
+
+
+def learn_all(v):
+    """Everything under a private key (the whole `site` object, a list of serial numbers) is private."""
+    if isinstance(v, dict):
+        for x in v.values():
+            learn_all(x)
+    elif isinstance(v, list):
+        for x in v:
+            learn_all(x)
+    elif isinstance(v, str) and len(v) >= 4:
+        _LEARNED.add(v)
+    elif isinstance(v, float):
+        for fmt in ("{!r}", "{:.5f}", "{:.4f}", "{:.3f}"):
+            _LEARNED.add(fmt.format(v))
+
+
+def sweep(root):
+    """Last pass over the files about to be archived: any learned private value still there is removed."""
+    needles = sorted((n for n in _LEARNED if len(n) >= (5 if not n.strip("-.0123456789") else 4)), key=len, reverse=True)
+    for dirpath, _dirs, files in os.walk(root):
+        for f in files:
+            p = os.path.join(dirpath, f)
+            try:
+                with open(p, errors="replace") as fh:
+                    text = fh.read()
+            except OSError:
+                continue
+            new = text
+            for n in needles:
+                new = new.replace(n, "<removed>")
+            if new != text:
+                with open(p, "w", errors="replace") as fh:
+                    fh.write(new)
 
 
 # ---------------------------------------------------------------- the app's API
@@ -198,14 +278,16 @@ def app_internal_logs(dest):
         for f in glob.glob(os.path.join(d, "*.jsonl")):
             if os.path.getsize(f) <= 25 * 1024 * 1024:
                 with open(f, errors="replace") as src:
-                    write(os.path.join(dest, "app-logs", os.path.basename(d), os.path.basename(f)), redact_text(src.read()))
+                    write(os.path.join(dest, "app-logs", os.path.basename(d), os.path.basename(f)), redact_log(src.read()))
 
 
 def settings_json():
     p = os.path.join(APP_DATA, "skyctl.json")
     try:
         with open(p) as f:
-            return json.dumps(redact_json(json.load(f)), indent=2)
+            cfg = json.load(f)
+        learn(cfg)
+        return json.dumps(redact_json(cfg), indent=2)
     except Exception as e:  # noqa: BLE001
         return f"(could not read {p}: {e})"
 
@@ -251,6 +333,12 @@ def progress(path, **kw):
         pass
 
 
+def api_dump():
+    answers = {p: api(p) for p in ("/api/status", "/api/cameras", "/api/mount/ports", "/api/debug/state")}
+    learn(answers)
+    return json.dumps(redact_json(answers), indent=2)
+
+
 def collect(assume_yes=False, camera=True, out_dir=None, progress_file=None):
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
@@ -271,7 +359,7 @@ def collect(assume_yes=False, camera=True, out_dir=None, progress_file=None):
         ("the app's log", lambda: write(os.path.join(root, "app-journal.txt"), redact_text(app_logs()))),
         ("the app's own event logs", lambda: app_internal_logs(root)),
         ("the app's settings", lambda: write(os.path.join(root, "settings.json"), settings_json())),
-        ("the app's view of the cameras and mount", lambda: write(os.path.join(root, "app-api.json"), json.dumps(redact_json({p: api(p) for p in ("/api/status", "/api/cameras", "/api/mount/ports", "/api/debug/state")}), indent=2))),
+        ("the app's view of the cameras and mount", lambda: write(os.path.join(root, "app-api.json"), api_dump())),
         ("the health check", lambda: write(os.path.join(root, "health-check.txt"), redact_text(run(["skyctl-check"], 60)))),
         ("crashes the recorder caught", lambda: copy_crashes(root)),
     ]
@@ -287,7 +375,8 @@ def collect(assume_yes=False, camera=True, out_dir=None, progress_file=None):
         progress(progress_file, step="the camera test (the app is stopped for it and starts again by itself)")
         write(os.path.join(root, "camera-test.txt"), redact_text(camera_test(assume_yes)))
         write(os.path.join(root, "usb-after-test.txt"), redact_text(run(["lsusb", "-t"]) + "\n" + run(["sh", "-c", "dmesg -T 2>&1 | tail -60"])))
-    write(os.path.join(root, "README.txt"), f"SkyCtl diagnostic bundle made {stamp()} (local time) by skyctl-diag.\nSite coordinates, passwords, tokens, MAC addresses and serial numbers were removed.\nSend this one file to the people who asked for it.\n")
+    write(os.path.join(root, "README.txt"), f"SkyCtl diagnostic bundle made {stamp()} (local time) by skyctl-diag.\nSite coordinates, passwords, tokens, MAC addresses and serial numbers were removed, and so were the numbers that give the place away (the altitude, azimuth and hour angle of the Sun or of the mount, and the minutes to the meridian).\nSend this one file to the people who asked for it.\n")
+    sweep(root)
     target = os.path.join(out_dir, name + ".tgz")
     with tarfile.open(target, "w:gz") as tar:
         tar.add(root, arcname=name)
@@ -314,7 +403,7 @@ def copy_crashes(root):
     wl = os.path.join(STATE_DIR, "watch.jsonl")
     if os.path.exists(wl):
         with open(wl, errors="replace") as f:
-            write(os.path.join(root, "watch.jsonl"), redact_text(f.read()))
+            write(os.path.join(root, "watch.jsonl"), redact_log(f.read()))
     if not os.path.isdir(src) and not os.path.exists(wl):
         write(os.path.join(root, "crashes", "none.txt"), "The crash recorder was not running (sudo skyctl-diag watch-on), so nothing was caught. The app's journal may still hold older crashes.\n")
 

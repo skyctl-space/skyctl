@@ -2,11 +2,15 @@
 """Tests for scripts/skyctl-diag: what it removes, that every step survives a machine without the tools, and that the bundle is made."""
 import importlib.machinery
 import importlib.util
+import datetime
+import http.server
 import json
+import math
 import os
 import sys
 import tarfile
 import tempfile
+import threading
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -82,6 +86,194 @@ class Bundle(unittest.TestCase):
                 names = tar.getnames()
             for want in ("system.txt", "usb.txt", "dmesg.txt", "app-journal.txt", "settings.json", "camera-test.txt", "README.txt"):
                 self.assertTrue(any(n.endswith("/" + want) for n in names), want)
+
+
+# ---- the privacy canary (issue 479): a bundle made on a box with an INVENTED site must not let anyone find that site ----
+
+FAKE_LAT, FAKE_LON = 41.8731, -87.6162  # an invented site (not anybody's)
+FAKE_SERIAL = "CANARYSERIAL0042XYZ"
+FAKE_MAC = "AA:BB:CC:DD:EE:FF"
+FAKE_TOKEN = "canary-token-9f8e7d6c"
+FAKE_PASSWORD = "canary-pass-w0rd!"
+FAKE_UTC = datetime.datetime(2026, 6, 21, 17, 30, 0, tzinfo=datetime.timezone.utc)
+
+
+def gmst_hours(when):
+    n = when.timestamp() / 86400.0 + 2440587.5 - 2451545.0
+    return (18.697374558 + 24.06570982441908 * n) % 24
+
+
+def sun_at(when, lat, lon):
+    """Low-precision Sun (about 0.01 degree) and what the site makes of it: RA h, Dec deg, hour angle h, altitude deg, azimuth deg."""
+    n = when.timestamp() / 86400.0 + 2440587.5 - 2451545.0
+    L = (280.460 + 0.9856474 * n) % 360
+    g = math.radians((357.528 + 0.9856003 * n) % 360)
+    lam = math.radians(L + 1.915 * math.sin(g) + 0.020 * math.sin(2 * g))
+    eps = math.radians(23.439 - 0.0000004 * n)
+    ra = math.degrees(math.atan2(math.cos(eps) * math.sin(lam), math.cos(lam))) % 360 / 15
+    dec = math.asin(math.sin(eps) * math.sin(lam))
+    ha = ((gmst_hours(when) + lon / 15 - ra + 12) % 24) - 12
+    phi, h = math.radians(lat), math.radians(ha * 15)
+    alt = math.asin(math.sin(phi) * math.sin(dec) + math.cos(phi) * math.cos(dec) * math.cos(h))
+    az = math.degrees(math.atan2(-math.sin(h) * math.cos(dec), math.sin(dec) * math.cos(phi) - math.cos(dec) * math.sin(phi) * math.cos(h))) % 360
+    return ra, math.degrees(dec), ha, math.degrees(alt), az
+
+
+def longitude_from(ra, ha, when):
+    """What an attacker does with an hour angle and the time (which the bundle must keep): HA = GMST + lon - RA."""
+    return ((ha + ra - gmst_hours(when)) * 15 + 180) % 360 - 180
+
+
+class Fixture(http.server.BaseHTTPRequestHandler):
+    answers = {}
+
+    def do_GET(self):  # noqa: N802
+        body = json.dumps(self.answers.get(self.path, {})).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+class PrivacyCanary(unittest.TestCase):
+    def setUp(self):
+        self.ra, self.dec, self.ha, self.alt, self.az = sun_at(FAKE_UTC, FAKE_LAT, FAKE_LON)
+        self.mins = -self.ha * 60.0 * 0.9972696  # minutes to the meridian (negative: since)
+        self.lst = (gmst_hours(FAKE_UTC) + FAKE_LON / 15) % 24
+        self.saved = {k: getattr(d, k) for k in ("run", "camera_test", "STATE_DIR", "APP_DIR", "APP_DATA", "API")}
+        self.tmp = tempfile.TemporaryDirectory()
+        t = self.tmp.name
+        data = os.path.join(t, "data")
+        os.makedirs(os.path.join(data, "logs", "2026-06-21"))
+        # the settings: the site, a Bluetooth token and address, serial numbers, a password
+        with open(os.path.join(data, "skyctl.json"), "w") as f:
+            json.dump({"site": {"latitude": FAKE_LAT, "longitude": FAKE_LON, "name": "Canary Observatory"}, "zwo_ble_token": FAKE_TOKEN, "zwo_ble_address": FAKE_MAC,
+                       "ui_password": FAKE_PASSWORD, "camera_serials": [FAKE_SERIAL], "min_altitude_deg": 15.0}, f)
+        # the always-on logs: events with the sky position in them, mount commands with the site and the pointing
+        ev = [{"t": FAKE_UTC.isoformat(), "event": "goto", "detail": {"target": "sun", "ra_hours": self.ra, "dec_deg": self.dec, "altitude_deg": self.alt}},
+              {"t": FAKE_UTC.isoformat(), "event": "flip_done", "detail": {"mount_hour_angle_h": self.ha, "mount_minutes_to_meridian": self.mins, "side_judged": "west", "ended_in": "tracking"}},
+              {"t": FAKE_UTC.isoformat(), "event": "guide_started", "detail": {"hour_angle_h": self.ha, "sync_ha_ref_h": self.ha + 0.0123, "side_judged": "west", "serial": FAKE_SERIAL}}]
+        mt = [{"t": FAKE_UTC.isoformat(), "cmd": ":GLS#", "reply": "%+010d%+09d" % (FAKE_LON * 360000, FAKE_LAT * 360000)},
+              {"t": FAKE_UTC.isoformat(), "cmd": ":GAC#", "reply": "%+09d%09d" % (self.alt * 360000, self.az * 360000)},
+              {"t": FAKE_UTC.isoformat(), "cmd": ":SLO-87.6162#", "reply": "1"},
+              {"t": FAKE_UTC.isoformat(), "cmd": ":GU#", "reply": "nNGM"}]
+        with open(os.path.join(data, "logs", "2026-06-21", "events.jsonl"), "w") as f:
+            f.write("".join(json.dumps(x) + "\n" for x in ev))
+        with open(os.path.join(data, "logs", "2026-06-21", "mount.jsonl"), "w") as f:
+            f.write("".join(json.dumps(x) + "\n" for x in mt))
+        diagdir = os.path.join(t, "diagstate")
+        os.makedirs(diagdir)
+        with open(os.path.join(diagdir, "watch.jsonl"), "w") as f:
+            f.write(json.dumps({"t": "x", "event": "usb_changed", "dmesg": f"usb 1-1: SerialNumber: {FAKE_SERIAL} mac {FAKE_MAC}"}) + "\n")
+        Fixture.answers = {
+            "/api/status": {"site": {"latitude": FAKE_LAT, "longitude": FAKE_LON},
+                            "sun": {"altitude_deg": self.alt, "azimuth_deg": self.az, "ra_hours": self.ra, "dec_deg": self.dec, "hour_angle_h": self.ha, "minutes_to_meridian": self.mins},
+                            "pointing": {"ra_hours": self.ra, "dec_deg": self.dec, "altitude_deg": self.alt, "azimuth_deg": self.az, "hour_angle_h": self.ha, "minutes_to_meridian": self.mins},
+                            "mount": {"model": "ZWO AM3", "ble_address": FAKE_MAC, "ble_token": FAKE_TOKEN, "side": "west", "serial_port": "/dev/ttyUSB0"},
+                            "cameras": [{"name": f"ASI533MC Pro ({FAKE_SERIAL})", "serial_number": FAKE_SERIAL}], "auth": {"api_token": FAKE_TOKEN, "password": FAKE_PASSWORD}},
+            "/api/debug/state": {"mount_hour_angle_h": self.ha, "lst_hours": self.lst, "note": f"Sun altitude {self.alt:.2f} degrees, hour angle {self.ha:.3f}"},
+        }
+        self.srv = http.server.HTTPServer(("127.0.0.1", 0), Fixture)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+        def fake_run(cmd, timeout=30):
+            c = " ".join(cmd)
+            if "journalctl" in c and "-u" in cmd:
+                return (f"2026-06-21T17:30:00+0000 skyctl[1]: mount opened at {FAKE_MAC} token={FAKE_TOKEN} password={FAKE_PASSWORD}\n"
+                        f"2026-06-21T17:30:01+0000 skyctl[1]: saved site lat={FAKE_LAT} lon={FAKE_LON}\n"
+                        f"2026-06-21T17:30:02+0000 skyctl[1]: error: the Sun is below the horizon (altitude {self.alt:.1f} degrees), hour angle {self.ha:.3f}\n")
+            if "lsusb" in c and "-v" in c:
+                return f"  iSerial                 3 {FAKE_SERIAL}\n  bNumConfigurations      1\n"
+            if "lsusb" in c:
+                return "Bus 001 Device 004: ID 03c3:533c ZWO ASI533MC Pro\n"
+            if "serial/by-id" in c:
+                return f"lrwxrwxrwx usb-ZWO_ASI533MC_Pro_{FAKE_SERIAL}-if00 -> ../../ttyACM0\n"
+            if "dmesg" in c or "journalctl" in c:
+                return f"usb 2-1: SerialNumber: {FAKE_SERIAL}\nmount at {FAKE_MAC}\n"
+            return "(fixture)\n"
+
+        d.run = fake_run
+        d.camera_test = lambda assume_yes: f"opening camera ASI533MC Pro ({FAKE_SERIAL}) serial: {FAKE_SERIAL}\nbattery token {FAKE_TOKEN}\n"
+        d.STATE_DIR, d.APP_DIR, d.APP_DATA = diagdir, os.path.join(t, "no-app"), data
+        d.API = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        d._LEARNED.clear()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        for k, v in self.saved.items():
+            setattr(d, k, v)
+        d._LEARNED.clear()
+        self.tmp.cleanup()
+
+    def bundle(self):
+        """Every file of the archive as text, and the archive's own entry names, as the person who receives it sees them."""
+        target = d.collect(assume_yes=True, camera=True, out_dir=os.path.join(self.tmp.name, "out"))
+        texts = {}
+        with tarfile.open(target) as tar:
+            for m in tar.getmembers():
+                texts["NAME " + m.name] = m.name
+                if m.isfile():
+                    texts[m.name] = tar.extractfile(m).read().decode("utf-8", "replace")
+        return texts
+
+    def test_no_canary_string_is_anywhere_in_the_bundle(self):
+        texts = self.bundle()
+        self.assertTrue(any(n.endswith("app-api.json") for n in texts) and any(n.endswith("events.jsonl") for n in texts) and any(n.endswith("settings.json") for n in texts))
+        canaries = [FAKE_SERIAL, FAKE_MAC, FAKE_MAC.lower(), FAKE_TOKEN, FAKE_PASSWORD, "Canary Observatory", repr(FAKE_LAT), repr(FAKE_LON), "41.8731", "87.6162",
+                    # the numbers that give the site away by derivation, in the forms they were written in
+                    "%.4f" % self.ha, "%.3f" % self.ha, "%.4f" % self.alt, "%.1f degrees" % self.alt, "%.4f" % self.az, "%.4f" % self.mins,
+                    repr(self.ha), repr(self.alt), repr(self.az), repr(self.mins), repr(self.lst)]
+        for name, text in texts.items():
+            for c in canaries:
+                self.assertNotIn(c, text, f"{c!r} leaks in {name}")
+
+    def test_no_number_that_gives_the_site_away_is_left_under_a_key(self):
+        texts = self.bundle()
+        left, parsed = [], 0
+        for name, text in texts.items():
+            if name.startswith("NAME "):
+                continue
+            blobs = [text] if name.endswith(".json") else [ln for ln in text.splitlines() if ln.startswith("{")]
+            for b in blobs:
+                try:
+                    stack = [json.loads(b)]
+                except ValueError:
+                    continue
+                parsed += 1
+                while stack:
+                    o = stack.pop()
+                    if isinstance(o, dict):
+                        for k, v in o.items():
+                            if isinstance(v, (int, float)) and not isinstance(v, bool) and d.sensitive_key(k):
+                                left.append((name, k, v))
+                            stack.append(v)
+                    elif isinstance(o, list):
+                        stack.extend(o)
+        self.assertGreater(parsed, 5)
+        self.assertEqual(left, [])
+
+    def test_the_test_would_catch_a_leak(self):
+        """The attack itself: from the raw hour angle and the time the longitude comes back, so a surviving hour angle is a leak."""
+        self.assertAlmostEqual(longitude_from(self.ra, self.ha, FAKE_UTC), FAKE_LON, delta=0.3)
+        self.assertTrue(d.sensitive_key("mount_hour_angle_h") and d.sensitive_key("minutes_to_meridian") and d.sensitive_key("altitude_deg"))
+        self.assertIn("<removed>", d.redact_text("the Sun is below the horizon (altitude -3 degrees), hour angle 2.375"))
+
+    def test_what_the_owner_needs_for_flip_and_tracking_analysis_is_kept(self):
+        texts = self.bundle()
+        events = next(t for n, t in texts.items() if not n.startswith("NAME ") and n.endswith("events.jsonl"))
+        self.assertIn('"side_judged":"west"', events)
+        self.assertIn('"ended_in":"tracking"', events)
+        self.assertIn(FAKE_UTC.isoformat(), events)  # the UTC stamps stay: they are what orders everything
+        api = json.loads(next(t for n, t in texts.items() if not n.startswith("NAME ") and n.endswith("app-api.json")))["/api/status"]
+        self.assertEqual(api["sun"]["ra_hours"], self.ra)  # the Sun's RA and Dec are the sky, the same everywhere
+        self.assertEqual(api["mount"]["side"], "west")
+        self.assertEqual(api["mount"]["serial_port"], "/dev/ttyUSB0")
+        self.assertIn("min_altitude_deg", json.loads(next(t for n, t in texts.items() if not n.startswith("NAME ") and n.endswith("settings.json"))))  # a chosen limit is a setting, not the site
+        self.assertIn("nNGM", next(t for n, t in texts.items() if not n.startswith("NAME ") and n.endswith("mount.jsonl")))
 
 
 class X86(unittest.TestCase):
