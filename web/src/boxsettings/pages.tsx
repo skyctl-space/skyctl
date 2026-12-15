@@ -95,17 +95,6 @@ export function AdvancedPage({ status }: { status: Status | null }) {
   )
 }
 
-/** Security: a place holder until the security stage. No API says whether a password is set, so nothing here claims it. */
-export function SecurityPage() {
-  return (
-    <div data-testid="security-page">
-      <p className="hint-text">{t('settings.security_now')}</p>
-      <p className="hint-text">{t('settings.security_coming')}</p>
-      <a className="btn-link wide" href="https://skyctl-space.github.io/skyctl/manual/guide/phone-setup/#password" target="_blank" rel="noopener noreferrer">{t('settings.security_guide')}</a>
-    </div>
-  )
-}
-
 export function LanguagePage() {
   return (
     <div>
