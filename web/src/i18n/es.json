@@ -2862,7 +2862,7 @@
   "tour.step.capture.picture.title": "La imagen en directo",
   "tour.step.capture.record.text": "En la pestaña Grabar elige fotogramas o segundos. Esto graba un vídeo [[ser|SER]] en bruto.",
   "tour.step.capture.record.title": "Qué grabar",
-  "tour.step.capture.settings.text": "El engranaje abre Ajustes: el nombre y el modo de la caja, la seguridad, el idioma, dónde se guarda, la ubicación y el reloj, la alimentación, y la ayuda y los registros. Lo que cambia lo que hace una grabación aparece en gris mientras se graba.",
+  "tour.step.capture.settings.text": "El engranaje abre Ajustes: el nombre, el modo y la dirección de la caja (y la configuración inicial, para repetirla), la seguridad, el idioma, dónde se guarda, la ubicación y el reloj, la alimentación, y la ayuda y los registros. Lo que cambia lo que hace una grabación aparece en gris mientras se graba.",
   "tour.step.capture.settings.title": "Ajustes",
   "tour.step.capture.start.text": "Iniciar siempre está en pantalla. Su segunda línea indica qué conserva la grabación. Mientras graba, este lugar pasa a ser la barra de grabación en todas las pestañas: el anillo la detiene (tras preguntar), Pausar está a su lado.",
   "tour.step.capture.start.title": "Iniciar",

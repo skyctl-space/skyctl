@@ -2887,7 +2887,7 @@
   "tour.step.capture.picture.title": "L'image en direct",
   "tour.step.capture.record.text": "Dans l'onglet Prise, choisissez des images ou des secondes. Cela enregistre une vidéo [[ser|SER]] brute.",
   "tour.step.capture.record.title": "Quoi enregistrer",
-  "tour.step.capture.settings.text": "L'engrenage ouvre les Réglages : le nom et le mode du boîtier, la sécurité, la langue, où l'on enregistre, le lieu et l'horloge, l'alimentation, et l'aide et les traces. Ce qui changerait ce que fait un enregistrement est grisé pendant qu'il tourne.",
+  "tour.step.capture.settings.text": "L'engrenage ouvre les Réglages : le nom, le mode et l'adresse du boîtier (et la configuration initiale, à refaire), la sécurité, la langue, où l'on enregistre, le lieu et l'horloge, l'alimentation, et l'aide et les traces. Ce qui changerait ce que fait un enregistrement est grisé pendant qu'il tourne.",
   "tour.step.capture.settings.title": "Réglages",
   "tour.step.capture.start.text": "Lancer est toujours à l'écran. Sa deuxième ligne dit ce que garde l'enregistrement. Pendant l'enregistrement, cet endroit devient la barre d'enregistrement sur tous les onglets : l'anneau l'arrête (après confirmation), Pause est à côté.",
   "tour.step.capture.start.title": "Lancer",
