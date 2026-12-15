@@ -26,6 +26,17 @@ To undo: **Turn off remote access**, and **Sign out of Tailscale** (the box leav
 
 Buttons, as the page names them: *Install Tailscale*, *Sign in* (it shows a link and a QR code), *Turn on remote access*, *Turn off remote access*, *Sign out of Tailscale*. While the install runs, the page says so and for how long, and keeps looking at the box: you can leave it open or come back. A key that expires is flagged on the page: open the Tailscale admin console and choose *Disable key expiry* for the box, or it drops off your tailnet on that date.
 
+## What the secure address gives you
+
+The address `https://<box-name>.<your-tailnet>.ts.net` is a **secure page**, and browsers keep some features for secure pages only:
+
+- **Location in place.** In the setup wizard and in Settings, Site, *Use this phone's location* asks the browser directly. On the plain `http://` address a phone is sent for a moment to a small page of the project and brought back; on the secure address there is no detour (the wizard says so), and the numbers are still shown for you to confirm before they are used.
+- **Copy buttons.** The *Copy* buttons (the remote address, a token, the commands of a failed install) work on the secure address; on a plain page the text is selected for you to copy by hand.
+
+Nothing is cached on the phone and the page does not work without the box: if the box is unreachable, the browser says so as it always did. Other features that need a secure page (keeping the screen awake, notifications) are not used by the page yet.
+
+On a device that is not an Admin, the Remote access page says that it is for the Admin and shows nothing else; the box refuses its calls as well.
+
 ## Letting a friend control your telescope
 
 Do not add a friend to your tailnet: they would see all your devices. **Share the machine** instead; they see only the box.

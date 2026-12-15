@@ -278,3 +278,34 @@ test('the list of settings says where remote access stands', async ({ page }) =>
   await expect(page.getByTestId('settings-row-remote')).toContainText('Remote access')
   await expect(page.getByTestId('settings-row-remote')).toContainText('Not signed in to Tailscale')
 })
+
+test('a paired device (not the Admin) sees why the page is closed to it, in plain words, and the box refuses its calls', async ({ page, browser }, info) => {
+  const f = fake(info.project.name)
+  f.put('status.json', statusJson({ state: 'Running', https: true }))
+  await adminPage(page)
+  const made = JSON.parse((await call(page, 'POST', '/auth/pairing', { label: 'Phone' })).text) as { code: string }
+  const other = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: page.viewportSize() ?? undefined })
+  const second = await other.newPage()
+  await second.goto('/')
+  const paired = await call(second, 'POST', '/auth/pair', { code: made.code, label: 'Second phone' })
+  expect(paired.status).toBe(200)
+  await second.goto('/')
+  await expect(second.getByTestId('settings-gear')).toBeVisible()
+  // the page is listed (the route exists) and says who it is for
+  await second.getByTestId('settings-gear').click()
+  await expect(second.getByTestId('settings-row-remote')).toBeVisible({ timeout: 15_000 })
+  await second.getByTestId('settings-row-remote').click()
+  const pg = remotePage(second)
+  await expect(pg).toHaveAttribute('data-state', 'admin-only')
+  await expect(pg.getByTestId('remote-admin-only')).toContainText('This page is for the Admin')
+  // nothing of the Admin's page is drawn, and nothing sticks out sideways
+  await expect(second.getByTestId('remote-install-button')).toHaveCount(0)
+  await expect(second.getByTestId('remote-serve')).toHaveCount(0)
+  expect(await pg.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+  await shot(second, 'device-admin-only')
+  // the box refuses what the page does not offer
+  expect((await call(second, 'GET', '/remote')).status).toBe(403)
+  expect((await call(second, 'POST', '/remote/tailscale/serve')).status).toBe(403)
+  expect((await call(second, 'PUT', '/remote/identities', { identities: {} })).status).toBe(403)
+  await other.close()
+})

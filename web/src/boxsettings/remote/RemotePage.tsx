@@ -101,7 +101,7 @@ export function RemotePage({ c, nav }: { c: Ctx; nav: Nav }) {
     return (
       <div data-testid="remote-page" data-state="admin-only">
         <p className="hint-text">{t('remote.intro')}</p>
-        <p className="hint-text gate-why" role="note">{t('access.only_admin')}</p>
+        <p className="hint-text gate-why" role="note" data-testid="remote-admin-only">{t('remote.admin_only')}</p>
       </div>
     )
   }
