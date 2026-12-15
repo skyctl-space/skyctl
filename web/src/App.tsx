@@ -2,6 +2,7 @@ import { KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { api, useStatus, reportError, isCalibrationFailure } from './api'
 import { useDisplay } from './display'
 import { useSetting } from './settings'
+import { applyTheme, nextTheme, type Theme } from './theme'
 import { LiveView } from './components/LiveView'
 import { StatusStrip, FullRecStop, TabId } from './components/StatusStrip'
 import { CameraTab } from './components/CameraTab'
@@ -25,6 +26,8 @@ import { needsAttention, useRegistry } from './boxsettings/registry'
 import { MOVED_TO_SETTINGS } from './boxsettings/moved'
 import { closeSettings, openSettings, parseHash, useSettingsHash } from './boxsettings/route'
 import { GearIcon } from './boxsettings/icons'
+import { Wizard } from './setup/Wizard'
+import { useWizardOpen } from './setup/state'
 import { useLanguage } from './i18n'
 import { FirstRun, GuidesMenu, Tour, TourLevel } from './components/Tour'
 import { t as tx } from './i18n'
@@ -82,12 +85,13 @@ export function App() {
   const [tour, setTour] = useState<TourLevel[] | null>(null)
   useEffect(() => { if (!tourSeen && status && guide === 'none' && !tour) setGuide('first') }, [status !== null]) // eslint-disable-line react-hooks/exhaustive-deps
   const markSeen = () => { setTourSeen(true); api('PUT', '/ui', { key: 'ui.tour_seen', value: true }).catch(() => {}) } // at once: the usual save waits a moment
+  const wizardOpen = useWizardOpen(status) // the first-run wizard comes before the tour's question
   const startTour = (levels: TourLevel[]) => { markSeen(); setGuide('none'); setFull(false); setTour(levels) }
   const finishLevel = (id: string) => setTourDone(tourDone.includes(id) ? tourDone : [...tourDone, id])
   /** the Aim tab's Mount time and place section is open: the notes sheet then leaves the sending to it */
   const [clockOpen, setClockOpen] = useState(false)
-  const [theme, setTheme] = useSetting<'night' | 'day'>('ui.theme', 'night')
-  useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
+  const [theme, setTheme] = useSetting<Theme>('ui.theme', 'night')
+  useEffect(() => { applyTheme(theme) }, [theme])
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const panelRef = useRef<HTMLElement>(null)
   useEffect(() => { panelRef.current?.scrollTo(0, 0) }, [tab])
@@ -153,7 +157,7 @@ export function App() {
     <div className="app" data-tab={tab} data-full={full ? '1' : undefined} data-nocam={cam ? undefined : '1'}>
       <a className="skip" href="#panel">{tx('app.skip_to_controls')}</a>
       <header className="top">
-        <img className="mark" src="/logo-mark.svg" alt={tx('app.mark')} width="26" height="26" />
+        <img className="mark" src={theme === 'red' ? '/logo-mark-red.svg' : '/logo-mark.svg'} alt={tx('app.mark')} width="26" height="26" />
         <h1>{tx('app.sky')}<span>{tx('app.ctl')}</span></h1>
         <span className={`conn ${connected ? 'ok' : 'bad'}`}><i aria-hidden="true" />{connected ? tx('app.online') : tx('app.reconnecting')}</span>
         {cam && <span className="camname">{tx('app.name_width_height_bits_bit', { name: cam.name, width: cam.width, height: cam.height, bits: cam.bits })}{cam.bayer ? tx('app.colour_bayer', { bayer: cam.bayer }) : ''}</span>}
@@ -163,10 +167,12 @@ export function App() {
             <svg className="hico" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.6 2H16a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
             <span className="hlbl">{tx('app.files')}</span>
           </button>
-          <button type="button" className="themebtn" onClick={() => setTheme(theme === 'night' ? 'day' : 'night')} aria-label={theme === 'night' ? tx('app.switch_to_the_daylight_theme') : tx('app.switch_to_the_night_theme')}>
+          <button type="button" className="themebtn" data-theme-now={theme} onClick={() => setTheme(nextTheme(theme))} aria-label={theme === 'day' ? tx('app.switch_to_the_night_theme') : theme === 'night' ? tx('app.switch_to_the_red_theme') : tx('app.switch_to_the_daylight_theme')}>
             {theme === 'night'
-              ? <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="currentColor" /><path d="M10 1.8v2.4M10 15.8v2.4M1.8 10h2.4M15.8 10h2.4M4.2 4.2l1.7 1.7M14.1 14.1l1.7 1.7M4.2 15.8l1.7-1.7M14.1 5.9l1.7-1.7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" /></svg>
-              : <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M16.5 12.2A7 7 0 0 1 7.8 3.5a7 7 0 1 0 8.7 8.7z" fill="currentColor" /></svg>}
+              ? <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M10 3a7 7 0 0 0 0 14z" fill="currentColor" /></svg>
+              : theme === 'red'
+                ? <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="currentColor" /><path d="M10 1.8v2.4M10 15.8v2.4M1.8 10h2.4M15.8 10h2.4M4.2 4.2l1.7 1.7M14.1 14.1l1.7 1.7M4.2 15.8l1.7-1.7M14.1 5.9l1.7-1.7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" /></svg>
+                : <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M16.5 12.2A7 7 0 0 1 7.8 3.5a7 7 0 1 0 8.7 8.7z" fill="currentColor" /></svg>}
           </button>
           <button type="button" className="gearbtn" data-tour="settings-gear" data-testid="settings-gear" onClick={() => openSettings()} aria-label={attention ? tx('app.settings_attention') : tx('app.settings')} title={tx('app.settings')} aria-haspopup="dialog">
             <GearIcon />
@@ -228,9 +234,10 @@ export function App() {
         <FullRecStop status={status} onStop={() => api('POST', '/capture/stop').catch((e) => reportError(e, tx('app.stop')))} />
       )}
       {full && <button type="button" className="fullbtn" aria-pressed onClick={() => setFull(false)}>{tx('app.show_controls')}</button>}
-      {guide === 'first' && <FirstRun onPick={startTour} onSkip={() => { markSeen(); setGuide('none') }} />}
+      {guide === 'first' && !wizardOpen && <FirstRun onPick={startTour} onSkip={() => { markSeen(); setGuide('none') }} />}
       {guide === 'menu' && <GuidesMenu done={tourDone} onStart={startTour} onClose={() => setGuide('none')} />}
       {tour && <Tour levels={tour} setTab={setTab} onLevelDone={finishLevel} onClose={() => setTour(null)} />}
+      <Wizard status={status} onTour={() => setGuide('first')} onCamera={() => { markSeen(); setGuide('none'); setTab('camera') }} />
       <SettingsShell mode="solar" status={status} storage={storage} openFiles={openFiles} />
       {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
       {calOpen && <CalibrationModal status={status} start={calOpen} onClose={() => setCalOpen(null)} />}

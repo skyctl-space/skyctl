@@ -376,6 +376,28 @@ pub async fn put_box(State(st): State<AppState>, body: Result<Json<Update>, axum
     }
 }
 
+/// `POST /api/debug/sim-box-setup` (test routes only, ADR 0057): puts the box back in a given setup state, backward too, which the real route refuses.
+/// `{step}` (default `name`) and, for a step other than `done`, the name is forgotten as on a new box. For the browser tests.
+pub async fn sim_box_setup(State(st): State<AppState>, Json(b): Json<Value>) -> Response {
+    let step = b.get("step").and_then(Value::as_str).unwrap_or("name").to_string();
+    if !ACTIVE_STEPS.contains(&step.as_str()) {
+        return refusal_response(refuse(400, "error.box.setup_step_reserved"));
+    }
+    let file = st.storage.config_file();
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut s = load(file);
+    s.setup = SetupSettings { step: step.clone(), done_at: if step == "done" { Some(now_rfc3339()) } else { None } };
+    if step != "done" {
+        s.name = None;
+    }
+    if let Err(e) = store(file, &s) {
+        log::warn!("{e}");
+        return refusal_response(refuse(500, "error.box.cannot_save"));
+    }
+    forget(file);
+    Json(full(&st, &s)).into_response()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

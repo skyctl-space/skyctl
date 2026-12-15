@@ -60,6 +60,21 @@ test('the first run asks what you want to do and does not come back', async ({ p
   await expect(page.getByRole('dialog', { name: 'Welcome to SkyCtl' })).toHaveCount(0)
 })
 
+test('on a box whose setup is not done the wizard comes first and the tour question waits for it', async ({ page }) => {
+  await put(page, '/ui', { key: 'ui.tour_seen', value: false })
+  await page.request.post('/api/debug/sim-box-setup', { data: { step: 'name' } })
+  try {
+    await page.goto('/')
+    await expect(page.getByRole('dialog', { name: 'Set up SkyCtl', exact: true })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Welcome to SkyCtl', exact: true })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Not now' }).click()
+    await expect(page.getByRole('dialog', { name: 'Welcome to SkyCtl', exact: true })).toBeVisible()
+  } finally {
+    await page.request.post('/api/debug/sim-box-setup', { data: { step: 'done' } })
+    await put(page, '/ui', { key: 'ui.tour_seen', value: true })
+  }
+})
+
 test('a jargon word opens its meaning and the glossary finds it', async ({ page }) => {
   await openGuides(page)
   await page.getByRole('dialog', { name: 'Guides' }).getByRole('button', { name: /Capture a video/ }).click()

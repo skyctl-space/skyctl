@@ -95,19 +95,6 @@ export function AdvancedPage({ status }: { status: Status | null }) {
   )
 }
 
-/** The box: its mode and version, read only. The name and the mode are set by the setup that comes next; nothing here writes to the server yet. */
-export function BoxPage({ c }: { c: Ctx }) {
-  return (
-    <div data-testid="box-page">
-      <dl className="settings-facts">
-        <div><dt>{t('settings.box_mode')}</dt><dd>{t('settings.mode_solar')}</dd></div>
-        <div><dt>{t('settings.box_version')}</dt><dd>{c.status?.version ?? '…'}</dd></div>
-      </dl>
-      <p className="hint-text" role="note">{t('settings.box_coming')}</p>
-    </div>
-  )
-}
-
 /** Security: a place holder until the security stage. No API says whether a password is set, so nothing here claims it. */
 export function SecurityPage() {
   return (

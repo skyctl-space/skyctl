@@ -10,7 +10,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 
 | Section | What it holds |
 | --- | --- |
-| [Box](#box) | The box's mode and version. |
+| [Box](#box) | The box's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
 | [Security](#security) | A short explanation and a link to how to set a password. |
 | [Language](#language) | The language of the page, on this phone. |
 | [Site and clock](#site-and-clock) | Your latitude and longitude, and whether the clock is synchronised. |
@@ -21,7 +21,14 @@ The **gear** at the top right of every screen opens Settings: the things that be
 
 ## Box
 
-The box's mode (*Solar and planetary*) and the version of SkyCtl it runs. The name of the box and its mode will be set here when the setup that comes next arrives; today nothing on this page changes anything.
+Everything the [first-run setup](first-run.md) asked, and a little more.
+
+- **Name**: the name shows on every phone and in the header. Type a new one (1 to 40 characters) and press *Save*; *Discard what you typed* puts the old one back. Renaming works during a recording.
+- **Mode**: *Solar and planetary*. *Deep sky* is listed but greyed, with its reason (*Not supported yet*). You choose the mode once.
+- **How to reach this box**: by name (`http://<name>.local/`), by address, and the box number. If the name does not open on a phone (some Android phones and some networks do not resolve `.local`), use the address. *Network name* changes the name phones find the box at; the page then reloads at the new name. It is greyed while a recording runs, with its reason.
+- **Time zone and clock**: the zone the box names its files in and whether the clock is synchronised to a time server. When this phone is in another zone, *Use this phone's time zone* sets the box's (greyed while a recording runs); when the clock is not synchronised and differs from the phone's by more than 2 seconds, *Set it from this phone* sets it.
+- **This box**: the box number (the same on every phone, it never changes) and the version.
+- **First-run setup**: *Finish setup* while the setup is not done (it continues at the step the box kept); *Run setup again* on a box that is done (nothing is erased).
 
 ## Security
 

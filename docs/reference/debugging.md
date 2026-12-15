@@ -72,5 +72,6 @@ These routes exist for the simulators and the browser tests and are NOT served b
 | `PUT /api/debug/sim-solve-scale` | the scale the simulated plate solve answers |
 | `PUT /api/debug/sim-solve-delay` | how long the simulated plate solve takes |
 | `POST /api/debug/sim-power` | the power readings the status reports, instead of the machine's own |
+| `POST /api/debug/sim-box-setup` | puts the first-run setup back to a step (`{step}`), backward too: for the browser tests |
 
 Every answer carries `X-Request-Id`, and the events in `events.jsonl` and `GET /api/events` that a request caused carry it as `request_id`: to find what a click did, take the id from the answer (or send your own in `Idempotency-Key`) and look for it in the events.

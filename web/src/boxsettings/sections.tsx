@@ -2,7 +2,8 @@ import { gb, StorageSettings } from '../components/Storage'
 import { PowerSettings } from '../components/PowerSettings'
 import { LANGUAGES, currentLanguage, t } from '../i18n'
 import { registerGroup, registerSection } from './registry'
-import { AdvancedPage, BoxPage, HelpPage, LanguagePage, SecurityPage, SiteSettings } from './pages'
+import { BoxPage } from './BoxPage'
+import { AdvancedPage, HelpPage, LanguagePage, SecurityPage, SiteSettings } from './pages'
 
 /**
  * The sections of the solar UI (ADR 0056), in the order of the list. The pages are the components that More used to hold, unchanged; a
@@ -17,7 +18,7 @@ export function registerSolarSections(): void {
 
   registerSection({
     id: 'box', title: () => t('settings.box'), icon: 'box', group: 'box', order: 10, scope: 'box',
-    summary: () => ({ text: t('settings.box_summary', { mode: t('settings.mode_solar') }) }),
+    summary: (c) => ({ text: t('settings.box_summary', { name: c.status?.box?.name ?? '', mode: t('settings.mode_solar') }) }),
     safeDuringRecording: 'partly', keywords: ['name', 'mode', 'version'],
     render: (c) => <BoxPage c={c} />,
   })
