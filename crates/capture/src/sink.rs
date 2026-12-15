@@ -82,8 +82,10 @@ struct Shared {
     /// Frames lost because the RAM buffer was full: refused (wait mode with `try_push`) or overwritten before the writer got to them
     /// (drop mode). Never counted as written.
     dropped: AtomicU64,
-    /// Smoothed disk throughput in bytes/s, as measured around each frame write.
+    /// Bytes per second of the last finished burst, measured up to the flush onto the medium (the real write speed).
     rate: AtomicU64,
+    /// Bytes handed to the file system over the last few seconds: what the status shows while recording.
+    window: Mutex<RateWindow>,
     error: Mutex<Option<String>>,
     finished: Mutex<Vec<Finished>>,
     /// The sequence numbers each burst owns, written by the producer at `begin` and `end` (before any frame of the burst is committed),
@@ -182,6 +184,42 @@ struct Writer {
     lost: std::collections::HashMap<u64, u64>,
     /// Whether the writer holds the producer back while it writes (wait mode).
     hold: bool,
+}
+
+/// How long the storage figure looks back.
+pub const RATE_WINDOW: Duration = Duration::from_secs(5);
+/// The shortest span a rate is divided by, so the first frame after a pause does not read as a huge figure.
+const RATE_MIN_SPAN: Duration = Duration::from_secs(1);
+
+/// Bytes written over a sliding window, with the clock passed in (no sleeping in tests).
+#[derive(Default)]
+struct RateWindow {
+    samples: VecDeque<(Instant, u64)>,
+    /// When the current run of writes began (the window was empty before it).
+    since: Option<Instant>,
+}
+
+impl RateWindow {
+    fn trim(&mut self, now: Instant) {
+        while let Some(&(t, _)) = self.samples.front() {
+            if now.saturating_duration_since(t) > RATE_WINDOW { self.samples.pop_front(); } else { break; }
+        }
+        if self.samples.is_empty() { self.since = None; }
+    }
+
+    fn push(&mut self, now: Instant, bytes: u64) {
+        self.trim(now);
+        self.since.get_or_insert(now);
+        self.samples.push_back((now, bytes));
+    }
+
+    /// Bytes per second over the last `RATE_WINDOW` (or the shorter run so far, at least `RATE_MIN_SPAN`); 0 with nothing in it.
+    fn rate(&mut self, now: Instant) -> f64 {
+        self.trim(now);
+        let Some(since) = self.since else { return 0.0 };
+        let span = now.saturating_duration_since(since).clamp(RATE_MIN_SPAN, RATE_WINDOW);
+        self.samples.iter().map(|s| s.1).sum::<u64>() as f64 / span.as_secs_f64()
+    }
 }
 
 /// What happened when the writer tried to write the frame it had chosen.
@@ -365,13 +403,11 @@ impl Writer {
                     progressed = true;
                     continue;
                 }
-                Outcome::Written(Ok(()), bytes, t) => {
+                Outcome::Written(Ok(()), bytes, _) => {
                     self.sh.written_frames.fetch_add(1, Ordering::Relaxed);
                     self.sh.written_bytes.fetch_add(bytes, Ordering::Relaxed);
-                    let inst = bytes as f64 / t.elapsed().as_secs_f64().max(1e-6);
-                    let old = self.sh.rate.load(Ordering::Relaxed) as f64;
-                    let ema = if old == 0.0 { inst } else { 0.8 * old + 0.2 * inst };
-                    self.sh.rate.store(ema as u64, Ordering::Relaxed);
+                    // counted when the write returns; a sliding window, not one frame over its own call (which timed the copy into the page cache)
+                    self.sh.window.lock().unwrap().push(Instant::now(), bytes);
                 }
                 Outcome::Written(Err(e), _, _) => *self.sh.error.lock().unwrap() = Some(e),
                 Outcome::Overwritten => self.note_lost(seq, seq),
@@ -639,7 +675,13 @@ impl FrameSink {
     pub fn dropped(&self) -> u64 { self.shared.dropped.load(Ordering::Relaxed) }
     pub fn written_frames(&self) -> u64 { self.shared.written_frames.load(Ordering::Relaxed) }
     pub fn written_bytes(&self) -> u64 { self.shared.written_bytes.load(Ordering::Relaxed) }
-    pub fn rate_bytes_per_s(&self) -> f64 { self.shared.rate.load(Ordering::Relaxed) as f64 }
+    /// Bytes per second written over the last `RATE_WINDOW`; with no frame written in it, the last finished burst's real rate.
+    /// A write that returns has reached the page cache, not necessarily the drive: over a few seconds this follows what the drive
+    /// takes (the cache fills and the writes slow down), where one frame's own call time does not.
+    pub fn rate_bytes_per_s(&self) -> f64 {
+        let w = self.shared.window.lock().unwrap().rate(Instant::now());
+        if w > 0.0 { w } else { self.shared.rate.load(Ordering::Relaxed) as f64 }
+    }
     pub fn error(&self) -> Option<String> { self.shared.error.lock().unwrap().clone() }
     pub fn take_finished(&self) -> Vec<Finished> { std::mem::take(&mut *self.shared.finished.lock().unwrap()) }
 
@@ -808,6 +850,33 @@ mod tests {
     use super::*;
     use skyctl_core::PixelFormat;
     use std::time::Duration;
+
+    #[test]
+    fn the_storage_rate_is_bytes_over_a_sliding_window() {
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let mut w = RateWindow::default();
+        assert_eq!(w.rate(at(0)), 0.0, "nothing written, nothing to report");
+        // 37 frames of 1 MB over one second, each returning at once: 37 MB/s however fast a single call was
+        for i in 0..37 { w.push(at(i * 27), 1_000_000); }
+        let r = w.rate(at(1000));
+        assert!((r - 37e6).abs() < 1e3, "{r}");
+        // a short run is divided by at least a second, so one frame is not a huge figure
+        let mut one = RateWindow::default();
+        one.push(at(0), 1_000_000);
+        assert_eq!(one.rate(at(1)), 1e6);
+        // steady 37 MB/s for twice the window: the same figure, old samples gone
+        let mut s = RateWindow::default();
+        for i in 0..=370 { s.push(at(i * 27), 1_000_000); }
+        let r = s.rate(at(370 * 27));
+        assert!((r - 37e6).abs() < 2e6, "{r}");
+        assert!(s.samples.len() < 200, "samples older than the window are dropped");
+        // a stall shows: nothing written for the whole window reads zero
+        assert_eq!(s.rate(at(370 * 27) + RATE_WINDOW + Duration::from_secs(1)), 0.0);
+        // and a run after a pause starts afresh
+        s.push(at(370 * 27) + Duration::from_secs(60), 2_000_000);
+        assert_eq!(s.rate(at(370 * 27) + Duration::from_secs(60)), 2e6);
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let p = std::env::temp_dir().join(format!("skyctl-sink-{name}-{}", std::process::id()));

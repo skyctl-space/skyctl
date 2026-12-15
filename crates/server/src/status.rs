@@ -276,6 +276,7 @@ pub struct CaptureStatus {
     pub drive_mb_s: Option<f64>,
     pub drive_link_mbps: Option<u32>,
     pub ram_available_mb: Option<u64>,
+    /// MB/s handed to the file system over the last 5 s of the recording (comparable with the camera's rate; not a drive benchmark).
     pub disk_mb_s: f64,
     /// A recording is paused (by you or for a meridian flip) and can be resumed, and why.
     pub paused: bool,
