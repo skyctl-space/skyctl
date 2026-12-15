@@ -1,0 +1,2 @@
+open sim0
+set_control* exposure_us sim_scene

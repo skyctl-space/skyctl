@@ -1,0 +1,316 @@
+{
+  "after_burst": {
+    "last": null,
+    "margin": "float",
+    "mode": "video",
+    "raw_keep_percent": "float",
+    "stack_frames": null,
+    "stack_keep_percent": "float",
+    "stack_left_s": null,
+    "stack_s_per_frame": "float",
+    "stacked": "int",
+    "stacker_connected": false,
+    "stacking": "int"
+  },
+  "auto_flip": {
+    "enabled": false,
+    "flip_min": "float",
+    "message": "",
+    "record_min": "float",
+    "resume_pending": false,
+    "stage": "off"
+  },
+  "camera": {
+    "bayer": null,
+    "binning": 1,
+    "binning_modes": [
+      "int",
+      "int",
+      "int"
+    ],
+    "bits": 16,
+    "choices": [],
+    "controls": "array of more than 6",
+    "cooler": {
+      "available": false,
+      "fan": null,
+      "heater": null,
+      "on": false,
+      "power_pct": null,
+      "target_c": null,
+      "target_max_c": null,
+      "target_min_c": null
+    },
+    "driver": "simulator",
+    "exposing": false,
+    "height": 960,
+    "id": "sim0",
+    "manual_exposure": false,
+    "name": "Simulated solar camera",
+    "peak": "float",
+    "picture_ready": true,
+    "width": 1280
+  },
+  "camera_gave_up": null,
+  "capture": {
+    "auto_resume": {
+      "enabled": true,
+      "window_min": "int"
+    },
+    "burst": null,
+    "bursts_total": null,
+    "done": "int",
+    "eta_s": null,
+    "file": null,
+    "frames_lost": null,
+    "home_when_done": false,
+    "last_resume": null,
+    "next_in_s": null,
+    "paused": false,
+    "paused_reason": null,
+    "phase": "",
+    "plan": null,
+    "resume_pending": null,
+    "resumes": "int",
+    "state": "idle",
+    "stopped_early": null,
+    "stopping": null,
+    "total": null
+  },
+  "colour": {
+    "applied": [
+      "float",
+      "float",
+      "float"
+    ],
+    "b": "float",
+    "mode": "auto",
+    "r": "float"
+  },
+  "cooler_off_when_done": false,
+  "coronagraph": {
+    "enabled": false,
+    "scale": "float"
+  },
+  "darks": {
+    "applied": false,
+    "available": false,
+    "differs": [
+      "exposure",
+      "gain"
+    ],
+    "exposure_us": null,
+    "gain": null,
+    "load_error": null,
+    "matches_camera": false,
+    "name": null
+  },
+  "eclipse": null,
+  "error": "tracking lost: the picture went dark (a shadow or a cloud over the telescope): n",
+  "error_key": "error.tracking_lost",
+  "error_params": {
+    "why": "the picture went dark (a shadow or a cloud over the telescope): nothing can be m"
+  },
+  "filter_wheel": null,
+  "flat_cover": null,
+  "flats": {
+    "applied": false,
+    "available": false,
+    "differs": [],
+    "flat_dark": null,
+    "load_error": null,
+    "name": null
+  },
+  "flip": null,
+  "flip_rotation": {
+    "active": false,
+    "rotate_live": false,
+    "rotate_recordings": false,
+    "turned_over_from": null
+  },
+  "flip_target": {
+    "dec_deg": "float",
+    "hour_angle_h": "float",
+    "id": "sun",
+    "minutes_to_meridian": "float",
+    "name": "Sun",
+    "ra_hours": "float",
+    "rate": "solar"
+  },
+  "focus": {
+    "best": null,
+    "best_age_s": null,
+    "best_err": null,
+    "enabled": false,
+    "history": [],
+    "live": null,
+    "lucky": null,
+    "lucky_err": null,
+    "note": null
+  },
+  "focuser": null,
+  "goto": null,
+  "guide_params": {
+    "deadband_px": "float",
+    "fast_above_px": "float",
+    "fast_speed": "float",
+    "gain": "float",
+    "pause_while_recording": false,
+    "speed": "float",
+    "window_s": "float"
+  },
+  "guiding": {
+    "calibration": null,
+    "calibration_from": null,
+    "correction_held": false,
+    "dead_reckoning": false,
+    "error_px": null,
+    "held": false,
+    "last_forced": null,
+    "pulses_between": "int",
+    "pulses_capturing": "int",
+    "pulses_forced": "int",
+    "pulses_held": "int",
+    "state": "off",
+    "target": null
+  },
+  "last_flip": {
+    "attempt": "int",
+    "calibration": "the guiding calibration is unchanged",
+    "ended_in": "searching",
+    "flip_rotation": null,
+    "framing": {
+      "frame_h": "float",
+      "frame_w": "float",
+      "turned_over": false,
+      "x": "float",
+      "y": "float"
+    },
+    "image_turned_over": null,
+    "mount_flags_after": null,
+    "mount_flags_before": null,
+    "mount_hour_angle_h": "float",
+    "post_error_px": null,
+    "pre": {
+      "dec_deg": "float",
+      "frame_h": "float",
+      "frame_w": "float",
+      "lst_hours": "float",
+      "ra_hours": "float",
+      "sun_dec_deg": "float",
+      "sun_ra_hours": "float",
+      "sun_radius": "float",
+      "sun_x": "float",
+      "sun_y": "float",
+      "unix": "float"
+    },
+    "result": "the picture stayed dark for 6 seconds during the search for the Sun (cloud?): th",
+    "search": {
+      "found": null,
+      "looks": "int",
+      "of": "int"
+    },
+    "slew_s": "float",
+    "summary": "the mount did NOT turn over; the guiding calibration is unchanged",
+    "target_px": null,
+    "total_s": "float",
+    "turned_over": false,
+    "turned_over_from": "assumed"
+  },
+  "mount": {
+    "alt_az": false,
+    "at_home": false,
+    "auto_sync_site_time": true,
+    "can_search_home": false,
+    "can_set_site_time": true,
+    "can_sync": true,
+    "park": "unparked",
+    "pointing": {
+      "altitude_deg": "float",
+      "azimuth_deg": "float",
+      "dec_deg": "float",
+      "hour_angle_h": "float",
+      "minutes_to_meridian": "float",
+      "ra_hours": "float"
+    },
+    "pointing_offset": null,
+    "pointing_prompt": null,
+    "rate": "solar",
+    "slew_speeds": [],
+    "tracking": true
+  },
+  "notices": [
+    {
+      "acked": false,
+      "at": "<clock>",
+      "id": "int",
+      "key": "notice.meridian_flip_afterwards",
+      "level": "warning",
+      "params": {
+        "result": "the picture stayed dark for 6 seconds during the search for the Sun (cloud?): th",
+        "summary": "the mount did NOT turn over; the guiding calibration is unchanged"
+      },
+      "text": "Meridian flip: the picture stayed dark for 6 seconds during the search for the S"
+    }
+  ],
+  "occluder": null,
+  "optics": {
+    "binning": 1,
+    "effective_focal_mm": "float",
+    "expected_radius_px": "float",
+    "focal_length_mm": "float",
+    "focal_multiplier": "float",
+    "pixel_size_override_um": null,
+    "pixel_size_source": "camera",
+    "pixel_size_um": "float",
+    "scale_arcsec_per_px": "float",
+    "solar_radius_arcsec": "float",
+    "target_radius_arcsec": "float"
+  },
+  "power_off": null,
+  "profile": "sun_ha",
+  "rehearsal": null,
+  "roi": {
+    "height": 960,
+    "limits": {
+      "min_h": "int",
+      "min_w": "int",
+      "step_h": "int",
+      "step_w": "int",
+      "step_x": "int",
+      "step_y": "int"
+    },
+    "sensor_height": "int",
+    "sensor_width": "int",
+    "width": 1280,
+    "x": "int",
+    "y": "int"
+  },
+  "rotator": null,
+  "site": {
+    "latitude": "float",
+    "longitude": "float"
+  },
+  "solve": null,
+  "sun": {
+    "fit_rms": null,
+    "partial": true,
+    "pos": {
+      "x": "float",
+      "y": "float"
+    },
+    "radius": "float",
+    "radius_from_optics": null
+  },
+  "target": {
+    "id": "sun",
+    "name": "Sun"
+  },
+  "tracking": {
+    "lost": true,
+    "mode": "limb",
+    "radius": "float",
+    "x": "float",
+    "y": "float"
+  }
+}

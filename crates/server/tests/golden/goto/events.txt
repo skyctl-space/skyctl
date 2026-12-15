@@ -1,0 +1,6 @@
+goto [info] guide=off capture=idle altitude_deg=# dec_deg=# pointing_offset=null ra_hours=# target=jupiter
+goto_residual [info] guide=off capture=idle attempt=0 limit_arcsec=# residual_arcsec=# sent_again=false target=jupiter
+goto [info] guide=off capture=idle altitude_deg=# dec_deg=# pointing_offset=null ra_hours=# target=moon
+goto_residual [info] guide=off capture=idle attempt=0 limit_arcsec=# residual_arcsec=# sent_again=true target=moon
+goto_residual [info] guide=off capture=idle attempt=1 limit_arcsec=# residual_arcsec=# sent_again=false target=moon
+goto [info] guide=off capture=idle altitude_deg=# dec_deg=# pointing_offset=null ra_hours=# target=sun

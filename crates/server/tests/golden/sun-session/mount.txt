@@ -1,0 +1,3 @@
+set_tracking_rate Solar
+set_tracking true
+guide*
