@@ -127,7 +127,7 @@ export interface Status {
   memory?: { total_mb: number | null; available_mb: number | null; shmem_mb: number | null; app_rss_mb: number | null; app_pss_mb: number | null; stacker_rss_mb: number | null; stacker_peak_mb: number | null; ring_mb: number | null; ring_frames: number | null; psi_some_avg10: number | null; /** the most a recording started now may take for its frame buffer (MB): 70 percent of the free memory less the stacker's headroom */ buffer_ceiling_mb?: number | null }
   notices?: Notice[]
   /** Whether the box has a password (`open`: none, everyone is an Admin); `reminder` drives the chip and the gear's dot (ADR 0064). */
-  access?: { mode: 'open' | 'password'; reminder: boolean; /** the box's password file could not be read: it refuses every sign-in and only a reset code recovers it */ locked?: boolean }
+  access?: { mode: 'open' | 'password'; reminder: boolean; /** the box's password file could not be read: it refuses every sign-in and only a reset code recovers it */ locked?: boolean; /** many wrong tries from many addresses: sign-in is paced for everyone who is not signed in yet */ throttled?: boolean; /** the old SKYCTL_PASSWORD line is still in /etc/default/skyctl */ env_password_left?: boolean }
   /** A pairing code that is waiting, for the live "Phone connected" on the Add a device page (ADR 0065). */
   pairing?: { id: string; state: 'waiting' | 'used' | 'expired' | 'burned' } | null
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */

@@ -3464,5 +3464,10 @@
   "access.box_locked": "Ce boîtier est verrouillé : il n'a pas pu lire son fichier de mot de passe, donc il refuse toute connexion.",
   "access.box_locked_more": "Une personne près du boîtier peut le récupérer avec un code de réinitialisation. Rien d'autre de ce que vous saisirez ici ne fonctionnera.",
   "access.set_password_first": "Définissez d'abord un mot de passe.",
-  "access.password_changed_counts": "Mot de passe changé. Déconnectés : {sessions} appareils et {tokens} jetons. Les scripts ont besoin d'un nouveau jeton."
+  "access.password_changed_counts": "Mot de passe changé. Déconnectés : {sessions} appareils et {tokens} jetons. Les scripts ont besoin d'un nouveau jeton.",
+  "access.throttled": "La connexion est ralentie parce que beaucoup de mots de passe erronés ont été essayés depuis beaucoup d'endroits. Réessayez dans {minutes}:{seconds}, ou utilisez un appareil déjà connecté, ou un code de réinitialisation.",
+  "access.msg_throttled": "La connexion est limitée · beaucoup d'essais erronés",
+  "access.msg_throttled_detail": "Beaucoup de mots de passe erronés ont été essayés depuis beaucoup d'endroits, donc le boîtier laisse passer un essai de connexion toutes les 5 secondes. Les appareils déjà connectés ne sont pas retenus. Cela se dissipe seul en quelques minutes. Si ce n'était pas vous, choisissez un mot de passe plus long.",
+  "access.msg_env_left": "Retirez la ligne de mot de passe de /etc/default/skyctl",
+  "access.msg_env_left_detail": "Le boîtier a importé une fois le mot de passe avec lequel il a démarré dans son propre fichier. La ligne SKYCTL_PASSWORD de /etc/default/skyctl n'est plus utilisée : supprimez-la."
 }

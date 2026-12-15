@@ -255,7 +255,11 @@ function AuditLog({ admin }: { admin: boolean }) {
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
     if (!open || !admin) return
-    api<{ events?: AuditEvent[] }>('GET', '/audit').then((r) => { setEvents((r.events ?? []).slice(-50).reverse()); setErr(null) }).catch((e: Error) => setErr(e.message))
+    // the newest 50: ask where the log ends (one record), then for what follows the 50th from the end
+    api<{ head?: number }>('GET', '/audit?limit=1')
+      .then((h) => api<{ events?: AuditEvent[] }>('GET', `/audit?since=${Math.max(0, (h.head ?? 0) - 50)}&limit=50`))
+      .then((r) => { setEvents((r.events ?? []).slice(-50).reverse()); setErr(null) })
+      .catch((e: Error) => setErr(e.message))
   }, [open, admin])
   return (
     <Disclosure title={t('access.log')} open={open} onToggle={setOpen} tour="settings-audit">

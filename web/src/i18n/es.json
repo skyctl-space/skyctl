@@ -3438,5 +3438,10 @@
   "access.box_locked": "Esta caja está bloqueada: no pudo leer su archivo de contraseña, así que rechaza todos los inicios de sesión.",
   "access.box_locked_more": "Alguien junto a la caja puede recuperarla con un código de restablecimiento. Nada más de lo que escriba aquí funcionará.",
   "access.set_password_first": "Ponga primero una contraseña.",
-  "access.password_changed_counts": "Contraseña cambiada. Sesiones cerradas: {sessions} dispositivos y {tokens} tokens. Los scripts necesitan un token nuevo."
+  "access.password_changed_counts": "Contraseña cambiada. Sesiones cerradas: {sessions} dispositivos y {tokens} tokens. Los scripts necesitan un token nuevo.",
+  "access.throttled": "El inicio de sesión va más lento porque se probaron muchas contraseñas erróneas desde muchos sitios. Vuelva a intentarlo en {minutes}:{seconds}, o use un dispositivo que ya tenga la sesión iniciada, o un código de restablecimiento.",
+  "access.msg_throttled": "El inicio de sesión está limitado · muchos intentos erróneos",
+  "access.msg_throttled_detail": "Se probaron muchas contraseñas erróneas desde muchos sitios, así que la caja deja pasar un intento de inicio de sesión cada 5 segundos. Los dispositivos que ya tienen la sesión iniciada no se frenan. Se despeja solo en unos minutos. Si no fue usted, ponga una contraseña más larga.",
+  "access.msg_env_left": "Quite la línea de contraseña de /etc/default/skyctl",
+  "access.msg_env_left_detail": "La caja importó una vez la contraseña con que se inició a su propio archivo. La línea SKYCTL_PASSWORD de /etc/default/skyctl ya no se usa: bórrela."
 }

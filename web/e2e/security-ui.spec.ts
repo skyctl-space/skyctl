@@ -163,3 +163,13 @@ test('a locked box says so in the sign-in sheet, with the reset instructions and
   await expect(page.getByTestId('box-locked')).toContainText('sudo skyctl-server --reset-password')
   await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0)
 })
+
+test('a throttled box says the wait is its pace for everyone and where to go instead', async ({ page }) => {
+  await fakeBox(page, { auth: 'password', me: null })
+  await page.route('**/api/auth/login', (r) => json(r, { error: 'throttled', key: 'error.access.throttled', retry_after_s: 5 }, 429, { 'retry-after': '5' }))
+  await page.goto('/')
+  await sheet(page).getByLabel('Password', { exact: true }).fill('some password')
+  await sheet(page).getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(sheet(page).getByTestId('signin-throttled')).toContainText('Sign-in is being slowed')
+  await expect(sheet(page).getByTestId('signin-throttled')).toContainText('a device that is already signed in, or a reset code')
+})

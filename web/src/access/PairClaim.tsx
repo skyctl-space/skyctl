@@ -39,6 +39,7 @@ function Claim({ secret: s }: { secret: string }) {
   const { hello } = useAuth()
   const [name, setName] = useState(guessDeviceName())
   const [until, setUntil] = useState<number | null>(null)
+  const [pace, setPace] = useState(false)
   const [fail, setFail] = useState<string | null>(null)
   const left = useCountdown(until)
   const act = useAction()
@@ -47,7 +48,7 @@ function Claim({ secret: s }: { secret: string }) {
     setFail(null)
     const r = await authCall('POST', '/auth/pair', { secret: s, label: name.trim() || guessDeviceName() })
     if (r.ok) { drop(); await refreshAuth(); window.dispatchEvent(new Event('skyctl:signed-in')); return }
-    if (r.status === 429) { setUntil(Date.now() + (r.retryAfterS ?? 60) * 1000); return }
+    if (r.status === 429) { setUntil(Date.now() + (r.retryAfterS ?? 60) * 1000); setPace(r.key === 'error.access.throttled'); return }
     setFail(t('access.claim_failed'))
   })
   const box = hello?.name ?? ''
@@ -62,7 +63,7 @@ function Claim({ secret: s }: { secret: string }) {
           </div>
           <p className="hint-text">{t('access.claim_what_it_can')}</p>
           {fail && <p className="field-err" role="alert">{fail}</p>}
-          {locked && <p className="field-err" role="alert">{t('access.code_locked', clock(left))}</p>}
+          {locked && <p className="field-err" role="alert">{pace ? t('access.throttled', clock(left)) : t('access.code_locked', clock(left))}</p>}
           <ErrorLine error={act.err} />
         </div>
         <div className="modal-foot">

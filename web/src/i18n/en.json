@@ -3173,5 +3173,10 @@
   "access.box_locked": "This box is locked: it could not read its password file, so it refuses every sign-in.",
   "access.box_locked_more": "Someone at the box can recover it with a reset code. Nothing else you type here will work.",
   "access.set_password_first": "Set a password first.",
-  "access.password_changed_counts": "Password changed. Signed out: {sessions} devices and {tokens} tokens. Scripts need a new token."
+  "access.password_changed_counts": "Password changed. Signed out: {sessions} devices and {tokens} tokens. Scripts need a new token.",
+  "access.throttled": "Sign-in is being slowed because many wrong passwords were tried from many places. Try again in {minutes}:{seconds}, or use a device that is already signed in, or a reset code.",
+  "access.msg_throttled": "Sign-in is being throttled · many wrong tries",
+  "access.msg_throttled_detail": "Many wrong passwords were tried from many places, so the box lets one sign-in try through every 5 seconds. Devices that are already signed in are not held. It clears by itself in a few minutes. If it was not you, set a longer password.",
+  "access.msg_env_left": "Remove the password line from /etc/default/skyctl",
+  "access.msg_env_left_detail": "The box imported the password it was started with into its own file once. The line SKYCTL_PASSWORD in /etc/default/skyctl is not used any more: delete it."
 }

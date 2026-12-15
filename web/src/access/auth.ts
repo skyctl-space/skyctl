@@ -9,7 +9,7 @@ import { useSyncExternalStore } from 'react'
  */
 export type Role = 'admin' | 'device'
 export interface Hello { box_id: string; name: string; version?: string; auth: 'open' | 'password' }
-export interface Me { role: Role; kind: 'session' | 'token' | 'basic' | 'open'; label: string }
+export interface Me { role: Role; kind: 'session' | 'token' | 'basic' | 'open' | 'local-read'; label: string }
 
 export interface AuthState {
   /** the first answer of /api/hello and /api/auth/me has arrived */
@@ -79,14 +79,15 @@ export function closeSheet(): void { set({ sheet: null }) }
 export function setBoxLocked(boxLocked: boolean): void { if (state.boxLocked !== boxLocked) set({ boxLocked }) }
 export function setClaiming(claiming: boolean): void { if (state.claiming !== claiming) set({ claiming }) }
 
-export type SignInResult = { ok: true } | { ok: false; kind: 'wrong'; triesLeft: number | null } | { ok: false; kind: 'locked'; waitS: number } | { ok: false; kind: 'boxlocked' } | { ok: false; kind: 'error'; message: string }
+export type SignInResult = { ok: true } | { ok: false; kind: 'wrong'; triesLeft: number | null } | { ok: false; kind: 'locked'; waitS: number; throttled: boolean } | { ok: false; kind: 'boxlocked' } | { ok: false; kind: 'error'; message: string }
 
 export async function signIn(password: string, remember: boolean): Promise<SignInResult> {
   try {
-    const r = await authCall<{ tries_left?: number }>('POST', '/auth/login', { password, remember })
+    const r = await authCall<{ tries_left?: number }>('POST', '/auth/login', { password, remember, label: guessDeviceName() })
     if (r.ok) { await refreshAuth(); set({ sheet: null }); window.dispatchEvent(new Event('skyctl:signed-in')); return { ok: true } }
     if (r.status === 503 || r.key === 'error.access.locked') { set({ boxLocked: true }); return { ok: false, kind: 'boxlocked' } }
-    if (r.status === 429) return { ok: false, kind: 'locked', waitS: r.retryAfterS ?? 60 }
+    if (r.status === 409) { await refreshAuth(); set({ sheet: null }); return { ok: true } } // the box has no password (it was removed meanwhile): nothing to sign in to
+    if (r.status === 429) return { ok: false, kind: 'locked', waitS: r.retryAfterS ?? 60, throttled: r.key === 'error.access.throttled' }
     if (r.status === 401 || r.status === 403) return { ok: false, kind: 'wrong', triesLeft: typeof r.data.tries_left === 'number' ? r.data.tries_left : null }
     return { ok: false, kind: 'error', message: r.error ?? String(r.status) }
   } catch (e) {

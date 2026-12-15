@@ -55,6 +55,7 @@ function PasswordView() {
   const [remember, setRemember] = useState(true)
   const [wrong, setWrong] = useState<null | { triesLeft: number | null }>(null)
   const [until, setUntil] = useState<number | null>(null)
+  const [pace, setPace] = useState(false) // the wait is the box's pace for everyone, not this phone's own
   const [fail, setFail] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const left = useCountdown(until)
@@ -67,7 +68,7 @@ function PasswordView() {
     setBusy(false)
     if (r.ok) return
     if (r.kind === 'wrong') { setWrong({ triesLeft: r.triesLeft }); setPassword('') }
-    else if (r.kind === 'locked') { setUntil(Date.now() + r.waitS * 1000); setWrong(null) }
+    else if (r.kind === 'locked') { setUntil(Date.now() + r.waitS * 1000); setPace(r.throttled); setWrong(null) }
     else if (r.kind === 'error') setFail(t('access.signin_failed', { reason: r.message }))
   }
   return (
@@ -77,8 +78,9 @@ function PasswordView() {
         {wrong && !locked && <p className="field-err" id="signin-wrong" role="alert">{wrong.triesLeft != null ? t('access.wrong_tries_left', { count: wrong.triesLeft }) : t('access.wrong')}</p>}
         {locked && (
           <div id="signin-locked" role="alert" data-testid="signin-locked">
-            <p className="field-err">{t('access.locked', clock(left))}</p>
-            <p className="hint-text">{t('access.locked_more')}</p>
+            {pace
+              ? <p className="field-err" data-testid="signin-throttled">{t('access.throttled', clock(left))}</p>
+              : <><p className="field-err">{t('access.locked', clock(left))}</p><p className="hint-text">{t('access.locked_more')}</p></>}
           </div>
         )}
         <ErrorLine error={fail} />
@@ -122,6 +124,7 @@ function CodeView() {
   const [name, setName] = useState(guessDeviceName())
   const [err, setErr] = useState<string | null>(null)
   const [until, setUntil] = useState<number | null>(null)
+  const [pace, setPace] = useState(false)
   const left = useCountdown(until)
   const act = useAction()
   const locked = until != null && left > 0
@@ -130,7 +133,7 @@ function CodeView() {
     setErr(null)
     const r = await authCall('POST', '/auth/pair', { code: digits, label: name.trim() || guessDeviceName() })
     if (r.ok) { await refreshAuth(); closeSheet(); window.dispatchEvent(new Event('skyctl:signed-in')); return }
-    if (r.status === 429) { setUntil(Date.now() + (r.retryAfterS ?? 60) * 1000); return }
+    if (r.status === 429) { setUntil(Date.now() + (r.retryAfterS ?? 60) * 1000); setPace(r.key === 'error.access.throttled'); return }
     setErr(r.data && (r.data as { state?: string }).state === 'expired' ? t('access.code_expired') : t('access.code_wrong'))
   })
   return (
@@ -146,7 +149,7 @@ function CodeView() {
           <input id="pair-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
         </div>
         {err && <p className="field-err" id="pair-code-err" role="alert">{err}</p>}
-        {locked && <p className="field-err" role="alert">{t('access.code_locked', clock(left))}</p>}
+        {locked && <p className="field-err" role="alert">{pace ? t('access.throttled', clock(left)) : t('access.code_locked', clock(left))}</p>}
         <ErrorLine error={act.err} />
       </div>
       <div className="modal-foot">

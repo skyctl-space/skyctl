@@ -25,7 +25,11 @@ On a plain `http://` page the password is not encrypted while you type it. That 
 
 When the box has a password and this browser has no session, a **Sign in** sheet opens over the page you were on (it keeps its place). **Remember this phone** keeps you signed in for 30 days: turn it off on a phone that is not yours.
 
+There is no exception for the computer the box runs on: with a password, every browser signs in, `localhost` too.
+
 A wrong password says how many tries are left. After too many the field is greyed with a countdown, *Too many tries from this phone. Try again in 1:30.*: wait, or use another phone. The box itself is fine.
+
+If many wrong passwords were tried from many places, the box slows sign-in for everyone who is not signed in yet (one try every 5 seconds) and the sheet says so: *Sign-in is being slowed ...*. A device that is already signed in is not held, and its status bar says *Sign-in is being throttled*. It clears by itself in a few minutes; a reset code is never held.
 
 ## Add a phone or tablet without typing the password
 
