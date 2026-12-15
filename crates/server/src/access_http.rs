@@ -323,7 +323,8 @@ impl Access {
         }
         let base = h.strip_suffix(".local").unwrap_or(&h);
         self.host_names().iter().any(|n| {
-            let n = n.as_str();
+            // a host name that already ends in .local (some systems say so) is its own base
+            let n = n.strip_suffix(".local").unwrap_or(n.as_str());
             base == n || base.strip_prefix(n).and_then(|r| r.strip_prefix('-')).is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
         })
     }
@@ -360,6 +361,11 @@ impl Access {
         drop(permit);
         self.waiting.fetch_sub(1, Ordering::SeqCst);
         out
+    }
+
+    #[cfg(test)]
+    pub async fn blocking_for_test(self: &Arc<Self>, f: impl FnOnce() + Send + 'static) -> Option<()> {
+        self.blocking(move |_| f()).await
     }
 
     pub async fn verify(self: &Arc<Self>, pw: &str) -> Option<bool> {

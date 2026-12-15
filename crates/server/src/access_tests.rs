@@ -1,0 +1,1038 @@
+//! The security tests of the setup track's slice 2 (ADRs 0064 to 0067): no hardware, no network, the real router and the real middleware.
+//!
+//! Two kinds. The WALK puts the real middleware in front of a stub router that has one handler per row of `api-routes.json` (so nothing
+//! runs, nothing moves), and sends every route with every kind of caller: what is let through is derived here from the tag and the role,
+//! independently of the code under test. The rest drive the real router (and so the real engine on the simulators) through one flow each.
+
+use crate::access_http::{layer, Access, Https};
+use crate::api::{router, AppState, Options};
+use crate::engine::Handle;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::{on, MethodFilter};
+use axum::Router;
+use serde_json::{json, Value};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tower::ServiceExt;
+
+const HOST: &str = "10.0.0.5:8080";
+const ORIGIN: &str = "http://10.0.0.5:8080";
+const PW: &str = "correct horse battery";
+
+struct T {
+    app: Router,
+    acc: Arc<Access>,
+    h: Handle,
+    dir: PathBuf,
+}
+
+fn tmp(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("skyctl-sec-{name}-{}-{}", std::process::id(), skyctl_access::new_id("")));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn boxed(name: &str) -> T {
+    let dir = tmp(name);
+    let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+    let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+    let acc = Access::new(&dir.join("state"), h.journal.clone());
+    let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), opts: Options { test_routes: true, ..Default::default() }, access: acc.clone() }, dir.clone());
+    T { app, acc, h, dir }
+}
+
+struct R {
+    status: StatusCode,
+    headers: HeaderMap,
+    json: Value,
+    text: String,
+}
+
+async fn send_to(app: &Router, method: &str, path: &str, extra: &[(&str, &str)], body: Option<Value>, peer: &str, https: bool) -> R {
+    let mut rq = axum::http::Request::builder().method(method).uri(path);
+    if !extra.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
+        rq = rq.header("host", HOST);
+    }
+    for (k, v) in extra {
+        rq = rq.header(*k, *v);
+    }
+    let body = match body {
+        Some(b) => {
+            if !extra.iter().any(|(k, _)| k.eq_ignore_ascii_case("content-type")) {
+                rq = rq.header("content-type", "application/json");
+            }
+            Body::from(b.to_string())
+        }
+        None => Body::empty(),
+    };
+    let mut rq = rq.body(body).unwrap();
+    rq.extensions_mut().insert(ConnectInfo(SocketAddr::new(peer.parse().unwrap(), 50000)));
+    if https {
+        rq.extensions_mut().insert(Https);
+    }
+    let r = app.clone().oneshot(rq).await.unwrap();
+    let (status, headers) = (r.status(), r.headers().clone());
+    let bytes = axum::body::to_bytes(r.into_body(), 10_000_000).await.unwrap();
+    let text = String::from_utf8_lossy(&bytes).to_string();
+    R { status, headers, json: serde_json::from_str(&text).unwrap_or(Value::Null), text }
+}
+
+impl T {
+    async fn send(&self, method: &str, path: &str, extra: &[(&str, &str)], body: Option<Value>) -> R {
+        send_to(&self.app, method, path, extra, body, "10.0.0.2", false).await
+    }
+    async fn from(&self, peer: &str, method: &str, path: &str, extra: &[(&str, &str)], body: Option<Value>) -> R {
+        send_to(&self.app, method, path, extra, body, peer, false).await
+    }
+    /// A browser call: the cookie and the page's own Origin.
+    async fn browser(&self, cookie: &str, method: &str, path: &str, body: Option<Value>) -> R {
+        self.send(method, path, &[("cookie", cookie), ("origin", ORIGIN)], body).await
+    }
+    /// Sets the first password: the cookie of the admin session it signs in.
+    async fn set_password(&self, pw: &str) -> String {
+        let r = self.send("PUT", "/api/auth/password", &[("origin", ORIGIN)], Some(json!({ "new": pw, "remember": true }))).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        cookie_of(&r.headers).expect("signing in sets the cookie")
+    }
+    async fn pair(&self, admin: &str, label: &str) -> String {
+        let r = self.browser(admin, "POST", "/api/auth/pairing", Some(json!({ "label": label }))).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        let code = r.json["code"].as_str().unwrap().to_string();
+        let c = self.from("10.0.0.7", "POST", "/api/auth/pair", &[("origin", ORIGIN)], Some(json!({ "code": code, "label": label }))).await;
+        assert_eq!(c.status, StatusCode::OK, "{}", c.text);
+        cookie_of(&c.headers).unwrap()
+    }
+    async fn token(&self, admin: &str) -> (String, String) {
+        let r = self.browser(admin, "POST", "/api/auth/tokens", Some(json!({ "label": "script" }))).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+        (r.json["token"].as_str().unwrap().to_string(), r.json["id"].as_str().unwrap().to_string())
+    }
+}
+
+fn cookie_of(h: &HeaderMap) -> Option<String> {
+    h.get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()).find(|c| c.starts_with("skyctl_session=") && !c.starts_with("skyctl_session=;")).map(|c| c.split(';').next().unwrap().to_string())
+}
+
+fn basic(pw: &str) -> String {
+    use base64::Engine as _;
+    format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("anyone:{pw}")))
+}
+
+// ====================================================================================================================================
+// the walk: every route of api-routes.json with every kind of caller
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Cred {
+    Nobody,
+    AdminSession,
+    DeviceSession,
+    DeviceToken,
+    AdminBasic,
+    WrongBasic,
+    RevokedSession,
+    RevokedToken,
+    ExpiredToken,
+    Garbage,
+}
+
+const ALL_CREDS: [Cred; 10] = [Cred::Nobody, Cred::AdminSession, Cred::DeviceSession, Cred::DeviceToken, Cred::AdminBasic, Cred::WrongBasic, Cred::RevokedSession, Cred::RevokedToken, Cred::ExpiredToken, Cred::Garbage];
+
+/// What the table says (written here from ADR 0065, not read from the code under test): 200 let through, 401 sign in, 403 not your role.
+fn expected(tag: &str, public: bool, c: Cred) -> u16 {
+    if public {
+        return 200;
+    }
+    match c {
+        Cred::Nobody | Cred::WrongBasic | Cred::RevokedSession | Cred::RevokedToken | Cred::ExpiredToken | Cred::Garbage => 401,
+        Cred::DeviceSession | Cred::DeviceToken => {
+            if tag == "security" { 403 } else { 200 }
+        }
+        Cred::AdminSession | Cred::AdminBasic => 200,
+    }
+}
+
+fn concrete(path: &str) -> String {
+    path.split('/').map(|s| if s.starts_with(':') { "x".to_string() } else if s.starts_with('*') { "a/b".to_string() } else { s.to_string() }).collect::<Vec<_>>().join("/")
+}
+
+/// The real middleware in front of a handler that only says "reached", one per row of the table.
+fn stub_router(acc: Arc<Access>) -> Router {
+    let mut r = Router::new();
+    for ri in crate::openapi::route_table() {
+        let f = match ri.method.as_str() {
+            "GET" => MethodFilter::GET,
+            "POST" => MethodFilter::POST,
+            "PUT" => MethodFilter::PUT,
+            "DELETE" => MethodFilter::DELETE,
+            m => panic!("a method the walk does not know: {m}"),
+        };
+        r = r.route(&ri.path, on(f, || async { "reached" }));
+    }
+    r.fallback(|| async { "page" }).layer(axum::middleware::from_fn_with_state(acc, layer))
+}
+
+#[tokio::test]
+async fn no_route_is_open_to_a_caller_the_table_does_not_let_in_and_none_is_shut_to_one_it_does() {
+    let t = boxed("walk");
+    let admin = t.set_password(PW).await;
+    let device = t.pair(&admin, "phone").await;
+    let (token, _) = t.token(&admin).await;
+    // callers that were valid and are not any more
+    let revoked_session = t.pair(&admin, "gone").await;
+    let sid = t.browser(&admin, "GET", "/api/auth/sessions", None).await.json.as_array().unwrap().iter().find(|s| s["label"] == "gone").unwrap()["id"].as_str().unwrap().to_string();
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/sessions/{sid}"), None).await.status, StatusCode::NO_CONTENT);
+    let (revoked_token, tid) = t.token(&admin).await;
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/tokens/{tid}"), None).await.status, StatusCode::NO_CONTENT);
+    let (expired_token, _) = t.acc.store.create_token("old", Some(1), skyctl_access::unix_now() - 3 * 86_400).unwrap();
+
+    let stub = stub_router(t.acc.clone());
+    let table = crate::openapi::route_table();
+    assert!(table.len() > 150, "the table has {} routes", table.len());
+    let mut checked = 0;
+    for ri in &table {
+        let path = concrete(&ri.path);
+        for c in ALL_CREDS {
+            let mut headers: Vec<(&str, String)> = vec![];
+            match c {
+                Cred::Nobody => {}
+                Cred::AdminSession => headers.extend([("cookie", admin.clone()), ("origin", ORIGIN.to_string())]),
+                Cred::DeviceSession => headers.extend([("cookie", device.clone()), ("origin", ORIGIN.to_string())]),
+                Cred::RevokedSession => headers.extend([("cookie", revoked_session.clone()), ("origin", ORIGIN.to_string())]),
+                Cred::DeviceToken => headers.push(("authorization", format!("Bearer {token}"))),
+                Cred::RevokedToken => headers.push(("authorization", format!("Bearer {revoked_token}"))),
+                Cred::ExpiredToken => headers.push(("authorization", format!("Bearer {expired_token}"))),
+                Cred::AdminBasic => headers.push(("authorization", basic(PW))),
+                Cred::WrongBasic => headers.push(("authorization", basic("not the password"))),
+                Cred::Garbage => headers.extend([("authorization", "Bearer sk_d_nonsense".to_string()), ("cookie", "skyctl_session=nonsense".to_string())]),
+            }
+            let extra: Vec<(&str, &str)> = headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            let r = send_to(&stub, &ri.method, &path, &extra, None, "10.0.0.9", false).await;
+            let want = expected(&ri.tag, ri.public, c);
+            assert_eq!(r.status.as_u16(), want, "{} {} as {c:?}: {}", ri.method, ri.path, r.text);
+            assert!(r.headers.get("www-authenticate").is_none(), "a 401 never asks a browser for a password: {} {}", ri.method, ri.path);
+            checked += 1;
+        }
+    }
+    assert!(checked > 1500, "{checked}");
+    // the page and its files need no one; nothing else outside the table does
+    for p in ["/", "/assets/index-abc.js", "/a/page/of/the/app", "/favicon.ico"] {
+        assert_eq!(send_to(&stub, "GET", p, &[], None, "10.0.0.9", false).await.status, StatusCode::OK, "{p}");
+    }
+    for (m, p) in [("POST", "/"), ("DELETE", "/assets/x"), ("GET", "/api/not-a-route"), ("POST", "/api/not-a-route"), ("GET", "/files/"), ("GET", "/api"), ("PUT", "/api/status")] {
+        assert_eq!(send_to(&stub, m, p, &[], None, "10.0.0.9", false).await.status, StatusCode::UNAUTHORIZED, "{m} {p}");
+    }
+}
+
+#[tokio::test]
+async fn an_open_box_lets_everyone_in_as_an_admin_on_every_route() {
+    let t = boxed("walk-open");
+    let stub = stub_router(t.acc.clone());
+    for ri in crate::openapi::route_table() {
+        let r = send_to(&stub, &ri.method, &concrete(&ri.path), &[], None, "10.0.0.9", false).await;
+        assert_eq!(r.status, StatusCode::OK, "{} {}", ri.method, ri.path);
+    }
+    // a corrupt access file is NOT an open box
+    let d = tmp("walk-locked");
+    std::fs::write(d.join("auth.json"), "{ nope").unwrap();
+    let acc = Access::new(&d, Arc::new(crate::journal::Journal::default()));
+    let stub = stub_router(acc);
+    for ri in crate::openapi::route_table() {
+        let r = send_to(&stub, &ri.method, &concrete(&ri.path), &[], None, "10.0.0.9", false).await;
+        assert_eq!(r.status.as_u16(), if ri.public { 200 } else { 401 }, "locked: {} {}", ri.method, ri.path);
+    }
+}
+
+#[tokio::test]
+async fn the_loopback_exemption_is_a_plain_read_from_the_box_itself_and_nothing_else() {
+    let t = boxed("walk-loopback");
+    t.set_password(PW).await;
+    let stub = stub_router(t.acc.clone());
+    for ri in crate::openapi::route_table() {
+        let path = concrete(&ri.path);
+        let read = ri.method == "GET" && matches!(ri.tag.as_str(), "read" | "debug");
+        // from the box itself, no credential: only a read
+        let r = send_to(&stub, &ri.method, &path, &[], None, "127.0.0.1", false).await;
+        assert_eq!(r.status.as_u16(), if read || ri.public { 200 } else { 401 }, "loopback {} {}", ri.method, ri.path);
+        // the same with a header a proxy adds: not the box itself
+        for h in ["x-forwarded-for", "forwarded", "x-real-ip", "tailscale-user-login", "cf-connecting-ip", "x-forwarded-host"] {
+            let r = send_to(&stub, &ri.method, &path, &[(h, "203.0.113.9")], None, "127.0.0.1", false).await;
+            assert_eq!(r.status.as_u16(), if ri.public { 200 } else { 401 }, "loopback with {h}: {} {}", ri.method, ri.path);
+        }
+        // from another address a read still needs a credential
+        let r = send_to(&stub, &ri.method, &path, &[], None, "10.0.0.9", false).await;
+        assert_eq!(r.status.as_u16(), if ri.public { 200 } else { 401 }, "{} {}", ri.method, ri.path);
+    }
+}
+
+// ====================================================================================================================================
+// sign-in, the cookie, the open box
+
+#[tokio::test]
+async fn an_open_box_says_so_and_setting_the_first_password_signs_you_in() {
+    let t = boxed("first");
+    let s = t.send("GET", "/api/status", &[], None).await;
+    assert_eq!(s.json["access"], json!({ "mode": "open", "reminder": true, "open": true, "locked": false, "env_password_left": false }));
+    assert_eq!(t.send("GET", "/api/hello", &[], None).await.json["auth"], "open");
+    let me = t.send("GET", "/api/auth/me", &[], None).await;
+    assert_eq!((me.json["role"].as_str(), me.json["kind"].as_str()), (Some("admin"), Some("open")));
+    // a pairing or a token is for a box that has a password
+    assert_eq!(t.send("POST", "/api/auth/pairing", &[], Some(json!({}))).await.status, StatusCode::CONFLICT);
+    assert_eq!(t.send("POST", "/api/auth/tokens", &[], Some(json!({ "label": "x" }))).await.status, StatusCode::CONFLICT);
+    assert_eq!(t.send("POST", "/api/auth/login", &[], Some(json!({ "password": PW }))).await.status, StatusCode::CONFLICT);
+    // the password rules
+    assert_eq!(t.send("PUT", "/api/auth/password", &[], Some(json!({ "new": "short" }))).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(t.send("PUT", "/api/auth/password", &[], Some(json!({ "new": "password123" }))).await.status, StatusCode::BAD_REQUEST);
+    assert!(t.acc.store.is_open());
+    // the first password signs you in
+    let cookie = t.set_password(PW).await;
+    assert!(!t.acc.store.is_open());
+    let me = t.browser(&cookie, "GET", "/api/auth/me", None).await;
+    assert_eq!((me.json["role"].as_str(), me.json["kind"].as_str()), (Some("admin"), Some("session")));
+    // the password is set once: a second first-password is refused (the box is not open any more)
+    let again = t.send("PUT", "/api/auth/password", &[("origin", ORIGIN)], Some(json!({ "new": "another password" }))).await;
+    assert_eq!(again.status, StatusCode::UNAUTHORIZED);
+    // nobody gets the status without signing in, and the page says what to do
+    let s = t.send("GET", "/api/status", &[], None).await;
+    assert_eq!(s.status, StatusCode::UNAUTHORIZED);
+    assert!(s.headers.get("www-authenticate").is_none());
+    assert_eq!(s.json["key"], "error.access.sign_in_required");
+    let hello = t.send("GET", "/api/hello", &[], None).await;
+    assert_eq!(hello.json["auth"], "password");
+    let st = t.browser(&cookie, "GET", "/api/status", None).await;
+    assert_eq!(st.json["access"]["mode"], "password");
+    assert_eq!(st.json["access"]["reminder"], false);
+}
+
+#[tokio::test]
+async fn the_cookie_is_http_only_lax_and_secure_only_over_https() {
+    let t = boxed("cookie");
+    t.set_password(PW).await;
+    let plain = t.send("POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW, "remember": true }))).await;
+    let c = plain.headers.get("set-cookie").unwrap().to_str().unwrap().to_string();
+    for part in ["skyctl_session=", "HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=2592000"] {
+        assert!(c.contains(part), "{part} in {c}");
+    }
+    assert!(!c.contains("Secure"), "plain HTTP: {c}");
+    // without "remember" it is a browser-session cookie
+    let forget = t.send("POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await;
+    assert!(!forget.headers.get("set-cookie").unwrap().to_str().unwrap().contains("Max-Age"));
+    // over HTTPS (the tailnet, slice 3) it is Secure
+    let tls = send_to(&t.app, "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW })), "10.0.0.2", true).await;
+    let c = tls.headers.get("set-cookie").unwrap().to_str().unwrap();
+    assert!(c.contains("; Secure") && c.contains("HttpOnly") && c.contains("SameSite=Lax"), "{c}");
+    // the secret is not in the answer's body
+    let secret = c.split(';').next().unwrap().trim_start_matches("skyctl_session=");
+    assert!(!tls.text.contains(secret));
+    // and logging out clears it
+    let cookie = cookie_of(&plain.headers).unwrap();
+    let out = t.browser(&cookie, "POST", "/api/auth/logout", None).await;
+    assert_eq!(out.status, StatusCode::NO_CONTENT);
+    assert!(out.headers.get("set-cookie").unwrap().to_str().unwrap().contains("Max-Age=0"));
+    assert_eq!(t.browser(&cookie, "GET", "/api/auth/me", None).await.status, StatusCode::UNAUTHORIZED, "the session ended on the server");
+}
+
+#[tokio::test]
+async fn a_wrong_password_is_slowed_then_blocked_per_address_and_never_helps_another_address() {
+    let t = boxed("limits");
+    t.set_password(PW).await;
+    let login = |pw: &'static str, peer: &'static str| {
+        let t = &t;
+        async move { t.from(peer, "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": pw }))).await }
+    };
+    for i in 0..5 {
+        let r = login("wrong password", "10.0.0.50").await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "free try {i}");
+    }
+    // the sixth wrong try earns a wait of 1 s: the seventh is refused at once, even with the right password
+    let sixth = login("wrong password", "10.0.0.50").await;
+    assert_eq!(sixth.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(sixth.json["retry_after_s"], 1);
+    let blocked = login(PW, "10.0.0.50").await;
+    assert_eq!(blocked.status, StatusCode::TOO_MANY_REQUESTS);
+    assert!(blocked.json["retry_after_s"].as_u64().unwrap() >= 1);
+    assert!(blocked.headers.get("retry-after").is_some());
+    assert_eq!(blocked.json["key"], "error.access.too_many_tries");
+    // another address is not touched
+    assert_eq!(login(PW, "10.0.0.51").await.status, StatusCode::OK);
+    // twenty failures block the address for ten minutes: the right password is refused for 599 s or more
+    for _ in 0..20 {
+        t.acc.limiter.failure("10.0.0.60", std::time::Instant::now());
+    }
+    let r = login(PW, "10.0.0.60").await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    assert!(r.json["retry_after_s"].as_u64().unwrap() >= 590, "{}", r.json);
+    // the audit log says what happened, with no password in it
+    let log = t.browser(&t.set_password_again().await, "GET", "/api/audit", None).await;
+    let text = log.json.to_string();
+    assert!(text.contains("security.login_failed"), "{text}");
+    assert!(!text.contains("wrong password") && !text.contains(PW));
+}
+
+impl T {
+    async fn set_password_again(&self) -> String {
+        let r = self.send("POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await;
+        cookie_of(&r.headers).unwrap()
+    }
+}
+
+#[tokio::test]
+async fn basic_still_works_for_a_script_but_never_asks_a_browser_and_is_counted_apart() {
+    let t = boxed("basic");
+    t.set_password(PW).await;
+    let ok = t.send("GET", "/api/status", &[("authorization", &basic(PW))], None).await;
+    assert_eq!(ok.status, StatusCode::OK);
+    let me = t.send("GET", "/api/auth/me", &[("authorization", &basic(PW))], None).await;
+    assert_eq!((me.json["role"].as_str(), me.json["kind"].as_str()), (Some("admin"), Some("basic")));
+    let bad = t.send("GET", "/api/status", &[("authorization", &basic("wrong one"))], None).await;
+    assert_eq!(bad.status, StatusCode::UNAUTHORIZED);
+    assert!(bad.headers.get("www-authenticate").is_none());
+    // a browser that keeps sending the same stale password cannot lock the sign-in form of its address
+    for _ in 0..30 {
+        t.send("GET", "/api/status", &[("authorization", &basic("wrong one"))], None).await;
+    }
+    assert_eq!(t.send("POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await.status, StatusCode::OK);
+    // a state-changing call with Basic from a page of another origin is refused (the browser sent it by itself)
+    let csrf = t.send("POST", "/api/notices/ack", &[("authorization", &basic(PW)), ("origin", "http://evil.example")], Some(json!({}))).await;
+    assert_eq!(csrf.status, StatusCode::FORBIDDEN);
+}
+
+// ====================================================================================================================================
+// roles on the real router
+
+#[tokio::test]
+async fn a_device_runs_the_telescope_but_cannot_touch_security_and_an_admin_can_do_both() {
+    let t = boxed("roles");
+    let admin = t.set_password(PW).await;
+    let device = t.pair(&admin, "phone").await;
+    let (token, _) = t.token(&admin).await;
+    let bearer = format!("Bearer {token}");
+    for who in [("cookie", device.as_str()), ("authorization", bearer.as_str())] {
+        let extra = [who, ("origin", ORIGIN)];
+        // moves and settings and the rest
+        assert_eq!(t.send("POST", "/api/notices/ack", &extra, Some(json!({}))).await.status, StatusCode::OK, "{who:?}");
+        assert_eq!(t.send("GET", "/api/status", &extra, None).await.status, StatusCode::OK);
+        // security
+        for (m, p) in [("GET", "/api/auth/sessions"), ("POST", "/api/auth/pairing"), ("POST", "/api/auth/tokens"), ("GET", "/api/audit"), ("GET", "/api/security"), ("PUT", "/api/security"), ("DELETE", "/api/auth/sessions/s_x"), ("DELETE", "/api/auth/password")] {
+            let r = t.send(m, p, &extra, Some(json!({ "label": "x", "allowed_origins": [], "current": PW }))).await;
+            assert_eq!(r.status, StatusCode::FORBIDDEN, "{m} {p} as {who:?}");
+        }
+        // a device cannot change the password even knowing it (it is not an admin), and cannot get an admin by pairing
+        let r = t.send("PUT", "/api/auth/password", &extra, Some(json!({ "new": "a brand new one", "current": PW }))).await;
+        assert!(r.status == StatusCode::FORBIDDEN || r.status == StatusCode::UNAUTHORIZED, "{}", r.status);
+    }
+    assert!(t.acc.store.verify_password(PW), "the password is the same");
+    // what a device is told about itself
+    let me = t.send("GET", "/api/auth/me", &[("cookie", &device)], None).await;
+    assert_eq!((me.json["role"].as_str(), me.json["kind"].as_str(), me.json["label"].as_str()), (Some("device"), Some("session"), Some("phone")));
+    // nobody asks for more than a device: a pairing and a token are never an admin
+    for role in ["admin", "controller", "observer", "root"] {
+        assert_eq!(t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({ "role": role }))).await.status, StatusCode::BAD_REQUEST, "{role}");
+        assert_eq!(t.browser(&admin, "POST", "/api/auth/tokens", Some(json!({ "label": "x", "role": role }))).await.status, StatusCode::BAD_REQUEST, "{role}");
+    }
+}
+
+#[tokio::test]
+async fn pairing_is_one_grant_in_two_forms_single_use_and_burned_by_wrong_tries() {
+    let t = boxed("pairing");
+    let admin = t.set_password(PW).await;
+    let made = t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({ "label": "tablet" }))).await.json;
+    let (id, code) = (made["id"].as_str().unwrap().to_string(), made["code"].as_str().unwrap().to_string());
+    assert_eq!(code.len(), 6);
+    assert_eq!(made["role"], "device");
+    assert_eq!(made["expires_in"], 300);
+    // the QR carries the secret in the fragment, on the page's own address
+    let qr = made["qr_url"].as_str().unwrap();
+    assert!(qr.starts_with(&format!("http://{HOST}/#pair={id}.")), "{qr}");
+    let secret = qr.rsplit('.').next().unwrap();
+    assert!(secret.len() >= 20);
+    // the status shows it waits, without the code or the secret
+    let st = t.browser(&admin, "GET", "/api/status", None).await;
+    assert_eq!(st.json["pairing"], json!({ "id": id, "state": "waiting" }));
+    assert!(!st.text.contains(&code) && !st.text.contains(secret));
+    assert_eq!(t.browser(&admin, "GET", &format!("/api/auth/pairing/{id}"), None).await.json["state"], "waiting");
+    // a wrong code works for no one; the right one once
+    let wrong = if code == "000000" { "000001" } else { "000000" };
+    assert_eq!(t.from("10.0.0.20", "POST", "/api/auth/pair", &[], Some(json!({ "code": wrong }))).await.status, StatusCode::BAD_REQUEST);
+    let ok = t.from("10.0.0.21", "POST", "/api/auth/pair", &[], Some(json!({ "code": code, "label": "Marta's tablet" }))).await;
+    assert_eq!(ok.status, StatusCode::OK, "{}", ok.text);
+    assert_eq!(ok.json["role"], "device");
+    assert!(ok.json["box_id"].as_str().unwrap().starts_with("b_"));
+    let dev = cookie_of(&ok.headers).unwrap();
+    assert_eq!(t.send("GET", "/api/auth/me", &[("cookie", &dev)], None).await.json["label"], "Marta's tablet");
+    assert_eq!(t.from("10.0.0.22", "POST", "/api/auth/pair", &[], Some(json!({ "code": code }))).await.status, StatusCode::BAD_REQUEST, "a code works once");
+    let how = t.browser(&admin, "GET", &format!("/api/auth/pairing/{id}"), None).await.json;
+    assert_eq!(how["state"], "used");
+    assert_eq!(how["device"]["label"], "Marta's tablet");
+    assert_eq!(t.browser(&admin, "GET", "/api/status", None).await.json["pairing"]["state"], "used");
+    // the QR form is the same grant and works once too
+    let made = t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({}))).await.json;
+    let qr = made["qr_url"].as_str().unwrap().split("#pair=").nth(1).unwrap().to_string();
+    let by_secret = t.from("10.0.0.23", "POST", "/api/auth/pair", &[], Some(json!({ "secret": qr, "label": "phone", "token": true }))).await;
+    assert_eq!(by_secret.status, StatusCode::OK);
+    assert!(by_secret.json["token"].as_str().unwrap().starts_with("sk_d_"), "a page on another origin asks for a token");
+    assert!(by_secret.headers.get("set-cookie").is_none());
+    assert_eq!(t.from("10.0.0.24", "POST", "/api/auth/pair", &[], Some(json!({ "secret": qr }))).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(t.from("10.0.0.24", "POST", "/api/auth/pair", &[], Some(json!({ "secret": "no-dot" }))).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(t.from("10.0.0.24", "POST", "/api/auth/pair", &[], Some(json!({}))).await.status, StatusCode::BAD_REQUEST);
+    // five wrong tries from five different addresses burn a waiting grant for everyone, the right code included
+    let made = t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({}))).await.json;
+    let (id, code) = (made["id"].as_str().unwrap().to_string(), made["code"].as_str().unwrap().to_string());
+    let wrong = if code == "111111" { "111112" } else { "111111" };
+    for i in 0..5 {
+        assert_eq!(t.from(&format!("10.0.1.{i}"), "POST", "/api/auth/pair", &[], Some(json!({ "code": wrong }))).await.status, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(t.from("10.0.2.1", "POST", "/api/auth/pair", &[], Some(json!({ "code": code }))).await.status, StatusCode::BAD_REQUEST, "burned");
+    assert_eq!(t.browser(&admin, "GET", &format!("/api/auth/pairing/{id}"), None).await.json["state"], "burned");
+    // cancelling
+    let made = t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({}))).await.json;
+    let id = made["id"].as_str().unwrap();
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/pairing/{id}"), None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.from("10.0.2.2", "POST", "/api/auth/pair", &[], Some(json!({ "code": made["code"] }))).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(t.browser(&admin, "DELETE", "/api/auth/pairing/p_nothing", None).await.status, StatusCode::NOT_FOUND);
+    // a label is 1 to 40 characters without control characters
+    assert_eq!(t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({ "label": "x".repeat(41) }))).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({ "label": "a\nb" }))).await.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn the_pairing_code_is_rate_limited_per_address_too() {
+    let t = boxed("pair-limit");
+    let admin = t.set_password(PW).await;
+    let made = t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({}))).await.json;
+    let code = made["code"].as_str().unwrap();
+    for _ in 0..20 {
+        t.acc.limiter.failure("10.0.3.1", std::time::Instant::now());
+    }
+    // a blocked address cannot even try the right code
+    let r = t.from("10.0.3.1", "POST", "/api/auth/pair", &[], Some(json!({ "code": code }))).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(t.from("10.0.3.2", "POST", "/api/auth/pair", &[], Some(json!({ "code": code }))).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn devices_are_listed_without_secrets_and_signed_out_one_by_one() {
+    let t = boxed("devices");
+    let admin = t.set_password(PW).await;
+    let phone = t.pair(&admin, "phone").await;
+    let (token, tid) = t.token(&admin).await;
+    let list = t.browser(&admin, "GET", "/api/auth/sessions", None).await;
+    let text = list.text.clone();
+    for secret in [phone.trim_start_matches("skyctl_session="), admin.trim_start_matches("skyctl_session="), token.as_str()] {
+        assert!(!text.contains(secret), "a secret is in the list");
+    }
+    let rows = list.json.as_array().unwrap();
+    assert!(rows.iter().any(|r| r["kind"] == "login" && r["current"] == true && r["role"] == "admin"));
+    let p = rows.iter().find(|r| r["label"] == "phone").unwrap();
+    assert_eq!((p["kind"].as_str(), p["role"].as_str(), p["current"].as_bool()), (Some("pair"), Some("device"), Some(false)));
+    assert!(p["last_address"].as_str().unwrap().starts_with("10.0.0."));
+    assert!(rows.iter().any(|r| r["kind"] == "token" && r["id"] == tid.as_str()), "a token is a row with kind token");
+    // you cannot sign out the session you are using from this list
+    let me = rows.iter().find(|r| r["current"] == true).unwrap()["id"].as_str().unwrap();
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/sessions/{me}"), None).await.status, StatusCode::BAD_REQUEST);
+    // signing the phone out works at once; so does revoking the token (here by the same route, by its t_ id)
+    let pid = p["id"].as_str().unwrap();
+    assert_eq!(t.send("GET", "/api/auth/me", &[("cookie", &phone)], None).await.status, StatusCode::OK);
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/sessions/{pid}"), None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.send("GET", "/api/auth/me", &[("cookie", &phone)], None).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/sessions/{tid}"), None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.send("GET", "/api/auth/me", &[("authorization", &format!("Bearer {token}"))], None).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/sessions/{pid}"), None).await.status, StatusCode::NOT_FOUND);
+    // a token has a name and an expiry that is checked
+    assert_eq!(t.browser(&admin, "POST", "/api/auth/tokens", Some(json!({ "label": "x", "expires_days": 0 }))).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(t.browser(&admin, "POST", "/api/auth/tokens", Some(json!({ "label": "x", "expires_days": 90 }))).await.status, StatusCode::OK);
+    assert_eq!(t.browser(&admin, "GET", "/api/auth/tokens", None).await.json.as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_token_works_without_an_origin_and_from_a_page_of_another_origin() {
+    let t = boxed("token");
+    let admin = t.set_password(PW).await;
+    let (token, _) = t.token(&admin).await;
+    let bearer = format!("Bearer {token}");
+    // a script: no Origin, a state-changing call
+    assert_eq!(t.send("POST", "/api/notices/ack", &[("authorization", &bearer)], Some(json!({}))).await.status, StatusCode::OK);
+    // a page that is not listed gets no CORS headers (the browser would not let it read the answer), but a token needs no Origin
+    let r = t.send("GET", "/api/status", &[("authorization", &bearer), ("origin", "http://other.example")], None).await;
+    assert!(r.headers.get("access-control-allow-origin").is_none());
+    // an admin lists the page: it gets the headers, and the preflight is answered
+    assert_eq!(t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": ["http://other.example:8080/", "http://other.example:8080", "https://dash.example"] }))).await.json["allowed_origins"], json!(["http://other.example:8080", "https://dash.example"]));
+    let r = t.send("GET", "/api/status", &[("authorization", &bearer), ("origin", "http://other.example:8080")], None).await;
+    assert_eq!(r.headers["access-control-allow-origin"], "http://other.example:8080");
+    assert!(r.headers.get("access-control-allow-credentials").is_none(), "cookies never cross origins");
+    let pre = t.send("OPTIONS", "/api/notices/ack", &[("origin", "http://other.example:8080"), ("access-control-request-method", "POST")], None).await;
+    assert_eq!(pre.status, StatusCode::NO_CONTENT);
+    assert!(pre.headers["access-control-allow-headers"].to_str().unwrap().contains("authorization"));
+    let pre = t.send("OPTIONS", "/api/notices/ack", &[("origin", "http://not-listed.example"), ("access-control-request-method", "POST")], None).await;
+    assert_ne!(pre.status, StatusCode::NO_CONTENT);
+    assert!(pre.headers.get("access-control-allow-origin").is_none());
+    // what may be listed
+    for bad in ["null", "ftp://x", "http://x/path", "http://a@b", "javascript:alert(1)", "", "http://"] {
+        assert_eq!(t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": [bad] }))).await.status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    assert_eq!(t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": (0..21).map(|i| format!("http://h{i}.example")).collect::<Vec<_>>() }))).await.status, StatusCode::BAD_REQUEST);
+    // the public hello answers any page (no secret in it)
+    let h = t.send("GET", "/api/hello", &[("origin", "http://anywhere.example")], None).await;
+    assert_eq!(h.status, StatusCode::OK);
+    assert_eq!(h.headers["access-control-allow-origin"], "*");
+}
+
+// ====================================================================================================================================
+// CSRF, origins and hosts
+
+#[tokio::test]
+async fn a_page_of_another_origin_cannot_use_a_cookie_and_the_hosts_are_the_boxs_own() {
+    let t = boxed("csrf");
+    let admin = t.set_password(PW).await;
+    let body = || Some(json!({}));
+    // a cross-site form post, a text/plain post and Origin: null, each with the cookie
+    for origin in ["http://evil.example", "null", "http://10.0.0.5.evil.example", "http://evil.example:8080", "https://10.0.0.5:8080.evil.example"] {
+        let r = t.send("POST", "/api/notices/ack", &[("cookie", &admin), ("origin", origin)], body()).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{origin}");
+        assert_eq!(r.json["key"], "error.access.origin_not_allowed");
+    }
+    let r = t.send("POST", "/api/notices/ack", &[("cookie", &admin), ("origin", "http://evil.example"), ("content-type", "text/plain")], body()).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    // a state-changing call with a cookie and no Origin is refused (a page always sends one); a read is not
+    assert_eq!(t.send("POST", "/api/notices/ack", &[("cookie", &admin)], body()).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.send("GET", "/api/status", &[("cookie", &admin)], None).await.status, StatusCode::OK);
+    // a read with a foreign Origin and the cookie is refused too (a socket opened by a page of another site)
+    assert_eq!(t.send("GET", "/api/status", &[("cookie", &admin), ("origin", "http://evil.example")], None).await.status, StatusCode::FORBIDDEN);
+    // the box's own page works, by IP, by name and by name.local
+    let name = crate::boxinfo::hostname().unwrap_or_else(|| "skyctl".into()).trim_end_matches(".local").to_string();
+    for origin in [ORIGIN.to_string(), "http://localhost:8080".into(), "http://127.0.0.1".into(), "http://[::1]:8080".into(), "http://10.42.0.1".into(), format!("http://{name}.local:8080"), format!("http://{name}"), format!("https://{name}.local")] {
+        assert_eq!(t.send("POST", "/api/notices/ack", &[("cookie", &admin), ("origin", &origin)], body()).await.status, StatusCode::OK, "{origin}");
+    }
+    // an open box refuses a state-changing call from another page too (the cookie is not the only thing a browser sends by itself)
+    let open = boxed("csrf-open");
+    assert_eq!(open.send("POST", "/api/notices/ack", &[("origin", "http://evil.example")], body()).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(open.send("POST", "/api/notices/ack", &[], body()).await.status, StatusCode::OK, "a script without an Origin is fine");
+    // DNS rebinding: a name that is not the box's own
+    for host in ["evil.example", "evil.example:8080", "10.0.0.5.evil.example", "skyctl.example.com", "attacker.local.evil.com"] {
+        let r = t.send("GET", "/api/hello", &[("host", host)], None).await;
+        assert_eq!(r.status, StatusCode::MISDIRECTED_REQUEST, "{host}");
+        let r = open.send("GET", "/api/status", &[("host", host)], None).await;
+        assert_eq!(r.status, StatusCode::MISDIRECTED_REQUEST, "{host} on an open box");
+    }
+    for host in ["10.0.0.5", "[::1]:8080", "localhost", "LOCALHOST:8080", "10.42.0.1", &format!("{name}.local"), &format!("{name}-2.local"), &format!("{name}:8080")] {
+        assert_eq!(t.send("GET", "/api/hello", &[("host", host)], None).await.status, StatusCode::OK, "{host}");
+    }
+    // a name an owner adds with SKYCTL_ALLOWED_HOSTS
+    assert!(!t.acc.host_allowed("pi.lan"));
+}
+
+#[test]
+fn the_host_list_takes_what_the_owner_adds() {
+    let d = tmp("hosts");
+    std::env::set_var("SKYCTL_ALLOWED_HOSTS", "pi.lan, Sun.Example.com.");
+    let acc = Access::new(&d, Arc::new(crate::journal::Journal::default()));
+    std::env::remove_var("SKYCTL_ALLOWED_HOSTS");
+    assert!(acc.host_allowed("pi.lan") && acc.host_allowed("sun.example.com"));
+    assert!(!acc.host_allowed("evil.lan") && !acc.host_allowed(""));
+    assert!(acc.origin_allowed("http://pi.lan:8080") && !acc.origin_allowed("http://evil.lan:8080") && !acc.origin_allowed("null") && !acc.origin_allowed("http://pi.lan@evil.com"));
+}
+
+#[tokio::test]
+async fn a_body_that_is_json_and_bigger_than_a_megabyte_is_refused_before_it_is_read() {
+    let t = boxed("big");
+    let r = t.send("POST", "/api/auth/login", &[("content-length", "1048577")], Some(json!({}))).await;
+    // (the stated length is what is checked; the body sent is small)
+    assert!(r.status == StatusCode::PAYLOAD_TOO_LARGE || r.status == StatusCode::BAD_REQUEST, "{}", r.status);
+}
+
+// ====================================================================================================================================
+// the password: change, remove, reset, import, locked
+
+#[tokio::test]
+async fn changing_the_password_needs_the_current_one_and_signs_every_other_device_out() {
+    let t = boxed("change");
+    let admin = t.set_password(PW).await;
+    let phone = t.pair(&admin, "phone").await;
+    let other_admin = t.set_password_again().await;
+    let (token, _) = t.token(&admin).await;
+    let change = |current: Option<&str>| json!({ "new": "a different password", "current": current });
+    assert_eq!(t.browser(&admin, "PUT", "/api/auth/password", Some(json!({ "new": "a different password" }))).await.status, StatusCode::BAD_REQUEST, "the current password is asked");
+    assert_eq!(t.browser(&admin, "PUT", "/api/auth/password", Some(change(Some("not it")))).await.status, StatusCode::UNAUTHORIZED);
+    // a device cannot change it, whatever it knows
+    assert_eq!(t.browser(&phone, "PUT", "/api/auth/password", Some(change(Some(PW)))).await.status, StatusCode::FORBIDDEN);
+    assert!(t.acc.store.verify_password(PW));
+    assert_eq!(t.browser(&admin, "PUT", "/api/auth/password", Some(change(Some(PW)))).await.status, StatusCode::NO_CONTENT);
+    assert!(t.acc.store.verify_password("a different password") && !t.acc.store.verify_password(PW));
+    assert_eq!(t.browser(&admin, "GET", "/api/auth/me", None).await.status, StatusCode::OK, "the session that changed it stays");
+    assert_eq!(t.send("GET", "/api/auth/me", &[("cookie", &phone)], None).await.status, StatusCode::UNAUTHORIZED, "a paired device is signed out");
+    assert_eq!(t.send("GET", "/api/auth/me", &[("cookie", &other_admin)], None).await.status, StatusCode::UNAUTHORIZED, "every other session ends");
+    assert_eq!(t.send("GET", "/api/auth/me", &[("authorization", &format!("Bearer {token}"))], None).await.status, StatusCode::OK, "a script's token is its own, revoked on its own");
+    // the old Basic password stops working
+    assert_eq!(t.send("GET", "/api/status", &[("authorization", &basic(PW))], None).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(t.send("GET", "/api/status", &[("authorization", &basic("a different password"))], None).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn removing_the_password_needs_the_current_one_and_opens_the_box_again() {
+    let t = boxed("remove");
+    let admin = t.set_password(PW).await;
+    let phone = t.pair(&admin, "phone").await;
+    assert_eq!(t.browser(&admin, "DELETE", "/api/auth/password", Some(json!({ "current": "wrong" }))).await.status, StatusCode::UNAUTHORIZED);
+    assert!(!t.acc.store.is_open());
+    assert_eq!(t.browser(&admin, "DELETE", "/api/auth/password", Some(json!({ "current": PW }))).await.status, StatusCode::NO_CONTENT);
+    assert!(t.acc.store.is_open());
+    assert_eq!(t.send("GET", "/api/status", &[], None).await.json["access"]["mode"], "open");
+    assert_eq!(t.acc.store.counts(), skyctl_access::store::Revoked::default());
+    let _ = phone;
+    assert_eq!(t.send("DELETE", "/api/auth/password", &[], Some(json!({ "current": PW }))).await.status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn a_reset_code_sets_a_new_password_once_and_ends_every_session_and_token() {
+    let t = boxed("reset");
+    let admin = t.set_password(PW).await;
+    let phone = t.pair(&admin, "phone").await;
+    let (token, _) = t.token(&admin).await;
+    let code = skyctl_access::reset::issue_code(t.acc.store.dir(), skyctl_access::unix_now()).unwrap();
+    let put = |c: String, peer: &'static str| {
+        let t = &t;
+        async move { t.from(peer, "PUT", "/api/auth/password", &[("origin", ORIGIN)], Some(json!({ "new": "after the reset", "reset_code": c }))).await }
+    };
+    assert_eq!(put("AAAA-BBBB-CCCC".into(), "10.0.0.80").await.status, StatusCode::UNAUTHORIZED);
+    let ok = put(code.clone(), "10.0.0.80").await;
+    assert_eq!(ok.status, StatusCode::OK, "{}", ok.text);
+    let fresh = cookie_of(&ok.headers).expect("signed in");
+    assert!(t.acc.store.verify_password("after the reset"));
+    assert_eq!(t.send("GET", "/api/auth/me", &[("cookie", &phone)], None).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(t.send("GET", "/api/auth/me", &[("cookie", &admin)], None).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(t.send("GET", "/api/auth/me", &[("authorization", &format!("Bearer {token}"))], None).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(t.send("GET", "/api/auth/me", &[("cookie", &fresh)], None).await.status, StatusCode::OK);
+    // once: the same code again does nothing
+    assert_eq!(put(code, "10.0.0.81").await.status, StatusCode::UNAUTHORIZED);
+    // an expired code does nothing either
+    let old = skyctl_access::reset::issue_code(t.acc.store.dir(), skyctl_access::unix_now() - 16 * 60).unwrap();
+    assert_eq!(put(old, "10.0.0.82").await.status, StatusCode::UNAUTHORIZED);
+    // guessing the code is slowed like guessing the password
+    for _ in 0..20 {
+        t.acc.limiter.failure("10.0.0.83", std::time::Instant::now());
+    }
+    let fresh_code = skyctl_access::reset::issue_code(t.acc.store.dir(), skyctl_access::unix_now()).unwrap();
+    assert_eq!(put(fresh_code, "10.0.0.83").await.status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn a_corrupt_access_file_starts_the_box_locked_and_a_reset_code_recovers_it() {
+    let dir = tmp("locked");
+    std::fs::create_dir_all(dir.join("state")).unwrap();
+    std::fs::write(dir.join("state/auth.json"), "{ \"password\": ").unwrap();
+    let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+    let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+    let acc = Access::new(&dir.join("state"), h.journal.clone());
+    let app = router(AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), opts: Default::default(), access: acc.clone() }, dir.clone());
+    let s = send_to(&app, "GET", "/api/status", &[], None, "10.0.0.2", false).await;
+    assert_eq!(s.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(s.json["key"], "error.access.locked");
+    let hello = send_to(&app, "GET", "/api/hello", &[], None, "10.0.0.2", false).await;
+    assert_eq!((hello.status, hello.json["auth"].as_str()), (StatusCode::OK, Some("password")), "it is not open");
+    assert_eq!(send_to(&app, "POST", "/api/auth/login", &[], Some(json!({ "password": PW })), "10.0.0.2", false).await.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(send_to(&app, "PUT", "/api/auth/password", &[], Some(json!({ "new": PW })), "10.0.0.2", false).await.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(acc.status().locked, true);
+    // the code printed at the box recovers it, with a new password
+    let code = skyctl_access::reset::issue_code(acc.store.dir(), skyctl_access::unix_now()).unwrap();
+    let ok = send_to(&app, "PUT", "/api/auth/password", &[("origin", ORIGIN)], Some(json!({ "new": PW, "reset_code": code })), "10.0.0.2", false).await;
+    assert_eq!(ok.status, StatusCode::OK, "{}", ok.text);
+    assert!(acc.store.verify_password(PW) && !acc.status().locked);
+}
+
+#[tokio::test]
+async fn the_environment_password_is_imported_once_and_then_ignored() {
+    let t = boxed("import");
+    t.acc.import_env_password("from the environment");
+    assert!(!t.acc.store.is_open());
+    let ok = t.send("GET", "/api/status", &[("authorization", &basic("from the environment"))], None).await;
+    assert_eq!(ok.status, StatusCode::OK);
+    assert_eq!(ok.json["access"]["env_password_left"], true, "the page says to delete the line");
+    // the next start with another value: ignored
+    t.acc.import_env_password("a changed value");
+    assert!(t.acc.store.verify_password("from the environment") && !t.acc.store.verify_password("a changed value"));
+    // it can be signed in to like any other
+    assert_eq!(t.send("POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": "from the environment" }))).await.status, StatusCode::OK);
+    let log = std::fs::read_to_string(std::fs::read_dir(t.acc.audit.dir()).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "jsonl")).unwrap()).unwrap();
+    assert!(log.contains("security.password_imported") && !log.contains("from the environment"));
+    // nothing imported from an empty value
+    let none = boxed("import-none");
+    none.acc.import_env_password("");
+    assert!(none.acc.store.is_open());
+}
+
+// ====================================================================================================================================
+// the WebSocket, idempotency, the dead-man lease
+
+#[tokio::test]
+async fn the_websocket_authenticates_at_the_upgrade_by_cookie_or_a_one_use_ticket() {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let t = boxed("ws");
+    let admin = t.set_password(PW).await;
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let app = t.app.clone();
+    tokio::spawn(async move { axum::serve(l, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap() });
+    let connect = |url: String, cookie: Option<String>, origin: Option<&'static str>| async move {
+        let mut rq = url.into_client_request().unwrap();
+        if let Some(c) = cookie {
+            rq.headers_mut().insert("cookie", c.parse().unwrap());
+        }
+        if let Some(o) = origin {
+            rq.headers_mut().insert("origin", o.parse().unwrap());
+        }
+        tokio_tungstenite::connect_async(rq).await
+    };
+    let url = format!("ws://{addr}/api/ws");
+    // a socket needs a credential: from 127.0.0.1 without one the box's own tools may read, so the socket is the test of "no credential" from another address:
+    // the loopback exemption is for a plain read, and an upgrade is one (a GET), so a forwarded header takes it away
+    let mut rq = url.clone().into_client_request().unwrap();
+    rq.headers_mut().insert("x-forwarded-for", "203.0.113.5".parse().unwrap());
+    match tokio_tungstenite::connect_async(rq).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(r)) => assert_eq!(r.status(), 401),
+        other => panic!("an unauthenticated socket must be refused: {:?}", other.map(|_| ())),
+    }
+    // the cookie works; from a page of another site it does not
+    let ok = connect(url.clone(), Some(admin.clone()), None).await;
+    assert!(ok.is_ok(), "{:?}", ok.err());
+    match connect(url.clone(), Some(admin.clone()), Some("http://evil.example")).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(r)) => assert_eq!(r.status(), 403),
+        other => panic!("{:?}", other.map(|_| ())),
+    }
+    // a ticket works once
+    let ticket = t.browser(&admin, "POST", "/api/auth/ws-ticket", None).await.json["ticket"].as_str().unwrap().to_string();
+    let mut rq = format!("ws://{addr}/api/ws?ticket={ticket}").into_client_request().unwrap();
+    rq.headers_mut().insert("x-forwarded-for", "203.0.113.5".parse().unwrap());
+    assert!(tokio_tungstenite::connect_async(rq.clone()).await.is_ok());
+    match tokio_tungstenite::connect_async(rq).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(r)) => assert_eq!(r.status(), 401, "a ticket is used once"),
+        other => panic!("{:?}", other.map(|_| ())),
+    }
+    // the status the socket pushes says what the page needs: the same for everyone
+    let (mut ws, _) = connect(url, Some(admin), None).await.unwrap();
+    use futures_util::StreamExt;
+    let first = ws.next().await.unwrap().unwrap().into_text().unwrap();
+    let v: Value = serde_json::from_str(&first).unwrap();
+    assert_eq!(v["access"]["mode"], "password");
+}
+
+#[tokio::test]
+async fn a_stored_answer_is_never_replayed_to_another_caller_and_the_role_is_checked_first() {
+    let t = boxed("idem");
+    let admin = t.set_password(PW).await;
+    let (a, _) = t.token(&admin).await;
+    let (b, _) = t.token(&admin).await;
+    let (ha, hb) = (format!("Bearer {a}"), format!("Bearer {b}"));
+    let key = [("idempotency-key", "same-key-1")];
+    let put = |who: &str| {
+        let mut v = vec![("authorization", who.to_string())];
+        v.extend(key.iter().map(|(k, x)| (*k, x.to_string())));
+        v
+    };
+    let call = |h: Vec<(&'static str, String)>| {
+        let t = &t;
+        async move {
+            let extra: Vec<(&str, &str)> = h.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            t.send("PUT", "/api/preview", &extra, Some(json!({ "stretch": false }))).await
+        }
+    };
+    let first = call(put(&ha)).await;
+    assert_eq!(first.status, StatusCode::OK);
+    assert!(first.headers.get("idempotent-replay").is_none());
+    let again = call(put(&ha)).await;
+    assert_eq!(again.headers["idempotent-replay"], "true", "the same caller's retry is answered from the cache");
+    let other = call(put(&hb)).await;
+    assert!(other.headers.get("idempotent-replay").is_none(), "another principal's request with the same key is a new request");
+    // nobody: the stored answer is not handed to an anonymous caller
+    let anon = call(vec![("idempotency-key", "same-key-1".to_string())]).await;
+    assert_eq!(anon.status, StatusCode::UNAUTHORIZED);
+    assert!(anon.headers.get("idempotent-replay").is_none());
+    // a revoked token's retry of a stored key is refused, not replayed
+    let list = t.browser(&admin, "GET", "/api/auth/tokens", None).await.json;
+    let first_id = list.as_array().unwrap()[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/tokens/{first_id}"), None).await.status, StatusCode::NO_CONTENT);
+    let gone = call(put(&ha)).await;
+    assert_eq!(gone.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_held_pad_move_is_stopped_by_its_lease_when_the_session_is_revoked_mid_hold() {
+    let t = boxed("lease");
+    let admin = t.set_password(PW).await;
+    let phone = t.pair(&admin, "phone").await;
+    let hdr = [("cookie", phone.as_str()), ("origin", ORIGIN)];
+    assert_eq!(t.send("POST", "/api/mount/connect", &hdr, Some(json!({ "driver": "simulator" }))).await.status, StatusCode::OK);
+    let press = t.send("POST", "/api/mount/slew", &hdr, Some(json!({ "axis": "primary", "speed": 4.0, "lease_ms": 600 }))).await;
+    assert_eq!(press.status, StatusCode::OK, "{}", press.text);
+    // the admin signs the phone out while it holds the button
+    let sid = t.browser(&admin, "GET", "/api/auth/sessions", None).await.json.as_array().unwrap().iter().find(|s| s["label"] == "phone").unwrap()["id"].as_str().unwrap().to_string();
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/sessions/{sid}"), None).await.status, StatusCode::NO_CONTENT);
+    // the renewal is refused, so nothing keeps the lease alive: the engine stops the move and says so
+    let renew = t.send("POST", "/api/mount/slew", &hdr, Some(json!({ "axis": "primary", "speed": 4.0, "lease_ms": 600, "renew": true }))).await;
+    assert_eq!(renew.status, StatusCode::UNAUTHORIZED);
+    let t0 = std::time::Instant::now();
+    loop {
+        if t.h.status.borrow().notices.iter().any(|n| n.text.contains("the page stopped answering")) {
+            break;
+        }
+        assert!(t0.elapsed() < std::time::Duration::from_secs(20), "the lease did not stop the move");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    // and the signed-out phone cannot press again
+    assert_eq!(t.send("POST", "/api/mount/slew", &hdr, Some(json!({ "axis": "primary", "speed": 4.0, "lease_ms": 600 }))).await.status, StatusCode::UNAUTHORIZED);
+}
+
+// ====================================================================================================================================
+// the audit log and what must never leak
+
+#[tokio::test]
+async fn what_a_device_moves_changes_or_deletes_is_audited_with_who_and_never_a_secret() {
+    let t = boxed("audit");
+    let admin = t.set_password(PW).await;
+    let phone = t.pair(&admin, "Marta's phone").await;
+    let (token, _) = t.token(&admin).await;
+    assert_eq!(t.send("POST", "/api/notices/ack", &[("cookie", &phone), ("origin", ORIGIN)], Some(json!({}))).await.status, StatusCode::OK);
+    t.send("POST", "/api/mount/slew", &[("cookie", &phone), ("origin", ORIGIN)], Some(json!({ "axis": "primary", "speed": 0.0 }))).await;
+    assert_eq!(t.send("PUT", "/api/preview", &[("authorization", &format!("Bearer {token}"))], Some(json!({ "stretch": true }))).await.status, StatusCode::OK);
+    // a device that tried a security call is on record too
+    assert_eq!(t.send("GET", "/api/auth/sessions", &[("cookie", &phone)], None).await.status, StatusCode::FORBIDDEN);
+    let log = t.browser(&admin, "GET", "/api/audit", None).await;
+    assert_eq!(log.status, StatusCode::OK);
+    assert!(log.json["box_id"].as_str().unwrap().starts_with("b_") && log.json["epoch"].is_string() && log.json["head"].as_u64().unwrap() > 3);
+    let events = log.json["events"].as_array().unwrap();
+    let find = |ev: &str, f: &dyn Fn(&Value) -> bool| events.iter().any(|e| e["event"] == ev && f(e));
+    assert!(find("security.password_set", &|e| e["actor"]["role"] == "admin"));
+    assert!(find("security.pairing_made", &|_| true) && find("security.pair_used", &|e| e["detail"]["label"] == "Marta's phone"));
+    assert!(find("security.token_made", &|e| e["actor"]["kind"] == "session"));
+    assert!(find("request", &|e| e["detail"]["path"] == "/api/preview" && e["actor"]["kind"] == "token" && e["actor"]["role"] == "device" && e["detail"]["tag"] == "settings" && e["detail"]["status"] == 200));
+    assert!(find("request", &|e| e["detail"]["path"] == "/api/mount/slew" && e["detail"]["tag"] == "moves" && e["actor"]["label"] == "Marta's phone"), "{events:?}");
+    assert!(find("request", &|e| e["detail"]["path"] == "/api/notices/ack" && e["actor"]["label"] == "Marta's phone"), "{events:?}");
+    assert!(find("request", &|e| e["detail"]["path"] == "/api/auth/sessions" && e["detail"]["status"] == 403));
+    // reads are not logged
+    assert!(!find("request", &|e| e["detail"]["tag"] == "read"));
+    // nothing secret, anywhere in what was written or answered
+    let all = log.text.clone() + &read_all_files(&t.dir.join("state/audit"));
+    for secret in [PW, admin.trim_start_matches("skyctl_session="), phone.trim_start_matches("skyctl_session="), token.as_str(), "sk_d_", "$argon2"] {
+        assert!(!all.contains(secret), "{secret} is in the audit log");
+    }
+    // a mirror line is in the journal without the address or the label
+    let j = t.browser(&admin, "GET", "/api/events?since=0", None).await;
+    assert!(j.text.contains("security.password_set"));
+    assert!(!j.text.contains("10.0.0.") && !j.text.contains("Marta"));
+    // since= pages
+    let head = log.json["head"].as_u64().unwrap();
+    // (reading the log is a security request, so the only record after the head is that very read)
+    let after = t.browser(&admin, "GET", &format!("/api/audit?since={head}"), None).await.json;
+    assert!(after["events"].as_array().unwrap().iter().all(|e| e["detail"]["path"] == "/api/audit"), "{after}");
+    assert_eq!(t.browser(&admin, "GET", "/api/audit?since=0&limit=2", None).await.json["more"], true);
+}
+
+#[tokio::test]
+async fn an_open_box_does_not_log_what_everyone_does_but_does_log_security_changes() {
+    let t = boxed("audit-open");
+    t.send("POST", "/api/notices/ack", &[], Some(json!({}))).await;
+    t.send("PUT", "/api/preview", &[], Some(json!({ "stretch": true }))).await;
+    assert_eq!(t.acc.audit.head(), 0);
+    t.set_password(PW).await;
+    assert_eq!(t.acc.audit.head(), 1, "the first password (which signed the caller in)");
+}
+
+fn read_all_files(dir: &std::path::Path) -> String {
+    let mut s = String::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() { s += &read_all_files(&p) } else if let Ok(t) = std::fs::read_to_string(&p) { s += &t }
+    }
+    s
+}
+
+#[tokio::test]
+async fn no_secret_is_in_the_settings_the_status_the_journal_the_hello_or_the_files_the_box_keeps() {
+    let t = boxed("canary");
+    let pw = "canary-password-4c1f9a";
+    let admin = t.set_password(pw).await;
+    let phone = t.pair(&admin, "phone").await;
+    let made = t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({}))).await.json;
+    let (token, _) = t.token(&admin).await;
+    let code = skyctl_access::reset::issue_code(t.acc.store.dir(), skyctl_access::unix_now()).unwrap();
+    t.send("GET", "/api/status", &[("authorization", &basic("canary-wrong-6e2b"))], None).await;
+    let secrets = vec![
+        pw.to_string(),
+        "canary-wrong-6e2b".to_string(),
+        admin.trim_start_matches("skyctl_session=").to_string(),
+        phone.trim_start_matches("skyctl_session=").to_string(),
+        token.clone(),
+        made["code"].as_str().unwrap().to_string(),
+        made["qr_url"].as_str().unwrap().rsplit('.').next().unwrap().to_string(),
+        code.clone(),
+        code.replace('-', ""),
+    ];
+    // every answer an admin can read
+    let mut answers = String::new();
+    for p in ["/api/status", "/api/hello", "/api/box", "/api/events?since=0", "/api/auth/me", "/api/auth/sessions", "/api/auth/tokens", "/api/security", "/api/audit", "/api/debug/state", "/api/debug/events", "/api/ui"] {
+        let r = t.browser(&admin, "GET", p, None).await;
+        answers += &r.text;
+    }
+    // every file of the box except auth.json (which holds hashes: no plaintext either) and the reset code file (a hash)
+    let mut files = read_all_files(&t.dir);
+    files += &read_all_files(&t.dir.join("state"));
+    for s in &secrets {
+        // the pairing code is six digits: it may be a substring of something else by chance, so it is looked for as a whole word
+        if s.len() == 6 {
+            assert!(!answers.contains(&format!("\"{s}\"")) && !files.contains(&format!("\"{s}\"")), "the pairing code is somewhere it must not be");
+            continue;
+        }
+        assert!(!answers.contains(s.as_str()), "{s} is in an answer");
+        assert!(!files.contains(s.as_str()), "{s} is in a file the box keeps");
+    }
+}
+
+#[tokio::test]
+async fn the_route_table_describes_every_route_of_the_access_handlers() {
+    let doc = crate::openapi::document();
+    for (m, p, role, public) in [("post", "/api/auth/login", "admin", true), ("get", "/api/auth/me", "device", false), ("post", "/api/auth/pairing", "admin", false), ("get", "/api/audit", "admin", false), ("post", "/api/mount/slew", "device", false), ("get", "/api/hello", "device", true)] {
+        let op = &doc["paths"][p][m];
+        assert_eq!((op["x-skyctl-role"].as_str(), op["x-skyctl-public"].as_bool()), (Some(role), Some(public)), "{m} {p}");
+    }
+}
+
+#[tokio::test]
+async fn argon_checks_run_two_at_a_time_and_a_long_queue_is_refused() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let acc = Access::temp();
+    let (running, most, started, release) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+    let total = crate::access_http::ARGON_QUEUE + 12;
+    let mut tasks = vec![];
+    for _ in 0..total {
+        let (acc, running, most, started, release) = (acc.clone(), running.clone(), most.clone(), started.clone(), release.clone());
+        tasks.push(tokio::spawn(async move {
+            acc.blocking_for_test(move || {
+                let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                most.fetch_max(now, Ordering::SeqCst);
+                started.fetch_add(1, Ordering::SeqCst);
+                while !release.load(Ordering::SeqCst) {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+                running.fetch_sub(1, Ordering::SeqCst);
+            })
+            .await
+        }));
+    }
+    // two are running and the rest wait or are refused: wait for that state, not for a time
+    let t0 = std::time::Instant::now();
+    while started.load(Ordering::SeqCst) < crate::access_http::ARGON_AT_ONCE || tasks.iter().filter(|t| t.is_finished()).count() < total - crate::access_http::ARGON_QUEUE {
+        assert!(t0.elapsed() < std::time::Duration::from_secs(20), "the queue did not settle");
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    release.store(true, Ordering::SeqCst);
+    let mut refused = 0;
+    for t in tasks {
+        if t.await.unwrap().is_none() {
+            refused += 1;
+        }
+    }
+    assert_eq!(most.load(Ordering::SeqCst), crate::access_http::ARGON_AT_ONCE, "at most two checks at once");
+    assert_eq!(refused, total - crate::access_http::ARGON_QUEUE, "what does not fit the queue is refused (busy), the rest is served");
+}
