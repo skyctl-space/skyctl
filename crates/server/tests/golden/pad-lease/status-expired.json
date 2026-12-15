@@ -146,7 +146,6 @@
     "pointing_prompt": null,
     "rate": "solar",
     "slew_speeds": [],
-    "slewing": false,
     "tracking": true
   },
   "notices": [

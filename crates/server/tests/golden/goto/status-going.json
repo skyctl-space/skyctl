@@ -170,7 +170,6 @@
     "pointing_prompt": null,
     "rate": "sidereal",
     "slew_speeds": [],
-    "slewing": false,
     "tracking": false
   },
   "notices": [],

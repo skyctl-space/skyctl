@@ -273,7 +273,7 @@ const HOST_NESTED: &[(&str, &str)] = &[
     ("camera", "usb"), ("capture", "ram_available_mb"), ("capture", "buffer_mb"), ("capture", "buffer_capacity"), ("capture", "buffer_queued"),
     ("capture", "disk_mb_s"), ("capture", "drive_link_mbps"), ("capture", "drive_mb_s"), ("capture", "direct_io"), ("capture", "dropped"),
     ("optics", "measured_radius_px"), ("optics", "measured_scale_arcsec_px"), ("optics", "measured_source"), ("optics", "suggested_effective_focal_mm"), ("optics", "suggested_multiplier"), ("optics", "setup"),
-    ("mount", "site_time"), ("mount", "info"), ("mount", "link"), ("mount", "link_up"),
+    ("mount", "site_time"), ("mount", "slewing"), ("mount", "info"), ("mount", "link"), ("mount", "link_up"),
 ];
 
 fn host_free(v: &mut Value) {
