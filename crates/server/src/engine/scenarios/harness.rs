@@ -158,7 +158,7 @@ fn brief(v: &Value, key: &str, depth: usize) -> String {
 const CHATTER: &[&str] = &[
     "frame_gap", "memory", "engine_stalled", "guide_correction", "guide_response", "guide_boost", "exposure", "lane", "disc_position_missing",
     "frames_dropped", "buffer_sized", "tracker_reseeded", "usb_trouble", "session_log_stopped", "mount_slew_finished", "capture_stop_waiting",
-    "mount_moving_not_ours",
+    "mount_moving_not_ours", "tracking_lost", "tracking_found",
 ];
 
 /// Events that are left out altogether: a prediction the Sun model logs on its own schedule, at no decision of the engine.
@@ -265,7 +265,7 @@ pub(super) fn camera_trace(entries: &[String]) -> String {
 /// Keys of the status that are measurements of the machine, the clock or the run, not of what the engine decided.
 const STATUS_DROP: &[&str] = &[
     "perf", "memory", "seq", "epoch", "event_head", "server_time_unix_ms", "server_tz", "fps", "mean", "saturated", "histogram", "histograms", "version",
-    "engine_stalled_s", "uptime_s", "preview_seq", "temperature_c", "temp_c", "last_file", "frames", "disk_free_bytes", "frame_seq", "age_s",
+    "engine_stalled_s", "uptime_s", "preview_seq", "temperature_c", "temp_c", "last_file", "frames", "disk_free_bytes", "frame_seq", "age_s", "error", "error_key", "error_params",
 ];
 
 /// The status reduced to its shape: strings, enums, booleans, option-ness and short array lengths stay; numbers become their kind (a float is "float").
