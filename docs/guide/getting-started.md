@@ -23,7 +23,7 @@ That is the whole install. For a Pi that will run unattended at the telescope, f
 ## First connection from the phone
 
 1. Join the same Wi-Fi as the Pi.
-2. Open `http://<pi-name>.local:8080/` in the browser (`<pi-name>` is the Pi's host name).
+2. Open `http://<pi-name>.local/` in the browser (`<pi-name>` is the Pi's host name; the older `http://<pi-name>.local:8080/` works too).
 3. Optional but recommended: set up [a password](phone-setup.md#password) if you want one, and add the page to the Home Screen.
 
 !!! warning

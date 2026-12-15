@@ -161,6 +161,22 @@ polkit.addRule(function (action, subject) {
 });
 RULE
         chmod 644 /etc/polkit-1/rules.d/50-skyctl-diag.rules
+        # lets the recorder rename the computer on the network (PUT /api/box/hostname, only when the person taps "use this name too"): the two
+        # actions of systemd-hostnamed that set a host name, and nothing else (ADR 0063). Written to a temporary file and moved into place, so a
+        # half-written rule is never read by polkit; the same content every time, so running the postinst twice changes nothing.
+        HOSTNAME_RULE=$(mktemp /etc/polkit-1/rules.d/.50-skyctl-hostname.XXXXXX)
+        cat > "$HOSTNAME_RULE" <<RULE
+// Lets the recorder (account "$RUN_USER") set the computer's host name (the person asks for it in the first-run setup), and nothing else.
+polkit.addRule(function (action, subject) {
+    if ((action.id == "org.freedesktop.hostname1.set-static-hostname" ||
+         action.id == "org.freedesktop.hostname1.set-hostname") &&
+        subject.user == "$RUN_USER") {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 "$HOSTNAME_RULE"
+        mv -f "$HOSTNAME_RULE" /etc/polkit-1/rules.d/50-skyctl-hostname.rules
     fi
     # Which cores the stacker may use is a per-machine choice, written once and never overwritten (an administrator's edit stays; an upgrade keeps it).
     # A Raspberry Pi with four or more cores confines the stacker to cores 2 and 3 (the USB and SD-card interrupts are served by core 0 and the recorder

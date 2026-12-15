@@ -95,7 +95,7 @@ The Pi computes where the Sun is from its clock and your site. Without a network
 
 ## The page will not load
 
-- Use `http://<pi-name>.local:8080`, or the Pi's IP address if `.local` names do not work on your network.
+- Use `http://<pi-name>.local` (or `http://<pi-name>.local:8080`), or the Pi's IP address if `.local` names do not work on your network. If two Pis answer to the same name (both are `raspberrypi`), only one is found: give each a name of its own (SkyCtl offers `skyctl-` and four characters of its id in the setup).
 - The page is plain `http://` only: an address that starts with `https://` or ends in `:8443` (an old setup) does not answer any more.
 - On the Pi: `systemctl status skyctl` and `journalctl -u skyctl -f` show the service and its log.
 

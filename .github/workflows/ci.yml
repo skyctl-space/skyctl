@@ -402,11 +402,11 @@ jobs:
           /usr/bin/skyctl-check || true
       - name: Smoke test on the simulators, with the installed binary
         run: scripts/smoke.sh /opt/skyctl/skyctl-server ./data-smoke
-      - name: Removing the package takes the polkit rules it wrote away (the three, the diagnostics one included)
+      - name: Removing the package takes the polkit rules it wrote away (the four, the diagnostics and the host-name one included)
         run: |
           # a container has no polkit, so the postinst wrote none: stand in for what it writes on a computer that has it
           mkdir -p /etc/polkit-1/rules.d
-          for r in stack poweroff diag; do touch /etc/polkit-1/rules.d/50-skyctl-$r.rules; done
+          for r in stack poweroff diag hostname; do touch /etc/polkit-1/rules.d/50-skyctl-$r.rules; done
           DEBIAN_FRONTEND=noninteractive apt-get remove -y skyctl
           ls /etc/polkit-1/rules.d
           test -z "$(ls /etc/polkit-1/rules.d | grep skyctl)"

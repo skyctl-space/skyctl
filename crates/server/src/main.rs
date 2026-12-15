@@ -40,6 +40,9 @@ mod seqplan;
 mod boxinfo;
 mod servertz;
 mod sessionlog;
+mod announce;
+mod hostname;
+mod listen;
 mod setups;
 mod sitetime;
 mod stopwatch;
@@ -60,9 +63,10 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(version, about)]
 struct Args {
-    /// Address to listen on (plain HTTP). Without SKYCTL_PASSWORD there is no authentication: trusted networks only.
-    #[arg(long, default_value = "0.0.0.0:8080", env = "SKYCTL_BIND")]
-    bind: String,
+    /// Address to listen on (plain HTTP); then ONLY that address is used. Without it the server listens on port 80 and port 8080 (80 only if it
+    /// can: otherwise 8080 alone). Without SKYCTL_PASSWORD there is no authentication: trusted networks only.
+    #[arg(long, env = "SKYCTL_BIND")]
+    bind: Option<String>,
     /// Default capture directory. A location chosen in the web UI (saved in --config-file) takes precedence.
     #[arg(long, default_value = "data", env = "SKYCTL_DATA_DIR")]
     data_dir: PathBuf,
@@ -110,6 +114,7 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     if let Some(old) = config::adopt_legacy_settings(&args.config_file) {
         log::info!("first start under the new name: the settings of {} were copied to {} (the old file is kept)", old.display(), args.config_file.display());
     }
+    let config_file = args.config_file.clone();
     let storage = std::sync::Arc::new(storage::Storage::load(args.config_file, args.data_dir));
     // an existing box never sees the first-run setup (ADR 0060): decided before the engine writes anything of its own
     boxinfo::migrate(storage.config_file());
@@ -129,6 +134,7 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
             }
         });
     }
+    let journal = handle.journal.clone();
     let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts: api::Options::from_env() }, args.web_dir);
 
     let app = if args.password.is_empty() {
@@ -141,11 +147,47 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
         let _ = tokio::signal::ctrl_c().await;
         log::info!("shutting down");
     };
-    let listener = tokio::net::TcpListener::bind(&args.bind).await?;
-    log::info!("SkyCtl listening on http://{}", listener.local_addr()?);
-    boxinfo::set_ports(vec![listener.local_addr()?.port()]);
-    axum::serve(listener, app).with_graceful_shutdown(shutdown).await?;
+    let bound = listen::bind(args.bind.as_deref()).await?;
+    if let Some(why) = &bound.fallback {
+        log::warn!("{why}");
+        journal.append(serde_json::json!({ "event": "port_fallback", "detail": { "text": why, "serving": bound.ports() } }));
+    }
+    for l in &bound.listeners {
+        log::info!("SkyCtl listening on http://{}", l.local_addr()?);
+    }
+    boxinfo::set_ports(bound.ports());
+    announce::start(std::sync::Arc::new(announce::Avahi::default()), announce_info(&config_file, bound.visible_port(), journal.box_id()));
+    // one shutdown for all listeners
+    let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
+    tokio::spawn(async move {
+        let _ = shutdown.await;
+        let _ = stop_tx.send(true);
+    });
+    let mut servers = tokio::task::JoinSet::new();
+    for l in bound.listeners {
+        let (app, mut rx) = (app.clone(), stop_rx.clone());
+        servers.spawn(async move { axum::serve(l, app).with_graceful_shutdown(async move { let _ = rx.wait_for(|s| *s).await; }).await });
+    }
+    drop(app);
+    while let Some(r) = servers.join_next().await {
+        r??;
+    }
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
     Ok(())
+}
+
+/// What the box announces on the network: its id, name, mode, setup step and port (the box identity of ADR 0060). No site, no serial number.
+fn announce_info(config_file: &std::path::Path, port: u16, box_id: &str) -> announce::Info {
+    let b = boxinfo::load(config_file);
+    announce::Info {
+        name: boxinfo::effective_name(&b, box_id),
+        box_id: box_id.to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        mode: b.mode,
+        setup: b.setup.step,
+        auth: if std::env::var("SKYCTL_PASSWORD").is_ok_and(|p| !p.is_empty()) { "password".into() } else { "open".into() },
+        port,
+        hostname: boxinfo::hostname().unwrap_or_default(),
+    }
 }
