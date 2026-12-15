@@ -62,15 +62,24 @@ impl Default for Journal {
     fn default() -> Self { Self::new(new_id("b_"), new_id("e_")) }
 }
 
-/// A random-looking id: the clock, the process and the address of a fresh allocation, mixed. Not a secret and not a serial number.
+/// A random-looking id: the clock, the process and the address of a fresh allocation, mixed, with a process-wide counter in the low 32 bits
+/// (scrambled by a bijection, so it is not readable as a serial number but two ids of one process can never be equal). Not a secret.
 pub fn new_id(prefix: &str) -> String {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
     let ns = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let probe = Box::new(0u8);
     let mut x = ns ^ ((std::process::id() as u128) << 96) ^ ((&*probe as *const u8 as u128) << 40);
     // splitmix-style mixing so neighbouring clocks give unrelated ids
     x = (x ^ (x >> 33)).wrapping_mul(0xff51afd7ed558ccd_u128 | 1);
     x ^= x >> 29;
-    format!("{prefix}{:x}", x & ((1u128 << 80) - 1))
+    // a bijection on u32 (odd multiply, xorshift, odd multiply): different counters give different low words
+    let mut c = n.wrapping_mul(0x9e37_79b1);
+    c ^= c >> 15;
+    c = c.wrapping_mul(0x85eb_ca6b);
+    let id = ((x >> 32) & ((1u128 << 48) - 1)) << 32 | c as u128;
+    format!("{prefix}{id:x}")
 }
 
 /// An opaque id of one run of the server (clients compare it for equality only).
@@ -246,6 +255,18 @@ mod tests {
     fn ids_are_opaque_and_differ() {
         let (a, b) = (new_id("b_"), new_id("b_"));
         assert!(a.starts_with("b_") && a.len() > 8 && a != b);
+    }
+
+    #[test]
+    fn ids_made_on_many_threads_are_all_distinct() {
+        let all: Vec<String> = (0..8)
+            .map(|_| std::thread::spawn(|| (0..5000).map(|_| new_id("b_")).collect::<Vec<_>>()))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .flat_map(|h| h.join().unwrap())
+            .collect();
+        let unique: std::collections::HashSet<&String> = all.iter().collect();
+        assert_eq!(unique.len(), all.len());
     }
 
     #[test]
