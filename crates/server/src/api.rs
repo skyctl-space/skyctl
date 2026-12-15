@@ -264,6 +264,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/auth/tokens/:id", axum::routing::delete(crate::access_http::token_delete))
         .route("/api/security", get(crate::access_http::security_get).put(crate::access_http::security_put))
         .route("/api/audit", get(crate::access_http::audit_get))
+        .route("/api/remote", get(crate::remote::get))
+        .route("/api/remote/identities", put(crate::remote::put_identities))
         .route("/api/box/hostname", put(crate::hostname::put));
     let app = if state.opts.test_routes {
         app.merge(test_routes())

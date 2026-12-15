@@ -1340,5 +1340,20 @@
   "tag": "security",
   "summary": "The security log: sign-ins, failures, pairing, tokens, and what moved, deleted or changed, with who.",
   "description": "Query `since` (a seq) and `limit`. `{box_id, epoch, head, events, gap, more}` in the journal's shape. No record holds a password, hash, cookie, token, pairing code or secret."
+ },
+ {
+  "method": "GET",
+  "path": "/api/remote",
+  "tag": "read",
+  "min_role": "admin",
+  "summary": "Remote access: what Tailscale says (state, name, addresses, HTTPS, key expiry, served, funnel), the login table and the remote listener.",
+  "description": "Admin only (it shows the box's tailnet name and who may sign in). `{tailscale: {state, dns_name, ips, https, cert_domains, key_expiry, login, auth_url, serving, funnel, error?}, identities: {login: role}, listener: {bind, bound}, password_set}`. `state` is `not_installed`, `needs_login` (then `auth_url` is the sign-in page), `needs_machine_auth`, `stopped`, `starting`, `running`, `no_state` or `unknown` (then `error` says why). `serving` and `funnel` are null when `tailscale serve status` could not be read. SkyCtl reads Tailscale and never turns a funnel on. Read from the `tailscale` command on the box's PATH each time."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/remote/identities",
+  "tag": "security",
+  "summary": "Set which Tailscale logins may use the box, and as which role (the whole table).",
+  "description": "Body `{identities: {\"alice@example.test\": \"admin\", ...}}`, at most 50, role `device` or `admin`. Replaces the table. A login that is not in the table gets nothing, however it came (a tagged device has no login at all). Needs a password first (409 otherwise). A password reset empties the table. Answers `{identities}`; 400 for a login or a role that is not valid."
  }
 ]

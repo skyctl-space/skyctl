@@ -45,6 +45,9 @@ struct Route {
     /// Needs no credential (sign-in, pairing, hello): the access middleware lets it through (ADR 0065).
     #[serde(default)]
     public: bool,
+    /// The route asks for a higher role than its tag does (`admin` for a read of data an ordinary device must not see, ADR 0069).
+    #[serde(default)]
+    min_role: Option<String>,
 }
 
 /// What the access middleware needs of a route: where it is, its tag and whether it is public. The role is `skyctl_access::roles::min_role(tag)`.
@@ -54,10 +57,22 @@ pub struct RouteInfo {
     pub path: String,
     pub tag: String,
     pub public: bool,
+    pub min_role: Option<String>,
 }
 
 pub fn route_table() -> Vec<RouteInfo> {
-    routes().into_iter().map(|r| RouteInfo { method: r.method, path: r.path, tag: r.tag, public: r.public }).collect()
+    routes().into_iter().map(|r| RouteInfo { method: r.method, path: r.path, tag: r.tag, public: r.public, min_role: r.min_role }).collect()
+}
+
+/// The lowest role that may call a route: its tag's, or the higher one the route names.
+fn role_of(r: &Route) -> &'static str {
+    let tag = skyctl_access::roles::min_role(&r.tag);
+    let own = r.min_role.as_deref().and_then(skyctl_access::roles::Role::parse);
+    match (tag, own) {
+        (Some(t), Some(o)) => t.max(o).as_str(),
+        (Some(t), None) => t.as_str(),
+        (None, _) => "none",
+    }
 }
 
 fn routes() -> Vec<Route> {
@@ -134,7 +149,7 @@ pub fn document() -> Value {
             "description": r.description,
             "tags": [r.tag],
             "x-safety": r.tag,
-            "x-skyctl-role": skyctl_access::roles::min_role(&r.tag).map_or("none", |role| role.as_str()),
+            "x-skyctl-role": role_of(&r),
             "x-skyctl-public": r.public,
             "responses": { "200": ok, "400": { "description": "Refused: the reason is in `error`.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } } },
         });
@@ -225,6 +240,7 @@ mod tests {
             // every route resolves to a role (ADR 0065): a tag that is not in the table would leave the route open or shut by accident
             assert!(skyctl_access::roles::min_role(&r.tag).is_some(), "{} {} has the tag {} which resolves to no role", r.method, r.path, r.tag);
             // a public route is never one that changes the machine
+            if let Some(m) = &r.min_role { assert!(skyctl_access::roles::Role::parse(m).is_some(), "{} {} has the unknown min_role {m}", r.method, r.path); }
             if r.public { assert!(matches!(r.tag.as_str(), "read" | "security"), "public {} {} is tagged {}", r.method, r.path, r.tag); }
         }
         // the tags of the openapi and of the role table are the same list
