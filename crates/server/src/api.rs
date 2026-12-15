@@ -16,6 +16,7 @@ use tower::ServiceExt;
 use std::time::Duration;
 use tower_http::services::{ServeDir, ServeFile};
 
+
 #[derive(Clone)]
 pub struct AppState {
     pub engine: Handle,
@@ -266,7 +267,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/audit", get(crate::access_http::audit_get))
         .route("/api/remote", get(crate::remote::get))
         .route("/api/remote/identities", put(crate::remote::put_identities))
-        .route("/api/box/hostname", put(crate::hostname::put));
+        .route("/api/box/hostname", put(crate::hostname::put))
+        .route("/api/remote/tailscale/:action", post(crate::remote::helper::tailscale_action));
     let app = if state.opts.test_routes {
         app.merge(test_routes())
     } else {

@@ -14,6 +14,7 @@
 //! Nothing here changes Tailscale: install, sign-in and `serve` are the install helper's (S3.3). This module only reads (`tailscale status`,
 //! `serve status`, `whois`).
 
+pub mod helper;
 pub mod tailscale;
 
 use crate::access_http::{bad_body, deny, no_store, Conn, Principal};

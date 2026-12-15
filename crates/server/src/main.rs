@@ -211,6 +211,15 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
         }
     };
     tailnet.watch();
+    if remote_listener.is_some() {
+        // serving that the person turned on and Tailscale lost (it may not survive a reboot: unverified) is applied again
+        let sd = state_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            if remote::helper::reapply_serve_if_missing(&remote::helper::Env::system(), &sd) {
+                log::info!("tailscale serve was off although it had been turned on: applied again");
+            }
+        });
+    }
     // one shutdown for all listeners
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {

@@ -63,6 +63,8 @@ scope "true true false true" crates/tracking/src/guiding.rs
 # packaging and what the package is made of
 scope "true true true false" packaging/skyctl.postinst
 scope "true true true false" scripts/build-deb.sh
+scope "true true true false" scripts/test-skyctl-remote.sh
+scope "true true true false" packaging/skyctl-remote@.service
 scope "true true true false" scripts/test-upgrade-from-rustflare.sh # rustflare-legacy
 scope "true true true false" vendor/sdk-manifest.json
 scope "true true true false" crates/stack/Cargo.toml

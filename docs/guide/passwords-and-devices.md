@@ -63,24 +63,6 @@ There is no email reset and no account: you have to be next to the box. Two ways
 
 Both ways sign every device out.
 
-## Remote access with Tailscale
+## Remote access
 
-Away from home the box is reached through **Tailscale** and nothing else: a private network of your own devices, with no port opened on your router and no address on the public internet. SkyCtl never turns on Tailscale's **Funnel** (the public internet); if one is on, the Remote access page says so.
-
-What the box does for this, in plain words:
-
-- It listens on a second port that only the box itself can reach (`127.0.0.1:8081`); `tailscale serve` hands your tailnet's secure address, `https://<box>.<tailnet>.ts.net`, to it. The installing and signing in are done from Settings (the Remote access page arrives with the next release), never behind your back.
-- **A password is needed first.** While the box has none, that second port answers *remote access is off until this box has a password* to everything. The password is also what you use if Tailscale is not available, and the way back in.
-- Every request over the tailnet needs a signed-in session, a token, or a **Tailscale login you have allowed**.
-
-### Letting a Tailscale login in
-
-An Admin can list Tailscale logins and give each one a role, **Device** or **Admin** (the Remote access page will do this; until it arrives it is `PUT /api/remote/identities`, see the API reference). A phone signed in to your tailnet as that login then opens the box without typing the password. A login that is not on the list gets nothing: it sees the sign-in page like anyone else, and so does a device that carries tags (it has no person). Roles are the ones above.
-
-Good to know:
-
-- The list is only ever set by an Admin and the box never adds a login by itself.
-- Changing a role, or taking a login off the list, signs it out within a second.
-- A **password reset** (the code, or the card's `skyctl-reset` file) empties the list along with every session and token, and stops `tailscale serve`, so no remote way in survives with the old grants. Neither reset runs `tailscale down`: an SSH session that came over the tailnet keeps working.
-- For scripts, use a token: a login on the list is for people's browsers, which also check that a page that changes something is the box's own.
-- To keep strangers out of your tailnet's view of the box, use Tailscale's own access rules (tag the box and allow only your devices) and **share** the machine with a friend rather than adding them to your tailnet.
+Away from home the box is reached through Tailscale, and only after it has a password. The steps, the safety rules and how to let a Tailscale login in without typing the password are in [Remote access with Tailscale](remote-access.md).
