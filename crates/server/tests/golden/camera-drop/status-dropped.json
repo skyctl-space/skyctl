@@ -162,20 +162,11 @@
     "expected_radius_px": null,
     "focal_length_mm": null,
     "focal_multiplier": "float",
-    "measured_radius_px": null,
-    "measured_scale_arcsec_px": null,
-    "measured_source": null,
     "pixel_size_override_um": null,
     "pixel_size_source": null,
     "pixel_size_um": null,
     "scale_arcsec_per_px": null,
-    "setup": {
-      "active": null,
-      "modified": false
-    },
     "solar_radius_arcsec": "float",
-    "suggested_effective_focal_mm": null,
-    "suggested_multiplier": null,
     "target_radius_arcsec": "float"
   },
   "power_off": null,
