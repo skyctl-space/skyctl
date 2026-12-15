@@ -6,6 +6,16 @@
 use super::harness::*;
 use super::super::*;
 
+/// The site where the Sun crossed the meridian ten minutes ago, WHATEVER the time of day (the flip judges what it did by the hour angle: with a
+/// fixed longitude a golden recorded in the morning is another run in the afternoon).
+async fn set_site_with_the_sun_past_the_meridian(s: &Scn) {
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+    let (sra, _) = skyctl_tracking::solar::sun_equatorial(now());
+    let lst0 = skyctl_tracking::solar::local_sidereal_hours(now(), 0.0);
+    let lon = ((sra + 10.0 / 60.0 - lst0) * 15.0 + 180.0).rem_euclid(360.0) - 180.0;
+    s.ok(Command::SetSite { latitude: 20.0, longitude: lon }).await;
+}
+
 /// A Sun session: connect, find the Sun, track, calibrate the guider, hold, stop.
 #[tokio::test]
 async fn scenarios_sun_session() {
@@ -88,7 +98,7 @@ async fn scenarios_bursts() {
 #[tokio::test]
 async fn scenarios_flip_finds_the_sun() {
     let mut s = Scn::start("flip-finds-the-sun").await;
-    s.ok(Command::SetSite { latitude: 20.0, longitude: 0.0 }).await;
+    set_site_with_the_sun_past_the_meridian(&s).await;
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
     s.ok(Command::SetProfile { id: "sun_ha".into() }).await;
     s.ok(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await;
@@ -227,11 +237,12 @@ async fn scenarios_guiding_gives_up() {
 /// Sun is judged DARK), the Sun pushed out of the frame. `limits` are the search's own (whole search, dark without a break), shortened for the test.
 async fn flip_with_the_sun_out_of_frame(name: &'static str, limits: (Option<f64>, Option<f64>)) -> Scn {
     let s = Scn::start(name).await;
-    s.ok(Command::SetSite { latitude: 20.0, longitude: 0.0 }).await;
+    set_site_with_the_sun_past_the_meridian(&s).await;
     s.sun_session_up_to_tracking().await;
     s.ok(Command::TestFlipSearch { total_s: limits.0, dark_s: limits.1, settle_light_reference: true }).await;
-    s.ok(Command::StartFlip { record_only: false, restore: false }).await;
-    s.until(15.0, "the flip slews", |st| st.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    // The Sun is pushed out BEFORE the flip starts, and the picture judged dark: then no frame of the flip ever shows the Sun, whatever the speed of
+    // the machine. (Pushed out while the flip slews, the engine saw it or not before the push, and "did the picture turn over" was judged or not:
+    // the flip's calibration sentence, its flip rotation and the notice then differed between a Mac and the CI runner.)
     s.sky.nudge(skyctl_core::Vec2::new(1300.0, 0.0)); // the Sun is far outside the frame
     let t0 = Instant::now();
     loop {
@@ -240,6 +251,8 @@ async fn flip_with_the_sun_out_of_frame(name: &'static str, limits: (Option<f64>
         assert!(t0.elapsed().as_secs_f64() < 30.0 * test_slack(), "the empty picture is judged dark: {r}");
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+    s.ok(Command::StartFlip { record_only: false, restore: false }).await;
+    s.until(15.0, "the flip slews", |st| st.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
     s
 }
 
@@ -247,6 +260,10 @@ async fn flip_with_the_sun_out_of_frame(name: &'static str, limits: (Option<f64>
 #[tokio::test]
 async fn scenarios_flip_search_finds_the_sun_in_the_dark() {
     let mut s = flip_with_the_sun_out_of_frame("flip-search-finds", (None, None)).await;
+    // the search is pinned, not how the flip ends once the Sun is back (the last look races with the tracker finding it again)
+    s.scrub_flip_outcome = true;
+    // and the status keys that say how it ended or what the tracker thought at that moment (the same race)
+    s.drop_status = vec!["last_flip", "flip_rotation", "tracking", "notices", "error", "error_key", "error_params"];
     s.until(60.0, "the search starts in the dark", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
     s.until(60.0, "the third look", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching" && f.detail.starts_with("step 3 of"))).await;
     s.checkpoint("searching");
@@ -261,6 +278,9 @@ async fn scenarios_flip_search_finds_the_sun_in_the_dark() {
 /// back to the aim and holds, and tracks again.
 async fn a_search_that_gives_up(name: &'static str, limits: (Option<f64>, Option<f64>)) {
     let mut s = flip_with_the_sun_out_of_frame(name, limits).await;
+    // the status's last error text is the tracker's reason for losing the Sun ("the picture went dark" or "no usable limb arc"), which it had
+    // judged or not yet when the checkpoint is taken: left out of THIS scenario only
+    s.drop_status = vec!["error", "error_key", "error_params"];
     s.until(60.0, "the search starts in the dark", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
     s.until(120.0, "the flip is finished", |st| st.flip.is_none() && st.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
     s.until(120.0, "the mount is back at the aim and tracks", |st| st.mount.as_ref().is_some_and(|m| m.tracking && m.slewing != Some(true))).await;

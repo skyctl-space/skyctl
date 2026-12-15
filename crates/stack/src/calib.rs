@@ -374,6 +374,21 @@ pub fn choice_from_record(rec: &serde_json::Value, dir: &Path, from: &str) -> Ca
                 out.notes.push(format!("{kind}: {label} is only a nearest match (differs: {differs}): not applied"));
                 None
             }
+            // the person's plan (ADR 0033, addendum): skipped, or a chosen master that does not fit (never replaced by another one)
+            (None, "skipped") => {
+                out.notes.push(format!("{kind}: skipped by choice: not applied"));
+                None
+            }
+            (None, "pin_not_fitting") | (None, "pin_missing") => {
+                let chosen = e.get("chosen").and_then(|f| f.as_str()).map(|f| f.rsplit('/').next().unwrap_or(f)).unwrap_or_default();
+                if how == "pin_missing" {
+                    out.notes.push(format!("{kind}: {chosen} was chosen but is not in the library: not applied"));
+                } else {
+                    let differs = e.get("differs").and_then(|d| d.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+                    out.notes.push(format!("{kind}: {chosen} was chosen but does not fit these settings (differs: {differs}): not applied"));
+                }
+                None
+            }
             _ if kind == "flat_dark" => {
                 out.notes.push("flat_dark: none (the flat carries its own dark current)".to_string());
                 None
@@ -467,6 +482,24 @@ mod record_tests {
         assert!(gone.notes.iter().any(|n| n.contains("is named in the recorder but is not there")), "{:?}", gone.notes);
         assert!(gone.notes.iter().any(|n| n.contains("none in the library fits")), "{:?}", gone.notes);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_skipped_step_and_a_chosen_master_that_does_not_fit_apply_nothing_and_say_so() {
+        let dir = std::env::temp_dir().join(format!("rf-calrec-plan-{}", std::process::id()));
+        let c = choice_from_record(
+            &json!({
+                "dark": { "file": null, "match": "skipped", "differs": [] },
+                "flat": { "file": null, "match": "pin_not_fitting", "differs": ["gain"], "chosen": "calibration/cam/flats/f.ser" },
+                "flat_dark": { "file": null, "match": "pin_missing", "chosen": "calibration/cam/darks/gone.ser" },
+            }),
+            &dir,
+            "the recorder",
+        );
+        assert_eq!((c.dark, c.flat, c.flat_dark), (None, None, None));
+        assert!(c.notes.iter().any(|n| n == "dark: skipped by choice: not applied"), "{:?}", c.notes);
+        assert!(c.notes.iter().any(|n| n.contains("f.ser was chosen but does not fit these settings (differs: gain): not applied")), "{:?}", c.notes);
+        assert!(c.notes.iter().any(|n| n.contains("gone.ser was chosen but is not in the library: not applied")), "{:?}", c.notes);
     }
 
     #[test]

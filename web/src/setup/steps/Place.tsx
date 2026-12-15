@@ -110,7 +110,7 @@ export function Place({ status, rerun, save, go, progress, ret, onRetDone }: Ste
     setFieldErr(e)
     if ('value' in a && 'value' in b) void apply({ latitude: a.value, longitude: b.value, accuracy: null })
   }
-  const finish = () => run(async () => { await save({}, 'done'); go('done') })
+  const finish = () => run(async () => { await save({}, 'password'); go('password') })
   const hopOff = reach === false
 
   if (view === 'confirm' && cand) {

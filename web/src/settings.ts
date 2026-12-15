@@ -11,13 +11,20 @@ import { t } from './i18n'
  */
 let cache: Record<string, unknown> = {}
 
+let loaded = false
+
 export async function loadSettings(): Promise<void> {
   try {
     cache = await api<Record<string, unknown>>('GET', '/ui')
+    loaded = true
   } catch {
-    cache = {} // server unreachable: fall back to defaults
+    cache = {} // server unreachable, or a password and no session yet: fall back to defaults
   }
 }
+
+// the page started signed out, so it started with the defaults (the first-run guide would ask again, the profile would be wrong): once the person is
+// signed in the page is loaded again, in the same place (the address keeps its hash)
+if (typeof window !== 'undefined') window.addEventListener('skyctl:signed-in', () => { if (!loaded) window.location.reload() })
 
 const timers: Record<string, number> = {}
 function save(key: string, value: unknown) {

@@ -1,5 +1,7 @@
+calibration_saved [info] guide=off capture=flats frames=# interrupted=false kind=dark master=<time> settings={binning,bit16,camera,exposure_us,filter,gain,offset,roi,setup,temp_c}
 calibration_frames_discarded [info] guide=off capture=flats bytes=# kind=dark master=<path>
 capture_end [info] guide=off capture=flats file=<path> note=saved
 ~ exposure
+calibration_saved [info] guide=off capture=flats frames=# interrupted=false kind=flat master=<time> settings={binning,bit16,camera,exposure_us,filter,gain,offset,roi,setup,temp_c}
 calibration_frames_discarded [info] guide=off capture=flats bytes=# kind=flat master=<path>
 capture_end [info] guide=off capture=flats file=<path> note=saved

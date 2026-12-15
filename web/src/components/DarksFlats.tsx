@@ -2,16 +2,16 @@ import { ReactNode, useEffect, useState } from 'react'
 import { api, Status } from '../api'
 import { Field, useAction, ErrorLine } from './ui'
 import { Modal } from './Modal'
-import { Library, LibraryFile, LibraryView, useLibrary } from './CalibrationModal'
-import { baseName, Choice, choices, durationText, Kind, listText, StateId, Step, summary, wordText } from '../calline'
-import { runStarted, useCalLine } from '../useCalLine'
+import { Library, LibraryFile, LibraryView, PlanChoice, useLibrary } from './CalibrationModal'
+import { baseName, Choice, choices, durationText, Kind, listText, planOf, StateId, Step, summary, wordText } from '../calline'
+import { useCalLine } from '../useCalLine'
 import { useSetting } from '../settings'
 import { noun, ProfileId } from '../profile'
 import { fmtNumber, t } from '../i18n'
 
 /** The state words, drawn with a shape as well as a word (never colour alone). The keys are quoted here so that `check-i18n` sees them. */
 const STATE_KEY: Record<StateId, string> = {
-  no_camera: 'calline.state_no_camera', ready: 'calline.state_ready', todo: 'calline.state_todo', no_longer_fits: 'calline.state_no_longer_fits', taking: 'calline.state_taking',
+  no_camera: 'calline.state_no_camera', ready: 'calline.state_ready', chosen: 'calline.state_chosen', todo: 'calline.state_todo', no_longer_fits: 'calline.state_no_longer_fits', taking: 'calline.state_taking',
   saving: 'calline.state_saving', skipped: 'calline.state_skipped', after_flat: 'calline.state_after_flat', not_needed: 'calline.state_not_needed',
 }
 const NAME_KEY: Record<Kind, string> = { flat: 'calline.step_flat', flat_dark: 'calline.step_flat_dark', dark: 'calline.step_dark' }
@@ -27,7 +27,7 @@ const ctl = (status: Status | null, id: string) => status?.camera?.controls.find
 function Mark({ state }: { state: StateId }) {
   const p = { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true, focusable: false, className: `cb-mark ${state}` } as const
   switch (state) {
-    case 'ready': return <svg {...p}><circle cx="8" cy="8" r="7" fill="currentColor" /><path d="M4.6 8.2l2.4 2.4 4.4-5" fill="none" stroke="var(--mark-ink, #0e0c0b)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    case 'ready': case 'chosen': return <svg {...p}><circle cx="8" cy="8" r="7" fill="currentColor" /><path d="M4.6 8.2l2.4 2.4 4.4-5" fill="none" stroke="var(--mark-ink, #0e0c0b)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>
     case 'no_longer_fits': return <svg {...p}><path d="M8 1.5L15 14H1z" fill="currentColor" strokeLinejoin="round" stroke="currentColor" strokeWidth="1.2" /><path d="M8 6v4M8 11.6v.4" stroke="var(--mark-ink, #0e0c0b)" strokeWidth="1.8" strokeLinecap="round" /></svg>
     case 'taking': case 'saving': return <svg {...p}><path d="M8 2a6 6 0 1 1-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
     case 'skipped': case 'not_needed': return <svg {...p}><path d="M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
@@ -38,12 +38,12 @@ function Mark({ state }: { state: StateId }) {
 const Lock = () => <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false" className="cb-lock"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
 
 /** What a step shows under its name: what it will apply, or why not. One whole sentence per case. */
-function WillUse({ s, lib, planetDefault }: { s: Step; lib: Library | null; planetDefault: boolean }) {
+function WillUse({ s, lib }: { s: Step; lib: Library | null }) {
   const f = s.entry
   const name = f ? baseName(f.file) : ''
   const date = f?.written_utc ? f.written_utc.slice(0, 10) : ''
   const frames = f?.frames ?? 0
-  if (s.state === 'ready' && f) {
+  if ((s.state === 'ready' || s.state === 'chosen') && f) {
     const then = f.settings.temp_c, now = lib?.settings?.temp_c
     return (
       <>
@@ -62,11 +62,12 @@ function WillUse({ s, lib, planetDefault }: { s: Step; lib: Library | null; plan
     )
   }
   if (s.state === 'skipped') {
-    const key = planetDefault ? 'calline.skip_flat_planet' : SKIP_KEY[s.kind]
+    // the plan says none: the recorder and the stacker apply no {kind} (their note says "skipped by choice")
+    const key = s.defaulted && s.kind === 'flat' ? 'calline.skip_flat_planet' : SKIP_KEY[s.kind]
     return (
       <>
         <p className="cb-use">{t(key)}</p>
-        <p className="hint-text">{t(s.stillApplied ? 'calline.skip_stage1_still_applied' : 'calline.skip_raw', { kind: t(TERM_KEY[s.kind]) })}</p>
+        <p className="hint-text">{t(s.stillApplied ? 'calline.skip_default_still_applied' : 'calline.skip_raw')}</p>
       </>
     )
   }
@@ -101,7 +102,6 @@ function Take({ s, status, profile, flat, onClose }: { s: Step; status: Status |
   const target = Math.min(90, Math.max(10, parseFloat(level) || 50))
   const sun = profile === 'sun_white' || profile === 'sun_ha'
   const start = () => run(async () => {
-    runStarted(kind)
     if (kind === 'flat') await api('POST', '/capture/flats', { frames: count, level: target / 100 })
     else if (kind === 'flat_dark') await api('POST', '/capture/flat-darks', { frames: count })
     else await api('POST', '/capture/darks', { frames: count })
@@ -150,18 +150,19 @@ function Take({ s, status, profile, flat, onClose }: { s: Step; status: Status |
 /** A run of this kind: the progress with its numbers, the stage, and Stop (that says first what it keeps). */
 function Progress({ s, status }: { s: Step; status: Status | null }) {
   const { err, busy, run } = useAction()
-  const c = status?.capture
+  const c = status?.capture.calibration
   const total = c?.total ?? 0
   const done = c?.done ?? 0
+  const finding = c?.state === 'finding_exposure'
   const exp = (ctl(status, 'exposure_us') as number | undefined) ?? 0
   const left = exp ? durationText(((Math.max(0, total - done)) * exp) / 1e6) : '?'
-  const text = t('calline.progress', { done, count: total, exposure: exp ? ms(exp) : '?', left })
+  const text = finding ? t('calline.stage_finding_exposure') : t('calline.progress', { done, count: total, exposure: exp ? ms(exp) : '?', left })
   return (
     <div className="cb-detail-in" data-testid={`run-${s.kind}`}>
       <progress max={Math.max(total, 1)} value={done} aria-label={text} />
       <p className="hint-text" role="status">{text}</p>
       <ul className="cb-stages">
-        <li className={s.state === 'saving' ? 'done' : 'now'}>{t('calline.stage_taking')}</li>
+        <li className={s.state === 'saving' ? 'done' : 'now'}>{finding ? t('calline.stage_finding_exposure') : t('calline.stage_taking')}</li>
         <li className={s.state === 'saving' ? 'now' : ''}>{t('calline.stage_saving')}</li>
       </ul>
       <p className="hint-text">{t('calline.hold_settings')}</p>
@@ -172,16 +173,19 @@ function Progress({ s, status }: { s: Step; status: Status | null }) {
   )
 }
 
-/** Choose: the masters that fit these settings first, with why; the others greyed with what differs. Stage 1 can only set Automatic. */
-function Choose({ s, lib, flatFile, settings, onUseAuto, onClose }: { s: Step; lib: Library | null; flatFile: string | null; settings: string; onUseAuto: () => void; onClose: () => void }) {
+/** Choose: the masters that fit these settings first, with why; the others greyed with what differs. A choice is the plan: the recorder applies that master while it fits. */
+function Choose({ s, lib, flatFile, settings, plan, setPlan, onClose }: { s: Step; lib: Library | null; flatFile: string | null; settings: string; plan: PlanChoice; setPlan: (c: PlanChoice) => void; onClose: () => void }) {
   const rows = choices(lib, s.kind, flatFile)
   const fits = rows.filter((r) => r.fits), no = rows.filter((r) => !r.fits)
   const pick = rows.find((r) => r.automatic)
   const today = pick
     ? t(s.kind === 'flat' ? 'calline.auto_flat_today' : 'calline.auto_dark_today', { name: baseName(pick.file.file), date: pick.file.written_utc?.slice(0, 10) ?? '' })
     : t('calline.auto_none')
+  const mine = typeof plan === 'object' ? plan.file : null
+  const pick_ = (c: PlanChoice) => { setPlan(c); onClose() }
   const item = (r: Choice, ok: boolean) => (
-    <li key={r.file.file} role="radio" aria-checked={false} aria-disabled="true" className={`cb-opt${ok ? '' : ' off'}`}>
+    <li key={r.file.file} role="radio" aria-checked={mine === r.file.file} aria-disabled={ok ? undefined : 'true'} className={`cb-opt${ok ? '' : ' off'}${mine === r.file.file ? ' on' : ''}`}
+      {...(ok ? { tabIndex: 0, onClick: () => pick_({ file: r.file.file }), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick_({ file: r.file.file }) } } } : {})}>
       <b>{baseName(r.file.file)}</b> <span className="hint-text">{r.file.written_utc?.slice(0, 10)}{r.file.frames != null ? ` · ${t('calline.frames_count', { count: r.file.frames })}` : ''}</span>
       {ok
         ? <div className="cb-checks">{r.checks.map((c) => <span key={c.word} className="cb-check">{t('calline.fits_item', { what: wordText(c.word), value: c.text })}</span>)}</div>
@@ -193,14 +197,14 @@ function Choose({ s, lib, flatFile, settings, onUseAuto, onClose }: { s: Step; l
       <h4 className="cb-h">{t(CHOOSE_TITLE[s.kind])}</h4>
       <p className="hint-text">{t('calline.choose_intro', { settings })}</p>
       <ul role="radiogroup" aria-label={t(CHOOSE_TITLE[s.kind])} className="cb-opts">
-        <li role="radio" aria-checked={s.state !== 'skipped'} className="cb-opt auto" tabIndex={0} onClick={onUseAuto} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onUseAuto() } }}>
+        <li role="radio" aria-checked={plan === 'auto'} className="cb-opt auto" tabIndex={0} onClick={() => pick_('auto')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick_('auto') } }}>
           <b>{t('calline.auto_title')}</b>
           <div className="hint-text">{today}</div>
         </li>
       </ul>
       {fits.length > 0 && <><h4 className="cb-h">{t('calline.fits_group', { count: fits.length })}</h4><ul className="cb-opts" role="radiogroup" aria-label={t('calline.fits_group', { count: fits.length })}>{fits.map((r) => item(r, true))}</ul></>}
       {no.length > 0 && <><h4 className="cb-h">{t('calline.no_fit_group', { count: no.length })}</h4><ul className="cb-opts" role="radiogroup" aria-label={t('calline.no_fit_group', { count: no.length })}>{no.map((r) => item(r, false))}</ul></>}
-      <p className="hint-text">{t('calline.choose_later')}</p>
+      <p className="hint-text">{t('calline.choose_note')}</p>
       <div className="btnrow tight"><button type="button" className="grow" onClick={onClose}>{t('calline.back')}</button></div>
     </div>
   )
@@ -209,9 +213,9 @@ function Choose({ s, lib, flatFile, settings, onUseAuto, onClose }: { s: Step; l
 type Panel = { kind: Kind; mode: 'take' | 'choose' }
 
 /** One box of the line: number, name, state (a shape and a word), what it will apply, and Take new, Choose, Skip. */
-function StepBox({ s, n, lib, status, profile, flat, panel, setPanel, setSkip, putBack, children }: {
+function StepBox({ s, n, lib, status, profile, flat, panel, setPanel, skip, putBack, children }: {
   s: Step; n: number; lib: Library | null; status: Status | null; profile: ProfileId; flat: LibraryFile | null
-  panel: Panel | null; setPanel: (p: Panel | null) => void; setSkip: (k: Kind, to: 'skip' | 'use') => void; putBack: (s: Step) => void; children?: ReactNode
+  panel: Panel | null; setPanel: (p: Panel | null) => void; skip: (k: Kind, skipped: boolean) => void; putBack: (s: Step) => void; children?: ReactNode
 }) {
   const mine = panel?.kind === s.kind ? panel.mode : null
   const hasMasters = (lib?.files ?? []).some((f) => (s.kind === 'flat' ? f.kind === 'flat' : f.kind === 'dark'))
@@ -229,7 +233,7 @@ function StepBox({ s, n, lib, status, profile, flat, panel, setPanel, setSkip, p
   const skipOff = !!whyLock || s.state === 'no_camera' || s.state === 'not_needed' || s.state === 'after_flat'
   const why = whyTake ?? whyChoose
   const whyId = `cal-why-${s.kind}`
-  const planetDefault = profile === 'planet' && s.kind === 'flat' && s.state === 'skipped'
+  const planetDefault = profile === 'planet' && s.kind === 'flat' && s.state === 'skipped' && s.defaulted
   const primary = s.state === 'todo' || s.state === 'no_longer_fits'
   return (
     <div className={`cb cb-${s.state}`} style={{ ['--col' as string]: n }} data-step={s.kind} data-state={s.state}>
@@ -240,7 +244,7 @@ function StepBox({ s, n, lib, status, profile, flat, panel, setPanel, setSkip, p
           <span className="cb-state" data-testid={`state-${s.kind}`}><Mark state={s.state} /><span>{word}</span>{s.busy === 'recording' && <span className="cb-locked"><Lock /><span className="sr-only">{t('calline.state_locked')}</span></span>}</span>
         </header>
         <WhatToDo s={s} profile={profile} flat={flat} lib={lib} />
-        <WillUse s={s} lib={lib} planetDefault={planetDefault} />
+        <WillUse s={s} lib={lib} />
         {s.cure && s.state === 'no_longer_fits' && !s.busy && (
           <div className="btnrow tight"><button type="button" className="grow" onClick={() => putBack(s)} data-testid={`putback-${s.kind}`}>{t('calline.put_back', { setting: wordText(s.cure.word), value: settingValue(s.cure.word, s.cure.value) })}</button></div>
         )}
@@ -248,7 +252,7 @@ function StepBox({ s, n, lib, status, profile, flat, panel, setPanel, setSkip, p
           <div className="cb-actions" role="group" aria-label={name}>
             <button type="button" className={`cb-take${primary && !takeOff ? ' primary' : ''}`} disabled={takeOff} aria-describedby={why ? whyId : undefined} aria-expanded={mine === 'take'} onClick={() => setPanel(mine === 'take' ? null : { kind: s.kind, mode: 'take' })}>{t('calline.take_new')}</button>
             <button type="button" className="cb-choose" disabled={chooseOff} aria-describedby={why ? whyId : undefined} aria-expanded={mine === 'choose'} onClick={() => setPanel(mine === 'choose' ? null : { kind: s.kind, mode: 'choose' })}>{t('calline.choose')}</button>
-            <button type="button" className="cb-skip" disabled={skipOff} aria-describedby={whyLock ? whyId : undefined} onClick={() => { setPanel(null); setSkip(s.kind, s.state === 'skipped' ? 'use' : 'skip') }}>{s.state === 'skipped' ? (planetDefault ? t('calline.take_flat_after_all') : t('calline.change')) : t('calline.skip')}</button>
+            <button type="button" className="cb-skip" disabled={skipOff} aria-describedby={whyLock ? whyId : undefined} onClick={() => { setPanel(null); skip(s.kind, s.state !== 'skipped' || s.stillApplied) }}>{s.state === 'skipped' && !s.stillApplied ? (planetDefault ? t('calline.take_flat_after_all') : t('calline.change')) : t('calline.skip')}</button>
           </div>
         )}
         {why && !running && <p className="hint-text cb-why" id={whyId}>{why}</p>}
@@ -269,8 +273,10 @@ export function DarksFlatsSheet({ status, onClose }: { status: Status | null; on
   const { steps, profile } = line
   const sum = summary(steps, line.recording)
   const flatStep = steps.find((s) => s.kind === 'flat')!
-  const flatFile = flatStep.state === 'ready' ? flatStep.file : null
-  const flatEntry = flatStep.state === 'ready' ? flatStep.entry : null
+  const flatUsed = flatStep.state === 'ready' || flatStep.state === 'chosen'
+  const flatFile = flatUsed ? flatStep.file : null
+  const flatEntry = flatUsed ? flatStep.entry : null
+  const plan = planOf(lib)
   const running = steps.some((s) => s.state === 'taking' || s.state === 'saving')
   const { err, run } = useAction()
   // a recording or a run closes the panels: they are about starting something
@@ -297,12 +303,12 @@ export function DarksFlatsSheet({ status, onClose }: { status: Status | null; on
               {line.recording && <div className="locked-line" role="status">{t('calline.why_recording_locked')}</div>}
               <div className="calline-steps" data-testid="calline-steps">
                 {steps.map((s, i) => (
-                  <StepBox key={s.kind} s={s} n={i + 1} lib={lib} status={status} profile={profile} flat={flatEntry} panel={panel} setPanel={setPanel} setSkip={line.setSkip} putBack={putBack}>
+                  <StepBox key={s.kind} s={s} n={i + 1} lib={lib} status={status} profile={profile} flat={flatEntry} panel={panel} setPanel={setPanel} skip={(k, on) => line.setPlan(k, on ? 'skip' : 'auto')} putBack={putBack}>
                     {panel?.kind === s.kind && (
                       <div className="cb-detail" data-detail={s.kind}>
                         {panel.mode === 'take'
                           ? <Take s={s} status={status} profile={profile} flat={flatEntry} onClose={() => setPanel(null)} />
-                          : <Choose s={s} lib={lib} flatFile={flatFile} settings={settings} onUseAuto={() => { line.setSkip(s.kind, 'use'); setPanel(null) }} onClose={() => setPanel(null)} />}
+                          : <Choose s={s} lib={lib} flatFile={flatFile} settings={settings} plan={plan[s.kind]} setPlan={(c) => line.setPlan(s.kind, c)} onClose={() => setPanel(null)} />}
                       </div>
                     )}
                   </StepBox>

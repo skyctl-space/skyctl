@@ -39,6 +39,8 @@ pub struct Choice {
     pub quality: &'static str,
     pub differs: Vec<&'static str>,
     pub size: Option<u64>,
+    /// The master the person chose (`choose_planned`) when it is not the one applied: `quality` says why (`pin_not_fitting`, `pin_missing`).
+    pub chosen: Option<String>,
 }
 
 /// The library file of `kind` that fits `want` best: no differences is `exact`; a dark that differs only in temperature is `temperature`
@@ -61,12 +63,12 @@ pub fn choose(lib: &[LibFile], want: &CalKey, kind: Kind) -> Choice {
         }
     }
     match best {
-        None => Choice { file: None, quality: "none", differs: vec![], size: None },
+        None => no_choice(),
         Some((f, d)) => {
             // a dark that differs ONLY in temperature is still applied (quality `temperature`): the sensor warms up during a session and
             // a dark a few degrees off is far better than none
             let quality = if d.is_empty() { "exact" } else if kind == Kind::Dark && d == ["temperature"] { "temperature" } else { "nearest" };
-            Choice { file: Some(f.rel.clone()), quality, differs: d, size: Some(f.size) }
+            Choice { file: Some(f.rel.clone()), quality, differs: d, size: Some(f.size), chosen: None }
         }
     }
 }
@@ -75,7 +77,18 @@ pub fn choose(lib: &[LibFile], want: &CalKey, kind: Kind) -> Choice {
 pub const FLAT_DARK_EXPOSURE_TOLERANCE: f64 = 0.03;
 
 fn no_choice() -> Choice {
-    Choice { file: None, quality: "none", differs: vec![], size: None }
+    Choice { file: None, quality: "none", differs: vec![], size: None, chosen: None }
+}
+
+/// What a dark `f` differs in from the key a flat dark must have (`want`: the flat's settings at the flat's own exposure): the exposure counts as the same within 3 percent.
+fn flat_dark_differences(f: &LibFile, want: &CalKey) -> Vec<&'static str> {
+    let mut d = differences(&f.key, want, Kind::Dark);
+    if let (Some(a), Some(b)) = (f.key.exposure_us, want.exposure_us) {
+        if (a - b).abs() <= FLAT_DARK_EXPOSURE_TOLERANCE * a.abs().max(b.abs()) {
+            d.retain(|x| *x != "exposure");
+        }
+    }
+    d
 }
 
 /// The dark that belongs to `flat` (a library flat): taken at the flat's own exposure (within 3 percent; NOT the imaging exposure its key
@@ -90,19 +103,14 @@ pub fn choose_flat_dark(lib: &[LibFile], flat: &LibFile) -> Choice {
         (d.len(), f.flat_for.as_deref() != Some(flat.rel.as_str()), ((f.key.temp_c.unwrap_or(0.0) - want.temp_c.unwrap_or(0.0)).abs() * 10.0) as i64, std::cmp::Reverse(f.written.clone()))
     };
     for f in lib.iter().filter(|f| f.kind == Kind::Dark && f.key.camera == flat.key.camera) {
-        let mut d = differences(&f.key, &want, Kind::Dark);
-        if let (Some(a), Some(b)) = (f.key.exposure_us, want.exposure_us) {
-            if (a - b).abs() <= FLAT_DARK_EXPOSURE_TOLERANCE * a.abs().max(b.abs()) {
-                d.retain(|x| *x != "exposure");
-            }
-        }
+        let d = flat_dark_differences(f, &want);
         if best.as_ref().map_or(true, |(b, bd)| rank(f, &d) < rank(b, bd)) {
             best = Some((f, d));
         }
     }
     match best {
         None => no_choice(),
-        Some((f, d)) => Choice { file: Some(f.rel.clone()), quality: if d.is_empty() { "exact" } else { "nearest" }, differs: d, size: Some(f.size) },
+        Some((f, d)) => Choice { file: Some(f.rel.clone()), quality: if d.is_empty() { "exact" } else { "nearest" }, differs: d, size: Some(f.size), chosen: None },
     }
 }
 
@@ -114,6 +122,161 @@ pub fn flat_dark_of(lib: &[LibFile], flat: &Choice) -> Choice {
     }
 }
 
+
+// ---- the plan (ADR 0033, addendum): what the person said the recorder applies ----
+
+/// What the person decided for one step: the best fit (`auto`, today's rule), nothing (`skip`) or one master (`{file}`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Pick {
+    Auto,
+    Skip,
+    File(String),
+}
+
+impl Pick {
+    pub fn to_json(&self) -> Value {
+        match self {
+            Pick::Auto => json!("auto"),
+            Pick::Skip => json!("skip"),
+            Pick::File(f) => json!({ "file": f }),
+        }
+    }
+    /// `"auto"`, `"skip"` or `{"file": "<library path>"}`; anything else is not a choice.
+    pub fn from_json(v: &Value) -> Option<Pick> {
+        match v {
+            Value::String(s) if s == "auto" => Some(Pick::Auto),
+            Value::String(s) if s == "skip" => Some(Pick::Skip),
+            Value::Object(o) => o.get("file").and_then(|f| f.as_str()).filter(|f| !f.is_empty()).map(|f| Pick::File(f.to_string())),
+            _ => None,
+        }
+    }
+}
+
+/// The three steps of the line (a flat dark is a dark with its own rule, so `Kind` alone cannot name it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    Dark,
+    Flat,
+    FlatDark,
+}
+
+impl Step {
+    pub const ALL: [Step; 3] = [Step::Dark, Step::Flat, Step::FlatDark];
+    pub fn word(self) -> &'static str {
+        match self {
+            Step::Dark => "dark",
+            Step::Flat => "flat",
+            Step::FlatDark => "flat_dark",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Step> {
+        Step::ALL.into_iter().find(|k| k.word() == s)
+    }
+}
+
+/// The plans of every camera and profile, as kept in the settings file (`calibration_plan`: `"<camera>|<profile>"` to `{dark, flat, flat_dark}`).
+#[derive(Clone, Debug, Default)]
+pub struct Plans(serde_json::Map<String, Value>);
+
+impl Plans {
+    pub fn from_config(cfg: &serde_json::Map<String, Value>) -> Plans {
+        Plans(cfg.get("calibration_plan").and_then(|v| v.as_object()).cloned().unwrap_or_default())
+    }
+    pub fn id(camera: &str, profile: &str) -> String {
+        format!("{camera}|{profile}")
+    }
+    fn stored(&self, camera: &str, profile: &str, step: Step) -> Option<Pick> {
+        self.0.get(&Self::id(camera, profile))?.get(step.word()).and_then(Pick::from_json)
+    }
+    /// The plan in force for a step: what the person stored, else `auto`, whatever the profile (only an explicit choice changes what the recorder applies).
+    pub fn get(&self, camera: &str, profile: &str, step: Step) -> Pick {
+        self.stored(camera, profile, step).unwrap_or(Pick::Auto)
+    }
+    /// The steps the screen shows as skipped by the profile's default (the planet's flat, when nothing is stored). ADVISORY: the recorder still
+    /// applies a fitting master there, as `auto`; only an explicit Skip stops it.
+    pub fn defaulted(&self, camera: &str, profile: &str) -> Vec<&'static str> {
+        if profile == "planet" && self.stored(camera, profile, Step::Flat).is_none() { vec![Step::Flat.word()] } else { vec![] }
+    }
+    /// The three plans as the API shows them.
+    pub fn to_json(&self, camera: &str, profile: &str) -> Value {
+        json!({
+            "dark": self.get(camera, profile, Step::Dark).to_json(), "flat": self.get(camera, profile, Step::Flat).to_json(),
+            "flat_dark": self.get(camera, profile, Step::FlatDark).to_json(), "defaulted": self.defaulted(camera, profile),
+        })
+    }
+    /// The value of the settings file's `calibration_plan` with one plan removed: the step follows the profile's default again.
+    pub fn without(&self, camera: &str, profile: &str, step: Step) -> Value {
+        let mut all = self.0.clone();
+        if let Some(o) = all.get_mut(&Self::id(camera, profile)).and_then(|e| e.as_object_mut()) {
+            o.remove(step.word());
+        }
+        Value::Object(all)
+    }
+    /// The value of the settings file's `calibration_plan` with one plan changed.
+    pub fn with(&self, camera: &str, profile: &str, step: Step, pick: &Pick) -> Value {
+        let mut all = self.0.clone();
+        let entry = all.entry(Self::id(camera, profile)).or_insert_with(|| json!({}));
+        if let Some(o) = entry.as_object_mut() {
+            o.insert(step.word().to_string(), pick.to_json());
+        }
+        Value::Object(all)
+    }
+}
+
+/// `choose` under a plan, for a dark or a flat. `auto` is exactly `choose`. `skip` applies nothing (`skipped`). A chosen file is applied only
+/// while it fits (`exact`, or `temperature` for a dark); when it does not, nothing is applied and the choice says why (`pin_not_fitting` with
+/// what differs, `pin_missing` when the file is gone): never a silent substitute.
+pub fn choose_planned(lib: &[LibFile], want: &CalKey, kind: Kind, plan: &Pick) -> Choice {
+    match plan {
+        Pick::Auto => choose(lib, want, kind),
+        Pick::Skip => Choice { quality: "skipped", ..no_choice() },
+        Pick::File(rel) => match lib.iter().find(|f| &f.rel == rel && f.kind == kind) {
+            None => Choice { quality: "pin_missing", chosen: Some(rel.clone()), ..no_choice() },
+            Some(f) => {
+                let d = differences(&f.key, want, kind);
+                let quality = if d.is_empty() { "exact" } else if kind == Kind::Dark && d == ["temperature"] { "temperature" } else { "" };
+                if quality.is_empty() {
+                    Choice { quality: "pin_not_fitting", differs: d, chosen: Some(rel.clone()), ..no_choice() }
+                } else {
+                    Choice { file: Some(f.rel.clone()), quality, differs: d, size: Some(f.size), chosen: None }
+                }
+            }
+        },
+    }
+}
+
+/// The flat dark under a plan, for the flat that was picked (`flat`): `auto` is `flat_dark_of`; `skip` applies none; a chosen dark is used only
+/// while it fits the flat's own exposure (the rule of `choose_flat_dark`), else none and why.
+pub fn flat_dark_planned(lib: &[LibFile], flat: &Choice, plan: &Pick) -> Choice {
+    match plan {
+        Pick::Auto => flat_dark_of(lib, flat),
+        Pick::Skip => Choice { quality: "skipped", ..no_choice() },
+        Pick::File(rel) => {
+            let Some(f) = lib.iter().find(|f| &f.rel == rel && f.kind == Kind::Dark) else { return Choice { quality: "pin_missing", chosen: Some(rel.clone()), ..no_choice() } };
+            // without an applied flat there is nothing to take it off
+            let Some(fl) = flat.file.as_ref().filter(|_| flat.quality == "exact").and_then(|r| lib.iter().find(|l| &l.rel == r)) else { return no_choice() };
+            let Some(used) = fl.flat_exposure_us else { return no_choice() };
+            let mut want = fl.key.clone();
+            want.exposure_us = Some(used);
+            let d = flat_dark_differences(f, &want);
+            if d.is_empty() {
+                Choice { file: Some(f.rel.clone()), quality: "exact", size: Some(f.size), ..no_choice() }
+            } else {
+                Choice { quality: "pin_not_fitting", differs: d, chosen: Some(rel.clone()), ..no_choice() }
+            }
+        }
+    }
+}
+
+/// The dark, the flat and the flat dark the recorder applies to a recording taken with `want` under `profile`, by the plans.
+pub fn choose_all(lib: &[LibFile], want: &CalKey, plans: &Plans, profile: &str) -> (Choice, Choice, Choice) {
+    let p = |s| plans.get(&want.camera, profile, s);
+    let dark = choose_planned(lib, want, Kind::Dark, &p(Step::Dark));
+    let flat = choose_planned(lib, want, Kind::Flat, &p(Step::Flat));
+    let fd = flat_dark_planned(lib, &flat, &p(Step::FlatDark));
+    (dark, flat, fd)
+}
+
 /// `../../calibration/...`: the path to `target` (relative to the storage folder) from the folder `from` (also relative to it).
 pub fn relative(from: &str, target: &str) -> String {
     let up = from.split('/').filter(|c| !c.is_empty()).count();
@@ -123,20 +286,21 @@ pub fn relative(from: &str, target: &str) -> String {
 fn choice_json(c: &Choice, folder: &str) -> Value {
     match &c.file {
         Some(f) => json!({ "file": relative(folder, f), "match": c.quality, "differs": c.differs, "size": c.size }),
-        None => json!({ "file": null, "match": "none", "differs": [], "size": null }),
+        None => json!({ "file": null, "match": c.quality, "differs": c.differs, "size": null, "chosen": c.chosen }),
     }
 }
 
 /// The catalog of `folder` (relative to the storage folder), from its recordings and the library.
-pub fn build(folder: &str, camera: Option<&str>, camera_tag: Option<&str>, setup: Option<&str>, recordings: &[Recording], lib: &[LibFile]) -> Value {
+pub fn build(folder: &str, camera: Option<&str>, camera_tag: Option<&str>, setup: Option<&str>, recordings: &[Recording], lib: &[LibFile], plans: &Plans, profile_now: &str) -> Value {
     let recs: Vec<Value> = recordings
         .iter()
         .enumerate()
         .map(|(i, r)| {
             let (dark, flat, flat_dark) = match &r.key {
                 Some(k) => {
-                    let fc = choose(lib, k, Kind::Flat);
-                    (choice_json(&choose(lib, k, Kind::Dark), folder), choice_json(&fc, folder), choice_json(&flat_dark_of(lib, &fc), folder))
+                    // each recording follows the plan of its own camera and profile (the note rarely says which profile: then the one in force now)
+                    let (d, f, fd) = choose_all(lib, k, plans, r.profile.as_deref().unwrap_or(profile_now));
+                    (choice_json(&d, folder), choice_json(&f, folder), choice_json(&fd, folder))
                 }
                 None => {
                     let nothing = || json!({ "file": null, "match": "none", "differs": [], "size": null, "why": "the recording's note has no settings" });
@@ -251,10 +415,10 @@ mod tests {
     fn the_catalog_lists_the_recordings_in_order_with_their_calibration() {
         let l = vec![lib("calibration/533/darks/d.ser", Kind::Dark, key(), "2026-11-27T10:00:00Z"), lib("calibration/533/flats/f.ser", Kind::Flat, key(), "2026-11-27T11:00:00Z")];
         let recs = vec![
-            Recording { file: "seq_a.ser".into(), start_utc: Some("2026-11-28T04:12:33Z".into()), frames: Some(900), key: Some(key()), profile: Some("planet".into()) },
+            Recording { file: "seq_a.ser".into(), start_utc: Some("2026-11-28T04:12:33Z".into()), frames: Some(900), key: Some(key()), profile: Some("moon".into()) },
             Recording { file: "seq_b.ser".into(), start_utc: None, frames: None, key: None, profile: None },
         ];
-        let c = build("2026-11-28/saturn_533_c11", Some("ZWO ASI533MC Pro"), Some("533"), Some("C11 + Barlow 2x"), &recs, &l);
+        let c = build("2026-11-28/saturn_533_c11", Some("ZWO ASI533MC Pro"), Some("533"), Some("C11 + Barlow 2x"), &recs, &l, &Plans::default(), "sun_ha");
         assert_eq!(c["version"], 1);
         assert_eq!(c["recordings"][0]["order"], 1);
         assert_eq!(c["recordings"][0]["dark"]["file"], "../../calibration/533/darks/d.ser");
@@ -319,11 +483,114 @@ mod tests {
         let l = vec![flat, fd];
         assert_eq!(choose(&l, &key(), Kind::Dark).file.as_deref(), Some("calibration/533/darks/fd.ser"));
         let recs = vec![Recording { file: "seq.ser".into(), start_utc: None, frames: None, key: Some(key()), profile: None }];
-        let c = build("2026-12-08/sun_533", None, None, None, &recs, &l);
+        let c = build("2026-12-08/sun_533", None, None, None, &recs, &l, &Plans::default(), "sun_ha");
         assert_eq!(c["recordings"][0]["flat_dark"]["file"], "../../calibration/533/darks/fd.ser");
         assert_eq!(c["recordings"][0]["flat_dark"]["match"], "exact");
         // no flat in the library: no flat dark
-        let c = build("2026-12-08/sun_533", None, None, None, &recs, &l[1..]);
+        let c = build("2026-12-08/sun_533", None, None, None, &recs, &l[1..], &Plans::default(), "sun_ha");
         assert_eq!(c["recordings"][0]["flat_dark"]["match"], "none");
+    }
+
+    // ---- the plan ----
+
+    fn two_darks() -> Vec<LibFile> {
+        let mut warm = key();
+        warm.temp_c = Some(24.0); // only the temperature differs
+        let mut other_gain = key();
+        other_gain.gain = Some(50.0);
+        vec![
+            lib("calibration/533/darks/old.ser", Kind::Dark, key(), "2026-11-20T10:00:00Z"),
+            lib("calibration/533/darks/new.ser", Kind::Dark, key(), "2026-11-27T10:00:00Z"),
+            lib("calibration/533/darks/warm.ser", Kind::Dark, warm, "2026-11-28T10:00:00Z"),
+            lib("calibration/533/darks/gain50.ser", Kind::Dark, other_gain, "2026-11-29T10:00:00Z"),
+        ]
+    }
+
+    #[test]
+    fn auto_is_the_plain_choice_and_skip_applies_nothing() {
+        let l = two_darks();
+        assert_eq!(choose_planned(&l, &key(), Kind::Dark, &Pick::Auto), choose(&l, &key(), Kind::Dark));
+        let s = choose_planned(&l, &key(), Kind::Dark, &Pick::Skip);
+        assert_eq!((s.file, s.quality), (None, "skipped"));
+    }
+
+    #[test]
+    fn a_chosen_master_wins_over_a_newer_one_while_it_fits() {
+        let l = two_darks();
+        let c = choose_planned(&l, &key(), Kind::Dark, &Pick::File("calibration/533/darks/old.ser".into()));
+        assert_eq!((c.file.as_deref(), c.quality), (Some("calibration/533/darks/old.ser"), "exact"));
+        // a dark that differs only in temperature is still applied, as for the automatic pick
+        let c = choose_planned(&l, &key(), Kind::Dark, &Pick::File("calibration/533/darks/warm.ser".into()));
+        assert_eq!((c.file.as_deref(), c.quality), (Some("calibration/533/darks/warm.ser"), "temperature"));
+    }
+
+    #[test]
+    fn a_chosen_master_that_does_not_fit_applies_nothing_and_says_why_and_never_a_substitute() {
+        let l = two_darks();
+        let c = choose_planned(&l, &key(), Kind::Dark, &Pick::File("calibration/533/darks/gain50.ser".into()));
+        assert_eq!((c.file.clone(), c.quality, c.differs.clone(), c.chosen.as_deref()), (None, "pin_not_fitting", vec!["gain"], Some("calibration/533/darks/gain50.ser")));
+        // a file that was deleted, or that is a flat when a dark was asked for
+        let gone = choose_planned(&l, &key(), Kind::Dark, &Pick::File("calibration/533/darks/deleted.ser".into()));
+        assert_eq!((gone.file, gone.quality), (None, "pin_missing"));
+        let wrong_kind = vec![lib("calibration/533/flats/f.ser", Kind::Flat, key(), "2026-11-27T10:00:00Z")];
+        assert_eq!(choose_planned(&wrong_kind, &key(), Kind::Dark, &Pick::File("calibration/533/flats/f.ser".into())).quality, "pin_missing");
+    }
+
+    #[test]
+    fn a_chosen_flat_dark_is_used_only_at_the_flats_own_exposure() {
+        let flat = flat_lib("calibration/533/flats/f.ser", 3_694_429.0, "2026-12-08T16:00:00Z");
+        let right = dark_at("calibration/533/darks/right.ser", 3_694_429.0 * 1.02, "2026-12-08T16:10:00Z");
+        let imaging = dark_at("calibration/533/darks/img.ser", 8000.0, "2026-12-08T15:00:00Z");
+        let l = vec![flat.clone(), right, imaging];
+        let fc = choose(&l, &key(), Kind::Flat);
+        let ok = flat_dark_planned(&l, &fc, &Pick::File("calibration/533/darks/right.ser".into()));
+        assert_eq!((ok.file.as_deref(), ok.quality), (Some("calibration/533/darks/right.ser"), "exact"));
+        let bad = flat_dark_planned(&l, &fc, &Pick::File("calibration/533/darks/img.ser".into()));
+        assert_eq!((bad.file, bad.quality, bad.differs), (None, "pin_not_fitting", vec!["exposure"]));
+        assert_eq!(flat_dark_planned(&l, &fc, &Pick::Skip).quality, "skipped");
+        // a skipped flat has no flat dark, whatever was chosen
+        let none = Choice { quality: "skipped", ..no_choice() };
+        assert_eq!(flat_dark_planned(&l, &none, &Pick::File("calibration/533/darks/right.ser".into())).file, None);
+    }
+
+    #[test]
+    fn plans_are_kept_per_camera_and_profile_and_the_planets_flat_default_is_only_advice() {
+        let mut p = Plans::default();
+        assert_eq!(p.get("Cam", "sun_ha", Step::Flat), Pick::Auto);
+        assert_eq!(p.get("Cam", "planet", Step::Flat), Pick::Auto, "the planet's default is advisory: the recorder applies what fits");
+        assert_eq!(p.get("Cam", "planet", Step::Dark), Pick::Auto);
+        assert_eq!(p.defaulted("Cam", "planet"), vec!["flat"]);
+        // saved through the settings file's shape and read back
+        let v = p.with("Cam", "sun_ha", Step::Dark, &Pick::File("calibration/x.ser".into()));
+        let mut cfg = serde_json::Map::new();
+        cfg.insert("calibration_plan".into(), v);
+        p = Plans::from_config(&cfg);
+        assert_eq!(p.get("Cam", "sun_ha", Step::Dark), Pick::File("calibration/x.ser".into()));
+        assert_eq!(p.get("Cam", "moon", Step::Dark), Pick::Auto, "another profile is another plan");
+        assert_eq!(p.get("Other", "sun_ha", Step::Dark), Pick::Auto, "another camera is another plan");
+        // taking a flat after all: auto stored on purpose ends the screen's default
+        cfg.insert("calibration_plan".into(), p.with("Cam", "planet", Step::Flat, &Pick::Auto));
+        let p = Plans::from_config(&cfg);
+        assert_eq!(p.get("Cam", "planet", Step::Flat), Pick::Auto);
+        assert!(p.defaulted("Cam", "planet").is_empty());
+        assert_eq!(Pick::from_json(&json!({ "file": "" })), None);
+        assert_eq!(Pick::from_json(&json!("maybe")), None);
+    }
+
+    #[test]
+    fn the_catalog_follows_the_plan_of_each_recordings_camera_and_profile() {
+        let l = vec![lib("calibration/533/darks/d.ser", Kind::Dark, key(), "2026-11-27T10:00:00Z"), lib("calibration/533/flats/f.ser", Kind::Flat, key(), "2026-11-27T11:00:00Z")];
+        let rec = |profile: &str| Recording { file: "seq.ser".into(), start_utc: None, frames: None, key: Some(key()), profile: Some(profile.into()) };
+        let mut cfg = serde_json::Map::new();
+        cfg.insert("calibration_plan".into(), Plans::default().with(&key().camera, "sun_ha", Step::Dark, &Pick::Skip));
+        let plans = Plans::from_config(&cfg);
+        let c = build("2026-12-08/x", None, None, None, &[rec("sun_ha"), rec("moon"), rec("planet")], &l, &plans, "moon");
+        assert_eq!(c["recordings"][0]["dark"]["match"], "skipped");
+        assert_eq!(c["recordings"][0]["flat"]["match"], "exact");
+        assert_eq!(c["recordings"][1]["dark"]["match"], "exact");
+        assert_eq!(c["recordings"][2]["flat"]["match"], "exact", "a planet recording with no stored choice gets the flat that fits");
+        cfg.insert("calibration_plan".into(), plans.with(&key().camera, "planet", Step::Flat, &Pick::Skip));
+        let c = build("2026-12-08/x", None, None, None, &[rec("planet")], &l, &Plans::from_config(&cfg), "moon");
+        assert_eq!(c["recordings"][0]["flat"]["match"], "skipped", "an explicit Skip");
     }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Params, t, tr } from './i18n'
 import { journalClosed, journalMessage, journalOpened } from './journal'
+import { requestSignIn, setBoxLocked } from './access/auth'
 
 export interface Control { id: string; label: string; min: number; max: number; step: number; value: number; unit: string | null; log: boolean }
 export interface Cooler { available: boolean; on: boolean; target_c: number | null; target_min_c: number | null; target_max_c: number | null; power_pct: number | null; temp_c: number | null; fan: boolean | null; heater: boolean | null }
@@ -120,11 +121,15 @@ export interface Status {
     state: 'idle' | 'single' | 'sequence' | 'bursts' | 'flats' | 'flushing'
     phase: string; done: number; total: number | null; file: string | null; last_file: string | null
     burst: number | null; bursts_total: number | null; next_in_s: number | null
-    home_when_done?: boolean; dropped?: number; paused?: boolean; paused_reason?: string | null; stopped_early?: string | null; frames_lost?: string | null; eta_s?: number | null; /** set while a stop is being carried out: frames still being written and stacks still queued (absent or null: not stopping) */ stopping?: { writing_frames: number | null; stacks_pending: number; since_s: number } | null; direct_io?: { wanted: boolean; active: boolean; problem: string | null }; /** a sequence that was cut off (camera drop, app restart) and carries on by itself: the plan kept on the app's disk, resumes in the last hour, the last one, one that is pending, the setting */ plan?: { kind: 'bursts' | 'lanes'; name: string | null; burst: number; bursts_total: number | null } | null; resumes?: number; last_resume?: { at: number; after: 'camera_drop' | 'restart'; gap_s: number; burst: number } | null; resume_pending?: { after: 'camera_drop' | 'restart'; in_s: number | null; waiting_for: string | null; burst: number; bursts_total: number | null; attempts: number } | null; auto_resume?: { enabled: boolean; window_min: number }; buffer_queued: number; buffer_capacity: number; buffer_mb: number; drive_mb_s?: number | null; drive_link_mbps?: number | null; ram_available_mb: number | null; disk_mb_s: number
+    home_when_done?: boolean; dropped?: number; paused?: boolean; paused_reason?: string | null; stopped_early?: string | null; frames_lost?: string | null; eta_s?: number | null; /** a dark, flat or flat dark run that is taking frames (null or absent otherwise): which one, the frames done and wanted, and whether it is still finding the flat's exposure */ calibration?: { kind: 'dark' | 'flat' | 'flat_dark'; done: number; total: number; state: 'finding_exposure' | 'taking' } | null; /** set while a stop is being carried out: frames still being written and stacks still queued (absent or null: not stopping) */ stopping?: { writing_frames: number | null; stacks_pending: number; since_s: number } | null; direct_io?: { wanted: boolean; active: boolean; problem: string | null }; /** a sequence that was cut off (camera drop, app restart) and carries on by itself: the plan kept on the app's disk, resumes in the last hour, the last one, one that is pending, the setting */ plan?: { kind: 'bursts' | 'lanes'; name: string | null; burst: number; bursts_total: number | null } | null; resumes?: number; last_resume?: { at: number; after: 'camera_drop' | 'restart'; gap_s: number; burst: number } | null; resume_pending?: { after: 'camera_drop' | 'restart'; in_s: number | null; waiting_for: string | null; burst: number; bursts_total: number | null; attempts: number } | null; auto_resume?: { enabled: boolean; window_min: number }; buffer_queued: number; buffer_capacity: number; buffer_mb: number; drive_mb_s?: number | null; drive_link_mbps?: number | null; ram_available_mb: number | null; disk_mb_s: number
   }
   after_burst?: AfterBurst
   memory?: { total_mb: number | null; available_mb: number | null; shmem_mb: number | null; app_rss_mb: number | null; app_pss_mb: number | null; stacker_rss_mb: number | null; stacker_peak_mb: number | null; ring_mb: number | null; ring_frames: number | null; psi_some_avg10: number | null; /** the most a recording started now may take for its frame buffer (MB): 70 percent of the free memory less the stacker's headroom */ buffer_ceiling_mb?: number | null }
   notices?: Notice[]
+  /** Whether the box has a password (`open`: none, everyone is an Admin); `reminder` drives the chip and the gear's dot (ADR 0064). */
+  access?: { mode: 'open' | 'password'; reminder: boolean; /** the box's password file could not be read: it refuses every sign-in and only a reset code recovers it */ locked?: boolean; /** many wrong tries from many addresses: sign-in is paced for everyone who is not signed in yet */ throttled?: boolean; /** the old SKYCTL_PASSWORD line is still in /etc/default/skyctl */ env_password_left?: boolean }
+  /** A pairing code that is waiting, for the live "Phone connected" on the Add a device page (ADR 0065). */
+  pairing?: { id: string; state: 'waiting' | 'used' | 'expired' | 'burned' } | null
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null
   /** Seconds since the engine last turned, when over 5: a device call is not returning and every value here is old. Absent or null while healthy (ADR 0052). */
@@ -263,6 +268,17 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
     throw new Error((e as Error).name === 'AbortError' ? t(changes ? 'api.timed_out' : 'api.read_timed_out', { seconds: Math.round(timeoutMs / 1000) }) : t('api.no_answer'))
   }
   const j = await r.json().catch(() => ({}))
+  if (r.status === 401) {
+    // signed out (or the session ended): the sign-in sheet opens over the page, which keeps its place, and this call says why it did not go through
+    if ((j as { key?: string }).key === 'error.access.locked') setBoxLocked(true)
+    requestSignIn()
+    throw new Error(t('access.sign_in_needed'))
+  }
+  if (r.status === 403) {
+    // a paired device or a token reached a route that only an Admin may use (the tag `security`)
+    const e = j as { error?: string; key?: string; params?: Params }
+    throw new Error(e.key ? tr(e.key, e.params, e.error ?? '') : t('access.admin_needed'))
+  }
   if (!r.ok) {
     // the page's own hint for a refusal it knows; else the server's message by its key (ADR 0053), else its English text
     const e = j as { error?: string; key?: string; params?: Params }
