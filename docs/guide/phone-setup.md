@@ -33,7 +33,7 @@ The SkyCtl icon is now on the Home Screen and opens full screen, with no address
 
 ## Password
 
-Set the password in **Settings (the gear), Security** (the manual page "Passwords, devices and who can do what" comes with the page itself). A box with `SKYCTL_PASSWORD=...` in `/etc/default/skyctl` (the old way) keeps working: the password is imported once, and you can delete the line. Scripts that sent the password as HTTP Basic still work for one more release; give them a token instead. **On a plain http page the password is not encrypted: use it on a network you trust.**
+Set it in the app: Settings (the gear), Security, **Set password**, or in the setup the first time the box starts. See [Passwords, devices and who can do what](passwords-and-devices.md). A friend's phone is added with a code or a QR code from the same page: nobody types the password on it. **On a plain http page the password is not encrypted while it is typed: use it on a network you trust.** A box that was already started with `SKYCTL_PASSWORD` in `/etc/default/skyctl` keeps that password the first time and moves it to the app's own file; remove the line afterwards. Scripts that sent the password as HTTP Basic still work for one more release; give them a token instead.
 
 This is access control for a telescope on a LAN, not a hardened internet service. Do not expose the port to the internet.
 

@@ -99,6 +99,10 @@ The Pi computes where the Sun is from its clock and your site. Without a network
 - The page is plain `http://` only: an address that starts with `https://` or ends in `:8443` (an old setup) does not answer any more.
 - On the Pi: `systemctl status skyctl` and `journalctl -u skyctl -f` show the service and its log.
 
+## I forgot the password
+
+There is no email reset: you need to be next to the box. On the sign-in sheet choose **Forgot the password?** for the two ways (a command on the box, or an empty file named `skyctl-reset` in the card's boot folder). See [Passwords, devices and who can do what](passwords-and-devices.md#if-you-forget-the-password).
+
 ## Location button does nothing
 
 This page is not a secure page, so the browser will not share this device's location, and SkyCtl does not offer the button (Aim's *Set your site first* and Settings > Site and clock say so and make **Type it in** the main action). Type the latitude and longitude. A remote link (Tailscale or Cloudflare, planned) will serve a secure page.

@@ -141,6 +141,20 @@
           "text": "The language of the page, kept on this device: English, Spanish or French. Words about the sky and the camera (stack, flat, dark, gain) stay in English. The server's logs and the API stay in English. It is in Settings, Language.",
           "target": "[data-tour='settings-language']",
           "settings": "language"
+        },
+        {
+          "id": "security",
+          "title": "Protect the box with a password",
+          "text": "A password keeps other people on your network from moving the telescope. Settings, Security sets or changes it, lists the devices that have access and lets you sign one out. Until you set one, a chip on the picture says so.",
+          "target": "[data-tour='settings-security']",
+          "settings": "security"
+        },
+        {
+          "id": "add-device",
+          "title": "Add a phone without typing the password",
+          "text": "Settings, Security, Add a device shows six digits and a QR code. A friend's phone scans the code or types the digits and is connected for good, as a device that can do everything except change security. The code works once, for 5 minutes.",
+          "target": "[data-tour='settings-add-device']",
+          "settings": "security"
         }
       ]
     },

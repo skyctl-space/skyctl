@@ -20,6 +20,7 @@ nav:
       - More tab: guide/more.md
       - Settings (the gear): guide/settings.md
       - Phone setup (Home Screen app, password): guide/phone-setup.md
+      - Passwords, devices and roles: guide/passwords-and-devices.md
       - Field networking: guide/hotspot.md
       - Setting up the Pi: guide/pi-setup.md
       - Stacking: guide/stacking.md
