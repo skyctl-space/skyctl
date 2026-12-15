@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/focuser/save-position with a body of keys []",
+  "route": "POST /api/focuser/save-position",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

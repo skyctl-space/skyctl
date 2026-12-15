@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/auth/ws-ticket with a body of keys []",
+  "route": "POST /api/auth/ws-ticket",
+  "shape": {
+    "expires_in": "int",
+    "ticket": "string"
+  },
+  "status": 200
+}

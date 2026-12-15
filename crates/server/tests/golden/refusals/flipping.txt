@@ -1,0 +1,27 @@
+# state: flipping; the answer of each guarded command (status class, then the message key of a refusal)
+MountGoto: ok
+StartFlip: 400 error.a_goto_or_flip_is_already
+MountSync: 400 error.the_mount_is_moving_sync_when
+OpenCamera: ok
+CloseCamera: ok
+SetRoi: ok
+SetBinning: ok
+SetReadMode: 400 error.this_camera_has_no_read_mode_to
+Calibrate: 400 error.start_tracking_first
+StartGuiding: 400 error.start_tracking_first
+StartTracking: ok
+CaptureSingle: ok
+CaptureSequence: ok
+CaptureBursts: ok
+CaptureLanes: ok
+CaptureFlats: ok
+CaptureProminence: ok
+CaptureDarks: ok
+CaptureFlatDarks: 400 (no key) "no flat to take flat darks for: take flats first, or name one"
+AutofocusStart: ok
+FocuserMove: ok
+FocuserSettings: ok
+MountHome: ok
+MountSearchHome: 400 error.this_mount_cannot_search_for_its
+MountSlew: ok
+MountStop: ok

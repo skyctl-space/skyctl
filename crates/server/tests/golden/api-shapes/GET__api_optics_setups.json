@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/optics/setups",
+  "route": "GET /api/optics/setups",
+  "shape": {
+    "active": "null",
+    "modified": "bool",
+    "setups": []
+  },
+  "status": 200
+}

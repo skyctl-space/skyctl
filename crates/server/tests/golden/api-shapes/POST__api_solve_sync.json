@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/solve/sync with a body of keys []",
+  "route": "POST /api/solve/sync",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

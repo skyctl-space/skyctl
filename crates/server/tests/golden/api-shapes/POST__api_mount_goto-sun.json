@@ -1,0 +1,12 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/mount/goto-sun with a body of keys [\"allow_below_horizon\", \"allow_unsynced_clock\", \"confirm\", \"target\"]",
+  "route": "POST /api/mount/goto-sun",
+  "shape": {
+    "altitude_deg": "float",
+    "dec_deg": "float",
+    "ra_hours": "float",
+    "target": "string"
+  },
+  "status": 200
+}

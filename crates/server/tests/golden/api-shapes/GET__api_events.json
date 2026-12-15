@@ -1,0 +1,15 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/events?since=0&limit=1",
+  "route": "GET /api/events",
+  "shape": {
+    "box_id": "(host)",
+    "epoch": "(host)",
+    "events": "(host)",
+    "gap": "(host)",
+    "head": "(host)",
+    "more": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "the events that happened: which kinds there are depends on the run (the net's scenarios compare them, as decisions, in events.txt)"
+}

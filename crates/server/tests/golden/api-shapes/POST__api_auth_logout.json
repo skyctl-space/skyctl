@@ -1,0 +1,7 @@
+{
+  "content_type": "",
+  "request": "POST /api/auth/logout with a body of keys []",
+  "route": "POST /api/auth/logout",
+  "shape": "null",
+  "status": 204
+}

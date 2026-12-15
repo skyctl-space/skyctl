@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/security",
+  "route": "GET /api/security",
+  "shape": {
+    "allowed_origins": []
+  },
+  "status": 200
+}

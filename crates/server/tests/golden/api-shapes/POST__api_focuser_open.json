@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/focuser/open with a body of keys [\"driver\", \"id\"]",
+  "route": "POST /api/focuser/open",
+  "shape": {},
+  "status": 200
+}

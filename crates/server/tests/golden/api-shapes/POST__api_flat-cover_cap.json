@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/flat-cover/cap with a body of keys [\"open\"]",
+  "route": "POST /api/flat-cover/cap",
+  "shape": {},
+  "status": 200
+}

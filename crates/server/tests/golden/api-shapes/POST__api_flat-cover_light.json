@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/flat-cover/light with a body of keys [\"on\"]",
+  "route": "POST /api/flat-cover/light",
+  "shape": {},
+  "status": 200
+}

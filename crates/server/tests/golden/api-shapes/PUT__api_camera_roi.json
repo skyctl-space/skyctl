@@ -1,0 +1,12 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/camera/roi with a body of keys [\"fraction\"]",
+  "route": "PUT /api/camera/roi",
+  "shape": {
+    "height": "int",
+    "width": "int",
+    "x": "int",
+    "y": "int"
+  },
+  "status": 200
+}

@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "GET /api/ws",
+  "route": "GET /api/ws",
+  "shape": "null",
+  "status": 400
+}

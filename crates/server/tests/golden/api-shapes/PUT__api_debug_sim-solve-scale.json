@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/debug/sim-solve-scale with a body of keys []",
+  "route": "PUT /api/debug/sim-solve-scale",
+  "shape": {},
+  "status": 200
+}

@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/rotator/close with a body of keys []",
+  "route": "POST /api/rotator/close",
+  "shape": {},
+  "status": 200
+}

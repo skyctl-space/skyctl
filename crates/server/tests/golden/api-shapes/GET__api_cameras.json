@@ -1,0 +1,8 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/cameras",
+  "route": "GET /api/cameras",
+  "shape": "array (host)",
+  "status": "2xx",
+  "top_level_only": "the USB cameras and the libraries found on the machine, besides the simulators"
+}

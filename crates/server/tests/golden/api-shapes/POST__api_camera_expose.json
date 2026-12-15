@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/camera/expose with a body of keys []",
+  "route": "POST /api/camera/expose",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

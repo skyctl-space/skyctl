@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/capture/flat-darks with a body of keys [\"frames\"]",
+  "route": "POST /api/capture/flat-darks",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

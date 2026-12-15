@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/camera/control with a body of keys [\"id\", \"value\"]",
+  "route": "PUT /api/camera/control",
+  "shape": {},
+  "status": 200
+}

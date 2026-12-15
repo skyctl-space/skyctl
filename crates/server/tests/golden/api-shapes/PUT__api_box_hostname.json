@@ -1,0 +1,12 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/box/hostname with a body of keys [\"hostname\"]",
+  "route": "PUT /api/box/hostname",
+  "shape": {
+    "error": "(host)",
+    "key": "(host)",
+    "params": "(host)"
+  },
+  "status": "4xx",
+  "top_level_only": "renames the machine (answers 400 to the invalid name sent, before the host name is touched)"
+}

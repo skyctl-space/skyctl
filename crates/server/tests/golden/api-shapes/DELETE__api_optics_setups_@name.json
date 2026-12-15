@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "DELETE /api/optics/setups/probe",
+  "route": "DELETE /api/optics/setups/:name",
+  "shape": {
+    "active": "null",
+    "deleted": "string"
+  },
+  "status": 200
+}

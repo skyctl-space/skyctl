@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/flats/applied with a body of keys [\"enabled\"]",
+  "route": "PUT /api/flats/applied",
+  "shape": {},
+  "status": 200
+}

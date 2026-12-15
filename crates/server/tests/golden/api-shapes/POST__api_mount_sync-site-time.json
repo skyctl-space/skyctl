@@ -1,0 +1,29 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/mount/sync-site-time with a body of keys []",
+  "route": "POST /api/mount/sync-site-time",
+  "shape": {
+    "site_time": {
+      "mount": {
+        "latitude_deg": "float",
+        "longitude_east_deg": "float",
+        "unix_secs": "int",
+        "utc_offset_minutes": "int"
+      },
+      "ok": "bool",
+      "pi": {
+        "latitude_deg": "float",
+        "longitude_east_deg": "float",
+        "unix_secs": "int",
+        "utc_offset_minutes": "int"
+      },
+      "place_diff_deg": "float",
+      "place_ok": "bool",
+      "read_at_unix": "int",
+      "time_diff_s": "float",
+      "time_ok": "bool",
+      "why": "string"
+    }
+  },
+  "status": 200
+}

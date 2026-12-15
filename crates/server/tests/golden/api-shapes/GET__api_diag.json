@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/diag",
+  "route": "GET /api/diag",
+  "shape": {
+    "available": "(host)",
+    "reason": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "the diagnostic collector's unit (installed with the package)"
+}

@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/files/stats?path=",
+  "route": "GET /api/files/stats",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

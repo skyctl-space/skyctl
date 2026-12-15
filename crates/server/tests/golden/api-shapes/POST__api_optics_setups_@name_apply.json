@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/optics/setups/probe/apply with a body of keys []",
+  "route": "POST /api/optics/setups/:name/apply",
+  "shape": {
+    "error": "string"
+  },
+  "status": 404
+}

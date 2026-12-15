@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/box/clock with a body of keys [\"probe\"]",
+  "route": "PUT /api/box/clock",
+  "shape": {
+    "error": "(host)"
+  },
+  "status": "4xx",
+  "top_level_only": "sets the machine's clock (answers 400 to the invalid body sent)"
+}

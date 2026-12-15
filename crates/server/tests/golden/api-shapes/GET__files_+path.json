@@ -1,0 +1,7 @@
+{
+  "content_type": "",
+  "request": "GET /files/probe.txt",
+  "route": "GET /files/*path",
+  "shape": "null",
+  "status": 404
+}

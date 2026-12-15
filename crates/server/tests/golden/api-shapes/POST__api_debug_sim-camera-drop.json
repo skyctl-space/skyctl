@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/debug/sim-camera-drop with a body of keys []",
+  "route": "POST /api/debug/sim-camera-drop",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}
