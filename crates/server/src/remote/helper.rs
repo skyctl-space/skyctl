@@ -441,7 +441,6 @@ fn reap_later(mut child: std::process::Child) {
 
 /// At the start of the app: if the person turned serving on and Tailscale lost it (it may not survive a reboot: unverified), apply it again.
 /// Returns whether it did. Never needed when Tailscale is absent, signed out, or the person turned serving off.
-#[allow(dead_code)] // called from the start-up of the server by the branch that adds the listener (main.rs)
 pub fn reapply_serve_if_missing(env: &Env, state_dir: &Path) -> bool {
     if !marker_wants_serve(state_dir) {
         return false;

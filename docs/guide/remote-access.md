@@ -26,10 +26,6 @@ To undo: **Turn off remote access**, and **Sign out of Tailscale** (the box leav
 
 Buttons, as the page names them: *Install Tailscale*, *Sign in* (it shows a link and a QR code), *Turn on remote access*, *Turn off remote access*, *Sign out of Tailscale*. While the install runs, the page says so and for how long, and keeps looking at the box: you can leave it open or come back. A key that expires is flagged on the page: open the Tailscale admin console and choose *Disable key expiry* for the box, or it drops off your tailnet on that date.
 
-## Who comes in
-
-The page keeps a list of **Tailscale logins** (the e-mail address of a person's Tailscale account), each a **Device** or an **Admin**, the same two roles as in [Passwords and devices](passwords-and-devices.md). A person whose login is in the list and who opens the remote address is let in without typing the password, with that role; the login that signed the box in is offered as Admin. A login that is not in the list gets nothing from the list: it signs in as anyone else does, with the password or a code from *Add a device*. The list is empty at first and a password reset empties it.
-
 ## Letting a friend control your telescope
 
 Do not add a friend to your tailnet: they would see all your devices. **Share the machine** instead; they see only the box.
@@ -51,6 +47,22 @@ sudo tailscale set --operator=skyctl
 ```
 
 The second line lets SkyCtl (which runs as the account `skyctl`) run `tailscale login`, `serve` and `logout` without root. If SkyCtl runs as another account (`skyctl-user`), put that account's name there.
+
+## Two doors, and a password first
+
+The box listens on a second port that only the box itself can reach (`127.0.0.1:8081`); `tailscale serve` hands your tailnet's secure address to it. While the box has no password that port answers *remote access is off until this box has a password* to everything. Every request over the tailnet needs a signed-in session, a token, or a Tailscale login you have allowed. SkyCtl never turns on Tailscale's Funnel.
+
+## Letting a Tailscale login in
+
+An Admin can list Tailscale logins and give each one a role, **Device** or **Admin** (Settings, Remote access has the list, and offers the login that signed the box in as Admin; scripts use `PUT /api/remote/identities`, see the API reference). A phone signed in to your tailnet as that login then opens the box without typing the password. A login that is not on the list gets nothing: it sees the sign-in page like anyone else, and so does a device that carries tags (it has no person). Roles are the ones above.
+
+Good to know:
+
+- The list is only ever set by an Admin and the box never adds a login by itself.
+- Changing a role, or taking a login off the list, signs it out within a second.
+- A **password reset** (the code, or the card's `skyctl-reset` file) empties the list along with every session and token, and stops `tailscale serve`, so no remote way in survives with the old grants. Neither reset runs `tailscale down`: an SSH session that came over the tailnet keeps working.
+- For scripts, use a token: a login on the list is for people's browsers, which also check that a page that changes something is the box's own.
+- To keep strangers out of your tailnet's view of the box, use Tailscale's own access rules (tag the box and allow only your devices) and **share** the machine with a friend rather than adding them to your tailnet.
 
 ## Safety rules the box keeps
 

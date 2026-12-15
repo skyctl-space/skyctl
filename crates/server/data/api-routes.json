@@ -1342,13 +1342,6 @@
   "description": "Query `since` (a seq) and `limit`. `{box_id, epoch, head, events, gap, more}` in the journal's shape. No record holds a password, hash, cookie, token, pairing code or secret."
  },
  {
-  "method": "POST",
-  "path": "/api/remote/tailscale/:action",
-  "tag": "security",
-  "summary": "Tailscale on the box: install, login, serve, unserve, logout (admin; the person's tap in Settings).",
-  "description": "`:action` is `install`, `login`, `serve`, `unserve` or `logout` (any other: 400 `error.remote.unknown_action`); no body. `install` adds Tailscale's signed apt source through the root helper `skyctl-remote` (a polkit rule lets the service account start only its two units) and lets the app drive Tailscale without root; it takes up to 15 minutes and answers `{installed, state}`; when it cannot (no internet, a system the helper is not pinned for, no helper) it answers 502/422/503 with `commands`, the lines to copy. `login` answers `{auth_url, state}` (the link to open on any device; `auth_url` is null when the box is already signed in). `serve` runs `tailscale serve --bg --https=443` towards the loopback listener and answers `{serving, url, funnel, warnings}` (409 `error.remote.https_off` when the tailnet has no HTTPS certificates, 409 `error.remote.not_signed_in`). `unserve` and `logout` undo them. `funnel` is never called; one found on is reported in `warnings`. `install` and `login` are refused with 409 `error.remote.refused_while_recording` while a recording runs."
- },
- {
   "method": "GET",
   "path": "/api/remote",
   "tag": "read",
@@ -1362,5 +1355,12 @@
   "tag": "security",
   "summary": "Set which Tailscale logins may use the box, and as which role (the whole table).",
   "description": "Body `{identities: {\"alice@example.test\": \"admin\", ...}}`, at most 50, role `device` or `admin`. Replaces the table. A login that is not in the table gets nothing, however it came (a tagged device has no login at all). Needs a password first (409 otherwise). A password reset empties the table. Answers `{identities}`; 400 for a login or a role that is not valid."
+ },
+ {
+  "method": "POST",
+  "path": "/api/remote/tailscale/:action",
+  "tag": "security",
+  "summary": "Tailscale on the box: install, login, serve, unserve, logout (admin; the person's tap in Settings).",
+  "description": "`:action` is `install`, `login`, `serve`, `unserve` or `logout` (any other: 400 `error.remote.unknown_action`); no body. `install` adds Tailscale's signed apt source through the root helper `skyctl-remote` (a polkit rule lets the service account start only its two units) and lets the app drive Tailscale without root; it takes up to 15 minutes and answers `{installed, state}`; when it cannot (no internet, a system the helper is not pinned for, no helper) it answers 502/422/503 with `commands`, the lines to copy. `login` answers `{auth_url, state}` (the link to open on any device; `auth_url` is null when the box is already signed in). `serve` runs `tailscale serve --bg --https=443` towards the loopback listener and answers `{serving, url, funnel, warnings}` (409 `error.remote.https_off` when the tailnet has no HTTPS certificates, 409 `error.remote.not_signed_in`). `unserve` and `logout` undo them. `funnel` is never called; one found on is reported in `warnings`. `install` and `login` are refused with 409 `error.remote.refused_while_recording` while a recording runs."
  }
 ]
