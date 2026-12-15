@@ -90,6 +90,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
     let spa = ServeDir::new(&web_dir).not_found_service(ServeFile::new(index));
     let app = Router::new()
         .route("/api/status", get(status))
+        .route("/api/hello", get(crate::boxinfo::hello))
+        .route("/api/box", get(crate::boxinfo::get_box).put(crate::boxinfo::put_box))
         .route("/api/openapi.json", get(openapi_json))
         .route("/api/docs", get(openapi_docs))
         .route("/api/ws", get(ws))
@@ -289,12 +291,14 @@ pub fn error_body(e: &str) -> Value {
 }
 
 async fn status(State(st): State<AppState>) -> Json<Value> {
-    Json(serde_json::to_value(st.engine.status_now()).unwrap_or_default())
+    let mut s = st.engine.status_now();
+    crate::boxinfo::stamp(&mut s, st.storage.config_file(), st.engine.journal.box_id());
+    Json(serde_json::to_value(s).unwrap_or_default())
 }
 
 async fn ws(State(st): State<AppState>, up: WebSocketUpgrade) -> Res {
     let (every, missed) = (st.opts.ws_ping_interval, st.opts.ws_missed_pings);
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), every, missed))
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), every, missed))
 }
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
@@ -310,7 +314,7 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": page.events, "gap": gap }))
 }
 
-async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, ping_every: Duration, missed_pings: u32) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, ping_every: Duration, missed_pings: u32) {
     // keep-alive: a ping every `ping_every`; a client that has said nothing for `missed_pings` intervals is gone (a dead link that never closed)
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -324,6 +328,7 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, ping_every:
         if !skip_status {
             let mut now = rx.borrow_and_update().clone();
             engine.mark_stall(&mut now);
+            crate::boxinfo::stamp(&mut now, &config_file, engine.journal.box_id());
             was_stalled = now.engine_stalled_s.is_some();
             let txt = serde_json::to_string(&now).unwrap_or_default();
             if sock.send(Message::Text(txt)).await.is_err() {

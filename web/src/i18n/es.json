@@ -2966,5 +2966,15 @@
   "statusstrip.everything_recorded_so_far_kept": "Todo lo grabado hasta ahora se conserva.",
   "statusstrip.bursts_still_to_come_not_taken": "Las ráfagas que faltan no se tomarán.",
   "statusstrip.keep_it_paused": "Mantener en pausa",
-  "statusstrip.everything_recorded_so_far_saved": "Todo lo grabado hasta ahora se guarda."
+  "statusstrip.everything_recorded_so_far_saved": "Todo lo grabado hasta ahora se guarda.",
+  "srv.error.box.name_empty": "el nombre no puede estar vacío",
+  "srv.error.box.name_too_long": "el nombre tiene como máximo {max} caracteres",
+  "srv.error.box.name_characters": "el nombre no puede contener un salto de línea, un carácter de control ni un carácter invisible",
+  "srv.error.box.mode_not_supported_yet": "este modo aún no está disponible",
+  "srv.error.box.mode_unknown": "modo desconocido: {mode}",
+  "srv.error.box.mode_change_while_recording": "el modo no puede cambiar mientras hay una grabación en curso",
+  "srv.error.box.setup_step_unknown": "paso de configuración desconocido: {step}",
+  "srv.error.box.setup_step_reserved": "este paso de configuración aún no está disponible",
+  "srv.error.box.setup_step_backward": "la configuración solo avanza",
+  "srv.error.box.cannot_save": "no se pueden guardar los ajustes de la caja"
 }

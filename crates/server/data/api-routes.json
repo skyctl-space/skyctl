@@ -29,6 +29,27 @@
  },
  {
   "method": "GET",
+  "path": "/api/hello",
+  "tag": "read",
+  "summary": "Who this box is, before signing in: box id, name, version, mode, setup step.",
+  "description": "What a client needs before it signs in: `{box_id, name, version, api, mode, setup, auth, ports}`. No secret, no site, no serial number, no address list; open to any page (CORS `*`). `setup` is the next first-run step (`name`, `mode`, `location`, `done`)."
+ },
+ {
+  "method": "GET",
+  "path": "/api/box",
+  "tag": "read",
+  "summary": "The box's name, mode, setup step, host name and addresses.",
+  "description": "The box's identity and setup state: `{box_id, name, mode, setup: {step, done_at}, hostname, addresses, ports, version}`."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/box",
+  "tag": "settings",
+  "summary": "Names the box, sets its mode, moves the first-run setup forward.",
+  "description": "Body: `{name?, mode?, setup?: {step}}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar`; `deepsky` is a 400 with the key `error.box.mode_not_supported_yet`; a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`."
+ },
+ {
+  "method": "GET",
   "path": "/api/cameras",
   "tag": "read",
   "summary": "Lists the cameras found.",
