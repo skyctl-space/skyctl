@@ -6,11 +6,12 @@
 //!
 //! Two things keep a guesser from simply changing address (review of #507, H3): an IPv6 address counts as its /64 (a phone or a laptop has 2^64 of
 //! them by SLAAC), and the box as a whole has a budget: once [`GLOBAL_BUDGET`] guesses failed in ten minutes, everyone (whatever the address) gets
-//! one try per [`GLOBAL_PACE`] until the window clears, handed out in turn (a reservation made at [`Limiter::begin`], before the slow check). That pace never holds the
-//! box itself (loopback), an address that signed in during this run, or a secret with a schedule of its own (the reset code).
+//! one try per [`GLOBAL_PACE`] until the window clears, handed out in turn (a reservation made at [`Limiter::begin`], before the slow check). That pace never holds an
+//! address that signed in during this run (never a loopback one: a proxy or tunnel on the box makes every remote client look like it) or a secret with
+//! a schedule of its own (the reset code).
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub const FREE_TRIES: usize = 5;
@@ -68,16 +69,47 @@ struct Inner {
 pub const KNOWN_MAX: usize = 64;
 
 /// A try that began ([`Limiter::begin`]): it ends with [`Limiter::fail`], [`Limiter::succeed`] or [`Limiter::release`].
-#[derive(Debug)]
 #[must_use = "a try that began must end"]
 pub struct Try {
     key: String,
     global: bool,
+    loopback: bool,
+    inner: Arc<Mutex<Inner>>,
+    /// Still to be given back: a try dropped without an end (a panic, an early return) releases its reservation, counting nothing.
+    armed: bool,
+}
+
+impl std::fmt::Debug for Try {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Try({})", self.key)
+    }
+}
+
+impl Drop for Try {
+    fn drop(&mut self) {
+        if self.armed {
+            let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+            end_in(&mut g, &self.key, self.global);
+        }
+    }
+}
+
+fn end_in(g: &mut Inner, key: &str, global: bool) {
+    if let Some(e) = g.by_address.get_mut(key) {
+        e.inflight = e.inflight.saturating_sub(1);
+    }
+    if global {
+        g.global_inflight = g.global_inflight.saturating_sub(1);
+    }
+}
+
+fn is_loopback(address: &str) -> bool {
+    address.parse::<std::net::IpAddr>().is_ok_and(|a| a.is_loopback() || matches!(a, std::net::IpAddr::V6(v6) if v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback())))
 }
 
 #[derive(Default)]
 pub struct Limiter {
-    inner: Mutex<Inner>,
+    inner: Arc<Mutex<Inner>>,
 }
 
 /// What a failure did.
@@ -211,31 +243,25 @@ impl Limiter {
             evict_oldest(&mut g);
         }
         g.by_address.entry(key.clone()).or_default().inflight += 1;
-        Ok(Try { key, global: takes_global })
-    }
-
-    fn end(g: &mut Inner, t: &Try) {
-        if let Some(e) = g.by_address.get_mut(&t.key) {
-            e.inflight = e.inflight.saturating_sub(1);
-        }
-        if t.global {
-            g.global_inflight = g.global_inflight.saturating_sub(1);
-        }
+        Ok(Try { key, global: takes_global, loopback: is_loopback(address), inner: self.inner.clone(), armed: true })
     }
 
     /// The try was a wrong guess.
-    pub fn fail(&self, t: Try, now: Instant) -> Failed {
+    pub fn fail(&self, mut t: Try, now: Instant) -> Failed {
         let mut g = self.lock();
-        Self::end(&mut g, &t);
+        end_in(&mut g, &t.key, t.global);
+        t.armed = false;
         failure_in(&mut g, &t.key, now)
     }
 
-    /// The try was right: the address starts again and is remembered as one that signed in.
-    pub fn succeed(&self, t: Try) {
+    /// The try was right: the address starts again and is remembered as one that signed in (never a loopback one: a proxy or tunnel on the box
+    /// makes every remote client look like it, so it must not become "known").
+    pub fn succeed(&self, mut t: Try) {
         let mut g = self.lock();
-        Self::end(&mut g, &t);
+        end_in(&mut g, &t.key, t.global);
+        t.armed = false;
         g.by_address.remove(&t.key);
-        if !g.known.contains(&t.key) {
+        if !t.loopback && !g.known.contains(&t.key) {
             if g.known.len() >= KNOWN_MAX {
                 g.known.remove(0);
             }
@@ -244,9 +270,10 @@ impl Limiter {
     }
 
     /// The try came to no verdict (the box was busy): nothing is counted.
-    pub fn release(&self, t: Try) {
+    pub fn release(&self, mut t: Try) {
         let mut g = self.lock();
-        Self::end(&mut g, &t);
+        end_in(&mut g, &t.key, t.global);
+        t.armed = false;
     }
 
     /// Is the box-wide budget spent, so that sign-in is being throttled? (For the status: the page says why.)
@@ -456,6 +483,32 @@ mod tests {
             let t = l.begin("203.0.113.6", t0, true).unwrap();
             l.release(t);
         }
+    }
+
+    #[test]
+    fn a_try_that_is_dropped_gives_its_place_back_and_a_loopback_signing_in_is_never_known() {
+        let l = Limiter::default();
+        let t0 = Instant::now();
+        // a dropped try (a panic, an early return) releases its reservation and counts for nothing
+        for _ in 0..(FREE_TRIES * 3) {
+            let t = l.begin("203.0.113.9", t0, true).unwrap();
+            drop(t);
+        }
+        assert!(l.check("203.0.113.9", t0).is_ok());
+        spend_the_budget(&l, t0);
+        let held = l.begin("203.0.113.8", t0, true).unwrap(); // takes the pace
+        drop(held); // gone without an end: the pace's in-flight slot is free again
+        assert!(l.begin("203.0.113.7", t0 + GLOBAL_PACE, true).is_ok(), "a dropped box-wide try must not hold every stranger for ever");
+        // loopback that signed in is not remembered as a good address
+        let l = Limiter::default();
+        let a = l.begin("127.0.0.1", t0, true).unwrap();
+        l.succeed(a);
+        let b = l.begin("::1", t0, true).unwrap();
+        l.succeed(b);
+        spend_the_budget(&l, t0);
+        let first = l.begin("203.0.113.1", t0, true).unwrap();
+        assert!(l.begin("127.0.0.1", t0, true).is_err(), "loopback is held by the pace like anyone: it is not 'known'");
+        l.release(first);
     }
 
     #[test]

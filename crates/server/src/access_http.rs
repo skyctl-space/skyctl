@@ -138,8 +138,9 @@ pub struct AccessStatus {
     pub open: bool,
     /// `auth.json` cannot be read: nobody can sign in until the password is reset at the box (`skyctl-server --reset-password`).
     pub locked: bool,
-    /// Sign-in is being throttled: many wrong guesses from many addresses spent the box's budget, so it lets one try through every 5 seconds (the box itself and
-    /// a device that already signed in are not held). The page says so instead of letting a right password fail without a reason.
+    /// Sign-in is being throttled: many wrong guesses from many addresses spent the box's budget, so it lets one try through every 5 seconds (a device that
+    /// already signed in during this run and the reset code are not held; loopback is). A signed-in device shows a notice ("sign-in is being throttled");
+    /// a person who is locked out is told why in the 429 of `login` and `pair` (`error.access.throttled`).
     pub throttled: bool,
     /// `SKYCTL_PASSWORD` is still set in the box's settings although the password was imported: delete the line from `/etc/default/skyctl`.
     pub env_password_left: bool,
