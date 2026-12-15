@@ -105,7 +105,11 @@ test.describe('Plate solve on the picture', () => {
     await expect(card.getByRole('button', { name: /^Solve( again)?$/ })).toBeEnabled({ timeout: 15_000 })
     await card.getByRole('button', { name: /^Solve( again)?$/ }).click()
     await expect(card).toContainText('Solved in', { timeout: 15_000 })
-    await card.getByLabel('Go to after the sync').selectOption('moon')
+    // the Go to button is disabled for a body below the horizon, so which body this test can use depends on the hour: the first one that is up
+    const options = await card.getByLabel('Go to after the sync').locator('option').evaluateAll((os) => os.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent ?? '' })))
+    const up = options.find((o) => !/below the horizon/i.test(o.text))
+    test.skip(!up, 'every body of the list is below the horizon at this hour, so there is nothing to go to')
+    await card.getByLabel('Go to after the sync').selectOption(up!.value)
     await card.getByRole('button', { name: /^Sync and go to / }).click()
     await expect(card.getByRole('alertdialog', { name: 'Sync and Go to' })).toContainText('MOVES')
     await card.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
