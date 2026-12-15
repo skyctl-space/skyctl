@@ -13,6 +13,11 @@ use std::sync::Mutex;
 
 pub const KEEP_DAYS: i64 = 90;
 pub const MAX_BYTES: u64 = 5 * 1024 * 1024;
+/// The `security.*` records (sign-ins, passwords, pairing, tokens, resets) live in a folder of their own with their own quota, so that no flood of
+/// ordinary requests can push them out of the day (review 3 of #507, F2). The two together stay within [`MAX_BYTES`].
+pub const SECURITY_BYTES: u64 = 2 * 1024 * 1024;
+/// Allowed `request` records written per actor per window; the rest are counted and summed up in the first record of the next window.
+pub const ALLOWED_PER_WINDOW: u32 = 30;
 /// One day keeps at most this much, in parts of [`PART_BYTES`]; when it is full the OLDEST part of that day goes. A flood therefore rewrites its
 /// own day and never reaches the days before it (review of #507, M4).
 pub const DAY_BYTES: u64 = 1024 * 1024;
@@ -34,14 +39,21 @@ pub struct Actor {
     pub role: String,
 }
 
+struct Window {
+    start: std::time::Instant,
+    written: u32,
+    left_out: u64,
+}
+
 struct Inner {
     seq: u64,
     since_prune: u32,
-    recent: std::collections::HashMap<String, (std::time::Instant, u64)>,
+    recent: std::collections::HashMap<String, Window>,
 }
 
 pub struct Audit {
     dir: PathBuf,
+    sec_dir: PathBuf,
     epoch: String,
     inner: Mutex<Inner>,
     repeat_window: std::time::Duration,
@@ -125,8 +137,18 @@ impl Audit {
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
         }
-        let files = day_files(dir);
-        let seq = files.iter().rev().map(|f| last_seq(&f.1)).find(|s| *s > 0).unwrap_or(0);
+        let sec_dir = dir.join("security");
+        if std::fs::symlink_metadata(&sec_dir).is_ok_and(|m| m.file_type().is_symlink()) {
+            let _ = std::fs::remove_file(&sec_dir);
+        }
+        let _ = std::fs::create_dir_all(&sec_dir);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&sec_dir, std::fs::Permissions::from_mode(0o700));
+        }
+        let newest = |d: &Path| day_files(d).iter().rev().map(|f| last_seq(&f.1)).find(|s| *s > 0).unwrap_or(0);
+        let seq = newest(dir).max(newest(&sec_dir));
         let epoch_file = dir.join("epoch");
         let epoch = match std::fs::read_to_string(&epoch_file) {
             Ok(e) if !e.trim().is_empty() => e.trim().to_string(),
@@ -136,7 +158,7 @@ impl Audit {
                 e
             }
         };
-        Audit { dir: dir.to_path_buf(), epoch, repeat_window: REPEAT_WINDOW, inner: Mutex::new(Inner { seq, since_prune: 1000, recent: Default::default() }) }
+        Audit { dir: dir.to_path_buf(), sec_dir, epoch, repeat_window: REPEAT_WINDOW, inner: Mutex::new(Inner { seq, since_prune: 1000, recent: Default::default() }) }
     }
 
     /// For tests: a window of another length.
@@ -158,39 +180,51 @@ impl Audit {
     }
 
     /// Appends one record now. Returns its seq (0 if the disk refused: the caller logs it, the request still goes on).
+    ///
+    /// Two kinds of record are rationed per actor (an actor is a session or token id; with none, the client's address, an IPv6 one as its /64) so that
+    /// nobody can wash a day away: a refusal or a failed sign-in is written once per window, and an allowed `request` [`ALLOWED_PER_WINDOW`] times;
+    /// the first record of the next window says how many were left out. Everything else (`security.*` changes) is always written.
     pub fn append(&self, event: &str, actor: Option<&Actor>, address: Option<&str>, mut detail: Value) -> u64 {
-        // a refusal or a failed sign-in is written once per window and per (event, actor, address, status): the first one after it says how many were left out
         let status = detail["status"].as_u64().unwrap_or(0);
-        let repeatable = (event == "request" && status >= 400) || event == "security.login_failed" || event == "security.pair_failed";
-        if repeatable {
-            let key = format!("{event}|{}|{address:?}|{status}", actor.map_or(String::new(), |a| format!("{:?}{}", a.id, a.label)));
+        let refusal = (event == "request" && status >= 400) || event == "security.login_failed" || event == "security.pair_failed";
+        let allowed = event == "request" && status < 400;
+        if refusal || allowed {
+            let who = match actor {
+                Some(a) => format!("a:{}", a.id.clone().unwrap_or_else(|| format!("{}:{}", a.kind, a.label))),
+                None => format!("ip:{}", crate::ratelimit::key_of(address.unwrap_or(""))),
+            };
+            let (key, limit) = if refusal { (format!("refuse|{event}|{who}|{status}"), 1) } else { (format!("allow|{who}"), ALLOWED_PER_WINDOW) };
             let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
-            if g.recent.len() >= RECENT_MAX {
-                g.recent.clear();
-            }
             let now = std::time::Instant::now();
-            match g.recent.get_mut(&key) {
-                Some((at, n)) if at.elapsed() < self.repeat_window => {
-                    *n += 1;
-                    return g.seq;
-                }
-                Some((at, n)) => {
-                    if *n > 0 {
-                        if let Some(o) = detail.as_object_mut() {
-                            o.insert("repeats_left_out_before".into(), json!(*n));
-                        }
-                    }
-                    *at = now;
-                    *n = 0;
-                }
-                None => {
-                    g.recent.insert(key, (now, 0));
+            if g.recent.len() >= RECENT_MAX && !g.recent.contains_key(&key) {
+                // the oldest window goes, not the whole table
+                if let Some(old) = g.recent.iter().min_by_key(|(_, w)| w.start).map(|(k, _)| k.clone()) {
+                    g.recent.remove(&old);
                 }
             }
+            let w = g.recent.entry(key).or_insert(Window { start: now, written: 0, left_out: 0 });
+            if w.start.elapsed() >= self.repeat_window {
+                if w.left_out > 0 {
+                    if let Some(o) = detail.as_object_mut() {
+                        o.insert("repeats_left_out_before".into(), json!(w.left_out));
+                    }
+                }
+                *w = Window { start: now, written: 0, left_out: 0 };
+            }
+            if w.written >= limit {
+                w.left_out += 1;
+                return g.seq;
+            }
+            w.written += 1;
         }
         let now = chrono::Utc::now();
         let day = now.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string();
         self.append_at(now, &day, event, actor, address, detail)
+    }
+
+    #[cfg(test)]
+    pub fn recent_len(&self) -> usize {
+        self.inner.lock().unwrap_or_else(|p| p.into_inner()).recent.len()
     }
 
     pub fn append_at(&self, t: chrono::DateTime<chrono::Utc>, day: &str, event: &str, actor: Option<&Actor>, address: Option<&str>, mut detail: Value) -> u64 {
@@ -200,8 +234,9 @@ impl Audit {
         let rest = json!({ "t": t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "event": event, "actor": actor, "address": address, "detail": detail }).to_string();
         // the seq is written first, so a reader can skip lines without parsing them
         let line = format!("{{\"seq\":{seq},{}", &rest[1..]);
-        let path = self.dir.join(format!("{day}.jsonl"));
-        self.roll(&path, day);
+        let lane = if event.starts_with("security.") { &self.sec_dir } else { &self.dir };
+        let path = lane.join(format!("{day}.jsonl"));
+        self.roll(lane, &path, day);
         let mut o = std::fs::OpenOptions::new();
         o.create(true).append(true);
         #[cfg(unix)]
@@ -226,18 +261,18 @@ impl Audit {
     }
 
     /// A day's newest file that has reached [`PART_BYTES`] becomes an older part and a new one starts; a day over [`DAY_BYTES`] loses its oldest parts.
-    fn roll(&self, path: &Path, day: &str) {
+    fn roll(&self, lane: &Path, path: &Path, day: &str) {
         if std::fs::symlink_metadata(path).map_or(0, |m| m.len()) < PART_BYTES {
             return;
         }
-        let next = day_files(&self.dir)
+        let next = day_files(lane)
             .iter()
             .filter(|(d, _, _)| d == day)
             .filter_map(|(_, p, _)| p.file_name()?.to_str()?.strip_suffix(".jsonl")?.split_once('.')?.1.parse::<u32>().ok())
             .max()
             .map_or(1, |n| n + 1);
-        let _ = std::fs::rename(path, self.dir.join(format!("{day}.{next}.jsonl")));
-        let mut mine: Vec<(PathBuf, u64)> = day_files(&self.dir).into_iter().filter(|(d, _, _)| d == day).map(|(_, p, n)| (p, n)).collect();
+        let _ = std::fs::rename(path, lane.join(format!("{day}.{next}.jsonl")));
+        let mut mine: Vec<(PathBuf, u64)> = day_files(lane).into_iter().filter(|(d, _, _)| d == day).map(|(_, p, n)| (p, n)).collect();
         let mut total: u64 = mine.iter().map(|f| f.1).sum();
         while total > DAY_BYTES && mine.len() > 1 {
             let (p, n) = mine.remove(0);
@@ -247,10 +282,15 @@ impl Audit {
         }
     }
 
-    /// Removes days older than 90, then the oldest days while the folder holds more than 5 MB. The day being written stays.
+    /// Removes days older than 90, then the oldest days while a lane holds more than its share of 5 MB. The day being written stays.
     pub fn prune(&self, today: &str) {
+        Self::prune_lane(&self.dir, today, MAX_BYTES - SECURITY_BYTES);
+        Self::prune_lane(&self.sec_dir, today, SECURITY_BYTES);
+    }
+
+    fn prune_lane(dir: &Path, today: &str, cap: u64) {
         let Ok(today_date) = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d") else { return };
-        let mut files = day_files(&self.dir);
+        let mut files = day_files(dir);
         files.retain(|(day, path, _)| {
             let old = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").is_ok_and(|d| (today_date - d).num_days() > KEEP_DAYS);
             if old {
@@ -260,7 +300,7 @@ impl Audit {
         });
         let mut total: u64 = files.iter().map(|f| f.2).sum();
         for (day, path, size) in &files {
-            if total <= MAX_BYTES || day == today {
+            if total <= cap || day == today {
                 break;
             }
             if std::fs::remove_file(path).is_ok() {
@@ -269,29 +309,33 @@ impl Audit {
         }
     }
 
-    /// The records after `since`, oldest first.
+    /// The records after `since`, oldest first (the two lanes merged by seq).
     pub fn read(&self, since: u64, limit: usize) -> Page {
         let limit = limit.clamp(1, MAX_LIMIT);
         let head = self.head();
-        let mut events = vec![];
-        let mut oldest = None;
-        let mut more = false;
-        'files: for (_, path, _) in day_files(&self.dir) {
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
-            for l in text.lines() {
-                let Some(seq) = quick_seq(l) else { continue };
-                oldest.get_or_insert(seq);
-                if seq > since {
-                    if events.len() >= limit {
-                        more = true;
-                        break 'files;
+        let mut found: Vec<(u64, String)> = vec![];
+        let mut oldest: Option<u64> = None;
+        for lane in [&self.dir, &self.sec_dir] {
+            for (_, path, _) in day_files(lane) {
+                let Ok(text) = std::fs::read_to_string(&path) else { continue };
+                let mut first = true;
+                for l in text.lines() {
+                    let Some(seq) = quick_seq(l) else { continue };
+                    if first {
+                        oldest = Some(oldest.map_or(seq, |o| o.min(seq)));
+                        first = false;
                     }
-                    if let Ok(v) = serde_json::from_str::<Value>(l) {
-                        events.push(v);
+                    if seq > since {
+                        found.push((seq, l.to_string()));
                     }
                 }
             }
         }
+        found.sort_by_key(|f| f.0);
+        let more = found.len() > limit;
+        found.truncate(limit);
+        let events: Vec<Value> = found.iter().filter_map(|(_, l)| serde_json::from_str(l).ok()).collect();
+        // a gap: the oldest record kept is after the first one wanted (and it is not that the lanes started at different times)
         let gap = oldest.filter(|o| since + 1 < *o && since < head).map(|o| (since + 1, o - 1));
         Page { epoch: self.epoch.clone(), head, events, gap, more }
     }
@@ -470,6 +514,63 @@ mod tests {
         a.append("security.login", Some(&who), Some("10.0.0.2"), json!({}));
         a.append("security.login", Some(&who), Some("10.0.0.2"), json!({}));
         assert_eq!(a.read(0, 10).events.len(), 5);
+    }
+
+    #[test]
+    fn a_flood_of_allowed_requests_cannot_push_a_security_record_out_or_fill_the_day() {
+        let d = tmp("sec-lane");
+        let a = Audit::open(&d);
+        let who = actor();
+        let first = a.append("security.password_set", Some(&who), Some("10.0.0.2"), json!({}));
+        let token = a.append("security.token_made", Some(&who), Some("10.0.0.2"), json!({}));
+        assert_eq!((first, token), (1, 2));
+        // a device token repeats an allowed request six thousand times: thirty are written, the rest are counted
+        let mut written = 0;
+        for _ in 0..6000 {
+            let before = a.head();
+            a.append("request", Some(&who), Some("10.0.0.9"), json!({ "path": "/api/mount/auto-site-time", "status": 200 }));
+            if a.head() > before {
+                written += 1;
+            }
+        }
+        assert_eq!(written, ALLOWED_PER_WINDOW as usize, "an actor's allowed requests are written {ALLOWED_PER_WINDOW} a minute");
+        // and even a flood that gets past the throttle (here: written directly) only rewrites its own lane
+        let big = "x".repeat(2000);
+        let now = chrono::Utc::now();
+        for i in 0..1200 {
+            a.append_at(now, "2026-12-15", "request", None, None, json!({ "i": i, "pad": big }));
+        }
+        a.prune("2026-12-15");
+        let p = a.read(0, 5000);
+        let events: Vec<&str> = p.events.iter().filter_map(|e| e["event"].as_str()).collect();
+        assert!(events.contains(&"security.password_set") && events.contains(&"security.token_made"), "the security records are still there");
+        assert!(p.events.windows(2).all(|w| w[0]["seq"].as_u64() < w[1]["seq"].as_u64()), "the two lanes are merged in order");
+        assert!(p.gap.is_none() || p.events[0]["event"] == "security.password_set");
+    }
+
+    #[test]
+    fn an_actor_is_one_whatever_the_address_and_the_table_evicts_the_oldest() {
+        let d = tmp("actor-key");
+        let a = Audit::open(&d);
+        let who = actor();
+        let first = a.append("request", Some(&who), Some("10.0.0.1"), json!({ "path": "/api/audit", "status": 403 }));
+        for i in 0..200 {
+            a.append("request", Some(&who), Some(&format!("10.1.{}.{}", i / 200, i % 200)), json!({ "path": "/api/audit", "status": 403 }));
+        }
+        assert_eq!(a.head(), first, "one device from 200 addresses wrote one record");
+        // many actors: the table stays bounded and never forgets the whole of it at once
+        for i in 0..(RECENT_MAX + 300) {
+            let other = Actor { kind: "token".into(), id: Some(format!("t_{i}")), label: "x".into(), role: "device".into() };
+            a.append("request", Some(&other), None, json!({ "status": 403 }));
+        }
+        assert!(a.recent_len() <= RECENT_MAX);
+        assert!(a.recent_len() > RECENT_MAX / 2, "the oldest entries go one at a time, not the table");
+        // with no actor the client counts by its /64
+        let before = a.head();
+        for i in 0..20 {
+            a.append("security.login_failed", None, Some(&format!("2001:db8:5:5:{i:x}::1")), json!({ "count": i }));
+        }
+        assert_eq!(a.head(), before + 1, "twenty addresses of one /64 are one client");
     }
 
     #[test]
