@@ -105,6 +105,8 @@ jobs:
         run: python3 scripts/test_skyctl_mcp.py
       - name: The diagnostic collector (what it removes, that a bare machine still gives a bundle)
         run: python3 scripts/test_skyctl_diag.py
+      - name: The engine-split tools (check-move, move, where: a hand-made move passes, a hand-made edit fails)
+        run: python3 scripts/test_refactor_tools.py
 
   unit:
     name: Unit tests
