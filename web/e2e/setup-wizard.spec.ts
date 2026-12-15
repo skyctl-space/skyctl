@@ -1,0 +1,153 @@
+import { expect, Page, test } from '@playwright/test'
+import { resetSimulators } from './reset'
+
+// The first-run wizard (ADR 0060 to 0063): a Modal that opens on a box whose setup is not done, resumes from the step kept on the box, can be skipped
+// everywhere, and never shows on a box that is done. The state of the box is put back with the test route (the real route never moves backward).
+// The location hop's routes (`/api/site/handshake*`) are not in this server yet: the nonce check is answered by the test.
+const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
+const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
+const setStep = (page: Page, step: string) => post(page, '/debug/sim-box-setup', { step })
+const wizard = (page: Page) => page.getByRole('dialog', { name: 'Set up SkyCtl', exact: true })
+const boxState = async (page: Page) => (await (await page.request.get('/api/box')).json()) as { name: string; setup: { step: string } }
+
+test.beforeEach(async ({ page }) => { await resetSimulators(page); await put(page, '/ui', { key: 'ui.tour_seen', value: true }); await setStep(page, 'name') })
+// every other test file runs on a box that is done
+test.afterEach(async ({ page }) => { await setStep(page, 'done'); await put(page, '/site', { latitude: 40, longitude: -105 }) })
+
+test('a new box opens the wizard at the welcome screen and walks name, mode and place to the end', async ({ page }) => {
+  await page.goto('/')
+  await expect(wizard(page)).toBeVisible()
+  await expect(page.getByTestId('setup-welcome')).toContainText('Welcome to SkyCtl')
+  await expect(page.getByTestId('setup-welcome')).toContainText('This box is new')
+  await page.getByRole('button', { name: 'Start setup' }).click()
+
+  // the name: empty greys Next with its reason
+  const name = page.getByLabel('Name', { exact: true })
+  await expect(name).toBeVisible()
+  await name.fill('')
+  const next = page.getByRole('button', { name: 'Next', exact: true })
+  await expect(next).toBeDisabled()
+  await expect(page.locator(`[id="${await next.getAttribute('aria-describedby')}"]`)).toContainText('Give it a name.')
+  await name.fill('Garden scope')
+  await expect(page.getByText('12 of 40')).toBeVisible()
+  // nothing sticks out sideways, even at 320 px
+  await page.setViewportSize({ width: 320, height: 640 })
+  expect(await page.getByTestId('setup-name').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+  await next.click()
+
+  // the mode: Deep sky is shown, greyed, with its reason
+  await expect(page.getByTestId('setup-mode')).toBeVisible()
+  const deep = page.getByRole('radio', { name: 'Deep sky' })
+  await expect(deep).toBeDisabled()
+  await expect(page.locator(`[id="${await deep.getAttribute('aria-describedby')}"]`)).toContainText('Not supported yet')
+  await expect(page.getByRole('radio', { name: 'Solar and planetary' })).toBeChecked()
+  expect((await boxState(page)).name).toBe('Garden scope')
+  expect((await boxState(page)).setup.step).toBe('mode')
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+
+  // the place: typed numbers are checked, then used
+  await expect(page.getByTestId('setup-place')).toBeVisible()
+  await page.getByTestId('setup-type-it').click()
+  await page.getByLabel('Latitude (N)').fill('95')
+  await page.getByLabel('Longitude (E)').fill('abc')
+  await page.getByRole('button', { name: 'Use these numbers' }).click()
+  await expect(page.getByText('Latitude is between -90 and 90.')).toBeVisible()
+  await expect(page.getByText('I could not read that.')).toBeVisible()
+  await page.getByLabel('Latitude (N)').fill('40 N')
+  await page.getByLabel('Longitude (E)').fill('105 W')
+  await page.getByRole('button', { name: 'Use these numbers' }).click()
+  await expect(page.getByTestId('setup-site')).toContainText('40.0000, -105.0000')
+  expect((await boxState(page)).setup.step).toBe('location')
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+
+  // done: what was set, one next step
+  await expect(page.getByTestId('setup-done')).toContainText('Garden scope is ready')
+  await expect.poll(async () => (await boxState(page)).setup.step).toBe('done')
+  await page.getByRole('button', { name: 'Open the Camera tab' }).click()
+  await expect(wizard(page)).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: /^Camera/ })).toHaveAttribute('aria-selected', 'true')
+  // and it does not come back
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
+  await expect(wizard(page)).toHaveCount(0)
+})
+
+test('it resumes at the step kept on the box, after a reload and on another device', async ({ page, browser }) => {
+  await setStep(page, 'mode')
+  await page.goto('/')
+  await expect(page.getByTestId('setup-mode')).toBeVisible()
+  await page.reload()
+  await expect(page.getByTestId('setup-mode')).toBeVisible()
+  const other = await browser.newContext({ baseURL: new URL(page.url()).origin, locale: 'en-US' })
+  const p2 = await other.newPage()
+  await p2.goto('/')
+  await expect(p2.getByTestId('setup-mode')).toBeVisible()
+  await other.close()
+  await setStep(page, 'location')
+  await page.reload()
+  await expect(page.getByTestId('setup-place')).toBeVisible()
+})
+
+test('Skip on the place step finishes without a site; Not now closes the wizard on this phone and Settings > Box finishes it', async ({ page }) => {
+  await setStep(page, 'location')
+  await page.goto('/')
+  await expect(page.getByTestId('setup-place')).toBeVisible()
+  await page.getByRole('button', { name: 'Skip', exact: true }).click()
+  await expect(page.getByTestId('setup-done')).toBeVisible()
+  await expect.poll(async () => (await boxState(page)).setup.step).toBe('done')
+  await page.getByRole('button', { name: 'Open the Camera tab' }).click()
+  await expect(wizard(page)).toHaveCount(0)
+
+  // a second box state: Not now, then a reload does not ask again; Finish setup opens it at the step
+  await setStep(page, 'mode')
+  await page.reload()
+  await expect(page.getByTestId('setup-mode')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(wizard(page)).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
+  await expect(wizard(page)).toHaveCount(0)
+  await page.goto('/#settings/box')
+  await page.getByTestId('box-setup').click()
+  await expect(page.getByTestId('setup-mode')).toBeVisible()
+  await expect(page.getByTestId('setup-wizard')).not.toHaveAttribute('data-rerun', 'true')
+})
+
+test('the welcome screen says Not now and leaves the box untouched', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('setup-welcome')).toBeVisible()
+  await page.getByRole('button', { name: 'Not now' }).click()
+  await expect(wizard(page)).toHaveCount(0)
+  expect((await boxState(page)).setup.step).toBe('name')
+})
+
+test('a box that is done never shows the wizard', async ({ page }) => {
+  await setStep(page, 'done')
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
+  await expect(wizard(page)).toHaveCount(0)
+})
+
+test('the phone comes back from the location page: a number the box did not issue sets nothing; a confirmed one sets the site only on Use', async ({ page }) => {
+  await setStep(page, 'location')
+  await put(page, '/site', { latitude: 40, longitude: -105 })
+  // a forged nonce: the box says no
+  await page.route('**/api/site/handshake/check', (r) => r.fulfill({ json: { ok: false } }))
+  await page.goto('/?hop=1#site=12.5,-45.25,30&n=forged')
+  await expect(page.getByTestId('setup-place')).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('not issued by this box')
+  await expect(page.getByTestId('setup-confirm')).toHaveCount(0)
+  expect(new URL(page.url()).hash).toBe('') // the numbers are out of the address bar
+  expect((await (await page.request.get('/api/status')).json()).site).toMatchObject({ latitude: 40, longitude: -105 })
+  // a nonce the box issued: the numbers are shown, and nothing changes until Use
+  await page.unroute('**/api/site/handshake/check')
+  await page.route('**/api/site/handshake/check', (r) => r.fulfill({ json: { ok: true } }))
+  await page.goto('/?hop=2#site=12.5,-45.25,30&n=good')
+  await expect(page.getByTestId('setup-confirm')).toBeVisible()
+  await expect(page.getByTestId('cand-lat')).toContainText('12.5000')
+  await expect(page.getByTestId('cand-lon')).toContainText('-45.2500')
+  expect((await (await page.request.get('/api/status')).json()).site).toMatchObject({ latitude: 40, longitude: -105 })
+  await page.getByRole('button', { name: 'Use this site' }).click()
+  await expect(page.getByTestId('setup-site')).toContainText('12.5000, -45.2500')
+  expect((await (await page.request.get('/api/status')).json()).site).toMatchObject({ latitude: 12.5, longitude: -45.25 })
+})

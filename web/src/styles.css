@@ -420,6 +420,30 @@ input[aria-invalid='true'] { border-color: var(--bad); }
   .modal-panel { position: relative; inset: auto; width: min(40rem, 92vw); height: min(44rem, 88vh); border: 1px solid var(--line); border-radius: 12px; }
 }
 .btnrow.wrap { flex-wrap: wrap; }
+/* the first-run wizard (a Modal: a full-screen sheet on a phone, a centred two-column panel on a wide screen) */
+.wiz { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.wiz .modal-view { min-width: 0; }
+.wiz-steps { display: none; list-style: none; margin: 0; padding: 1rem .75rem; border-right: 1px solid var(--line-soft); }
+.wiz-steps li { display: flex; align-items: center; gap: .6rem; padding: .55rem .5rem; border-radius: 8px; color: var(--muted); }
+.wiz-steps li[aria-current='step'] { background: var(--raised); color: var(--fg); font-weight: 700; }
+.wiz-n { flex: none; width: 1.6rem; height: 1.6rem; display: inline-grid; place-items: center; border: 1.5px solid var(--control-line); border-radius: 50%; font-size: .8rem; }
+.wiz-steps li.is-done .wiz-n { border-color: var(--ok); color: var(--ok); }
+.wiz-h { font-size: 1.2rem; text-transform: none; letter-spacing: 0; color: var(--fg); margin: .25rem 0 .5rem; outline: none; }
+.wiz-sub { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 1.1rem 0 .2rem; }
+.wiz-progress { color: var(--muted); font-size: .85rem; margin: .5rem 0 0; }
+.wiz-host { font-size: 1.4rem; font-weight: 750; overflow-wrap: anywhere; margin: .25rem 0; }
+.wiz-list-plain { padding-left: 1.2rem; margin: .5rem 0; }
+.wiz-link { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--accent); font-weight: 650; }
+.wiz-site { margin: .5rem 0; font-weight: 650; overflow-wrap: anywhere; }
+.wiz-time { margin: .75rem 0; padding-top: .5rem; border-top: 1px solid var(--line-soft); }
+.wiz .settings-facts dd a { overflow-wrap: anywhere; }
+.wiz .modal-foot .gate-why { margin: 0 0 .4rem; }
+@media (min-width: 900px) and (min-height: 600px) {
+  .modal-panel.wizard { width: min(52rem, 94vw); }
+  .wiz { grid-template-columns: 14rem minmax(0, 1fr); }
+  .wiz-steps { display: block; }
+  .wiz-progress { display: none; }
+}
 button.danger-outline { border-color: var(--bad); }
 .fratio { font-weight: 700; color: var(--fg); }
 

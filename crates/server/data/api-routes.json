@@ -505,6 +505,13 @@
  },
  {
   "method": "POST",
+  "path": "/api/debug/sim-box-setup",
+  "tag": "test",
+  "summary": "Test hook: puts the first-run setup back to a step (backward too).",
+  "description": "Test hook, test routes only: {step: \"name\"|\"mode\"|\"location\"|\"done\"} sets the first-run setup step, backward too (the real route refuses that), and forgets the name unless the step is `done`. Answers like `GET /api/box`."
+ },
+ {
+  "method": "POST",
   "path": "/api/debug/sim-power",
   "tag": "test",
   "summary": "Test hook (simulated camera only): what the power readings say.",

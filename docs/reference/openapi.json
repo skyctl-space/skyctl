@@ -6347,6 +6347,48 @@
         "x-safety": "debug"
       }
     },
+    "/api/debug/sim-box-setup": {
+      "post": {
+        "description": "Test hook, test routes only: {step: \"name\"|\"mode\"|\"location\"|\"done\"} sets the first-run setup step, backward too (the real route refuses that), and forgets the name unless the step is `done`. Answers like `GET /api/box`.",
+        "operationId": "post_api_debug_sim_box_setup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Test hook: puts the first-run setup back to a step (backward too).",
+        "tags": [
+          "test"
+        ],
+        "x-safety": "test"
+      }
+    },
     "/api/debug/sim-camera-drop": {
       "post": {
         "description": "test hook, simulated camera only: it drops as if unplugged (used to test that tracking and guiding start again by themselves)",

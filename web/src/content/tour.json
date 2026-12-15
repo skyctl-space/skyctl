@@ -132,7 +132,7 @@
         {
           "id": "settings",
           "title": "Settings",
-          "text": "The gear opens Settings: the box's name and mode, security, language, where it saves, the site and the clock, power, and help and records. Things that change what a recording does are greyed while one runs.",
+          "text": "The gear opens Settings: the box's name, mode and address (and the first-run setup, to run again), security, language, where it saves, the site and the clock, power, and help and records. Things that change what a recording does are greyed while one runs.",
           "target": "[data-tour='settings-gear']"
         },
         {

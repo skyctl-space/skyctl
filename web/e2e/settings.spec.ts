@@ -72,11 +72,13 @@ test('an id nobody registered opens the list and says nothing; the old More ids 
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('Box and Security say what they are today, with no invented controls', async ({ page }) => {
+test('Box has its name, mode and number; Security says what it is today, with no invented controls', async ({ page }) => {
   await page.goto('/#settings/box')
   const box = page.getByTestId('box-page')
   await expect(box).toContainText('Solar and planetary')
-  await expect(box).toContainText('when the setup arrives')
+  await expect(page.getByTestId('box-name')).not.toHaveValue('')
+  await expect(box.getByRole('button', { name: 'Run setup again' })).toBeVisible()
+  await expect(box).not.toContainText('when the setup arrives')
   await page.goto('/#settings/security')
   const sec = page.getByTestId('security-page')
   await expect(sec).toContainText('/etc/default/skyctl')
