@@ -1170,6 +1170,41 @@
   "description": "Renames the host name through systemd-hostnamed: `{\"hostname\": \"skyctl-1a2b\"}` (lower case letters, digits and hyphens, 1 to 63; left out, the default `skyctl-` and 4 characters of the box id). Refused with 409 while a recording runs, and for a host name the person chose (only a stock default such as `raspberrypi`, or a name another host on the network already holds, is renamed). Answer `{hostname, mdns_name}`; the old name stops answering, so the page reloads at the new one."
  },
  {
+  "method": "GET",
+  "path": "/api/box/time",
+  "tag": "read",
+  "summary": "The box's time zone, clock and whether the clock is synchronised, read now.",
+  "description": "`{tz, utc_offset_s, unix_ms, ntp_synchronized}`, read now from the system (`tz` and `utc_offset_s` are null where the system names no zone, `ntp_synchronized` null where unknown)."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/box/timezone",
+  "tag": "settings",
+  "summary": "Sets the box's time zone (an IANA name such as Europe/Paris), for example from the phone's.",
+  "description": "`{\"tz\": \"Europe/Paris\"}`; the zone must be one the system lists (400 `error.box.timezone_unknown`) and no recording may run (409 `error.box.timezone_while_recording`); 403 `error.box.time_denied` when the polkit rule is missing. Answer `{tz}`; `status.server_tz` follows."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/box/clock",
+  "tag": "settings",
+  "summary": "Sets the box's clock from the phone, only when the box is not synchronised and nothing is running.",
+  "description": "`{\"unix_ms\": 1800000000000}`; refused with 409 `error.box.clock_synchronised` when the system clock is synchronised (NTP), 409 `error.box.clock_busy` while a recording, a sequence, the tracker or the guider runs, 400 `error.box.clock_invalid` for a time before 2024 or after 2099; 403 `error.box.time_denied` when the polkit rule is missing. Answer `{unix_ms}`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/site/handshake",
+  "tag": "settings",
+  "summary": "Starts the location hop: a single-use code (10 minutes) and the addresses the helper page may return to.",
+  "description": "`{nonce, expires_in: 600, return_urls: [..]}` (ADR 0062). The nonce is kept in memory only and lost at a restart. The return addresses are the one this request came in on, the box's .local name and its address on the network, each only if it is a private, link-local, tailnet, loopback or .local address."
+ },
+ {
+  "method": "POST",
+  "path": "/api/site/handshake/check",
+  "tag": "settings",
+  "summary": "Confirms a location-hop code once: {ok: true}, then {ok: false}.",
+  "description": "`{\"nonce\"}` answers `{ok: true}` once for a code made by `POST /api/site/handshake` less than 10 minutes ago, else `{ok: false}`; always a 200, so a prober learns nothing. It applies nothing: the position is saved by the existing `PUT /api/site` after the person taps Use."
+ },
+ {
   "method": "POST",
   "path": "/api/auth/login",
   "tag": "security",
