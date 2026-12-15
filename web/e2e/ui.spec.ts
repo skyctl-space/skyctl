@@ -493,10 +493,8 @@ test('a recording can be paused and resumed, and ended', async ({ page }) => {
   expect((await status()).paused).toBe(false)
   await page.getByRole('button', { name: 'Pause' }).click()
   await expect.poll(async () => (await status()).paused, { timeout: 15_000 }).toBe(true)
-  await page.getByRole('button', { name: 'End recording' }).click() // asks first; what was recorded is kept
-  await expect(page.getByRole('alertdialog', { name: 'End the recording?' })).toBeVisible()
-  await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Keep it paused' })).toBeFocused()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'End recording' }).click()
+  await page.getByRole('button', { name: 'End recording' }).click() // one click: ending a paused recording loses nothing, so there is no second prompt
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await expect.poll(async () => (await status()).paused, { timeout: 10_000 }).toBe(false)
 })
 
