@@ -97,6 +97,7 @@ function PasswordBlock({ open }: { open: boolean }) {
   const [next, setNext] = useState('')
   const [ask, setAsk] = useState(false)
   const [done, setDone] = useState<null | 'set' | 'changed'>(null)
+  const [counts, setCounts] = useState<null | { sessions: number; tokens: number }>(null)
   const [bad, setBad] = useState<string | null>(null)
   const act = useAction()
   const short = [...next].length < MIN_PASSWORD
@@ -104,6 +105,8 @@ function PasswordBlock({ open }: { open: boolean }) {
     setBad(null)
     const r = await authCall('PUT', '/auth/password', open ? { new: next } : { new: next, current })
     if (r.ok) {
+      const rv = (r.data as { revoked?: { sessions?: number; tokens?: number } }).revoked
+      setCounts(!open && rv && typeof rv.sessions === 'number' && typeof rv.tokens === 'number' ? { sessions: rv.sessions, tokens: rv.tokens } : null)
       setDone(open ? 'set' : 'changed'); setCurrent(''); setNext(''); setAsk(false)
       await refreshAuth() // the one who set it holds a session already: nothing asks again
       return
@@ -133,7 +136,7 @@ function PasswordBlock({ open }: { open: boolean }) {
         </div>
       )}
       {short && next.length === 0 ? null : short && <p className="hint-text gate-why" id="pw-why" role="note">{t('access.at_least', { count: MIN_PASSWORD })}</p>}
-      {done && <p className="hint-text" role="status" data-testid="password-done">{done === 'set' ? t('access.password_set_done') : t('access.password_changed_done')}</p>}
+      {done && <p className="hint-text" role="status" data-testid="password-done">{done === 'set' ? t('access.password_set_done') : counts ? t('access.password_changed_counts', counts) : t('access.password_changed_done')}</p>}
       <ErrorLine error={act.err} />
     </div>
   )

@@ -3278,7 +3278,7 @@
   "access.change_and_sign_out": "Cambiarla y cerrar las otras sesiones",
   "access.change_hint": "Escriba la contraseña actual y luego la nueva.",
   "access.change_password": "Cambiar la contraseña",
-  "access.change_signs_out": "Cambiar la contraseña cierra la sesión de todos los demás dispositivos. Tendrán que iniciar sesión con la contraseña nueva o añadirse de nuevo. Este dispositivo sigue conectado.",
+  "access.change_signs_out": "Se cierra la sesión de los otros dispositivos y se anulan todos los tokens. Este dispositivo sigue conectado. Los scripts y el servidor MCP necesitan un token nuevo.",
   "access.chip_no_password": "Sin contraseña · Poner una",
   "access.chip_title": "Cualquiera en esta red puede controlar el telescopio. Ponga una contraseña en Ajustes, Seguridad.",
   "access.claim_failed": "Ese código ha caducado o no es correcto. Pida uno nuevo en el otro dispositivo.",
@@ -3363,7 +3363,7 @@
   "access.pair_waiting": "Esperando al dispositivo.",
   "access.pair_works_for": "Sirve durante {minutes}:{seconds}; después caduca.",
   "access.password": "Contraseña",
-  "access.password_changed_done": "Contraseña cambiada. Se cerró la sesión de los otros dispositivos.",
+  "access.password_changed_done": "Contraseña cambiada. Se cerró la sesión de los otros dispositivos y se anularon todos los tokens.",
   "access.password_is_set": "Hay una contraseña puesta.",
   "access.password_not_saved": "No se pudo guardar la contraseña: {reason}. No cambió nada.",
   "access.password_set_done": "Contraseña puesta. Este dispositivo tiene la sesión iniciada.",
@@ -3437,5 +3437,6 @@
   "setup.step_phone": "Póngala en su teléfono",
   "access.box_locked": "Esta caja está bloqueada: no pudo leer su archivo de contraseña, así que rechaza todos los inicios de sesión.",
   "access.box_locked_more": "Alguien junto a la caja puede recuperarla con un código de restablecimiento. Nada más de lo que escriba aquí funcionará.",
-  "access.set_password_first": "Ponga primero una contraseña."
+  "access.set_password_first": "Ponga primero una contraseña.",
+  "access.password_changed_counts": "Contraseña cambiada. Sesiones cerradas: {sessions} dispositivos y {tokens} tokens. Los scripts necesitan un token nuevo."
 }

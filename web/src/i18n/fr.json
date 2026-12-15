@@ -3304,7 +3304,7 @@
   "access.change_and_sign_out": "La changer et déconnecter les autres",
   "access.change_hint": "Saisissez le mot de passe actuel, puis le nouveau.",
   "access.change_password": "Changer le mot de passe",
-  "access.change_signs_out": "Changer le mot de passe déconnecte tous les autres appareils. Ils devront se reconnecter avec le nouveau mot de passe, ou être ajoutés de nouveau. Cet appareil reste connecté.",
+  "access.change_signs_out": "Les autres appareils et tous les jetons sont déconnectés. Cet appareil reste connecté. Les scripts et le serveur MCP ont besoin d'un nouveau jeton.",
   "access.chip_no_password": "Pas de mot de passe · En définir un",
   "access.chip_title": "Toute personne sur ce réseau peut commander le télescope. Définissez un mot de passe dans Réglages, Sécurité.",
   "access.claim_failed": "Ce code a expiré ou n'est pas correct. Demandez-en un nouveau sur l'autre appareil.",
@@ -3389,7 +3389,7 @@
   "access.pair_waiting": "En attente de l'appareil.",
   "access.pair_works_for": "Valable pendant {minutes}:{seconds}, puis il expire.",
   "access.password": "Mot de passe",
-  "access.password_changed_done": "Mot de passe changé. Les autres appareils ont été déconnectés.",
+  "access.password_changed_done": "Mot de passe changé. Les autres appareils et tous les jetons ont été déconnectés.",
   "access.password_is_set": "Un mot de passe est défini.",
   "access.password_not_saved": "Impossible d'enregistrer le mot de passe : {reason}. Rien n'a changé.",
   "access.password_set_done": "Mot de passe défini. Cet appareil est connecté.",
@@ -3463,5 +3463,6 @@
   "setup.step_phone": "Mettez-la sur votre téléphone",
   "access.box_locked": "Ce boîtier est verrouillé : il n'a pas pu lire son fichier de mot de passe, donc il refuse toute connexion.",
   "access.box_locked_more": "Une personne près du boîtier peut le récupérer avec un code de réinitialisation. Rien d'autre de ce que vous saisirez ici ne fonctionnera.",
-  "access.set_password_first": "Définissez d'abord un mot de passe."
+  "access.set_password_first": "Définissez d'abord un mot de passe.",
+  "access.password_changed_counts": "Mot de passe changé. Déconnectés : {sessions} appareils et {tokens} jetons. Les scripts ont besoin d'un nouveau jeton."
 }

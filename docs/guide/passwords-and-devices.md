@@ -17,7 +17,7 @@ A device that opens Security sees the same page with the Admin-only controls **g
 
 Security, **Password**: type one (at least 8 characters; the box refuses the most common ones), tap **Set password**. **Show** reveals what you typed: there is no second field to retype it. You are signed in as soon as it is saved. The chip, the dot and the status-bar advice go away.
 
-To **change** it, type the current password and the new one. Before you confirm, the page says what a change does: **every other device is signed out** and must sign in again with the new password or be added again. The device you are using stays signed in.
+To **change** it, type the current password and the new one. Before you confirm, the page says what a change does: **every other device and every token is signed out**. Devices must sign in again with the new password or be added again, and scripts and the MCP server need a new token. The device you are using stays signed in.
 
 On a plain `http://` page the password is not encrypted while you type it. That is normal on your own network. Away from home, do not open the box to the internet: use remote access (a separate page when it arrives).
 

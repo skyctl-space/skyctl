@@ -111,7 +111,7 @@ test('changing the password says what happens to the other devices before it ask
   await block.getByLabel('Current password').fill('the old password')
   await block.getByLabel('New password').fill('the new password')
   await block.getByRole('button', { name: 'Change password' }).click()
-  await expect(block.getByTestId('password-confirm')).toContainText('signs out every other device')
+  await expect(block.getByTestId('password-confirm')).toContainText('Other devices and every token are signed out')
 })
 
 test('Add a device shows the digits first, the QR code behind a button at night, a countdown, the live connection and a new code', async ({ page }) => {

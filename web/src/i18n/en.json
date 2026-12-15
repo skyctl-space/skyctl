@@ -3013,7 +3013,7 @@
   "access.change_and_sign_out": "Change it and sign the others out",
   "access.change_hint": "Type the current password, then the new one.",
   "access.change_password": "Change password",
-  "access.change_signs_out": "Changing the password signs out every other device. They must sign in again with the new password, or be added again. This device stays signed in.",
+  "access.change_signs_out": "Other devices and every token are signed out. This device stays signed in. Scripts and the MCP server need a new token.",
   "access.chip_no_password": "No password · Set one",
   "access.chip_title": "Anyone on this network can control the telescope. Set a password in Settings, Security.",
   "access.claim_failed": "That code has expired or is not right. Ask for a new one on the other device.",
@@ -3098,7 +3098,7 @@
   "access.pair_waiting": "Waiting for the device.",
   "access.pair_works_for": "Works for {minutes}:{seconds}, then it expires.",
   "access.password": "Password",
-  "access.password_changed_done": "Password changed. The other devices were signed out.",
+  "access.password_changed_done": "Password changed. The other devices and every token were signed out.",
   "access.password_is_set": "A password is set.",
   "access.password_not_saved": "Could not save the password: {reason}. Nothing changed.",
   "access.password_set_done": "Password set. This device is signed in.",
@@ -3172,5 +3172,6 @@
   "setup.step_phone": "Put it on your phone",
   "access.box_locked": "This box is locked: it could not read its password file, so it refuses every sign-in.",
   "access.box_locked_more": "Someone at the box can recover it with a reset code. Nothing else you type here will work.",
-  "access.set_password_first": "Set a password first."
+  "access.set_password_first": "Set a password first.",
+  "access.password_changed_counts": "Password changed. Signed out: {sessions} devices and {tokens} tokens. Scripts need a new token."
 }
