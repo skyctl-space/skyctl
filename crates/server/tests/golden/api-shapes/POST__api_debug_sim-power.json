@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/debug/sim-power with a body of keys []",
+  "route": "POST /api/debug/sim-power",
+  "shape": {},
+  "status": 200
+}

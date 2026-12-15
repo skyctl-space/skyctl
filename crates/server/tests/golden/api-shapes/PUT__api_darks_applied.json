@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/darks/applied with a body of keys [\"enabled\"]",
+  "route": "PUT /api/darks/applied",
+  "shape": {},
+  "status": 200
+}

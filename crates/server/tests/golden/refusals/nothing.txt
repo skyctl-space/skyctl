@@ -1,0 +1,27 @@
+# state: nothing; the answer of each guarded command (status class, then the message key of a refusal)
+MountGoto: 400 error.no_mount_connected
+StartFlip: 400 error.no_camera_open
+MountSync: 400 error.no_mount_connected
+OpenCamera: ok
+CloseCamera: ok
+SetRoi: 400 error.no_camera_open
+SetBinning: 400 error.no_camera_open
+SetReadMode: 400 error.no_camera_open
+Calibrate: 400 error.start_tracking_first
+StartGuiding: 400 error.start_tracking_first
+StartTracking: 400 error.no_frame_received_yet
+CaptureSingle: 400 error.no_camera_open
+CaptureSequence: 400 error.no_camera_open
+CaptureBursts: 400 error.no_camera_open
+CaptureLanes: 400 error.no_camera_open
+CaptureFlats: 400 error.no_camera_open
+CaptureProminence: 400 error.no_camera_open
+CaptureDarks: 400 error.no_camera_open
+CaptureFlatDarks: 400 error.no_camera_open
+AutofocusStart: 400 error.no_camera_open_autofocus_judges_the
+FocuserMove: 400 (no key) "no focuser open"
+FocuserSettings: 400 (no key) "no focuser open"
+MountHome: 400 error.no_mount_connected
+MountSearchHome: 400 error.no_mount_connected
+MountSlew: 400 error.no_mount_connected
+MountStop: 400 error.no_mount_connected

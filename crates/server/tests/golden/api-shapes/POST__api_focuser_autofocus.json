@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/focuser/autofocus with a body of keys [\"bursts\", \"points\", \"span\"]",
+  "route": "POST /api/focuser/autofocus",
+  "shape": {},
+  "status": 200
+}

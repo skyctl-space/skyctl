@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/debug/mount-query?what=GU",
+  "route": "GET /api/debug/mount-query",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

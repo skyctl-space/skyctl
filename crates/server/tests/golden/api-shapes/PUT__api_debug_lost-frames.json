@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/debug/lost-frames with a body of keys [\"enabled\"]",
+  "route": "PUT /api/debug/lost-frames",
+  "shape": {},
+  "status": 200
+}

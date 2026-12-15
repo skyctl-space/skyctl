@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/solve/cancel with a body of keys []",
+  "route": "POST /api/solve/cancel",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

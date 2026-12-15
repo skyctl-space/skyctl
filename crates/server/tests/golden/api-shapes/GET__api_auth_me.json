@@ -1,0 +1,12 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/auth/me",
+  "route": "GET /api/auth/me",
+  "shape": {
+    "id": "null",
+    "kind": "string",
+    "label": "string",
+    "role": "string"
+  },
+  "status": 200
+}

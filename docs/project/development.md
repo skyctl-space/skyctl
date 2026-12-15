@@ -7,7 +7,7 @@ crates/     core camera mount tracking capture ring stack server
 web/        React + Vite UI (src/, components/)
 docs/       this documentation (guide/, reference/, project/); docs/adr/ decision records
 packaging/  files of the .deb: systemd unit, udev rule, maintainer scripts, skyctl-user
-scripts/    build-deb.sh, pi-deploy.sh, smoke.sh, sim/ (scenario scripts), analysis/, pi-sampler.py, screenshots.cjs
+scripts/    build-deb.sh, pi-deploy.sh, smoke.sh, local-playwright.sh, sim/ (scenario scripts), analysis/, pi-sampler.py, screenshots.cjs
 .github/    CI (ci.yml) and release (release.yml) workflows
 ```
 
@@ -70,6 +70,24 @@ A flaky test costs everyone a re-run, and a test that is re-run until it passes 
 
 **Which checks a change runs.** The free plan has about 20 concurrent runners and the merge queue gives every queued pull request its own run, so a run starts only the jobs its change can affect: the job *Which checks are needed* reads the changed files with `scripts/ci-scope.sh` (its sample cases: `scripts/test-ci-needs-long-checks.sh`, run by the always-on job *Docs, translations and script checks*). A pull request of documents only runs the docs checks; a web-only one builds the app and runs the smoke and browser tests but no Rust tests or packages; the eclipse simulations need the engine, tracking, guiding, camera or mount files; the install and upgrade tests need packaging files (a merge group runs the installs and one upgrade way per image whenever it builds the packages). A push to main runs everything. A skipped job is not a failure for *CI passed*; a failed one is, and so is one that made others skip (`build`, `changes` and `docs` are in its `needs`). When you add a file that a check reads, add it to the scope script and its test.
 
+### Browser tests on your own machine in a container
+
+`scripts/local-playwright.sh` runs the browser tests (the same specs, the same four shards, the same `--grep-invert @quarantine` and one retry as CI's job *Browser tests, part N of 4*) on a Mac, inside a Linux arm64 container on [Colima](https://github.com/abiosoft/colima), against the real release `skyctl-server` cross-compiled for linux arm64 (simulators only, default features, like CI's build). Use it to see a pull request's browser failures in about ten minutes, before CI, and to re-run only the specs that failed.
+
+```sh
+brew install colima docker && colima start --cpu 4 --memory 8      # once; 4 CPUs leave the Mac usable
+scripts/local-playwright.sh                        # all four shards, one after the other
+scripts/local-playwright.sh --shard 3              # one shard (the one CI named)
+scripts/local-playwright.sh e2e/journal.spec.ts e2e/box-page.spec.ts   # only these specs, phone and desktop projects
+scripts/local-playwright.sh -g "rail" --project phone                  # anything else goes to `npx playwright test`
+```
+
+What it does: it builds the server with `cargo zigbuild --target aarch64-unknown-linux-gnu.2.35` (needs what `scripts/build-deb.sh` needs: the rustup target, zig, cargo-zigbuild; set `SKYCTL_PW_TARGET_DIR` for the cargo target folder) and caches it by a hash of the Rust inputs (`crates`, `Cargo.*`, `docs`, `web/public/devices`), so a web-only change does not rebuild it; `--server PATH` uses a binary you have. It starts a container from `mcr.microsoft.com/playwright:v<version>-noble`, the version read from `web/package-lock.json` so that the browsers are the ones that Playwright expects, sends the sources in as a tar (no folder of the Mac is mounted: Colima shares only the home folder, and virtiofs is slow), runs `npm ci` into a Docker volume named by the hash of the lock file (cached afterwards), builds the web app and runs the shards as a normal user. Reports (`list`, `html`, `json`, traces of failures) are copied to `$SKYCTL_PW_REPORTS/<time>/shard-N/` (default `~/.cache/skyctl-pw/reports`). The tests that needed a retry are listed per shard (`web/scripts/flaky-summary.mjs`, as in CI), and on a failure the script prints the command that runs only the failed spec files. The exit status is the tests'. `--retries N` changes the retry count.
+
+Disk and load: the script refuses to start when the VM has less than 6 GB free (`PW_MIN_FREE_GB`) and says how to prune. Each run removes its container, its temporary folder, older `skyctl-pw-nm-*` volumes and older Playwright images (one image and one node_modules volume stay as the cache), and prints `docker system df` at the end. Run one shard at a time and look at `uptime` first: the VM takes 4 CPUs.
+
+It is not CI: the container is arm64 (CI is amd64) and its fonts and browser build differ, so a pixel or text-width test can fail only here (or only in CI); a failure that shows in both is real, and CI stays the gate.
+
 ### Moving code out of the engine (the split of `engine.rs`, ADR 0068)
 
 The split is done by moves first (no line of code changes), then by seams. Three tools, all in `scripts/`, tested by `python3 scripts/test_refactor_tools.py` (a step of the docs checks in CI):
@@ -102,7 +120,14 @@ Run them with `cargo test -p skyctl-server scenarios_` (they are in the ordinary
 
 **For an agent doing the engine split (or any change that must not change behaviour).** Run `cargo test -p skyctl-server scenarios_` on a clean checkout of the base first (it must pass: if it does not, stop and report, the net is red before you start), then after each move or seam and before you push. A move (`scripts/refactor/move.py`, `check-move.sh`) or a rename that changes ANY golden is wrong until proven otherwise: read the diff the failure prints (the changed lines with one line of context), find the line of your change that caused it and fix the code, not the file. `RECORD_GOLDENS=1` is for a change that is MEANT to alter what the engine does (a feature, a fix, a status field added by another pull request that has merged): re-record, read `git diff crates/server/tests/golden`, and put in the pull request what changed and why, line by line. Never re-record to make a red test green, and never in a refactor pull request. When a scenario fails once and passes on a re-run, it is a flaky normaliser: fix `harness.rs` (what it masks), then re-record and say so, as a separate commit.
 
-**Not covered**: real cameras and mounts, the frame ledger (which lane's setting each frame had: its own step), the API shapes, the web client, the lost-target and dead-reckoning paths, power-off.
+**The API contract (N4).** Two more families of tests in the same folder, with their goldens under `crates/server/tests/golden/`:
+
+- `api-shapes/` (test `api_shapes_every_route_has_its_shape`): one file per route of `crates/server/data/api-routes.json`: the request that was sent, the status code, the content type and the SHAPE of the answer (keys and types, never values; an array is the merge of its elements' shapes, a key missing from some elements is `key?`, a field null in some and not in others is `{"or_null": ..}`). Every route is called once, through the real router (`api::router`, real middleware, real engine), on one fixed simulator state (camera, mount, focuser, filter wheel, rotator and flat cover open, nothing running): the GET routes first, then the others with the body `request_for` gives them, then the routes that close a device. A route whose answer comes from the machine (host name, clock, drives, USB, serial ports) is listed in `HOST` with its reason and records only the status class and the top-level keys; `/api/status` goes through the net's own `host_free`; nothing else is dropped. A route added to `api-routes.json` without a file fails the test with the shape it would have.
+- `refusals/` (tests `refusals_<state>`, `refusals_do_not_depend_on_the_profile`): the guarded commands (the mount's moves, the camera's open, close and settings, the guider, the tracker, the recordings, the focuser, and `Stop motion`) against the states of the engine, one file per state: the status code and the message KEY of each refusal (never the English text). Inside a state, a command that was accepted changes it, so the state is built again before the next command. `Stop motion` must be refused by no state except no device (#481); `STOP_REFUSED_TODAY` in `refusals.rs` lists the states where it is refused today (a known gap that the fix empties). The same commands give the same answers under the five profiles (I18).
+
+Re-record with `RECORD_GOLDENS=1 cargo test -p skyctl-server api_shapes` or `... refusals_`, and read `git diff crates/server/tests/golden`: a changed shape or refusal is an API change and needs its reason in the pull request.
+
+**Not covered**: real cameras and mounts, the frame ledger (which lane's setting each frame had: its own step), the web client, the lost-target and dead-reckoning paths, power-off, a parked mount and a recording that is draining (the matrix cannot reach them on the simulators).
 
 **Branch protection.** Once the repository has moved to the `skyctl-space` organization, the `Main` ruleset is to require the check *CI passed* and a merge queue; the workflow already runs on the `merge_group` event so that is possible. Until then "CI passed" is checked by habit.
 

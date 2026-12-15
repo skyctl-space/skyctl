@@ -1,0 +1,13 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/capture/direct-io with a body of keys [\"enabled\"]",
+  "route": "PUT /api/capture/direct-io",
+  "shape": {
+    "direct_io": {
+      "active": "bool",
+      "problem": "null",
+      "wanted": "bool"
+    }
+  },
+  "status": 200
+}

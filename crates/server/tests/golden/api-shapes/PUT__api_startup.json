@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "PUT /api/startup with a body of keys [\"probe\"]",
+  "route": "PUT /api/startup",
+  "shape": "string",
+  "status": 422
+}

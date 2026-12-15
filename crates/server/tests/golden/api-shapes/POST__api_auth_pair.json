@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/auth/pair with a body of keys []",
+  "route": "POST /api/auth/pair",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 409
+}

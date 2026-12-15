@@ -1,0 +1,13 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/box/time",
+  "route": "GET /api/box/time",
+  "shape": {
+    "ntp_synchronized": "(host)",
+    "tz": "(host)",
+    "unix_ms": "(host)",
+    "utc_offset_s": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "the time zone and the clock of the machine (timedatectl)"
+}

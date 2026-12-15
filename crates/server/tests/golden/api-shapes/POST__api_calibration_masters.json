@@ -1,0 +1,18 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/calibration/masters with a body of keys [\"dry_run\"]",
+  "route": "POST /api/calibration/masters",
+  "shape": {
+    "already_masters": "int",
+    "converted": "int",
+    "dry_run": "bool",
+    "frame_bytes": "int",
+    "frames_removed": "int",
+    "freed": "int",
+    "items": [],
+    "master_bytes_new": "int",
+    "remove_frames": "bool",
+    "skipped": "int"
+  },
+  "status": 200
+}

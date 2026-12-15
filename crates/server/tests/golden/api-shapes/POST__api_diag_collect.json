@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/diag/collect with a body of keys [\"probe\"]",
+  "route": "POST /api/diag/collect",
+  "shape": {
+    "error": "(host)"
+  },
+  "status": "4xx",
+  "top_level_only": "starts the collector unit (answers 400 to the invalid body sent)"
+}

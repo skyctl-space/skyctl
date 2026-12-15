@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/diag/download",
+  "route": "GET /api/diag/download",
+  "shape": {
+    "error": "(host)"
+  },
+  "status": "4xx",
+  "top_level_only": "the diagnostic file (made by the collector)"
+}

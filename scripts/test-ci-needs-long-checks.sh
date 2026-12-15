@@ -43,6 +43,7 @@ scope "false false false false" docs/guide/index.md README.md
 scope "false false false false" docs/project/plan-1.0.md assets/brand/mark.svg mkdocs.yml .github/ISSUE_TEMPLATE/bug_report.md
 scope "false false false false" .github/pull_request_template.md CONTRIBUTING.md AGENTS.md
 scope "false false false false" scripts/ci-needs-long-checks.sh scripts/ci-scope.sh scripts/test-ci-needs-long-checks.sh
+scope "false false false false" scripts/local-playwright.sh
 scope "false false false false" ""
 # the API description is read by a Rust test: not a document
 scope "true true false false" docs/reference/openapi.json

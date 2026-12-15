@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/camera/open with a body of keys [\"driver\", \"id\"]",
+  "route": "POST /api/camera/open",
+  "shape": {},
+  "status": 200
+}

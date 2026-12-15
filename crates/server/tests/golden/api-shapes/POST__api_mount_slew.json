@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/mount/slew with a body of keys [\"axis\", \"speed\"]",
+  "route": "POST /api/mount/slew",
+  "shape": {},
+  "status": 200
+}

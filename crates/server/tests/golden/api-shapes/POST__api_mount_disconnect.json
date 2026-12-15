@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/mount/disconnect with a body of keys []",
+  "route": "POST /api/mount/disconnect",
+  "shape": {},
+  "status": 200
+}

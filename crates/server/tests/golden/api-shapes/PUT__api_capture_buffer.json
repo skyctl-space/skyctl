@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/capture/buffer with a body of keys [\"mb\"]",
+  "route": "PUT /api/capture/buffer",
+  "shape": {},
+  "status": 200
+}

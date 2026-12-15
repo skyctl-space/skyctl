@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/focuser/autofocus/stop with a body of keys []",
+  "route": "POST /api/focuser/autofocus/stop",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

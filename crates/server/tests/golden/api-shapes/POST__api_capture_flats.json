@@ -1,0 +1,13 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/capture/flats with a body of keys [\"frames\"]",
+  "route": "POST /api/capture/flats",
+  "shape": {
+    "level": "float",
+    "level_adjusted": "bool",
+    "level_max": "float",
+    "level_min": "float",
+    "requested_level": "float"
+  },
+  "status": 200
+}

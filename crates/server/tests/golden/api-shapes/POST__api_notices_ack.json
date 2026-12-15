@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/notices/ack with a body of keys []",
+  "route": "POST /api/notices/ack",
+  "shape": {},
+  "status": 200
+}

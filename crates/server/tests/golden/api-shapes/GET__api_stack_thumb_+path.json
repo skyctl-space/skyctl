@@ -1,0 +1,7 @@
+{
+  "content_type": "",
+  "request": "GET /api/stack/thumb/probe.jpg",
+  "route": "GET /api/stack/thumb/*path",
+  "shape": "null",
+  "status": 400
+}

@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/ui",
+  "route": "GET /api/ui",
+  "shape": {},
+  "status": 200
+}

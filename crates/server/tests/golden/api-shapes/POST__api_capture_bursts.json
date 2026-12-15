@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/capture/bursts with a body of keys [\"bursts\", \"frames\", \"interval_s\"]",
+  "route": "POST /api/capture/bursts",
+  "shape": {
+    "buffer_frames": "int",
+    "fits_in_buffer": "bool"
+  },
+  "status": 200
+}

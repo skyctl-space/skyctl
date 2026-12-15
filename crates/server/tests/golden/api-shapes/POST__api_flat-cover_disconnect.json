@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/flat-cover/disconnect with a body of keys []",
+  "route": "POST /api/flat-cover/disconnect",
+  "shape": {},
+  "status": 200
+}

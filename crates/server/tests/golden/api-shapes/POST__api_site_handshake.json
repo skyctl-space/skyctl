@@ -1,0 +1,12 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/site/handshake with a body of keys []",
+  "route": "POST /api/site/handshake",
+  "shape": {
+    "expires_in": "(host)",
+    "nonce": "(host)",
+    "return_urls": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "the machine's addresses and host name"
+}

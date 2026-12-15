@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/ui with a body of keys [\"key\", \"value\"]",
+  "route": "PUT /api/ui",
+  "shape": {},
+  "status": 200
+}

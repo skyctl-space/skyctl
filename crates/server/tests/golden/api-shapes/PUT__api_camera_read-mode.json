@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/camera/read-mode with a body of keys [\"index\"]",
+  "route": "PUT /api/camera/read-mode",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

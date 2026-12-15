@@ -1,0 +1,8 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/mount/detect",
+  "route": "GET /api/mount/detect",
+  "shape": "array (host)",
+  "status": "2xx",
+  "top_level_only": "the serial ports and the Bluetooth adapter of the machine"
+}

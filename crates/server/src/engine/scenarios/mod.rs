@@ -7,9 +7,11 @@
 //!
 //! `RECORD_GOLDENS=1 cargo test -p skyctl-server scenarios` rewrites the files; a changed golden needs a stated reason in the pull request.
 
+mod api_shapes;
 mod cases;
 mod harness;
 mod ledger;
+mod refusals;
 
 pub(super) use harness::camera_hook;
 pub(super) use ledger::{arrive, fate, fate_capture};

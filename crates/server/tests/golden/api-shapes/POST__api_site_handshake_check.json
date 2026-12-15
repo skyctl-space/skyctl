@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/site/handshake/check with a body of keys []",
+  "route": "POST /api/site/handshake/check",
+  "shape": {
+    "ok": "bool"
+  },
+  "status": 200
+}

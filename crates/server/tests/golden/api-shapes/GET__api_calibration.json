@@ -1,0 +1,48 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/calibration",
+  "route": "GET /api/calibration",
+  "shape": {
+    "camera": "string",
+    "dark": {
+      "chosen": "null",
+      "differs": [],
+      "file": "null",
+      "match": "string"
+    },
+    "files": [],
+    "flat": {
+      "chosen": "null",
+      "differs": [],
+      "file": "null",
+      "match": "string"
+    },
+    "flat_dark": {
+      "chosen": "null",
+      "differs": [],
+      "file": "null",
+      "match": "string"
+    },
+    "keep_frames": "bool",
+    "plan": {
+      "dark": "string",
+      "defaulted": [],
+      "flat": "string",
+      "flat_dark": "string"
+    },
+    "settings": {
+      "binning": "int",
+      "bit16": "bool",
+      "camera": "string",
+      "exposure_us": "float",
+      "filter": "string",
+      "gain": "float",
+      "offset": "float",
+      "roi": [
+        "int"
+      ],
+      "setup": "null"
+    }
+  },
+  "status": 200
+}
