@@ -19,8 +19,8 @@ for (const [w, h] of [[320, 556], [360, 640], [390, 844]] as const) {
       const title = await page.locator('.top h1').boundingBox()
       const firstBtn = await page.locator('.top .helpbtn').boundingBox()
       if (w > 340) {
-        // "SkyCtl" is 47 px wide at 15.2 px (52 px at 16.8 px): a title narrower than 40 px would be cut. (It was 60 for the longer old name.)
-        expect(title!.width).toBeGreaterThan(40)
+        // "SkyCtl" is 47 px wide at 15.2 px (52 px at 16.8 px): a title narrower than 36 px would be cut (36, not 40: the same text measures 37.6 px with the container's fonts of the local Playwright run). (It was 60 for the longer old name.)
+        expect(title!.width).toBeGreaterThan(36)
         expect(title!.x + title!.width).toBeLessThanOrEqual(firstBtn!.x + 1)
         expect(await page.locator('.top h1').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
       } else {
