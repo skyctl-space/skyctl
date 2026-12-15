@@ -4567,6 +4567,48 @@
         "x-safety": "settings"
       }
     },
+    "/api/box/clock": {
+      "put": {
+        "description": "`{\"unix_ms\": 1800000000000}`; refused with 409 `error.box.clock_synchronised` when the system clock is synchronised (NTP), 409 `error.box.clock_busy` while a recording, a sequence, the tracker or the guider runs, 400 `error.box.clock_invalid` for a time before 2024 or after 2099; 403 `error.box.time_denied` when the polkit rule is missing. Answer `{unix_ms}`.",
+        "operationId": "put_api_box_clock",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sets the box's clock from the phone, only when the box is not synchronised and nothing is running.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings"
+      }
+    },
     "/api/box/hostname": {
       "put": {
         "description": "Renames the host name through systemd-hostnamed: `{\"hostname\": \"skyctl-1a2b\"}` (lower case letters, digits and hyphens, 1 to 63; left out, the default `skyctl-` and 4 characters of the box id). Refused with 409 while a recording runs, and for a host name the person chose (only a stock default such as `raspberrypi`, or a name another host on the network already holds, is renamed). Answer `{hostname, mdns_name}`; the old name stops answering, so the page reloads at the new one.",
@@ -4603,6 +4645,79 @@
           }
         },
         "summary": "Renames the box on the network (its host name) to a unique name, with the person's consent.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings"
+      }
+    },
+    "/api/box/time": {
+      "get": {
+        "description": "`{tz, utc_offset_s, unix_ms, ntp_synchronized}`, read now from the system (`tz` and `utc_offset_s` are null where the system names no zone, `ntp_synchronized` null where unknown).",
+        "operationId": "get_api_box_time",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The box's time zone, clock and whether the clock is synchronised, read now.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read"
+      }
+    },
+    "/api/box/timezone": {
+      "put": {
+        "description": "`{\"tz\": \"Europe/Paris\"}`; the zone must be one the system lists (400 `error.box.timezone_unknown`) and no recording may run (409 `error.box.timezone_while_recording`); 403 `error.box.time_denied` when the polkit rule is missing. Answer `{tz}`; `status.server_tz` follows.",
+        "operationId": "put_api_box_timezone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sets the box's time zone (an IANA name such as Europe/Paris), for example from the phone's.",
         "tags": [
           "settings"
         ],
@@ -9922,6 +10037,90 @@
           }
         },
         "summary": "Saves the observing site (latitude, longitude).",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings"
+      }
+    },
+    "/api/site/handshake": {
+      "post": {
+        "description": "`{nonce, expires_in: 600, return_urls: [..]}` (ADR 0062). The nonce is kept in memory only and lost at a restart. The return addresses are the one this request came in on, the box's .local name and its address on the network, each only if it is a private, link-local, tailnet, loopback or .local address.",
+        "operationId": "post_api_site_handshake",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Starts the location hop: a single-use code (10 minutes) and the addresses the helper page may return to.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings"
+      }
+    },
+    "/api/site/handshake/check": {
+      "post": {
+        "description": "`{\"nonce\"}` answers `{ok: true}` once for a code made by `POST /api/site/handshake` less than 10 minutes ago, else `{ok: false}`; always a 200, so a prober learns nothing. It applies nothing: the position is saved by the existing `PUT /api/site` after the person taps Use.",
+        "operationId": "post_api_site_handshake_check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Confirms a location-hop code once: {ok: true}, then {ok: false}.",
         "tags": [
           "settings"
         ],

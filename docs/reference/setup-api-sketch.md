@@ -35,11 +35,11 @@ Migration: a settings file with any key besides `box_id` and no `box` key become
 | GET | `/api/hello` | `read` | Who is there, no secret, CORS-open |
 | GET | `/api/box` | `read` | The box's identity and setup state |
 | PUT | `/api/box` | `settings` | Name, mode, setup step |
-| PUT | `/api/box/timezone` | `settings` | Time zone from the phone or a list |
-| PUT | `/api/box/clock` | `settings` | Set the clock, only when not synchronised |
+| PUT | `/api/box/timezone` | `settings` | Time zone from the phone or a list (BUILT) |
+| PUT | `/api/box/clock` | `settings` | Set the clock, only when not synchronised (BUILT) |
 | PUT | `/api/box/hostname` | `settings` | Rename the network name |
-| POST | `/api/site/handshake` | `settings` | Start the location hop |
-| POST | `/api/site/handshake/check` | `settings` | Confirm a nonce on return |
+| POST | `/api/site/handshake` | `settings` | Start the location hop (BUILT) |
+| POST | `/api/site/handshake/check` | `settings` | Confirm a nonce on return (BUILT) |
 
 ### GET /api/hello
 
@@ -58,12 +58,12 @@ only to a step whose input exists (400 otherwise). Answer: the same object as `G
 ### PUT /api/box/timezone
 
 Request: `{tz: "Europe/Paris"}`. Refused with 409 while a recording runs (names are local, ADR 0031) and 400 for a zone the system does not list.
-Answer: `{tz, utc_offset_s}`; `status.server_tz` follows.
+**Built (PR #503).** Answer: `{tz}` (not `utc_offset_s`); `status.server_tz` follows within a minute. `GET /api/box/time` (read, built) gives the zone, offset, clock and sync state now.
 
 ### PUT /api/box/clock
 
 Request: `{unix_ms}`. Allowed only when the system clock is not synchronised (else 409 `error.box.clock_synchronised`) and refused while the
-box is tracking, guiding or recording (the Sun model reads the clock). Answer: `{unix_ms}`.
+box is tracking, guiding or recording (the Sun model reads the clock). Answer: `{unix_ms}`. **Built (PR #503).**
 
 ### PUT /api/box/hostname
 
@@ -73,12 +73,12 @@ the page reloads at the new name.
 ### POST /api/site/handshake
 
 Request: empty. Answer: `{nonce, expires_in: 600, return_urls: ["http://garden-scope.local/", "http://192.168.1.50/"]}`. The nonce is in
-memory only, single use, valid 10 minutes.
+memory only, single use, valid 10 minutes. **Built (PR #503).** Also at most 16 live nonces; the answer is not cached.
 
 ### POST /api/site/handshake/check
 
 Request: `{nonce}`. Answer: `{ok: true}` once, then `{ok: false}`; an unknown or expired nonce is `{ok: false}` and a 200, not an error that
-tells a prober anything. Applying the position is a separate, existing call: `PUT /api/site`.
+tells a prober anything. Applying the position is a separate, existing call: `PUT /api/site`. **Built (PR #503).**
 
 ## Not in slice 1
 

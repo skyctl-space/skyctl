@@ -166,6 +166,22 @@ The box has a name, a mode and a first-run setup step, kept in the settings key 
 | `GET /api/ui`, `PUT /api/ui` | `{"key","value"}`: small UI preferences kept on the Pi (slew speed, form fields, open sections), at most 200 keys of 4096 bytes; `GET` returns them all |
 | `GET /api/datasheet/camera`, `/mount` | see below |
 
+## Box time zone and clock, and the location hop
+
+Setup track, slice 1 ([ADR 0060](../adr/0060-a-box-has-a-name-and-a-first-run-setup-kept-on-the-box.md), [ADR 0062](../adr/0062-the-location-hop.md)). Not run on a real Pi yet: tested with a fake `timedate1`.
+
+| | body |
+|---|---|
+| `GET /api/box/time` | `{tz, utc_offset_s, unix_ms, ntp_synchronized}` read now (`tz` and `utc_offset_s` are null where the system names no zone). `status.server_tz` and `status.clock.ntp_synchronized` carry the same at their own pace |
+| `PUT /api/box/timezone` | `{"tz":"Europe/Paris"}`: sets the box's zone through `org.freedesktop.timedate1`. 400 `error.box.timezone_unknown` for a zone the system does not list, 409 `error.box.timezone_while_recording` while a capture or plan runs (names are local, ADR 0031). Answers `{tz}`; `status.server_tz` follows within a minute |
+| `PUT /api/box/clock` | `{"unix_ms":1800000000000}`: sets the clock, only when the system says it is NOT synchronised (409 `error.box.clock_synchronised` otherwise) and never while a recording, a sequence, the tracker or the guider runs (409 `error.box.clock_busy`); a time before 2024 or after 2099 is 400 `error.box.clock_invalid`. Answers `{unix_ms}` |
+| `POST /api/site/handshake` | no body. `{nonce, expires_in: 600, return_urls: [...]}`: a single-use code kept in memory only (lost at restart; at most 16 at once) and the addresses the helper page may return to (the one this request came in on, `<hostname>.local:<port>`, the box's address on the network; only private, link-local, tailnet, loopback and `.local` ones). Not cached |
+| `POST /api/site/handshake/check` | `{"nonce"}`: `{ok: true}` once for a live code, then `{ok: false}`; an unknown, used or expired code is also a 200 `{ok: false}`. It applies nothing: the page then asks the person and calls the existing `PUT /api/site` |
+
+**Polkit.** The time routes call `SetTimezone` and `SetTime` on `org.freedesktop.timedate1` as the service user, which needs a polkit rule allowing that user exactly `org.freedesktop.timedate1.set-timezone` and `org.freedesktop.timedate1.set-time` (a file in `/etc/polkit-1/rules.d/` installed by the package, and removed with it). Without the rule the answer is 403 `error.box.time_denied` with the system's words; with no system bus (a container) it is 502 `error.box.time_unavailable`.
+
+**The helper page** is `site/location/index.html` (one file, no storage, no analytics), published by the project's Pages build at `https://skyctl-space.github.io/skyctl/location/`. It is opened with the fragment `#n=<nonce>&name=<box name>&r=<return url>&r=<return url>` (repeat `r`) and returns to `<return url>#site=<lat>,<lon>,<accuracy m>&n=<nonce>`. `node --test scripts/test-location-hop.mjs` checks its return-address rule against hostile URLs and that it uses no storage or network call.
+
 ## Mount: Go to Sun, site, home
 
 | | body |
