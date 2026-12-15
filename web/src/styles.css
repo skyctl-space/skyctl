@@ -1731,3 +1731,12 @@ fieldset.locked:disabled { opacity: .55; }
 :root[data-theme='red'] .tour-hole { box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .72); }
 :root[data-theme='red'] button.linklike { color: var(--link); }
 :root[data-theme='red'] a { text-decoration: underline; }
+/* form controls: every input, select and textarea takes the ink (the browser's own default is white or grey, also for range, checkbox, file and disabled ones) */
+:root[data-theme='red'] input, :root[data-theme='red'] select, :root[data-theme='red'] textarea, :root[data-theme='red'] option, :root[data-theme='red'] optgroup { color: var(--fg); caret-color: var(--fg); accent-color: var(--accent); }
+:root[data-theme='red'] select, :root[data-theme='red'] option, :root[data-theme='red'] optgroup, :root[data-theme='red'] textarea { background-color: var(--bg); }
+:root[data-theme='red'] input:disabled, :root[data-theme='red'] select:disabled, :root[data-theme='red'] textarea:disabled, :root[data-theme='red'] option:disabled { color: var(--disabled-fg); -webkit-text-fill-color: var(--disabled-fg); opacity: 1; }
+:root[data-theme='red'] input::placeholder, :root[data-theme='red'] textarea::placeholder { color: var(--faint); opacity: 1; }
+:root[data-theme='red'] input::file-selector-button { color: var(--fg); background: var(--raised); border: 1px solid var(--control-line); }
+:root[data-theme='red'] input:-webkit-autofill { -webkit-text-fill-color: var(--fg); box-shadow: 0 0 0 100px var(--bg) inset; caret-color: var(--fg); }
+:root[data-theme='red'] input[type=checkbox], :root[data-theme='red'] input[type=radio], :root[data-theme='red'] input[type=range] { background-color: transparent; }
+:root[data-theme='red'] ::selection { background: var(--accent); color: var(--accent-ink); }
