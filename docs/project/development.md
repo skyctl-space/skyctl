@@ -7,7 +7,7 @@ crates/     core camera mount tracking capture ring stack server
 web/        React + Vite UI (src/, components/)
 docs/       this documentation (guide/, reference/, project/); docs/adr/ decision records
 packaging/  files of the .deb: systemd unit, udev rule, maintainer scripts, skyctl-user
-scripts/    build-deb.sh, pi-deploy.sh, smoke.sh, sim/ (scenario scripts), analysis/, pi-sampler.py, screenshots.cjs
+scripts/    build-deb.sh, pi-deploy.sh, smoke.sh, local-playwright.sh, sim/ (scenario scripts), analysis/, pi-sampler.py, screenshots.cjs
 .github/    CI (ci.yml) and release (release.yml) workflows
 ```
 
@@ -69,6 +69,24 @@ A flaky test costs everyone a re-run, and a test that is re-run until it passes 
 **How to read the retry summary.** CI runs a failed browser test once more (Playwright calls a test that passed on the retry *flaky*) and runs a failed Rust test once more, alone, with `scripts/ci-rust-tests.sh`. A retry that passes does not turn the job red, and it is not silent: the job summary of the *Browser tests* shards (written by `web/scripts/flaky-summary.mjs` from the JSON report) and of *Unit tests* lists each test that needed it, and the log carries a warning for each. If a pull request's summary lists a test that its change cannot have touched, the test is flaky: open an issue for it (or fix it in the same pull request when it is a few lines), do not re-run the job and move on. A test that needs its retry on more than one pull request in a week is fixed or quarantined that week.
 
 **Which checks a change runs.** The free plan has about 20 concurrent runners and the merge queue gives every queued pull request its own run, so a run starts only the jobs its change can affect: the job *Which checks are needed* reads the changed files with `scripts/ci-scope.sh` (its sample cases: `scripts/test-ci-needs-long-checks.sh`, run by the always-on job *Docs, translations and script checks*). A pull request of documents only runs the docs checks; a web-only one builds the app and runs the smoke and browser tests but no Rust tests or packages; the eclipse simulations need the engine, tracking, guiding, camera or mount files; the install and upgrade tests need packaging files (a merge group runs the installs and one upgrade way per image whenever it builds the packages). A push to main runs everything. A skipped job is not a failure for *CI passed*; a failed one is, and so is one that made others skip (`build`, `changes` and `docs` are in its `needs`). When you add a file that a check reads, add it to the scope script and its test.
+
+### Browser tests on your own machine in a container
+
+`scripts/local-playwright.sh` runs the browser tests (the same specs, the same four shards, the same `--grep-invert @quarantine` and one retry as CI's job *Browser tests, part N of 4*) on a Mac, inside a Linux arm64 container on [Colima](https://github.com/abiosoft/colima), against the real release `skyctl-server` cross-compiled for linux arm64 (simulators only, default features, like CI's build). Use it to see a pull request's browser failures in about ten minutes, before CI, and to re-run only the specs that failed.
+
+```sh
+brew install colima docker && colima start --cpu 4 --memory 8      # once; 4 CPUs leave the Mac usable
+scripts/local-playwright.sh                        # all four shards, one after the other
+scripts/local-playwright.sh --shard 3              # one shard (the one CI named)
+scripts/local-playwright.sh e2e/journal.spec.ts e2e/box-page.spec.ts   # only these specs, phone and desktop projects
+scripts/local-playwright.sh -g "rail" --project phone                  # anything else goes to `npx playwright test`
+```
+
+What it does: it builds the server with `cargo zigbuild --target aarch64-unknown-linux-gnu.2.35` (needs what `scripts/build-deb.sh` needs: the rustup target, zig, cargo-zigbuild; set `SKYCTL_PW_TARGET_DIR` for the cargo target folder) and caches it by a hash of the Rust inputs (`crates`, `Cargo.*`, `docs`, `web/public/devices`), so a web-only change does not rebuild it; `--server PATH` uses a binary you have. It starts a container from `mcr.microsoft.com/playwright:v<version>-noble`, the version read from `web/package-lock.json` so that the browsers are the ones that Playwright expects, sends the sources in as a tar (no folder of the Mac is mounted: Colima shares only the home folder, and virtiofs is slow), runs `npm ci` into a Docker volume named by the hash of the lock file (cached afterwards), builds the web app and runs the shards as a normal user. Reports (`list`, `html`, `json`, traces of failures) are copied to `$SKYCTL_PW_REPORTS/<time>/shard-N/` (default `~/.cache/skyctl-pw/reports`). The tests that needed a retry are listed per shard (`web/scripts/flaky-summary.mjs`, as in CI), and on a failure the script prints the command that runs only the failed spec files. The exit status is the tests'. `--retries N` changes the retry count.
+
+Disk and load: the script refuses to start when the VM has less than 6 GB free (`PW_MIN_FREE_GB`) and says how to prune. Each run removes its container, its temporary folder, older `skyctl-pw-nm-*` volumes and older Playwright images (one image and one node_modules volume stay as the cache), and prints `docker system df` at the end. Run one shard at a time and look at `uptime` first: the VM takes 4 CPUs.
+
+It is not CI: the container is arm64 (CI is amd64) and its fonts and browser build differ, so a pixel or text-width test can fail only here (or only in CI); a failure that shows in both is real, and CI stays the gate.
 
 ### Moving code out of the engine (the split of `engine.rs`, ADR 0068)
 
