@@ -2208,6 +2208,23 @@
               "null"
             ]
           },
+          "stacker_private_mb": {
+            "description": "The stacker's PRIVATE memory (`RssAnon`: what it allocated itself, not the pages of the shared ring it maps, which are already counted as the ring), now and the highest sampled since it started. The headroom is made from these, not from the two above (2026-12-15: the ring's 4.9 GB counted twice shrank the next buffer to a sixth).",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stacker_private_peak_mb": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "stacker_rss_mb": {
             "description": "The stacker (None while it is not connected), its resident memory now and its highest since it started.",
             "format": "uint64",

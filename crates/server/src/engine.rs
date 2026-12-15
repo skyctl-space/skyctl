@@ -5144,7 +5144,7 @@ impl Engine {
         let plan = crate::memory::plan_buffer(frame_bytes, self.buffer_mb, m.available_mb, crate::memory::stacker_headroom_mb(&m), hint);
         self.buffer_cap = plan.frames;
         self.event("buffer_sized", json!({ "frames": plan.frames, "frame_mb": frame_bytes as f64 / 1048576.0, "configured_mb": self.buffer_mb, "available_mb": m.available_mb,
-            "stacker_headroom_mb": crate::memory::stacker_headroom_mb(&m), "burst_frames": hint, "two_bursts_frames": plan.two_bursts, "holds_two_bursts": plan.holds_two, "limit": plan.limit }));
+            "stacker_headroom_mb": crate::memory::stacker_headroom_mb(&m), "stacker_private_peak_mb": m.stacker_private_peak_mb, "stacker_peak_mb": m.stacker_peak_mb, "burst_frames": hint, "two_bursts_frames": plan.two_bursts, "holds_two_bursts": plan.holds_two, "limit": plan.limit }));
         if !plan.holds_two {
             let text = crate::memory::too_small_text(&plan, frame_bytes, hint.unwrap_or(0.0), m.available_mb);
             self.notice("warning", text);
