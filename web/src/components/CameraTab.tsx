@@ -59,8 +59,14 @@ function gainMarks(cat: CameraCatalog): { v: number; label: string; title: strin
 /** The glossary word behind a control's name: a small i beside the label opens its meaning. */
 const TERMS: Record<string, string> = { exposure_us: 'exposure', gain: 'gain', offset: 'offset', high_bit_depth: 'bit-depth' }
 
-function Slider({ c, marks }: { c: Control; marks?: { v: number; label: string; title?: string }[] }) {
+/** What a dark or flat run holds while it takes frames: the master would mix two settings. The server refuses them too (409). */
+const HELD = ['exposure_us', 'gain', 'offset', 'high_bit_depth']
+
+function Slider({ c, marks, run: calRun }: { c: Control; marks?: { v: number; label: string; title?: string }[]; run?: 'dark' | 'flat' | 'flat_dark' | null }) {
   const id = useId()
+  const held = !!calRun && HELD.includes(c.id)
+  const whyId = `${id}-held`
+  const why = held ? <div id={whyId} className="gate-why hint-text" role="note">{t('calline.greyed_during_run', { kind: t(calRun === 'flat' ? 'term.flat' : calRun === 'flat_dark' ? 'term.flat_dark' : 'term.dark') })}</div> : null
   const isExp = c.id === 'exposure_us'
   const [range, setRange] = useState(() => (isExp ? bestRange(c.value) : 0))
   const win = isExp ? EXP_RANGES[range] : { min: 0, max: Infinity }
@@ -92,7 +98,8 @@ function Slider({ c, marks }: { c: Control; marks?: { v: number; label: string; 
   if (c.min === 0 && c.max === 1 && c.step === 1) {
     return (
       <>
-        <Switch label={controlLabel(c.id, c.label)} checked={value >= 0.5} onChange={(on) => run(() => api('PUT', '/camera/control', { id: c.id, value: on ? 1 : 0 }))} />
+        <Switch label={controlLabel(c.id, c.label)} checked={value >= 0.5} disabled={held} describedBy={whyId} onChange={(on) => run(() => api('PUT', '/camera/control', { id: c.id, value: on ? 1 : 0 }))} />
+        {why}
         <ErrorLine error={err} />
       </>
     )
@@ -103,6 +110,8 @@ function Slider({ c, marks }: { c: Control; marks?: { v: number; label: string; 
       <input
         id={`${id}-n`}
         className="num"
+        disabled={held}
+        aria-describedby={held ? whyId : undefined}
         inputMode="decimal"
         aria-label={`${controlLabel(c.id, c.label)}${c.unit ? t('cameratab.in_unit', { unit: c.unit }) : ''}, type a value`}
         value={text ?? String(Math.round(value))}
@@ -121,7 +130,7 @@ function Slider({ c, marks }: { c: Control; marks?: { v: number; label: string; 
         <span className="ctl-name"><label htmlFor={id}>{controlLabel(c.id, c.label)}</label>{TERMS[c.id] && <Term id={TERMS[c.id]}><></></Term>}</span>
         <output htmlFor={id} className="ctl-val">{fmt(c, value)}</output>
       </div>
-      <input id={id} type="range" min={c.log ? Math.log(lo) : c.min} max={c.log ? Math.log(hi) : c.max} step={c.log ? 0.002 : c.step} value={toPos(value)} onChange={(e) => change(parseFloat(e.target.value))} />
+      <input id={id} type="range" disabled={held} aria-describedby={held ? whyId : undefined} min={c.log ? Math.log(lo) : c.min} max={c.log ? Math.log(hi) : c.max} step={c.log ? 0.002 : c.step} value={toPos(value)} onChange={(e) => change(parseFloat(e.target.value))} />
       {marks && marks.length > 0 && (
         <div className="marks" aria-hidden="true">
           {marks.map((m) => {
@@ -133,11 +142,11 @@ function Slider({ c, marks }: { c: Control; marks?: { v: number; label: string; 
       {isExp ? (
         <>
           <div className="fine fine5">
-            <button type="button" onClick={() => send(value / 2)} aria-label={t('cameratab.halve_exposure')}>½×</button>
-            <button type="button" onClick={() => send(value * 0.95)} aria-label={t('cameratab.decrease_exposure_by_5_percent')}>−5%</button>
+            <button type="button" disabled={held} onClick={() => send(value / 2)} aria-label={t('cameratab.halve_exposure')}>½×</button>
+            <button type="button" disabled={held} onClick={() => send(value * 0.95)} aria-label={t('cameratab.decrease_exposure_by_5_percent')}>−5%</button>
             {entry}
-            <button type="button" onClick={() => send(value * 1.05)} aria-label={t('cameratab.increase_exposure_by_5_percent')}>+5%</button>
-            <button type="button" onClick={() => send(value * 2)} aria-label={t('cameratab.double_exposure')}>2×</button>
+            <button type="button" disabled={held} onClick={() => send(value * 1.05)} aria-label={t('cameratab.increase_exposure_by_5_percent')}>+5%</button>
+            <button type="button" disabled={held} onClick={() => send(value * 2)} aria-label={t('cameratab.double_exposure')}>2×</button>
           </div>
           <details className="range-more">
             <summary>{t('cameratab.slider_range_label', { label: EXP_RANGES[range]?.label })}</summary>
@@ -151,13 +160,14 @@ function Slider({ c, marks }: { c: Control; marks?: { v: number; label: string; 
         </>
       ) : (
         <div className="fine fine5">
-          <button type="button" onClick={() => send(value - 10)}>−10</button>
-          <button type="button" onClick={() => send(value - 1)}>−1</button>
+          <button type="button" disabled={held} onClick={() => send(value - 10)}>−10</button>
+          <button type="button" disabled={held} onClick={() => send(value - 1)}>−1</button>
           {entry}
-          <button type="button" onClick={() => send(value + 1)}>+1</button>
-          <button type="button" onClick={() => send(value + 10)}>+10</button>
+          <button type="button" disabled={held} onClick={() => send(value + 1)}>+1</button>
+          <button type="button" disabled={held} onClick={() => send(value + 10)}>+10</button>
         </div>
       )}
+      {why}
       <ErrorLine error={err} />
     </div>
   )
@@ -251,14 +261,14 @@ export function CameraTab({ status, region, next, openOptics, openCalibration }:
         {cam.histogram.length > 0 && <div data-tour="histogram"><Histogram bins={cam.histogram} saturated={cam.saturated} rgb={cam.histogram_rgb} saturatedRgb={cam.saturated_rgb} planetClip={profileOf(status) === 'planet' ? clipping(cam, 'planet') : null} /></div>}
         {primary.map((c) => {
           const marks = c.id === 'gain' && cat ? gainMarks(cat) : undefined
-          return <Slider key={c.id} c={c} marks={marks} />
+          return <Slider key={c.id} c={c} marks={marks} run={status?.capture.calibration?.kind} />
         })}
         <LongExposure status={status} />
       </Section>
       {cam.cooler?.available && <CoolerPanel cooler={cam.cooler} />}
       {rest.length > 0 && (
         <Disclosure tour="extra-controls" title={t('cameratab.extra_controls')} summary={rest.map((c) => controlLabel(c.id, c.label).split(' (')[0]).join(', ')}>
-          {rest.map((c) => <Slider key={c.id} c={c} />)}
+          {rest.map((c) => <Slider key={c.id} c={c} run={status?.capture.calibration?.kind} />)}
         </Disclosure>
       )}
       {status?.camera?.bayer && (

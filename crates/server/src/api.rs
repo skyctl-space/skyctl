@@ -207,6 +207,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/flats/applied", put(flats_applied))
         .route("/api/calibration", get(|s| run(s, Command::CalibrationLibrary)))
         .route("/api/calibration/keep-frames", put(calibration_keep_frames))
+        .route("/api/calibration/plan", put(calibration_plan))
         .route("/api/calibration/masters", post(calibration_masters))
         .route("/api/guiding/params", put(guide_params))
         .route("/api/coronagraph", put(coronagraph))
@@ -302,6 +303,8 @@ type Res = Response;
 async fn run(State(st): State<AppState>, cmd: Command) -> Res {
     match st.engine.call(cmd).await {
         Ok(v) => Json(v).into_response(),
+        // a refusal because a dark or flat run holds the camera's settings is a conflict with the state of the box, not a bad request
+        Err(e) if crate::msg::lookup(&e).is_some_and(|(k, _)| k == "error.not_while_a_dark_or_flat_is_being_taken") => (StatusCode::CONFLICT, Json(error_body(&e))).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, Json(error_body(&e))).into_response(),
     }
 }
@@ -1197,6 +1200,37 @@ async fn calibration_keep_frames(s: State<AppState>, Json(b): Json<KeepFramesBod
     run(s, Command::SetKeepCalibrationFrames { enabled: b.enabled }).await
 }
 
+#[derive(Deserialize)]
+struct PlanBody { kind: String, choice: Value }
+/// What the recorder and the stacker apply for one step of the line, for the open camera and the profile (ADR 0033, addendum): `auto` (the best
+/// fit), `skip` (none) or `{"file"}` (that master while it fits); `default` forgets the choice (the profile's default again). Kept in the settings file (`calibration_plan`) and shown by `GET /api/calibration`.
+/// Refused while a recording runs: its stacks must not change calibration half-way.
+async fn calibration_plan(State(st): State<AppState>, Json(b): Json<PlanBody>) -> Res {
+    let bad = |m: String| (StatusCode::BAD_REQUEST, Json(error_body(&m))).into_response();
+    let Some(step) = crate::catalog::Step::parse(&b.kind) else { return bad(crate::msg::keyed("error.the_calibration_kind_must_be_dark_flat_or", &[])) };
+    // `"default"` forgets the plan: the step follows the profile's default again (what a test or a reset wants)
+    let pick = match crate::catalog::Pick::from_json(&b.choice) {
+        Some(crate::catalog::Pick::File(f)) if !f.starts_with("calibration/") || f.split('/').any(|c| c == "..") => None,
+        p => p.map(Some).or_else(|| (b.choice == json!("default")).then_some(None)),
+    };
+    let Some(pick) = pick else { return bad(crate::msg::keyed("error.the_calibration_choice_must_be_auto_skip_or", &[])) };
+    let s = st.engine.status_now();
+    let Some(camera) = s.camera.as_ref().map(|c| c.name.clone()) else { return bad(crate::msg::keyed("error.no_camera_open", &[])) };
+    if s.capture.state != "idle" && s.capture.state != "flats" {
+        return bad(crate::msg::keyed("error.the_calibration_plan_waits_for_the_recording", &[]));
+    }
+    let profile = s.profile;
+    let file = st.storage.config_file();
+    let result = crate::config::update(file, |m| {
+        let plans = crate::catalog::Plans::from_config(m);
+        m.insert("calibration_plan".into(), match &pick { Some(p) => plans.with(&camera, profile, step, p), None => plans.without(&camera, profile, step) });
+    });
+    match result {
+        Ok(()) => Json(crate::catalog::Plans::from_config(&crate::config::read(file)).to_json(&camera, profile)).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))).into_response(),
+    }
+}
+
 #[derive(Deserialize, Default)]
 struct MastersBody { dry_run: Option<bool>, remove_frames: Option<bool> }
 /// Turns the raw darks and flats of the library into float masters (ADR 0033). It only runs when asked, and only says what it would do
@@ -2057,5 +2091,87 @@ mod test_routes_tests {
             assert_eq!(status_of(Options::default(), method, path).await, StatusCode::NOT_FOUND, "{path} must be off in production");
             assert_ne!(status_of(Options { test_routes: true, ..Default::default() }, method, path).await, StatusCode::NOT_FOUND, "{path} must be served with the opt-in");
         }
+    }
+}
+
+#[cfg(test)]
+mod calibration_plan_tests {
+    use super::*;
+
+    async fn call(app: &Router, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
+        let rq = axum::http::Request::builder().method(method).uri(path).header("content-type", "application/json").body(Body::from(body.to_string())).unwrap();
+        let r = app.clone().oneshot(rq).await.unwrap();
+        let st = r.status();
+        (st, serde_json::from_slice(&axum::body::to_bytes(r.into_body(), 4_000_000).await.unwrap()).unwrap_or(Value::Null))
+    }
+
+    async fn until(h: &crate::engine::Handle, what: &str, f: impl Fn(&crate::status::Status) -> bool) {
+        let t0 = std::time::Instant::now();
+        while t0.elapsed().as_secs_f64() < 30.0 * crate::engine::test_slack() {
+            if f(&h.status.borrow()) { return; }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        panic!("{what}");
+    }
+
+    #[tokio::test]
+    async fn the_plan_route_validates_saves_and_shows_the_plan_and_a_dark_run_holds_the_camera_with_a_409() {
+        let _turn = crate::engine::real_time_turn().await;
+        let dir = std::env::temp_dir().join(format!("rf-calplan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() }, dir.clone());
+        // without a camera there is nothing to plan for
+        let (s, v) = call(&app, "PUT", "/api/calibration/plan", json!({ "kind": "dark", "choice": "skip" })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+        assert_eq!(v["key"], "error.no_camera_open");
+        h.call(crate::engine::Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+        until(&h, "a frame", |s| s.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+        h.call(crate::engine::Command::StopTracking).await.unwrap();
+        // what is not a plan is refused with its key
+        for body in [json!({ "kind": "bias", "choice": "skip" }), json!({ "kind": "dark", "choice": "maybe" }), json!({ "kind": "dark", "choice": { "file": "" } }),
+                     json!({ "kind": "dark", "choice": { "file": "/etc/passwd" } }), json!({ "kind": "dark", "choice": { "file": "calibration/../../x" } })] {
+            let (s, v) = call(&app, "PUT", "/api/calibration/plan", body.clone()).await;
+            assert_eq!(s, StatusCode::BAD_REQUEST, "{body} {v}");
+            assert!(v["key"].as_str().is_some_and(|k| k.starts_with("error.the_calibration_")), "{v}");
+        }
+        // a plan is saved in the settings file, answered, and shown with the library
+        let (s, v) = call(&app, "PUT", "/api/calibration/plan", json!({ "kind": "flat", "choice": "skip" })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!((v["flat"].clone(), v["dark"].clone(), v["defaulted"].clone()), (json!("skip"), json!("auto"), json!([])));
+        let (s, _) = call(&app, "PUT", "/api/calibration/plan", json!({ "kind": "dark", "choice": { "file": "calibration/cam/darks/d_master.fits" } })).await;
+        assert_eq!(s, StatusCode::OK);
+        let saved = crate::config::read(&dir.join("cfg.json"));
+        let entry = saved["calibration_plan"].as_object().unwrap().values().next().unwrap().clone();
+        assert_eq!((entry["flat"].clone(), entry["dark"].clone()), (json!("skip"), json!({ "file": "calibration/cam/darks/d_master.fits" })));
+        let (s, lib) = call(&app, "GET", "/api/calibration", json!({})).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!((lib["plan"]["flat"].clone(), lib["plan"]["dark"].clone(), lib["flat"]["match"].clone(), lib["dark"]["match"].clone()), (json!("skip"), json!({ "file": "calibration/cam/darks/d_master.fits" }), json!("skipped"), json!("pin_missing")));
+        let (s, _) = call(&app, "PUT", "/api/calibration/plan", json!({ "kind": "dark", "choice": "auto" })).await;
+        assert_eq!(s, StatusCode::OK);
+
+        // E2: while a dark is being taken the camera's exposure and gain are held (409), other controls and a plan are not
+        h.call(crate::engine::Command::CaptureDarks { name: None, frames: 500 }).await.unwrap_or_else(|e| panic!("{e}"));
+        until(&h, "the dark run", |s| s.capture.state == "flats").await;
+        let (s, v) = call(&app, "PUT", "/api/camera/control", json!({ "id": "gain", "value": 90.0 })).await;
+        assert_eq!(s, StatusCode::CONFLICT, "{v}");
+        assert_eq!(v["key"], "error.not_while_a_dark_or_flat_is_being_taken");
+        let (s, _) = call(&app, "PUT", "/api/camera/control", json!({ "id": "sim_scene", "value": 0.0 })).await;
+        assert_eq!(s, StatusCode::OK);
+        let (s, _) = call(&app, "PUT", "/api/calibration/plan", json!({ "kind": "dark", "choice": "skip" })).await;
+        assert_eq!(s, StatusCode::OK, "a dark run is not a recording: the plan can be changed");
+        h.call(crate::engine::Command::CaptureStop).await.unwrap();
+        until(&h, "idle", |s| s.capture.state == "idle").await;
+        // a recording: the plan waits for it
+        h.call(crate::engine::Command::CaptureBursts { name: Some("p".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }).await.unwrap();
+        until(&h, "a recording", |s| s.capture.state != "idle").await;
+        let (s, v) = call(&app, "PUT", "/api/calibration/plan", json!({ "kind": "dark", "choice": "auto" })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+        assert_eq!(v["key"], "error.the_calibration_plan_waits_for_the_recording");
+        h.call(crate::engine::Command::CaptureStop).await.unwrap();
+        until(&h, "idle", |s| s.capture.state == "idle" && s.capture.stopping.is_none()).await;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

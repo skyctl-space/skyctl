@@ -2395,7 +2395,14 @@ impl Engine {
             bursts_total: p.plan.bursts_total,
             attempts: p.attempts,
         });
+        // a dark or flat run's own progress, structured (the `phase` string stays English text for the log)
+        let calibration = match &self.job {
+            Job::Flats(f) => Some(CalibrationProgress { kind: "flat", done: self.status.capture.done, total: f.frames, state: if matches!(f.phase, FlatPhase::Adjust { .. }) { "finding_exposure" } else { "taking" } }),
+            Job::Darks(d) => Some(CalibrationProgress { kind: if d.flat_for.is_some() { "flat_dark" } else { "dark" }, done: d.acc.count(), total: d.frames, state: "taking" }),
+            _ => None,
+        };
         let c = &mut self.status.capture;
+        c.calibration = calibration;
         c.plan = status_plan;
         c.resumes = resumes;
         c.resume_pending = pending;
@@ -3428,6 +3435,10 @@ impl Engine {
                 Ok(json!({}))
             }
             Command::SetControl { id, value } => {
+                // a dark or flat run holds what its master is taken with: another client could otherwise mix two settings into one master
+                if matches!(id.as_str(), CTRL_EXPOSURE_US | "gain" | "offset" | "high_bit_depth") {
+                    self.require_not_calibrating()?;
+                }
                 let cam = self.camera.as_mut().ok_or("no camera open")?;
                 cam.set_control(&id, value).map_err(s)?;
                 if id == CTRL_EXPOSURE_US || id == "gain" {
@@ -5182,6 +5193,11 @@ impl Engine {
         });
     }
 
+    /// A dark, flat or flat dark run is taking frames: what the master depends on (exposure, gain, offset, bit depth) is held until it ends.
+    /// The region, binning and read mode are held by `require_idle` already.
+    fn require_not_calibrating(&self) -> Result<(), String> {
+        if matches!(self.job, Job::Flats(_) | Job::Darks(_)) { Err(crate::msg::keyed("error.not_while_a_dark_or_flat_is_being_taken", &[])) } else { Ok(()) }
+    }
     fn require_not_flats(&self) -> Result<(), String> {
         if matches!(self.job, Job::Flats(_)) { Err(crate::msg::keyed("error.not_while_capturing_flats", &[])) } else { Ok(()) }
     }
@@ -7558,7 +7574,7 @@ impl Engine {
         recordings.sort_by(|a, b| a.start_utc.cmp(&b.start_utc).then_with(|| a.file.cmp(&b.file)));
         let first = recordings.iter().find_map(|r| r.key.as_ref());
         let camera_tag = first.map(|k| self.tag("camera", &k.camera, &crate::layout::camera_tag_base(&k.camera)));
-        let catalog = crate::catalog::build(&folder, first.map(|k| k.camera.as_str()), camera_tag.as_deref(), first.and_then(|k| k.setup.as_deref()), &recordings, &self.scan_library());
+        let catalog = crate::catalog::build(&folder, first.map(|k| k.camera.as_str()), camera_tag.as_deref(), first.and_then(|k| k.setup.as_deref()), &recordings, &self.scan_library(), &self.calibration_plans(), self.status.profile);
         let path = dir.join("catalog.json");
         let tmp = dir.join("catalog.json.tmp");
         let ok = std::fs::write(&tmp, serde_json::to_vec_pretty(&catalog).unwrap_or_default()).and_then(|_| std::fs::rename(&tmp, &path)).is_ok();
@@ -7729,12 +7745,13 @@ impl Engine {
             }
             let sc = self.sidecar(if kind == crate::calkey::Kind::Dark { "darks" } else { "flats" }, details);
             self.write_sidecar(stem, &sc);
-            let gone = self.finish_calibration_frames(stem, &ser, &fits_res, what);
+            let gone = self.finish_calibration_frames(stem, &ser, &fits_res, what, n, true);
             if fits_res.is_ok() {
                 self.notice("info", crate::msg::keyed(if gone { "notice.interrupted_run_master_frames_deleted" } else { "notice.interrupted_run_master" }, &[("what", crate::msg::term_word(&what)), ("n", n.to_string())]));
             }
             return;
         }
+        self.event("calibration_discarded", json!({ "kind": what.replace(' ', "_"), "frames": n, "why": "stopped_too_early" }));
         if !ser.exists() {
             self.notice("info", crate::msg::keyed("notice.interrupted_run_too_few", &[("what", crate::msg::term_word(&what)), ("n", n.to_string()), ("min", crate::calmaster::MIN_INTERRUPTED_FRAMES.to_string())]));
             return;
@@ -8280,7 +8297,7 @@ impl Engine {
                 let sc = self.sidecar("flats", json!({ "frames": n, "exposure_us": exposure_used, "target_level": target.level, "final_mean": mean, "master": master.file_name().map(|n| n.to_string_lossy().to_string()), "restored_exposure_us": original_exposure, "calibration_key": self.cal_key() }));
                 self.write_sidecar(&stem, &sc);
                 let ser = stem.with_extension("ser");
-                let gone = self.finish_calibration_frames(&stem, &ser, &fits_res, "flat");
+                let gone = self.finish_calibration_frames(&stem, &ser, &fits_res, "flat", n, false);
                 let file = if gone { rel(&self.data_dir(), fits_res.as_ref().unwrap()) } else { rel(&self.data_dir(), &ser) };
                 self.finish_capture(Some(file), "saved");
                 Job::Idle
@@ -8362,7 +8379,7 @@ impl Engine {
                         let sc = self.sidecar("darks", json!({ "frames": d.frames, "exposure_us": d.exposure_us, "gain": d.gain, "master": rel_png, "calibration_key": self.cal_key(), "flat_for": d.flat_for }));
                         self.write_sidecar(&d.stem, &sc);
                         let ser = d.stem.with_extension("ser");
-                        self.finish_calibration_frames(&d.stem, &ser, &fits_res, if d.flat_for.is_some() { "flat dark" } else { "dark" });
+                        self.finish_calibration_frames(&d.stem, &ser, &fits_res, if d.flat_for.is_some() { "flat dark" } else { "dark" }, d.acc.count(), false);
                         self.refresh_flat_dark(); // the live flat uses it from now on
                         self.finish_capture(Some(rel_png), "saved");
                     }
@@ -8521,11 +8538,11 @@ impl Engine {
         let root = self.data_dir();
         let Some(now) = self.cal_key() else { return json!({ "camera": null, "files": [], "dark": null, "flat": null, "keep_frames": self.keep_cal_frames }) };
         let lib: Vec<_> = self.scan_library().into_iter().filter(|f| f.key.camera == now.camera).collect();
-        let pick = |kind| {
-            let c = crate::catalog::choose(&lib, &now, kind);
-            json!({ "file": c.file, "match": c.quality, "differs": c.differs })
-        };
-        let (dark, flat) = (pick(crate::calkey::Kind::Dark), pick(crate::calkey::Kind::Flat));
+        // the dark and flat the recorder applies, under the plan of this camera and profile (`catalog::choose_all`); `auto` is the plain best fit
+        let plans = self.calibration_plans();
+        let (d, f, fd) = crate::catalog::choose_all(&lib, &now, &plans, self.status.profile);
+        let pick = |c: crate::catalog::Choice| json!({ "file": c.file, "match": c.quality, "differs": c.differs, "chosen": c.chosen });
+        let (dark, flat, flat_dark) = (pick(d), pick(f), pick(fd));
         let live = { let s = self.flat.lock().unwrap(); (s.dark_name.clone(), s.name.clone()) };
         let mut files: Vec<Value> = lib
             .iter()
@@ -8557,7 +8574,12 @@ impl Engine {
             })
             .collect();
         files.sort_by(|a, b| b["written_utc"].as_str().cmp(&a["written_utc"].as_str()));
-        json!({ "camera": now.camera, "settings": now, "dark": dark, "flat": flat, "files": files, "keep_frames": self.keep_cal_frames })
+        json!({ "camera": now.camera, "settings": now, "dark": dark, "flat": flat, "flat_dark": flat_dark, "plan": plans.to_json(&now.camera, self.status.profile), "files": files, "keep_frames": self.keep_cal_frames })
+    }
+
+    /// What the person decided the recorder applies (`PUT /api/calibration/plan`, kept in the settings file): read fresh, the file is small and a burst ends rarely.
+    fn calibration_plans(&self) -> crate::catalog::Plans {
+        crate::catalog::Plans::from_config(&crate::config::read(self.storage.config_file()))
     }
 
     /// The settings the camera has now, as a calibration key; `None` without a camera.
@@ -8721,15 +8743,18 @@ impl Engine {
     /// After the note is written: records the master in it and deletes the raw frames, unless the setting keeps them. The frames are the
     /// only copy until the master has been written and read back, so a master that failed leaves them and tells the owner. Returns whether
     /// the frames are gone.
-    fn finish_calibration_frames(&mut self, stem: &std::path::Path, ser: &std::path::Path, saved: &Result<PathBuf, String>, what: &str) -> bool {
+    fn finish_calibration_frames(&mut self, stem: &std::path::Path, ser: &std::path::Path, saved: &Result<PathBuf, String>, what: &str, frames: u32, interrupted: bool) -> bool {
         match saved {
             Err(e) => {
+                self.event("calibration_discarded", json!({ "kind": what.replace(' ', "_"), "frames": frames, "why": "master_not_saved", "frames_kept": ser.exists() }));
                 if ser.exists() {
                     self.notice_key("warning", "notice.the_master_could_not_be_saved", &[("what", crate::msg::term_word(&what)), ("e", e.to_string())]);
                 }
                 false
             }
             Ok(m) => {
+                // journal (ADR 0054): the master is saved and read back; the file's name and the settings it was taken with, never a path
+                self.event("calibration_saved", json!({ "kind": what.replace(' ', "_"), "frames": frames, "interrupted": interrupted, "master": m.file_name().map(|n| n.to_string_lossy().to_string()), "settings": self.cal_key() }));
                 let keep = self.keep_cal_frames;
                 crate::calmaster::mark_note(stem, m, keep || !ser.exists());
                 if keep {
@@ -8794,9 +8819,11 @@ impl Engine {
     }
 
     fn fail_flats(&mut self, f: Box<Flats>, msg: String) -> Job {
+        let taken = self.status.capture.done;
         if let FlatPhase::Collect { writer, .. } = f.phase {
             let _ = writer.finalize();
         }
+        self.event("calibration_discarded", json!({ "kind": "flat", "frames": taken, "why": "failed" }));
         self.set_exposure(f.original_exposure);
         self.status.error = Some(msg);
         self.finish_capture(None, "failed");
@@ -9175,19 +9202,21 @@ impl Engine {
         let calibration = self.cal_key().map(|k| {
             let lib = self.scan_library();
             let mut why: Vec<String> = vec![];
-            let mut one = |kind: crate::calkey::Kind, label: &str| {
-                let c = crate::catalog::choose(&lib, &k, kind);
+            // the person's plan decides (auto: the best fit, skip: none, a chosen file: that one while it fits); the dark taken at the flat's own
+            // exposure for the flat (exact flats only) is subtracted from the flat
+            let (dark, flat, fd) = crate::catalog::choose_all(&lib, &k, &self.calibration_plans(), self.status.profile);
+            let mut one = |c: &crate::catalog::Choice, kind: crate::calkey::Kind, label: &str| {
                 match c.quality {
                     "nearest" => why.push(format!("the {label} differs ({})", c.differs.join(", "))),
                     "none" if lib.iter().any(|f| f.kind == kind && f.key.camera == k.camera) => why.push(format!("no {label} in the library fits these settings")),
+                    "pin_not_fitting" => why.push(format!("the {label} you chose differs ({})", c.differs.join(", "))),
+                    "pin_missing" => why.push(format!("the {label} you chose is not in the library")),
                     _ => {}
                 }
-                match &c.file { Some(f) => json!({ "file": f, "match": c.quality, "differs": c.differs, "size": c.size }), None => json!({ "file": null, "match": "none" }) }
+                match &c.file { Some(f) => json!({ "file": f, "match": c.quality, "differs": c.differs, "size": c.size }), None => json!({ "file": null, "match": c.quality, "differs": c.differs, "chosen": c.chosen }) }
             };
-            let mut v = json!({ "dark": one(crate::calkey::Kind::Dark, "dark"), "flat": one(crate::calkey::Kind::Flat, "flat") });
-            // the dark taken at the flat's own exposure, for the flat chosen above (exact flats only); it is subtracted from the flat
-            let fd = crate::catalog::flat_dark_of(&lib, &crate::catalog::choose(&lib, &k, crate::calkey::Kind::Flat));
-            v["flat_dark"] = match &fd.file { Some(f) => json!({ "file": f, "match": fd.quality, "differs": fd.differs, "size": fd.size }), None => json!({ "file": null, "match": "none" }) };
+            let mut v = json!({ "dark": one(&dark, crate::calkey::Kind::Dark, "dark"), "flat": one(&flat, crate::calkey::Kind::Flat, "flat") });
+            v["flat_dark"] = match &fd.file { Some(f) => json!({ "file": f, "match": fd.quality, "differs": fd.differs, "size": fd.size }), None => json!({ "file": null, "match": fd.quality, "differs": fd.differs, "chosen": fd.chosen }) };
             // only when the library holds masters for this camera at all: with none, nothing was expected
             if !why.is_empty() {
                 uncalibrated = Some(why.join("; "));
@@ -11375,6 +11404,157 @@ mod calibration_load_and_stop_tests {
         let h2 = spawn_in(&dir);
         until(&h2, 15.0, "the sweep", |_| !old.exists()).await;
         assert!(young.exists() && fits.exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // ---- the plan, the held settings, the progress and the journal (ADR 0033, addendum) ----
+
+    async fn start_when_ready(h: &Handle, c: impl Fn() -> Command) {
+        let t0 = Instant::now();
+        loop {
+            match h.call(c()).await {
+                Ok(_) => return,
+                Err(e) if e.contains("no frame received yet") && t0.elapsed().as_secs() < 15 => tokio::time::sleep(Duration::from_millis(200)).await,
+                Err(e) => panic!("{e}"),
+            }
+        }
+    }
+
+    async fn open_sim(h: &Handle) -> String {
+        h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+        until(h, 15.0, "a frame", |s| s.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+        h.call(Command::StopTracking).await.unwrap();
+        h.status.borrow().camera.as_ref().unwrap().name.clone()
+    }
+
+    fn set_plan(dir: &std::path::Path, camera: &str, step: crate::catalog::Step, pick: crate::catalog::Pick) {
+        crate::config::update(&dir.join("cfg.json"), |m| {
+            let plans = crate::catalog::Plans::from_config(m);
+            m.insert("calibration_plan".into(), plans.with(camera, "sun_ha", step, &pick));
+        })
+        .unwrap();
+    }
+
+    fn events(h: &Handle, name: &str) -> Vec<Value> {
+        h.journal.since(0, 1000).events.into_iter().filter(|e| e["event"] == name).collect()
+    }
+
+    /// The plan decides which master the recorder applies: auto is the best fit, skip applies none, a chosen file applies that one while it
+    /// fits and otherwise none (never another one), for the library the sheet reads and for the catalog a recording gets.
+    #[tokio::test]
+    async fn the_plan_decides_which_master_the_recorder_applies() {
+        let _turn = crate::engine::real_time_turn().await;
+        let (h, dir) = engine("plan");
+        let camera = open_sim(&h).await;
+        // two darks at two gains: the second one fits the camera as it is left
+        h.call(Command::SetControl { id: "gain".into(), value: 100.0 }).await.unwrap();
+        start_when_ready(&h, || Command::CaptureDarks { name: None, frames: 3 }).await;
+        until(&h, 60.0, "the first dark", |s| s.capture.state == "idle" && s.darks.available).await;
+        let lib = h.call(Command::CalibrationLibrary).await.unwrap();
+        let first = lib["dark"]["file"].as_str().unwrap().to_string();
+        h.call(Command::SetControl { id: "gain".into(), value: 120.0 }).await.unwrap();
+        start_when_ready(&h, || Command::CaptureDarks { name: None, frames: 3 }).await;
+        until(&h, 60.0, "the second dark", |s| s.capture.state == "idle" && s.darks.available).await;
+        let lib = h.call(Command::CalibrationLibrary).await.unwrap();
+        let second = lib["dark"]["file"].as_str().unwrap().to_string();
+        assert_ne!(first, second);
+        // nothing stored: auto, and the library says so
+        assert_eq!((lib["dark"]["match"].as_str(), lib["plan"]["dark"].clone(), lib["plan"]["flat"].clone()), (Some("exact"), json!("auto"), json!("auto")));
+
+        // a recording: its catalog follows the plan (the call site of the recording's catalog)
+        start_when_ready(&h, || Command::CaptureBursts { name: Some("plan".into()), frames: Some(5), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }).await;
+        until(&h, 60.0, "the burst", |s| s.capture.state == "idle" && s.capture.last_file.is_some()).await;
+        let catalog = || -> Value {
+            let p = walk(&dir.join("data")).into_iter().find(|p| p.file_name().is_some_and(|n| n == "catalog.json")).expect("a catalog.json");
+            serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap()
+        };
+        let dark_of = |c: &Value| (c["recordings"][0]["dark"]["match"].as_str().unwrap().to_string(), c["recordings"][0]["dark"]["file"].as_str().map(|f| f.rsplit('/').next().unwrap().to_string()));
+        assert_eq!(dark_of(&catalog()).0, "exact");
+
+        // skip: none is applied, in the library and in the catalog (and the stacker's note says "skipped by choice", tested with the stacker)
+        set_plan(&dir, &camera, crate::catalog::Step::Dark, crate::catalog::Pick::Skip);
+        let lib = h.call(Command::CalibrationLibrary).await.unwrap();
+        assert_eq!((lib["dark"]["file"].clone(), lib["dark"]["match"].as_str(), lib["plan"]["dark"].clone()), (Value::Null, Some("skipped"), json!("skip")));
+        h.call(Command::RefreshCatalog { path: None }).await.unwrap();
+        assert_eq!(dark_of(&catalog()), ("skipped".to_string(), None));
+        assert_eq!(catalog()["recordings"][0]["flat"]["match"], "none", "the other steps are not touched");
+
+        // a chosen master that fits is applied, even when another is newer ...
+        set_plan(&dir, &camera, crate::catalog::Step::Dark, crate::catalog::Pick::File(second.clone()));
+        let lib = h.call(Command::CalibrationLibrary).await.unwrap();
+        assert_eq!((lib["dark"]["file"].as_str(), lib["dark"]["match"].as_str()), (Some(second.as_str()), Some("exact")));
+        // ... and one that does not fit (another gain) applies NOTHING and says why: never a substitute
+        set_plan(&dir, &camera, crate::catalog::Step::Dark, crate::catalog::Pick::File(first.clone()));
+        let lib = h.call(Command::CalibrationLibrary).await.unwrap();
+        assert_eq!((lib["dark"]["file"].clone(), lib["dark"]["match"].as_str(), lib["dark"]["chosen"].as_str(), lib["dark"]["differs"].clone()), (Value::Null, Some("pin_not_fitting"), Some(first.as_str()), json!(["gain"])));
+        h.call(Command::RefreshCatalog { path: None }).await.unwrap();
+        let c = catalog();
+        assert_eq!((c["recordings"][0]["dark"]["match"].as_str(), c["recordings"][0]["dark"]["file"].clone()), (Some("pin_not_fitting"), Value::Null));
+        // a chosen master that is gone
+        set_plan(&dir, &camera, crate::catalog::Step::Dark, crate::catalog::Pick::File("calibration/x/darks/gone.ser".into()));
+        assert_eq!(h.call(Command::CalibrationLibrary).await.unwrap()["dark"]["match"], "pin_missing");
+        // back to auto: the best fit again
+        set_plan(&dir, &camera, crate::catalog::Step::Dark, crate::catalog::Pick::Auto);
+        assert_eq!(h.call(Command::CalibrationLibrary).await.unwrap()["dark"]["file"].as_str(), Some(second.as_str()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// E2, E3 and E4 on a dark run: its settings are held, its progress is structured and rises, and the journal says what it left.
+    #[tokio::test]
+    async fn a_dark_run_holds_its_settings_reports_its_progress_and_journals_what_it_left() {
+        let _turn = crate::engine::real_time_turn().await;
+        let (h, dir) = engine("calrun");
+        let _ = open_sim(&h).await;
+        start_when_ready(&h, || Command::CaptureDarks { name: None, frames: 500 }).await;
+        until(&h, 30.0, "a first frame", |s| s.capture.state == "flats" && s.capture.done >= 1).await;
+        let p = h.status.borrow().capture.calibration.clone().expect("the run's progress");
+        assert_eq!((p.kind, p.total, p.state), ("dark", 500, "taking"));
+        // E2: what the master depends on is refused (exposure, gain, offset, bit depth), other controls are not
+        for id in [CTRL_EXPOSURE_US, "gain", "offset", "high_bit_depth"] {
+            let e = h.call(Command::SetControl { id: id.into(), value: 1.0 }).await.unwrap_err();
+            assert!(e.contains("a dark or flat is being taken"), "{id}: {e}");
+            assert_eq!(crate::msg::lookup(&e).unwrap().0, "error.not_while_a_dark_or_flat_is_being_taken");
+        }
+        h.call(Command::SetControl { id: "sim_scene".into(), value: 0.0 }).await.unwrap();
+        let before = p.done;
+        until(&h, 60.0, "the count rises", |s| s.capture.calibration.as_ref().is_some_and(|c| c.done > before.max(1))).await;
+        h.call(Command::CaptureStop).await.unwrap();
+        until(&h, 30.0, "idle", |s| s.capture.state == "idle").await;
+        assert!(h.status.borrow().capture.calibration.is_none(), "no run, no progress");
+        assert_eq!(events(&h, "calibration_discarded").len() + events(&h, "calibration_saved").len(), 1, "a stopped run is either saved (8 frames or more) or discarded, once");
+        // outside a run the same change is accepted
+        h.call(Command::SetControl { id: "gain".into(), value: 140.0 }).await.unwrap();
+
+        // a run that finishes: a saved master, journaled with its name (no path), its frames and the settings it was taken with
+        start_when_ready(&h, || Command::CaptureDarks { name: None, frames: 3 }).await;
+        until(&h, 60.0, "the dark", |s| s.capture.state == "idle" && s.darks.available).await;
+        let saved: Vec<Value> = events(&h, "calibration_saved").into_iter().filter(|e| e["detail"]["interrupted"] == false).collect();
+        assert_eq!(saved.len(), 1, "{saved:?}");
+        let d = &saved[0]["detail"];
+        assert_eq!((d["kind"].as_str(), d["frames"].as_u64()), (Some("dark"), Some(3)));
+        let master = d["master"].as_str().unwrap();
+        assert!(master.ends_with("_master.fits") && !master.contains('/'), "a name, never a path: {master}");
+        assert_eq!(d["settings"]["gain"].as_f64(), Some(140.0));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// E3 and E4 on a flat run: the structured progress, the held settings, and a stopped run with enough frames journaled as an interrupted master.
+    #[tokio::test]
+    async fn a_flat_run_reports_its_progress_and_an_interrupted_master_is_journaled() {
+        let _turn = crate::engine::real_time_turn().await;
+        let (h, dir) = engine("calflat");
+        let _ = open_sim(&h).await;
+        h.call(Command::SetControl { id: "sim_scene".into(), value: 1.0 }).await.unwrap();
+        start_when_ready(&h, || Command::CaptureFlats { name: None, frames: 400, level: Some(0.5) }).await;
+        until(&h, 60.0, "taking", |s| s.capture.calibration.as_ref().is_some_and(|c| c.kind == "flat" && c.state == "taking" && c.done >= crate::calmaster::MIN_INTERRUPTED_FRAMES)).await;
+        assert_eq!(h.status.borrow().capture.calibration.as_ref().unwrap().total, 400);
+        assert!(h.call(Command::SetControl { id: "gain".into(), value: 130.0 }).await.is_err(), "held while the flat is taken");
+        h.call(Command::CaptureStop).await.unwrap();
+        until(&h, 30.0, "idle", |s| s.capture.state == "idle").await;
+        let saved = events(&h, "calibration_saved");
+        assert_eq!(saved.len(), 1, "{saved:?}");
+        assert_eq!((saved[0]["detail"]["kind"].as_str(), saved[0]["detail"]["interrupted"].clone()), (Some("flat"), json!(true)));
+        assert!(saved[0]["detail"]["frames"].as_u64().unwrap() >= crate::calmaster::MIN_INTERRUPTED_FRAMES as u64);
         let _ = std::fs::remove_dir_all(dir);
     }
 
