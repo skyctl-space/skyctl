@@ -5,7 +5,7 @@ import { openSettings, resetSimulators, stopCapture } from './reset'
 // screen, at the route #settings[/section]. Box-level things live there; the live view never pauses; a recording does not stop it from opening.
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
-const gear = (page: Page) => page.getByRole('button', { name: 'Settings', exact: true })
+const gear = (page: Page) => page.getByTestId('settings-gear')
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Settings', exact: true })
 // the page never scrolls sideways, and opening Settings does not make it any taller (the app is a few pixels over the window on its own: not ours)
 const pageSize = (page: Page) => page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, tall: document.documentElement.scrollHeight }))
@@ -72,7 +72,7 @@ test('an id nobody registered opens the list and says nothing; the old More ids 
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('Box has its name, mode and number; Security says what it is today, with no invented controls', async ({ page }) => {
+test('Box has its name, mode and number; Security says whether there is a password, and offers only what works', async ({ page }) => {
   await page.goto('/#settings/box')
   const box = page.getByTestId('box-page')
   await expect(box).toContainText('Solar and planetary')
@@ -81,9 +81,11 @@ test('Box has its name, mode and number; Security says what it is today, with no
   await expect(box).not.toContainText('when the setup arrives')
   await page.goto('/#settings/security')
   const sec = page.getByTestId('security-page')
-  await expect(sec).toContainText('/etc/default/skyctl')
-  await expect(sec.getByRole('link', { name: 'Read how to set a password' })).toHaveAttribute('href', /phone-setup/)
-  await expect(sec.getByRole('textbox')).toHaveCount(0)
+  // an open box says so and offers to set a password; the page never claims a password the box does not have
+  await expect(sec.getByTestId('password-state')).toContainText('This box has no password')
+  await expect(sec.getByTestId('http-truth')).toContainText('Not encrypted (HTTP)')
+  await expect(sec.getByRole('button', { name: 'Set password' })).toBeDisabled()
+  await expect(sec.getByRole('button', { name: 'Add a device' })).toBeDisabled()
 })
 
 test('Help and records is one page: diagnostics, session log, folder names, version, and the Auto-Lock tip for this phone', async ({ page }) => {

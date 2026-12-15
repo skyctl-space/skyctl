@@ -12,6 +12,8 @@ skyctl.json
 # local agent worktrees
 /.claude/
 .e2e-data
+.e2e-secured-phone
+.e2e-secured-desktop
 test-results
 playwright-report
 /capture.state

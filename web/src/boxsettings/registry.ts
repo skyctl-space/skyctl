@@ -8,7 +8,7 @@ import type { StorageData } from '../components/Storage'
  * one by registering the same `id`, or hides one with `when`.
  */
 export type IconName = 'box' | 'lock' | 'remote' | 'globe' | 'pin' | 'drive' | 'power' | 'sliders' | 'help'
-export type Role = 'observer' | 'controller' | 'admin'
+export type Role = 'device' | 'admin'
 
 /** What the pages and the list read: what a section needs and nothing of the app shell. */
 export interface Ctx {
@@ -48,7 +48,7 @@ export interface Section {
   minRole?: Role
   /** the tour's and the tests' name for this section's page (`data-tour`): default `settings-<id>` */
   tour?: string
-  /** later: a security-only dot on the gear and on the row (one meaning: this needs attention). Nothing registers one yet (no API tells whether a password is set). */
+  /** later: a security-only dot on the gear and on the row (one meaning: this needs attention). The Security section registers it: a box with no password. */
   attention?: (c: Ctx) => boolean
   render: (c: Ctx, nav: Nav) => ReactNode
 }
@@ -83,7 +83,7 @@ export function useRegistry(): number {
 }
 
 export interface Visible { section: Section; state: 'show' | { grey: string } }
-const RANK: Record<Role, number> = { observer: 0, controller: 1, admin: 2 }
+const RANK: Record<Role, number> = { device: 0, admin: 1 }
 
 /** The sections to list: filtered by `when` and the role, in groups (by the group's order) and sorted by `order` then by title. */
 export function visibleGroups(c: Ctx): { group: string; items: Visible[] }[] {
@@ -91,7 +91,7 @@ export function visibleGroups(c: Ctx): { group: string; items: Visible[] }[] {
   for (const s of sections.values()) {
     const w = s.when ? s.when(c) : 'show'
     if (w === 'hide') continue
-    const need = s.minRole ?? 'observer'
+    const need = s.minRole ?? 'device'
     const state: Visible['state'] = RANK[c.role] < RANK[need] ? { grey: '' } : w
     const list = out.get(s.group) ?? []
     list.push({ section: s, state })
@@ -102,7 +102,7 @@ export function visibleGroups(c: Ctx): { group: string; items: Visible[] }[] {
     .sort((a, b) => (groups.get(a.group)?.order ?? 1000) - (groups.get(b.group)?.order ?? 1000) || a.group.localeCompare(b.group))
 }
 
-/** The gear's one dot: a section says it needs attention (security only, by the rule of ADR 0056). Nothing registers one yet: no API says whether a password is set. */
+/** The gear's one dot: a section says it needs attention (security only, by the rule of ADR 0056). */
 export function needsAttention(c: Ctx): boolean {
   for (const s of sections.values()) if (s.attention?.(c) && (s.when ? s.when(c) !== 'hide' : true)) return true
   return false

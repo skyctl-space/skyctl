@@ -11,7 +11,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | Section | What it holds |
 | --- | --- |
 | [Box](#box) | The box's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
-| [Security](#security) | A short explanation and a link to how to set a password. |
+| [Security](#security) | The password, the devices that have access, Add a device (a code or a QR code), tokens for scripts and the security log. |
 | [Language](#language) | The language of the page, on this phone. |
 | [Site and clock](#site-and-clock) | Your latitude and longitude, and whether the clock is synchronised. |
 | [Storage](#storage) | Where recordings go, free space, Eject drive. |
@@ -32,7 +32,7 @@ Everything the [first-run setup](first-run.md) asked, and a little more.
 
 ## Security
 
-Anyone on your network can open the page and move the mount, unless the computer was started with a password. Today the password is set on the computer (the file `/etc/default/skyctl`, see [Phone setup](phone-setup.md#password)), and the browser then asks for it. Setting a password here, adding devices and reading who signed in come later; this page links to the instructions meanwhile.
+Set or change the password, see which devices have access and sign one out, add a phone with a six-digit code or a QR code, make tokens for scripts, and read the security log. There are two roles: an **Admin** (the password) and a **Device** (an added phone or a token), and only an Admin can change anything here; a device sees the controls greyed with the reason. While the box has no password a chip on the picture, the dot on the gear and a status-bar advice say so. Everything is explained in [Passwords, devices and who can do what](passwords-and-devices.md).
 
 ## Language
 

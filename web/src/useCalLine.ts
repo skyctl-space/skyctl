@@ -1,42 +1,31 @@
 import { useEffect, useMemo } from 'react'
-import type { Status } from './api'
-import type { Library } from './components/CalibrationModal'
-import { Kind, Remembered, SkipMap, Step, stepStates } from './calline'
+import { api, reportError, Status } from './api'
+import { t } from './i18n'
+import { calibrationPlanChanged, Library, PlanChoice } from './components/CalibrationModal'
+import { Kind, Remembered, Step, stepStates } from './calline'
 import { profileOf } from './profile'
 import { getSetting, setSetting, useSharedSetting } from './settings'
 
-const NONE_SKIPS: Record<string, SkipMap> = {}
 const NONE_SEEN: Record<string, Remembered> = {}
 
-/** The kind of calibration run that was started from this page (the status carries one state for all three and an English phase). */
-let started: Kind | null = null
-export const runStarted = (k: Kind) => { started = k }
-
-/** Which of the three runs is going, from what this page started, else from the phase the server writes ("finding exposure", "collecting", "dark frames"). */
-function runKind(status: Status): Kind {
-  if (/^(finding exposure|collecting)/.test(status.capture.phase)) return 'flat'
-  return started === 'flat_dark' ? 'flat_dark' : 'dark'
-}
-
 /**
- * The line of boxes for the open camera and the profile: the pure state machine (`calline.ts`) fed with the library, what the person skipped and what
- * fitted before (both kept on the Pi, per camera and profile, shared by everything that shows the line).
+ * The line of boxes for the open camera and the profile: the pure state machine (`calline.ts`) fed with the library (which carries the plan the person
+ * set: Choose and Skip, kept on the box and obeyed by the recorder and the stacker), what fitted before (kept on the Pi, per camera and profile,
+ * shared by everything that shows the line) and which run is going (`status.capture.calibration`).
  */
 export function useCalLine(status: Status | null, lib: Library | null) {
   const profile = profileOf(status)
   const id = `${status?.camera?.name ?? ''}|${profile}`
-  const [allSkips, setAllSkips] = useSharedSetting<Record<string, SkipMap>>('calibration.skips', NONE_SKIPS)
   const [allSeen] = useSharedSetting<Record<string, Remembered>>('calibration.ready', NONE_SEEN)
-  const skips = allSkips[id] ?? {}
   const remembered = allSeen[id] ?? {}
   const c = status?.capture
   const recording = !!c && ((c.state !== 'idle' && c.state !== 'flats') || !!c.paused || !!c.stopping)
-  const total = c?.total ?? 0
-  const run = status && c?.state === 'flats' ? { kind: runKind(status), saving: total > 0 && c.done >= total } : null
+  const cal = c?.calibration
+  const run = cal ? { kind: cal.kind, saving: cal.total > 0 && cal.done >= cal.total } : null
   const runKey = run ? `${run.kind}${run.saving}` : ''
   const steps: Step[] = useMemo(
-    () => stepStates({ lib, cameraOpen: !!status?.camera, profile, skips, remembered, run, recording }),
-    [lib, !!status?.camera, profile, allSkips[id], allSeen[id], runKey, recording], // eslint-disable-line react-hooks/exhaustive-deps
+    () => stepStates({ lib, cameraOpen: !!status?.camera, profile, remembered, run, recording }),
+    [lib, !!status?.camera, profile, allSeen[id], runKey, recording], // eslint-disable-line react-hooks/exhaustive-deps
   )
   // what fits now is what is remembered, so that the day it stops fitting can be said
   useEffect(() => {
@@ -48,6 +37,14 @@ export function useCalLine(status: Status | null, lib: Library | null) {
     for (const s of steps) if ((s.kind === 'dark' || s.kind === 'flat') && s.state === 'ready' && s.file && now[s.kind] !== s.file) { now[s.kind] = s.file; changed = true }
     if (changed) setSetting('calibration.ready', { ...fresh, [id]: now })
   }, [steps]) // eslint-disable-line react-hooks/exhaustive-deps
-  const setSkip = (kind: Kind, to: 'skip' | 'use') => setAllSkips({ ...allSkips, [id]: { ...skips, [kind]: to } })
-  return { steps, skips, setSkip, profile, recording, run }
+  /** Choose and Skip: the plan for one step. The server keeps it and the recorder obeys it; everything that shows the library reads it again. */
+  const setPlan = async (kind: Kind, choice: PlanChoice) => {
+    try {
+      await api('PUT', '/calibration/plan', { kind, choice })
+    } catch (e) {
+      reportError(e, t('calline.plan_not_saved'))
+    }
+    calibrationPlanChanged()
+  }
+  return { steps, setPlan, profile, recording, run }
 }

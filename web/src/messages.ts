@@ -9,7 +9,7 @@ import { listText, wordText } from './calline'
  * A chip on the picture is about what you are looking at; a message is about the setup. See docs/project/proposal-record-tab.md.
  */
 export type Severity = 'bad' | 'warn' | 'info'
-export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration'
+export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security'
 export interface Message {
   /** Stable and readable (`drive.usb3`), never derived from the wording. */
   id: string
@@ -60,6 +60,11 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const stalled = status.engine_stalled_s
   if (stalled != null) out.push({ id: 'engine.stalled', sig: 'stalled', severity: 'bad', fixed: true, text: tx('messages.the_engine_has_not_answered', { stalled: Math.round(stalled) }),
     detail: tx('messages.a_device_call_is_not') })
+  // a box with no password: advice, so it can be dismissed; the chip on the picture is what stays
+  if (status.access?.mode === 'open' && status.access.reminder !== false) out.push({ id: 'security.no_password', sig: 'open', severity: 'warn', text: tx('access.msg_open'), detail: tx('access.msg_open_detail'), action: { label: tx('access.msg_open_action'), go: 'security' } })
+  // sign-in is being throttled (many wrong tries from many places): a signed-in device is not held, and is told why a person at the door is
+  if (status.access?.throttled) out.push({ id: 'security.throttled', sig: 'throttled', severity: 'warn', text: tx('access.msg_throttled'), detail: tx('access.msg_throttled_detail'), action: { label: tx('access.msg_open_action'), go: 'security' } })
+  if (status.access?.env_password_left) out.push({ id: 'security.env_password_left', sig: 'env', severity: 'info', text: tx('access.msg_env_left'), detail: tx('access.msg_env_left_detail') })
   if (status.error && !(lost && /^tracking lost/i.test(status.error))) out.push({ id: 'error', sig: status.error, severity: 'bad', text: explainStatus(status.error, status.error_key, status.error_params) })
   // a camera that is plugged in and cannot be listed for want of its library: the worst kind of silent failure, so it is first
   for (const p of status.camera_sdk ?? []) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { api, reportError, Status } from '../api'
 import { ErrorLine, Segmented, Switch, useAction } from './ui'
 import { Flats } from './Flats'
@@ -29,8 +29,18 @@ export interface LibraryFile {
   chosen: boolean
   in_live_view: boolean
 }
-interface Pick { file: string | null; match: 'exact' | 'temperature' | 'nearest' | 'none'; differs: string[] }
-export interface Library { camera: string | null; /** the camera's key now */ settings?: CalKeyJson; dark: Pick | null; flat: Pick | null; files: LibraryFile[]; keep_frames?: boolean }
+/** What the recorder applies for one step under the plan: `skipped` (the person's choice), `pin_not_fitting` (the chosen master `chosen` differs in `differs`: nothing is applied) or `pin_missing`. */
+export interface Pick { file: string | null; match: 'exact' | 'temperature' | 'nearest' | 'none' | 'skipped' | 'pin_not_fitting' | 'pin_missing'; differs: string[]; chosen?: string | null }
+/** What the person decided for a step (`PUT /calibration/plan`): the best fit, none, or one master of the library. */
+export type PlanChoice = 'auto' | 'skip' | { file: string }
+export interface Plan { dark: PlanChoice; flat: PlanChoice; flat_dark: PlanChoice; /** the steps that are only the profile's default (the planet's flat is skipped until Automatic is chosen) */ defaulted: ('dark' | 'flat' | 'flat_dark')[] }
+export interface Library { camera: string | null; /** the camera's key now */ settings?: CalKeyJson; dark: Pick | null; flat: Pick | null; /** the flat dark the recorder applies under the plan */ flat_dark?: Pick | null; plan?: Plan; files: LibraryFile[]; keep_frames?: boolean }
+
+/** The plan changed (here or by Choose / Skip): every part of the page that shows the library reads it again. */
+let planVersion = 0
+const planWatchers = new Set<() => void>()
+export const calibrationPlanChanged = () => { planVersion++; planWatchers.forEach((f) => f()) }
+const watchPlan = (f: () => void) => { planWatchers.add(f); return () => { planWatchers.delete(f) } }
 
 const CAL_CONTROLS = ['exposure_us', 'gain', 'offset', 'high_bit_depth']
 /** Parts of the page that ask for the same library at the same moment (the Record row, the status-bar signal, the sheet) share one reading. */
@@ -49,12 +59,13 @@ export function useLibrary(status: Status | null, live = true, reload = 0): Libr
   const key = `${status?.camera?.name ?? ''}|${status?.darks?.name ?? ''}|${status?.flats?.name ?? ''}|${status?.capture.state ?? ''}|${status?.roi ? [status.roi.x, status.roi.y, status.roi.width, status.roi.height].join('x') : ''}|${status?.camera?.binning ?? ''}|${status?.optics?.setup?.active ?? ''}|${status?.filter_wheel?.filter ?? ''}`
   // only the controls a master depends on: a reading that changes by itself must not read the library again and again (the library is scanned by the engine)
   const exp = status?.camera?.controls?.filter((c) => CAL_CONTROLS.includes(c.id)).map((c) => c.value).join(',') ?? ''
+  const plans = useSyncExternalStore(watchPlan, () => planVersion)
   useEffect(() => {
     if (!live || !status?.camera) { setLib(null); return }
     let on = true
-    readLibrary(`${key}|${exp}|${reload}`).then((l) => on && setLib(l)).catch((e) => reportError(e, t('calibrationmodal.reading_the_calibration_library')))
+    readLibrary(`${key}|${exp}|${reload}|${plans}`).then((l) => on && setLib(l)).catch((e) => reportError(e, t('calibrationmodal.reading_the_calibration_library')))
     return () => { on = false }
-  }, [live, key, exp, reload]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, key, exp, reload, plans]) // eslint-disable-line react-hooks/exhaustive-deps
   return lib
 }
 
@@ -95,6 +106,8 @@ function Rows({ kind, lib }: { kind: 'dark' | 'flat'; lib: Library | null }) {
         <b>{kind === 'flat' ? t('calibrationmodal.automatic_newest_flat_that_fits') : t('calibrationmodal.automatic_best_match')}</b>
         <div className="hint-text">
           {!lib ? t('calibrationmodal.reading_the_library')
+            : pick?.match === 'skipped' ? t('calibrationmodal.skipped_by_choice', { word })
+            : pick?.match === 'pin_not_fitting' ? t('calibrationmodal.chosen_not_fitting', { word })
             : pick?.file ? <>{rich('calibrationmodal.the_recorder_uses_file', { file: baseName(pick.file) })}{pick.match === 'exact' ? t('calibrationmodal.settings_match') : pick.match === 'temperature' ? t('calibrationmodal.taken_at_another_sensor_temperature') : t('calibrationmodal.nearest_differs_in_differs_so', { differs: pick.differs.join(', ') })}.</>
             : <>{t('calibrationmodal.no_word_in_this_camera', { word })}</>}
         </div>
