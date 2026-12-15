@@ -32,7 +32,7 @@ function RecBar({ status }: { status: Status }) {
   useAskTimeout(asking, () => setAsking(false))
   useEffect(() => { if (c.state === 'idle') setAsking(false) }, [c.state])
   const stop = () => { api('POST', '/capture/stop').catch((e) => reportError(e, t('app.stop'))) }
-  if (asking) return <div className="settings-rec asking" data-testid="settings-rec"><StopAsk status={status} discard={false} onKeep={() => setAsking(false)} onConfirm={() => { setAsking(false); stop() }} /></div>
+  if (asking) return <div className="settings-rec asking" data-testid="settings-rec"><StopAsk status={status} paused={false} onKeep={() => setAsking(false)} onConfirm={() => { setAsking(false); stop() }} /></div>
   return (
     <div className="settings-rec" role="status" data-testid="settings-rec">
       <span className="settings-rec-what"><ToneIcon tone="rec" size={12} /> {c.state === 'flushing' ? t('statusstrip.saving') : t('statusstrip.recording')}{c.total ? ` ${c.done}/${c.total}` : ` ${c.done}`}</span>

@@ -476,7 +476,7 @@ test('mask size and focus score are overlay widgets that start apart', async ({ 
   await put(page, '/focus', { enabled: false })
 })
 
-test('a recording can be paused and resumed, and discarded', async ({ page }) => {
+test('a recording can be paused and resumed, and ended', async ({ page }) => {
   await page.goto('/')
   const status = async () => (await (await page.request.get('/api/status')).json()).capture
   await expect.poll(async () => (await post(page, '/capture/lanes', { name: 'pz', cycles: 50, cycle_interval_s: 2, format: 'ser', lanes: [{ name: 'a', exposure_us: 1000, frames: 3 }, { name: 'b', exposure_us: 3000, frames: 3 }] })).ok(), { timeout: 10_000 }).toBe(true)
@@ -489,9 +489,10 @@ test('a recording can be paused and resumed, and discarded', async ({ page }) =>
   expect((await status()).paused).toBe(false)
   await page.getByRole('button', { name: 'Pause' }).click()
   await expect.poll(async () => (await status()).paused, { timeout: 15_000 }).toBe(true)
-  await page.getByRole('button', { name: 'Discard' }).click() // asks first: the rest of the plan is dropped
-  await expect(page.getByRole('alertdialog', { name: 'Discard the rest of the recording?' })).toBeVisible()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }).click()
+  await page.getByRole('button', { name: 'End recording' }).click() // asks first; what was recorded is kept
+  await expect(page.getByRole('alertdialog', { name: 'End the recording?' })).toBeVisible()
+  await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Keep it paused' })).toBeFocused()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'End recording' }).click()
   await expect.poll(async () => (await status()).paused, { timeout: 10_000 }).toBe(false)
 })
 
