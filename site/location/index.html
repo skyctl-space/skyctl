@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>SkyCtl: send this phone's location to your box</title>
+<!--
+  The location hop (ADR 0062). One file: no server code, no analytics, no cookies, no storage (localStorage, sessionStorage, IndexedDB are never
+  touched), no third-party script, no map. It reads the address fragment (which the browser never sends to a server), asks the phone for its
+  position, and sends the person back to the box's own address with the position in the fragment of THAT address. It never sends the
+  coordinates, the nonce or the box's address anywhere. A change to this file is reviewed like a change to the box.
+
+  It is opened by the box's page as   .../location/#n=<nonce>&name=<box name>&r=<return url>&r=<return url>
+  and returns to                      <return url>#site=<lat>,<lon>,<accuracy m>&n=<nonce>
+  The test is scripts/test-location-hop.mjs (it reads the rule between the RULE markers below).
+-->
+<style>
+  body { font: 18px/1.45 system-ui, sans-serif; margin: 0; padding: 1.2rem; max-width: 34rem; margin-inline: auto; color: #1b1b1b; background: #fff; }
+  @media (prefers-color-scheme: dark) { body { color: #e8e8e8; background: #111; } }
+  h1 { font-size: 1.3rem; margin: 0 0 .6rem; }
+  button, a.go { display: block; width: 100%; box-sizing: border-box; margin: .6rem 0; padding: .8rem 1rem; font: inherit; font-weight: 600; text-align: center; text-decoration: none; border: 2px solid #b45309; border-radius: .5rem; background: #b45309; color: #fff; }
+  button.plain, a.plain { background: transparent; color: inherit; border-color: #888; font-weight: 400; }
+  button:disabled { opacity: .5; }
+  .target { font-size: 1.5rem; font-weight: 700; word-break: break-all; margin: .6rem 0; }
+  .note { font-size: .9rem; opacity: .8; }
+  #err { color: #b00020; }
+  @media (prefers-color-scheme: dark) { #err { color: #ff8a80; } }
+</style>
+</head>
+<body>
+<h1>Send this phone's location to <span id="boxname">your box</span></h1>
+<p id="intro">This page asks your phone where it is, then takes you back to your box with the position. It does not keep or send the position anywhere else.</p>
+<p id="err" role="alert" hidden></p>
+
+<div id="targets"></div>
+<p id="pos" hidden></p>
+<div id="actions" hidden>
+  <p>You will go to:</p>
+  <div class="target" id="shown"></div>
+  <a class="go" id="back" href="#">Go back to the box</a>
+  <button class="plain" id="copy" type="button">Copy the numbers</button>
+</div>
+<p class="note">The coordinates go from the phone to this box only. The project page does not store or send them.</p>
+
+<script>
+'use strict';
+// RULE-BEGIN
+// The return address rule (ADR 0062, 4). Returns the URL's canonical text when the address may be navigated to, else null.
+function returnUrlOk(s) {
+  let u;
+  try { u = new URL(String(s)); } catch (e) { return null; }
+  if (u.href !== String(s)) return null;                       // canonical form only: no tricks of spelling, no default port, no extra parts
+  if (u.protocol !== 'http:') return null;
+  if (u.username !== '' || u.password !== '') return null;     // no user-info
+  if (u.port === '0') return null;
+  if (u.pathname !== '/' || u.search !== '' || u.hash !== '') return null;
+  const h = u.hostname;
+  if (h === 'localhost') return u.href;
+  if (/^\[[0-9a-f:]+\]$/.test(h)) {                            // IPv6: ::1, fc00::/7, fe80::/10
+    const inner = h.slice(1, -1);
+    if (inner === '::1') return u.href;
+    const first = parseInt(inner.split(':')[0] || '0', 16);
+    return (first >= 0xfc00 && first <= 0xfdff) || (first >= 0xfe80 && first <= 0xfebf) ? u.href : null;
+  }
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (m) {                                                     // IPv4: 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, 127/8
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    const ok = a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+    return ok ? u.href : null;
+  }
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.local$/.test(h) && h.split('.').every((l) => l !== '' && !l.startsWith('-') && !l.endsWith('-'))) return u.href;
+  return null;
+}
+// RULE-END
+
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const nonce = params.get('n') || '';
+  const targets = params.getAll('r').map(returnUrlOk).filter((x, i, a) => x && a.indexOf(x) === i);
+  const name = params.get('name');
+  if (name) $('boxname').textContent = name.slice(0, 60);
+
+  function fail(text) { const e = $('err'); e.textContent = text; e.hidden = false; }
+
+  if (!/^[0-9a-f]{32}$/.test(nonce) || targets.length === 0) {
+    fail('This page has to be opened from your box. Go back to the box and tap the location button again, or type your latitude and longitude there.');
+    return;
+  }
+  if (!navigator.geolocation) { fail('This browser cannot tell where the phone is. Type the numbers on the box instead.'); return; }
+
+  let chosen = null;
+  let position = null;
+
+  const box = $('targets');
+  targets.forEach((t, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = i === 0 ? '' : 'plain';
+    b.textContent = i === 0 ? 'Share my location with ' + new URL(t).host : 'Use ' + new URL(t).host + ' instead';
+    b.addEventListener('click', () => ask(t));
+    box.appendChild(b);
+  });
+
+  function ask(t) {
+    chosen = t;
+    document.querySelectorAll('#targets button').forEach((b) => { b.disabled = true; });
+    navigator.geolocation.getCurrentPosition(function (p) {
+      position = p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5) + ',' + Math.round(p.coords.accuracy || 0);
+      const [la, lo] = position.split(',');
+      $('pos').textContent = 'Latitude ' + la + ', longitude ' + lo + ' (about ' + Math.round(p.coords.accuracy || 0) + ' m).';
+      $('pos').hidden = false;
+      $('shown').textContent = new URL(chosen).host;
+      $('back').href = chosen + '#site=' + position + '&n=' + nonce;
+      $('actions').hidden = false;
+    }, function () {
+      fail('The phone did not give its location. Allow location for this page and try again, or type the numbers on the box.');
+      document.querySelectorAll('#targets button').forEach((b) => { b.disabled = false; });
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  }
+
+  $('copy').addEventListener('click', function () {
+    if (position && navigator.clipboard) navigator.clipboard.writeText(position.split(',').slice(0, 2).join(', ')).catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>
