@@ -13,7 +13,7 @@ sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb      # installs or 
 
 There is no update command on the computer: it only changes when you install a package (or run `apt upgrade` with the repository below).
 
-## Moving from RustFlare <!-- rustflare-legacy -->
+## Moving from RustFlare to SkyCtl (version 0.25.0) <!-- rustflare-legacy -->
 
 <!-- rustflare-legacy:begin -->
 SkyCtl was called RustFlare up to version 0.24. Version 0.25 is the first under the new name, and it is the same program: your settings, the guiding calibration, the pointing offset, the calibration masters and the recordings are kept, and nothing on a capture drive is moved or renamed (a drive that has a `rustflare` folder keeps using it). Do this once, when no recording is running:
