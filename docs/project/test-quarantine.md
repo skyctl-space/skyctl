@@ -6,6 +6,10 @@ A Playwright test is quarantined by `@quarantine` in its title; a Rust test by `
 
 ## Quarantined now
 
+### 0. (quarantined 2026-12-15, issue #555) `box-page.spec.ts`: *the name is edited, discarded and saved; the list row and the box agree* (Playwright)
+
+The merge queue run for #536 failed it twice (desktop, shard 3, the first test on a fresh server): `box-name-save` was enabled with nothing typed. Suspected cause: the Box page compares the draft with the saved name before the box has loaded (a race in the page, not the test). Quarantined at once by the owner's rule: a test that needs triage leaves the gate and is fixed with the others in one job at the end of the day (#555 is the list). Fix it, take `@quarantine` off, and move the entry to *Back in the gate*.
+
 ### 1. (left quarantine 2026-12-15) `eclipse_tests::stop_ends_the_search_for_the_sun_inside_a_flip_at_once` and `eclipse_tests::a_flip_that_misses_the_sun_looks_round_the_aim_and_goes_on_when_it_finds_it`
 
 Both depended on how long the engine had been up: the flip's search did not start in a dark picture, and a settled light reference calls a Sun out of the frame dark. The owner decided on 2026-12-15 (issue #473) that the search starts in the dark, within limits ([ADR 0047, addendum](../adr/0047-learn-the-mounts-pointing-offset-per-pier-side.md)). The two tests were rewritten with that pull request: they now settle the light reference first (a test hook, no waiting) so the picture is judged dark, and they pass with the engine up for any time. Four new tests cover the dark limit, the total limit and the hold after giving up.

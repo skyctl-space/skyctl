@@ -10,7 +10,7 @@ const boxState = async (page: Page) => (await (await page.request.get('/api/box'
 test.beforeEach(async ({ page }) => { await resetSimulators(page); await post(page, '/debug/sim-box-setup', { step: 'done' }) })
 test.afterEach(async ({ page }) => { await stopCapture(page); await post(page, '/debug/sim-box-setup', { step: 'done' }) })
 
-test('the name is edited, discarded and saved; the list row and the box agree', async ({ page }) => {
+test('the name is edited, discarded and saved; the list row and the box agree @quarantine', async ({ page }) => {
   const before = (await boxState(page)).name
   await page.goto('/#settings/box')
   const pg = page.getByTestId('box-page')
