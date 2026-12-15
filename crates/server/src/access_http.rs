@@ -44,6 +44,8 @@ pub const ARGON_AT_ONCE: usize = 2;
 /// Checks waiting for their turn; one more is refused ("busy"), so guesses cannot queue without end.
 pub const ARGON_QUEUE: usize = 16;
 pub const JSON_BODY_LIMIT: u64 = 1024 * 1024;
+/// What a caller with no credential may send (sign-in, a pairing code, the first password): a few KiB.
+pub const ANON_BODY_LIMIT: u64 = 4096;
 const BASIC_OK_FOR: Duration = Duration::from_secs(600);
 const BASIC_WRONG_FOR: Duration = Duration::from_secs(60);
 pub const MAX_LABEL_CHARS: usize = 40;
@@ -164,14 +166,12 @@ pub struct Resolved {
 pub struct Access {
     pub store: Store,
     pub limiter: Limiter,
-    /// Failures of HTTP Basic are counted apart, so an old browser repeating a stale password cannot lock the sign-in form of its address.
-    pub basic_limiter: Limiter,
     pub pairing: Pairing,
     pub tickets: Tickets<Principal>,
     pub audit: Audit,
     pub journal: Arc<crate::journal::Journal>,
-    gate: tokio::sync::Semaphore,
-    waiting: AtomicUsize,
+    gate: Arc<tokio::sync::Semaphore>,
+    waiting: Arc<AtomicUsize>,
     routes: Vec<CompiledRoute>,
     extra_hosts: Vec<String>,
     basic_seen: Mutex<HashMap<String, (bool, Instant)>>,
@@ -212,13 +212,12 @@ impl Access {
         Arc::new(Access {
             store: Store::open(state_dir),
             limiter: Limiter::default(),
-            basic_limiter: Limiter::default(),
             pairing: Pairing::default(),
             tickets: Tickets::default(),
             audit: Audit::open(&crate::access_cli::audit_dir(state_dir)),
             journal,
-            gate: tokio::sync::Semaphore::new(ARGON_AT_ONCE),
-            waiting: AtomicUsize::new(0),
+            gate: Arc::new(tokio::sync::Semaphore::new(ARGON_AT_ONCE)),
+            waiting: Arc::new(AtomicUsize::new(0)),
             routes: crate::openapi::route_table().into_iter().map(compile).collect(),
             extra_hosts: std::env::var("SKYCTL_ALLOWED_HOSTS").unwrap_or_default().split(',').map(|h| h.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|h| !h.is_empty()).collect(),
             basic_seen: Mutex::new(HashMap::new()),
@@ -350,17 +349,31 @@ impl Access {
 
     // ------------------------------------------------------------------ argon2 off the async threads, two at a time
 
+    /// Runs `f` (an argon2 hash or check) off the async threads, two at a time, with a queue of [`ARGON_QUEUE`]; `None` when the queue is full.
+    /// The place in the queue and the permit are owned by the WORK: a request that is dropped (a client that closed the connection) frees its place
+    /// if it was still waiting, and once the work runs the place and the permit are released when the work ends, not when someone is there to see it.
     async fn blocking<T: Send + 'static>(self: &Arc<Self>, f: impl FnOnce(&Access) -> T + Send + 'static) -> Option<T> {
         if self.waiting.fetch_add(1, Ordering::SeqCst) >= ARGON_QUEUE {
             self.waiting.fetch_sub(1, Ordering::SeqCst);
             return None;
         }
-        let permit = self.gate.acquire().await;
+        let place = Place(self.waiting.clone());
+        let permit = self.gate.clone().acquire_owned().await.ok()?;
         let me = self.clone();
-        let out = tokio::task::spawn_blocking(move || f(&*me)).await.ok();
-        drop(permit);
-        self.waiting.fetch_sub(1, Ordering::SeqCst);
-        out
+        tokio::task::spawn_blocking(move || {
+            let out = f(&*me);
+            drop(permit);
+            drop(place);
+            out
+        })
+        .await
+        .ok()
+    }
+
+    /// The number of argon2 checks waiting or running (tests).
+    #[cfg(test)]
+    pub fn argon_places_taken(&self) -> usize {
+        self.waiting.load(Ordering::SeqCst)
     }
 
     #[cfg(test)]
@@ -382,6 +395,22 @@ impl Access {
         if let Ok(mut m) = self.basic_seen.lock() {
             m.clear();
         }
+    }
+}
+
+/// A place in the argon2 queue: given back when this is dropped.
+struct Place(Arc<AtomicUsize>);
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Runs a handler's work to its end even when the client has gone: a closed connection must not skip the count of a wrong guess.
+async fn detached(f: impl std::future::Future<Output = Response> + Send + 'static) -> Response {
+    match tokio::spawn(f).await {
+        Ok(r) => r,
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
 
@@ -511,31 +540,13 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
     if !resolved.public {
         if let Some(pw) = crate::security::basic_password(auth) {
             let key = skyctl_access::sha_hex(auth.unwrap_or(""));
-            let seen = acc.basic_seen.lock().ok().and_then(|m| m.get(&key).copied());
-            let ok = match seen {
-                Some((ok, until)) if until > Instant::now() => ok,
-                _ => {
-                    if let Err(wait) = acc.basic_limiter.check(&conn.address, Instant::now()) {
-                        return Auth::Limited(wait);
-                    }
-                    let Some(ok) = acc.verify(&pw).await else { return Auth::Busy };
-                    if ok {
-                        acc.basic_limiter.success(&conn.address);
-                    } else {
-                        let f = acc.basic_limiter.failure(&conn.address, Instant::now());
-                        acc.record_failure("basic", &conn.address, f);
-                    }
-                    if let Ok(mut m) = acc.basic_seen.lock() {
-                        if m.len() > 256 {
-                            m.clear();
-                        }
-                        m.insert(key, (ok, Instant::now() + if ok { BASIC_OK_FOR } else { BASIC_WRONG_FOR }));
-                    }
-                    ok
-                }
-            };
-            if ok {
-                return Auth::Who(Principal { kind: PKind::Basic, role: Some(Role::Admin), id: None, label: "password (Basic)".into(), ambient: true });
+            let (acc2, addr) = (acc.clone(), conn.address.clone());
+            // in a task of its own: a connection that closes meanwhile must not skip the count of a wrong guess
+            match tokio::spawn(async move { acc2.basic_check(key, pw, addr).await }).await {
+                Ok(Ok(true)) => return Auth::Who(Principal { kind: PKind::Basic, role: Some(Role::Admin), id: None, label: "password (Basic)".into(), ambient: true }),
+                Ok(Ok(false)) | Err(_) => {}
+                Ok(Err(Auth::Limited(w))) => return Auth::Limited(w),
+                Ok(Err(_)) => return Auth::Busy,
             }
         }
     }
@@ -548,6 +559,34 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
 }
 
 impl Access {
+    /// Is this Basic header the password? A wrong header is remembered for a minute (a browser that keeps sending a stale password costs one
+    /// guess a minute, not one a request); a right one for ten. Guesses count on the same limiter as the sign-in form.
+    async fn basic_check(self: &Arc<Self>, key: String, pw: String, address: String) -> Result<bool, Auth> {
+        let seen = self.basic_seen.lock().ok().and_then(|m| m.get(&key).copied());
+        if let Some((ok, until)) = seen {
+            if until > Instant::now() {
+                return Ok(ok);
+            }
+        }
+        if let Err(wait) = self.limiter.check(&address, Instant::now()) {
+            return Err(Auth::Limited(wait));
+        }
+        let Some(ok) = self.verify(&pw).await else { return Err(Auth::Busy) };
+        if ok {
+            self.limiter.success(&address);
+        } else {
+            let f = self.limiter.failure(&address, Instant::now());
+            self.record_failure("basic", &address, f);
+        }
+        if let Ok(mut m) = self.basic_seen.lock() {
+            if m.len() > 256 {
+                m.clear();
+            }
+            m.insert(key, (ok, Instant::now() + if ok { BASIC_OK_FOR } else { BASIC_WRONG_FOR }));
+        }
+        Ok(ok)
+    }
+
     /// A wrong password: the audit record (counted, so a flood is a few lines), and for a block or the alarm one more.
     fn record_failure(&self, via: &str, address: &str, f: skyctl_access::ratelimit::Failed) {
         self.record("security.login_failed", None, Some(address), json!({ "via": via, "count": f.count, "window_s": skyctl_access::ratelimit::WINDOW.as_secs() }));
@@ -618,10 +657,9 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
             return r;
         }
     }
-    // JSON bodies are small
-    if headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|c| c.starts_with("application/json"))
-        && headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()).is_some_and(|n| n > JSON_BODY_LIMIT)
-    {
+    let is_json = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|c| c.starts_with("application/json"));
+    let content_length = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
+    if is_json && content_length.is_some_and(|n| n > JSON_BODY_LIMIT) {
         return deny(StatusCode::PAYLOAD_TOO_LARGE, "error.access.body_too_big", &[]);
     }
 
@@ -664,6 +702,16 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
         }
     }
 
+    // bodies are small where nobody has signed in (a few KiB: a password, a code) and where JSON is read (1 MB), whatever they say about their
+    // length: the idempotency layer would otherwise read up to 16 MiB for any caller (review of #507, M7)
+    let cap = if who.role.is_none() { Some(ANON_BODY_LIMIT) } else if is_json { Some(JSON_BODY_LIMIT) } else { None };
+    if let Some(n) = cap {
+        if content_length.is_some_and(|l| l > n) {
+            return deny(StatusCode::PAYLOAD_TOO_LARGE, "error.access.body_too_big", &[]);
+        }
+        let (parts, body) = req.into_parts();
+        req = Request::from_parts(parts, axum::body::Body::new(http_body_util::Limited::new(body, n as usize)));
+    }
     req.extensions_mut().insert(who.clone());
     req.extensions_mut().insert(conn.clone());
     let mut res = next.run(req).await;
@@ -726,6 +774,7 @@ pub struct LoginBody {
 
 /// `POST /api/auth/login {password, remember, label?}`.
 pub async fn login(State(st): State<AppState>, Extension(conn): Extension<Conn>, body: Result<Json<LoginBody>, JsonRejection>) -> Response {
+    detached(async move {
     let Json(b) = match body {
         Ok(j) => j,
         Err(e) => return bad_body(e),
@@ -751,17 +800,23 @@ pub async fn login(State(st): State<AppState>, Extension(conn): Extension<Conn>,
         return (StatusCode::UNAUTHORIZED, Json(body)).into_response();
     }
     acc.limiter.success(&conn.address);
-    signed_in(&acc, &conn, &label, b.remember, "security.login", json!({ "remember": b.remember }))
+    signed_in(&acc, &conn, &label, b.remember, "security.login", json!({ "remember": b.remember }), None)
+    })
+    .await
 }
 
 /// A new admin session: the cookie, the record and the answer.
-fn signed_in(acc: &Arc<Access>, conn: &Conn, label: &str, remember: bool, event: &str, detail: Value) -> Response {
+fn signed_in(acc: &Arc<Access>, conn: &Conn, label: &str, remember: bool, event: &str, detail: Value, revoked: Option<skyctl_access::store::Revoked>) -> Response {
     match acc.store.create_session(SessionKind::Login, label, Role::Admin, remember, &conn.address, skyctl_access::unix_now()) {
         Ok((secret, info)) => {
             let who = Principal { kind: PKind::Session, role: Some(Role::Admin), id: Some(info.id.clone()), label: info.label.clone(), ambient: true };
             acc.record(event, who.actor().as_ref(), Some(&conn.address), detail);
             let expires = skyctl_access::unix_now() + if remember { skyctl_access::store::TTL_REMEMBER } else { skyctl_access::store::TTL_BROWSER };
-            no_store(with_cookie(Json(json!({ "role": "admin", "kind": "session", "expires": expires, "id": info.id })).into_response(), &session_cookie(&secret, remember, conn.secure)))
+            let mut body = json!({ "role": "admin", "kind": "session", "expires": expires, "id": info.id });
+            if let Some(r) = revoked {
+                body["revoked"] = json!(r); // what the password change or reset ended: {sessions, tokens}
+            }
+            no_store(with_cookie(Json(body).into_response(), &session_cookie(&secret, remember, conn.secure)))
         }
         Err(e) => save_failed(e),
     }
@@ -797,6 +852,7 @@ pub struct PasswordBody {
 /// gives the current one (the session that made it stays, every other ends: 204), or a new password with a valid reset code (every session and
 /// token ends, the caller is signed in). A sign-in answers like `POST /api/auth/login`.
 pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<PasswordBody>, JsonRejection>) -> Response {
+    detached(async move {
     let Json(b) = match body {
         Ok(j) => j,
         Err(e) => return bad_body(e),
@@ -809,25 +865,22 @@ pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension
     let now_i = Instant::now();
     let keep: Option<String>;
     let event: &str;
-    let revoke_tokens;
     if let Some(code) = b.reset_code.as_deref() {
         // a lost password: the code printed at the box
         if let Err(wait) = acc.limiter.check(&conn.address, now_i) {
             return too_many(wait);
         }
-        if !skyctl_access::reset::redeem_code(acc.store.dir(), code, skyctl_access::unix_now()) {
+        // looked at here, used up only after the new password is hashed and saved: a busy box must not eat the owner's code (review of #507, M5)
+        if !skyctl_access::reset::check_code(acc.store.dir(), code, skyctl_access::unix_now()) {
             let f = acc.limiter.failure(&conn.address, now_i);
             acc.record_failure("reset_code", &conn.address, f);
             return deny(StatusCode::UNAUTHORIZED, "error.access.reset_code_wrong", &[]);
         }
-        acc.limiter.success(&conn.address);
         keep = None;
         event = "security.reset_by_code";
-        revoke_tokens = true;
     } else if state == AuthState::Open {
         keep = None;
         event = "security.password_set";
-        revoke_tokens = false;
     } else if matches!(state, AuthState::Locked(_)) {
         return locked_response();
     } else {
@@ -836,7 +889,7 @@ pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension
             return deny(if who.role.is_some() { StatusCode::FORBIDDEN } else { StatusCode::UNAUTHORIZED }, if who.role.is_some() { "error.access.admin_only" } else { "error.access.sign_in_required" }, &[]);
         }
         let Some(current) = b.current.as_deref() else { return deny(StatusCode::BAD_REQUEST, "error.access.current_needed", &[]) };
-        if let Err(wait) = acc.limiter.check(&conn.address, now_i) {
+        if let Err(wait) = acc.limiter.check_known(&conn.address, now_i) {
             return too_many(wait);
         }
         let Some(ok) = acc.verify(current).await else { return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]) };
@@ -848,13 +901,19 @@ pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension
         acc.limiter.success(&conn.address);
         keep = who.id.clone().filter(|_| who.kind == PKind::Session);
         event = "security.password_changed";
-        revoke_tokens = false;
     }
     let Some(hashed) = acc.hash(&b.new).await else { return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.busy", &[]) };
     let phc = match hashed {
         Ok(p) => p,
         Err(e) => return deny(StatusCode::INTERNAL_SERVER_ERROR, "error.access.save_failed", &[("e", e)]),
     };
+    if event == "security.reset_by_code" {
+        // now the code is used up (a second request with it at the same instant loses here)
+        if !skyctl_access::reset::redeem_code(acc.store.dir(), b.reset_code.as_deref().unwrap_or(""), skyctl_access::unix_now()) {
+            return deny(StatusCode::UNAUTHORIZED, "error.access.reset_code_wrong", &[]);
+        }
+        acc.limiter.success(&conn.address);
+    }
     let result = if event == "security.password_set" {
         match acc.store.set_password_if_none(phc) {
             Ok(true) => Ok(skyctl_access::store::Revoked::default()),
@@ -862,7 +921,7 @@ pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension
             Err(e) => Err(e),
         }
     } else {
-        acc.store.set_password(phc, keep.as_deref(), revoke_tokens)
+        acc.store.set_password(phc, keep.as_deref(), true)
     };
     let revoked = match result {
         Ok(r) => r,
@@ -873,9 +932,11 @@ pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension
     let detail = json!({ "sessions_revoked": revoked.sessions, "tokens_revoked": revoked.tokens });
     if keep.is_some() || who.kind == PKind::Basic {
         acc.record(event, who.actor().as_ref(), Some(&conn.address), detail);
-        return no_store(StatusCode::NO_CONTENT.into_response());
+        return no_store(Json(json!({ "role": "admin", "kind": who.kind_str(), "revoked": revoked })).into_response());
     }
-    signed_in(&acc, &conn, "Browser", b.remember, event, detail)
+    signed_in(&acc, &conn, "Browser", b.remember, event, detail, Some(revoked))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -885,6 +946,7 @@ pub struct CurrentBody {
 
 /// `DELETE /api/auth/password {current}`: removes the password. The box is open again; every session and token ends.
 pub async fn delete_password(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<CurrentBody>, JsonRejection>) -> Response {
+    detached(async move {
     let Json(b) = match body {
         Ok(j) => j,
         Err(e) => return bad_body(e),
@@ -911,6 +973,8 @@ pub async fn delete_password(State(st): State<AppState>, Extension(conn): Extens
         }
         Err(e) => save_failed(e),
     }
+    })
+    .await
 }
 
 /// `POST /api/auth/ws-ticket`: a one-use ticket, 30 seconds, for `/api/ws?ticket=`.

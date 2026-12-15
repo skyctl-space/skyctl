@@ -1825,6 +1825,7 @@ dependencies = [
  "clap",
  "env_logger",
  "futures-util",
+ "http-body-util",
  "jpeg-encoder",
  "libc",
  "log",

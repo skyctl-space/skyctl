@@ -53,6 +53,12 @@ fn read(dir: &Path) -> Option<CodeFile> {
     serde_json::from_str(&std::fs::read_to_string(path(dir)).ok()?).ok()
 }
 
+/// Is this the code that is waiting (valid, not expired)? Uses nothing up: [`redeem_code`] does that, after the new password is safely saved.
+pub fn check_code(dir: &Path, typed: &str, now: i64) -> bool {
+    let Some(f) = read(dir) else { return false };
+    f.expires > now && ct_eq(f.hash.as_bytes(), sha_hex(&normalise(typed)).as_bytes())
+}
+
 /// Accepts the code once: true, and the code is gone. An expired code is removed whatever was typed.
 pub fn redeem_code(dir: &Path, typed: &str, now: i64) -> bool {
     let Some(f) = read(dir) else { return false };

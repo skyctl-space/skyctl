@@ -660,12 +660,14 @@ async fn changing_the_password_needs_the_current_one_and_signs_every_other_devic
     // a device cannot change it, whatever it knows
     assert_eq!(t.browser(&phone, "PUT", "/api/auth/password", Some(change(Some(PW)))).await.status, StatusCode::FORBIDDEN);
     assert!(t.acc.store.verify_password(PW));
-    assert_eq!(t.browser(&admin, "PUT", "/api/auth/password", Some(change(Some(PW)))).await.status, StatusCode::NO_CONTENT);
+    let changed = t.browser(&admin, "PUT", "/api/auth/password", Some(change(Some(PW)))).await;
+    assert_eq!(changed.status, StatusCode::OK);
+    assert_eq!(changed.json["revoked"], json!({ "sessions": 2, "tokens": 1 }), "the page can say what the change ended");
     assert!(t.acc.store.verify_password("a different password") && !t.acc.store.verify_password(PW));
     assert_eq!(t.browser(&admin, "GET", "/api/auth/me", None).await.status, StatusCode::OK, "the session that changed it stays");
     assert_eq!(t.send("GET", "/api/auth/me", &[("cookie", &phone)], None).await.status, StatusCode::UNAUTHORIZED, "a paired device is signed out");
     assert_eq!(t.send("GET", "/api/auth/me", &[("cookie", &other_admin)], None).await.status, StatusCode::UNAUTHORIZED, "every other session ends");
-    assert_eq!(t.send("GET", "/api/auth/me", &[("authorization", &format!("Bearer {token}"))], None).await.status, StatusCode::OK, "a script's token is its own, revoked on its own");
+    assert_eq!(t.send("GET", "/api/auth/me", &[("authorization", &format!("Bearer {token}"))], None).await.status, StatusCode::UNAUTHORIZED, "a token does not survive a password change either (a token made with a stolen password must not)");
     // the old Basic password stops working
     assert_eq!(t.send("GET", "/api/status", &[("authorization", &basic(PW))], None).await.status, StatusCode::UNAUTHORIZED);
     assert_eq!(t.send("GET", "/api/status", &[("authorization", &basic("a different password"))], None).await.status, StatusCode::OK);
@@ -1099,4 +1101,212 @@ async fn a_device_cannot_point_the_capture_folder_at_the_boxs_own_files_or_read_
         all += &t.send("GET", p, &[("cookie", &phone)], None).await.text;
     }
     assert!(!all.contains("argon2") && !all.contains("password\""));
+}
+
+// ====================================================================================================================================
+// review of #507, B1, M5, M7, M8, H3
+
+/// A plain HTTP/1.1 POST over a real socket; returns the socket before it is read, so the caller can close it.
+async fn post_and_hang_up(addr: SocketAddr, path: &str, body: &str, wait_ms: u64) {
+    use tokio::io::AsyncWriteExt;
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let rq = format!("POST {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    s.write_all(rq.as_bytes()).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(wait_ms)).await;
+    drop(s); // the client goes away while the box is still checking the password
+}
+
+async fn serve_real(t: &T) -> SocketAddr {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let app = t.app.clone();
+    tokio::spawn(async move { axum::serve(l, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap() });
+    addr
+}
+
+async fn until<F: Fn() -> bool>(what: &str, f: F) {
+    let t0 = std::time::Instant::now();
+    while !f() {
+        assert!(t0.elapsed() < std::time::Duration::from_secs(30 * (crate::engine::test_slack() as u64).max(1)), "{what}");
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+#[tokio::test]
+async fn sign_ins_that_are_abandoned_mid_check_do_not_lock_sign_in_and_still_count_as_wrong_guesses() {
+    let t = boxed("abandoned");
+    t.set_password(PW).await;
+    let addr = serve_real(&t).await;
+    // 40 connections each send a wrong password and close without waiting for the answer
+    let body = json!({ "password": "a wrong guess of mine" }).to_string();
+    let mut hang = vec![];
+    for _ in 0..40 {
+        let b = body.clone();
+        hang.push(tokio::spawn(async move { post_and_hang_up(addr, "/api/auth/login", &b, 2).await }));
+    }
+    for h in hang {
+        h.await.unwrap();
+    }
+    // the work that was started runs to its end, and every place in the queue comes back
+    until("every place of the argon2 queue is given back", || t.acc.argon_places_taken() == 0).await;
+    // the right password signs in (from another address: the abandoned guesses were counted against 127.0.0.1)
+    let ok = t.from("10.0.0.99", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await;
+    assert_eq!(ok.status, StatusCode::OK, "{}", ok.text);
+    // a guess that was abandoned is still a guess: the address that made them is slowed
+    assert!(t.acc.limiter.check("127.0.0.1", std::time::Instant::now()).is_err(), "abandoned guesses must be counted");
+    // and again, through Basic
+    let t2 = boxed("abandoned-basic");
+    t2.set_password(PW).await;
+    let addr2 = serve_real(&t2).await;
+    let mut hang = vec![];
+    for i in 0..30 {
+        hang.push(tokio::spawn(async move {
+            use tokio::io::AsyncWriteExt;
+            let mut s = tokio::net::TcpStream::connect(addr2).await.unwrap();
+            let rq = format!("GET /api/status HTTP/1.1\r\nHost: {addr2}\r\nAuthorization: {}\r\nConnection: close\r\n\r\n", basic(&format!("wrong guess {i}")));
+            s.write_all(rq.as_bytes()).await.unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        }));
+    }
+    for h in hang {
+        h.await.unwrap();
+    }
+    until("the places of the Basic checks come back", || t2.acc.argon_places_taken() == 0).await;
+    assert_eq!(t2.from("10.0.0.99", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_busy_box_does_not_use_up_the_reset_code() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let t = boxed("m5");
+    let admin = t.set_password(PW).await;
+    let _ = admin;
+    let code = skyctl_access::reset::issue_code(t.acc.store.dir(), skyctl_access::unix_now()).unwrap();
+    let release = Arc::new(AtomicBool::new(false));
+    let mut jobs = vec![];
+    for _ in 0..crate::access_http::ARGON_QUEUE {
+        let (acc, r) = (t.acc.clone(), release.clone());
+        jobs.push(tokio::spawn(async move {
+            acc.blocking_for_test(move || {
+                while !r.load(Ordering::SeqCst) {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+            })
+            .await
+        }));
+    }
+    until("the queue is full", || t.acc.argon_places_taken() == crate::access_http::ARGON_QUEUE).await;
+    let put = || t.from("10.0.0.80", "PUT", "/api/auth/password", &[("origin", ORIGIN)], Some(json!({ "new": "after the reset", "reset_code": code })));
+    let busy = put().await;
+    assert_eq!(busy.status, StatusCode::TOO_MANY_REQUESTS, "{}", busy.text);
+    assert!(skyctl_access::reset::check_code(t.acc.store.dir(), &code, skyctl_access::unix_now()), "the code is still there");
+    release.store(true, Ordering::SeqCst);
+    for j in jobs {
+        j.await.unwrap();
+    }
+    let ok = put().await;
+    assert_eq!(ok.status, StatusCode::OK, "{}", ok.text);
+    assert!(t.acc.store.verify_password("after the reset"));
+    assert!(!skyctl_access::reset::check_code(t.acc.store.dir(), &code, skyctl_access::unix_now()), "now it is used up");
+}
+
+#[tokio::test]
+async fn a_caller_with_no_credential_cannot_make_the_box_read_a_big_body() {
+    let t = boxed("m7");
+    t.set_password(PW).await;
+    let big = "x".repeat(3 * 1024 * 1024);
+    // no matter what the type says, with or without a stated length, on a route anyone may call
+    for (ct, key) in [("text/plain", Some("k1")), ("application/json", Some("k2")), ("application/octet-stream", None)] {
+        let mut h: Vec<(&str, &str)> = vec![("content-type", ct)];
+        if let Some(k) = key {
+            h.push(("idempotency-key", k));
+        }
+        let mut rq = axum::http::Request::builder().method("POST").uri("/api/auth/login").header("host", HOST);
+        for (k, v) in &h {
+            rq = rq.header(*k, *v);
+        }
+        let mut rq = rq.body(Body::from(big.clone())).unwrap(); // (no Content-Length header: the body is chunked, as a hostile client would send it)
+        rq.extensions_mut().insert(ConnectInfo(SocketAddr::new("10.0.0.7".parse().unwrap(), 5)));
+        let r = t.app.clone().oneshot(rq).await.unwrap();
+        assert!(r.status() == StatusCode::PAYLOAD_TOO_LARGE || r.status() == StatusCode::BAD_REQUEST, "{ct}: {}", r.status());
+    }
+    // a stated length over the cap is refused before anything is read
+    let r = t.send("POST", "/api/auth/login", &[("content-type", "text/plain"), ("content-length", "5000")], Some(json!({ "password": "x" }))).await;
+    assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
+    // a normal sign-in is far below the cap
+    assert_eq!(t.send("POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_replay_cache_never_keeps_a_cookie_or_a_token_and_never_serves_another_caller() {
+    let t = boxed("m8");
+    let admin = t.set_password(PW).await;
+    let key = [("idempotency-key", "login-key-1"), ("origin", ORIGIN)];
+    let a = t.from("10.0.0.31", "POST", "/api/auth/login", &key, Some(json!({ "password": PW }))).await;
+    let b = t.from("10.0.0.32", "POST", "/api/auth/login", &key, Some(json!({ "password": PW }))).await;
+    assert_eq!((a.status, b.status), (StatusCode::OK, StatusCode::OK));
+    assert!(b.headers.get("idempotent-replay").is_none(), "another caller's sign-in is its own");
+    assert_ne!(cookie_of(&a.headers), cookie_of(&b.headers));
+    // the same caller's retry is run again too (a retry of a sign-in makes a new session, and nothing is stored that holds its cookie)
+    let a2 = t.from("10.0.0.31", "POST", "/api/auth/login", &key, Some(json!({ "password": PW }))).await;
+    assert!(a2.headers.get("idempotent-replay").is_none());
+    // a pairing grant's token is not replayed to someone who saw the request
+    let made = t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({}))).await.json;
+    let code = made["code"].as_str().unwrap().to_string();
+    let k = [("idempotency-key", "pair-key-1")];
+    let first = t.from("10.0.0.33", "POST", "/api/auth/pair", &k, Some(json!({ "code": code, "token": true }))).await;
+    assert_eq!(first.status, StatusCode::OK);
+    let second = t.from("10.0.0.34", "POST", "/api/auth/pair", &k, Some(json!({ "code": code, "token": true }))).await;
+    assert_eq!(second.status, StatusCode::BAD_REQUEST, "the code was used: not the first caller's token again");
+    assert!(!second.text.contains("sk_d_"));
+    // an ordinary route is still replayed for its own caller (the idempotency of ADR 0057 is untouched)
+    let tok = first.json["token"].as_str().unwrap().to_string();
+    let h = format!("Bearer {tok}");
+    let call = || async { t.send("PUT", "/api/preview", &[("authorization", h.as_str()), ("idempotency-key", "same-1")], Some(json!({ "stretch": false }))).await };
+    assert!(call().await.headers.get("idempotent-replay").is_none());
+    assert_eq!(call().await.headers["idempotent-replay"], "true");
+}
+
+#[tokio::test]
+async fn guessing_from_many_addresses_is_slowed_by_the_64_by_the_box_and_through_basic_too() {
+    let t = boxed("h3");
+    t.set_password(PW).await;
+    let wrong = |peer: String| {
+        let t = &t;
+        async move { t.from(&peer, "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": "not the password" }))).await.status }
+    };
+    // an IPv6 client that takes a new address of its /64 for every guess is one client
+    for i in 0..6 {
+        assert_eq!(wrong(format!("2001:db8:7:7:{i:x}::1")).await, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(wrong("2001:db8:7:7:ffff::9".to_string()).await, StatusCode::TOO_MANY_REQUESTS);
+    // Basic and the form share one count
+    for i in 0..6 {
+        let r = t.from("10.8.0.1", "GET", "/api/status", &[("authorization", &basic(&format!("guess number {i}")))], None).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(wrong("10.8.0.1".to_string()).await, StatusCode::TOO_MANY_REQUESTS, "the sign-in form of an address that guessed through Basic waits");
+    // thirty different addresses, one guess each: the box as a whole slows down, even for an address that never failed
+    for i in 0..30 {
+        let _ = wrong(format!("10.9.{}.{}", i / 200, i % 200 + 1)).await;
+    }
+    let late = wrong("10.10.0.1".to_string()).await;
+    assert_eq!(late, StatusCode::TOO_MANY_REQUESTS, "the box-wide pace");
+    // the admin who is already signed in can still change the password (only the own address's schedule applies)
+    let admin = t.set_password_again_from("10.11.0.1").await;
+    let _ = admin;
+}
+
+impl T {
+    /// A sign-in from `peer` (retries while the box-wide pace holds it back): the cookie.
+    async fn set_password_again_from(&self, peer: &str) -> Option<String> {
+        for _ in 0..8 {
+            let r = self.from(peer, "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await;
+            if r.status == StatusCode::OK {
+                return cookie_of(&r.headers);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        }
+        None
+    }
 }

@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 /// Constant-time comparison of two byte strings (the time does not tell how much of a guess was right; a length difference is not hidden,
 /// every secret compared here has a fixed length).
 pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
-    let mut d = (a.len() ^ b.len()) as u8;
+    let mut d = u8::from(a.len() != b.len());
     for i in 0..a.len().max(b.len()) {
         d |= a.get(i).copied().unwrap_or(0) ^ b.get(i).copied().unwrap_or(0xff);
     }
@@ -33,6 +33,11 @@ pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 pub fn sha_hex(secret: &str) -> String {
     let d = Sha256::digest(secret.as_bytes());
     d.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// SHA-256 of bytes, as lower-case hex.
+pub fn sha_hex_bytes(b: &[u8]) -> String {
+    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
 }
 
 /// `N` random bytes from the operating system.
