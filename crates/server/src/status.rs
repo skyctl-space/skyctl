@@ -301,6 +301,19 @@ pub struct CaptureStatus {
     pub last_resume: Option<LastResumeStatus>,
     pub resume_pending: Option<ResumePendingStatus>,
     pub auto_resume: AutoResumeStatus,
+    /// A dark, flat or flat dark run, structured (null when none is running): the same numbers as `done` and `total`, and which run it is.
+    pub calibration: Option<CalibrationProgress>,
+}
+
+/// Progress of a dark or flat run (the sheet "Darks and flats" reads it instead of guessing from the English `phase`).
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct CalibrationProgress {
+    /// "dark" | "flat" | "flat_dark".
+    pub kind: &'static str,
+    pub done: u32,
+    pub total: u32,
+    /// "finding_exposure" (a flat looking for its exposure) | "taking" (frames are being taken and added to the master). The master is saved and checked within the turn that takes the last frame, so no state of its own is seen.
+    pub state: &'static str,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -1068,7 +1081,7 @@ impl Default for Status {
             eclipse: None,
             tracking: None,
             guiding: GuidingStatus { state: "off", calibration: None, calibration_from: None, target: None, error_px: None, held: false, dead_reckoning: false, pulses_capturing: 0, pulses_between: 0, pulses_held: 0, pulses_forced: 0, correction_held: false, last_forced: None },
-            capture: CaptureStatus { state: "idle", phase: String::new(), done: 0, total: None, file: None, last_file: None, burst: None, bursts_total: None, next_in_s: None, dropped: 0, buffer_queued: 0, buffer_capacity: 0, buffer_mb: 1024, drive_mb_s: None, drive_link_mbps: None, ram_available_mb: None, disk_mb_s: 0.0, paused: false, paused_reason: None, stopped_early: None, frames_lost: None, eta_s: None, home_when_done: false, direct_io: DirectIoStatus::default(), stopping: None, plan: None, resumes: 0, last_resume: None, resume_pending: None, auto_resume: AutoResumeStatus::default() },
+            capture: CaptureStatus { state: "idle", phase: String::new(), done: 0, total: None, file: None, last_file: None, burst: None, bursts_total: None, next_in_s: None, dropped: 0, buffer_queued: 0, buffer_capacity: 0, buffer_mb: 1024, drive_mb_s: None, drive_link_mbps: None, ram_available_mb: None, disk_mb_s: 0.0, paused: false, paused_reason: None, stopped_early: None, frames_lost: None, eta_s: None, home_when_done: false, direct_io: DirectIoStatus::default(), stopping: None, plan: None, resumes: 0, last_resume: None, resume_pending: None, auto_resume: AutoResumeStatus::default(), calibration: None },
             after_burst: AfterBurstStatus::default(),
             memory: Default::default(),
             notices: Vec::new(),

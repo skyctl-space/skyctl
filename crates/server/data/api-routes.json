@@ -292,7 +292,7 @@
   "path": "/api/camera/control",
   "tag": "session",
   "summary": "Sets a camera control (exposure, gain, ...): {id, value}.",
-  "description": "Camera: control. Body: `{\"id\",\"value\"}` (ids come from `status.camera.controls`)"
+  "description": "Camera: control. Body: `{\"id\",\"value\"}` (ids come from `status.camera.controls`). Refused with 409 for exposure, gain, offset and bit depth while a dark, flat or flat dark is being taken (`status.capture.calibration`): its master would mix two settings"
  },
  {
   "method": "PUT",
@@ -838,7 +838,7 @@
   "path": "/api/calibration",
   "tag": "read",
   "summary": "Calibration library of the open camera",
-  "description": "The darks and flats in the open camera's library with what differs from the camera now (`files[].differs`, `matches`, `chosen`, `in_live_view`), the camera's settings (`settings`) and the dark and flat the recorder would choose (`dark`, `flat`: `file`, `match` exact, nearest or none, `differs`): the same choice it makes for every burst. An entry is its saved master (`files[].master`, a 32-bit float FITS with `frames` the number of frames it is the mean of, `master_bytes`) and, when they were kept or the library is older, its raw frames (`frames_kept`, `frame_bytes`); `file` is the master when there is one, otherwise the raw recording. `keep_frames` is the setting that keeps the frames of new ones. `camera` is null without an open camera"
+  "description": "The darks and flats in the open camera's library with what differs from the camera now (`files[].differs`, `matches`, `chosen`, `in_live_view`), the camera's settings (`settings`) the plan the person set (`plan`: `dark`, `flat`, `flat_dark` each `auto`, `skip` or `{file}`, and `defaulted`, the steps that are only the profile's default) and the dark and flat the recorder applies under it (`dark`, `flat`: `file`, `match` exact, temperature, nearest, none, skipped, pin_not_fitting or pin_missing, `differs`, `chosen`): the same choice it makes for every burst. An entry is its saved master (`files[].master`, a 32-bit float FITS with `frames` the number of frames it is the mean of, `master_bytes`) and, when they were kept or the library is older, its raw frames (`frames_kept`, `frame_bytes`); `file` is the master when there is one, otherwise the raw recording. `keep_frames` is the setting that keeps the frames of new ones. `camera` is null without an open camera"
  },
  {
   "method": "PUT",
@@ -846,6 +846,13 @@
   "tag": "settings",
   "summary": "Calibration: keep the individual frames",
   "description": "Body: `{\"enabled\"}`. A new dark or flat is saved as its master only: the frames are deleted once the master was written and read back. With `enabled` true they are kept next to it (a debugging aid; default false). Saved in the settings file and reported as `keep_frames` by `GET /api/calibration`"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/calibration/plan",
+  "tag": "settings",
+  "summary": "Calibration: what the recorder applies for one step",
+  "description": "Body: `{\"kind\": \"dark\"|\"flat\"|\"flat_dark\", \"choice\": \"auto\"|\"skip\"|{\"file\": \"calibration/...\"}}`. `auto` is the best fit (today's rule), `skip` applies none (the stack's note says `skipped by choice`), `{file}` applies that master only while it fits these settings (otherwise none is applied, never another one, and the note says so). Kept per camera and profile in the settings file (`calibration_plan`); the Planet profile's flat starts as skip until `auto` is set on purpose. Refused (400) while a recording runs. Returns the plan: `{dark, flat, flat_dark, defaulted}`; `GET /api/calibration` carries it as `plan`"
  },
  {
   "method": "POST",
