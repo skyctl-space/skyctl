@@ -12,6 +12,7 @@ recorder caught. Site coordinates, passwords, Bluetooth tokens, device serial nu
 angle, altitude and azimuth of the Sun or the mount) are removed before anything is written.
 Python 3 standard library only.
 """
+import base64
 import datetime
 import glob
 import json
@@ -26,7 +27,9 @@ import tempfile
 import time
 import urllib.request
 
-API = os.environ.get("SKYCTL_API") or os.environ.get("RUSTFLARE_API", "https://localhost:8443")  # rustflare-legacy: until 0.27
+API = os.environ.get("SKYCTL_API") or os.environ.get("RUSTFLARE_API", "")  # rustflare-legacy: until 0.27; empty: work it out from the service's settings (api_base)
+# The service's settings file (systemd's EnvironmentFile): the collector runs as its own unit and does not get these variables, so it reads the file the app reads.
+ENV_FILES = ("/etc/default/rustflare", "/etc/default/skyctl")  # rustflare-legacy: until 0.27; the later file wins, as in skyctl.service
 STATE_DIR = os.environ.get("SKYCTL_DIAG_DIR") or os.environ.get("RUSTFLARE_DIAG_DIR", "/var/lib/skyctl-diag")  # rustflare-legacy: until 0.27
 APP_DIR = os.environ.get("SKYCTL_APP_DIR") or os.environ.get("RUSTFLARE_APP_DIR", "/opt/skyctl")  # rustflare-legacy: until 0.27
 APP_DATA = os.environ.get("SKYCTL_DATA_STATE") or os.environ.get("RUSTFLARE_DATA_STATE", "/var/lib/skyctl")  # rustflare-legacy: until 0.27
@@ -191,13 +194,58 @@ def sweep(root):
 
 # ---------------------------------------------------------------- the app's API
 
+def service_setting(name):
+    """A setting of the service: the environment first, then the settings file (the later file of ENV_FILES wins, as with systemd's EnvironmentFile)."""
+    if os.environ.get(name):
+        return os.environ[name]
+    value = ""
+    for p in ENV_FILES:
+        try:
+            with open(p, errors="replace") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if line.startswith("export "):
+                        line = line[7:].strip()
+                    k, eq, v = line.partition("=")
+                    if eq and k.strip() == name:
+                        v = v.strip()
+                        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                            v = v[1:-1]
+                        value = v
+        except OSError:
+            continue
+    return value
+
+
+def api_base():
+    """Where the app answers: SKYCTL_API if given, else the service's own bind (SKYCTL_BIND, default 0.0.0.0:8080) on the loopback, plain http."""
+    if API:
+        return API.rstrip("/")
+    bind = service_setting("SKYCTL_BIND") or "0.0.0.0:8080"
+    host, _, port = bind.rpartition(":")
+    if not port.isdigit():
+        host, port = bind, "8080"
+    host = host.strip("[]")
+    if host in ("", "0.0.0.0", "::", "*"):
+        host = "127.0.0.1"
+    return f"http://{'[' + host + ']' if ':' in host else host}:{port}"
+
+
 def api(path, timeout=10):
+    base = api_base()
+    password = service_setting("SKYCTL_PASSWORD")
+    if password:
+        _LEARNED.add(password)  # the bundle must never carry it, wherever it might turn up
     try:
-        ctx = ssl._create_unverified_context()
-        with urllib.request.urlopen(API + path, context=ctx, timeout=timeout) as r:
+        req = urllib.request.Request(base + path)
+        if password:
+            req.add_header("Authorization", "Basic " + base64.b64encode(b"skyctl:" + password.encode()).decode())
+        ctx = ssl._create_unverified_context() if base.startswith("https:") else None  # only a legacy explicit https address
+        with urllib.request.urlopen(req, context=ctx, timeout=timeout) as r:
             return json.load(r)
     except Exception as e:  # noqa: BLE001
-        return {"api_error": str(e)}
+        why = str(e).replace(password, "<removed>") if password else str(e)
+        return {"api_error": f"could not read {base}{path} ({'signed in with the service password' if password else 'no password'}): {why}"}
 
 
 def app_active():

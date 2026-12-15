@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for scripts/skyctl-diag: what it removes, that every step survives a machine without the tools, and that the bundle is made."""
+import base64
 import importlib.machinery
 import importlib.util
 import datetime
@@ -88,6 +89,94 @@ class Bundle(unittest.TestCase):
                 self.assertTrue(any(n.endswith("/" + want) for n in names), want)
 
 
+class ApiReach(unittest.TestCase):
+    """The collector finds the app at the service's own address and signs in when there is a password."""
+
+    def serve(self, password=None):
+        seen = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                seen.append(self.headers.get("Authorization"))
+                want = ("Basic " + base64.b64encode(b"skyctl:" + password.encode()).decode()) if password else None
+                ok = want is None or self.headers.get("Authorization") == want
+                body = json.dumps({"ok": True}).encode() if ok else b"{}"
+                self.send_response(200 if ok else 401)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return srv.server_address[1], seen
+
+    def setUp(self):
+        self.saved = (d.API, d.ENV_FILES, dict(os.environ))
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        d.API = ""
+        for k in ("SKYCTL_BIND", "SKYCTL_PASSWORD"):
+            os.environ.pop(k, None)
+        d._LEARNED.clear()
+
+    def tearDown(self):
+        d.API, d.ENV_FILES = self.saved[0], self.saved[1]
+        os.environ.clear()
+        os.environ.update(self.saved[2])
+        d._LEARNED.clear()
+
+    def env_file(self, text):
+        p = os.path.join(self.tmp.name, "default")
+        with open(p, "w") as f:
+            f.write(text)
+        d.ENV_FILES = (p,)
+
+    def test_the_default_is_plain_http_on_the_loopback_port_8080(self):
+        d.ENV_FILES = (os.path.join(self.tmp.name, "none"),)
+        self.assertEqual(d.api_base(), "http://127.0.0.1:8080")
+
+    def test_the_bind_of_the_settings_file_is_used(self):
+        self.env_file("# c\nSKYCTL_BIND=0.0.0.0:8123\n")
+        self.assertEqual(d.api_base(), "http://127.0.0.1:8123")
+        self.env_file("SKYCTL_BIND=[::]:80\n")
+        self.assertEqual(d.api_base(), "http://127.0.0.1:80")
+        self.env_file('SKYCTL_BIND="192.168.1.5:9000"\n')
+        self.assertEqual(d.api_base(), "http://192.168.1.5:9000")
+
+    def test_the_override_wins_and_may_be_https(self):
+        d.API = "https://localhost:8443/"
+        self.assertEqual(d.api_base(), "https://localhost:8443")
+
+    def test_it_reads_the_app_without_a_password(self):
+        port, seen = self.serve()
+        self.env_file(f"SKYCTL_BIND=127.0.0.1:{port}\n")
+        self.assertEqual(d.api("/api/status"), {"ok": True})
+        self.assertEqual(seen, [None])
+
+    def test_it_signs_in_when_there_is_a_password_and_remembers_it_for_the_sweep(self):
+        port, seen = self.serve("s3cret-pw")
+        self.env_file(f"SKYCTL_BIND=127.0.0.1:{port}\nSKYCTL_PASSWORD=s3cret-pw\n")
+        self.assertEqual(d.api("/api/status"), {"ok": True})
+        self.assertTrue(seen[0].startswith("Basic "))
+        self.assertIn("s3cret-pw", d._LEARNED)
+
+    def test_a_refusal_is_said_plainly_without_the_password(self):
+        port, _ = self.serve("right-one")
+        self.env_file(f"SKYCTL_BIND=127.0.0.1:{port}\nSKYCTL_PASSWORD=wrong-one\n")
+        r = d.api("/api/status")
+        self.assertIn(f"http://127.0.0.1:{port}/api/status", r["api_error"])
+        self.assertIn("401", r["api_error"])
+        self.assertNotIn("wrong-one", json.dumps(r))
+
+    def test_nothing_listening_is_said_with_the_address(self):
+        self.env_file("SKYCTL_BIND=127.0.0.1:1\n")
+        self.assertIn("http://127.0.0.1:1/api/status", d.api("/api/status")["api_error"])
+
+
 # ---- the privacy canary (issue 479): a bundle made on a box with an INVENTED site must not let anyone find that site ----
 
 FAKE_LAT, FAKE_LON = 41.8731, -87.6162  # an invented site (not anybody's)
@@ -127,7 +216,13 @@ def longitude_from(ra, ha, when):
 class Fixture(http.server.BaseHTTPRequestHandler):
     answers = {}
 
+    password = None
+
     def do_GET(self):  # noqa: N802
+        if self.password and self.headers.get("Authorization") != "Basic " + base64.b64encode(b"skyctl:" + self.password.encode()).decode():
+            self.send_response(401)
+            self.end_headers()
+            return
         body = json.dumps(self.answers.get(self.path, {})).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -198,10 +293,17 @@ class PrivacyCanary(unittest.TestCase):
         d.run = fake_run
         d.camera_test = lambda assume_yes: f"opening camera ASI533MC Pro ({FAKE_SERIAL}) serial: {FAKE_SERIAL}\nbattery token {FAKE_TOKEN}\n"
         d.STATE_DIR, d.APP_DIR, d.APP_DATA = diagdir, os.path.join(t, "no-app"), data
-        d.API = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        # the app asks for a password and the collector finds both the address and the password in the service's settings file, as on a real box
+        Fixture.password = FAKE_PASSWORD
+        d.API = ""
+        self.saved["ENV_FILES"] = d.ENV_FILES
+        d.ENV_FILES = (os.path.join(t, "default-skyctl"),)
+        with open(d.ENV_FILES[0], "w") as f:
+            f.write(f"SKYCTL_BIND=0.0.0.0:{self.srv.server_address[1]}\nSKYCTL_PASSWORD={FAKE_PASSWORD}\n")
         d._LEARNED.clear()
 
     def tearDown(self):
+        Fixture.password = None
         self.srv.shutdown()
         self.srv.server_close()
         for k, v in self.saved.items():
@@ -222,6 +324,8 @@ class PrivacyCanary(unittest.TestCase):
 
     def test_no_canary_string_is_anywhere_in_the_bundle(self):
         texts = self.bundle()
+        api_file = next(t for n, t in texts.items() if n.endswith("app-api.json"))
+        self.assertNotIn("api_error", api_file, "the collector did not get through to the (password protected) fixture app")
         self.assertTrue(any(n.endswith("app-api.json") for n in texts) and any(n.endswith("events.jsonl") for n in texts) and any(n.endswith("settings.json") for n in texts))
         canaries = [FAKE_SERIAL, FAKE_MAC, FAKE_MAC.lower(), FAKE_TOKEN, FAKE_PASSWORD, "Canary Observatory", repr(FAKE_LAT), repr(FAKE_LON), "41.8731", "87.6162",
                     # the numbers that give the site away by derivation, in the forms they were written in

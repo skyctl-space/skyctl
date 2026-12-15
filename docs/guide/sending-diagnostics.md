@@ -54,7 +54,7 @@ After a crash, make the file as in step 1 and send it: it contains everything th
 | `camera-test.txt` | the camera self-test, step by step |
 | `app-journal.txt`, `app-logs/` | the app's own log and its event and mount-command logs of the last days |
 | `crashes/`, `watch.jsonl` | what the crash recorder caught |
-| `settings.json`, `app-api.json`, `health-check.txt` | the app's settings (the place removed), what it reports, the output of `skyctl-check` |
+| `settings.json`, `app-api.json`, `health-check.txt` | the app's settings (the place removed), what it reports (or, if the collector could not reach the app, the address it tried and the error), the output of `skyctl-check` |
 
 ### What is not in the file, and what is
 
