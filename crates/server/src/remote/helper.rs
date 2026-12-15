@@ -458,14 +458,16 @@ pub fn reapply_serve_if_missing(env: &Env, state_dir: &Path) -> bool {
 
 // ---- POST /api/remote/tailscale/:action -------------------------------------------------------------------------------------------------
 
-use crate::api::{error_body, AppState};
+use crate::api::AppState;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
 fn refuse(f: Failure) -> Response {
-    let mut body = error_body(&crate::msg::keyed(f.key, &f.params.iter().map(|(k, v)| (*k, v.clone())).collect::<Vec<_>>()));
+    // (the key is a variable here, so the answer is made by hand: `render` for the English, the key and parameters next to it, as `error_body` does)
+    let params: Vec<(&str, String)> = f.params.iter().map(|(k, v)| (*k, v.clone())).collect();
+    let mut body = json!({ "error": crate::msg::render(f.key, &params), "key": f.key, "params": params.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<String, Value>>() });
     if !f.commands.is_empty() {
         body["commands"] = json!(f.commands);
     }
