@@ -95,6 +95,32 @@ configure)
         fi
     fi
     # rustflare-legacy:end
+    # The old default of /etc/default/skyctl (an active SKYCTL_BIND=0.0.0.0:8080, written by old packages and kept by dpkg as a conffile) would stop the box
+    # from taking port 80: an explicit SKYCTL_BIND wins (ADR 0063, addendum). Only that exact old default is commented out, once; any other value is the
+    # person's choice. Never fails the install. scripts/test-postinst-bind-migration.sh extracts this function and tests it.
+    # bind-migration:begin
+    migrate_old_default_bind() {
+        f="${1:-/etc/default/skyctl}"
+        [ -f "$f" ] || return 0
+        grep -q 'commented out by the package: this was the old default' "$f" 2>/dev/null && return 0
+        active=$(grep -c -E '^[[:space:]]*(SKYCTL|RUSTFLARE)_BIND[[:space:]]*=' "$f" 2>/dev/null || true) # rustflare-legacy: an old-name bind line is a person's choice too
+        old=$(grep -c -E "^[[:space:]]*SKYCTL_BIND[[:space:]]*=[[:space:]]*[\"']?0\\.0\\.0\\.0:8080[\"']?[[:space:]]*\$" "$f" 2>/dev/null || true)
+        [ "${old:-0}" -ge 1 ] && [ "${old:-0}" = "${active:-0}" ] || return 0
+        tmp=$(mktemp "${f}.XXXXXX") || return 0
+        if awk '
+            /^[[:space:]]*SKYCTL_BIND[[:space:]]*=[[:space:]]*["'"'"']?0\.0\.0\.0:8080["'"'"']?[[:space:]]*$/ {
+                print "# commented out by the package: this was the old default; the box now answers on 80 and 8080 (ADR 0063); set SKYCTL_BIND to choose"
+                print "#" $0
+                next
+            }
+            { print }' "$f" > "$tmp" && cat "$tmp" > "$f"; then
+            echo "skyctl: SKYCTL_BIND=0.0.0.0:8080 in $f was the old default and is commented out; the box now answers on port 80 and 8080 (set SKYCTL_BIND to choose)." >&2
+        fi
+        rm -f "$tmp"
+        return 0
+    }
+    # bind-migration:end
+    migrate_old_default_bind /etc/default/skyctl || true
     if ! getent passwd skyctl >/dev/null; then
         adduser --system --group --home /var/lib/skyctl --no-create-home --gecos "SkyCtl" skyctl
     fi
