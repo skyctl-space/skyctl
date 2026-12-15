@@ -1,0 +1,12 @@
+set_tracking_rate Solar
+set_tracking true
+set_site_time
+goto
+set_tracking_rate Solar
+set_tracking true
+goto
+set_tracking_rate Solar
+set_tracking true
+goto
+set_tracking_rate Solar
+set_tracking true

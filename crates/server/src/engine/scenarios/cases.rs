@@ -1,8 +1,7 @@
 //! The scenarios. Each plays on the wall clock of the simulators (about 25 frames a second from the simulated camera), so each takes its turn
 //! (`Scn::start` holds `real_time_turn()` to the end) and waits for conditions, never for times.
 //!
-//! Not here yet: a flip that misses the Sun and searches for it (issue #473 / PR #494 changes the search while this is written; its scenario is
-//! added when that has landed), and the scenarios the plan lists for later (lost target, dead reckoning, power off).
+//! Not here yet: the lost-target, dead-reckoning and power-off scenarios the plan lists for later.
 
 use super::harness::*;
 use super::super::*;
@@ -223,3 +222,54 @@ async fn scenarios_guiding_gives_up() {
     s.checkpoint("gave_up");
     s.finish().await;
 }
+
+/// The flip scenarios of the search (#473): a tracked Sun, a flip under way, the light reference settled as after a minute of running (so the pushed-out
+/// Sun is judged DARK), the Sun pushed out of the frame. `limits` are the search's own (whole search, dark without a break), shortened for the test.
+async fn flip_with_the_sun_out_of_frame(name: &'static str, limits: (Option<f64>, Option<f64>)) -> Scn {
+    let s = Scn::start(name).await;
+    s.ok(Command::SetSite { latitude: 20.0, longitude: 0.0 }).await;
+    s.sun_session_up_to_tracking().await;
+    s.ok(Command::TestFlipSearch { total_s: limits.0, dark_s: limits.1, settle_light_reference: true }).await;
+    s.ok(Command::StartFlip { record_only: false, restore: false }).await;
+    s.until(15.0, "the flip slews", |st| st.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    s.sky.nudge(skyctl_core::Vec2::new(1300.0, 0.0)); // the Sun is far outside the frame
+    let t0 = Instant::now();
+    loop {
+        let r = s.ok(Command::TestFlipSearch { total_s: None, dark_s: None, settle_light_reference: false }).await;
+        if r["dark"] == serde_json::json!(true) { break }
+        assert!(t0.elapsed().as_secs_f64() < 30.0 * test_slack(), "the empty picture is judged dark: {r}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    s
+}
+
+/// A flip that misses the Sun looks round the aim, in the dark, a step at a time, and goes on when the tracker finds it.
+#[tokio::test]
+async fn scenarios_flip_search_finds_the_sun_in_the_dark() {
+    let mut s = flip_with_the_sun_out_of_frame("flip-search-finds", (None, None)).await;
+    s.until(60.0, "the search starts in the dark", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
+    s.until(60.0, "the third look", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching" && f.detail.starts_with("step 3 of"))).await;
+    s.checkpoint("searching");
+    s.sky.nudge(skyctl_core::Vec2::new(-1300.0, 0.0)); // the mount has come round to where the Sun is
+    s.until(60.0, "the search leaves", |st| st.flip.as_ref().is_none_or(|f| f.phase != "searching")).await;
+    s.until(120.0, "the flip is finished", |st| st.flip.is_none() && st.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
+    s.checkpoint("found");
+    s.finish().await;
+}
+
+/// The search gives up (the picture stays dark for the dark limit, or the whole search passes the total limit): a plain result, the mount goes
+/// back to the aim and holds, and tracks again.
+async fn a_search_that_gives_up(name: &'static str, limits: (Option<f64>, Option<f64>)) {
+    let mut s = flip_with_the_sun_out_of_frame(name, limits).await;
+    s.until(60.0, "the search starts in the dark", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
+    s.until(120.0, "the flip is finished", |st| st.flip.is_none() && st.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
+    s.until(120.0, "the mount is back at the aim and tracks", |st| st.mount.as_ref().is_some_and(|m| m.tracking && m.slewing != Some(true))).await;
+    s.checkpoint("gave_up");
+    s.finish().await;
+}
+
+#[tokio::test]
+async fn scenarios_flip_search_gives_up_when_it_stays_dark() { a_search_that_gives_up("flip-search-dark-limit", (None, Some(6.0))).await }
+
+#[tokio::test]
+async fn scenarios_flip_search_gives_up_at_its_total_limit() { a_search_that_gives_up("flip-search-total-limit", (Some(6.0), None)).await }
