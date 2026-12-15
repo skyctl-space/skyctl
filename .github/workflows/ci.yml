@@ -15,38 +15,97 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The checks run side by side: the app is built once, then the unit tests, the two real-time eclipse simulations, the smoke test and four shards of
-# the browser tests run at the same time (about 8 minutes in all, where one job running them in turn took about 22).
-# The two eclipse simulations are long and only depend on the tracking, the simulators, the engine and the guiding: a pull request runs them when
-# it touches those files (scripts/ci-needs-long-checks.sh lists them: the engine and engine/, the camera, mount, core and tracking crates; or this workflow), and every push to main runs them, so a skipped pull request cannot leave a regression unseen.
+# The checks run side by side: the app is built once, then the unit tests, the real-time eclipse simulations, the smoke test and four shards of the
+# browser tests run at the same time (about 10 minutes in all, where one job running them in turn took about 22).
+#
+# The free plan has about 20 concurrent runners and the merge queue gives every queued pull request its own run, so a run uses only the jobs its change can
+# affect. The job "Which checks are needed" (scripts/ci-scope.sh, sample cases in scripts/test-ci-needs-long-checks.sh) reads the changed files of a pull
+# request, or of a merge group, and decides:
+#   app        the app build, the smoke test, the browser tests: anything but documents, brand images, issue templates and the scripts that only decide what runs
+#   rust       the Rust unit tests and both package builds: not for a change that is only documents or only the web page
+#   eclipse    the real-time eclipse simulations: the tracking, the simulators, the engine, the guiding, or this workflow (scripts/ci-needs-long-checks.sh)
+#   packaging  the install tests and the upgrade tests in clean containers: the package, how it is built, the lockfile, the manifests, the vendor libraries
+#              or the workflows. A pull request runs all seven upgrade combinations when this is true and none otherwise; a merge group runs the install tests
+#              and one upgrade way per image whenever it builds the packages.
+# A push to main runs EVERYTHING (the last word on what is released; a tag runs release.yml, which builds the packages itself). The docs checks and "CI passed"
+# always run. A job that is not needed reports "skipped", and "CI passed" counts a skipped job as passed but a failed or cancelled one (and a failed job that
+# made others skip) as failed: see the last job's needs.
 jobs:
   changes:
-    name: Which long checks are needed
+    name: Which checks are needed
     runs-on: ubuntu-latest
     outputs:
+      app: ${{ steps.files.outputs.app }}
+      rust: ${{ steps.files.outputs.rust }}
       eclipse: ${{ steps.files.outputs.eclipse }}
+      install: ${{ steps.files.outputs.install }}
+      upgrade_on: ${{ steps.files.outputs.upgrade_on }}
+      upgrade: ${{ steps.files.outputs.upgrade }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - id: files
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          MG_BASE: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "eclipse=true" >> "$GITHUB_OUTPUT"
+          full='[{"image":"debian:12","way":"A"},{"image":"debian:12","way":"B"},{"image":"debian:12","way":"C"},{"image":"ubuntu:22.04","way":"A"},{"image":"ubuntu:22.04","way":"B"},{"image":"ubuntu:24.04","way":"A"},{"image":"ubuntu:24.04","way":"B"}]'
+          one='[{"image":"debian:12","way":"A"},{"image":"ubuntu:22.04","way":"A"},{"image":"ubuntu:24.04","way":"A"}]'
+          off='[{"image":"debian:12","way":"A"}]' # a matrix is never empty; the job is skipped by its if
+          emit() { printf '%s\n' "app=$1" "rust=$2" "eclipse=$3" "install=$4" "upgrade_on=$5" "upgrade=$6" >> "$GITHUB_OUTPUT"; }
+          if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
+            echo "A push to main (or a run by hand) runs every check."
+            emit true true true true true "$full"
             exit 0
           fi
-          git fetch --no-tags origin "${{ github.base_ref }}"
-          files="$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")"
-          echo "$files"
-          if [ "$(echo "$files" | scripts/ci-needs-long-checks.sh)" = true ]; then
-            echo "eclipse=true" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = pull_request ]; then
+            git fetch --no-tags origin "$BASE_REF"
+            files="$(git diff --name-only "origin/$BASE_REF...HEAD")"
           else
-            echo "eclipse=false" >> "$GITHUB_OUTPUT"
-            echo "No file the eclipse simulations depend on changed: they are skipped (main runs them on every push)."
+            files="$(git diff --name-only "$MG_BASE...$MG_HEAD")"
+          fi
+          echo "$files"
+          scope="$(echo "$files" | scripts/ci-scope.sh)"
+          echo "$scope"
+          get() { echo "$scope" | sed -n "s/^$1=//p"; }
+          app="$(get app)"; rust="$(get rust)"; packaging="$(get packaging)"; eclipse="$(get eclipse)"
+          if [ "$EVENT" = pull_request ]; then
+            # the install and upgrade tests only when the package could have changed
+            emit "$app" "$rust" "$eclipse" "$packaging" "$packaging" "$([ "$packaging" = true ] && echo "$full" || echo "$off")"
+          else
+            # the merge queue is the last gate before main: whenever the packages are built, they are installed on every image and upgraded one way per image
+            emit "$app" "$rust" "$eclipse" "$rust" "$rust" "$([ "$rust" = true ] && echo "$one" || echo "$off")"
           fi
 
+  # the checks that need no build and take seconds: they always run, so a pull request of documents only still has them
+  docs:
+    name: Docs, translations and script checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: The walkthrough and glossary pages match the app's tour content
+        run: node web/scripts/gen-guide-docs.mjs --check
+      - name: The translation files (every key used exists, no file has a key English lacks, parameters, numbers and units kept, the server's messages match its catalog)
+        run: node web/scripts/check-i18n.mjs
+      - name: No text of the old name where it is not allowed (ADR 0059)
+        run: scripts/rename-to-skyctl.sh --check
+      - name: The filters that decide which checks a pull request runs (sample cases)
+        run: scripts/test-ci-needs-long-checks.sh
+      - name: The MCP server for agents (against a mock Pi that serves the committed API description)
+        run: python3 scripts/test_skyctl_mcp.py
+      - name: The diagnostic collector (what it removes, that a bare machine still gives a bundle)
+        run: python3 scripts/test_skyctl_diag.py
+
   unit:
-    name: Unit tests and docs check
+    name: Unit tests
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,9 +113,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: debug
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
       - name: Unit tests (a failed test runs once more, alone, and is named in the job summary when it passes)
         run: scripts/ci-rust-tests.sh --workspace
       - name: The QHY driver against a fake libqhyccd, and the status of the QHY SDK (built with the qhy feature; nothing here needs a QHY camera)
@@ -64,19 +120,11 @@ jobs:
           cargo test -p skyctl-camera --features qhy
           cargo test -p skyctl-server --features qhy sdkcheck
           cargo test -p skyctl-server --features qhy --test qhy_server
-      - name: The walkthrough and glossary pages match the app's tour content
-        run: node web/scripts/gen-guide-docs.mjs --check
-      - name: The translation files (every key used exists, no file has a key English lacks, parameters, numbers and units kept, the server's messages match its catalog)
-        run: node web/scripts/check-i18n.mjs
-      - name: The filter that decides whether a pull request runs the eclipse simulations (sample cases)
-        run: scripts/test-ci-needs-long-checks.sh
-      - name: The MCP server for agents (against a mock Pi that serves the committed API description)
-        run: python3 scripts/test_skyctl_mcp.py
-      - name: The diagnostic collector (what it removes, that a bare machine still gives a bundle)
-        run: python3 scripts/test_skyctl_diag.py
 
   build:
     name: Build the app (server, stacker and web UI)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -103,14 +151,21 @@ jobs:
           retention-days: 1
 
   eclipse:
-    name: Eclipse simulation (${{ matrix.test }})
+    name: Eclipse simulations (${{ matrix.name }})
     needs: changes
     if: needs.changes.outputs.eclipse == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        test: [eclipse_whole, lunar_eclipse_whole, eclipse_rehearsal, eclipse_beads]
+        # two jobs, each one cargo test with several name filters (a filter matches by substring, one run of the tests per job, no test twice). The filter
+        # eclipse_whole also runs lunar_eclipse_whole and eclipse_whole_with_an_exposure_change_in_totality, eclipse_rehearsal also annular_eclipse_rehearsal.
+        # Measured on 2026-12-15: 724 s, and 224 + 323 + 350 s with their own builds, which this replaces (the longest job stays about the same).
+        include:
+          - name: totality
+            tests: eclipse_whole
+          - name: rehearsal and beads
+            tests: eclipse_rehearsal eclipse_beads
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -127,7 +182,7 @@ jobs:
       - name: The engine tracks and guides a simulated eclipse (real time, a few minutes)
         # the engine tracks and guides a simulated Sun that a simulated Moon crosses, and the Moon through the Earth's shadow; the true positions are
         # known, so the test says how far the outline, the guider and the modeled Moon were from them (docs/project/tracking-algorithms.md)
-        run: cargo test --release -p skyctl-server -- --ignored --test-threads=1 ${{ matrix.test }}
+        run: cargo test --release -p skyctl-server -- --ignored --test-threads=1 ${{ matrix.tests }}
 
   smoke:
     name: End-to-end smoke test on the simulators
@@ -184,6 +239,8 @@ jobs:
   quarantine:
     name: Quarantined tests (not blocking)
     needs: build
+    # a pull request does not spend a runner on tests that never block it: main runs them on every push
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
@@ -220,15 +277,20 @@ jobs:
   ci:
     name: CI passed
     if: always()
-    needs: [unit, eclipse, smoke, browser, package-arm64, package-amd64, install-amd64, upgrade-from-rustflare] # rustflare-legacy: the job for the move from the old name; a skipped eclipse job (nothing it depends on changed) is not a failure
+    # every job but the quarantine is listed, "changes" and "build" too: a job that failed makes the jobs that need it "skipped", so a green "CI passed" must
+    # also see the failure itself. rustflare-legacy: upgrade-from-rustflare is the job for the move from the old name.
+    needs: [changes, docs, unit, build, eclipse, smoke, browser, package-arm64, package-amd64, install-amd64, upgrade-from-rustflare] # rustflare-legacy
     runs-on: ubuntu-latest
     steps:
+      # skipped is not a failure: a check nothing in the change can affect is not run (see the top of this file); failure and cancelled are
       - name: Every check passed
         run: |
           echo '${{ toJSON(needs) }}'
           if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then exit 1; fi
 
   package-arm64:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     name: Build Raspberry Pi package (arm64 .deb)
     runs-on: ubuntu-latest
     steps:
@@ -282,6 +344,8 @@ jobs:
           retention-days: 7
 
   package-amd64:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     name: Build Linux computer package (amd64 .deb)
     runs-on: ubuntu-latest
     steps:
@@ -324,7 +388,8 @@ jobs:
   # systemctl and udev steps must not break it. Nothing with a camera, USB 3 or a mount is tested here.
   install-amd64:
     name: Install the amd64 package (${{ matrix.image }}) and smoke test it
-    needs: package-amd64
+    needs: [changes, package-amd64]
+    if: needs.changes.outputs.install == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -420,16 +485,14 @@ jobs:
   # says what a real machine must still show; the owner's Pi does).
   upgrade-from-rustflare:
     name: Upgrade from RustFlare 0.24.0 (${{ matrix.image }}, way ${{ matrix.way }})
-    needs: package-amd64
+    needs: [changes, package-amd64]
+    if: needs.changes.outputs.upgrade_on == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04"]
-        way: ["A", "B"]
-        include:
-          - image: "debian:12"
-            way: "C"
+        # all seven (debian: A, B, C; the two Ubuntus: A, B) or one way per image: decided by the job "Which checks are needed"
+        include: ${{ fromJSON(needs.changes.outputs.upgrade) }}
     container: ${{ matrix.image }}
     steps:
       - name: Tools the checkout needs

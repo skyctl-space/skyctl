@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sample cases for scripts/ci-needs-long-checks.sh (run by the job "Unit tests and docs check").
+# Sample cases for scripts/ci-needs-long-checks.sh and scripts/ci-scope.sh (run by the job "Docs, translations and script checks").
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 fail=0
@@ -29,6 +29,50 @@ check false crates/server/src/api.rs
 check false crates/stack/src/lib.rs
 check false crates/server/src/engines.rs
 check false README.md scripts/smoke.sh
+check false scripts/ci-scope.sh scripts/test-ci-needs-long-checks.sh
 check false ""
+
+# the scope: which parts of CI a change needs (app, rust, packaging, eclipse), one line each
+scope() { # expected "app rust packaging eclipse", then the changed files
+  local want="$1"; shift
+  local got; got="$(printf '%s\n' "$@" | "$here/ci-scope.sh" | sed 's/^[a-z]*=//' | tr '\n' ' ' | sed 's/ $//')"
+  if [ "$got" != "$want" ]; then echo "FAIL: scope expected [$want], got [$got] for: $*"; fail=1; fi
+}
+# docs only: nothing but the docs checks
+scope "false false false false" docs/guide/index.md README.md
+scope "false false false false" docs/project/plan-1.0.md assets/brand/mark.svg mkdocs.yml .github/ISSUE_TEMPLATE/bug_report.md
+scope "false false false false" .github/pull_request_template.md CONTRIBUTING.md AGENTS.md
+scope "false false false false" scripts/ci-needs-long-checks.sh scripts/ci-scope.sh scripts/test-ci-needs-long-checks.sh
+scope "false false false false" ""
+# the API description is read by a Rust test: not a document
+scope "true true false false" docs/reference/openapi.json
+scope "true true false false" docs/guide/index.md docs/reference/openapi.json
+# web only: the web build and the browser tests, no Rust tests, no packages
+scope "true false false false" web/src/App.tsx web/e2e/tour.spec.ts
+scope "true false false false" web/src/content/tour.json docs/guide/walkthrough.md
+scope "true false false false" web/package.json web/package-lock.json
+scope "true true false false" web/public/devices/asi.png web/src/App.tsx
+# Rust only (not the engine, not packaging)
+scope "true true false false" crates/server/src/api.rs
+scope "true true false false" crates/stack/src/lib.rs crates/server/data/messages.en.json
+scope "true true false false" crates/server/src/api.rs web/src/App.tsx docs/guide/index.md
+# the engine: the eclipse simulations too
+scope "true true false true" crates/server/src/engine/guiding.rs
+scope "true true false true" crates/tracking/src/guiding.rs
+# packaging and what the package is made of
+scope "true true true false" packaging/skyctl.postinst
+scope "true true true false" scripts/build-deb.sh
+scope "true true true false" scripts/test-upgrade-from-rustflare.sh # rustflare-legacy
+scope "true true true false" vendor/sdk-manifest.json
+scope "true true true false" crates/stack/Cargo.toml
+scope "true true true false" crates/server/build.rs
+scope "true true true true" Cargo.lock
+scope "true true true true" Cargo.toml
+# the workflow itself: everything
+scope "true true true true" .github/workflows/ci.yml
+scope "true true true false" .github/workflows/release.yml
+# a script CI runs is not a low-risk file
+scope "true true false false" scripts/smoke.sh
+scope "true true false false" scripts/ci-rust-tests.sh
 [ "$fail" = 0 ] && echo "ci-needs-long-checks: all cases pass"
 exit "$fail"
