@@ -3265,5 +3265,5 @@
   "calkey.optical_setup": "configuration optique",
   "calkey.filter": "filtre",
   "tour.step.calibrated.line.title": "Darks et flats",
-  "tour.step.calibrated.line.text": "Cette ligne ouvre la ligne de trois cases : Flat, Dark de flat et Dark. Chacune dit ce que le prochain enregistrement utilisera et propose En prendre un, Choisir ou Ignorer, et ce que coûte l'oubli. Prenez un [[dark]] et un [[flat]] avant d'enregistrer."
+  "tour.step.calibrated.line.text": "Cette ligne ouvre la ligne de trois cases : Flat, Dark de flat et Dark. Chacune dit ce que le prochain enregistrement utilisera et propose En prendre un, Choisir ou Ignorer, et ce que coûte l'oubli. Prenez un [[dark]] et un [[flat]] avant d'enregistrer."
 }

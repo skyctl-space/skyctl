@@ -9,6 +9,7 @@ test.beforeEach(async ({ page }) => { await resetSimulators(page) })
 test.afterEach(async ({ page }) => { await put(page, '/camera/control', { id: 'sim_scene', value: 0 }); await stopCapture(page) })
 
 test('after flats the sheet offers flat darks, each flat row says whether its dark matches, and they are not compulsory (issue 289)', async ({ page }) => {
+  const darkBefore = (await status(page)).darks.name // a dark an earlier test left in the live view is not this test's business
   // flats on the simulator's flat scene
   await put(page, '/camera/control', { id: 'sim_scene', value: 1 })
   await put(page, '/camera/control', { id: 'exposure_us', value: 300 })
@@ -39,7 +40,7 @@ test('after flats the sheet offers flat darks, each flat row says whether its da
   await expect.poll(async () => (await status(page)).flats.flat_dark, { timeout: 30_000 }).toMatch(/\/darks\/dark_.*_master\.png$/)
   await expect.poll(async () => (await status(page)).capture.state, { timeout: 60_000 }).toBe('idle')
   const after = await status(page)
-  expect(after.darks.available, 'a flat dark is not the live dark').toBe(false)
+  expect(after.darks.name, 'a flat dark is not the live dark').toBe(darkBefore)
   expect((after.camera.controls as { id: string; value: number }[]).find((c) => c.id === 'exposure_us')!.value).toBe(imaging)
   await expect(async () => {
     if ((await dlg.count()) === 0) {
