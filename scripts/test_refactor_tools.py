@@ -9,6 +9,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, "check-move.sh")
 MOVE = os.path.join(HERE, "refactor", "move.py")
+ITEMS = os.path.join(HERE, "refactor", "move_items.py")
 WHERE = os.path.join(HERE, "refactor", "where.py")
 
 ENGINE = '''//! The engine (fake).
@@ -253,6 +254,61 @@ class Move(Fake):
         p = run([MOVE, "crates/server/src/other.rs", "noun"], self.dir, check=False)
         self.assertEqual(p.returncode, 2)
         self.assertEqual(self.read("crates/server/src/engine.rs"), ENGINE)  # nothing changed on a refusal
+
+
+class MoveItems(Fake):
+    EXTRA = '''
+/// A settings type.
+#[derive(Clone)]
+pub struct Opts {
+    pub a: u32,
+    b: u32,
+}
+
+impl Default for Opts {
+    fn default() -> Self { Opts { a: 1, b: 2 } }
+}
+
+impl Opts {
+    fn twice(&self) -> u32 { self.b * 2 }
+}
+
+pub enum Cmd {
+    Go,
+}
+'''
+
+    def setUp(self):
+        super().setUp()
+        self.write("crates/server/src/engine.rs", self.read("crates/server/src/engine.rs") + self.EXTRA)
+        self.commit()
+
+    def test_moves_items_widens_them_and_check_move_passes(self):
+        run([ITEMS, "crates/server/src/engine/types.rs", "Opts", "impl Opts", "LIMIT"], self.dir)
+        e = self.read("crates/server/src/engine.rs")
+        t = self.read("crates/server/src/engine/types.rs")
+        self.assertNotIn("struct Opts", e)
+        self.assertIn("mod types;", e)
+        self.assertIn("pub use types::*;", e)
+        self.assertTrue(t.startswith("use super::*;"))
+        self.assertIn("/// A settings type.", t)
+        self.assertIn("pub(super) b: u32,", t)
+        self.assertIn("pub(super) fn twice", t)
+        self.assertIn("pub(super) const LIMIT", t)
+        self.commit()
+        p = self.check()
+        self.assertEqual(p.returncode, 0, p.stdout)
+
+    def test_a_trait_impl_is_not_widened(self):
+        run([ITEMS, "crates/server/src/engine/types.rs", "impl Opts"], self.dir)
+        t = self.read("crates/server/src/engine/types.rs")
+        self.assertIn("    fn default() -> Self", t)
+        self.assertNotIn("pub(super) fn default", t)
+
+    def test_refuses_an_unknown_name_and_a_dirty_tree(self):
+        self.assertEqual(run([ITEMS, "crates/server/src/engine/types.rs", "Nope"], self.dir, check=False).returncode, 2)
+        self.write("crates/server/src/engine.rs", self.read("crates/server/src/engine.rs") + "// dirty\n")
+        self.assertEqual(run([ITEMS, "crates/server/src/engine/types.rs", "Opts"], self.dir, check=False).returncode, 2)
 
 
 class Where(Fake):
