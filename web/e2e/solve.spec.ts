@@ -122,7 +122,7 @@ test.describe('Plate solve on the picture', () => {
     const card = page.getByRole('dialog', { name: 'Plate solve' })
     const solve = card.getByRole('button', { name: /^Solve( again)?$/ })
     await expect(solve).toBeDisabled()
-    await expect(card.getByRole('note')).toContainText('Use Still and Expose first')
+    await expect(card.getByRole('note').filter({ hasText: 'Use Still and Expose first' })).toBeVisible()
     // the API does not refuse, it says what to expect
     const r = await page.request.post('/api/solve')
     expect(((await r.json()) as { warning?: string }).warning).toContain('Still')
