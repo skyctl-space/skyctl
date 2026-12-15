@@ -7847,6 +7847,7 @@ impl Engine {
     }
 
     fn step_job(&mut self, frame: Frame, mean: f64) {
+        #[cfg(test)] scenarios::arrive(self, &frame); // the frame ledger (test-only)
         let job = std::mem::replace(&mut self.job, Job::Idle);
         self.job = match job {
             Job::Idle => Job::Idle,
@@ -7897,6 +7898,7 @@ impl Engine {
             if now < next_at {
                 self.status.capture.next_in_s = Some((next_at - now).as_secs_f64());
                 self.status.capture.phase = format!("waiting {:.0} s for burst {}{total_txt}", (next_at - now).as_secs_f64().ceil(), job.burst_no + 1);
+                #[cfg(test)] scenarios::fate_capture("not recording: waiting", &job.lanes, job.burst_no + 1, 0);
                 return Job::Capture(job);
             }
             // the filter first: the wheel turns while the burst waits (no frame is kept, nothing of the burst's timing runs), and is read back
@@ -7910,6 +7912,7 @@ impl Engine {
                         let began = *job.turn_began.get_or_insert(now);
                         self.status.capture.next_in_s = None;
                         self.status.capture.phase = format!("turning the filter wheel to {f} ({:.0} s)", began.elapsed().as_secs_f64());
+                        #[cfg(test)] scenarios::fate_capture("skipped: wheel turning", &job.lanes, job.burst_no + 1, 0);
                         return Job::Capture(job);
                     }
                     Ok(true) => {
@@ -8003,11 +8006,13 @@ impl Engine {
         if let Some(l) = job.lanes.as_mut() {
             if l.skip > 0 {
                 l.skip -= 1; // frames already in flight carry the previous lane's exposure
+                #[cfg(test)] scenarios::fate_capture("skipped: lane change", &job.lanes, job.burst_no, 0);
                 return Job::Capture(job);
             }
         }
         if job.turn_skip > 0 {
             job.turn_skip -= 1; // exposed while the wheel was still settling
+            #[cfg(test)] scenarios::fate_capture("skipped: wheel settling", &job.lanes, job.burst_no, 0);
             return Job::Capture(job);
         }
         // coronagraph lane: the frame is saved raw; remember where the model puts the disc in it (blacked out after stacking)
@@ -8030,6 +8035,7 @@ impl Engine {
                 None => return self.fail_capture(job, "the disk writer stopped unexpectedly".into()),
                 Some(false) => {
                     self.status.capture.dropped = job.sink.dropped();
+                    #[cfg(test)] scenarios::fate_capture("dropped: buffer full", &job.lanes, job.burst_no, *taken);
                     return Job::Capture(job); // not counted: only frames that reach the disk count toward the goal
                 }
                 Some(true) => {}
@@ -8038,6 +8044,7 @@ impl Engine {
             return self.fail_capture(job, "the disk writer stopped unexpectedly".into());
         }
         *taken += 1;
+        #[cfg(test)] scenarios::fate_capture("pushed", &job.lanes, job.burst_no, *taken);
         if let Some(p) = disc_pos {
             job.disc_track.push(p);
         }
@@ -8238,6 +8245,7 @@ impl Engine {
             FlatPhase::Adjust { iter, skip } => {
                 if *skip > 0 {
                     *skip -= 1; // frames already in flight were exposed with the old setting
+                    #[cfg(test)] scenarios::fate("skipped: exposure change", "flats", 0, None);
                     return Job::Flats(f);
                 }
                 let sat = frame.saturated_fraction();
@@ -8264,6 +8272,7 @@ impl Engine {
                         *skip = 2;
                         self.status.capture.phase = format!("finding exposure ({iter}): {:.0}% → {:.0} µs", mean * 100.0, e);
                         self.set_exposure(e);
+                        #[cfg(test)] scenarios::fate("measured: exposure set", "flats", 0, None);
                         Job::Flats(f)
                     }
                     FlatDecision::GiveUp(msg) => self.fail_flats(f, format!("flats: {msg}")),
@@ -8275,6 +8284,7 @@ impl Engine {
                     return self.fail_flats(f, format!("flats failed: {e}"));
                 }
                 self.status.capture.done = acc.count();
+                #[cfg(test)] scenarios::fate("written", "flats", acc.count(), Some((f.exposure_used, None)));
                 if acc.count() < f.frames {
                     return Job::Flats(f);
                 }
@@ -8319,6 +8329,7 @@ impl Engine {
     fn step_darks_inner(&mut self, mut d: Box<Darks>, frame: Frame) -> Job {
         if d.skip > 0 {
             d.skip -= 1;
+            #[cfg(test)] scenarios::fate("skipped: start of run", "darks", 0, None);
             return Job::Darks(d);
         }
         if d.raw.is_none() {
@@ -8341,6 +8352,7 @@ impl Engine {
             return Job::Idle;
         }
         self.status.capture.done = d.acc.count();
+        #[cfg(test)] scenarios::fate("written", "darks", d.acc.count(), Some((d.exposure_us, Some(d.gain))));
         self.status.capture.phase = "dark frames: keep the cap on".into();
         if d.acc.count() < d.frames {
             return Job::Darks(d);
@@ -8414,6 +8426,7 @@ impl Engine {
                 let max = self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).map(|c| c.max).unwrap_or(2_000_000.0);
                 p.long_exposure = (p.original_exposure * p.factor).min(max);
                 p.disc = Some((frame, sun));
+                #[cfg(test)] scenarios::fate("kept: disc frame", format!("prominence pair, factor {}", p.factor), 1, Some((p.original_exposure, None)));
                 p.skip = 4;
                 self.set_exposure(p.long_exposure);
                 self.set_capture("single", "long exposure", None);
@@ -8423,8 +8436,10 @@ impl Engine {
                 if p.skip > 0 {
                     p.skip -= 1;
                     p.disc = Some(d);
+                    #[cfg(test)] scenarios::fate("skipped: exposure change", format!("prominence pair, factor {}", p.factor), 0, None);
                     return Job::Prominence(p);
                 }
+                #[cfg(test)] scenarios::fate("kept: long frame", format!("prominence pair, factor {}", p.factor), 2, Some((p.long_exposure, None)));
                 self.set_exposure(p.original_exposure);
                 let (short, (cx, cy, r)) = d;
                 let factor = p.long_exposure / p.original_exposure.max(1.0);

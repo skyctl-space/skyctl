@@ -1,0 +1,16 @@
+# What happened to every frame the camera delivered, by burst or run (counts fixed by rule; frames that waited between bursts or for a wheel are not counted)
+burst 1 lane a
+  pushed: 4
+  skipped: lane change: 2
+  skipped: wheel settling: 2
+  skipped: wheel turning: yes
+  taken at: 2000 us, gain 100
+  numbered 1 to 4 in order: yes
+burst 2 lane b
+  pushed: 4
+  skipped: lane change: 2
+  skipped: wheel settling: 2
+  skipped: wheel turning: yes
+  taken at: 20000 us, gain 120
+  numbered 1 to 4 in order: yes
+every frame reached the job in order: yes

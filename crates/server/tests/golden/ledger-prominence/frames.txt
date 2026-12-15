@@ -1,0 +1,14 @@
+# What happened to every frame the camera delivered, by burst or run (counts fixed by rule; frames that waited between bursts or for a wheel are not counted)
+prominence pair, factor 8
+  kept: disc frame: 1
+  kept: long frame: 1
+  skipped: exposure change: 4
+  taken at: 2000 us, gain 100; 16000 us, gain 100
+  numbered 1 to 2 in order: yes
+prominence pair, factor 16
+  kept: disc frame: 1
+  kept: long frame: 1
+  skipped: exposure change: 4
+  taken at: 2000 us, gain 100; 32000 us, gain 100
+  numbered 1 to 2 in order: yes
+every frame reached the job in order: yes
