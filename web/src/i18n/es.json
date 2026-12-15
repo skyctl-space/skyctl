@@ -3270,5 +3270,13 @@
   "calkey.optical_setup": "configuración óptica",
   "calkey.filter": "filtro",
   "tour.step.calibrated.line.title": "Darks y flats",
-  "tour.step.calibrated.line.text": "Esta fila abre la línea de tres cajas: Flat, Dark de flat y Dark. Cada una dice qué usará la próxima grabación y ofrece Tomar nuevo, Elegir u Omitir, y lo que cuesta omitir. Toma un [[dark]] y un [[flat]] antes de grabar."
+  "tour.step.calibrated.line.text": "Esta fila abre la línea de tres cajas: Flat, Dark de flat y Dark. Cada una dice qué usará la próxima grabación y ofrece Tomar nuevo, Elegir u Omitir, y lo que cuesta omitir. Toma un [[dark]] y un [[flat]] antes de grabar.",
+  "messages.saving_to_internal_storage": "Almacenamiento interno: se mantiene una reserva libre",
+  "messages.internal_storage_keeps_a_reserve": "Las grabaciones comparten este disco con el sistema, sus registros y sus ajustes, así que siempre se mantiene libre una reserva (se fija en Ajustes > Almacenamiento): una grabación se detiene antes de usarla.",
+  "messages.region_not_applied_yet": "La región que has fijado aún no está aplicada",
+  "messages.region_not_applied_detail": "Una grabación usa la región que la cámara lee ahora ({size}), no la que estás eligiendo. Pulsa antes Aplicar región.",
+  "storage.internal_storage_a_reserve_stays_free": "Almacenamiento interno: se mantiene una reserva libre. Más",
+  "storage.internal_storage_shares_the_disk": "Las grabaciones comparten este disco con el sistema, sus registros y sus ajustes. {reserve_bytes} se quedan siempre libres para el sistema: una grabación se detiene antes de usarlos.",
+  "storage.what_a_recording_to_the_disk": "Lo que una grabación en el almacenamiento interno nunca puede usar: el sistema, los registros y los ajustes también están ahí.",
+  "regionpanel.not_applied_yet_will_read_w_h_at": "Aún sin aplicar. Leerá <b>{w} × {h}</b> en {value}, {y}; {rect}."
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, Status } from '../api'
-import { centreRect, dataNote, Field, fullRect, halfRect, isFull, LockId, LOCKS, lockRatio, Limits, Rect, reshape, Sensor, setField } from '../region'
+import { setRegionPending } from '../messages'
+import { centreRect, dataNote, Field, fullRect, halfRect, isFull, isPending, LockId, LOCKS, lockRatio, Limits, Rect, reshape, Sensor, setField } from '../region'
 import { t as tx, rich } from '../i18n'
 
 /** Why choosing a region is not possible right now, or null when it is. Shared by every button that starts it. */
@@ -25,6 +26,8 @@ export type RegionApi = {
   view: Sensor | null
   busy: boolean
   err: string | null
+  /** the chosen region differs from the one the camera reads: it is not applied yet */
+  pending: boolean
   /** one line to show after Apply */
   done: string | null
   start: () => void
@@ -64,6 +67,12 @@ export function useRegion(status: Status | null): RegionApi {
   const ready = !!(sel && roiB && sensor && limits && cam && isFull(roiB, sensor, limits) && cam.width === roiB.w && cam.height === roiB.h)
   /** The part of the sensor the picture shows (picture pixels): what the selection is drawn against. */
   const view = roiB && ready ? { w: roiB.w, h: roiB.h } : null
+  /** What the camera reads now, when the region being chosen is not that yet (Apply was not pressed): a recording uses this one. */
+  const pending = sel && ready && roiB && isPending(sel.rect, roiB) ? roiB : null
+  const pendingSig = pending ? `${pending.w}×${pending.h}` : null
+  // the status bar says it too, because the Record tab (and its plan) is out of sight while choosing and the record button is not
+  useEffect(() => { setRegionPending(pendingSig == null ? null : { size: pendingSig }) }, [pendingSig])
+  useEffect(() => () => setRegionPending(null), [])
 
   useEffect(() => { // the message after Apply goes by itself
     if (!done) return
@@ -117,7 +126,7 @@ export function useRegion(status: Status | null): RegionApi {
   const patch = (rect: Rect, notes: Sel['notes'] = {}) => setSel((s) => (s ? { ...s, rect, notes } : s))
 
   return {
-    active: !!sel, ready, sel, limits, sensor, view, busy, err, done,
+    active: !!sel, ready, sel, limits, sensor, view, busy, err, done, pending: !!pending,
     start,
     cancel: () => { void leave(true) },
     apply: () => { void apply() },
@@ -190,7 +199,7 @@ export function RegionPanel({ region }: { region: RegionApi }) {
         <button type="button" onClick={region.cancel} disabled={region.busy}>{tx('regionpanel.cancel')}</button>
       </div>
       <div className="region-apply">
-        <p className="region-result" data-testid="region-result" role="status">{rich('regionpanel.will_read_w_h_at', { w: rect.w, h: rect.h, value: rect.x, y: rect.y, rect: dataNote(rect, sensor) })}</p>
+        <p className={`region-result${region.pending ? ' warn-line' : ''}`} data-testid="region-result" data-pending={region.pending ? 'true' : 'false'} role="status">{rich(region.pending ? 'regionpanel.not_applied_yet_will_read_w_h_at' : 'regionpanel.will_read_w_h_at', { w: rect.w, h: rect.h, value: rect.x, y: rect.y, rect: dataNote(rect, sensor) })}</p>
         {region.err && <div className="err" role="alert">{region.err}</div>}
         <button type="button" className="primary" onClick={region.apply} disabled={waiting || region.busy} aria-describedby={waiting ? 'region-help-wait' : undefined}>{tx('regionpanel.apply_region')}</button>
         {waiting && <span id="region-help-wait" className="sr-only">{tx('regionpanel.waiting_for_the_whole_sensor')}</span>}

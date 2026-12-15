@@ -3296,5 +3296,13 @@
   "calkey.optical_setup": "configuration optique",
   "calkey.filter": "filtre",
   "tour.step.calibrated.line.title": "Darks et flats",
-  "tour.step.calibrated.line.text": "Cette ligne ouvre la ligne de trois cases : Flat, Dark de flat et Dark. Chacune dit ce que le prochain enregistrement utilisera et propose En prendre un, Choisir ou Ignorer, et ce que coûte l'oubli. Prenez un [[dark]] et un [[flat]] avant d'enregistrer."
+  "tour.step.calibrated.line.text": "Cette ligne ouvre la ligne de trois cases : Flat, Dark de flat et Dark. Chacune dit ce que le prochain enregistrement utilisera et propose En prendre un, Choisir ou Ignorer, et ce que coûte l'oubli. Prenez un [[dark]] et un [[flat]] avant d'enregistrer.",
+  "messages.saving_to_internal_storage": "Stockage interne : une réserve reste libre",
+  "messages.internal_storage_keeps_a_reserve": "Les enregistrements partagent ce disque avec le système, ses journaux et ses réglages : une réserve (à régler dans Réglages > Stockage) reste donc toujours libre et un enregistrement s'arrête avant de l'utiliser.",
+  "messages.region_not_applied_yet": "La région choisie n'est pas encore appliquée",
+  "messages.region_not_applied_detail": "Un enregistrement utilise la région que la caméra lit maintenant ({size}), pas celle que vous choisissez. Appuyez d'abord sur Appliquer la région.",
+  "storage.internal_storage_a_reserve_stays_free": "Stockage interne : une réserve reste libre. Plus",
+  "storage.internal_storage_shares_the_disk": "Les enregistrements partagent ce disque avec le système, ses journaux et ses réglages. {reserve_bytes} restent toujours libres pour le système : un enregistrement s'arrête avant de les utiliser.",
+  "storage.what_a_recording_to_the_disk": "Ce qu'un enregistrement sur le stockage interne ne doit jamais utiliser : le système, les journaux et les réglages y vivent aussi.",
+  "regionpanel.not_applied_yet_will_read_w_h_at": "Pas encore appliquée. Lira <b>{w} × {h}</b> à {value}, {y} ; {rect}."
 }
