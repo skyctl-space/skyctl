@@ -15,7 +15,7 @@ export type TabId = 'camera' | 'focus' | 'aim' | 'track' | 'record' | 'more'
 
 type ChipTone = 'ok' | 'warn' | 'bad' | 'info' | 'off'
 /** `value` is the big numeral (readable at arm's length in sunlight); `label` says what it is. */
-interface ChipSpec { key: string; tone: ChipTone; value?: string; label: string; tab: TabId; title: string; /** a tap opens this section of Settings instead of a tab */ settings?: string; /** a tap does this instead of opening the tab */ action?: 'pointing' }
+interface ChipSpec { key: string; tone: ChipTone; value?: string; label: string; tab: TabId; title: string; /** a tap opens this section of Settings instead of a tab */ settings?: string; /** cannot be discarded: true until its cause is gone (a box with no password) */ fixed?: boolean; /** a tap does this instead of opening the tab */ action?: 'pointing' }
 /**
  * Something worth knowing, collected under one chip. `level` is how serious it is (the chip takes the highest), `short` leads the chip when it is
  * the only one, `word` names it in "2 notes: clock, sun".
@@ -30,8 +30,10 @@ export function resumeText(rp: NonNullable<Status['capture']['resume_pending']>)
 /** Warnings that matter, kept visible as chips that jump to the place that fixes them (clipping, no target, parked, calibrating). */
 export function chipsFor(status: Status | null): ChipSpec[] {
   const cam = status?.camera
-  if (!status || !cam) return []
   const chips: ChipSpec[] = []
+  // a box with no password: the one chip that stays (ADR 0064). It does not depend on a camera and has no discard cross; setting a password removes it
+  if (status?.access?.mode === 'open' && status.access.reminder !== false) chips.push({ key: 'access', tone: 'warn', label: tx('access.chip_no_password'), tab: 'more', settings: 'security', fixed: true, title: tx('access.chip_title') })
+  if (!status || !cam) return chips
   const g = status.guiding
   const clip = clipping(cam, profileOf(status))
   if (clip.clipped) chips.push({ key: 'clip', tone: 'bad', value: clip.value, label: clip.label, tab: 'camera', title: clip.help })
@@ -127,7 +129,7 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
   }, [live.join('|'), !!status]) // eslint-disable-line react-hooks/exhaustive-deps
   const discard = (key: string) => { const next = [...gone, key]; setGone(next); sessionStorage.setItem('rf.chipsGone', JSON.stringify(next)); setSheet(false) }
   const [sheet, setSheet] = useState(false)
-  const shownChips = chips.filter((x) => !gone.includes(x.key))
+  const shownChips = chips.filter((x) => x.fixed || !gone.includes(x.key))
   const showNotes = notes.length > 0 && !gone.includes(noteSig)
   const box = useRef<HTMLElement>(null)
   const noteBtn = useRef<HTMLButtonElement>(null)
@@ -153,7 +155,7 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
   return (
     <div className="strip">
       <span className="sr-only" role="status" aria-live="polite">{alerts}</span>
-      {!!status?.camera && (shownChips.length > 0 || showNotes) && (
+      {(!!status?.camera || shownChips.length > 0) && (shownChips.length > 0 || showNotes) && (
         <div className="chips-wrap">
           <ul className="chips" aria-label={tx('statusstrip.warnings_and_notes')}>
             {shownChips.map((x) => (
@@ -163,7 +165,7 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
                   {x.value && <span className="cv">{x.value}</span>}
                   <span className="cl">{x.label}</span>
                 </button>
-                <button type="button" className="chip-x" aria-label={tx('statusstrip.hide_the_key_chip', { key: x.key.replace(/_/g, ' ') })} title={tx('statusstrip.discard_this_it_comes_back')} onClick={() => discard(x.key)}>×</button>
+                {!x.fixed && <button type="button" className="chip-x" aria-label={tx('statusstrip.hide_the_key_chip', { key: x.key.replace(/_/g, ' ') })} title={tx('statusstrip.discard_this_it_comes_back')} onClick={() => discard(x.key)}>×</button>}
               </li>
             ))}
             {showNotes && (
