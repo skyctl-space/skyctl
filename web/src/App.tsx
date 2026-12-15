@@ -153,7 +153,7 @@ export function App() {
     <div className="app" data-tab={tab} data-full={full ? '1' : undefined} data-nocam={cam ? undefined : '1'}>
       <a className="skip" href="#panel">{tx('app.skip_to_controls')}</a>
       <header className="top">
-        <img className="mark" src="/logo-mark.svg" alt="" width="26" height="26" />
+        <img className="mark" src="/logo-mark.svg" alt={tx('app.mark')} width="26" height="26" />
         <h1>{tx('app.sky')}<span>{tx('app.ctl')}</span></h1>
         <span className={`conn ${connected ? 'ok' : 'bad'}`}><i aria-hidden="true" />{connected ? tx('app.online') : tx('app.reconnecting')}</span>
         {cam && <span className="camname">{tx('app.name_width_height_bits_bit', { name: cam.name, width: cam.width, height: cam.height, bits: cam.bits })}{cam.bayer ? tx('app.colour_bayer', { bayer: cam.bayer }) : ''}</span>}

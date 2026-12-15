@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-mark-dark.svg">
-    <img src="docs/img/logo-mark-light.svg" alt="SkyCtl" width="128">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/mark.svg">
+    <img src="assets/brand/mark-light.svg" alt="SkyCtl" width="128">
   </picture>
 </p>
 

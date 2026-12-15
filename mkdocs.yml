@@ -106,6 +106,8 @@ nav:
       - Brand: project/brand.md
 theme:
   name: readthedocs
+  # the SkyCtl icon (assets/brand/tile.svg) instead of the site name; the tab icon is docs/img/favicon.ico
+  logo: img/logo.svg
 
 markdown_extensions:
   - admonition

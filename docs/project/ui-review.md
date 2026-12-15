@@ -116,7 +116,7 @@ What was done for it:
 - **Home Screen metadata.** `manifest.webmanifest` (standalone, theme and background `#0E0C0B`), `apple-mobile-web-app-capable`,
   `black-translucent` status bar, `viewport-fit=cover`, and `env(safe-area-inset-*)` padding for the notch, Dynamic Island
   and home indicator. Icons (180 touch icon, 192, 512, and a maskable 512 with a wide safe zone) are rendered from the
-  owner's mark in `web/public/logo-mark.svg`, unaltered, on the brand dark ground.
+  SkyCtl mark (`assets/brand/`, see `docs/project/brand.md`) on the brand dark ground.
 - **Touch.** Every control is at least 44 pt (an automated audit over all tabs in both orientations found none smaller),
   `touch-action: manipulation` (no double-tap zoom), inputs at 16 px (iOS does not zoom on focus), no text selection or
   long-press callout on the pad, the live view or the widgets, no hover-only affordances.
@@ -141,7 +141,7 @@ app. A 400 "the mount is parked" from a slew or the tracking toggle is shown as 
 
 ## Brand
 
-The owner's mark is in the header next to "RustFlare" (system font, bold, tight tracking, "Flare" in the brand orange; the
+The SkyCtl mark is in the header next to "SkyCtl" (system font, bold, tight tracking, "Ctl" in the brand orange; the
 wordmark font is not loaded because the Pi has no internet), and is the Home Screen icon. Brand orange `#F2652A` is the accent.
 The red bullseye and crosshair, cyan Sun outline and tracker markers are unchanged: they are functional.
 
