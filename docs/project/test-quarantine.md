@@ -6,15 +6,9 @@ A Playwright test is quarantined by `@quarantine` in its title; a Rust test by `
 
 ## Quarantined now
 
-### 1. `eclipse_tests::stop_ends_the_search_for_the_sun_inside_a_flip_at_once` and `eclipse_tests::a_flip_that_misses_the_sun_looks_round_the_aim_and_goes_on_when_it_finds_it` (Rust, since 2026-12-14)
+### 1. (left quarantine 2026-12-15) `eclipse_tests::stop_ends_the_search_for_the_sun_inside_a_flip_at_once` and `eclipse_tests::a_flip_that_misses_the_sun_looks_round_the_aim_and_goes_on_when_it_finds_it`
 
-**Why.** They did not fail because of timing. They pass only while the engine has been running for under a minute. The flip's search for the Sun starts only when the picture is *not* judged dark (`step_flip`, `!self.dark_now`); the test pushes the Sun out of the frame, and what is left is a picture with a quarter of the light or less of the Sun's. The darkness judge compares with a light reference (`bright_ref`) that is only trusted once it is above a floor and settles at 0.998 per analysed frame, about a minute. Early on the reference is below the floor, the picture is not called dark and the search starts: the tests pass. Once it has settled the picture is dark, the search is never started and the flip gives up after 20 s with "the Sun is not in view after the flip". A loaded runner passes it later in the first minute, or runs the analysis at a lower rate, and the outcome moves with it.
-
-**Minimal repeat** (`crates/server/src/eclipse_tests.rs`): in `stop_ends_the_search_for_the_sun_inside_a_flip_at_once` put `tokio::time::sleep(Duration::from_secs(90)).await` before `StartFlip`; the test then fails every time (2 of 2, on a quiet machine), with `flip None` and `last flip "the Sun is not in view after the flip: put it back in its framing by hand ..."` and the error "tracking lost: the picture went dark".
-
-**What it means for the product.** A flip that lands further off than the field (the case the search was written for, ADR 0047 point 6) on a mount that has been running for a while meets a picture that is dark by the cloud rule, so the search does not start. A decision for the owner: let the flip search start when the picture is dark *and* the Sun was lost by a slew (the pointing, not a cloud, is the likely cause), or keep the cloud rule and say so in the flip's message. Until then the two tests cannot be written without depending on how long the engine has been up.
-
-**Issue to open:** "The flip's search never starts when the Sun is out of the frame and the light reference has settled" (labels: bug, flip).
+Both depended on how long the engine had been up: the flip's search did not start in a dark picture, and a settled light reference calls a Sun out of the frame dark. The owner decided on 2026-12-15 (issue #473) that the search starts in the dark, within limits ([ADR 0047, addendum](../adr/0047-learn-the-mounts-pointing-offset-per-pier-side.md)). The two tests were rewritten with that pull request: they now settle the light reference first (a test hook, no waiting) so the picture is judged dark, and they pass with the engine up for any time. Four new tests cover the dark limit, the total limit and the hold after giving up.
 
 ## Back in the gate
 
