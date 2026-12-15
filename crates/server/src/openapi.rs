@@ -10,7 +10,13 @@
 //! **Safety tags**, so a harness can allow some and ask a person about the rest: `read` (never changes anything), `debug` (read-only diagnostics, or
 //! writes a debug snapshot), `settings` (changes a configuration that can be changed back, and interrupts nothing), `session` (starts, stops or interrupts
 //! something: a recording, tracking, a connection, the drive), `moves` (moves the mount or the focuser, changes where the mount believes it points, or
-//! switches the cooler), `destructive` (deletes files or arms a power-off), `test` (hooks for the simulators only).
+//! switches the cooler), `destructive` (deletes files or arms a power-off), `test` (hooks for the simulators only), `security` (passwords, devices,
+//! tokens, pairing, the audit log: only an admin may call them, ADR 0065).
+//!
+//! **Roles** (ADR 0065): the tag is also the authorisation table. `skyctl_access::roles::min_role` maps each tag to the lowest role that may
+//! call the route (`device` for every tag but `security`, which is `admin`); an optional `"public": true` marks the few routes that need no
+//! credential (sign-in, pairing, `GET /api/hello`). The document carries both as `x-skyctl-role` and `x-skyctl-public`, and a route whose tag
+//! resolves to no role fails the build (a test below), so a route cannot be added without one.
 
 use serde_json::{json, Map, Value};
 
@@ -18,7 +24,7 @@ const ROUTES: &str = include_str!("../data/api-routes.json");
 pub const DOCS_PAGE: &str = include_str!("../data/api-docs.html");
 
 /// The safety tags and what each promises.
-const TAGS: [(&str, &str); 7] = [
+const TAGS: [(&str, &str); 8] = [
     ("read", "Never changes anything."),
     ("debug", "Read-only diagnostics (or writes a debug snapshot into the logs)."),
     ("settings", "Changes a configuration that can be changed back, and interrupts nothing (a profile, an optical setup, the site, a buffer size)."),
@@ -26,6 +32,7 @@ const TAGS: [(&str, &str); 7] = [
     ("moves", "Moves the mount or the focuser, changes where the mount believes it points (a sync), or switches the camera's cooler: ask a person first unless they are watching."),
     ("destructive", "Deletes files or arms a power-off of the Pi: always ask a person."),
     ("test", "Hooks for the simulators only (they refuse on real equipment)."),
+    ("security", "Passwords, sign-in, devices, tokens, pairing and the audit log. Only an admin (signed in with the password) may call them, except the few `public` ones: always ask a person."),
 ];
 
 #[derive(serde::Deserialize)]
@@ -35,6 +42,22 @@ struct Route {
     tag: String,
     summary: String,
     description: String,
+    /// Needs no credential (sign-in, pairing, hello): the access middleware lets it through (ADR 0065).
+    #[serde(default)]
+    public: bool,
+}
+
+/// What the access middleware needs of a route: where it is, its tag and whether it is public. The role is `skyctl_access::roles::min_role(tag)`.
+#[derive(Clone, Debug)]
+pub struct RouteInfo {
+    pub method: String,
+    pub path: String,
+    pub tag: String,
+    pub public: bool,
+}
+
+pub fn route_table() -> Vec<RouteInfo> {
+    routes().into_iter().map(|r| RouteInfo { method: r.method, path: r.path, tag: r.tag, public: r.public }).collect()
 }
 
 fn routes() -> Vec<Route> {
@@ -111,6 +134,8 @@ pub fn document() -> Value {
             "description": r.description,
             "tags": [r.tag],
             "x-safety": r.tag,
+            "x-skyctl-role": skyctl_access::roles::min_role(&r.tag).map_or("none", |role| role.as_str()),
+            "x-skyctl-public": r.public,
             "responses": { "200": ok, "400": { "description": "Refused: the reason is in `error`.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } } },
         });
         if !params.is_empty() {
@@ -130,14 +155,19 @@ pub fn document() -> Value {
             "description": "The recorder, mount, tracker and guider of a SkyCtl Pi. JSON over HTTP; errors are 400 {\"error\": \"...\"}. The web page uses only this API. \
                 This is an access-controlled LAN service, not an internet service: set a password (on a plain http page it is not encrypted: use a network you trust) before giving anything outside your network access to it. \
                 Every operation carries a safety tag (`x-safety`, the first of its `tags`): an agent can be allowed `read` and `debug` freely and asked to confirm the rest. \
+                Every operation also names the lowest role that may call it (`x-skyctl-role`: `device` or `admin`) and whether it needs no credential (`x-skyctl-public`). \
                 The state an agent reads most is `GET /api/status` (schema `Status`).",
         },
         "servers": [{ "url": "/" }],
-        "security": [{ "basic": [] }],
+        "security": [{ "bearer": [] }, { "cookie": [] }, { "basic": [] }],
         "tags": TAGS.iter().map(|(n, d)| json!({ "name": n, "description": d })).collect::<Vec<_>>(),
         "paths": paths,
         "components": {
-            "securitySchemes": { "basic": { "type": "http", "scheme": "basic", "description": "Only when a password is set (SKYCTL_PASSWORD): any user name, the password." } },
+            "securitySchemes": {
+                "bearer": { "type": "http", "scheme": "bearer", "description": "A token made by an admin (Settings, Security, Tokens): `Authorization: Bearer sk_d_...`. Role `device`. For scripts and the MCP server." },
+                "cookie": { "type": "apiKey", "in": "cookie", "name": "skyctl_session", "description": "The session cookie set by `POST /api/auth/login` or by pairing a device." },
+                "basic": { "type": "http", "scheme": "basic", "description": "Only when a password is set: any user name, the password (admin). Still accepted for one more release after sessions came in, never asked for; sign in or use a token instead." },
+            },
             "schemas": schemas,
         },
     })
@@ -190,9 +220,19 @@ mod tests {
             assert!(!r.summary.trim().is_empty() && r.summary.len() <= 160, "{} {}: the summary is empty or too long", r.method, r.path);
             assert!(r.description.len() >= r.summary.len().min(10));
             // reading is never anything but read or debug, and a GET never moves anything
-            if r.method == "GET" { assert!(matches!(r.tag.as_str(), "read" | "debug"), "GET {} is tagged {}", r.path, r.tag); }
+            if r.method == "GET" { assert!(matches!(r.tag.as_str(), "read" | "debug" | "security"), "GET {} is tagged {}", r.path, r.tag); }
             if r.path.starts_with("/api/debug/sim-") { assert_eq!(r.tag, "test", "{}", r.path); }
+            // every route resolves to a role (ADR 0065): a tag that is not in the table would leave the route open or shut by accident
+            assert!(skyctl_access::roles::min_role(&r.tag).is_some(), "{} {} has the tag {} which resolves to no role", r.method, r.path, r.tag);
+            // a public route is never one that changes the machine
+            if r.public { assert!(matches!(r.tag.as_str(), "read" | "security"), "public {} {} is tagged {}", r.method, r.path, r.tag); }
         }
+        // the tags of the openapi and of the role table are the same list
+        let mut a: Vec<&str> = TAGS.iter().map(|t| t.0).collect();
+        let mut b: Vec<&str> = skyctl_access::roles::TAGS.to_vec();
+        a.sort();
+        b.sort();
+        assert_eq!(a, b);
         let by = |m: &str, p: &str| routes().into_iter().find(|r| r.method == m && r.path == p).map(|r| r.tag);
         for (m, p, t) in [("POST", "/api/mount/slew", "moves"), ("POST", "/api/mount/goto", "moves"), ("POST", "/api/mount/sync", "moves"), ("PUT", "/api/camera/cooler", "moves"), ("POST", "/api/capture/stop", "session"), ("POST", "/api/storage/eject", "session"), ("PUT", "/api/camera/control", "session"), ("PUT", "/api/site", "settings"), ("PUT", "/api/optics", "settings"), ("POST", "/api/files/delete", "destructive"), ("PUT", "/api/power-off-when-done", "destructive"), ("GET", "/api/status", "read"), ("GET", "/api/debug/events", "debug")] {
             assert_eq!(by(m, p).as_deref(), Some(t), "{m} {p}");

@@ -32,7 +32,8 @@
   "path": "/api/hello",
   "tag": "read",
   "summary": "Who this box is, before signing in: box id, name, version, mode, setup step.",
-  "description": "What a client needs before it signs in: `{box_id, name, version, api, mode, setup, auth, ports}`. No secret, no site, no serial number, no address list; open to any page (CORS `*`). `setup` is the next first-run step (`name`, `mode`, `location`, `done`)."
+  "description": "What a client needs before it signs in: `{box_id, name, version, api, mode, setup, auth, ports}`. No secret, no site, no serial number, no address list; open to any page (CORS `*`). `setup` is the next first-run step (`name`, `mode`, `location`, `done`).",
+  "public": true
  },
  {
   "method": "GET",
