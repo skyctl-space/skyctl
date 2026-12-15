@@ -249,25 +249,30 @@ async fn an_open_box_lets_everyone_in_as_an_admin_on_every_route() {
 }
 
 #[tokio::test]
-async fn the_loopback_exemption_is_a_plain_read_from_the_box_itself_and_nothing_else() {
+async fn there_is_no_loopback_exemption_a_request_from_the_box_itself_is_judged_like_any_other() {
+    // a reverse proxy or a tunnel on the box (Caddy, `tailscale serve`, cloudflared) makes ALL remote traffic come from 127.0.0.1: an exemption for
+    // loopback would be one for the whole network
     let t = boxed("walk-loopback");
     t.set_password(PW).await;
     let stub = stub_router(t.acc.clone());
     for ri in crate::openapi::route_table() {
         let path = concrete(&ri.path);
-        let read = ri.method == "GET" && matches!(ri.tag.as_str(), "read" | "debug");
-        // from the box itself, no credential: only a read
-        let r = send_to(&stub, &ri.method, &path, &[], None, "127.0.0.1", false).await;
-        assert_eq!(r.status.as_u16(), if read || ri.public { 200 } else { 401 }, "loopback {} {}", ri.method, ri.path);
-        // the same with a header a proxy adds: not the box itself
-        for h in ["x-forwarded-for", "forwarded", "x-real-ip", "tailscale-user-login", "cf-connecting-ip", "x-forwarded-host"] {
+        for peer in ["127.0.0.1", "::1", "::ffff:127.0.0.1", "10.0.0.9"] {
+            let r = send_to(&stub, &ri.method, &path, &[], None, peer, false).await;
+            assert_eq!(r.status.as_u16(), if ri.public { 200 } else { 401 }, "from {peer}, no credential: {} {}", ri.method, ri.path);
+        }
+        // with the headers a proxy adds, the same
+        for h in ["x-forwarded-for", "forwarded", "x-real-ip", "tailscale-user-login", "cf-connecting-ip"] {
             let r = send_to(&stub, &ri.method, &path, &[(h, "203.0.113.9")], None, "127.0.0.1", false).await;
             assert_eq!(r.status.as_u16(), if ri.public { 200 } else { 401 }, "loopback with {h}: {} {}", ri.method, ri.path);
         }
-        // from another address a read still needs a credential
-        let r = send_to(&stub, &ri.method, &path, &[], None, "10.0.0.9", false).await;
-        assert_eq!(r.status.as_u16(), if ri.public { 200 } else { 401 }, "{} {}", ri.method, ri.path);
     }
+    // the real router: the status, from the box itself, needs a credential; Basic (what the diagnostics collector and the check script send) works
+    assert_eq!(t.from("127.0.0.1", "GET", "/api/status", &[], None).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(t.from("127.0.0.1", "GET", "/api/status", &[("authorization", &basic(PW))], None).await.status, StatusCode::OK);
+    // an OPEN box is open to everyone, loopback included
+    let open = boxed("loopback-open");
+    assert_eq!(open.from("127.0.0.1", "GET", "/api/status", &[], None).await.status, StatusCode::OK);
 }
 
 // ====================================================================================================================================
@@ -822,8 +827,7 @@ async fn the_websocket_authenticates_at_the_upgrade_by_cookie_or_a_one_use_ticke
         tokio_tungstenite::connect_async(rq).await
     };
     let url = format!("ws://{addr}/api/ws");
-    // a socket needs a credential: from 127.0.0.1 without one the box's own tools may read, so the socket is the test of "no credential" from another address:
-    // the loopback exemption is for a plain read, and an upgrade is one (a GET), so a forwarded header takes it away
+    // a socket needs a credential, from loopback too
     let mut rq = url.clone().into_client_request().unwrap();
     rq.headers_mut().insert("x-forwarded-for", "203.0.113.5".parse().unwrap());
     match tokio_tungstenite::connect_async(rq).await {
@@ -1626,19 +1630,17 @@ async fn a_page_of_another_site_cannot_open_the_status_socket_on_an_open_box_or_
     for evil in ["http://evil.example", "null", "http://localhost:3000", "https://127.0.0.1", "http://203.0.113.9"] {
         assert_eq!(ws_status(addr, &[("origin", evil)]).await, Err(403), "open box, Origin {evil}");
     }
-    // a box WITH a password, a browser on the box itself (the loopback exemption: no cookie, no Origin) may read; a page of another site may not
+    // a box WITH a password: from the box itself nothing is read without a credential (no loopback exemption), and a page of another site is refused
     let t = boxed("n1-loopback");
     t.set_password(PW).await;
     let addr = serve_real(&t).await;
-    assert!(ws_status(addr, &[]).await.is_ok(), "the box's own tools (no Origin) read from loopback");
+    assert_eq!(ws_status(addr, &[]).await, Err(401), "no credential, no socket, from loopback too");
     for evil in ["http://evil.example", "null", "http://localhost:3000"] {
-        assert_eq!(ws_status(addr, &[("origin", evil)]).await, Err(403), "loopback with a foreign Origin has no exemption: {evil}");
+        assert_eq!(ws_status(addr, &[("origin", evil)]).await, Err(403), "a foreign Origin from loopback: {evil}");
     }
-    assert_eq!(ws_status(addr, &[("origin", &format!("http://{addr}"))]).await, Err(401), "not even the own origin without a credential: it is a browser");
-    // plain reads of the same kind: a foreign Origin from loopback is not served either
-    let r = t.from("127.0.0.1", "GET", "/api/status", &[("origin", "http://evil.example")], None).await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN);
-    assert_eq!(t.from("127.0.0.1", "GET", "/api/status", &[], None).await.status, StatusCode::OK);
+    assert_eq!(ws_status(addr, &[("origin", &format!("http://{addr}"))]).await, Err(401), "not even the own origin without a credential");
+    assert_eq!(t.from("127.0.0.1", "GET", "/api/status", &[("origin", "http://evil.example")], None).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.from("127.0.0.1", "GET", "/api/status", &[], None).await.status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -1716,8 +1718,8 @@ async fn an_attacker_who_spends_the_boxs_budget_cannot_keep_the_owner_out() {
     assert_eq!(st.json["access"]["throttled"], true, "the page can say sign-in is being throttled");
     // a stranger waits for the pace, as designed
     assert_eq!(t.from("198.51.100.2", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await.status, StatusCode::TOO_MANY_REQUESTS);
-    // the owner is not held: the box itself, an address that signed in, and a valid reset code from anywhere
-    assert_eq!(t.from("127.0.0.1", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await.status, StatusCode::OK, "the box itself");
+    // the owner is not held: an address that signed in, and a valid reset code from anywhere (loopback is held like anyone: a tunnel makes everyone look like it)
+    assert_eq!(t.from("127.0.0.1", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await.status, StatusCode::TOO_MANY_REQUESTS, "loopback has no exemption");
     assert_eq!(t.from("192.168.1.20", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await.status, StatusCode::OK, "an address that signed in this run");
     let code = skyctl_access::reset::issue_code(t.acc.store.dir(), skyctl_access::unix_now()).unwrap();
     let reset = t.from("198.51.100.77", "PUT", "/api/auth/password", &[("origin", ORIGIN)], Some(json!({ "new": "after the reset", "reset_code": code }))).await;

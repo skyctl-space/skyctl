@@ -78,3 +78,13 @@ release. After a password change, scripts and the MCP server need a new token, a
 making a change of password end every grant made with the old one. What the page and the guide say about plain HTTP must stay true: on a shared or untrusted network the password can be read, and
 the answer is remote access over the tailnet (HTTPS), not a certificate on the box. The access store is its own crate (`skyctl-access`, no
 engine, no HTTP), so the engine thread never touches it.
+
+## Addendum (2026-12-15): no loopback exemption
+
+The first build of this decision let the box's own tools read from the loopback address without a credential. It was removed before it shipped:
+a reverse proxy or a tunnel on the same machine (Caddy, `tailscale serve` pointed at the app by hand, cloudflared) makes ALL remote traffic come
+from 127.0.0.1, so an exemption for loopback is an exemption for the whole network. A box with a password asks everyone for it, the machine
+itself included: `skyctl-diag` and `skyctl-check` send HTTP Basic (or a token) with the credential they read from `/etc/default/skyctl`. The
+box-wide guess pace of decision 7 never holds an address that has signed in during the run, and never holds the reset code (which has its own
+per-address schedule), and it does not exempt loopback for the same reason. A bearer token is the only credential that needs no `Origin`; a
+cookie or Basic needs the box's own origin (the `Origin` equal to the request's `Host` and scheme).

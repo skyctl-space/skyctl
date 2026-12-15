@@ -10,7 +10,12 @@ bad()  { printf 'FAIL  %s\n' "$1"; FAIL=$((FAIL+1)); }
 have() { command -v "$1" >/dev/null 2>&1; }
 active() { systemctl is-active --quiet "$1" 2>/dev/null; }
 API=${SKYCTL_API:-${RUSTFLARE_API:-https://localhost:8443}} # rustflare-legacy: the old name works until 0.27
-status() { curl -sk -m 8 "$API/api/status" 2>/dev/null || curl -s -m 8 http://localhost:8080/api/status 2>/dev/null; }
+# With a password the box answers nobody without a credential, loopback included (there is no exemption for the machine itself): like skyctl-diag, read
+# SKYCTL_TOKEN (a token made in Settings, Security) or SKYCTL_PASSWORD from the environment or from /etc/default/skyctl, and send it.
+setting() { eval "v=\${$1:-}"; [ -n "$v" ] || v=$(sed -n "s/^$1=//p" /etc/default/skyctl 2>/dev/null | tail -n 1 | tr -d "\"'"); printf '%s' "$v"; }
+TOKEN=$(setting SKYCTL_TOKEN); PASSWORD=$(setting SKYCTL_PASSWORD)
+if [ -n "$TOKEN" ]; then set -- -H "Authorization: Bearer $TOKEN"; elif [ -n "$PASSWORD" ]; then set -- -u "skyctl:$PASSWORD"; else set --; fi
+status() { curl -sk -m 8 "$@" "$API/api/status" 2>/dev/null || curl -s -m 8 "$@" http://localhost:8080/api/status 2>/dev/null; }
 
 echo "== Services"
 active skyctl && ok "recorder service is running" || bad "skyctl.service is not running"

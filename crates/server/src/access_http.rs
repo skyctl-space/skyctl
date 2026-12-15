@@ -11,9 +11,10 @@
 //! 5. checks the role: the tag gives the lowest role (`skyctl_access::roles::min_role`); `public` routes, the page and its assets need none;
 //! 6. after the answer, writes the audit record of a `moves`, `destructive`, `settings` or `security` request made by a session or token.
 //!
-//! **Loopback.** A GET of a `read` or `debug` route from the box's own address (127.0.0.1, ::1) with none of the headers a proxy adds is served
-//! without a credential, for the box's own tools (`skyctl-diag` reads `/api/status` and the debug logs, `skyctl-check` the status). Nothing that
-//! changes anything, and nothing a proxy forwarded: a reverse proxy on the box (or the remote listener of slice 3) is not "the box itself".
+//! **No loopback exemption.** A request from 127.0.0.1 is judged like any other: with a password the box's own tools sign in (`skyctl-diag` and
+//! `skyctl-check` send Basic with the password of `/etc/default/skyctl`), because a reverse proxy or a tunnel on the same machine (Caddy,
+//! `tailscale serve`, cloudflared) makes ALL remote traffic come from loopback, and an exemption for it would be one for the whole network.
+//! An open box (no password) is open to everyone, loopback included.
 //!
 //! The handlers below are the routes under `/api/auth/*`, `/api/security` and `/api/audit`.
 
@@ -65,8 +66,6 @@ pub enum PKind {
     Session,
     Token,
     Basic,
-    /// The box's own address, a read (see the module text).
-    Loopback,
 }
 
 /// Who is calling, as the middleware decided. Put in the request's extensions.
@@ -108,7 +107,6 @@ impl Principal {
             PKind::Session => "session",
             PKind::Token => "token",
             PKind::Basic => "basic",
-            PKind::Loopback => "loopback",
         }
     }
     fn actor(&self) -> Option<Actor> {
@@ -554,14 +552,6 @@ fn peer(req: &Request) -> Option<SocketAddr> {
     req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0)
 }
 
-/// Headers a proxy adds: a request that has one did not come from the box itself, whatever its address says.
-fn forwarded(h: &HeaderMap) -> bool {
-    h.keys().any(|k| {
-        let k = k.as_str();
-        k == "forwarded" || k == "via" || k.starts_with("x-forwarded-") || k == "x-real-ip" || k.starts_with("cf-") || k.starts_with("tailscale-")
-    })
-}
-
 // ---------------------------------------------------------------------------------------------------------------------------------- the middleware
 
 enum Auth {
@@ -612,12 +602,6 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
                 Ok(Err(_)) => return Auth::Busy,
             }
         }
-    }
-    // the box's own tools: a plain read from its own address
-    let is_read = matches!(resolved.tag.as_deref(), Some("read") | Some("debug"));
-    // (a browser is not one of the box's own tools: with an Origin header there is no loopback exemption, review 2 of #507, N1)
-    if is_read && matches!(*method, Method::GET | Method::HEAD) && conn.address.parse::<IpAddr>().is_ok_and(|a| a.is_loopback()) && !forwarded(h) && !h.contains_key(header::ORIGIN) {
-        return Auth::Who(Principal { kind: PKind::Loopback, role: Some(Role::Device), id: None, label: "this box".into(), ambient: false });
     }
     Auth::Who(Principal::anonymous())
 }

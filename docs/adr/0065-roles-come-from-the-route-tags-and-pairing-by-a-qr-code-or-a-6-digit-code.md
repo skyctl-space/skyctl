@@ -81,3 +81,9 @@ a new token afterwards, and the Security page says "Other devices and every toke
 and the build failure for a route with no role stay, so an observer role (and the "watch without a password" switch for clubs) can return
 as a new enum value, a table change and a per-route raise, with the redacted status it needs. The UI contract's tag table gains
 `security`, shown like `destructive`.
+
+## Addendum (2026-12-15): no loopback principal
+
+The route table knows no "this box itself" caller: there is no role for a request from 127.0.0.1 (see the addendum of
+[0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md)). It is an admin on an open box, and with a password it is a caller with no
+credential until it sends one.

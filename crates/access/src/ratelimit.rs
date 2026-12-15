@@ -109,9 +109,10 @@ fn spent(g: &Inner, now: Instant) -> bool {
     g.all_failures.iter().filter(|t| now.duration_since(**t) < WINDOW).count() >= GLOBAL_BUDGET
 }
 
-/// The box itself and addresses that signed in during this run are never held by the box-wide pace.
-fn exempt(g: &Inner, key: &str, address: &str) -> bool {
-    g.known.iter().any(|k| k == key) || address.parse::<std::net::IpAddr>().is_ok_and(|a| a.is_loopback() || matches!(a, std::net::IpAddr::V6(v6) if v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback())))
+/// Addresses that signed in during this run are never held by the box-wide pace. Loopback is NOT exempt: a proxy or tunnel on the box makes every
+/// remote client look like it, so an exemption would be one for the whole network.
+fn exempt(g: &Inner, key: &str, _address: &str) -> bool {
+    g.known.iter().any(|k| k == key)
 }
 
 fn evict_oldest(g: &mut Inner) {
@@ -398,15 +399,14 @@ mod tests {
         let l = Limiter::default();
         let t0 = Instant::now();
         spend_the_budget(&l, t0);
-        // the box itself, in either spelling
-        for a in ["127.0.0.1", "::1", "::ffff:127.0.0.1"] {
-            let t = l.begin(a, t0, true).unwrap_or_else(|w| panic!("{a} waits {w:?}"));
-            l.release(t);
-        }
+        // loopback is NOT exempt (a tunnel on the box would make everyone look like it): the first try takes the pace, the next waits
+        let first = l.begin("127.0.0.1", t0, true).expect("the pace opens for the first");
+        assert!(l.begin("::1", t0, true).is_err(), "loopback waits like anyone");
+        l.release(first);
         // an address that signed in during this run
-        let a = l.begin("192.168.1.20", t0 + secs(1), true).unwrap();
+        let a = l.begin("192.168.1.20", t0 + secs(6), true).unwrap();
         l.succeed(a);
-        let later = t0 + secs(7);
+        let later = t0 + secs(13);
         let held = l.begin("192.168.1.99", later, true).unwrap(); // takes the pace
         for _ in 0..3 {
             let t = l.begin("192.168.1.20", later, true).expect("a known address is not held, even with the pace taken");
@@ -419,7 +419,7 @@ mod tests {
         assert!(l.begin("192.168.1.55", later, true).is_err());
         l.release(held);
         // `check` agrees
-        assert!(l.check("127.0.0.1", later).is_ok() && l.check("192.168.1.20", later).is_ok() && l.check("192.168.1.55", later).is_err());
+        assert!(l.check("192.168.1.20", later).is_ok() && l.check("192.168.1.55", later).is_err());
     }
 
     #[test]
