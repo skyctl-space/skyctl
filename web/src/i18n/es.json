@@ -2181,6 +2181,7 @@
   "srv.error.access.save_failed": "no se puede guardar el archivo de acceso: {e}",
   "srv.error.access.sign_in_required": "inicia sesión primero",
   "srv.error.access.too_many_tries": "demasiados intentos: espera {seconds} segundos",
+  "srv.error.access.ticket_path": "un ticket es para una sola ruta, como /api/ws",
   "srv.error.access.wrong_password": "contraseña incorrecta",
   "srv.error.already_calibrating_guiding": "ya se está calibrando o guiando",
   "srv.error.another_already_uses_the_tag": "otra {scope} ya usa la etiqueta {tag}",

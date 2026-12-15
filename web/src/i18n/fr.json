@@ -2204,6 +2204,7 @@
   "srv.error.access.save_failed": "impossible d'enregistrer le fichier d'accès : {e}",
   "srv.error.access.sign_in_required": "connecte-toi d'abord",
   "srv.error.access.too_many_tries": "trop d'essais : attends {seconds} secondes",
+  "srv.error.access.ticket_path": "un ticket est pour un seul chemin, comme /api/ws",
   "srv.error.access.wrong_password": "mot de passe incorrect",
   "srv.error.already_calibrating_guiding": "calibration ou guidage déjà en cours",
   "srv.error.another_already_uses_the_tag": "une autre {scope} utilise déjà l'étiquette {tag}",

@@ -389,6 +389,15 @@ impl Store {
         Some(Identity { kind: IdKind::Session, id: s.id.clone(), label: s.label.clone(), role: s.role })
     }
 
+    /// Is this session still there (not revoked, not expired)? For what a session opened and still holds: a socket, a live view.
+    pub fn session_alive(&self, id: &str, now: i64) -> bool {
+        self.lock().data.sessions.iter().any(|s| s.id == id && s.expires > now)
+    }
+
+    pub fn token_alive(&self, id: &str, now: i64) -> bool {
+        self.lock().data.tokens.iter().any(|t| t.id == id && t.expires.is_none_or(|e| e > now))
+    }
+
     pub fn list_sessions(&self, current: Option<&str>, now: i64) -> Vec<SessionInfo> {
         self.lock().data.sessions.iter().filter(|s| s.expires > now).map(|s| info_of(s, current)).collect()
     }

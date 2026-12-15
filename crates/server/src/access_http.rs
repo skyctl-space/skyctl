@@ -49,6 +49,8 @@ pub const ANON_BODY_LIMIT: u64 = 4096;
 const BASIC_OK_FOR: Duration = Duration::from_secs(600);
 const BASIC_WRONG_FOR: Duration = Duration::from_secs(60);
 pub const MAX_LABEL_CHARS: usize = 40;
+/// A token that a pairing gives (`token: true`) ends after this many days, like a paired session that is not used (review of #507, M2).
+pub const PAIRED_TOKEN_DAYS: u32 = 30;
 
 // ---------------------------------------------------------------------------------------------------------------------------------- types
 
@@ -242,6 +244,19 @@ impl Access {
         match best {
             Some(r) => Resolved { tag: Some(r.info.tag.clone()), public: r.info.public, page: false },
             None => Resolved { tag: None, public: false, page: (m == "GET") && !is_api_path(path) },
+        }
+    }
+
+    /// Is the credential behind this principal still good? A socket or a live view that was opened with it is closed when it is not: the session was
+    /// signed out, the token revoked, the password changed (everything ended) or, for an open box, a password was set since.
+    pub fn principal_alive(&self, p: &Principal) -> bool {
+        let now = skyctl_access::unix_now();
+        match (p.kind, p.id.as_deref()) {
+            (PKind::Session, Some(id)) => self.store.session_alive(id, now),
+            (PKind::Token, Some(id)) => self.store.token_alive(id, now),
+            (PKind::Open, _) => self.store.is_open(),
+            (PKind::Basic, _) => !self.store.is_open(),
+            _ => true,
         }
     }
 
@@ -540,9 +555,12 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
     }
     if *method == Method::GET {
         if let Some(t) = query_param(uri, "ticket") {
-            if let Some(mut p) = acc.tickets.redeem(&t, Instant::now()) {
-                p.ambient = false;
-                return Auth::Who(p);
+            // for this path only, and only while the session or token that asked for it is still there
+            if let Some(mut p) = acc.tickets.redeem(&t, uri.path(), Instant::now()) {
+                if acc.principal_alive(&p) {
+                    p.ambient = false;
+                    return Auth::Who(p);
+                }
             }
         }
     }
@@ -987,9 +1005,20 @@ pub async fn delete_password(State(st): State<AppState>, Extension(conn): Extens
     .await
 }
 
+#[derive(Deserialize, Default)]
+pub struct TicketBody {
+    #[serde(default)]
+    path: Option<String>,
+}
+
 /// `POST /api/auth/ws-ticket`: a one-use ticket, 30 seconds, for `/api/ws?ticket=`.
-pub async fn ws_ticket(State(st): State<AppState>, Extension(who): Extension<Principal>) -> Response {
-    let t = st.access.tickets.issue(who, Instant::now());
+pub async fn ws_ticket(State(st): State<AppState>, Extension(who): Extension<Principal>, body: Option<Json<TicketBody>>) -> Response {
+    // for one path: the socket by default, or the live view (`{"path": "/stream.mjpg"}`); a ticket shown anywhere else is refused
+    let path = body.and_then(|b| b.0.path).unwrap_or_else(|| "/api/ws".to_string());
+    if !path.starts_with('/') || path.contains(['?', '#']) || path.len() > 200 {
+        return deny(StatusCode::BAD_REQUEST, "error.access.ticket_path", &[]);
+    }
+    let t = st.access.tickets.issue(who, &path, Instant::now());
     no_store(Json(json!({ "ticket": t, "expires_in": skyctl_access::pairing::TICKET_LIFETIME.as_secs() })).into_response())
 }
 
@@ -1096,7 +1125,7 @@ pub async fn pair(State(st): State<AppState>, Extension(conn): Extension<Conn>, 
     let box_id = st.engine.journal.box_id().to_string();
     let now_i = skyctl_access::unix_now();
     if b.token {
-        return match acc.store.create_token(&name, None, now_i) {
+        return match acc.store.create_token(&name, Some(PAIRED_TOKEN_DAYS), now_i) {
             Ok((token, info)) => {
                 acc.pairing.set_device(&grant.id, &info.id);
                 acc.record("security.pair_used", None, Some(&conn.address), json!({ "pairing": grant.id, "token_id": info.id, "label": name }));

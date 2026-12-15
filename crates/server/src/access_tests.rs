@@ -1340,3 +1340,112 @@ impl T {
         None
     }
 }
+
+// ====================================================================================================================================
+// review of #507, M2, M3 and the decision that a password change ends every session and every token
+
+#[tokio::test]
+async fn a_password_change_or_a_sign_out_closes_the_sockets_and_the_live_view_the_credential_had_opened() {
+    use futures_util::StreamExt;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::Message as M;
+    let t = boxed("m3");
+    let admin = t.set_password(PW).await;
+    let phone = t.pair(&admin, "phone").await;
+    let (script_token, _) = t.token(&admin).await;
+    // a token made by pairing (what a page on another origin or a script gets for a code)
+    let made = t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({}))).await.json;
+    let paired = t.from("10.0.0.41", "POST", "/api/auth/pair", &[], Some(json!({ "code": made["code"], "token": true, "label": "agent" }))).await;
+    let pair_token = paired.json["token"].as_str().unwrap().to_string();
+    // it is listed, with an end date, and revocable like any other
+    let rows = t.browser(&admin, "GET", "/api/auth/sessions", None).await.json;
+    let row = rows.as_array().unwrap().iter().find(|r| r["label"] == "agent").unwrap();
+    assert_eq!(row["kind"], "token");
+    assert!(row["expires"].as_i64().unwrap() > skyctl_access::unix_now() && row["expires"].as_i64().unwrap() <= skyctl_access::unix_now() + 31 * 86_400, "a token made by pairing ends after 30 days: {row}");
+    let addr = serve_real(&t).await;
+    let open = |auth: (&'static str, String)| async move {
+        let mut rq = format!("ws://{addr}/api/ws").into_client_request().unwrap();
+        rq.headers_mut().insert(auth.0, auth.1.parse().unwrap());
+        tokio_tungstenite::connect_async(rq).await.expect("the socket opens").0
+    };
+    let mut sockets = vec![
+        ("the admin's other session", open(("cookie", t.set_password_again().await)).await),
+        ("the paired phone", open(("cookie", phone.clone())).await),
+        ("the admin's script token", open(("authorization", format!("Bearer {script_token}"))).await),
+        ("the token made by pairing", open(("authorization", format!("Bearer {pair_token}"))).await),
+    ];
+    // a socket that only its own session is signed out from
+    let mut mine = open(("cookie", admin.clone())).await;
+    let phone_id = t.browser(&admin, "GET", "/api/auth/sessions", None).await.json.as_array().unwrap().iter().find(|s| s["label"] == "phone").unwrap()["id"].as_str().unwrap().to_string();
+    // signing the phone out closes the phone's socket and no other
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/sessions/{phone_id}"), None).await.status, StatusCode::NO_CONTENT);
+    let (name, mut phone_ws) = sockets.remove(1);
+    assert!(ws_ended(&mut phone_ws).await, "{name}: its socket is closed once it is signed out");
+    // the admin's own socket is still open
+    let first = tokio::time::timeout(std::time::Duration::from_secs(5), mine.next()).await.expect("still open").unwrap().unwrap();
+    assert!(matches!(first, M::Text(_)));
+    // a password change ends everything else: the other session, the script's token and the token made by pairing, each with its socket
+    let changed = t.browser(&admin, "PUT", "/api/auth/password", Some(json!({ "new": "a different password", "current": PW }))).await;
+    assert_eq!(changed.status, StatusCode::OK, "{}", changed.text);
+    assert_eq!(changed.json["revoked"]["tokens"], 2, "{}", changed.json);
+    assert!(changed.json["revoked"]["sessions"].as_u64().unwrap() >= 1);
+    for (name, mut ws) in sockets {
+        assert!(ws_ended(&mut ws).await, "{name}: its socket is closed by the password change");
+    }
+    for tok in [&script_token, &pair_token] {
+        assert_eq!(t.send("GET", "/api/auth/me", &[("authorization", &format!("Bearer {tok}"))], None).await.status, StatusCode::UNAUTHORIZED);
+    }
+    assert!(t.browser(&admin, "GET", "/api/auth/me", None).await.status == StatusCode::OK, "the session that changed it stays");
+    // and the same by a reset code: sessions and tokens end together
+    let (token2, _) = t.token(&admin).await;
+    let code = skyctl_access::reset::issue_code(t.acc.store.dir(), skyctl_access::unix_now()).unwrap();
+    let r = t.from("10.0.0.42", "PUT", "/api/auth/password", &[("origin", ORIGIN)], Some(json!({ "new": "one more password", "reset_code": code }))).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.json["revoked"]["tokens"].as_u64().unwrap() >= 1 && r.json["revoked"]["sessions"].as_u64().unwrap() >= 1, "{}", r.json);
+    assert_eq!(t.send("GET", "/api/auth/me", &[("authorization", &format!("Bearer {token2}"))], None).await.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_ticket_works_for_the_path_it_was_made_for_and_not_after_its_session_is_gone() {
+    let t = boxed("ticket-path");
+    let admin = t.set_password(PW).await;
+    let phone = t.pair(&admin, "phone").await;
+    let ticket = |who: &str, path: Option<&str>| {
+        let who = who.to_string();
+        let body = path.map(|p| json!({ "path": p }));
+        let t = &t;
+        async move { t.send("POST", "/api/auth/ws-ticket", &[("cookie", who.as_str()), ("origin", ORIGIN)], body).await.json["ticket"].as_str().unwrap().to_string() }
+    };
+    // a ticket made for the socket is refused on any other read (and is used up by trying)
+    let a = ticket(&phone, None).await;
+    assert_eq!(t.send("GET", &format!("/api/status?ticket={a}"), &[], None).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(t.send("GET", &format!("/api/ws?ticket={a}"), &[], None).await.status, StatusCode::UNAUTHORIZED, "used up by the wrong try");
+    // one made for the live view works there once
+    let b = ticket(&phone, Some("/snapshot.jpg")).await;
+    assert_ne!(t.send("GET", &format!("/snapshot.jpg?ticket={b}"), &[], None).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(t.send("GET", &format!("/snapshot.jpg?ticket={b}"), &[], None).await.status, StatusCode::UNAUTHORIZED);
+    // a ticket taken before the session was signed out does not outlive it
+    let c = ticket(&phone, Some("/api/status")).await;
+    let sid = t.browser(&admin, "GET", "/api/auth/sessions", None).await.json.as_array().unwrap().iter().find(|s| s["label"] == "phone").unwrap()["id"].as_str().unwrap().to_string();
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/sessions/{sid}"), None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.send("GET", &format!("/api/status?ticket={c}"), &[], None).await.status, StatusCode::UNAUTHORIZED);
+    // what a ticket may be for
+    assert_eq!(t.browser(&admin, "POST", "/api/auth/ws-ticket", Some(json!({ "path": "no-slash" }))).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(t.browser(&admin, "POST", "/api/auth/ws-ticket", Some(json!({ "path": "/a?b=1" }))).await.status, StatusCode::BAD_REQUEST);
+}
+
+type TestWs = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+/// Does the socket end (close or drop) within 20 s? (Whatever status messages come before are read and ignored.)
+async fn ws_ended(ws: &mut TestWs) -> bool {
+    use futures_util::StreamExt;
+    use tokio_tungstenite::tungstenite::Message as M;
+    let fut = async {
+        loop {
+            match ws.next().await {
+                None | Some(Err(_)) | Some(Ok(M::Close(_))) => return true,
+                Some(Ok(_)) => {}
+            }
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), fut).await.unwrap_or(false)
+}

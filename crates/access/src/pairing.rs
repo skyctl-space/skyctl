@@ -206,7 +206,7 @@ const MAX_TICKETS: usize = 256;
 
 /// One-use tickets (`/api/ws?ticket=`). Kept as hashes, so a memory dump holds no usable ticket.
 pub struct Tickets<T: Clone> {
-    map: Mutex<Vec<(String, Instant, T)>>,
+    map: Mutex<Vec<(String, Instant, String, T)>>,
 }
 
 impl<T: Clone> Default for Tickets<T> {
@@ -216,29 +216,30 @@ impl<T: Clone> Default for Tickets<T> {
 }
 
 impl<T: Clone> Tickets<T> {
-    pub fn issue(&self, who: T, now: Instant) -> String {
+    /// A ticket for ONE path (`/api/ws`, `/stream.mjpg`): it is refused anywhere else.
+    pub fn issue(&self, who: T, path: &str, now: Instant) -> String {
         let ticket = crate::new_secret()[..32].to_string();
         let mut m = self.map.lock().unwrap_or_else(|p| p.into_inner());
-        m.retain(|(_, exp, _)| *exp > now);
+        m.retain(|(_, exp, _, _)| *exp > now);
         while m.len() >= MAX_TICKETS {
             m.remove(0);
         }
-        m.push((sha_hex(&ticket), now + TICKET_LIFETIME, who));
+        m.push((sha_hex(&ticket), now + TICKET_LIFETIME, path.to_string(), who));
         ticket
     }
 
-    /// Redeems a ticket: it works once, for 30 s.
-    pub fn redeem(&self, ticket: &str, now: Instant) -> Option<T> {
+    /// Redeems a ticket: it works once, for 30 s, for the path it was made for. A ticket shown at another path is used up and refused.
+    pub fn redeem(&self, ticket: &str, path: &str, now: Instant) -> Option<T> {
         let h = sha_hex(ticket);
         let mut m = self.map.lock().unwrap_or_else(|p| p.into_inner());
-        m.retain(|(_, exp, _)| *exp > now);
+        m.retain(|(_, exp, _, _)| *exp > now);
         let mut at = None;
-        for (i, (th, _, _)) in m.iter().enumerate() {
+        for (i, (th, _, _, _)) in m.iter().enumerate() {
             if ct_eq(th.as_bytes(), h.as_bytes()) {
                 at = Some(i);
             }
         }
-        at.map(|i| m.remove(i).2)
+        at.map(|i| m.remove(i)).filter(|(_, _, p, _)| p == path).map(|(_, _, _, who)| who)
     }
 }
 
@@ -376,22 +377,25 @@ mod tests {
     fn a_ticket_works_once_for_thirty_seconds() {
         let t = Tickets::<String>::default();
         let t0 = Instant::now();
-        let a = t.issue("me".to_string(), t0);
-        assert_eq!(t.redeem(&a, t0 + secs(1)), Some("me".to_string()));
-        assert_eq!(t.redeem(&a, t0 + secs(2)), None, "used");
-        let b = t.issue("me".to_string(), t0);
-        assert_eq!(t.redeem(&b, t0 + secs(30)), None, "expired");
-        assert_eq!(t.redeem("not a ticket", t0), None);
+        let a = t.issue("me".to_string(), "/api/ws", t0);
+        assert_eq!(t.redeem(&a, "/api/ws", t0 + secs(1)), Some("me".to_string()));
+        assert_eq!(t.redeem(&a, "/api/ws", t0 + secs(2)), None, "used");
+        let b = t.issue("me".to_string(), "/api/ws", t0);
+        assert_eq!(t.redeem(&b, "/api/ws", t0 + secs(30)), None, "expired");
+        assert_eq!(t.redeem("not a ticket", "/api/ws", t0), None);
+        let c = t.issue("me".to_string(), "/api/ws", t0);
+        assert_eq!(t.redeem(&c, "/api/status", t0), None, "another path: refused, and used up");
+        assert_eq!(t.redeem(&c, "/api/ws", t0), None);
     }
 
     #[test]
     fn the_ticket_table_is_capped() {
         let t = Tickets::<u8>::default();
         let t0 = Instant::now();
-        let first = t.issue(0, t0);
+        let first = t.issue(0, "/p", t0);
         for _ in 0..MAX_TICKETS + 10 {
-            t.issue(1, t0);
+            t.issue(1, "/p", t0);
         }
-        assert_eq!(t.redeem(&first, t0), None);
+        assert_eq!(t.redeem(&first, "/p", t0), None);
     }
 }

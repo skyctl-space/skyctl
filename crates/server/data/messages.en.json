@@ -33,6 +33,7 @@
   "error.access.role_not_grantable": "a paired device or a token is never an admin: the role is device",
   "error.access.save_failed": "cannot save the access file: {e}",
   "error.access.sign_in_required": "sign in first",
+  "error.access.ticket_path": "a ticket is for one path, such as /api/ws",
   "error.access.too_many_tries": "too many tries: wait {seconds} seconds",
   "error.access.wrong_password": "wrong password",
   "error.already_calibrating_guiding": "already calibrating/guiding",

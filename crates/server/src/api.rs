@@ -321,10 +321,10 @@ fn stamp_access(s: &mut crate::status::Status, access: &crate::access_http::Acce
     s.pairing = access.pairing_status();
 }
 
-async fn ws(State(st): State<AppState>, up: WebSocketUpgrade) -> Res {
+async fn ws(State(st): State<AppState>, axum::Extension(who): axum::Extension<crate::access_http::Principal>, up: WebSocketUpgrade) -> Res {
     let (every, missed) = (st.opts.ws_ping_interval, st.opts.ws_missed_pings);
     let access = st.access.clone();
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, every, missed))
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, who, every, missed))
 }
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
@@ -340,7 +340,7 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": page.events, "gap": gap }))
 }
 
-async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, ping_every: Duration, missed_pings: u32) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
     // keep-alive: a ping every `ping_every`; a client that has said nothing for `missed_pings` intervals is gone (a dead link that never closed)
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -351,6 +351,11 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
     let mut feed = JournalFeed::default();
     let mut skip_status = false;
     loop {
+        // signed out, token revoked, password changed: what the credential opened is closed with it (it wakes at least once a second)
+        if !access.principal_alive(&who) {
+            let _ = sock.send(Message::Close(None)).await;
+            return;
+        }
         if !skip_status {
             let mut now = rx.borrow_and_update().clone();
             engine.mark_stall(&mut now);
@@ -878,16 +883,25 @@ async fn snapshot(State(st): State<AppState>) -> Res {
 }
 
 /// multipart/x-mixed-replace stream; works in a plain <img> tag.
-async fn mjpeg(State(st): State<AppState>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Res {
+async fn mjpeg(State(st): State<AppState>, axum::Extension(who): axum::Extension<crate::access_http::Principal>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Res {
     const B: &str = "skyctlframe";
     // ?fps=N caps this viewer's frame rate (saves Wi-Fi bandwidth)
     let min_gap = q.get("fps").and_then(|v| v.parse::<f64>().ok()).filter(|f| *f >= 0.5).map(|f| Duration::from_secs_f64(1.0 / f.min(30.0)));
     let rx = st.engine.preview.clone();
     let guard = st.demand.viewer();
-    let stream = futures_util::stream::unfold((rx, std::time::Instant::now() - Duration::from_secs(10), guard), move |(mut rx, mut last, guard)| async move {
+    let access = st.access.clone();
+    let stream = futures_util::stream::unfold((rx, std::time::Instant::now() - Duration::from_secs(10), guard), move |(mut rx, mut last, guard)| {
+        let (access, who) = (access.clone(), who.clone());
+        async move {
         loop {
-            if rx.changed().await.is_err() {
+            // the view ends with the session that opened it (looked at least once a second, also when the camera sends nothing)
+            if !access.principal_alive(&who) {
                 return None;
+            }
+            match tokio::time::timeout(Duration::from_secs(1), rx.changed()).await {
+                Err(_) => continue,
+                Ok(Err(_)) => return None,
+                Ok(Ok(())) => {}
             }
             if min_gap.is_some_and(|g| last.elapsed() < g) {
                 continue;
@@ -900,6 +914,7 @@ async fn mjpeg(State(st): State<AppState>, axum::extract::Query(q): axum::extrac
                 chunk.extend_from_slice(b"\r\n");
                 return Some((Ok::<_, std::convert::Infallible>(chunk), (rx, last, guard)));
             }
+        }
         }
     });
     Response::builder()

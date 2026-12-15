@@ -2085,6 +2085,7 @@
   "srv.error.access.role_not_grantable": "a paired device or a token is never an admin: the role is device",
   "srv.error.access.save_failed": "cannot save the access file: {e}",
   "srv.error.access.sign_in_required": "sign in first",
+  "srv.error.access.ticket_path": "a ticket is for one path, such as /api/ws",
   "srv.error.access.too_many_tries": "too many tries: wait {seconds} seconds",
   "srv.error.access.wrong_password": "wrong password",
   "srv.error.already_calibrating_guiding": "already calibrating/guiding",
