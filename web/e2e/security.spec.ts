@@ -7,11 +7,19 @@ import { openSettings } from './reset'
  * (playwright.config.ts: `secured-phone` and `secured-desktop`, one each, because a password cannot be taken off again from here): the tests run in order
  * and each one starts from where the one before it ended. The lockout is last because it blocks this address for a while.
  */
-test.describe.configure({ mode: 'serial' })
+// no retry: a retry would start again from the first test, on a server that already has a password
+test.describe.configure({ mode: 'serial', retries: 0 })
 
 const PASSWORD = 'correct horse battery'
 
 const signInSheet = (page: Page) => page.getByRole('dialog', { name: /^Sign in to/ })
+/** A fresh browser context has no session (each test has its own): open the page and sign in as the Admin, as a person does. */
+async function adminPage(page: Page) {
+  const me = page.waitForResponse((r) => r.url().endsWith('/api/auth/me'))
+  await page.goto('/')
+  if ((await (await me).status()) === 401) await signIn(page)
+  await expect(signInSheet(page)).toHaveCount(0)
+}
 async function signIn(page: Page, password = PASSWORD) {
   const sheet = signInSheet(page)
   await expect(sheet).toBeVisible()
@@ -48,7 +56,7 @@ test('a password is set from Security; the chip and the dot go, and nothing asks
 })
 
 test('signing out opens the sign-in sheet and signing in closes it where the person was', async ({ page }) => {
-  await page.goto('/')
+  await adminPage(page)
   const pg = await openSettings(page, 'security')
   await pg.getByTestId('sign-out').click()
   await expect(signInSheet(page)).toBeVisible()
@@ -59,7 +67,7 @@ test('signing out opens the sign-in sheet and signing in closes it where the per
 })
 
 test('a second browser pairs with the six digits and is a device that cannot change security', async ({ page, browser }) => {
-  await page.goto('/')
+  await adminPage(page)
   const pg = await openSettings(page, 'security')
   await pg.getByTestId('add-device-open').click()
   await expect(page.getByTestId('add-device-page')).toBeVisible()
@@ -94,7 +102,7 @@ test('a second browser pairs with the six digits and is a device that cannot cha
 })
 
 test('a token is shown once, works as a device and stops working when it is revoked', async ({ page, playwright }) => {
-  await page.goto('/')
+  await adminPage(page)
   const pg = await openSettings(page, 'security')
   const tokens = pg.getByTestId('tokens')
   await tokens.getByLabel('Name', { exact: true }).fill('Home automation')
@@ -117,8 +125,6 @@ test('a token is shown once, works as a device and stops working when it is revo
 
 test('wrong passwords end in a lockout that says how long, and the field waits', async ({ page }) => {
   await page.goto('/')
-  const pg = await openSettings(page, 'security')
-  await pg.getByTestId('sign-out').click()
   const sheet = signInSheet(page)
   await expect(sheet).toBeVisible()
   const locked = sheet.getByTestId('signin-locked')

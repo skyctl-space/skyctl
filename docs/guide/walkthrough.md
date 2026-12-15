@@ -27,8 +27,7 @@ All you need to record: the camera and a drive. No mount, no optics. Needs a cam
 8. **Help is always here.** The ? opens these guides again, from the simplest to the most advanced, and a glossary. A word with a small i after it opens a one-sentence meaning.
 9. **Settings.** The gear opens Settings: the box's name, mode and address (and the first-run setup, to run again), security, language, where it saves, the site and the clock, power, and help and records. Things that change what a recording does are greyed while one runs.
 10. **Language.** The language of the page, kept on this device: English, Spanish or French. Words about the sky and the camera (stack, flat, dark, gain) stay in English. The server's logs and the API stay in English. It is in Settings, Language.
-11. **Protect the box with a password.** A password keeps other people on your network from moving the telescope. Settings, Security sets or changes it, lists the devices that have access and lets you sign one out. Until you set one, a chip on the picture says so.
-12. **Add a phone without typing the password.** Settings, Security, Add a device shows six digits and a QR code. A friend's phone scans the code or types the digits and is connected for good, as a device that can do everything except change security. The code works once, for 5 minutes.
+11. **Protect the box with a password.** A password keeps other people on your network from moving the telescope. Settings, Security sets or changes it, lists the devices that have access and lets you sign one out. Add a device shows six digits and a QR code: a friend's phone scans it or types the digits and is connected without the password, as a device that can do everything except change security. Until you set a password, a chip on the picture says so.
 
 ## 2. A sharper, cleaner picture
 
