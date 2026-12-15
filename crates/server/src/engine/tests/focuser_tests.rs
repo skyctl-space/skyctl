@@ -1,0 +1,165 @@
+use super::super::*;
+
+fn engine(name: &str) -> (Handle, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("skyctl-focuser-test-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+    let (h, _jh) = spawn(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
+    (h, dir)
+}
+
+async fn status(h: &Handle) -> crate::status::FocuserStatus {
+    h.status.borrow().focuser.clone().expect("a focuser is open")
+}
+
+async fn settled(h: &Handle) -> crate::status::FocuserStatus {
+    for _ in 0..80 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let f = status(h).await;
+        if !f.moving { return f; }
+    }
+    panic!("the focuser never stopped");
+}
+
+/// `status.mount.pointing` is the one position of the mount (there is no `ra_hours` beside it, issue #248): it appears after connecting and has an age.
+#[tokio::test]
+async fn the_mount_position_is_status_mount_pointing() {
+    let (h, dir) = engine("pointing");
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    let t0 = Instant::now();
+    while h.status.borrow().mount.as_ref().and_then(|m| m.pointing.as_ref()).is_none() && t0.elapsed() < Duration::from_secs(5) { tokio::time::sleep(Duration::from_millis(50)).await; }
+    let st = h.status.borrow().clone();
+    let p = st.mount.as_ref().unwrap().pointing.as_ref().expect("pointing is filled");
+    assert!(p.ra_hours.is_finite() && p.dec_deg.is_finite() && p.age_s >= 0.0 && p.age_s < 5.0);
+    let j = serde_json::to_value(&st).unwrap();
+    assert!(j["mount"]["pointing"]["ra_hours"].is_number());
+    assert!(j["mount"].get("ra_hours").is_none(), "one position, in pointing");
+    let _ = dir;
+}
+
+#[tokio::test]
+async fn autofocus_sweeps_finds_the_peak_goes_there_from_below_and_refuses_what_it_should() {
+    let (h, dir) = engine("af");
+    assert!(h.call(Command::AutofocusStart { span: None, points: None, bursts: None }).await.is_err());
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    // a tracking mount keeps the Sun in the scoring window (untracked, the simulated Sun drifts out of it in seconds)
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+    // the simulated telescope is in focus at 4300; the focuser starts at 4000. On a loaded machine the simulated Sun can leave the scoring window
+    // part way through a sweep (the scores then only fall, and the sharpest point is the first): that is the machine, not the sweep, so the sweep
+    // gets three tries from 4000 and only fails when none of them finds the peak.
+    let mut tries = vec![];
+    let (a, best) = 'attempts: loop {
+        h.call(Command::AutofocusStart { span: Some(500), points: Some(9), bursts: None }).await.unwrap();
+        if tries.is_empty() {
+            // while it runs, moving by hand is refused
+            assert!(h.call(Command::FocuserMove { to: Some(4100), by: None }).await.unwrap_err().contains("autofocus is running"));
+            assert!(h.call(Command::AutofocusStart { span: None, points: None, bursts: None }).await.unwrap_err().contains("already running"));
+        }
+        let mut last = None;
+        for _ in 0..600 {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            let a = status(&h).await.autofocus.clone().unwrap();
+            if a.state != "running" { last = Some(a); break; }
+        }
+        let a = last.expect("the sweep ended");
+        let best = a.best.map(|b| b as i64);
+        if a.state == "done" && best.is_some_and(|b| (b - 4300).abs() <= 60) { break 'attempts (a, best.unwrap()); }
+        tries.push(format!("{}: found {best:?}: {} points {:?}", a.state, a.message, a.points));
+        if tries.len() >= 3 { panic!("no sweep found the peak at 4300 in three tries: {tries:#?}"); }
+        let _ = settled(&h).await;
+        h.call(Command::FocuserMove { to: Some(4000), by: None }).await.unwrap();
+        let _ = settled(&h).await;
+    };
+    assert_eq!(a.points.len(), 9);
+    let f = settled(&h).await;
+    assert!((f.position as i64 - best).abs() <= 2, "the focuser went to the peak: {} vs {best}", f.position);
+    h.call(Command::CloseFocuser).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_analysis_finds_a_peak_between_points_and_says_when_there_is_none() {
+    // a parabola peaking at 4300, measured every 100 steps
+    let pts: Vec<[f64; 3]> = (0..9).map(|i| { let x = 3900.0 + 100.0 * i as f64; [x, 10.0 - (x - 4310.0).powi(2) / 20_000.0, 0.1] }).collect();
+    let (t, msg) = analyse_sweep(&pts, 4000);
+    assert!((t.unwrap() as i64 - 4310).abs() <= 3, "{t:?} {msg}");
+    // the peak at the end of the sweep says so
+    let rising: Vec<[f64; 3]> = (0..9).map(|i| [3900.0 + 100.0 * i as f64, 1.0 + i as f64, 0.1]).collect();
+    let (t, msg) = analyse_sweep(&rising, 4000);
+    assert_eq!(t, Some(4700));
+    assert!(msg.contains("end of the sweep"), "{msg}");
+    // flat scores: no peak, back to the start
+    let flat: Vec<[f64; 3]> = (0..9).map(|i| [3900.0 + 100.0 * i as f64, 5.0, 0.1]).collect();
+    let (t, msg) = analyse_sweep(&flat, 4000);
+    assert_eq!(t, None);
+    assert!(msg.contains("No clear peak"), "{msg}");
+}
+
+#[tokio::test]
+async fn the_simulated_focuser_opens_moves_stops_and_keeps_its_settings() {
+    let (h, dir) = engine("sim");
+    let list = h.call(Command::ListFocusers).await.unwrap();
+    // a real CH340 port on the machine running the tests is listed too (as the Gemini driver's candidate): look for the simulator
+    assert!(list.as_array().unwrap().iter().any(|f| f["id"] == "sim_eaf"), "{list}");
+    assert!(h.call(Command::FocuserMove { to: Some(100), by: None }).await.unwrap_err().contains("no focuser open"));
+    h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+    let f = status(&h).await;
+    assert_eq!((f.position, f.max_step, f.hardware_max_step, f.moving), (4000, 8000, 65_000, false));
+
+    // to a position, and the status follows the move to the end
+    let r = h.call(Command::FocuserMove { to: Some(4200), by: None }).await.unwrap();
+    assert_eq!(r["target"], 4200);
+    assert!(status(&h).await.moving);
+    let f = settled(&h).await;
+    assert_eq!(f.position, 4200);
+
+    // by a number of steps, inward; and clamped at the ends instead of refused
+    h.call(Command::FocuserMove { to: None, by: Some(-150) }).await.unwrap();
+    assert_eq!(settled(&h).await.position, 4050);
+    let r = h.call(Command::FocuserMove { to: None, by: Some(20_000) }).await.unwrap();
+    assert_eq!(r["target"], 8000, "by is clamped to the maximum");
+    h.call(Command::FocuserHalt).await.unwrap();
+    let held = settled(&h).await;
+    assert!(held.position < 8000 && held.target.is_none());
+
+    // beyond the maximum is refused; both or neither of to and by is refused
+    assert!(h.call(Command::FocuserMove { to: Some(9000), by: None }).await.unwrap_err().contains("beyond the maximum"));
+    assert!(h.call(Command::FocuserMove { to: None, by: None }).await.unwrap_err().contains("where to"));
+    assert!(h.call(Command::FocuserMove { to: Some(1), by: Some(1) }).await.unwrap_err().contains("where to"));
+
+    // settings: the maximum, backlash and direction are kept; a new zero is refused while moving and applied when still
+    h.call(Command::FocuserSettings { max_step: Some(12_000), backlash: Some(40), reverse: Some(true), beep: None, position: None }).await.unwrap();
+    let f = status(&h).await;
+    assert_eq!((f.max_step, f.backlash, f.reverse), (12_000, 40, true));
+    assert!(h.call(Command::FocuserSettings { max_step: Some(70_000), backlash: None, reverse: None, beep: None, position: None }).await.is_err());
+    h.call(Command::FocuserSettings { max_step: None, backlash: None, reverse: None, beep: None, position: Some(0) }).await.unwrap();
+    assert_eq!(status(&h).await.position, 0);
+
+    // the position is remembered for the active optical setup, and only when there is one
+    assert!(h.call(Command::FocuserSavePosition).await.unwrap_err().contains("no optical setup is active"));
+    h.call(Command::SaveSetup { name: "Test train".into(), body: json!({}) }).await.unwrap();
+    h.call(Command::FocuserMove { to: Some(1234), by: None }).await.unwrap();
+    settled(&h).await;
+    h.call(Command::FocuserSavePosition).await.unwrap();
+    let f = status(&h).await;
+    assert_eq!((f.setup.as_deref(), f.setup_position), (Some("Test train"), Some(1234)));
+    // updating the setup keeps it
+    h.call(Command::SaveSetup { name: "Test train".into(), body: json!({ "notes": "x" }) }).await.unwrap();
+    assert_eq!(status(&h).await.setup_position, Some(1234));
+
+    h.call(Command::CloseFocuser).await.unwrap();
+    assert!(h.status.borrow().focuser.is_none());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_simulated_focuser_is_not_remembered_for_the_next_start() {
+    let (h, dir) = engine("startup");
+    h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+    let cfg = std::fs::read_to_string(dir.join("cfg.json")).unwrap_or_default();
+    assert!(!cfg.contains("sim_eaf"), "{cfg}");
+    let _ = std::fs::remove_dir_all(dir);
+}
