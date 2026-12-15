@@ -132,12 +132,6 @@
       "step_deg": "float"
     }
   },
-  "flip_rotation": {
-    "active": false,
-    "rotate_live": false,
-    "rotate_recordings": false,
-    "turned_over_from": null
-  },
   "flip_target": {
     "dec_deg": "float",
     "hour_angle_h": "float",
@@ -184,22 +178,6 @@
     "state": "off",
     "target": null
   },
-  "last_flip": {
-    "mount_hour_angle_h": "float",
-    "pre": {
-      "dec_deg": "float",
-      "frame_h": "float",
-      "frame_w": "float",
-      "lst_hours": "float",
-      "ra_hours": "float",
-      "sun_dec_deg": "float",
-      "sun_ra_hours": "float",
-      "sun_radius": "float",
-      "sun_x": "float",
-      "sun_y": "float",
-      "unix": "float"
-    }
-  },
   "mount": {
     "alt_az": false,
     "at_home": false,
@@ -222,8 +200,6 @@
     "slew_speeds": [],
     "tracking": false
   },
-  "notices": [],
-  "occluder": null,
   "optics": {
     "binning": 1,
     "effective_focal_mm": "float",
@@ -262,26 +238,5 @@
     "latitude": "float",
     "longitude": "float"
   },
-  "solve": null,
-  "sun": {
-    "fit_rms": null,
-    "partial": true,
-    "pos": {
-      "x": "float",
-      "y": "float"
-    },
-    "radius": "float",
-    "radius_from_optics": null
-  },
-  "target": {
-    "id": "sun",
-    "name": "Sun"
-  },
-  "tracking": {
-    "lost": true,
-    "mode": "limb",
-    "radius": "float",
-    "x": "float",
-    "y": "float"
-  }
+  "solve": null
 }

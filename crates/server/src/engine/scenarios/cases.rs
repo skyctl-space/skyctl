@@ -260,6 +260,8 @@ async fn flip_with_the_sun_out_of_frame(name: &'static str, limits: (Option<f64>
 #[tokio::test]
 async fn scenarios_flip_search_finds_the_sun_in_the_dark() {
     let mut s = flip_with_the_sun_out_of_frame("flip-search-finds", (None, None)).await;
+    // the search is pinned, not how the flip ends once the Sun is back (the last look races with the tracker finding it again)
+    s.scrub_flip_outcome = true;
     s.until(60.0, "the search starts in the dark", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
     s.until(60.0, "the third look", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching" && f.detail.starts_with("step 3 of"))).await;
     s.checkpoint("searching");

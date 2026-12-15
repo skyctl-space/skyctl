@@ -118,12 +118,6 @@
     "name": null
   },
   "flip": null,
-  "flip_rotation": {
-    "active": true,
-    "rotate_live": false,
-    "rotate_recordings": false,
-    "turned_over_from": "assumed"
-  },
   "flip_target": {
     "dec_deg": "float",
     "hour_angle_h": "float",
@@ -170,56 +164,6 @@
     "state": "off",
     "target": null
   },
-  "last_flip": {
-    "attempt": "int",
-    "calibration": "there is no guiding calibration: calibrate before guiding",
-    "ended_in": "settling",
-    "flip_rotation": {
-      "flip_utc": "<time>",
-      "rotated180": true,
-      "turned_over_from": "assumed"
-    },
-    "framing": {
-      "frame_h": "float",
-      "frame_w": "float",
-      "turned_over": true,
-      "x": "float",
-      "y": "float"
-    },
-    "image_turned_over": null,
-    "mount_flags_after": null,
-    "mount_flags_before": null,
-    "mount_hour_angle_h": "float",
-    "post_error_px": null,
-    "pre": {
-      "dec_deg": "float",
-      "frame_h": "float",
-      "frame_w": "float",
-      "lst_hours": "float",
-      "ra_hours": "float",
-      "sun_dec_deg": "float",
-      "sun_ra_hours": "float",
-      "sun_radius": "float",
-      "sun_x": "float",
-      "sun_y": "float",
-      "unix": "float"
-    },
-    "result": "the Sun is not in view after the flip: put it back in its framing by hand, then ",
-    "search": {
-      "found": {
-        "ddec_deg": "float",
-        "dra_deg": "float"
-      },
-      "looks": "int",
-      "of": "int"
-    },
-    "slew_s": "float",
-    "summary": "the mount turned over (assumed: it was past its meridian, and the picture could ",
-    "target_px": null,
-    "total_s": "float",
-    "turned_over": true,
-    "turned_over_from": "assumed"
-  },
   "mount": {
     "alt_az": false,
     "at_home": false,
@@ -242,21 +186,6 @@
     "slew_speeds": [],
     "tracking": true
   },
-  "notices": [
-    {
-      "acked": false,
-      "at": "<clock>",
-      "id": "int",
-      "key": "notice.meridian_flip_afterwards",
-      "level": "warning",
-      "params": {
-        "result": "the Sun is not in view after the flip: put it back in its framing by hand, then ",
-        "summary": "the mount turned over (assumed: it was past its meridian, and the picture could "
-      },
-      "text": "Meridian flip: the Sun is not in view after the flip: put it back in its framing"
-    }
-  ],
-  "occluder": null,
   "optics": {
     "binning": 1,
     "effective_focal_mm": "float",
@@ -295,26 +224,5 @@
     "latitude": "float",
     "longitude": "float"
   },
-  "solve": null,
-  "sun": {
-    "fit_rms": null,
-    "partial": true,
-    "pos": {
-      "x": "float",
-      "y": "float"
-    },
-    "radius": "float",
-    "radius_from_optics": null
-  },
-  "target": {
-    "id": "sun",
-    "name": "Sun"
-  },
-  "tracking": {
-    "lost": true,
-    "mode": "limb",
-    "radius": "float",
-    "x": "float",
-    "y": "float"
-  }
+  "solve": null
 }
