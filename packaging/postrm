@@ -4,7 +4,7 @@ case "$1" in
 remove|purge)
     rm -f /usr/bin/skyctl-server
     systemctl daemon-reload || true
-    rm -f /etc/polkit-1/rules.d/50-skyctl-stack.rules /etc/polkit-1/rules.d/50-skyctl-poweroff.rules /etc/polkit-1/rules.d/50-skyctl-diag.rules /etc/polkit-1/rules.d/50-skyctl-hostname.rules
+    rm -f /etc/polkit-1/rules.d/50-skyctl-stack.rules /etc/polkit-1/rules.d/50-skyctl-poweroff.rules /etc/polkit-1/rules.d/50-skyctl-diag.rules /etc/polkit-1/rules.d/50-skyctl-hostname.rules /etc/polkit-1/rules.d/50-skyctl-remote.rules
     ;;
 esac
 # Captures in /var/lib/skyctl and the "skyctl" user are deliberately kept, even on purge.

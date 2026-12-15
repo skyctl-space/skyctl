@@ -10799,6 +10799,60 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/remote/tailscale/{action}": {
+      "post": {
+        "description": "`:action` is `install`, `login`, `serve`, `unserve` or `logout` (any other: 400 `error.remote.unknown_action`); no body. `install` adds Tailscale's signed apt source through the root helper `skyctl-remote` (a polkit rule lets the service account start only its two units) and lets the app drive Tailscale without root; it takes up to 15 minutes and answers `{installed, state}`; when it cannot (no internet, a system the helper is not pinned for, no helper) it answers 502/422/503 with `commands`, the lines to copy. `login` answers `{auth_url, state}` (the link to open on any device; `auth_url` is null when the box is already signed in). `serve` runs `tailscale serve --bg --https=443` towards the loopback listener and answers `{serving, url, funnel, warnings}` (409 `error.remote.https_off` when the tailnet has no HTTPS certificates, 409 `error.remote.not_signed_in`). `unserve` and `logout` undo them. `funnel` is never called; one found on is reported in `warnings`. `install` and `login` are refused with 409 `error.remote.refused_while_recording` while a recording runs.",
+        "operationId": "post_api_remote_tailscale_action",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Tailscale on the box: install, login, serve, unserve, logout (admin; the person's tap in Settings).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
     "/api/rotator/close": {
       "post": {
         "description": "Disconnects the rotator and forgets it (it is not reconnected by itself until it is connected again).",

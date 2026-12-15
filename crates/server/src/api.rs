@@ -16,6 +16,11 @@ use tower::ServiceExt;
 use std::time::Duration;
 use tower_http::services::{ServeDir, ServeFile};
 
+// The remote-access module (src/remote/). Declared here, with a path, only because the branch that adds the loopback listener owns main.rs: when the two
+// are merged, `mod remote;` goes into main.rs, this line is deleted and the route below says `crate::remote::helper::tailscale_action`.
+#[path = "remote/mod.rs"]
+pub mod remote;
+
 #[derive(Clone)]
 pub struct AppState {
     pub engine: Handle,
@@ -264,7 +269,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/auth/tokens/:id", axum::routing::delete(crate::access_http::token_delete))
         .route("/api/security", get(crate::access_http::security_get).put(crate::access_http::security_put))
         .route("/api/audit", get(crate::access_http::audit_get))
-        .route("/api/box/hostname", put(crate::hostname::put));
+        .route("/api/box/hostname", put(crate::hostname::put))
+        .route("/api/remote/tailscale/:action", post(remote::helper::tailscale_action));
     let app = if state.opts.test_routes {
         app.merge(test_routes())
     } else {

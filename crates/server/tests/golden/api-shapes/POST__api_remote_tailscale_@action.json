@@ -1,0 +1,13 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/remote/tailscale/probe with a body of keys []",
+  "route": "POST /api/remote/tailscale/:action",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {
+      "action": "string"
+    }
+  },
+  "status": 400
+}

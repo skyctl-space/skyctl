@@ -86,6 +86,8 @@ fn request_for(method: &str, path: &str, dev: &Devices) -> (String, Option<Value
         "GET /api/auth/pairing/:id" | "DELETE /api/auth/pairing/:id" | "DELETE /api/auth/sessions/:id" | "DELETE /api/auth/tokens/:id" => path.replace(":id", "probe"),
         "PUT /api/optics/setups/:name" | "DELETE /api/optics/setups/:name" => path.replace(":name", "probe"),
         "POST /api/optics/setups/:name/apply" => path.replace(":name", "probe"),
+        // an action the route does not know: it answers 400 before anything runs (a valid one would install or sign in on the machine this test runs on)
+        "POST /api/remote/tailscale/:action" => path.replace(":action", "probe"),
         _ => path.to_string(),
     };
     let none = method == "GET" || method == "DELETE" || key == "POST /api/capture/stop" || key == "POST /api/camera/close";

@@ -203,6 +203,23 @@ polkit.addRule(function (action, subject) {
 RULE
         chmod 644 "$HOSTNAME_RULE"
         mv -f "$HOSTNAME_RULE" /etc/polkit-1/rules.d/50-skyctl-hostname.rules
+        # lets the recorder start the two instances of the remote-access helper (install Tailscale from its own signed apt source; let this account run
+        # `tailscale login`, `serve` and `logout`), only "start", and nothing else (ADR 0100). The helper runs as root and takes only those two verbs.
+        # Written to a temporary file and moved into place, like the host-name rule.
+        REMOTE_RULE=$(mktemp /etc/polkit-1/rules.d/.50-skyctl-remote.XXXXXX)
+        cat > "$REMOTE_RULE" <<RULE
+// Lets the recorder (account "$RUN_USER") start the remote-access helper's two instances (install Tailscale, let this account drive it), and nothing else.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        (action.lookup("unit") == "skyctl-remote@tailscale-install.service" || action.lookup("unit") == "skyctl-remote@tailscale-operator.service") &&
+        action.lookup("verb") == "start" &&
+        subject.user == "$RUN_USER") {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 "$REMOTE_RULE"
+        mv -f "$REMOTE_RULE" /etc/polkit-1/rules.d/50-skyctl-remote.rules
     fi
     # Which cores the stacker may use is a per-machine choice, written once and never overwritten (an administrator's edit stays; an upgrade keeps it).
     # A Raspberry Pi with four or more cores confines the stacker to cores 2 and 3 (the USB and SD-card interrupts are served by core 0 and the recorder
