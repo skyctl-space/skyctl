@@ -136,11 +136,15 @@ test('wrong passwords end in a lockout that says how long, and the field waits',
   const sheet = signInSheet(page)
   await expect(sheet).toBeVisible()
   const locked = sheet.getByTestId('signin-locked')
-  for (let i = 0; i < 15 && !(await locked.isVisible()); i++) {
+  const signIn = sheet.getByRole('button', { name: 'Sign in', exact: true })
+  // the sheet disables the field and the button as soon as the box says it is locked, which can be a moment before the banner is drawn:
+  // stop on the disabled button (a click on it would wait for it to be enabled until the test times out), then wait for the banner
+  for (let i = 0; i < 15 && !(await locked.isVisible()) && !(await signIn.isDisabled()); i++) {
     await sheet.getByLabel('Password', { exact: true }).fill(`wrong password ${i}`)
-    await sheet.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await signIn.click()
     await expect(sheet.locator('#signin-wrong, [data-testid=signin-locked]')).toBeVisible()
   }
+  await expect(locked).toBeVisible({ timeout: 15_000 })
   await expect(locked).toContainText(/Too many tries from this phone\. Try again in \d+:\d\d\./)
   await expect(sheet.getByLabel('Password', { exact: true })).toBeDisabled()
   await expect(sheet.getByRole('button', { name: 'Sign in', exact: true })).toBeDisabled()
