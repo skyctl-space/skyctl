@@ -4,7 +4,7 @@
  */
 export const MOVED_TO_SETTINGS: Record<string, string> = {
   site: 'site', storage: 'storage', power: 'power', advanced: 'advanced', buffer: 'advanced', startup: 'advanced',
-  foldernames: 'help', sessionlog: 'help', diagnostics: 'help', about: 'help', language: 'language',
+  foldernames: 'help', sessionlog: 'help', diagnostics: 'help', about: 'help', language: 'language', security: 'security',
 }
 /** Ids that More used to have and no longer has anywhere (`display` is a card on the picture). */
 export const GONE_FROM_MORE = ['guides', 'display']

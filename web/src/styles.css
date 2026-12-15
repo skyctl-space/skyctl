@@ -1764,6 +1764,32 @@ fieldset.locked:disabled { opacity: .55; }
 :root[data-theme='red'] input:-webkit-autofill { -webkit-text-fill-color: var(--fg); box-shadow: 0 0 0 100px var(--bg) inset; caret-color: var(--fg); }
 :root[data-theme='red'] input[type=checkbox], :root[data-theme='red'] input[type=radio], :root[data-theme='red'] input[type=range] { background-color: transparent; }
 :root[data-theme='red'] ::selection { background: var(--accent); color: var(--accent-ink); }
+/* sign-in, pairing and the Security page (ADR 0064 to 0066): variables only, so every theme carries them */
+.pw-row { display: flex; gap: .5rem; align-items: stretch; }
+.pw-row input { flex: 1 1 auto; min-width: 0; }
+.pw-toggle { flex: none; min-width: 4.5rem; }
+.pw-strength.bad { color: var(--bad); }
+.pw-strength.ok { color: var(--muted); }
+.auth-modal .modal-sub { margin-top: 1rem; }
+.auth-cmd { margin: .35rem 0; padding: .6rem .75rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; font-size: .9rem; user-select: all; }
+.pair-code-input { font-size: 1.6rem; letter-spacing: .25em; text-align: center; font-variant-numeric: tabular-nums; }
+.pair-panel { margin: .5rem 0; }
+.pair-digits { margin: .5rem 0; font-size: 2.6rem; font-weight: 800; letter-spacing: .12em; text-align: center; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pair-digits.dead, .pair-qr.dead { opacity: .35; }
+.pair-qr { display: flex; flex-direction: column; align-items: center; gap: .5rem; margin: .5rem 0; }
+.pair-qr .qr { max-width: 100%; height: auto; border-radius: 6px; background: #fff; }
+.dev-list { list-style: none; margin: .5rem 0; padding: 0; }
+.dev-row { padding: .6rem 0; border-top: 1px solid var(--line-soft); display: grid; gap: .4rem; }
+.dev-row:first-child { border-top: 0; }
+.dev-main { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; overflow-wrap: anywhere; }
+.token-text { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; }
+.token-once { display: grid; gap: .5rem; }
+.audit-list { list-style: none; margin: .25rem 0; padding: 0; font-size: .85rem; }
+.audit-list li { padding: .3rem 0; border-top: 1px solid var(--line-soft); overflow-wrap: anywhere; }
+.home-steps { margin: .5rem 0; padding-left: 1.4rem; }
+.home-steps li { margin: .35rem 0; }
+.settings-facts.roles dd { margin-top: .15rem; }
+
 /* ---------- Darks and flats: the line of boxes (Flat, Flat dark, Dark). Tokens only, so the day and the red night theme work. ---------- */
 .calline-summary { margin: .5rem 0 .9rem; font-weight: 650; overflow-wrap: anywhere; }
 .cal-for { margin-top: .5rem; }
@@ -1819,3 +1845,5 @@ fieldset.locked:disabled { opacity: .55; }
   .cb-detail { grid-column: 1 / -1; grid-row: 2; }
   .cb:not(:last-child) > .cb-main::after { content: '›'; left: 100%; top: 1rem; height: auto; width: 1.5rem; background: none; text-align: center; color: var(--muted); font-weight: 750; }
 }
+
+

@@ -38,7 +38,7 @@ for (const [w, h] of [[320, 556], [360, 640], [390, 844]] as const) {
         expect(b!.height, sel).toBeGreaterThanOrEqual(40)
       }
       // the gear is an icon with its name for a screen reader, after the theme button and before Hide controls
-      const gear = await page.getByRole('button', { name: 'Settings', exact: true }).boundingBox()
+      const gear = await page.getByTestId('settings-gear').boundingBox()
       const theme = await page.locator('.top .themebtn').boundingBox()
       const hide = await page.locator('.top .hidebtn').boundingBox()
       expect(gear!.x).toBeGreaterThan(theme!.x)
