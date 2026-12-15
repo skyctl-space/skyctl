@@ -9,9 +9,9 @@
 
 Once several people and devices can act on a box, the owner needs to know who moved the mount, who deleted files, who signed in and when a
 password, a token or remote access changed. The operational journal (ADR 0054) is the wrong place: it may drop a line under load (its
-writer must never slow the capture), ages out of its ring, is capped at 20 MB a day and is read by observers. An audit record has the
-opposite needs: never dropped, kept by age, read by the admin only, and allowed to hold what observers must not see (a source address, a
-token's label).
+writer must never slow the capture), ages out of its ring, is capped at 20 MB a day and is read by every signed-in device. An audit record has the
+opposite needs: never dropped, kept by age, read by the admin only, and allowed to hold what a device should not see (a source address,
+another token's label).
 
 ## Decision
 
@@ -31,14 +31,14 @@ token's label).
 4. **No secrets, ever.** No password, hash, session or token secret, pairing code or secret, reset code or cookie value goes into the
    audit log, the journal or any other log line. A test pins it.
 5. **Read by the admin only.** `GET /api/audit?since=` (tag `security`, Admin) answers in the journal's shape (ADR 0054). The Security
-   page shows it. Each record gets a one-line mirror in the journal (`security.*`, `audience: controller`, no address, no label) so the
+   page shows it. Each record gets a one-line mirror in the journal (`security.*`, readable by every role, no address, no label) so the
    status-bar message and, later, the fleet view see that something happened without the detail.
 6. **Kept out of diagnostics.** The diagnostics collector never reads `auth.json`, `reset-code.json` or `audit/` (a test in
    `scripts/test_skyctl_diag.py`, and the privacy canary).
 
 ## Alternatives considered
 
-- Security events in the journal. It drops and ages out by design, and observers read it.
+- Security events in the journal. It drops and ages out by design, and every signed-in device reads it.
 - The system journal (`journald`). Shared with every service, rotated by the system, readable by `adm` group members, and not served
   over the API.
 - A database. One more dependency for a few thousand lines a year.

@@ -24,8 +24,9 @@ HTTP only since 2026-12-14 (ADR 0016 addendum), so whatever is sent at sign-in c
    the server only as its SHA-256, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` only when the request came over HTTPS (the tailnet in
    slice 3). With "Remember this phone" it lasts 30 days, sliding; without, it is a browser-session cookie. The session table keeps role,
    label, created, last seen and last address. Changing the password revokes every other session.
-3. **Bearer tokens for scripts and the MCP server**, in slice 2: `Authorization: Bearer sk_<role letter>_<random>`, created by an admin,
-   shown once, stored as a SHA-256, with a label, a role (never Admin, ADR 0065), an optional expiry, revocable. A token works without an
+3. **Bearer tokens for scripts and the MCP server**, in slice 2: `Authorization: Bearer sk_d_<random>`, created by an admin,
+   shown once, stored as a SHA-256, with a label, the role Device (never Admin, ADR 0065), an optional expiry, revocable. (The letter after
+   `sk_` names the role, so a future role gets its own prefix.) A token works without an
    `Origin`.
 4. **The box is open until a password is set.** With no password everything works as today, on the LAN. The page shows a chip on the
    picture that cannot be dismissed, `No password · Set one` (ADR 0022), the gear's one dot (ADR 0056: security needs attention), and a
