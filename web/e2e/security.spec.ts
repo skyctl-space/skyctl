@@ -17,7 +17,12 @@ const signInSheet = (page: Page) => page.getByRole('dialog', { name: /^Sign in t
 async function adminPage(page: Page) {
   const me = page.waitForResponse((r) => r.url().endsWith('/api/auth/me'))
   await page.goto('/')
-  if ((await (await me).status()) === 401) await signIn(page)
+  if ((await (await me).status()) === 401) {
+    // a page that started signed out loads again once the person is in (its saved settings could not be read): wait for that load
+    const again = page.waitForEvent('load')
+    await signIn(page)
+    await again
+  }
   await expect(signInSheet(page)).toHaveCount(0)
 }
 async function signIn(page: Page, password = PASSWORD) {
@@ -85,7 +90,9 @@ test('a second browser pairs with the six digits and is a device that cannot cha
   await signInSheet(second).getByRole('button', { name: 'I have a 6-digit code' }).click()
   await second.getByLabel('6-digit code').fill(digits)
   await second.getByLabel('Name this device').fill('Second browser')
+  const reloaded = second.waitForEvent('load') // the page started signed out: it loads again, in the same place, once it is connected
   await second.getByRole('button', { name: 'Connect', exact: true }).click()
+  await reloaded
   await expect(second.getByRole('dialog', { name: 'Connect with a code' })).toHaveCount(0)
 
   // the first page learns it without a reload
