@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api, Status, StorageInfo, reportError, useUiError } from '../api'
 import { Message, messagesFor, Severity, useCalProblem, useDismissed, usePlanProblem } from '../messages'
 import { Saved } from '../saved'
-import { t, tr } from '../i18n'
-import { dismissMissed, isLost, summarise, useJournal, useStaleSeconds } from '../journal'
+import { fmtTime, t, tr } from '../i18n'
+import { digestText, dismissMissed, isLost, useJournal, useStaleSeconds } from '../journal'
+import { digestMissed, limitDigest } from '../journalDigest'
 
-type Entry = { key: string; tone: Severity; text: string; detail?: string; href?: string; action?: Message['action']; at?: string; dismiss: (() => void) | null }
+type Entry = { key: string; tone: Severity; text: string; detail?: string; action?: Message['action']; at?: string; dismiss: (() => void) | null }
 const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
 
 /**
@@ -26,13 +27,14 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
   const staleS = useStaleSeconds()
   const lost = !!status && isLost(journal, staleS)
   useEffect(() => { document.querySelector('.app')?.classList.toggle('stale', lost) }, [lost])
-  const sum = summarise(journal)
-  const hasMissed = !journal.dismissed && !lost && (sum.total > 0 || journal.restarted)
+  // what happened meanwhile, as a few sentences (journalDigest.ts); the events with no sentence are not listed
+  const digest = useMemo(() => digestMissed(journal.missed, journal.missedExtra, (iso) => fmtTime(new Date(iso))), [journal.missed, journal.missedExtra])
+  const hasMissed = !journal.dismissed && !lost && (digest.length > 0 || journal.restarted)
   const away: Entry[] = [
     ...(lost ? [{ key: 'conn.lost', tone: 'warn' as const, text: t('journal.lost_text', { seconds: staleS }), detail: t('journal.lost_detail'), dismiss: null }] : []),
-    ...(hasMissed ? [{ key: 'conn.away', tone: (journal.restarted ? 'warn' : 'info') as Severity, text: journal.restarted ? t('journal.away_restarted') : t('journal.away_events', { count: sum.total }),
-      detail: [journal.restarted ? t('journal.restarted_intro') : '', ...sum.lines, sum.more > 0 ? t('journal.and_n_more', { count: sum.more }) : ''].filter(Boolean).join('\n'),
-      href: '/api/events?limit=500', dismiss: dismissMissed }] : []),
+    ...(hasMissed ? [{ key: 'conn.away', tone: (journal.restarted ? 'warn' : 'info') as Severity, text: journal.restarted ? t('journal.away_restarted') : t('journal.away_digest', { count: digest.length }),
+      detail: [journal.restarted ? t('journal.restarted_intro') : '', ...limitDigest(digest).shown.map(digestText), limitDigest(digest).more > 0 ? t('journal.and_n_more', { count: limitDigest(digest).more }) : ''].filter(Boolean).join('\n'),
+      dismiss: dismissMissed }] : []),
   ]
   const entries: Entry[] = [
     ...away,
@@ -66,7 +68,6 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
               <p className={e.tone === 'bad' ? 'error' : e.tone === 'warn' ? 'warning' : 'note'}>{e.at && <b>{e.at} </b>}{e.text}</p>
               {e.detail && <p className="sbar-detail" style={{ whiteSpace: 'pre-line' }}>{e.detail}</p>}
               <div className="sbar-msg-actions">
-                {e.href && <a className="link" href={e.href} target="_blank" rel="noreferrer">{t('journal.all_events')}</a>}
                 {e.action && <button type="button" className="link" onClick={act(e.action)}>{e.action.label}</button>}
                 {e.dismiss && <button type="button" className="link" onClick={() => { if (entries.length <= 1) setOpen(false); e.dismiss?.() }}>{t('statusbar.dismiss')}</button>}
               </div>
