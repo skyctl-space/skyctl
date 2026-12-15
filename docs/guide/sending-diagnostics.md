@@ -1,6 +1,6 @@
 # Sending us what we need when something does not work
 
-A camera that is not found, a mount that is not listed, an app that crashes: we cannot see your computer, so the app makes **one file** with everything we need and you email it to us. It takes about two minutes, changes nothing on your computer, and removes your site coordinates, passwords, Bluetooth tokens and serial numbers before it writes anything.
+A camera that is not found, a mount that is not listed, an app that crashes: we cannot see your computer, so the app makes **one file** with everything we need and you email it to us. It takes about two minutes, changes nothing on your computer, and removes your site coordinates, passwords, Bluetooth tokens and serial numbers before it writes anything, and also the numbers that would give your place away: the Sun's and the mount's altitude, azimuth and hour angle, and the minutes to the meridian.
 
 The version must be 0.20.0 or newer (the corner of the status bar shows it); on an older one, update first ([Updating](updating.md)).
 
@@ -55,5 +55,11 @@ After a crash, make the file as in step 1 and send it: it contains everything th
 | `app-journal.txt`, `app-logs/` | the app's own log and its event and mount-command logs of the last days |
 | `crashes/`, `watch.jsonl` | what the crash recorder caught |
 | `settings.json`, `app-api.json`, `health-check.txt` | the app's settings (the place removed), what it reports, the output of `skyctl-check` |
+
+### What is not in the file, and what is
+
+- **Never in it**: your latitude and longitude, your place's name, passwords, Bluetooth tokens and addresses, camera and device serial numbers, MAC addresses, and the altitude, azimuth, hour angle and minutes to the meridian of the Sun or of the mount (with the time, those would give your place away, so they are removed rather than rounded).
+- **In it, because we need it**: every time stamp (UTC), what happened in what order, the Sun's right ascension and declination (the same from anywhere), which side of the pier the mount was judged to be on, flags, errors and the model of each device.
+- **Not hidden**: the time zone of your computer's clock (it shows the region at best) and the names of the cameras and mounts by model.
 
 Open the `.tgz` yourself if you want to see it all before sending (`tar tzf skyctl-diag-*.tgz`, then `tar xzf`): it is plain text.
