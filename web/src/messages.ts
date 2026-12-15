@@ -47,19 +47,10 @@ export function setCalProblem(next: CalProblem | null) {
 }
 export const useCalProblem = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l) } }, () => calProblem)
 
-/** The region being chosen is not applied yet (the region panel works it out): the size the camera reads now, which a recording would use. */
-let regionPending: { size: string } | null = null
-export function setRegionPending(next: { size: string } | null) {
-  if ((regionPending?.size ?? null) === (next?.size ?? null)) return
-  regionPending = next
-  listeners.forEach((l) => l())
-}
-export const useRegionPending = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l) } }, () => regionPending)
-
 const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
 
 /** All the messages the current state gives rise to, worst first (the order inside a severity is the order below). */
-export function messagesFor(status: Status | null, storage: StorageInfo | null, saved: Saved | null, planProblem: { slowDriveSecs: number } | null = null, cal: CalProblem | null = null, region: { size: string } | null = null): Message[] {
+export function messagesFor(status: Status | null, storage: StorageInfo | null, saved: Saved | null, planProblem: { slowDriveSecs: number } | null = null, cal: CalProblem | null = null): Message[] {
   const out: Message[] = []
   if (!status) return out
   const lost = !!status.tracking?.lost
@@ -125,7 +116,6 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     const setting = listText(cal.words.map(wordText))
     out.push({ id: 'calibration.no_longer_fits', sig: cal.sig, severity: 'warn', text: tx('calline.msg_no_longer_fits', { count: cal.kinds.length, kind: cal.kinds.length === 1 ? tx(cal.kinds[0] === 'flat' ? 'term.flat' : 'term.dark') : '', setting }), action: { label: tx('messages.change'), go: 'calibration' } })
   }
-  if (region) out.push({ id: 'region_not_applied', sig: region.size, severity: 'warn', text: tx('messages.region_not_applied_yet'), detail: tx('messages.region_not_applied_detail', { size: region.size }) })
   const a = status.after_burst
   if (a && a.mode !== 'video' && !a.stacker_connected) out.push({ id: 'stacker.off', sig: a.mode, severity: 'warn', text: tx('messages.stacker_off_bursts_saved_as'), detail: tx('messages.the_stacker_is_not_running'), action: { label: tx('messages.open'), go: 'stacking' } })
   if (cam?.usb?.slow) {
