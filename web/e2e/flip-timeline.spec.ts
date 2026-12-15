@@ -198,12 +198,19 @@ test.describe('the flip timeline on the screen', () => {
   test.afterEach(async ({ page }) => { await page.request.put('/api/mount/autoflip', { data: { enabled: false, record_min: 5, flip_min: 1 } }); await stopCapture(page) })
 
   test('an armed automatic flip near the meridian shows the strip, and a far one does not', async ({ page }) => {
-    const get = async () => (await (await page.request.get('/api/status')).json()) as { sky_sun: { minutes_to_meridian: number } }
-    await page.request.put('/api/site', { data: { latitude: 40, longitude: 0 } })
-    const m0 = (await get()).sky_sun.minutes_to_meridian
+    // the flip follows the mount's own meridian when it is known, the Sun's otherwise (the status says which): move the site until THAT one is three hours, then twelve minutes away
+    type St = { auto_flip?: { enabled: boolean; clock?: string; sun_min?: number | null; mount_min?: number | null } }
+    const clockMin = async () => { const a = ((await (await page.request.get('/api/status')).json()) as St).auto_flip; return a?.enabled ? (a.clock === 'mount' ? a.mount_min : a.sun_min) : null }
     const wrap = (l: number) => ((((l + 180) % 360) + 360) % 360) - 180
+    await page.request.put('/api/site', { data: { latitude: 40, longitude: 0 } })
+    await page.request.put('/api/mount/autoflip', { data: { enabled: true, record_min: 5, flip_min: 1 } })
+    await expect.poll(clockMin).not.toBeNull()
+    const m0 = (await clockMin())!
+    // a flip switched on past the crossing is judged late for that crossing: switch it off, move the site, and switch it on again
+    await page.request.put('/api/mount/autoflip', { data: { enabled: false, record_min: 5, flip_min: 1 } })
     await page.request.put('/api/site', { data: { latitude: 40, longitude: wrap((m0 - 180) / 4) } }) // three hours away
     await page.request.put('/api/mount/autoflip', { data: { enabled: true, record_min: 5, flip_min: 1 } })
+    await expect.poll(async () => { const m = await clockMin(); return m != null && m > 120 }).toBe(true)
     await page.goto('/')
     await expect.poll(async () => (await (await page.request.get('/api/status')).json()).auto_flip?.enabled).toBe(true)
     await expect(page.getByTestId('flip-strip')).toHaveCount(0) // absent, not greyed
