@@ -225,6 +225,7 @@
   "app.skip_to_controls": "Aller aux commandes",
   "app.stop": "Arrêter",
   "app.switch_to_the_daylight_theme": "Passer au thème de jour",
+  "app.switch_to_the_red_theme": "Passer au thème rouge",
   "app.switch_to_the_night_theme": "Passer au thème de nuit",
   "app.tab_aim": "Visée",
   "app.tab_aria": "{label} ({state} : {reason})",

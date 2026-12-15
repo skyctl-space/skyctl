@@ -227,6 +227,7 @@
   "app.sky": "Sky",
   "app.stop": "Stop",
   "app.switch_to_the_daylight_theme": "Switch to the daylight theme",
+  "app.switch_to_the_red_theme": "Switch to the red theme",
   "app.switch_to_the_night_theme": "Switch to the night theme",
   "app.tab_aim": "Aim",
   "app.tab_aria": "{label} ({state}: {reason})",

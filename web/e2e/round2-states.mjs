@@ -33,7 +33,7 @@ await shot('l', 844, 390, [
   ['hide', async (p) => { await p.getByRole('button', { name: 'Hide controls' }).click() }],
 ])
 await shot('d', 1280, 800, [
-  ['camera-day', async (p) => { await p.getByRole('button', { name: /daylight/ }).click(); await tab('Camera')(p) }],
+  ['camera-day', async (p) => { await p.getByRole('button', { name: /red theme/ }).click(); await p.getByRole('button', { name: /daylight/ }).click(); await tab('Camera')(p) }],
   ['hide', async (p) => { await p.getByRole('button', { name: 'Hide controls' }).click() }],
 ])
 await api('POST', '/camera/close')
