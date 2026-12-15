@@ -1150,7 +1150,9 @@ async fn serve_real(t: &T) -> SocketAddr {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
     let app = t.app.clone();
-    tokio::spawn(async move { crate::access_http::serve(l, app, std::future::pending()).await.unwrap() });
+    let (stop, rx) = tokio::sync::watch::channel(false);
+    std::mem::forget(stop); // (the server runs as long as the test)
+    tokio::spawn(async move { crate::listen::serve(l, app, rx).await.unwrap() });
     addr
 }
 
@@ -1525,5 +1527,59 @@ async fn every_readable_route_answers_for_a_device_without_one_secret_of_the_acc
     for p in ["/files/auth.json", "/files/../state/auth.json", "/files/state/auth.json", "/api/files/list?path=..", "/api/files/search?q=auth", "/api/files/stats?path=../state/auth.json"] {
         let r = t.send("GET", p, &[("cookie", &phone)], None).await;
         assert!(!r.text.contains("argon2") && !r.text.contains("\"hash\""), "{p}: {}", r.text);
+    }
+}
+
+// ====================================================================================================================================
+// both listeners (port 80 and port 8080 of #505) are served by `listen::serve`: each client has its own address for the limiter and the audit log
+
+async fn raw_login(addr: SocketAddr, password: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let body = json!({ "password": password }).to_string();
+    let mut c = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let rq = format!("POST /api/auth/login HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    c.write_all(rq.as_bytes()).await.unwrap();
+    let mut out = String::new();
+    c.read_to_string(&mut out).await.unwrap();
+    out
+}
+
+#[tokio::test]
+async fn the_sign_in_limiter_and_the_audit_log_see_the_real_client_on_each_of_the_two_listeners() {
+    for which in 0..2 {
+        let t = boxed(&format!("listeners-{which}"));
+        t.set_password(PW).await;
+        // the same pair of listeners main.rs binds (one is "port 80", one is "port 8080"), served by the one function
+        let loopback = SocketAddr::from(([127, 0, 0, 1], 0));
+        let bound = crate::listen::bind_pair(loopback, loopback).await.unwrap();
+        let (stop, rx) = tokio::sync::watch::channel(false);
+        let mut addrs = vec![];
+        for l in bound.listeners {
+            addrs.push(l.local_addr().unwrap());
+            tokio::spawn(crate::listen::serve(l, t.app.clone(), rx.clone()));
+        }
+        assert_eq!(addrs.len(), 2);
+        let addr = addrs[which];
+        // six wrong passwords over a real socket: the sixth earns a wait, and it is the CLIENT's address that waits
+        let mut last = String::new();
+        for _ in 0..6 {
+            last = raw_login(addr, "not the password").await;
+            assert!(last.starts_with("HTTP/1.1 401"), "{last}");
+        }
+        assert!(last.contains("retry_after_s"), "{last}");
+        let right = raw_login(addr, PW).await;
+        assert!(right.starts_with("HTTP/1.1 429"), "listener {which}: the client that guessed waits, even with the right password: {right}");
+        assert!(t.acc.limiter.check("127.0.0.1", std::time::Instant::now()).is_err(), "the limiter has the client's own address");
+        assert!(t.acc.limiter.check("unknown", std::time::Instant::now()).is_ok(), "nobody is 'unknown'");
+        // and the other listener sees the same client (one address, one count): the box counts clients, not ports
+        let other = addrs[1 - which];
+        assert!(raw_login(other, PW).await.starts_with("HTTP/1.1 429"), "the wait follows the client to the other listener");
+        // a client at another address is not held (the address is the peer's, never a header)
+        let ok = t.from("10.1.1.1", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await;
+        assert_eq!(ok.status, StatusCode::OK);
+        // the audit log names the address that failed
+        let log = read_all_files(&t.dir.join("state/audit"));
+        assert!(log.contains("\"address\":\"127.0.0.1\"") && log.contains("security.login_failed"), "{log}");
+        let _ = stop.send(true);
     }
 }

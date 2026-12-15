@@ -134,9 +134,18 @@ have /var/lib/skyctl/.migrated-from-rustflare
 # the drop-ins (the person running the service) were copied
 contains /etc/systemd/system/skyctl.service.d/user.conf '^User=astro'
 contains /etc/systemd/system/skyctl-stack.service.d/user.conf '^User=astro'
+# the unit may bind port 80 as the account (ADR 0063), with that one capability and no other
+contains /lib/systemd/system/skyctl.service '^AmbientCapabilities=CAP_NET_BIND_SERVICE$'
+contains /lib/systemd/system/skyctl.service '^CapabilityBoundingSet=CAP_NET_BIND_SERVICE$'
 # the rules: new ones for the account the service runs as, none of the old
 for r in stack poweroff diag; do have /etc/polkit-1/rules.d/50-skyctl-$r.rules; lack /etc/polkit-1/rules.d/50-rustflare-$r.rules; done
 contains /etc/polkit-1/rules.d/50-skyctl-diag.rules 'subject.user == "astro"'
+# the host-name rule (ADR 0063): for the account, the two hostname1 actions and nothing else, and no temporary file left behind
+have /etc/polkit-1/rules.d/50-skyctl-hostname.rules
+contains /etc/polkit-1/rules.d/50-skyctl-hostname.rules 'subject.user == "astro"'
+contains /etc/polkit-1/rules.d/50-skyctl-hostname.rules 'org.freedesktop.hostname1.set-static-hostname'
+contains /etc/polkit-1/rules.d/50-skyctl-hostname.rules 'org.freedesktop.hostname1.set-hostname'
+eq "$(ls -A /etc/polkit-1/rules.d | grep -c '^\.50-skyctl-hostname')" "0" "no half-written rule left behind"
 have /lib/udev/rules.d/99-skyctl.rules; lack /lib/udev/rules.d/99-rustflare.rules
 # the apt source of the manual became the new one, with the key that ships in the package
 have /usr/share/keyrings/skyctl-archive-keyring.gpg

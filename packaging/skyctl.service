@@ -21,6 +21,10 @@ User=skyctl
 Group=skyctl
 # dialout: serial mounts (ZWO shows up as /dev/ttyACM*); plugdev: USB cameras.
 SupplementaryGroups=dialout plugdev
+# Port 80 (ADR 0063): the service account may bind a port below 1024, and nothing else is added. The unit restricted no capabilities before; the
+# bounding set of that one capability keeps the account from ever holding another. Without it, or with port 80 taken, the server serves on 8080 alone.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 StateDirectory=skyctl
 WorkingDirectory=/var/lib/skyctl
 ExecStart=/opt/skyctl/skyctl-server --web-dir /opt/skyctl/web

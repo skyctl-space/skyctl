@@ -434,14 +434,6 @@ impl Access {
     }
 }
 
-/// Serves `app` on `listener` WITH the peer's address, which the access middleware needs: each client gets its own entry in the rate limiter and the
-/// audit log names its address; without it every client would be "unknown" and one guesser would block everyone. **Every listener of the box goes
-/// through this function** (the port-80 one of #505, slice 3's remote one: behind `tailscale serve` every client still arrives from 127.0.0.1, so that
-/// listener needs its own key).
-pub async fn serve(listener: tokio::net::TcpListener, app: axum::Router, shutdown: impl std::future::Future<Output = ()> + Send + 'static) -> std::io::Result<()> {
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown).await
-}
-
 /// A place in the argon2 queue: given back when this is dropped.
 struct Place(Arc<AtomicUsize>);
 impl Drop for Place {

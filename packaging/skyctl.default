@@ -3,6 +3,7 @@
 # because the program's own default is a relative folder. (Migrated settings of the old name are added below by the package, never edited here.)
 
 # Address and port to listen on (plain HTTP). Without a password below there is NO authentication: trusted networks only.
+# Not set: the program listens on port 80 AND port 8080 (port 80 only if it is free; otherwise 8080 alone). Set: ONLY that address is used.
 #SKYCTL_BIND=0.0.0.0:8080
 
 # Default capture directory (on the SD card). You normally choose a USB drive in the web UI
