@@ -272,7 +272,7 @@ test.describe('Controls on the picture', () => {
     await page.request.put('/api/mount/auto-site-time', { data: { enabled: true } })
   })
 
-  test('Video and Still each keep their own exposure, remembered per camera @quarantine', async ({ page }) => {
+  test('Video and Still each keep their own exposure, remembered per camera', async ({ page }) => {
     test.setTimeout(150_000)
     const exposure = async () => ((await (await page.request.get('/api/status')).json()) as { camera: { controls: { id: string; value: number }[] } }).camera.controls.find((c) => c.id === 'exposure_us')!.value
     const manual = async () => ((await (await page.request.get('/api/status')).json()) as { camera: { manual_exposure: boolean } }).camera.manual_exposure
@@ -303,8 +303,9 @@ test.describe('Controls on the picture', () => {
     await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { camera: { id: string } | null }).camera?.id, { timeout: 30_000 }).toBe('sim_osc')
     await expect.poll(exposure, { timeout: 15_000 }).not.toBe(1_500_000)
     await expect.poll(async () => (await page.evaluate(() => localStorage.getItem('rf.exposureMemory')) ?? '').includes('simulator:sim0'), { timeout: 5000 }).toBe(true)
-    await mode.getByRole('radio', { name: 'Video' }).click()
+    await mode.getByRole('radio', { name: 'Video' }).click() // at once after the open: the page's own push of Still must not outlast this press (#474)
     await expect.poll(manual, { timeout: 30_000 }).toBe(false)
+    await expect(mode.getByRole('radio', { name: 'Video' })).toHaveAttribute('aria-checked', 'true') // and the page shows what the server has
     await page.request.post('/api/camera/close')
     await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim0' } })
     await setExp(2000) // the next test starts from a quick camera

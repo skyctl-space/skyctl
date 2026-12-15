@@ -73,6 +73,9 @@ export function ModeSwitch({ status }: { status: Status | null }) {
   const sent = useRef<boolean | null>(null)
   const tries = useRef(0)
   const pushWanted = useRef(false)
+  const inflight = useRef(false)
+  const wantRef = useRef(want)
+  wantRef.current = want
   const pushedAt = useRef(0)
   const synced = useRef<string | null>(null)
   const [retry, setRetry] = useState(0)
@@ -81,19 +84,33 @@ export function ModeSwitch({ status }: { status: Status | null }) {
     if (!status?.camera || have === undefined) return
     if (have === want) { sent.current = null; pushWanted.current = false; synced.current = camId; return }
     if (!idle) return
+    // a push is on its way: what the status shows now is not the server's last word (#474); when the push is answered the page's mode is sent again
+    // if the user changed it meanwhile, and the status is judged after that
+    if (inflight.current) return
     // just sent: the status has not caught up yet (and if the other page then overrides it, this page follows once the wait is over)
     if (!pushWanted.current && Date.now() - pushedAt.current < 2500) return
     if (synced.current !== camId) { synced.current = camId; pushWanted.current = true }
     if (!pushWanted.current) { adoptMode(have ? 'long' : 'video'); return }
     if (sent.current === want) return
-    sent.current = want
-    // a refusal (the camera busy while the page reloads) is not a change of mind: the mode stays what the user chose, and the server is asked again
-    // a few times; if it stays refused the screen says so (the choice is still kept)
-    api('PUT', '/camera/manual-exposure', { enabled: want }).then(() => { tries.current = 0; pushWanted.current = false; pushedAt.current = Date.now(); setTimeout(() => setRetry((n) => n + 1), 2600) }).catch((e) => {
-      sent.current = null
-      if (tries.current++ >= 4) reportError(e, want ? tx('longexposure.switching_to_still_the_camera') : tx('longexposure.switching_to_video'))
-      setTimeout(() => setRetry((n) => n + 1), 2000)
-    })
+    // The user's last press is the last word (#474): a push still on its way when the user presses the other button must not be the one that
+    // stays on the server, so when a push is answered and the page wants something else by now, that is sent at once, until the server has it.
+    const send = (v: boolean) => {
+      sent.current = v
+      inflight.current = true
+      // a refusal (the camera busy while the page reloads) is not a change of mind: the mode stays what the user chose, and the server is asked again
+      // a few times; if it stays refused the screen says so (the choice is still kept)
+      api('PUT', '/camera/manual-exposure', { enabled: v }).then(() => {
+        if (wantRef.current !== v) { send(wantRef.current); return }
+        inflight.current = false
+        tries.current = 0; pushWanted.current = false; pushedAt.current = Date.now(); setTimeout(() => setRetry((n) => n + 1), 2600)
+      }).catch((e) => {
+        inflight.current = false
+        sent.current = null
+        if (tries.current++ >= 4) reportError(e, wantRef.current ? tx('longexposure.switching_to_still_the_camera') : tx('longexposure.switching_to_video'))
+        setTimeout(() => setRetry((n) => n + 1), 2000)
+      })
+    }
+    send(want)
   }, [want, have, idle, camId, retry]) // eslint-disable-line react-hooks/exhaustive-deps
   // each mode keeps its own exposure and stretch for this camera: a change made while in the mode is remembered, and when the mode and the server agree
   // (a camera just opened, a page just loaded) the mode's own setting is put back once
