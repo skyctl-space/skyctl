@@ -9,7 +9,7 @@ SetBinning: 400 error.no_camera_open
 SetReadMode: 400 error.no_camera_open
 Calibrate: 400 error.start_tracking_first
 StartGuiding: 400 error.start_tracking_first
-StartTracking: 400 (no key) "no frame received yet"
+StartTracking: 400 error.no_frame_received_yet
 CaptureSingle: 400 error.no_camera_open
 CaptureSequence: 400 error.no_camera_open
 CaptureBursts: 400 error.no_camera_open

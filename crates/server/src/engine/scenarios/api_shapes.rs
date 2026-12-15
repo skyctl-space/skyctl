@@ -341,6 +341,7 @@ async fn fixed_state(s: &Scn) -> Devices {
     s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
     s.connect_sim_mount().await;
     s.until(15.0, "the mount is read", |st| st.mount.is_some()).await;
+    s.until(15.0, "the mount's own position is read", |st| st.mount.as_ref().and_then(|m| m.pointing.as_ref()).is_some()).await;
     for (list, open, what) in [
         (Command::ListFilterWheels, "wheel", 0), (Command::ListRotators, "rotator", 1), (Command::ListFlatCovers, "cover", 2), (Command::ListFocusers, "focuser", 3),
     ] {

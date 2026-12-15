@@ -234,7 +234,14 @@
       "can_set_site_time": "bool",
       "can_sync": "bool",
       "park": "string",
-      "pointing": "null",
+      "pointing": {
+        "altitude_deg": "null",
+        "azimuth_deg": "null",
+        "dec_deg": "float",
+        "hour_angle_h": "null",
+        "minutes_to_meridian": "null",
+        "ra_hours": "float"
+      },
       "pointing_offset": "null",
       "pointing_prompt": "null",
       "rate": "string",

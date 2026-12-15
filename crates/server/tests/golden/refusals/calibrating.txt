@@ -1,7 +1,7 @@
 # state: calibrating; the answer of each guarded command (status class, then the message key of a refusal)
 MountGoto: ok
 StartFlip: ok
-MountSync: ok, or 400 (the Sun is # px from the middle of the sensor, or the mount is moving: it depends on where the Sun is and on the guider's pulses)
+MountSync: ok, or 400 (the Sun is # px from the middle of the sensor, the mount has tracked across the meridian, or the mount is moving: it depends on where the Sun is, the hour of the day and the guider's pulses)
 OpenCamera: ok
 CloseCamera: ok
 SetRoi: ok

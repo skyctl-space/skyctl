@@ -1,15 +1,15 @@
 # state: no-camera; the answer of each guarded command (status class, then the message key of a refusal)
 MountGoto: ok
-StartFlip: 400 (no key) "no camera open"
+StartFlip: 400 error.no_camera_open
 MountSync: 400 (no key) "no object is found in the picture: open the camera, choose the profile"
 OpenCamera: ok
 CloseCamera: ok
-SetRoi: 400 (no key) "no camera open"
-SetBinning: 400 (no key) "no camera open"
-SetReadMode: 400 (no key) "no camera open"
+SetRoi: 400 error.no_camera_open
+SetBinning: 400 error.no_camera_open
+SetReadMode: 400 error.no_camera_open
 Calibrate: 400 error.start_tracking_first
 StartGuiding: 400 error.start_tracking_first
-StartTracking: 400 (no key) "no frame received yet"
+StartTracking: 400 error.no_frame_received_yet
 CaptureSingle: 400 error.no_camera_open
 CaptureSequence: 400 error.no_camera_open
 CaptureBursts: 400 error.no_camera_open

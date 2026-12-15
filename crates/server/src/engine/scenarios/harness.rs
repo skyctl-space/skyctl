@@ -524,6 +524,7 @@ impl Scn {
     /// Ends a test that has no golden files of the engine's own (the API shapes, the refusal matrix): forgets the camera ledger and the folder.
     pub fn discard(self) {
         if let Some(m) = CAMERA_LEDGERS.lock().unwrap().as_mut() { m.retain(|_, l| !Arc::ptr_eq(l, &self.camera)) }
+        ledger::unregister(&self.frames);
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 
