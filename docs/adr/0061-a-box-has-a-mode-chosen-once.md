@@ -1,9 +1,8 @@
-# 0071. A box has a mode, chosen once
+# 0061. A box has a mode, chosen once
 
 - Status: Proposed (nothing is built; the code comes with the setup track, slice 1)
 - Date: 2026-12-15
-- Refines: [0021](0021-use-profiles.md) (profiles), [0094](0094-a-box-has-a-name-and-a-first-run-setup-kept-on-the-box.md) (the `box` key)
-- Number: 0071 is the number the architecture proposal reserved for this decision; it is written now because slice 1 needs it.
+- Refines: [0021](0021-use-profiles.md) (profiles), [0060](0060-a-box-has-a-name-and-a-first-run-setup-kept-on-the-box.md) (the `box` key)
 
 ## Context
 
@@ -15,7 +14,7 @@ two must not be mixed up.
 ## Decision
 
 1. **Mode** is what kind of imaging the box is for: `solar` (Solar and planetary) now; `deepsky` later. It is a property of the box, kept in
-   `box.mode` (ADR 0094), chosen once in the wizard, and it decides which families of screens, controls and defaults exist.
+   `box.mode` (ADR 0060), chosen once in the wizard, and it decides which families of screens, controls and defaults exist.
 2. **Profile** stays as ADR 0021 made it: what is imaged now, inside the mode. `solar` mode has the profiles `sun_white`, `sun_ha`, `moon`,
    `planet`, `other`. A mode has its own list of profiles; the profiles of another mode are not offered.
 3. **The two never switch each other.** Changing the profile never changes the mode. Changing the mode is a Settings action (Settings > Box)

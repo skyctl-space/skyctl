@@ -4,9 +4,9 @@
 status fields exist yet, and this is not the live API reference: that is [api.md](api.md) and the box's own `/api/openapi.json`. When the code
 lands, each route goes into `crates/server/data/api-routes.json` with its tag and this page is replaced by a section of `api.md`.
 
-Decisions behind it: [0094](../adr/0094-a-box-has-a-name-and-a-first-run-setup-kept-on-the-box.md) (name, setup state),
-[0071](../adr/0071-a-box-has-a-mode-chosen-once.md) (mode), [0101](../adr/0101-the-box-answers-on-port-80-and-8080-and-has-a-unique-host-name.md)
-(ports, host name, discovery), [0095](../adr/0095-the-location-hop.md) (the location hop).
+Decisions behind it: [0060](../adr/0060-a-box-has-a-name-and-a-first-run-setup-kept-on-the-box.md) (name, setup state),
+[0061](../adr/0061-a-box-has-a-mode-chosen-once.md) (mode), [0063](../adr/0063-the-box-answers-on-port-80-and-8080-and-has-a-unique-host-name.md)
+(ports, host name, discovery), [0062](../adr/0062-the-location-hop.md) (the location hop).
 
 Safety tags are those of `api-routes.json`: `read`, `session`, `settings`, `moves`, `debug`, `destructive`, `test`. Slice 1 adds no tag.
 

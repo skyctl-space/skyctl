@@ -1,8 +1,8 @@
-# 0101. The box answers on port 80 and 8080 and has a unique host name
+# 0063. The box answers on port 80 and 8080 and has a unique host name
 
 - Status: Proposed (nothing is built; the code comes with the setup track, slice 1)
 - Date: 2026-12-15
-- Refines: [0010](0010-debian-package-and-updates.md) (the package and its service), [0094](0094-a-box-has-a-name-and-a-first-run-setup-kept-on-the-box.md) (the box name)
+- Refines: [0010](0010-debian-package-and-updates.md) (the package and its service), [0060](0060-a-box-has-a-name-and-a-first-run-setup-kept-on-the-box.md) (the box name)
 - Research: `docs/project/remote-and-security-proposal-2026-12-14.md` (4.10), `docs/project/setup-track-plan-2026-12-15.md` (P6.S1.7, P6.S1.8)
 - Decided by the owner on 2026-12-15: port 80 as well as 8080, with the host-name rename, in slice 1.
 

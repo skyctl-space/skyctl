@@ -1,4 +1,4 @@
-# 0094. A box has a name and a first-run setup kept on the box
+# 0060. A box has a name and a first-run setup kept on the box
 
 - Status: Proposed (nothing is built; the code comes with the setup track, slice 1)
 - Date: 2026-12-15
@@ -17,7 +17,7 @@ several phones, and a phone that closes the page must not lose the setup: where 
    public by design, never a serial number or a MAC). A new module `boxinfo.rs` owns `box`; the engine is not touched.
 2. **The name** is 1 to 40 characters, shown everywhere (page title, header, Settings > Box, the discovery announcement). Its default is the host
    name, or `skyctl-<4 characters of box_id>` when the host name is `raspberrypi`. Renaming the box never renames the host name by itself
-   (ADR 0101 says how the two meet).
+   (ADR 0063 says how the two meet).
 3. **`setup.step`** is one of `name`, `mode`, `location`, `password`, `phone`, `done`, in this order. Slice 1 uses `name`, `mode`, `location` and
    `done`; `password` and `phone` are reserved here for the security slice and are skipped (the state goes from `location` to `done`) until it
    exists. The step is the next one to show, written by the server when a step is finished or skipped; a browser that reloads, or a second phone,

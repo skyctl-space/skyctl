@@ -1,8 +1,8 @@
-# 0095. The location hop
+# 0062. The location hop
 
 - Status: Proposed (nothing is built; the code comes with the setup track, slice 1, P6.S1.4)
 - Date: 2026-12-15
-- Refines: [0094](0094-a-box-has-a-name-and-a-first-run-setup-kept-on-the-box.md) (the wizard's location step)
+- Refines: [0060](0060-a-box-has-a-name-and-a-first-run-setup-kept-on-the-box.md) (the wizard's location step)
 - Research: `docs/project/first-run-and-pairing-ux-2026-12-14.md` (section 5), `docs/project/setup-track-plan-2026-12-15.md` (P6.S1.4)
 
 ## Context
