@@ -2122,7 +2122,7 @@ mod calibration_plan_tests {
         std::fs::create_dir_all(&dir).unwrap();
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
         let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
-        let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), opts: Default::default() }, dir.clone());
+        let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() }, dir.clone());
         // without a camera there is nothing to plan for
         let (s, v) = call(&app, "PUT", "/api/calibration/plan", json!({ "kind": "dark", "choice": "skip" })).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");

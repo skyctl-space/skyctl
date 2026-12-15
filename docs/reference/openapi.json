@@ -5663,7 +5663,9 @@
         "tags": [
           "settings"
         ],
-        "x-safety": "settings"
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
       }
     },
     "/api/camera/binning": {

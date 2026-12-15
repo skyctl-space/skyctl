@@ -30,6 +30,7 @@
     },
     "burst": null,
     "bursts_total": null,
+    "calibration": null,
     "done": "int",
     "eta_s": null,
     "file": null,
