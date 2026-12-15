@@ -8,7 +8,7 @@ The Record tab carried a progress card, the RAM buffer sentence, the file path, 
 
 ## Decision
 
-1. **The recording bar is on every tab, the Record tab included.** Pause, Resume, Stop and Discard live only there. The Record tab is setup only; while a recording runs its form is locked, with one line saying why.
+1. **The recording bar is on every tab, the Record tab included.** Pause, Resume, Stop and End recording (of a paused recording) live only there. The Record tab is setup only; while a recording runs its form is locked, with one line saying why.
 2. **Stop asks first, on the bar** (*Stop recording?*, **Keep recording** is the default and the bar goes back to it after 8 s). Pause and Resume do not ask. A stop that is still being carried out (frames in the RAM buffer, stacks queued) is shown on the bar from the status field `capture.stopping`; the UI treats an absent field as "not stopping".
 3. **Warnings and advice are short messages in the status bar** (`web/src/messages.ts`): an `id`, a severity (`bad`, `warn`, `info`), a text of about 40 characters, an optional longer `detail` and one `action`, and a `sig` for the condition. A dismissed message stays dismissed (`localStorage`) while its id and sig are unchanged, and is forgotten when its condition ends. Chips on the picture stay for what you are looking at (clipping, no Sun, parked, calibrating) and for automatic actions that can be cancelled.
 4. **Tabs carry controls, labels and one-word states**, not paragraphs. The plan line on the Record tab names the one problem that matters.
