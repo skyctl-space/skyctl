@@ -1,0 +1,224 @@
+{
+  "after_burst": {
+    "last": null,
+    "margin": "float",
+    "mode": "video",
+    "raw_keep_percent": "float",
+    "stack_frames": null,
+    "stack_keep_percent": "float",
+    "stack_left_s": null,
+    "stack_s_per_frame": "float",
+    "stacked": "int",
+    "stacker_connected": false,
+    "stacking": "int"
+  },
+  "auto_flip": {
+    "enabled": false,
+    "flip_min": "float",
+    "message": "",
+    "record_min": "float",
+    "resume_pending": false,
+    "stage": "off"
+  },
+  "camera": {
+    "bayer": null,
+    "binning": 1,
+    "binning_modes": [
+      "int",
+      "int",
+      "int"
+    ],
+    "bits": 16,
+    "choices": [],
+    "controls": "array of more than 6",
+    "cooler": {
+      "available": false,
+      "fan": null,
+      "heater": null,
+      "on": false,
+      "power_pct": null,
+      "target_c": null,
+      "target_max_c": null,
+      "target_min_c": null
+    },
+    "driver": "simulator",
+    "exposing": false,
+    "height": 960,
+    "id": "sim0",
+    "manual_exposure": false,
+    "name": "Simulated solar camera",
+    "peak": "float",
+    "picture_ready": true,
+    "width": 1280
+  },
+  "camera_gave_up": null,
+  "capture": {
+    "auto_resume": {
+      "enabled": true,
+      "window_min": "int"
+    },
+    "burst": null,
+    "bursts_total": "int",
+    "done": "int",
+    "eta_s": "float",
+    "file": null,
+    "frames_lost": null,
+    "home_when_done": false,
+    "last_resume": null,
+    "next_in_s": null,
+    "paused": false,
+    "paused_reason": null,
+    "phase": "starting",
+    "plan": {
+      "burst": "int",
+      "bursts_total": "int",
+      "kind": "bursts",
+      "name": "scenario"
+    },
+    "resume_pending": null,
+    "resumes": "int",
+    "state": "bursts",
+    "stopped_early": null,
+    "stopping": null,
+    "total": "int"
+  },
+  "colour": {
+    "applied": [
+      "float",
+      "float",
+      "float"
+    ],
+    "b": "float",
+    "mode": "auto",
+    "r": "float"
+  },
+  "cooler_off_when_done": false,
+  "coronagraph": {
+    "enabled": false,
+    "scale": "float"
+  },
+  "darks": {
+    "applied": false,
+    "available": false,
+    "differs": [
+      "exposure",
+      "gain"
+    ],
+    "exposure_us": null,
+    "gain": null,
+    "load_error": null,
+    "matches_camera": false,
+    "name": null
+  },
+  "eclipse": null,
+  "error": null,
+  "filter_wheel": null,
+  "flat_cover": null,
+  "flats": {
+    "applied": false,
+    "available": false,
+    "differs": [],
+    "flat_dark": null,
+    "load_error": null,
+    "name": null
+  },
+  "flip": null,
+  "flip_rotation": {
+    "active": false,
+    "rotate_live": false,
+    "rotate_recordings": false,
+    "turned_over_from": null
+  },
+  "flip_target": null,
+  "focus": {
+    "best": null,
+    "best_age_s": null,
+    "best_err": null,
+    "enabled": false,
+    "history": [],
+    "live": null,
+    "lucky": null,
+    "lucky_err": null,
+    "note": null
+  },
+  "focuser": null,
+  "goto": null,
+  "guide_params": {
+    "deadband_px": "float",
+    "fast_above_px": "float",
+    "fast_speed": "float",
+    "gain": "float",
+    "pause_while_recording": false,
+    "speed": "float",
+    "window_s": "float"
+  },
+  "guiding": {
+    "calibration": null,
+    "calibration_from": null,
+    "correction_held": false,
+    "dead_reckoning": false,
+    "error_px": null,
+    "held": false,
+    "last_forced": null,
+    "pulses_between": "int",
+    "pulses_capturing": "int",
+    "pulses_forced": "int",
+    "pulses_held": "int",
+    "state": "off",
+    "target": null
+  },
+  "last_flip": null,
+  "mount": null,
+  "notices": [],
+  "occluder": null,
+  "optics": {
+    "binning": 1,
+    "effective_focal_mm": null,
+    "expected_radius_px": null,
+    "focal_length_mm": null,
+    "focal_multiplier": "float",
+    "pixel_size_override_um": null,
+    "pixel_size_source": "camera",
+    "pixel_size_um": "float",
+    "scale_arcsec_per_px": null,
+    "solar_radius_arcsec": "float",
+    "target_radius_arcsec": "float"
+  },
+  "power_off": null,
+  "profile": "sun_ha",
+  "rehearsal": null,
+  "roi": {
+    "height": 960,
+    "limits": {
+      "min_h": "int",
+      "min_w": "int",
+      "step_h": "int",
+      "step_w": "int",
+      "step_x": "int",
+      "step_y": "int"
+    },
+    "sensor_height": "int",
+    "sensor_width": "int",
+    "width": 1280,
+    "x": "int",
+    "y": "int"
+  },
+  "rotator": null,
+  "site": null,
+  "solve": null,
+  "sun": {
+    "fit_rms": null,
+    "partial": false,
+    "pos": {
+      "x": "float",
+      "y": "float"
+    },
+    "radius": "float",
+    "radius_from_optics": null
+  },
+  "target": {
+    "id": "sun",
+    "name": "Sun"
+  },
+  "tracking": null
+}

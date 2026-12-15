@@ -1,0 +1,13 @@
+//! The scenario harness and the golden files of the engine (the safety net of the engine refactor).
+//!
+//! A scenario drives the real engine on the simulators through `spawn_with_sky`, waits on conditions (never on times), and records what the
+//! engine DID: the decisions in its event journal, the commands it sent to the mount and to the camera, the shape of its status at named
+//! checkpoints and the files it wrote. Each is compared with a golden file under `crates/server/tests/golden/<scenario>/`; a refactor
+//! step that is meant to change nothing must leave every golden as it is. See `docs/project/development.md` ("Golden files of the engine").
+//!
+//! `RECORD_GOLDENS=1 cargo test -p skyctl-server scenarios` rewrites the files; a changed golden needs a stated reason in the pull request.
+
+mod cases;
+mod harness;
+
+pub(super) use harness::camera_hook;
