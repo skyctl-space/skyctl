@@ -1,5 +1,6 @@
 //! SkyCtl server: camera + mount + tracking + capture, controlled from a web page.
 
+mod access_cli;
 mod api;
 mod openapi;
 mod platesolve;
@@ -79,6 +80,15 @@ struct Args {
     /// `skyctl-diag` with the app stopped; it runs in its own process, so a crashing camera library cannot take the app with it.
     #[arg(long)]
     diag_cameras: bool,
+    /// The folder of the access files (`auth.json`, `reset-code.json`, `audit/`). Default: the folder of the settings file (`/var/lib/skyctl` in the package).
+    #[arg(long, env = "SKYCTL_STATE_DIR")]
+    state_dir: Option<PathBuf>,
+    /// Print a code that resets a lost password (valid 15 minutes, used once) and exit. Run it with sudo, at the box (ADR 0066).
+    #[arg(long)]
+    reset_password: bool,
+    /// Used by `skyctl-reset.service`: when this file exists (on the boot partition), move it away and clear the password, the sessions and the tokens, then exit.
+    #[arg(long, value_name = "FILE")]
+    reset_from_boot_file: Option<PathBuf>,
 }
 
 fn main() -> std::io::Result<()> {
@@ -102,6 +112,15 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     let args = Args::parse();
     if args.diag_cameras {
         std::process::exit(diag::run());
+    }
+    if args.reset_password || args.reset_from_boot_file.is_some() {
+        // the box's own account commands: they read no settings and start no engine (run as root, by a person or by `skyctl-reset.service`)
+        let default_state = std::path::Path::new("/var/lib/skyctl");
+        let state = access_cli::state_dir(args.state_dir.as_deref().or(Some(default_state)), &args.config_file);
+        std::process::exit(match &args.reset_from_boot_file {
+            Some(f) => access_cli::reset_from_boot_file(f, &state),
+            None => access_cli::reset_password(&state),
+        });
     }
     if !args.web_dir.join("index.html").exists() {
         log::warn!("no web UI at {} (build it with `npm run build` in web/); the API still works", args.web_dir.display());

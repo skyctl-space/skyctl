@@ -1,0 +1,20 @@
+[Unit]
+Description=SkyCtl: reset the password when the file skyctl-reset is on the boot partition (ADR 0066)
+Documentation=https://github.com/skyctl-space/skyctl
+# Only a box whose card has the file (put there from any computer); nothing runs otherwise.
+ConditionPathExists=/boot/firmware/skyctl-reset
+RequiresMountsFor=/boot/firmware
+# Before the service reads the password file, so the box starts with the reset already done.
+Before=skyctl.service
+After=local-fs.target
+
+[Service]
+# Root, because the service's account cannot delete a file on the boot partition. The program moves the file away FIRST (so a failure never
+# loops), clears the password, the sessions and the tokens, stops `tailscale serve` when Tailscale is there (never `tailscale down`: that would
+# cut an SSH session that came over the tailnet) and writes the audit record. The state folder is the service's own (StateDirectory in
+# skyctl.service); the files stay owned by its account.
+Type=oneshot
+ExecStart=/opt/skyctl/skyctl-server --reset-from-boot-file /boot/firmware/skyctl-reset --state-dir /var/lib/skyctl
+
+[Install]
+WantedBy=multi-user.target

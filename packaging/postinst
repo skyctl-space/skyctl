@@ -176,6 +176,8 @@ RULE
         udevadm trigger --subsystem-match=usb 2>/dev/null || true
         udevadm trigger --subsystem-match=hidraw 2>/dev/null || true # the ZWO EAF focuser is a HID device
     fi
+    # `sudo skyctl-server --reset-password` (a lost password, ADR 0066) works from any folder
+    ln -sf /opt/skyctl/skyctl-server /usr/bin/skyctl-server
     systemctl daemon-reload || true
     # A person who had switched the old service off (and left its crash recorder on) keeps it off: the old package's units were marked by the
     # preinst. Everyone else, and every fresh install, gets it switched on.
@@ -191,6 +193,8 @@ RULE
     systemctl enable skyctl-diag-watch.service >/dev/null 2>&1 || true
     # the stacker is always ready: it waits at the lowest priority and only touches recordings the recorder has marked finished
     systemctl enable skyctl-stack.service >/dev/null 2>&1 || true
+    # the reset by a file on the boot partition (ADR 0066): does nothing unless /boot/firmware/skyctl-reset exists
+    systemctl enable skyctl-reset.service >/dev/null 2>&1 || true
     # ZWO's libraries (camera, filter wheel, EAF) are in /opt/skyctl/lib (ADR 0043): nothing to install by hand. A package for another
     # architecture than ZWO's SDK covers would lack them; the app then says so in its status bar.
     if [ ! -e /opt/skyctl/lib/libASICamera2.so ]; then
