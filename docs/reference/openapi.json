@@ -4609,6 +4609,48 @@
         "x-safety": "settings"
       }
     },
+    "/api/box/hostname": {
+      "put": {
+        "description": "Renames the host name through systemd-hostnamed: `{\"hostname\": \"skyctl-1a2b\"}` (lower case letters, digits and hyphens, 1 to 63; left out, the default `skyctl-` and 4 characters of the box id). Refused with 409 while a recording runs, and for a host name the person chose (only a stock default such as `raspberrypi`, or a name another host on the network already holds, is renamed). Answer `{hostname, mdns_name}`; the old name stops answering, so the page reloads at the new one.",
+        "operationId": "put_api_box_hostname",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Renames the box on the network (its host name) to a unique name, with the person's consent.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings"
+      }
+    },
     "/api/box/time": {
       "get": {
         "description": "`{tz, utc_offset_s, unix_ms, ntp_synchronized}`, read now from the system (`tz` and `utc_offset_s` are null where the system names no zone, `ntp_synchronized` null where unknown).",
