@@ -306,7 +306,8 @@ impl Store {
     pub fn remove_password(&self) -> std::io::Result<Revoked> {
         let mut g = self.lock();
         let revoked = Revoked { sessions: g.data.sessions.len(), tokens: g.data.tokens.len() };
-        let next = Data { version: 1, password: None, sessions: vec![], tokens: vec![], allowed_origins: g.data.allowed_origins.clone() };
+        // the listed origins go too: a reset is what an owner does when someone else may have been admin, and that someone may have listed a page
+        let next = Data { version: 1, password: None, sessions: vec![], tokens: vec![], allowed_origins: vec![] };
         self.save(&next)?;
         g.data = next;
         g.locked = None;
@@ -323,6 +324,11 @@ impl Store {
         };
         store.remove_password()?;
         Ok(revoked)
+    }
+
+    /// Empties the list of page origins (a reset by a code, which sets a new password at once).
+    pub fn clear_allowed_origins(&self) -> std::io::Result<()> {
+        self.set_allowed_origins(vec![])
     }
 
     pub fn allowed_origins(&self) -> Vec<String> {

@@ -1408,11 +1408,14 @@ async fn a_password_change_or_a_sign_out_closes_the_sockets_and_the_live_view_th
     assert!(t.browser(&admin, "GET", "/api/auth/me", None).await.status == StatusCode::OK, "the session that changed it stays");
     // and the same by a reset code: sessions and tokens end together
     let (token2, _) = t.token(&admin).await;
+    t.acc.store.set_allowed_origins(vec!["http://listed-before-the-reset.example".to_string()]).unwrap();
     let code = skyctl_access::reset::issue_code(t.acc.store.dir(), skyctl_access::unix_now()).unwrap();
     let r = t.from("10.0.0.42", "PUT", "/api/auth/password", &[("origin", ORIGIN)], Some(json!({ "new": "one more password", "reset_code": code }))).await;
     assert_eq!(r.status, StatusCode::OK);
     assert!(r.json["revoked"]["tokens"].as_u64().unwrap() >= 1 && r.json["revoked"]["sessions"].as_u64().unwrap() >= 1, "{}", r.json);
     assert_eq!(t.send("GET", "/api/auth/me", &[("authorization", &format!("Bearer {token2}"))], None).await.status, StatusCode::UNAUTHORIZED);
+    // a reset also empties the list of page origins an admin may have made (R5)
+    assert!(t.acc.store.allowed_origins().is_empty(), "the reset cleared the allowed origins");
 }
 
 #[tokio::test]

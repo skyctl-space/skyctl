@@ -1017,6 +1017,7 @@ pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension
             return deny(StatusCode::UNAUTHORIZED, "error.access.reset_code_wrong", &[]);
         }
         acc.limiter.succeed(tr);
+        let _ = acc.store.clear_allowed_origins();
     }
     let result = if event == "security.password_set" {
         match acc.store.set_password_if_none(phc) {

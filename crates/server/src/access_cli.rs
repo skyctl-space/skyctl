@@ -26,7 +26,8 @@ pub fn audit_dir(state: &Path) -> PathBuf {
 
 /// Gives up root for the account that owns the state folder (the service's own, which `skyctl-user` may change): from here on whatever is done in
 /// that folder is done as the account that could do it anyway, so a link planted there leads nowhere new (review of #507, H2). Not root (a test,
-/// a developer's folder): nothing to give up. A folder owned by root stays root's.
+/// a developer's folder): nothing to give up. A folder owned by ROOT (a mis-installed box) is handed to the service account (`skyctl`) first, when
+/// there is one, so that what is written afterwards is readable by the service (review 2 of #507, R1).
 #[cfg(unix)]
 fn drop_to_owner(state: &Path) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;
@@ -35,19 +36,53 @@ fn drop_to_owner(state: &Path) -> Result<(), String> {
         return Ok(());
     }
     let md = std::fs::metadata(state).map_err(|e| format!("the state folder {} cannot be read: {e} (give its place with --state-dir)", state.display()))?;
-    if md.uid() == 0 {
-        return Ok(());
+    let (mut uid, mut gid) = (md.uid(), md.gid());
+    if uid == 0 {
+        // the service account by name; the folder itself (not what is in it) is given to it: its parent is root's, so nothing there can be swapped
+        let name = std::ffi::CString::new("skyctl").unwrap();
+        // SAFETY: getpwnam returns null or a pointer to a static record that is read at once.
+        let acct = unsafe { libc::getpwnam(name.as_ptr()) };
+        if acct.is_null() {
+            return Ok(()); // no such account: go on as root, the files are made with O_NOFOLLOW and new names
+        }
+        // SAFETY: as above; the record is valid until the next getpw call.
+        let (u, g) = unsafe { ((*acct).pw_uid, (*acct).pw_gid) };
+        use std::os::unix::ffi::OsStrExt;
+        if let Ok(c) = std::ffi::CString::new(state.as_os_str().as_bytes()) {
+            // SAFETY: lchown on a valid C string; it does not follow a link.
+            unsafe { libc::lchown(c.as_ptr(), u, g) };
+        }
+        (uid, gid) = (u, g);
     }
     // SAFETY: plain system calls with numbers; each result is checked.
     unsafe {
-        if libc::setgroups(0, std::ptr::null()) != 0 || libc::setgid(md.gid()) != 0 || libc::setuid(md.uid()) != 0 {
+        if libc::setgroups(0, std::ptr::null()) != 0 || libc::setgid(gid) != 0 || libc::setuid(uid) != 0 {
             return Err(format!("cannot become the owner of {}: {}", state.display(), std::io::Error::last_os_error()));
         }
-        if libc::geteuid() != md.uid() || libc::setuid(0) == 0 {
+        // the ids really are the ones asked for, and there is no way back (R2)
+        if libc::geteuid() != uid || libc::getegid() != gid || libc::getuid() != uid || libc::getgid() != gid || libc::setuid(0) == 0 {
             return Err("could not give up root".to_string());
         }
     }
     Ok(())
+}
+
+/// The folder the reset commands act on: `--state-dir`, else `SKYCTL_STATE_DIR` / the folder of `SKYCTL_CONFIG` as the service's own settings file
+/// (`/etc/default/skyctl`, which the unit loads and `sudo` does not) says, else `/var/lib/skyctl` (review 2 of #507, R4).
+pub fn reset_state_dir(arg: Option<&Path>, defaults_file: &Path) -> PathBuf {
+    if let Some(d) = arg.filter(|d| !d.as_os_str().is_empty()) {
+        return d.to_path_buf();
+    }
+    let text = std::fs::read_to_string(defaults_file).unwrap_or_default();
+    let value = |key: &str| {
+        text.lines().filter_map(|l| l.trim().strip_prefix(key).and_then(|r| r.strip_prefix('='))).map(|v| v.trim().trim_matches('"').trim_matches('\'').to_string()).filter(|v| !v.is_empty()).last()
+    };
+    if let Some(d) = std::env::var("SKYCTL_CONFIG").ok().filter(|v| !v.is_empty()).or_else(|| value("SKYCTL_CONFIG")) {
+        if let Some(parent) = Path::new(&d).parent().filter(|p| !p.as_os_str().is_empty()) {
+            return parent.to_path_buf();
+        }
+    }
+    value("SKYCTL_STATE_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/var/lib/skyctl"))
 }
 
 #[cfg(not(unix))]
@@ -123,6 +158,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn the_reset_acts_on_the_folder_the_boxs_own_settings_name() {
+        let d = tmp("rsd");
+        let defaults = d.join("default-skyctl");
+        std::fs::write(&defaults, "# comment\nSKYCTL_DATA_DIR=/x\nSKYCTL_CONFIG=\"/srv/skybox/skyctl.json\"\n").unwrap();
+        assert_eq!(reset_state_dir(None, &defaults), PathBuf::from("/srv/skybox"));
+        assert_eq!(reset_state_dir(Some(Path::new("/given")), &defaults), PathBuf::from("/given"), "the argument wins");
+        std::fs::write(&defaults, "SKYCTL_STATE_DIR=/srv/state\n").unwrap();
+        assert_eq!(reset_state_dir(None, &defaults), PathBuf::from("/srv/state"));
+        assert_eq!(reset_state_dir(None, &d.join("no-such-file")), PathBuf::from("/var/lib/skyctl"));
     }
 
     #[test]

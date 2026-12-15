@@ -119,8 +119,8 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     }
     if args.reset_password || args.reset_from_boot_file.is_some() {
         // the box's own account commands: they read no settings and start no engine (run as root, by a person or by `skyctl-reset.service`)
-        let default_state = std::path::Path::new("/var/lib/skyctl");
-        let state = access_cli::state_dir(args.state_dir.as_deref().or(Some(default_state)), &args.config_file);
+        // the folder the box's own settings name (the unit loads /etc/default/skyctl; `sudo` does not, so it is read here), else /var/lib/skyctl
+        let state = access_cli::reset_state_dir(args.state_dir.as_deref(), std::path::Path::new("/etc/default/skyctl"));
         std::process::exit(match &args.reset_from_boot_file {
             Some(f) => access_cli::reset_from_boot_file(f, &state),
             None => access_cli::reset_password(&state),

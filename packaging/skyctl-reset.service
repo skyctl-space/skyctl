@@ -18,7 +18,9 @@ Type=oneshot
 NoNewPrivileges=yes
 ProtectHome=yes
 PrivateTmp=yes
-ExecStart=/opt/skyctl/skyctl-server --reset-from-boot-file /boot/firmware/skyctl-reset --state-dir /var/lib/skyctl
+# the same settings file as the service: a box that keeps its settings somewhere else is reset THERE (SKYCTL_CONFIG, SKYCTL_STATE_DIR)
+EnvironmentFile=-/etc/default/skyctl
+ExecStart=/opt/skyctl/skyctl-server --reset-from-boot-file /boot/firmware/skyctl-reset
 
 [Install]
 WantedBy=multi-user.target
