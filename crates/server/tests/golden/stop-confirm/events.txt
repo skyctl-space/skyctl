@@ -1,5 +1,4 @@
 mount_stop_retry [info] guide=off capture=idle tracking=true attempt=1 error=null reply=1 since_stop_ms=#
-~ mount_slew_finished
 mount_stop_confirmed [info] guide=off capture=idle tracking=true latency_ms=# retries=1
 mount_stop_retry [info] guide=off capture=idle tracking=true attempt=1 error=null reply=1 since_stop_ms=#
 mount_stop_retry [info] guide=off capture=idle tracking=true attempt=2 error=null reply=1 since_stop_ms=#

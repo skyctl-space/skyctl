@@ -22,27 +22,14 @@
   },
   "camera": null,
   "camera_gave_up": null,
-  "camera_sdk": [],
   "capture": {
     "auto_resume": {
       "enabled": true,
       "window_min": "int"
     },
-    "buffer_capacity": "int",
-    "buffer_mb": "int",
-    "buffer_queued": "int",
     "burst": null,
     "bursts_total": null,
-    "direct_io": {
-      "active": false,
-      "problem": null,
-      "wanted": false
-    },
-    "disk_mb_s": "float",
     "done": "int",
-    "drive_link_mbps": null,
-    "drive_mb_s": null,
-    "dropped": "int",
     "eta_s": null,
     "file": null,
     "frames_lost": null,
@@ -53,16 +40,12 @@
     "paused_reason": null,
     "phase": "",
     "plan": null,
-    "ram_available_mb": null,
     "resume_pending": null,
     "resumes": "int",
     "state": "idle",
     "stopped_early": null,
     "stopping": null,
     "total": null
-  },
-  "clock": {
-    "ntp_synchronized": null
   },
   "colour": {
     "applied": [
@@ -93,12 +76,6 @@
     "name": null
   },
   "eclipse": null,
-  "eclipse_settings": {
-    "keyframes": "int",
-    "mode": "auto",
-    "trace": true,
-    "trace_running": false
-  },
   "error": null,
   "filter_wheel": null,
   "flat_cover": null,
@@ -163,15 +140,11 @@
     "can_search_home": false,
     "can_set_site_time": false,
     "can_sync": false,
-    "info": "Mock HAE69C",
-    "link": null,
-    "link_up": true,
     "park": null,
     "pointing": null,
     "pointing_offset": null,
     "pointing_prompt": null,
     "rate": "solar",
-    "site_time": null,
     "slew_speeds": [],
     "slewing": false,
     "tracking": true
@@ -210,106 +183,17 @@
     "suggested_multiplier": null,
     "target_radius_arcsec": "float"
   },
-  "power": {
-    "awake_error": null,
-    "awake_held": false,
-    "battery": null,
-    "can_sleep": false,
-    "has_lid": false,
-    "is_pi": false,
-    "low_battery_action": null,
-    "lowest_input_v": null,
-    "pi": null,
-    "settings": {
-      "keep_awake": "recording",
-      "low_battery_percent": "float",
-      "low_battery_poweroff": false,
-      "low_battery_stop": true,
-      "undervoltage_stop_s": "float"
-    },
-    "undervoltage_events": "int"
-  },
   "power_off": null,
-  "power_off_available": true,
   "profile": "sun_ha",
-  "qhy_sdk": {
-    "bundled": false,
-    "loaded": false
-  },
   "rehearsal": null,
   "roi": null,
   "rotator": null,
-  "session_log": {
-    "bytes": "int",
-    "enabled": false,
-    "file": null,
-    "lines": "int",
-    "lost_frames": true,
-    "lost_saved": "int"
-  },
   "site": null,
-  "sky_sun": null,
-  "sky_targets": [],
   "solve": null,
-  "solver": {
-    "dir": "<path>",
-    "download": {
-      "bytes_done": "int",
-      "bytes_total": "int",
-      "error": null,
-      "file": null,
-      "files_done": "int",
-      "files_total": "int",
-      "finished": false,
-      "paused": false,
-      "running": false
-    },
-    "field_arcmin": null,
-    "installed": [],
-    "plan": {
-      "bytes": "int",
-      "field_arcmin": "float",
-      "limited": true,
-      "recommended_bytes": "int",
-      "recommended_series": [
-        "int",
-        "int",
-        "int",
-        "int",
-        "int"
-      ],
-      "series": [
-        "int",
-        "int",
-        "int",
-        "int",
-        "int"
-      ]
-    },
-    "program": false,
-    "ready": false,
-    "reason": "Plate solving needs the astrometry.net program: sudo apt install astrometry.net",
-    "settings": {
-      "max_focal_length_mm": "float",
-      "max_storage_gb": "float",
-      "sensor_height_mm": "float"
-    }
-  },
-  "startup": {
-    "camera": null,
-    "enabled": true,
-    "mount": "scenario-mount-pad-lease ",
-    "retrying": false
-  },
   "sun": null,
   "target": {
     "id": "sun",
     "name": "Sun"
   },
-  "toupcam_sdk": {
-    "bundled": false,
-    "loaded": false
-  },
-  "tracking": null,
-  "usb_trouble": null
+  "tracking": null
 }

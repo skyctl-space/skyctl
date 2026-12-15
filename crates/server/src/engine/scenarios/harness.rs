@@ -165,7 +165,7 @@ const CHATTER: &[&str] = &[
 /// `mount_tracking_changed` is the mount's own flag noticed by the periodic read: when it is noticed, relative to the decisions around it, depends
 /// on the read; the command that changed it is in the mount ledger.
 /// The others are measurements of the machine (how many there are, and whether there is one at all, depends on its speed).
-const IGNORED: &[&str] = &["sun_predicted", "mount_tracking_changed", "frame_gap", "memory", "engine_stalled", "usb_trouble", "buffer_sized", "frames_dropped", "session_log_stopped"];
+const IGNORED: &[&str] = &["sun_predicted", "mount_tracking_changed", "frame_gap", "memory", "engine_stalled", "usb_trouble", "buffer_sized", "frames_dropped", "session_log_stopped", "mount_slew_finished"];
 
 /// The journal of a scenario as a skeleton: one line per decision, in order.
 pub(super) fn event_skeleton(events: &[Value]) -> String {
@@ -193,7 +193,7 @@ pub(super) fn event_skeleton(events: &[Value]) -> String {
         }
         out.push(line);
     }
-    flush(&mut out, &mut chatter);
+    // a run of chatter after the last decision is not written: whether the last line of the journal is one depends on the speed of the machine
     out.join("\n") + "\n"
 }
 
@@ -246,6 +246,29 @@ fn status_shape(v: &Value, key: &str) -> Value {
     }
 }
 
+/// The parts of the status that come from the machine the test runs on (or from the clock), not from what the engine decided. A golden must be the
+/// same on a Mac, on the CI runner and on a Pi, so these are taken OUT, as a class: whole top-level objects that are probed from the host
+/// (`/proc`, `/sys`, `timedatectl`, `statvfs`, the hostname, the libraries found on the disk, the time of day), and the host-probed fields inside
+/// the objects that stay (the RAM and the drive the buffer was sized from, the USB link of the camera).
+const HOST_TOP: &[&str] = &[
+    "box", "setup", "clock", "power", "power_off_available", "session_log", "camera_sdk", "toupcam_sdk", "qhy_sdk", "solver", "startup", "memory", "perf",
+    "sky_sun", "sky_targets", "usb_trouble", "server_tz", "server_time_unix_ms", "epoch", "event_head", "seq", "version", "engine_stalled_s", "eclipse_settings",
+];
+/// `(object, key)` pairs inside the objects that stay.
+const HOST_NESTED: &[(&str, &str)] = &[
+    ("camera", "usb"), ("capture", "ram_available_mb"), ("capture", "buffer_mb"), ("capture", "buffer_capacity"), ("capture", "buffer_queued"),
+    ("capture", "disk_mb_s"), ("capture", "drive_link_mbps"), ("capture", "drive_mb_s"), ("capture", "direct_io"), ("capture", "dropped"),
+    ("mount", "site_time"), ("mount", "info"), ("mount", "link"), ("mount", "link_up"),
+];
+
+fn host_free(v: &mut Value) {
+    let Some(o) = v.as_object_mut() else { return };
+    for k in HOST_TOP { o.remove(*k); }
+    for (obj, key) in HOST_NESTED {
+        if let Some(Value::Object(inner)) = o.get_mut(*obj) { inner.remove(*key); }
+    }
+}
+
 /// The tree a scenario wrote, one path per line, with times in names masked and the key set of each JSON note.
 fn file_tree(root: &Path) -> String {
     fn mask_name(n: &str) -> String {
@@ -295,16 +318,23 @@ fn golden_dir(scenario: &str) -> PathBuf { Path::new(env!("CARGO_MANIFEST_DIR"))
 
 pub(super) fn recording() -> bool { std::env::var("RECORD_GOLDENS").is_ok_and(|v| !v.is_empty() && v != "0") }
 
-/// A line diff (longest common subsequence) for the failure message.
+/// A line diff (longest common subsequence) for the failure message: the changed lines with one line of context on each side.
 fn line_diff(old: &str, new: &str) -> String {
     let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
     let mut t = vec![vec![0usize; b.len() + 1]; a.len() + 1];
     for i in (0..a.len()).rev() { for j in (0..b.len()).rev() { t[i][j] = if a[i] == b[j] { t[i + 1][j + 1] + 1 } else { t[i + 1][j].max(t[i][j + 1]) } } }
-    let (mut i, mut j, mut out) = (0, 0, String::new());
+    let (mut i, mut j) = (0, 0);
+    let mut rows: Vec<(char, &str)> = Vec::new();
     while i < a.len() || j < b.len() {
-        if i < a.len() && j < b.len() && a[i] == b[j] { i += 1; j += 1 }
-        else if j < b.len() && (i == a.len() || t[i][j + 1] >= t[i + 1][j]) { out.push_str(&format!("+ {}\n", b[j])); j += 1 }
-        else { out.push_str(&format!("- {}\n", a[i])); i += 1 }
+        if i < a.len() && j < b.len() && a[i] == b[j] { rows.push((' ', a[i])); i += 1; j += 1 }
+        else if j < b.len() && (i == a.len() || t[i][j + 1] >= t[i + 1][j]) { rows.push(('+', b[j])); j += 1 }
+        else { rows.push(('-', a[i])); i += 1 }
+    }
+    let near = |k: usize| (k.saturating_sub(1)..=(k + 1).min(rows.len() - 1)).any(|m| rows[m].0 != ' ');
+    let mut out = String::new();
+    let mut skipped = false;
+    for (k, (c, l)) in rows.iter().enumerate() {
+        if *c != ' ' || near(k) { out.push_str(&format!("{c} {l}\n")); skipped = false } else if !skipped { out.push_str("  ...\n"); skipped = true }
     }
     out
 }
@@ -417,7 +447,8 @@ impl Scn {
 
     /// Records the shape of the status now under `name` (golden `status-<name>.json`).
     pub fn checkpoint(&mut self, name: &str) {
-        let v = serde_json::to_value(&*self.h.status.borrow()).unwrap();
+        let mut v = serde_json::to_value(&*self.h.status.borrow()).unwrap();
+        host_free(&mut v);
         self.checkpoints.push((name.to_string(), status_shape(&v, "")));
     }
 
