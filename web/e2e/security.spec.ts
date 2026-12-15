@@ -131,6 +131,7 @@ test('a token is shown once, works as a device and stops working when it is revo
 })
 
 test('wrong passwords end in a lockout that says how long, and the field waits', async ({ page }) => {
+  test.setTimeout(90_000) // five free tries, then the box's own wait: a slow runner needs more than the default 30 s; the test never waits the lockout out
   await page.goto('/')
   const sheet = signInSheet(page)
   await expect(sheet).toBeVisible()
