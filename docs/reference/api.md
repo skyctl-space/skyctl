@@ -124,6 +124,21 @@ A running sequence (bursts, lanes, a long recording) is kept as a plan in `seque
 
 `status.capture`: `plan` (`kind`, `name`, `burst`, `bursts_total`; null when nothing could be resumed), `resumes` (in the last hour; at most 6, then a notice and no more), `last_resume` (`at`, `after`, `gap_s`, `burst`), `resume_pending` (`after`, `in_s` or `waiting_for`: the camera, tracking, the drive, `burst`, `bursts_total`, `attempts`; null when none) and `auto_resume` (`enabled`, `window_min`). Events: `sequence_interrupted`, `sequence_resumed`, `sequence_resume_failed`, `sequence_resume_refused`, `sequence_resume_cancelled`. Not resumed: a Stop by the user, a plan last seen alive more than `window_min` ago, a drive that is missing or below the reserve (it waits until the window ends), tracking that did not come back, the switch off. Nothing here sends a mount command; after a restart tracking and guiding come back only by the path in [updating](../guide/updating.md).
 
+## Box and setup
+
+The box has a name, a mode and a first-run setup step, kept in the settings key `box` (written only by `boxinfo.rs`; `box_id` stays where it is). Decisions: ADR 0060 (name, setup) and ADR 0061 (mode). Status carries them as `status.box` (`{id, name, mode}`) and `status.setup` (`{step}`), set by the HTTP side like `server_tz`.
+
+| Method | Path | Tag | |
+|---|---|---|---|
+| GET | `/api/hello` | `read` | `{box_id, name, version, api: 1, mode, setup, auth: "open", ports}`: what a client needs before it signs in. No secret, no site, no serial number, no address list; answers with `Access-Control-Allow-Origin: *`. `setup` is the step string. |
+| GET | `/api/box` | `read` | `{box_id, name, mode, setup: {step, done_at}, hostname, addresses, ports, version}`. `addresses` are the `http://<hostname>.local:<port>/` links. |
+| PUT | `/api/box` | `settings` | `{name?, mode?, setup?: {step}}`, any subset, all or nothing; answers like `GET /api/box`. |
+
+* **name**: trimmed, 1 to 40 characters, no control, line-break or invisible characters (`error.box.name_empty`, `error.box.name_too_long`, `error.box.name_characters`). Until one is set the name is the host name, or `skyctl-<4 characters of the box id>` when the host name is `raspberrypi` or `localhost`.
+* **mode**: `solar` (Solar and planetary). `deepsky` is a 400 with `error.box.mode_not_supported_yet`; another value is `error.box.mode_unknown`. A change is a 409 `error.box.mode_change_while_recording` while a recording runs.
+* **setup.step**: `name`, `mode`, `location`, `done` (`password` and `phone` are reserved for the security slice and are a 400 `error.box.setup_step_reserved`). It moves only forward, or to `done`; the same step is a no-op; backward, or out of `done`, is a 400 `error.box.setup_step_backward`. `done_at` (UTC, RFC 3339) is set when it becomes `done`.
+* **Existing boxes**: a settings file that has any key besides `box_id` and no `box` key is read once at start as `done` (an existing box never sees the wizard); an empty file, or one with only `box_id`, is a new box at `name`.
+
 ## Settings the screen keeps in the engine
 
 | | body |

@@ -37,6 +37,7 @@ mod msg;
 mod preview;
 mod security;
 mod seqplan;
+mod boxinfo;
 mod servertz;
 mod sessionlog;
 mod setups;
@@ -110,6 +111,8 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
         log::info!("first start under the new name: the settings of {} were copied to {} (the old file is kept)", old.display(), args.config_file.display());
     }
     let storage = std::sync::Arc::new(storage::Storage::load(args.config_file, args.data_dir));
+    // an existing box never sees the first-run setup (ADR 0060): decided before the engine writes anything of its own
+    boxinfo::migrate(storage.config_file());
     log::info!("captures go to {}", storage.dir().display());
     let stretch = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let demand = std::sync::Arc::new(preview::Demand::default());
@@ -140,6 +143,7 @@ async fn run(old_names: Vec<String>) -> std::io::Result<()> {
     };
     let listener = tokio::net::TcpListener::bind(&args.bind).await?;
     log::info!("SkyCtl listening on http://{}", listener.local_addr()?);
+    boxinfo::set_ports(vec![listener.local_addr()?.port()]);
     axum::serve(listener, app).with_graceful_shutdown(shutdown).await?;
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
