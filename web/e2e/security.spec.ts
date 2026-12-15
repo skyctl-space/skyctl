@@ -137,14 +137,16 @@ test('wrong passwords end in a lockout that says how long, and the field waits',
   await expect(sheet).toBeVisible()
   const locked = sheet.getByTestId('signin-locked')
   const signIn = sheet.getByRole('button', { name: 'Sign in', exact: true })
-  // the button is also disabled while the field is empty, and the box's lock can arrive between the fill and the click (then the button is
-  // disabled for good): after the fill wait for the button to be usable OR the banner, and click only in the first case
+  const field = sheet.getByLabel('Password', { exact: true })
+  // The 'not right' alert of the PREVIOUS try stays on screen until the next one is answered, so it proves nothing about this try. The sheet clears the field
+  // when a wrong password is answered, and the box's lock can arrive between a fill and its click (then the button is disabled for good): after each fill
+  // wait for the button to be usable or the banner, click only in the first case, then wait for the answer to THIS try (the field empty again, or the banner).
   for (let i = 0; i < 15 && !(await locked.isVisible()); i++) {
-    await sheet.getByLabel('Password', { exact: true }).fill(`wrong password ${i}`)
+    await field.fill(`wrong password ${i}`)
     await expect.poll(async () => (await signIn.isEnabled()) || (await locked.isVisible())).toBe(true)
     if (await locked.isVisible()) break
     await signIn.click()
-    await expect(sheet.locator('#signin-wrong, [data-testid=signin-locked]')).toBeVisible()
+    await expect.poll(async () => (await locked.isVisible()) || (await field.inputValue()) === '').toBe(true)
   }
   await expect(locked).toBeVisible({ timeout: 15_000 })
   await expect(locked).toContainText(/Too many tries from this phone\. Try again in \d+:\d\d\./)
