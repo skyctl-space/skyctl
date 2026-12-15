@@ -36,6 +36,11 @@ The package scripts are tested in clean containers with a stand-in for `systemct
 - [ ] The mount's epoch: read `offset_arcmin` and `offset_arcmin_if_mount_is_j2000` from the `plate_solve` events of two or three solves; the small one is the mount's epoch
 - [ ] *Sync* after a solve changes the iOptron HAE69C's model (the next Go to to the Moon lands closer); *Sync and go to the Moon*
 
+## ZWO AM3 guide move that does not end (2026-12-15, PR #546)
+
+- [ ] Watch the journal for `guide_pulse_stuck` in a session: does the second stop series end the move (`ended_by`), and is the fourth digit after `GM` in `:GU#` really the guide flag?
+- [ ] Check on the real AM3 whether `:Q#` also stops tracking (it is not used by the pulse watch for that reason).
+
 ## Verified on real hardware
 
 - [x] ZWO AM3 over USB and Bluetooth: connect, tracking, nudge, **Send home**, **Go to Sun** (owner, 2026-11-21)

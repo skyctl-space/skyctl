@@ -33,7 +33,7 @@ fn guide_active_flag(flags: &[u8]) -> bool {
     t.find("GM").and_then(|i| t.as_bytes().get(i + 2 + 3)).is_some_and(|c| *c == b'1')
 }
 
-/// A pulse's stop series is being confirmed: 0 = waiting for the first read, 1 = the series was sent again, 2 = `:Q#` was sent.
+/// A pulse's stop series is being confirmed: 0 = waiting for the first read, 1 = the series was sent again, 2 = it was sent a second time.
 struct PulseWatch { stage: u8, due: Instant, stop_at: Instant, started: Instant }
 
 /// Guide pulse length requested from the mount; the engine re-issues commands, so this is a safety bound.
@@ -156,7 +156,7 @@ impl<P: Read + Write + Send> Zwo<P> {
     }
 
     /// A guide move seen on in two polls in a row with no pulse of ours open: if we pulsed in the last `OURS_WINDOW`, it is ours that did not
-    /// end: stop it (the series, then `:Q#` on the next poll that still sees it). Otherwise (a hand controller, ASIAIR, PHD2) NOTHING is sent:
+    /// end: stop it (the series, again on the next poll that still sees it, then only the event: `:Q#` is never sent, it may stop tracking and was never checked on an AM3). Otherwise (a hand controller, ASIAIR, PHD2) NOTHING is sent:
     /// only `mount_moving_not_ours`, at most once a minute (ADR 0030).
     fn runaway_guard(&mut self, active: bool, now: Instant) {
         if !active {
@@ -169,11 +169,15 @@ impl<P: Read + Write + Send> Zwo<P> {
         let last = self.last_move_cmd.into_iter().chain(self.last_stop_cmd).max();
         let ran_ms = last.map_or(0, |t| now.saturating_duration_since(t).as_millis() as u64);
         if last.is_some_and(|t| now.saturating_duration_since(t) <= OURS_WINDOW) {
-            let by = if self.runaway_tries == 0 { let _ = self.stop_series(); "stop_series_again" } else { let _ = self.cmd(":Q#"); "Q" };
+            let by = match self.runaway_tries {
+                0 => { let _ = self.stop_series(); Some("stop_series_again") }
+                1 => { let _ = self.stop_series(); Some("stop_series_twice") }
+                _ => None,
+            };
             self.runaway_tries += 1;
             self.active_polls = 1; // the next poll that still sees it escalates
             self.stuck += 1;
-            self.notes.push(MountNote { kind: "guide_pulse_stuck", ran_ms, ended_by: Some(by) });
+            self.notes.push(MountNote { kind: "guide_pulse_stuck", ran_ms, ended_by: by });
         } else if self.last_not_ours.is_none_or(|t| now.saturating_duration_since(t) >= NOT_OURS_EVERY) {
             self.last_not_ours = Some(now);
             self.notes.push(MountNote { kind: "mount_moving_not_ours", ran_ms: 0, ended_by: None });
@@ -193,7 +197,7 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
     }
 
     /// The pulse-end confirmation (ADR 0030's rules: only a move of ours is stopped): the AM3 was seen to keep a guide move running for 14 s after
-    /// the stop series was acknowledged. Read the mount's guide flag after the stop; if it is still on, send the series again, then `:Q#`
+    /// the stop series was acknowledged. Read the mount's guide flag after the stop; if it is still on, send the series again, then once more
     /// (which does not change tracking), and say so. A clear flag at the first read ends the check: one read (about 75 ms over Bluetooth) per pulse.
     fn pulse_watch(&mut self, now: Instant) -> Vec<MountNote> {
         let mut out = std::mem::take(&mut self.notes);
@@ -207,7 +211,7 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
                 self.watch = None;
                 if stage > 0 {
                     self.stuck += 1;
-                    out.push(MountNote { kind: "guide_pulse_stuck", ran_ms, ended_by: Some(if stage == 1 { "stop_series_again" } else { "Q" }) });
+                    out.push(MountNote { kind: "guide_pulse_stuck", ran_ms, ended_by: Some(if stage == 1 { "stop_series_again" } else { "stop_series_twice" }) });
                 }
             }
             Ok(true) => match stage {
@@ -216,7 +220,7 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
                     self.watch = Some(PulseWatch { stage: 1, due: stop_at + PULSE_CHECK_2, stop_at, started });
                 }
                 1 => {
-                    let _ = self.cmd(":Q#");
+                    let _ = self.stop_series();
                     self.watch = Some(PulseWatch { stage: 2, due: stop_at + PULSE_CHECK_3, stop_at, started });
                 }
                 _ => {
@@ -930,26 +934,28 @@ mod tests {
         assert_eq!(m.port.written, format!(":GU#{SERIES}"));
         m.port.written.clear();
         let notes = m.pulse_watch(t + Duration::from_millis(1100));
-        assert_eq!(m.port.written, ":GU#", "cleared: no `:Q#`");
+        assert_eq!(m.port.written, ":GU#", "cleared: nothing more is sent");
         assert_eq!(notes.len(), 1);
         assert_eq!((notes[0].kind, notes[0].ended_by), ("guide_pulse_stuck", Some("stop_series_again")));
         assert_eq!(m.pulses_stuck(), 1);
     }
 
     #[test]
-    fn a_pulse_that_only_the_mount_stop_ends_and_one_nothing_ends() {
+    fn a_pulse_that_only_the_second_resend_ends_and_one_nothing_ends() {
         let mut m = tracking_mount(&format!("{ACTIVE}{ACTIVE}{IDLE}"));
         let t = one_pulse(&mut m);
         m.pulse_watch(t + Duration::from_millis(500));
         m.pulse_watch(t + Duration::from_millis(1100));
-        assert!(m.port.written.ends_with(":Q#"), "{}", m.port.written);
+        assert!(m.port.written.ends_with(&format!("{SERIES}:GU#{SERIES}")), "{}", m.port.written);
         let notes = m.pulse_watch(t + Duration::from_millis(1700));
-        assert_eq!((notes[0].kind, notes[0].ended_by), ("guide_pulse_stuck", Some("Q")));
+        assert_eq!((notes[0].kind, notes[0].ended_by), ("guide_pulse_stuck", Some("stop_series_twice")));
+        assert!(!m.port.written.contains(":Q#"));
         let mut m = tracking_mount(&format!("{ACTIVE}{ACTIVE}{ACTIVE}"));
         let t = one_pulse(&mut m);
         for ms in [500, 1100] { m.pulse_watch(t + Duration::from_millis(ms)); }
         let notes = m.pulse_watch(t + Duration::from_millis(1700));
-        assert_eq!((notes[0].kind, notes[0].ended_by), ("guide_pulse_stuck", None), "given up after `:Q#`, and said so");
+        assert_eq!((notes[0].kind, notes[0].ended_by), ("guide_pulse_stuck", None), "given up after two resends, and said so");
+        assert!(!m.port.written.contains(":Q#"), "`:Q#` is never sent");
         assert!(m.pulse_watch(t + Duration::from_secs(9)).is_empty(), "no loop");
     }
 
@@ -967,18 +973,22 @@ mod tests {
 
     #[test]
     fn a_move_of_ours_seen_on_twice_after_its_stop_is_stopped_again() {
-        let mut m = tracking_mount(&format!("{IDLE}{ACTIVE}0#{ACTIVE}0#{ACTIVE}0#"));
+        let mut m = tracking_mount(&format!("{IDLE}{ACTIVE}0#{ACTIVE}0#{ACTIVE}0#{ACTIVE}0#"));
         let t = one_pulse(&mut m);
         assert!(m.pulse_watch(t + Duration::from_millis(500)).is_empty()); // the watch is done: the flag was clear then
         m.state().unwrap();
         assert!(!m.port.written.contains(":Mg"), "once is not enough");
         m.state().unwrap();
         assert!(m.port.written.contains(SERIES), "{}", m.port.written);
-        assert!(!m.port.written.contains(":Q#"));
+        m.port.written.clear();
         m.state().unwrap();
-        assert!(m.port.written.contains(":Q#"), "the next poll that still sees it uses the mount's stop");
+        assert!(m.port.written.contains(SERIES), "the next poll that still sees it sends the series again");
+        m.port.written.clear();
+        m.state().unwrap();
+        assert!(!m.port.written.contains(":Mg"), "then only the event");
+        assert!(!m.port.written.contains(":Q#"), "`:Q#` is never sent");
         let kinds: Vec<_> = m.pulse_watch(Instant::now()).iter().map(|n| (n.kind, n.ended_by)).collect();
-        assert_eq!(kinds, vec![("guide_pulse_stuck", Some("stop_series_again")), ("guide_pulse_stuck", Some("Q"))]);
+        assert_eq!(kinds, vec![("guide_pulse_stuck", Some("stop_series_again")), ("guide_pulse_stuck", Some("stop_series_twice")), ("guide_pulse_stuck", None)]);
     }
 
     #[test]
