@@ -1,0 +1,10 @@
+calibration/
+calibration/Simulated-solar-camera/
+calibration/Simulated-solar-camera/darks/
+calibration/Simulated-solar-camera/darks/dark_g100_o10_2ms_16bit_full_<N>_<N>_scenario.json keys: calibration_key,camera,controls,cooler_target_c,details,filter,filter_wheel,focuser,kind,mount,mount_tracking,power,rotator,sensor_temp_c,tracking,written_utc
+calibration/Simulated-solar-camera/darks/dark_g100_o10_2ms_16bit_full_<N>_<N>_scenario_master.fits
+calibration/Simulated-solar-camera/darks/dark_g100_o10_2ms_16bit_full_<N>_<N>_scenario_master.png
+calibration/Simulated-solar-camera/flats/
+calibration/Simulated-solar-camera/flats/flat_g100_o10_16bit_full_<N>_<N>_scenario.json keys: calibration_key,camera,controls,cooler_target_c,details,filter,filter_wheel,focuser,kind,mount,mount_tracking,power,rotator,sensor_temp_c,tracking,written_utc
+calibration/Simulated-solar-camera/flats/flat_g100_o10_16bit_full_<N>_<N>_scenario_master.fits
+calibration/Simulated-solar-camera/flats/flat_g100_o10_16bit_full_<N>_<N>_scenario_master.png

@@ -1,0 +1,5 @@
+calibration_frames_discarded [info] guide=off capture=flats tracking=false bytes=# kind=dark master=<path>
+capture_end [info] guide=off capture=flats tracking=false file=<path> note=saved
+~ exposure
+calibration_frames_discarded [info] guide=off capture=flats tracking=false bytes=# kind=flat master=<path>
+capture_end [info] guide=off capture=flats tracking=false file=<path> note=saved

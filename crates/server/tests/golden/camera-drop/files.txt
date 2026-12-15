@@ -1,0 +1,6 @@
+<date>/
+<date>/sun_ha_Simulated-cooled-colour/
+<date>/sun_ha_Simulated-cooled-colour/catalog.json keys: camera,recordings,setup,version
+<date>/sun_ha_Simulated-cooled-colour/seq_<N>_drop.json keys: calibration_key,camera,controls,cooler_target_c,details,filter,filter_wheel,focuser,kind,mount,mount_tracking,power,rotator,sensor_temp_c,tracking,written_utc
+<date>/sun_ha_Simulated-cooled-colour/seq_<N>_drop.ser
+<date>/sun_ha_Simulated-cooled-colour/seq_<N>_drop.ser.ready

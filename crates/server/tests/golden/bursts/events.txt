@@ -1,0 +1,2 @@
+capture_start [info] guide=off capture=idle tracking=false kind=sequence
+capture_end [info] guide=off capture=bursts tracking=false file=null note=captured; writing buffered frames to disk

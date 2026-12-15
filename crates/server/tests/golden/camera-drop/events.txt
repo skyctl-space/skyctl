@@ -1,0 +1,10 @@
+capture_start [info] guide=off capture=idle tracking=false kind=sequence
+sequence_interrupted [info] guide=off capture=sequence tracking=false after=camera_drop burst=1 of=#
+capture_abort [info] guide=off capture=sequence tracking=false job=capture why=camera error
+capture_end [info] guide=off capture=sequence tracking=false file=null note=camera error
+notice [error] guide=off capture=idle tracking=false level=error text=The camera stopped answering (camera: simulated drop). Stopped with it: the reco
+tracking_resumed [info] guide=off capture=idle tracking=false after=camera drop mode=sun_disc
+notice [info] guide=off capture=idle tracking=false key=notice.camera_back_tracking_restarted level=info params={} text=The camera is back: tracking started again.
+capture_abort [info] guide=off capture=idle tracking=false job=idle why=camera error
+capture_end [info] guide=off capture=idle tracking=false file=null note=camera error
+notice [error] guide=off capture=idle tracking=false level=error text=The camera stopped answering (camera: simulated drop). Stopped with it: tracking
