@@ -161,3 +161,31 @@ test('the phone comes back from the location page: a number the box did not issu
   await expect(page.getByTestId('setup-site')).toContainText('12.5000, -45.2500')
   expect((await (await page.request.get('/api/status')).json()).site).toMatchObject({ latitude: 12.5, longitude: -45.25 })
 })
+
+// The phone comes back to a box whose setup is DONE (Settings > Box > Run setup again, then the hop): nothing but the returned numbers asks for the wizard,
+// and it used to be dropped the moment the box had checked the nonce, before the confirmation was drawn. The nonce here is a real one (the box checks it once).
+const issueNonce = async (page: Page) => ((await (await post(page, '/site/handshake')).json()) as { nonce: string }).nonce
+
+test('a box that is done: coming back from the location page shows the place step with the numbers to confirm, and Use sets the site', async ({ page }) => {
+  await setStep(page, 'done')
+  await put(page, '/site', { latitude: 40, longitude: -105 })
+  await page.goto(`/#site=12.5,-45.25,30&n=${await issueNonce(page)}`)
+  await expect(page.getByTestId('setup-confirm')).toBeVisible()
+  await expect(page.getByTestId('cand-lat')).toContainText('12.5000')
+  await expect(page.getByTestId('cand-lon')).toContainText('-45.2500')
+  expect(new URL(page.url()).hash).toBe('') // the numbers are out of the address bar
+  expect((await (await page.request.get('/api/status')).json()).site).toMatchObject({ latitude: 40, longitude: -105 })
+  await page.getByRole('button', { name: 'Use this site' }).click()
+  await expect(page.getByTestId('setup-site')).toContainText('12.5000, -45.2500')
+  expect((await (await page.request.get('/api/status')).json()).site).toMatchObject({ latitude: 12.5, longitude: -45.25 })
+})
+
+test('a box that is done, a slow status and a phone that said Not now once: the numbers are kept and still shown', async ({ page }) => {
+  await setStep(page, 'done')
+  const id = (await (await page.request.get('/api/status')).json()).box?.id as string
+  await page.addInitScript((b) => localStorage.setItem('sk-setup-dismissed', b), id)
+  await page.route('**/api/status', async (r) => { await new Promise((f) => setTimeout(f, 1500)); await r.continue() })
+  await page.goto(`/#site=12.5,-45.25,30&n=${await issueNonce(page)}`)
+  await expect(page.getByTestId('setup-confirm')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('cand-lat')).toContainText('12.5000')
+})
