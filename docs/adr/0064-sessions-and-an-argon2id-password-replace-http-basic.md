@@ -84,7 +84,11 @@ engine, no HTTP), so the engine thread never touches it.
 The first build of this decision let the box's own tools read from the loopback address without a credential. It was removed before it shipped:
 a reverse proxy or a tunnel on the same machine (Caddy, `tailscale serve` pointed at the app by hand, cloudflared) makes ALL remote traffic come
 from 127.0.0.1, so an exemption for loopback is an exemption for the whole network. A box with a password asks everyone for it, the machine
-itself included: `skyctl-diag` and `skyctl-check` send HTTP Basic (or a token) with the credential they read from `/etc/default/skyctl`. The
+itself included. A password set in Settings is not in `/etc/default/skyctl`, so the box's own tools get a credential of their own: at every start the
+server writes a read-only token (`read` and `debug` routes, GET only, replaced at every password change) to `<state>/local-read-token`, mode 0600,
+readable by root and the service account; `skyctl-diag`, `skyctl-check` and `pi-deploy.sh` read it first. While the box-wide guess pace is spent, a
+new device that never signed in cannot sign in or pair (it is told why, and to use a signed-in device or a reset code): the price of a budget for
+the whole box. The
 box-wide guess pace of decision 7 never holds an address that has signed in during the run, and never holds the reset code (which has its own
 per-address schedule), and it does not exempt loopback for the same reason. A bearer token is the only credential that needs no `Origin`; a
 cookie or Basic needs the box's own origin (the `Origin` equal to the request's `Host` and scheme).

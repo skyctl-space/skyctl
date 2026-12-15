@@ -137,6 +137,52 @@ class Links(unittest.TestCase):
             self.assertNotIn("ROOT-ONLY-CANARY", d.settings_json())
 
 
+class LocalToken(unittest.TestCase):
+    """F1 and F6 of the third review of #507."""
+
+    def test_the_collector_signs_in_with_the_boxs_own_read_only_token_first(self):
+        with tempfile.TemporaryDirectory() as t:
+            d.APP_DATA = t
+            old = d.service_setting
+            try:
+                d.service_setting = lambda k: {"SKYCTL_PASSWORD": "service-password-123", "SKYCTL_TOKEN": "sk_d_fromsettings000000000000"}.get(k, "")
+                self.assertTrue(d.credential()[0].startswith("Bearer sk_d_"), "SKYCTL_TOKEN before the password")
+                with open(os.path.join(t, "local-read-token"), "w") as f:
+                    f.write("sk_r_" + "a" * 43 + "\n")
+                os.chmod(os.path.join(t, "local-read-token"), 0o600)
+                header, secrets = d.credential()
+                self.assertEqual(header, "Bearer sk_r_" + "a" * 43, "the local token wins")
+                self.assertIn("sk_r_" + "a" * 43, secrets)
+                # what the bundle carries is cleaned of it
+                self.assertNotIn("sk_r_" + "a" * 43, d.redact_text("Authorization: Bearer sk_r_" + "a" * 43))
+                # a link or a hard link is not the token (a file of the box that is not this)
+                os.remove(os.path.join(t, "local-read-token"))
+                os.symlink(os.path.join(t, "x"), os.path.join(t, "local-read-token"))
+                self.assertTrue(d.credential()[0].startswith("Bearer sk_d_"), "a link is not read")
+            finally:
+                d.service_setting = old
+
+    def test_a_hard_link_to_another_file_of_the_state_folder_is_not_a_log(self):
+        with tempfile.TemporaryDirectory() as t:
+            data = os.path.join(t, "data")
+            os.makedirs(os.path.join(data, "audit"))
+            os.makedirs(os.path.join(data, "logs", "2026-12-15"))
+            with open(os.path.join(data, "audit", "2026-12-15.jsonl"), "w") as f:
+                f.write('{"event":"AUDIT-CANARY"}\n')
+            os.link(os.path.join(data, "audit", "2026-12-15.jsonl"), os.path.join(data, "logs", "2026-12-15", "x.jsonl"))
+            with open(os.path.join(data, "logs", "2026-12-15", "events.jsonl"), "w") as f:
+                f.write('{"event":"fine"}\n')
+            d.APP_DATA = data
+            out = os.path.join(t, "out")
+            d.app_internal_logs(out)
+            body = ""
+            for root, _, files in os.walk(out):
+                for name in files:
+                    body += open(os.path.join(root, name)).read()
+            self.assertIn("fine", body)
+            self.assertNotIn("AUDIT-CANARY", body)
+
+
 class Crash(unittest.TestCase):
     def test_a_segfault_is_named(self):
         self.assertIn("SIGSEGV", d.describe_exit({"Result": "core-dump", "ExecMainStatus": "11"}))

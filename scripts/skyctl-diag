@@ -20,6 +20,7 @@ import os
 import re
 import shutil
 import ssl
+import stat
 import subprocess
 import sys
 import tarfile
@@ -239,21 +240,43 @@ def api_base():
     return f"http://{'[' + host + ']' if ':' in host else host}:{port}"
 
 
-def api(path, timeout=10):
-    base = api_base()
+def local_read_token():
+    """The read-only token the app writes at each start for its own tools (`<state>/local-read-token`, 0600): the way in that does not depend on a password
+    being in the settings file (a password set in Settings is not there). Read as a plain file, never through a link."""
+    return (read_plain_file(os.path.join(APP_DATA, "local-read-token"), APP_DATA, limit=4096) or "").strip()
+
+
+def credential():
+    """(header, secrets to keep out of the bundle): the local read-only token first, then SKYCTL_TOKEN, then the password as HTTP Basic."""
+    local = local_read_token()
+    if local.startswith("sk_r_"):
+        return "Bearer " + local, [local]
+    token = service_setting("SKYCTL_TOKEN")
+    if token:
+        return "Bearer " + token, [token]
     password = service_setting("SKYCTL_PASSWORD")
     if password:
-        _LEARNED.add(password)  # the bundle must never carry it, wherever it might turn up
+        return "Basic " + base64.b64encode(b"skyctl:" + password.encode()).decode(), [password]
+    return "", []
+
+
+def api(path, timeout=10):
+    base = api_base()
+    header, secrets = credential()
+    password = secrets[0] if secrets else ""
+    for secret in secrets:
+        _LEARNED.add(secret)  # the bundle must never carry it, wherever it might turn up
     try:
         req = urllib.request.Request(base + path)
-        if password:
-            req.add_header("Authorization", "Basic " + base64.b64encode(b"skyctl:" + password.encode()).decode())
+        if header:
+            req.add_header("Authorization", header)
         ctx = ssl._create_unverified_context() if base.startswith("https:") else None  # only a legacy explicit https address
         with urllib.request.urlopen(req, context=ctx, timeout=timeout) as r:
             return json.load(r)
     except Exception as e:  # noqa: BLE001
         why = str(e).replace(password, "<removed>") if password else str(e)
-        return {"api_error": f"could not read {base}{path} ({'signed in with the service password' if password else 'no password'}): {why}"}
+        how = "signed in with the box's own read-only token" if header.startswith("Bearer sk_r_") else ("signed in with a token or the service password" if password else "no credential")
+        return {"api_error": f"could not read {base}{path} ({how}): {why}"}
 
 
 def app_active():
@@ -334,7 +357,9 @@ def read_plain_file(path, under, limit=25 * 1024 * 1024):
             return None
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
         with os.fdopen(fd, errors="replace") as f:
-            if os.fstat(f.fileno()).st_size > limit or not os.path.isfile(path):
+            st = os.fstat(f.fileno())
+            # a regular file with ONE name: a hard link to another file of the folder (the audit log) is not a log (review 3 of #507, F6)
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size > limit:
                 return None
             return f.read()
     except OSError:

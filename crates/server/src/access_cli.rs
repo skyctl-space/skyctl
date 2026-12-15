@@ -13,10 +13,17 @@ use std::path::{Path, PathBuf};
 /// The folder of `auth.json`, `reset-code.json` and `audit/`: `--state-dir` / `SKYCTL_STATE_DIR`, else the folder of the settings file (which is
 /// `/var/lib/skyctl`, the service's working directory, in the package).
 pub fn state_dir(arg: Option<&Path>, config_file: &Path) -> PathBuf {
+    state_dir_from(arg, config_file, &std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+}
+
+/// THE rule, for the server and for the reset commands alike (review 3 of #507, F8): `--state-dir` / `SKYCTL_STATE_DIR` if given, else the folder of
+/// the settings file, a relative one read against `cwd` (the service's working directory, `/var/lib/skyctl`).
+pub fn state_dir_from(arg: Option<&Path>, config_file: &Path, cwd: &Path) -> PathBuf {
     if let Some(d) = arg.filter(|d| !d.as_os_str().is_empty()) {
-        return d.to_path_buf();
+        return if d.is_absolute() { d.to_path_buf() } else { cwd.join(d) };
     }
-    let parent = config_file.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    let parent = config_file.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_default();
+    let parent = if parent.is_absolute() { parent } else { cwd.join(parent) };
     std::fs::canonicalize(&parent).unwrap_or(parent)
 }
 
@@ -67,27 +74,16 @@ fn drop_to_owner(state: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The folder the reset commands act on: `--state-dir`, else `SKYCTL_STATE_DIR` / the folder of `SKYCTL_CONFIG` as the service's own settings file
-/// (`/etc/default/skyctl`, which the unit loads and `sudo` does not) says, else `/var/lib/skyctl` (review 2 of #507, R4).
+/// The folder the reset commands act on: the same rule as the server's ([`state_dir_from`]), with the settings the SERVICE has, which `sudo` does not
+/// load: `SKYCTL_STATE_DIR` and `SKYCTL_CONFIG` from the environment, else from `/etc/default/skyctl`, a relative one against `/var/lib/skyctl`.
 pub fn reset_state_dir(arg: Option<&Path>, defaults_file: &Path) -> PathBuf {
-    if let Some(d) = arg.filter(|d| !d.as_os_str().is_empty()) {
-        return d.to_path_buf();
-    }
     let text = std::fs::read_to_string(defaults_file).unwrap_or_default();
     let value = |key: &str| {
-        text.lines().filter_map(|l| l.trim().strip_prefix(key).and_then(|r| r.strip_prefix('='))).map(|v| v.trim().trim_matches('"').trim_matches('\'').to_string()).filter(|v| !v.is_empty()).last()
+        std::env::var(key).ok().filter(|v| !v.is_empty()).or_else(|| text.lines().filter_map(|l| l.trim().strip_prefix(key).and_then(|r| r.strip_prefix('='))).map(|v| v.trim().trim_matches('"').trim_matches('\'').to_string()).filter(|v| !v.is_empty()).last())
     };
-    if let Some(d) = std::env::var("SKYCTL_CONFIG").ok().filter(|v| !v.is_empty()).or_else(|| value("SKYCTL_CONFIG")) {
-        if let Some(parent) = Path::new(&d).parent().filter(|p| !p.as_os_str().is_empty()) {
-            return parent.to_path_buf();
-        }
-    }
-    value("SKYCTL_STATE_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/var/lib/skyctl"))
-}
-
-#[cfg(not(unix))]
-fn drop_to_owner(_state: &Path) -> Result<(), String> {
-    Ok(())
+    let state = arg.map(Path::to_path_buf).or_else(|| value("SKYCTL_STATE_DIR").map(PathBuf::from));
+    let config = value("SKYCTL_CONFIG").unwrap_or_else(|| "skyctl.json".to_string());
+    state_dir_from(state.as_deref(), Path::new(&config), Path::new("/var/lib/skyctl"))
 }
 
 /// `--reset-password`: returns the exit code. Run as root (sudo), it first becomes the state folder's owner.
@@ -166,6 +162,13 @@ mod tests {
         let defaults = d.join("default-skyctl");
         std::fs::write(&defaults, "# comment\nSKYCTL_DATA_DIR=/x\nSKYCTL_CONFIG=\"/srv/skybox/skyctl.json\"\n").unwrap();
         assert_eq!(reset_state_dir(None, &defaults), PathBuf::from("/srv/skybox"));
+        // both given: the server's order (the state folder first); a relative settings file against /var/lib/skyctl, as the service reads it
+        std::fs::write(&defaults, "SKYCTL_CONFIG=/srv/a/skyctl.json\nSKYCTL_STATE_DIR=/srv/state\n").unwrap();
+        assert_eq!(reset_state_dir(None, &defaults), PathBuf::from("/srv/state"));
+        assert_eq!(state_dir(Some(Path::new("/srv/state")), Path::new("/srv/a/skyctl.json")), PathBuf::from("/srv/state"), "the server agrees");
+        std::fs::write(&defaults, "SKYCTL_CONFIG=sub/skyctl.json\n").unwrap();
+        assert_eq!(state_dir_from(None, Path::new("sub/skyctl.json"), Path::new("/var/lib/skyctl")), PathBuf::from("/var/lib/skyctl/sub"));
+        assert_eq!(reset_state_dir(None, &defaults), PathBuf::from("/var/lib/skyctl/sub"));
         assert_eq!(reset_state_dir(Some(Path::new("/given")), &defaults), PathBuf::from("/given"), "the argument wins");
         std::fs::write(&defaults, "SKYCTL_STATE_DIR=/srv/state\n").unwrap();
         assert_eq!(reset_state_dir(None, &defaults), PathBuf::from("/srv/state"));
