@@ -1,0 +1,12 @@
+# What happened to every frame the camera delivered, by burst or run (counts fixed by rule; frames that waited between bursts or for a wheel are not counted)
+darks
+  skipped: start of run: 2
+  written: 3
+  taken at: 2000 us, gain 100
+  numbered 1 to 3 in order: yes
+flats
+  skipped: exposure change: 1
+  written: 3
+  taken at: 2000 us, gain 100
+  numbered 1 to 3 in order: yes
+every frame reached the job in order: yes

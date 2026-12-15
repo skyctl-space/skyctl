@@ -74,6 +74,18 @@ pub struct Frame {
     pub captured_at: SystemTime,
     /// Set for raw frames of a one-shot-colour sensor: `data` is then the undemosaiced mosaic.
     pub bayer: Option<BayerPattern>,
+    /// The camera's own number of this frame (1, 2, 3 ... from when it was opened); 0 = not numbered. Stamped by the simulated camera only,
+    /// for the engine's test-only frame ledger; nothing in the product reads it.
+    pub seq: u64,
+    /// The exposure and gain in force when this frame was taken (the simulated camera only, see `seq`).
+    pub meta: Option<FrameMeta>,
+}
+
+/// The settings a frame was exposed with, as the camera that took it knew them.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct FrameMeta {
+    pub exposure_us: f64,
+    pub gain: f64,
 }
 
 /// What the live view and the exposure helpers need from every frame: see `Frame::stats`.
@@ -103,7 +115,7 @@ const PEAK_BINS: usize = 1024;
 impl Frame {
     pub fn new(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Frame {
         assert_eq!(data.len(), width as usize * height as usize * format.bytes_per_pixel());
-        Frame { width, height, format, data, captured_at: SystemTime::now(), bayer: None }
+        Frame { width, height, format, data, captured_at: SystemTime::now(), bayer: None, seq: 0, meta: None }
     }
 
     #[inline]

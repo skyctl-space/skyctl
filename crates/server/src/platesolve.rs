@@ -134,7 +134,7 @@ pub fn solved_message(seconds: f64, offset_arcmin: Option<f64>) -> String {
 /// averaged out: stars are the same in every colour and four pixels together are four times the signal); a monochrome frame goes as it is.
 pub fn mono_for_solving(f: &Frame) -> Frame {
     if f.bayer.is_none() || f.width < 2 || f.height < 2 {
-        return Frame { width: f.width, height: f.height, format: f.format, data: f.data.clone(), captured_at: f.captured_at, bayer: None };
+        return Frame { width: f.width, height: f.height, format: f.format, data: f.data.clone(), captured_at: f.captured_at, bayer: None, seq: f.seq, meta: f.meta };
     }
     let (w, h) = ((f.width / 2) as usize, (f.height / 2) as usize);
     let (full, bpp, fw) = (f.format.full_scale() as u32, f.format.bytes_per_pixel(), f.width as usize);
@@ -148,7 +148,7 @@ pub fn mono_for_solving(f: &Frame) -> Frame {
             out.extend_from_slice(&v.to_le_bytes());
         }
     }
-    Frame { width: w as u32, height: h as u32, format: PixelFormat::Mono16, data: out, captured_at: f.captured_at, bayer: None }
+    Frame { width: w as u32, height: h as u32, format: PixelFormat::Mono16, data: out, captured_at: f.captured_at, bayer: None, seq: f.seq, meta: f.meta }
 }
 
 // ---- the answer ----

@@ -100,6 +100,11 @@
     "short": "A frame of an evenly lit surface. It records vignetting and dust shadows so they can be divided out."
   },
   {
+    "id": "master",
+    "term": "Master (dark or flat)",
+    "short": "A dark or flat kept as one float FITS file, made from the frames of a calibration run; the frames themselves are then deleted. Each camera keeps its own library of masters, and each master says whether it fits the camera now."
+  },
+  {
     "id": "filter-wheel",
     "term": "Filter wheel",
     "short": "A motorised wheel of filters in front of the camera. A recording or each HDR lane can name its filter: the wheel turns to it before the first frame, and a flat is taken, and used, per filter."
@@ -298,5 +303,15 @@
     "id": "stack-quality",
     "term": "Stack quality",
     "short": "A 0 to 100 grade of a finished stack against the other stacks in its folder: Dark or Dim (much darker, from cloud or a shadow), Soft (blurrier), Noisy or Patchy (squares of different brightness). Files can sort by it and pick the poor ones to delete."
+  },
+  {
+    "id": "pairing-code",
+    "term": "Pairing code",
+    "short": "Six digits, or a QR code, that connect a phone or tablet to the box without the password. The code works once, for 5 minutes. Add a device, in Settings, Security, makes a new one."
+  },
+  {
+    "id": "admin-and-device",
+    "term": "Admin and device",
+    "short": "The two roles on the box. An admin signs in with the password and can change the security settings. A device (a paired phone or tablet, or a token for a script) can do everything else but cannot change security. While the box has no password, everyone is an admin."
   }
 ]

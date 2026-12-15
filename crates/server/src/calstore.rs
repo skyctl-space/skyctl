@@ -266,6 +266,22 @@ mod tests {
         assert!(matches!(plan_restore(None, Some(East), true), Restore::Refuse(_)));
     }
 
+    /// 2026-12-15 (ZWO AM3, restart on the same side with no sync reference): what comes back as saved is the saved calibration, whatever the mount
+    /// says about its declination guide command (`dec_follows_pier` only matters for a turn-over), so a restart cannot change a pulse's sign.
+    #[test]
+    fn a_calibration_restored_as_saved_is_the_one_saved_whatever_the_dec_rule() {
+        let f = file("asis");
+        let ctx = Context::new("cam", Some(1000.0), Some(3.0), 1, "ZWO AM3 on /dev/ttyUSB0");
+        save(&f, &ctx, &cal(), 1_000, Some(Side::East)).unwrap();
+        for dec_pier in [false, true] {
+            let r = restore(&f, &ctx, 1_100, Some(Side::East), None, dec_pier).unwrap();
+            assert_eq!((r.plan, r.cal), (Restore::AsSaved, Some(cal())));
+        }
+        // a flip on record from before the save changes nothing either
+        let r = restore(&f, &ctx, 1_100, Some(Side::East), Some(500), true).unwrap();
+        assert_eq!(r.cal, Some(cal()));
+    }
+
     #[test]
     fn a_restart_on_the_other_side_of_the_pier_gets_the_calibration_turned_over_or_none() {
         use Side::*;
