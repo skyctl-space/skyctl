@@ -63,7 +63,7 @@ export function useLibrary(status: Status | null, live = true, reload = 0): Libr
   useEffect(() => {
     if (!live || !status?.camera) { setLib(null); return }
     let on = true
-    readLibrary(`${key}|${exp}|${reload}`).then((l) => on && setLib(l)).catch((e) => reportError(e, t('calibrationmodal.reading_the_calibration_library')))
+    readLibrary(`${key}|${exp}|${reload}|${plans}`).then((l) => on && setLib(l)).catch((e) => reportError(e, t('calibrationmodal.reading_the_calibration_library')))
     return () => { on = false }
   }, [live, key, exp, reload, plans]) // eslint-disable-line react-hooks/exhaustive-deps
   return lib
