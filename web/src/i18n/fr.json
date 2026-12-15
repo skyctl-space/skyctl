@@ -3165,6 +3165,7 @@
   "calline.choose_note": "Un master que vous choisissez est appliqué au prochain enregistrement et à ses empilements seulement tant qu'il correspond à ces réglages ; sinon, aucun n'est appliqué. Automatique revient au meilleur choix.",
   "calline.greyed_during_run": "Un {kind} est en cours de prise : attendez qu'il se termine ou arrêtez-le.",
   "calline.plan_not_saved": "Enregistrement de votre choix",
+  "calline.skip_default_still_applied": "Un flat de la bibliothèque qui convient est quand même utilisé pour vos enregistrements : ce n'est qu'un conseil. Appuyez sur Ignorer pour n'en utiliser aucun.",
   "calline.stage_finding_exposure": "Recherche de l'exposition",
   "calline.state_chosen": "Choisi par vous",
   "calline.title": "Darks et flats",

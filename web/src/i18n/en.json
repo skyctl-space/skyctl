@@ -392,6 +392,7 @@
   "calline.row_value_todo_flat_skipped": "Dark to take · flat skipped",
   "calline.skip": "Skip",
   "calline.skip_dark": "Skipped: stacks keep hot pixels, amp glow and the black level. You can change this at any time.",
+  "calline.skip_default_still_applied": "A flat from the library that fits is still used for your recordings: this is only advice. Press Skip to use none.",
   "calline.skip_flat": "Skipped: stacks keep dust shadows and vignetting. You can change this at any time.",
   "calline.skip_flat_dark": "Skipped: the flat carries its own dark current; with a long flat it shows as a faint fixed pattern.",
   "calline.skip_flat_planet": "Skipped, the usual choice for a planet: stacks keep dust shadows and vignetting, which rarely show on a small disc.",

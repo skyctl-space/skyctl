@@ -3139,6 +3139,7 @@
   "calline.choose_note": "Un master que elijas se aplica a la próxima grabación y a sus apilados solo mientras encaje con estos ajustes; si no encaja, no se aplica ninguno. Automático vuelve al mejor ajuste.",
   "calline.greyed_during_run": "Se está tomando un {kind}: espera a que termine o detenlo.",
   "calline.plan_not_saved": "Guardando tu elección",
+  "calline.skip_default_still_applied": "Un flat de la biblioteca que encaje se sigue usando en tus grabaciones: es solo un consejo. Pulsa Omitir para no usar ninguno.",
   "calline.stage_finding_exposure": "Buscando la exposición",
   "calline.state_chosen": "Elegido por ti",
   "calline.title": "Darks y flats",

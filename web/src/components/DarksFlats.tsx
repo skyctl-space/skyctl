@@ -67,7 +67,7 @@ function WillUse({ s, lib }: { s: Step; lib: Library | null }) {
     return (
       <>
         <p className="cb-use">{t(key)}</p>
-        <p className="hint-text">{t('calline.skip_raw')}</p>
+        <p className="hint-text">{t(s.stillApplied ? 'calline.skip_default_still_applied' : 'calline.skip_raw')}</p>
       </>
     )
   }
@@ -252,7 +252,7 @@ function StepBox({ s, n, lib, status, profile, flat, panel, setPanel, skip, putB
           <div className="cb-actions" role="group" aria-label={name}>
             <button type="button" className={`cb-take${primary && !takeOff ? ' primary' : ''}`} disabled={takeOff} aria-describedby={why ? whyId : undefined} aria-expanded={mine === 'take'} onClick={() => setPanel(mine === 'take' ? null : { kind: s.kind, mode: 'take' })}>{t('calline.take_new')}</button>
             <button type="button" className="cb-choose" disabled={chooseOff} aria-describedby={why ? whyId : undefined} aria-expanded={mine === 'choose'} onClick={() => setPanel(mine === 'choose' ? null : { kind: s.kind, mode: 'choose' })}>{t('calline.choose')}</button>
-            <button type="button" className="cb-skip" disabled={skipOff} aria-describedby={whyLock ? whyId : undefined} onClick={() => { setPanel(null); skip(s.kind, s.state !== 'skipped') }}>{s.state === 'skipped' ? (planetDefault ? t('calline.take_flat_after_all') : t('calline.change')) : t('calline.skip')}</button>
+            <button type="button" className="cb-skip" disabled={skipOff} aria-describedby={whyLock ? whyId : undefined} onClick={() => { setPanel(null); skip(s.kind, s.state !== 'skipped' || s.stillApplied) }}>{s.state === 'skipped' && !s.stillApplied ? (planetDefault ? t('calline.take_flat_after_all') : t('calline.change')) : t('calline.skip')}</button>
           </div>
         )}
         {why && !running && <p className="hint-text cb-why" id={whyId}>{why}</p>}

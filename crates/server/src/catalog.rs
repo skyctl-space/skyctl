@@ -188,14 +188,14 @@ impl Plans {
     fn stored(&self, camera: &str, profile: &str, step: Step) -> Option<Pick> {
         self.0.get(&Self::id(camera, profile))?.get(step.word()).and_then(Pick::from_json)
     }
-    /// The plan in force for a step. Nothing stored is `auto`, except the planet's flat, which starts skipped (most planetary imagers take none);
-    /// `auto` stored on purpose ("take a flat after all") undoes that.
+    /// The plan in force for a step: what the person stored, else `auto`, whatever the profile (only an explicit choice changes what the recorder applies).
     pub fn get(&self, camera: &str, profile: &str, step: Step) -> Pick {
-        self.stored(camera, profile, step).unwrap_or(if profile == "planet" && step == Step::Flat { Pick::Skip } else { Pick::Auto })
+        self.stored(camera, profile, step).unwrap_or(Pick::Auto)
     }
-    /// The steps whose plan is only the profile's default (nothing stored).
+    /// The steps the screen shows as skipped by the profile's default (the planet's flat, when nothing is stored). ADVISORY: the recorder still
+    /// applies a fitting master there, as `auto`; only an explicit Skip stops it.
     pub fn defaulted(&self, camera: &str, profile: &str) -> Vec<&'static str> {
-        Step::ALL.into_iter().filter(|k| self.stored(camera, profile, *k).is_none() && self.get(camera, profile, *k) != Pick::Auto).map(Step::word).collect()
+        if profile == "planet" && self.stored(camera, profile, Step::Flat).is_none() { vec![Step::Flat.word()] } else { vec![] }
     }
     /// The three plans as the API shows them.
     pub fn to_json(&self, camera: &str, profile: &str) -> Value {
@@ -554,10 +554,10 @@ mod tests {
     }
 
     #[test]
-    fn plans_are_kept_per_camera_and_profile_and_the_planets_flat_starts_skipped() {
+    fn plans_are_kept_per_camera_and_profile_and_the_planets_flat_default_is_only_advice() {
         let mut p = Plans::default();
         assert_eq!(p.get("Cam", "sun_ha", Step::Flat), Pick::Auto);
-        assert_eq!(p.get("Cam", "planet", Step::Flat), Pick::Skip);
+        assert_eq!(p.get("Cam", "planet", Step::Flat), Pick::Auto, "the planet's default is advisory: the recorder applies what fits");
         assert_eq!(p.get("Cam", "planet", Step::Dark), Pick::Auto);
         assert_eq!(p.defaulted("Cam", "planet"), vec!["flat"]);
         // saved through the settings file's shape and read back
@@ -568,7 +568,7 @@ mod tests {
         assert_eq!(p.get("Cam", "sun_ha", Step::Dark), Pick::File("calibration/x.ser".into()));
         assert_eq!(p.get("Cam", "moon", Step::Dark), Pick::Auto, "another profile is another plan");
         assert_eq!(p.get("Other", "sun_ha", Step::Dark), Pick::Auto, "another camera is another plan");
-        // taking a flat after all: auto kept on purpose beats the planet's default
+        // taking a flat after all: auto stored on purpose ends the screen's default
         cfg.insert("calibration_plan".into(), p.with("Cam", "planet", Step::Flat, &Pick::Auto));
         let p = Plans::from_config(&cfg);
         assert_eq!(p.get("Cam", "planet", Step::Flat), Pick::Auto);
@@ -588,6 +588,9 @@ mod tests {
         assert_eq!(c["recordings"][0]["dark"]["match"], "skipped");
         assert_eq!(c["recordings"][0]["flat"]["match"], "exact");
         assert_eq!(c["recordings"][1]["dark"]["match"], "exact");
-        assert_eq!(c["recordings"][2]["flat"]["match"], "skipped", "the planet's default");
+        assert_eq!(c["recordings"][2]["flat"]["match"], "exact", "a planet recording with no stored choice gets the flat that fits");
+        cfg.insert("calibration_plan".into(), plans.with(&key().camera, "planet", Step::Flat, &Pick::Skip));
+        let c = build("2026-12-08/x", None, None, None, &[rec("planet")], &l, &Plans::from_config(&cfg), "moon");
+        assert_eq!(c["recordings"][0]["flat"]["match"], "skipped", "an explicit Skip");
     }
 }

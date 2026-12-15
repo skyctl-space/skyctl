@@ -49,8 +49,10 @@ export interface Step {
   cure: Cure | null
   /** The plan says none (the person skipped this step, or the planet's default did: `defaulted`). */
   skipped: boolean
-  /** Only the profile's default decides this step (nothing was chosen): the planet's flat. */
+  /** Only the profile's default shows this step as skipped (nothing was chosen): the planet's flat. Advice for the screen. */
   defaulted: boolean
+  /** Skipped by the default only, and a master that fits exists: the recorder still applies it (only an explicit Skip stops it). */
+  stillApplied: boolean
   /** What stops the actions: a run of calibration frames, or a recording. */
   busy: 'run' | 'recording' | null
   /** Why a not-needed or waiting step is so. */
@@ -94,7 +96,7 @@ export function stepStates(i: LineInput): Step[] {
   const files = lib?.files ?? []
   const entry = (f: string | null | undefined) => (f ? files.find((x) => x.file === f) ?? null : null)
   const plan = planOf(lib)
-  const base = (kind: Kind): Step => ({ kind, state: 'todo', file: null, entry: null, match: null, differs: [], cure: null, skipped: plan[kind] === 'skip', defaulted: !!lib?.plan?.defaulted.includes(kind), busy: i.recording ? 'recording' : i.run ? 'run' : null, why: null })
+  const base = (kind: Kind): Step => ({ kind, state: 'todo', file: null, entry: null, match: null, differs: [], cure: null, skipped: plan[kind] === 'skip' || (plan[kind] === 'auto' && !!lib?.plan?.defaulted.includes(kind)), defaulted: !!lib?.plan?.defaulted.includes(kind) && plan[kind] === 'auto', stillApplied: false, busy: i.recording ? 'recording' : i.run ? 'run' : null, why: null })
   const out: Record<Kind, Step> = { flat: base('flat'), flat_dark: base('flat_dark'), dark: base('dark') }
   if (!i.cameraOpen || !lib) {
     for (const k of KINDS) out[k].state = 'no_camera'
@@ -105,7 +107,7 @@ export function stepStates(i: LineInput): Step[] {
     const s = out[kind]
     const pick = kind === 'dark' ? lib.dark : lib.flat
     const own = chosenFile(plan[kind])
-    if (s.skipped) { s.state = 'skipped'; continue }
+    if (s.skipped) { s.state = 'skipped'; s.stillApplied = s.defaulted && !!pick?.file && (pick.match === 'exact' || pick.match === 'temperature'); continue }
     if (pick?.file && (pick.match === 'exact' || pick.match === 'temperature')) { s.state = own ? 'chosen' : 'ready'; s.file = pick.file; s.entry = entry(pick.file); s.match = pick.match }
     else if (pick?.match === 'pin_not_fitting') {
       // the master the person chose differs from the camera now: nothing is applied (never another one)
@@ -140,8 +142,8 @@ export function stepStates(i: LineInput): Step[] {
   return KINDS.map((k) => out[k])
 }
 
-/** The master of a step is applied to the next recording (ready, or the one the person chose). */
-const uses = (s: Step) => s.state === 'ready' || s.state === 'chosen'
+/** The master of a step is applied to the next recording (ready, the one the person chose, or a fitting one under the planet's advisory skip). */
+const uses = (s: Step) => s.state === 'ready' || s.state === 'chosen' || (s.state === 'skipped' && s.stillApplied)
 
 export type Summary =
   | { key: string; params?: Record<string, string | number> }

@@ -78,18 +78,22 @@ test('skipping the flat is the plan: the recorder applies none, so the step is s
   expect(summary(d, false).key).toBe('calline.summary_flat')
 })
 
-test('the planet starts with its flat skipped (the server says so), and one tap undoes it', () => {
-  const l = lib([dark], dark.file, null, KEY, { flat: 'skip', defaulted: ['flat'] }, { flat: SKIPPED })
-  expect(planOf(l).flat).toBe('skip')
-  const s = stepStates(input(l, { profile: 'planet' }))
+test('the planet shows its flat as skipped by default, which is only advice: a flat that fits is still applied until Skip is chosen', () => {
+  // nothing stored: the plan is auto and `defaulted` names the flat; a flat in the library fits and the recorder still applies it
+  const fits = lib([dark, flatNear], dark.file, flatNear.file, KEY, { defaulted: ['flat'] })
+  const s = stepStates(input(fits, { profile: 'planet' }))
   expect(by(s, 'flat').state).toBe('skipped')
   expect(by(s, 'flat').defaulted).toBe(true)
-  expect(by(s, 'flat_dark').state).toBe('not_needed')
-  expect(by(s, 'dark').state).toBe('ready')
-  // Automatic chosen on purpose: the plan is stored as auto and is no longer a default
-  const back = stepStates(input(lib([dark], dark.file, null, KEY, { flat: 'auto' }), { profile: 'planet' }))
-  expect(by(back, 'flat').state).toBe('todo')
-  expect(by(back, 'flat').defaulted).toBe(false)
+  expect(by(s, 'flat').stillApplied).toBe(true)
+  expect(summary(s, false).key).toBe('calline.summary_dark_flat')
+  // no flat at all: skipped, nothing applied
+  const none = stepStates(input(lib([dark], dark.file, null, KEY, { defaulted: ['flat'] }), { profile: 'planet' }))
+  expect([by(none, 'flat').state, by(none, 'flat').stillApplied, by(none, 'flat_dark').state, by(none, 'dark').state]).toEqual(['skipped', false, 'not_needed', 'ready'])
+  // Automatic stored on purpose ends the advice; an explicit Skip is a real skip
+  expect(by(stepStates(input(lib([dark], dark.file, null, KEY, { flat: 'auto' }), { profile: 'planet' })), 'flat').state).toBe('todo')
+  const hard = stepStates(input(lib([dark, flatNear], dark.file, null, KEY, { flat: 'skip' }, { flat: SKIPPED }), { profile: 'planet' }))
+  expect([by(hard, 'flat').state, by(hard, 'flat').defaulted, by(hard, 'flat').stillApplied]).toEqual(['skipped', false, false])
+  expect(planOf(fits).flat).toBe('auto')
 })
 
 test('a master the person chose is Chosen by you while it fits; when it does not fit nothing is applied and the step says what differs', () => {
