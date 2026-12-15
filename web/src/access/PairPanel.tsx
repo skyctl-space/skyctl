@@ -23,7 +23,7 @@ const grouped = (code: string): string => code.replace(/^(\d{3})(\d{3})$/, '$1 $
  * and `New code`. The grant is always a `device`: there is no choice of role. The code is never put in the page's address or in a log.
  */
 export function PairPanel({ status, onSetPassword, large }: { status?: Status | null; /** no password yet: the way to set one (a code has nothing to pair with) */ onSetPassword?: () => void; /** the wizard on a computer: the QR code is shown at once and bigger */ large?: boolean }) {
-  const { open } = useAuth()
+  const { open, hasPassword } = useAuth()
   const [pairing, setPairing] = useState<Pairing | null>(null)
   const [state, setState] = useState<PairState>('waiting')
   const [device, setDevice] = useState<string | null>(null)
@@ -52,10 +52,10 @@ export function PairPanel({ status, onSetPassword, large }: { status?: Status | 
   }, [cancel])
 
   useEffect(() => {
-    if (open) return // nothing to pair with while the box is open
+    if (!hasPassword) return // nothing to pair with while the box is open (or not yet known)
     void make()
     return () => { cancel(live.current); live.current = null }
-  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hasPassword]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the live "device connected": the status says when the box has the state, polling is the fallback (every 2 s)
   const fromStatus = status?.pairing && pairing && status.pairing.id === pairing.id ? status.pairing.state : null

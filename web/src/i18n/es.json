@@ -3432,5 +3432,7 @@
   "access.unnamed": "Dispositivo sin nombre",
   "access.wrong": "Esa contraseña no es correcta.",
   "access.wrong_tries_left_one": "Esa contraseña no es correcta. Le queda {count} intento y luego una breve espera.",
-  "access.wrong_tries_left_other": "Esa contraseña no es correcta. Le quedan {count} intentos y luego una breve espera."
+  "access.wrong_tries_left_other": "Esa contraseña no es correcta. Le quedan {count} intentos y luego una breve espera.",
+  "setup.step_password": "Protéjala con una contraseña",
+  "setup.step_phone": "Póngala en su teléfono"
 }

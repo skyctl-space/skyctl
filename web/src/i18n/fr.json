@@ -3458,5 +3458,7 @@
   "access.unnamed": "Appareil sans nom",
   "access.wrong": "Ce mot de passe n'est pas correct.",
   "access.wrong_tries_left_one": "Ce mot de passe n'est pas correct. Il vous reste {count} essai, puis une courte attente.",
-  "access.wrong_tries_left_other": "Ce mot de passe n'est pas correct. Il vous reste {count} essais, puis une courte attente."
+  "access.wrong_tries_left_other": "Ce mot de passe n'est pas correct. Il vous reste {count} essais, puis une courte attente.",
+  "setup.step_password": "Protégez-le par un mot de passe",
+  "setup.step_phone": "Mettez-la sur votre téléphone"
 }

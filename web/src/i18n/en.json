@@ -3167,5 +3167,7 @@
   "access.unnamed": "Unnamed device",
   "access.wrong": "That password is not right.",
   "access.wrong_tries_left_one": "That password is not right. You have {count} try left, then a short wait.",
-  "access.wrong_tries_left_other": "That password is not right. You have {count} tries left, then a short wait."
+  "access.wrong_tries_left_other": "That password is not right. You have {count} tries left, then a short wait.",
+  "setup.step_password": "Protect it with a password",
+  "setup.step_phone": "Put it on your phone"
 }

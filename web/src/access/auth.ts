@@ -28,9 +28,9 @@ const listeners = new Set<() => void>()
 const set = (next: Partial<AuthState>) => { state = { ...state, ...next }; listeners.forEach((l) => l()) }
 export const authState = (): AuthState => state
 
-export function useAuth(): AuthState & { role: Role | null; open: boolean } {
+export function useAuth(): AuthState & { role: Role | null; open: boolean; hasPassword: boolean } {
   const s = useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l) } }, () => state)
-  return { ...s, role: s.me?.role ?? (s.hello?.auth === 'open' ? 'admin' : null), open: s.hello?.auth === 'open' }
+  return { ...s, role: s.me?.role ?? (s.hello?.auth === 'open' ? 'admin' : null), open: s.hello?.auth === 'open', hasPassword: s.hello?.auth === 'password' }
 }
 
 /** The result of one call to the auth routes: the status, the body and the wait the box asked for (a 429). */
