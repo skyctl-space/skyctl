@@ -165,7 +165,7 @@ const CHATTER: &[&str] = &[
 /// `mount_tracking_changed` is the mount's own flag noticed by the periodic read: when it is noticed, relative to the decisions around it, depends
 /// on the read; the command that changed it is in the mount ledger.
 /// The others are measurements of the machine (how many there are, and whether there is one at all, depends on its speed).
-const IGNORED: &[&str] = &["sun_predicted", "mount_tracking_changed", "frame_gap", "memory", "engine_stalled", "usb_trouble", "buffer_sized", "frames_dropped", "session_log_stopped", "mount_slew_finished"];
+const IGNORED: &[&str] = &["sun_predicted", "mount_tracking_changed", "frame_gap", "memory", "engine_stalled", "usb_trouble", "buffer_sized", "frames_dropped", "session_log_stopped", "mount_slew_finished", "tracker_reseeded"];
 
 /// The journal of a scenario as a skeleton: one line per decision, in order.
 pub(super) fn event_skeleton(events: &[Value]) -> String {
@@ -184,7 +184,8 @@ pub(super) fn event_skeleton(events: &[Value]) -> String {
         if IGNORED.contains(&kind) { continue }
         if CHATTER.contains(&kind) { chatter.push(kind.to_string()); continue }
         flush(&mut out, &mut chatter);
-        let ctx = format!("guide={} capture={} tracking={}", e["guide"].as_str().unwrap_or("-"), e["capture"].as_str().unwrap_or("-"), e["mount_tracking"].as_bool().map_or("-".into(), |b| b.to_string()));
+        // (the mount's tracking flag is not in it: when the engine notes that it changed, against an event, depends on the mount's read; the ledger has the commands)
+        let ctx = format!("guide={} capture={}", e["guide"].as_str().unwrap_or("-"), e["capture"].as_str().unwrap_or("-"));
         let line = format!("{kind} [{}] {ctx} {}", e["severity"].as_str().unwrap_or("-"), brief(&e["detail"], "", 0));
         // the same decision again and again (a repeating kind) is one line
         if out.last().is_some_and(|l| l.trim_end_matches('+') == line) {
@@ -204,7 +205,20 @@ pub(super) fn mount_trace(entries: &[String]) -> String {
         let e = if e.starts_with("guide ") { "guide*".to_string() } else { e.clone() };
         if out.last() != Some(&e) || !e.ends_with('*') { out.push(e) }
     }
-    out.join("\n") + "\n"
+    // a search that looks again and again (a goto, then the rate and tracking again) is as long as the machine is slow: two or more of the same
+    // three lines in a row are one `(...)*` line
+    let mut k = 0;
+    let mut folded: Vec<String> = Vec::new();
+    while k < out.len() {
+        if k + 5 < out.len() && out[k + 3..k + 6] == out[k..k + 3] && out[k].starts_with("goto") {
+            let block = out[k..k + 3].to_vec();
+            let mut m = k;
+            while m + 3 <= out.len() && out[m..m + 3] == block[..] { m += 3 }
+            folded.push(format!("({} / {} / {})*", block[0], block[1], block[2]));
+            k = m;
+        } else { folded.push(out[k].clone()); k += 1 }
+    }
+    folded.join("\n") + "\n"
 }
 
 /// The camera's ledger: a run of control changes is one line with the controls it touched.
@@ -258,6 +272,7 @@ const HOST_TOP: &[&str] = &[
 const HOST_NESTED: &[(&str, &str)] = &[
     ("camera", "usb"), ("capture", "ram_available_mb"), ("capture", "buffer_mb"), ("capture", "buffer_capacity"), ("capture", "buffer_queued"),
     ("capture", "disk_mb_s"), ("capture", "drive_link_mbps"), ("capture", "drive_mb_s"), ("capture", "direct_io"), ("capture", "dropped"),
+    ("optics", "measured_radius_px"), ("optics", "measured_scale_arcsec_px"), ("optics", "measured_source"), ("optics", "suggested_effective_focal_mm"), ("optics", "suggested_multiplier"), ("optics", "setup"),
     ("mount", "site_time"), ("mount", "info"), ("mount", "link"), ("mount", "link_up"),
 ];
 
