@@ -480,15 +480,18 @@ async fn pairing_is_one_grant_in_two_forms_single_use_and_burned_by_wrong_tries(
     assert_eq!(t.from("10.0.0.24", "POST", "/api/auth/pair", &[], Some(json!({ "secret": qr }))).await.status, StatusCode::BAD_REQUEST);
     assert_eq!(t.from("10.0.0.24", "POST", "/api/auth/pair", &[], Some(json!({ "secret": "no-dot" }))).await.status, StatusCode::BAD_REQUEST);
     assert_eq!(t.from("10.0.0.24", "POST", "/api/auth/pair", &[], Some(json!({}))).await.status, StatusCode::BAD_REQUEST);
-    // five wrong tries from five different addresses burn a waiting grant for everyone, the right code included
+    // five wrong CODES from five different addresses kill the codes of the waiting grants for everyone, the right code included; the QR secret lives
     let made = t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({}))).await.json;
     let (id, code) = (made["id"].as_str().unwrap().to_string(), made["code"].as_str().unwrap().to_string());
     let wrong = if code == "111111" { "111112" } else { "111111" };
     for i in 0..5 {
         assert_eq!(t.from(&format!("10.0.1.{i}"), "POST", "/api/auth/pair", &[], Some(json!({ "code": wrong }))).await.status, StatusCode::BAD_REQUEST);
     }
-    assert_eq!(t.from("10.0.2.1", "POST", "/api/auth/pair", &[], Some(json!({ "code": code }))).await.status, StatusCode::BAD_REQUEST, "burned");
-    assert_eq!(t.browser(&admin, "GET", &format!("/api/auth/pairing/{id}"), None).await.json["state"], "burned");
+    assert_eq!(t.from("10.0.2.1", "POST", "/api/auth/pair", &[], Some(json!({ "code": code }))).await.status, StatusCode::BAD_REQUEST, "the code is dead");
+    let secret = made["qr_url"].as_str().unwrap().split("#pair=").nth(1).unwrap().to_string();
+    let by_qr = t.from("10.0.2.3", "POST", "/api/auth/pair", &[], Some(json!({ "secret": secret, "label": "phone" }))).await;
+    assert_eq!(by_qr.status, StatusCode::OK, "{}", by_qr.text);
+    assert_eq!(t.browser(&admin, "GET", &format!("/api/auth/pairing/{id}"), None).await.json["state"], "used");
     // cancelling
     let made = t.browser(&admin, "POST", "/api/auth/pairing", Some(json!({}))).await.json;
     let id = made["id"].as_str().unwrap();

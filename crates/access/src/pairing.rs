@@ -40,17 +40,26 @@ struct Grant {
     secret_hash: String,
     label: String,
     expires: Instant,
-    wrong: u8,
+    /// Wrong 6-digit codes seen while this grant waited (any address) and wrong QR secrets for it. The two forms are counted APART: anyone on the
+    /// network can type five wrong codes, and that must not also kill the 128-bit secret that only the owner's phone has (review of #507, M1).
+    code_wrong: u8,
+    secret_wrong: u8,
     used: bool,
-    burned: bool,
+    cancelled: bool,
     device: Option<String>,
 }
 
 impl Grant {
+    fn code_dead(&self) -> bool {
+        self.code_wrong >= MAX_WRONG_TRIES
+    }
+    fn secret_dead(&self) -> bool {
+        self.secret_wrong >= MAX_WRONG_TRIES
+    }
     fn state(&self, now: Instant) -> GrantState {
         if self.used {
             GrantState::Used
-        } else if self.burned {
+        } else if self.cancelled || (self.code_dead() && self.secret_dead()) {
             GrantState::Burned
         } else if now >= self.expires {
             GrantState::Expired
@@ -109,18 +118,18 @@ impl Pairing {
         };
         let secret = crate::new_secret()[..22].to_string(); // 22 base64 characters carry 132 bits: a 128-bit secret
         let id = new_id("p_");
-        g.push(Grant { id: id.clone(), code: code.clone(), secret_hash: sha_hex(&secret), label: label.to_string(), expires: now + LIFETIME, wrong: 0, used: false, burned: false, device: None });
+        g.push(Grant { id: id.clone(), code: code.clone(), secret_hash: sha_hex(&secret), label: label.to_string(), expires: now + LIFETIME, code_wrong: 0, secret_wrong: 0, used: false, cancelled: false, device: None });
         Ok(Made { id, code, secret, expires_in: LIFETIME })
     }
 
-    /// Redeems a typed code. A wrong code counts against EVERY waiting grant (nobody says which grant they meant), so five wrong tries from
-    /// any addresses burn them all. One generic failure: the caller cannot tell wrong from expired from burned.
+    /// Redeems a typed code. A wrong code counts against the CODE of every waiting grant (nobody says which grant they meant), so five wrong tries
+    /// from any addresses kill the codes (not the QR secrets). One generic failure: the caller cannot tell wrong from expired from burned.
     pub fn claim_code(&self, code: &str, now: Instant) -> Result<Claimed, ()> {
         let mut g = self.lock();
         let mut hit = None;
         for (i, x) in g.iter().enumerate() {
             // every waiting grant is compared, whatever the answer
-            if ct_eq(x.code.as_bytes(), code.as_bytes()) && x.state(now) == GrantState::Waiting {
+            if ct_eq(x.code.as_bytes(), code.as_bytes()) && x.state(now) == GrantState::Waiting && !x.code_dead() {
                 hit = Some(i);
             }
         }
@@ -131,10 +140,7 @@ impl Pairing {
             }
             None => {
                 for x in g.iter_mut().filter(|x| x.state(now) == GrantState::Waiting) {
-                    x.wrong += 1;
-                    if x.wrong >= MAX_WRONG_TRIES {
-                        x.burned = true;
-                    }
+                    x.code_wrong = x.code_wrong.saturating_add(1);
                 }
                 Err(())
             }
@@ -146,17 +152,14 @@ impl Pairing {
         let mut g = self.lock();
         let h = sha_hex(secret);
         let Some(x) = g.iter_mut().find(|x| x.id == id) else { return Err(()) };
-        if x.state(now) != GrantState::Waiting {
+        if x.state(now) != GrantState::Waiting || x.secret_dead() {
             return Err(());
         }
         if ct_eq(x.secret_hash.as_bytes(), h.as_bytes()) {
             x.used = true;
             Ok(Claimed { id: x.id.clone(), label: x.label.clone() })
         } else {
-            x.wrong += 1;
-            if x.wrong >= MAX_WRONG_TRIES {
-                x.burned = true;
-            }
+            x.secret_wrong = x.secret_wrong.saturating_add(1);
             Err(())
         }
     }
@@ -177,7 +180,7 @@ impl Pairing {
         let mut g = self.lock();
         match g.iter_mut().find(|x| x.id == id && x.state(now) == GrantState::Waiting) {
             Some(x) => {
-                x.burned = true;
+                x.cancelled = true;
                 true
             }
             None => false,
@@ -287,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn five_wrong_codes_from_anywhere_burn_the_grant_even_for_the_right_code() {
+    fn five_wrong_codes_from_anywhere_kill_the_code_and_never_the_qr_secret() {
         let p = Pairing::default();
         let t0 = Instant::now();
         let m = p.make("phone", t0).unwrap();
@@ -297,9 +300,22 @@ mod tests {
         }
         assert_eq!(p.state(&m.id, t0).unwrap().0, GrantState::Waiting);
         assert!(p.claim_code(wrong, t0).is_err());
-        assert_eq!(p.state(&m.id, t0).unwrap().0, GrantState::Burned);
         assert!(p.claim_code(&m.code, t0).is_err(), "the right code after the fifth wrong try");
-        assert!(p.claim_secret(&m.id, &m.secret, t0).is_err(), "the QR secret is burned with it");
+        assert_eq!(p.state(&m.id, t0).unwrap().0, GrantState::Waiting, "the grant is not burned: its QR secret is alive");
+        assert!(p.claim_secret(&m.id, &m.secret, t0).is_ok(), "five wrong codes from anyone must not kill the owner's QR code");
+    }
+
+    #[test]
+    fn a_grant_whose_code_and_secret_are_both_spent_is_burned() {
+        let p = Pairing::default();
+        let t0 = Instant::now();
+        let m = p.make("phone", t0).unwrap();
+        for _ in 0..5 {
+            let _ = p.claim_code("999999x", t0);
+            let _ = p.claim_secret(&m.id, "wrong-secret-wrong-secret", t0);
+        }
+        assert_eq!(p.state(&m.id, t0).unwrap().0, GrantState::Burned);
+        assert!(p.claim_code(&m.code, t0).is_err() && p.claim_secret(&m.id, &m.secret, t0).is_err());
     }
 
     #[test]
@@ -323,7 +339,8 @@ mod tests {
         for _ in 0..5 {
             assert!(p.claim_secret(&a.id, "wrong-secret-wrong-secret", t0).is_err());
         }
-        assert_eq!(p.state(&a.id, t0).unwrap().0, GrantState::Burned);
+        assert!(p.claim_secret(&a.id, &a.secret, t0).is_err(), "five wrong secrets end that secret");
+        assert!(p.claim_code(&a.code, t0).is_ok(), "the code of the same grant was never guessed at");
         assert!(p.claim_secret(&b.id, &b.secret, t0).is_ok());
         assert!(p.claim_secret("p_nothing", &b.secret, t0).is_err());
     }
