@@ -2491,6 +2491,7 @@
   "srv.notice.direct_writes_are_switched_on_but": "Les écritures directes sont activées mais ce disque ne les permet pas ({p}) : enregistrement de la manière normale, par le cache de pages.",
   "srv.notice.dry_run_the_computer_would_be": "Simulation : l'ordinateur serait éteint maintenant (la batterie est presque vide).",
   "srv.notice.dry_run_the_pi_would_be": "Simulation : le Pi serait éteint maintenant.",
+  "srv.notice.guiding_stopped_after_repeated_divergences": "Le guidage s'est arrêté : l'erreur a continué de grandir après les corrections {count} fois en {minutes} minutes, donc la monture ne bouge pas comme le dit la calibration (un retournement du pied, ou une calibration faite sur une mauvaise mesure). Calibrez à nouveau, puis maintenez la position.",
   "srv.notice.interrupted_run_master": "La prise de {what} a été arrêtée après {n} images : un master {what} a été créé avec elles (marqué comme interrompu).",
   "srv.notice.interrupted_run_master_frames_deleted": "La prise de {what} a été arrêtée après {n} images : un master {what} a été créé avec elles (marqué comme interrompu), et les images individuelles ont été supprimées.",
   "srv.notice.interrupted_run_too_few": "La prise de {what} a été arrêtée après {n} images : trop peu pour un master (au moins {min} sont nécessaires).",

@@ -7447,6 +7447,12 @@ impl Engine {
             let why = if b.to_speed > b.from_speed { "the pulses needed were longer than the longest allowed, twice in a row" } else { "the pulses fit again at the lower speed" };
             self.event("guide_boost", json!({ "axis": b.axis, "from_speed": b.from_speed, "to_speed": b.to_speed, "offset_px": b.offset_px, "why": why, "user_speed": self.guide_params.speed, "quality": self.guide_quality() }));
         }
+        // the guider backed off after a divergence (it pauses, then resumes cautiously): a journal event, not a notice
+        let backoffs = if let GuideState::Guiding(g) = &mut self.guide { g.take_backoffs() } else { vec![] };
+        for b in backoffs {
+            self.event("guiding_backoff", json!({ "count": b.count, "pause_s": b.pause_s, "growing_judgements": b.growing_judgements, "last_offset_px": b.last_offset_px, "offset_px": b.offset_px,
+                "resume_strength": b.resume_strength, "corrections_at_reduced_strength": b.corrections_at_reduced_strength, "stop_after": skyctl_tracking::guiding::BACKOFF_STOP_AFTER, "quality": self.guide_quality(), "recent_responses": self.gdiag.recent() }));
+        }
         if diverged {
             let (growing, last_len, trend) = if let GuideState::Guiding(g) = &self.guide { g.divergence_state() } else { (0, None, 0) };
             let (target, offset) = if let GuideState::Guiding(g) = &self.guide { (Some([g.target.x, g.target.y]), g.filtered_error().map(|e| [e.x, e.y])) } else { (None, None) };
@@ -7459,7 +7465,7 @@ impl Engine {
             self.status.guiding.target = None;
             self.status.guiding.error_px = None;
             cmd = Some(GuideCommand::STOP);
-            failure = Some("guiding stopped: the error kept growing after the corrections, so the mount is not moving the way the calibration says (a pier flip, or a calibration made on a bad measurement). Calibrate again, then Hold position.".into());
+            self.notice_key("warning", "notice.guiding_stopped_after_repeated_divergences", &[("count", skyctl_tracking::guiding::BACKOFF_STOP_AFTER.to_string()), ("minutes", (skyctl_tracking::guiding::BACKOFF_WINDOW.as_secs() / 60).to_string())]);
         }
         if let Some(c) = cmd {
             self.pulsing = c != GuideCommand::STOP;
