@@ -223,6 +223,9 @@ pub struct GuidingStatus {
     pub calibration: Option<Calibration>,
     /// When the calibration in use was saved, when it is one restored from an earlier session (the camera may have been turned since).
     pub calibration_from: Option<String>,
+    /// When the saved calibration found at a new session was refused (it may be for the other side of the pier): calibrate before guiding. Absent when none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub calibration_refused: Option<String>,
     pub target: Option<(f64, f64)>,
     pub error_px: Option<f64>,
     /// The target was lost while guiding: pulses are paused and guiding resumes by itself when the limb is found again.
@@ -797,6 +800,9 @@ pub struct FlatsStatus {
     pub flat_dark: Option<String>,
     /// The saved flat could not be read (the drive is away) and is tried again: why. Null when there is nothing pending.
     pub load_error: Option<String>,
+    /// The saved master's file is not on this drive (a new drive or folder): a calm state, not an error. Absent when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub not_on_drive: bool,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -867,6 +873,9 @@ pub struct DarksStatus {
     pub differs: Vec<&'static str>,
     /// The saved dark could not be read (the drive is away) and is tried again: why. Null when there is nothing pending.
     pub load_error: Option<String>,
+    /// The saved master's file is not on this drive (a new drive or folder): a calm state, not an error. Absent when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub not_on_drive: bool,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -1048,13 +1057,13 @@ impl Default for Status {
             session_log: SessionLogStatus { lost_frames: true, lost_saved: 0, enabled: false, lines: 0, frames: 0, bytes: 0, file: None },
             roi: None,
             perf: PerfStatus::default(),
-            darks: DarksStatus { available: false, applied: false, name: None, exposure_us: None, gain: None, matches_camera: false, differs: vec![], load_error: None },
+            darks: DarksStatus { available: false, applied: false, name: None, exposure_us: None, gain: None, matches_camera: false, differs: vec![], load_error: None, not_on_drive: false },
             coronagraph: CoronagraphStatus { enabled: false, scale: 1.03 },
             focus: FocusStatus::default(),
             colour: ColourStatus { mode: "auto", r: 1.0, b: 1.0, applied: [1.0; 3] },
             profile: "sun_ha",
             guide_params: GuideParamsStatus { window_s: 10.0, deadband_px: 3.0, gain: 0.7, speed: 0.2, fast_speed: 0.8, fast_above_px: 20.0, pause_while_recording: false },
-            flats: FlatsStatus { available: false, applied: false, name: None, differs: vec![], flat_dark: None, load_error: None },
+            flats: FlatsStatus { available: false, applied: false, name: None, differs: vec![], flat_dark: None, load_error: None, not_on_drive: false },
             site: None,
             sky_sun: None,
             target: None,
@@ -1080,7 +1089,7 @@ impl Default for Status {
             occluder: None,
             eclipse: None,
             tracking: None,
-            guiding: GuidingStatus { state: "off", calibration: None, calibration_from: None, target: None, error_px: None, held: false, dead_reckoning: false, pulses_capturing: 0, pulses_between: 0, pulses_held: 0, pulses_forced: 0, correction_held: false, last_forced: None },
+            guiding: GuidingStatus { state: "off", calibration: None, calibration_from: None, calibration_refused: None, target: None, error_px: None, held: false, dead_reckoning: false, pulses_capturing: 0, pulses_between: 0, pulses_held: 0, pulses_forced: 0, correction_held: false, last_forced: None },
             capture: CaptureStatus { state: "idle", phase: String::new(), done: 0, total: None, file: None, last_file: None, burst: None, bursts_total: None, next_in_s: None, dropped: 0, buffer_queued: 0, buffer_capacity: 0, buffer_mb: 1024, drive_mb_s: None, drive_link_mbps: None, ram_available_mb: None, disk_mb_s: 0.0, paused: false, paused_reason: None, stopped_early: None, frames_lost: None, eta_s: None, home_when_done: false, direct_io: DirectIoStatus::default(), stopping: None, plan: None, resumes: 0, last_resume: None, resume_pending: None, auto_resume: AutoResumeStatus::default(), calibration: None },
             after_burst: AfterBurstStatus::default(),
             memory: Default::default(),

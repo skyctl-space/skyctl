@@ -105,8 +105,8 @@ export interface Status {
   colour?: { mode: string; r: number; b: number; applied: [number, number, number] }
   session_log?: { lost_frames: boolean; lost_saved: number; enabled: boolean; lines: number; frames: number; bytes: number; file: string | null }
   roi?: { x: number; y: number; width: number; height: number; sensor_width: number; sensor_height: number; limits: { step_x: number; step_y: number; step_w: number; step_h: number; min_w: number; min_h: number } } | null
-  darks?: { available: boolean; applied: boolean; name: string | null; exposure_us: number | null; gain: number | null; matches_camera: boolean; differs: string[] }
-  flats?: { applied: boolean; available: boolean; name: string | null; differs: string[]; flat_dark?: string | null }
+  darks?: { available: boolean; applied: boolean; name: string | null; exposure_us: number | null; gain: number | null; matches_camera: boolean; differs: string[]; load_error?: string | null; not_on_drive?: boolean }
+  flats?: { applied: boolean; available: boolean; name: string | null; differs: string[]; flat_dark?: string | null; load_error?: string | null; not_on_drive?: boolean }
   startup: Startup
   optics: Optics
   camera: CameraStatus | null
@@ -116,7 +116,7 @@ export interface Status {
   /** What the mount itself reports (read back every ~2 s); everything but info and tracking may be null. */
   mount: { info: string; slew_speeds?: number[]; auto_sync_site_time?: boolean; can_search_home?: boolean; can_sync?: boolean; can_set_site_time?: boolean; site_time_sent_unix?: number | null; tracking: boolean; rate?: 'solar' | 'lunar' | 'sidereal'; rate_record_unix?: number | null; pointing_offset?: { side: 'east' | 'west'; dra_deg: number; ddec_deg: number; age_s: number; derived: boolean; old: boolean } | null; pointing_prompt?: string | null; slewing?: boolean | null; at_home?: boolean | null; park?: 'unparked' | 'parking' | 'parked' | null; alt_az?: boolean | null; link?: 'usb' | 'ble' | null; link_up?: boolean; site_time?: MountSiteTime | null; pointing?: { ra_hours: number; dec_deg: number; altitude_deg: number | null; azimuth_deg: number | null; hour_angle_h: number | null; minutes_to_meridian: number | null; age_s: number } | null } | null
   tracking: Tracking | null
-  guiding: { state: 'off' | 'calibrating' | 'guiding'; calibration: Calibration | null; calibration_from?: string | null; target: [number, number] | null; error_px: number | null; held?: boolean; dead_reckoning?: boolean; pulses_capturing?: number; pulses_between?: number; pulses_held?: number; pulses_forced?: number; correction_held?: boolean; last_forced?: string | null }
+  guiding: { state: 'off' | 'calibrating' | 'guiding'; calibration: Calibration | null; calibration_from?: string | null; calibration_refused?: string | null; target: [number, number] | null; error_px: number | null; held?: boolean; dead_reckoning?: boolean; pulses_capturing?: number; pulses_between?: number; pulses_held?: number; pulses_forced?: number; correction_held?: boolean; last_forced?: string | null }
   capture: {
     state: 'idle' | 'single' | 'sequence' | 'bursts' | 'flats' | 'flushing'
     phase: string; done: number; total: number | null; file: string | null; last_file: string | null

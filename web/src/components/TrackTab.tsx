@@ -133,6 +133,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
             {calibrating && <div className="hint-text" role="status">{tx('tracktab.the_mount_is_moving_each')}</div>}
             {calWhy && <div className="gate-why hint-text" id="why-cal">{calWhy}</div>}
             {g?.calibration_from && <div className="hint-text" role="note">{tx('tracktab.this_calibration_is_from_calibration', { calibration_from: g.calibration_from })}</div>}
+            {!calibrated && g?.calibration_refused && <div className="hint-text" role="note">{tx('tracktab.calibrate_before_guiding_other_side', { calibration_refused: g.calibration_refused })}</div>}
             <div className="hint-text">{calibrated ? tx('tracktab.calibrated_mount_directions_ra_moves', { primary_dir: angle(g!.calibration!.primary_dir), secondary_dir: angle(g!.calibration!.secondary_dir) }) : tx('tracktab.teaches_skyctl_which_way_each')}</div>
           </Step>
           <Step tour="hold" done={guiding && hold.ok} warn={guiding && hold.warn} bad={guiding && hold.bad} title={tx('tracktab.hold_position')} state={guiding ? <><ToneIcon tone={hold.ok ? 'ok' : hold.bad ? 'bad' : 'warn'} size={12} /> {hold.ok ? tx('tracktab.holding') : hold.state === 'off_target' ? tx('tracktab.off_target') : hold.state === 'dead_reckoning' ? tx('tracktab.dead_reckoning') : hold.state === 'paused' ? tx('tracktab.paused') : tx('tracktab.target_lost')} · <b className="bignum">{g?.error_px?.toFixed(1) ?? '–'}</b> px</> : tx('tracktab.not_holding')}>

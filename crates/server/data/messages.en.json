@@ -255,7 +255,6 @@
   "notice.the_flat_cover_stopped_answering_it": "The flat cover ({name}) stopped answering ({e}). It is reconnected by itself when it is back.",
   "notice.the_focuser_stopped_answering_it_is": "The focuser ({name}) stopped answering ({e}). It is reconnected by itself when it is back.",
   "notice.the_guiding_calibration_from_is_in": "The guiding calibration from {when} is in use again (same camera, telescope and mount).{extra} Calibrate again if the camera was turned since.",
-  "notice.the_guiding_calibration_from_was_not": "The guiding calibration from {when} was not used: {why}. Calibrate again before guiding.",
   "notice.the_master_could_not_be_saved": "The master {what} could not be saved ({e}), so its individual frames are kept.",
   "notice.the_master_is_saved_but_its": "The master {what} is saved, but its individual frames could not be deleted: {e}.",
   "notice.the_meridian_flip_did_not_turn": "The meridian flip did not turn the mount over after {FLIP_ATTEMPTS} tries: flip it by hand. The mount stops tracking soon after its meridian.",
