@@ -8,7 +8,8 @@ import { useSetting } from '../settings'
 import { useHold } from '../hold'
 import { dms, hms, meridianText, spanText } from './MountPosition'
 import { ExposureBar, useExposureProgress } from './LongExposure'
-import { t as tx, rich } from '../i18n'
+import { t as tx, rich, fmtNumber } from '../i18n'
+import { darkView, darkDeltaText } from '../calline'
 
 /**
  * Overlay widgets on top of the live view: recording, RAM buffer, guiding (with an error sparkline), histogram, and a
@@ -237,6 +238,7 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
     const m = status.mount
     const mountText = !m ? null : m.slewing ? 'slewing' : m.park === 'parked' ? 'parked' : m.tracking ? 'tracking' : m.at_home ? tx('hud.at_home') : 'stopped'
     const flats = status.flats?.applied
+    const dv = darkView(status)
     const shown = previewFps ? Math.min(previewFps, cam.fps) : cam.fps
     out.push(
       <Widget key="strip" id="strip" label={tx('hud.status')} w={w('strip')} api={api}
@@ -250,7 +252,7 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
           {cam.temperature_c != null && <><dt>{tx('hud.sensor')}</dt><dd>{cam.cooler?.on && <Snow />}<b>{cam.temperature_c.toFixed(1)}</b> °C</dd></>}
           {mountText && <><dt>{tx('hud.mount')}</dt><dd><b>{mountText}</b></dd></>}
           <dt>{tx('hud.flat')}</dt><dd className={flats ? 'ok' : 'muted'}><button type="button" className="hud-link" aria-label={tx('hud.flat_opens_flats_and_darks')} onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'flat' }))}>{flats ? 'applied' : 'none'}</button></dd>
-          <dt>{tx('hud.dark')}</dt><dd className={status.darks?.applied ? (status.darks.matches_camera ? 'ok' : 'warn-text') : 'muted'}><button type="button" className="hud-link" aria-label={tx('hud.dark_opens_flats_and_darks')} onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'dark' }))}>{status.darks?.applied ? (status.darks.matches_camera ? 'applied' : 'mismatch') : 'none'}</button></dd>
+          <dt>{tx('hud.dark')}</dt><dd className={dv.tone === 'muted' ? 'muted' : dv.tone === 'ok' ? 'ok' : 'warn-text'}><button type="button" className="hud-link" aria-label={tx('hud.dark_opens_flats_and_darks')} title={dv.temp ? tx('hud.dark_temp_expected', { then: fmtNumber(Math.round(dv.temp.then)), now: fmtNumber(Math.round(dv.temp.now)) }) : undefined} data-dark-view={dv.temp ? 'temperature' : dv.word} onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'dark' }))}>{dv.temp ? tx('hud.dark_applied_temp', { difference: darkDeltaText(dv.temp.delta) }) : dv.word}</button></dd>
         </dl>
       </Widget>,
     )
