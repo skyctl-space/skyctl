@@ -2235,6 +2235,7 @@
   "rehearsalpanel.totality_lasts": "Totality lasts",
   "rehearsalpanel.value_min": "{value} min",
   "remote.addresses": "Addresses",
+  "remote.admin_only": "This page is for the Admin, the person who knows the password. This device is connected as a device, so it can read nothing here and change nothing. Ask the Admin, or sign in with the password.",
   "remote.check_again": "Check again",
   "remote.command_n": "Command {n}",
   "remote.connected_title": "Connected to your tailnet",

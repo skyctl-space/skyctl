@@ -189,3 +189,32 @@ test('a box that is done, a slow status and a phone that said Not now once: the 
   await expect(page.getByTestId('setup-confirm')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('cand-lat')).toContainText('12.5000')
 })
+
+// S3.5: on a secure address (the box's https://<box>.<tailnet>.ts.net served by `tailscale serve`; here localhost, which the browser also counts as
+// secure) the phone's location is asked in place: no detour to the project's location page, no nonce asked of the box, the numbers still wait for Use.
+test('on a secure address the wizard asks for the location in place, with no detour', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: 12.5, longitude: -45.25, accuracy: 30 })
+  await setStep(page, 'location')
+  const asked: string[] = []
+  page.on('request', (r) => { if (/handshake|location\/ping\.txt/.test(r.url())) asked.push(r.url()) })
+  await page.goto('/')
+  await expect(page.getByTestId('setup-place')).toContainText('so there is no detour')
+  await page.getByTestId('setup-use-phone').click()
+  await expect(page.getByTestId('setup-confirm')).toBeVisible()
+  await expect(page.getByTestId('cand-lat')).toContainText('12.5000')
+  await expect(page.getByTestId('cand-lon')).toContainText('-45.2500')
+  expect(asked).toEqual([])
+  // nothing is applied until Use
+  expect((await (await page.request.get('/api/status')).json()).site).toMatchObject({ latitude: 40, longitude: -105 })
+  await page.getByRole('button', { name: 'Use this site' }).click()
+  await expect(page.getByTestId('setup-site')).toContainText('12.5000, -45.2500')
+})
+
+test('on a plain http address the wizard keeps the detour, and says so', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true }) })
+  await setStep(page, 'location')
+  await page.goto('/')
+  await expect(page.getByTestId('setup-place')).toContainText('A phone only shares its location with a secure page')
+  await expect(page.getByTestId('setup-use-phone')).toBeVisible()
+})
