@@ -1,0 +1,161 @@
+import { expect, Page, test } from '@playwright/test'
+import { resetSimulators, stopCapture } from './reset'
+
+// The sheet "Darks and flats": a line of three boxes (Flat, Flat dark, Dark) with Take new, Choose and Skip (docs/project/darks-flats-guided-proposal-2026-12-15.md).
+// On the simulators. Each test uses a gain that nothing in the library was taken at, so what it sees does not depend on the tests before it, and puts everything back.
+
+const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
+const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
+const status = async (page: Page) => (await page.request.get('/api/status')).json()
+const control = async (page: Page, id: string) => ((await status(page)).camera.controls as { id: string; value: number }[]).find((c) => c.id === id)!.value
+
+let gain0 = 0
+test.beforeEach(async ({ page }) => {
+  await resetSimulators(page)
+  gain0 = await control(page, 'gain')
+  // what the line remembers (what fitted before, what was skipped) is kept on the box: start from nothing
+  await put(page, '/ui', { key: 'calibration.ready', value: {} })
+  await put(page, '/ui', { key: 'calibration.skips', value: {} })
+})
+test.afterEach(async ({ page }) => {
+  await put(page, '/camera/control', { id: 'gain', value: gain0 })
+  await put(page, '/ui', { key: 'calibration.ready', value: {} })
+  await put(page, '/ui', { key: 'calibration.skips', value: {} })
+  await put(page, '/ui', { key: 'capture.dark_frames', value: '30' })
+  await stopCapture(page)
+})
+
+const step = (page: Page, kind: 'flat' | 'flat_dark' | 'dark') => page.locator(`[data-step="${kind}"]`)
+async function openFromRecord(page: Page) {
+  await page.goto('/')
+  await page.getByRole('tab', { name: /^Record/ }).click()
+  await page.locator('.rec-row', { hasText: 'Darks and flats' }).click()
+  const dlg = page.getByRole('dialog', { name: 'Darks and flats' })
+  await expect(dlg).toBeVisible()
+  return dlg
+}
+
+test('the Record tab has a Darks and flats row that opens the three boxes in the order you do them', async ({ page }) => {
+  await put(page, '/camera/control', { id: 'gain', value: 311 })
+  const dlg = await openFromRecord(page)
+  const names = await dlg.locator('.cb-main').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+  expect(names).toEqual([expect.stringMatching(/^Step 1: Flat, /), expect.stringMatching(/^Step 2: Flat dark, /), expect.stringMatching(/^Step 3: Dark, /)])
+  // nothing was taken at this gain: the flat and the dark are to do, the flat dark waits for the flat, and the sentence says what the next recording gets
+  await expect(step(page, 'dark')).toHaveAttribute('data-state', 'todo')
+  await expect(step(page, 'flat')).toHaveAttribute('data-state', 'todo')
+  await expect(step(page, 'flat_dark')).toHaveAttribute('data-state', 'after_flat')
+  await expect(dlg.getByTestId('calline-summary')).toHaveText('The next recording gets no dark and no flat.')
+  await expect(step(page, 'flat_dark')).toContainText('Take or choose a flat first.')
+  await expect(step(page, 'flat_dark').getByRole('button', { name: 'Take new' })).toBeDisabled()
+  // the row says the same in a few words
+  await dlg.getByRole('button', { name: 'Done' }).click()
+  await expect(dlg).toHaveCount(0)
+  await expect(page.locator('.rec-row', { hasText: 'Darks and flats' })).toContainText('Dark and flat to take')
+})
+
+test('Camera tab > Manage opens the same sheet, whose Library button opens the old library level', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('tab', { name: /^Camera/ }).click()
+  await page.locator('[data-tour="flats-darks"]').getByRole('button', { name: 'Manage' }).click()
+  await expect(page.getByRole('dialog', { name: 'Darks and flats' })).toBeVisible()
+  await page.getByTestId('calline-library').click()
+  const lib = page.getByRole('dialog', { name: 'Flats and darks' })
+  await expect(lib.getByText('Automatic: newest flat that fits')).toBeVisible()
+  await lib.getByRole('button', { name: 'Back to the steps' }).click()
+  await expect(page.getByRole('dialog', { name: 'Darks and flats' })).toBeVisible()
+})
+
+test('Skip says what it costs, makes the flat dark not needed, and Change undoes it', async ({ page }) => {
+  await put(page, '/camera/control', { id: 'gain', value: 312 })
+  const dlg = await openFromRecord(page)
+  await step(page, 'flat').getByRole('button', { name: 'Skip' }).click()
+  await expect(step(page, 'flat')).toHaveAttribute('data-state', 'skipped')
+  await expect(step(page, 'flat')).toContainText('Skipped: stacks keep dust shadows and vignetting.')
+  await expect(step(page, 'flat')).toContainText('Recordings stay raw')
+  await expect(step(page, 'flat_dark')).toHaveAttribute('data-state', 'not_needed')
+  await expect(step(page, 'flat_dark')).toContainText('Not needed: no flat is used.')
+  await step(page, 'flat').getByRole('button', { name: 'Change' }).click()
+  await expect(step(page, 'flat')).toHaveAttribute('data-state', 'todo')
+  await expect(step(page, 'flat_dark')).toHaveAttribute('data-state', 'after_flat')
+  await expect(dlg).toBeVisible()
+})
+
+test('Choose explains what fits and what does not, and only Automatic can be set', async ({ page }) => {
+  await put(page, '/camera/control', { id: 'gain', value: 313 })
+  // a dark at another gain is in the library after this: it does not fit these settings and says why
+  await put(page, '/camera/control', { id: 'gain', value: 314 })
+  await post(page, '/capture/darks', { frames: 3 })
+  await expect.poll(async () => (await (await page.request.get('/api/calibration')).json()).files.some((f: { kind: string; settings: { gain: number } }) => f.kind === 'dark' && f.settings.gain === 314), { timeout: 60_000 }).toBe(true)
+  await expect.poll(async () => (await status(page)).capture.state, { timeout: 60_000 }).toBe('idle')
+  await put(page, '/camera/control', { id: 'gain', value: 313 })
+  const dlg = await openFromRecord(page)
+  const dark = step(page, 'dark')
+  await expect(dark).toHaveAttribute('data-state', 'todo')
+  await dark.getByRole('button', { name: 'Choose' }).click()
+  const panel = dlg.getByTestId('choose-dark')
+  await expect(panel.getByRole('radio', { name: /Automatic: the best fit/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(panel).toContainText('Nothing fits today: the recorder will use none.')
+  await expect(panel.getByRole('heading', { name: /^Does not fit \(\d+\)$/ })).toBeVisible()
+  const off = panel.locator('.cb-opt.off', { hasText: 'Differs: gain' }).first()
+  await expect(off).toHaveAttribute('aria-disabled', 'true')
+  await expect(off).toContainText('Differs: gain')
+  await expect(off).toContainText('A master that differs is never applied.')
+  await panel.getByRole('button', { name: 'Back' }).click()
+  await expect(panel).toHaveCount(0)
+})
+
+test('Take new a dark: the hands, the frames, then the master is ready and the line says what it will use; a changed gain says what no longer fits and puts it back', async ({ page }) => {
+  await put(page, '/camera/control', { id: 'gain', value: 321 })
+  const dlg = await openFromRecord(page)
+  const dark = step(page, 'dark')
+  await dark.getByRole('button', { name: 'Take new' }).click()
+  const take = dlg.getByTestId('take-dark')
+  await expect(take).toContainText('Put the cap on the telescope.')
+  await take.getByText('More options').click()
+  await take.getByLabel('Dark frames').fill('3')
+  await expect(take).toContainText('3 frames, about')
+  await take.getByRole('button', { name: 'Start dark' }).click()
+  await expect.poll(async () => (await status(page)).capture.state, { timeout: 60_000 }).toBe('idle')
+  await expect(dark).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
+  await expect(dark).toContainText('master of 3 frames')
+  await expect(dlg.getByTestId('calline-summary')).toHaveText('The next recording gets a dark, no flat.')
+  // the gain changes: the dark no longer fits, the status bar says so, and one tap sets the gain back
+  await put(page, '/camera/control', { id: 'gain', value: 322 })
+  await expect(dark).toHaveAttribute('data-state', 'no_longer_fits', { timeout: 15_000 })
+  await expect(dark).toContainText('Taken at gain 321; the camera is at 322.')
+  await expect(page.locator('.sbar-btn')).toContainText('The dark no longer fits: gain')
+  await dark.getByTestId('putback-dark').click()
+  await expect(dark).toHaveAttribute('data-state', 'ready', { timeout: 15_000 })
+  await expect(page.locator('.sbar-btn')).not.toContainText('no longer fits')
+  expect(await control(page, 'gain')).toBe(321)
+})
+
+test('a recording greys every action with its reason, and the sheet still opens', async ({ page }) => {
+  await put(page, '/camera/control', { id: 'gain', value: 323 })
+  await page.goto('/')
+  await page.getByRole('tab', { name: /^Camera/ }).click()
+  await post(page, '/capture/sequence', { name: 'dfrec', frames: 400, format: 'ser' })
+  await expect.poll(async () => (await status(page)).capture.state, { timeout: 15_000 }).toBe('sequence')
+  await page.locator('[data-tour="flats-darks"]').getByRole('button', { name: 'Manage' }).click()
+  const dlg = page.getByRole('dialog', { name: 'Darks and flats' })
+  await expect(dlg.getByTestId('calline-summary')).toHaveText('This recording uses the masters below.')
+  const dark = step(page, 'dark')
+  for (const name of ['Take new', 'Choose', 'Skip']) await expect(dark.getByRole('button', { name })).toBeDisabled()
+  await expect(dark).toContainText('Stop the recording first: a dark or flat needs the cap or the diffuser on the telescope.')
+  await expect(dlg).toContainText('Locked while recording. These choices apply to the next recording.')
+  await stopCapture(page)
+})
+
+test('the page does not scroll with the sheet open, and nothing sticks out of it', async ({ page }) => {
+  await put(page, '/camera/control', { id: 'gain', value: 324 })
+  const dlg = await openFromRecord(page)
+  await step(page, 'dark').getByRole('button', { name: 'Take new' }).click()
+  const m = await page.evaluate(() => ({ sh: document.documentElement.scrollHeight, ch: document.documentElement.clientHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))
+  expect(m.sh).toBeLessThanOrEqual(m.ch)
+  expect(m.sw).toBeLessThanOrEqual(m.cw)
+  const over = await dlg.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return Array.from(el.querySelectorAll<HTMLElement>('.cb-main, .cb-detail, .cb-actions button')).filter((c) => c.getClientRects().length && c.getBoundingClientRect().right > r.right + 1).length
+  })
+  expect(over).toBe(0)
+})

@@ -11,6 +11,9 @@ import { ProminencePair } from './ProminencePair'
 import { LaneEditor, parseLanes, PRESETS } from './BracketLanes'
 import { FilterPick } from './FilterPick'
 import { useSetting } from '../settings'
+import { useLibrary } from './CalibrationModal'
+import { useCalLine } from '../useCalLine'
+import { rowValue } from '../calline'
 import { profileOf, why } from '../profile'
 import { setPlanProblem } from '../messages'
 import { bufferFrames } from '../buffer'
@@ -19,7 +22,7 @@ import { t as tx, rich } from '../i18n'
 const gb = (b: number) => (b >= 1e9 ? tx('recordtab.b_gb', { b: (b / 1e9).toFixed(1) }) : tx('recordtab.b_mb', { b: (b / 1e6).toFixed(0) }))
 
 /** Step 4: record. One recording form: what to record (plain, with a prominence lane, or HDR lanes), then how much and how often. */
-export function RecordTab({ status, goto, openFiles, toCamera }: { status: Status | null; goto: (t: 'more', focus: string) => void; openFiles: (path?: string) => void; toCamera: () => void }) {
+export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }: { status: Status | null; goto: (t: 'more', focus: string) => void; openFiles: (path?: string) => void; toCamera: () => void; /** opens the Darks and flats sheet */ openCalibration: () => void }) {
   const [name, setName] = useSetting('capture.name', '')
   const [kind, setKind] = useSetting<'plain' | 'prominence' | 'hdr'>('capture.kind', 'plain')
   const [format, setFormat] = useSetting<'ser' | 'png' | 'fits'>('capture.format', 'ser')
@@ -36,6 +39,8 @@ export function RecordTab({ status, goto, openFiles, toCamera }: { status: Statu
   const { err, run } = useAction()
   const [sheet, setSheet] = useState<SheetId | null>(null)
   const { data: storage } = useStorage()
+  const lib = useLibrary(status, !!status?.camera)
+  const calLine = useCalLine(status, lib)
   const c = status?.capture
   const cam = status?.camera
   const busy = !!c && (c.state !== 'idle' || !!c.paused || !!c.stopping)
@@ -122,6 +127,7 @@ export function RecordTab({ status, goto, openFiles, toCamera }: { status: Statu
         <ul className="rec-rows" aria-label={tx('recordtab.recording_setup')}>
           <Row title={tx('recordtab.what_to_record')} value={`${kindName}${nm ? ` · ${nm}` : ''}${filterText ? ` · ${filterText}` : ''}`} tour="row-what" onClick={open('what')} />
           <Row title={tx('recordtab.how_much_and_how_often')} value={`${perBurst} · ${howOften}`} tour="row-amount" onClick={open('amount')} />
+          <Row title={tx('calline.row_title')} value={rowValue(calLine.steps)} tour="row-calibration" onClick={openCalibration} />
           <Row title={tx('recordtab.after_each_burst')} value={afterName} tour="after-burst" onClick={open('after')} />
           <Row title={tx('recordtab.saving_to')} value={drive ? (drive.available ? `${drive.label} · ${drive.free != null ? tx('recordtab.free_gb_free', { free: (drive.free / 1e9).toFixed(drive.free >= 1e10 ? 0 : 1) }) : ''}` : tx('recordtab.label_not_available', { label: drive.label })) : '…'} tag={drive?.link_mbps != null && drive.link_mbps >= 5000 ? tx('recordtab.usb_3') : drive?.link_mbps != null ? tx('recordtab.usb_2') : undefined} onClick={open('saving')} />
           <Row title={tx('recordtab.advanced')} value={`${format === 'ser' ? 'SER' : format.toUpperCase()} · ${onFull === 'wait' ? tx('recordtab.never_lose_frames_2') : tx('recordtab.keep_camera_speed_2')}${home ? tx('recordtab.mount_goes_home') : ''}${status.power_off ? tx('recordtab.pi_powers_off') : ''}`} onClick={open('advanced')} />

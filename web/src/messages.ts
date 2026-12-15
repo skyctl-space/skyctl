@@ -2,13 +2,14 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { explainStatus, Status, StorageInfo } from './api'
 import { Saved, sizeText } from './saved'
 import { t as tx } from './i18n'
+import { listText, wordText } from './calline'
 
 /**
  * The status bar's messages: advice or a warning about the equipment or the plan, short enough to read at arm's length, with the long form behind a tap.
  * A chip on the picture is about what you are looking at; a message is about the setup. See docs/project/proposal-record-tab.md.
  */
 export type Severity = 'bad' | 'warn' | 'info'
-export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera'
+export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration'
 export interface Message {
   /** Stable and readable (`drive.usb3`), never derived from the wording. */
   id: string
@@ -36,10 +37,20 @@ export function setPlanProblem(next: { slowDriveSecs: number } | null) {
 }
 export const usePlanProblem = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l) } }, () => plan)
 
+/** A dark or flat that fitted and no longer does (the line of boxes in Darks and flats works it out): the kinds, the settings that differ, and a signature that changes with them. */
+export interface CalProblem { kinds: string[]; words: string[]; sig: string }
+let calProblem: CalProblem | null = null
+export function setCalProblem(next: CalProblem | null) {
+  if ((calProblem?.sig ?? null) === (next?.sig ?? null)) return
+  calProblem = next
+  listeners.forEach((l) => l())
+}
+export const useCalProblem = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l) } }, () => calProblem)
+
 const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
 
 /** All the messages the current state gives rise to, worst first (the order inside a severity is the order below). */
-export function messagesFor(status: Status | null, storage: StorageInfo | null, saved: Saved | null, planProblem: { slowDriveSecs: number } | null = null): Message[] {
+export function messagesFor(status: Status | null, storage: StorageInfo | null, saved: Saved | null, planProblem: { slowDriveSecs: number } | null = null, cal: CalProblem | null = null): Message[] {
   const out: Message[] = []
   if (!status) return out
   const lost = !!status.tracking?.lost
@@ -94,6 +105,10 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     const secs = planProblem.slowDriveSecs
     const t = secs < 90 ? `${Math.round(secs)} s` : tx('messages.secs_min', { secs: (secs / 60).toFixed(1) })
     out.push({ id: 'plan.slow_drive', recordOnly: true, sig: String(Math.round(secs / 10)), severity: 'warn', text: tx('messages.drive_too_slow_buffer_full', { value: t }), detail: tx('messages.at_the_camera_s_full', { value: t }), action: { label: tx('messages.change'), go: 'storage' } })
+  }
+  if (cal) {
+    const setting = listText(cal.words.map(wordText))
+    out.push({ id: 'calibration.no_longer_fits', sig: cal.sig, severity: 'warn', text: tx('calline.msg_no_longer_fits', { count: cal.kinds.length, kind: cal.kinds.length === 1 ? tx(cal.kinds[0] === 'flat' ? 'term.flat' : 'term.dark') : '', setting }), action: { label: tx('messages.change'), go: 'calibration' } })
   }
   const a = status.after_burst
   if (a && a.mode !== 'video' && !a.stacker_connected) out.push({ id: 'stacker.off', sig: a.mode, severity: 'warn', text: tx('messages.stacker_off_bursts_saved_as'), detail: tx('messages.the_stacker_is_not_running'), action: { label: tx('messages.open'), go: 'stacking' } })

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import { api, reportError } from './api'
 import { t } from './i18n'
 
@@ -40,4 +40,21 @@ export function useSetting<T>(key: string, def: T): [T, (v: T) => void] {
   })
   const set = useCallback((v: T) => { setValue(v); cache[key] = v; save(key, v) }, [key])
   return [value, set]
+}
+
+/** A setting that several parts of the page read at once (the Record row, the sheet, the status bar): one value, and every reader hears of a change. */
+const watchers = new Map<string, Set<() => void>>()
+export function setSetting<T>(key: string, value: T) {
+  cache[key] = value
+  save(key, value)
+  watchers.get(key)?.forEach((f) => f())
+}
+export function useSharedSetting<T>(key: string, def: T): [T, (v: T) => void] {
+  const subscribe = useCallback((f: () => void) => {
+    if (!watchers.has(key)) watchers.set(key, new Set())
+    watchers.get(key)!.add(f)
+    return () => { watchers.get(key)?.delete(f) }
+  }, [key])
+  const value = useSyncExternalStore(subscribe, () => (cache[key] === undefined || cache[key] === null ? def : (cache[key] as T)))
+  return [value, useCallback((v: T) => setSetting(key, v), [key])]
 }

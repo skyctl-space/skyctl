@@ -1,0 +1,327 @@
+import { ReactNode, useEffect, useState } from 'react'
+import { api, Status } from '../api'
+import { Field, useAction, ErrorLine } from './ui'
+import { Modal } from './Modal'
+import { Library, LibraryFile, LibraryView, useLibrary } from './CalibrationModal'
+import { baseName, Choice, choices, durationText, Kind, listText, StateId, Step, summary, wordText } from '../calline'
+import { runStarted, useCalLine } from '../useCalLine'
+import { useSetting } from '../settings'
+import { noun, ProfileId } from '../profile'
+import { fmtNumber, t } from '../i18n'
+
+/** The state words, drawn with a shape as well as a word (never colour alone). The keys are quoted here so that `check-i18n` sees them. */
+const STATE_KEY: Record<StateId, string> = {
+  no_camera: 'calline.state_no_camera', ready: 'calline.state_ready', todo: 'calline.state_todo', no_longer_fits: 'calline.state_no_longer_fits', taking: 'calline.state_taking',
+  saving: 'calline.state_saving', skipped: 'calline.state_skipped', after_flat: 'calline.state_after_flat', not_needed: 'calline.state_not_needed',
+}
+const NAME_KEY: Record<Kind, string> = { flat: 'calline.step_flat', flat_dark: 'calline.step_flat_dark', dark: 'calline.step_dark' }
+const TERM_KEY: Record<Kind, string> = { flat: 'term.flat', flat_dark: 'term.flat_dark', dark: 'term.dark' }
+const WHAT_FLAT: Record<ProfileId, string> = { sun_white: 'calline.what_flat_sun_white', sun_ha: 'calline.what_flat_sun_ha', moon: 'calline.what_flat_moon', planet: 'calline.what_flat_planet', other: 'calline.what_flat_other' }
+const SKIP_KEY: Record<Kind, string> = { flat: 'calline.skip_flat', flat_dark: 'calline.skip_flat_dark', dark: 'calline.skip_dark' }
+const CHOOSE_TITLE: Record<Kind, string> = { flat: 'calline.choose_title_flat', flat_dark: 'calline.choose_title_flat_dark', dark: 'calline.choose_title_dark' }
+const START_KEY: Record<Kind, string> = { flat: 'calline.start_flat', flat_dark: 'calline.start_flat_dark', dark: 'calline.start_dark' }
+
+const ms = (us: number) => t('calline.value_ms', { ms: fmtNumber(us / 1000, { maximumFractionDigits: us < 10000 ? 2 : 0 }) })
+const ctl = (status: Status | null, id: string) => status?.camera?.controls.find((c) => c.id === id)?.value
+/** The shape of a state: check, triangle, ring, dash, open arc. */
+function Mark({ state }: { state: StateId }) {
+  const p = { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true, focusable: false, className: `cb-mark ${state}` } as const
+  switch (state) {
+    case 'ready': return <svg {...p}><circle cx="8" cy="8" r="7" fill="currentColor" /><path d="M4.6 8.2l2.4 2.4 4.4-5" fill="none" stroke="var(--mark-ink, #0e0c0b)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    case 'no_longer_fits': return <svg {...p}><path d="M8 1.5L15 14H1z" fill="currentColor" strokeLinejoin="round" stroke="currentColor" strokeWidth="1.2" /><path d="M8 6v4M8 11.6v.4" stroke="var(--mark-ink, #0e0c0b)" strokeWidth="1.8" strokeLinecap="round" /></svg>
+    case 'taking': case 'saving': return <svg {...p}><path d="M8 2a6 6 0 1 1-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+    case 'skipped': case 'not_needed': return <svg {...p}><path d="M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+    case 'after_flat': return <svg {...p}><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M8 4.6V8l2.4 1.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+    default: return <svg {...p}><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeDasharray="3 2.4" /></svg>
+  }
+}
+const Lock = () => <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false" className="cb-lock"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+
+/** What a step shows under its name: what it will apply, or why not. One whole sentence per case. */
+function WillUse({ s, lib, planetDefault }: { s: Step; lib: Library | null; planetDefault: boolean }) {
+  const f = s.entry
+  const name = f ? baseName(f.file) : ''
+  const date = f?.written_utc ? f.written_utc.slice(0, 10) : ''
+  const frames = f?.frames ?? 0
+  if (s.state === 'ready' && f) {
+    const then = f.settings.temp_c, now = lib?.settings?.temp_c
+    return (
+      <>
+        <p className="cb-use">{t(s.busy === 'recording' ? 'calline.in_use' : 'calline.will_use', { name, date, count: frames })}</p>
+        {s.match === 'temperature' && then != null && now != null && <p className="hint-text">{t('calline.temperature_applied', { then: fmtNumber(Math.round(then)), now: fmtNumber(Math.round(now)) })}</p>}
+        {s.kind === 'dark' && lib?.settings?.roi && <p className="hint-text">{t('calline.region_note', { width: lib.settings.roi[2], height: lib.settings.roi[3], x: lib.settings.roi[0], y: lib.settings.roi[1] })}</p>}
+      </>
+    )
+  }
+  if (s.state === 'no_longer_fits' && f) {
+    return (
+      <>
+        <p className="cb-use">{t('calline.was', { name, date })}</p>
+        <p className="hint-text">{s.cure ? t('calline.no_longer_fits_reason', { setting: wordText(s.cure.word), then: settingValue(s.cure.word, s.cure.value), now: settingValue(s.cure.word, nowValue(s.cure.word, lib)) }) : t('calline.no_longer_fits_many', { list: listText(s.differs.map(wordText)) })}</p>
+      </>
+    )
+  }
+  if (s.state === 'skipped') {
+    const key = planetDefault ? 'calline.skip_flat_planet' : SKIP_KEY[s.kind]
+    return (
+      <>
+        <p className="cb-use">{t(key)}</p>
+        <p className="hint-text">{t(s.stillApplied ? 'calline.skip_stage1_still_applied' : 'calline.skip_raw', { kind: t(TERM_KEY[s.kind]) })}</p>
+      </>
+    )
+  }
+  if (s.state === 'after_flat') return <p className="cb-use">{t('calline.why_needs_flat')}</p>
+  if (s.state === 'not_needed') return <p className="cb-use">{t(s.why === 'dark_covers_it' ? 'calline.why_dark_covers_it' : 'calline.why_no_flat_used')}</p>
+  if (s.state === 'no_camera') return <p className="cb-use">{t('calline.why_no_camera')}</p>
+  return <p className="cb-use">{t('calline.will_use_nothing')}</p>
+}
+const settingValue = (word: string, v: number | null) => (v == null ? '?' : word === 'exposure' ? ms(v) : fmtNumber(Math.round(v)))
+const nowValue = (word: string, lib: Library | null) => (word === 'gain' ? lib?.settings?.gain : word === 'offset' ? lib?.settings?.offset : lib?.settings?.exposure_us) ?? null
+
+function WhatToDo({ s, profile, flat, lib }: { s: Step; profile: ProfileId; flat: LibraryFile | null; lib: Library | null }) {
+  if (s.kind === 'flat') return <p className="hint-text">{t(WHAT_FLAT[profile])}</p>
+  if (s.kind === 'flat_dark') return <p className="hint-text">{flat?.flat_exposure_us != null ? t('calline.what_flat_dark', { exposure: ms(flat.flat_exposure_us) }) : t('calline.what_flat_dark_unknown')}</p>
+  const k = lib?.settings
+  return k && k.exposure_us != null ? <p className="hint-text">{t('calline.what_dark', { exposure: ms(k.exposure_us), gain: k.gain != null ? fmtNumber(Math.round(k.gain)) : '?' })}</p> : null
+}
+
+/** Taking it: what to do with your hands, the gauge (flats), how many frames and how long, then Start. */
+function Take({ s, status, profile, flat, onClose }: { s: Step; status: Status | null; profile: ProfileId; flat: LibraryFile | null; onClose: () => void }) {
+  const [flatFrames, setFlatFrames] = useSetting('capture.flat_frames', '50')
+  const [fdFrames, setFdFrames] = useSetting('capture.flat_dark_frames', '20')
+  const [darkFrames, setDarkFrames] = useSetting('capture.dark_frames', '30')
+  const [level, setLevel] = useSetting('capture.flat_level', '50')
+  const { err, busy, run } = useAction()
+  const kind = s.kind
+  const framesText = kind === 'flat' ? flatFrames : kind === 'flat_dark' ? fdFrames : darkFrames
+  const setFrames = kind === 'flat' ? setFlatFrames : kind === 'flat_dark' ? setFdFrames : setDarkFrames
+  const count = Math.max(1, parseInt(framesText, 10) || (kind === 'flat' ? 50 : kind === 'flat_dark' ? 20 : 30))
+  const exp = kind === 'flat_dark' ? flat?.flat_exposure_us ?? null : (ctl(status, 'exposure_us') as number | undefined) ?? null
+  const mean = status?.camera?.mean ?? 0
+  const target = Math.min(90, Math.max(10, parseFloat(level) || 50))
+  const sun = profile === 'sun_white' || profile === 'sun_ha'
+  const start = () => run(async () => {
+    runStarted(kind)
+    if (kind === 'flat') await api('POST', '/capture/flats', { frames: count, level: target / 100 })
+    else if (kind === 'flat_dark') await api('POST', '/capture/flat-darks', { frames: count })
+    else await api('POST', '/capture/darks', { frames: count })
+    onClose()
+  })
+  return (
+    <div className="cb-detail-in" data-testid={`take-${kind}`}>
+      <ol className="cb-hands">
+        {kind === 'flat' ? (
+          <>
+            <li>{t('calline.flat_steps_1', { target: noun(profile) })}</li>
+            <li>{t(sun ? 'calline.flat_steps_2_sun' : 'calline.flat_steps_2_night')}</li>
+            <li>{t('calline.flat_steps_3')}</li>
+          </>
+        ) : (
+          <>
+            <li>{t('calline.dark_steps_1')}</li>
+            <li>{kind === 'flat_dark' ? t('calline.flat_dark_steps_2', { exposure: exp != null ? ms(exp) : '?' }) : t('calline.dark_steps_2')}</li>
+          </>
+        )}
+      </ol>
+      {kind === 'flat' && (
+        <div className="cb-gauge">
+          <progress max={100} value={Math.round(mean * 100)} aria-label={t('calline.flat_level', { mean: Math.round(mean * 100), level: Math.round(target) })} />
+          <div className="hint-text" role="status">{t('calline.flat_level', { mean: Math.round(mean * 100), level: Math.round(target) })}</div>
+        </div>
+      )}
+      <p className="hint-text">{kind === 'flat' ? t('calline.flat_note', { count }) : t('calline.dark_note', { count, duration: exp != null ? durationText((count * exp) / 1e6) : '?' })}</p>
+      <p className="hint-text">{t('calline.keep_note')}</p>
+      <details className="cb-more">
+        <summary>{t('calline.more_options')}</summary>
+        <div className="grid2">
+          <Field label={kind === 'flat' ? t('flats.flat_frames') : kind === 'flat_dark' ? t('flats.flat_dark_frames') : t('darks.dark_frames')}>{(id) => <input id={id} inputMode="numeric" value={framesText} onChange={(e) => setFrames(e.target.value)} />}</Field>
+          {kind === 'flat' && <Field label={t('flats.target_level')}>{(id) => <input id={id} inputMode="numeric" value={level} onChange={(e) => setLevel(e.target.value)} />}</Field>}
+        </div>
+      </details>
+      <div className="btnrow tight">
+        <button type="button" className="grow" onClick={onClose}>{t('calline.cancel')}</button>
+        <button type="button" className="primary grow" disabled={busy} onClick={start}>{t(START_KEY[kind])}</button>
+      </div>
+      <ErrorLine error={err} />
+    </div>
+  )
+}
+
+/** A run of this kind: the progress with its numbers, the stage, and Stop (that says first what it keeps). */
+function Progress({ s, status }: { s: Step; status: Status | null }) {
+  const { err, busy, run } = useAction()
+  const c = status?.capture
+  const total = c?.total ?? 0
+  const done = c?.done ?? 0
+  const exp = (ctl(status, 'exposure_us') as number | undefined) ?? 0
+  const left = exp ? durationText(((Math.max(0, total - done)) * exp) / 1e6) : '?'
+  const text = t('calline.progress', { done, count: total, exposure: exp ? ms(exp) : '?', left })
+  return (
+    <div className="cb-detail-in" data-testid={`run-${s.kind}`}>
+      <progress max={Math.max(total, 1)} value={done} aria-label={text} />
+      <p className="hint-text" role="status">{text}</p>
+      <ul className="cb-stages">
+        <li className={s.state === 'saving' ? 'done' : 'now'}>{t('calline.stage_taking')}</li>
+        <li className={s.state === 'saving' ? 'now' : ''}>{t('calline.stage_saving')}</li>
+      </ul>
+      <p className="hint-text">{t('calline.hold_settings')}</p>
+      <p className="hint-text">{t('calline.stop_keeps')}</p>
+      <div className="btnrow tight"><button type="button" className="danger grow" disabled={busy || s.state === 'saving'} onClick={() => run(() => api('POST', '/capture/stop', {}))}>{t('calline.stop')}</button></div>
+      <ErrorLine error={err} />
+    </div>
+  )
+}
+
+/** Choose: the masters that fit these settings first, with why; the others greyed with what differs. Stage 1 can only set Automatic. */
+function Choose({ s, lib, flatFile, settings, onUseAuto, onClose }: { s: Step; lib: Library | null; flatFile: string | null; settings: string; onUseAuto: () => void; onClose: () => void }) {
+  const rows = choices(lib, s.kind, flatFile)
+  const fits = rows.filter((r) => r.fits), no = rows.filter((r) => !r.fits)
+  const pick = rows.find((r) => r.automatic)
+  const today = pick
+    ? t(s.kind === 'flat' ? 'calline.auto_flat_today' : 'calline.auto_dark_today', { name: baseName(pick.file.file), date: pick.file.written_utc?.slice(0, 10) ?? '' })
+    : t('calline.auto_none')
+  const item = (r: Choice, ok: boolean) => (
+    <li key={r.file.file} role="radio" aria-checked={false} aria-disabled="true" className={`cb-opt${ok ? '' : ' off'}`}>
+      <b>{baseName(r.file.file)}</b> <span className="hint-text">{r.file.written_utc?.slice(0, 10)}{r.file.frames != null ? ` · ${t('calline.frames_count', { count: r.file.frames })}` : ''}</span>
+      {ok
+        ? <div className="cb-checks">{r.checks.map((c) => <span key={c.word} className="cb-check">{t('calline.fits_item', { what: wordText(c.word), value: c.text })}</span>)}</div>
+        : <div className="hint-text">{t('calline.no_fit_reason', { list: listText(r.differs.map(wordText)) })}</div>}
+    </li>
+  )
+  return (
+    <div className="cb-detail-in" data-testid={`choose-${s.kind}`}>
+      <h4 className="cb-h">{t(CHOOSE_TITLE[s.kind])}</h4>
+      <p className="hint-text">{t('calline.choose_intro', { settings })}</p>
+      <ul role="radiogroup" aria-label={t(CHOOSE_TITLE[s.kind])} className="cb-opts">
+        <li role="radio" aria-checked={s.state !== 'skipped'} className="cb-opt auto" tabIndex={0} onClick={onUseAuto} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onUseAuto() } }}>
+          <b>{t('calline.auto_title')}</b>
+          <div className="hint-text">{today}</div>
+        </li>
+      </ul>
+      {fits.length > 0 && <><h4 className="cb-h">{t('calline.fits_group', { count: fits.length })}</h4><ul className="cb-opts" role="radiogroup" aria-label={t('calline.fits_group', { count: fits.length })}>{fits.map((r) => item(r, true))}</ul></>}
+      {no.length > 0 && <><h4 className="cb-h">{t('calline.no_fit_group', { count: no.length })}</h4><ul className="cb-opts" role="radiogroup" aria-label={t('calline.no_fit_group', { count: no.length })}>{no.map((r) => item(r, false))}</ul></>}
+      <p className="hint-text">{t('calline.choose_later')}</p>
+      <div className="btnrow tight"><button type="button" className="grow" onClick={onClose}>{t('calline.back')}</button></div>
+    </div>
+  )
+}
+
+type Panel = { kind: Kind; mode: 'take' | 'choose' }
+
+/** One box of the line: number, name, state (a shape and a word), what it will apply, and Take new, Choose, Skip. */
+function StepBox({ s, n, lib, status, profile, flat, panel, setPanel, setSkip, putBack, children }: {
+  s: Step; n: number; lib: Library | null; status: Status | null; profile: ProfileId; flat: LibraryFile | null
+  panel: Panel | null; setPanel: (p: Panel | null) => void; setSkip: (k: Kind, to: 'skip' | 'use') => void; putBack: (s: Step) => void; children?: ReactNode
+}) {
+  const mine = panel?.kind === s.kind ? panel.mode : null
+  const hasMasters = (lib?.files ?? []).some((f) => (s.kind === 'flat' ? f.kind === 'flat' : f.kind === 'dark'))
+  const running = s.state === 'taking' || s.state === 'saving'
+  const waiting = s.state === 'after_flat' || s.state === 'not_needed' || s.state === 'no_camera'
+  const word = t(STATE_KEY[s.state])
+  const name = t(NAME_KEY[s.kind])
+  const kindWord = t(TERM_KEY[s.kind])
+  // why an action is greyed, written under the buttons (never only a tooltip)
+  const whyTake = s.state === 'no_camera' ? t('calline.why_no_camera') : s.busy === 'recording' ? t('calline.why_recording_take') : s.busy === 'run' ? t('calline.why_wait_run', { kind: kindWord }) : s.state === 'after_flat' ? t('calline.why_needs_flat') : null
+  const whyLock = s.busy === 'recording' ? t('calline.why_recording_locked') : s.busy === 'run' ? t('calline.why_wait_run', { kind: kindWord }) : null
+  const whyChoose = whyLock ?? (waiting ? whyTake : !hasMasters ? t('calline.why_library_empty') : null)
+  const takeOff = !!whyTake || waiting
+  const chooseOff = !!whyChoose || waiting
+  const skipOff = !!whyLock || s.state === 'no_camera' || s.state === 'not_needed' || s.state === 'after_flat'
+  const why = whyTake ?? whyChoose
+  const whyId = `cal-why-${s.kind}`
+  const planetDefault = profile === 'planet' && s.kind === 'flat' && s.state === 'skipped'
+  const primary = s.state === 'todo' || s.state === 'no_longer_fits'
+  return (
+    <div className={`cb cb-${s.state}`} style={{ ['--col' as string]: n }} data-step={s.kind} data-state={s.state}>
+      <section className="cb-main" aria-label={t('calline.step_label', { n, name, state: word })}>
+        <header className="cb-head">
+          <span className="cb-n" aria-hidden="true">{n}</span>
+          <h3 className="cb-name">{name}</h3>
+          <span className="cb-state" data-testid={`state-${s.kind}`}><Mark state={s.state} /><span>{word}</span>{s.busy === 'recording' && <span className="cb-locked"><Lock /><span className="sr-only">{t('calline.state_locked')}</span></span>}</span>
+        </header>
+        <WhatToDo s={s} profile={profile} flat={flat} lib={lib} />
+        <WillUse s={s} lib={lib} planetDefault={planetDefault} />
+        {s.cure && s.state === 'no_longer_fits' && !s.busy && (
+          <div className="btnrow tight"><button type="button" className="grow" onClick={() => putBack(s)} data-testid={`putback-${s.kind}`}>{t('calline.put_back', { setting: wordText(s.cure.word), value: settingValue(s.cure.word, s.cure.value) })}</button></div>
+        )}
+        {!running && (
+          <div className="cb-actions" role="group" aria-label={name}>
+            <button type="button" className={`cb-take${primary && !takeOff ? ' primary' : ''}`} disabled={takeOff} aria-describedby={why ? whyId : undefined} aria-expanded={mine === 'take'} onClick={() => setPanel(mine === 'take' ? null : { kind: s.kind, mode: 'take' })}>{t('calline.take_new')}</button>
+            <button type="button" className="cb-choose" disabled={chooseOff} aria-describedby={why ? whyId : undefined} aria-expanded={mine === 'choose'} onClick={() => setPanel(mine === 'choose' ? null : { kind: s.kind, mode: 'choose' })}>{t('calline.choose')}</button>
+            <button type="button" className="cb-skip" disabled={skipOff} aria-describedby={whyLock ? whyId : undefined} onClick={() => { setPanel(null); setSkip(s.kind, s.state === 'skipped' ? 'use' : 'skip') }}>{s.state === 'skipped' ? (planetDefault ? t('calline.take_flat_after_all') : t('calline.change')) : t('calline.skip')}</button>
+          </div>
+        )}
+        {why && !running && <p className="hint-text cb-why" id={whyId}>{why}</p>}
+        {running && <Progress s={s} status={status} />}
+      </section>
+      {children}
+    </div>
+  )
+}
+
+/** The sheet "Darks and flats": a line of three boxes (Flat, Flat dark, Dark) in the order you do them at the telescope; the Library is its second level. */
+export function DarksFlatsSheet({ status, onClose }: { status: Status | null; onClose: () => void }) {
+  const [level, setLevel] = useState<'line' | 'library'>('line')
+  const [reload, setReload] = useState(0)
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const lib = useLibrary(status, true, reload)
+  const line = useCalLine(status, lib)
+  const { steps, profile } = line
+  const sum = summary(steps, line.recording)
+  const flatStep = steps.find((s) => s.kind === 'flat')!
+  const flatFile = flatStep.state === 'ready' ? flatStep.file : null
+  const flatEntry = flatStep.state === 'ready' ? flatStep.entry : null
+  const running = steps.some((s) => s.state === 'taking' || s.state === 'saving')
+  const { err, run } = useAction()
+  // a recording or a run closes the panels: they are about starting something
+  useEffect(() => { if (line.recording || running) setPanel(null) }, [line.recording, running])
+  const k = lib?.settings
+  const cam = status?.camera
+  const settings = cam && k
+    ? t('calline.for_settings', { camera: cam.name, exposure: k.exposure_us != null ? ms(k.exposure_us) : '?', gain: k.gain != null ? fmtNumber(Math.round(k.gain)) : '?', width: cam.width, height: cam.height, bin: k.binning ?? 1, bits: cam.bits })
+    : ''
+  const putBack = (s: Step) => { if (s.cure) run(() => api('PUT', '/camera/control', { id: s.cure!.control, value: s.cure!.value })) }
+  return (
+    <Modal title={level === 'line' ? t('calline.title') : t('calibrationmodal.flats_and_darks')} onClose={onClose} className="calline-modal">
+      <div className="modal-view">
+        <div className="modal-body">
+          {level === 'library' ? (
+            <>
+              <button type="button" className="quiet back" onClick={() => setLevel('line')}>{t('calline.back_to_line')}</button>
+              <LibraryView status={status} lib={lib} onChanged={() => setReload((n) => n + 1)} />
+            </>
+          ) : (
+            <>
+              {settings && <p className="hint-text cal-for" data-testid="calline-for">{settings}</p>}
+              <p className="calline-summary" role="status" data-testid="calline-summary">{t(sum.key, sum.params)}</p>
+              {line.recording && <div className="locked-line" role="status">{t('calline.why_recording_locked')}</div>}
+              <div className="calline-steps" data-testid="calline-steps">
+                {steps.map((s, i) => (
+                  <StepBox key={s.kind} s={s} n={i + 1} lib={lib} status={status} profile={profile} flat={flatEntry} panel={panel} setPanel={setPanel} setSkip={line.setSkip} putBack={putBack}>
+                    {panel?.kind === s.kind && (
+                      <div className="cb-detail" data-detail={s.kind}>
+                        {panel.mode === 'take'
+                          ? <Take s={s} status={status} profile={profile} flat={flatEntry} onClose={() => setPanel(null)} />
+                          : <Choose s={s} lib={lib} flatFile={flatFile} settings={settings} onUseAuto={() => { line.setSkip(s.kind, 'use'); setPanel(null) }} onClose={() => setPanel(null)} />}
+                      </div>
+                    )}
+                  </StepBox>
+                ))}
+              </div>
+              <ErrorLine error={err} />
+              {status?.camera?.bayer && <p className="hint-text">{t('calline.colour_mosaic')}</p>}
+              {status?.filter_wheel?.filter && <p className="hint-text">{t('calline.through_filter', { filter: status.filter_wheel.filter })}</p>}
+              <p className="hint-text">{t('calline.tracking_note')}</p>
+            </>
+          )}
+        </div>
+        <div className="modal-foot">
+          <div className="btnrow tight">
+            {level === 'line' && <button type="button" className="grow" onClick={() => setLevel('library')} data-testid="calline-library">{t('calline.library')}</button>}
+            <button type="button" className="primary grow" onClick={onClose}>{t('calline.done')}</button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  )
+}
