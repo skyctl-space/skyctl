@@ -35,6 +35,7 @@ import { useWizardOpen } from './setup/state'
 import { useLanguage } from './i18n'
 import { FirstRun, GuidesMenu, Tour, TourLevel } from './components/Tour'
 import { t as tx } from './i18n'
+import { AccessLayer } from './access/AccessLayer'
 
 // the sections of Settings (a deep-sky UI registers its own the same way)
 registerSolarSections()
@@ -242,6 +243,7 @@ export function App() {
       {guide === 'menu' && <GuidesMenu done={tourDone} onStart={startTour} onClose={() => setGuide('none')} />}
       {tour && <Tour levels={tour} setTab={setTab} onLevelDone={finishLevel} onClose={() => setTour(null)} />}
       <Wizard status={status} onTour={() => setGuide('first')} onCamera={() => { markSeen(); setGuide('none'); setTab('camera') }} />
+      <AccessLayer status={status} />
       <SettingsShell mode="solar" status={status} storage={storage} openFiles={openFiles} />
       {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
       {calOpen && <DarksFlatsSheet status={status} onClose={() => setCalOpen(null)} />}

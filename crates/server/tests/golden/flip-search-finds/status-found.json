@@ -60,6 +60,7 @@
     },
     "burst": null,
     "bursts_total": null,
+    "calibration": null,
     "done": "int",
     "eta_s": null,
     "file": null,
@@ -107,11 +108,6 @@
     "name": null
   },
   "eclipse": null,
-  "error": "tracking lost: the picture went dark (a shadow or a cloud over the telescope): n",
-  "error_key": "error.tracking_lost",
-  "error_params": {
-    "why": "the picture went dark (a shadow or a cloud over the telescope): nothing can be m"
-  },
   "filter_wheel": null,
   "flat_cover": null,
   "flats": {
@@ -123,12 +119,6 @@
     "name": null
   },
   "flip": null,
-  "flip_rotation": {
-    "active": false,
-    "rotate_live": false,
-    "rotate_recordings": false,
-    "turned_over_from": null
-  },
   "flip_target": {
     "dec_deg": "float",
     "hour_angle_h": "float",
@@ -175,55 +165,6 @@
     "state": "off",
     "target": null
   },
-  "last_flip": {
-    "attempt": "int",
-    "calibration": "the guiding calibration is unchanged",
-    "ended_in": "settling",
-    "flip_rotation": null,
-    "framing": {
-      "frame_h": "float",
-      "frame_w": "float",
-      "turned_over": false,
-      "x": "float",
-      "y": "float"
-    },
-    "image_turned_over": false,
-    "mount_flags_after": null,
-    "mount_flags_before": null,
-    "mount_hour_angle_h": "float",
-    "post_error_px": null,
-    "pre": {
-      "dec_deg": "float",
-      "frame_h": "float",
-      "frame_w": "float",
-      "lst_hours": "float",
-      "ra_hours": "float",
-      "sun_dec_deg": "float",
-      "sun_ra_hours": "float",
-      "sun_radius": "float",
-      "sun_x": "float",
-      "sun_y": "float",
-      "unix": "float"
-    },
-    "result": "the mount did not turn over but there is no guiding calibration: frame the Sun b",
-    "search": {
-      "found": {
-        "ddec_deg": "float",
-        "dra_deg": "float"
-      },
-      "looks": "int",
-      "of": "int"
-    },
-    "slew_s": "float",
-    "summary": "the mount did NOT turn over; the guiding calibration is unchanged",
-    "target_px": [
-      "float",
-      "float"
-    ],
-    "total_s": "float",
-    "turned_over": false,
-    "turned_over_from": "the picture"
-  },
   "mount": {
     "alt_az": false,
     "at_home": false,
@@ -246,20 +187,6 @@
     "slew_speeds": [],
     "tracking": true
   },
-  "notices": [
-    {
-      "acked": false,
-      "at": "<clock>",
-      "id": "int",
-      "key": "notice.meridian_flip_afterwards",
-      "level": "warning",
-      "params": {
-        "result": "the mount did not turn over but there is no guiding calibration: frame the Sun b",
-        "summary": "the mount did NOT turn over; the guiding calibration is unchanged"
-      },
-      "text": "Meridian flip: the mount did not turn over but there is no guiding calibration: "
-    }
-  ],
   "occluder": null,
   "optics": {
     "binning": 1,
@@ -313,12 +240,5 @@
   "target": {
     "id": "sun",
     "name": "Sun"
-  },
-  "tracking": {
-    "lost": false,
-    "mode": "limb",
-    "radius": "float",
-    "x": "float",
-    "y": "float"
   }
 }
