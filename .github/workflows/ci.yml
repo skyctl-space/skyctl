@@ -202,7 +202,7 @@ jobs:
           name: app
       # The quarantined Rust tests (#[ignore = "quarantined: ..."]; the list and the reasons: docs/project/test-quarantine.md). Add the name of a new one to this line.
       - name: Rust tests in quarantine
-        run: echo "no Rust test is in quarantine now (add the name of one here: cargo test -p skyctl-server -- --ignored <name>)"
+        run: echo "no Rust test is in quarantine now; add the name of one to this line with cargo test -p skyctl-server --ignored NAME"
       - name: Browser tests in quarantine
         run: |
           chmod +x target/release/skyctl-server target/release/skyctl-stack
