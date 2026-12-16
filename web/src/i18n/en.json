@@ -2767,6 +2767,7 @@
   "srv.error.remote.operator_failed": "Tailscale is installed, but this app could not be allowed to drive it: run the command shown on the box",
   "srv.error.remote.refused_while_recording": "a recording is running: wait for it to finish before changing remote access",
   "srv.error.remote.role_invalid": "{role} is not a role: use device or admin",
+  "srv.error.remote.signin_refused": "signing in is only possible while this box is signed out of Tailscale (it says {state}): nothing was changed, so the box stays as it is",
   "srv.error.remote.tailscale_failed": "Tailscale answered: {e}",
   "srv.error.remote.too_many_identities": "at most {max} logins",
   "srv.error.remote.unknown_action": "there is no remote access action called {action}",

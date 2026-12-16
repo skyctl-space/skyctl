@@ -5,8 +5,8 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-# Started on request by the app (the polkit rule of the package lets the service account start the two instances tailscale-install and
-# tailscale-operator, and nothing else); never enabled. The helper takes the instance name as its one argument and refuses any other.
+# Started on request by the app (the polkit rule of the package lets the service account start the three instances tailscale-install,
+# tailscale-operator and tailscale-signin, and nothing else); never enabled. The helper takes the instance name as its one argument and refuses any other.
 Type=oneshot
 ExecStart=/usr/lib/skyctl/skyctl-remote %i
 TimeoutStartSec=900

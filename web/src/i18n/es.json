@@ -2336,6 +2336,7 @@
   "srv.error.remote.operator_failed": "Tailscale está instalado, pero no se pudo permitir que esta aplicación lo maneje: ejecuta el comando que muestra la caja",
   "srv.error.remote.refused_while_recording": "hay una grabación en curso: espera a que termine antes de cambiar el acceso remoto",
   "srv.error.remote.role_invalid": "{role} no es un rol: usa device o admin",
+  "srv.error.remote.signin_refused": "solo se puede iniciar sesión mientras esta caja no tiene sesión en Tailscale (dice {state}): no se cambió nada, así que la caja sigue como está",
   "srv.error.remote.tailscale_failed": "Tailscale respondió: {e}",
   "srv.error.remote.too_many_identities": "como máximo {max} cuentas",
   "srv.error.remote.unknown_action": "no hay ninguna acción de acceso remoto llamada {action}",

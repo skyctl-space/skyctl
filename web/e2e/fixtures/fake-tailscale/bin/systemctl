@@ -7,13 +7,19 @@ S="${FAKE_TS_STATE:?FAKE_TS_STATE is not set}"
 echo "systemctl $*" >> "$S/calls.log"
 case "$1" in
   start)
+    [ "$2" = "--no-block" ] && shift
     case "$2" in
+      *signin*)
+        # the helper's first sign-in: `tailscale up` waits for the person, and `tailscale status` carries the link meanwhile
+        link=$(grep -o 'https://[^ [:space:]]*' "$S/login.txt" | head -1)
+        printf '{"BackendState":"NeedsLogin","AuthURL":"%s","Self":{}}' "$link" > "$S/status.json"
+        echo activating > "$S/active" ;;
       *install*)
         while [ -f "$S/install.hold" ]; do sleep 0.2; done
         if [ -f "$S/install.fail" ]; then echo "Job for $2 failed." >&2; exit 1; fi
         mkdir -p "$S/bin" && cp "$HERE/tailscale" "$S/bin/tailscale" && chmod +x "$S/bin/tailscale" ;;
       *) exit 0 ;;
     esac ;;
-  show) echo 66 ;;
+  show) case "$*" in *ActiveState*) cat "$S/active" 2>/dev/null || echo inactive ;; *) echo 66 ;; esac ;;
   *) exit 1 ;;
 esac
