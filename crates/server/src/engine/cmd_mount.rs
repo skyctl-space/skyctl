@@ -93,4 +93,213 @@ impl Engine {
         self.event("search_home", json!({}));
         Ok(json!({}))
     }
+    pub(super) fn cmd_mount_goto(&mut self, target: String, allow_unsynced_clock: bool, allow_below_horizon: bool) -> Reply {
+        self.require_idle()?;
+        self.require_not_parked()?;
+        if self.mount.is_none() {
+            return Err(crate::msg::keyed("error.no_mount_connected", &[]));
+        }
+        let body = if target == "sun" { None } else { Some(skyctl_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
+        let (_, id, rate) = match body {
+            None => ("the Sun", "sun", TrackingRate::Solar),
+            Some(b) => (b.name(), b.id(), if b == skyctl_tracking::bodies::Body::Moon { TrackingRate::Lunar } else { TrackingRate::Sidereal }),
+        };
+        let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
+        self.refresh_ntp(true);
+        if self.ntp_sync == Some(false) && !allow_unsynced_clock {
+            return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_2", &[("name", crate::msg::term(id))]));
+        }
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let (ra, dec) = match body {
+            None => skyctl_tracking::solar::sun_equatorial(now),
+            Some(b) => skyctl_tracking::bodies::equatorial(b, now, site.latitude, site.longitude),
+        };
+        let (alt, _az) = skyctl_tracking::solar::alt_az(ra, dec, now, site.latitude, site.longitude);
+        if alt < -1.0 && (body.is_none() || !allow_below_horizon) {
+            return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees", &[("name", crate::msg::term(id)), ("alt", format!("{:.0}", alt))]));
+        }
+        self.stop_guiding_quietly();
+        // the mount's own coordinates are off the sky's by what was learned for the side it will take (ADR 0047)
+        let ((ra, dec), pointing_used) = self.with_pointing_offset((ra, dec), now);
+        let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
+        let m = self.mount.as_mut().ok_or("no mount connected")?;
+        let from = match self.mount_pointing {
+            Some((p, at)) if at.elapsed() < Duration::from_secs(10) => Some(p),
+            _ => m.equatorial().ok().flatten(),
+        };
+        m.set_site_time(&st).map_err(s)?;
+        self.site_time_sent = Some(st.unix_secs);
+        let m = self.mount.as_mut().ok_or("no mount connected")?;
+        m.goto_equatorial(ra, dec).map_err(s)?;
+        self.mount_tracking = false; // the mount stops for the slew; tracking is switched on at arrival
+        if let Some(b) = body.filter(|b| *b != skyctl_tracking::bodies::Body::Moon) {
+            self.planet_target = Some(b); // the planet profile's flip follows this one
+            let _ = crate::config::set(self.storage.config_file(), "planet_target", json!(b.id()));
+        }
+        self.goto = Some(GotoState { started: Instant::now(), moved: false, last_check: Instant::now(), target: id, rate, body, attempt: 0, from, to: (ra, dec) });
+        self.sync_ha_ref = Some(hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now, site.longitude), ra)); // the side the mount takes for this target
+        self.event("goto", json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt, "pointing_offset": pointing_used }));
+        Ok(json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt }))
+    }
+    pub(super) fn cmd_mount_sync(&mut self, target: String, allow_unsynced_clock: bool) -> Reply {
+        self.require_not_parked()?;
+        let can = self.mount.as_ref().ok_or("no mount connected")?.can_sync();
+        if !can { return Err(crate::msg::keyed("error.this_mount_s_driver_cannot_sync", &[])); }
+        if self.goto.is_some() || self.flip.is_some() || self.mount_state.slewing == Some(true) || Instant::now() < self.manual_slew_until {
+            return Err(crate::msg::keyed("error.the_mount_is_moving_sync_when", &[]));
+        }
+        let body = if target == "sun" { None } else { Some(skyctl_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
+        let name = match body { None => "the Sun", Some(skyctl_tracking::bodies::Body::Moon) => "the Moon", Some(b) => b.name() };
+        let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
+        self.refresh_ntp(true);
+        if self.ntp_sync == Some(false) && !allow_unsynced_clock {
+            return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_3", &[("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() }))]));
+        }
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let (ra, dec) = match body {
+            None => skyctl_tracking::solar::sun_equatorial(now),
+            Some(b) => skyctl_tracking::bodies::equatorial(b, now, site.latitude, site.longitude),
+        };
+        let (alt, _) = skyctl_tracking::solar::alt_az(ra, dec, now, site.latitude, site.longitude);
+        if alt < 0.0 { return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees_2", &[("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() })), ("alt", format!("{:.0}", alt))])); }
+        // the object has to be in the picture, and on the optical axis (the middle of the sensor: a region of interest is not the axis)
+        let loc = self.status.sun.ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?;
+        let g = self.region_geometry().ok_or("no camera open")?;
+        let (sw, sh) = (g.sensor_w, g.sensor_h);
+        let p = g.to_sensor(loc.pos);
+        let off_px = ((p.x - sw / 2.0).powi(2) + (p.y - sh / 2.0).powi(2)).sqrt();
+        let off_arcmin = self.status.optics.scale_arcsec_per_px.map(|a| off_px * a / 60.0);
+        let (mut ra, mut dec) = (ra, dec);
+        let mut off_centre: Option<f64> = None; // degrees the sync was corrected by for an object off the axis
+        if off_px > 0.08 * sw.min(sh) {
+            let refuse = format!("{name} is {:.0} px{} from the middle of the sensor (the optical axis): centre it first with the pad or Hold position, then sync", off_px, off_arcmin.map_or(String::new(), |a| format!(" ({a:.1}')")));
+            // a mount that reports its guide directions, with a calibration for THIS side of the pier (ADR 0047): the optical axis points at the object's
+            // true position minus where the object is from the axis, and that is what the mount is told
+            let can_correct = self.mount.as_ref().is_some_and(|m| m.guide_sky_signs().is_some()) && self.calibration.is_some();
+            let side = self.pointing_side().filter(|side| can_correct && self.cal_side == Some(*side)).ok_or(refuse)?;
+            let d_frame = Vec2::new((p.x - sw / 2.0) / g.scale, (p.y - sh / 2.0) / g.scale);
+            let (e, n) = self.off_centre_correction(d_frame, off_px, side, "centre it first with the pad or Hold position, then sync")?;
+            (ra, dec) = crate::pointing::apply((ra, dec), -e, -n);
+            off_centre = Some((e * e + n * n).sqrt());
+        }
+        // the meridian rule of the mount's own protocol: not after it has tracked across the meridian since it was positioned
+        let lst = skyctl_tracking::solar::local_sidereal_hours(now, site.longitude);
+        let ha_now = hour_angle_wrapped(lst, ra);
+        if let Some(r) = self.sync_ha_ref {
+            if crossed_meridian(r, ha_now) {
+                return Err(format!("the mount has tracked across the meridian since it was positioned (hour angle {r:+.2} h then, {ha_now:+.2} h now): its pier side may not fit {name}. Do a Go to again first (it chooses the side), then sync"));
+            }
+        }
+        let unknown_side = self.sync_ha_ref.is_none();
+        // how far the mount's own idea of where it points is from the object, before and after
+        let m = self.mount.as_mut().ok_or("no mount connected")?;
+        let before = m.equatorial().ok().flatten().map(|(r, d)| skyctl_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
+        // no limit on how far off the mount was: the owner centres the object by eye and the sync is the answer to "the mount is wrong" (a mount far off after a bad Go to, a wrong clock or epoch); the distance is reported instead
+        let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
+        m.set_site_time(&st).map_err(s)?;
+        self.site_time_sent = Some(st.unix_secs);
+        let m = self.mount.as_mut().ok_or("no mount connected")?;
+        m.sync_equatorial(ra, dec).map_err(s)?;
+        self.sync_ha_ref = Some(ha_now);
+        // a sync changes the mount's own model: what was learned about its offsets no longer holds
+        if !self.pointing.is_empty() {
+            self.pointing.clear();
+            self.save_pointing();
+            self.pointing_used = None;
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        let after = self.mount.as_mut().and_then(|m| m.equatorial().ok().flatten()).map(|(r, d)| skyctl_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
+        self.event("mount_sync", json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "ra_hours": ra, "dec_deg": dec, "side_known": !unknown_side }));
+        let framed = off_centre.map_or(String::new(), |d| format!(", which was {off_px:.0} px off the centre (the sync was corrected by {d:.2} degrees for that)"));
+        self.notice("info", format!("The mount is synced to {name}{framed}{}.", before.map_or(String::new(), |b| if b >= 120.0 { format!(" (its model was {:.1} degrees off)", b / 60.0) } else { format!(" (its model was {b:.1}' off)") })));
+        self.publish();
+        Ok(json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "side_known": !unknown_side }))
+    }
+    pub(super) fn cmd_pointing_offset(&mut self, learn: bool, clear: bool) -> Reply {
+        if clear {
+            self.pointing_prompt_after = None;
+            self.pointing.clear();
+            self.save_pointing();
+            self.pointing_used = None;
+            self.event("pointing_offset_cleared", json!({}));
+            self.publish();
+            return Ok(json!({ "cleared": true }));
+        }
+        if learn {
+            let l = self.learn_pointing(true, Instant::now())?;
+            self.publish();
+            let mut r = json!({ "learned": true, "offset": l.used });
+            if let (Some(o), Some((px, (e, n)))) = (r.as_object_mut(), l.off_centre) {
+                let deg = (e * e + n * n).sqrt();
+                o.insert("off_centre_px".into(), json!(px));
+                o.insert("corrected_deg".into(), json!(deg));
+                o.insert("message".into(), json!(format!("The object was {px:.0} px from the middle of the sensor: the offset was corrected for that by {deg:.2} degrees ({:.2} east, {:.2} north) using the guiding calibration.", e, n)));
+            }
+            return Ok(r);
+        }
+        Err(crate::msg::keyed("error.say_learn_or_clear", &[]))
+    }
+    pub(super) fn cmd_start_flip(&mut self, record_only: bool, restore: bool) -> Reply {
+        self.require_idle()?;
+        self.require_not_parked()?;
+        if self.flip.is_some() || self.goto.is_some() {
+            return Err(crate::msg::keyed("error.a_goto_or_flip_is_already", &[]));
+        }
+        let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let pre = if restore {
+            self.last_flip.as_ref().and_then(|v| v.get("pre")).cloned().ok_or("no recorded position: record one before the flip")?
+        } else {
+            self.snapshot_pre(now_unix)?
+        };
+        if record_only {
+            self.last_flip = Some(json!({ "pre": pre }));
+            let _ = crate::config::set(self.storage.config_file(), "last_flip", self.last_flip.clone().unwrap_or_default());
+            return Ok(json!({ "recorded": true }));
+        }
+        let f = |k: &str| pre.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
+        // the position was recorded for a target (the Sun unless it says otherwise): carry the pointing by that target's own motion
+        let pre_body = pre.get("target").and_then(|v| v.as_str()).and_then(skyctl_tracking::bodies::Body::from_id);
+        let rate = rate_of_body(pre_body);
+        let target_now = self.target_equatorial(Some(pre_body), now_unix).unwrap_or_else(|| skyctl_tracking::solar::sun_equatorial(now_unix));
+        let base = skyctl_tracking::flip::carried_target((f("ra_hours"), f("dec_deg")), (f("sun_ra_hours"), f("sun_dec_deg")), target_now);
+        let mount_ha_h = self.mount_meridian().map(|v| v.0);
+        let (target, flip_offset) = self.flip_target_with_offset(base, target_now, now_unix);
+        self.sync_ha_ref = self.site.map(|st| hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude), target.0)); // the side the mount takes now
+        if let Some(u) = flip_offset { self.event("flip_pointing_offset", json!({ "offset": u })); }
+        let flags_before = self.mount.as_ref().and_then(|m| m.raw_flags());
+        let auto = std::mem::take(&mut self.flip_auto);
+        let was_guiding = matches!(self.guide, GuideState::Guiding(_));
+        self.stop_guiding_quietly();
+        if let Some(st) = self.site {
+            let st = SiteTime { latitude_deg: st.latitude, longitude_east_deg: st.longitude, unix_secs: now_unix as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
+            if self.mount.as_mut().ok_or("no mount connected")?.set_site_time(&st).is_ok() {
+                self.site_time_sent = Some(st.unix_secs);
+            }
+        }
+        self.mount.as_mut().ok_or("no mount connected")?.goto_equatorial(target.0, target.1).map_err(s)?;
+        self.mount_tracking = false;
+        self.last_flip = Some(json!({ "pre": pre, "started_unix": now_unix, "mount_hour_angle_h": mount_ha_h}));
+        self.flip = Some(FlipState { started: Instant::now(), pre, moved: false, last_check: Instant::now(), slew_done_at: None, slew_s: None, phase: "slewing", centre: None, good_since: None, was_guiding, cal_gen: 0, rate,
+            mount_ha_h, turned: None, cal_gen0: self.cal_generation, not_in_view_since: None, flags_before, auto, sent: target, search: None, searched: None });
+        Ok(json!({ "target_ra_hours": target.0, "target_dec_deg": target.1 }))
+    }
+    pub(super) fn cmd_set_flip_rotation(&mut self, rotate_recordings: Option<bool>, rotate_live: Option<bool>) -> Reply {
+        if let Some(on) = rotate_recordings { self.flip_rotate_recordings = on; }
+        if let Some(on) = rotate_live { self.flip_rotate_live = on; }
+        crate::config::set(self.storage.config_file(), "flip_rotation", json!({ "rotate_recordings": self.flip_rotate_recordings, "rotate_live": self.flip_rotate_live }))?;
+        self.event("flip_rotation_settings", json!({ "rotate_recordings": self.flip_rotate_recordings, "rotate_live": self.flip_rotate_live, "active": self.flip_rotation.is_some() }));
+        self.publish();
+        Ok(json!({ "rotate_recordings": self.flip_rotate_recordings, "rotate_live": self.flip_rotate_live, "active": self.flip_rotation.is_some() }))
+    }
+    pub(super) fn cmd_set_auto_flip(&mut self, enabled: bool, record_min: f64, flip_min: f64) -> Reply {
+        if !(1.0..=60.0).contains(&record_min) || !(0.0..=60.0).contains(&flip_min) {
+            return Err(crate::msg::keyed("error.record_1_to_60_minutes_before", &[]));
+        }
+        self.auto_flip = AutoFlip { enabled, record_min, flip_min };
+        if !enabled { self.auto_pre = None; }
+        self.auto_done = false;
+        self.auto_late = false;
+        crate::config::set(self.storage.config_file(), "auto_flip", json!(self.auto_flip))?;
+        Ok(json!({}))
+    }
 }
