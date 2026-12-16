@@ -301,7 +301,6 @@ function Identities({ info, admin, onSaved }: { info: RemoteInfo; admin: boolean
   useEffect(() => { if (!dirty) setRows(Object.entries(saved)) }, [savedKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const owner = info.tailscale.login
   const valid = /^[^@\s]+@[^@\s]+$/.test(login.trim()) && !rows.some(([l]) => l.toLowerCase() === login.trim().toLowerCase())
-  const add = (l: string, r: IdentityRole) => { setRows((x) => [...x, [l.trim(), r]]); setDone(false) }
   const save = async (list: [string, IdentityRole][] = rows) => {
     setBusy(true); setErr(null)
     const r = await putIdentities(Object.fromEntries(list))
@@ -310,6 +309,8 @@ function Identities({ info, admin, onSaved }: { info: RemoteInfo; admin: boolean
     setDone(true)
     await onSaved()
   }
+  // every change is written at once; when the write fails the row stays staged (and the error is written), so nothing is lost
+  const change = (next: [string, IdentityRole][]) => { setRows(next); setDone(false); void save(next) }
   return (
     <section aria-labelledby="rem-ids" data-testid="remote-identities">
       <h2 className="subhead" id="rem-ids">{t('remote.logins_title')}</h2>
@@ -320,16 +321,16 @@ function Identities({ info, admin, onSaved }: { info: RemoteInfo; admin: boolean
           {rows.map(([l, r], i) => (
             <li key={l} className="dev-row" data-testid="remote-login-row">
               <div className="dev-main"><strong>{l}</strong></div>
-              <select aria-label={t('remote.login_role_of', { login: l })} value={r} onChange={(e) => { const v = e.target.value as IdentityRole; setRows((x) => x.map((y, j) => (j === i ? [y[0], v] : y))); setDone(false) }}>
+              <select aria-label={t('remote.login_role_of', { login: l })} value={r} onChange={(e) => { const v = e.target.value as IdentityRole; change(rows.map((y, j) => (j === i ? [y[0], v] : y))) }}>
                 <option value="device">{roleName('device')}</option>
                 <option value="admin">{roleName('admin')}</option>
               </select>
-              <button type="button" className="small" onClick={() => { setRows((x) => x.filter((_, j) => j !== i)); setDone(false) }}>{t('remote.login_remove')}</button>
+              <button type="button" className="small" onClick={() => change(rows.filter((_, j) => j !== i))}>{t('remote.login_remove')}</button>
             </li>
           ))}
         </ul>
         {owner && !rows.some(([l]) => l.toLowerCase() === owner.toLowerCase()) && (
-          <button type="button" className="wide" data-testid="remote-offer-owner" onClick={() => { const next: [string, IdentityRole][] = [...rows, [owner, 'admin']]; setRows(next); void save(next) }}>{t('remote.login_offer_owner', { login: owner })}</button>
+          <button type="button" className="wide" data-testid="remote-offer-owner" onClick={() => change([...rows, [owner, 'admin']])}>{t('remote.login_offer_owner', { login: owner })}</button>
         )}
         <div className="field">
           <label htmlFor="rem-login-in">{t('remote.login_add_label')}</label>
@@ -342,13 +343,13 @@ function Identities({ info, admin, onSaved }: { info: RemoteInfo; admin: boolean
             <option value="admin">{roleName('admin')}</option>
           </select>
         </label>
-        <button type="button" className="wide" data-testid="remote-login-add" disabled={!valid} aria-describedby={!valid && login ? 'rem-add-why' : undefined} onClick={() => { add(login, role); setLogin('') }}>{t('remote.login_add')}</button>
+        <button type="button" className="wide" data-testid="remote-login-add" disabled={!valid || busy} aria-describedby={!valid && login ? 'rem-add-why' : undefined} onClick={() => { change([...rows, [login.trim(), role]]); setLogin('') }}>{t('remote.login_add')}</button>
         {login && !valid && <p className="hint-text gate-why" id="rem-add-why" role="note">{t('remote.login_add_why')}</p>}
         <dl className="settings-facts roles">
           <div><dt>{roleName('admin')}</dt><dd>{t('access.role_admin_text')}</dd></div>
           <div><dt>{roleName('device')}</dt><dd>{t('access.role_device_text')}</dd></div>
         </dl>
-        <button type="button" className="primary wide" data-testid="remote-logins-save" disabled={!dirty || busy} onClick={() => void save()}>{t('remote.logins_save')}</button>
+        {dirty && <button type="button" className="primary wide" data-testid="remote-logins-save" disabled={busy} onClick={() => void save()}>{t('remote.logins_save')}</button>}
       </fieldset>
       {done && !dirty && <p className="hint-text" role="status" data-testid="remote-logins-saved">{t('remote.logins_saved')}</p>}
       <ErrorLine error={err} />

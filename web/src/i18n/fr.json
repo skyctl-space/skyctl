@@ -3606,7 +3606,7 @@
   "remote.login_what": "Se connecter affiche un lien. Ouvrez-le sur n'importe quel appareil, le téléphone est le plus simple, et approuvez ce boîtier dans votre compte Tailscale.",
   "remote.logins_hint": "Une personne qui ouvre l'adresse distante avec un identifiant Tailscale de cette liste entre sans mot de passe, avec le rôle que vous choisissez. Un identifiant absent de la liste n'obtient rien de cette liste et se connecte avec un mot de passe ou un code.",
   "remote.logins_none": "Aucun identifiant n'est encore dans la liste.",
-  "remote.logins_save": "Enregistrer la liste",
+  "remote.logins_save": "Réessayer d'enregistrer",
   "remote.logins_saved": "La liste est enregistrée.",
   "remote.logins_title": "Qui entre avec son identifiant Tailscale",
   "remote.logout": "Se déconnecter de Tailscale",
