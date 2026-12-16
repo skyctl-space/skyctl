@@ -357,6 +357,7 @@ impl Engine {
                         Ok(()) => {
                             self.mount_tracking = true;
                             self.mount_rate = rate;
+                            self.rate_source = RateSource::Set;
                             self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
                         }
                         Err(e) => self.status.error = Some(format!("flip: arrived, but {} tracking could not be switched on: {e}", rate_word(rate))),
@@ -460,7 +461,7 @@ impl Engine {
                             fs.state_errors = 0;
                             fs.moved = fs.moved || st.slewing == Some(true);
                             if st.slewing == Some(false) && (fs.moved || fs.since.elapsed() > Duration::from_secs(8)) {
-                                if m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true)).is_ok() { self.mount_tracking = true; self.mount_rate = rate; self.rate_persisted = None; }
+                                if m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true)).is_ok() { self.mount_tracking = true; self.mount_rate = rate; self.rate_source = RateSource::Set; self.rate_persisted = None; }
                                 return self.finish_flip(res, None);
                             }
                         }
@@ -497,7 +498,7 @@ impl Engine {
                             fs.moved = fs.moved || st.slewing == Some(true);
                             if st.slewing == Some(false) && (fs.moved || fs.since.elapsed() > Duration::from_secs(8)) {
                                 let r = m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true));
-                                if r.is_ok() { self.mount_tracking = true; self.mount_rate = rate; self.rate_persisted = None; }
+                                if r.is_ok() { self.mount_tracking = true; self.mount_rate = rate; self.rate_source = RateSource::Set; self.rate_persisted = None; }
                                 fs.slewing = false;
                                 fs.since = Instant::now();
                                 fs.seen_since = None;

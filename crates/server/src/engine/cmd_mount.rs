@@ -333,6 +333,10 @@ impl Engine {
     }
     pub(super) fn cmd_start_guiding(&mut self, center: bool) -> Reply {
         self.require_ready_to_guide(true)?;
+        // a driver that keeps the tracking rate itself puts its own on the first guide command: never when nobody knows what the mount runs
+        if self.rate_source == RateSource::Unknown && self.mount_tracking {
+            return Err(crate::msg::keyed("error.the_tracking_rate_of_this_mount_is_not_known", &[]));
+        }
         let pos = if center {
             let f = self.last_frame.as_ref().ok_or("no frame received yet")?;
             Vec2::new(f.width as f64 / 2.0, f.height as f64 / 2.0)

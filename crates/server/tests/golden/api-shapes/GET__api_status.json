@@ -248,6 +248,7 @@
       "pointing_offset": "null",
       "pointing_prompt": "null",
       "rate": "string",
+      "rate_source": "string",
       "slew_speeds": [],
       "tracking": "bool"
     },

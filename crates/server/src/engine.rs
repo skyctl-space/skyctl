@@ -163,6 +163,8 @@ pub struct Engine {
     mount_tracking: bool,
     /// The rate the mount tracks at (or will when tracking is switched on): the Sun's unless a Go to or the user chose another.
     mount_rate: TrackingRate,
+    /// Where `mount_rate` comes from (`RateSource`).
+    rate_source: RateSource,
     /// The rate last written to the record (`persist_mount_rate`), to write it only when it changes.
     rate_persisted: Option<TrackingRate>,
     /// The rate and the time of the app's own record it was restored from after a connect, while it still stands.
@@ -879,6 +881,7 @@ impl Engine {
                 let m = self.mount.as_mut().ok_or("no mount connected")?;
                 m.set_tracking_rate(want).map_err(s)?;
                 self.mount_rate = want;
+                self.rate_source = RateSource::Set;
                 self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
                 // some mounts start tracking when given a rate: put it back
                 if !was_on && m.state().ok().and_then(|st| st.tracking) == Some(true) {
@@ -890,12 +893,16 @@ impl Engine {
                 if enabled {
                     self.require_not_parked()?;
                 }
-                // switching tracking on keeps the rate the mount was last given (a Go to Saturn leaves it sidereal), unless one is asked for
+                // switching tracking on keeps the rate the mount was last given (a Go to Saturn leaves it sidereal), unless one is asked for; a rate nobody knows is not guessed
+                if enabled && rate.is_none() && self.rate_source == RateSource::Unknown {
+                    return Err(crate::msg::keyed("error.the_tracking_rate_of_this_mount_is_not_known", &[]));
+                }
                 let want = rate.unwrap_or(self.mount_rate);
                 let m = self.mount.as_mut().ok_or("no mount connected")?;
                 if enabled {
                     m.set_tracking_rate(want).map_err(s)?;
                     self.mount_rate = want;
+                    self.rate_source = RateSource::Set;
                 }
                 m.set_tracking(enabled).map_err(s)?;
                 self.mount_tracking = enabled;
@@ -1204,7 +1211,7 @@ impl Engine {
                     self.pending_mount = None;
                     if self.mount.is_none() && self.startup.mount.is_some() {
                         self.adopt_mount(m);
-                        log::info!("reconnected mount over Bluetooth (tracking stays off)");
+                        log::info!("reconnected mount over Bluetooth ({})", self.connected_summary());
                         self.event("mount_reconnected", json!({ "driver": "bluetooth" }));
                         self.clear_lost_mount_message();
                         changed = true;
@@ -1228,7 +1235,7 @@ impl Engine {
                     if spawned.is_ok() { self.pending_mount = Some(rx); }
                 } else {
                 match self.connect_mount(&driver, device.as_deref()) {
-                    Ok(()) => { log::info!("reconnected mount {driver} {device:?} (tracking stays off)"); self.event("mount_reconnected", json!({ "driver": driver })); self.clear_lost_mount_message(); changed = true; }
+                    Ok(()) => { log::info!("reconnected mount {driver} {device:?} ({})", self.connected_summary()); self.event("mount_reconnected", json!({ "driver": driver })); self.clear_lost_mount_message(); changed = true; }
                     Err(e) => log::debug!("auto mount {driver}: {e}"),
                 }
                 }

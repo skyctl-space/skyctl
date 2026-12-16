@@ -3372,5 +3372,8 @@
   "vocab.best_frames_stack": "Best frames + stack",
   "vocab.keep_video": "Keep video",
   "vocab.stack_only": "Stack only",
-  "vocab.video_stack": "Video + stack"
+  "vocab.video_stack": "Video + stack",
+  "aimtab.tracking_rate_unknown": "Tracking, rate unknown",
+  "aimtab.the_rate_is_not_known_choose": "This mount was already tracking when SkyCtl found it, it cannot say at what rate, and SkyCtl has no record of one. Choose a rate to set it.",
+  "srv.error.the_tracking_rate_of_this_mount_is_not_known": "the tracking rate of this mount is not known (it was already tracking when SkyCtl found it, and it cannot say at what rate): choose a rate first (Solar, Lunar or Sidereal)"
 }

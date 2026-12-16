@@ -626,6 +626,9 @@ impl<P: Port> Mount for SkyWatcher<P> {
         Ok(())
     }
 
+    /// The rate on record for a board found tracking: remembered, nothing sent (the running speed is not touched until the owner or the guider changes it).
+    fn adopt_tracking_rate(&mut self, rate: TrackingRate) { self.rate = rate; }
+
     /// Takes effect at once when the mount is tracking (a new timer preset), otherwise at the next start.
     fn set_tracking_rate(&mut self, rate: TrackingRate) -> Result<()> {
         self.rate = rate;
