@@ -169,6 +169,16 @@ impl Mount for SimMount {
         Ok(())
     }
 
+    /// Exact: the image moves by the guide speed times the length, at once (no clock, no stop to arrive late).
+    fn pulse_guide(&mut self, axis1_ms: i32, axis2_ms: i32, rate: RadPerSec) -> Result<()> {
+        if (axis1_ms != 0 || axis2_ms != 0) && !self.tracking {
+            return Err(skyctl_core::Error::Mount("cannot guide when tracking is disabled".into()));
+        }
+        let m = rate.0.abs() / SIDEREAL_RATE.0;
+        self.sky.pulse(m * axis1_ms as f64 / 1000.0, m * axis2_ms as f64 / 1000.0);
+        Ok(())
+    }
+
     fn slew(&mut self, axis: Axis, speed: SlewSpeed) -> Result<()> {
         let mult = match speed {
             SlewSpeed::Specific(s) => s.0 / SIDEREAL_RATE.0,
@@ -202,6 +212,28 @@ fn now_unix() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_timed_pulse_moves_the_image_by_exactly_rate_times_length() {
+        let sky = SimSky::default();
+        let mut m = SimMount::new(sky.clone());
+        assert!(m.pulse_guide(1000, 0, RadPerSec(0.5 * SIDEREAL_RATE.0)).is_err(), "needs tracking");
+        m.set_tracking(true).unwrap();
+        let moved = |m: &mut SimMount, a: i32, b: i32| {
+            let o0 = sky.offset();
+            m.pulse_guide(a, b, RadPerSec(0.5 * SIDEREAL_RATE.0)).unwrap();
+            let o1 = sky.offset();
+            ((o1.x - o0.x), (o1.y - o0.y))
+        };
+        let (x1, y1) = moved(&mut m, 1000, 0);
+        let (x2, y2) = moved(&mut m, 2000, 0);
+        let (xr, yr) = moved(&mut m, -1000, 0);
+        assert!(x1.hypot(y1) > 0.1, "it moved");
+        assert!((x2.hypot(y2) / x1.hypot(y1) - 2.0).abs() < 0.01, "twice as long, twice as far");
+        assert!((xr + x1).abs() < 0.01 * x1.abs().max(y1.abs()) + 1e-6 && (yr + y1).abs() < 0.01 * x1.abs().max(y1.abs()) + 1e-6, "the sign is the direction");
+        let (x0, y0) = moved(&mut m, 0, 0);
+        assert!(x0.abs() < 1e-3 && y0.abs() < 1e-3, "0 ms moves nothing");
+    }
 
     #[test]
     fn the_hook_sets_what_the_simulated_mount_reports_and_a_sync_corrects_it() {

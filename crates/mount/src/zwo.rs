@@ -40,6 +40,12 @@ fn guide_active_flag(flags: &[u8]) -> bool {
 /// A pulse's stop series is being confirmed: 0 = waiting for the first read, 1 = the series was sent again, 2 = it was sent a second time.
 struct PulseWatch { stage: u8, due: Instant, stop_at: Instant, started: Instant }
 
+/// The longest timed guide pulse the mount is given in one command (its own cap, `GUIDE_PULSE_MS`); a longer `pulse_guide` goes in chunks.
+const MAX_PULSE_CHUNK_MS: u32 = 3000;
+
+/// A timed pulse of ours that is running (`Mount::pulse_guide`): when the chunk in the mount ends, and what is left to send per axis (signed ms).
+struct TimedPulse { end: Instant, left: [i32; 2], started: Instant }
+
 /// Guide pulse length requested from the mount; the engine re-issues commands, so this is a safety bound.
 const GUIDE_PULSE_MS: &str = "3000";
 
@@ -88,6 +94,8 @@ pub struct Zwo<P: Read + Write + Send> {
     last_move_cmd: Option<Instant>,
     last_stop_cmd: Option<Instant>,
     pulse_open: bool,
+    /// A timed pulse (`pulse_guide`) in the mount; its end and its next chunk are handled in `pulse_watch`.
+    timed: Option<TimedPulse>,
     watch: Option<PulseWatch>,
     stuck: u32,
     notes: Vec<MountNote>,
@@ -142,7 +150,7 @@ impl<P: Read + Write + Send> Zwo<P> {
             Err(_) => false,
         };
         Ok(Zwo { port, model, device: device.into(), tracking, link_kind, link_alive, place_unreadable: false, last_flags: None,
-            last_move_cmd: None, last_stop_cmd: None, pulse_open: false, watch: None, stuck: 0, notes: Vec::new(), active_polls: 0, runaway_tries: 0, last_not_ours: None, own_slew: None })
+            last_move_cmd: None, last_stop_cmd: None, pulse_open: false, timed: None, watch: None, stuck: 0, notes: Vec::new(), active_polls: 0, runaway_tries: 0, last_not_ours: None, own_slew: None })
     }
 
     fn cmd(&mut self, c: &str) -> Result<()> {
@@ -153,6 +161,42 @@ impl<P: Read + Write + Send> Zwo<P> {
     fn stop_series(&mut self) -> Result<()> {
         for c in [":Mge0000#", ":Mgw0000#", ":Mgn0000#", ":Mgs0000#"] { self.cmd(c)?; }
         Ok(())
+    }
+
+    /// Sends the next chunk of the timed pulse (at most `MAX_PULSE_CHUNK_MS` per axis) and sets when it runs out.
+    fn send_timed_chunk(&mut self, now: Instant) -> Result<()> {
+        let Some(t) = self.timed.as_mut() else { return Ok(()) };
+        let mut sent = [0u32; 2];
+        let mut cmds = Vec::new();
+        for (i, (plus, minus)) in [('e', 'w'), ('n', 's')].into_iter().enumerate() {
+            let v = t.left[i];
+            if v == 0 { continue; }
+            let chunk = v.unsigned_abs().min(MAX_PULSE_CHUNK_MS);
+            sent[i] = chunk;
+            t.left[i] = v.signum() * (v.unsigned_abs() - chunk) as i32;
+            cmds.push(format!(":Mg{}{:04}#", if v > 0 { plus } else { minus }, chunk));
+        }
+        t.end = now + Duration::from_millis(sent[0].max(sent[1]) as u64);
+        for c in cmds {
+            if let Err(e) = self.cmd(&c) { self.timed = None; self.pulse_open = false; return Err(e); }
+        }
+        self.last_move_cmd = Some(Instant::now());
+        Ok(())
+    }
+
+    /// Called every turn: a timed pulse whose chunk has run out gets its next chunk, or ends (the guide flag is then read as after a stop series).
+    fn timed_pulse_step(&mut self, now: Instant) {
+        let Some(t) = self.timed.as_ref() else { return };
+        if now < t.end { return; }
+        if t.left != [0, 0] {
+            let _ = self.send_timed_chunk(now);
+            return;
+        }
+        let started = t.started;
+        self.timed = None;
+        self.pulse_open = false;
+        self.last_stop_cmd = Some(now);
+        self.watch = Some(PulseWatch { stage: 0, due: now + PULSE_CHECK_1, stop_at: now, started });
     }
 
     fn begin_own_slew(&mut self, limit: Duration) {
@@ -221,6 +265,7 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
     /// (which does not change tracking), and say so. A clear flag at the first read ends the check: one read (about 75 ms over Bluetooth) per pulse.
     fn pulse_watch(&mut self, now: Instant) -> Vec<MountNote> {
         let mut out = std::mem::take(&mut self.notes);
+        self.timed_pulse_step(now);
         let Some(w) = self.watch.as_ref() else { return out };
         if now < w.due { return out; }
         let (stage, stop_at, started) = (w.stage, w.stop_at, w.started);
@@ -457,6 +502,27 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
         Ok(())
     }
 
+    /// A guide pulse the MOUNT ends: `:Mg<e|w|n|s><ms>#` with the real length (the AM3's own cap is 3000 ms, so a longer one goes in chunks of at most
+    /// 3000 ms, the next one sent from `pulse_watch` when the previous one has run out). No stop series is sent at the end: the mount ends
+    /// the move, and what ZWO's firmware did in the 2026-12-15 incident is still watched: when a pulse (or its last chunk) has run out, `pulse_watch`
+    /// reads the guide flag at +0.4 s and, if it is still on, sends the stop series again (the stuck-pulse window, kept as it is for `guide`).
+    /// While a timed pulse runs `pulse_open` is set, so the runaway guard does not take it for a move that does not end. An axis with 0 ms is left
+    /// alone (no stop is sent, so a pulse running there is not cut). The guide rate is `:Rg<x>#` as in `guide` (clamped to 0.1 to 0.9 sidereal),
+    /// sent once before the first chunk. Length resolution below 100 ms and the real effect of `:Mge<short>#` on a real AM3 are NOT measured (spike P).
+    fn pulse_guide(&mut self, axis1_ms: i32, axis2_ms: i32, rate: RadPerSec) -> Result<()> {
+        if axis1_ms == 0 && axis2_ms == 0 { return Ok(()); }
+        if !self.tracking {
+            return Err(Error::Mount("cannot guide when tracking is disabled".into()));
+        }
+        let mult = (rate.0.abs() / SIDEREAL_RATE.0).clamp(0.1, 0.9);
+        self.cmd(&format!(":Rg{mult:.1}#"))?;
+        let now = Instant::now();
+        self.watch = None; // a new pulse: the flag is expected to be on
+        self.pulse_open = true;
+        self.timed = Some(TimedPulse { end: now, left: [axis1_ms, axis2_ms], started: now });
+        self.send_timed_chunk(now)
+    }
+
     fn slew(&mut self, axis: Axis, speed: SlewSpeed) -> Result<()> {
         if speed.is_zero() {
             self.own_slew = None;
@@ -479,6 +545,7 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
     }
 
     fn stop(&mut self) -> Result<()> {
+        self.timed = None;
         self.cmd(":Q#")
     }
 }
@@ -708,6 +775,62 @@ mod tests {
         m.port.written.clear();
         m.guide(RadPerSec(5.0 * SIDEREAL_RATE.0), RadPerSec(0.0)).unwrap();
         assert!(m.port.written.contains(":Rg0.9#"));
+    }
+
+    #[test]
+    fn a_timed_pulse_is_the_mounts_own_command_with_the_real_length_and_no_stop() {
+        let mut m = mount("1");
+        m.set_tracking(true).unwrap();
+        m.port.written.clear();
+        m.pulse_guide(-640, 250, RadPerSec(0.5 * SIDEREAL_RATE.0)).unwrap();
+        assert_eq!(m.port.written, ":Rg0.5#:Mgw0640#:Mgn0250#", "rate once, each axis its length, no stop, nothing for an axis with 0 ms");
+        m.port.written.clear();
+        m.pulse_guide(0, 50, RadPerSec(0.5 * SIDEREAL_RATE.0)).unwrap();
+        assert_eq!(m.port.written, ":Rg0.5#:Mgn0050#");
+        m.port.written.clear();
+        m.pulse_guide(0, 0, RadPerSec(0.5 * SIDEREAL_RATE.0)).unwrap();
+        assert_eq!(m.port.written, "");
+        let mut m = mount("");
+        assert!(m.pulse_guide(100, 0, RadPerSec(0.5 * SIDEREAL_RATE.0)).is_err(), "not tracking");
+        assert_eq!(m.port.written, ":GVP#:GU#");
+    }
+
+    #[test]
+    fn a_timed_pulse_longer_than_3000_ms_goes_in_chunks_of_at_most_3000() {
+        let mut m = mount("1");
+        m.set_tracking(true).unwrap();
+        m.port.written.clear();
+        m.pulse_guide(7000, -1000, RadPerSec(0.5 * SIDEREAL_RATE.0)).unwrap();
+        assert_eq!(m.port.written, ":Rg0.5#:Mge3000#:Mgs1000#");
+        // nothing more is sent before the chunk has run out
+        m.port.written.clear();
+        let t0 = Instant::now();
+        m.pulse_watch(t0);
+        assert_eq!(m.port.written, "");
+        m.pulse_watch(t0 + Duration::from_millis(3100));
+        assert_eq!(m.port.written, ":Mge3000#");
+        m.port.written.clear();
+        m.pulse_watch(t0 + Duration::from_millis(6200));
+        assert_eq!(m.port.written, ":Mge1000#");
+        assert!(m.timed.is_some());
+        m.port.written.clear();
+        // the last chunk has run out: no stop series is sent, the pulse is closed and its end is confirmed on the guide flag as before
+        m.pulse_watch(t0 + Duration::from_millis(7400));
+        assert_eq!(m.port.written, "");
+        assert!(m.timed.is_none() && m.watch.is_some() && !m.pulse_open);
+    }
+
+    #[test]
+    fn a_timed_pulse_that_the_mount_does_not_end_is_stopped_by_the_stuck_pulse_window() {
+        let mut m = mount("1");
+        m.set_tracking(true).unwrap();
+        m.pulse_guide(100, 0, RadPerSec(0.5 * SIDEREAL_RATE.0)).unwrap();
+        let t0 = Instant::now();
+        m.pulse_watch(t0 + Duration::from_millis(200)); // ran out: the watch starts
+        m.port.written.clear();
+        m.port.replies.extend(b"NGM010100211#");
+        m.pulse_watch(t0 + Duration::from_millis(700)); // flag still on
+        assert_eq!(m.port.written, ":GU#:Mge0000#:Mgw0000#:Mgn0000#:Mgs0000#");
     }
 
     #[test]

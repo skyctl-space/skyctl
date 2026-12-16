@@ -187,11 +187,16 @@ impl<P: Port> OnStep<P> {
     /// One timed guide pulse per axis, `ms` long: `:Mg<direction><ms>#`, which has no answer. The pulse runs at the controller's own pulse-guide rate
     /// (the speed asked for only gives the direction); the guiding calibration measures what the mount really does.
     fn guide_ms(&mut self, a1: RadPerSec, a2: RadPerSec, ms: u32) -> Result<()> {
+        self.guide_ms2(a1, a2, ms, ms)
+    }
+
+    /// As `guide_ms`, with a length for each axis.
+    fn guide_ms2(&mut self, a1: RadPerSec, a2: RadPerSec, ms1: u32, ms2: u32) -> Result<()> {
         let moving = !(a1.is_zero() && a2.is_zero());
         if moving && !self.tracking {
             return Err(Error::Mount("cannot guide when tracking is disabled".into()));
         }
-        for (v, plus, minus, stop) in [(a1.0, 'w', 'e', [":Qw#", ":Qe#"]), (a2.0, 's', 'n', [":Qs#", ":Qn#"])] {
+        for (v, plus, minus, stop, ms) in [(a1.0, 'w', 'e', [":Qw#", ":Qe#"], ms1), (a2.0, 's', 'n', [":Qs#", ":Qn#"], ms2)] {
             if v > 0.0 {
                 self.cmd(&format!(":Mg{plus}{ms}#"))?;
             } else if v < 0.0 {
@@ -322,6 +327,17 @@ impl<P: Port> Mount for OnStep<P> {
 
     fn guide(&mut self, a1: RadPerSec, a2: RadPerSec) -> Result<()> {
         self.guide_ms(a1, a2, GUIDE_PULSE_MS)
+    }
+
+    /// The same timed pulse as `guide_for` (`:Mg<direction><ms>#`, each axis its own length). The controller's pulse-guide command is bounded
+    /// (`GUIDE_PULSE_MS`, 2,500 ms, as today): a longer pulse is refused, never shortened; below 10 ms it is raised to 10. The speed `rate` only
+    /// gives the direction here (the controller runs the pulse at its own rate). An axis with 0 ms gets its stop commands, as in `guide_for`.
+    fn pulse_guide(&mut self, axis1_ms: i32, axis2_ms: i32, rate: RadPerSec) -> Result<()> {
+        if axis1_ms.unsigned_abs() > GUIDE_PULSE_MS || axis2_ms.unsigned_abs() > GUIDE_PULSE_MS {
+            return Err(Error::Mount(format!("a guide pulse longer than {GUIDE_PULSE_MS} ms is not sent to an OnStep controller in one command")));
+        }
+        let (a1, a2) = skyctl_core::pulse_speeds(axis1_ms, axis2_ms, rate);
+        self.guide_ms2(a1, a2, axis1_ms.unsigned_abs().max(10), axis2_ms.unsigned_abs().max(10))
     }
 
     fn guide_for(&mut self, a1: RadPerSec, a2: RadPerSec, duration: Duration) -> Result<()> {
@@ -627,6 +643,22 @@ mod tests {
         m.set_tracking_rate(TrackingRate::Sidereal).unwrap();
         m.set_tracking(false).unwrap();
         assert_eq!(m.port.written, ":TS#:Te#:TL#:TQ#:Td#");
+    }
+
+    #[test]
+    fn pulse_guide_sends_each_axis_its_own_signed_length_and_refuses_a_longer_one() {
+        let mut m = mount("1");
+        m.set_tracking(true).unwrap();
+        m.port.written.clear();
+        m.pulse_guide(1500, -400, RadPerSec(0.2 * SIDEREAL_RATE.0)).unwrap();
+        assert_eq!(m.port.written, ":Mgw1500#:Mgn400#");
+        m.port.written.clear();
+        assert!(m.pulse_guide(2501, 0, RadPerSec(0.2 * SIDEREAL_RATE.0)).is_err());
+        assert_eq!(m.port.written, "", "refused, nothing sent, never shortened");
+        let mut m = mount("");
+        m.port.written.clear();
+        assert!(m.pulse_guide(100, 0, RadPerSec(SIDEREAL_RATE.0)).is_err());
+        assert_eq!(m.port.written, "");
     }
 
     #[test]

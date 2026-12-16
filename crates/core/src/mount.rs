@@ -114,6 +114,13 @@ pub struct MountNote {
     pub ended_by: Option<&'static str>,
 }
 
+/// The signed speeds a driver that works from `guide`'s speeds gives for a signed-milliseconds pulse: the sign of each length is the direction,
+/// `rate` (its size) the speed, 0 ms is a zero speed (`Mount::pulse_guide`).
+pub fn pulse_speeds(axis1_ms: i32, axis2_ms: i32, rate: RadPerSec) -> (RadPerSec, RadPerSec) {
+    let r = rate.0.abs();
+    (RadPerSec(r * axis1_ms.signum() as f64), RadPerSec(r * axis2_ms.signum() as f64))
+}
+
 pub trait Mount: Send {
     /// Called by the engine on every turn with the clock: a driver whose mount may not end a guide pulse when told to confirms it here (reads
     /// the mount's own flag shortly after the stop, sends the stop again, then the mount's stop) and says what it found. Only moves of OURS are
@@ -179,6 +186,16 @@ pub trait Mount: Send {
     /// As `guide`, for a pulse the caller will end after `duration`. A mount whose command carries the length (the iOptron) is given
     /// the real one, so it ends the pulse itself and does not depend on a later stop arriving in time.
     fn guide_for(&mut self, axis1: RadPerSec, axis2: RadPerSec, _duration: std::time::Duration) -> Result<()> { self.guide(axis1, axis2) }
+    /// A guide pulse that ends BY ITSELF: the mount is told the length and ends the move, so a stall of ours between two commands cannot leave it
+    /// running (review finding 3, Track D2 of the stage 1 plan). `axis1_ms` and `axis2_ms` are signed: the sign is the direction (the same as the
+    /// sign of the speed given to `guide`: positive axis 1 east, positive axis 2 north) and the size is the length in milliseconds; 0 leaves that
+    /// axis alone (no stop is sent to it, so a pulse already running there is not cut). `rate` is the guide speed (its size; the sign is ignored),
+    /// set by the caller once per guiding session. Requires tracking.
+    ///
+    /// REQUIRED, with no default: a driver that cannot time a pulse returns `Error::Unsupported` and says why; it NEVER falls back to an open-ended
+    /// move that something else has to stop. A length the mount cannot be given is an error, never a silent shortening (a driver that has a
+    /// ceiling per command chunks it itself, or says so). Nothing in the product calls it yet: the solar guider keeps `guide`/`guide_for`.
+    fn pulse_guide(&mut self, axis1_ms: i32, axis2_ms: i32, rate: RadPerSec) -> Result<()>;
     /// Zero speed stops slewing (tracking is unaffected).
     fn slew(&mut self, axis: Axis, speed: SlewSpeed) -> Result<()>;
     fn slewing_speed_supported(&self, speed: RadPerSec) -> bool;

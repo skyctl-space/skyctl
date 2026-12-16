@@ -18,7 +18,7 @@ A line looks like `{"t":"2026-12-07T03:59:08.045Z","cmd":":qR#","reply":"1","ms"
 
 Two more facts:
 
-* **`:ZS00000#` cut a pulse short badly.** A long guide pulse ended early with `:ZS00000#` moved the picture about four times too far: the mount did not stop when told. Since then `guide_for` sends the pulse with its real length and the mount ends it itself (the guider, and since #253 the calibration, do this).
+* **`:ZS00000#` cut a pulse short badly.** A long guide pulse ended early with `:ZS00000#` moved the picture about four times too far: the mount did not stop when told. Since then `guide_for` sends the pulse with its real length and the mount ends it itself (the guider, and since #253 the calibration, do this). `Mount::pulse_guide` (PR 22b, not called by anything yet) sends the same timed command with a length per axis; more than 99,999 ms is refused, never shortened.
 * **The owner reports** (2026-12-07) that with ASIAIR, slew commands sent to the HAE69C sometimes do not stop and he pulls the power. This was not seen with SkyCtl, but it is the same mount.
 
 ## Hypothesis (NOT proven)
