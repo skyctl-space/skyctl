@@ -3058,8 +3058,6 @@
   "tour.you_can_start_any_guide": "Puedes iniciar cualquier guía más tarde desde el ? de la cabecera.",
   "tracktab.a_correction_is_waiting_for": " Una corrección espera a que termine la ráfaga.",
   "tracktab.a_correction_was_sent_during": "Se envió una corrección durante una grabación de todos modos ({pulses_forced}×; la última {last_forced}). El error había crecido demasiado para esperar.",
-  "tracktab.and_a_calibration": ") y una calibración (",
-  "tracktab.and_a_target_in_view": " y un objetivo a la vista",
   "tracktab.calibrate": "Calibrar",
   "tracktab.calibrate_is_off_until_the": "Calibrar está desactivado hasta que se active el seguimiento solar de la montura (el paso de arriba).",
   "tracktab.calibrated_mount_directions_ra_moves": "Calibrado. Direcciones de la montura: AR+ mueve la imagen {primary_dir}, Dec+ {secondary_dir}.",
@@ -3087,7 +3085,6 @@
   "tracktab.help_limb": "Ajusta el borde visible (limb): funciona cuando solo parte del disco está en el fotograma, lo típico en H-alpha. Necesita algo de limb a la vista.",
   "tracktab.help_limb_moon": "Ajusta el borde visible (limb): funciona cuando solo parte del disco está en el fotograma. Necesita algo de limb a la vista.",
   "tracktab.hold_position": "Mantener posición",
-  "tracktab.hold_position_needs_mount_solar": "Mantener posición necesita el seguimiento solar de la montura (",
   "tracktab.holding": "Manteniendo",
   "tracktab.measured_radius_radius_px_differs": "El radio medido de {radius} px difiere de los {expected_radius_px} px esperados según la configuración óptica: revisa la distancia focal, la Barlow/reductor y el binning (Más, Configuración óptica).",
   "tracktab.mount_solar_tracking": "Seguimiento solar de la montura",
@@ -3127,7 +3124,6 @@
   "tracktab.tracking": "Seguimiento",
   "tracktab.tracking_target": "Objetivo del seguimiento",
   "tracktab.turn_on_solar_tracking": "Activar el seguimiento solar",
-  "tracktab.until_then_centre_by_hand": ". Hasta entonces, céntralo a mano con el mando de movimiento.",
   "tracktab.what_should_it_follow": "¿Qué debe seguir?",
   "tracktab.when_to_recalibrate": "Cuándo volver a calibrar",
   "tracktab.while_frames_were_captured_pulses": "mientras se capturaban fotogramas, {pulses_between} entre ráfagas",
@@ -3635,5 +3631,12 @@
   "remote.title": "Acceso remoto",
   "remote.trouble": "Tailscale está instalado pero no dio una respuesta utilizable. Comprueba que su servicio esté en marcha en la caja.",
   "remote.trouble_title": "Tailscale no responde",
-  "remote.unserve": "Desactivar el acceso remoto"
+  "remote.unserve": "Desactivar el acceso remoto",
+  "tracktab.mount_tracking": "Seguimiento de la montura",
+  "tracktab.turn_on_tracking": "Activar el seguimiento",
+  "tracktab.calibration_and_guiding_need_tracking": "La calibración y el guiado necesitan el seguimiento de la montura activado.",
+  "tracktab.hold_needs_solar": "Mantener posición necesita el seguimiento solar de la montura ({tracking}) y una calibración ({calibration}). Hasta entonces, céntralo a mano con el mando de movimiento.",
+  "tracktab.hold_needs_solar_target": "Mantener posición necesita el seguimiento solar de la montura ({tracking}), una calibración ({calibration}) y un objetivo a la vista. Hasta entonces, céntralo a mano con el mando de movimiento.",
+  "tracktab.hold_needs_plain": "Mantener posición necesita el seguimiento de la montura ({tracking}) y una calibración ({calibration}). Hasta entonces, céntralo a mano con el mando de movimiento.",
+  "tracktab.hold_needs_plain_target": "Mantener posición necesita el seguimiento de la montura ({tracking}), una calibración ({calibration}) y un objetivo a la vista. Hasta entonces, céntralo a mano con el mando de movimiento."
 }
