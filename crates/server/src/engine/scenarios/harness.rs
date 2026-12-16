@@ -202,6 +202,22 @@ pub(super) fn event_skeleton(events: &[Value], scrub_flip_outcome: bool) -> Stri
     canonical_order(out).join("\n") + "\n"
 }
 
+/// The events the skeleton hides (`tracking_lost`, `frame_gap`, `engine_stalled`), for the text of a failure: they say whether the machine was starved.
+fn hidden_events(events: &[Value]) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let mut stall = 0.0f64;
+    for e in events {
+        let kind = e["event"].as_str().unwrap_or("?");
+        if !["tracking_lost", "frame_gap", "engine_stalled"].contains(&kind) { continue }
+        stall = stall.max(e["detail"]["seconds"].as_f64().unwrap_or(0.0)).max(e["detail"]["gap_s"].as_f64().unwrap_or(0.0));
+        lines.push(format!("  seq {} {kind} {}", e["seq"], brief(&e["detail"], "", 0)));
+    }
+    if lines.is_empty() { return String::new() }
+    let mut out = format!("\nevents the comparison hides:\n{}", lines.join("\n"));
+    if stall >= 1.0 { out.push_str(&format!("\nthe machine stalled for {stall:.1} s during this scenario; this is not a golden change")) }
+    out
+}
+
 /// What a flip ENDED in, when the Sun is back in the picture just before it ends (a search that found it): whether the flip's last look judged
 /// the picture, or found the tracker not yet holding the Sun, depends on the speed of the machine. A scenario that pins the search, not the end,
 /// says so (`Scn::scrub_flip_outcome`) and these fields are left out of its `flip_done` and its notice.
@@ -476,6 +492,24 @@ impl Scn {
         self.ok(Command::ConnectMount { driver, device: None }).await;
     }
 
+    /// Waits for the first picture of the camera (its size is known when it opens, before any picture exists).
+    pub async fn first_picture(&self) {
+        self.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.picture_ready)).await;
+    }
+
+    /// Waits until what `finish` reads has stopped changing: the journal head, the two ledgers and the file tree are the same on three looks
+    /// 50 ms apart (the writer threads are then done), for at most 2 s times `test_slack()`.
+    async fn settle(&self) {
+        let t0 = Instant::now();
+        let look = || (self.h.journal.head(), self.mount.entries().len(), self.camera.entries().len(), file_tree(&self.dir.join("data")));
+        let (mut last, mut same) = (look(), 0);
+        while same < 3 && t0.elapsed().as_secs_f64() < 2.0 * test_slack() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let now = look();
+            if now == last { same += 1 } else { last = now; same = 0 }
+        }
+    }
+
     /// Waits for a condition on the status; the deadline (scaled by `test_slack()`) only ends a hung test.
     pub async fn until(&self, secs: f64, what: &str, f: impl Fn(&Status) -> bool) {
         let t0 = Instant::now();
@@ -531,8 +565,8 @@ impl Scn {
 
     /// Compares everything with the golden files (or records them with `RECORD_GOLDENS=1`), and fails with the differences of all of them.
     pub async fn finish(self) {
-        // let the writer threads of the event log and the files finish what they hold
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        // let the writer threads of the event log and the files finish what they hold: wait for the things they write, not for a time
+        self.settle().await;
         let events = self.h.journal.since(0, 2000).events;
         let mut parts: Vec<(String, String)> = vec![
             ("events.txt".into(), event_skeleton(&events, self.scrub_flip_outcome)),
@@ -552,6 +586,6 @@ impl Scn {
         ledger::unregister(&self.frames);
         let _ = std::fs::remove_dir_all(&self.dir);
         assert!(broken.is_empty(), "scenario {}: the frame ledger's properties do not hold:\n{}", self.name, broken.join("\n"));
-        assert!(bad.is_empty() && stale.is_empty(), "scenario {}:\n{}\nstale golden files (not produced by this run): {stale:?}", self.name, bad.join("\n"));
+        assert!(bad.is_empty() && stale.is_empty(), "scenario {}:\n{}\nstale golden files (not produced by this run): {stale:?}{}", self.name, bad.join("\n"), if bad.is_empty() { String::new() } else { hidden_events(&events) });
     }
 }
