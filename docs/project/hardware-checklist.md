@@ -104,7 +104,7 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 |---|---|
 | #30 | Mono ASI: open, exposure and gain, fps at full frame; USB 3 cable and blue port; ROI 50 % and 25 % (#76) |
 | #56 | Colour ASI: header says colour with the pattern; the live view colours are plausible; a SER opens in Siril/AutoStakkert with the right Bayer pattern |
-| new | Aim > Go to: pick Moon, Jupiter, Saturn, Mars in turn (the selector shows altitude; one below the horizon is greyed with its reason: the screen never sends the mount below the horizon). Check the mount arrives within a degree or two, tracking starts (lunar rate for the Moon), and how far the target is from the frame centre (note it: the planets use approximate elements) |
+| new | Aim > Go to: pick Moon, Jupiter, Saturn, Mars and Venus in turn (Venus, Mercury, Uranus and Neptune were added in 0.27 on the simulators only: check Venus lands within a degree of the camera's field, in daylight or at dusk if you can; Uranus and Neptune are tiny and faint: expect to centre them by hand) (the selector shows altitude; one below the horizon is greyed with its reason: the screen never sends the mount below the horizon). Check the mount arrives within a degree or two, tracking starts (lunar rate for the Moon), and how far the target is from the frame centre (note it: the planets use approximate elements) |
 | new | Record a short planetary video (SER, short exposure, high gain) and check it plays; try *Home when finished* at the end of a counted recording |
 
 ## Storage by UUID

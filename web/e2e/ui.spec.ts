@@ -82,7 +82,7 @@ test('Go to the Moon and planets: one target selector, a greyed-out button below
   const status = async () => (await page.request.get('/api/status')).json()
   await expect.poll(async () => (await status()).sky_targets?.length ?? 0).toBe(4)
   const targets: { id: string; name: string; altitude_deg: number }[] = (await status()).sky_targets
-  expect(targets.map((t) => t.id)).toEqual(['moon', 'mars', 'jupiter', 'saturn'])
+  expect(targets.map((t) => t.id)).toEqual(['moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'])
   const select = page.getByLabel('Go to target')
   await expect(select.locator('option')).toHaveCount(5)
   for (const t of targets) {

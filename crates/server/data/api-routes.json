@@ -355,7 +355,7 @@
   "path": "/api/mount/sync",
   "tag": "moves",
   "summary": "Tells the mount that where it points is where an object is (Sun, Moon, a planet); moves nothing.",
-  "description": "Mount: sync. Body: `{\"target\": \"sun\"|\"moon\"|\"mars\"|\"jupiter\"|\"saturn\", \"allow_unsynced_clock\"?: bool}`: tell the mount that where it points now is where the target is (iOptron: `:SRA`, `:Sd`, `:CM#`); the object must be found in the picture and within 8% of the sensor from its middle. Refused while the mount moves or is parked, below the horizon, and after a meridian crossing since the last Go to. Returns `before_arcmin` (how far off the model was), `after_arcmin`, `centre_offset_px`, `side_known`; `status.mount.can_sync`"
+  "description": "Mount: sync. Body: `{\"target\": \"sun\"|\"moon\"|\"mercury\"|\"venus\"|\"mars\"|\"jupiter\"|\"saturn\"|\"uranus\"|\"neptune\", \"allow_unsynced_clock\"?: bool}`: tell the mount that where it points now is where the target is (iOptron: `:SRA`, `:Sd`, `:CM#`); the object must be found in the picture and within 8% of the sensor from its middle. Refused while the mount moves or is parked, below the horizon, and after a meridian crossing since the last Go to. Returns `before_arcmin` (how far off the model was), `after_arcmin`, `centre_offset_px`, `side_known`; `status.mount.can_sync`"
  },
  {
   "method": "POST",
@@ -383,7 +383,7 @@
   "path": "/api/solve/sync",
   "tag": "moves",
   "summary": "After a solve: tells the mount where the picture points; with goto, then slews to a target.",
-  "description": "Plate solve: sync. Body `{\"goto\"?: \"sun\"|\"moon\"|\"mars\"|\"jupiter\"|\"saturn\", \"confirm\"?: bool, \"allow_unsynced_clock\"?: bool}`: tells the mount that where the solved picture points is where it is (iOptron `:SRA`, `:Sd`, `:CM#`). With `goto` it then does a Go to that target, which moves the mount and needs `confirm: true`. Refused without a fresh solve (15 minutes), when the mount has moved since the picture was taken, while it moves or is parked, and after a meridian crossing since the last Go to"
+  "description": "Plate solve: sync. Body `{\"goto\"?: \"sun\"|\"moon\"|\"mercury\"|\"venus\"|\"mars\"|\"jupiter\"|\"saturn\"|\"uranus\"|\"neptune\", \"confirm\"?: bool, \"allow_unsynced_clock\"?: bool}`: tells the mount that where the solved picture points is where it is (iOptron `:SRA`, `:Sd`, `:CM#`). With `goto` it then does a Go to that target, which moves the mount and needs `confirm: true`. Refused without a fresh solve (15 minutes), when the mount has moved since the picture was taken, while it moves or is parked, and after a meridian crossing since the last Go to"
  },
  {
   "method": "PUT",
@@ -446,7 +446,7 @@
   "path": "/api/mount/goto",
   "tag": "moves",
   "summary": "Slews the mount to a named target: sun, moon or a planet.",
-  "description": "Mount: goto. Body: `{\"target\":\"sun\"|\"moon\"|\"mars\"|\"jupiter\"|\"saturn\",\"confirm\":true,\"allow_unsynced_clock\"?,\"allow_below_horizon\"?}`: like goto-sun for any target; tracks at the solar, lunar or sidereal rate on arrival. Planets and the Moon below the horizon need `allow_below_horizon`; the Sun never goes. `status.sky_targets` lists each one's altitude, azimuth, RA and Dec"
+  "description": "Mount: goto. Body: `{\"target\":\"sun\"|\"moon\"|\"mercury\"|\"venus\"|\"mars\"|\"jupiter\"|\"saturn\"|\"uranus\"|\"neptune\",\"confirm\":true,\"allow_unsynced_clock\"?,\"allow_below_horizon\"?}`: like goto-sun for any target; tracks at the solar, lunar or sidereal rate on arrival. Planets and the Moon below the horizon need `allow_below_horizon`; the Sun never goes. `status.sky_targets` lists each one's altitude, azimuth, RA and Dec"
  },
  {
   "method": "POST",

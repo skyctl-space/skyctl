@@ -1,6 +1,6 @@
 //! Low-precision positions of the Moon and the bright planets for "Go to" targets.
 //!
-//! Planets: the JPL "Keplerian elements for approximate positions" (valid 1800 to 2050, a few arcminutes), precessed
+//! Planets (Mercury to Neptune, one table each, no special case): the JPL "Keplerian elements for approximate positions" (valid 1800 to 2050, a few arcminutes), precessed
 //! to the equinox of date like the Sun function. Moon: Meeus' chapter 47 series (`lunar`, about 10 arcseconds)
 //! with the topocentric parallax, which for the Moon is up to a degree. The planets are enough to put the target in
 //! the field of a camera on a slow GoTo; centre it by hand from there.
@@ -10,20 +10,31 @@ use crate::solar::{alt_az, local_sidereal_hours};
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Body {
     Moon,
+    Mercury,
+    Venus,
     Mars,
     Jupiter,
     Saturn,
+    Uranus,
+    Neptune,
 }
 
 impl Body {
-    pub const ALL: [Body; 4] = [Body::Moon, Body::Mars, Body::Jupiter, Body::Saturn];
+    /// In the order of the Go to list: the Moon, then the planets from the Sun outwards.
+    pub const ALL: [Body; 8] = [Body::Moon, Body::Mercury, Body::Venus, Body::Mars, Body::Jupiter, Body::Saturn, Body::Uranus, Body::Neptune];
 
     pub fn id(self) -> &'static str {
-        match self { Body::Moon => "moon", Body::Mars => "mars", Body::Jupiter => "jupiter", Body::Saturn => "saturn" }
+        match self {
+            Body::Moon => "moon", Body::Mercury => "mercury", Body::Venus => "venus", Body::Mars => "mars",
+            Body::Jupiter => "jupiter", Body::Saturn => "saturn", Body::Uranus => "uranus", Body::Neptune => "neptune",
+        }
     }
 
     pub fn name(self) -> &'static str {
-        match self { Body::Moon => "Moon", Body::Mars => "Mars", Body::Jupiter => "Jupiter", Body::Saturn => "Saturn" }
+        match self {
+            Body::Moon => "Moon", Body::Mercury => "Mercury", Body::Venus => "Venus", Body::Mars => "Mars",
+            Body::Jupiter => "Jupiter", Body::Saturn => "Saturn", Body::Uranus => "Uranus", Body::Neptune => "Neptune",
+        }
     }
 
     pub fn from_id(id: &str) -> Option<Body> {
@@ -35,9 +46,13 @@ impl Body {
 struct Elements { a: [f64; 2], e: [f64; 2], i: [f64; 2], l: [f64; 2], w: [f64; 2], o: [f64; 2] }
 
 const EARTH: Elements = Elements { a: [1.00000261, 0.00000562], e: [0.01671123, -0.00004392], i: [-0.00001531, -0.01294668], l: [100.46457166, 35999.37244981], w: [102.93768193, 0.32327364], o: [0.0, 0.0] };
+const MERCURY: Elements = Elements { a: [0.38709927, 0.00000037], e: [0.20563593, 0.00001906], i: [7.00497902, -0.00594749], l: [252.25032350, 149472.67411175], w: [77.45779628, 0.16047689], o: [48.33076593, -0.12534081] };
+const VENUS: Elements = Elements { a: [0.72333566, 0.00000390], e: [0.00677672, -0.00004107], i: [3.39467605, -0.00078890], l: [181.97909950, 58517.81538729], w: [131.60246718, 0.00268329], o: [76.67984255, -0.27769418] };
 const MARS: Elements = Elements { a: [1.52371034, 0.00001847], e: [0.09339410, 0.00007882], i: [1.84969142, -0.00813131], l: [-4.55343205, 19140.30268499], w: [-23.94362959, 0.44441088], o: [49.55953891, -0.29257343] };
 const JUPITER: Elements = Elements { a: [5.20288700, -0.00011607], e: [0.04838624, -0.00013253], i: [1.30439695, -0.00183714], l: [34.39644051, 3034.74612775], w: [14.72847983, 0.21252668], o: [100.47390909, 0.20469106] };
 const SATURN: Elements = Elements { a: [9.53667594, -0.00125060], e: [0.05386179, -0.00050991], i: [2.48599187, 0.00193609], l: [49.95424423, 1222.49362201], w: [92.59887831, -0.41897216], o: [113.66242448, -0.28867794] };
+const URANUS: Elements = Elements { a: [19.18916464, -0.00196176], e: [0.04725744, -0.00004397], i: [0.77263783, -0.00242939], l: [313.23810451, 428.48202785], w: [170.95427630, 0.40805281], o: [74.01692503, 0.04240589] };
+const NEPTUNE: Elements = Elements { a: [30.06992276, 0.00026291], e: [0.00859048, 0.00005105], i: [1.77004347, 0.00035372], l: [-55.12002969, 218.45945325], w: [44.96476227, -0.32241464], o: [131.78422574, -0.00508664] };
 
 /// Heliocentric ecliptic (J2000) rectangular coordinates in AU.
 fn heliocentric(el: &Elements, t: f64) -> [f64; 3] {
@@ -66,7 +81,11 @@ fn ecliptic_to_equatorial(lon_deg: f64, lat_deg: f64, eps_deg: f64) -> (f64, f64
 fn planet_vector(body: Body, unix_secs: f64) -> ([f64; 3], f64) {
     let jd = unix_secs / 86400.0 + 2440587.5;
     let t = (jd - 2451545.0) / 36525.0;
-    let el = match body { Body::Mars => &MARS, Body::Jupiter => &JUPITER, _ => &SATURN };
+    let el = match body {
+        Body::Mercury => &MERCURY, Body::Venus => &VENUS, Body::Mars => &MARS, Body::Jupiter => &JUPITER,
+        Body::Saturn => &SATURN, Body::Uranus => &URANUS, Body::Neptune => &NEPTUNE,
+        Body::Moon => unreachable!("the Moon has its own series"),
+    };
     let (p, e) = (heliocentric(el, t), heliocentric(&EARTH, t));
     ([p[0] - e[0], p[1] - e[1], p[2] - e[2]], t)
 }
@@ -83,7 +102,10 @@ pub const MOON_K: f64 = 0.2725076;
 /// The Earth's equatorial radius, km.
 const EARTH_RADIUS_KM: f64 = 6378.137;
 /// Equatorial radii of the planets' globes (rings excluded), km, and the astronomical unit, km.
-const PLANET_RADIUS_KM: [(Body, f64); 3] = [(Body::Mars, 3396.2), (Body::Jupiter, 71492.0), (Body::Saturn, 60268.0)];
+const PLANET_RADIUS_KM: [(Body, f64); 7] = [
+    (Body::Mercury, 2439.7), (Body::Venus, 6051.8), (Body::Mars, 3396.2), (Body::Jupiter, 71492.0), (Body::Saturn, 60268.0),
+    (Body::Uranus, 25559.0), (Body::Neptune, 24764.0),
+];
 const AU_KM: f64 = 149_597_870.7;
 
 /// Apparent angular radius of a body in arcseconds at `unix_secs`: the Moon from its distance (the series' parallax, 14.7 to 16.7
@@ -207,6 +229,69 @@ mod tests {
         assert!((1.5..12.5).contains(&m), "Mars {m}");
         let s = angular_radius_arcsec(Body::Saturn, t);
         assert!((6.5..10.5).contains(&s), "Saturn {s}");
+        // the inner and outer planets (the globe, no rings, no atmosphere): Venus 4.8 to 33, Mercury 2.2 to 6.1, Uranus about 1.8, Neptune about 1.1
+        let (mut vmin, mut vmax) = (f64::MAX, 0.0f64);
+        for day in 0..600 {
+            let r = angular_radius_arcsec(Body::Venus, t + day as f64 * 86400.0);
+            vmin = vmin.min(r);
+            vmax = vmax.max(r);
+        }
+        assert!((4.5..6.0).contains(&vmin) && (27.0..34.0).contains(&vmax), "Venus {vmin} to {vmax} over a synodic period");
+        let m = angular_radius_arcsec(Body::Mercury, t);
+        assert!((2.0..6.5).contains(&m), "Mercury {m}");
+        let u = angular_radius_arcsec(Body::Uranus, t);
+        assert!((1.5..2.1).contains(&u), "Uranus {u}");
+        let n = angular_radius_arcsec(Body::Neptune, t);
+        assert!((1.0..1.3).contains(&n), "Neptune {n}");
+    }
+
+    /// Venus against a published ephemeris: Meeus, Astronomical Algorithms, 2nd ed., example 33.a (VSOP87, apparent place for 1992 December 20,
+    /// 0h TD): right ascension 21h 04m 41.454s, declination -18 deg 53' 16.84". The element table is good to a few arcminutes, so 0.1 degree here.
+    #[test]
+    fn venus_is_where_meeus_has_it_on_1992_december_20() {
+        let (ra, dec) = equatorial(Body::Venus, unix(1992, 12, 20, 0, 0), 0.0, 0.0);
+        let want = (21.0 + 4.0 / 60.0 + 41.454 / 3600.0, -(18.0 + 53.0 / 60.0 + 16.84 / 3600.0));
+        let e = sep((ra, dec), want);
+        assert!(e < 0.1, "Venus {ra:.4} h {dec:.3} deg is {e:.3} degrees from the almanac's {:.4} h {:.3} deg", want.0, want.1);
+    }
+
+    /// Transits cross the Sun's disc, so the planet is within the Sun's half degree (a geocentric position here: the parallax of Venus is 30 arcseconds
+    /// and of Mercury 10). Times of greatest transit, NASA's transit catalogues (Espenak): Venus 2004-06-08 08:20 UTC (closest 626 arcsec from the
+    /// Sun's centre), Venus 2012-06-05 22:29 UTC (554 arcsec), Mercury 2019-11-11 15:20 UTC (76 arcsec), Mercury 2016-05-09 14:57 UTC (319 arcsec).
+    #[test]
+    fn the_inner_planets_are_on_the_suns_disc_at_the_transits() {
+        for (body, when, arcsec) in [
+            (Body::Venus, unix(2004, 6, 8, 8, 20), 626.0),
+            (Body::Venus, unix(2012, 6, 5, 22, 29), 554.0),
+            (Body::Mercury, unix(2019, 11, 11, 15, 20), 76.0),
+            (Body::Mercury, unix(2016, 5, 9, 14, 57), 319.0),
+        ] {
+            let e = sep(equatorial(body, when, 0.0, 0.0), sun_equatorial(when));
+            assert!((e - arcsec / 3600.0).abs() < 0.12, "{} is {e:.3} degrees from the Sun at its transit, the catalogue has {:.3}", body.name(), arcsec / 3600.0);
+        }
+    }
+
+    /// The Venus and Jupiter conjunction of 2023-03-01 (closest about 0.5 degree, evening of 1 March UTC) and the greatest elongations: Venus up to
+    /// 47.8 degrees from the Sun, Mercury up to 27.8, never more.
+    #[test]
+    fn venus_meets_jupiter_in_march_2023_and_the_inner_planets_keep_to_their_elongations() {
+        let at = unix(2023, 3, 1, 22, 0);
+        let e = sep(equatorial(Body::Venus, at, 0.0, 0.0), equatorial(Body::Jupiter, at, 0.0, 0.0));
+        assert!(e < 0.8, "Venus is {e:.2} degrees from Jupiter at their conjunction");
+        for (body, lo, hi) in [(Body::Venus, 44.0, 48.5), (Body::Mercury, 17.0, 28.5)] {
+            let far = (0..600).map(|d| { let t = unix(2026, 1, 1, 12, 0) + d as f64 * 86400.0; sep(equatorial(body, t, 0.0, 0.0), sun_equatorial(t)) }).fold(0.0f64, f64::max);
+            assert!((lo..hi).contains(&far), "{} gets {far:.1} degrees from the Sun at most", body.name());
+        }
+    }
+
+    /// Uranus and Neptune have no special case: in late 2026 Uranus is in Taurus (RA about 4h, Dec +20) and Neptune on the Pisces and Aries border.
+    #[test]
+    fn uranus_and_neptune_are_in_their_constellations_in_late_2026() {
+        let when = unix(2026, 12, 16, 0, 0);
+        let (ra, dec) = equatorial(Body::Uranus, when, 0.0, 0.0);
+        assert!((3.8..4.3).contains(&ra) && (18.0..22.0).contains(&dec), "Uranus {ra:.2} h {dec:.1}");
+        let (ra, dec) = equatorial(Body::Neptune, when, 0.0, 0.0);
+        assert!((ra < 0.8 || ra > 23.7) && (-5.0..3.0).contains(&dec), "Neptune {ra:.2} h {dec:.1}");
     }
 
     #[test]
@@ -220,7 +305,8 @@ mod tests {
 
     #[test]
     fn planets_are_opposite_the_sun_at_opposition() {
-        for (body, when) in [(Body::Jupiter, unix(2026, 1, 10, 12, 0)), (Body::Saturn, unix(2025, 9, 21, 12, 0)), (Body::Mars, unix(2025, 1, 16, 12, 0))] {
+        for (body, when) in [(Body::Jupiter, unix(2026, 1, 10, 12, 0)), (Body::Saturn, unix(2025, 9, 21, 12, 0)), (Body::Mars, unix(2025, 1, 16, 12, 0)),
+                             (Body::Uranus, unix(2025, 11, 21, 12, 0)), (Body::Neptune, unix(2025, 9, 23, 12, 0))] {
             let d = (ecliptic_longitude(equatorial(body, when, 0.0, 0.0)) - ecliptic_longitude(sun_equatorial(when))).rem_euclid(360.0);
             assert!((d - 180.0).abs() < 1.5, "{}: {d:.2} degrees from the Sun in longitude at its opposition", body.name());
         }
