@@ -345,7 +345,7 @@ impl Engine {
         }
         match f.phase {
             "slewing" => {
-                let Some(m) = self.mnt.mount.as_mut() else { return self.finish_flip("the mount disconnected".into(), None) };
+                let Some(mut m) = self.mnt.mount.port() else { return self.finish_flip("the mount disconnected".into(), None) };
                 let Ok(st) = m.state() else { return };
                 f.moved = f.moved || st.slewing == Some(true);
                 if st.slewing == Some(false) && (f.moved || elapsed > Duration::from_secs(8)) {
@@ -439,7 +439,7 @@ impl Engine {
                     let looks = fs.i.map_or(0, |i| i + 1);
                     let elapsed_s = fs.started.elapsed().as_secs_f64();
                     fs.giving_up = Some(txt);
-                    let Some(m) = self.mnt.mount.as_mut() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
+                    let Some(mut m) = self.mnt.mount.port() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
                     if let Err(e) = m.goto_equatorial(sent.0, sent.1) { log::warn!("the flip's search could not send the mount back to the aim: {e}"); }
                     self.mnt.tracking = false;
                     fs.moved = false;
@@ -451,7 +451,7 @@ impl Engine {
                 }
                 if let Some(res) = fs.giving_up.clone() {
                     // back to the aim: wait for the slew to end (the mount holds there), switch tracking on again, then finish
-                    let Some(m) = self.mnt.mount.as_mut() else { return self.finish_flip(res, None) };
+                    let Some(mut m) = self.mnt.mount.port() else { return self.finish_flip(res, None) };
                     match m.state() {
                         Err(_) => {
                             fs.state_errors += 1;
@@ -469,7 +469,7 @@ impl Engine {
                     f.search = Some(fs);
                     return;
                 }
-                let Some(m) = self.mnt.mount.as_mut() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
+                let Some(mut m) = self.mnt.mount.port() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
                 let at = |steps: &[(f64, f64)], i: usize| crate::pointing::apply(sent, steps[i].0, steps[i].1);
                 match fs.i {
                     None => {

@@ -46,8 +46,8 @@ impl Engine {
             }
             let axis = if axis_no == 0 { Axis::Primary } else { Axis::Secondary };
             let sent = Instant::now();
-            let error = match self.mnt.mount.as_mut() {
-                Some(m) => m.slew(axis, SlewSpeed::zero()).err().map(|e| e.to_string()),
+            let error = match self.mnt.mount.port() {
+                Some(mut m) => m.slew(axis, SlewSpeed::zero()).err().map(|e| e.to_string()),
                 None => Some("no mount connected".into()),
             };
             self.pad.manual_slew_until = Instant::now() + Duration::from_secs(3);
@@ -134,7 +134,7 @@ impl Engine {
         self.maybe_learn_after_flip();
         self.maybe_restore_calibration();
         // a driver that confirms the end of its own pulses (ZWO) says what it found: `guide_pulse_stuck`, `mount_moving_not_ours`
-        let notes = self.mnt.mount.as_mut().map(|m| m.pulse_watch(Instant::now())).unwrap_or_default();
+        let notes = self.mnt.mount.port().map(|mut m| m.pulse_watch(Instant::now())).unwrap_or_default();
         for n in notes { self.event(n.kind, json!({ "ran_ms": n.ran_ms, "ended_by": n.ended_by })); }
         // while a stop of ours is being confirmed the mount is read at the shortest gap the HAE69C can take (stopwatch::MIN_GAP), not every 2 s
         let every = if self.pad.stop_watch.is_armed() { crate::stopwatch::MIN_GAP } else { Duration::from_secs(2) };
@@ -242,7 +242,7 @@ impl Engine {
             Verdict::Nothing => {}
             Verdict::Confirmed { latency_ms, retries } => self.event("mount_stop_confirmed", json!({ "latency_ms": latency_ms, "retries": retries })),
             Verdict::Retry { attempt, since_ms } => {
-                let reply = self.mnt.mount.as_mut().map(|m| m.stop_again().map_err(|e| e.to_string()));
+                let reply = self.mnt.mount.port().map(|mut m| m.stop_again().map_err(|e| e.to_string()));
                 let (reply, error) = match reply { Some(Ok(r)) => (Some(r), None), Some(Err(e)) => (None, Some(e)), None => (None, None) };
                 self.event("mount_stop_retry", json!({ "attempt": attempt, "since_stop_ms": since_ms, "reply": reply, "error": error }));
             }
@@ -293,7 +293,7 @@ impl Engine {
         log::warn!("Bluetooth link to the mount lost");
         self.event("mount_link_lost", json!({ "link": "ble" }));
         self.stop_guiding_quietly();
-        if let Some(m) = self.mnt.mount.as_mut() {
+        if let Some(mut m) = self.mnt.mount.port() {
             let _ = m.stop();
         }
         self.disconnect_mount();
@@ -380,7 +380,7 @@ impl Engine {
             self.mnt.rate = r;
             self.mnt.rate_source = RateSource::Record;
             self.mnt.rate_record = Some((r, at));
-            if let Some(m) = self.mnt.mount.as_mut() { m.adopt_tracking_rate(r); }
+            if let Some(mut m) = self.mnt.mount.port() { m.adopt_tracking_rate(r); }
             self.event("mount_rate_from_record", json!({ "rate": rate_word(r), "at": at }));
         } else if self.mnt.tracking {
             // found tracking (the service restarted under it), at a rate it cannot tell and the app never recorded: a rate shown would be a guess (#368, #585)
@@ -417,7 +417,7 @@ impl Engine {
         let now = unix_now_f64();
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: local_offset_minutes() };
         let before = self.site_time.mount.map(|(m, ..)| m);
-        self.mnt.mount.as_mut().ok_or("no mount connected")?.set_site_time(&st).map_err(|e| e.to_string())?;
+        self.mnt.mount.port().ok_or("no mount connected")?.set_site_time(&st).map_err(|e| e.to_string())?;
         self.site_time.sent = Some(st.unix_secs);
         self.read_mount_site_time();
         self.event(if auto { "mount_site_time_auto_sync" } else { "mount_site_time_sync" }, json!({ "latitude": site.latitude, "longitude_east": site.longitude, "unix": st.unix_secs, "utc_offset_minutes": st.utc_offset_minutes,

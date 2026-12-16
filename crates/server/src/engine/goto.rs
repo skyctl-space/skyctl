@@ -34,7 +34,7 @@ impl Engine {
             }
             _ => return,
         };
-        let Some(m) = self.mnt.mount.as_mut() else {
+        let Some(mut m) = self.mnt.mount.port() else {
             self.goto.state = None;
             return;
         };
@@ -53,7 +53,7 @@ impl Engine {
                 self.publish(); // the card on the picture shows the second step
                 return;
             }
-            let Some(m) = self.mnt.mount.as_mut() else { self.goto.state = None; return };
+            let Some(mut m) = self.mnt.mount.port() else { self.goto.state = None; return };
             self.goto.state = None;
             let r = m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true));
             match r {
@@ -81,7 +81,7 @@ impl Engine {
         let Some(site) = self.site_time.site else { return false };
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let (ra, dec) = skyctl_tracking::bodies::equatorial(body, now, site.latitude, site.longitude);
-        let Some(m) = self.mnt.mount.as_mut() else { return false };
+        let Some(mut m) = self.mnt.mount.port() else { return false };
         let Some((mra, mdec)) = m.equatorial().ok().flatten() else { return false };
         let residual = skyctl_tracking::solar::angular_separation_deg(mra, mdec, ra, dec) * 3600.0;
         let resend = residual > GOTO_RESIDUAL_ARCSEC && residual < GOTO_RESIDUAL_LIMIT_ARCSEC && attempt < GOTO_MAX_RESENDS;

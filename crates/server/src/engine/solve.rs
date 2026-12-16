@@ -370,7 +370,7 @@ impl Engine {
         }
         let now = unix_now();
         // the mount has not been moved since the picture was taken
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+        let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         let before = m.equatorial().ok().flatten();
         if let (Some(b), Some(t)) = (before, then) {
             if sep_arcmin(b, t) > MOUNT_MOVED_ARCMIN { return Err(crate::msg::keyed("error.the_mount_has_moved_since_the", &[])); }
@@ -383,10 +383,10 @@ impl Engine {
             }
         }
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+        let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         m.set_site_time(&st).map_err(s)?;
         self.site_time.sent = Some(st.unix_secs);
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+        let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         let before_arcmin = before.map(|b| sep_arcmin(b, (ra, dec)));
         m.sync_equatorial(ra, dec).map_err(s)?;
         self.synced_after_doubt();

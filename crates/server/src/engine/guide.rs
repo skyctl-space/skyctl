@@ -107,7 +107,7 @@ impl Engine {
         self.out.status.guiding.target = None;
         self.out.status.guiding.error_px = None;
         if was_active {
-            if let Some(m) = self.mnt.mount.as_mut() {
+            if let Some(mut m) = self.mnt.mount.port() {
                 let _ = m.guide(RadPerSec(0.0), RadPerSec(0.0));
             }
         }
@@ -336,8 +336,8 @@ impl Engine {
                     self.event("guide_correction", ev);
                 }
             }
-            let r = match self.mnt.mount.as_mut() {
-                Some(m) => match pulse_for {
+            let r = match self.mnt.mount.port() {
+                Some(mut m) => match pulse_for {
                     Some(d) if d > Duration::ZERO => m.guide_for(RadPerSec(c.primary * SIDEREAL_RATE.0), RadPerSec(c.secondary * SIDEREAL_RATE.0), d).map_err(s),
                     _ => m.guide(RadPerSec(c.primary * SIDEREAL_RATE.0), RadPerSec(c.secondary * SIDEREAL_RATE.0)).map_err(s),
                 },

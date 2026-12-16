@@ -31,7 +31,7 @@ impl Engine {
         if !matches!(self.guide.state, GuideState::Off) {
             return Err(crate::msg::keyed("error.stop_guiding_before_slewing_manually", &[]));
         }
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+        let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         if speed == 0.0 {
             let sent = Instant::now();
             self.pad.lease[axis_no] = None;
@@ -59,7 +59,7 @@ impl Engine {
         self.cancel_flip("stopped");
         self.stop_guiding_quietly();
         let sent = Instant::now();
-        self.mnt.mount.as_mut().ok_or("no mount connected")?.stop().map_err(s)?;
+        self.mnt.mount.port().ok_or("no mount connected")?.stop().map_err(s)?;
         self.mnt.own_stop_until = Some(Instant::now() + Duration::from_secs(10)); // a mount whose stop also ends its tracking is not "stopped by itself"
         self.pad.axes = [false; 2];
         self.pad.lease = [None; 2];
@@ -81,7 +81,7 @@ impl Engine {
         }
         self.stop_guiding_quietly();
         self.pad.stop_watch.disarm();
-        self.mnt.mount.as_mut().ok_or("no mount connected")?.go_home().map_err(s)?;
+        self.mnt.mount.port().ok_or("no mount connected")?.go_home().map_err(s)?;
         self.event("home", json!({ "switched_on_at_home": switched_on_at_home }));
         self.mnt.tracking = false; // the mount stops tracking to go home; the next poll confirms
         self.pad.manual_slew_until = Instant::now() + Duration::from_secs(60); // going home takes about 30 s and the mount reports "not tracking" meanwhile
@@ -93,7 +93,7 @@ impl Engine {
         self.require_not_parked()?;
         self.stop_guiding_quietly();
         self.pad.stop_watch.disarm();
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+        let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         if !m.can_search_home() {
             return Err(crate::msg::keyed("error.this_mount_cannot_search_for_its", &[]));
         }
@@ -133,14 +133,14 @@ impl Engine {
         // the mount's own coordinates are off the sky's by what was learned for the side it will take (ADR 0047)
         let ((ra, dec), pointing_used) = self.with_pointing_offset((ra, dec), now);
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+        let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         let from = match self.mnt.pointing {
             Some((p, at)) if at.elapsed() < Duration::from_secs(10) => Some(p),
             _ => m.equatorial().ok().flatten(),
         };
         m.set_site_time(&st).map_err(s)?;
         self.site_time.sent = Some(st.unix_secs);
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+        let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         m.goto_equatorial(ra, dec).map_err(s)?;
         self.mnt.tracking = false; // the mount stops for the slew; tracking is switched on at arrival
         if let Some(b) = body.filter(|b| *b != skyctl_tracking::bodies::Body::Moon) {
@@ -213,13 +213,13 @@ impl Engine {
         }
         let unknown_side = self.mnt.sync_ha_ref.is_none();
         // how far the mount's own idea of where it points is from the object, before and after
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+        let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         let before = m.equatorial().ok().flatten().map(|(r, d)| skyctl_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
         // no limit on how far off the mount was: the owner centres the object by eye and the sync is the answer to "the mount is wrong" (a mount far off after a bad Go to, a wrong clock or epoch); the distance is reported instead
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
         m.set_site_time(&st).map_err(s)?;
         self.site_time.sent = Some(st.unix_secs);
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+        let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         m.sync_equatorial(ra, dec).map_err(s)?;
         self.mnt.sync_ha_ref = Some(ha_now);
         self.synced_after_doubt();
@@ -294,11 +294,11 @@ impl Engine {
         self.stop_guiding_quietly();
         if let Some(st) = self.site_time.site {
             let st = SiteTime { latitude_deg: st.latitude, longitude_east_deg: st.longitude, unix_secs: now_unix as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
-            if self.mnt.mount.as_mut().ok_or("no mount connected")?.set_site_time(&st).is_ok() {
+            if self.mnt.mount.port().ok_or("no mount connected")?.set_site_time(&st).is_ok() {
                 self.site_time.sent = Some(st.unix_secs);
             }
         }
-        self.mnt.mount.as_mut().ok_or("no mount connected")?.goto_equatorial(target.0, target.1).map_err(s)?;
+        self.mnt.mount.port().ok_or("no mount connected")?.goto_equatorial(target.0, target.1).map_err(s)?;
         self.mnt.tracking = false;
         self.flip.last_flip = Some(json!({ "pre": pre, "started_unix": now_unix, "mount_hour_angle_h": mount_ha_h}));
         self.flip.state = Some(FlipState { started: Instant::now(), pre, moved: false, last_check: Instant::now(), slew_done_at: None, slew_s: None, phase: "slewing", centre: None, good_since: None, was_guiding, cal_gen: 0, rate,

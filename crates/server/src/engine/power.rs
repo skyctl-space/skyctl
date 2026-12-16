@@ -340,7 +340,7 @@ impl Engine {
             return;
         }
         self.stop_guiding_quietly();
-        match self.mnt.mount.as_mut().map(|m| m.go_home().map_err(s)) {
+        match self.mnt.mount.port().map(|mut m| m.go_home().map_err(s)) {
             Some(Ok(())) => {
                 self.mnt.tracking = false; // the mount stops tracking to go home; the next poll confirms
                 // this slew is ours, like the one from the Home button: without it the stop watch took it for a motion of somebody else's

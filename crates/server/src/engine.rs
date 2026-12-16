@@ -50,6 +50,7 @@ mod goto;
 mod pointing;
 mod motion;
 mod mount_port;
+use mount_port::MountSlot;
 mod mount;
 mod sun;
 mod eclipse;
@@ -511,7 +512,7 @@ impl Engine {
                 // only the rate: a mount that is not tracking stays that way
                 let Some(want) = rate else { return Err(crate::msg::keyed("error.say_whether_tracking_is_on_or", &[])) };
                 let was_on = self.mnt.tracking;
-                let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+                let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
                 m.set_tracking_rate(want).map_err(s)?;
                 self.mnt.rate = want;
                 self.mnt.rate_source = RateSource::Set;
@@ -531,7 +532,7 @@ impl Engine {
                     return Err(crate::msg::keyed("error.the_tracking_rate_of_this_mount_is_not_known", &[]));
                 }
                 let want = rate.unwrap_or(self.mnt.rate);
-                let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+                let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
                 if enabled {
                     m.set_tracking_rate(want).map_err(s)?;
                     self.mnt.rate = want;
