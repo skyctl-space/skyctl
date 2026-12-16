@@ -418,7 +418,7 @@
   "path": "/api/mount/home",
   "tag": "moves",
   "summary": "Sends the mount to its home position (needs confirm).",
-  "description": "Mount: home. Body: `{\"confirm\":true}`: Send home, to the zero position the mount already has"
+  "description": "Mount: home. Body: `{\"confirm\":true}`: Send home, to the zero position the mount already has. While `status.mount.power_on_doubt` is set (a Sky-Watcher whose link was lost: it may have been switched on again away from home) it is refused unless the body also has `\"switched_on_at_home\":true`, the owner's word that the mount was switched on at home"
  },
  {
   "method": "POST",

@@ -82,7 +82,7 @@ pub enum Command {
     MountSlew { axis: Axis, speed: f64, lease_ms: Option<u64>, renew: bool },
     MountStop,
     /// Moves the mount to its home (zero) position; the API asks for explicit confirmation.
-    MountHome,
+    MountHome { switched_on_at_home: bool },
     /// Finds the mount's mechanical zero with its homing sensors (iOptron `:MSH#`) and makes it the new zero. Moves the mount.
     MountSearchHome,
     /// Sync site and time, slew to the target's current position, then switch tracking on at the target's rate. Moves the mount.

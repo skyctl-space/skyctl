@@ -381,6 +381,7 @@ impl Engine {
         let m = self.mount.as_mut().ok_or("no mount connected")?;
         let before_arcmin = before.map(|b| sep_arcmin(b, (ra, dec)));
         m.sync_equatorial(ra, dec).map_err(s)?;
+        self.synced_after_doubt();
         self.sync_ha_ref = Some(ha_now);
         std::thread::sleep(Duration::from_millis(400));
         let after = self.mount.as_mut().and_then(|m| m.equatorial().ok().flatten()).map(|a| sep_arcmin(a, (ra, dec)));

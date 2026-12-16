@@ -136,6 +136,11 @@ pub struct MountStatus {
     /// Guide pulses that did not end when told to (ZWO: the mount's guide flag stayed on after the stop; the journal has `guide_pulse_stuck` for each).
     #[serde(skip_serializing_if = "is_zero_u32")]
     pub guide_pulses_stuck: u32,
+    /// `position` or `home`: the mount has no absolute encoders and its link was lost since it was last trusted, so it may have been switched on
+    /// again away from home (issue #600). `position`: a Go to, a flip and Home are refused until it is synced; `home`: Home still is, until the owner
+    /// says the mount was switched on at its home position (`POST /api/mount/home` with `switched_on_at_home`). Absent when trusted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub power_on_doubt: Option<&'static str>,
     /// The manual slew speeds this mount offers (multiples of sidereal), from the driver: the UI builds its list from them.
     pub slew_speeds: Vec<f64>,
     /// Whether the driver can search for the mechanical home position (`POST /api/mount/search-home`).

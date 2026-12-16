@@ -3369,5 +3369,11 @@
   "vocab.best_frames_stack": "Best frames + stack",
   "vocab.keep_video": "Keep video",
   "vocab.stack_only": "Stack only",
-  "vocab.video_stack": "Video + stack"
+  "vocab.video_stack": "Video + stack",
+  "aimtab.home_goes_to_the_position_it_was_switched_on": "The link to this mount was lost, and it has no absolute encoders: Home goes to the position it was switched on at, which may not be home, and it may drive the telescope into the pier. Send it only if you switched the mount on at its home position.",
+  "aimtab.send_home_it_was_switched_on_at_home": "It was switched on at home: send home",
+  "srv.error.home_would_go_to_the_position_the_mount": "Home would go to the position the mount was switched on at, and its link was lost since: it may have been switched on again away from home. Confirm only if you switched it on at its home position",
+  "srv.error.the_mount_s_position_is_not_trusted": "the mount's link was lost and it may have been switched on again somewhere else, so where it says it points is not trusted: sync it on an object first (Aim tab, Sync, or plate solve and sync)",
+  "srv.notice.the_mount_came_back_but_it_may": "The mount is back, but it has no absolute encoders and may have been switched on again somewhere else: its position is not trusted. Sync it on an object before a Go to. Home goes to where it was switched on: confirm it only if you switched the mount on at its home position",
+  "srv.notice.the_recording_finished_but_the_mount_was_not_sent_home": "The recording finished, but the mount was not sent home: its link was lost since it was switched on, so its zero may not be home. Check where it points before you send it home"
 }

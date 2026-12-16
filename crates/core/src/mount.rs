@@ -160,6 +160,9 @@ pub trait Mount: Send {
     /// The mount's own status flags as it last reported them, verbatim (a ZWO `:GU#` reply such as `NGM010000211`), for the debug state and the
     /// flip's log: one of its characters changes when the mount turns over the pier, but which one is not documented, so nothing decides on it.
     fn raw_flags(&self) -> Option<String> { None }
+    /// The mount has no absolute encoders: it takes the position it is switched on at as its zero (Sky-Watcher). After a power cycle its home and
+    /// its pointing model are then wherever it was switched on, so the app must not trust them again on its own (issue #600).
+    fn position_starts_at_power_on(&self) -> bool { false }
     /// Moves to the home (zero) position. Moves the mount.
     fn go_home(&mut self) -> Result<()> { Err(crate::Error::Unsupported("go home".into())) }
 
