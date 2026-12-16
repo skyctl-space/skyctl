@@ -135,3 +135,107 @@ async fn a_pad_release_is_not_sent_into_a_running_go_to() {
     s.ok(Command::MountStop).await;
     s.discard();
 }
+
+/// Finding 5: a STOP pressed while the camera is away left the record that puts tracking and guiding back by themselves: when the camera
+/// came back, guiding started again on a mount whose stop had just been given. STOP clears it, as Stop guiding does.
+#[tokio::test]
+async fn a_stop_cancels_what_a_camera_drop_would_put_back() {
+    let s = Scn::start("mount-stop-resume").await;
+    s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim_cooled".into() }).await;
+    s.first_picture().await;
+    s.connect_sim_mount().await;
+    s.ok(Command::StartTracking { mode: "sun_disc".into(), x: None, y: None, radius: None }).await;
+    s.until(20.0, "tracking", |st| st.tracking.is_some()).await;
+    s.ok(Command::SimCameraDrop).await;
+    s.until(10.0, "the drop stopped everything", |st| st.camera.is_none() && st.tracking.is_none()).await;
+    assert_eq!(facts(&s).await["resume_after_drop"], true, "the engine means to put tracking back");
+    s.ok(Command::MountStop).await;
+    assert_eq!(facts(&s).await["resume_after_drop"], false, "STOP cancels it");
+    s.discard();
+}
+
+/// Finding 5: a Go to that did not finish within its limit was forgotten with an error and no stop was sent: a mount that still slewed was
+/// "not ours" from then on. The limit ends with our stop, confirmed like any other.
+#[tokio::test]
+async fn a_go_to_that_times_out_ends_with_our_stop() {
+    let s = Scn::start("mount-stop-goto-timeout").await;
+    s.ok(site_with_the_sun_up(&s)).await;
+    s.connect_sim_mount().await;
+    s.ok(Command::MountGoto { target: "jupiter".into(), allow_unsynced_clock: true, allow_below_horizon: true }).await;
+    s.until(15.0, "the mount slews", |st| st.mount.as_ref().is_some_and(|m| m.slewing == Some(true))).await;
+    let n = s.mount.entries().len();
+    let a = s.h.journal.head();
+    s.ok(Command::TestMotion { age_moves: true }).await;
+    s.until(15.0, "the Go to gave up", |st| st.goto.is_none()).await;
+    assert!(s.mount.entries()[n..].iter().any(|e| e == "stop"), "a stop was sent: {:?}", &s.mount.entries()[n..]);
+    s.until_event(15.0, "mount_stop_confirmed", a).await;
+    s.discard();
+}
+
+/// Finding 5: the same for a flip that gave up after 25 minutes.
+#[tokio::test]
+async fn a_flip_that_times_out_ends_with_our_stop() {
+    let s = Scn::start("mount-stop-flip-timeout").await;
+    super::cases::set_site_with_the_sun_past_the_meridian(&s).await;
+    s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
+    s.ok(Command::SetProfile { id: "sun_ha".into() }).await;
+    s.ok(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await;
+    s.connect_sim_mount().await;
+    s.ok(Command::MountTracking { enabled: Some(true), rate: None }).await;
+    s.until(15.0, "the Sun is found", |st| st.sun.is_some()).await;
+    s.until(15.0, "the mount's own position is read", |st| st.mount.as_ref().and_then(|m| m.pointing.as_ref()).is_some()).await;
+    s.ok(Command::StartFlip { record_only: false, restore: false }).await;
+    s.until(15.0, "the flip slews", |st| st.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    let n = s.mount.entries().len();
+    let a = s.h.journal.head();
+    s.ok(Command::TestMotion { age_moves: true }).await;
+    s.until(15.0, "the flip gave up", |st| st.flip.is_none()).await;
+    assert!(s.mount.entries()[n..].iter().any(|e| e == "stop"), "a stop was sent: {:?}", &s.mount.entries()[n..]);
+    s.until_event(15.0, "mount_stop_confirmed", a).await;
+    s.discard();
+}
+
+/// `Engine::motion_facts` on a real engine, driven through commands (the truth table of `motion.rs` proves the predicates from the facts; this proves
+/// the facts from the state): after each command the facts are what the command should have made them, and after a STOP, with nothing
+/// started, they all fall back to nothing within the stop's own windows (review of 2026-12-16, section 3).
+#[tokio::test]
+async fn the_motion_facts_follow_the_commands_and_fall_back_to_idle_after_a_stop() {
+    let s = Scn::start("mount-stop-facts").await;
+    s.ok(site_with_the_sun_up(&s)).await;
+    s.connect_sim_mount().await;
+    let is = |f: &Value, on: &[&str]| -> bool {
+        ["pad_window", "pad_held", "goto", "flip", "calibrating", "pulsing", "settling", "own_stop_window", "stop_armed"].iter().all(|k| f[*k].as_bool().unwrap() == on.contains(k))
+    };
+    let until_facts = |what: &'static str, secs: f64, ok: Box<dyn Fn(&Value) -> bool>| {
+        let s = &s;
+        async move {
+            let t0 = Instant::now();
+            loop {
+                let f = facts(s).await;
+                if ok(&f) { return f }
+                assert!(t0.elapsed().as_secs_f64() < secs * crate::engine::test_slack(), "{what}: not within {secs} s, facts {f}");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
+    };
+    // nothing started
+    let f = facts(&s).await;
+    assert!(is(&f, &[]), "{f}");
+    // a pad press: the axis is held and the window is open; the release closes the axis, and the window runs out 3 s later
+    press(&s, 5000).await;
+    let f = facts(&s).await;
+    assert!(is(&f, &["pad_window", "pad_held"]), "{f}");
+    s.ok(Command::MountSlew { axis: skyctl_core::Axis::Primary, speed: 0.0, lease_ms: None, renew: false }).await;
+    let f = facts(&s).await;
+    assert!(f["pad_held"] == false && f["pad_window"] == true, "{f}");
+    until_facts("the window after a release runs out", 10.0, Box::new(|f| is(f, &["stop_armed"]) || is(f, &[]))).await;
+    // a Go to is a fact until it ends or is stopped; STOP: ours for a while, confirmed, then nothing
+    s.ok(Command::MountGoto { target: "jupiter".into(), allow_unsynced_clock: true, allow_below_horizon: true }).await;
+    let f = facts(&s).await;
+    assert!(f["goto"] == true && f["flip"] == false, "{f}");
+    s.ok(Command::MountStop).await;
+    let f = facts(&s).await;
+    assert!(f["goto"] == false && f["own_stop_window"] == true && f["pad_window"] == false, "{f}");
+    until_facts("everything falls back to nothing after a STOP", 20.0, Box::new(|f| is(f, &[]))).await;
+    s.discard();
+}
