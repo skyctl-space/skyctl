@@ -167,7 +167,6 @@ impl Engine {
         let (alt, _) = skyctl_tracking::solar::alt_az(ra, dec, now, site.latitude, site.longitude);
         if alt < 0.0 { return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees_2", &[("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() })), ("alt", format!("{:.0}", alt))])); }
         // the object has to be in the picture, and on the optical axis (the middle of the sensor: a region of interest is not the axis)
-        let g = self.region_geometry().ok_or("no camera open")?;
         let loc_pos = if centred {
             // what the person says is the Moon's centre: the middle of the frame (with a region of interest that is not the optical axis: the correction below handles it)
             let cam = self.status.camera.as_ref().ok_or("no camera open")?;
@@ -175,6 +174,7 @@ impl Engine {
         } else {
             self.status.sun.ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?.pos
         };
+        let g = self.region_geometry().ok_or("no camera open")?;
         let (sw, sh) = (g.sensor_w, g.sensor_h);
         let p = g.to_sensor(loc_pos);
         let off_px = ((p.x - sw / 2.0).powi(2) + (p.y - sh / 2.0).powi(2)).sqrt();
