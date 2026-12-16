@@ -36,7 +36,7 @@ impl Engine {
             self.notice_key("warning", "notice.calibrating_with_only_part_of_the", &[]);
         }
         self.guide.state = GuideState::Calibrating(self.new_calibrator());
-        self.guide.cal_fed = Instant::now();
+        self.guide.cal_fed = self.now();
     }
 
     /// A calibration that has had no measurement for `CAL_LOST_LIMIT` ends here (#434): the mount is stopped (a pulse in progress too), the

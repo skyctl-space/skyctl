@@ -49,7 +49,7 @@ impl Engine {
         c.target_open = Some(open);
         c.state.cap = skyctl_core::CapState::Moving;
         self.event("flat_cover_cap", json!({ "open": open }));
-        self.cover.last_poll = Instant::now() - Duration::from_secs(10);
+        self.cover.last_poll = self.now() - Duration::from_secs(10);
         self.refresh_cover_status();
         Ok(json!({}))
     }
@@ -72,7 +72,7 @@ impl Engine {
             c.state.light_on = on;
         }
         self.event("flat_cover_light", json!({ "on": on, "brightness": brightness }));
-        self.cover.last_poll = Instant::now() - Duration::from_secs(10);
+        self.cover.last_poll = self.now() - Duration::from_secs(10);
         self.refresh_cover_status();
         Ok(json!({}))
     }
@@ -111,7 +111,7 @@ impl Engine {
     pub(super) fn poll_cover(&mut self) {
         let Some(c) = self.cover.cover.as_mut() else {
             if self.cam.startup.enabled && self.cover.last_try.elapsed() >= Duration::from_secs(5) {
-                self.cover.last_try = Instant::now();
+                self.cover.last_try = self.now();
                 if let Some((driver, id)) = self.cam.startup.flat_cover.clone() {
                     if self.open_cover(&driver, &id).is_ok() { self.publish(); }
                 }

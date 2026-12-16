@@ -23,7 +23,7 @@ impl Engine {
         // has no logind) must not keep the simulated hold waiting for 30 seconds, and a fake hold must not outlive the hook
         self.power.awake = None;
         self.power.awake_error = None;
-        self.power.awake_retry = Instant::now();
+        self.power.awake_retry = self.now();
         self.step_power(true);
         self.publish();
         Ok(json!({}))

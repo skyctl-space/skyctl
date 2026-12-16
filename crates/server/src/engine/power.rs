@@ -94,7 +94,7 @@ impl Engine {
             }
         }
         if self.power.off.is_none() { return; }
-        let now = Instant::now();
+        let now = self.now();
         let phase = if self.mnt.connected() {
             if !home_done { self.home_after_capture(); }
             PowerOffPhase::WaitingMount
@@ -120,7 +120,7 @@ impl Engine {
             if self.out.status.power_off_available != available { self.out.status.power_off_available = available; self.publish(); }
             return;
         };
-        let now = Instant::now();
+        let now = self.now();
         let (phase, since, armed_at, until) = (po.phase, po.since, po.armed_at, po.countdown_until);
         if now.duration_since(armed_at) > POWER_OFF_ARMED_FOR {
             self.power_off_disarm(Some("Powering the Pi off was armed for 24 hours and no recording finished: it is switched off again."));
@@ -203,8 +203,8 @@ impl Engine {
     /// computer powered off, if that is switched on); and the computer is kept awake when the settings and the machine call for it.
     pub(super) fn step_power(&mut self, force: bool) {
         if !force && self.power.last_step.elapsed() < Duration::from_secs(2) { return; }
-        self.power.last_step = Instant::now();
-        let now = Instant::now();
+        self.power.last_step = self.now();
+        let now = self.now();
         let snap = self.power.override_.clone().unwrap_or_else(|| self.power.src.lock().map(|g| g.clone()).unwrap_or_default());
         let sdk = self.power.sdk_src.lock().map(|g| g.clone()).unwrap_or_default();
         if sdk != self.out.status.camera_sdk {
@@ -346,7 +346,7 @@ impl Engine {
                 // this slew is ours, like the one from the Home button: without it the stop watch took it for a motion of somebody else's
                 // ("mount_moving_not_ours" in the log after every end-of-session home, 2026-12-13)
                 self.pad.stop_watch.disarm();
-                self.pad.manual_slew_until = Instant::now() + Duration::from_secs(60);
+                self.pad.manual_slew_until = self.now() + Duration::from_secs(60);
                 self.event("home_when_done", json!({}));
                 log::info!("recording finished: sending the mount home");
             }

@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub enum PixelFormat {
@@ -79,6 +79,18 @@ pub struct Frame {
     pub seq: u64,
     /// The exposure and gain in force when this frame was taken (the simulated camera only, see `seq`).
     pub meta: Option<FrameMeta>,
+    /// Which camera of the setup took this frame. One value today (`Main`); a second camera (guide, finder) adds one. Nothing reads it yet.
+    pub source: SourceId,
+    /// When the frame was made, on the monotonic clock (`captured_at` is the wall clock and may be set by NTP in the middle of a night).
+    /// Set by `Frame::new`; decisions that compare frame times use this one.
+    pub t_mono: Instant,
+}
+
+/// The camera a frame came from.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SourceId {
+    #[default]
+    Main,
 }
 
 /// The settings a frame was exposed with, as the camera that took it knew them.
@@ -115,7 +127,7 @@ const PEAK_BINS: usize = 1024;
 impl Frame {
     pub fn new(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Frame {
         assert_eq!(data.len(), width as usize * height as usize * format.bytes_per_pixel());
-        Frame { width, height, format, data, captured_at: SystemTime::now(), bayer: None, seq: 0, meta: None }
+        Frame { width, height, format, data, captured_at: SystemTime::now(), bayer: None, seq: 0, meta: None, source: SourceId::Main, t_mono: Instant::now() }
     }
 
     #[inline]

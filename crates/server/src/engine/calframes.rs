@@ -205,7 +205,7 @@ impl Engine {
         if self.cal.pending.is_empty() || self.cal.pending_at.elapsed() < Duration::from_secs(5) {
             return;
         }
-        self.cal.pending_at = Instant::now();
+        self.cal.pending_at = self.now();
         let Some(key) = self.cal.camera.clone() else { return };
         let todo: Vec<PendingCal> = self.cal.pending.iter().map(|p| PendingCal { kind: p.kind, rel: p.rel.clone(), enabled: p.enabled, exposure_us: p.exposure_us, gain: p.gain, ..Default::default() }).collect();
         for p in todo {
@@ -418,7 +418,7 @@ impl Engine {
         let ok = std::fs::write(&tmp, serde_json::to_vec_pretty(&catalog).unwrap_or_default()).and_then(|_| std::fs::rename(&tmp, &path)).is_ok();
         if ok {
             self.hk.catalog_pending.remove(dir);
-            self.hk.catalog_written.insert(dir.to_path_buf(), Instant::now());
+            self.hk.catalog_written.insert(dir.to_path_buf(), self.now());
         } else {
             log::warn!("catalog: cannot write {}", path.display());
         }
