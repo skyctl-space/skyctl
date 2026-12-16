@@ -28,12 +28,12 @@ import tempfile
 import time
 import urllib.request
 
-API = os.environ.get("SKYCTL_API") or os.environ.get("RUSTFLARE_API", "")  # rustflare-legacy: until 0.27; empty: work it out from the service's settings (api_base)
+API = os.environ.get("SKYCTL_API", "")  # empty: work it out from the service's settings (api_base)
 # The service's settings file (systemd's EnvironmentFile): the collector runs as its own unit and does not get these variables, so it reads the file the app reads.
-ENV_FILES = ("/etc/default/rustflare", "/etc/default/skyctl")  # rustflare-legacy: until 0.27; the later file wins, as in skyctl.service
-STATE_DIR = os.environ.get("SKYCTL_DIAG_DIR") or os.environ.get("RUSTFLARE_DIAG_DIR", "/var/lib/skyctl-diag")  # rustflare-legacy: until 0.27
-APP_DIR = os.environ.get("SKYCTL_APP_DIR") or os.environ.get("RUSTFLARE_APP_DIR", "/opt/skyctl")  # rustflare-legacy: until 0.27
-APP_DATA = os.environ.get("SKYCTL_DATA_STATE") or os.environ.get("RUSTFLARE_DATA_STATE", "/var/lib/skyctl")  # rustflare-legacy: until 0.27
+ENV_FILES = ("/etc/default/skyctl",)  # a tuple: the later file wins, as with systemd's EnvironmentFile
+STATE_DIR = os.environ.get("SKYCTL_DIAG_DIR", "/var/lib/skyctl-diag")
+APP_DIR = os.environ.get("SKYCTL_APP_DIR", "/opt/skyctl")
+APP_DATA = os.environ.get("SKYCTL_DATA_STATE", "/var/lib/skyctl")
 UNIT = "skyctl"
 WATCH_UNIT = "skyctl-diag-watch"
 WATCH_LOG_MAX = 20 * 1024 * 1024

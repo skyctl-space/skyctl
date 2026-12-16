@@ -9,7 +9,7 @@ warn() { printf 'WARN  %s\n' "$1"; WARN=$((WARN+1)); }
 bad()  { printf 'FAIL  %s\n' "$1"; FAIL=$((FAIL+1)); }
 have() { command -v "$1" >/dev/null 2>&1; }
 active() { systemctl is-active --quiet "$1" 2>/dev/null; }
-API=${SKYCTL_API:-${RUSTFLARE_API:-https://localhost:8443}} # rustflare-legacy: the old name works until 0.27
+API=${SKYCTL_API:-https://localhost:8443}
 # With a password the box answers nobody without a credential, loopback included (there is no exemption for the machine itself). The box writes a
 # read-only token for its own tools at each start (<state>/local-read-token, 0600, readable by root and the service account): it is tried first, then
 # SKYCTL_TOKEN, then SKYCTL_PASSWORD (environment or /etc/default/skyctl). The credential goes to curl on its standard input (-K -), never on the
@@ -73,7 +73,6 @@ fi
 
 echo "== Storage"
 J=/var/lib/skyctl/skyctl.json
-[ -r "$J" ] || J=/var/lib/skyctl/rustflare.json # rustflare-legacy: a box that has not started the new version yet
 if [ -r "$J" ]; then
   DIR=$(python3 -c 'import json; print(json.load(open("'$J'")).get("data_dir",""))' 2>/dev/null)
   UUID=$(python3 -c 'import json; print(json.load(open("'$J'")).get("data_dir_uuid") or "")' 2>/dev/null)

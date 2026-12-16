@@ -48,17 +48,7 @@ jobs:
           for tag in $(gh release list --limit 100 --json tagName -q '.[].tagName'); do
             for arch in arm64 amd64; do
               gh release download "$tag" --pattern "skyctl_*_${arch}.deb" --dir "site/pool/main/$arch" || true
-              # rustflare-legacy:begin
-              # the packages of the old name stay in the pool (the old releases: a person can go back to a version, and a box that has them upgrades through
-              # the transitional package, ADR 0059)
-              gh release download "$tag" --pattern "rustflare_*_${arch}.deb" --dir "site/pool/main/$arch" || true
-              # rustflare-legacy:end
             done
-            # rustflare-legacy:begin
-            # the transitional package is architecture "all": it is listed in both Packages files
-            gh release download "$tag" --pattern "rustflare_*_all.deb" --dir "site/pool/main/arm64" || true
-            gh release download "$tag" --pattern "rustflare_*_all.deb" --dir "site/pool/main/amd64" || true
-            # rustflare-legacy:end
           done
           ls -la site/pool/main/*
       - name: Build and sign the repository
@@ -82,11 +72,6 @@ jobs:
           printf '%s' "$GPG_PASSPHRASE" | $GPG --armor --detach-sign -o dists/stable/Release.gpg dists/stable/Release
           gpg --export "$KEYID" > skyctl.gpg
           gpg --armor --export "$KEYID" > skyctl.asc
-          # rustflare-legacy:begin
-          # the key file under its old name too, for one more release: a box that follows the manual of the old name fetches it from here
-          cp skyctl.gpg rustflare.gpg
-          cp skyctl.asc rustflare.asc
-          # rustflare-legacy:end
           cat > index.html <<'HTML'
           <!doctype html><title>SkyCtl apt repository</title>
           <h1>SkyCtl</h1>
@@ -97,44 +82,6 @@ jobs:
           sudo apt update &amp;&amp; sudo apt install skyctl</pre>
           <p>For a Raspberry Pi (arm64) or an x86-64 Linux computer (amd64); the architecture is taken from your system.</p>
           HTML
-      # rustflare-legacy:begin
-      # The bridge for the OLD address (https://ddompe.github.io/rustflare, dead since the repository moved, ADR 0059): a box that follows the manual of the old
-      # name still has that line, and `apt update && apt full-upgrade` must find the transitional package `rustflare` and the current `skyctl` there. The same key
-      # signs it (a box has it as rustflare.gpg). It is only a workflow ARTIFACT, named bridge-site: nothing deploys it. The owner downloads it and publishes it as
-      # the folder rustflare/ of the user site ddompe/ddompe.github.io for three months. It holds public, signed content only: the packages, the Release files, the
-      # public key. Origin and Label stay RustFlare, as the old repository's were: apt refuses a repository whose Origin changed under the same address.
-      - name: Build the bridge for the old address (an artifact, not deployed)
-        env:
-          GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
-        run: |
-          set -e
-          B="$PWD/bridge"; rm -rf "$B"
-          for arch in arm64 amd64; do
-            mkdir -p "$B/pool/main/$arch" "$B/dists/stable/main/binary-$arch"
-            latest=$(ls site/pool/main/$arch/skyctl_*_$arch.deb 2>/dev/null | sort -V | tail -1 || true)
-            if [ -n "$latest" ]; then cp "$latest" "$B/pool/main/$arch/"; fi
-            trans=$(ls site/pool/main/$arch/rustflare_*_all.deb 2>/dev/null | sort -V | tail -1 || true)
-            if [ -n "$trans" ]; then cp "$trans" "$B/pool/main/$arch/"; fi
-            (cd "$B" && apt-ftparchive packages pool/main/$arch > dists/stable/main/binary-$arch/Packages && gzip -9kf dists/stable/main/binary-$arch/Packages)
-          done
-          cd "$B"
-          apt-ftparchive -o APT::FTPArchive::Release::Origin=RustFlare -o APT::FTPArchive::Release::Label=RustFlare \
-            -o APT::FTPArchive::Release::Suite=stable -o APT::FTPArchive::Release::Codename=stable \
-            -o APT::FTPArchive::Release::Architectures="arm64 amd64" -o APT::FTPArchive::Release::Components=main \
-            release dists/stable > dists/stable/Release
-          GPG="gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 -u $KEYID"
-          printf '%s' "$GPG_PASSPHRASE" | $GPG --clearsign -o dists/stable/InRelease dists/stable/Release
-          printf '%s' "$GPG_PASSPHRASE" | $GPG --armor --detach-sign -o dists/stable/Release.gpg dists/stable/Release
-          gpg --export "$KEYID" > rustflare.gpg
-          gpg --armor --export "$KEYID" > rustflare.asc
-          find . -type f | sort
-          if grep -rIl "PRIVATE KEY" . ; then echo "a private key is in the bridge"; exit 1; fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bridge-site
-          path: bridge
-          retention-days: 30
-      # rustflare-legacy:end
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

@@ -1,7 +1,6 @@
 name: Release
 
-# Push a tag like v0.2.0 to publish a GitHub Release containing the packages for a Raspberry Pi (arm64) and for an x86-64 Linux computer (amd64),
-# and (until 0.27) the transitional package of the old name, RustFlare. # rustflare-legacy
+# Push a tag like v0.2.0 to publish a GitHub Release containing the packages for a Raspberry Pi (arm64) and for an x86-64 Linux computer (amd64).
 # The tag must match the version in Cargo.toml ([workspace.package] version).
 on:
   push:
@@ -47,8 +46,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # rustflare-legacy:begin
-          # the transitional package of the old name goes in the same release, so both reach the apt repository and a 0.24 box is moved by `apt full-upgrade` (ADR 0059)
-          gh release create "$GITHUB_REF_NAME" dist/skyctl_*_arm64.deb dist/skyctl_*_amd64.deb dist/rustflare_*_all.deb dist/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" dist/skyctl_*_arm64.deb dist/skyctl_*_amd64.deb dist/SHA256SUMS \
             --title "SkyCtl $GITHUB_REF_NAME" --generate-notes
-          # rustflare-legacy:end
