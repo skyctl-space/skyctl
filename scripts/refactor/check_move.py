@@ -16,8 +16,10 @@ and line), 0 when the change is a pure move, 2 on a usage error.
 
 `--body` is for the pull requests that turn the arms of `handle()` into functions (plan Track C, PR 15 to 17): besides the above, the lines that
 make a function header (`fn cmd_x(..) -> Reply {`, its continuation lines) and a match-arm head (`Command::X { .. } => {`, `=> self.cmd_x(..),`) are
-ignored on both sides, and the lone `}` count is not compared. Everything else, the lines of each arm's body, must still be equal. This is
-the first form of the rule; PR 15 tightens it when it sees the real arms.
+ignored on both sides: only `fn cmd_<name>(` (with its continuation lines) and an arm head of the form `Command::X { .. } => {` or
+`Command::X { .. } => self.cmd_x(..),`; any other `fn` or `Command::` line is compared like every other line, so a one-line arm that was edited is
+caught. The lone `}` rule of the plain mode holds too (a moved arm's closing brace is paid for by its function's). Everything else, the lines of
+each arm's body, must still be equal.
 """
 import collections
 import os
@@ -29,8 +31,9 @@ ROOTS = ("crates/server/src/engine.rs", "crates/server/src/engine/")
 NEEDLES = ("std::fs::write", "thread::sleep")
 VIS_RE = re.compile(r"^pub(\([^)]*\))?\s+")
 WRAP_OPEN_RE = re.compile(r"^(impl Engine\b[^{]*\{|(?:#\[[^\]]*\]\s*)*mod \w+\s*\{)$")
-FN_HEAD_RE = re.compile(r"^(?:(?:async|const|unsafe)\s+)*fn\s")
-ARM_RE = re.compile(r"^(Command::|\}\s*=>)")
+# body mode (PR 15, tightened): only the header of a `fn cmd_x(` and the two forms of an arm head are ignored, nothing else that starts with `fn` or `Command::`
+FN_HEAD_RE = re.compile(r"^fn cmd_\w+\(")
+ARM_RE = re.compile(r"^Command::[\w:]+(?: \{[^{}]*\})? => (?:\{|self\.cmd_\w+\([^()]*\),)$")
 
 
 def norm(line):
@@ -147,10 +150,9 @@ def main(argv):
             bad.append(("added", p, no, s))
 
     notes = []
-    if not body:
-        dw, dc = h_wraps - b_wraps, h_closes - b_closes
-        if dw != dc:
-            notes.append("braces: %+d wrapper line(s) (impl Engine { / mod x {) but %+d lone `}` line(s); they must change together" % (dw, dc))
+    dw, dc = h_wraps - b_wraps, h_closes - b_closes
+    if dw != dc:  # in body mode too: an arm's `}` is paid for by its function's `}`
+        notes.append("braces: %+d wrapper line(s) (impl Engine { / mod x {) but %+d lone `}` line(s); they must change together" % (dw, dc))
     for n in NEEDLES:
         a = sum(s.count(n) for _, _, s in b_items)
         b = sum(s.count(n) for _, _, s in h_items)
