@@ -1,0 +1,227 @@
+use super::*;
+
+impl Engine {
+    pub(super) fn publish(&mut self) {
+        self.beat();
+        // the key of the error shown (a string made by `msg::keyed` is remembered with its key)
+        let k = self.status.error.as_deref().and_then(crate::msg::lookup);
+        if let Some(s) = self.status.solve.as_mut() {
+            (s.message_key, s.message_params) = match crate::msg::lookup(&s.message) { Some((k, p)) => (Some(k), Some(p)), None => (None, None) };
+        }
+        (self.status.error_key, self.status.error_params) = match k { Some((k, p)) => (Some(k), Some(p)), None => (None, None) };
+        self.refresh_focuser_status(); // the active optical setup (and where it was in focus) may have changed
+        self.refresh_optics();
+        self.refresh_solver_status(false);
+        self.refresh_ntp(false);
+        let (manual, exposing, ready) = (self.manual_exposure, self.expose_pending, self.last_frame.is_some());
+        if let Some(c) = self.status.camera.as_mut() { c.manual_exposure = manual; c.exposing = exposing; c.picture_ready = ready; }
+        {
+            let (dark_name, flat_name) = { let s = self.flat.lock().unwrap(); (s.dark_name.clone(), s.name.clone()) };
+            let now = self.cal_key();
+            let dark_taken = dark_name.as_deref().and_then(|n| self.master_key(n));
+            let flat_taken = flat_name.as_deref().and_then(|n| self.master_key(n));
+            let s = self.flat.lock().unwrap();
+            let cur_exp = self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).map(|c| c.value);
+            let cur_gain = self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == "gain")).map(|c| c.value);
+            let close = |a: Option<f64>, b: Option<f64>| match (a, b) { (Some(a), Some(b)) => (a - b).abs() <= 0.01 * a.abs().max(b.abs()).max(1.0), _ => false };
+            // a master taken after the key was introduced says what differs; an older one is judged by exposure and gain, as before
+            let dark_differs: Vec<&'static str> = match (&dark_taken, &now) {
+                (Some(t), Some(n)) => crate::calkey::differences(t, n, crate::calkey::Kind::Dark),
+                _ => { let mut d = Vec::new(); if !close(s.dark_exposure_us, cur_exp) { d.push("exposure") } if !close(s.dark_gain, cur_gain) { d.push("gain") } d }
+            };
+            let flat_differs: Vec<&'static str> = match (&flat_taken, &now) {
+                (Some(t), Some(n)) => crate::calkey::differences(t, n, crate::calkey::Kind::Flat),
+                _ => Vec::new(),
+            };
+            self.status.darks = DarksStatus { available: s.dark.is_some(), applied: s.dark_enabled && s.dark.is_some(), name: s.dark_name.clone(), exposure_us: s.dark_exposure_us, gain: s.dark_gain, matches_camera: dark_differs.is_empty(), differs: dark_differs, temp_c: dark_taken.as_ref().and_then(|k| k.temp_c), load_error: self.pending_cal.iter().find(|p| p.kind == "dark").map(|p| p.why.clone()), not_on_drive: self.pending_cal.iter().any(|p| p.kind == "dark" && p.absent) };
+            self.status.flats = FlatsStatus { available: s.field.is_some(), applied: s.enabled && s.field.is_some(), name: s.name.clone(), differs: flat_differs, flat_dark: s.flat_dark_name.clone(), load_error: self.pending_cal.iter().find(|p| p.kind == "flat").map(|p| p.why.clone()), not_on_drive: self.pending_cal.iter().any(|p| p.kind == "flat" && p.absent) };
+        }
+        let gp = self.guide_params;
+        self.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.pause_guide_while_recording };
+        {
+            let c = self.corona.lock().unwrap();
+            self.status.coronagraph = CoronagraphStatus { enabled: c.enabled, scale: c.scale };
+            self.status.capture.direct_io.wanted = self.direct_io;
+            let col = self.colour.lock().unwrap();
+            self.status.colour = ColourStatus { mode: col.mode, r: col.r, b: col.b, applied: col.applied };
+        }
+        self.status.guiding.held = self.guide_hold.is_some();
+        self.status.guiding.dead_reckoning = self.dead.is_some();
+        self.status.guiding.calibration_from = if self.calibration.is_some() { self.cal_restored_from.clone() } else { None };
+        self.status.guiding.calibration_refused = if self.calibration.is_none() { self.cal_refused_from.clone() } else { None };
+        self.status.session_log = SessionLogStatus { lost_frames: self.save_lost, lost_saved: self.lost_saved, enabled: self.slog.enabled(), lines: self.slog.lines, frames: self.slog.frames, bytes: self.slog.bytes, file: self.slog.file_name() };
+        self.status.capture.eta_s = self.capture_eta();
+        self.status.capture.home_when_done = matches!(&self.job, Job::Capture(j) if j.home_when_done);
+        self.publish_plan_status();
+        self.status.capture.paused = self.paused.is_some() || self.resume_after_flip.is_some();
+        self.status.capture.paused_reason = if self.paused.is_some() { Some("paused by you".into()) } else if self.resume_after_flip.is_some() { Some("paused for the meridian flip".into()) } else { None };
+        self.status.last_flip = self.last_flip.clone();
+        let flip_stage = if !self.auto_flip.enabled { "off" } else if self.flip.is_some() { "flipping" } else if self.auto_late { "late" } else if self.auto_done { "done" } else if self.auto_pre.is_some() { "recorded" } else { "waiting" };
+        // The flip is decided by the MOUNT's own hour angle (`step_auto_flip`), so the timeline and the sentences follow it when it is known; with a Sun
+        // larger than the frame, framed by its limb, the two clocks differ by minutes (2026-12-15: 2.8), and when they differ by more than one minute the
+        // message says so.
+        let sun_min = self.status.flip_target.as_ref().map(|k| k.minutes_to_meridian);
+        let mount_min = self.mount_meridian().map(|v| v.1);
+        let mins = mount_min.or(sun_min);
+        let clock_note = match (sun_min, mount_min) {
+            (Some(a), Some(b)) if (a - b).abs() > 1.0 => format!(" {}", crate::msg::render("flip.status_clock_differs", &[("noun", self.noun_term()), ("sun_min", format!("{a:.0}")), ("mount_min", format!("{b:.0}"))])),
+            _ => String::new(),
+        };
+        let resume = self.resume_after_flip.is_some();
+        let message = match (flip_stage, mins) {
+            ("flipping", _) => {
+                let (phase, secs) = self.flip.as_ref().map(|f| (f.phase, f.started.elapsed().as_secs())).unwrap_or(("", 0));
+                let what = match phase {
+                    "slewing" => "the mount is turning over".to_string(),
+                    "settling" => format!("settling, looking for the {}", self.noun()),
+                    "searching" => {
+                        let (i, n) = self.flip.as_ref().and_then(|f| f.search.as_ref()).map(|s| (s.i.map_or(0, |i| i + 1), s.steps.len())).unwrap_or((0, 0));
+                        format!("the {} is not where the mount was sent: looking around it, step {i} of {n}", self.noun())
+                    }
+                    "centring" => format!("centring the {} where it was", self.noun()),
+                    "recalibrating" => "recalibrating the guider".to_string(),
+                    "re-centring" => format!("bringing the {} back to its place", self.noun()),
+                    _ => "working".to_string(),
+                };
+                format!("Meridian flip, {secs} s: {what}.{}", if resume { " The recording is paused and resumes afterwards." } else { "" })
+            }
+            ("late", Some(m)) => format!("Switched on {:.0} min after the meridian with no position recorded before it, so there is no flip this time: the mount may already be flipped, and flipping it back would lose the {}. It acts at the next crossing.", -m, self.noun()),
+            ("done", _) if resume && self.resume_at.is_some() => format!("Meridian flip done: {}. Resuming the recording in a moment.", self.flip_summary.clone().unwrap_or_default()),
+            ("done", _) if self.flip_summary.is_some() => format!("Meridian flip done: {}.", self.flip_summary.clone().unwrap_or_default()),
+            ("recorded" | "waiting", _) if self.auto_not_before.is_some_and(|t| Instant::now() < t) => format!("The mount did not turn over at the flip (try {} of {FLIP_ATTEMPTS}): trying again in {:.0} s.", self.auto_attempts, self.auto_not_before.map_or(0.0, |t| t.saturating_duration_since(Instant::now()).as_secs_f64())),
+            ("recorded", Some(m)) => {
+                let when = if m + self.auto_flip.flip_min > 0.5 { format!("in {:.0} min", m + self.auto_flip.flip_min) } else { "any moment".to_string() };
+                format!("Meridian flip {when}: position recorded{}.{clock_note}", if resume || matches!(self.job, Job::Capture(_)) { "; the recording pauses and resumes by itself" } else { "" })
+            }
+            ("recorded", None) => format!("Meridian flip: position recorded; waiting for the mount's own meridian{}.", if resume || matches!(self.job, Job::Capture(_)) { "; the recording pauses and resumes by itself" } else { "" }),
+            ("waiting", Some(m)) if m <= 15.0 && m > 0.0 => format!("Meridian flip in {m:.0} min (automatic; the position is recorded {:.0} min before).{clock_note}", self.auto_flip.record_min),
+            // past the meridian and not yet recorded or started: never empty (2026-12-15: the panel vanished for 40 s right before the flip)
+            ("waiting", Some(m)) if m <= 0.0 => format!("{}{clock_note}", crate::msg::render("flip.status_past_meridian", &[("noun", self.noun_term()), ("minutes", format!("{:.0}", (m + self.auto_flip.flip_min).max(0.0).ceil()))])),
+            ("waiting", None) => "Meridian flip: waiting for the mount's position.".to_string(),
+            ("done", _) => "Meridian flip done.".to_string(),
+            ("late", None) => "Switched on after the meridian with no position recorded before it, so there is no flip this time. It acts at the next crossing.".to_string(),
+            _ => String::new(),
+        };
+        self.status.auto_flip = AutoFlipStatus {
+            enabled: self.auto_flip.enabled, record_min: self.auto_flip.record_min, flip_min: self.auto_flip.flip_min,
+            stage: flip_stage, message, clock: if self.auto_flip.enabled && mount_min.is_some() { "mount" } else { "sun" }, sun_min: if self.auto_flip.enabled { sun_min } else { None }, mount_min: if self.auto_flip.enabled { mount_min } else { None }, resume_pending: resume,
+        };
+        self.status.flip_rotation = FlipRotationStatus {
+            rotate_recordings: self.flip_rotate_recordings, rotate_live: self.flip_rotate_live,
+            active: self.flip_rotation.is_some(), flip_unix: self.flip_rotation.map(|r| r.flip_unix),
+            turned_over_from: self.flip_rotation.map(|r| r.turned_over_from),
+        };
+        self.status.clock = ClockStatus { ntp_synchronized: self.ntp_sync };
+        self.status.site = self.site.map(|s| SiteStatus { latitude: s.latitude, longitude: s.longitude });
+        self.status.sky_sun = self.site.map(|s| {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            let (ra, dec) = skyctl_tracking::solar::sun_equatorial(now);
+            let (alt, az) = skyctl_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
+            let (ha, mins) = skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, s.longitude));
+            SkySun { altitude_deg: alt, azimuth_deg: az, ra_hours: ra, dec_deg: dec, hour_angle_h: ha, minutes_to_meridian: mins }
+        });
+        let target = self.target_body();
+        self.status.target = target.map(|t| match t { None => TargetStatus { id: "sun", name: "Sun" }, Some(b) => TargetStatus { id: b.id(), name: b.name() } });
+        self.status.flip_target = self.site.zip(target).map(|(st, t)| {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            let (ra, dec) = self.target_equatorial(Some(t), now).unwrap_or((0.0, 0.0));
+            let lst = skyctl_tracking::solar::local_sidereal_hours(now, st.longitude);
+            match t {
+                // the Sun: exactly the numbers of status.sky_sun
+                None => { let (ha, mins) = skyctl_tracking::flip::meridian_timing(ra, lst); FlipTargetStatus { id: "sun", name: "Sun", ra_hours: ra, dec_deg: dec, hour_angle_h: ha, minutes_to_meridian: mins, rate: TrackingRate::Solar } }
+                Some(b) => {
+                    let (ha, mins) = skyctl_tracking::flip::meridian_timing_at_rate(ra, lst, skyctl_tracking::bodies::hour_angle_rate(b, now, st.latitude, st.longitude));
+                    FlipTargetStatus { id: b.id(), name: b.name(), ra_hours: ra, dec_deg: dec, hour_angle_h: ha, minutes_to_meridian: mins, rate: rate_of_body(Some(b)) }
+                }
+            }
+        });
+        self.status.sky_targets = self.site.map(|st| {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            skyctl_tracking::bodies::Body::ALL.iter().map(|&b| {
+                let (ra, dec, alt, az) = skyctl_tracking::bodies::altitude_azimuth(b, now, st.latitude, st.longitude);
+                SkyTarget { id: b.id(), name: b.name(), altitude_deg: alt, azimuth_deg: az, ra_hours: ra, dec_deg: dec }
+            }).collect()
+        }).unwrap_or_default();
+        self.status.goto = self.goto.as_ref().map(|g| GotoStatus {
+            target: g.target,
+            phase: if g.moved { "slewing" } else { "starting" },
+            ra_hours: g.to.0,
+            dec_deg: g.to.1,
+            from_ra_hours: g.from.map(|f| f.0),
+            from_dec_deg: g.from.map(|f| f.1),
+            distance_deg: self.mount_pointing.map(|((ra, dec), _)| skyctl_tracking::solar::angular_separation_deg(ra, dec, g.to.0, g.to.1)),
+            attempt: g.attempt,
+        });
+        self.status.startup = StartupStatus {
+            enabled: self.startup.enabled,
+            camera: self.startup.camera.as_ref().map(|(d, id)| format!("{d} {id}")),
+            mount: self.startup.mount.as_ref().map(|(d, dev)| format!("{d} {}", dev.clone().unwrap_or_default())),
+            retrying: self.auto_until.is_some() && self.startup.enabled && ((self.camera.is_none() && self.startup.camera.is_some()) || (self.mount.is_none() && self.startup.mount.is_some())),
+        };
+        let (queued, rate) = match (&self.job, &self.draining) {
+            (Job::Capture(j), _) => (j.sink.queued(), j.sink.rate_bytes_per_s()),
+            (_, Some(d)) => (d.queued(), d.rate_bytes_per_s()),
+            _ => (0, 0.0),
+        };
+        let dropped_now = match (&self.job, &self.draining) {
+            (Job::Capture(j), _) => Some(j.sink.dropped()),
+            (_, Some(d)) => Some(d.dropped()),
+            _ => None,
+        };
+        self.watch_memory();
+        let c = &mut self.status.capture;
+        if let Some(d) = dropped_now {
+            c.dropped = d;
+        }
+        c.buffer_queued = queued;
+        c.buffer_capacity = self.buffer_cap;
+        c.buffer_mb = self.buffer_mb;
+        if self.drive_link.map_or(true, |(t, _)| t.elapsed() > Duration::from_secs(30)) {
+            self.drive_link = Some((Instant::now(), self.storage.info().link_mbps));
+        }
+        let link = self.drive_link.and_then(|(_, l)| l);
+        c.drive_link_mbps = link;
+        c.drive_mb_s = crate::storage::write_estimate_mb_s(link);
+        c.ram_available_mb = mem_available_mb();
+        c.disk_mb_s = if rate > 0.0 { rate / 1e6 } else { self.last_disk_mb_s };
+        if matches!(self.job, Job::Idle) && self.draining.is_some() {
+            c.state = "flushing";
+            c.phase = if queued > 0 { format!("writing {queued} buffered frames to disk") } else { "flushing to the storage medium (safe to unplug when done)".into() };
+        }
+        self.status.after_burst = AfterBurstStatus {
+            mode: self.after.mode.id().into(),
+            stack_keep_percent: self.after.stack_keep_percent,
+            raw_keep_percent: self.after.raw_keep_percent,
+            margin: self.after.margin,
+            stacker_connected: self.bridge.connected(),
+            stacking: self.stack_jobs.len(),
+            stacked: self.stacked_count,
+            last: self.last_stack_note.clone(),
+            stack_s_per_frame: self.stack_s_per_frame,
+            stack_left_s: self.stack_left_s(),
+            stack_frames: if self.stack_jobs.is_empty() { None } else { Some(self.stack_jobs.values().map(|j| j.count).sum()) },
+        };
+        if matches!(self.job, Job::Idle) && self.draining.is_some() && self.close_when_stacked {
+            self.status.capture.phase = format!("stacking {} burst(s) from memory", self.stack_jobs.len());
+        }
+        self.status.seq += 1;
+        self.last_publish = Instant::now();
+        let ms = self.mount_state;
+        self.status.mount = self.mount.as_ref().map(|m| MountStatus { auto_sync_site_time: self.auto_sync_pref, info: m.info(), tracking: self.mount_tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), guide_pulses_stuck: m.pulses_stuck(), rate: self.mount_rate, rate_record_unix: self.rate_record.map(|(_, at)| at), pointing_offset: self.pointing_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time_sent, site_time: self.mount_site_time.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mount_pointing.map(|((ra, dec), at)| {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            let sky = self.site.map(|s| {
+                let (alt, az) = skyctl_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
+                let (ha, mins) = skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, s.longitude));
+                (alt, az, ha, mins)
+            });
+            crate::status::PointingStatus { ra_hours: ra, dec_deg: dec, altitude_deg: sky.map(|v| v.0), azimuth_deg: sky.map(|v| v.1), hour_angle_h: sky.map(|v| v.2), minutes_to_meridian: sky.map(|v| v.3), age_s: at.elapsed().as_secs_f64() }
+        }) });
+        self.status.guiding.state = match self.guide {
+            GuideState::Off => "off",
+            GuideState::Calibrating(_) => "calibrating",
+            GuideState::Guiding(_) => "guiding",
+        };
+        self.status.guiding.calibration = self.calibration;
+        self.status_tx.send_replace(self.status.clone());
+    }
+}
