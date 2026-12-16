@@ -3,6 +3,7 @@ import { explainStatus, Status, StorageInfo } from './api'
 import { Saved, sizeText } from './saved'
 import { t as tx } from './i18n'
 import { listText, wordText } from './calline'
+import { profileOf } from './profile'
 
 /**
  * The status bar's messages: advice or a warning about the equipment or the plan, short enough to read at arm's length, with the long form behind a tap.
@@ -75,10 +76,12 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   if (status.auto_flip?.message && (status.auto_flip.stage === 'flipping' || status.auto_flip.stage === 'done')) out.push({ id: 'flip', sig: status.auto_flip.stage, severity: 'warn', text: status.auto_flip.message }) // an active flip explains everything else
   if (c.stopped_early) out.push({ id: 'recording.early', sig: c.stopped_early, severity: 'bad', text: c.stopped_early })
   if (c.frames_lost) out.push({ id: 'frames.lost', sig: c.frames_lost, severity: 'bad', text: c.frames_lost })
-  if (lost && status.guiding?.dead_reckoning) out.push({ id: 'target', sig: 'dead_reckoning', severity: 'warn', text: tx('messages.sun_not_visible_guiding_goes') })
+  const p = profileOf(status)
+  const who = p === 'moon' ? 'moon' : p === 'planet' ? 'planet' : p === 'other' ? 'other' : 'sun' // the noun of the profile; each wording is one whole sentence
+  if (lost && status.guiding?.dead_reckoning) out.push({ id: 'target', sig: 'dead_reckoning', severity: 'warn', text: tx(who === 'sun' ? 'messages.target_not_visible_guiding_goes_sun' : who === 'moon' ? 'messages.target_not_visible_guiding_goes_moon' : who === 'planet' ? 'messages.target_not_visible_guiding_goes_planet' : 'messages.target_not_visible_guiding_goes_other') })
   else if (lost) out.push({ id: 'target', sig: held ? 'lost_held' : 'lost', severity: 'bad', text: held ? tx('messages.target_lost_guiding_is_paused') : tx('messages.target_lost_slew_it_back') })
   else if (held) out.push({ id: 'target', sig: 'held', severity: 'warn', text: tx('messages.guiding_is_paused_until_the') })
-  else if (status.sun_held) out.push({ id: 'sun.held', sig: 'held', severity: 'warn', text: tx('messages.sun_hidden_or_unclear_cloud') })
+  else if (status.sun_held) out.push({ id: 'sun.held', sig: 'held', severity: 'warn', text: tx(who === 'sun' ? 'messages.target_hidden_or_unclear_cloud_sun' : who === 'moon' ? 'messages.target_hidden_or_unclear_cloud_moon' : who === 'planet' ? 'messages.target_hidden_or_unclear_cloud_planet' : 'messages.target_hidden_or_unclear_cloud_other') })
   if (status.auto_flip?.message && status.auto_flip.stage !== 'off') out.push({ id: 'flip.plan', sig: status.auto_flip.stage, severity: 'warn', text: status.auto_flip.message }) // the stage, not the text: the text counts seconds and minutes, and a dismissal must hold
 
   if (saved) out.push({ id: 'recording.saved', sig: saved.file, severity: saved.early ? 'warn' : 'info', text: tx(saved.size != null ? (saved.early ? 'messages.saved_size_early' : 'messages.saved_size') : (saved.early ? 'messages.saved_early' : 'messages.saved'), { name: saved.name, size: saved.size != null ? sizeText(saved.size) : '' }), action: { label: tx('messages.open_in_files'), go: 'files', path: saved.dir } })
