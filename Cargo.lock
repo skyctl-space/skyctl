@@ -1852,6 +1852,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "skyctl-sky"
+version = "0.26.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "skyctl-tracking",
+]
+
+[[package]]
 name = "skyctl-stack"
 version = "0.26.0"
 dependencies = [
