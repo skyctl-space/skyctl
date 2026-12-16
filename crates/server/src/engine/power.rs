@@ -95,7 +95,7 @@ impl Engine {
         }
         if self.power.off.is_none() { return; }
         let now = Instant::now();
-        let phase = if self.mnt.mount.is_some() {
+        let phase = if self.mnt.connected() {
             if !home_done { self.home_after_capture(); }
             PowerOffPhase::WaitingMount
         } else {
@@ -129,7 +129,7 @@ impl Engine {
         match phase {
             PowerOffPhase::Armed => {}
             PowerOffPhase::WaitingMount => {
-                let home = self.mnt.mount.is_none() || self.out.status.mount.as_ref().is_some_and(|m| m.at_home == Some(true) || matches!(m.park, Some(ParkState::Parked)));
+                let home = !self.mnt.connected() || self.out.status.mount.as_ref().is_some_and(|m| m.at_home == Some(true) || matches!(m.park, Some(ParkState::Parked)));
                 if home {
                     if let Some(p) = self.power.off.as_mut() { p.phase = PowerOffPhase::WaitingStacker; p.since = now; }
                 } else if now.duration_since(since) > POWER_OFF_MOUNT_WAIT {
@@ -322,7 +322,7 @@ impl Engine {
 
     /// The recording finished by itself and the owner asked for the mount to go home afterwards: stop guiding and send it.
     pub(super) fn home_after_capture(&mut self) {
-        if self.mnt.mount.is_none() {
+        if !self.mnt.connected() {
             return;
         }
         if self.flip.state.is_some() || self.goto.state.is_some() {

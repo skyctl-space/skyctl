@@ -49,6 +49,7 @@ mod flip;
 mod goto;
 mod pointing;
 mod motion;
+mod mount_port;
 mod mount;
 mod sun;
 mod eclipse;
@@ -381,8 +382,7 @@ impl Engine {
         let (w, h) = (cam.width as f64, cam.height as f64);
         let sun = self.out.status.sun.as_ref().ok_or_else(|| format!("the {} must be in view to record its position", self.noun()))?;
         let (sx, sy, sr) = (sun.pos.x, sun.pos.y, sun.radius);
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
-        let (ra, dec) = m.equatorial().map_err(s)?.ok_or("this mount does not report where it points, so the position cannot be recorded")?;
+        let (ra, dec) = self.mnt.equatorial().ok_or("no mount connected")?.map_err(s)?.ok_or("this mount does not report where it points, so the position cannot be recorded")?;
         let site = self.site_time.site.map(|st| skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude));
         // the target's own place in the sky (the keys keep their old names; for the Sun they are the Sun's, as they always were)
         let target = self.target_body();
@@ -842,7 +842,7 @@ impl Engine {
             match rx.try_recv() {
                 Ok(Ok(m)) => {
                     self.mnt.pending = None;
-                    if self.mnt.mount.is_none() && self.cam.startup.mount.is_some() {
+                    if !self.mnt.connected() && self.cam.startup.mount.is_some() {
                         self.adopt_mount(m);
                         log::info!("reconnected mount over Bluetooth ({})", self.connected_summary());
                         self.event("mount_reconnected", json!({ "driver": "bluetooth" }));
@@ -856,7 +856,7 @@ impl Engine {
                 Err(TryRecvError::Disconnected) => self.mnt.pending = None,
             }
         }
-        if self.mnt.mount.is_none() && self.mnt.pending.is_none() {
+        if !self.mnt.connected() && self.mnt.pending.is_none() {
             if let Some((driver, device)) = self.cam.startup.mount.clone() {
                 if device.as_deref().is_some_and(|d| d.starts_with(skyctl_mount::BLE_PREFIX)) {
                     // Bluetooth may take many seconds (the mount might not be advertising): never on the engine thread.
@@ -875,7 +875,7 @@ impl Engine {
                 }
             }
         }
-        let done = (self.cam.camera.is_open() || self.cam.startup.camera.is_none() || self.cam.camera_gave_up) && (self.mnt.mount.is_some() || self.cam.startup.mount.is_none()) && self.mnt.pending.is_none();
+        let done = (self.cam.camera.is_open() || self.cam.startup.camera.is_none() || self.cam.camera_gave_up) && (self.mnt.connected() || self.cam.startup.mount.is_none()) && self.mnt.pending.is_none();
         if done {
             self.cam.auto_until = None;
         }
@@ -955,7 +955,7 @@ impl Engine {
             "mount_tracking": self.mnt.tracking, "fps": self.cam.fps_ema, "save_lost_frames": self.sun.save_lost, "lost_saved": self.sun.lost_saved,
             "auto_flip": { "enabled": self.flip.auto.enabled, "recorded": self.flip.auto_pre.is_some(), "done": self.flip.auto_done, "late": self.flip.auto_late },
             "flip_rotation": { "rotate_recordings": self.flip.rotate_recordings, "rotate_live": self.flip.rotate_live, "active": self.flip.rotation.map(|r| r.sidecar()) },
-            "flip_phase": self.flip.state.as_ref().map(|f| f.phase), "mount_flags": self.mnt.mount.as_ref().and_then(|m| m.raw_flags()), "auto_flip_attempts": self.flip.auto_attempts, "calibration_generation": self.guide.cal_generation,
+            "flip_phase": self.flip.state.as_ref().map(|f| f.phase), "mount_flags": self.mnt.raw_flags(), "auto_flip_attempts": self.flip.auto_attempts, "calibration_generation": self.guide.cal_generation,
         })
     }
 
@@ -1072,7 +1072,7 @@ impl Engine {
             "rotator": self.rotator_note(),
             "camera": cam.map(|c| &c.name),
             "controls": cam.map(|c| c.controls.iter().map(|c| (c.id.clone(), c.value)).collect::<std::collections::BTreeMap<_, _>>()),
-            "mount": self.mnt.mount.as_ref().map(|m| m.info()),
+            "mount": self.mnt.info(),
             "mount_tracking": self.mnt.tracking,
             "focuser": self.focus.focuser.as_ref().map(|f| json!({ "name": f.dev.name(), "position": f.state.position, "temperature_c": f.state.temperature_c })),
             "tracking": self.out.status.tracking,

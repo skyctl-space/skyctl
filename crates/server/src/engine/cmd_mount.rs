@@ -107,7 +107,7 @@ impl Engine {
         self.require_idle()?;
         self.require_not_parked()?;
         self.require_position_trusted()?;
-        if self.mnt.mount.is_none() {
+        if !self.mnt.connected() {
             return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
         let body = if target == "sun" { None } else { Some(skyctl_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
@@ -154,7 +154,7 @@ impl Engine {
     }
     pub(super) fn cmd_mount_sync(&mut self, target: String, allow_unsynced_clock: bool, centred: bool) -> Reply {
         self.require_not_parked()?;
-        let can = self.mnt.mount.as_ref().ok_or("no mount connected")?.can_sync();
+        let can = self.mnt.can_sync().ok_or("no mount connected")?;
         if !can { return Err(crate::msg::keyed("error.this_mount_s_driver_cannot_sync", &[])); }
         if self.goto.state.is_some() || self.flip.state.is_some() || self.mnt.state.slewing == Some(true) || Instant::now() < self.pad.manual_slew_until {
             return Err(crate::msg::keyed("error.the_mount_is_moving_sync_when", &[]));
@@ -196,7 +196,7 @@ impl Engine {
             let refuse = format!("{name} is {:.0} px{} from the middle of the sensor (the optical axis): centre it first with the pad or Hold position, then sync", off_px, off_arcmin.map_or(String::new(), |a| format!(" ({a:.1}')")));
             // a mount that reports its guide directions, with a calibration for THIS side of the pier (ADR 0047): the optical axis points at the object's
             // true position minus where the object is from the axis, and that is what the mount is told
-            let can_correct = self.mnt.mount.as_ref().is_some_and(|m| m.guide_sky_signs().is_some()) && self.guide.calibration.is_some();
+            let can_correct = self.mnt.guide_sky_signs().is_some() && self.guide.calibration.is_some();
             let side = self.pointing_side().filter(|side| can_correct && self.guide.cal_side == Some(*side)).ok_or(refuse)?;
             let d_frame = Vec2::new((p.x - sw / 2.0) / g.scale, (p.y - sh / 2.0) / g.scale);
             let (e, n) = self.off_centre_correction(d_frame, off_px, side, "centre it first with the pad or Hold position, then sync")?;
@@ -227,7 +227,7 @@ impl Engine {
         // a sync changes the mount's own model: what was learned about its offsets no longer holds
         self.forget_pointing_offsets("mount_sync");
         std::thread::sleep(Duration::from_millis(400));
-        let after = self.mnt.mount.as_mut().and_then(|m| m.equatorial().ok().flatten()).map(|(r, d)| skyctl_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
+        let after = self.mnt.equatorial_ok().map(|(r, d)| skyctl_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
         self.event("mount_sync", json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "ra_hours": ra, "dec_deg": dec, "side_known": !unknown_side, "centred": centred }));
         let framed = off_centre.map_or(String::new(), |d| format!(", which was {off_px:.0} px off the centre (the sync was corrected by {d:.2} degrees for that)"));
         self.notice("info", format!("The mount is synced to {name}{}{framed}{}.", if centred { " (the middle of the picture taken as its centre)" } else { "" }, before.map_or(String::new(), |b| if b >= 120.0 { format!(" (its model was {:.1} degrees off)", b / 60.0) } else { format!(" (its model was {b:.1}' off)") })));
@@ -288,7 +288,7 @@ impl Engine {
         let (target, flip_offset) = self.flip_target_with_offset(base, target_now, now_unix);
         self.mnt.sync_ha_ref = self.site_time.site.map(|st| hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude), target.0)); // the side the mount takes now
         if let Some(u) = flip_offset { self.event("flip_pointing_offset", json!({ "offset": u })); }
-        let flags_before = self.mnt.mount.as_ref().and_then(|m| m.raw_flags());
+        let flags_before = self.mnt.raw_flags();
         let auto = std::mem::take(&mut self.flip.is_auto);
         let was_guiding = matches!(self.guide.state, GuideState::Guiding(_));
         self.stop_guiding_quietly();
@@ -414,8 +414,7 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_mount_query(&mut self, what: String) -> Reply {
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
-        let reply = m.query(&what).map_err(s)?;
+        let reply = self.mnt.query(&what).ok_or("no mount connected")?.map_err(s)?;
         Ok(json!({ "what": what, "reply": reply }))
     }
     pub(super) fn cmd_set_site(&mut self, latitude: f64, longitude: f64) -> Reply {

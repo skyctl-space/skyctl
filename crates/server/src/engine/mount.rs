@@ -101,7 +101,7 @@ impl Engine {
     /// the stop), every 5 s while it slews and every 10 s at rest, and every 30 s only if a read takes longer than 150 ms, because the engine
     /// thread waits for the reply. (Every 30 s it showed a stale position: a 1 degree pad move looked like no move at all.)
     pub(super) fn pointing_every_ms(&self) -> u64 {
-        let ioptron = self.mnt.mount.as_ref().is_some_and(|m| m.info().to_lowercase().contains("ioptron"));
+        let ioptron = self.mnt.info().is_some_and(|i| i.to_lowercase().contains("ioptron"));
         let pad = self.pad.axes.iter().any(|a| *a) || Instant::now() < self.pad.manual_slew_until;
         let slewing = self.mnt.state.slewing == Some(true);
         let slow_reply = self.mnt.pointing_read_ms.is_some_and(|ms| ms > 150);
@@ -117,7 +117,7 @@ impl Engine {
         // one failed read (a slow mount that answered late) keeps the last position, whose age grows; a driver that has none reports nothing
         let t = Instant::now();
         let moving_now = self.motion_owners(t).pointing_read_is_moving();
-        match self.mnt.mount.as_mut().map(|m| m.equatorial()) {
+        match self.mnt.equatorial() {
             Some(Ok(p)) => { self.mnt.pointing = p.map(|p| (p, Instant::now())); self.mnt.pointing_read_moving = moving_now; }
             Some(Err(_)) => {}
             None => self.mnt.pointing = None,
@@ -138,7 +138,7 @@ impl Engine {
         for n in notes { self.event(n.kind, json!({ "ran_ms": n.ran_ms, "ended_by": n.ended_by })); }
         // while a stop of ours is being confirmed the mount is read at the shortest gap the HAE69C can take (stopwatch::MIN_GAP), not every 2 s
         let every = if self.pad.stop_watch.is_armed() { crate::stopwatch::MIN_GAP } else { Duration::from_secs(2) };
-        if self.mnt.mount.is_none() || self.mnt.last_poll.elapsed() < every {
+        if !self.mnt.connected() || self.mnt.last_poll.elapsed() < every {
             return;
         }
         self.mnt.last_poll = Instant::now();
@@ -147,7 +147,7 @@ impl Engine {
             self.maybe_auto_sync_site_time();
         }
         self.read_mount_pointing();
-        match self.mnt.mount.as_mut().map(|m| m.state()) {
+        match self.mnt.state() {
             Some(Ok(st)) => {
                 self.mnt.poll_failures = 0;
                 if let Some(t) = st.tracking {
@@ -169,7 +169,7 @@ impl Engine {
                         let since = *self.mnt.tracking_off_since.get_or_insert(now);
                         if now.duration_since(since) >= Duration::from_secs(6) && !self.mnt.tracking_off_noticed {
                             self.mnt.tracking_off_noticed = true;
-                            let why = self.mnt.mount.as_mut().and_then(|m| m.why_not_tracking());
+                            let why = self.mnt.why_not_tracking();
                             if why.as_deref() == Some("it is tracking") {
                                 self.mnt.tracking_off_since = None; // the flag was a blip: the mount says it tracks
                             } else {
@@ -202,7 +202,7 @@ impl Engine {
                     // retrying the remembered device, instead of showing a mount that no longer answers.
                     log::warn!("lost contact with the mount: {e}");
                     // a mount that takes its position at power-on may have been switched off and on again: its zero and model are not trusted until synced (#600)
-                    let power_on = self.mnt.mount.as_ref().is_some_and(|m| m.position_starts_at_power_on());
+                    let power_on = self.mnt.position_starts_at_power_on();
                     if power_on { self.mnt.power_on_doubt = PowerOnDoubt::Position; }
                     self.event("mount_link_lost", json!({ "link": "usb_or_serial", "position_untrusted": power_on }));
                     self.mnt.link_was_lost = true;
@@ -257,7 +257,7 @@ impl Engine {
 
     /// A mount that comes back after a loss stays as it is (a power-cycled one is not tracking): say so, once, so a solve is not taken with trailed stars (#613).
     pub(super) fn say_tracking_is_off_after_reconnect(&mut self) {
-        if !self.mnt.tracking && self.mnt.mount.is_some() {
+        if !self.mnt.tracking && self.mnt.connected() {
             self.notice_key("info", "notice.mount_back_tracking_off", &[]);
         }
     }
@@ -286,7 +286,7 @@ impl Engine {
     }
 
     pub(super) fn check_link(&mut self) {
-        let lost = self.mnt.mount.as_ref().and_then(|m| m.link()).is_some_and(|l| l.kind == "ble" && !l.up);
+        let lost = self.mnt.link().is_some_and(|l| l.kind == "ble" && !l.up);
         if !lost {
             return;
         }
@@ -328,7 +328,7 @@ impl Engine {
 
     /// The key the rate record of the connected mount goes under: its model, as the guiding calibration is keyed.
     pub(super) fn mount_rate_key(&self) -> Option<String> {
-        self.mnt.mount.as_ref().map(|m| crate::calstore::mount_model(&m.info()))
+        self.mnt.info().map(|i| crate::calstore::mount_model(&i))
     }
 
     /// The rate the app last set for this mount, and when, if the record is not older than a week.
@@ -364,14 +364,14 @@ impl Engine {
         // Connecting never changes the mount's tracking; read back what it is actually doing.
         self.mnt.tracking = false;
         self.mnt.state = MountState::default();
-        if let Some(Ok(st)) = self.mnt.mount.as_mut().map(|m| m.state()) {
+        if let Some(Ok(st)) = self.mnt.state() {
             self.mnt.tracking = st.tracking.unwrap_or(false);
             self.mnt.state = st;
         }
         // the rate the mount holds, not the engine's default (a reconnect used to show Solar while the mount was on the lunar rate, #216)
         self.mnt.rate_record = None;
         self.mnt.rate_source = RateSource::Set;
-        if let Some(Ok(Some(r))) = self.mnt.mount.as_mut().map(|m| m.tracking_rate()) {
+        if let Some(Ok(Some(r))) = self.mnt.tracking_rate() {
             self.mnt.rate = r;
             self.mnt.rate_source = RateSource::Read;
         } else if let Some((r, at)) = self.recorded_mount_rate() {
@@ -406,7 +406,7 @@ impl Engine {
 
     /// Sends the Pi's saved site and clock to the mount and reads them back. Moves nothing. `auto`: the engine did it by itself on connecting.
     pub(super) fn sync_site_time_now(&mut self, auto: bool) -> Result<(), String> {
-        if self.mnt.mount.is_none() {
+        if !self.mnt.connected() {
             return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
         let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude), or Use my location on the Aim tab")?;
@@ -431,14 +431,14 @@ impl Engine {
     /// every session; nothing is sent when the Pi's clock is not synchronised to a time server (it could be the wrong one), when no site is saved,
     /// or while the mount moves. These are set commands that move nothing.
     pub(super) fn maybe_auto_sync_site_time(&mut self) {
-        if self.site_time.auto_sync_done || self.mnt.mount.is_none() {
+        if self.site_time.auto_sync_done || !self.mnt.connected() {
             return;
         }
         if !self.site_time.auto_sync_pref {
             return;
         }
         let Some(site) = self.site_time.site else { return };
-        let can_set = self.mnt.mount.as_ref().is_some_and(|m| m.can_set_site_time());
+        let can_set = self.mnt.can_set_site_time();
         if self.site_time.mount_reports.is_none() || (self.site_time.mount.is_none() && !can_set) {
             return; // nothing read yet (try again at the next read), or nothing that could be sent
         }
@@ -459,7 +459,7 @@ impl Engine {
     pub(super) fn read_mount_site_time(&mut self) {
         self.site_time.last_read = Some(Instant::now());
         let before = unix_now_f64();
-        match self.mnt.mount.as_mut().map(|m| m.read_site_time()) {
+        match self.mnt.read_site_time() {
             Some(Ok(Some(mst))) => {
                 let after = unix_now_f64();
                 self.site_time.mount = Some((mst, (before + after) / 2.0, after as i64));
