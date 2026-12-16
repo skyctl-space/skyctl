@@ -26,7 +26,7 @@ impl Engine {
         self.publish_capture_buffer();
         self.publish_after_burst();
         self.out.status.seq += 1;
-        self.hk.last_publish = Instant::now();
+        self.hk.last_publish = self.now();
         self.publish_mount();
         self.out.status_tx.send_replace(self.out.status.clone());
         #[cfg(test)]
@@ -154,7 +154,7 @@ impl Engine {
             ("late", Some(m)) => format!("Switched on {:.0} min after the meridian with no position recorded before it, so there is no flip this time: the mount may already be flipped, and flipping it back would lose the {}. It acts at the next crossing.", -m, self.noun()),
             ("done", _) if resume && self.plan.resume_at.is_some() => format!("Meridian flip done: {}. Resuming the recording in a moment.", self.flip.summary.clone().unwrap_or_default()),
             ("done", _) if self.flip.summary.is_some() => format!("Meridian flip done: {}.", self.flip.summary.clone().unwrap_or_default()),
-            ("recorded" | "waiting", _) if self.flip.auto_not_before.is_some_and(|t| Instant::now() < t) => format!("The mount did not turn over at the flip (try {} of {FLIP_ATTEMPTS}): trying again in {:.0} s.", self.flip.auto_attempts, self.flip.auto_not_before.map_or(0.0, |t| t.saturating_duration_since(Instant::now()).as_secs_f64())),
+            ("recorded" | "waiting", _) if self.flip.auto_not_before.is_some_and(|t| self.now() < t) => format!("The mount did not turn over at the flip (try {} of {FLIP_ATTEMPTS}): trying again in {:.0} s.", self.flip.auto_attempts, self.flip.auto_not_before.map_or(0.0, |t| t.saturating_duration_since(self.now()).as_secs_f64())),
             ("recorded", Some(m)) => {
                 let when = if m + self.flip.auto.flip_min > 0.5 { format!("in {:.0} min", m + self.flip.auto.flip_min) } else { "any moment".to_string() };
                 format!("Meridian flip {when}: position recorded{}.{clock_note}", if resume || matches!(self.capture.job, Job::Capture(_)) { "; the recording pauses and resumes by itself" } else { "" })

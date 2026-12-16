@@ -27,7 +27,7 @@ impl Engine {
     /// cleared even when the mount does not take the command: the stop watch then resends it. A lease touches nothing but the pad (a Go to, a
     /// flip, a pulse and a calibration are refused while the pad moves, and have no lease).
     pub(super) fn step_pad_lease(&mut self) {
-        let now = Instant::now();
+        let now = self.now();
         for axis_no in 0..2 {
             let Some((deadline, lease_ms)) = self.pad.lease[axis_no] else { continue };
             if now < deadline {
@@ -45,14 +45,14 @@ impl Engine {
                 continue;
             }
             let axis = if axis_no == 0 { Axis::Primary } else { Axis::Secondary };
-            let sent = Instant::now();
+            let sent = self.now();
             let error = match self.mnt.mount.as_mut() {
                 Some(m) => m.slew(axis, SlewSpeed::zero()).err().map(|e| e.to_string()),
                 None => Some("no mount connected".into()),
             };
-            self.pad.manual_slew_until = Instant::now() + Duration::from_secs(3);
+            self.pad.manual_slew_until = self.now() + Duration::from_secs(3);
             if !self.pad.axes.iter().any(|a| *a) {
-                self.pad.stop_watch.arm(sent, Instant::now());
+                self.pad.stop_watch.arm(sent, self.now());
             }
             let silent_s = ((now.saturating_duration_since(deadline).as_secs_f64() + lease_ms as f64 / 1000.0) * 10.0).round() / 10.0;
             self.event("pad_lease_expired", json!({ "axis": if axis_no == 0 { "primary" } else { "secondary" }, "lease_s": lease_ms as f64 / 1000.0, "silent_s": silent_s, "error": error }));
@@ -102,7 +102,7 @@ impl Engine {
     /// thread waits for the reply. (Every 30 s it showed a stale position: a 1 degree pad move looked like no move at all.)
     pub(super) fn pointing_every_ms(&self) -> u64 {
         let ioptron = self.mnt.info().is_some_and(|i| i.to_lowercase().contains("ioptron"));
-        let pad = self.pad.axes.iter().any(|a| *a) || Instant::now() < self.pad.manual_slew_until;
+        let pad = self.pad.axes.iter().any(|a| *a) || self.now() < self.pad.manual_slew_until;
         let slewing = self.mnt.state.slewing == Some(true);
         let slow_reply = self.mnt.pointing_read_ms.is_some_and(|ms| ms > 150);
         pointing_every_ms(ioptron, pad, slewing, slow_reply)
@@ -113,12 +113,12 @@ impl Engine {
         if self.mnt.last_pointing_read.is_some_and(|t| t.elapsed() < Duration::from_millis(every_ms)) {
             return;
         }
-        self.mnt.last_pointing_read = Some(Instant::now());
+        self.mnt.last_pointing_read = Some(self.now());
         // one failed read (a slow mount that answered late) keeps the last position, whose age grows; a driver that has none reports nothing
-        let t = Instant::now();
+        let t = self.now();
         let moving_now = self.motion_owners(t).pointing_read_is_moving();
         match self.mnt.equatorial() {
-            Some(Ok(p)) => { self.mnt.pointing = p.map(|p| (p, Instant::now())); self.mnt.pointing_read_moving = moving_now; }
+            Some(Ok(p)) => { self.mnt.pointing = p.map(|p| (p, self.now())); self.mnt.pointing_read_moving = moving_now; }
             Some(Err(_)) => {}
             None => self.mnt.pointing = None,
         }
@@ -141,7 +141,7 @@ impl Engine {
         if !self.mnt.connected() || self.mnt.last_poll.elapsed() < every {
             return;
         }
-        self.mnt.last_poll = Instant::now();
+        self.mnt.last_poll = self.now();
         if self.site_time.last_read.is_none_or(|t| t.elapsed() >= crate::sitetime::READ_INTERVAL) {
             self.read_mount_site_time();
             self.maybe_auto_sync_site_time();
@@ -154,7 +154,7 @@ impl Engine {
                     // A move we made ourselves (the slew pad, a Go to, a flip, going home, guiding pulses, calibration) makes the AM3 report
                     // "not tracking" for as long as it lasts, and it tracks again by itself afterwards. That is not "the mount stopped":
                     // follow it silently. A stop with no move of ours behind it is reported after a few seconds, with the mount's reason.
-                    let now = Instant::now();
+                    let now = self.now();
                     let owners = self.motion_owners(now);
                     let own_stop = owners.has(motion::MotionOwner::OwnStopWindow);
                     let moving = owners.explains_tracking_off();
@@ -213,7 +213,7 @@ impl Engine {
                     self.mnt.poll_failures = 0;
                     self.out.status.error = Some(crate::msg::keyed("error.lost_contact_with_the_mount_reconnecting", &[("e", e.to_string())]));
                     if self.cam.startup.enabled && self.cam.startup.mount.is_some() {
-                        self.cam.auto_until = Some(Instant::now() + Duration::from_secs(600));
+                        self.cam.auto_until = Some(self.now() + Duration::from_secs(600));
                     }
                     self.publish(); // the screen stops showing a mount that no longer answers at once, not at the next change
                 }
@@ -230,7 +230,7 @@ impl Engine {
     /// than the one fixed here. Keep the window and the "not ours" rule when changing this. Pulses (guiding, calibration) are not part of it.
     pub(super) fn verify_our_stop(&mut self, slewing: Option<bool>) {
         use crate::stopwatch::Verdict;
-        let now = Instant::now();
+        let now = self.now();
         // anything of ours that moves the mount now: a stop to confirm is then void (we started a new move), and "not ours" does not apply
         let owners = self.motion_owners(now);
         let new_motion = owners.voids_stop_confirmation();
@@ -300,8 +300,8 @@ impl Engine {
         self.mnt.link_was_lost = true;
         self.out.status.error = Some(crate::msg::keyed("error.the_bluetooth_link_to_the_mount", &[]));
         if self.cam.startup.enabled && self.cam.startup.mount.is_some() {
-            self.cam.auto_until = Some(Instant::now() + Duration::from_secs(600));
-            self.cam.last_auto_try = Instant::now() - Duration::from_secs(5);
+            self.cam.auto_until = Some(self.now() + Duration::from_secs(600));
+            self.cam.last_auto_try = self.now() - Duration::from_secs(5);
         }
         self.publish();
     }
@@ -457,7 +457,7 @@ impl Engine {
     /// Asks the mount for its own site and clock (read-only) and keeps the answer with the Pi's clock at that moment. A mount that cannot
     /// say leaves nothing; a failed read keeps the last answer and is tried again at the next interval.
     pub(super) fn read_mount_site_time(&mut self) {
-        self.site_time.last_read = Some(Instant::now());
+        self.site_time.last_read = Some(self.now());
         let before = unix_now_f64();
         match self.mnt.read_site_time() {
             Some(Ok(Some(mst))) => {

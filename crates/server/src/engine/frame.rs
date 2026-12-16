@@ -97,14 +97,14 @@ impl Engine {
     }
 
     pub(super) fn on_frame(&mut self, frame: Frame) {
-        let t = Instant::now();
+        let t = self.now();
         self.on_frame_inner(frame);
         self.cam.last_frame_work = t.elapsed();
     }
 
     pub(super) fn on_frame_inner(&mut self, frame: Frame) {
         self.step_focus(&frame);
-        let now = Instant::now();
+        let now = self.now();
         let t_frame = now;
         let ema = |old: f64, new: f64| if old == 0.0 { new } else { 0.95 * old + 0.05 * new };
         if let Some(prev) = self.cam.last_frame_at.replace(now) {
@@ -127,8 +127,8 @@ impl Engine {
         let mut mean = self.cam.last_mean;
         if now.duration_since(self.cam.last_analysis) >= analysis_gap(self.out.status.perf.analysis_ms, frame.width as u64 * frame.height as u64) {
             self.cam.last_analysis = now;
-            let t_an = Instant::now();
-            let t_st = Instant::now();
+            let t_an = self.now();
+            let t_st = self.now();
             let fs = frame.stats(HIST_BINS);
             self.out.status.perf.stats_ms = ema(self.out.status.perf.stats_ms, t_st.elapsed().as_secs_f64() * 1000.0);
             mean = fs.mean;
@@ -176,9 +176,9 @@ impl Engine {
             self.cam.analysis_n = self.cam.analysis_n.wrapping_add(1);
             let need_detect = analyse && self.profile != Profile::Other && (!tracker_on || self.cam.analysis_n % 20 == 0);
             let hint = self.radius_hint();
-            let t_loc = Instant::now();
+            let t_loc = self.now();
             let sun = if need_detect { detect_target(self.profile, &frame, hint, if self.sun.held || self.cam.analysis_n % 10 == 0 { None } else { self.out.status.sun.as_ref() }) } else { None };
-            if let Some(l) = sun.as_ref() { self.eclipse.last_detect = Some((Instant::now(), l.partial, l.radius, false)); }
+            if let Some(l) = sun.as_ref() { self.eclipse.last_detect = Some((self.now(), l.partial, l.radius, false)); }
             if need_detect {
                 self.out.status.perf.locate_ms = ema(self.out.status.perf.locate_ms, t_loc.elapsed().as_secs_f64() * 1000.0);
             }
@@ -196,7 +196,7 @@ impl Engine {
             }
             // the Moon's disc across the Sun: fitted twice a second, whether or not the detector ran
             if analyse && self.eclipse.last_occluder_fit.elapsed() >= Duration::from_millis(500) {
-                self.eclipse.last_occluder_fit = Instant::now();
+                self.eclipse.last_occluder_fit = self.now();
                 self.update_occluder(&frame, sun.as_ref(), now);
             }
             if analyse {
@@ -224,7 +224,7 @@ impl Engine {
                     let per = mean / sens;
                     self.sun.bright_ref = if self.sun.bright_ref == 0.0 { per } else { 0.998 * self.sun.bright_ref + 0.002 * per };
                 }
-                let t_tr = Instant::now();
+                let t_tr = self.now();
                 self.step_tracking(&frame, now, if tracker_on { None } else { sun }, hint, dark);
                 self.out.status.perf.track_ms = ema(self.out.status.perf.track_ms, t_tr.elapsed().as_secs_f64() * 1000.0);
                 self.sun.was_analysing = true;
@@ -261,10 +261,10 @@ impl Engine {
                 self.sun.was_analysing = false;
             }
             self.log_session(&frame, now);
-            let t_cl = Instant::now();
+            let t_cl = self.now();
             if self.cam.last_frame.is_none() || self.cam.manual_exposure || self.cam.last_frame_saved.elapsed() >= Duration::from_millis(500) { // every exposure in Still mode: Save and Plate solve use the last one
                 self.cam.last_frame = Some(frame.clone());
-                self.cam.last_frame_saved = Instant::now();
+                self.cam.last_frame_saved = self.now();
             }
             self.out.status.perf.clone_ms = ema(self.out.status.perf.clone_ms, t_cl.elapsed().as_secs_f64() * 1000.0);
             self.out.status.perf.analysis_ms = ema(self.out.status.perf.analysis_ms, t_an.elapsed().as_secs_f64() * 1000.0);
@@ -277,11 +277,11 @@ impl Engine {
             let _ = self.out.preview_tx.try_send(frame.clone());
         }
         // The frame is moved (not copied) into the recording path.
-        let t_job = Instant::now();
+        let t_job = self.now();
         self.step_job(frame, mean);
         self.out.status.perf.job_ms = ema(self.out.status.perf.job_ms, t_job.elapsed().as_secs_f64() * 1000.0);
         if self.hk.last_publish.elapsed() >= Duration::from_millis(150) {
-            let t_pub = Instant::now();
+            let t_pub = self.now();
             self.publish();
             self.out.status.perf.publish_ms = ema(self.out.status.perf.publish_ms, t_pub.elapsed().as_secs_f64() * 1000.0);
         }

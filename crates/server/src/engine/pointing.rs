@@ -81,13 +81,13 @@ impl Engine {
     /// After a Go to or a flip: in a few seconds, if the object has not been learned from yet, the screen asks the owner to centre it and say so.
     pub(super) fn arm_pointing_prompt(&mut self) {
         if self.target_body().is_some() {
-            self.pointing.prompt_after = Some(Instant::now() + Duration::from_secs(POINTING_PROMPT_AFTER_S));
+            self.pointing.prompt_after = Some(self.now() + Duration::from_secs(POINTING_PROMPT_AFTER_S));
         }
     }
 
     pub(super) fn pointing_prompt(&self) -> Option<String> {
         let t = self.pointing.prompt_after?;
-        let now = Instant::now();
+        let now = self.now();
         if now < t || now > t + Duration::from_secs(600) || self.goto.state.is_some() || self.flip.state.is_some() {
             return None;
         }
@@ -184,7 +184,7 @@ impl Engine {
     /// held, not dark) and the mount must be tracking, so a cloud or a partial the model rejects teaches nothing.
     pub(super) fn maybe_learn_after_flip(&mut self) {
         let Some((until, side, since_unix)) = self.flip.learn else { return };
-        let now = Instant::now();
+        let now = self.now();
         if now > until { self.flip.learn = None; return; }
         if self.flip.state.is_some() { return; }
         let stored = match side { crate::calstore::Side::East => self.pointing.store.east, crate::calstore::Side::West => self.pointing.store.west };
@@ -208,7 +208,7 @@ impl Engine {
 
     /// Learns by itself when the object has been centred for a while (the owner centred it, or the Go to did); quiet when it is not.
     pub(super) fn maybe_learn_pointing(&mut self) {
-        let now = Instant::now();
+        let now = self.now();
         if !matches!(self.pointing_ready(false, now), Ok(Readiness::Centred)) {
             self.pointing.centred_since = None;
             return;

@@ -53,7 +53,7 @@ impl Engine {
                 self.cam.camera.set_control("sim_eclipse", 0.0).map_err(s)?;
                 self.remember_sim_control("sim_moon_ratio", ratio);
                 self.event("rehearsal_start", json!({ "mode": mode, "speed": speed, "totality_s": totality_s, "depth_pct": depth_pct, "scenario_s": scenario_s }));
-                self.eclipse.rehearsal = Some(Rehearsal { started: Instant::now(), mode, speed, totality_s, depth_pct, scenario_s, last_progress: 0.0, last_status: Instant::now() - Duration::from_secs(5) });
+                self.eclipse.rehearsal = Some(Rehearsal { started: self.now(), mode, speed, totality_s, depth_pct, scenario_s, last_progress: 0.0, last_status: self.now() - Duration::from_secs(5) });
                 self.step_rehearsal();
                 Ok(json!({ "wall_total_s": REH_LEAD_S + scenario_s / speed + REH_TAIL_S }))
             }
