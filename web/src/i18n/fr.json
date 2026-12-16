@@ -3653,5 +3653,8 @@
   "tracktab.hold_needs_solar": "Maintenir la position a besoin du suivi solaire de la monture ({tracking}) et d'une calibration ({calibration}). D'ici là, centrez à la main avec la raquette de pointage.",
   "tracktab.hold_needs_solar_target": "Maintenir la position a besoin du suivi solaire de la monture ({tracking}), d'une calibration ({calibration}) et d'une cible dans le champ. D'ici là, centrez à la main avec la raquette de pointage.",
   "tracktab.hold_needs_plain": "Maintenir la position a besoin du suivi de la monture ({tracking}) et d'une calibration ({calibration}). D'ici là, centrez à la main avec la raquette de pointage.",
-  "tracktab.hold_needs_plain_target": "Maintenir la position a besoin du suivi de la monture ({tracking}), d'une calibration ({calibration}) et d'une cible dans le champ. D'ici là, centrez à la main avec la raquette de pointage."
+  "tracktab.hold_needs_plain_target": "Maintenir la position a besoin du suivi de la monture ({tracking}), d'une calibration ({calibration}) et d'une cible dans le champ. D'ici là, centrez à la main avec la raquette de pointage.",
+  "aimtab.tracking_rate_unknown": "Suivi, vitesse inconnue",
+  "aimtab.the_rate_is_not_known_choose": "Cette monture suivait déjà quand SkyCtl l'a trouvée, elle ne peut pas dire à quelle vitesse et SkyCtl n'en a aucune trace. Choisissez une vitesse pour la fixer.",
+  "srv.error.the_tracking_rate_of_this_mount_is_not_known": "la vitesse de suivi de cette monture n'est pas connue (elle suivait déjà quand SkyCtl l'a trouvée et ne peut pas dire à quelle vitesse) : choisissez d'abord une vitesse (Solaire, Lunaire ou Sidérale)"
 }

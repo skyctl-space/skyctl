@@ -340,5 +340,6 @@
   "term.target": "target",
   "term.target.the": "the target",
   "term.west": "west",
-  "term.west.the": "the west"
+  "term.west.the": "the west",
+  "error.the_tracking_rate_of_this_mount_is_not_known": "the tracking rate of this mount is not known (it was already tracking when SkyCtl found it, and it cannot say at what rate): choose a rate first (Solar, Lunar or Sidereal)"
 }

@@ -219,6 +219,8 @@ function MountHeader({ status, parked }: { status: Status; parked: boolean }) {
   const m = status.mount!
   const wantRate = PROFILES.find((x) => x.id === profileOf(status))?.rate ?? null
   const rate = m.rate ?? 'solar'
+  // found tracking at a rate the mount cannot tell and the app never recorded: no rate is shown, none is pressed (issues #368, #585)
+  const unknown = m.rate_source === 'unknown'
   const tags: { t: string; tone?: 'ok' | 'warn' | 'info' }[] = [
     ...(m.link ? [{ t: m.link === 'ble' ? t('aimtab.bluetooth') : 'USB', tone: m.link_up === false ? ('warn' as const) : undefined }] : []),
     ...(m.link_up === false ? [{ t: t('aimtab.link_lost'), tone: 'warn' as const }] : []),
@@ -235,14 +237,15 @@ function MountHeader({ status, parked }: { status: Status; parked: boolean }) {
           {tags.map((x) => <li key={x.t}>{x.tone && x.tone !== 'info' && <ToneIcon tone={x.tone} size={12} />}{x.t}</li>)}
         </ul>
       </div>
-      <Switch label={t('aimtab.rate_name_tracking', { RATE_NAME: RATE_NAME[rate] })} checked={m.tracking} disabled={parked} onChange={(on) => run(() => api('POST', '/mount/tracking', { enabled: on }))} />
+      <Switch label={unknown ? t('aimtab.tracking_rate_unknown') : t('aimtab.rate_name_tracking', { RATE_NAME: RATE_NAME[rate] })} checked={m.tracking} disabled={parked} onChange={(on) => run(() => api('POST', '/mount/tracking', { enabled: on }))} />
       <div className="seg" role="group" aria-label={t('aimtab.tracking_rate')}>
         {(['solar', 'lunar', 'sidereal'] as const).map((r) => (
-          <button key={r} type="button" className={rate === r ? 'on' : ''} aria-pressed={rate === r} disabled={parked} onClick={() => run(() => api('POST', '/mount/tracking', { rate: r }))}>{RATE_NAME[r]}</button>
+          <button key={r} type="button" className={!unknown && rate === r ? 'on' : ''} aria-pressed={!unknown && rate === r} disabled={parked} onClick={() => run(() => api('POST', '/mount/tracking', { rate: r }))}>{RATE_NAME[r]}</button>
         ))}
       </div>
+      {unknown && <p className="hint-text" role="note">{t('aimtab.the_rate_is_not_known_choose')}</p>}
       {m.rate_record_unix != null && <p className="hint-text" role="note">{t('aimtab.the_rate_name_rate_shown', { RATE_NAME: RATE_NAME[rate].toLowerCase() })}{' '}{new Date(m.rate_record_unix * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}{t('aimtab.this_mount_cannot_report_its')}</p>}
-      {wantRate && wantRate !== rate && !parked && (
+      {wantRate && (unknown || wantRate !== rate) && !parked && (
         <div className="needs" role="note">
           {t('aimtab.tracking_is_rate_name_switch', { RATE_NAME: RATE_NAME[rate], RATE_FOR: RATE_FOR[wantRate] })}<div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('POST', '/mount/tracking', { enabled: true, rate: wantRate }))}>{m.tracking ? t('aimtab.switch_to_rate_name', { RATE_NAME: RATE_NAME[wantRate] }) : t('aimtab.switch_to_rate_name_and', { RATE_NAME: RATE_NAME[wantRate] })}</button></div>
         </div>

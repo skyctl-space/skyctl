@@ -74,7 +74,7 @@ The **Go to** icon in the rail, and the **Go to the Sun…** button on this tab,
 
 ## The tracking rate after a restart
 
-The Tracking switch and the *Solar, Lunar, Sidereal* buttons show the rate the mount holds. A ZWO and an iOptron mount are asked for it when they connect. A Sky-Watcher or OnStep mount cannot say, so SkyCtl keeps the last rate it set for that mount and shows it again after a restart, with a note that it is SkyCtl's own record: a hand controller may have changed the rate meanwhile. Choose a rate and the note goes. A record older than a week is not used.
+The Tracking switch and the *Solar, Lunar, Sidereal* buttons show the rate the mount holds. A ZWO and an iOptron mount are asked for it when they connect. A Sky-Watcher or OnStep mount cannot say, so SkyCtl keeps the last rate it set for that mount and shows it again after a restart, with a note that it is SkyCtl's own record: a hand controller may have changed the rate meanwhile. Choose a rate and the note goes. A record older than a week is not used. SkyCtl never writes the remembered rate to the mount: it only shows it (and, for a Sky-Watcher, keeps it for its own retiming). If a mount that cannot say its rate was already tracking when SkyCtl found it and there is no record, the header says **Tracking, rate unknown** and no rate button is lit: SkyCtl does not guess. Choose a rate to set it; switching tracking on again without choosing one, and starting the guider, are refused until then. Setting only a rate (no switch) sends the rate and never starts or stops tracking.
 
 ## Move by hand
 

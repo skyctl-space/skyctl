@@ -79,3 +79,23 @@ pub struct OpticsSettings {
 impl Default for OpticsSettings {
     fn default() -> Self { OpticsSettings { focal_length_mm: None, focal_multiplier: 1.0, pixel_size_um: None, binning: 1 } }
 }
+
+/// Where the rate shown for the mount comes from (`status.mount.rate_source`): what the mount said, what the app set, the app's own record, or nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(super) enum RateSource {
+    /// The mount's own answer when it was connected (ZWO `:GT#`, iOptron `:GLS#`).
+    Read,
+    /// The app chose it in this session (a rate or a Go to), or it is the one the app will send when tracking is switched on (the mount was not tracking when found).
+    #[default]
+    Set,
+    /// The app's own record of the last rate set for this mount (a mount that cannot report it), kept across a restart.
+    Record,
+    /// The mount was found tracking and can neither say at what rate nor has a record: the app does not know and shows no rate.
+    Unknown,
+}
+
+impl RateSource {
+    pub(super) fn word(self) -> &'static str {
+        match self { RateSource::Read => "read", RateSource::Set => "set", RateSource::Record => "record", RateSource::Unknown => "unknown" }
+    }
+}

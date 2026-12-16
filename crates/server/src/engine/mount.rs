@@ -290,6 +290,13 @@ impl Engine {
         Ok(())
     }
 
+    /// What the engine found when it took a mount over, for the log: the mount's tracking and the rate with where it comes from. (The line used to say
+    /// "tracking stays off", which has not been true since a restart stopped forcing it: the state is read back, #585.)
+    pub(super) fn connected_summary(&self) -> String {
+        let rate = if self.rate_source == RateSource::Unknown { "unknown".to_string() } else { rate_word(self.mount_rate).to_string() };
+        format!("tracking {}, rate {} ({})", if self.mount_tracking { "on" } else { "off" }, rate, self.rate_source.word())
+    }
+
     /// The key the rate record of the connected mount goes under: its model, as the guiding calibration is keyed.
     pub(super) fn mount_rate_key(&self) -> Option<String> {
         self.mount.as_ref().map(|m| crate::calstore::mount_model(&m.info()))
@@ -327,14 +334,23 @@ impl Engine {
         }
         // the rate the mount holds, not the engine's default (a reconnect used to show Solar while the mount was on the lunar rate, #216)
         self.rate_record = None;
+        self.rate_source = RateSource::Set;
         if let Some(Ok(Some(r))) = self.mount.as_mut().map(|m| m.tracking_rate()) {
             self.mount_rate = r;
+            self.rate_source = RateSource::Read;
         } else if let Some((r, at)) = self.recorded_mount_rate() {
-            // a mount that cannot report its rate (Sky-Watcher, OnStep): the last rate the app set for it, kept across a restart (#368)
+            // a mount that cannot report its rate (Sky-Watcher, OnStep): the last rate the app set for it, kept across a restart (#368). The mount is not
+            // written to: a driver that holds the rate itself is only told, so that the guider's retiming does not put another one.
             self.mount_rate = r;
+            self.rate_source = RateSource::Record;
             self.rate_record = Some((r, at));
+            if let Some(m) = self.mount.as_mut() { m.adopt_tracking_rate(r); }
             self.event("mount_rate_from_record", json!({ "rate": rate_word(r), "at": at }));
+        } else if self.mount_tracking {
+            // found tracking (the service restarted under it), at a rate it cannot tell and the app never recorded: a rate shown would be a guess (#368, #585)
+            self.rate_source = RateSource::Unknown;
         }
+        self.event("mount_rate_at_connect", json!({ "source": self.rate_source.word(), "rate": rate_word(self.mount_rate), "tracking": self.mount_tracking }));
         self.rate_persisted = Some(self.mount_rate); // only a change from here on is written
         self.load_pointing();
         self.mount_site_time = None;
