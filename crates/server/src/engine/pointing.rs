@@ -29,6 +29,18 @@ impl Engine {
         self.pointing_prompt_after = None;
     }
 
+    /// Forgets every learned pointing offset (east, west and the jump between them) because the mount's own model changed under them
+    /// (a sync, a plate-solve sync, a reconnection after the link was lost). Says so in the journal when there was something to forget.
+    pub(super) fn forget_pointing_offsets(&mut self, why: &str) {
+        self.pointing_prompt_after = None;
+        if !self.pointing.is_empty() {
+            self.pointing.clear();
+            self.save_pointing();
+            self.event("pointing_offset_cleared", json!({ "why": why }));
+        }
+        self.pointing_used = None;
+    }
+
     pub(super) fn save_pointing(&self) {
         let Some(key) = self.mount_rate_key() else { return };
         let mut all = crate::config::read(self.storage.config_file()).get("pointing_offsets").and_then(|v| v.as_object().cloned()).unwrap_or_default();

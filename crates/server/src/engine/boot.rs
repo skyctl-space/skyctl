@@ -100,6 +100,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         pointing_last_learn: None,
         pointing_used: None,
         pointing_prompt_after: None,
+        mount_link_was_lost: false,
         power_off: None,
         cooler_off_armed: None,
         autofocus: None,

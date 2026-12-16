@@ -843,6 +843,9 @@ async fn a_solve_reports_the_offset_and_a_sync_after_it_corrects_the_mount() {
     let (h, sky, dir) = start().await;
     // nothing to solve without a picture
     assert!(h.call(Command::PlateSolve { blind: false }).await.unwrap_err().contains("no picture"));
+    // an offset learned earlier for this mount (#612): a sync from a solve changes the mount's model, so it has to go with it
+    let seeded = serde_json::json!({ "Simulated mount": { "east": { "dra_deg": 0.2, "ddec_deg": -1.0, "at": chrono::Utc::now().timestamp(), "n": 3 }, "west": { "dra_deg": 0.2, "ddec_deg": -1.0, "at": chrono::Utc::now().timestamp(), "n": 3 }, "jump": null } });
+    crate::config::set(&dir.join("cfg.json"), "pointing_offsets", seeded).unwrap();
     h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
     let utc_h = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() % 86400.0 / 3600.0;
     let lon = (((11.0 - utc_h) * 15.0 + 180.0).rem_euclid(360.0)) - 180.0;
@@ -860,6 +863,7 @@ async fn a_solve_reports_the_offset_and_a_sync_after_it_corrects_the_mount() {
     tokio::time::sleep(Duration::from_secs(1)).await;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
     let (ra, dec) = skyctl_tracking::solar::sun_equatorial(now);
+    assert!(h.status.borrow().mount.as_ref().unwrap().pointing_offset.is_some(), "the learned offset was in use for that Go to");
     skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.02, dec);
     crate::platesolve::set_sim_sky(Some((ra, dec)));
     h.call(Command::PlateSolve { blind: false }).await.unwrap();
@@ -882,6 +886,11 @@ async fn a_solve_reports_the_offset_and_a_sync_after_it_corrects_the_mount() {
     let r = h.call(Command::SolveSync { goto: None, allow_unsynced_clock: true }).await.unwrap();
     assert!(r["before_arcmin"].as_f64().unwrap() > 3.0 && r["after_arcmin"].as_f64().unwrap() < 1.0, "{r}");
     assert!(h.status.borrow().solve.as_ref().unwrap().synced);
+    // the sync forgot the learned offset, in the status, in the settings file and for the next Go to (#612)
+    assert!(h.status.borrow().mount.as_ref().unwrap().pointing_offset.is_none(), "no offset in use after the sync");
+    assert!(crate::config::read(&dir.join("cfg.json")).get("pointing_offsets").and_then(|v| v.get("Simulated mount")).is_none(), "and none kept for the next session");
+    let cleared = h.journal.since(0, 2000).events.into_iter().find(|e| e["event"] == "pointing_offset_cleared").expect("the journal says it");
+    assert_eq!(cleared["detail"]["why"], "plate_solve_sync");
     assert!(h.status.borrow().notices.iter().any(|n| n.text.contains("synced to the solved position")));
     // a second sync needs a new solve
     assert!(h.call(Command::SolveSync { goto: None, allow_unsynced_clock: true }).await.unwrap_err().contains("solve the picture first"));

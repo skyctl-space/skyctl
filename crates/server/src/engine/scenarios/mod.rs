@@ -11,6 +11,7 @@ mod api_shapes;
 mod cases;
 mod harness;
 mod ledger;
+mod pointing_reset;
 mod refusals;
 
 pub(super) use harness::camera_hook;
