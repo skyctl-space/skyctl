@@ -84,6 +84,15 @@ impl SimSky {
         s.axis_rate = [primary, secondary];
     }
 
+    /// Moves the image as a guide pulse of `primary` and `secondary` sidereal-rate multiples times seconds (signed) would have, at once: the exact
+    /// displacement of a timed pulse (`Mount::pulse_guide`), whatever the clock does.
+    pub fn pulse(&self, primary_sidereal_s: f64, secondary_sidereal_s: f64) {
+        let mut s = self.0.lock().unwrap();
+        Self::advance(&mut s);
+        let (p, q) = axis_dirs();
+        s.offset = s.offset + p * (primary_sidereal_s * PX_PER_SIDEREAL) + q * (secondary_sidereal_s * PX_PER_SIDEREAL);
+    }
+
     /// Puts the image back at the frame centre (a new simulated scene starts there).
     pub fn recentre(&self) {
         let mut s = self.0.lock().unwrap();

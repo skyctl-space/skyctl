@@ -229,6 +229,7 @@ pub mod test_support {
         fn set_tracking_rate(&mut self, _rate: TrackingRate) -> Result<()> { Ok(()) }
         fn tracking_rate(&mut self) -> Result<Option<TrackingRate>> { Ok(self.0.lock().unwrap().rate) }
         fn guide(&mut self, _a1: RadPerSec, _a2: RadPerSec) -> Result<()> { Ok(()) }
+        fn pulse_guide(&mut self, _a1_ms: i32, _a2_ms: i32, _rate: RadPerSec) -> Result<()> { Err(skyctl_core::Error::Unsupported("pulse_guide".into())) }
         fn slew(&mut self, axis: Axis, speed: SlewSpeed) -> Result<()> {
             let no = if axis == Axis::Primary { 0 } else { 1 };
             if speed.is_zero() {

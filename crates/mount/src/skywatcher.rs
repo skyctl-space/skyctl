@@ -649,6 +649,12 @@ impl<P: Port> Mount for SkyWatcher<P> {
         Ok(())
     }
 
+    /// Not supported: this board's pulse length has not been measured, and the only way to move for a while here is a speed that something
+    /// else must end, which is exactly what a timed pulse must never be. Nothing falls back to `guide`.
+    fn pulse_guide(&mut self, _axis1_ms: i32, _axis2_ms: i32, _rate: RadPerSec) -> Result<()> {
+        Err(Error::Unsupported("timed guide pulse on the Sky-Watcher driver (its board has not been measured)".into()))
+    }
+
     /// A pad move. Primary positive is east (against the tracking, as the ZWO driver and the pad's E), secondary positive is north. North is towards
     /// the pole, which on this mount is towards Dec count 0 (home): the Dec counts fall towards the pole on the side of the pier where they are
     /// positive and grow on the other, so the motor direction follows the side the telescope is on (from the pole itself, north is taken as the
@@ -712,6 +718,15 @@ impl<P: Port> Mount for SkyWatcher<P> {
 mod tests {
     use super::*;
     use std::collections::VecDeque;
+
+    #[test]
+    fn a_timed_pulse_is_unsupported_and_sends_nothing() {
+        let mut m = mount("");
+        let before = m.port.written.clone();
+        let e = m.pulse_guide(100, 0, RadPerSec(SIDEREAL_RATE.0 * 0.5)).unwrap_err();
+        assert!(matches!(e, Error::Unsupported(_)), "{e}");
+        assert_eq!(m.port.written, before, "no fall back to an open-ended move");
+    }
 
     struct Mock { written: String, replies: VecDeque<u8> }
     impl Port for Mock {}

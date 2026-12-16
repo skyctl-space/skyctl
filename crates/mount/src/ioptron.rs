@@ -166,6 +166,11 @@ impl<P: Port> Ioptron<P> {
 
     /// One timed guide pulse per axis, `ms` long (see `Mount::guide_for`); a zero speed ends a pulse on that axis.
     fn guide_ms(&mut self, a1: RadPerSec, a2: RadPerSec, ms: u32) -> Result<()> {
+        self.guide_ms2(a1, a2, ms, ms)
+    }
+
+    /// As `guide_ms`, with a length for each axis.
+    fn guide_ms2(&mut self, a1: RadPerSec, a2: RadPerSec, ms1: u32, ms2: u32) -> Result<()> {
         let moving = !(a1.is_zero() && a2.is_zero());
         if moving && !self.tracking {
             return Err(Error::Mount("cannot guide when tracking is disabled".into()));
@@ -179,7 +184,7 @@ impl<P: Port> Ioptron<P> {
                 self.guide_rates = Some((ra, dec));
             }
         }
-        for (v, plus, minus) in [(a1.0, "ZS", "ZQ"), (a2.0, "ZE", "ZC")] {
+        for (v, plus, minus, ms) in [(a1.0, "ZS", "ZQ", ms1), (a2.0, "ZE", "ZC", ms2)] {
             if v > 0.0 {
                 self.cmd(&format!(":{plus}{ms:05}#"))?;
             } else if v < 0.0 {
@@ -341,6 +346,17 @@ impl<P: Port> Mount for Ioptron<P> {
     /// pulse would change the length the guider and the calibration counted on.
     fn guide_for(&mut self, a1: RadPerSec, a2: RadPerSec, duration: std::time::Duration) -> Result<()> {
         self.guide_ms(a1, a2, (duration.as_millis() as u32).clamp(10, 99_999))
+    }
+
+    /// The same timed pulse as `guide_for` (each axis its own length, `:ZS`/`:ZQ` and `:ZE`/`:ZC` with five digits). The mount takes up to 99,999 ms:
+    /// longer is refused, never shortened; below 10 ms it is raised to 10 (the command's resolution on this mount is not measured). An axis with
+    /// 0 ms gets the zero-length command as `guide_for` gives it (the existing behaviour, kept: it is what the HAE69C is known with).
+    fn pulse_guide(&mut self, axis1_ms: i32, axis2_ms: i32, rate: RadPerSec) -> Result<()> {
+        if axis1_ms.unsigned_abs() > 99_999 || axis2_ms.unsigned_abs() > 99_999 {
+            return Err(Error::Mount("a guide pulse longer than 99,999 ms cannot be given to the iOptron in one command".into()));
+        }
+        let (a1, a2) = skyctl_core::pulse_speeds(axis1_ms, axis2_ms, rate);
+        self.guide_ms2(a1, a2, axis1_ms.unsigned_abs().max(10), axis2_ms.unsigned_abs().max(10))
     }
 
     /// `:SRn#` picks the moving rate, `:mw#`/`:me#` move RA+/RA-, `:mn#`/`:ms#` Dec+/Dec- (north is positive, as on the other drivers and the pad's up arrow); `:qR#` and `:qD#` stop one axis.
@@ -662,6 +678,24 @@ mod tests {
         assert_eq!(m.port.written, ":ZS02500#:ZE00000#:ZC00000#", "the rate is not sent again, and the idle axis is told to stop");
         let mut m = mount("");
         assert!(m.guide(RadPerSec(SIDEREAL_RATE.0 * 0.5), RadPerSec(0.0)).unwrap_err().to_string().contains("tracking is disabled"));
+    }
+
+    #[test]
+    fn pulse_guide_sends_each_axis_its_own_signed_length() {
+        let mut m = mount("1");
+        m.set_tracking(true).unwrap();
+        m.port.replies.extend(b"1");
+        m.port.written.clear();
+        m.pulse_guide(-640, 250, RadPerSec(0.2 * SIDEREAL_RATE.0)).unwrap();
+        assert_eq!(m.port.written, ":RG2020#:ZQ00640#:ZE00250#");
+        // longer than the command holds: refused, nothing sent; shorter than 10 ms: raised to 10
+        m.port.written.clear();
+        assert!(m.pulse_guide(100_000, 0, RadPerSec(0.2 * SIDEREAL_RATE.0)).is_err());
+        assert_eq!(m.port.written, "");
+        m.pulse_guide(3, 0, RadPerSec(0.2 * SIDEREAL_RATE.0)).unwrap();
+        assert!(m.port.written.contains(":ZS00010#"), "{}", m.port.written);
+        let mut m = mount("");
+        assert!(m.pulse_guide(100, 0, RadPerSec(SIDEREAL_RATE.0 * 0.5)).is_err(), "not tracking");
     }
 
     #[test]

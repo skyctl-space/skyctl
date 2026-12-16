@@ -25,4 +25,4 @@ pub use focuser::{Focuser, FocuserDriver, FocuserInfo, FocuserSettings, FocuserS
 pub use frame::{BayerPattern, ChannelStats, Frame, FrameMeta, FrameStats, PixelFormat};
 pub use geom::{Mat2, Vec2};
 pub use rotator::{Rotator, RotatorDriver, RotatorInfo, RotatorState};
-pub use mount::{Axis, LinkInfo, Mount, MountNote, MountSiteTime, MountState, ParkState, RadPerSec, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
+pub use mount::{pulse_speeds, Axis, LinkInfo, Mount, MountNote, MountSiteTime, MountState, ParkState, RadPerSec, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};

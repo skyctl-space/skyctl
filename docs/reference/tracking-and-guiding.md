@@ -50,6 +50,8 @@ The detector under it is brightness-independent: dim frames are brightened after
 
 **When to recalibrate.** Redo it after rotating the camera or diagonal, after a **meridian flip** (the directions turn over: the real mount's image rotated by about 209 degrees), and, in alt-az mode, periodically. Disconnecting the mount discards it.
 
+**Timed pulses (`Mount::pulse_guide`, stage 1 PR 22b).** A required driver method that sends a guide pulse the mount ends by itself (signed milliseconds per axis, one guide rate): ZWO `:Mg<dir><ms>#` in chunks of at most 3000 ms, iOptron and OnStep what `guide_for` sends (OnStep refuses over 2500 ms, iOptron over 99,999 ms), the simulator moves the image exactly, Sky-Watcher answers `Unsupported` (its board has not been measured). A driver never falls back to an open-ended move. Nothing calls it yet: the solar guider keeps `guide` and `guide_for`. See [the ZWO protocol note](../project/zwo-ble-protocol.md) section 8b.
+
 **ZWO AM3 notes.** The AM3 has a single guide rate (0.1–0.9× sidereal), so both axes guide at the same speed; calibration uses 0.5×. Measured on the real mount: about 15–19 px/s per 1× on the primary axis and 8–14 on the secondary at 0.78″/px.
 
 ## Guiding
