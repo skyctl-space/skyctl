@@ -1,0 +1,429 @@
+use super::*;
+
+/// How old the mount's position may be for learning the pointing offset: twice the interval it is read at, never under 3 s.
+pub(super) fn pointing_max_age(every_ms: u64) -> Duration {
+    Duration::from_millis((2 * every_ms).max(3_000))
+}
+
+/// How often the mount is asked where it points, in ms (see `Engine::read_mount_pointing`): an iOptron whose position reads answer quickly is asked
+/// every second while the pad moves it, every 2 s while it slews and every 10 s at rest; one that is slow to answer every 5 s and 30 s; any other mount every 2 s while it slews and 5 s otherwise.
+pub(super) fn pointing_every_ms(ioptron: bool, pad: bool, slewing: bool, slow_reply: bool) -> u64 {
+    if !ioptron {
+        return if slewing { 2_000 } else { 5_000 };
+    }
+    match (pad, slewing, slow_reply) {
+        (true, _, false) => 1_000,
+        (true, _, true) => 5_000,
+        (false, true, false) => 2_000,
+        (false, true, true) => 5_000,
+        (false, false, false) => 10_000,
+        (false, false, true) => 30_000,
+    }
+}
+
+impl Engine {
+    /// The dead-man lease of a held pad move (issue #446): an axis whose lease ran out without a renewal is stopped like a release (a stop of ours,
+    /// confirmed through the stop watch only when the pad moves nothing else), and an event and a notice say so. The flag and the lease are
+    /// cleared even when the mount does not take the command: the stop watch then resends it. A lease touches nothing but the pad (a Go to, a
+    /// flip, a pulse and a calibration are refused while the pad moves, and have no lease).
+    pub(super) fn step_pad_lease(&mut self) {
+        let now = Instant::now();
+        for axis_no in 0..2 {
+            let Some((deadline, lease_ms)) = self.pad_lease[axis_no] else { continue };
+            if now < deadline {
+                continue;
+            }
+            self.pad_lease[axis_no] = None;
+            self.pad_speed[axis_no] = 0.0;
+            let was_moving = self.pad_axes[axis_no];
+            self.pad_axes[axis_no] = false;
+            if !was_moving {
+                continue;
+            }
+            // A Go to, a flip, a pulse or a calibration took the mount over since the press: a zero-speed command now would cut into it. The lease only ever stops its own pad move.
+            if self.goto.is_some() || self.flip.is_some() || self.pulsing || matches!(self.guide, GuideState::Calibrating(_)) {
+                continue;
+            }
+            let axis = if axis_no == 0 { Axis::Primary } else { Axis::Secondary };
+            let sent = Instant::now();
+            let error = match self.mount.as_mut() {
+                Some(m) => m.slew(axis, SlewSpeed::zero()).err().map(|e| e.to_string()),
+                None => Some("no mount connected".into()),
+            };
+            self.manual_slew_until = Instant::now() + Duration::from_secs(3);
+            if !self.pad_axes.iter().any(|a| *a) {
+                self.stop_watch.arm(sent, Instant::now());
+            }
+            let silent_s = ((now.saturating_duration_since(deadline).as_secs_f64() + lease_ms as f64 / 1000.0) * 10.0).round() / 10.0;
+            self.event("pad_lease_expired", json!({ "axis": if axis_no == 0 { "primary" } else { "secondary" }, "lease_s": lease_ms as f64 / 1000.0, "silent_s": silent_s, "error": error }));
+            self.notice_key("warning", "notice.the_pad_button_was_held_but_the_page", &[]);
+            self.publish();
+        }
+    }
+
+    /// The mount's own hour angle (hours) and minutes to its meridian from its last reading of where it points, when that is recent.
+    pub(super) fn mount_meridian(&self) -> Option<(f64, f64)> {
+        let ((ra, _), at) = self.mount_pointing?;
+        let st = self.site?;
+        if at.elapsed() > Duration::from_secs(60) { return None; }
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        Some(skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, st.longitude)))
+    }
+
+    pub(super) fn require_not_parked(&self) -> Result<(), String> {
+        match self.mount_state.park {
+            Some(ParkState::Parked) | Some(ParkState::Parking) => Err(crate::msg::keyed("error.the_mount_is_parked_unpark_it", &[])),
+            _ => Ok(()),
+        }
+    }
+
+    /// Reads the mount's real state every couple of seconds: it can be changed from outside (its own park
+    /// button, another app), so the app must not assume it is still doing what we last told it.
+    /// Asks the mount where it points: every 5 s (2 s while it slews). An iOptron's stop and tracking commands take 300 to 600 ms, but its position
+    /// read (`:GEP#`) answered in 14 to 30 ms on a real HAE69C (2026-12-10): it is asked every second while the pad moves it (and for 3 s after
+    /// the stop), every 5 s while it slews and every 10 s at rest, and every 30 s only if a read takes longer than 150 ms, because the engine
+    /// thread waits for the reply. (Every 30 s it showed a stale position: a 1 degree pad move looked like no move at all.)
+    pub(super) fn pointing_every_ms(&self) -> u64 {
+        let ioptron = self.mount.as_ref().is_some_and(|m| m.info().to_lowercase().contains("ioptron"));
+        let pad = self.pad_axes.iter().any(|a| *a) || Instant::now() < self.manual_slew_until;
+        let slewing = self.mount_state.slewing == Some(true);
+        let slow_reply = self.pointing_read_ms.is_some_and(|ms| ms > 150);
+        pointing_every_ms(ioptron, pad, slewing, slow_reply)
+    }
+
+    pub(super) fn read_mount_pointing(&mut self) {
+        let pad = self.pad_axes.iter().any(|a| *a) || Instant::now() < self.manual_slew_until;
+        let slewing = self.mount_state.slewing == Some(true);
+        let every_ms = self.pointing_every_ms();
+        if self.last_pointing_read.is_some_and(|t| t.elapsed() < Duration::from_millis(every_ms)) {
+            return;
+        }
+        self.last_pointing_read = Some(Instant::now());
+        // one failed read (a slow mount that answered late) keeps the last position, whose age grows; a driver that has none reports nothing
+        let t = Instant::now();
+        let moving_now = slewing || pad || self.goto.is_some() || self.flip.is_some() || self.pulsing || t < self.pulse_settle_until || self.stop_watch.is_armed();
+        match self.mount.as_mut().map(|m| m.equatorial()) {
+            Some(Ok(p)) => { self.mount_pointing = p.map(|p| (p, Instant::now())); self.pointing_read_moving = moving_now; }
+            Some(Err(_)) => {}
+            None => self.mount_pointing = None,
+        }
+        self.pointing_read_ms = Some(t.elapsed().as_millis());
+        // with no camera, or in Still mode, nothing else publishes between commands: the new reading (and its age) would not reach the status
+        if self.camera.is_none() || self.manual_exposure { self.publish(); }
+    }
+
+    pub(super) fn poll_mount(&mut self) {
+        self.check_link();
+        self.persist_mount_rate();
+        self.maybe_learn_pointing();
+        self.maybe_learn_after_flip();
+        self.maybe_restore_calibration();
+        // a driver that confirms the end of its own pulses (ZWO) says what it found: `guide_pulse_stuck`, `mount_moving_not_ours`
+        let notes = self.mount.as_mut().map(|m| m.pulse_watch(Instant::now())).unwrap_or_default();
+        for n in notes { self.event(n.kind, json!({ "ran_ms": n.ran_ms, "ended_by": n.ended_by })); }
+        // while a stop of ours is being confirmed the mount is read at the shortest gap the HAE69C can take (stopwatch::MIN_GAP), not every 2 s
+        let every = if self.stop_watch.is_armed() { crate::stopwatch::MIN_GAP } else { Duration::from_secs(2) };
+        if self.mount.is_none() || self.last_mount_poll.elapsed() < every {
+            return;
+        }
+        self.last_mount_poll = Instant::now();
+        if self.last_site_time_read.is_none_or(|t| t.elapsed() >= crate::sitetime::READ_INTERVAL) {
+            self.read_mount_site_time();
+            self.maybe_auto_sync_site_time();
+        }
+        self.read_mount_pointing();
+        match self.mount.as_mut().map(|m| m.state()) {
+            Some(Ok(st)) => {
+                self.mount_poll_failures = 0;
+                if let Some(t) = st.tracking {
+                    // A move we made ourselves (the slew pad, a Go to, a flip, going home, guiding pulses, calibration) makes the AM3 report
+                    // "not tracking" for as long as it lasts, and it tracks again by itself afterwards. That is not "the mount stopped":
+                    // follow it silently. A stop with no move of ours behind it is reported after a few seconds, with the mount's reason.
+                    let now = Instant::now();
+                    let own_stop = self.own_stop_until.is_some_and(|u| now < u);
+                    let moving = now < self.manual_slew_until || self.goto.is_some() || self.flip.is_some() || self.pulsing || now < self.pulse_settle_until
+                        || matches!(self.guide, GuideState::Calibrating(_)) || own_stop;
+                    if t == self.mount_tracking || t || moving {
+                        if t != self.mount_tracking {
+                            log::info!("mount tracking is now {}{}", if t { "on" } else { "off" }, if own_stop { " (after our own stop)" } else if moving { " (it is moving)" } else { " (changed outside SkyCtl)" });
+                        }
+                        self.mount_tracking = t;
+                        self.tracking_off_since = None;
+                        self.tracking_off_noticed = false;
+                    } else {
+                        let since = *self.tracking_off_since.get_or_insert(now);
+                        if now.duration_since(since) >= Duration::from_secs(6) && !self.tracking_off_noticed {
+                            self.tracking_off_noticed = true;
+                            let why = self.mount.as_mut().and_then(|m| m.why_not_tracking());
+                            if why.as_deref() == Some("it is tracking") {
+                                self.tracking_off_since = None; // the flag was a blip: the mount says it tracks
+                            } else {
+                                log::info!("mount tracking is now off (changed outside SkyCtl): {}", why.as_deref().unwrap_or("no reason given"));
+                                self.event("mount_stopped_tracking", json!({ "why": why }));
+                                if !matches!(self.guide, GuideState::Off) {
+                                    self.stop_guiding_quietly();
+                                    self.status.error = Some(crate::msg::keyed("error.the_mount_stopped_tracking_changed_on", &[]));
+                                }
+                                self.notice_key("warning", "notice.mount_stopped_tracking", &[("reason", why.unwrap_or_else(|| "it gave no reason".into()))]);
+                                self.mount_tracking = false;
+                            }
+                        }
+                    }
+                }
+                let changed = st != self.mount_state;
+                if changed {
+                    self.journal_mount_changes(&st);
+                }
+                self.mount_state = st;
+                self.verify_our_stop(st.slewing);
+                if changed {
+                    self.publish(); // the state can change under us; show it now, not at the next command
+                }
+            }
+            Some(Err(e)) => {
+                self.mount_poll_failures += 1;
+                if self.mount_poll_failures == 3 {
+                    // A dead link (e.g. the mount re-enumerated on USB and our handle is stale): drop it and keep
+                    // retrying the remembered device, instead of showing a mount that no longer answers.
+                    log::warn!("lost contact with the mount: {e}");
+                    self.event("mount_link_lost", json!({ "link": "usb_or_serial" }));
+                    self.stop_guiding_quietly();
+                    self.mount = None;
+                    self.mount_tracking = false;
+                    self.mount_state = MountState::default();
+                    self.mount_poll_failures = 0;
+                    self.status.error = Some(crate::msg::keyed("error.lost_contact_with_the_mount_reconnecting", &[("e", e.to_string())]));
+                    if self.startup.enabled && self.startup.mount.is_some() {
+                        self.auto_until = Some(Instant::now() + Duration::from_secs(600));
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Confirms a stop WE sent (MountStop, the slew pad's release): see stopwatch.rs for the observations, the hypothesis and the two rules.
+    /// Observed on the HAE69C: a stop is not always obeyed while the mount moves, and every command takes 300 to 600 ms. HYPOTHESIS: a
+    /// command that arrives while the firmware is busy is dropped. So: inside a 5 s window after our own stop, while the mount still says
+    /// "slewing", send `:Q#` again (3 times at most, 700 ms apart), and log every step. Outside that window, and for a motion we did not start
+    /// (a hand controller, ASIAIR, the iOptron app on the same mount), NOTHING is sent: stopping someone else's move would be a worse bug
+    /// than the one fixed here. Keep the window and the "not ours" rule when changing this. Pulses (guiding, calibration) are not part of it.
+    pub(super) fn verify_our_stop(&mut self, slewing: Option<bool>) {
+        use crate::stopwatch::Verdict;
+        let now = Instant::now();
+        // anything of ours that moves the mount now: a stop to confirm is then void (we started a new move), and "not ours" does not apply
+        let new_motion = self.goto.is_some() || self.flip.is_some() || self.pulsing || now < self.pulse_settle_until || matches!(self.guide, GuideState::Calibrating(_));
+        if new_motion {
+            self.stop_watch.disarm();
+        }
+        let ours = new_motion || now < self.manual_slew_until || self.pad_axes.iter().any(|a| *a);
+        match self.stop_watch.observe(now, slewing, ours) {
+            Verdict::Nothing => {}
+            Verdict::Confirmed { latency_ms, retries } => self.event("mount_stop_confirmed", json!({ "latency_ms": latency_ms, "retries": retries })),
+            Verdict::Retry { attempt, since_ms } => {
+                let reply = self.mount.as_mut().map(|m| m.stop_again().map_err(|e| e.to_string()));
+                let (reply, error) = match reply { Some(Ok(r)) => (Some(r), None), Some(Err(e)) => (None, Some(e)), None => (None, None) };
+                self.event("mount_stop_retry", json!({ "attempt": attempt, "since_stop_ms": since_ms, "reply": reply, "error": error }));
+            }
+            Verdict::Unconfirmed { retries, since_ms } => {
+                self.event("mount_stop_unconfirmed", json!({ "retries": retries, "since_stop_ms": since_ms }));
+                self.notice_key("warning", "notice.the_mount_still_reports_moving_after", &[]);
+                self.publish();
+            }
+            Verdict::NotOurs => self.event("mount_moving_not_ours", json!({ "note": "the mount reports slewing and nothing of ours is moving it: nothing is sent" })),
+        }
+    }
+
+    /// The mount is back: the "lost contact, reconnecting" message was true a moment ago and is not any more.
+    pub(super) fn clear_lost_mount_message(&mut self) {
+        if self.status.error.as_deref().is_some_and(|e| e.starts_with("lost contact with the mount")) {
+            self.status.error = None;
+        }
+    }
+
+    /// A Bluetooth link that dropped: stop guiding, drop the driver (which sends a stop where the link still allows
+    /// it) and let the auto-reconnect retry. The mount is never left believed-connected while the link is gone.
+    /// What the mount's own state changed since the last read, said once each (the journal, ADR 0054): a client that was away learns it.
+    pub(super) fn journal_mount_changes(&self, st: &MountState) {
+        let old = &self.mount_state;
+        if old.slewing == Some(true) && st.slewing == Some(false) {
+            self.event("mount_slew_finished", json!({}));
+        }
+        if old.tracking.is_some() && st.tracking.is_some() && old.tracking != st.tracking {
+            self.event("mount_tracking_changed", json!({ "tracking": st.tracking, "ours": self.goto.is_some() || self.flip.is_some() || self.pulsing }));
+        }
+        if old.at_home.is_some() && st.at_home.is_some() && old.at_home != st.at_home {
+            self.event("mount_home_changed", json!({ "at_home": st.at_home }));
+        }
+    }
+
+    pub(super) fn check_link(&mut self) {
+        let lost = self.mount.as_ref().and_then(|m| m.link()).is_some_and(|l| l.kind == "ble" && !l.up);
+        if !lost {
+            return;
+        }
+        log::warn!("Bluetooth link to the mount lost");
+        self.event("mount_link_lost", json!({ "link": "ble" }));
+        self.stop_guiding_quietly();
+        if let Some(m) = self.mount.as_mut() {
+            let _ = m.stop();
+        }
+        self.disconnect_mount();
+        self.status.error = Some(crate::msg::keyed("error.the_bluetooth_link_to_the_mount", &[]));
+        if self.startup.enabled && self.startup.mount.is_some() {
+            self.auto_until = Some(Instant::now() + Duration::from_secs(600));
+            self.last_auto_try = Instant::now() - Duration::from_secs(5);
+        }
+        self.publish();
+    }
+
+    pub(super) fn connect_mount(&mut self, driver: &str, device: Option<&str>) -> Result<(), String> {
+        self.disconnect_mount();
+        let opts = skyctl_mount::ConnectOptions { ble_token: crate::config::read(self.storage.config_file()).get("zwo_ble_token").and_then(|v| v.as_str()).map(String::from) };
+        #[cfg(test)]
+        if let Some(m) = crate::stopwatch::test_support::take(driver) {
+            self.adopt_mount(m);
+            return Ok(());
+        }
+        let m = skyctl_mount::connect_with(driver, device, &self.sky, &opts).map_err(s)?;
+        self.adopt_mount(m);
+        Ok(())
+    }
+
+    /// The key the rate record of the connected mount goes under: its model, as the guiding calibration is keyed.
+    pub(super) fn mount_rate_key(&self) -> Option<String> {
+        self.mount.as_ref().map(|m| crate::calstore::mount_model(&m.info()))
+    }
+
+    /// The rate the app last set for this mount, and when, if the record is not older than a week.
+    pub(super) fn recorded_mount_rate(&self) -> Option<(TrackingRate, i64)> {
+        let key = self.mount_rate_key()?;
+        let rec = crate::config::read(self.storage.config_file()).get("mount_rates")?.get(&key)?.clone();
+        let rate: TrackingRate = serde_json::from_value(rec.get("rate")?.clone()).ok()?;
+        let at = rec.get("at")?.as_i64()?;
+        ((0..=7 * 86400).contains(&(chrono::Utc::now().timestamp() - at))).then_some((rate, at))
+    }
+
+    /// Writes the rate the app has set to the record when it changed, so that a mount that cannot report it shows it after a restart. A change
+    /// also ends the "this is the app's own record" note, since the owner or the app has just set it again.
+    pub(super) fn persist_mount_rate(&mut self) {
+        let Some(key) = self.mount_rate_key() else { return };
+        if self.rate_persisted == Some(self.mount_rate) { return; }
+        self.rate_persisted = Some(self.mount_rate);
+        self.rate_record = None;
+        let mut all = crate::config::read(self.storage.config_file()).get("mount_rates").and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        all.insert(key, json!({ "rate": self.mount_rate, "at": chrono::Utc::now().timestamp() }));
+        let _ = crate::config::set(self.storage.config_file(), "mount_rates", Value::Object(all));
+    }
+
+    pub(super) fn adopt_mount(&mut self, m: Box<dyn Mount>) {
+        self.mount = Some(m);
+        // Connecting never changes the mount's tracking; read back what it is actually doing.
+        self.mount_tracking = false;
+        self.mount_state = MountState::default();
+        if let Some(Ok(st)) = self.mount.as_mut().map(|m| m.state()) {
+            self.mount_tracking = st.tracking.unwrap_or(false);
+            self.mount_state = st;
+        }
+        // the rate the mount holds, not the engine's default (a reconnect used to show Solar while the mount was on the lunar rate, #216)
+        self.rate_record = None;
+        if let Some(Ok(Some(r))) = self.mount.as_mut().map(|m| m.tracking_rate()) {
+            self.mount_rate = r;
+        } else if let Some((r, at)) = self.recorded_mount_rate() {
+            // a mount that cannot report its rate (Sky-Watcher, OnStep): the last rate the app set for it, kept across a restart (#368)
+            self.mount_rate = r;
+            self.rate_record = Some((r, at));
+            self.event("mount_rate_from_record", json!({ "rate": rate_word(r), "at": at }));
+        }
+        self.rate_persisted = Some(self.mount_rate); // only a change from here on is written
+        self.load_pointing();
+        self.mount_site_time = None;
+        self.mount_reports_site_time = None;
+        self.site_time_sent = None;
+        self.last_site_time_read = None;
+        self.auto_sync_done = false;
+        self.read_mount_site_time();
+        self.maybe_auto_sync_site_time();
+    }
+
+    /// Sends the Pi's saved site and clock to the mount and reads them back. Moves nothing. `auto`: the engine did it by itself on connecting.
+    pub(super) fn sync_site_time_now(&mut self, auto: bool) -> Result<(), String> {
+        if self.mount.is_none() {
+            return Err(crate::msg::keyed("error.no_mount_connected", &[]));
+        }
+        let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude), or Use my location on the Aim tab")?;
+        self.require_not_parked()?;
+        if self.mount_state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() {
+            return Err(crate::msg::keyed("error.the_mount_is_slewing_wait_until", &[]));
+        }
+        let now = unix_now_f64();
+        let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: local_offset_minutes() };
+        let before = self.mount_site_time.map(|(m, ..)| m);
+        self.mount.as_mut().ok_or("no mount connected")?.set_site_time(&st).map_err(|e| e.to_string())?;
+        self.site_time_sent = Some(st.unix_secs);
+        self.read_mount_site_time();
+        self.event(if auto { "mount_site_time_auto_sync" } else { "mount_site_time_sync" }, json!({ "latitude": site.latitude, "longitude_east": site.longitude, "unix": st.unix_secs, "utc_offset_minutes": st.utc_offset_minutes,
+            "mount_before": before.map(|m| json!({ "latitude": m.latitude_deg, "longitude_east": m.longitude_east_deg, "unix": m.unix_secs, "utc_offset_minutes": m.utc_offset_minutes })),
+            "ntp_synchronized": self.ntp_sync }));
+        Ok(())
+    }
+
+    /// Once per connection, when the mount's clock or place is off and the Pi's own clock is trustworthy, sends the Pi's site and time
+    /// (setting `auto_sync_site_time`, on by default). A mount without a clock battery restarts from a default time at every power-up, so it needs this
+    /// every session; nothing is sent when the Pi's clock is not synchronised to a time server (it could be the wrong one), when no site is saved,
+    /// or while the mount moves. These are set commands that move nothing.
+    pub(super) fn maybe_auto_sync_site_time(&mut self) {
+        if self.auto_sync_done || self.mount.is_none() {
+            return;
+        }
+        if !self.auto_sync_pref {
+            return;
+        }
+        let Some(site) = self.site else { return };
+        let can_set = self.mount.as_ref().is_some_and(|m| m.can_set_site_time());
+        if self.mount_reports_site_time.is_none() || (self.mount_site_time.is_none() && !can_set) {
+            return; // nothing read yet (try again at the next read), or nothing that could be sent
+        }
+        if self.ntp_sync != Some(true) || self.mount_state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() {
+            return; // try again at the next read
+        }
+        self.auto_sync_done = true;
+        let compared = self.mount_site_time.map(|(mst, _, at)| crate::sitetime::compare(mst, Some((site.latitude, site.longitude)), unix_now_f64(), local_offset_minutes(), at));
+        let Some(why) = auto_send_why(compared) else { return };
+        match self.sync_site_time_now(true) {
+            Ok(()) => log::info!("mount: sent the Pi's site and time ({why})"),
+            Err(e) => self.status.error = Some(crate::msg::keyed("error.could_not_send_the_site_and", &[("e", e.to_string())])),
+        }
+    }
+
+    /// Asks the mount for its own site and clock (read-only) and keeps the answer with the Pi's clock at that moment. A mount that cannot
+    /// say leaves nothing; a failed read keeps the last answer and is tried again at the next interval.
+    pub(super) fn read_mount_site_time(&mut self) {
+        self.last_site_time_read = Some(Instant::now());
+        let before = unix_now_f64();
+        match self.mount.as_mut().map(|m| m.read_site_time()) {
+            Some(Ok(Some(mst))) => {
+                let after = unix_now_f64();
+                self.mount_site_time = Some((mst, (before + after) / 2.0, after as i64));
+                self.mount_reports_site_time = Some(true);
+            }
+            Some(Ok(None)) => {
+                self.mount_site_time = None;
+                self.mount_reports_site_time = Some(false);
+            }
+            Some(Err(e)) => log::warn!("reading the mount's site and time: {e}"),
+            None => {}
+        }
+    }
+
+    pub(super) fn disconnect_mount(&mut self) {
+        self.sync_ha_ref = None;
+        self.pending_mount = None;
+        self.stop_guiding_quietly();
+        self.mount = None;
+        self.mount_tracking = false;
+        self.mount_state = MountState::default();
+        self.calibration = None;
+        self.cal_side = None;
+    }
+}
