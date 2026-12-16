@@ -53,6 +53,7 @@ mod frame;
 mod camera;
 mod focus;
 mod publish;
+mod cmd_devices;
 pub use focus::*;
 pub use camera::*;
 pub use frame::*;
@@ -826,16 +827,7 @@ impl Engine {
 
     fn handle(&mut self, cmd: Command) -> Reply {
         match cmd {
-            Command::ListCameras => {
-                let mut list = vec![];
-                for d in &self.drivers {
-                    match d.enumerate() {
-                        Ok(c) => list.extend(c),
-                        Err(e) => log::warn!("driver {}: {e}", d.name()),
-                    }
-                }
-                Ok(json!(list))
-            }
+            Command::ListCameras => self.cmd_list_cameras(),
             Command::ListFilterWheels => self.cmd_list_filter_wheels(),
             Command::OpenFilterWheel { driver, id } => self.cmd_open_filter_wheel(driver, id),
             Command::CloseFilterWheel => self.cmd_close_filter_wheel(),
@@ -853,74 +845,11 @@ impl Engine {
             Command::CloseFlatCover => self.cmd_close_flat_cover(),
             Command::FlatCoverCap { open } => self.cmd_flat_cover_cap(open),
             Command::FlatCoverLight { on, brightness } => self.cmd_flat_cover_light(on, brightness),
-            Command::ListFocusers => {
-                let mut list = vec![];
-                for d in &self.focuser_drivers {
-                    match d.enumerate() {
-                        Ok(f) => list.extend(f),
-                        Err(e) => log::debug!("focuser driver {}: {e}", d.name()),
-                    }
-                }
-                Ok(json!(list))
-            }
-            Command::OpenFocuser { driver, id } => {
-                self.close_focuser();
-                self.open_focuser(&driver, &id)?;
-                if driver != "simulator" {
-                    self.startup.focuser = Some((driver, id));
-                    self.save_startup();
-                }
-                Ok(json!({}))
-            }
-            Command::CloseFocuser => {
-                self.close_focuser();
-                self.startup.focuser = None; // closing on purpose: do not reopen it by itself
-                self.save_startup();
-                Ok(json!({}))
-            }
-            Command::FocuserSavePosition => {
-                let name = self.setups.active.clone().ok_or("no optical setup is active: choose or save one first (More, Optical setup)")?;
-                let f = self.focuser.as_mut().ok_or("no focuser open")?;
-                let pos = f.dev.state().map_err(s)?.position;
-                let mut next = self.setups.clone();
-                next.set_focuser_position(&name, pos)?;
-                next.persist(self.storage.config_file())?;
-                self.setups = next;
-                self.event("focuser_position_saved", json!({ "setup": name, "position": pos }));
-                self.refresh_focuser_status();
-                self.publish();
-                Ok(json!({ "setup": name, "position": pos }))
-            }
-            Command::AutofocusStart { span, points, bursts } => {
-                self.require_no_recording("autofocus does not start")?;
-                if self.autofocus.is_some() { return Err(crate::msg::keyed("error.autofocus_is_already_running", &[])); }
-                if self.camera.is_none() { return Err(crate::msg::keyed("error.no_camera_open_autofocus_judges_the", &[])); }
-                let f = self.focuser.as_mut().ok_or("no focuser open")?;
-                if f.state.hand_control { return Err(crate::msg::keyed("error.the_focuser_is_being_turned_by", &[])); }
-                let span = span.unwrap_or(400).clamp(20, 5000);
-                let n = points.unwrap_or(9).clamp(5, 21) as usize;
-                let pos = f.dev.state().map_err(s)?.position;
-                let lo = pos.saturating_sub(span);
-                let hi = (pos + span).min(f.settings.max_step);
-                if hi <= lo { return Err(crate::msg::keyed("error.there_is_no_room_to_sweep", &[])); }
-                let mut plan: Vec<u32> = (0..n).map(|i| lo + ((hi - lo) as f64 * i as f64 / (n - 1) as f64).round() as u32).collect();
-                plan.dedup();
-                let margin = f.settings.backlash.max(100);
-                let mut moves = std::collections::VecDeque::new();
-                if lo > 0 { moves.push_back(lo.saturating_sub(margin)); }
-                moves.push_back(plan[0]);
-                if self.focus.is_none() {
-                    let now = Instant::now();
-                    self.focus = Some(FocusState { started: now, last_scored: now - Duration::from_secs(1), burst_started: now, burst: vec![], live: None, history: vec![], window: None });
-                    self.status.focus = FocusStatus { enabled: true, ..Default::default() };
-                }
-                self.event("autofocus_start", json!({ "from": pos, "lo": plan[0], "hi": plan[plan.len() - 1], "points": plan.len() }));
-                self.autofocus = Some(AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Moving, moves, points: vec![], t0: 0.0, phase_since: Instant::now(), best: None, message: "Moving to the start of the sweep".into(), bursts: bursts.map_or(AF_BURSTS, |b| (b as usize).clamp(1, 12)) });
-                self.autofocus_result = None;
-                self.refresh_focuser_status();
-                self.publish();
-                Ok(json!({}))
-            }
+            Command::ListFocusers => self.cmd_list_focusers(),
+            Command::OpenFocuser { driver, id } => self.cmd_open_focuser(driver, id),
+            Command::CloseFocuser => self.cmd_close_focuser(),
+            Command::FocuserSavePosition => self.cmd_focuser_save_position(),
+            Command::AutofocusStart { span, points, bursts } => self.cmd_autofocus_start(span, points, bursts),
             Command::SetEclipse { mode, trace } => {
                 if let Some(m) = mode {
                     self.eclipse_mode = match m.as_str() { "auto" => "auto", "off" => "off", "force" => "force", _ => return Err(crate::msg::keyed("error.the_eclipse_mode_is_auto_off", &[])) };
@@ -1018,121 +947,14 @@ impl Engine {
                     None => json!({ "found": false, "searched_days": days, "now": now }),
                 })
             }
-            Command::AutofocusStop => {
-                if self.autofocus.is_none() { return Err(crate::msg::keyed("error.autofocus_is_not_running", &[])); }
-                self.finish_autofocus("stopped", "Stopped; the focuser stays where it is.");
-                if let Some(f) = self.focuser.as_mut() { let _ = f.dev.halt(); f.target = None; }
-                Ok(json!({}))
-            }
-            Command::FocuserMove { to, by } => {
-                self.require_no_recording("the focuser does not move")?;
-                if self.autofocus.is_some() { return Err(crate::msg::keyed("error.autofocus_is_running_stop_it_first", &[])); }
-                let f = self.focuser.as_mut().ok_or("no focuser open")?;
-                if f.state.hand_control { return Err(crate::msg::keyed("error.the_focuser_is_being_turned_by", &[])); }
-                let from = f.dev.state().map_err(s)?.position;
-                let target = match (to, by) {
-                    (Some(t), None) => t,
-                    (None, Some(b)) => (from as i64 + b as i64).clamp(0, f.settings.max_step as i64) as u32,
-                    _ => return Err(crate::msg::keyed("error.say_where_to_to_or_how", &[])),
-                };
-                f.dev.move_to(target).map_err(s)?;
-                f.target = Some(target);
-                f.state.moving = true;
-                self.event("focuser_move", json!({ "from": from, "to": target }));
-                self.last_focuser_poll = Instant::now() - Duration::from_secs(10);
-                self.refresh_focuser_status();
-                Ok(json!({ "from": from, "target": target }))
-            }
-            Command::FocuserHalt => {
-                if self.autofocus.is_some() { self.finish_autofocus("stopped", "Stopped; the focuser stays where it is."); }
-                let f = self.focuser.as_mut().ok_or("no focuser open")?;
-                f.dev.halt().map_err(s)?;
-                let (target, near) = (f.target.take(), f.state.position);
-                self.event("focuser_halt", json!({ "target": target, "position": near }));
-                self.last_focuser_poll = Instant::now() - Duration::from_secs(10);
-                Ok(json!({}))
-            }
-            Command::FocuserSettings { max_step, backlash, reverse, beep, position } => {
-                if position.is_some() { self.require_no_recording("a new zero is not set")?; }
-                let f = self.focuser.as_mut().ok_or("no focuser open")?;
-                let mut want = f.settings;
-                if let Some(v) = max_step { want.max_step = v; }
-                if let Some(v) = backlash { want.backlash = v; }
-                if let Some(v) = reverse { want.reverse = v; }
-                if let Some(v) = beep { want.beep = v; }
-                if want != f.settings {
-                    f.dev.set_settings(&want).map_err(s)?;
-                    f.settings = f.dev.settings().map_err(s)?;
-                }
-                if let Some(p) = position {
-                    f.dev.set_position(p).map_err(s)?;
-                    self.event("focuser_zero", json!({ "position": p }));
-                }
-                self.last_focuser_poll = Instant::now() - Duration::from_secs(10);
-                self.poll_focuser();
-                self.refresh_focuser_status(); // the settings changed even when the position did not
-                self.publish();
-                Ok(json!({}))
-            }
-            Command::OpenCamera { driver, id } => {
-                self.require_idle()?;
-                self.open_camera(&driver, &id)?;
-                // opened by hand: the count of empty openings starts again, and reconnecting by itself is allowed again
-                self.empty_opens = 0;
-                self.camera_gave_up = false;
-                self.status.camera_gave_up = None;
-                if driver != "simulator" {
-                    self.startup.camera = Some((driver, id));
-                    self.save_startup();
-                }
-                Ok(json!({}))
-            }
-            Command::CloseCamera => {
-                self.require_idle()?;
-                self.close_camera();
-                self.startup.camera = None; // closing on purpose: do not reopen it by itself
-                self.save_startup();
-                Ok(json!({}))
-            }
-            Command::SetControl { id, value } => {
-                // a dark or flat run holds what its master is taken with: another client could otherwise mix two settings into one master
-                if matches!(id.as_str(), CTRL_EXPOSURE_US | "gain" | "offset" | "high_bit_depth") {
-                    self.require_not_calibrating()?;
-                }
-                let cam = self.camera.as_mut().ok_or("no camera open")?;
-                cam.set_control(&id, value).map_err(s)?;
-                if id == CTRL_EXPOSURE_US || id == "gain" {
-                    // The darkness tests keep their references across a change: they are held per unit of sensitivity (exposure times gain) and
-                    // what light to expect is worked out for the setting in force (see `light_expected`). Starting them again here made a picture
-                    // that is dark because the Moon covers the Sun look normal at the lower exposure that is set a few seconds before third contact,
-                    // and the tracker then took the corona for the Sun (found by the exposure-change eclipse test, issue #134).
-                    self.last_exposure_change = Instant::now();
-                }
-                if let Some(c) = self.status.camera.as_mut().and_then(|c| c.controls.iter_mut().find(|c| c.id == id)) {
-                    c.value = value.clamp(c.min, c.max);
-                }
-                if !id.starts_with("sim_") {
-                    if let Some(cs) = self.status.camera.as_ref() {
-                        let key = format!("{}/{}", cs.driver, cs.id);
-                        let entry = self.camera_controls.entry(key).or_insert_with(|| json!({}));
-                        if let Some(o) = entry.as_object_mut() {
-                            o.insert(id.clone(), json!(value.clamp(cs.controls.iter().find(|c| c.id == id).map_or(f64::MIN, |c| c.min), cs.controls.iter().find(|c| c.id == id).map_or(f64::MAX, |c| c.max))));
-                        }
-                        self.controls_dirty = Some(Instant::now()); // written to disk a moment later, not per slider tick
-                    }
-                }
-                Ok(json!({}))
-            }
-            Command::SetCooler { req } => {
-                let cam = self.camera.as_mut().ok_or("no camera open")?;
-                cam.cooler().ok_or("this camera has no cooler")?;
-                let temp = cam.temperature_c();
-                cam.set_cooler(&req).map_err(s)?;
-                if let Some(c) = self.status.camera.as_mut() { c.temperature_c = temp.or(c.temperature_c); }
-                self.refresh_cooler();
-                self.remember_cooler();
-                Ok(json!({}))
-            }
+            Command::AutofocusStop => self.cmd_autofocus_stop(),
+            Command::FocuserMove { to, by } => self.cmd_focuser_move(to, by),
+            Command::FocuserHalt => self.cmd_focuser_halt(),
+            Command::FocuserSettings { max_step, backlash, reverse, beep, position } => self.cmd_focuser_settings(max_step, backlash, reverse, beep, position),
+            Command::OpenCamera { driver, id } => self.cmd_open_camera(driver, id),
+            Command::CloseCamera => self.cmd_close_camera(),
+            Command::SetControl { id, value } => self.cmd_set_control(id, value),
+            Command::SetCooler { req } => self.cmd_set_cooler(req),
             Command::ConnectMount { driver, device } => {
                 self.connect_mount(&driver, device.as_deref())?;
                 if driver != "simulator" {
@@ -1328,41 +1150,8 @@ impl Engine {
                 }
                 Ok(json!({ "folders": n }))
             }
-            Command::GetTags => {
-                // the open camera and every saved setup have a tag from now on (it is given the first time a name is seen)
-                if let Some(c) = self.status.camera.as_ref().map(|c| c.name.clone()) {
-                    self.tag("camera", &c, &crate::layout::camera_tag_base(&c));
-                }
-                for name in self.setups.list.iter().map(|x| x.name.clone()).collect::<Vec<_>>() {
-                    self.tag("setup", &name, &crate::layout::slug(&name, 24));
-                }
-                let tags = crate::config::read(self.storage.config_file()).get("tags").cloned().unwrap_or(json!({}));
-                let list = |scope: &str| tags.get(scope).and_then(|b| b.as_object()).map(|b| b.iter().map(|(full, tag)| json!({ "full": full, "tag": tag })).collect::<Vec<_>>()).unwrap_or_default();
-                Ok(json!({ "camera": list("camera"), "setup": list("setup") }))
-            }
-            Command::SetTag { scope, full, tag } => {
-                if scope != "camera" && scope != "setup" {
-                    return Err(crate::msg::keyed("error.the_scope_is_camera_or_setup", &[]));
-                }
-                let tag = tag.trim().to_string();
-                if tag.is_empty() || crate::layout::slug(&tag, 24) != tag {
-                    return Err(crate::msg::keyed("error.a_tag_is_1_to_24", &[]));
-                }
-                let file = self.storage.config_file();
-                let mut tags = crate::config::read(file).get("tags").and_then(|v| v.as_object().cloned()).unwrap_or_default();
-                let mut book = tags.get(&scope).and_then(|v| v.as_object().cloned()).unwrap_or_default();
-                if !book.contains_key(&full) {
-                    return Err(crate::msg::keyed("error.no_named_has_a_tag_yet", &[("scope", crate::msg::term(&scope)), ("full", full.to_string())]));
-                }
-                if book.iter().any(|(k, v)| k != &full && v.as_str() == Some(tag.as_str())) {
-                    return Err(crate::msg::keyed("error.another_already_uses_the_tag", &[("scope", crate::msg::term(&scope)), ("tag", tag.to_string())]));
-                }
-                book.insert(full.clone(), Value::String(tag.clone()));
-                tags.insert(scope.clone(), Value::Object(book));
-                crate::config::set(file, "tags", Value::Object(tags))?;
-                self.event("tag_set", json!({ "scope": scope, "full": full, "tag": tag }));
-                Ok(json!({ "tag": tag }))
-            }
+            Command::GetTags => self.cmd_get_tags(),
+            Command::SetTag { scope, full, tag } => self.cmd_set_tag(scope, full, tag),
             Command::ExportCatalog { path } => {
                 let root = self.data_dir();
                 let dir = crate::files::resolve(&root, &path)?;
@@ -1429,54 +1218,8 @@ impl Engine {
                 }
                 Ok(json!({}))
             }
-            Command::SetProfile { id } => {
-                let Some(p) = crate::status::PROFILES.iter().find(|p| **p == id).copied() else { return Err(format!("unknown profile {id} (use {})", crate::status::PROFILES.join(", "))) };
-                let sun = |q: &str| q == "sun_white" || q == "sun_ha";
-                if p != self.status.profile && !(sun(p) && sun(self.status.profile)) {
-                    // another target: the radius learned for the last one does not apply
-                    self.radius_samples.clear();
-                    self.measured_radius = None;
-                    if self.tracker.is_none() {
-                        // and so does the model's estimate: it would refuse a target of another size (the gates are fractions of the radius)
-                        self.sun_model.reset();
-        self.occluder.reset();
-        self.status.occluder = None;
-        self.bright_ref = 0.0;
-        self.good_level = None;
-                        self.status.sun = None;
-                        self.corona.lock().unwrap().sun = None;
-                    }
-                }
-                if p == "other" && self.tracker.is_none() {
-                    // nothing is assumed about the target: the Sun's outline, mask and chips go away with the detector
-                    self.sun_model.reset();
-        self.occluder.reset();
-        self.status.occluder = None;
-                    self.status.sun = None;
-                    self.corona.lock().unwrap().sun = None;
-                }
-                self.status.profile = p;
-                self.sun_model.set_gate_floor(model_gate_floor(p));
-                self.peak_stretch.store(p == "planet", std::sync::atomic::Ordering::Relaxed);
-                crate::config::set(self.storage.config_file(), "profile", json!(p))?;
-                self.event("profile", json!({ "profile": p }));
-                Ok(json!({}))
-            }
-            Command::SetColour { mode, r, b } => {
-                let mode: &'static str = match mode.as_str() { "off" => "off", "auto" => "auto", "manual" => "manual", o => return Err(crate::msg::keyed("error.unknown_white_balance_mode_use_off", &[("o", o.to_string())])) };
-                if !(0.25..=4.0).contains(&r) || !(0.25..=4.0).contains(&b) {
-                    return Err(crate::msg::keyed("error.gains_must_be_between_0_25", &[]));
-                }
-                {
-                    let mut c = self.colour.lock().unwrap();
-                    c.mode = mode;
-                    c.r = r;
-                    c.b = b;
-                    c.applied = [1.0; 3];
-                }
-                crate::config::set(self.storage.config_file(), "colour", json!({ "mode": mode, "r": r, "b": b }))?;
-                Ok(json!({}))
-            }
+            Command::SetProfile { id } => self.cmd_set_profile(id),
+            Command::SetColour { mode, r, b } => self.cmd_set_colour(mode, r, b),
             Command::SetCoronagraph { enabled, scale } => {
                 if !(0.8..=1.2).contains(&scale) {
                     return Err(crate::msg::keyed("error.mask_scale_must_be_0_8", &[]));
@@ -1525,35 +1268,7 @@ impl Engine {
                 crate::config::set(self.storage.config_file(), "debug", json!({ "lost_frames": enabled }))?;
                 Ok(json!({}))
             }
-            Command::SetRoi { fraction, region } => {
-                self.require_idle()?;
-                self.require_not_flats()?;
-                let cam = self.camera.as_mut().ok_or("no camera open")?;
-                let sensor = cam.sensor_size().ok_or("this camera cannot report its sensor size, so a region of interest is not available")?;
-                let want = match (fraction, region) {
-                    (_, Some(r)) => r,
-                    (Some(f), None) => {
-                        if !(0.1..=1.0).contains(&f) {
-                            return Err(crate::msg::keyed("error.region_must_be_10_to_100", &[]));
-                        }
-                        skyctl_core::centred_roi(sensor, f)
-                    }
-                    (None, None) => return Err(crate::msg::keyed("error.give_a_fraction_or_a_region", &[])),
-                };
-                let roi = skyctl_core::fit_roi(want, sensor, &cam.roi_limits())?;
-                cam.set_roi(roi).map_err(s)?;
-                // The frame geometry changed: positions, flats and darks no longer line up, so tracking starts over.
-                self.stop_guiding_quietly();
-                self.tracker = None;
-                self.sun_model.reset();
-        self.occluder.reset();
-        self.status.occluder = None;
-                self.status.tracking = None;
-                self.status.sun = None;
-                self.last_frame = None;
-                self.refresh_roi();
-                Ok(json!({ "width": roi.width, "height": roi.height, "x": roi.x, "y": roi.y }))
-            }
+            Command::SetRoi { fraction, region } => self.cmd_set_roi(fraction, region),
             Command::SetManualExposure { enabled } => {
                 let cam_open = self.camera.is_some();
                 if enabled && cam_open && (self.tracker.is_some() || !matches!(self.guide, GuideState::Off)) {
@@ -1591,64 +1306,8 @@ impl Engine {
                 self.frame_wait = Instant::now();
                 Ok(json!({ "exposing": true }))
             }
-            Command::SetBinning { bin } => {
-                self.require_idle()?;
-                self.require_not_flats()?;
-                let cam = self.camera.as_mut().ok_or("no camera open")?;
-                if cam.binning() == bin { return Ok(json!({ "binning": bin })); }
-                cam.set_binning(bin).map_err(s)?;
-                let (modes, bayer) = (cam.binning_modes(), cam.bayer().map(|b| b.name()));
-                // The frame geometry and the scale changed: positions, flats and darks no longer line up, so tracking starts over.
-                self.stop_guiding_quietly();
-                self.tracker = None;
-                self.sun_model.reset();
-                self.occluder.reset();
-                self.status.occluder = None;
-                self.status.tracking = None;
-                self.status.sun = None;
-                self.last_frame = None;
-                if let Some(c) = self.status.camera.as_mut() { c.binning = bin; c.binning_modes = modes; c.bayer = bayer; c.width = 0; c.height = 0; }
-                self.refresh_roi();
-                self.event("binning", json!({ "binning": bin }));
-                self.load_calibration_for_camera();
-                self.publish();
-                Ok(json!({ "binning": bin }))
-            }
-            Command::SetReadMode { index } => {
-                self.require_idle()?;
-                self.require_not_flats()?;
-                let cam = self.camera.as_mut().ok_or("no camera open")?;
-                if cam.read_modes().len() < 2 {
-                    return Err(crate::msg::keyed("error.this_camera_has_no_read_mode_to", &[]));
-                }
-                if cam.read_mode() == index { return Ok(json!({ "read_mode": index })); }
-                cam.set_read_mode(index).map_err(s)?;
-                let (controls, choices) = (cam.controls().map_err(s)?, choices_of(cam.as_ref()));
-                let (modes, bayer) = (cam.binning_modes(), cam.bayer().map(|b| b.name()));
-                let name = cam.read_modes().get(index).map(|m| m.name.clone()).unwrap_or_default();
-                // The frame size may have changed: positions, flats and darks no longer line up, so tracking starts over (as for the binning).
-                self.stop_guiding_quietly();
-                self.tracker = None;
-                self.sun_model.reset();
-                self.occluder.reset();
-                self.status.occluder = None;
-                self.status.tracking = None;
-                self.status.sun = None;
-                self.last_frame = None;
-                if let Some(c) = self.status.camera.as_mut() { c.controls = controls; c.choices = choices; c.binning = 1; c.binning_modes = modes; c.bayer = bayer; c.width = 0; c.height = 0; }
-                if let Some(cs) = self.status.camera.as_ref() {
-                    let key = format!("{}/{}", cs.driver, cs.id);
-                    if let Some(o) = self.camera_controls.entry(key).or_insert_with(|| json!({})).as_object_mut() {
-                        o.insert(READ_MODE_KEY.into(), json!(index));
-                    }
-                    self.controls_dirty = Some(Instant::now());
-                }
-                self.refresh_roi();
-                self.event("read_mode", json!({ "read_mode": index, "name": name }));
-                self.load_calibration_for_camera();
-                self.publish();
-                Ok(json!({ "read_mode": index }))
-            }
+            Command::SetBinning { bin } => self.cmd_set_binning(bin),
+            Command::SetReadMode { index } => self.cmd_set_read_mode(index),
             Command::StartFlip { record_only, restore } => {
                 self.require_idle()?;
                 self.require_not_parked()?;
@@ -2397,45 +2056,11 @@ impl Engine {
                 }
                 Ok(json!({ "level": effective, "requested_level": requested, "level_adjusted": adjusted, "level_min": FLAT_LEVEL_MIN, "level_max": FLAT_LEVEL_MAX }))
             }
-            Command::SetOptics { focal_length_mm, focal_multiplier, pixel_size_um, binning } => {
-                self.set_optics(OpticsSettings { focal_length_mm, focal_multiplier, pixel_size_um, binning })?;
-                Ok(json!({}))
-            }
+            Command::SetOptics { focal_length_mm, focal_multiplier, pixel_size_um, binning } => self.cmd_set_optics(focal_length_mm, focal_multiplier, pixel_size_um, binning),
             Command::ListSetups => Ok(self.setups.to_json(&self.current_use())),
-            Command::OpticsSampling { seeing } => {
-                let o = &self.status.optics;
-                let cam = self.status.camera.as_ref();
-                let input = crate::sampling::Input {
-                    focal_mm: o.effective_focal_mm,
-                    pixel_um: o.pixel_size_um,
-                    binning: o.binning.max(1),
-                    aperture_mm: self.setups.active_setup().and_then(|s| s.aperture_mm),
-                    profile: self.status.profile.to_string(),
-                    frame: cam.map(|c| (c.width, c.height)),
-                    target: o.target_radius_arcsec.map(|r| (match self.status.profile { "moon" => "Moon", "planet" => "planet", _ => "Sun" }.to_string(), 2.0 * r)),
-                    seeing,
-                    cameras: crate::sampling::catalogue_cameras(),
-                    camera_name: cam.map(|c| c.name.clone()),
-                };
-                Ok(crate::sampling::report(&input))
-            }
-            Command::SaveSetup { name, body } => {
-                let cur = self.current_use();
-                let mut next = self.setups.clone();
-                let saved = next.save(&name, &body, &cur)?;
-                next.persist(self.storage.config_file())?;
-                self.setups = next;
-                self.event("optics_setup_saved", json!({ "name": saved.name }));
-                Ok(json!({ "saved": saved, "active": self.setups.active, "modified": self.setups.modified(&cur) }))
-            }
-            Command::DeleteSetup { name } => {
-                let mut next = self.setups.clone();
-                let gone = next.delete(&name)?;
-                next.persist(self.storage.config_file())?;
-                self.setups = next;
-                self.event("optics_setup_deleted", json!({ "name": gone.name }));
-                Ok(json!({ "deleted": gone.name, "active": self.setups.active }))
-            }
+            Command::OpticsSampling { seeing } => self.cmd_optics_sampling(seeing),
+            Command::SaveSetup { name, body } => self.cmd_save_setup(name, body),
+            Command::DeleteSetup { name } => self.cmd_delete_setup(name),
             Command::ApplySetup { name } => self.apply_setup(&name),
             Command::CapturePause => {
                 if !matches!(self.job, Job::Capture(_)) {
