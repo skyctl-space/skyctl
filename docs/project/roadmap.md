@@ -28,6 +28,8 @@ Released: 0.3.0 (first release), 0.3.1, 0.4.0 (field fixes from the first day on
 
 - **The RustFlare compatibility is removed (0.27, ADR 0059):** the `RUSTFLARE_*` names, the copy of `rustflare.json`, the `rustflare-*` command links, the transitional package `rustflare`, the old hotspot profile, the `postinst` migration of the account and the folders, and the CI job that tested it. A capture drive keeps its `rustflare` folder for good. A box on RustFlare 0.24 or older goes through 0.26 first ([Updating](../guide/updating.md#coming-from-rustflare-024-or-older)); the package refuses to install over it and changes nothing.
 
+- **The engine is split by moves ([ADR 0068](../adr/0068-the-engine-is-split-by-moves-first.md)), stage 1, closed on 2026-12-16:** the code of `crates/server/src/engine.rs` moved into `engine/` in pure moves (P4.4 pull requests 6 to 17); the file is now about 1,600 lines and `handle()` about 160, with the same behaviour (the goldens and ledgers did not change). Also merged: the timed guide pulse as a required driver method (`Mount::pulse_guide`, PR 22b). **0.27 is not tagged**: it waits for a Sun session compared to the baseline. **0.28** is planned as the field groups (PR 18) and the seams 19 to 25 (the solar guider on real-length pulses only if the timed-pulse spike passes); the camera thread stays behind a switch that is off and is never part of 0.27.
+
 ### 0.26.1 (2026-12-16)
 
 A fix release on 0.26.0: the field fixes of the first day of 0.26 and nothing else. Simulators only; none of it has run on the real Moon or the real mount yet.
