@@ -15,3 +15,161 @@ pub(super) fn choices_of(cam: &dyn skyctl_core::Camera) -> Vec<skyctl_core::Choi
     }
     vec![skyctl_core::ChoiceDesc { id: skyctl_core::camera::CHOICE_READ_MODE.into(), label: "Read mode".into(), options: modes.into_iter().map(|m| m.name).collect(), value: cam.read_mode() }]
 }
+
+impl Engine {
+    /// Re-reads the region of interest from the camera into the status.
+    pub(super) fn refresh_roi(&mut self) {
+        self.status.roi = self.camera.as_ref().and_then(|c| {
+            let (r, (sw, sh)) = (c.roi()?, c.sensor_size()?);
+            Some(RoiStatus { x: r.x, y: r.y, width: r.width, height: r.height, sensor_width: sw, sensor_height: sh, limits: c.roi_limits() })
+        });
+    }
+
+    /// Reads the cooler into the status (an uncooled camera gets `available: false`).
+    pub(super) fn refresh_cooler(&mut self) {
+        let st = self.camera.as_mut().and_then(|c| c.cooler());
+        let Some(c) = self.status.camera.as_mut() else { return };
+        c.cooler = match st {
+            Some(s) => CoolerView {
+                available: true, on: s.on, target_c: s.target_c, target_min_c: s.target_min_c, target_max_c: s.target_max_c,
+                power_pct: s.power_pct, temp_c: c.temperature_c, fan: s.fan, heater: s.heater,
+            },
+            None => CoolerView::default(),
+        };
+    }
+
+    /// Writes changed camera control values to the settings file once they have settled for a moment.
+    pub(super) fn flush_controls(&mut self) {
+        if self.controls_dirty.is_some_and(|t| t.elapsed() >= Duration::from_millis(1500)) {
+            self.controls_dirty = None;
+            let _ = crate::config::set(self.storage.config_file(), "camera_controls", Value::Object(self.camera_controls.clone()));
+        }
+    }
+
+    pub(super) fn close_camera(&mut self) {
+        self.rehearsal = None;
+        self.status.rehearsal = None;
+        self.sun_model.reset();
+        self.occluder.reset();
+        self.status.occluder = None;
+        self.camera = None;
+        self.focus = None;
+        self.status.focus = FocusStatus::default();
+        self.status.roi = None;
+        self.camera_pixel_um = None;
+        self.status.camera = None;
+        self.last_frame = None;
+        self.tracker = None;
+        self.status.tracking = None;
+        self.stop_guiding_quietly();
+    }
+
+    /// A control set on the simulated camera by the engine itself (a rehearsal): the status copy of its value follows, as it does for `SetControl`.
+    pub(super) fn remember_sim_control(&mut self, id: &str, value: f64) {
+        if let Some(c) = self.status.camera.as_mut().and_then(|c| c.controls.iter_mut().find(|c| c.id == id)) { c.value = value; }
+    }
+
+    /// Counts a USB problem that was SEEN (a camera that stopped answering, a capture drive that vanished or failed a write) and says so once
+    /// with what is known: never a prediction from how the ports are used. `kind` is `camera` or `drive`.
+    pub(super) fn note_usb_trouble(&mut self, kind: &'static str, why: &str) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        self.usb_events.push((now, kind));
+        let count = |k: &str, since: u64| self.usb_events.iter().filter(|(t, kk)| *kk == k && *t >= since).count() as u32;
+        let hour = now.saturating_sub(3600);
+        let drive_link = self.storage.info().link_mbps;
+        let camera_link = self.status.camera.as_ref().and_then(|c| c.usb.as_ref()).map(|u| u.speed_mbps);
+        let t = crate::status::UsbTroubleStatus {
+            camera_drops: count("camera", 0), camera_drops_hour: count("camera", hour),
+            drive_losses: count("drive", 0), drive_losses_hour: count("drive", hour),
+            last_at: now, last_what: format!("{}: {why}", if kind == "camera" { "camera stopped answering" } else { "capture drive" }),
+            drive_link_mbps: drive_link, camera_link_mbps: camera_link.or(self.status.usb_trouble.as_ref().and_then(|u| u.camera_link_mbps)),
+        };
+        self.event("usb_trouble", json!({ "kind": kind, "why": why, "camera_drops": t.camera_drops, "drive_losses": t.drive_losses, "drive_link_mbps": t.drive_link_mbps, "camera_link_mbps": t.camera_link_mbps }));
+        self.status.usb_trouble = Some(t);
+    }
+
+    /// The camera opened and sent nothing `MAX_EMPTY_OPENS` times in a row (issue #329): it stays closed and ONE notice says why. A sequence that was
+    /// waiting for the camera is given up with its own notice (nothing starts into a closed camera, and nothing loops); tracking is not resumed either.
+    pub(super) fn camera_given_up(&mut self, e: Error, stopped: &[&str]) {
+        let tries = self.empty_opens;
+        self.note_usb_trouble("camera", &format!("{e}"));
+        self.seq_after_drop();
+        self.abort_job("camera error");
+        self.close_camera();
+        self.resume_after_drop = None;
+        self.camera_gave_up = true;
+        self.auto_until = None;
+        self.status.camera_gave_up = Some(crate::status::CameraGaveUpStatus { last_error: format!("{e}"), tries, at: unix_now() });
+        self.event("camera_gave_up", json!({ "tries": tries, "last_error": format!("{e}") }));
+        self.seq_give_up("error", "the camera opened but sent no picture, so it was not reconnected".into());
+        self.status.error = Some(crate::msg::keyed("error.camera_error", &[("e", e.to_string())]));
+        self.notice("error", format!(
+            "The camera opened {tries} times in a row but sent no picture ({e}), so it is not reconnected any more.{} Check the USB cable, the port and any hub; on Linux a frame over 8 MiB also needs usbfs_memory_mb raised. The kernel log (dmesg) says what the USB link did. Open the camera again (Camera tab) to try again.",
+            if stopped.is_empty() { String::new() } else { format!(" Stopped with it: {}.", stopped.join(", ")) },
+        ));
+        self.publish();
+    }
+
+    pub(super) fn camera_failed(&mut self, e: Error) {
+        log::error!("camera failed: {e}");
+        // say what the drop took with it before it is gone: the recording, the tracker and the guiding all stop, and the Sun is no longer held
+        let was = [
+            match &self.job { Job::Capture(_) => Some("the recording"), Job::Darks(_) => Some("the darks"), Job::Flats(_) => Some("the flats"), Job::Prominence(_) => Some("the prominence pair"), _ => None },
+            self.tracker.is_some().then_some("tracking"),
+            matches!(self.guide, GuideState::Guiding(_) | GuideState::Calibrating(_)).then_some("guiding"),
+        ];
+        let stopped: Vec<&str> = was.into_iter().flatten().collect();
+        // Issue #329: a camera that opens and never gives a picture is not reopened for ever. Openings in a row that failed without a frame are
+        // counted (a frame resets the count, and so does opening the camera by hand); the third one stops the reconnecting.
+        if !self.frame_since_open { self.empty_opens += 1; }
+        let give_up = self.startup.enabled && self.startup.camera.is_some() && self.empty_opens >= MAX_EMPTY_OPENS;
+        let reconnect = self.startup.enabled && self.startup.camera.is_some() && !give_up;
+        // tracking (not an anchor, which needs a place) and guiding come back by themselves once the picture is back and the target is found
+        let resume = self.status.tracking.as_ref().filter(|t| t.mode != "anchor").map(|t| {
+            ResumeAfterDrop { since: Instant::now(), mode: t.mode, radius: t.radius, guide: self.guide_was_centred(), last_try: Instant::now() }
+        });
+        let seq_note = if matches!(self.job, Job::Capture(_)) && self.plan.is_some() && self.seq_on { " The sequence starts again by itself (the next burst, the numbering carried on) once the camera is back." } else { "" };
+        if give_up { return self.camera_given_up(e, &stopped); }
+        let text = format!(
+            "The camera stopped answering ({e}).{}{seq_note} {}",
+            if stopped.is_empty() { String::new() } else { format!(" Stopped with it: {}.", stopped.join(", ")) },
+            if reconnect && resume.is_some() { "It is being reconnected; tracking and guiding start again by themselves once the picture is back and the target is found." } else if reconnect { "It is being reconnected; start what you need again once the picture is back." } else { "Connect it again (Camera tab); automatic reconnecting is off." },
+        );
+        self.note_usb_trouble("camera", &format!("{e}"));
+        self.seq_after_drop();
+        self.abort_job("camera error");
+        self.close_camera();
+        self.resume_after_drop = resume;
+        if self.startup.enabled && self.startup.camera.is_some() {
+            self.auto_until = Some(Instant::now() + Duration::from_secs(60));
+        }
+        self.status.error = Some(crate::msg::keyed("error.camera_error", &[("e", e.to_string())]));
+        self.notice("error", text);
+        self.publish();
+    }
+
+    pub(super) fn set_exposure(&mut self, us: f64) {
+        self.last_exposure_change = Instant::now();
+        self.event("exposure", json!({ "us": us }));
+        if let Some(cam) = self.camera.as_mut() {
+            if cam.set_control(CTRL_EXPOSURE_US, us).is_ok() {
+                if let Some(c) = self.status.camera.as_mut().and_then(|c| c.controls.iter_mut().find(|c| c.id == CTRL_EXPOSURE_US)) {
+                    c.value = us.clamp(c.min, c.max);
+                }
+            }
+        }
+    }
+
+    pub(super) fn exposure(&self) -> f64 {
+        self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).map(|c| c.value).unwrap_or(0.0)
+    }
+
+    /// The sensor temperature now and the cooler's target (only while the cooler is on), for the FITS header and the notes file: darks must be matched to
+    /// the temperature the lights were taken at.
+    pub(super) fn sensor_temps(&self) -> (Option<f64>, Option<f64>) {
+        let Some(c) = self.status.camera.as_ref() else { return (None, None) };
+        let temp = c.temperature_c.or(c.cooler.temp_c);
+        let target = if c.cooler.available && c.cooler.on { c.cooler.target_c } else { None };
+        (temp, target)
+    }
+}
