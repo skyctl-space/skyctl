@@ -2055,6 +2055,48 @@ mod tests {
         assert_eq!((d.deadband_px, d.gain, d.dec_deadband(), d.window), (MOON_DEADBAND_PX, MOON_GAIN, MOON_DEADBAND_PX, MOON_WINDOW));
     }
 
+    /// A cloud on an offset mount (step 3): the picture goes to +-40 px of noise with a 30 px wander for 30 s, with 5 s of no measurement in it.
+    /// With the Moon preset the guider says it holds (`scatter_held`) and sends nothing from the start of the cloud to the end of it, and when
+    /// the target is measured again it goes on correcting the real 50 px offset without a jump (the true error never exceeds what it was).
+    /// The engine's dead reckoning feeds the guider a position, never a gap, so the gap is also tested here with `tick` only.
+    #[test]
+    fn the_moon_preset_holds_in_a_cloud_and_resumes_without_a_jump() {
+        let mut w = World::new(Vec2::default(), 0.0);
+        let cal = calibrate(&mut w);
+        let target = w.pos;
+        let mut g = Guider::new(target, cal, GuideParams::default().moon());
+        w.jitter = 8.0;
+        let mut slipped = false; // the mount slips by 50 px just before the cloud, so the correction has to wait for it to pass
+        let start = w.elapsed();
+        let (mut worst_before, mut worst_after, mut cloud_pulses, mut held_seen, mut last_cloud_err) = (0f64, 0f64, 0usize, false, f64::MAX);
+        let mut wander = Vec2::default();
+        while w.elapsed() - start < 600.0 {
+            let t = w.elapsed() - start;
+            if t > 195.0 && !slipped { slipped = true; w.pos = w.pos + Vec2::new(50.0, 0.0); }
+            let cloud = (200.0..230.0).contains(&t);
+            let blind = (215.0..220.0).contains(&t);
+            w.jitter = if cloud { 40.0 } else { 8.0 };
+            let (u, v) = { let j = w.jitter; w.jitter = 1.0; let a = (w.noise(), w.noise()); w.jitter = j; a };
+            wander = wander * (1.0 - 0.1 / 6.0) + Vec2::new(u, v) * ((if cloud { 30.0 } else { 3.0 }) * (2.0 * 0.1 / 6.0f64).sqrt() * 1.732);
+            let c = if blind { g.tick(w.now) } else { let m = w.measured() + wander; g.step(w.now, m) };
+            if let Some(c) = c {
+                if c != GuideCommand::STOP && cloud { cloud_pulses += 1; }
+                w.issue(c);
+            }
+            if cloud && t > 215.0 { held_seen |= g.scatter_held(); }
+            w.tick();
+            let e = (w.pos - target).len();
+            if t < 195.0 { worst_before = worst_before.max(e); }
+            if cloud { last_cloud_err = e; }
+            if t > 230.0 { worst_after = worst_after.max(e); }
+        }
+        eprintln!("worst before the cloud {worst_before:.1} px, at its end {last_cloud_err:.1} px, worst after {worst_after:.1} px, {cloud_pulses} pulses in the cloud, held seen {held_seen}");
+        assert_eq!(cloud_pulses, 0, "the guider pulsed in the cloud");
+        assert!(held_seen, "the guider never said it was holding in the cloud");
+        assert!(worst_after <= 50.0 + 5.0 && worst_after <= last_cloud_err + 5.0, "a jump after the cloud: {worst_after:.1} px against {last_cloud_err:.1} px");
+        assert!((w.pos - target).len() < 40.0, "the offset was not corrected after the cloud: {:.1} px", (w.pos - target).len());
+    }
+
     /// The integral term does not wind up on a large error (a slew, a bad measurement): it only takes small ones.
     #[test]
     fn the_integral_term_ignores_large_errors() {
