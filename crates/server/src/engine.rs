@@ -44,6 +44,8 @@ mod power;
 mod plan;
 mod flip;
 mod goto;
+mod pointing;
+pub use pointing::*;
 pub use goto::*;
 pub use flip::*;
 pub use plan::*;
@@ -56,19 +58,6 @@ pub use types::*;
 pub use command::*;
 
 
-/// A search round the point a flip sent the mount to: a look at each offset of `steps` in turn, nearest first, for the tracker to find the target.
-/// What `pointing_ready` found: the object is on the optical axis (well enough), or off it and the offset has to be corrected for where it is.
-enum Readiness {
-    Centred,
-    OffCentre { d_frame: Vec2, off_px: f64 },
-}
-
-/// What `learn_pointing` did: the offset now in use for the side, and (an object off the axis) how far off in pixels and the correction (east, north) in degrees.
-struct Learned {
-    used: crate::pointing::Used,
-    off_centre: Option<(f64, (f64, f64))>,
-}
-
 /// A calibration rides out blinks of the target (it works from medians); once it has had no measurement for this long it is over (#434).
 const CAL_LOST_LIMIT: Duration = Duration::from_secs(30);
 
@@ -77,10 +66,6 @@ const CAL_LOST_LIMIT: Duration = Duration::from_secs(30);
 fn calibration_blind(last_fed: Instant, now: Instant) -> bool {
     now.saturating_duration_since(last_fed) >= CAL_LOST_LIMIT
 }
-
-/// After a Go to (or a flip that did not centre the object) the screen asks the owner to centre it this long after the mount stops, if nothing was
-/// learned by itself in the meantime (learning needs the object centred for 5 s).
-const POINTING_PROMPT_AFTER_S: u64 = 15;
 
 /// The target out of view this long after the slew and the flip stops waiting for it.
 /// A camera that opened and failed without one picture this many times in a row is not reconnected any more (issue #329).
