@@ -1,0 +1,101 @@
+use super::*;
+
+pub(super) struct GotoState {
+    pub(super) started: Instant,
+    /// The mount has been seen slewing.
+    pub(super) moved: bool,
+    pub(super) last_check: Instant,
+    /// What it is going to, and the tracking rate to start on arrival (solar, lunar or sidereal).
+    pub(super) target: &'static str,
+    pub(super) rate: TrackingRate,
+    /// The Moon or planet it goes to (None for the Sun, which does not move enough to matter), and how many times it has been sent again.
+    pub(super) body: Option<skyctl_tracking::bodies::Body>,
+    pub(super) attempt: u8,
+    /// Where the mount pointed when it was sent, and where it was sent (the target's place then): for the card on the picture.
+    pub(super) from: Option<(f64, f64)>,
+    pub(super) to: (f64, f64),
+}
+
+/// After a Go to to the Moon or a planet: how far (arcseconds) the mount's own reading may be from where the target is now before it is sent again,
+/// the most it is sent again, and the largest difference that is believed (more means the reading is not comparable, and nothing is sent).
+pub(super) const GOTO_RESIDUAL_ARCSEC: f64 = 15.0;
+
+pub(super) const GOTO_MAX_RESENDS: u8 = 2;
+
+pub(super) const GOTO_RESIDUAL_LIMIT_ARCSEC: f64 = 7200.0;
+
+impl Engine {
+    /// Follows a GoTo: once the mount has slewed and stopped, switch solar tracking on (the point of "Go to Sun").
+    pub(super) fn step_goto(&mut self) {
+        let (started, moved, rate, target) = match self.goto.as_mut() {
+            Some(g) if g.last_check.elapsed() >= Duration::from_secs(1) => {
+                g.last_check = Instant::now();
+                (g.started, g.moved, g.rate, g.target)
+            }
+            _ => return,
+        };
+        let Some(m) = self.mount.as_mut() else {
+            self.goto = None;
+            return;
+        };
+        let Ok(st) = m.state() else { return };
+        let moved = moved || st.slewing == Some(true);
+        if let Some(g) = self.goto.as_mut() {
+            g.moved = moved;
+        }
+        if started.elapsed() > Duration::from_secs(300) {
+            self.goto = None;
+            self.status.error = Some(crate::msg::keyed("error.the_goto_did_not_finish_within", &[]));
+            return;
+        }
+        if st.slewing == Some(false) && (moved || started.elapsed() > Duration::from_secs(8)) {
+            if self.goto_second_look() {
+                self.publish(); // the card on the picture shows the second step
+                return;
+            }
+            let Some(m) = self.mount.as_mut() else { self.goto = None; return };
+            self.goto = None;
+            let r = m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true));
+            match r {
+                Ok(()) => {
+                    self.mount_tracking = true;
+                    self.mount_rate = rate;
+                    self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
+                    log::info!("GoTo {target} finished; tracking is on");
+                    self.arm_pointing_prompt();
+                }
+                Err(e) => self.status.error = Some(crate::msg::keyed("error.the_mount_arrived_but_tracking_could", &[("e", e.to_string())])),
+            }
+            self.publish();
+        }
+    }
+
+    /// The mount has stopped after a Go to the Moon or a planet: read where it says it points, work out where the target is *now* (the Moon has moved
+    /// on during the slew) and, if the two differ by more than `GOTO_RESIDUAL_ARCSEC`, send the Go to again (at most `GOTO_MAX_RESENDS` times).
+    /// Every look is written to the event log, so the mount's own landing error can be read afterwards. Returns true if it was sent again.
+    /// It corrects the target's motion and a mount that stopped short; it cannot correct the mount's pointing model, since the same coordinates
+    /// give the same landing.
+    pub(super) fn goto_second_look(&mut self) -> bool {
+        let Some((body, attempt, target)) = self.goto.as_ref().and_then(|g| g.body.map(|b| (b, g.attempt, g.target))) else { return false };
+        let Some(site) = self.site else { return false };
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let (ra, dec) = skyctl_tracking::bodies::equatorial(body, now, site.latitude, site.longitude);
+        let Some(m) = self.mount.as_mut() else { return false };
+        let Some((mra, mdec)) = m.equatorial().ok().flatten() else { return false };
+        let residual = skyctl_tracking::solar::angular_separation_deg(mra, mdec, ra, dec) * 3600.0;
+        let resend = residual > GOTO_RESIDUAL_ARCSEC && residual < GOTO_RESIDUAL_LIMIT_ARCSEC && attempt < GOTO_MAX_RESENDS;
+        let sent = resend && m.goto_equatorial(ra, dec).is_ok();
+        if sent {
+            self.mount_tracking = false;
+            if let Some(g) = self.goto.as_mut() {
+                g.attempt += 1;
+                g.to = (ra, dec);
+                g.moved = false;
+                g.started = Instant::now();
+                g.last_check = Instant::now();
+            }
+        }
+        self.event("goto_residual", json!({ "target": target, "attempt": attempt, "residual_arcsec": (residual * 10.0).round() / 10.0, "sent_again": sent, "limit_arcsec": GOTO_RESIDUAL_ARCSEC }));
+        sent
+    }
+}
