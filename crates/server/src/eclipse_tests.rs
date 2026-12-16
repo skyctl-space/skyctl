@@ -476,11 +476,11 @@ async fn a_sync_corrects_the_mounts_idea_of_where_the_sun_is() {
     let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
     let _g = SOLVE_TESTS.lock().unwrap_or_else(|e| e.into_inner()); // the solver's answers are global (the mount's pointing is per engine)
     let (h, sky, dir) = start().await;
-    let e = h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true }).await.unwrap_err();
+    let e = h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true, centred: false }).await.unwrap_err();
     assert!(e.contains("no mount connected"), "{e}");
     h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
     assert!(h.status.borrow().mount.as_ref().unwrap().can_sync);
-    let e = match h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true }).await { Err(e) => e, Ok(v) => panic!("the sync was not refused for want of a site: {v}; the site is set: {}", h.status.borrow().site.is_some()) };
+    let e = match h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true, centred: false }).await { Err(e) => e, Ok(v) => panic!("the sync was not refused for want of a site: {v}; the site is set: {}", h.status.borrow().site.is_some()) };
     assert!(e.contains("site"), "{e}");
     // a site where it is about eleven in the morning by the Sun now, whatever the time: the Sun is up and an hour before the meridian
     let utc_h = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() % 86400.0 / 3600.0;
@@ -499,17 +499,53 @@ async fn a_sync_corrects_the_mounts_idea_of_where_the_sun_is() {
 
     // the mount thinks it points degrees away: the sync goes through anyway and says how far off it was
     skyctl_mount::simulator::set_sim_pointing(&sky, ra + 2.0, dec);
-    let r = h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true }).await.unwrap();
+    let r = h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true, centred: false }).await.unwrap();
     assert!(r["before_arcmin"].as_f64().unwrap() > 600.0, "{r}");
     assert!(r["after_arcmin"].as_f64().unwrap() < 1.0, "{r}");
 
     // a few arcminutes off (0.01 hour of right ascension is 9 arcminutes): corrected, and it says how far off it was
     skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.01, dec);
-    let r = h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true }).await.unwrap();
+    let r = h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true, centred: false }).await.unwrap();
     let before = r["before_arcmin"].as_f64().unwrap();
     assert!((before - 9.0 * dec.to_radians().cos()).abs() < 1.5, "the model was {before} arcminutes off");
     assert!(r["after_arcmin"].as_f64().unwrap() < 1.0, "synced: {r}");
     assert!(h.status.borrow().notices.iter().any(|n| n.text.contains("The mount is synced to the Sun")));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The Moon larger than the field has no limb to find (#218): the person says the middle of the picture is the Moon's centre and the mount is told
+/// where the ephemeris puts the Moon's centre. Only for the Moon, only with a camera open (the middle of ITS picture), and the same refusals and the
+/// same correction as any sync; no detection is needed, so it works with the Moon nowhere in the picture.
+#[tokio::test]
+async fn a_sync_on_the_middle_of_the_picture_tells_the_mount_where_the_moons_centre_is() {
+    let _turn = crate::engine::real_time_turn().await;
+    let _g = SOLVE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+    let (h, sky, dir) = start().await;
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+    // a site where the Moon is up now, whatever the time: the best of twelve longitudes
+    let moon_alt = |lon: f64| skyctl_tracking::bodies::altitude_azimuth(skyctl_tracking::bodies::Body::Moon, now(), 20.0, lon).2;
+    let lon = (0..12).map(|i| -180.0 + 30.0 * i as f64).max_by(|a, b| moon_alt(*a).total_cmp(&moon_alt(*b))).unwrap();
+    assert!(moon_alt(lon) > 5.0, "the Moon is up somewhere: {}", moon_alt(lon));
+    h.call(Command::SetSite { latitude: 20.0, longitude: lon }).await.unwrap();
+    h.call(Command::SetProfile { id: "moon".into() }).await.unwrap();
+    // no camera open: there is no picture whose middle could be the Moon's centre
+    let e = h.call(Command::MountSync { target: "moon".into(), allow_unsynced_clock: true, centred: true }).await.unwrap_err();
+    assert!(e.contains("no camera"), "{e}");
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    // only the Moon: for the Sun and the planets the detector finds the disc
+    let e = h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true, centred: true }).await.unwrap_err();
+    assert!(e.contains("only be taken as the centre of the Moon"), "{e}");
+    // the mount thinks it points 9 arcminutes of right ascension off the Moon's centre: the sync puts it right and says how far off it was
+    let (ra, dec) = skyctl_tracking::bodies::equatorial(skyctl_tracking::bodies::Body::Moon, now(), 20.0, lon);
+    skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.01, dec);
+    let r = h.call(Command::MountSync { target: "moon".into(), allow_unsynced_clock: true, centred: true }).await.unwrap();
+    let before = r["before_arcmin"].as_f64().unwrap();
+    assert!((before - 9.0 * dec.to_radians().cos()).abs() < 2.0, "the model was {before} arcminutes off the Moon's centre");
+    assert!(r["after_arcmin"].as_f64().unwrap() < 1.0, "synced: {r}");
+    assert_eq!(r["centred"], true);
+    assert!(r["centre_offset_px"].as_f64().unwrap() < 1.0, "the middle of the picture is on the axis: {r}");
+    assert!(h.status.borrow().notices.iter().any(|n| n.text.contains("The mount is synced to the Moon (the middle of the picture taken as its centre)")));
     let _ = std::fs::remove_dir_all(dir);
 }
 
