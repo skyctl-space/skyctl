@@ -35,6 +35,7 @@ A fix release on 0.26.0: the field fixes of the first day of 0.26 and nothing el
 - **Track tab wording** ([#577](https://github.com/skyctl-space/skyctl/pull/577)): the Moon, Planet and Other profiles say "tracking", not "solar tracking".
 - **Remote access: the login list saves at once** ([#583](https://github.com/skyctl-space/skyctl/pull/583)): the one-click login offer is kept immediately, and the tailnet table is proved to survive other writes.
 - **A camera setting changed just before a restart is kept** ([#584](https://github.com/skyctl-space/skyctl/pull/584)).
+- **The camera's cooler is switched back on by itself after a restart of the service** ([#587](https://github.com/skyctl-space/skyctl/pull/587)): within 15 minutes and on the same boot; a power-off is a clean slate. Simulators only; never run on a real cooled camera.
 
 ### 0.26.0 (2026-12-15)
 
