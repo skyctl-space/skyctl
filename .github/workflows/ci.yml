@@ -95,6 +95,8 @@ jobs:
         run: scripts/rename-to-skyctl.sh --check
       - name: The filters that decide which checks a pull request runs (sample cases)
         run: scripts/test-ci-needs-long-checks.sh
+      - name: The apt retry of the install jobs (against a fake apt-get, a mirror flake is retried and a real error is not)
+        run: scripts/ci/test-apt-retry.sh
       - name: The package's migration of the old default SKYCTL_BIND=0.0.0.0:8080 (ADR 0063, addendum)
         run: sh scripts/test-postinst-bind-migration.sh
       - name: The remote-access helper refuses every verb but its two and pins Tailscale's source to the supported systems (ADR 0069)
@@ -401,9 +403,12 @@ jobs:
         image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04"]
     container: ${{ matrix.image }}
     steps:
-      - name: Tools the checkout and the smoke test need
-        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates git
+      # The checkout comes first so that scripts/ci/apt-retry.sh exists: without git it downloads the tree through the API (a clean image has none).
       - uses: actions/checkout@v4
+      - name: Tools the smoke test needs (a mirror's flakes are retried, see scripts/ci/apt-retry.sh)
+        run: |
+          scripts/ci/apt-retry.sh update
+          scripts/ci/apt-retry.sh install -y curl ca-certificates git
       - uses: actions/download-artifact@v4
         with:
           name: skyctl-amd64-deb
@@ -414,7 +419,7 @@ jobs:
           if dpkg-deb -c dist/skyctl_*_amd64.deb | awk '{print $NF}' | grep -i rustflare; then echo 'a path of the old name is in the package'; exit 1; fi # rustflare-legacy: the check for the old name
       - name: Install the package
         run: |
-          DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/skyctl_*_amd64.deb
+          scripts/ci/apt-retry.sh install -y ./dist/skyctl_*_amd64.deb
           dpkg -s skyctl | grep -E '^(Package|Version|Architecture):'
           test -x /opt/skyctl/skyctl-server && test -x /usr/bin/skyctl-stack
           test -e /opt/skyctl/libPlayerOneCamera.so.3

@@ -1,0 +1,52 @@
+name: Mirror the CI base images
+
+# Copies the base images of the install tests (Debian 12, Ubuntu 22.04 and 24.04, linux/amd64) from Docker Hub to ghcr.io/skyctl-space, by digest, so
+# that CI does not pull from Docker Hub on every run. Read docs/project/ci-base-images.md (what to do once by hand, how to refresh and pin).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays 04:17 UTC
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  mirror:
+    name: Mirror ${{ matrix.source }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { source: "debian:12", target: ci-debian-12 }
+          - { source: "ubuntu:22.04", target: ci-ubuntu-22-04 }
+          - { source: "ubuntu:24.04", target: ci-ubuntu-24-04 }
+    steps:
+      - name: skopeo (the runner image has it; install it if it ever does not)
+        run: command -v skopeo >/dev/null || { sudo apt-get update && sudo apt-get install -y skopeo; }
+      - name: Copy the linux/amd64 image by its digest
+        env:
+          SOURCE: ${{ matrix.source }}
+          TARGET: ${{ matrix.target }}
+          GH_USER: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          repo="ghcr.io/skyctl-space/${TARGET}"
+          date_tag="$(date -u +%Y-%m-%d)"
+          name="${SOURCE%%:*}"
+          # the digest of what the tag names now (the multi-arch index), logged so that a change is visible
+          src_digest="$(skopeo inspect --raw "docker://docker.io/library/${SOURCE}" | sha256sum | awk '{print "sha256:" $1}')"
+          echo "source ${SOURCE} index digest: ${src_digest}"
+          skopeo login ghcr.io -u "$GH_USER" --password-stdin <<<"$GH_TOKEN"
+          skopeo copy --override-os linux --override-arch amd64 \
+            "docker://docker.io/library/${name}@${src_digest}" "docker://${repo}:${date_tag}"
+          skopeo copy "docker://${repo}:${date_tag}" "docker://${repo}:latest"
+          dest_digest="$(skopeo inspect --format '{{.Digest}}' "docker://${repo}:${date_tag}")"
+          echo "mirrored ${SOURCE} (linux/amd64) -> ${repo}:${date_tag} and :latest, digest ${dest_digest}"
+          {
+            echo "### ${SOURCE}"
+            echo "- source index digest: \`${src_digest}\`"
+            echo "- pin in ci.yml: \`${repo}@${dest_digest}\`"
+          } >>"$GITHUB_STEP_SUMMARY"
