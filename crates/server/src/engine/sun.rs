@@ -20,17 +20,8 @@ pub(super) fn hold_dark(was_dark: bool, sens: f64, sens_when_dark: f64) -> bool 
     was_dark && sens_when_dark > 0.0 && sens > 2.0 * sens_when_dark
 }
 
-/// The share of the usual light a picture must fall under to be called dark, and the share it must come back to: (fall, resume). The Sun's are a
-/// quarter and 30 percent. On the Moon at a long focal length the frame is full of lunar surface, and its mean swings with WHAT is in the frame
-/// (a mare against the bright highlands, the terminator, a limb with sky) by a factor of three or more, with nothing over the telescope: a quarter
-/// called such a frame dark and raised `tracking_lost` with the Moon still in the field (#217). A cloud or a shadow takes the light away much
-/// further than that (the 2026-11-26 shadow fell to 5 percent), so the Moon waits for a tenth.
-pub(super) fn dark_shares(profile: &str) -> (f64, f64) {
-    if profile == "moon" { (0.10, 0.15) } else { (0.25, 0.30) }
-}
-
 pub(super) fn picture_is_dark(settled: bool, reference: f64, mean: f64, was_dark: bool) -> bool {
-    picture_is_dark_at(settled, reference, mean, was_dark, dark_shares("sun_ha"))
+    picture_is_dark_at(settled, reference, mean, was_dark, Profile::SunHa.dark_shares())
 }
 
 pub(super) fn picture_is_dark_at(settled: bool, reference: f64, mean: f64, was_dark: bool, shares: (f64, f64)) -> bool {
@@ -49,15 +40,11 @@ pub(super) fn picture_is_dark_at(settled: bool, reference: f64, mean: f64, was_d
 
 /// The smallest believable step of the one model of where the target is, in pixels: nothing for the Sun and the Moon (their gates
 /// scale with a radius of hundreds of pixels), a floor for a planet a few tens of pixels across that the seeing moves by several.
-pub(super) fn model_gate_floor(profile: &str) -> f64 {
-    if profile == "planet" { 8.0 } else { 0.0 }
-}
-
-pub(super) fn detect_target(profile: &str, frame: &Frame, hint: Option<f64>, prev: Option<&SunLocation>) -> Option<SunLocation> {
+pub(super) fn detect_target(profile: Profile, frame: &Frame, hint: Option<f64>, prev: Option<&SunLocation>) -> Option<SunLocation> {
     match profile {
-        "other" => None,
-        "planet" => locate_planet(frame, prev.map(|p| (p.pos, p.radius))),
-        "moon" => skyctl_tracking::tracker::locate_moon(frame, hint),
+        Profile::Other => None,
+        Profile::Planet => locate_planet(frame, prev.map(|p| (p.pos, p.radius))),
+        Profile::Moon => skyctl_tracking::tracker::locate_moon(frame, hint),
         _ => locate_sun(frame, hint),
     }
 }
@@ -81,10 +68,10 @@ impl Engine {
             let per = level / sens;
             self.sun.good_level = Some(self.sun.good_level.map_or(per, |g| 0.995 * g + 0.005 * per));
         }
-        let dark = self.out.status.profile != "planet" && crate::sunmodel::too_dark(self.sun.good_level.map(|g| light_expected(g, sens)), level);
+        let dark = self.profile != Profile::Planet && crate::sunmodel::too_dark(self.sun.good_level.map(|g| light_expected(g, sens)), level);
         let meas = if dark { None } else { meas };
         // dim light (not dark): a circle may confirm the model but never re-lock it (not for a planet, whose light does not follow the Sun's rules)
-        self.sun.model.set_dim(self.out.status.profile != "planet" && crate::sunmodel::too_dim_to_relock(self.sun.good_level.map(|g| light_expected(g, sens)), level));
+        self.sun.model.set_dim(self.profile != Profile::Planet && crate::sunmodel::too_dim_to_relock(self.sun.good_level.map(|g| light_expected(g, sens)), level));
         // an eclipse possible or seen: the model's radius guard is off (outside it the Sun's radius is a constant)
         self.sun.model.set_eclipse(self.eclipse.mode != "off" && (self.eclipse.mode == "force" || self.out.status.eclipse.is_some()));
         let est = self.sun.model.update(meas, now, dims, free, None);
@@ -97,7 +84,7 @@ impl Engine {
         // The Moon's edge is often out of the frame (a long lens: the disc is bigger than the picture), and the scope is slewed over it:
         // a prediction from a measurement of long ago would draw a circle that is nowhere near the Moon. Show only what was measured lately.
         // (not while the picture is too dark to measure: the Moon in the Earth's shadow is dim, not gone, and the model goes on predicting)
-        let stale = self.out.status.profile == "moon" && !dark && !self.sun.dark_now && est.is_some_and(|e| e.predicted && e.since_measured_s > 10.0);
+        let stale = self.profile == Profile::Moon && !dark && !self.sun.dark_now && est.is_some_and(|e| e.predicted && e.since_measured_s > 10.0);
         let sun = if stale { None } else { est.map(|e| e.sun) };
         self.out.corona.lock().unwrap().sun = sun.as_ref().map(|s| (s.pos.x, s.pos.y, s.radius));
         self.out.status.sun = sun;
@@ -111,7 +98,7 @@ impl Engine {
         if matches!(self.guide.state, GuideState::Calibrating(_)) && calibration_blind(self.guide.cal_fed, now) {
             self.end_calibration_lost(now);
         }
-        let profile = self.out.status.profile;
+        let profile = self.profile;
         let prev = if self.sun.held || self.cam.analysis_n % 10 == 0 { None } else { self.out.status.sun }; // now and then look in the whole frame
         let Some(t) = self.sun.tracker.as_mut() else { return };
         // frames still in flight after an exposure change (or a lane switch) are over- or under-exposed: not a real loss

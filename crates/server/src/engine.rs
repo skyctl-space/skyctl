@@ -124,6 +124,8 @@ pub struct Engine {
     after: AfterBurstUnit,
     storage: Arc<Storage>,
     out: StatusOut,
+    /// What is being imaged (ADR 0021); the status carries its id (`profile.as_str()`), set in `publish`.
+    profile: Profile,
 }
 
 fn s<E: std::fmt::Display>(e: E) -> String { e.to_string() }
@@ -271,31 +273,25 @@ impl Engine {
     /// What the profile says is being imaged: `Some(None)` the Sun, `Some(Some(body))` the Moon or a planet, `None` when nothing is
     /// known (the `other` profile, or the planet profile before any Go to a planet).
     fn target_body(&self) -> Option<Option<skyctl_tracking::bodies::Body>> {
-        use skyctl_tracking::bodies::Body;
-        match self.out.status.profile {
-            "moon" => Some(Some(Body::Moon)),
-            "planet" => self.goto.planet_target.map(Some),
-            "other" => None,
-            _ => Some(None),
-        }
+        self.profile.target_body(self.goto.planet_target)
     }
 
     /// The name a recording gets when none was typed: the target's for the Moon and planets, nothing for the Sun (as it always was).
     fn default_file_name(&self) -> Option<String> {
-        match self.out.status.profile {
-            "moon" => Some("Moon".into()),
-            "planet" => Some(self.goto.planet_target.map_or("Planet", |b| b.name()).into()),
+        match self.profile {
+            Profile::Moon => Some("Moon".into()),
+            Profile::Planet => Some(self.goto.planet_target.map_or("Planet", |b| b.name()).into()),
             _ => None,
         }
     }
 
     /// The word the engine uses for the thing in the picture where it speaks (errors, notes, the flip's messages).
     fn noun_term(&self) -> String {
-        crate::msg::term(match self.out.status.profile { "moon" => "moon", "planet" => "planet", "other" => "target", _ => "sun" })
+        crate::msg::term(self.profile.noun_key())
     }
 
     fn noun(&self) -> &'static str {
-        match self.out.status.profile { "moon" => "Moon", "planet" => "planet", "other" => "target", _ => "Sun" }
+        self.profile.noun()
     }
 
     /// Right ascension (hours) and declination (degrees) of a target now: the Sun, or a body for the saved site.
@@ -1022,9 +1018,9 @@ impl Engine {
 
     /// What the profile images, as a folder word: `sun_ha`, `sun_white`, `moon`, the planet last gone to (`saturn`) or `planet`, `other`.
     fn target_slug(&self) -> String {
-        match self.out.status.profile {
-            "planet" => self.goto.planet_target.map_or("planet".to_string(), |b| crate::layout::slug(b.name(), 20).to_lowercase()),
-            p => p.to_string(),
+        match self.profile {
+            Profile::Planet => self.goto.planet_target.map_or("planet".to_string(), |b| crate::layout::slug(b.name(), 20).to_lowercase()),
+            p => p.as_str().to_string(),
         }
     }
 
@@ -1099,7 +1095,7 @@ impl Engine {
     /// What is in use now, as a setup would save it.
     fn current_use(&self) -> crate::setups::Current {
         let f = self.cal.flat.lock().unwrap();
-        crate::setups::Current { optics: self.cam.optics.clone(), profile: self.out.status.profile.to_string(), flat: f.name.clone(), dark: f.dark_name.clone(), dark_exposure_us: f.dark_exposure_us, dark_gain: f.dark_gain }
+        crate::setups::Current { optics: self.cam.optics.clone(), profile: self.profile.as_str().to_string(), flat: f.name.clone(), dark: f.dark_name.clone(), dark_exposure_us: f.dark_exposure_us, dark_gain: f.dark_gain }
     }
 
     /// Validates and installs the optics (the expected radius and the tracker follow), and saves them. `PUT /api/optics` and applying a setup both come here.
@@ -1125,7 +1121,7 @@ impl Engine {
         let before = summary(&self.out.status);
         self.set_optics(setup.optics())?;
         if let Some(p) = &setup.profile {
-            if p != self.out.status.profile {
+            if p != self.profile.as_str() {
                 self.handle(Command::SetProfile { id: p.clone() })?;
             }
         }
@@ -1154,7 +1150,7 @@ impl Engine {
             not_restored.push(json!({ "what": "active setup", "name": setup.name, "reason": e }));
         }
         self.refresh_optics();
-        self.event("optics_setup_applied", json!({ "name": setup.name, "profile": self.out.status.profile, "not_restored": not_restored }));
+        self.event("optics_setup_applied", json!({ "name": setup.name, "profile": self.profile.as_str(), "not_restored": not_restored }));
         Ok(json!({ "applied": setup.name, "before": before, "after": summary(&self.out.status), "not_restored": not_restored }))
     }
 

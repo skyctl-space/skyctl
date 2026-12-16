@@ -1,20 +1,52 @@
 use super::*;
 
 impl Engine {
+    /// Builds the status one fragment at a time (each `publish_*` below owns the fields it names and reads the state next to them), then sends it.
+    /// The ORDER is kept as it always was: a fragment may read what an earlier one wrote (or, `publish_flip`, what the last publish wrote).
     pub(super) fn publish(&mut self) {
         self.beat();
+        self.publish_error_keys();
+        self.refresh_focuser_status(); // the active optical setup (and where it was in focus) may have changed
+        self.refresh_optics();
+        self.refresh_solver_status(false);
+        self.refresh_ntp(false);
+        self.publish_camera_flags();
+        self.publish_calibration();
+        self.publish_guide_params();
+        self.publish_coronagraph_colour();
+        self.publish_guiding();
+        self.publish_session_log();
+        self.publish_capture_flags();
+        self.publish_flip();
+        self.publish_sky();
+        self.publish_goto();
+        self.publish_startup();
+        self.publish_capture_buffer();
+        self.publish_after_burst();
+        self.out.status.seq += 1;
+        self.hk.last_publish = Instant::now();
+        self.publish_mount();
+        self.out.status_tx.send_replace(self.out.status.clone());
+    }
+
+    /// Status fragment: the keys of the error and of the plate solve message.
+    fn publish_error_keys(&mut self) {
         // the key of the error shown (a string made by `msg::keyed` is remembered with its key)
         let k = self.out.status.error.as_deref().and_then(crate::msg::lookup);
         if let Some(s) = self.out.status.solve.as_mut() {
             (s.message_key, s.message_params) = match crate::msg::lookup(&s.message) { Some((k, p)) => (Some(k), Some(p)), None => (None, None) };
         }
         (self.out.status.error_key, self.out.status.error_params) = match k { Some((k, p)) => (Some(k), Some(p)), None => (None, None) };
-        self.refresh_focuser_status(); // the active optical setup (and where it was in focus) may have changed
-        self.refresh_optics();
-        self.refresh_solver_status(false);
-        self.refresh_ntp(false);
+    }
+
+    /// Status fragment: what the engine knows of the exposure and the picture.
+    fn publish_camera_flags(&mut self) {
         let (manual, exposing, ready) = (self.cam.manual_exposure, self.cam.expose_pending, self.cam.last_frame.is_some());
         if let Some(c) = self.out.status.camera.as_mut() { c.manual_exposure = manual; c.exposing = exposing; c.picture_ready = ready; }
+    }
+
+    /// Status fragment: darks and flats, and whether they match the camera now.
+    fn publish_calibration(&mut self) {
         {
             let (dark_name, flat_name) = { let s = self.cal.flat.lock().unwrap(); (s.dark_name.clone(), s.name.clone()) };
             let now = self.cal_key();
@@ -36,8 +68,16 @@ impl Engine {
             self.out.status.darks = DarksStatus { available: s.dark.is_some(), applied: s.dark_enabled && s.dark.is_some(), name: s.dark_name.clone(), exposure_us: s.dark_exposure_us, gain: s.dark_gain, matches_camera: dark_differs.is_empty(), differs: dark_differs, temp_c: dark_taken.as_ref().and_then(|k| k.temp_c), load_error: self.cal.pending.iter().find(|p| p.kind == "dark").map(|p| p.why.clone()), not_on_drive: self.cal.pending.iter().any(|p| p.kind == "dark" && p.absent) };
             self.out.status.flats = FlatsStatus { available: s.field.is_some(), applied: s.enabled && s.field.is_some(), name: s.name.clone(), differs: flat_differs, flat_dark: s.flat_dark_name.clone(), load_error: self.cal.pending.iter().find(|p| p.kind == "flat").map(|p| p.why.clone()), not_on_drive: self.cal.pending.iter().any(|p| p.kind == "flat" && p.absent) };
         }
+    }
+
+    /// Status fragment: the guider's parameters.
+    fn publish_guide_params(&mut self) {
         let gp = self.guide.params;
         self.out.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.guide.pause_while_recording };
+    }
+
+    /// Status fragment: the coronagraph and the colour.
+    fn publish_coronagraph_colour(&mut self) {
         {
             let c = self.out.corona.lock().unwrap();
             self.out.status.coronagraph = CoronagraphStatus { enabled: c.enabled, scale: c.scale };
@@ -45,16 +85,38 @@ impl Engine {
             let col = self.out.colour.lock().unwrap();
             self.out.status.colour = ColourStatus { mode: col.mode, r: col.r, b: col.b, applied: col.applied };
         }
+    }
+
+    /// Status fragment: the guiding fields the engine owns.
+    fn publish_guiding(&mut self) {
         self.out.status.guiding.held = self.guide.hold.is_some();
         self.out.status.guiding.dead_reckoning = self.guide.dead.is_some();
         self.out.status.guiding.calibration_from = if self.guide.calibration.is_some() { self.guide.cal_restored_from.clone() } else { None };
         self.out.status.guiding.calibration_refused = if self.guide.calibration.is_none() { self.guide.cal_refused_from.clone() } else { None };
+        self.out.status.guiding.state = match self.guide.state {
+            GuideState::Off => "off",
+            GuideState::Calibrating(_) => "calibrating",
+            GuideState::Guiding(_) => "guiding",
+        };
+        self.out.status.guiding.calibration = self.guide.calibration;
+    }
+
+    /// Status fragment: the session log.
+    fn publish_session_log(&mut self) {
         self.out.status.session_log = SessionLogStatus { lost_frames: self.sun.save_lost, lost_saved: self.sun.lost_saved, enabled: self.hk.slog.enabled(), lines: self.hk.slog.lines, frames: self.hk.slog.frames, bytes: self.hk.slog.bytes, file: self.hk.slog.file_name() };
+    }
+
+    /// Status fragment: the capture's ETA, the pause and the plan.
+    fn publish_capture_flags(&mut self) {
         self.out.status.capture.eta_s = self.capture_eta();
         self.out.status.capture.home_when_done = matches!(&self.capture.job, Job::Capture(j) if j.home_when_done);
         self.publish_plan_status();
         self.out.status.capture.paused = self.plan.paused.is_some() || self.flip.resume_after_flip.is_some();
         self.out.status.capture.paused_reason = if self.plan.paused.is_some() { Some("paused by you".into()) } else if self.flip.resume_after_flip.is_some() { Some("paused for the meridian flip".into()) } else { None };
+    }
+
+    /// Status fragment: the last flip, the automatic flip and the flip rotation (reads `flip_target` of the previous publish, so it comes before `publish_sky`).
+    fn publish_flip(&mut self) {
         self.out.status.last_flip = self.flip.last_flip.clone();
         let flip_stage = if !self.flip.auto.enabled { "off" } else if self.flip.state.is_some() { "flipping" } else if self.flip.auto_late { "late" } else if self.flip.auto_done { "done" } else if self.flip.auto_pre.is_some() { "recorded" } else { "waiting" };
         // The flip is decided by the MOUNT's own hour angle (`step_auto_flip`), so the timeline and the sentences follow it when it is known; with a Sun
@@ -111,6 +173,10 @@ impl Engine {
             active: self.flip.rotation.is_some(), flip_unix: self.flip.rotation.map(|r| r.flip_unix),
             turned_over_from: self.flip.rotation.map(|r| r.turned_over_from),
         };
+    }
+
+    /// Status fragment: the clock, the site and where the Sun, the target and the bodies are.
+    fn publish_sky(&mut self) {
         self.out.status.clock = ClockStatus { ntp_synchronized: self.site_time.ntp_sync };
         self.out.status.site = self.site_time.site.map(|s| SiteStatus { latitude: s.latitude, longitude: s.longitude });
         self.out.status.sky_sun = self.site_time.site.map(|s| {
@@ -142,6 +208,10 @@ impl Engine {
                 SkyTarget { id: b.id(), name: b.name(), altitude_deg: alt, azimuth_deg: az, ra_hours: ra, dec_deg: dec }
             }).collect()
         }).unwrap_or_default();
+    }
+
+    /// Status fragment: the Go to.
+    fn publish_goto(&mut self) {
         self.out.status.goto = self.goto.state.as_ref().map(|g| GotoStatus {
             target: g.target,
             phase: if g.moved { "slewing" } else { "starting" },
@@ -152,12 +222,20 @@ impl Engine {
             distance_deg: self.mnt.pointing.map(|((ra, dec), _)| skyctl_tracking::solar::angular_separation_deg(ra, dec, g.to.0, g.to.1)),
             attempt: g.attempt,
         });
+    }
+
+    /// Status fragment: the start-up connections.
+    fn publish_startup(&mut self) {
         self.out.status.startup = StartupStatus {
             enabled: self.cam.startup.enabled,
             camera: self.cam.startup.camera.as_ref().map(|(d, id)| format!("{d} {id}")),
             mount: self.cam.startup.mount.as_ref().map(|(d, dev)| format!("{d} {}", dev.clone().unwrap_or_default())),
             retrying: self.cam.auto_until.is_some() && self.cam.startup.enabled && ((self.cam.camera.is_none() && self.cam.startup.camera.is_some()) || (self.mnt.mount.is_none() && self.cam.startup.mount.is_some())),
         };
+    }
+
+    /// Status fragment: the recorder's buffer, the drive and the flush.
+    fn publish_capture_buffer(&mut self) {
         let (queued, rate) = match (&self.capture.job, &self.capture.draining) {
             (Job::Capture(j), _) => (j.sink.queued(), j.sink.rate_bytes_per_s()),
             (_, Some(d)) => (d.queued(), d.rate_bytes_per_s()),
@@ -188,6 +266,10 @@ impl Engine {
             c.state = "flushing";
             c.phase = if queued > 0 { format!("writing {queued} buffered frames to disk") } else { "flushing to the storage medium (safe to unplug when done)".into() };
         }
+    }
+
+    /// Status fragment: the after-burst work and the stacker.
+    fn publish_after_burst(&mut self) {
         self.out.status.after_burst = AfterBurstStatus {
             mode: self.after.state.mode.id().into(),
             stack_keep_percent: self.after.state.stack_keep_percent,
@@ -204,8 +286,10 @@ impl Engine {
         if matches!(self.capture.job, Job::Idle) && self.capture.draining.is_some() && self.capture.close_when_stacked {
             self.out.status.capture.phase = format!("stacking {} burst(s) from memory", self.after.jobs.len());
         }
-        self.out.status.seq += 1;
-        self.hk.last_publish = Instant::now();
+    }
+
+    /// Status fragment: the mount.
+    fn publish_mount(&mut self) {
         let ms = self.mnt.state;
         self.out.status.mount = self.mnt.mount.as_ref().map(|m| MountStatus { auto_sync_site_time: self.site_time.auto_sync_pref, info: m.info(), tracking: self.mnt.tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), guide_pulses_stuck: m.pulses_stuck(), power_on_doubt: match self.mnt.power_on_doubt { PowerOnDoubt::None => None, PowerOnDoubt::Position => Some("position"), PowerOnDoubt::HomeOnly => Some("home") }, rate: self.mnt.rate, rate_source: self.mnt.rate_source.word(), rate_record_unix: self.mnt.rate_record.map(|(_, at)| at), pointing_offset: self.pointing_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time.sent, site_time: self.site_time.mount.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site_time.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mnt.pointing.map(|((ra, dec), at)| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
@@ -216,12 +300,5 @@ impl Engine {
             });
             crate::status::PointingStatus { ra_hours: ra, dec_deg: dec, altitude_deg: sky.map(|v| v.0), azimuth_deg: sky.map(|v| v.1), hour_angle_h: sky.map(|v| v.2), minutes_to_meridian: sky.map(|v| v.3), age_s: at.elapsed().as_secs_f64() }
         }) });
-        self.out.status.guiding.state = match self.guide.state {
-            GuideState::Off => "off",
-            GuideState::Calibrating(_) => "calibrating",
-            GuideState::Guiding(_) => "guiding",
-        };
-        self.out.status.guiding.calibration = self.guide.calibration;
-        self.out.status_tx.send_replace(self.out.status.clone());
     }
 }

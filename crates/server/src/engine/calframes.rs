@@ -22,7 +22,7 @@ impl Engine {
         let lib: Vec<_> = self.scan_library().into_iter().filter(|f| f.key.camera == now.camera).collect();
         // the dark and flat the recorder applies, under the plan of this camera and profile (`catalog::choose_all`); `auto` is the plain best fit
         let plans = self.calibration_plans();
-        let (d, f, fd) = crate::catalog::choose_all(&lib, &now, &plans, self.out.status.profile);
+        let (d, f, fd) = crate::catalog::choose_all(&lib, &now, &plans, self.profile.as_str());
         let pick = |c: crate::catalog::Choice| json!({ "file": c.file, "match": c.quality, "differs": c.differs, "chosen": c.chosen });
         let (dark, flat, flat_dark) = (pick(d), pick(f), pick(fd));
         let live = { let s = self.cal.flat.lock().unwrap(); (s.dark_name.clone(), s.name.clone()) };
@@ -56,7 +56,7 @@ impl Engine {
             })
             .collect();
         files.sort_by(|a, b| b["written_utc"].as_str().cmp(&a["written_utc"].as_str()));
-        json!({ "camera": now.camera, "settings": now, "dark": dark, "flat": flat, "flat_dark": flat_dark, "plan": plans.to_json(&now.camera, self.out.status.profile), "files": files, "keep_frames": self.cal.keep_frames })
+        json!({ "camera": now.camera, "settings": now, "dark": dark, "flat": flat, "flat_dark": flat_dark, "plan": plans.to_json(&now.camera, self.profile.as_str()), "files": files, "keep_frames": self.cal.keep_frames })
     }
 
     /// What the person decided the recorder applies (`PUT /api/calibration/plan`, kept in the settings file): read fresh, the file is small and a burst ends rarely.
@@ -412,7 +412,7 @@ impl Engine {
         recordings.sort_by(|a, b| a.start_utc.cmp(&b.start_utc).then_with(|| a.file.cmp(&b.file)));
         let first = recordings.iter().find_map(|r| r.key.as_ref());
         let camera_tag = first.map(|k| self.tag("camera", &k.camera, &crate::layout::camera_tag_base(&k.camera)));
-        let catalog = crate::catalog::build(&folder, first.map(|k| k.camera.as_str()), camera_tag.as_deref(), first.and_then(|k| k.setup.as_deref()), &recordings, &self.scan_library(), &self.calibration_plans(), self.out.status.profile);
+        let catalog = crate::catalog::build(&folder, first.map(|k| k.camera.as_str()), camera_tag.as_deref(), first.and_then(|k| k.setup.as_deref()), &recordings, &self.scan_library(), &self.calibration_plans(), self.profile.as_str());
         let path = dir.join("catalog.json");
         let tmp = dir.join("catalog.json.tmp");
         let ok = std::fs::write(&tmp, serde_json::to_vec_pretty(&catalog).unwrap_or_default()).and_then(|_| std::fs::rename(&tmp, &path)).is_ok();

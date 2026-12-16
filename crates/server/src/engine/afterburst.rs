@@ -203,7 +203,7 @@ impl Engine {
             let mut why: Vec<String> = vec![];
             // the person's plan decides (auto: the best fit, skip: none, a chosen file: that one while it fits); the dark taken at the flat's own
             // exposure for the flat (exact flats only) is subtracted from the flat
-            let (dark, flat, fd) = crate::catalog::choose_all(&lib, &k, &self.calibration_plans(), self.out.status.profile);
+            let (dark, flat, fd) = crate::catalog::choose_all(&lib, &k, &self.calibration_plans(), self.profile.as_str());
             let mut one = |c: &crate::catalog::Choice, kind: crate::calkey::Kind, label: &str| {
                 match c.quality {
                     "nearest" => why.push(format!("the {label} differs ({})", c.differs.join(", "))),

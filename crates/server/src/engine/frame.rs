@@ -36,7 +36,7 @@ impl Engine {
     /// publish the history and the peak of its smoothed curve.
     pub(super) fn step_focus(&mut self, frame: &Frame) {
         let noun = self.noun();
-        let planet = self.out.status.profile == "planet";
+        let planet = self.profile == Profile::Planet;
         let Some(f) = self.focus.state.as_mut() else { return };
         let now = Instant::now();
         if now.duration_since(f.last_scored) < Duration::from_millis(40) {
@@ -174,10 +174,10 @@ impl Engine {
             // doubled the work of the engine thread.
             let tracker_on = self.sun.tracker.as_ref().is_some_and(|t| t.mode() != "anchor");
             self.cam.analysis_n = self.cam.analysis_n.wrapping_add(1);
-            let need_detect = analyse && self.out.status.profile != "other" && (!tracker_on || self.cam.analysis_n % 20 == 0);
+            let need_detect = analyse && self.profile != Profile::Other && (!tracker_on || self.cam.analysis_n % 20 == 0);
             let hint = self.radius_hint();
             let t_loc = Instant::now();
-            let sun = if need_detect { detect_target(self.out.status.profile, &frame, hint, if self.sun.held || self.cam.analysis_n % 10 == 0 { None } else { self.out.status.sun.as_ref() }) } else { None };
+            let sun = if need_detect { detect_target(self.profile, &frame, hint, if self.sun.held || self.cam.analysis_n % 10 == 0 { None } else { self.out.status.sun.as_ref() }) } else { None };
             if let Some(l) = sun.as_ref() { self.eclipse.last_detect = Some((Instant::now(), l.partial, l.radius, false)); }
             if need_detect {
                 self.out.status.perf.locate_ms = ema(self.out.status.perf.locate_ms, t_loc.elapsed().as_secs_f64() * 1000.0);
@@ -215,8 +215,8 @@ impl Engine {
                 // A planet is a few tens of pixels in a dark sky: the mean of the frame is the sky, not the planet, and does not follow the exposure
                 // (the black level and the noise do not scale with it), so the light-level test called a planet frame dark whenever the exposure
                 // had changed (the 2026-12-06 Saturn session). The locator's own gate (8 sigma above the sky) is the judge there.
-                let dark = self.out.status.profile != "planet"
-                    && (picture_is_dark_at(settled, light_expected(self.sun.bright_ref, sens), mean, self.sun.dark_now, dark_shares(&self.out.status.profile)) || hold_dark(self.sun.dark_now, sens, self.sun.dark_sens));
+                let dark = self.profile != Profile::Planet
+                    && (picture_is_dark_at(settled, light_expected(self.sun.bright_ref, sens), mean, self.sun.dark_now, self.profile.dark_shares()) || hold_dark(self.sun.dark_now, sens, self.sun.dark_sens));
                 if dark && !self.sun.dark_now { self.sun.dark_sens = sens; }
                 self.sun.dark_now = dark;
                 if settled && !dark {

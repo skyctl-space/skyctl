@@ -293,9 +293,9 @@ impl Engine {
             pixel_um: o.pixel_size_um,
             binning: o.binning.max(1),
             aperture_mm: self.cam.setups.active_setup().and_then(|s| s.aperture_mm),
-            profile: self.out.status.profile.to_string(),
+            profile: self.profile.as_str().to_string(),
             frame: cam.map(|c| (c.width, c.height)),
-            target: o.target_radius_arcsec.map(|r| (match self.out.status.profile { "moon" => "Moon", "planet" => "planet", _ => "Sun" }.to_string(), 2.0 * r)),
+            target: o.target_radius_arcsec.map(|r| (match self.profile { Profile::Moon => "Moon", Profile::Planet => "planet", _ => "Sun" }.to_string(), 2.0 * r)),
             seeing,
             cameras: crate::sampling::catalogue_cameras(),
             camera_name: cam.map(|c| c.name.clone()),
@@ -320,9 +320,8 @@ impl Engine {
         Ok(json!({ "deleted": gone.name, "active": self.cam.setups.active }))
     }
     pub(super) fn cmd_set_profile(&mut self, id: String) -> Reply {
-        let Some(p) = crate::status::PROFILES.iter().find(|p| **p == id).copied() else { return Err(format!("unknown profile {id} (use {})", crate::status::PROFILES.join(", "))) };
-        let sun = |q: &str| q == "sun_white" || q == "sun_ha";
-        if p != self.out.status.profile && !(sun(p) && sun(self.out.status.profile)) {
+        let Some(p) = Profile::from_id(&id) else { return Err(format!("unknown profile {id} (use {})", crate::status::PROFILES.join(", "))) };
+        if p != self.profile && !(p.is_sun() && self.profile.is_sun()) {
             // another target: the radius learned for the last one does not apply
             self.sun.radius_samples.clear();
             self.sun.measured_radius = None;
@@ -337,7 +336,7 @@ impl Engine {
                 self.out.corona.lock().unwrap().sun = None;
             }
         }
-        if p == "other" && self.sun.tracker.is_none() {
+        if p == Profile::Other && self.sun.tracker.is_none() {
             // nothing is assumed about the target: the Sun's outline, mask and chips go away with the detector
             self.sun.model.reset();
         self.eclipse.occluder.reset();
@@ -345,11 +344,12 @@ impl Engine {
             self.out.status.sun = None;
             self.out.corona.lock().unwrap().sun = None;
         }
-        self.out.status.profile = p;
-        self.sun.model.set_gate_floor(model_gate_floor(p));
-        self.out.peak_stretch.store(p == "planet", std::sync::atomic::Ordering::Relaxed);
-        crate::config::set(self.storage.config_file(), "profile", json!(p))?;
-        self.event("profile", json!({ "profile": p }));
+        self.profile = p;
+        self.out.status.profile = p.as_str();
+        self.sun.model.set_gate_floor(p.gate_floor());
+        self.out.peak_stretch.store(p == Profile::Planet, std::sync::atomic::Ordering::Relaxed);
+        crate::config::set(self.storage.config_file(), "profile", json!(p.as_str()))?;
+        self.event("profile", json!({ "profile": p.as_str() }));
         Ok(json!({}))
     }
     pub(super) fn cmd_set_colour(&mut self, mode: String, r: f64, b: f64) -> Reply {
