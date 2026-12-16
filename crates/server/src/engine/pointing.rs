@@ -16,3 +16,195 @@ pub(super) struct Learned {
 /// After a Go to (or a flip that did not centre the object) the screen asks the owner to centre it this long after the mount stops, if nothing was
 /// learned by itself in the meantime (learning needs the object centred for 5 s).
 pub(super) const POINTING_PROMPT_AFTER_S: u64 = 15;
+
+impl Engine {
+    pub(super) fn load_pointing(&mut self) {
+        let key = self.mount_rate_key();
+        self.pointing = key
+            .and_then(|k| crate::config::read(self.storage.config_file()).get("pointing_offsets")?.get(&k).cloned())
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
+        self.pointing_centred_since = None;
+        self.pointing_used = None;
+        self.pointing_prompt_after = None;
+    }
+
+    pub(super) fn save_pointing(&self) {
+        let Some(key) = self.mount_rate_key() else { return };
+        let mut all = crate::config::read(self.storage.config_file()).get("pointing_offsets").and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        if self.pointing.is_empty() {
+            all.remove(&key);
+        } else {
+            all.insert(key, serde_json::to_value(self.pointing).unwrap_or_default());
+        }
+        let _ = crate::config::set(self.storage.config_file(), "pointing_offsets", Value::Object(all));
+    }
+
+    /// The pier side the mount is on for an offset: the side it took when it was last sent somewhere (the hour angle's sign then), or, when that
+    /// is not known (after a restart), the sign of its hour angle now, away from the meridian. A mount left unflipped past the meridian is still on
+    /// its first side, which is why the current hour angle is not used first.
+    pub(super) fn pointing_side(&self) -> Option<crate::calstore::Side> {
+        use crate::calstore::Side;
+        crate::calstore::pointing_side_of(self.sync_ha_ref, self.mount_meridian().map(|v| v.0))
+    }
+
+    /// Adds the learned offset for the side the mount takes for a target at `pos` (RA hours, Dec degrees).
+    pub(super) fn with_pointing_offset(&mut self, pos: (f64, f64), now_unix: f64) -> ((f64, f64), Option<crate::pointing::Used>) {
+        use crate::calstore::Side;
+        let Some(site) = self.site else { return (pos, None) };
+        let ha = hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, site.longitude), pos.0);
+        let Some(side) = Side::from_hour_angle_checked(ha) else { return (pos, None) };
+        match self.pointing.offset_for(side, now_unix as i64) {
+            Some(u) => {
+                self.pointing_used = Some(u);
+                (crate::pointing::apply(pos, u.dra_deg, u.ddec_deg), Some(u))
+            }
+            None => {
+                self.pointing_used = None;
+                (pos, None)
+            }
+        }
+    }
+
+    /// After a Go to or a flip: in a few seconds, if the object has not been learned from yet, the screen asks the owner to centre it and say so.
+    pub(super) fn arm_pointing_prompt(&mut self) {
+        if self.target_body().is_some() {
+            self.pointing_prompt_after = Some(Instant::now() + Duration::from_secs(POINTING_PROMPT_AFTER_S));
+        }
+    }
+
+    pub(super) fn pointing_prompt(&self) -> Option<String> {
+        let t = self.pointing_prompt_after?;
+        let now = Instant::now();
+        if now < t || now > t + Duration::from_secs(600) || self.goto.is_some() || self.flip.is_some() {
+            return None;
+        }
+        Some(match self.target_body()? { None => "sun".to_string(), Some(b) => b.id().to_string() })
+    }
+
+    pub(super) fn pointing_status(&self) -> Option<crate::status::PointingOffsetStatus> {
+        let side = self.pointing_side()?;
+        let now = chrono::Utc::now().timestamp();
+        let u = self.pointing.offset_for(side, now)?;
+        let at = match side { crate::calstore::Side::East => self.pointing.east, crate::calstore::Side::West => self.pointing.west }.map_or(now, |o| o.at);
+        Some(crate::status::PointingOffsetStatus { side: side.word().to_string(), dra_deg: u.dra_deg, ddec_deg: u.ddec_deg, age_s: (now - at).max(0), derived: u.derived, old: u.old })
+    }
+
+    /// Whether the offset can be learned from the object now, and why not when it cannot. `force`: the owner pressed the button. `Centred`: the
+    /// object is on the optical axis well enough (5 percent of the sensor's short side by itself, 8 percent for the button). `OffCentre` (the button only):
+    /// it is further out and `learn_pointing` has to correct for where it is; `d_frame` is its position minus the optical axis in picture pixels.
+    pub(super) fn pointing_ready(&self, force: bool, now: Instant) -> Result<Readiness, String> {
+        if self.site.is_none() { return Err(crate::msg::keyed("error.set_your_site_first_more_site", &[])); }
+        if self.mount.is_none() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
+        let moving = self.mount_state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() || self.pulsing
+            || now < self.pulse_settle_until || now < self.manual_slew_until || matches!(self.guide, GuideState::Calibrating(_));
+        if moving { return Err(crate::msg::keyed("error.the_mount_is_moving_learn_it", &[])); }
+        if self.status.mount.as_ref().is_some_and(|ms| ms.at_home == Some(true) || matches!(ms.park, Some(ParkState::Parked) | Some(ParkState::Parking))) {
+            return Err(crate::msg::keyed("error.the_mount_is_at_home_or", &[]));
+        }
+        if !force && !self.mount_tracking { return Err(crate::msg::keyed("error.the_mount_is_not_tracking", &[])); }
+        if self.target_body().is_none() { return Err(crate::msg::keyed("error.choose_the_sun_moon_or_planet", &[])); }
+        let loc = self.status.sun.as_ref().filter(|_| !self.sun_held).ok_or("the object is not found in the picture")?;
+        if !force && self.status.tracking.as_ref().map_or(true, |t| t.lost) { return Err(crate::msg::keyed("error.the_target_is_lost", &[])); }
+        let g = self.region_geometry().ok_or("no camera open")?;
+        let (sw, sh) = (g.sensor_w, g.sensor_h);
+        let p = g.to_sensor(loc.pos);
+        let off_px = ((p.x - sw / 2.0).powi(2) + (p.y - sh / 2.0).powi(2)).sqrt();
+        let limit = if force { 0.08 } else { 0.05 };
+        let off_centre = off_px > limit * sw.min(sh);
+        if off_centre && !force {
+            return Err(crate::msg::keyed("error.the_object_is_px_from_the", &[("off_px", format!("{:.0}", off_px))]));
+        }
+        // a mount that is read every 5 s (a Sky-Watcher) or every 10 s at rest (an iOptron) has a position as old as that: the limit follows the
+        // interval the engine reads at (twice it, never under 3 s), and the reading must not be one taken while the mount still moved
+        match self.mount_pointing {
+            Some((_, at)) if at.elapsed() <= pointing_max_age(self.pointing_every_ms()) => {}
+            _ => return Err(crate::msg::keyed("error.the_mount_s_position_has_not", &[])),
+        }
+        if self.pointing_read_moving { return Err(crate::msg::keyed("error.the_mount_s_position_was_read", &[])); }
+        // the picture's pixels (the sensor's, divided by the region's scale), not the sensor's: that is what the calibration and the scale are in
+        let d_frame = Vec2::new((p.x - sw / 2.0) / g.scale, (p.y - sh / 2.0) / g.scale);
+        Ok(if off_centre { Readiness::OffCentre { d_frame, off_px } } else { Readiness::Centred })
+    }
+
+    /// Takes the object: `mount position - the object's true position`, for the side the mount is on. An object off the optical axis (the button only)
+    /// is corrected for where it is in the picture.
+    pub(super) fn learn_pointing(&mut self, force: bool, now: Instant) -> Result<Learned, String> {
+        let ready = self.pointing_ready(force, now)?;
+        let target = self.target_body().ok_or("no target")?;
+        let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let truth = self.target_equatorial(Some(target), unix).ok_or("the target's position is not known")?;
+        let ((ra, dec), _) = self.mount_pointing.ok_or("the mount's position is not known")?;
+        let side = self.pointing_side().ok_or("which side of the pier the mount is on is not known yet (not within 3 minutes of the meridian, and send it somewhere first)")?;
+        let (mut dra, mut ddec) = crate::pointing::measure((ra, dec), truth);
+        let mut off_centre = None;
+        if let Readiness::OffCentre { d_frame, off_px } = ready {
+            let (e, n) = self.off_centre_correction(d_frame, off_px, side, "centre the object (within 8 percent of the sensor from its middle) and press it again")?;
+            let (cra, cdec) = crate::pointing::corrected_offset((dra, ddec), (e, n));
+            // the safety net against a wrong sign: a value learned with the object centred, on this side, in the last 12 hours must agree
+            if let Some(r) = self.pointing.centred_reference(side, unix as i64) {
+                if !crate::pointing::agree((cra, cdec), r, crate::pointing::REFERENCE_AGREE_DEG) {
+                    return Err(format!("the object is {off_px:.0} px from the middle of the sensor; corrected for that the offset is {cra:+.2} and {cdec:+.2} degrees, but with the object centred it was {:+.2} and {:+.2} (more than {} degrees apart): not saved, the picture's orientation may not be what the guiding calibration says; centre the object and press it again", r.0, r.1, crate::pointing::REFERENCE_AGREE_DEG));
+                }
+            }
+            off_centre = Some((off_px, (e, n)));
+            dra = cra;
+            ddec = cdec;
+        }
+        // a planet's centroid is rougher than the Sun's or the Moon's limb
+        let weight = match target { Some(b) if b != skyctl_tracking::bodies::Body::Moon => 0.4, _ => 1.0 };
+        if !self.pointing.learn_as(side, dra, ddec, weight, unix as i64, off_centre.is_none()) {
+            return Err(format!("an offset of {dra:+.2} and {ddec:+.2} degrees is too large to be the mount's: the wrong thing is centred"));
+        }
+        self.save_pointing();
+        self.pointing_last_learn = Some(now);
+        self.pointing_prompt_after = None;
+        let used = self.pointing.offset_for(side, unix as i64).ok_or("not stored")?;
+        let (off_px, corrected) = off_centre.map(|(p, (e, n))| (Some(p), Some((e * e + n * n).sqrt()))).unwrap_or((None, None));
+        self.event("pointing_offset_learned", json!({ "side": side.word(), "mount_minus_truth_dra_deg": dra, "mount_minus_truth_ddec_deg": ddec, "weight": weight, "smoothed": used, "n": match side { crate::calstore::Side::East => self.pointing.east, crate::calstore::Side::West => self.pointing.west }.map(|o| o.n),
+            "off_centre_px": off_px, "corrected_deg": corrected, "correction_east_north_deg": off_centre.map(|(_, (e, n))| [e, n]) }));
+        Ok(Learned { used, off_centre })
+    }
+
+    /// The offset of the side a flip turned the mount to, learned in the 10 minutes after it (`flip_learn`): by the ordinary path when the object was
+    /// centred, or here when it is in view, steady for 5 s and framed off the middle (a Sun larger than the frame is framed on its limb, so it never counts
+    /// as centred) and the owner or the search brought it there. The guards of `learn_pointing` stay, and so do these: the model must hold it (not lost, not
+    /// held, not dark) and the mount must be tracking, so a cloud or a partial the model rejects teaches nothing.
+    pub(super) fn maybe_learn_after_flip(&mut self) {
+        let Some((until, side, since_unix)) = self.flip_learn else { return };
+        let now = Instant::now();
+        if now > until { self.flip_learn = None; return; }
+        if self.flip.is_some() { return; }
+        let stored = match side { crate::calstore::Side::East => self.pointing.east, crate::calstore::Side::West => self.pointing.west };
+        let mut learned = stored.is_some_and(|o| o.at >= since_unix);
+        if !learned {
+            let steady = self.target_in_view() && self.mount_tracking && self.pointing_side() == Some(side) && self.pointing_ready(true, now).is_ok();
+            if !steady { self.flip_learn_since = None; return; }
+            let t = *self.flip_learn_since.get_or_insert(now);
+            if now.saturating_duration_since(t) < Duration::from_secs(5) { return; }
+            learned = self.learn_pointing(true, now).is_ok();
+            self.flip_learn_since = None;
+        }
+        if learned {
+            self.flip_learn = None;
+            let sentence = crate::msg::render("flip.learned_offset", &[]);
+            if let Some(sm) = self.flip_summary.as_mut() { sm.push_str("; "); sm.push_str(&sentence); }
+            if let Some(l) = self.last_flip.as_mut() { l["learned_offset"] = json!(true); }
+            self.notice_key("info", "notice.flip_offset_learned", &[]);
+        }
+    }
+
+    /// Learns by itself when the object has been centred for a while (the owner centred it, or the Go to did); quiet when it is not.
+    pub(super) fn maybe_learn_pointing(&mut self) {
+        let now = Instant::now();
+        if !matches!(self.pointing_ready(false, now), Ok(Readiness::Centred)) {
+            self.pointing_centred_since = None;
+            return;
+        }
+        let since = *self.pointing_centred_since.get_or_insert(now);
+        if now.saturating_duration_since(since) >= Duration::from_secs(5) && self.pointing_last_learn.map_or(true, |t| now.saturating_duration_since(t) >= Duration::from_secs(30)) {
+            let _ = self.learn_pointing(false, now);
+            self.pointing_last_learn = Some(now);
+        }
+    }
+}
