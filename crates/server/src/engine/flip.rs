@@ -127,7 +127,7 @@ impl Engine {
             self.event("auto_flip_late", json!({ "minutes_to_meridian": mins, "flip_min": self.flip.auto.flip_min }));
             log::info!("auto flip: switched on {:.0} min after the meridian with nothing recorded: no flip this crossing", -mins);
         }
-        if self.flip.auto_late || self.flip.auto_done || self.mnt.mount.is_none() || self.flip.state.is_some() || self.goto.state.is_some() || mins < -90.0 {
+        if self.flip.auto_late || self.flip.auto_done || !self.mnt.connected() || self.flip.state.is_some() || self.goto.state.is_some() || mins < -90.0 {
             return;
         }
         let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
@@ -206,7 +206,7 @@ impl Engine {
     pub(super) fn finish_flip(&mut self, result: String, post_error_px: Option<f64>) {
         let mut retry = false;
         let mut gave_up = false;
-        let dec_pier = self.mnt.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
+        let dec_pier = self.mnt.dec_guide_follows_pier();
         if let Some(f) = self.flip.state.take() {
             let total = f.started.elapsed().as_secs_f64();
             let turned = f.turned.or(f.centre.map(|c| (c.1, "the picture")));
@@ -241,7 +241,7 @@ impl Engine {
                 None => "whether the mount turned over is not known",
             };
             let summary = format!("{turned_txt}; {cal_txt}");
-            let flags_after = self.mnt.mount.as_ref().and_then(|m| m.raw_flags());
+            let flags_after = self.mnt.raw_flags();
             let attempt = if f.auto { self.flip.auto_attempts.max(1) } else { 1 };
             let finished_unix = chrono::Utc::now().timestamp();
             // Issue #81: a flip that turned the mount over toggles whether what is recorded next is turned back
@@ -311,7 +311,7 @@ impl Engine {
 
     /// Follows a flip assist: slew, solar tracking back on, then centre the Sun at its pre-flip place.
     pub(super) fn step_flip(&mut self) {
-        let dec_pier = self.mnt.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
+        let dec_pier = self.mnt.dec_guide_follows_pier();
         let noun = self.noun();
         let gp = self.effective_guide_params();
         let in_view = self.target_in_view();
