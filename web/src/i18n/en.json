@@ -2286,7 +2286,7 @@
   "remote.login_what": "Sign in shows a link. Open it on any device, the phone is the easy one, and approve this box in your Tailscale account.",
   "remote.logins_hint": "A person who opens the remote address with a Tailscale login in this list is let in without a password, with the role you choose. A login that is not in the list gets nothing from this list and signs in with a password or a code.",
   "remote.logins_none": "No login is in the list yet.",
-  "remote.logins_save": "Save the list",
+  "remote.logins_save": "Try saving again",
   "remote.logins_saved": "The list is saved.",
   "remote.logins_title": "Who comes in with their Tailscale login",
   "remote.logout": "Sign out of Tailscale",

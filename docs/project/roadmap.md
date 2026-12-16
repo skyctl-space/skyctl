@@ -80,7 +80,7 @@ Decided with the owner on 2026-12-12 by going through the board one issue at a t
 
 - Detection: #96, a false position accepted when the picture goes dark.
 - The meridian flip landing the Sun in the frame: #280 (learn the mount's pointing offset per pier side, and search after a flip when none is known). The flip itself was checked against the logs of a real flip on 2026-12-12 (#80).
-- Finishing safely: #155, mount home and the Pi powered off after a recording that finishes by itself (the cooler step cannot be tried on a camera without a cooler).
+- Finishing safely: #155, mount home and the Pi powered off after a recording that finishes by itself (the cooler step could not be tried on the Apollo-M MINI, which has no cooler; it can now be tried on the ASI533MC, a cooled camera).
 - The Moon: one real session (#129) covering guiding, the Moon's radius and phase, the lunar rate (#216, the rate after a reconnect) and the false dark picture (#217).
 - #283, three layout defects of the Record tab on a phone.
 

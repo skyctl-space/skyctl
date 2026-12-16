@@ -1115,6 +1115,10 @@ impl Engine {
         self.mark_service_stopped(); // the cooler comes back after a restart of the service, not after a power cycle (cooler_restore.rs)
         self.touch_plan(true); // the plan stays on file: the next start may carry on from it
         self.abort_job("shutting down");
+        // a setting changed in the last 1.5 s has not been written yet (`flush_controls`): a restart right after a change must not lose it
+        if self.controls_dirty.take().is_some() {
+            let _ = crate::config::set(self.storage.config_file(), "camera_controls", Value::Object(self.camera_controls.clone()));
+        }
         self.stop_guiding_quietly();
         self.draining = None; // joins the writer: buffered frames are flushed before exit
         self.mount = None; // drivers stop motion on drop
