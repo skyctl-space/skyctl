@@ -281,4 +281,125 @@ impl Engine {
         self.publish();
         Ok(json!({}))
     }
+    pub(super) fn cmd_set_optics(&mut self, focal_length_mm: Option<f64>, focal_multiplier: f64, pixel_size_um: Option<f64>, binning: u32) -> Reply {
+        self.set_optics(OpticsSettings { focal_length_mm, focal_multiplier, pixel_size_um, binning })?;
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_optics_sampling(&mut self, seeing: String) -> Reply {
+        let o = &self.status.optics;
+        let cam = self.status.camera.as_ref();
+        let input = crate::sampling::Input {
+            focal_mm: o.effective_focal_mm,
+            pixel_um: o.pixel_size_um,
+            binning: o.binning.max(1),
+            aperture_mm: self.setups.active_setup().and_then(|s| s.aperture_mm),
+            profile: self.status.profile.to_string(),
+            frame: cam.map(|c| (c.width, c.height)),
+            target: o.target_radius_arcsec.map(|r| (match self.status.profile { "moon" => "Moon", "planet" => "planet", _ => "Sun" }.to_string(), 2.0 * r)),
+            seeing,
+            cameras: crate::sampling::catalogue_cameras(),
+            camera_name: cam.map(|c| c.name.clone()),
+        };
+        Ok(crate::sampling::report(&input))
+    }
+    pub(super) fn cmd_save_setup(&mut self, name: String, body: Value) -> Reply {
+        let cur = self.current_use();
+        let mut next = self.setups.clone();
+        let saved = next.save(&name, &body, &cur)?;
+        next.persist(self.storage.config_file())?;
+        self.setups = next;
+        self.event("optics_setup_saved", json!({ "name": saved.name }));
+        Ok(json!({ "saved": saved, "active": self.setups.active, "modified": self.setups.modified(&cur) }))
+    }
+    pub(super) fn cmd_delete_setup(&mut self, name: String) -> Reply {
+        let mut next = self.setups.clone();
+        let gone = next.delete(&name)?;
+        next.persist(self.storage.config_file())?;
+        self.setups = next;
+        self.event("optics_setup_deleted", json!({ "name": gone.name }));
+        Ok(json!({ "deleted": gone.name, "active": self.setups.active }))
+    }
+    pub(super) fn cmd_set_profile(&mut self, id: String) -> Reply {
+        let Some(p) = crate::status::PROFILES.iter().find(|p| **p == id).copied() else { return Err(format!("unknown profile {id} (use {})", crate::status::PROFILES.join(", "))) };
+        let sun = |q: &str| q == "sun_white" || q == "sun_ha";
+        if p != self.status.profile && !(sun(p) && sun(self.status.profile)) {
+            // another target: the radius learned for the last one does not apply
+            self.radius_samples.clear();
+            self.measured_radius = None;
+            if self.tracker.is_none() {
+                // and so does the model's estimate: it would refuse a target of another size (the gates are fractions of the radius)
+                self.sun_model.reset();
+        self.occluder.reset();
+        self.status.occluder = None;
+        self.bright_ref = 0.0;
+        self.good_level = None;
+                self.status.sun = None;
+                self.corona.lock().unwrap().sun = None;
+            }
+        }
+        if p == "other" && self.tracker.is_none() {
+            // nothing is assumed about the target: the Sun's outline, mask and chips go away with the detector
+            self.sun_model.reset();
+        self.occluder.reset();
+        self.status.occluder = None;
+            self.status.sun = None;
+            self.corona.lock().unwrap().sun = None;
+        }
+        self.status.profile = p;
+        self.sun_model.set_gate_floor(model_gate_floor(p));
+        self.peak_stretch.store(p == "planet", std::sync::atomic::Ordering::Relaxed);
+        crate::config::set(self.storage.config_file(), "profile", json!(p))?;
+        self.event("profile", json!({ "profile": p }));
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_set_colour(&mut self, mode: String, r: f64, b: f64) -> Reply {
+        let mode: &'static str = match mode.as_str() { "off" => "off", "auto" => "auto", "manual" => "manual", o => return Err(crate::msg::keyed("error.unknown_white_balance_mode_use_off", &[("o", o.to_string())])) };
+        if !(0.25..=4.0).contains(&r) || !(0.25..=4.0).contains(&b) {
+            return Err(crate::msg::keyed("error.gains_must_be_between_0_25", &[]));
+        }
+        {
+            let mut c = self.colour.lock().unwrap();
+            c.mode = mode;
+            c.r = r;
+            c.b = b;
+            c.applied = [1.0; 3];
+        }
+        crate::config::set(self.storage.config_file(), "colour", json!({ "mode": mode, "r": r, "b": b }))?;
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_get_tags(&mut self) -> Reply {
+        // the open camera and every saved setup have a tag from now on (it is given the first time a name is seen)
+        if let Some(c) = self.status.camera.as_ref().map(|c| c.name.clone()) {
+            self.tag("camera", &c, &crate::layout::camera_tag_base(&c));
+        }
+        for name in self.setups.list.iter().map(|x| x.name.clone()).collect::<Vec<_>>() {
+            self.tag("setup", &name, &crate::layout::slug(&name, 24));
+        }
+        let tags = crate::config::read(self.storage.config_file()).get("tags").cloned().unwrap_or(json!({}));
+        let list = |scope: &str| tags.get(scope).and_then(|b| b.as_object()).map(|b| b.iter().map(|(full, tag)| json!({ "full": full, "tag": tag })).collect::<Vec<_>>()).unwrap_or_default();
+        Ok(json!({ "camera": list("camera"), "setup": list("setup") }))
+    }
+    pub(super) fn cmd_set_tag(&mut self, scope: String, full: String, tag: String) -> Reply {
+        if scope != "camera" && scope != "setup" {
+            return Err(crate::msg::keyed("error.the_scope_is_camera_or_setup", &[]));
+        }
+        let tag = tag.trim().to_string();
+        if tag.is_empty() || crate::layout::slug(&tag, 24) != tag {
+            return Err(crate::msg::keyed("error.a_tag_is_1_to_24", &[]));
+        }
+        let file = self.storage.config_file();
+        let mut tags = crate::config::read(file).get("tags").and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        let mut book = tags.get(&scope).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        if !book.contains_key(&full) {
+            return Err(crate::msg::keyed("error.no_named_has_a_tag_yet", &[("scope", crate::msg::term(&scope)), ("full", full.to_string())]));
+        }
+        if book.iter().any(|(k, v)| k != &full && v.as_str() == Some(tag.as_str())) {
+            return Err(crate::msg::keyed("error.another_already_uses_the_tag", &[("scope", crate::msg::term(&scope)), ("tag", tag.to_string())]));
+        }
+        book.insert(full.clone(), Value::String(tag.clone()));
+        tags.insert(scope.clone(), Value::Object(book));
+        crate::config::set(file, "tags", Value::Object(tags))?;
+        self.event("tag_set", json!({ "scope": scope, "full": full, "tag": tag }));
+        Ok(json!({ "tag": tag }))
+    }
 }
