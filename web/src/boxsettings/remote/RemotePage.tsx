@@ -9,7 +9,7 @@ import { getRemote, putIdentities, tailscaleAction, type Action, type ActionResu
 import { rememberRemote } from './section'
 
 /** What Install runs when the box cannot do it by itself: the same two lines the box shows after a failed install. */
-const MANUAL_COMMANDS = ['curl -fsSL https://tailscale.com/install.sh | sh', 'sudo tailscale set --operator=skyctl']
+const MANUAL_COMMANDS = ['curl -fsSL https://tailscale.com/install.sh | sh', 'sudo tailscale up --operator=skyctl']
 
 const fmtClock = (s: number): { minutes: number; seconds: string } => ({ minutes: Math.floor(s / 60), seconds: String(s % 60).padStart(2, '0') })
 

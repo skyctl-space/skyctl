@@ -95,7 +95,7 @@ test('not installed: what Install does and the commands it runs; greyed with its
   await expect(pg.getByTestId('remote-install')).toContainText('adds Tailscale\'s own signed package source')
   await pg.getByText('The commands it runs').click()
   await expect(pg.getByText('curl -fsSL https://tailscale.com/install.sh | sh')).toBeVisible()
-  await expect(pg.getByText('sudo tailscale set --operator=skyctl')).toBeVisible()
+  await expect(pg.getByText('sudo tailscale up --operator=skyctl')).toBeVisible()
   await expect(pg.getByTestId('remote-install-button')).toBeEnabled()
   await shot(page, '2-not-installed')
   // a recording runs: the box refuses Install, the page greys it and says why
@@ -123,7 +123,7 @@ test('an install that fails shows the message and the commands to copy', async (
     const failed = pg.getByTestId('remote-install-failed')
     await expect(failed).toContainText('no internet', { timeout: 20_000 })
     await expect(failed.getByLabel('Command 1')).toHaveValue('curl -fsSL https://tailscale.com/install.sh | sh')
-    await expect(failed.getByLabel('Command 2')).toHaveValue('sudo tailscale set --operator=skyctl')
+    await expect(failed.getByLabel('Command 2')).toHaveValue('sudo tailscale up --operator=skyctl')
     await shot(page, '4-install-failed')
   } finally {
     f.rm('install.fail')
@@ -164,6 +164,17 @@ test('signed out: Sign in gives the link and a QR code, and the page notices whe
   f.put('status.json', statusJson({ state: 'Running', https: false }))
   await expect(remotePage(page)).toHaveAttribute('data-state', 'https-off', { timeout: 20_000 })
   await expect(pg.getByTestId('remote-login-link')).toHaveCount(0)
+  // the first sign-in was the helper's (the operator permission is set in the same command), never a `tailscale login` run by the app
+  expect(f.calls()).toContain('systemctl start --no-block skyctl-remote@tailscale-signin.service')
+  expect(f.calls()).not.toContain('tailscale login')
+  // a node that is not signed out is never signed in again (it would be signed out): refused, in plain words, and nothing was run
+  const before = f.calls()
+  f.put('status.json', statusJson({ state: 'Stopped', https: true }))
+  const refused = await call(page, 'POST', '/remote/tailscale/login')
+  expect(refused.status).toBe(409)
+  expect(refused.text).toContain('signing in is only possible while this box is signed out')
+  expect(f.calls().slice(before.length)).not.toMatch(/systemctl start|tailscale (login|up)/)
+  f.put('status.json', statusJson({ state: 'Running', https: false }))
 })
 
 test('connected, HTTPS off: the DNS page, the public name and a neutral name; the key expiry is said', async ({ page }, info) => {

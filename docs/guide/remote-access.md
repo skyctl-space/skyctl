@@ -17,8 +17,8 @@ Away from home, the box is reached through **Tailscale**: a private network ("ta
 
 ## The steps, in order
 
-1. **Install.** SkyCtl adds Tailscale's own signed package source for your system and installs the `tailscale` package. It is done by a small program that runs as root, `skyctl-remote`, which knows exactly two jobs (install Tailscale; allow SkyCtl to drive it) and refuses anything else. Supported: Debian 12, Raspberry Pi OS (Debian 12), Ubuntu 22.04, 24.04 and 26.04, on arm64 and amd64. Another system is told so, and shown Tailscale's own instructions.
-2. **Sign in.** SkyCtl runs `tailscale login` and shows you a link; open it on any device (the phone is the easy one) and approve the box in your Tailscale account.
+1. **Install.** SkyCtl adds Tailscale's own signed package source for your system and installs the `tailscale` package. It is done by a small program that runs as root, `skyctl-remote`, which knows exactly three jobs (install Tailscale; allow SkyCtl to drive it; do the first sign-in) and refuses anything else. Supported: Debian 12, Raspberry Pi OS (Debian 12), Ubuntu 22.04, 24.04 and 26.04, on arm64 and amd64. Another system is told so, and shown Tailscale's own instructions.
+2. **Sign in.** The same root helper runs `tailscale up --operator=skyctl` (the permission for SkyCtl to drive Tailscale has to be given in the same command as the first sign-in: Tailscale keeps it per sign-in profile and forgets it when a new one is made) and SkyCtl shows you the link it prints; open it on any device (the phone is the easy one) and approve the box in your Tailscale account.
 3. **Turn on HTTPS in your tailnet** (once, in the Tailscale admin console, DNS page: *HTTPS Certificates*). Without it the box cannot serve a secure address, and SkyCtl says so instead of failing. Turning it on makes the machine's name appear in public certificate logs: give the box a neutral name first (not your name or your town).
 4. **Turn on remote access.** SkyCtl runs `tailscale serve --bg --https=443 http://127.0.0.1:8081`. The box is then at `https://<box-name>.<your-tailnet>.ts.net`, for the devices in your tailnet only. Port 8081 is a second listener of SkyCtl on the box itself (not on the network) that always asks for a sign-in.
 
@@ -54,10 +54,10 @@ When the box has no internet, the system is not one SkyCtl knows, or the package
 
 ```sh
 curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale set --operator=skyctl
+sudo tailscale up --operator=skyctl
 ```
 
-The second line lets SkyCtl (which runs as the account `skyctl`) run `tailscale login`, `serve` and `logout` without root. If SkyCtl runs as another account (`skyctl-user`), put that account's name there.
+The second line signs the box in (it prints a link to open) and, in the same command, lets SkyCtl (which runs as the account `skyctl`) run `serve` and `logout` without root. Do not run a plain `tailscale login` on a box that is signed in: it signs the box out of your tailnet, and a new sign-in forgets that permission. If SkyCtl runs as another account (`skyctl-user`), put that account's name there.
 
 ## Two doors, and a password first
 
@@ -77,6 +77,7 @@ Good to know:
 
 ## Safety rules the box keeps
 
+- Sign in is only offered, and only done, while Tailscale says the box is signed out (`NeedsLogin`): a second press, a second browser tab or a script cannot sign a signed-in box out. The page then says *signing in is only possible while this box is signed out of Tailscale*, and nothing is changed.
 - `install` and `login` are refused while a recording runs. The other actions do not touch the camera or the mount.
 - Only an **Admin** may use these actions; each is recorded in the security log.
 - **Funnel** is never called. If you (or someone with access to the box) turned it on, the answer carries a warning and the Remote access page shows it.

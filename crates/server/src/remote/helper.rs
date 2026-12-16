@@ -1,10 +1,14 @@
 //! Tailscale on the box, driven by the app (ADR 0069, P6.S3.3): install it, let the service account drive it, sign in, serve, stop serving, sign out.
 //!
 //! Two kinds of command, kept apart on purpose:
-//! - what needs root (adding Tailscale's signed apt source, installing the package, `tailscale set --operator=<account>`) is done by
-//!   `packaging/skyctl-remote`, which systemd starts as the template unit `skyctl-remote@tailscale-install.service` or `...-operator.service`;
-//!   the package's polkit rule lets the service account start those two instances and nothing else, and the helper takes only those two verbs;
-//! - the rest (`tailscale login`, `serve`, `logout`, the reads) is run by the app itself as the operator, without root.
+//! - what needs root (adding Tailscale's signed apt source, installing the package, `tailscale set --operator=<account>` and a check that it stuck, and the FIRST sign-in,
+//!   `tailscale up --operator=<account>`) is done by `packaging/skyctl-remote`, which systemd starts as the template unit
+//!   `skyctl-remote@tailscale-install.service`, `...-operator.service` or `...-signin.service`; the package's polkit rule lets the service account start
+//!   those three instances and nothing else, and the helper takes only those three verbs;
+//! - the rest (`serve`, `logout`, the reads) is run by the app itself as the operator, without root.
+//!
+//! The operator preference belongs to a tailscaled profile and `tailscale login` always makes a new profile, so a login run by the app would lose it (and
+//! on a signed-in box it signs the node out): the app signs in only through the `signin` unit, and only while `BackendState` is `NeedsLogin` (issue #576).
 //!
 //! `funnel` is NEVER called: a funnel found on is reported as a warning in the answer. The box never installs or signs in without the person's tap
 //! (every action here is a `POST` of the Settings page, role admin, tag `security`), and `install` and `login` are refused while a recording runs.
@@ -23,6 +27,7 @@ use std::time::{Duration, Instant};
 
 pub const INSTALL_UNIT: &str = "skyctl-remote@tailscale-install.service";
 pub const OPERATOR_UNIT: &str = "skyctl-remote@tailscale-operator.service";
+pub const SIGNIN_UNIT: &str = "skyctl-remote@tailscale-signin.service";
 /// The loopback listener `tailscale serve` points at (`SKYCTL_REMOTE_BIND`, default `127.0.0.1:8081`).
 pub const DEFAULT_REMOTE_BIND: &str = "127.0.0.1:8081";
 const MARKER: &str = "remote-tailscale.json";
@@ -184,7 +189,7 @@ fn fail(status: u16, key: &'static str) -> Failure {
 
 /// The commands to copy when the app cannot install: Tailscale's own script, and the permission the app needs afterwards.
 pub fn manual_commands(account: &str) -> Vec<String> {
-    vec!["curl -fsSL https://tailscale.com/install.sh | sh".to_string(), format!("sudo tailscale set --operator={account}")]
+    vec!["curl -fsSL https://tailscale.com/install.sh | sh".to_string(), format!("sudo tailscale up --operator={account}")]
 }
 
 /// The account the app runs as (what `--operator` must name).
@@ -281,6 +286,10 @@ pub fn act(env: &Env, action: Action, recording: bool, state_dir: &Path) -> Resu
             if s.backend == "Running" {
                 return Ok(json!({ "auth_url": null, "state": "Running" }));
             }
+            // never sign a node out: a login on anything but a signed-out node would (a double press, a second tab, a script)
+            if s.backend != "NeedsLogin" {
+                return Err(signin_refused(&s.backend));
+            }
             login(env).map(|u| json!({ "auth_url": u, "state": "NeedsLogin" }))
         }
         Action::Serve => {
@@ -342,9 +351,54 @@ fn serving_answer(env: &Env, dns_name: &str) -> Value {
     json!({ "serving": serving, "url": if dns_name.is_empty() { Value::Null } else { json!(format!("https://{dns_name}")) }, "funnel": funnel, "warnings": warnings(funnel) })
 }
 
-/// Starts `tailscale login` and returns the link the person opens (on any device) to sign in. The command waits for the sign-in to finish, so it is
-/// left running (and ended after a quarter of an hour at the latest) once the link is read.
+fn signin_refused(state: &str) -> Failure {
+    Failure { status: 409, key: "error.remote.signin_refused", params: vec![("state", state.to_string())], commands: vec![] }
+}
+
+/// What systemd says of a unit: `activating` while a one-shot unit runs, `inactive` or `failed` after.
+fn unit_state(env: &Env, unit: &str) -> String {
+    env.run("systemctl", &["show", "-p", "ActiveState", "--value", unit], Duration::from_secs(5)).out.trim().to_string()
+}
+
+/// The first sign-in: the helper's `signin` unit runs `tailscale up --operator=<account>` as root (the operator is kept only if it is set in the same
+/// command, issue #576) and waits for the person; the link is read from `tailscale status`. If the unit cannot be started at all (a package whose
+/// polkit rule does not know it), the old way is used.
 fn login(env: &Env) -> Result<String, Failure> {
+    let running = |env: &Env| matches!(unit_state(env, SIGNIN_UNIT).as_str(), "activating" | "active");
+    // a sign-in is waiting already (a double press, a second tab): its link, and nothing is started
+    if running(env) {
+        if let Some(u) = status(env).auth_url {
+            return Ok(u);
+        }
+    }
+    if !env.run("systemctl", &["start", "--no-block", SIGNIN_UNIT], Duration::from_secs(20)).ok() {
+        return login_by_command(env);
+    }
+    let deadline = Instant::now() + Duration::from_secs(25);
+    loop {
+        if let Some(u) = status(env).auth_url {
+            return Ok(u);
+        }
+        if !running(env) {
+            // ended without a link: what the helper said
+            let code = env.run("systemctl", &["show", "-p", "ExecMainStatus", "--value", SIGNIN_UNIT], Duration::from_secs(5)).out.trim().parse::<i32>().ok();
+            log::warn!("tailscale sign-in ended without a link (helper exit {code:?})");
+            return Err(match code {
+                Some(69) => signin_refused(&status(env).backend),
+                Some(70) => fail(502, "error.remote.operator_failed"),
+                _ => fail(504, "error.remote.login_no_link"),
+            });
+        }
+        if Instant::now() >= deadline {
+            return Err(fail(504, "error.remote.login_no_link"));
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+/// `tailscale login` run by the app (the old way, only when the helper's sign-in unit cannot be started): returns the link the person opens (on any
+/// device) to sign in. The command waits for the sign-in to finish, so it is left running (and ended after a quarter of an hour at the latest).
+fn login_by_command(env: &Env) -> Result<String, Failure> {
     let first = login_once(env);
     match first {
         Ok(u) => Ok(u),
@@ -520,15 +574,18 @@ esac
 D="$(cd "$(dirname "$0")" && pwd)"
 echo "systemctl $*" >> "$D/calls.log"
 case "$1" in
-  start) rc=0; [ -f "$D/start-$2.rc" ] && rc=$(cat "$D/start-$2.rc")
+  start) [ "$2" = "--no-block" ] && shift; rc=0; [ -f "$D/start-$2.rc" ] && rc=$(cat "$D/start-$2.rc")
          if [ "$rc" = 0 ]; then
            case "$2" in
              *install*) [ -f "$D/tailscale.proto" ] && cp "$D/tailscale.proto" "$D/tailscale" && chmod +x "$D/tailscale" ;;
              *operator*) touch "$D/operator-set" ;;
+             *signin*) touch "$D/operator-set"; echo activating > "$D/active"
+                       if [ -f "$D/signin-ends" ]; then echo inactive > "$D/active"; cp "$D/signin-ends" "$D/execstatus"
+                       else sed 's|"AuthURL":""|"AuthURL":"https://login.tailscale.com/a/0123456789ab"|' "$D/status.json" > "$D/status.tmp" && mv "$D/status.tmp" "$D/status.json"; fi ;;
            esac
          else echo "Job for $2 failed." >&2; fi
          exit "$rc" ;;
-  show) cat "$D/execstatus" 2>/dev/null || echo 1 ;;
+  show) case "$*" in *ActiveState*) cat "$D/active" 2>/dev/null || echo inactive ;; *) cat "$D/execstatus" 2>/dev/null || echo 1 ;; esac ;;
   *) exit 1 ;;
 esac
 "#;
@@ -644,33 +701,68 @@ esac
         let f = Fake::new("login", true, NEEDS_LOGIN);
         let d = state_dir(&f);
         assert_eq!(act(&f.env(), Action::Login, true, &d).unwrap_err().key, "error.remote.refused_while_recording");
-        assert!(!f.calls().contains("tailscale login"), "refused before anything ran: {}", f.calls());
+        assert!(!f.calls().contains(SIGNIN_UNIT), "refused before anything ran: {}", f.calls());
         let v = act(&f.env(), Action::Login, false, &d).unwrap();
         assert_eq!(v["auth_url"], "https://login.tailscale.com/a/0123456789ab");
-        // already signed in: no second login
+        // the sign-in is the helper's unit (the operator is set in the same command), never `tailscale login` run by the app
+        let calls = f.calls();
+        assert!(calls.contains(&format!("systemctl start --no-block {SIGNIN_UNIT}")), "{calls}");
+        assert!(!calls.contains("tailscale login"), "{calls}");
+        // a second press while the sign-in waits gives the same link and starts nothing
+        let v = act(&f.env(), Action::Login, false, &d).unwrap();
+        assert_eq!(v["auth_url"], "https://login.tailscale.com/a/0123456789ab");
+        assert_eq!(f.calls().matches("systemctl start").count(), 1);
+        // already signed in: nothing at all
         f.set("status.json", RUNNING);
         let v = act(&f.env(), Action::Login, false, &d).unwrap();
         assert!(v["auth_url"].is_null());
-        assert_eq!(f.calls().matches("tailscale login").count(), 1);
+        assert_eq!(f.calls().matches("systemctl start").count(), 1);
     }
 
     #[test]
-    fn login_without_the_operator_permission_asks_the_helper_once_and_goes_on() {
-        let f = Fake::new("login-denied", true, NEEDS_LOGIN);
+    fn login_is_refused_unless_the_box_is_signed_out_so_it_can_never_sign_a_node_out() {
+        for (name, status) in [("stopped", STOPPED), ("starting", r#"{"BackendState":"Starting","AuthURL":""}"#), ("unreachable", "not json")] {
+            let f = Fake::new(&format!("login-refused-{name}"), true, status);
+            let e = act(&f.env(), Action::Login, false, &state_dir(&f)).unwrap_err();
+            assert_eq!((e.status, e.key), (409, "error.remote.signin_refused"), "{name}");
+            let calls = f.calls();
+            assert!(!calls.contains("systemctl start") && !calls.contains("tailscale login") && !calls.contains("tailscale up"), "{name}: {calls}");
+        }
+    }
+
+    #[test]
+    fn a_sign_in_the_helper_refuses_or_that_ends_without_a_link_says_why() {
+        // the helper found the box signed in (exit 69): refused, in the page's words
+        let f = Fake::new("login-69", true, NEEDS_LOGIN);
+        f.set("signin-ends", "69");
+        let e = act(&f.env(), Action::Login, false, &state_dir(&f)).unwrap_err();
+        assert_eq!(e.key, "error.remote.signin_refused");
+        // Tailscale did not keep the operator (exit 70)
+        let g = Fake::new("login-70", true, NEEDS_LOGIN);
+        g.set("signin-ends", "70");
+        assert_eq!(act(&g.env(), Action::Login, false, &state_dir(&g)).unwrap_err().key, "error.remote.operator_failed");
+        // another end: no link
+        let h = Fake::new("login-66", true, NEEDS_LOGIN);
+        h.set("signin-ends", "66");
+        assert_eq!(act(&h.env(), Action::Login, false, &state_dir(&h)).unwrap_err().key, "error.remote.login_no_link");
+    }
+
+    #[test]
+    fn login_by_the_old_way_only_when_the_sign_in_unit_cannot_be_started() {
+        let f = Fake::new("login-old", true, NEEDS_LOGIN);
         let d = state_dir(&f);
-        f.set("denied", "1");
+        f.set("start-skyctl-remote@tailscale-signin.service.rc", "1");
         let v = act(&f.env(), Action::Login, false, &d).unwrap();
         assert_eq!(v["auth_url"], "https://login.tailscale.com/a/0123456789ab");
-        let calls = f.calls();
-        assert!(calls.contains(&format!("systemctl start {OPERATOR_UNIT}")), "{calls}");
-        assert_eq!(calls.matches("systemctl start").count(), 1);
-        // and when the helper cannot help, it is one failure with Tailscale's own words, not a loop
-        let g = Fake::new("login-denied2", true, NEEDS_LOGIN);
+        assert!(f.calls().contains("tailscale login"));
+        // that path still asks the helper once for the operator permission when it is refused, and is one failure when the helper cannot help
+        let g = Fake::new("login-old-denied", true, NEEDS_LOGIN);
+        g.set("start-skyctl-remote@tailscale-signin.service.rc", "1");
         g.set("denied", "1");
         g.set("start-skyctl-remote@tailscale-operator.service.rc", "1");
         let e = act(&g.env(), Action::Login, false, &state_dir(&g)).unwrap_err();
         assert_eq!(e.key, "error.remote.tailscale_failed");
-        assert_eq!(g.calls().matches("systemctl start").count(), 1);
+        assert_eq!(g.calls().matches(&format!("systemctl start {OPERATOR_UNIT}")).count(), 1);
     }
 
     #[test]
@@ -737,7 +829,7 @@ esac
             let e = act(&f.env(), Action::Install, false, &state_dir(&f)).unwrap_err();
             assert_eq!((e.key, e.status), (key, status), "helper exit {code}");
             assert!(e.commands.iter().any(|c| c.contains("tailscale.com/install.sh")), "{:?}", e.commands);
-            assert!(e.commands.iter().any(|c| c == "sudo tailscale set --operator=skyctl"), "{:?}", e.commands);
+            assert!(e.commands.iter().any(|c| c == "sudo tailscale up --operator=skyctl"), "{:?}", e.commands);
             assert!(!f.calls().contains(OPERATOR_UNIT), "no operator after a failed install");
         }
         // no systemctl at all (a container, a Mac): the same answer, not a panic

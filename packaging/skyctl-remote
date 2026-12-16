@@ -4,10 +4,12 @@
 # everything else; it reads nothing from the caller (no environment, no file the caller can write, no further argument).
 #
 #   tailscale-install    adds Tailscale's signed apt source for this distribution and architecture and installs the package `tailscale`
-#   tailscale-operator   lets the service account run `tailscale login`, `serve` and `logout` without root (`tailscale set --operator=<account>`)
+#   tailscale-operator   lets the service account run `serve` and `logout` without root (`tailscale set --operator=<account>`), and checks that Tailscale kept it
+#   tailscale-signin     the FIRST sign-in, as root, with the operator in the same command (`tailscale up --operator=<account>`), only while Tailscale says NeedsLogin
+#                        (the operator belongs to a tailscaled profile and a plain `tailscale login` makes a new profile, so it would lose it: issue #576)
 #
 # Exit codes: 0 done; 64 not a verb of this helper; 65 this distribution or architecture is not one Tailscale's source is pinned for; 66 no internet
-# (or Tailscale's server refused); 67 apt refused; 68 tailscale is not installed (operator); 77 not run as root. Every refusal prints one line a person can read.
+# (or Tailscale's server refused); 67 apt refused; 68 tailscale is not installed (operator, signin); 69 sign-in refused because the box is not signed out; 70 Tailscale did not keep the operator; 77 not run as root. Every refusal prints one line a person can read.
 #
 # Never run with a real Tailscale or a real apt install by the people who wrote it (tests: scripts/test-skyctl-remote.sh, with stand-ins).
 set -eu
@@ -93,20 +95,39 @@ do_operator() {
     command -v tailscale >/dev/null 2>&1 || { echo "skyctl-remote: tailscale is not installed" >&2; exit 68; }
     acct=$(service_account) || { echo "skyctl-remote: could not tell which account the service runs as" >&2; exit 65; }
     tailscale set --operator="$acct"
-    echo "skyctl-remote: $acct may now run tailscale login, serve and logout"
+    operator_kept "$acct" || { echo "skyctl-remote: tailscale did not keep the operator permission for $acct" >&2; exit 70; }
+    echo "skyctl-remote: $acct may now run tailscale serve and logout"
+}
+
+# The first sign-in. Never on a box that is signed in already (`up` on it would change its settings; a login would sign it out): only while NeedsLogin.
+do_signin() {
+    command -v tailscale >/dev/null 2>&1 || { echo "skyctl-remote: tailscale is not installed" >&2; exit 68; }
+    acct=$(service_account) || { echo "skyctl-remote: could not tell which account the service runs as" >&2; exit 65; }
+    tailscale status --json 2>/dev/null | grep -Eq '"BackendState"[[:space:]]*:[[:space:]]*"NeedsLogin"' \
+        || { echo "skyctl-remote: this box is not signed out of Tailscale: nothing was changed" >&2; exit 69; }
+    # waits for the person to approve the box (the app reads the link from `tailscale status`); gives up after 15 minutes
+    tailscale up --operator="$acct" --timeout=15m || { echo "skyctl-remote: tailscale up did not finish" >&2; exit 66; }
+    operator_kept "$acct" || { echo "skyctl-remote: tailscale did not keep the operator permission for $acct" >&2; exit 70; }
+    echo "skyctl-remote: signed in; $acct may run tailscale serve and logout"
+}
+
+# Whether `tailscale debug prefs` names the account as the operator (the preference is lost when a new profile is made, and `set` does not say so).
+operator_kept() {
+    tailscale debug prefs 2>/dev/null | grep -Eq "\"OperatorUser\"[[:space:]]*:[[:space:]]*\"$1\""
 }
 
 # ---- the verb: the only input ----
 if [ "$#" -ne 1 ]; then
-    echo "skyctl-remote: one argument, tailscale-install or tailscale-operator" >&2
+    echo "skyctl-remote: one argument, tailscale-install, tailscale-operator or tailscale-signin" >&2
     exit 64
 fi
 case "$1" in
-    tailscale-install|tailscale-operator) ;;
+    tailscale-install|tailscale-operator|tailscale-signin) ;;
     *) echo "skyctl-remote: '$1' is not a verb of this helper" >&2; exit 64 ;;
 esac
 [ "$(id -u)" = 0 ] || { echo "skyctl-remote: runs as root (systemd starts it)" >&2; exit 77; }
 case "$1" in
     tailscale-install) do_install ;;
     tailscale-operator) do_operator ;;
+    tailscale-signin) do_signin ;;
 esac
