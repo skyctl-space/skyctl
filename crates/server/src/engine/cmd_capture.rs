@@ -8,7 +8,7 @@ impl Engine {
             Some("fits") => true,
             Some(o) => return Err(crate::msg::keyed("error.unknown_format_use_png_or_fits", &[("o", o.to_string())])),
         };
-        self.job = Job::Single { stem: self.new_stem("frame", name.as_deref()), fits };
+        self.capture.job = Job::Single { stem: self.new_stem("frame", name.as_deref()), fits };
         self.set_capture("single", "waiting for frame", None);
         Ok(json!({}))
     }
@@ -17,11 +17,11 @@ impl Engine {
         if !(2.0..=64.0).contains(&factor) {
             return Err(crate::msg::keyed("error.exposure_factor_must_be_2_to", &[]));
         }
-        if self.status.sun.is_none() {
+        if self.out.status.sun.is_none() {
             return Err(crate::msg::keyed("error.no_sun_found_in_the_frame", &[]));
         }
         let exp = self.exposure();
-        self.job = Job::Prominence(Box::new(Prominence { stem: self.new_stem("prom", name.as_deref()), factor, original_exposure: exp, long_exposure: exp, disc: None, skip: 0 }));
+        self.capture.job = Job::Prominence(Box::new(Prominence { stem: self.new_stem("prom", name.as_deref()), factor, original_exposure: exp, long_exposure: exp, disc: None, skip: 0 }));
         self.set_capture("single", "disc exposure", None);
         Ok(json!({}))
     }
@@ -30,7 +30,7 @@ impl Engine {
         if !(1..=500).contains(&frames) {
             return Err(crate::msg::keyed("error.dark_frame_count_must_be_1", &[]));
         }
-        let cam = self.status.camera.as_ref().ok_or("no camera open")?;
+        let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
         if cam.width == 0 {
             return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
         }
@@ -39,7 +39,7 @@ impl Engine {
         let (w, h) = (cam.width, cam.height);
         let exposure_us = self.exposure();
         self.stop_guiding_quietly();
-        self.job = Job::Darks(Box::new(Darks { stem: self.new_stem("dark", name.as_deref()), frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us, gain, skip: 2, raw: None, flat_for: None, restore_exposure: None }));
+        self.capture.job = Job::Darks(Box::new(Darks { stem: self.new_stem("dark", name.as_deref()), frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us, gain, skip: 2, raw: None, flat_for: None, restore_exposure: None }));
         self.set_capture("flats", "dark frames: keep the cap on", Some(frames));
         Ok(json!({}))
     }
@@ -48,7 +48,7 @@ impl Engine {
         if !(1..=500).contains(&frames) {
             return Err(crate::msg::keyed("error.flat_dark_frame_count_must_be", &[]));
         }
-        let cam = self.status.camera.as_ref().ok_or("no camera open")?;
+        let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
         if cam.width == 0 {
             return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
         }
@@ -73,7 +73,7 @@ impl Engine {
         self.stop_guiding_quietly();
         self.set_exposure(used);
         let exposure_us = self.exposure();
-        self.job = Job::Darks(Box::new(Darks { stem: self.new_stem("dark", Some("flatdark")), frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us, gain, skip: 2, raw: None, flat_for: Some(flat_rel), restore_exposure: Some(original) }));
+        self.capture.job = Job::Darks(Box::new(Darks { stem: self.new_stem("dark", Some("flatdark")), frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us, gain, skip: 2, raw: None, flat_for: Some(flat_rel), restore_exposure: Some(original) }));
         self.set_capture("flats", "flat dark frames: keep the cap on", Some(frames));
         Ok(json!({ "exposure_us": exposure_us }))
     }
@@ -82,7 +82,7 @@ impl Engine {
         if frames == 0 {
             return Err(crate::msg::keyed("error.frame_count_must_be_positive", &[]));
         }
-        let ctrl = self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).ok_or("camera has no exposure control")?;
+        let ctrl = self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).ok_or("camera has no exposure control")?;
         // the API stays tolerant: a level outside the range is moved into it, and the answer says so (issue #435)
         let requested = level.unwrap_or(0.5);
         let effective = requested.clamp(FLAT_LEVEL_MIN, FLAT_LEVEL_MAX);
@@ -96,9 +96,9 @@ impl Engine {
         // Flats are taken with a diffuser / defocused: sun tracking is meaningless.
         self.stop_guiding_quietly();
         self.tracker = None;
-        self.status.tracking = None;
+        self.out.status.tracking = None;
         let stem = self.new_stem("flat", name.as_deref());
-        self.job = Job::Flats(Box::new(Flats { stem, target, frames, phase: FlatPhase::Adjust { iter: 0, skip: 1 }, original_exposure: exp, exposure_used: exp }));
+        self.capture.job = Job::Flats(Box::new(Flats { stem, target, frames, phase: FlatPhase::Adjust { iter: 0, skip: 1 }, original_exposure: exp, exposure_used: exp }));
         self.set_capture("flats", "finding exposure", Some(frames));
         let adjusted = (effective - requested).abs() > 1e-9;
         if adjusted {
@@ -139,7 +139,7 @@ impl Engine {
             Some("drop") => true,
             Some(o) => return Err(crate::msg::keyed("error.unknown_buffer_policy_use_wait_or", &[("o", o.to_string())])),
         };
-        let cam = self.status.camera.as_ref().ok_or("no camera open")?;
+        let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
         if cam.width == 0 {
             return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
         }
@@ -147,11 +147,11 @@ impl Engine {
         let burst_hint = frames.map(|f| f as f64).or(seconds.map(|sec| sec * cam.fps.max(1.0)));
         let cap = self.size_buffer(frame_bytes, burst_hint);
         let kind = if interval.is_some() { "burst" } else { "seq" };
-        self.status.capture.stopped_early = None;
-        self.status.capture.frames_lost = None;
+        self.out.status.capture.stopped_early = None;
+        self.out.status.capture.frames_lost = None;
         self.event("capture_start", json!({ "kind": "sequence" }));
         self.plan.last_capture = Some(rs.clone());
-        self.job = Job::Capture(Box::new(CaptureJob {
+        self.capture.job = Job::Capture(Box::new(CaptureJob {
             lanes: None,
             name: name.filter(|n| !n.trim().is_empty()).or_else(|| self.default_file_name()).unwrap_or_default(),
             kind,
@@ -182,10 +182,10 @@ impl Engine {
             wheel_wait: None,
             turn_skip: 0,
         }));
-        self.status.capture.dropped = 0;
+        self.out.status.capture.dropped = 0;
         self.reset_pulse_counts();
         self.set_capture(if interval.is_some() { "bursts" } else { "sequence" }, "starting", frames);
-        self.status.capture.bursts_total = total_bursts;
+        self.out.status.capture.bursts_total = total_bursts;
         self.begin_plan(rs, total_bursts, None, start);
         Ok(json!({ "buffer_frames": cap, "fits_in_buffer": frames.map_or(true, |f| f as usize <= cap) }))
     }
@@ -234,7 +234,7 @@ impl Engine {
             Some("drop") => true,
             Some(o) => return Err(crate::msg::keyed("error.unknown_buffer_policy_use_wait_or", &[("o", o.to_string())])),
         };
-        let cam = self.status.camera.as_ref().ok_or("no camera open")?;
+        let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
         if cam.width == 0 {
             return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
         }
@@ -254,11 +254,11 @@ impl Engine {
         let lanes_dir = dir.clone();
         let total = cycles.map(|c| c * lanes.len() as u32);
         let n_lanes = lanes.len();
-        self.status.capture.stopped_early = None;
-        self.status.capture.frames_lost = None;
+        self.out.status.capture.stopped_early = None;
+        self.out.status.capture.frames_lost = None;
         self.event("capture_start", json!({ "kind": "lanes" }));
         self.plan.last_capture = Some(rs.clone());
-        self.job = Job::Capture(Box::new(CaptureJob {
+        self.capture.job = Job::Capture(Box::new(CaptureJob {
             lanes: Some(Lanes { specs: lanes, dir, original, cycle_interval: cycle_interval_s.map(Duration::from_secs_f64), cycle_started: Instant::now(), current: 0, skip: 0 }),
             name: name.filter(|n| !n.trim().is_empty()).or_else(|| self.default_file_name()).unwrap_or_default(),
             kind: kind_label,
@@ -289,15 +289,15 @@ impl Engine {
             wheel_wait: None,
             turn_skip: 0,
         }));
-        self.status.capture.dropped = 0;
+        self.out.status.capture.dropped = 0;
         self.reset_pulse_counts();
         self.set_capture("bursts", "starting", None);
-        self.status.capture.bursts_total = total;
+        self.out.status.capture.bursts_total = total;
         self.begin_plan(rs, total, Some(lanes_dir), start);
         Ok(json!({ "lanes": n_lanes, "buffer_frames": cap }))
     }
     pub(super) fn cmd_capture_pause(&mut self) -> Reply {
-        if !matches!(self.job, Job::Capture(_)) {
+        if !matches!(self.capture.job, Job::Capture(_)) {
             return Err(crate::msg::keyed("error.only_a_running_sequence_or_lane", &[]));
         }
         // the burst that is cut off stays as it is; the numbering carries on after it and the name does not change (issue #299)
@@ -324,21 +324,21 @@ impl Engine {
         // a stop by the user is final: nothing of the plan is kept or resumed, a pending resume included
         let was_pending = self.plan.seq_pending.take().is_some();
         self.clear_plan();
-        if was_pending && matches!(self.job, Job::Idle) && self.draining.is_none() && self.stack_jobs.is_empty() {
+        if was_pending && matches!(self.capture.job, Job::Idle) && self.capture.draining.is_none() && self.after.jobs.is_empty() {
             self.event("sequence_resume_cancelled", json!({ "by": "stop" }));
             return Ok(json!({ "resume_cancelled": true }));
         }
         self.flip.resume_after_flip = None;
         self.plan.resume_at = None;
-        if matches!(self.job, Job::Idle) {
+        if matches!(self.capture.job, Job::Idle) {
             // nothing is capturing, but the buffer may still be written or stacks running: Stop then means "no new bursts" (cancelled
             // above) and the engine reports what it waits for; nothing is discarded
-            if self.draining.is_none() && self.stack_jobs.is_empty() {
+            if self.capture.draining.is_none() && self.after.jobs.is_empty() {
                 return Err(crate::msg::keyed("error.nothing_is_being_captured", &[]));
             }
-            let first = self.stopping_since.is_none();
+            let first = self.capture.stopping_since.is_none();
             self.begin_stopping();
-            return Ok(json!({ "already_stopped": !first, "waiting": true, "writing_frames": self.draining.as_ref().map(|d| d.queued()), "stacks_pending": self.stack_jobs.len() }));
+            return Ok(json!({ "already_stopped": !first, "waiting": true, "writing_frames": self.capture.draining.as_ref().map(|d| d.queued()), "stacks_pending": self.after.jobs.len() }));
         }
         self.plan.last_capture = None;
         self.flip.resume_after_flip = None;
@@ -360,7 +360,7 @@ impl Engine {
         crate::config::set(self.storage.config_file(), "sequence_resume", v)?;
         if !self.plan.seq_on {
             self.plan.seq_pending = None;
-            if !matches!(self.job, Job::Capture(_)) { self.clear_plan(); }
+            if !matches!(self.capture.job, Job::Capture(_)) { self.clear_plan(); }
         }
         Ok(json!({ "enabled": self.plan.seq_on, "window_min": self.plan.seq_window_min }))
     }
@@ -410,13 +410,13 @@ impl Engine {
             let dir = self.storage.dir();
             skyctl_capture::direct_io_supported(&dir).map_err(|e| format!("this drive does not allow direct writes: {e}"))?;
         }
-        self.direct_io = enabled;
+        self.capture.direct_io = enabled;
         crate::config::set(self.storage.config_file(), "direct_io", json!(enabled))?;
-        self.status.capture.direct_io = self.direct_io_state(None);
-        Ok(json!({ "direct_io": self.status.capture.direct_io }))
+        self.out.status.capture.direct_io = self.direct_io_state(None);
+        Ok(json!({ "direct_io": self.out.status.capture.direct_io }))
     }
     pub(super) fn cmd_set_after_burst(&mut self, patch: Value) -> Reply {
-        let mut a = self.after.clone();
+        let mut a = self.after.state.clone();
         if let Some(m) = patch["mode"].as_str() {
             a.mode = AfterMode::from_id(m).ok_or("mode must be video, video_stack, stack_only or best_frames")?;
         }
@@ -428,19 +428,19 @@ impl Engine {
                 *field = x;
             }
         }
-        if matches!(a.mode, AfterMode::StackOnly | AfterMode::BestFrames) && !self.bridge.connected() {
+        if matches!(a.mode, AfterMode::StackOnly | AfterMode::BestFrames) && !self.capture.bridge.connected() {
             return Err(crate::msg::keyed("error.no_stacker", &[]));
         }
         crate::config::set(self.storage.config_file(), "after_burst", a.to_json())?;
-        self.after = a;
-        self.event("after_burst_set", self.after.to_json());
-        Ok(self.after.to_json())
+        self.after.state = a;
+        self.event("after_burst_set", self.after.state.to_json());
+        Ok(self.after.state.to_json())
     }
     pub(super) fn cmd_set_buffer(&mut self, mb: u64) -> Reply {
         if !(64..=8192).contains(&mb) {
             return Err(crate::msg::keyed("error.buffer_must_be_between_64_and", &[]));
         }
-        self.buffer_mb = mb;
+        self.capture.buffer_mb = mb;
         crate::config::set(self.storage.config_file(), "capture", json!({ "buffer_mb": mb }))?;
         Ok(json!({}))
     }
@@ -449,7 +449,7 @@ impl Engine {
             return Err(crate::msg::keyed("error.mask_scale_must_be_0_8", &[]));
         }
         {
-            let mut c = self.corona.lock().unwrap();
+            let mut c = self.out.corona.lock().unwrap();
             c.enabled = enabled;
             c.scale = scale;
         }
@@ -458,72 +458,72 @@ impl Engine {
     }
     pub(super) fn cmd_set_focus(&mut self, enabled: bool, reset: bool) -> Reply {
         if enabled {
-            if self.camera.is_none() {
+            if self.cam.camera.is_none() {
                 return Err(crate::msg::keyed("error.no_camera_open", &[]));
             }
             if reset || self.focus.state.is_none() {
                 let now = Instant::now();
                 self.focus.state = Some(FocusState { started: now, last_scored: now - Duration::from_secs(1), burst_started: now, burst: vec![], live: None, history: vec![], window: None });
             }
-            self.status.focus = FocusStatus { enabled: true, ..Default::default() };
+            self.out.status.focus = FocusStatus { enabled: true, ..Default::default() };
             self.publish();
         } else {
             self.focus.state = None;
-            self.status.focus = FocusStatus::default();
+            self.out.status.focus = FocusStatus::default();
             self.publish();
         }
         Ok(json!({}))
     }
     pub(super) fn cmd_set_manual_exposure(&mut self, enabled: bool) -> Reply {
-        let cam_open = self.camera.is_some();
+        let cam_open = self.cam.camera.is_some();
         if enabled && cam_open && (self.tracker.is_some() || !matches!(self.guide, GuideState::Off)) {
             return Err(crate::msg::keyed("error.tracking_and_guiding_need_the_live", &[]));
         }
-        self.manual_exposure = enabled && cam_open;
-        self.expose_pending = false;
-        self.last_frame = None; // the picture of the last exposure is what a plate solve and Save use: not one from the live view before
-        if let Some(c) = self.camera.as_mut() { c.halt_stream(); }
-        self.frame_wait = Instant::now();
-        Ok(json!({ "manual_exposure": self.manual_exposure }))
+        self.cam.manual_exposure = enabled && cam_open;
+        self.cam.expose_pending = false;
+        self.cam.last_frame = None; // the picture of the last exposure is what a plate solve and Save use: not one from the live view before
+        if let Some(c) = self.cam.camera.as_mut() { c.halt_stream(); }
+        self.cam.frame_wait = Instant::now();
+        Ok(json!({ "manual_exposure": self.cam.manual_exposure }))
     }
     pub(super) fn cmd_save_last_exposure(&mut self, format: Option<String>) -> Reply {
-        if !self.manual_exposure { return Err(crate::msg::keyed("error.this_saves_the_picture_of_the", &[])); }
+        if !self.cam.manual_exposure { return Err(crate::msg::keyed("error.this_saves_the_picture_of_the", &[])); }
         let fits = match format.as_deref() {
             None | Some("fits") => true,
             Some("png") => false,
             Some(o) => return Err(crate::msg::keyed("error.unknown_format_use_fits_or_png", &[("o", o.to_string())])),
         };
-        let frame = self.last_frame.clone().ok_or("no picture yet: press Expose first")?;
+        let frame = self.cam.last_frame.clone().ok_or("no picture yet: press Expose first")?;
         self.require_capture_ready()?;
-        self.job = Job::Single { stem: self.new_stem("exposure", None), fits };
+        self.capture.job = Job::Single { stem: self.new_stem("exposure", None), fits };
         self.set_capture("single", "saving the last exposure", None);
         let mean = frame.mean_fraction();
         self.step_job(frame, mean);
         Ok(json!({}))
     }
     pub(super) fn cmd_expose(&mut self) -> Reply {
-        if self.camera.is_none() { return Err(crate::msg::keyed("error.no_camera_open", &[])); }
-        if !self.manual_exposure { return Err(crate::msg::keyed("error.long_exposure_mode_is_off_the", &[])); }
-        if !matches!(self.job, Job::Idle) { return Err(crate::msg::keyed("error.a_recording_is_running", &[])); }
-        if self.expose_pending { return Ok(json!({ "exposing": true })); }
-        if let Some(c) = self.camera.as_mut() { c.halt_stream(); } // a fresh exposure, started now
-        self.expose_pending = true;
-        self.frame_wait = Instant::now();
+        if self.cam.camera.is_none() { return Err(crate::msg::keyed("error.no_camera_open", &[])); }
+        if !self.cam.manual_exposure { return Err(crate::msg::keyed("error.long_exposure_mode_is_off_the", &[])); }
+        if !matches!(self.capture.job, Job::Idle) { return Err(crate::msg::keyed("error.a_recording_is_running", &[])); }
+        if self.cam.expose_pending { return Ok(json!({ "exposing": true })); }
+        if let Some(c) = self.cam.camera.as_mut() { c.halt_stream(); } // a fresh exposure, started now
+        self.cam.expose_pending = true;
+        self.cam.frame_wait = Instant::now();
         Ok(json!({ "exposing": true }))
     }
     pub(super) fn cmd_set_session_log(&mut self, enabled: bool, frame_every_s: Option<f64>) -> Reply {
         if enabled {
             let dir = self.storage.dir().join("logs");
-            self.slog.start(&dir, frame_every_s)?;
+            self.hk.slog.start(&dir, frame_every_s)?;
         } else {
-            self.slog.stop();
+            self.hk.slog.stop();
         }
         self.eclipse.trace_by_us = false; // the owner's choice from here on
         Ok(json!({}))
     }
     pub(super) fn cmd_set_startup(&mut self, enabled: bool) -> Reply {
-        self.startup.enabled = enabled;
-        self.auto_until = None;
+        self.cam.startup.enabled = enabled;
+        self.cam.auto_until = None;
         self.save_startup();
         Ok(json!({}))
     }
@@ -544,7 +544,7 @@ impl Engine {
     }
     pub(super) fn cmd_set_cooler_off_when_done(&mut self, enabled: bool) -> Reply {
         if enabled {
-            if !self.status.camera.as_ref().is_some_and(|c| c.cooler.available) {
+            if !self.out.status.camera.as_ref().is_some_and(|c| c.cooler.available) {
                 return Err(crate::msg::keyed("error.the_open_camera_has_no_cooler", &[]));
             }
             self.power.cooler_off_armed = Some(Instant::now());

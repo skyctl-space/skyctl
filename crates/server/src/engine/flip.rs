@@ -102,7 +102,7 @@ impl Engine {
         // centre, and it is the mount that stops tracking and flips at its meridian); the Sun's, when the mount does not say where it points.
         // (a mount that has not been read yet is waited for: the position cannot be recorded without it either)
         if self.mnt.pointing.is_none() { return; }
-        let Some(mins) = self.mount_meridian().map(|v| v.1).or_else(|| self.status.flip_target.as_ref().map(|k| k.minutes_to_meridian)) else { return };
+        let Some(mins) = self.mount_meridian().map(|v| v.1).or_else(|| self.out.status.flip_target.as_ref().map(|k| k.minutes_to_meridian)) else { return };
         if self.flip.state.is_some() {
             self.flip.started_at = Some(self.flip.started_at.unwrap_or_else(Instant::now));
         }
@@ -131,7 +131,7 @@ impl Engine {
             return;
         }
         let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-        if self.flip.auto_pre.is_none() && mins <= self.flip.auto.record_min && self.mnt.tracking && self.status.sun.is_some() {
+        if self.flip.auto_pre.is_none() && mins <= self.flip.auto.record_min && self.mnt.tracking && self.out.status.sun.is_some() {
             match self.snapshot_pre(now_unix) {
                 Ok(pre) => {
                     log::info!("auto flip: recorded the position {mins:.1} min before the meridian");
@@ -144,7 +144,7 @@ impl Engine {
                         self.flip.last_auto_warn = Some(Instant::now());
                         log::warn!("auto flip: cannot record the position: {e}");
                         self.event("auto_flip_record_failed", json!({ "why": e, "minutes_to_meridian": mins }));
-                        self.status.error = Some(crate::msg::keyed("error.automatic_meridian_flip_cannot_record_the", &[("e", e.to_string())]));
+                        self.out.status.error = Some(crate::msg::keyed("error.automatic_meridian_flip_cannot_record_the", &[("e", e.to_string())]));
                     }
                 }
             }
@@ -153,9 +153,9 @@ impl Engine {
         if !(mins <= -self.flip.auto.flip_min || stopped_by_mount) {
             return;
         }
-        if !matches!(self.job, Job::Idle) {
+        if !matches!(self.capture.job, Job::Idle) {
             // pause the recording: it starts again by itself once the flip is done
-            if matches!(self.job, Job::Capture(_)) && self.flip.resume_after_flip.is_none() {
+            if matches!(self.capture.job, Job::Capture(_)) && self.flip.resume_after_flip.is_none() {
                 // the burst that is cut off stays as it is, the numbering carries on after it and the name does not change (no "-after-flip")
                 if let Some((spec, mut start)) = self.continuation() {
                     start.after = "flip";
@@ -180,7 +180,7 @@ impl Engine {
                 log::info!("auto flip: started {mins:.1} min past the mount's meridian (try {attempt})");
                 self.event("auto_flip_started", json!({ "mount_min_to_meridian": mins, "attempt": attempt }));
             }
-            Err(e) => self.status.error = Some(crate::msg::keyed("error.automatic_meridian_flip", &[("e", e.to_string())])),
+            Err(e) => self.out.status.error = Some(crate::msg::keyed("error.automatic_meridian_flip", &[("e", e.to_string())])),
         }
         self.flip.is_auto = false;
         self.flip.auto_done = true;
@@ -191,7 +191,7 @@ impl Engine {
         self.flip.resume_after_flip = None;
         self.plan.resume_at = None;
         if self.flip.state.take().is_some() {
-            self.status.flip = None;
+            self.out.status.flip = None;
             if let Some(l) = self.flip.last_flip.as_mut() {
                 l["result"] = json!(format!("cancelled: {why}"));
             }
@@ -297,14 +297,14 @@ impl Engine {
                 self.notice_key("warning", "notice.meridian_flip_afterwards", &[("result", result.to_string()), ("summary", summary.to_string())]);
             }
         }
-        self.status.flip = None;
+        self.out.status.flip = None;
         if retry { return; } // the recording stays paused until the flip works
         if self.flip.resume_after_flip.is_some() {
             if !gave_up && self.flip.last_flip.as_ref().and_then(|l| l.get("result")).and_then(|r| r.as_str()).is_some_and(|r| r.starts_with("done")) {
                 self.plan.resume_at = Some(Instant::now() + Duration::from_secs(5)); // let the mount and guiding settle first
             } else {
                 self.flip.resume_after_flip = None;
-                self.status.error = Some(crate::msg::keyed("error.the_meridian_flip_did_not_finish", &[("noun", self.noun_term())]));
+                self.out.status.error = Some(crate::msg::keyed("error.the_meridian_flip_did_not_finish", &[("noun", self.noun_term())]));
             }
         }
     }
@@ -320,7 +320,7 @@ impl Engine {
         let noun_term = self.noun_term();
         let plan_inputs = self.flip.state.as_ref().filter(|f| f.phase == "settling" && f.search.is_none()).map(|_| self.flip_search_plan());
         let test_level = self.flip.test_level;
-        let level_now = test_level.unwrap_or(self.last_mean);
+        let level_now = test_level.unwrap_or(self.cam.last_mean);
         let Some(f) = self.flip.state.as_mut() else { return };
         if f.last_check.elapsed() < Duration::from_secs(1) {
             return;
@@ -337,10 +337,10 @@ impl Engine {
                 offsets: q.steps.iter().map(|p| [r(p.0), r(p.1)]).collect(),
             }
         });
-        self.status.flip = Some(FlipStatus { phase: f.phase, elapsed_s: elapsed.as_secs_f64(), detail, auto: f.auto, guiding_was_on: f.was_guiding, search });
+        self.out.status.flip = Some(FlipStatus { phase: f.phase, elapsed_s: elapsed.as_secs_f64(), detail, auto: f.auto, guiding_was_on: f.was_guiding, search });
         if elapsed > Duration::from_secs(1500) {
             self.finish_flip("gave up after 25 minutes".into(), None);
-            self.status.error = Some(crate::msg::keyed("error.meridian_flip_assist_timed_out", &[]));
+            self.out.status.error = Some(crate::msg::keyed("error.meridian_flip_assist_timed_out", &[]));
             return;
         }
         match f.phase {
@@ -360,7 +360,7 @@ impl Engine {
                             self.mnt.rate_source = RateSource::Set;
                             self.mnt.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
                         }
-                        Err(e) => self.status.error = Some(format!("flip: arrived, but {} tracking could not be switched on: {e}", rate_word(rate))),
+                        Err(e) => self.out.status.error = Some(format!("flip: arrived, but {} tracking could not be switched on: {e}", rate_word(rate))),
                     }
                     f.phase = "settling";
                 }
@@ -368,7 +368,7 @@ impl Engine {
             "settling" => {
                 // let the mount and the image settle, then look for the Sun
                 if f.slew_done_at.is_some_and(|t| t.elapsed() >= Duration::from_secs(6)) {
-                    let (w, h) = (self.status.camera.as_ref().map(|c| c.width as f64).unwrap_or(0.0), self.status.camera.as_ref().map(|c| c.height as f64).unwrap_or(0.0));
+                    let (w, h) = (self.out.status.camera.as_ref().map(|c| c.width as f64).unwrap_or(0.0), self.out.status.camera.as_ref().map(|c| c.height as f64).unwrap_or(0.0));
                     let g = |k: &str| f.pre.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
                     let before = Vec2::new(g("sun_x"), g("sun_y"));
                     if !in_view {
@@ -387,7 +387,7 @@ impl Engine {
                             f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                             self.finish_flip(format!("the {} is not in view after the flip: put it back in its framing by hand, then press Hold position (the recording was not resumed)", noun), None);
                         }
-                    } else if let Some(sun) = self.status.sun.as_ref() {
+                    } else if let Some(sun) = self.out.status.sun.as_ref() {
                         f.not_in_view_since = None;
                         if (w - g("frame_w")).abs() > 1.0 || (h - g("frame_h")).abs() > 1.0 {
                             self.finish_flip("the frame size changed since the position was recorded".into(), None);
@@ -402,7 +402,7 @@ impl Engine {
                             match cal {
                                 None => self.finish_flip(format!("the mount {} but there is no guiding calibration: frame the {} by hand and calibrate", if rotated { "turned over" } else { "did not turn over" }, noun), None),
                                 Some(cal) => {
-                                    self.status.guiding.target = Some((target.x, target.y));
+                                    self.out.status.guiding.target = Some((target.x, target.y));
                                     self.guide = GuideState::Guiding(Guider::new(target, cal, gp));
                                     self.drift_model.clear();
                                     self.dead = None;
@@ -573,7 +573,7 @@ impl Engine {
                     _ if self.cal_generation != f.cal_gen => {
                         let (Some(cal), Some((t, _))) = (self.calibration, f.centre) else { return self.finish_flip("recalibrated, but the target is unknown".into(), None) };
                         let target = Vec2::new(t.0, t.1);
-                        self.status.guiding.target = Some(t);
+                        self.out.status.guiding.target = Some(t);
                         self.guide = GuideState::Guiding(Guider::new(target, cal, gp));
                         self.drift_model.clear();
                         self.dead = None;
@@ -581,16 +581,16 @@ impl Engine {
                         f.phase = "re-centring";
                     }
                     _ => {
-                        self.status.error = Some(crate::msg::keyed("error.flip_recalibration_failed_guiding_is_off", &[]));
+                        self.out.status.error = Some(crate::msg::keyed("error.flip_recalibration_failed_guiding_is_off", &[]));
                         self.finish_flip(format!("the {} is back at its place but the recalibration failed, so guiding is off", self.noun()), None);
                     }
                 }
             }
             phase => {
                 // centring / re-centring: done when the averaged error stays small for a few seconds
-                let small = self.status.guiding.error_px.is_some_and(|e| e < (self.guide_params.deadband_px * 2.0).max(4.0));
+                let small = self.out.status.guiding.error_px.is_some_and(|e| e < (self.guide_params.deadband_px * 2.0).max(4.0));
                 if !matches!(self.guide, GuideState::Guiding(_)) {
-                    return self.finish_flip("guiding stopped during centring".into(), self.status.guiding.error_px);
+                    return self.finish_flip("guiding stopped during centring".into(), self.out.status.guiding.error_px);
                 }
                 if in_view {
                     f.not_in_view_since = None;
@@ -603,11 +603,11 @@ impl Engine {
                     let t = *f.good_since.get_or_insert_with(Instant::now);
                     if t.elapsed() >= Duration::from_secs(4) {
                         let turned = f.centre.map(|c| c.1).unwrap_or(false);
-                        let err = self.status.guiding.error_px;
+                        let err = self.out.status.guiding.error_px;
                         if phase == "centring" && f.was_guiding {
                             f.cal_gen = self.cal_generation;
                             f.phase = "recalibrating";
-                            self.status.guiding.error_px = None;
+                            self.out.status.guiding.error_px = None;
                             self.begin_calibration();
                             return;
                         }
@@ -617,7 +617,7 @@ impl Engine {
                 } else {
                     f.good_since = None;
                     if elapsed > Duration::from_secs(900) {
-                        let e = self.status.guiding.error_px;
+                        let e = self.out.status.guiding.error_px;
                         self.finish_flip(format!("could not bring the {} back within the time limit: check the calibration", noun), e);
                     }
                 }
@@ -645,8 +645,8 @@ impl Engine {
     pub(super) fn flip_search_plan(&self) -> (Vec<(f64, f64)>, f64, f64) {
         let pre = self.flip.state.as_ref().map(|f| &f.pre);
         let g = |k: &str| pre.and_then(|p| p.get(k)).and_then(|v| v.as_f64());
-        let disc_arcsec = self.status.optics.target_radius_arcsec.filter(|r| *r > 0.0);
-        let scale = self.status.optics.scale_arcsec_per_px.filter(|s| *s > 0.0).or_else(|| disc_arcsec.zip(g("sun_radius")).filter(|(_, px)| *px > 0.0).map(|(a, px)| a / px));
+        let disc_arcsec = self.out.status.optics.target_radius_arcsec.filter(|r| *r > 0.0);
+        let scale = self.out.status.optics.scale_arcsec_per_px.filter(|s| *s > 0.0).or_else(|| disc_arcsec.zip(g("sun_radius")).filter(|(_, px)| *px > 0.0).map(|(a, px)| a / px));
         let frame = scale.zip(g("frame_w")).zip(g("frame_h")).map(|((sc, w), h)| (w * sc / 3600.0, h * sc / 3600.0));
         let geo = crate::flipsearch::Geometry::new(frame, disc_arcsec.map(|a| a / 3600.0));
         let other = self.pointing_side().and_then(|cur| match cur { crate::calstore::Side::East => self.pointing.store.east, crate::calstore::Side::West => self.pointing.store.west }).map(|o| (o.dra_deg, o.ddec_deg));

@@ -79,6 +79,32 @@ GROUPS = {
         ("keep_cal_frames", "keep_frames"), ("flat", "flat"), ("master_keys", "master_keys"), ("pending_cal", "pending"),
         ("pending_cal_at", "pending_at"), ("cal_camera", "camera"), ("uncalibrated_warned", "uncalibrated_warned"),
         ("no_library_noted", "no_library_noted")]),
+    "camera": ("CameraUnit", "cam", [
+        ("drivers", "drivers"), ("camera", "camera"), ("sky", "sky"), ("camera_controls", "controls"), ("controls_dirty", "controls_dirty"),
+        ("auto_until", "auto_until"), ("last_auto_try", "last_auto_try"), ("camera_pixel_um", "pixel_um"), ("optics", "optics"),
+        ("setups", "setups"), ("startup", "startup"), ("last_analysis", "last_analysis"), ("last_mean", "last_mean"),
+        ("last_frame", "last_frame"), ("frame_wait", "frame_wait"), ("manual_exposure", "manual_exposure"),
+        ("expose_pending", "expose_pending"), ("last_frame_saved", "last_frame_saved"), ("analysis_n", "analysis_n"),
+        ("last_frame_work", "last_frame_work"), ("last_gap_event", "last_gap_event"), ("frame_since_open", "frame_since_open"),
+        ("empty_opens", "empty_opens"), ("camera_gave_up", "camera_gave_up"), ("sim_silent", "sim_silent"),
+        ("last_frame_at", "last_frame_at"), ("last_temp", "last_temp"), ("fps_ema", "fps_ema"), ("rate_meter", "rate_meter"),
+        ("last_preview", "last_preview")]),
+    "capture": ("CaptureUnit", "capture", [
+        ("job", "job"), ("draining", "draining"), ("draining_no", "draining_no"), ("close_when_stacked", "close_when_stacked"),
+        ("bridge", "bridge"), ("direct_io", "direct_io"), ("stopping_since", "stopping_since"), ("job_no", "job_no"),
+        ("sink_counter", "sink_counter"), ("ring_sent", "ring_sent"), ("buffer_mb", "buffer_mb"), ("buffer_cap", "buffer_cap"),
+        ("last_disk_mb_s", "last_disk_mb_s"), ("state_file", "state_file")]),
+    "after": ("AfterBurstUnit", "after", [
+        ("after", "state"), ("stack_jobs", "jobs"), ("stack_s_per_frame", "s_per_frame"), ("stacked_count", "stacked"),
+        ("last_stack_note", "last_note")]),
+    "hk": ("Housekeeping", "hk", [
+        ("alog", "alog"), ("slog", "slog"), ("journal", "journal"), ("heartbeat", "heartbeat"), ("last_prune", "last_prune"),
+        ("notice_id", "notice_id"), ("mem_at", "mem_at"), ("low_mem_noticed", "low_mem_noticed"), ("mem_event_at", "mem_event_at"),
+        ("catalog_written", "catalog_written"), ("catalog_pending", "catalog_pending"), ("drive_link", "drive_link"),
+        ("usb_events", "usb_events"), ("last_publish", "last_publish")]),
+    "out": ("StatusOut", "out", [
+        ("status", "status"), ("status_tx", "status_tx"), ("preview_tx", "preview_tx"), ("corona", "corona"),
+        ("peak_stretch", "peak_stretch"), ("colour", "colour"), ("demand", "demand")]),
 }
 
 

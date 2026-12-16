@@ -178,17 +178,17 @@ impl Engine {
         let Some(w) = self.wheel.wheel.as_ref() else { return };
         if w.driver == "simulator" { return; }
         let now = (Some((w.driver.clone(), w.id.clone())), w.dev.identity());
-        if (self.startup.filter_wheel.clone(), self.startup.filter_wheel_identity.clone()) != now {
-            self.startup.filter_wheel = now.0;
-            self.startup.filter_wheel_identity = now.1;
+        if (self.cam.startup.filter_wheel.clone(), self.cam.startup.filter_wheel_identity.clone()) != now {
+            self.cam.startup.filter_wheel = now.0;
+            self.cam.startup.filter_wheel_identity = now.1;
             self.save_startup();
         }
     }
 
     pub(super) fn cmd_close_filter_wheel(&mut self) -> Reply {
         self.close_wheel();
-        self.startup.filter_wheel = None; // closing on purpose: do not reopen it by itself
-        self.startup.filter_wheel_identity = None;
+        self.cam.startup.filter_wheel = None; // closing on purpose: do not reopen it by itself
+        self.cam.startup.filter_wheel_identity = None;
         self.save_startup();
         Ok(json!({}))
     }
@@ -358,12 +358,12 @@ impl Engine {
     pub(super) fn close_wheel(&mut self) {
         self.wheel.wheel = None;
         self.wheel.settings = WheelSettings::default(); // the next wheel loads its own
-        self.status.filter_wheel = None;
+        self.out.status.filter_wheel = None;
     }
 
     pub(super) fn refresh_wheel_status(&mut self) {
         let names = &self.wheel.settings.names;
-        self.status.filter_wheel = self.wheel.wheel.as_ref().map(|w| {
+        self.out.status.filter_wheel = self.wheel.wheel.as_ref().map(|w| {
             let slots = w.dev.slots();
             crate::status::FilterWheelStatus {
                 driver: w.driver.clone(),
@@ -391,10 +391,10 @@ impl Engine {
     /// Reads the wheel (four times a second while it turns, every three seconds otherwise) and publishes what changed.
     pub(super) fn poll_wheel(&mut self) {
         let Some(w) = self.wheel.wheel.as_mut() else {
-            if self.startup.enabled && self.wheel.last_try.elapsed() >= Duration::from_secs(5) {
+            if self.cam.startup.enabled && self.wheel.last_try.elapsed() >= Duration::from_secs(5) {
                 self.wheel.last_try = Instant::now();
-                if let Some((driver, id)) = self.startup.filter_wheel.clone() {
-                    let want = self.startup.filter_wheel_identity.clone();
+                if let Some((driver, id)) = self.cam.startup.filter_wheel.clone() {
+                    let want = self.cam.startup.filter_wheel_identity.clone();
                     if self.open_wheel_matching(&driver, &id, want.as_deref()).is_ok() {
                         self.remember_wheel(); // it may have another id now
                         self.publish();

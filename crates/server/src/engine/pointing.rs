@@ -111,13 +111,13 @@ impl Engine {
         let moving = self.mnt.state.slewing == Some(true) || self.goto.state.is_some() || self.flip.state.is_some() || self.pulsing
             || now < self.pulse_settle_until || now < self.pad.manual_slew_until || matches!(self.guide, GuideState::Calibrating(_));
         if moving { return Err(crate::msg::keyed("error.the_mount_is_moving_learn_it", &[])); }
-        if self.status.mount.as_ref().is_some_and(|ms| ms.at_home == Some(true) || matches!(ms.park, Some(ParkState::Parked) | Some(ParkState::Parking))) {
+        if self.out.status.mount.as_ref().is_some_and(|ms| ms.at_home == Some(true) || matches!(ms.park, Some(ParkState::Parked) | Some(ParkState::Parking))) {
             return Err(crate::msg::keyed("error.the_mount_is_at_home_or", &[]));
         }
         if !force && !self.mnt.tracking { return Err(crate::msg::keyed("error.the_mount_is_not_tracking", &[])); }
         if self.target_body().is_none() { return Err(crate::msg::keyed("error.choose_the_sun_moon_or_planet", &[])); }
-        let loc = self.status.sun.as_ref().filter(|_| !self.sun_held).ok_or("the object is not found in the picture")?;
-        if !force && self.status.tracking.as_ref().map_or(true, |t| t.lost) { return Err(crate::msg::keyed("error.the_target_is_lost", &[])); }
+        let loc = self.out.status.sun.as_ref().filter(|_| !self.sun_held).ok_or("the object is not found in the picture")?;
+        if !force && self.out.status.tracking.as_ref().map_or(true, |t| t.lost) { return Err(crate::msg::keyed("error.the_target_is_lost", &[])); }
         let g = self.region_geometry().ok_or("no camera open")?;
         let (sw, sh) = (g.sensor_w, g.sensor_h);
         let p = g.to_sensor(loc.pos);

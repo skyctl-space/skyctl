@@ -98,13 +98,13 @@ impl Engine {
     }
 
     pub(super) fn simulated_camera(&self) -> bool {
-        self.status.camera.as_ref().map(|c| c.driver.as_str()) == Some("simulator")
+        self.out.status.camera.as_ref().map(|c| c.driver.as_str()) == Some("simulator")
     }
 
     /// The height of the sensor in mm: the open camera's own, else the setting.
     fn sensor_height_mm(&self) -> f64 {
-        let cam_h = self.status.roi.as_ref().map(|r| r.sensor_height as f64).or_else(|| self.status.camera.as_ref().map(|c| c.height as f64));
-        match (cam_h, self.status.optics.pixel_size_um) {
+        let cam_h = self.out.status.roi.as_ref().map(|r| r.sensor_height as f64).or_else(|| self.out.status.camera.as_ref().map(|c| c.height as f64));
+        match (cam_h, self.out.status.optics.pixel_size_um) {
             (Some(h), Some(px)) if h > 0.0 && px > 0.0 => h * px / 1000.0,
             _ => self.solve.settings.sensor_height_mm,
         }
@@ -117,7 +117,7 @@ impl Engine {
 
     /// The height of the picture on the screen in arcminutes, when the optical setup gives a scale.
     fn picture_field_arcmin(&self) -> Option<f64> {
-        let (scale, h) = (self.status.optics.scale_arcsec_per_px?, self.last_frame.as_ref()?.height as f64);
+        let (scale, h) = (self.out.status.optics.scale_arcsec_per_px?, self.cam.last_frame.as_ref()?.height as f64);
         Some(scale * h / 60.0)
     }
 
@@ -152,7 +152,7 @@ impl Engine {
             Some(format!("No index files for a picture {:.0}′ high are installed: More, Plate solving", field.unwrap_or(0.0)))
         } else { None };
         let plan = self.solver_plan();
-        self.status.solver = SolverStatus {
+        self.out.status.solver = SolverStatus {
             program: self.solve.program.is_some(),
             settings: self.solve.settings.clone(),
             plan,
@@ -174,9 +174,9 @@ impl Engine {
     }
 
     pub(super) fn step_solver_data(&mut self) {
-        let recording = matches!(self.job, Job::Capture(_) | Job::Darks(_) | Job::Flats(_) | Job::Prominence(_));
+        let recording = matches!(self.capture.job, Job::Capture(_) | Job::Darks(_) | Job::Flats(_) | Job::Prominence(_));
         self.solve.dl.set_paused(recording);
-        let was = self.status.solver.download.clone();
+        let was = self.out.status.solver.download.clone();
         let now = self.solve.dl.state();
         if was != now && (was.running != now.running || was.paused != now.paused || was.files_done != now.files_done || was.error != now.error) {
             if was.running && !now.running {
@@ -194,7 +194,7 @@ impl Engine {
         self.solve.settings = s;
         self.refresh_solver_status(true);
         self.publish();
-        Ok(json!({ "plan": self.status.solver.plan }))
+        Ok(json!({ "plan": self.out.status.solver.plan }))
     }
 
     pub(super) fn cmd_solver_download(&mut self, action: &str) -> Reply {
@@ -224,7 +224,7 @@ impl Engine {
     /// from the optical setup (focal length, pixel size, binning) and from the scale a plate solve measured, when the two differ both are covered.
     /// None when the optics are not known: no scale range.
     fn solve_scale_range(&self, halved: bool) -> Option<(f64, f64)> {
-        let o = &self.status.optics;
+        let o = &self.out.status.optics;
         let k = if halved { 2.0 } else { 1.0 };
         let scales: Vec<f64> = [o.scale_arcsec_per_px, o.measured_scale_arcsec_px].into_iter().flatten().map(|s| s * k).collect();
         platesolve::scale_range(&scales)
@@ -233,16 +233,16 @@ impl Engine {
     /// What a solve was given, for the `plate_solve` records: the camera's model (never its serial number), the optical setup's name, the scale range
     /// handed to the solver (arcseconds per pixel of the picture it saw) and the kind of search. No place, no serial number.
     fn solve_context(&self, has_position: bool, scale: Option<(f64, f64)>, blind_asked: bool) -> serde_json::Value {
-        let camera = self.status.camera.as_ref().map(|c| model_only(&c.name));
+        let camera = self.out.status.camera.as_ref().map(|c| model_only(&c.name));
         let search = if !has_position { "whole_sky" } else if scale.is_some() { "near_mount_then_whole_sky" } else { "near_mount_wider_then_whole_sky" };
-        json!({ "camera": camera, "setup": self.status.optics.setup.active, "scale_low_arcsec_px": scale.map(|s| s.0), "scale_high_arcsec_px": scale.map(|s| s.1),
+        json!({ "camera": camera, "setup": self.out.status.optics.setup.active, "scale_low_arcsec_px": scale.map(|s| s.0), "scale_high_arcsec_px": scale.map(|s| s.1),
             "search": search, "blind_asked": blind_asked, "first_pass_seconds": (has_position && scale.is_some()).then(|| platesolve::NEAR_FIRST_PASS.as_secs()) })
     }
 
     /// Solves the picture on the screen in a thread of its own. The answer arrives in `step_solve`.
     pub(super) fn cmd_plate_solve(&mut self, blind: bool) -> Reply {
         if self.solve.job.is_some() { return Err(crate::msg::keyed("error.a_solve_is_already_running", &[])); }
-        let frame = self.last_frame.clone().ok_or("no picture yet: open the camera")?;
+        let frame = self.cam.last_frame.clone().ok_or("no picture yet: open the camera")?;
         let frame_at = frame.captured_at;
         let bayer = frame.bayer.is_some();
         let simulated = self.simulated_camera();
@@ -257,7 +257,7 @@ impl Engine {
             // no solver and no stars: the answer is where the simulated sky says (a test hook) or where the mount says
             let truth = platesolve::sim_sky().or(mount_date).ok_or("the simulated solve needs a mount: connect one")?;
             let (ra, dec) = platesolve::date_to_j2000(truth.0, truth.1, now);
-            let sol = Solution { ra_j2000_hours: ra, dec_j2000_deg: dec, scale_arcsec_px: platesolve::sim_scale().or(self.status.optics.scale_arcsec_per_px), rotation_deg: Some(0.0), stars: Some(25), index: None, wcs: None };
+            let sol = Solution { ra_j2000_hours: ra, dec_j2000_deg: dec, scale_arcsec_px: platesolve::sim_scale().or(self.out.status.optics.scale_arcsec_per_px), rotation_deg: Some(0.0), stars: Some(25), index: None, wcs: None };
             let delay = platesolve::sim_delay();
             if delay.is_zero() { let _ = tx.send(Ok(sol)); } else {
                 let cancel = cancel.clone();
@@ -280,13 +280,13 @@ impl Engine {
         }
         let context = self.solve_context(hint.is_some(), scale_given, blind);
         self.solve.job = Some(SolveJob { rx, scale_divisor: if !simulated && bayer { 2.0 } else { 1.0 }, blind, progress, frame_at, started: Instant::now(), mount_date, simulated, context: context.clone(), cancel });
-        self.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "solving", message: crate::msg::keyed("solve.solving", &[]), at_unix: now, seconds: Some(0.0), limit_seconds: Some(SOLVE_LIMIT.as_secs() as u32), stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated });
+        self.out.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "solving", message: crate::msg::keyed("solve.solving", &[]), at_unix: now, seconds: Some(0.0), limit_seconds: Some(SOLVE_LIMIT.as_secs() as u32), stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated });
         self.solve.last = None;
         self.solve.exposure_astrometry = None;
         self.event("plate_solve", with_context(json!({ "started": true, "simulated": simulated, "mount_date": mount_date }), &context, None));
         self.publish();
         // allowed in Video mode (the API refuses nothing for the screen's sake), but the answer says what to expect
-        if self.manual_exposure { Ok(json!({})) } else { Ok(json!({ "warning": "Video mode: the picture is a short exposure that rarely shows enough stars to solve. Use Still and Expose first." })) }
+        if self.cam.manual_exposure { Ok(json!({})) } else { Ok(json!({ "warning": "Video mode: the picture is a short exposure that rarely shows enough stars to solve. Use Still and Expose first." })) }
     }
 
     pub(super) fn step_solve(&mut self) {
@@ -297,7 +297,7 @@ impl Engine {
                 // the seconds on the card: counted here, so every viewer sees the server's clock
                 let secs = job.started.elapsed().as_secs_f64().floor();
                 let doing = job.progress.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                if let Some(st) = self.status.solve.as_mut().filter(|st| st.phase == "solving" && (st.seconds != Some(secs) || (!doing.is_empty() && st.message != doing))) {
+                if let Some(st) = self.out.status.solve.as_mut().filter(|st| st.phase == "solving" && (st.seconds != Some(secs) || (!doing.is_empty() && st.message != doing))) {
                     st.seconds = Some(secs);
                     if !doing.is_empty() { st.message = doing; }
                     self.publish();
@@ -314,7 +314,7 @@ impl Engine {
                 let true_scale = sol.scale_arcsec_px.map(|s| s / job.scale_divisor);
                 if let Some(s) = true_scale.filter(|s| (0.02..120.0).contains(s)) {
                     // kept per sensor pixel, so it stays true when the binning changes: it is what the optical setup is compared with
-                    self.solve.measured_scale = Some(s / self.status.optics.binning.max(1) as f64);
+                    self.solve.measured_scale = Some(s / self.out.status.optics.binning.max(1) as f64);
                     self.refresh_optics();
                 }
                 let (ra, dec) = platesolve::j2000_to_date(sol.ra_j2000_hours, sol.dec_j2000_deg, now);
@@ -328,17 +328,17 @@ impl Engine {
                 self.solve.last = Some(SolvedPosition { ra_date: ra, dec_date: dec, mount_date: job.mount_date, at: Instant::now() });
                 self.solve.exposure_astrometry = Some(ExposureAstrometry { frame_at: job.frame_at, wcs: sol.wcs.clone(), mount_date: job.mount_date, solved_date: (ra, dec), stars: sol.stars, offset_arcmin: offset });
                 let message = platesolve::solved_message(seconds, offset);
-                self.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "solved", message, at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: sol.stars, ra_hours: Some(ra), dec_deg: Some(dec), ra_j2000_hours: Some(sol.ra_j2000_hours), dec_j2000_deg: Some(sol.dec_j2000_deg),
+                self.out.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "solved", message, at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: sol.stars, ra_hours: Some(ra), dec_deg: Some(dec), ra_j2000_hours: Some(sol.ra_j2000_hours), dec_j2000_deg: Some(sol.dec_j2000_deg),
                     offset_arcmin: offset, rotation_deg: sol.rotation_deg, scale_arcsec_px: true_scale, synced: false, simulated: job.simulated });
             }
             Err(e) if e == platesolve::CANCELLED => {
                 self.event("plate_solve", json!({ "cancelled": true, "seconds": (seconds * 10.0).round() / 10.0, "simulated": job.simulated }));
-                self.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "cancelled", message: crate::msg::keyed("solve.cancelled", &[]), at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated: job.simulated });
+                self.out.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "cancelled", message: crate::msg::keyed("solve.cancelled", &[]), at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated: job.simulated });
             }
             Err(e) => {
                 let last_search = crate::msg::lookup(&job.progress.lock().unwrap_or_else(|e| e.into_inner())).map(|(k, _)| k).unwrap_or_default();
                 self.event("plate_solve", with_context(json!({ "solved": false, "seconds": (seconds * 10.0).round() / 10.0, "error": e }), &job.context, Some(&last_search)));
-                self.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "failed", message: e, at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated: job.simulated });
+                self.out.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "failed", message: e, at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated: job.simulated });
             }
         }
         self.publish();
@@ -398,7 +398,7 @@ impl Engine {
         let after = self.mnt.mount.as_mut().and_then(|m| m.equatorial().ok().flatten()).map(|a| sep_arcmin(a, (ra, dec)));
         self.event("mount_sync", json!({ "source": "plate_solve", "before_arcmin": before_arcmin, "after_arcmin": after, "ra_hours": ra, "dec_deg": dec }));
         self.notice("info", format!("The mount is synced to the solved position{}.", before_arcmin.map_or(String::new(), |b| if b >= 120.0 { format!(" (it was {:.1} degrees off)", b / 60.0) } else { format!(" (it was {b:.1}′ off)") })));
-        if let Some(st) = self.status.solve.as_mut() { st.synced = true; }
+        if let Some(st) = self.out.status.solve.as_mut() { st.synced = true; }
         self.solve.last = None; // the mount's position changed: another solve before another sync
         self.publish();
         let mut out = json!({ "before_arcmin": before_arcmin, "after_arcmin": after });

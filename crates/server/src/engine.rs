@@ -101,7 +101,7 @@ pub(crate) fn crossed_meridian(then: f64, now: f64) -> bool {
 
 
 pub struct Engine {
-    drivers: Vec<Box<dyn CameraDriver>>,
+    cam: CameraUnit,
     focus: FocusUnit,
     wheel: WheelUnit,
     rotator: RotatorUnit,
@@ -110,8 +110,6 @@ pub struct Engine {
     mnt: MountUnit,
     pointing: PointingState,
     power: PowerUnit,
-    sky: SimSky,
-    camera: Option<Box<dyn Camera>>,
     site_time: SiteTimeState,
     solve: SolveUnit,
     guide_params: GuideParams,
@@ -180,72 +178,14 @@ pub struct Engine {
     cal_side: Option<crate::calstore::Side>,
     /// What each guiding correction was expected to do and what the picture did (guidediag.rs): for the event log.
     gdiag: crate::guidediag::Diag,
-    last_prune: Option<Instant>,
-    /// What the capture-state file last said and when (it is rewritten on a change and every 10 s as a heartbeat).
-    state_file: Option<(String, Instant)>,
-    /// File writes (event log, state file) happen on a low-priority thread, never on this one.
-    alog: crate::asynclog::AsyncLog,
-    /// Gaps between camera frames much longer than usual, to trace what stalled capture.
-    last_gap_event: Option<Instant>,
-    /// How long the engine spent on the previous frame (analysis, preview, pushing it to the recorder), to tell a stall in the
-    /// camera's USB transfer from one in our own work (issue #86).
-    last_frame_work: Duration,
+    hk: Housekeeping,
+    capture: CaptureUnit,
     tracker: Option<Tracker>,
     lost: bool,
     guide: GuideState,
     calibration: Option<Calibration>,
-    job: Job,
-    /// Sink of a finished/aborted capture that is still writing its buffered frames to disk.
-    draining: Option<FrameSink>,
-    draining_no: u64,
-    /// The finished recording's sink stays open until the bursts waiting for a stack are answered.
-    close_when_stacked: bool,
-    bridge: Bridge,
-    after: AfterBurst,
-    /// The user's choice of direct writes (saved); whether it is in use is decided per recording against the drive.
-    direct_io: bool,
-    stack_jobs: std::collections::HashMap<u64, StackJob>,
-    /// Stop was pressed while the buffer was still draining or stacks were running: when, and whether it is reported done.
-    stopping_since: Option<Instant>,
-    job_no: u64,
-    sink_counter: u64,
-    ring_sent: Option<u64>,
-    stack_s_per_frame: f64,
-    stacked_count: u32,
-    last_stack_note: Option<String>,
-    notice_id: u64,
-    buffer_mb: u64,
-    buffer_cap: usize,
-    /// Memory as last sampled (every 5 s while the engine publishes), when, and when a low-memory notice was last raised / a memory event last logged.
-    mem_at: Option<Instant>,
-    low_mem_noticed: Option<Instant>,
-    mem_event_at: Option<Instant>,
-    /// Real write speed of the most recent finished capture (MB/s), kept after the writer is gone.
-    last_disk_mb_s: f64,
-    last_analysis: Instant,
-    last_mean: f64,
-    last_frame: Option<Frame>,
-    /// When the last frame came (or the camera was opened): a camera that sends none for twice the exposure and ten seconds has failed.
-    frame_wait: Instant,
-    /// Manual (long) exposure: the live loop waits for `Expose` instead of exposing all the time.
-    manual_exposure: bool,
-    expose_pending: bool,
-    /// When `last_frame` was taken: it is refreshed at most twice a second (a 5.7 MB copy), which is plenty for snapshots and flats.
-    last_frame_saved: Instant,
-    /// Counts analyses, to run the Sun detector now and then while the tracker is on.
-    analysis_n: u32,
+    after: AfterBurstUnit,
     storage: Arc<Storage>,
-    optics: OpticsSettings,
-    /// Named optical setups (trains), and which one is in use.
-    setups: crate::setups::Setups,
-    startup: Startup,
-    /// Control values to re-apply when each camera is opened, keyed `driver/id`; written back lazily.
-    camera_controls: serde_json::Map<String, Value>,
-    controls_dirty: Option<Instant>,
-    /// While set, keep trying to reconnect the remembered camera/mount (they may not be enumerated yet at boot).
-    auto_until: Option<Instant>,
-    last_auto_try: Instant,
-    camera_pixel_um: Option<f64>,
     /// Expected solar radius in pixels (from optics), used to make partial-disc fits reliable.
     expected_radius: Option<f64>,
     /// Recent radii measured from the limb when the optics' radius did not fit the data (see `fit_limb_auto`).
@@ -254,38 +194,7 @@ pub struct Engine {
     measured_radius: Option<f64>,
     /// consecutive partial-limb fits that agreed with the optics: a measured size is forgotten only after a run of them
     radius_agree: u32,
-    status: Status,
-    status_tx: watch::Sender<Status>,
-    preview_tx: SyncSender<Frame>,
-    /// When each recording folder's catalog was last written (finished bursts rewrite it at most every 30 s).
-    catalog_written: std::collections::HashMap<PathBuf, Instant>,
-    /// Folders whose catalog is out of date because a burst finished within 30 s of the last write: written when the drive is done or 30 s have passed.
-    catalog_pending: std::collections::HashSet<PathBuf>,
-    /// The recording drive's USB link speed, read at most every 30 s.
-    drive_link: Option<(Instant, Option<u32>)>,
-    /// USB trouble seen (unix seconds, `camera` or `drive`): the status carries the counts, the last hour apart.
-    usb_events: Vec<(u64, &'static str)>,
-    /// Issue #329: the camera now open has delivered a frame; openings in a row that failed without one; the reconnecting was given up (until a manual Open).
-    frame_since_open: bool,
-    empty_opens: u32,
-    camera_gave_up: bool,
-    /// Test hook: no frame is read.
-    sim_silent: bool,
-    corona: preview::SharedCorona,
-    /// Auto-stretch to the brightest part of the frame instead of the 99.8th percentile (the planet profile: a planet covers well under 0.2 % of the frame).
-    peak_stretch: Arc<std::sync::atomic::AtomicBool>,
-    colour: preview::SharedColour,
-    demand: Arc<preview::Demand>,
-    slog: crate::sessionlog::SessionLog,
-    last_preview: Instant,
-    /// Stamped on every turn of the loop and every publish; the HTTP side reads it to say the engine stalled (ADR 0052).
-    heartbeat: Arc<crate::heartbeat::Heartbeat>,
-    journal: Arc<crate::journal::Journal>,
-    last_publish: Instant,
-    last_temp: Instant,
-    fps_ema: f64,
-    rate_meter: crate::ratemeter::RateMeter,
-    last_frame_at: Option<Instant>,
+    out: StatusOut,
 }
 
 fn s<E: std::fmt::Display>(e: E) -> String { e.to_string() }
@@ -311,7 +220,7 @@ impl Engine {
             self.poll_mount();
             self.poll_focuser();
             self.poll_wheel();
-            if let Some(c) = self.camera.as_mut() { c.housekeeping(); } // the driver's small regular chores (the QHY cooler's once-a-second call)
+            if let Some(c) = self.cam.camera.as_mut() { c.housekeeping(); } // the driver's small regular chores (the QHY cooler's once-a-second call)
             self.poll_rotator();
             self.poll_cover();
             self.step_autofocus();
@@ -330,7 +239,7 @@ impl Engine {
             self.step_power(false);
             self.sync_mount_trace();
             self.flush_controls();
-            if self.draining.is_some() && self.last_publish.elapsed() >= Duration::from_millis(200) {
+            if self.capture.draining.is_some() && self.hk.last_publish.elapsed() >= Duration::from_millis(200) {
                 self.publish();
             }
             loop {
@@ -341,7 +250,7 @@ impl Engine {
                 }
             }
             self.step_pad_lease(); // after the queue is drained: a renewal that waited for a busy turn must count
-            if self.camera.is_none() {
+            if self.cam.camera.is_none() {
                 match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(r) => self.dispatch(r),
                     Err(RecvTimeoutError::Timeout) => {}
@@ -350,7 +259,7 @@ impl Engine {
                 continue;
             }
             // Manual exposure: nothing is exposed until `Expose` (tracking, guiding, autofocus and recordings need frames and run as usual)
-            if self.manual_exposure && !self.expose_pending && matches!(self.job, Job::Idle) && self.tracker.is_none() && matches!(self.guide, GuideState::Off) && self.focus.autofocus.is_none() && self.eclipse.rehearsal.is_none() {
+            if self.cam.manual_exposure && !self.cam.expose_pending && matches!(self.capture.job, Job::Idle) && self.tracker.is_none() && matches!(self.guide, GuideState::Off) && self.focus.autofocus.is_none() && self.eclipse.rehearsal.is_none() {
                 match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(r) => self.dispatch(r),
                     Err(RecvTimeoutError::Timeout) => {}
@@ -362,7 +271,7 @@ impl Engine {
             // the camera only counts as failed when no frame has come for twice the exposure and ten seconds. The slice must stay well above the time a
             // frame takes to come over the cable: the Player One SDK answers "operation failed" when a wait ends in the middle of a transfer (seen with
             // 250 ms on a USB 2 port, where a full frame takes about 200 ms), which is why it is not shorter.
-            if self.sim_silent && self.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") {
+            if self.cam.sim_silent && self.out.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") {
                 match rx.recv_timeout(Duration::from_millis(50)) {
                     Ok(r) => self.dispatch(r),
                     Err(RecvTimeoutError::Timeout) => {}
@@ -371,22 +280,22 @@ impl Engine {
                 continue;
             }
             let wait = self.capture_wait();
-            match self.camera.as_mut().unwrap().capture(wait) {
-                Err(Error::Timeout) if self.frame_wait.elapsed() < Duration::from_secs_f64((self.exposure() / 1e6) * 2.0 + 10.0) => {}
+            match self.cam.camera.as_mut().unwrap().capture(wait) {
+                Err(Error::Timeout) if self.cam.frame_wait.elapsed() < Duration::from_secs_f64((self.exposure() / 1e6) * 2.0 + 10.0) => {}
                 Ok(mut frame) => {
-                    self.frame_wait = Instant::now();
-                    self.frame_since_open = true;
-                    self.empty_opens = 0; // a camera that gives pictures between its drops is reconnected as long as it comes back
-                    let was_manual = self.expose_pending;
-                    frame.bayer = self.camera.as_ref().and_then(|c| c.bayer());
-                    if let Some(c) = self.status.camera.as_mut() {
+                    self.cam.frame_wait = Instant::now();
+                    self.cam.frame_since_open = true;
+                    self.cam.empty_opens = 0; // a camera that gives pictures between its drops is reconnected as long as it comes back
+                    let was_manual = self.cam.expose_pending;
+                    frame.bayer = self.cam.camera.as_ref().and_then(|c| c.bayer());
+                    if let Some(c) = self.out.status.camera.as_mut() {
                         c.bayer = frame.bayer.map(|b| b.name());
                     }
                     self.on_frame(frame);
                     if was_manual {
                         // one picture per trigger: the camera stops exposing until the next one
-                        self.expose_pending = false;
-                        if let Some(c) = self.camera.as_mut() { c.halt_stream(); }
+                        self.cam.expose_pending = false;
+                        if let Some(c) = self.cam.camera.as_mut() { c.halt_stream(); }
                         self.publish();
                     }
                 }
@@ -397,9 +306,9 @@ impl Engine {
 
     /// Stamps the heartbeat. A gap of more than the stall threshold since the last stamp means a device call held the engine: the log and the events say how long.
     fn beat(&self) {
-        let gap = self.heartbeat.beat();
+        let gap = self.hk.heartbeat.beat();
         if gap >= crate::heartbeat::STALL_AFTER {
-            self.heartbeat.recovered();
+            self.hk.heartbeat.recovered();
             log::warn!("the engine turned again after {:.1} s without a turn (a device call held it)", gap.as_secs_f64());
             self.event("engine_stalled", json!({ "seconds": (gap.as_secs_f64() * 10.0).round() / 10.0 }));
         }
@@ -410,11 +319,11 @@ impl Engine {
         self.touch_plan(true); // the plan stays on file: the next start may carry on from it
         self.abort_job("shutting down");
         // a setting changed in the last 1.5 s has not been written yet (`flush_controls`): a restart right after a change must not lose it
-        if self.controls_dirty.take().is_some() {
-            let _ = crate::config::set(self.storage.config_file(), "camera_controls", Value::Object(self.camera_controls.clone()));
+        if self.cam.controls_dirty.take().is_some() {
+            let _ = crate::config::set(self.storage.config_file(), "camera_controls", Value::Object(self.cam.controls.clone()));
         }
         self.stop_guiding_quietly();
-        self.draining = None; // joins the writer: buffered frames are flushed before exit
+        self.capture.draining = None; // joins the writer: buffered frames are flushed before exit
         self.mnt.mount = None; // drivers stop motion on drop
     }
 
@@ -423,7 +332,7 @@ impl Engine {
         let res = self.handle(r.cmd);
         self.check_link();
         if res.is_ok() {
-            self.status.error = None;
+            self.out.status.error = None;
         }
         self.publish();
         crate::journal::set_current_request(None);
@@ -434,7 +343,7 @@ impl Engine {
     /// known (the `other` profile, or the planet profile before any Go to a planet).
     fn target_body(&self) -> Option<Option<skyctl_tracking::bodies::Body>> {
         use skyctl_tracking::bodies::Body;
-        match self.status.profile {
+        match self.out.status.profile {
             "moon" => Some(Some(Body::Moon)),
             "planet" => self.goto.planet_target.map(Some),
             "other" => None,
@@ -444,7 +353,7 @@ impl Engine {
 
     /// The name a recording gets when none was typed: the target's for the Moon and planets, nothing for the Sun (as it always was).
     fn default_file_name(&self) -> Option<String> {
-        match self.status.profile {
+        match self.out.status.profile {
             "moon" => Some("Moon".into()),
             "planet" => Some(self.goto.planet_target.map_or("Planet", |b| b.name()).into()),
             _ => None,
@@ -453,11 +362,11 @@ impl Engine {
 
     /// The word the engine uses for the thing in the picture where it speaks (errors, notes, the flip's messages).
     fn noun_term(&self) -> String {
-        crate::msg::term(match self.status.profile { "moon" => "moon", "planet" => "planet", "other" => "target", _ => "sun" })
+        crate::msg::term(match self.out.status.profile { "moon" => "moon", "planet" => "planet", "other" => "target", _ => "sun" })
     }
 
     fn noun(&self) -> &'static str {
-        match self.status.profile { "moon" => "Moon", "planet" => "planet", "other" => "target", _ => "Sun" }
+        match self.out.status.profile { "moon" => "Moon", "planet" => "planet", "other" => "target", _ => "Sun" }
     }
 
     /// Right ascension (hours) and declination (degrees) of a target now: the Sun, or a body for the saved site.
@@ -472,14 +381,14 @@ impl Engine {
         use chrono::Datelike;
         use skyctl_tracking::solar;
         let day = chrono::Utc::now().ordinal();
-        let (pixel, source) = match (self.optics.pixel_size_um, self.camera_pixel_um) {
+        let (pixel, source) = match (self.cam.optics.pixel_size_um, self.cam.pixel_um) {
             (Some(p), _) => (Some(p), Some("manual")),
             (None, Some(p)) => (Some(p), Some("camera")),
             _ => (None, None),
         };
         // a camera that bins itself says so; for one that cannot, the binning typed into the optical setup is all there is
-        let bin = self.camera.as_ref().filter(|c| c.binning_modes().len() > 1).map(|c| c.binning()).unwrap_or(self.optics.binning).max(1);
-        let effective = self.optics.focal_length_mm.map(|f| f * self.optics.focal_multiplier);
+        let bin = self.cam.camera.as_ref().filter(|c| c.binning_modes().len() > 1).map(|c| c.binning()).unwrap_or(self.cam.optics.binning).max(1);
+        let effective = self.cam.optics.focal_length_mm.map(|f| f * self.cam.optics.focal_multiplier);
         let scale = effective.zip(pixel).map(|(f, p)| solar::plate_scale_arcsec_per_px(f, p, bin));
         let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         // the radius of what the profile says is imaged, in arcseconds: the Sun's of the day, the Moon's from its distance, a planet's globe
@@ -496,11 +405,11 @@ impl Engine {
             (Some(s), Some(p)) if s > 0.0 => Some(206.265 * p / s),
             _ => self.measured_radius.zip(pixel).zip(target_arcsec).map(|((r, p), a)| 206.265 * p * bin as f64 * r / a),
         };
-        self.status.optics = OpticsStatus {
-            focal_length_mm: self.optics.focal_length_mm,
-            focal_multiplier: self.optics.focal_multiplier,
+        self.out.status.optics = OpticsStatus {
+            focal_length_mm: self.cam.optics.focal_length_mm,
+            focal_multiplier: self.cam.optics.focal_multiplier,
             effective_focal_mm: effective,
-            pixel_size_override_um: self.optics.pixel_size_um,
+            pixel_size_override_um: self.cam.optics.pixel_size_um,
             pixel_size_um: pixel,
             pixel_size_source: source,
             binning: bin,
@@ -510,10 +419,10 @@ impl Engine {
             measured_radius_px: self.measured_radius,
             target_radius_arcsec: target_arcsec,
             suggested_effective_focal_mm: eff_suggestion,
-            suggested_multiplier: eff_suggestion.zip(self.optics.focal_length_mm).map(|(e, f)| e / f),
+            suggested_multiplier: eff_suggestion.zip(self.cam.optics.focal_length_mm).map(|(e, f)| e / f),
             measured_source: if eff_suggestion.is_none() { None } else if stars.is_some() { Some("stars") } else { Some("disc") },
             measured_scale_arcsec_px: stars.map(|s| s * bin as f64),
-            setup: crate::status::SetupStatus { active: self.setups.active.clone(), modified: self.setups.modified(&self.current_use()) },
+            setup: crate::status::SetupStatus { active: self.cam.setups.active.clone(), modified: self.cam.setups.modified(&self.current_use()) },
         };
     }
 
@@ -540,9 +449,9 @@ impl Engine {
 
     /// Where the mount points and where the Sun is in the picture right now, for the flip to come back to.
     fn snapshot_pre(&mut self, now_unix: f64) -> Result<Value, String> {
-        let cam = self.status.camera.as_ref().ok_or("no camera open")?;
+        let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
         let (w, h) = (cam.width as f64, cam.height as f64);
-        let sun = self.status.sun.as_ref().ok_or_else(|| format!("the {} must be in view to record its position", self.noun()))?;
+        let sun = self.out.status.sun.as_ref().ok_or_else(|| format!("the {} must be in view to record its position", self.noun()))?;
         let (sx, sy, sr) = (sun.pos.x, sun.pos.y, sun.radius);
         let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
         let (ra, dec) = m.equatorial().map_err(s)?.ok_or("this mount does not report where it points, so the position cannot be recorded")?;
@@ -563,10 +472,10 @@ impl Engine {
     /// gap is. It is rewritten on a change and every 10 s: a file that has not been refreshed for a while means the recorder is not
     /// running (so nothing is recording).
     fn write_state_file(&mut self) {
-        let c = &self.status.capture;
+        let c = &self.out.status.capture;
         let busy = c.state != "idle" && c.next_in_s.is_none();
         let key = format!("{}/{}", c.state, busy);
-        if let Some((last, at)) = &self.state_file {
+        if let Some((last, at)) = &self.capture.state_file {
             if *last == key && at.elapsed() < Duration::from_secs(10) {
                 return;
             }
@@ -574,8 +483,8 @@ impl Engine {
         let path = self.storage.config_file().with_file_name("capture.state");
         let updated = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let body = json!({ "state": c.state, "busy": busy, "next_in_s": c.next_in_s, "dir": self.storage.dir().to_string_lossy(), "updated": updated }).to_string();
-        self.alog.replace(path, body);
-        self.state_file = Some((key, Instant::now()));
+        self.hk.alog.replace(path, body);
+        self.capture.state_file = Some((key, Instant::now()));
     }
 
     fn sync_mount_trace(&mut self) {
@@ -586,8 +495,8 @@ impl Engine {
             self.eclipse.trace_dir = Some(dir);
         }
         // keep the always-on logs inside their limit: at start and then once an hour
-        if self.last_prune.map_or(true, |t| t.elapsed() > Duration::from_secs(3600)) {
-            self.last_prune = Some(Instant::now());
+        if self.hk.last_prune.map_or(true, |t| t.elapsed() > Duration::from_secs(3600)) {
+            self.hk.last_prune = Some(Instant::now());
             let today = crate::layout::local_stamp_now().0;
             let n = crate::logs::prune(&self.eclipse.trace_dir.clone().unwrap_or_default(), crate::logs::MAX_TOTAL_BYTES, crate::logs::MAX_DAYS, &today);
             if n > 0 { log::info!("logs: removed {n} old day folder(s)"); }
@@ -598,7 +507,7 @@ impl Engine {
 
     /// The camera dropped while a plan was recording: it waits for the camera to come back and starts again by itself (called before the job is aborted).
     fn seq_after_drop(&mut self) {
-        if !matches!(self.job, Job::Capture(_)) { return; }
+        if !matches!(self.capture.job, Job::Capture(_)) { return; }
         let Some(mut plan) = self.plan.current.clone() else { return };
         if !self.plan.seq_on {
             self.event("sequence_resume_skipped", json!({ "why": "switched off" }));
@@ -624,7 +533,7 @@ impl Engine {
 
     /// The target is measured in the picture right now (not predicted from an old measurement, not lost, not a dark frame).
     fn target_in_view(&self) -> bool {
-        self.status.sun.is_some() && !self.sun_held && !self.lost && !self.dark_now
+        self.out.status.sun.is_some() && !self.sun_held && !self.lost && !self.dark_now
     }
 
     // ---------------------------------------------------------------- commands
@@ -728,7 +637,7 @@ impl Engine {
             Command::TestFlipSearch { total_s, dark_s, settle_light_reference } => {
                 if let Some(t) = total_s { self.flip.search_limits.0 = Duration::from_secs_f64(t); }
                 if let Some(d) = dark_s { self.flip.search_limits.1 = Duration::from_secs_f64(d); }
-                if settle_light_reference { self.bright_ref = self.last_mean / self.sensitivity(); }
+                if settle_light_reference { self.bright_ref = self.cam.last_mean / self.sensitivity(); }
                 Ok(json!({ "bright_ref": self.bright_ref, "dark": self.dark_now }))
             }
             #[cfg(test)]
@@ -785,7 +694,7 @@ impl Engine {
             Command::SetBuffer { mb } => self.cmd_set_buffer(mb),
             Command::CaptureFlats { name, frames, level } => self.cmd_capture_flats(name, frames, level),
             Command::SetOptics { focal_length_mm, focal_multiplier, pixel_size_um, binning } => self.cmd_set_optics(focal_length_mm, focal_multiplier, pixel_size_um, binning),
-            Command::ListSetups => Ok(self.setups.to_json(&self.current_use())),
+            Command::ListSetups => Ok(self.cam.setups.to_json(&self.current_use())),
             Command::OpticsSampling { seeing } => self.cmd_optics_sampling(seeing),
             Command::SaveSetup { name, body } => self.cmd_save_setup(name, body),
             Command::DeleteSetup { name } => self.cmd_delete_setup(name),
@@ -798,42 +707,42 @@ impl Engine {
 
     /// Stop was pressed (or a recording was stopped) with frames still queued for the disk or stacks still running: start reporting `capture.stopping`.
     fn begin_stopping(&mut self) {
-        let queued = self.draining.as_ref().map(|d| d.queued());
-        if queued.unwrap_or(0) == 0 && self.stack_jobs.is_empty() {
+        let queued = self.capture.draining.as_ref().map(|d| d.queued());
+        if queued.unwrap_or(0) == 0 && self.after.jobs.is_empty() {
             return;
         }
-        if self.stopping_since.is_none() {
-            self.stopping_since = Some(Instant::now());
-            self.event("capture_stop_waiting", json!({ "writing_frames": queued, "stacks_pending": self.stack_jobs.len() }));
+        if self.capture.stopping_since.is_none() {
+            self.capture.stopping_since = Some(Instant::now());
+            self.event("capture_stop_waiting", json!({ "writing_frames": queued, "stacks_pending": self.after.jobs.len() }));
         }
         self.step_stopping();
     }
 
     /// Keeps `capture.stopping` up to date and ends it when the buffer is written and the stacks are done (or when something new has started).
     fn step_stopping(&mut self) {
-        let Some(since) = self.stopping_since else { return };
-        let queued = self.draining.as_ref().map(|d| d.queued());
-        let stacks = self.stack_jobs.len();
-        let done = self.draining.is_none() && stacks == 0;
-        if done || !matches!(self.job, Job::Idle) {
-            self.stopping_since = None;
-            self.status.capture.stopping = None;
+        let Some(since) = self.capture.stopping_since else { return };
+        let queued = self.capture.draining.as_ref().map(|d| d.queued());
+        let stacks = self.after.jobs.len();
+        let done = self.capture.draining.is_none() && stacks == 0;
+        if done || !matches!(self.capture.job, Job::Idle) {
+            self.capture.stopping_since = None;
+            self.out.status.capture.stopping = None;
             if done {
                 self.event("capture_stopped_after_drain", json!({ "waited_s": since.elapsed().as_secs_f64() }));
             }
             self.publish();
             return;
         }
-        self.status.capture.stopping = Some(crate::status::StoppingStatus { writing_frames: queued, stacks_pending: stacks, since_s: since.elapsed().as_secs_f64() });
-        if self.last_publish.elapsed() >= Duration::from_millis(200) {
+        self.out.status.capture.stopping = Some(crate::status::StoppingStatus { writing_frames: queued, stacks_pending: stacks, since_s: since.elapsed().as_secs_f64() });
+        if self.hk.last_publish.elapsed() >= Duration::from_millis(200) {
             self.publish();
         }
     }
 
     fn require_idle(&self) -> Result<(), String> {
-        if !matches!(self.job, Job::Idle) {
+        if !matches!(self.capture.job, Job::Idle) {
             Err(crate::msg::keyed("error.a_capture_is_running", &[]))
-        } else if let Some(d) = &self.draining {
+        } else if let Some(d) = &self.capture.draining {
             Err(crate::msg::keyed("error.still_writing_buffered_frames_to_disk", &[("queued", d.queued().to_string())]))
         } else {
             Ok(())
@@ -842,38 +751,38 @@ impl Engine {
 
     /// Reads the machine's, the recorder's and the stacker's memory into the status (the ring of the recording that runs, too).
     fn refresh_memory(&mut self) {
-        let mut m = crate::memory::sample(self.bridge.pid());
-        let ring = match &self.job {
+        let mut m = crate::memory::sample(self.capture.bridge.pid());
+        let ring = match &self.capture.job {
             Job::Capture(j) => j.sink.ring(),
-            _ => self.draining.as_ref().and_then(|d| d.ring()),
+            _ => self.capture.draining.as_ref().and_then(|d| d.ring()),
         };
         if let Some(r) = ring {
             m.ring_frames = Some(r.n_slots());
             m.ring_mb = Some((r.n_slots() as u64 * r.slot_stride() as u64) / 1048576);
         }
-        self.status.memory = m;
-        self.mem_at = Some(Instant::now());
+        self.out.status.memory = m;
+        self.hk.mem_at = Some(Instant::now());
     }
 
     /// Every 5 s: the memory sample for the status and the session log, a line in the events once a minute while something records, and a
     /// notice (at most every 30 minutes) when the machine is running out: the recorder, the stacker and the free memory in one sentence.
     fn watch_memory(&mut self) {
-        if self.mem_at.is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
+        if self.hk.mem_at.is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
             return;
         }
         self.refresh_memory();
-        let busy = !matches!(self.job, Job::Idle) || self.draining.is_some();
-        let m = self.status.memory.clone();
-        if busy && self.mem_event_at.map_or(true, |t| t.elapsed() >= Duration::from_secs(60)) {
-            self.mem_event_at = Some(Instant::now());
+        let busy = !matches!(self.capture.job, Job::Idle) || self.capture.draining.is_some();
+        let m = self.out.status.memory.clone();
+        if busy && self.hk.mem_event_at.map_or(true, |t| t.elapsed() >= Duration::from_secs(60)) {
+            self.hk.mem_event_at = Some(Instant::now());
             self.event("memory", json!(m));
         }
         let low = match (m.available_mb, m.total_mb) {
             (Some(a), Some(t)) => a < 300 || a * 20 < t,
             _ => false,
         };
-        if busy && low && self.low_mem_noticed.map_or(true, |t| t.elapsed() >= Duration::from_secs(1800)) {
-            self.low_mem_noticed = Some(Instant::now());
+        if busy && low && self.hk.low_mem_noticed.map_or(true, |t| t.elapsed() >= Duration::from_secs(1800)) {
+            self.hk.low_mem_noticed = Some(Instant::now());
             let f = |v: Option<u64>| v.map_or("unknown".to_string(), |v| format!("{v} MB"));
             self.notice("warning", format!("Memory is running low: {} free; the recorder holds {}, the stacker {}, the frame buffer {}. The kernel may stop the stacker, or the recorder, to get memory back. Stop the recording and start it again to give memory back, or lower the RAM buffer in Settings, Advanced.", f(m.available_mb), f(m.app_rss_mb), f(m.stacker_rss_mb), f(m.ring_mb)));
         }
@@ -882,45 +791,45 @@ impl Engine {
     /// A dark, flat or flat dark run is taking frames: what the master depends on (exposure, gain, offset, bit depth) is held until it ends.
     /// The region, binning and read mode are held by `require_idle` already.
     fn require_not_calibrating(&self) -> Result<(), String> {
-        if matches!(self.job, Job::Flats(_) | Job::Darks(_)) { Err(crate::msg::keyed("error.not_while_a_dark_or_flat_is_being_taken", &[])) } else { Ok(()) }
+        if matches!(self.capture.job, Job::Flats(_) | Job::Darks(_)) { Err(crate::msg::keyed("error.not_while_a_dark_or_flat_is_being_taken", &[])) } else { Ok(()) }
     }
     fn require_not_flats(&self) -> Result<(), String> {
-        if matches!(self.job, Job::Flats(_)) { Err(crate::msg::keyed("error.not_while_capturing_flats", &[])) } else { Ok(()) }
+        if matches!(self.capture.job, Job::Flats(_)) { Err(crate::msg::keyed("error.not_while_capturing_flats", &[])) } else { Ok(()) }
     }
     fn data_dir(&self) -> PathBuf {
         self.storage.dir()
     }
     fn require_capture_ready(&mut self) -> Result<(), String> {
-        if self.camera.is_none() {
+        if self.cam.camera.is_none() {
             return Err(crate::msg::keyed("error.no_camera_open", &[]));
         }
         self.require_idle()?;
         let dir = self.storage.ensure_ready()?;
         // direct writes, if wanted and if this drive allows them; if not, the normal way, said out loud
-        let problem = if self.direct_io { skyctl_capture::direct_io_supported(&dir).err() } else { None };
-        skyctl_capture::set_direct_io(self.direct_io && problem.is_none());
+        let problem = if self.capture.direct_io { skyctl_capture::direct_io_supported(&dir).err() } else { None };
+        skyctl_capture::set_direct_io(self.capture.direct_io && problem.is_none());
         if let Some(p) = &problem {
             self.event("direct_io_unavailable", json!({ "why": p }));
             self.notice_key("warning", "notice.direct_writes_are_switched_on_but", &[("p", p.to_string())]);
         }
-        self.status.capture.direct_io = self.direct_io_state(problem);
+        self.out.status.capture.direct_io = self.direct_io_state(problem);
         Ok(())
     }
     fn direct_io_state(&self, problem: Option<String>) -> DirectIoStatus {
-        DirectIoStatus { wanted: self.direct_io, active: self.direct_io && problem.is_none(), problem }
+        DirectIoStatus { wanted: self.capture.direct_io, active: self.capture.direct_io && problem.is_none(), problem }
     }
 
     fn open_camera(&mut self, driver: &str, id: &str) -> Result<(), String> {
         self.close_camera();
-        let d = self.drivers.iter().find(|d| d.name() == driver).ok_or(format!("unknown driver {driver}"))?;
+        let d = self.cam.drivers.iter().find(|d| d.name() == driver).ok_or(format!("unknown driver {driver}"))?;
         #[cfg(not(test))]
         let mut cam = d.open(id).map_err(s)?;
         #[cfg(test)]
-        let mut cam = match scenarios::camera_hook(&self.storage.dir(), &self.sky, id) { Some(c) => c, None => d.open(id).map_err(s)? }; // the scenario harness: a ledger of what the camera was told
+        let mut cam = match scenarios::camera_hook(&self.storage.dir(), &self.cam.sky, id) { Some(c) => c, None => d.open(id).map_err(s)? }; // the scenario harness: a ledger of what the camera was told
         let info = cam.info();
         // The read mode the user chose for this camera comes first: it changes the frame size and the ranges of the controls read next. A refusal is a log line, not a failure.
         if cam.read_modes().len() > 1 {
-            if let Some(i) = self.camera_controls.get(&format!("{}/{}", info.driver, info.id)).and_then(|v| v.get(READ_MODE_KEY)).and_then(|v| v.as_u64()) {
+            if let Some(i) = self.cam.controls.get(&format!("{}/{}", info.driver, info.id)).and_then(|v| v.get(READ_MODE_KEY)).and_then(|v| v.as_u64()) {
                 if let Err(e) = cam.set_read_mode(i as usize) {
                     log::warn!("camera {}: the saved read mode {i} was not applied: {e}", info.name);
                 }
@@ -928,7 +837,7 @@ impl Engine {
         }
         let mut controls = cam.controls().map_err(s)?;
         // Re-apply what was last set on this camera (exposure, gain, ...), so a reboot comes back as it was.
-        if let Some(saved) = self.camera_controls.get(&format!("{}/{}", info.driver, info.id)).and_then(|v| v.as_object()) {
+        if let Some(saved) = self.cam.controls.get(&format!("{}/{}", info.driver, info.id)).and_then(|v| v.as_object()) {
             let mut ids: Vec<&String> = saved.keys().collect();
             ids.sort_by_key(|k| k.as_str() != "high_bit_depth"); // the output format first: it can change the others' limits
             for id in ids {
@@ -940,22 +849,22 @@ impl Engine {
                 }
             }
         }
-        self.camera_pixel_um = cam.pixel_size_um();
-        self.frame_wait = Instant::now();
+        self.cam.pixel_um = cam.pixel_size_um();
+        self.cam.frame_wait = Instant::now();
         let bayer = cam.bayer().map(|b| b.name());
         let (binning, binning_modes) = (cam.binning(), cam.binning_modes());
         let choices = choices_of(cam.as_ref());
-        self.status.camera = Some(CameraStatus { driver: info.driver, id: info.id, name: info.name, controls, choices, bayer, binning, binning_modes, ..Default::default() });
+        self.out.status.camera = Some(CameraStatus { driver: info.driver, id: info.id, name: info.name, controls, choices, bayer, binning, binning_modes, ..Default::default() });
         self.load_calibration_for_camera();
-        let usb = crate::storage::camera_usb_speed(&self.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default());
-        if let Some(c) = self.status.camera.as_mut() {
+        let usb = crate::storage::camera_usb_speed(&self.out.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default());
+        if let Some(c) = self.out.status.camera.as_mut() {
             c.usb = usb.map(|speed_mbps| crate::status::UsbLinkStatus { speed_mbps, slow: crate::storage::usb_link_is_slow(&c.name, speed_mbps) });
         }
-        self.frame_since_open = false;
-        self.manual_exposure = false;
-        self.expose_pending = false;
+        self.cam.frame_since_open = false;
+        self.cam.manual_exposure = false;
+        self.cam.expose_pending = false;
         self.solve.measured_scale = None; // another camera, another pixel: what a plate solve measured is not carried over
-        self.camera = Some(cam);
+        self.cam.camera = Some(cam);
         self.refresh_roi();
         self.refresh_cooler();
         self.restore_cooler_after_restart();
@@ -966,35 +875,35 @@ impl Engine {
 
     /// Where the camera's frame sits on the sensor (the whole sensor, or the region of interest, binned or not).
     fn region_geometry(&self) -> Option<skyctl_tracking::flip::RegionGeometry> {
-        let cam = self.status.camera.as_ref()?;
-        Some(match &self.status.roi {
+        let cam = self.out.status.camera.as_ref()?;
+        Some(match &self.out.status.roi {
             Some(r) => skyctl_tracking::flip::RegionGeometry { sensor_w: r.sensor_width as f64, sensor_h: r.sensor_height as f64, origin_x: r.x as f64, origin_y: r.y as f64, scale: r.width as f64 / (cam.width.max(1) as f64) },
             None => skyctl_tracking::flip::RegionGeometry::whole_frame(cam.width as f64, cam.height as f64),
         })
     }
 
     fn save_startup(&self) {
-        let _ = crate::config::set(self.storage.config_file(), "startup", serde_json::to_value(&self.startup).unwrap_or_default());
+        let _ = crate::config::set(self.storage.config_file(), "startup", serde_json::to_value(&self.cam.startup).unwrap_or_default());
     }
 
     /// Reconnects the remembered camera / mount (they may take a while to appear after boot or a USB hiccup).
     /// Never switches on mount tracking.
     fn auto_connect_tick(&mut self) {
-        let Some(until) = self.auto_until else { return };
-        if !self.startup.enabled {
-            self.auto_until = None;
+        let Some(until) = self.cam.auto_until else { return };
+        if !self.cam.startup.enabled {
+            self.cam.auto_until = None;
             return;
         }
         // Looking for the remembered camera and mount goes on after the first minutes, only more slowly: a device that lost its power or was plugged in
         // later (the camera ran out of battery on 2026-11-29) is picked up when it is back, without anyone opening the app and pressing Connect.
         let patient = Instant::now() > until;
-        if self.last_auto_try.elapsed() < Duration::from_secs(if patient { 20 } else { 5 }) {
+        if self.cam.last_auto_try.elapsed() < Duration::from_secs(if patient { 20 } else { 5 }) {
             return;
         }
-        self.last_auto_try = Instant::now();
+        self.cam.last_auto_try = Instant::now();
         let mut changed = false;
-        if self.camera.is_none() && !self.camera_gave_up {
-            if let Some((driver, id)) = self.startup.camera.clone() {
+        if self.cam.camera.is_none() && !self.cam.camera_gave_up {
+            if let Some((driver, id)) = self.cam.startup.camera.clone() {
                 match self.open_camera(&driver, &id) {
                     Ok(()) => { log::info!("reconnected camera {driver}/{id}"); changed = true; }
                     Err(e) => log::debug!("auto camera {driver}/{id}: {e}"),
@@ -1005,7 +914,7 @@ impl Engine {
             match rx.try_recv() {
                 Ok(Ok(m)) => {
                     self.mnt.pending = None;
-                    if self.mnt.mount.is_none() && self.startup.mount.is_some() {
+                    if self.mnt.mount.is_none() && self.cam.startup.mount.is_some() {
                         self.adopt_mount(m);
                         log::info!("reconnected mount over Bluetooth ({})", self.connected_summary());
                         self.event("mount_reconnected", json!({ "driver": "bluetooth" }));
@@ -1020,11 +929,11 @@ impl Engine {
             }
         }
         if self.mnt.mount.is_none() && self.mnt.pending.is_none() {
-            if let Some((driver, device)) = self.startup.mount.clone() {
+            if let Some((driver, device)) = self.cam.startup.mount.clone() {
                 if device.as_deref().is_some_and(|d| d.starts_with(skyctl_mount::BLE_PREFIX)) {
                     // Bluetooth may take many seconds (the mount might not be advertising): never on the engine thread.
                     let (tx, rx) = std::sync::mpsc::channel();
-                    let (sky, dev) = (self.sky.clone(), device.clone());
+                    let (sky, dev) = (self.cam.sky.clone(), device.clone());
                     let opts = skyctl_mount::ConnectOptions { ble_token: crate::config::read(self.storage.config_file()).get("zwo_ble_token").and_then(|v| v.as_str()).map(String::from) };
                     let spawned = std::thread::Builder::new().name("ble-connect".into()).spawn(move || {
                         let _ = tx.send(skyctl_mount::connect_with(&driver, dev.as_deref(), &sky, &opts).map_err(|e| e.to_string()));
@@ -1038,9 +947,9 @@ impl Engine {
                 }
             }
         }
-        let done = (self.camera.is_some() || self.startup.camera.is_none() || self.camera_gave_up) && (self.mnt.mount.is_some() || self.startup.mount.is_none()) && self.mnt.pending.is_none();
+        let done = (self.cam.camera.is_some() || self.cam.startup.camera.is_none() || self.cam.camera_gave_up) && (self.mnt.mount.is_some() || self.cam.startup.mount.is_none()) && self.mnt.pending.is_none();
         if done {
-            self.auto_until = None;
+            self.cam.auto_until = None;
         }
         if changed {
             self.publish();
@@ -1049,7 +958,7 @@ impl Engine {
 
     /// The focuser must not turn while frames are being taken (the focus would change under them).
     fn require_no_recording(&self, what: &str) -> Result<(), String> {
-        match &self.job {
+        match &self.capture.job {
             Job::Capture(_) | Job::Darks(_) | Job::Flats(_) | Job::Prominence(_) => Err(crate::msg::keyed("error.while_a_recording_runs_it_would", &[("what", what.to_string())])),
             _ => Ok(()),
         }
@@ -1077,8 +986,8 @@ impl Engine {
         std::fs::create_dir_all(&dir).ok()?;
         let name = format!("{kind}_{time}"); // no dot: with_extension would cut it
         let stem = dir.join(&name);
-        let ctl = |id: &str| self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
-        let lane = match &self.job {
+        let ctl = |id: &str| self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
+        let lane = match &self.capture.job {
             Job::Capture(j) => j.lanes.as_ref().map(|l| json!({ "name": l.specs[l.current].name, "mask_disc": l.specs[l.current].mask_disc, "skip_frames_left": l.skip, "burst": j.burst_no })),
             _ => None,
         };
@@ -1087,11 +996,11 @@ impl Engine {
             "frame": { "w": frame.width, "h": frame.height, "mean": frame.mean_fraction(), "saturated": frame.saturated_fraction() },
             "exposure_us": ctl(CTRL_EXPOSURE_US), "gain": ctl("gain"),
             "seconds_since_exposure_change": self.last_exposure_change.elapsed().as_secs_f64(),
-            "tracking": self.status.tracking.as_ref().map(|t| json!({ "mode": t.mode, "x": t.x, "y": t.y, "radius": t.radius })),
-            "sun": self.status.sun.as_ref().map(|s| json!({ "x": s.pos.x, "y": s.pos.y, "r": s.radius, "partial": s.partial })),
-            "eclipse": self.status.eclipse, "occluder": self.status.occluder,
-            "coronagraph": { "enabled": self.status.coronagraph.enabled, "scale": self.status.coronagraph.scale },
-            "capture": self.status.capture.state, "lane": lane,
+            "tracking": self.out.status.tracking.as_ref().map(|t| json!({ "mode": t.mode, "x": t.x, "y": t.y, "radius": t.radius })),
+            "sun": self.out.status.sun.as_ref().map(|s| json!({ "x": s.pos.x, "y": s.pos.y, "r": s.radius, "partial": s.partial })),
+            "eclipse": self.out.status.eclipse, "occluder": self.out.status.occluder,
+            "coronagraph": { "enabled": self.out.status.coronagraph.enabled, "scale": self.out.status.coronagraph.scale },
+            "capture": self.out.status.capture.state, "lane": lane,
             "guiding": match &self.guide { GuideState::Off => "off", GuideState::Calibrating(_) => "calibrating", GuideState::Guiding(_) => "guiding" },
             "engine": self.debug_state(),
         });
@@ -1105,17 +1014,17 @@ impl Engine {
 
     /// Engine internals that are not in the status, for debugging (`GET /api/debug/state`).
     fn debug_state(&self) -> Value {
-        let lanes = match &self.job {
+        let lanes = match &self.capture.job {
             Job::Capture(j) => j.lanes.as_ref().map(|l| json!({ "current": l.current, "reference": reference_lane(&l.specs), "skip_frames_left": l.skip, "burst": j.burst_no, "names": l.specs.iter().map(|x| x.name.clone()).collect::<Vec<_>>() })),
             _ => None,
         };
         json!({
-            "job": match &self.job { Job::Idle => "idle", Job::Capture(_) => "capture", _ => "other" },
+            "job": match &self.capture.job { Job::Idle => "idle", Job::Capture(_) => "capture", _ => "other" },
             "lanes": lanes, "lost": self.lost, "guide_hold": self.guide_hold.map(|(t, _)| [t.x, t.y]),
             "seconds_since_exposure_change": self.last_exposure_change.elapsed().as_secs_f64(),
             "tracker_position": self.tracker.as_ref().map(|t| { let p = t.position(); json!({ "x": p.pos.x, "y": p.pos.y, "radius": p.radius }) }),
-            "dead_reckoning": self.dead.is_some(), "unguided_drift_px_s": self.drift_model.drift().map(|d| [d.x, d.y]), "sun_held": self.sun_held, "learned_drift_px_s": self.sun_model.learned_drift().map(|d| [d.x, d.y]), "sun_for_mask": self.corona.lock().ok().and_then(|c| c.sun),
-            "mount_tracking": self.mnt.tracking, "fps": self.fps_ema, "save_lost_frames": self.save_lost, "lost_saved": self.lost_saved,
+            "dead_reckoning": self.dead.is_some(), "unguided_drift_px_s": self.drift_model.drift().map(|d| [d.x, d.y]), "sun_held": self.sun_held, "learned_drift_px_s": self.sun_model.learned_drift().map(|d| [d.x, d.y]), "sun_for_mask": self.out.corona.lock().ok().and_then(|c| c.sun),
+            "mount_tracking": self.mnt.tracking, "fps": self.cam.fps_ema, "save_lost_frames": self.save_lost, "lost_saved": self.lost_saved,
             "auto_flip": { "enabled": self.flip.auto.enabled, "recorded": self.flip.auto_pre.is_some(), "done": self.flip.auto_done, "late": self.flip.auto_late },
             "flip_rotation": { "rotate_recordings": self.flip.rotate_recordings, "rotate_live": self.flip.rotate_live, "active": self.flip.rotation.map(|r| r.sidecar()) },
             "flip_phase": self.flip.state.as_ref().map(|f| f.phase), "mount_flags": self.mnt.mount.as_ref().and_then(|m| m.raw_flags()), "auto_flip_attempts": self.flip.auto_attempts, "calibration_generation": self.cal_generation,
@@ -1124,26 +1033,26 @@ impl Engine {
 
     /// One line per second into the session log (when it is on). Only technical state: no site, no device names.
     fn log_session(&mut self, frame: &Frame, now: Instant) {
-        if !self.slog.due(now) {
+        if !self.hk.slog.due(now) {
             return;
         }
-        let ctl = |id: &str| self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
+        let ctl = |id: &str| self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
         let rec = json!({
-            "cam": { "fps": self.fps_ema, "mean": frame.mean_fraction(), "sat": frame.saturated_fraction(), "w": frame.width, "h": frame.height, "exposure_us": ctl(CTRL_EXPOSURE_US), "gain": ctl("gain") },
-            "sun": self.status.sun.as_ref().map(|s| json!({ "x": s.pos.x, "y": s.pos.y, "r": s.radius, "partial": s.partial, "fit_rms": s.fit_rms })),
-            "track": self.status.tracking.as_ref().map(|t| json!({ "mode": t.mode, "x": t.x, "y": t.y, "lost": t.lost })),
+            "cam": { "fps": self.cam.fps_ema, "mean": frame.mean_fraction(), "sat": frame.saturated_fraction(), "w": frame.width, "h": frame.height, "exposure_us": ctl(CTRL_EXPOSURE_US), "gain": ctl("gain") },
+            "sun": self.out.status.sun.as_ref().map(|s| json!({ "x": s.pos.x, "y": s.pos.y, "r": s.radius, "partial": s.partial, "fit_rms": s.fit_rms })),
+            "track": self.out.status.tracking.as_ref().map(|t| json!({ "mode": t.mode, "x": t.x, "y": t.y, "lost": t.lost })),
             // the tracker's own position and radius (what the guider is fed), and where the guider wants it: kept while a recording runs
             "tracker": self.tracker.as_ref().map(|t| { let p = t.position(); json!({ "x": p.pos.x, "y": p.pos.y, "r": p.radius }) }),
-            "guide": { "state": match &self.guide { GuideState::Off => "off", GuideState::Calibrating(_) => "calibrating", GuideState::Guiding(_) => "guiding" }, "error_px": self.status.guiding.error_px, "target": self.status.guiding.target },
-            "mount": self.status.mount.as_ref().map(|m| json!({ "tracking": m.tracking, "slewing": m.slewing })),
-            "capture": self.status.capture.state,
-            "mem": self.status.memory,
+            "guide": { "state": match &self.guide { GuideState::Off => "off", GuideState::Calibrating(_) => "calibrating", GuideState::Guiding(_) => "guiding" }, "error_px": self.out.status.guiding.error_px, "target": self.out.status.guiding.target },
+            "mount": self.out.status.mount.as_ref().map(|m| json!({ "tracking": m.tracking, "slewing": m.slewing })),
+            "capture": self.out.status.capture.state,
+            "mem": self.out.status.memory,
             // for the post-mortem of an eclipse: what we believed, the Moon model, the darkness rule and the mode
-            "eclipse": self.status.eclipse, "occluder": self.status.occluder, "dark": self.dark_now, "eclipse_mode": self.eclipse.mode,
+            "eclipse": self.out.status.eclipse, "occluder": self.out.status.occluder, "dark": self.dark_now, "eclipse_mode": self.eclipse.mode,
         });
-        self.slog.write(now, rec, frame);
+        self.hk.slog.write(now, rec, frame);
         // a full frame at the key moments of an eclipse and every 90 s (at most 24), with a note of what the software knew
-        if self.status.eclipse.is_some() && self.eclipse.trace && self.slog.enabled() {
+        if self.out.status.eclipse.is_some() && self.eclipse.trace && self.hk.slog.enabled() {
             let why = self.eclipse.keyframe_due.take().or_else(|| if self.eclipse.last_keyframe.map_or(true, |t| t.elapsed() >= Duration::from_secs(90)) { Some("every 90 s") } else { None });
             if let Some(why) = why {
                 if self.eclipse.keyframes < 24 {
@@ -1155,13 +1064,13 @@ impl Engine {
                 }
             }
         }
-        if let Some(e) = self.slog.error.take() {
+        if let Some(e) = self.hk.slog.error.take() {
             self.event("session_log_stopped", json!({ "why": e }));
-            self.status.error = Some(crate::msg::keyed("error.the_session_log_stopped_was_the", &[("e", e.to_string())]));
+            self.out.status.error = Some(crate::msg::keyed("error.the_session_log_stopped_was_the", &[("e", e.to_string())]));
         }
-        if self.slog.capped {
-            self.slog.capped = false;
-            self.status.error = Some(crate::msg::keyed("error.session_log_stopped_it_reached_its", &[]));
+        if self.hk.slog.capped {
+            self.hk.slog.capped = false;
+            self.out.status.error = Some(crate::msg::keyed("error.session_log_stopped_it_reached_its", &[]));
         }
     }
 
@@ -1184,7 +1093,7 @@ impl Engine {
 
     /// What the profile images, as a folder word: `sun_ha`, `sun_white`, `moon`, the planet last gone to (`saturn`) or `planet`, `other`.
     fn target_slug(&self) -> String {
-        match self.status.profile {
+        match self.out.status.profile {
             "planet" => self.goto.planet_target.map_or("planet".to_string(), |b| crate::layout::slug(b.name(), 20).to_lowercase()),
             p => p.to_string(),
         }
@@ -1200,10 +1109,10 @@ impl Engine {
     fn new_stem_f(&self, kind: &str, name: Option<&str>, filter: Option<&str>) -> PathBuf {
         let (date, time) = crate::layout::local_stamp_now(); // local time, no Z (ADR 0031)
         let suffix = name.map(sanitize).filter(|n| !n.is_empty()).map(|n| format!("_{n}")).unwrap_or_default();
-        let cam_tag = self.status.camera.as_ref().map(|c| self.tag("camera", &c.name, &crate::layout::camera_tag_base(&c.name)));
-        let setup_tag = self.status.optics.setup.active.as_ref().map(|s| self.tag("setup", s, &crate::layout::slug(s, 24)));
+        let cam_tag = self.out.status.camera.as_ref().map(|c| self.tag("camera", &c.name, &crate::layout::camera_tag_base(&c.name)));
+        let setup_tag = self.out.status.optics.setup.active.as_ref().map(|s| self.tag("setup", s, &crate::layout::slug(s, 24)));
         if let (Some(ct), Some(key)) = (&cam_tag, self.cal_key()) {
-            let sensor = self.status.roi.as_ref().map(|r| (r.sensor_width, r.sensor_height));
+            let sensor = self.out.status.roi.as_ref().map(|r| (r.sensor_width, r.sensor_height));
             let lib = |sub: &str, file: &dyn Fn(&str) -> String| {
                 let dir = self.data_dir().join("calibration").join(ct).join(sub);
                 let t = crate::layout::free_time(&dir, &time, |t| format!("{}{suffix}", file(t)));
@@ -1222,7 +1131,7 @@ impl Engine {
     }
 
     fn sidecar(&self, kind: &str, extra: Value) -> Value {
-        let cam = self.status.camera.as_ref();
+        let cam = self.out.status.camera.as_ref();
         let (sensor_temp_c, set_temp_c) = self.sensor_temps();
         json!({
             "sensor_temp_c": sensor_temp_c,
@@ -1238,14 +1147,14 @@ impl Engine {
             "mount": self.mnt.mount.as_ref().map(|m| m.info()),
             "mount_tracking": self.mnt.tracking,
             "focuser": self.focus.focuser.as_ref().map(|f| json!({ "name": f.dev.name(), "position": f.state.position, "temperature_c": f.state.temperature_c })),
-            "tracking": self.status.tracking,
+            "tracking": self.out.status.tracking,
             // the supply when this was written: a recording damaged by a weak supply can be explained by it (the event log has the times)
             "power": json!({
-                "undervoltage_now": self.status.power.pi.as_ref().map(|p| p.undervoltage_now),
-                "undervoltage_episodes_since_start": self.status.power.undervoltage_events,
-                "lowest_input_v_since_start": self.status.power.lowest_input_v,
-                "battery_percent": self.status.power.battery.as_ref().map(|b| b.percent),
-                "on_battery": self.status.power.battery.as_ref().map(|b| !b.on_ac && !b.charging),
+                "undervoltage_now": self.out.status.power.pi.as_ref().map(|p| p.undervoltage_now),
+                "undervoltage_episodes_since_start": self.out.status.power.undervoltage_events,
+                "lowest_input_v_since_start": self.out.status.power.lowest_input_v,
+                "battery_percent": self.out.status.power.battery.as_ref().map(|b| b.percent),
+                "on_battery": self.out.status.power.battery.as_ref().map(|b| !b.on_ac && !b.charging),
             }),
             "details": extra,
         })
@@ -1261,16 +1170,16 @@ impl Engine {
     /// What is in use now, as a setup would save it.
     fn current_use(&self) -> crate::setups::Current {
         let f = self.cal.flat.lock().unwrap();
-        crate::setups::Current { optics: self.optics.clone(), profile: self.status.profile.to_string(), flat: f.name.clone(), dark: f.dark_name.clone(), dark_exposure_us: f.dark_exposure_us, dark_gain: f.dark_gain }
+        crate::setups::Current { optics: self.cam.optics.clone(), profile: self.out.status.profile.to_string(), flat: f.name.clone(), dark: f.dark_name.clone(), dark_exposure_us: f.dark_exposure_us, dark_gain: f.dark_gain }
     }
 
     /// Validates and installs the optics (the expected radius and the tracker follow), and saves them. `PUT /api/optics` and applying a setup both come here.
     fn set_optics(&mut self, o: OpticsSettings) -> Result<(), String> {
         crate::setups::check_optics(o.focal_length_mm, o.focal_multiplier, o.pixel_size_um, o.binning)?;
-        self.optics = o;
+        self.cam.optics = o;
         self.radius_samples.clear();
         self.measured_radius = None;
-        crate::config::set(self.storage.config_file(), "optics", serde_json::to_value(&self.optics).unwrap_or_default())?;
+        crate::config::set(self.storage.config_file(), "optics", serde_json::to_value(&self.cam.optics).unwrap_or_default())?;
         Ok(())
     }
 
@@ -1278,23 +1187,23 @@ impl Engine {
     /// What could not be restored is reported, never fatal. Nothing moves and nothing starts.
     fn apply_setup(&mut self, name: &str) -> Reply {
         // the optics and the profile end up in the headers of the frames being written: not while capturing
-        if !matches!(self.job, Job::Idle) {
+        if !matches!(self.capture.job, Job::Idle) {
             return Err(crate::msg::keyed("error.stop_the_recording_first_applying_a", &[]));
         }
-        let setup = self.setups.get(name)?.clone();
+        let setup = self.cam.setups.get(name)?.clone();
         let summary = |s: &Status| json!({ "profile": s.profile, "focal_length_mm": s.optics.focal_length_mm, "focal_multiplier": s.optics.focal_multiplier, "effective_focal_mm": s.optics.effective_focal_mm, "binning": s.optics.binning, "scale_arcsec_per_px": s.optics.scale_arcsec_per_px, "expected_radius_px": s.optics.expected_radius_px });
         self.refresh_optics();
-        let before = summary(&self.status);
+        let before = summary(&self.out.status);
         self.set_optics(setup.optics())?;
         if let Some(p) = &setup.profile {
-            if p != self.status.profile {
+            if p != self.out.status.profile {
                 self.handle(Command::SetProfile { id: p.clone() })?;
             }
         }
         let mut not_restored = vec![];
         if let Some(rel) = &setup.flat {
             let fd = self.flat_dark_png_for(rel);
-            let blocked = if matches!(self.job, Job::Flats(_)) { Err(crate::msg::keyed("error.flats_are_being_captured", &[])) } else { load_flat(&self.storage, &self.cal.flat, rel, true, fd.as_deref()) };
+            let blocked = if matches!(self.capture.job, Job::Flats(_)) { Err(crate::msg::keyed("error.flats_are_being_captured", &[])) } else { load_flat(&self.storage, &self.cal.flat, rel, true, fd.as_deref()) };
             if let Err(e) = blocked {
                 not_restored.push(json!({ "what": "flat", "name": rel, "reason": e }));
             }
@@ -1303,7 +1212,7 @@ impl Engine {
             let keep = { let f = self.cal.flat.lock().unwrap(); (f.dark_name.as_deref() == Some(rel.as_str())).then_some((f.dark_exposure_us, f.dark_gain)) };
             // the exposure and gain saved with the setup, else those of the dark already loaded
             let (exp, gain) = match (setup.dark_exposure_us, setup.dark_gain) { (None, None) => keep.unwrap_or((None, None)), saved => saved };
-            let blocked = if matches!(self.job, Job::Darks(_)) { Err(crate::msg::keyed("error.darks_are_being_captured", &[])) } else { load_dark(&self.storage, &self.cal.flat, rel, true, exp, gain) };
+            let blocked = if matches!(self.capture.job, Job::Darks(_)) { Err(crate::msg::keyed("error.darks_are_being_captured", &[])) } else { load_dark(&self.storage, &self.cal.flat, rel, true, exp, gain) };
             if let Err(e) = blocked {
                 not_restored.push(json!({ "what": "dark", "name": rel, "reason": e }));
             }
@@ -1311,13 +1220,13 @@ impl Engine {
         if setup.flat.is_some() || setup.dark.is_some() {
             self.save_flat_choice();
         }
-        self.setups.active = Some(setup.name.clone());
-        if let Err(e) = self.setups.persist(self.storage.config_file()) {
+        self.cam.setups.active = Some(setup.name.clone());
+        if let Err(e) = self.cam.setups.persist(self.storage.config_file()) {
             not_restored.push(json!({ "what": "active setup", "name": setup.name, "reason": e }));
         }
         self.refresh_optics();
-        self.event("optics_setup_applied", json!({ "name": setup.name, "profile": self.status.profile, "not_restored": not_restored }));
-        Ok(json!({ "applied": setup.name, "before": before, "after": summary(&self.status), "not_restored": not_restored }))
+        self.event("optics_setup_applied", json!({ "name": setup.name, "profile": self.out.status.profile, "not_restored": not_restored }));
+        Ok(json!({ "applied": setup.name, "before": before, "after": summary(&self.out.status), "not_restored": not_restored }))
     }
 
 }

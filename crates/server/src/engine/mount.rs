@@ -126,7 +126,7 @@ impl Engine {
         }
         self.mnt.pointing_read_ms = Some(t.elapsed().as_millis());
         // with no camera, or in Still mode, nothing else publishes between commands: the new reading (and its age) would not reach the status
-        if self.camera.is_none() || self.manual_exposure { self.publish(); }
+        if self.cam.camera.is_none() || self.cam.manual_exposure { self.publish(); }
     }
 
     pub(super) fn poll_mount(&mut self) {
@@ -179,7 +179,7 @@ impl Engine {
                                 self.event("mount_stopped_tracking", json!({ "why": why }));
                                 if !matches!(self.guide, GuideState::Off) {
                                     self.stop_guiding_quietly();
-                                    self.status.error = Some(crate::msg::keyed("error.the_mount_stopped_tracking_changed_on", &[]));
+                                    self.out.status.error = Some(crate::msg::keyed("error.the_mount_stopped_tracking_changed_on", &[]));
                                 }
                                 self.notice_key("warning", "notice.mount_stopped_tracking", &[("reason", why.unwrap_or_else(|| "it gave no reason".into()))]);
                                 self.mnt.tracking = false;
@@ -213,9 +213,9 @@ impl Engine {
                     self.mnt.tracking = false;
                     self.mnt.state = MountState::default();
                     self.mnt.poll_failures = 0;
-                    self.status.error = Some(crate::msg::keyed("error.lost_contact_with_the_mount_reconnecting", &[("e", e.to_string())]));
-                    if self.startup.enabled && self.startup.mount.is_some() {
-                        self.auto_until = Some(Instant::now() + Duration::from_secs(600));
+                    self.out.status.error = Some(crate::msg::keyed("error.lost_contact_with_the_mount_reconnecting", &[("e", e.to_string())]));
+                    if self.cam.startup.enabled && self.cam.startup.mount.is_some() {
+                        self.cam.auto_until = Some(Instant::now() + Duration::from_secs(600));
                     }
                     self.publish(); // the screen stops showing a mount that no longer answers at once, not at the next change
                 }
@@ -265,8 +265,8 @@ impl Engine {
 
     /// The mount is back: the "lost contact, reconnecting" message was true a moment ago and is not any more.
     pub(super) fn clear_lost_mount_message(&mut self) {
-        if self.status.error.as_deref().is_some_and(|e| e.starts_with("lost contact with the mount")) {
-            self.status.error = None;
+        if self.out.status.error.as_deref().is_some_and(|e| e.starts_with("lost contact with the mount")) {
+            self.out.status.error = None;
         }
     }
 
@@ -299,10 +299,10 @@ impl Engine {
         }
         self.disconnect_mount();
         self.mnt.link_was_lost = true;
-        self.status.error = Some(crate::msg::keyed("error.the_bluetooth_link_to_the_mount", &[]));
-        if self.startup.enabled && self.startup.mount.is_some() {
-            self.auto_until = Some(Instant::now() + Duration::from_secs(600));
-            self.last_auto_try = Instant::now() - Duration::from_secs(5);
+        self.out.status.error = Some(crate::msg::keyed("error.the_bluetooth_link_to_the_mount", &[]));
+        if self.cam.startup.enabled && self.cam.startup.mount.is_some() {
+            self.cam.auto_until = Some(Instant::now() + Duration::from_secs(600));
+            self.cam.last_auto_try = Instant::now() - Duration::from_secs(5);
         }
         self.publish();
     }
@@ -315,7 +315,7 @@ impl Engine {
             self.adopt_mount(m);
             return Ok(());
         }
-        let m = skyctl_mount::connect_with(driver, device, &self.sky, &opts).map_err(s)?;
+        let m = skyctl_mount::connect_with(driver, device, &self.cam.sky, &opts).map_err(s)?;
         self.adopt_mount(m);
         Ok(())
     }
@@ -451,7 +451,7 @@ impl Engine {
         let Some(why) = auto_send_why(compared) else { return };
         match self.sync_site_time_now(true) {
             Ok(()) => log::info!("mount: sent the Pi's site and time ({why})"),
-            Err(e) => self.status.error = Some(crate::msg::keyed("error.could_not_send_the_site_and", &[("e", e.to_string())])),
+            Err(e) => self.out.status.error = Some(crate::msg::keyed("error.could_not_send_the_site_and", &[("e", e.to_string())])),
         }
     }
 

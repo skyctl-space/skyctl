@@ -33,7 +33,7 @@ pub(super) fn is_service_restart(stopped: Option<&Value>, now_unix: u64, boot: &
 impl Engine {
     /// After the person's own cooler change went through: keeps the cooler's target when it is on, forgets the camera when it is off.
     pub(super) fn remember_cooler(&mut self) {
-        let Some(cam) = self.status.camera.as_ref() else { return };
+        let Some(cam) = self.out.status.camera.as_ref() else { return };
         if cam.driver == "qhy" || !cam.cooler.available { return; }
         let key = format!("{}/{}", cam.driver, cam.id);
         let (on, target) = (cam.cooler.on, cam.cooler.target_c);
@@ -51,7 +51,7 @@ impl Engine {
 
     /// A cooled camera has just opened (status and cooler read): puts the cooler back if this is the first open after a restart of the service.
     pub(super) fn restore_cooler_after_restart(&mut self) {
-        let Some(cam) = self.status.camera.as_ref() else { return };
+        let Some(cam) = self.out.status.camera.as_ref() else { return };
         if !cam.cooler.available { return; } // no cooler: nothing to restore, and the stop record waits for a camera that has one
         let (key, driver, already_on) = (format!("{}/{}", cam.driver, cam.id), cam.driver.clone(), cam.cooler.on);
         let cfg = crate::config::read(self.storage.config_file());
@@ -71,7 +71,7 @@ impl Engine {
         let req = skyctl_core::CoolerRequest { on: Some(true), target_c: target, fan: None, heater: None };
         match self.handle(Command::SetCooler { req }) {
             Ok(_) => {
-                let t = self.status.camera.as_ref().and_then(|c| c.cooler.target_c).or(target).map_or_else(|| "?".to_string(), |t| format!("{t:.0}"));
+                let t = self.out.status.camera.as_ref().and_then(|c| c.cooler.target_c).or(target).map_or_else(|| "?".to_string(), |t| format!("{t:.0}"));
                 log::info!("cooler of {key}: switched back on at {t} C after the restart of the service");
                 self.event("cooler_restored", json!({ "camera": key, "target_c": target }));
                 self.notice_key("info", "notice.the_cooler_was_switched_back_on_at", &[("target", t)]);

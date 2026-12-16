@@ -99,11 +99,11 @@ impl Engine {
 
     pub(super) fn close_focuser(&mut self) {
         self.focus.focuser = None;
-        self.status.focuser = None;
+        self.out.status.focuser = None;
     }
 
     pub(super) fn refresh_focuser_status(&mut self) {
-        self.status.focuser = self.focus.focuser.as_ref().map(|f| crate::status::FocuserStatus {
+        self.out.status.focuser = self.focus.focuser.as_ref().map(|f| crate::status::FocuserStatus {
             driver: f.driver.clone(),
             id: f.id.clone(),
             name: f.dev.name(),
@@ -118,8 +118,8 @@ impl Engine {
             backlash: f.settings.backlash,
             reverse: f.settings.reverse,
             beep: f.settings.beep,
-            setup: self.setups.active.clone(),
-            setup_position: self.setups.active_setup().and_then(|s| s.focuser_position),
+            setup: self.cam.setups.active.clone(),
+            setup_position: self.cam.setups.active_setup().and_then(|s| s.focuser_position),
             autofocus: self.autofocus_status(),
         });
     }
@@ -145,7 +145,7 @@ impl Engine {
     pub(super) fn step_autofocus(&mut self) {
         let Some(mut a) = self.focus.autofocus.take() else { return };
         let fail = if self.focus.focuser.is_none() { Some("The focuser stopped answering.") }
-            else if self.camera.is_none() || self.focus.state.is_none() { Some("Focus assist was switched off or the camera closed.") }
+            else if self.cam.camera.is_none() || self.focus.state.is_none() { Some("Focus assist was switched off or the camera closed.") }
             else if self.require_no_recording("").is_err() { Some("A recording started: the focuser must not move under it.") }
             else if self.focus.focuser.as_ref().map_or(false, |f| f.state.hand_control) { Some("The focuser is being turned with its hand controller.") }
             else if a.phase_since.elapsed() > AF_TIMEOUT { Some("Timed out waiting for the focuser or for a score (is the target in view, the cap off, the exposure right?).") }
@@ -233,9 +233,9 @@ impl Engine {
     /// answering is dropped with a notice, and the remembered one is tried again every few seconds.
     pub(super) fn poll_focuser(&mut self) {
         let Some(f) = self.focus.focuser.as_mut() else {
-            if self.startup.enabled && self.focus.last_try.elapsed() >= Duration::from_secs(5) {
+            if self.cam.startup.enabled && self.focus.last_try.elapsed() >= Duration::from_secs(5) {
                 self.focus.last_try = Instant::now();
-                if let Some((driver, id)) = self.startup.focuser.clone() {
+                if let Some((driver, id)) = self.cam.startup.focuser.clone() {
                     if self.open_focuser(&driver, &id).is_ok() { self.publish(); }
                 }
             }

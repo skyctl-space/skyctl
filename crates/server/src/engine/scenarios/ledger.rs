@@ -76,7 +76,7 @@ pub(crate) fn arrive(e: &Engine, frame: &Frame) {
     let ledger = LEDGERS.lock().unwrap().as_ref().and_then(|m| m.get(&e.storage.dir()).cloned());
     CURRENT.with(|c| *c.borrow_mut() = ledger.map(|l| {
         let mut rows = l.0.lock().unwrap();
-        rows.push(Row { seq: frame.seq, job: job_kind(&e.job), meta: frame.meta, fate: None, twice: false });
+        rows.push(Row { seq: frame.seq, job: job_kind(&e.capture.job), meta: frame.meta, fate: None, twice: false });
         let i = rows.len() - 1;
         drop(rows);
         (l, i)

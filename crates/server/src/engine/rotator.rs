@@ -171,17 +171,17 @@ impl Engine {
         let Some(r) = self.rotator.rotator.as_ref() else { return };
         if r.driver == "simulator" && r.dev.identity().as_deref() != Some("simulator-flaky") { return; }
         let now = (Some((r.driver.clone(), r.id.clone())), r.dev.identity());
-        if (self.startup.rotator.clone(), self.startup.rotator_identity.clone()) != now {
-            self.startup.rotator = now.0;
-            self.startup.rotator_identity = now.1;
+        if (self.cam.startup.rotator.clone(), self.cam.startup.rotator_identity.clone()) != now {
+            self.cam.startup.rotator = now.0;
+            self.cam.startup.rotator_identity = now.1;
             self.save_startup();
         }
     }
 
     pub(super) fn cmd_close_rotator(&mut self) -> Reply {
         self.close_rotator();
-        self.startup.rotator = None; // closing on purpose: do not reopen it by itself
-        self.startup.rotator_identity = None;
+        self.cam.startup.rotator = None; // closing on purpose: do not reopen it by itself
+        self.cam.startup.rotator_identity = None;
         self.save_startup();
         Ok(json!({}))
     }
@@ -310,13 +310,13 @@ impl Engine {
     pub(super) fn close_rotator(&mut self) {
         self.rotator.rotator = None;
         self.rotator.settings = RotatorSettings::default(); // the next rotator loads its own
-        self.status.rotator = None;
+        self.out.status.rotator = None;
     }
 
     pub(super) fn refresh_rotator_status(&mut self) {
         let offset = self.rotator.settings.offset_deg;
         let label = self.rotator.settings.label.clone();
-        self.status.rotator = self.rotator.rotator.as_ref().map(|r| crate::status::RotatorStatus {
+        self.out.status.rotator = self.rotator.rotator.as_ref().map(|r| crate::status::RotatorStatus {
             driver: r.driver.clone(),
             id: r.id.clone(),
             name: r.dev.name(),
@@ -356,9 +356,9 @@ impl Engine {
     /// the remembered one is looked for, with a growing wait between tries.
     pub(super) fn poll_rotator(&mut self) {
         let Some(r) = self.rotator.rotator.as_mut() else {
-            if self.startup.enabled && self.rotator.retry.due(Instant::now()) {
-                if let Some((driver, id)) = self.startup.rotator.clone() {
-                    let want = self.startup.rotator_identity.clone();
+            if self.cam.startup.enabled && self.rotator.retry.due(Instant::now()) {
+                if let Some((driver, id)) = self.cam.startup.rotator.clone() {
+                    let want = self.cam.startup.rotator_identity.clone();
                     match self.open_rotator_matching(&driver, &id, want.as_deref()) {
                         Ok(()) => {
                             self.rotator.retry.ok();
