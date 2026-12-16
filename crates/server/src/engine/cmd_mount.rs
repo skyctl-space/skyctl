@@ -35,12 +35,15 @@ impl Engine {
         if speed == 0.0 {
             let sent = Instant::now();
             self.pad.lease[axis_no] = None;
-            m.slew(axis, SlewSpeed::zero()).map_err(s)?;
+            let r = m.slew(axis, SlewSpeed::zero());
+            // Whatever the mount answered, the axis is no longer held by us and the release is confirmed (stopwatch.rs), but only when the pad
+            // moves nothing else: a resent `:Q#` would stop the other axis too. (A release that returned at the error left the axis "held", armed
+            // nothing, and the mount went on moving with nothing resending the stop, as the lease expiry does.)
             self.pad.axes[axis_no] = false;
-            // Confirm the release (stopwatch.rs), but only when the pad moves nothing else: a resent `:Q#` would stop the other axis too.
             if !self.pad.axes.iter().any(|a| *a) {
                 self.pad.stop_watch.arm(sent, Instant::now());
             }
+            r.map_err(s)?;
         } else {
             self.pad.axes[axis_no] = true;
             self.pad.stop_watch.disarm();
@@ -58,13 +61,20 @@ impl Engine {
         self.goto.state = None; // STOP also cancels a GoTo
         self.cancel_flip("stopped");
         self.stop_guiding_quietly();
+        self.send_our_stop().map_err(s)?;
+        Ok(json!({}))
+    }
+    /// Our stop of the mount, and what goes with it, whatever the mount answered: a stop that returned an error must still be confirmed (the
+    /// engine reads the slewing flag and resends it, stopwatch.rs) and must still count as ours, or the move it was meant to end becomes
+    /// "not ours" and nothing is sent to it. Without a mount there is nothing to bookkeep.
+    pub(super) fn send_our_stop(&mut self) -> Result<(), String> {
         let sent = Instant::now();
-        self.mnt.mount.as_mut().ok_or("no mount connected")?.stop().map_err(s)?;
+        let r = self.mnt.mount.as_mut().ok_or("no mount connected")?.stop();
         self.mnt.own_stop_until = Some(Instant::now() + Duration::from_secs(10)); // a mount whose stop also ends its tracking is not "stopped by itself"
         self.pad.axes = [false; 2];
         self.pad.lease = [None; 2];
         self.pad.stop_watch.arm(sent, Instant::now()); // read the slewing flag shortly after and resend if the stop did not take (stopwatch.rs)
-        Ok(json!({}))
+        r.map_err(|e| e.to_string())
     }
     pub(super) fn cmd_mount_home(&mut self, switched_on_at_home: bool) -> Reply {
         self.goto.state = None;

@@ -40,3 +40,44 @@ async fn a_guiding_stop_in_mid_pulse_leaves_no_pulse_behind() {
     assert!(!has(&s, "mount_stop_unconfirmed", b));
     s.discard();
 }
+
+/// Finding 2: a pad release the mount answers with an error returned before anything was armed: the axis stayed "held", no stop was
+/// resent, and the mount went on moving unconfirmed. The release is bookkept and confirmed whatever the mount answered.
+#[tokio::test]
+async fn a_pad_release_the_mount_refuses_is_still_confirmed_by_a_resent_stop() {
+    use crate::stopwatch::test_support::*;
+    let s = Scn::start("mount-stop-failed-release").await;
+    let script = Arc::new(Mutex::new(Script::default()));
+    s.connect_mount(Box::new(Stubborn(script.clone()))).await;
+    press(&s, 5000).await;
+    script.lock().unwrap().fail_zero = true;
+    let a = s.h.journal.head();
+    let r = s.cmd(Command::MountSlew { axis: skyctl_core::Axis::Primary, speed: 0.0, lease_ms: None, renew: false }).await;
+    assert!(r.is_err(), "the release itself is reported as failed: {r:?}");
+    assert_eq!(facts(&s).await["pad_held"], false, "the axis is not held any more");
+    s.until_event(15.0, "mount_stop_retry", a).await;
+    assert!(script.lock().unwrap().stop_agains >= 1, "a stop was resent");
+    assert!(!has(&s, "mount_moving_not_ours", a), "the move is ours");
+    s.discard();
+}
+
+/// Finding 2: a STOP the mount answers with an error left the move "not ours" (a Go to is forgotten before the stop is sent): nothing was
+/// resent, the engine wrote mount_moving_not_ours. The stop is armed whatever the mount answered, so it is resent.
+#[tokio::test]
+async fn a_stop_the_mount_refuses_during_a_go_to_is_resent_and_stays_ours() {
+    let s = Scn::start("mount-stop-failed-stop").await;
+    let utc_h = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() % 86400.0 / 3600.0;
+    let lon = (((11.0 - utc_h) * 15.0 + 180.0).rem_euclid(360.0)) - 180.0;
+    s.ok(Command::SetSite { latitude: 20.0, longitude: lon }).await;
+    s.connect_sim_mount().await;
+    s.ok(Command::MountGoto { target: "jupiter".into(), allow_unsynced_clock: true, allow_below_horizon: true }).await;
+    s.until(15.0, "the mount slews", |st| st.mount.as_ref().is_some_and(|m| m.slewing == Some(true))).await;
+    s.switches.fail_stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    let a = s.h.journal.head();
+    let r = s.cmd(Command::MountStop).await;
+    assert!(r.is_err(), "the stop itself is reported as failed: {r:?}");
+    s.until_event(15.0, "mount_stop_retry", a).await;
+    assert!(s.mount.entries().iter().any(|e| e == "stop_again"), "{:?}", s.mount.entries());
+    assert!(!has(&s, "mount_moving_not_ours", a), "the move was ours");
+    s.discard();
+}
