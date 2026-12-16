@@ -48,13 +48,28 @@ After a crash, make the file as in step 1 and send it: it contains everything th
 
 | File | What it is for |
 |---|---|
-| `usb.txt` | `lsusb`, the USB tree with speeds, the permissions of every USB device (a camera the app is not allowed to open looks like a camera that is not found), the serial devices |
-| `dmesg.txt` | the kernel's messages: a camera that resets, a USB controller that complains, a serial port that appears |
-| `system.txt` | (on a small x86 computer, a laptop or a virtual machine also the maker, model and BIOS (never serial numbers), the processor, the **USB controller** chip and driver (`lspci`), **USB autosuspend** (the kernel powering a camera down) per device, the temperatures and whether it runs on mains or battery; on a Raspberry Pi 5 also the USB power: `usb_max_current_enable` (0 is the default 600 mA for all ports together, 1 is lifted: [Troubleshooting](troubleshooting.md#raspberry-pi-5-the-usb-current-limit)), the supply's own rating if it said one, the 5 V input voltage and the kernel's over-current lines) the computer, the versions of the app and of the camera libraries, which camera library the app can load, the udev rules, what else uses the serial ports |
-| `camera-test.txt` | the camera self-test, step by step |
-| `app-journal.txt`, `app-logs/` | the app's own log and its event and mount-command logs of the last days |
-| `crashes/`, `watch.jsonl` | what the crash recorder caught |
-| `settings.json`, `app-api.json`, `health-check.txt` | the app's settings (the place removed), what it reports (or, if the collector could not reach the app, the address it tried and the error), the output of `skyctl-check` |
+| `manifest.json` | the table of contents: every file with its size and SHA-256, the section it belongs to, how many values each removal rule took out (a bundle with a camera and "0 serial numbers removed" would be a warning sign), what you left out and what was cut to fit the size cap |
+| `summary.txt` | the short text you can paste into a mail or an issue: version, system and board, the cameras and mounts by model, the app's notices (by key), the last error line, the number of crashes caught, and a line of your own if you typed one |
+| `usb/usb.txt` | `lsusb`, the USB tree with speeds, the permissions of every USB device (a camera the app is not allowed to open looks like a camera that is not found), the serial devices |
+| `kernel/dmesg.txt` | the kernel's messages: a camera that resets, a USB controller that complains, a serial port that appears |
+| `system/system.txt` | (on a small x86 computer, a laptop or a virtual machine also the maker, model and BIOS (never serial numbers), the processor, the **USB controller** chip and driver (`lspci`), **USB autosuspend** (the kernel powering a camera down) per device, the temperatures and whether it runs on mains or battery; on a Raspberry Pi 5 also the USB power: `usb_max_current_enable` (0 is the default 600 mA for all ports together, 1 is lifted: [Troubleshooting](troubleshooting.md#raspberry-pi-5-the-usb-current-limit)), the supply's own rating if it said one, the 5 V input voltage and the kernel's over-current lines) the computer, the versions of the app and of the camera libraries, which camera library the app can load, the udev rules, what else uses the serial ports |
+| `camera-test/camera-test.txt` | the camera self-test, step by step |
+| `journal/app-journal.txt`, `events/`, `mount-trace/` | the app's own log and its event and mount-command logs of the last days |
+| `crashes/` (with `watch.jsonl`) | what the crash recorder caught |
+| `settings/settings.json`, `api/app-api.json`, `health/health-check.txt` | the app's settings (the place removed), what it reports (or, if the collector could not reach the app, the address it tried and the error), the output of `skyctl-check` |
+
+### Choosing, looking and the size (terminal)
+
+The file is split into **sections** (`summary`, `system`, `usb`, `kernel`, `journal`, `events`, `mount-trace`, `settings`, `api`, `health`, `camera-test`, `crashes`). The summary is always there; `--sections` keeps only the ones you list, and the manifest says which were left out:
+
+```sh
+sudo skyctl-diag --sections usb,kernel,journal --note "the mount is not listed"   # a smaller file, and a line for the summary
+sudo skyctl-diag --max-mb 5                                                         # a smaller size cap (20 MB compressed by default)
+skyctl-diag show skyctl-diag-<date>.tgz                                             # what is in a file, as a table: sections, sizes, what was removed
+skyctl-diag summary                                                                 # the summary text only, no file made
+```
+
+Over the size cap the oldest days of the event and mount logs go first, then the oldest lines of the app's log; never the summary, the camera test or the crashes. The manifest's `truncated` says what went. A file made before this version has no manifest (`show` says so); it is read the same way by us. The format of the manifest is [`docs/reference/diag-manifest.schema.json`](../reference/diag-manifest.schema.json).
 
 ### What is not in the file, and what is
 
