@@ -317,7 +317,7 @@ jobs:
         with:
           tool: cargo-zigbuild,cargo-deb
       - name: libclang (bindgen for the Player One SDK)
-        run: sudo apt-get update && sudo apt-get install -y libclang-dev
+        run: sudo scripts/ci/apt-retry.sh update && sudo scripts/ci/apt-retry.sh install -y libclang-dev
       - name: Vendor SDK libraries (cache keyed on the manifest)
         uses: actions/cache@v4
         with:
@@ -372,7 +372,7 @@ jobs:
         with:
           tool: cargo-zigbuild,cargo-deb
       - name: libclang (bindgen for the Player One SDK)
-        run: sudo apt-get update && sudo apt-get install -y libclang-dev
+        run: sudo scripts/ci/apt-retry.sh update && sudo scripts/ci/apt-retry.sh install -y libclang-dev
       - name: Vendor SDK libraries (cache keyed on the manifest)
         uses: actions/cache@v4
         with:
@@ -393,14 +393,18 @@ jobs:
   # the proof of the floor), then the end-to-end smoke test on the simulators with the installed binary. A container has no systemd: the installer's
   # systemctl and udev steps must not break it. Nothing with a camera, USB 3 or a mount is tested here.
   install-amd64:
-    name: Install the amd64 package (${{ matrix.image }}) and smoke test it
+    name: Install the amd64 package (${{ matrix.name }}) and smoke test it
     needs: [changes, package-amd64]
     if: needs.changes.outputs.install == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04"]
+        # The base images are mirrored to ghcr.io by mirror-ci-images.yml, pinned here by digest (docs/project/ci-base-images.md: how to refresh).
+        include:
+          - { name: "debian:12", image: "ghcr.io/skyctl-space/ci-debian-12@sha256:bcaa875e17c4f1b71b5713e1ae5ae9ae71d1c4613ddd356fce7a6f5c27b6a82e" }
+          - { name: "ubuntu:22.04", image: "ghcr.io/skyctl-space/ci-ubuntu-22-04@sha256:9040fa528ca1bf83869d9572c53fa2047335e980ac5606774b369d3363d97591" }
+          - { name: "ubuntu:24.04", image: "ghcr.io/skyctl-space/ci-ubuntu-24-04@sha256:2cdbdced2e493da98397988c0b9d4da21e8d4e4294a9bda51ee17d2df95e246a" }
     container: ${{ matrix.image }}
     steps:
       # The checkout comes first so that scripts/ci/apt-retry.sh exists: without git it downloads the tree through the API (a clean image has none).

@@ -37,7 +37,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-zigbuild,cargo-deb
-      - run: sudo apt-get update && sudo apt-get install -y libclang-dev
+      - run: sudo scripts/ci/apt-retry.sh update && sudo scripts/ci/apt-retry.sh install -y libclang-dev
       - name: Build the Raspberry Pi package (arm64)
         run: scripts/build-deb.sh --arch arm64 --version "${{ steps.ver.outputs.version }}-1"
       - name: Build the x86-64 Linux package (amd64)
