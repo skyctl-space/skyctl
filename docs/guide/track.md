@@ -32,6 +32,8 @@ The pulses are sent with their real length (the HAE69C takes the length in its c
 
 ### Planets
 
+Venus and Mercury show phases. The planet centroid follows the lit part: on a half-lit Venus the mount keeps a point about 0.4 of the radius from the disc's centre, towards the lit side, in the middle of the picture, and a thin crescent is found and followed all the same. The offset changes slowly with the phase. Uranus and Neptune are under two arcseconds in radius and faint: Go to puts them in the field, but the planet detector finds a disc only when it covers at least 7 pixels and stands clearly above the sky (a long focal length and a long exposure), so centre them by hand first.
+
 With the **Planet** profile the guider is tuned differently (the Sun and the Moon are not changed): a small **integral term** removes the steady offset a purely proportional loop leaves against a constant drift (about 11 pixels in the Saturn session, with the drift of a rough polar alignment), and right-ascension errors below **6 pixels** are left alone, because that axis showed a slow wander of about 100 seconds that the guider's 10-second average cannot tell from a correction. In the closed-loop simulator tests the steady error falls from 10 to 12 pixels to under 3, with fewer pulses; the dead band costs about 1 to 2 pixels of right-ascension error on a mount whose pulses all work, and saves about a fifth of the pulses on one whose pulses do not. The divergence rule is the same as for the Sun: guiding still stops when the error keeps growing after pulses. These numbers were chosen on the simulators only and are waiting for a real-mount check.
 
 ### The Moon

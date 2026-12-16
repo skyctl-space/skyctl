@@ -178,6 +178,7 @@
   "error.the_focuser_is_being_turned_by": "the focuser is being turned by its hand controller",
   "error.the_goto_did_not_finish_within": "the GoTo did not finish within 5 minutes",
   "error.the_meridian_flip_did_not_finish": "the meridian flip did not finish cleanly: the recording was NOT resumed, check the {noun} and restart it",
+  "error.the_middle_of_the_picture_is_only_for_the_moon": "the middle of the picture can only be taken as the centre of the Moon: choose the Moon, or centre the object and sync without it",
   "error.the_mode_is_total_annular_or": "the mode is total, annular or partial",
   "error.the_mount_arrived_but_tracking_could": "the mount arrived, but tracking could not be switched on: {e}",
   "error.the_mount_has_moved_since_the": "the mount has moved since the picture was taken: solve again",
@@ -330,8 +331,10 @@
   "term.flat_dark": "flat dark",
   "term.jupiter": "Jupiter",
   "term.mars": "Mars",
+  "term.mercury": "Mercury",
   "term.moon": "Moon",
   "term.moon.the": "the Moon",
+  "term.neptune": "Neptune",
   "term.planet": "planet",
   "term.planet.the": "the planet",
   "term.saturn": "Saturn",
@@ -341,6 +344,9 @@
   "term.sun.the": "the Sun",
   "term.target": "target",
   "term.target.the": "the target",
+  "term.uranus": "Uranus",
+  "term.venus": "Venus",
   "term.west": "west",
-  "term.west.the": "the west"
+  "term.west.the": "the west",
+  "error.the_tracking_rate_of_this_mount_is_not_known": "the tracking rate of this mount is not known (it was already tracking when SkyCtl found it, and it cannot say at what rate): choose a rate first (Solar, Lunar or Sidereal)"
 }

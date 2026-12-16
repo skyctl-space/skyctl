@@ -150,6 +150,7 @@
     "pointing_offset": null,
     "pointing_prompt": null,
     "rate": "solar",
+    "rate_source": "unknown",
     "slew_speeds": [],
     "tracking": true
   },

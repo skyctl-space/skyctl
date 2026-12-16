@@ -117,6 +117,10 @@ pub struct MountStatus {
     pub tracking: bool,
     /// The tracking rate in use or last chosen: solar, lunar or sidereal.
     pub rate: skyctl_core::TrackingRate,
+    /// Where `rate` comes from: `read` (the mount said so when it was connected), `set` (the app chose it this session, or it is what the app will send when
+    /// tracking is switched on), `record` (the app's own record, see `rate_record_unix`) or `unknown` (the mount was found tracking, cannot say at what rate and
+    /// there is no record: `rate` is then NOT known, show none; choose a rate to set it).
+    pub rate_source: &'static str,
     /// When the rate shown is the app's own record (unix seconds) and not read from the mount: a mount that cannot report its rate (Sky-Watcher,
     /// OnStep) shows the last rate the app set, kept across a restart; a hand controller may have changed it since. None when read from the mount.
     pub rate_record_unix: Option<i64>,

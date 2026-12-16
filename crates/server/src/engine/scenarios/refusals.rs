@@ -153,7 +153,7 @@ async fn ensure(s: &Scn, want: &St, profile: &str, round: usize) {
     let (cam, mount, focuser) = { let st = s.h.status.borrow(); (st.camera.is_some(), st.mount.is_some(), st.focuser.is_some()) };
     if want.camera && !cam {
         s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
-        s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+        s.first_picture().await;
     } else if !want.camera && cam {
         s.ok(Command::CloseCamera).await;
         s.until(10.0, "the camera is closed", |st| st.camera.is_none()).await;
