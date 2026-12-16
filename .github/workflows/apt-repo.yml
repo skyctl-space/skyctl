@@ -55,7 +55,7 @@ jobs:
         env:
           GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
         run: |
-          sudo apt-get update && sudo apt-get install -y apt-utils
+          sudo scripts/ci/apt-retry.sh update && sudo scripts/ci/apt-retry.sh install -y apt-utils
           cd site
           for arch in arm64 amd64; do
             D=dists/stable/main/binary-$arch
