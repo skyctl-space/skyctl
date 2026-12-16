@@ -223,6 +223,10 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 | Optical setups | save the real trains, apply one with its profile, flat and dark |
 
 
+## ZWO tracking rate after a reconnect (analysis of 2026-12-16)
+
+Not yet run on a real AM3/AM5. The steps and what each outcome means are in [mount-rate-after-reconnect-2026-12-16.md](mount-rate-after-reconnect-2026-12-16.md), section 6: what `:GT#` really reports, whether `:TL#` alone changes the running rate of a tracking mount, and whether a service restart leaves the app and the sky with different rates.
+
 ## Large frames: the audit of 2026-12-14 (QHY and other cameras of 26 to 151 MP)
 
 The QHY600 is 61.7 MP (9600 x 6422, 123 MB per 16-bit frame), the QHY461 and QHY411 are 100 to 151 MP (200 to 300 MB). Nothing below ran on a real camera: the numbers are from a synthetic Sun-like frame of 9600 x 6422 (`RF_BENCH_SIZE=9600x6422 cargo test --release -p skyctl-server bench_large_frame -- --ignored --nocapture`, `crates/server/src/bench.rs`) on an Apple-silicon computer in a release build; **a Raspberry Pi 5 is slower, by a factor of three to five for the arithmetic and about two for the memory copies, which was not measured** (a tester with a 4 GB and an 8 GB Pi fills the last column of the checklist rows above).
