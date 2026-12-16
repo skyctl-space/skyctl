@@ -31,7 +31,7 @@ impl Engine {
     /// known: its apparent radius over the Sun's from the ephemeris (the simulator says its own).
     pub(super) fn update_occluder(&mut self, frame: &Frame, loc: Option<&SunLocation>, now: Instant) {
         if self.eclipse.mode == "off" { return; }
-        if !matches!(self.out.status.profile, "sun_ha" | "sun_white") && !(self.eclipse.mode == "force" && self.out.status.profile != "planet") { return; }
+        if !self.profile.is_sun() && !(self.eclipse.mode == "force" && self.profile != Profile::Planet) { return; }
         // The Sun's place and size for this: the model's (or the optics'), never the detector's own area radius, which for a thin crescent is
         // the radius of the crescent and puts the Moon at the wrong size. Without either there is nothing to compare the frame with.
         let sun = match (self.sun.model.current(), self.radius_hint()) {
@@ -75,7 +75,7 @@ impl Engine {
     /// The Moon's disc in picture coordinates: the Sun model's place plus the Moon's place against the Sun.
     pub(super) fn refresh_occluder_status(&mut self, now: Instant) {
         self.out.status.occluder = match (self.out.status.sun, self.eclipse.occluder.current(now)) {
-            (Some(s), Some(o)) if self.eclipse.mode != "off" && (matches!(self.out.status.profile, "sun_ha" | "sun_white") || (self.eclipse.mode == "force" && self.out.status.profile != "planet")) => Some(crate::status::OccluderStatus { x: s.pos.x + o.offset.x, y: s.pos.y + o.offset.y, r: o.radius, predicted: o.predicted }),
+            (Some(s), Some(o)) if self.eclipse.mode != "off" && (self.profile.is_sun() || (self.eclipse.mode == "force" && self.profile != Profile::Planet)) => Some(crate::status::OccluderStatus { x: s.pos.x + o.offset.x, y: s.pos.y + o.offset.y, r: o.radius, predicted: o.predicted }),
             _ => None,
         };
     }
@@ -89,7 +89,7 @@ impl Engine {
             self.eclipse_trace_tick(now, "none");
             return;
         }
-        let sun_profile = matches!(self.out.status.profile, "sun_ha" | "sun_white");
+        let sun_profile = self.profile.is_sun();
         let fc = if sun_profile {
             let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             self.site_time.site.map(|s| skyctl_tracking::eclipse::forecast(unix, s.latitude, s.longitude))

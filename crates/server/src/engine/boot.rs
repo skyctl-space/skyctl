@@ -39,8 +39,9 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
     let guide_params = load_guide_params(&storage);
     let mut first_status = Status::default();
     first_status.guide_params = GuideParamsStatus { window_s: guide_params.window.as_secs_f64(), deadband_px: guide_params.deadband_px, gain: guide_params.gain, speed: guide_params.speed, fast_speed: guide_params.fast_speed, fast_above_px: guide_params.fast_above_px, pause_while_recording: load_pause_guide(&storage) };
-    first_status.profile = crate::config::read(storage.config_file()).get("profile").and_then(|v| v.as_str()).and_then(|v| crate::status::PROFILES.iter().find(|p| **p == v).copied()).unwrap_or("sun_ha");
-    let peak_stretch = Arc::new(std::sync::atomic::AtomicBool::new(first_status.profile == "planet"));
+    let profile = crate::config::read(storage.config_file()).get("profile").and_then(|v| v.as_str()).and_then(Profile::from_id).unwrap_or(Profile::SunHa);
+    first_status.profile = profile.as_str();
+    let peak_stretch = Arc::new(std::sync::atomic::AtomicBool::new(profile == Profile::Planet));
     let (status_tx, status_rx) = watch::channel(first_status.clone());
     let (jpeg_tx, jpeg_rx) = watch::channel(None);
     let corona: preview::SharedCorona = Default::default();
@@ -269,7 +270,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
             cal_fed: Instant::now(),
         },
         sun: SunUnit {
-            model: { let mut m = crate::sunmodel::SunModel::default(); m.set_gate_floor(model_gate_floor(first_status.profile)); m },
+            model: { let mut m = crate::sunmodel::SunModel::default(); m.set_gate_floor(profile.gate_floor()); m },
             held: false,
             good_level: None,
             fail_since: None,
@@ -356,6 +357,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
             last_note: None,
         },
         storage,
+        profile,
         out: StatusOut {
             status: first_status,
             status_tx,

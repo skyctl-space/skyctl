@@ -1,4 +1,4 @@
-use super::super::{dark_shares, hold_dark, picture_is_dark, picture_is_dark_at};
+use super::super::{hold_dark, picture_is_dark, picture_is_dark_at};
 #[test]
 fn a_picture_that_falls_to_a_quarter_of_its_usual_light_is_dark_but_not_while_the_exposure_just_changed() {
     assert!(picture_is_dark(true, 0.064, 0.003, false), "the 2026-11-26 shadow: 0.064 to 0.003");
@@ -17,7 +17,7 @@ fn a_picture_that_falls_to_a_quarter_of_its_usual_light_is_dark_but_not_while_th
 
 #[test]
 fn a_dim_part_of_the_moon_is_not_darkness_but_a_real_shadow_still_is() {
-    let moon = dark_shares("moon");
+    let moon = crate::status::Profile::Moon.dark_shares();
     // a mare after the bright highlands: 20 percent of the usual light, the Moon is still in the field (#217)
     assert!(!picture_is_dark_at(true, 0.30, 0.06, false, moon));
     assert!(picture_is_dark(true, 0.30, 0.06, false), "the Sun's rule is unchanged");
@@ -27,5 +27,5 @@ fn a_dim_part_of_the_moon_is_not_darkness_but_a_real_shadow_still_is() {
     // and it needs more than 10 percent to come back
     assert!(picture_is_dark_at(true, 0.30, 0.04, true, moon));
     assert!(!picture_is_dark_at(true, 0.30, 0.06, true, moon));
-    assert_eq!(dark_shares("sun_ha"), (0.25, 0.30));
+    assert_eq!(crate::status::Profile::SunHa.dark_shares(), (0.25, 0.30));
 }

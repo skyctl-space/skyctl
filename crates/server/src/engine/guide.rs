@@ -74,7 +74,7 @@ impl Engine {
         let px_per_sec_1x = self.out.status.optics.scale_arcsec_per_px.filter(|s| *s > 0.0).map(|s| 15.041 / s);
         let min_dim = w.min(h);
         // a Sun (or Moon) disc is larger than the frame: the edge is not where the target is lost, and a partial disc has its centre only estimated
-        let margin = if self.out.status.profile.starts_with("sun") { 0.0 } else if self.out.status.profile == "planet" { radius.map_or(0.08 * min_dim, |r| (r * 1.15).clamp(0.08 * min_dim, 0.3 * min_dim)) } else { 0.08 * min_dim };
+        let margin = if self.profile.is_sun() { 0.0 } else if self.profile == Profile::Planet { radius.map_or(0.08 * min_dim, |r| (r * 1.15).clamp(0.08 * min_dim, 0.3 * min_dim)) } else { 0.08 * min_dim };
         Calibrator::for_field(CalField { width: w, height: h, radius, px_per_sec_1x, edge_margin: margin })
     }
 
@@ -87,11 +87,11 @@ impl Engine {
     /// need them set by hand (an optical setup with a known scale is needed; without one the pixel values stand).
     pub(super) fn effective_guide_params(&self) -> GuideParams {
         let mut p = self.guide.params;
-        if self.out.status.profile == "planet" { p = p.planet(); }
-        if self.out.status.profile == "moon" { p = p.moon(); }
+        if self.profile == Profile::Planet { p = p.planet(); }
+        if self.profile == Profile::Moon { p = p.moon(); }
         if let Some(scale) = self.out.status.optics.scale_arcsec_per_px.filter(|s| *s > 0.0) {
             // a planet's centre is measured far more exactly than the Sun's edge, so its floor is lower (issue #154)
-            let floor_arcsec = if self.out.status.profile == "planet" { PLANET_DEADBAND_ARCSEC } else { 2.5 };
+            let floor_arcsec = if self.profile == Profile::Planet { PLANET_DEADBAND_ARCSEC } else { 2.5 };
             p.deadband_px = p.deadband_px.max(floor_arcsec / scale);
             p.fast_above_px = p.fast_above_px.max(12.0 / scale);
         }
@@ -139,7 +139,7 @@ impl Engine {
     /// been wanted for 10 minutes: `guiding_pulse_forced_during_capture`.
     pub(super) fn guide_hold_plan(&mut self, now: Instant) -> (bool, Option<Duration>) {
         let capturing = self.capturing_now();
-        let on = self.guide.pause_while_recording && self.out.status.profile != "planet" && self.flip.state.is_none();
+        let on = self.guide.pause_while_recording && self.profile != Profile::Planet && self.flip.state.is_none();
         let centring_done = self.out.status.guiding.error_px.is_some_and(|e| e < (self.guide.params.deadband_px * 2.0).max(4.0));
         if self.guide.centring && centring_done { self.guide.centring = false; }
         if !on || self.guide.centring || !matches!(self.capture.job, Job::Capture(_)) {
