@@ -4,12 +4,14 @@ impl Engine {
     /// Builds the status one fragment at a time (each `publish_*` below owns the fields it names and reads the state next to them), then sends it.
     /// The ORDER is kept as it always was: a fragment may read what an earlier one wrote (or, `publish_flip`, what the last publish wrote).
     pub(super) fn publish(&mut self) {
+        #[cfg(test)]
+        crate::power::ntp_test::IN_PUBLISH.with(|c| c.set(true));
         self.beat();
         self.publish_error_keys();
         self.refresh_focuser_status(); // the active optical setup (and where it was in focus) may have changed
         self.refresh_optics();
         self.refresh_solver_status(false);
-        self.refresh_ntp(false);
+        self.adopt_sampled_ntp();
         self.publish_camera_flags();
         self.publish_calibration();
         self.publish_guide_params();
@@ -27,6 +29,8 @@ impl Engine {
         self.hk.last_publish = Instant::now();
         self.publish_mount();
         self.out.status_tx.send_replace(self.out.status.clone());
+        #[cfg(test)]
+        crate::power::ntp_test::IN_PUBLISH.with(|c| c.set(false));
     }
 
     /// Status fragment: the keys of the error and of the plate solve message.

@@ -116,7 +116,7 @@ impl Engine {
             Some(b) => (b.name(), b.id(), if b == skyctl_tracking::bodies::Body::Moon { TrackingRate::Lunar } else { TrackingRate::Sidereal }),
         };
         let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
-        self.refresh_ntp(true);
+        self.check_ntp_now();
         if self.site_time.ntp_sync == Some(false) && !allow_unsynced_clock {
             return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_2", &[("name", crate::msg::term(id))]));
         }
@@ -166,7 +166,7 @@ impl Engine {
         }
         let name = match body { None => "the Sun", Some(skyctl_tracking::bodies::Body::Moon) => "the Moon", Some(b) => b.name() };
         let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
-        self.refresh_ntp(true);
+        self.check_ntp_now();
         if self.site_time.ntp_sync == Some(false) && !allow_unsynced_clock {
             return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_3", &[("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() }))]));
         }

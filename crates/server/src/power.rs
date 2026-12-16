@@ -17,7 +17,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What the person chose, kept in the settings file (`power`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -219,9 +219,50 @@ fn read_pi() -> Option<PiPower> {
     Some(p)
 }
 
-/// Starts the thread that takes the readings and returns what it publishes. `None` readings are normal (a machine without a battery).
-pub fn spawn() -> Arc<Mutex<Snapshot>> {
+/// Is the machine's clock synchronised to a time server? `timedatectl` is a process (it wakes systemd-timedated and fills the journal), so it is run
+/// by the sampler's thread (`NtpPoll`) and by the commands that need the answer now, never by the engine's `publish`. `None` where it cannot be read.
+pub fn read_ntp_synchronized() -> Option<bool> {
+    #[cfg(test)]
+    ntp_test::started();
+    std::process::Command::new("timedatectl")
+        .args(["show", "-p", "NTPSynchronized", "--value"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| match String::from_utf8_lossy(&o.stdout).trim() {
+            "yes" => Some(true),
+            "no" => Some(false),
+            _ => None,
+        })
+}
+
+/// What the sampler last found out about the clock (`None`: not known, or not read yet).
+pub type NtpCell = Arc<Mutex<Option<bool>>>;
+
+/// When the sampler asks about the clock: at once, then every minute while it is not known to be synced and every ten once it is.
+#[derive(Default)]
+pub struct NtpPoll { last: Option<Instant>, synced: bool }
+
+impl NtpPoll {
+    pub fn due(&self, now: Instant) -> bool {
+        let every = Duration::from_secs(if self.synced { 600 } else { 60 });
+        self.last.map_or(true, |t| now.saturating_duration_since(t) >= every)
+    }
+    /// Reads (with `read`) and stores the answer in `out` when it is due.
+    pub fn poll(&mut self, now: Instant, read: impl FnOnce() -> Option<bool>, out: &NtpCell) {
+        if !self.due(now) { return; }
+        self.last = Some(now);
+        let v = read();
+        self.synced = v == Some(true);
+        if let Ok(mut g) = out.lock() { *g = v; }
+    }
+}
+
+/// Starts the thread that takes the readings and returns what it publishes, and the clock's answer. `None` readings are normal (a machine without a battery).
+pub fn spawn() -> (Arc<Mutex<Snapshot>>, NtpCell) {
     let shared = Arc::new(Mutex::new(Snapshot { is_pi: is_pi(), has_lid: has_lid(), ..Default::default() }));
+    let ntp: NtpCell = Arc::new(Mutex::new(None));
+    let ntp_out = ntp.clone();
     let out = shared.clone();
     let _ = std::thread::Builder::new().name("power".into()).spawn(move || {
         let sleep = can_sleep();
@@ -230,7 +271,9 @@ pub fn spawn() -> Arc<Mutex<Snapshot>> {
         let mut tick = 0u32;
         let mut input_v: Option<f64> = None;
         let mut usb_max_current: Option<bool> = None;
+        let mut ntp = NtpPoll::default();
         loop {
+            ntp.poll(Instant::now(), read_ntp_synchronized, &ntp_out);
             // the input voltage is a process (`vcgencmd`): every tenth second, and only on a Pi
             if pi && tick % 5 == 0 {
                 input_v = vcgencmd(&["pmic_read_adc"]).and_then(|t| parse_ext5v(&t));
@@ -245,7 +288,19 @@ pub fn spawn() -> Arc<Mutex<Snapshot>> {
             std::thread::sleep(Duration::from_secs(2));
         }
     });
-    shared
+    (shared, ntp)
+}
+
+/// Test-only count of the `timedatectl` processes started by the thread that is inside `publish` (it must stay at zero).
+#[cfg(test)]
+pub mod ntp_test {
+    use std::cell::Cell;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    thread_local! { pub static IN_PUBLISH: Cell<bool> = const { Cell::new(false) }; }
+    pub static STARTED_IN_PUBLISH: AtomicUsize = AtomicUsize::new(0);
+    pub fn started() {
+        if IN_PUBLISH.with(|c| c.get()) { STARTED_IN_PUBLISH.fetch_add(1, Ordering::SeqCst); }
+    }
 }
 
 // ----------------------------------------------------------------------------------------------------------------------- decisions
@@ -344,6 +399,26 @@ impl AwakeLock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sampler_asks_about_the_clock_at_once_then_every_minute_until_it_is_synced_then_every_ten() {
+        let cell: NtpCell = Arc::new(Mutex::new(None));
+        let mut p = NtpPoll::default();
+        let t0 = Instant::now();
+        let mut asked = 0;
+        let mut at = |p: &mut NtpPoll, secs: u64, answer: Option<bool>| { p.poll(t0 + Duration::from_secs(secs), || { asked += 1; answer }, &cell); };
+        at(&mut p, 0, Some(false));
+        assert_eq!(*cell.lock().unwrap(), Some(false), "the answer arrives in the cell the engine reads");
+        at(&mut p, 59, Some(true));
+        assert_eq!(*cell.lock().unwrap(), Some(false), "not asked again within the minute");
+        at(&mut p, 60, Some(true));
+        assert_eq!(*cell.lock().unwrap(), Some(true));
+        at(&mut p, 120, Some(false));
+        assert_eq!(*cell.lock().unwrap(), Some(true), "synced: next in ten minutes");
+        at(&mut p, 660, Some(false));
+        assert_eq!(*cell.lock().unwrap(), Some(false));
+        assert_eq!(asked, 3);
+    }
 
     fn batt(percent: f64, charging: bool, on_ac: bool, minutes: Option<f64>) -> Battery {
         Battery { percent, charging, on_ac, minutes_left: minutes }

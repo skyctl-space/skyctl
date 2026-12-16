@@ -364,7 +364,7 @@ impl Engine {
         if sol.at.elapsed() > SOLUTION_VALID { return Err(crate::msg::keyed("error.the_solution_is_too_old_solve", &[])); }
         let (ra, dec, then) = (sol.ra_date, sol.dec_date, sol.mount_date);
         let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
-        self.refresh_ntp(true);
+        self.check_ntp_now();
         if self.site_time.ntp_sync == Some(false) && !allow_unsynced_clock {
             return Err(crate::msg::keyed("error.the_pi_s_clock_is_not", &[]));
         }

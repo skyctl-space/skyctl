@@ -36,3 +36,5 @@ mod power_on_doubt_tests;
 /// What the status says about the tracking rate after a restart: read, set, the app's record, or unknown (issues #368 and #585).
 #[cfg(test)]
 mod rate_known_tests;
+#[cfg(test)]
+mod publish_tests;

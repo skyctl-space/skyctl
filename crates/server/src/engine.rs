@@ -355,25 +355,20 @@ impl Engine {
         };
     }
 
-    /// Is the Pi's clock synchronised to a time server? (`timedatectl`; None where it cannot be read.) Checked at most
-    /// once a minute while it is not known to be synced, and every 10 minutes once it is (each call wakes systemd-timedated
-    /// and fills the journal), unless forced.
-    fn refresh_ntp(&mut self, force: bool) {
-        let every = if self.site_time.ntp_sync == Some(true) { Duration::from_secs(600) } else { Duration::from_secs(60) };
-        if !force && self.site_time.last_ntp_check.elapsed() < every {
-            return;
+    /// Asks now whether the Pi's clock is synchronised to a time server (`timedatectl`; `None` where it cannot be read). Only for a command that must
+    /// know before it acts (a Go to, a sync, a plate solve): it starts a process, so `publish` never calls it (`adopt_sampled_ntp`).
+    fn check_ntp_now(&mut self) {
+        self.site_time.ntp_sync = crate::power::read_ntp_synchronized();
+    }
+
+    /// Takes the answer the power sampler's thread found about the clock when it is a new one (it checks every minute while the clock is not known to be
+    /// synced and every ten once it is: each call wakes systemd-timedated and fills the journal). Starts no process.
+    fn adopt_sampled_ntp(&mut self) {
+        let sampled = self.power.ntp.lock().map(|g| *g).unwrap_or(None);
+        if sampled != self.site_time.ntp_seen {
+            self.site_time.ntp_seen = sampled;
+            self.site_time.ntp_sync = sampled;
         }
-        self.site_time.last_ntp_check = Instant::now();
-        self.site_time.ntp_sync = std::process::Command::new("timedatectl")
-            .args(["show", "-p", "NTPSynchronized", "--value"])
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .and_then(|o| match String::from_utf8_lossy(&o.stdout).trim() {
-                "yes" => Some(true),
-                "no" => Some(false),
-                _ => None,
-            });
     }
 
     /// Where the mount points and where the Sun is in the picture right now, for the flip to come back to.
