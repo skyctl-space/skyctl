@@ -23,6 +23,10 @@ const PULSE_CHECK_2: Duration = Duration::from_millis(1000);
 const PULSE_CHECK_3: Duration = Duration::from_millis(1600);
 /// A guide move is "ours" for this long after our last pulse command; after that a moving mount is somebody else's.
 const OURS_WINDOW: Duration = Duration::from_secs(5);
+/// A slew of ours (go home, Go to) is judged over only after the mount has said "not slewing" and this long has passed since it was sent; and
+/// never later than `OWN_SLEW_LIMIT` (the pad's held move lasts until its stop).
+const OWN_SLEW_GRACE: Duration = Duration::from_secs(5);
+const OWN_SLEW_LIMIT: Duration = Duration::from_secs(300);
 /// `mount_moving_not_ours` at most this often.
 const NOT_OURS_EVERY: Duration = Duration::from_secs(60);
 
@@ -91,6 +95,8 @@ pub struct Zwo<P: Read + Write + Send> {
     active_polls: u32,
     runaway_tries: u32,
     last_not_ours: Option<Instant>,
+    /// A slew of ours (go home, Go to, the pad's move): (started, ours until). While it lasts the mount's guide flag is not judged (issue #570).
+    own_slew: Option<(Instant, Instant)>,
 }
 
 impl Zwo<Box<dyn serialport::SerialPort>> {
@@ -136,7 +142,7 @@ impl<P: Read + Write + Send> Zwo<P> {
             Err(_) => false,
         };
         Ok(Zwo { port, model, device: device.into(), tracking, link_kind, link_alive, place_unreadable: false, last_flags: None,
-            last_move_cmd: None, last_stop_cmd: None, pulse_open: false, watch: None, stuck: 0, notes: Vec::new(), active_polls: 0, runaway_tries: 0, last_not_ours: None })
+            last_move_cmd: None, last_stop_cmd: None, pulse_open: false, watch: None, stuck: 0, notes: Vec::new(), active_polls: 0, runaway_tries: 0, last_not_ours: None, own_slew: None })
     }
 
     fn cmd(&mut self, c: &str) -> Result<()> {
@@ -149,6 +155,11 @@ impl<P: Read + Write + Send> Zwo<P> {
         Ok(())
     }
 
+    fn begin_own_slew(&mut self, limit: Duration) {
+        let now = Instant::now();
+        self.own_slew = Some((now, now + limit));
+    }
+
     fn guide_flag(&mut self) -> Result<bool> {
         let f = send(&mut self.port, ":GU#", Reply::EndsWith(END_CHAR))?;
         self.last_flags = Some(String::from_utf8_lossy(&f).trim_end_matches('#').to_string());
@@ -158,11 +169,20 @@ impl<P: Read + Write + Send> Zwo<P> {
     /// A guide move seen on in two polls in a row with no pulse of ours open: if we pulsed in the last `OURS_WINDOW`, it is ours that did not
     /// end: stop it (the series, again on the next poll that still sees it, then only the event: `:Q#` is never sent, it may stop tracking and was never checked on an AM3). Otherwise (a hand controller, ASIAIR, PHD2) NOTHING is sent:
     /// only `mount_moving_not_ours`, at most once a minute (ADR 0030).
-    fn runaway_guard(&mut self, active: bool, now: Instant) {
+    fn runaway_guard(&mut self, active: bool, slewing: Option<bool>, now: Instant) {
         if !active {
             self.active_polls = 0;
             self.runaway_tries = 0;
             return;
+        }
+        // a slew of ours (go home, Go to, the pad) may raise the guide flag too: it is ours, not judged (issue #570). It ends when the mount
+        // says it no longer slews (after a short grace) or at its time limit.
+        if let Some((started, until)) = self.own_slew {
+            if now < until && !(slewing == Some(false) && now.saturating_duration_since(started) >= OWN_SLEW_GRACE) {
+                self.active_polls = 0;
+                return;
+            }
+            self.own_slew = None;
         }
         self.active_polls += 1;
         if self.active_polls < 2 || self.pulse_open || self.watch.is_some() { return; }
@@ -257,7 +277,7 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
         let at_home = has(b'H');
         self.tracking = !has(b'n');
         self.last_flags = Some(String::from_utf8_lossy(&flags).trim_end_matches('#').to_string());
-        self.runaway_guard(guide_active_flag(&flags), Instant::now());
+        self.runaway_guard(guide_active_flag(&flags), Some(slewing), Instant::now());
 
         Ok(MountState { tracking: Some(self.tracking), slewing: Some(slewing), at_home: Some(at_home), park, alt_az: Some(has(b'Z')) })
     }
@@ -314,6 +334,7 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
         send(&mut self.port, &format!(":Sr{:02}:{:02}:{:02}#", secs / 3600, secs % 3600 / 60, secs % 60), Reply::Exactly("1"))?;
         send(&mut self.port, &format!(":Sd{}#", fmt_dms(dec_deg, 2)), Reply::Exactly("1"))?;
         send(&mut self.port, ":MS#", Reply::Exactly("0")).map_err(|e| Error::Mount(format!("the mount refused the GoTo: {e}")))?;
+        self.begin_own_slew(OWN_SLEW_LIMIT);
         self.tracking = false; // a GoTo ends with the mount stopped until tracking is switched on again
         Ok(())
     }
@@ -341,6 +362,7 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
 
     fn go_home(&mut self) -> Result<()> {
         self.cmd(":hC#")?;
+        self.begin_own_slew(OWN_SLEW_LIMIT);
         self.tracking = false;
         Ok(())
     }
@@ -437,6 +459,7 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
 
     fn slew(&mut self, axis: Axis, speed: SlewSpeed) -> Result<()> {
         if speed.is_zero() {
+            self.own_slew = None;
             return self.cmd(":Q#");
         }
         let rate = choose_slew_rate(&speed).ok_or_else(|| Error::Unsupported("slewing speed".into()))?;
@@ -447,6 +470,7 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
             (Axis::Secondary, true) => "n",
             (Axis::Secondary, false) => "s",
         };
+        self.begin_own_slew(Duration::from_secs(3700));
         self.cmd(&format!(":M{dir}#"))
     }
 
@@ -969,6 +993,24 @@ mod tests {
         assert_eq!(notes.len(), 1, "once a minute at most");
         assert_eq!(notes[0].kind, "mount_moving_not_ours");
         assert_eq!(m.pulses_stuck(), 0);
+    }
+
+    #[test]
+    fn a_go_home_of_ours_is_not_a_move_that_is_not_ours() {
+        // 2026-12-15: after the end-of-session home the guard raised `mount_moving_not_ours` (issue #570)
+        let mut m = tracking_mount(&format!("{ACTIVE}0#{ACTIVE}0#{ACTIVE}0#"));
+        m.go_home().unwrap();
+        m.port.written.clear();
+        for _ in 0..3 { m.state().unwrap(); }
+        assert!(!m.port.written.contains(":Mg") && !m.port.written.contains(":Q#"), "{}", m.port.written);
+        assert!(m.pulse_watch(Instant::now()).is_empty(), "a slew of ours is not reported");
+        // once it is over (the grace has passed and the mount says it does not slew) a move nobody started is reported again
+        m.own_slew = Some((Instant::now() - Duration::from_secs(10), Instant::now() + Duration::from_secs(100)));
+        m.port.replies.extend(format!("{ACTIVE}0#{ACTIVE}0#").bytes());
+        for _ in 0..2 { m.state().unwrap(); }
+        let notes = m.pulse_watch(Instant::now());
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].kind, "mount_moving_not_ours");
     }
 
     #[test]
