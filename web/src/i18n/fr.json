@@ -2341,7 +2341,7 @@
   "srv.error.remote.operator_failed": "Tailscale est installé, mais cette application n'a pas pu être autorisée à le piloter : exécutez la commande affichée sur le boîtier",
   "srv.error.remote.refused_while_recording": "un enregistrement est en cours : attendez qu'il se termine avant de changer l'accès à distance",
   "srv.error.remote.role_invalid": "{role} n'est pas un rôle : utilisez device ou admin",
-  "srv.error.remote.signin_refused": "on ne peut se connecter que lorsque ce boîtier est déconnecté de Tailscale (il indique {state}) : rien n'a été changé, le boîtier reste comme il est",
+  "srv.error.remote.signin_refused": "on ne peut se connecter que lorsque ce boîtier est déconnecté de Tailscale (il indique {state}) : rien n'a été changé, le boîtier reste comme il est",
   "srv.error.remote.tailscale_failed": "Tailscale a répondu : {e}",
   "srv.error.remote.too_many_identities": "{max} identifiants au plus",
   "srv.error.remote.unknown_action": "il n'existe pas d'action d'accès à distance appelée {action}",
