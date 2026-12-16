@@ -154,7 +154,7 @@ impl Engine {
     /// a lease that runs out is noticed within a quarter of a second even while a long exposure is waited for.
     pub(super) fn capture_wait(&self) -> Duration {
         let now = Instant::now();
-        match self.pad_lease.iter().flatten().map(|(t, _)| t.saturating_duration_since(now)).min() {
+        match self.pad.lease.iter().flatten().map(|(t, _)| t.saturating_duration_since(now)).min() {
             Some(left) => left.clamp(Duration::from_millis(250), Duration::from_millis(1000)),
             None => Duration::from_millis(1000),
         }

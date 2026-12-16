@@ -95,7 +95,7 @@ impl Engine {
         }
         if self.power_off.is_none() { return; }
         let now = Instant::now();
-        let phase = if self.mount.is_some() {
+        let phase = if self.mnt.mount.is_some() {
             if !home_done { self.home_after_capture(); }
             PowerOffPhase::WaitingMount
         } else {
@@ -129,7 +129,7 @@ impl Engine {
         match phase {
             PowerOffPhase::Armed => {}
             PowerOffPhase::WaitingMount => {
-                let home = self.mount.is_none() || self.status.mount.as_ref().is_some_and(|m| m.at_home == Some(true) || matches!(m.park, Some(ParkState::Parked)));
+                let home = self.mnt.mount.is_none() || self.status.mount.as_ref().is_some_and(|m| m.at_home == Some(true) || matches!(m.park, Some(ParkState::Parked)));
                 if home {
                     if let Some(p) = self.power_off.as_mut() { p.phase = PowerOffPhase::WaitingStacker; p.since = now; }
                 } else if now.duration_since(since) > POWER_OFF_MOUNT_WAIT {
@@ -322,7 +322,7 @@ impl Engine {
 
     /// The recording finished by itself and the owner asked for the mount to go home afterwards: stop guiding and send it.
     pub(super) fn home_after_capture(&mut self) {
-        if self.mount.is_none() {
+        if self.mnt.mount.is_none() {
             return;
         }
         if self.flip.is_some() || self.goto.is_some() {
@@ -333,20 +333,20 @@ impl Engine {
             self.event("home_when_done_skipped", json!({ "why": e }));
             return;
         }
-        if self.power_on_doubt != PowerOnDoubt::None {
+        if self.mnt.power_on_doubt != PowerOnDoubt::None {
             // the link was lost and the mount may have been switched on away from home: Home would go to where it was switched on (#600)
             self.event("home_when_done_skipped", json!({ "why": "the mount's link was lost since it was switched on: its zero is not trusted" }));
             self.notice_key("warning", "notice.the_recording_finished_but_the_mount_was_not_sent_home", &[]);
             return;
         }
         self.stop_guiding_quietly();
-        match self.mount.as_mut().map(|m| m.go_home().map_err(s)) {
+        match self.mnt.mount.as_mut().map(|m| m.go_home().map_err(s)) {
             Some(Ok(())) => {
-                self.mount_tracking = false; // the mount stops tracking to go home; the next poll confirms
+                self.mnt.tracking = false; // the mount stops tracking to go home; the next poll confirms
                 // this slew is ours, like the one from the Home button: without it the stop watch took it for a motion of somebody else's
                 // ("mount_moving_not_ours" in the log after every end-of-session home, 2026-12-13)
-                self.stop_watch.disarm();
-                self.manual_slew_until = Instant::now() + Duration::from_secs(60);
+                self.pad.stop_watch.disarm();
+                self.pad.manual_slew_until = Instant::now() + Duration::from_secs(60);
                 self.event("home_when_done", json!({}));
                 log::info!("recording finished: sending the mount home");
             }

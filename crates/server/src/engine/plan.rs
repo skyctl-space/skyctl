@@ -87,7 +87,7 @@ impl Engine {
         }
         if self.lost { return; }
         if let Some(centre) = guide {
-            if self.calibration.is_none() || !self.mount_tracking || self.handle(Command::StartGuiding { center: centre }).is_err() { return; }
+            if self.calibration.is_none() || !self.mnt.tracking || self.handle(Command::StartGuiding { center: centre }).is_err() { return; }
             self.event("guiding_resumed", json!({ "after": "camera drop" }));
         }
         self.resume_after_drop = None;

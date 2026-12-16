@@ -101,7 +101,7 @@ impl Engine {
         // The MOUNT's own hour angle decides (a Sun larger than the frame is framed by its limb, so the mount can point minutes away from the Sun's
         // centre, and it is the mount that stops tracking and flips at its meridian); the Sun's, when the mount does not say where it points.
         // (a mount that has not been read yet is waited for: the position cannot be recorded without it either)
-        if self.mount_pointing.is_none() { return; }
+        if self.mnt.pointing.is_none() { return; }
         let Some(mins) = self.mount_meridian().map(|v| v.1).or_else(|| self.status.flip_target.as_ref().map(|k| k.minutes_to_meridian)) else { return };
         if self.flip.is_some() {
             self.flip_started_at = Some(self.flip_started_at.unwrap_or_else(Instant::now));
@@ -127,11 +127,11 @@ impl Engine {
             self.event("auto_flip_late", json!({ "minutes_to_meridian": mins, "flip_min": self.auto_flip.flip_min }));
             log::info!("auto flip: switched on {:.0} min after the meridian with nothing recorded: no flip this crossing", -mins);
         }
-        if self.auto_late || self.auto_done || self.mount.is_none() || self.flip.is_some() || self.goto.is_some() || mins < -90.0 {
+        if self.auto_late || self.auto_done || self.mnt.mount.is_none() || self.flip.is_some() || self.goto.is_some() || mins < -90.0 {
             return;
         }
         let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-        if self.auto_pre.is_none() && mins <= self.auto_flip.record_min && self.mount_tracking && self.status.sun.is_some() {
+        if self.auto_pre.is_none() && mins <= self.auto_flip.record_min && self.mnt.tracking && self.status.sun.is_some() {
             match self.snapshot_pre(now_unix) {
                 Ok(pre) => {
                     log::info!("auto flip: recorded the position {mins:.1} min before the meridian");
@@ -149,7 +149,7 @@ impl Engine {
                 }
             }
         }
-        let stopped_by_mount = mins <= 0.0 && !self.mount_tracking && self.auto_pre.is_some();
+        let stopped_by_mount = mins <= 0.0 && !self.mnt.tracking && self.auto_pre.is_some();
         if !(mins <= -self.auto_flip.flip_min || stopped_by_mount) {
             return;
         }
@@ -206,7 +206,7 @@ impl Engine {
     pub(super) fn finish_flip(&mut self, result: String, post_error_px: Option<f64>) {
         let mut retry = false;
         let mut gave_up = false;
-        let dec_pier = self.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
+        let dec_pier = self.mnt.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
         if let Some(f) = self.flip.take() {
             let total = f.started.elapsed().as_secs_f64();
             let turned = f.turned.or(f.centre.map(|c| (c.1, "the picture")));
@@ -241,7 +241,7 @@ impl Engine {
                 None => "whether the mount turned over is not known",
             };
             let summary = format!("{turned_txt}; {cal_txt}");
-            let flags_after = self.mount.as_ref().and_then(|m| m.raw_flags());
+            let flags_after = self.mnt.mount.as_ref().and_then(|m| m.raw_flags());
             let attempt = if f.auto { self.auto_attempts.max(1) } else { 1 };
             let finished_unix = chrono::Utc::now().timestamp();
             // Issue #81: a flip that turned the mount over toggles whether what is recorded next is turned back
@@ -311,7 +311,7 @@ impl Engine {
 
     /// Follows a flip assist: slew, solar tracking back on, then centre the Sun at its pre-flip place.
     pub(super) fn step_flip(&mut self) {
-        let dec_pier = self.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
+        let dec_pier = self.mnt.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
         let noun = self.noun();
         let gp = self.effective_guide_params();
         let in_view = self.target_in_view();
@@ -345,7 +345,7 @@ impl Engine {
         }
         match f.phase {
             "slewing" => {
-                let Some(m) = self.mount.as_mut() else { return self.finish_flip("the mount disconnected".into(), None) };
+                let Some(m) = self.mnt.mount.as_mut() else { return self.finish_flip("the mount disconnected".into(), None) };
                 let Ok(st) = m.state() else { return };
                 f.moved = f.moved || st.slewing == Some(true);
                 if st.slewing == Some(false) && (f.moved || elapsed > Duration::from_secs(8)) {
@@ -355,10 +355,10 @@ impl Engine {
                     let r = m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true));
                     match r {
                         Ok(()) => {
-                            self.mount_tracking = true;
-                            self.mount_rate = rate;
-                            self.rate_source = RateSource::Set;
-                            self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
+                            self.mnt.tracking = true;
+                            self.mnt.rate = rate;
+                            self.mnt.rate_source = RateSource::Set;
+                            self.mnt.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
                         }
                         Err(e) => self.status.error = Some(format!("flip: arrived, but {} tracking could not be switched on: {e}", rate_word(rate))),
                     }
@@ -439,9 +439,9 @@ impl Engine {
                     let looks = fs.i.map_or(0, |i| i + 1);
                     let elapsed_s = fs.started.elapsed().as_secs_f64();
                     fs.giving_up = Some(txt);
-                    let Some(m) = self.mount.as_mut() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
+                    let Some(m) = self.mnt.mount.as_mut() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
                     if let Err(e) = m.goto_equatorial(sent.0, sent.1) { log::warn!("the flip's search could not send the mount back to the aim: {e}"); }
-                    self.mount_tracking = false;
+                    self.mnt.tracking = false;
                     fs.moved = false;
                     fs.since = Instant::now();
                     fs.state_errors = 0;
@@ -451,7 +451,7 @@ impl Engine {
                 }
                 if let Some(res) = fs.giving_up.clone() {
                     // back to the aim: wait for the slew to end (the mount holds there), switch tracking on again, then finish
-                    let Some(m) = self.mount.as_mut() else { return self.finish_flip(res, None) };
+                    let Some(m) = self.mnt.mount.as_mut() else { return self.finish_flip(res, None) };
                     match m.state() {
                         Err(_) => {
                             fs.state_errors += 1;
@@ -461,7 +461,7 @@ impl Engine {
                             fs.state_errors = 0;
                             fs.moved = fs.moved || st.slewing == Some(true);
                             if st.slewing == Some(false) && (fs.moved || fs.since.elapsed() > Duration::from_secs(8)) {
-                                if m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true)).is_ok() { self.mount_tracking = true; self.mount_rate = rate; self.rate_source = RateSource::Set; self.rate_persisted = None; }
+                                if m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true)).is_ok() { self.mnt.tracking = true; self.mnt.rate = rate; self.mnt.rate_source = RateSource::Set; self.mnt.rate_persisted = None; }
                                 return self.finish_flip(res, None);
                             }
                         }
@@ -469,7 +469,7 @@ impl Engine {
                     f.search = Some(fs);
                     return;
                 }
-                let Some(m) = self.mount.as_mut() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
+                let Some(m) = self.mnt.mount.as_mut() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
                 let at = |steps: &[(f64, f64)], i: usize| crate::pointing::apply(sent, steps[i].0, steps[i].1);
                 match fs.i {
                     None => {
@@ -479,7 +479,7 @@ impl Engine {
                             f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                             return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
                         }
-                        self.mount_tracking = false;
+                        self.mnt.tracking = false;
                         fs.i = Some(0);
                         fs.slewing = true;
                         fs.moved = false;
@@ -498,7 +498,7 @@ impl Engine {
                             fs.moved = fs.moved || st.slewing == Some(true);
                             if st.slewing == Some(false) && (fs.moved || fs.since.elapsed() > Duration::from_secs(8)) {
                                 let r = m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true));
-                                if r.is_ok() { self.mount_tracking = true; self.mount_rate = rate; self.rate_source = RateSource::Set; self.rate_persisted = None; }
+                                if r.is_ok() { self.mnt.tracking = true; self.mnt.rate = rate; self.mnt.rate_source = RateSource::Set; self.mnt.rate_persisted = None; }
                                 fs.slewing = false;
                                 fs.since = Instant::now();
                                 fs.seen_since = None;
@@ -554,7 +554,7 @@ impl Engine {
                                     f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                                     return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
                                 }
-                                self.mount_tracking = false;
+                                self.mnt.tracking = false;
                                 fs.i = Some(i + 1);
                                 fs.slewing = true;
                                 fs.moved = false;
@@ -631,9 +631,9 @@ impl Engine {
         use crate::calstore::Side;
         let Some(cur) = self.pointing_side() else { return (base, None) };
         let new = match cur { Side::East => Side::West, Side::West => Side::East };
-        match self.pointing.offset_for(new, now_unix as i64) {
+        match self.pointing.store.offset_for(new, now_unix as i64) {
             Some(u) => {
-                self.pointing_used = Some(u);
+                self.pointing.used = Some(u);
                 (crate::pointing::apply(truth_now, u.dra_deg, u.ddec_deg), Some(u))
             }
             None => (base, None),
@@ -649,7 +649,7 @@ impl Engine {
         let scale = self.status.optics.scale_arcsec_per_px.filter(|s| *s > 0.0).or_else(|| disc_arcsec.zip(g("sun_radius")).filter(|(_, px)| *px > 0.0).map(|(a, px)| a / px));
         let frame = scale.zip(g("frame_w")).zip(g("frame_h")).map(|((sc, w), h)| (w * sc / 3600.0, h * sc / 3600.0));
         let geo = crate::flipsearch::Geometry::new(frame, disc_arcsec.map(|a| a / 3600.0));
-        let other = self.pointing_side().and_then(|cur| match cur { crate::calstore::Side::East => self.pointing.east, crate::calstore::Side::West => self.pointing.west }).map(|o| (o.dra_deg, o.ddec_deg));
+        let other = self.pointing_side().and_then(|cur| match cur { crate::calstore::Side::East => self.pointing.store.east, crate::calstore::Side::West => self.pointing.store.west }).map(|o| (o.dra_deg, o.ddec_deg));
         // the offset a search found last time counts only for a flip in the same direction (the same side of the meridian)
         let ha = self.flip.as_ref().and_then(|f| f.mount_ha_h).unwrap_or(0.0);
         let last = self.last_flip.as_ref().filter(|l| l.get("mount_hour_angle_h").and_then(|v| v.as_f64()).is_some_and(|h| (h > 0.0) == (ha > 0.0)))

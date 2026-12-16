@@ -34,7 +34,7 @@ impl Engine {
             }
             _ => return,
         };
-        let Some(m) = self.mount.as_mut() else {
+        let Some(m) = self.mnt.mount.as_mut() else {
             self.goto = None;
             return;
         };
@@ -53,15 +53,15 @@ impl Engine {
                 self.publish(); // the card on the picture shows the second step
                 return;
             }
-            let Some(m) = self.mount.as_mut() else { self.goto = None; return };
+            let Some(m) = self.mnt.mount.as_mut() else { self.goto = None; return };
             self.goto = None;
             let r = m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true));
             match r {
                 Ok(()) => {
-                    self.mount_tracking = true;
-                    self.mount_rate = rate;
-                    self.rate_source = RateSource::Set;
-                    self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
+                    self.mnt.tracking = true;
+                    self.mnt.rate = rate;
+                    self.mnt.rate_source = RateSource::Set;
+                    self.mnt.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
                     log::info!("GoTo {target} finished; tracking is on");
                     self.arm_pointing_prompt();
                 }
@@ -81,13 +81,13 @@ impl Engine {
         let Some(site) = self.site else { return false };
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let (ra, dec) = skyctl_tracking::bodies::equatorial(body, now, site.latitude, site.longitude);
-        let Some(m) = self.mount.as_mut() else { return false };
+        let Some(m) = self.mnt.mount.as_mut() else { return false };
         let Some((mra, mdec)) = m.equatorial().ok().flatten() else { return false };
         let residual = skyctl_tracking::solar::angular_separation_deg(mra, mdec, ra, dec) * 3600.0;
         let resend = residual > GOTO_RESIDUAL_ARCSEC && residual < GOTO_RESIDUAL_LIMIT_ARCSEC && attempt < GOTO_MAX_RESENDS;
         let sent = resend && m.goto_equatorial(ra, dec).is_ok();
         if sent {
-            self.mount_tracking = false;
+            self.mnt.tracking = false;
             if let Some(g) = self.goto.as_mut() {
                 g.attempt += 1;
                 g.to = (ra, dec);

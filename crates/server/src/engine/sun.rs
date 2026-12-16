@@ -72,7 +72,7 @@ impl Engine {
 
     pub(super) fn feed_sun_model(&mut self, meas: Option<SunLocation>, now: Instant, dims: (u32, u32)) -> Option<crate::sunmodel::Estimate> {
         // the image moves on purpose while slewing, calibrating or pulsing: follow the measurements then
-        let free = self.mount_state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() || now < self.manual_slew_until
+        let free = self.mnt.state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() || now < self.pad.manual_slew_until
             || matches!(self.guide, GuideState::Calibrating(_)) || self.pulsing || now < self.pulse_settle_until;
         // learn what good light looks like, and do not measure in the dark
         let level = self.status.camera.as_ref().map_or(0.0, |c| c.mean);
@@ -148,7 +148,7 @@ impl Engine {
                 self.lost = false;
                 self.gdiag.tracking(now, true);
                 if was_lost { self.event("tracking_found", json!({ "x": sx, "y": sy, "radius": sr, "resuming_guiding": self.guide_hold.is_some(), "dead_reckoned_s": self.dead.as_ref().map(|d| d.age(now).as_secs_f64()) })); }
-                if was_lost && matches!(self.guide, GuideState::Off) && self.mount_tracking {
+                if was_lost && matches!(self.guide, GuideState::Off) && self.mnt.tracking {
                     if let Some((target, cal)) = self.guide_hold.take() {
                         log::info!("tracking found again: guiding resumed");
                         self.event("guiding_resumed", json!({ "target": [target.x, target.y] }));
@@ -255,7 +255,7 @@ impl Engine {
             self.status.error = Some(crate::msg::keyed("error.the_sun_measures_the_wrong_size_guiding", &[("noun", self.noun_term())]));
             return;
         }
-        if dr.age(now) > Duration::from_secs(45 * 60) || dr.moved_px(applied) > moved_limit || !self.mount_tracking {
+        if dr.age(now) > Duration::from_secs(45 * 60) || dr.moved_px(applied) > moved_limit || !self.mnt.tracking {
             let held = self.calibration.map(|c| (target, c));
             self.event("dead_reckoning_gave_up", json!({ "age_s": dr.age(now).as_secs_f64(), "moved_px": dr.moved_px(applied) }));
             self.stop_guiding_quietly();

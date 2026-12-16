@@ -107,7 +107,7 @@ impl Engine {
         self.status.guiding.target = None;
         self.status.guiding.error_px = None;
         if was_active {
-            if let Some(m) = self.mount.as_mut() {
+            if let Some(m) = self.mnt.mount.as_mut() {
                 let _ = m.guide(RadPerSec(0.0), RadPerSec(0.0));
             }
         }
@@ -203,8 +203,8 @@ impl Engine {
     /// Where the mount is and which side of the pier it is judged to be on, for the events that start and stop guiding and calibrating.
     pub(super) fn guide_mount_context(&self) -> Value {
         let ha = self.mount_meridian().map(|v| v.0);
-        json!({ "hour_angle_h": ha, "side_judged": self.pointing_side().map(|s| s.word()), "sync_ha_ref_h": self.sync_ha_ref,
-            "slewing": self.status.mount.as_ref().and_then(|m| m.slewing), "mount_tracking": self.mount_tracking, "rate": format!("{:?}", self.mount_rate),
+        json!({ "hour_angle_h": ha, "side_judged": self.pointing_side().map(|s| s.word()), "sync_ha_ref_h": self.mnt.sync_ha_ref,
+            "slewing": self.status.mount.as_ref().and_then(|m| m.slewing), "mount_tracking": self.mnt.tracking, "rate": format!("{:?}", self.mnt.rate),
             "calibration_from": self.cal_restored_from, "calibration_generation": self.cal_generation })
     }
 
@@ -336,7 +336,7 @@ impl Engine {
                     self.event("guide_correction", ev);
                 }
             }
-            let r = match self.mount.as_mut() {
+            let r = match self.mnt.mount.as_mut() {
                 Some(m) => match pulse_for {
                     Some(d) if d > Duration::ZERO => m.guide_for(RadPerSec(c.primary * SIDEREAL_RATE.0), RadPerSec(c.secondary * SIDEREAL_RATE.0), d).map_err(s),
                     _ => m.guide(RadPerSec(c.primary * SIDEREAL_RATE.0), RadPerSec(c.secondary * SIDEREAL_RATE.0)).map_err(s),
@@ -368,7 +368,7 @@ impl Engine {
         let ha = self.mount_meridian().map(|v| v.0);
         let slewing = self.status.mount.as_ref().is_some_and(|m| m.slewing == Some(true));
         // the side the mount was SENT to by a Go to or a flip, else (at rest) its hour angle: a slewing mount's hour angle is on the way (judge_side)
-        let side_now = match crate::calstore::judge_side(self.sync_ha_ref, ha, slewing) {
+        let side_now = match crate::calstore::judge_side(self.mnt.sync_ha_ref, ha, slewing) {
             crate::calstore::Judged::Wait => return,
             crate::calstore::Judged::Side(s) => s,
         };
@@ -378,7 +378,7 @@ impl Engine {
         let now = chrono::Utc::now().timestamp();
         let flip_turned = crate::config::read(self.storage.config_file()).get("last_flip")
             .filter(|f| f.get("turned_over").and_then(Value::as_bool) == Some(true)).and_then(|f| f.get("finished_unix")?.as_i64());
-        let dec_pier = self.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
+        let dec_pier = self.mnt.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
         let Some(r) = crate::calstore::restore(self.storage.config_file(), &ctx, now, side_now, flip_turned, dec_pier) else { return };
         let when = chrono::DateTime::from_timestamp(r.at, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
         match (r.cal, r.plan) {
@@ -405,7 +405,7 @@ impl Engine {
         let cam = self.status.camera.as_ref()?;
         // a simulated camera is the same one every time and means nothing on the sky: nothing is saved for it or restored to it
         if cam.driver == "simulator" { return None; }
-        let m = self.mount.as_ref()?;
+        let m = self.mnt.mount.as_ref()?;
         let o = &self.status.optics;
         Some(crate::calstore::Context::new(&cam.name, o.effective_focal_mm, o.pixel_size_um, o.binning, &m.info()))
     }
@@ -417,11 +417,11 @@ impl Engine {
         if self.cal_side != Some(side) {
             return Err(crate::msg::keyed("error.the_object_is_px_from_the_2", &[("off_px", format!("{:.0}", off_px)), ("word", crate::msg::term(side.word())), ("centre_it", centre_it.to_string())]));
         }
-        let signs = self.mount.as_ref().and_then(|m| m.guide_sky_signs())
+        let signs = self.mnt.mount.as_ref().and_then(|m| m.guide_sky_signs())
             .ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and this mount's guide directions on the sky are not known: {centre_it}"))?;
         let scale = self.status.optics.measured_scale_arcsec_px.or(self.status.optics.scale_arcsec_per_px).filter(|s| *s > 0.0)
             .ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and the picture's scale is not known (set the focal length and the pixel size, or plate solve): {centre_it}"))?;
-        let dec_pier = self.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
+        let dec_pier = self.mnt.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier());
         let (e, n) = crate::pointing::off_centre_correction(d_frame, &cal, scale, signs, dec_pier, side).ok_or("the guiding calibration could not be used")?;
         let deg = (e * e + n * n).sqrt();
         if deg > crate::pointing::OFF_CENTRE_MAX_DEG {
@@ -438,10 +438,10 @@ impl Engine {
         if self.lost {
             return Err(crate::msg::keyed("error.target_is_lost", &[]));
         }
-        if self.mount.is_none() {
+        if self.mnt.mount.is_none() {
             return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
-        if !self.mount_tracking {
+        if !self.mnt.tracking {
             return Err(crate::msg::keyed("error.enable_the_mount_s_sky_tracking", &[]));
         }
         if need_cal && self.calibration.is_none() {
