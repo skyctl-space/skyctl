@@ -40,19 +40,16 @@ mod afterburst;
 mod events;
 mod calframes;
 mod capture;
+mod power;
+mod plan;
+pub use plan::*;
+pub use power::*;
 pub use capture::*;
 pub use calframes::*;
 pub use afterburst::*;
 pub use boot::*;
 pub use types::*;
 pub use command::*;
-
-/// What was recording, to start it again after an automatic meridian flip paused it.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-pub(crate) enum ResumeSpec {
-    Bursts { name: Option<String>, frames: Option<u32>, seconds: Option<f64>, interval_s: Option<f64>, bursts: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool, #[serde(default)] filter: Option<String> },
-    Lanes { name: Option<String>, kind: Option<String>, cycle_interval_s: Option<f64>, lanes: Vec<LaneSpec>, cycles: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool },
-}
 
 
 /// A meridian flip assist in progress: GoTo to the recorded pointing, then re-centre the Sun where it was.
@@ -253,61 +250,8 @@ struct AutoFocus {
     bursts: usize,
 }
 
-/// The low-battery stop that has run: when, and when the computer is to be powered off (when that is switched on).
-struct LowBatteryStop {
-    at: Instant,
-    poweroff_at: Option<Instant>,
-}
-
-/// What a restart of the service would put back, as the config keeps it: the tracking mode and radius, whether guiding was on (and whether it held the
-/// middle of the frame), and when (Unix seconds).
-fn resume_to_json(mode: &str, radius: Option<f64>, guide: Option<bool>, at: u64) -> serde_json::Value {
-    json!({ "mode": mode, "radius": radius, "guide": guide, "at": at })
-}
-
-/// The record back, when it is fresh (at most 15 minutes old: a restart for an update or after a crash, not a session from yesterday) and names a mode
-/// that can be started again by itself (not an anchor, which needs a place).
-fn resume_from_json(v: &serde_json::Value, now_unix: u64, instant_now: Instant) -> Option<ResumeAfterDrop> {
-    let at = v.get("at")?.as_u64()?;
-    if now_unix.saturating_sub(at) > 900 { return None; }
-    let mode: &'static str = match v.get("mode")?.as_str()? { "sun_disc" => "sun_disc", "limb" => "limb", "planet" => "planet", _ => return None };
-    let guide = v.get("guide").and_then(|g| g.as_bool());
-    Some(ResumeAfterDrop { since: instant_now, mode, radius: v.get("radius").and_then(|r| r.as_f64()), guide, last_try: instant_now })
-}
-
-/// Where a resumed recording carries on from (issue #299): read once by the capture handler.
-struct ResumeStart {
-    /// The number of the last burst that was started: the next one is numbered after it.
-    burst_no: u32,
-    lanes_dir: Option<PathBuf>,
-    /// `camera_drop`, `restart`, `pause` or `flip`, written into each burst's note with the gap.
-    after: &'static str,
-    gap_s: f64,
-    resumes: Vec<u64>,
-    started_unix: Option<u64>,
-}
-
-/// A sequence that is waiting to be started again by itself, and what it waits for.
-struct SeqPending {
-    plan: crate::seqplan::Plan,
-    after: &'static str,
-    due: Option<Instant>,
-    attempts: u32,
-    waiting: Option<String>,
-}
-
 fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
-}
-
-/// The tracking and guiding a camera drop stopped, and when: they come back by themselves for ten minutes after it.
-struct ResumeAfterDrop {
-    since: Instant,
-    mode: &'static str,
-    radius: Option<f64>,
-    /// `Some(centred)` when guiding was running: held at the middle of the frame, or where the target was.
-    guide: Option<bool>,
-    last_try: Instant,
 }
 
 #[derive(Copy, Clone, PartialEq)]
@@ -355,56 +299,6 @@ pub(crate) fn crossed_meridian(then: f64, now: f64) -> bool {
     then * now < 0.0 && (then.abs() > 0.02 || now.abs() > 0.02)
 }
 
-/// Powering the Pi off when a recording finishes by itself: the mount goes home, the stacking finishes, a countdown the owner can cancel, then
-/// `systemctl poweroff` (allowed by the package's polkit rule, for that action only). Never after a stopped or failed recording, never with the camera's
-/// cooler on (the cooler is the owner's), and not left armed for ever.
-struct PowerOff {
-    armed_at: Instant,
-    phase: PowerOffPhase,
-    since: Instant,
-    countdown_until: Option<Instant>,
-}
-
-#[derive(Copy, Clone, PartialEq)]
-enum PowerOffPhase { Armed, WaitingMount, WaitingStacker, Countdown }
-
-const POWER_OFF_ARMED_FOR: Duration = Duration::from_secs(24 * 3600);
-const POWER_OFF_MOUNT_WAIT: Duration = Duration::from_secs(10 * 60);
-const POWER_OFF_STACKER_WAIT: Duration = Duration::from_secs(3 * 3600);
-/// The countdown before the power-off: 60 s (2 s in tests; `SKYCTL_POWER_OFF_COUNTDOWN_S` sets it, for the browser tests).
-fn power_off_countdown() -> Duration {
-    if cfg!(test) { return Duration::from_secs(2); }
-    Duration::from_secs(std::env::var("SKYCTL_POWER_OFF_COUNTDOWN_S").ok().and_then(|v| v.parse().ok()).unwrap_or(60))
-}
-/// `SKYCTL_POWER_OFF_DRY_RUN` set: the power-off is announced and not done (the browser tests run the whole flow on it).
-fn power_off_dry_run() -> bool { std::env::var_os("SKYCTL_POWER_OFF_DRY_RUN").is_some() }
-/// Calls of the power-off in tests (it is counted, never run).
-#[cfg(test)]
-pub(crate) static POWER_OFF_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-/// The permission to power the Pi off is there: the polkit rule the package installs.
-fn power_off_available() -> bool {
-    if cfg!(test) || power_off_dry_run() {
-        return true;
-    }
-    // Asked of polkit itself: the rules folder is not readable by the account that runs the recorder, so the rule file cannot be looked for.
-    // A yes is kept; a no is asked again after a minute (polkit may not have loaded the package's rule yet when the server starts).
-    static ASKED: std::sync::Mutex<Option<(Instant, bool)>> = std::sync::Mutex::new(None);
-    let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((at, ok)) = *asked {
-        if ok || at.elapsed() < Duration::from_secs(60) {
-            return ok;
-        }
-    }
-    let ok = std::process::Command::new("pkcheck")
-        .args(["--action-id", "org.freedesktop.login1.power-off", "--process", &std::process::id().to_string()])
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-    *asked = Some((Instant::now(), ok));
-    ok
-}
 
 struct OpenFocuser {
     driver: String,
@@ -1222,19 +1116,6 @@ impl Engine {
         Ok(pre)
     }
 
-    fn spec_command(spec: ResumeSpec, suffix: &str) -> Command {
-        let more = |n: Option<String>| {
-            if suffix.is_empty() { return n; } // carrying on keeps the name as it was (issue #299)
-            let base = n.unwrap_or_else(|| "seq".into());
-            let base = base.trim_end_matches("-after-flip").trim_end_matches("-resumed").to_string();
-            Some(format!("{base}{suffix}"))
-        };
-        match spec {
-            ResumeSpec::Bursts { name, frames, seconds, interval_s, bursts, format, on_full, home_when_done, filter } => Command::CaptureBursts { name: more(name), frames, seconds, interval_s, bursts, format, on_full, home_when_done, filter },
-            ResumeSpec::Lanes { name, kind, cycle_interval_s, lanes, cycles, format, on_full, home_when_done } => Command::CaptureLanes { name: more(name), kind, cycle_interval_s, lanes, cycles, format, on_full, home_when_done },
-        }
-    }
-
     /// Keeps the mount command log pointed at today's storage folder (it can change at run time).
     /// Tells other programs on this machine (the stacker) whether the recorder is busy and where it writes: `capture.state` next to the
     /// settings file, `{"state":"idle","busy":false,"next_in_s":null,"dir":"...","updated":<unix seconds>}`. `busy` is true while
@@ -1273,111 +1154,7 @@ impl Engine {
         }
     }
 
-    /// After a camera drop: once the camera is back and sending pictures, starts the tracker again, and guiding when it was running (with the
-    /// calibration the mount still has), for up to ten minutes. Anything the user does meanwhile (starting tracking, stopping it) cancels this.
-    fn step_resume_after_drop(&mut self) {
-        let Some(r) = self.resume_after_drop.as_mut() else { return };
-        if r.since.elapsed() > Duration::from_secs(600) {
-            self.clear_resume();
-            self.drop_resume_failed = true;
-            self.notice_key("warning", "notice.the_camera_is_back_too_late", &[]);
-            return;
-        }
-        if self.camera.is_none() || self.last_frame.is_none() || r.last_try.elapsed() < Duration::from_secs(2) { return; }
-        r.last_try = Instant::now();
-        let (mode, radius, guide) = (r.mode, r.radius, r.guide);
-        if self.tracker.is_none() {
-            if self.handle(Command::StartTracking { mode: mode.to_string(), x: None, y: None, radius }).is_err() { return; }
-            self.event("tracking_resumed", json!({ "mode": mode, "after": "camera drop" }));
-        }
-        if self.lost { return; }
-        if let Some(centre) = guide {
-            if self.calibration.is_none() || !self.mount_tracking || self.handle(Command::StartGuiding { center: centre }).is_err() { return; }
-            self.event("guiding_resumed", json!({ "after": "camera drop" }));
-        }
-        self.resume_after_drop = None;
-        if guide.is_some() {
-            self.notice_key("info", "notice.camera_back_tracking_guiding_restarted", &[]);
-        } else {
-            self.notice_key("info", "notice.camera_back_tracking_restarted", &[]);
-        }
-        self.publish();
-    }
-
     // ------------------------------------------------------------ persistent sequences (issue #299, ADR 0032)
-
-    fn plan_file(&self) -> PathBuf {
-        crate::seqplan::path(self.storage.config_file())
-    }
-
-    /// A recording was started (or carried on): keep its plan on the app's own disk, and say where the counter stands.
-    fn begin_plan(&mut self, spec: ResumeSpec, total: Option<u32>, lanes_dir: Option<PathBuf>, start: Option<ResumeStart>) {
-        self.seq_pending = None;
-        let now = unix_now();
-        let plan = crate::seqplan::Plan {
-            version: crate::seqplan::new_version(),
-            spec,
-            lanes_dir: lanes_dir.map(|d| d.to_string_lossy().into_owned()),
-            burst_no: start.as_ref().map_or(0, |r| r.burst_no),
-            bursts_total: total,
-            started_unix: start.as_ref().and_then(|r| r.started_unix).unwrap_or(now),
-            last_burst_unix: now,
-            alive_unix: now,
-            resumes: start.map(|r| r.resumes).unwrap_or_default(),
-        };
-        if let Err(e) = crate::seqplan::save(&self.plan_file(), &plan) {
-            log::warn!("{e}");
-            self.notice_key("warning", "notice.this_sequence_cannot_be_resumed_by", &[("e", e.to_string())]);
-        }
-        self.plan_saved = Instant::now();
-        self.plan = Some(plan);
-    }
-
-    /// A burst started: the counter on file moves on.
-    fn plan_burst_started(&mut self, burst_no: u32) {
-        let file = self.plan_file();
-        let Some(p) = self.plan.as_mut() else { return };
-        let now = unix_now();
-        p.burst_no = burst_no;
-        p.last_burst_unix = now;
-        p.alive_unix = now;
-        let _ = crate::seqplan::save(&file, p);
-        self.plan_saved = Instant::now();
-    }
-
-    /// While a plan is recording, says every 30 s that the app is alive (a restart much later does not resume it); `force` writes now.
-    fn touch_plan(&mut self, force: bool) {
-        if !matches!(self.job, Job::Capture(_)) || (!force && self.plan_saved.elapsed() < Duration::from_secs(30)) { return; }
-        let file = self.plan_file();
-        let Some(p) = self.plan.as_mut() else { return };
-        p.alive_unix = unix_now();
-        let _ = crate::seqplan::save(&file, p);
-        self.plan_saved = Instant::now();
-    }
-
-    /// The plan ends: a stop by the user, the end of the sequence, a cancelled resume. The file goes.
-    fn clear_plan(&mut self) {
-        self.plan = None;
-        crate::seqplan::clear(&self.plan_file());
-    }
-
-    /// What the running recording is, and where its numbering carries on, for a pause: the burst that is cut off stays as it is and the next one
-    /// is numbered after it. The name does not change. (`gap_s` holds the unix second of the pause until it is resumed.)
-    fn continuation(&self) -> Option<(ResumeSpec, ResumeStart)> {
-        let Job::Capture(j) = &self.job else { return None };
-        let mut spec = self.last_capture.clone()?;
-        let single = matches!(&spec, ResumeSpec::Bursts { interval_s: None, .. });
-        let burst_no = if single { 0 } else { j.burst_no };
-        if !single && j.total_bursts.is_some_and(|t| j.burst_no >= t) {
-            // the burst that was cut off was the last one: one more is added, so that something is left to take
-            match &mut spec {
-                ResumeSpec::Bursts { bursts, .. } => *bursts = Some(j.burst_no + 1),
-                ResumeSpec::Lanes { lanes, cycles, .. } => *cycles = Some(j.burst_no / lanes.len().max(1) as u32 + 1),
-            }
-        }
-        let start = ResumeStart { burst_no, lanes_dir: j.lanes.as_ref().map(|l| l.dir.clone()), after: "pause", gap_s: unix_now() as f64, resumes: vec![], started_unix: self.plan.as_ref().map(|p| p.started_unix) };
-        Some((spec, start))
-    }
 
     /// The camera dropped while a plan was recording: it waits for the camera to come back and starts again by itself (called before the job is aborted).
     fn seq_after_drop(&mut self) {
@@ -1395,41 +1172,6 @@ impl Engine {
         self.seq_pending = Some(SeqPending { plan, after: "camera_drop", due: None, attempts: 0, waiting: Some("the camera".into()) });
     }
 
-    /// At the first tick after a start: a plan on file was running when the app ended.
-    fn load_plan_at_start(&mut self) {
-        // settings still given under their old names (before SkyCtl): they work until 0.27, the log says so once at the start, and so does the status bar
-        let old_names = skyctl_core::env::legacy_names_used();
-        if !old_names.is_empty() {
-            self.notice_key("info", "notice.old_environment_names_are_still_used", &[("names", old_names.join(", "))]);
-        }
-        match crate::seqplan::load(&self.plan_file()) {
-            crate::seqplan::Loaded::None => {}
-            crate::seqplan::Loaded::Ignored(why) => self.notice_key("warning", "notice.it_was_ignored_no_sequence_was", &[("why", why.to_string())]),
-            crate::seqplan::Loaded::Plan(plan) => {
-                let what = Self::plan_what(&plan);
-                if !self.seq_on {
-                    crate::seqplan::clear(&self.plan_file());
-                    self.notice_key("info", "notice.was_running_when_the_app_ended", &[("what", what.to_string())]);
-                } else if let Some(why) = plan.refusal(unix_now(), self.seq_window_min as u64 * 60) {
-                    crate::seqplan::clear(&self.plan_file());
-                    self.notice_key("warning", "notice.was_running_when_the_app_ended_2", &[("what", what.to_string()), ("why", why.to_string())]);
-                } else {
-                    self.event("sequence_interrupted", json!({ "after": "restart", "burst": plan.burst_no, "of": plan.bursts_total }));
-                    self.drop_resume_failed = false;
-                    self.seq_pending = Some(SeqPending { plan: *plan, after: "restart", due: None, attempts: 0, waiting: Some("the camera".into()) });
-                }
-            }
-        }
-    }
-
-    fn plan_what(plan: &crate::seqplan::Plan) -> String {
-        let name = match &plan.spec { ResumeSpec::Bursts { name, .. } | ResumeSpec::Lanes { name, .. } => name.clone() };
-        match name.filter(|n| !n.is_empty()) {
-            Some(n) => format!("The sequence \"{n}\" (burst {})", plan.burst_no),
-            None => format!("A sequence (burst {})", plan.burst_no),
-        }
-    }
-
     /// A pending resume is dropped for a reason: the plan is cleared and the reason said.
     fn seq_give_up(&mut self, level: &'static str, why: String) {
         let Some(p) = self.seq_pending.take() else { return };
@@ -1437,135 +1179,6 @@ impl Engine {
         crate::seqplan::clear(&self.plan_file());
         self.event("sequence_resume_refused", json!({ "why": why, "after": p.after }));
         self.notice(level, format!("{} was not started again: {why}.", Self::plan_what(&p.plan)));
-        self.publish();
-    }
-
-    /// The pending resume: waits for the camera (and tracking, by the path it already has), the drive, then a short countdown with a Cancel,
-    /// then starts the next burst of the same plan. Nothing here moves the mount.
-    fn step_seq_resume(&mut self) {
-        if !self.plan_checked {
-            self.plan_checked = true;
-            self.load_plan_at_start();
-        }
-        let Some(pending) = self.seq_pending.as_ref() else { return };
-        let now_unix = unix_now();
-        if !self.seq_on {
-            self.seq_pending = None;
-            self.clear_plan();
-            return;
-        }
-        if !matches!(self.job, Job::Idle) {
-            self.seq_pending = None; // something else was started (a new recording replaces the plan)
-            return;
-        }
-        if let Some(why) = pending.plan.refusal(now_unix, self.seq_window_min as u64 * 60) {
-            let level = if pending.plan.resumes_in_hour(now_unix) >= crate::seqplan::MAX_RESUMES_PER_HOUR { "error" } else { "warning" };
-            return self.seq_give_up(level, why);
-        }
-        if self.drop_resume_failed {
-            return self.seq_give_up("warning", "tracking did not come back by itself, so the recording was not started on an unheld Sun; start tracking, then the recording".into());
-        }
-        let waiting: Option<String> = if self.flip.is_some() { Some("the meridian flip".into()) }
-            else if self.camera.is_none() || self.last_frame.is_none() || self.status.camera.as_ref().map_or(true, |c| c.width == 0) { Some("the camera".into()) }
-            else if self.resume_after_drop.is_some() { Some("tracking".into()) }
-            else if self.require_idle().is_err() { Some("the buffer to be written".into()) }
-            else { self.storage.ensure_ready().err().map(|e| format!("the drive ({e})")) };
-        let pending = self.seq_pending.as_mut().unwrap();
-        pending.waiting = waiting.clone();
-        if waiting.is_some() {
-            pending.due = None;
-            if self.last_publish.elapsed() >= Duration::from_millis(500) { self.publish(); }
-            return;
-        }
-        // back-off after a failed try: 0, 5, 20, 65 s on top of the wait
-        let extra = Duration::from_secs(if pending.attempts == 0 { 0 } else { 5 * (3u64.pow(pending.attempts) - 1) / 2 });
-        let due = *pending.due.get_or_insert_with(|| Instant::now() + self.seq_delay + extra);
-        if Instant::now() < due {
-            if self.last_publish.elapsed() >= Duration::from_millis(500) { self.publish(); }
-            return;
-        }
-        let (plan, after, attempts) = (pending.plan.clone(), pending.after, pending.attempts);
-        let first = plan.next_burst().unwrap_or(1);
-        let gap = now_unix.saturating_sub(plan.alive_unix) as f64;
-        let mut resumes: Vec<u64> = plan.resumes.iter().copied().filter(|t| now_unix.saturating_sub(*t) < 3600).collect();
-        resumes.push(now_unix);
-        self.resume_start = Some(ResumeStart {
-            burst_no: if plan.is_single() { 0 } else { plan.burst_no },
-            lanes_dir: plan.lanes_dir.as_ref().map(PathBuf::from),
-            after, gap_s: gap, resumes: resumes.clone(), started_unix: Some(plan.started_unix),
-        });
-        match self.handle(Command::from_spec(plan.spec.clone())) {
-            Ok(_) => {
-                self.seq_pending = None;
-                self.last_resume = Some(LastResumeStatus { at: now_unix, after, gap_s: gap, burst: first });
-                self.event("sequence_resumed", json!({ "after": after, "gap_s": gap, "burst": first, "of": plan.bursts_total, "resumes_in_hour": resumes.len() }));
-                self.notice("info", format!("{} was started again after {}: burst {first}{}.", Self::plan_what(&plan), if after == "camera_drop" { "the camera dropped" } else { "the app restarted" }, plan.bursts_total.map(|t| format!(" of {t}")).unwrap_or_default()));
-            }
-            Err(e) => {
-                self.resume_start = None;
-                self.event("sequence_resume_failed", json!({ "why": e, "attempt": attempts + 1 }));
-                if attempts + 1 >= 4 {
-                    self.seq_give_up("error", format!("it could not be started after {} tries ({e})", attempts + 1));
-                } else if let Some(p) = self.seq_pending.as_mut() {
-                    p.attempts += 1;
-                    p.due = None;
-                }
-            }
-        }
-        self.publish();
-    }
-
-    fn publish_plan_status(&mut self) {
-        let now = unix_now();
-        let now_i = Instant::now();
-        let plan = self.plan.as_ref().or(self.seq_pending.as_ref().map(|p| &p.plan));
-        let status_plan = plan.map(|p| PlanStatus {
-            kind: match &p.spec { ResumeSpec::Bursts { .. } => "bursts", ResumeSpec::Lanes { .. } => "lanes" },
-            name: match &p.spec { ResumeSpec::Bursts { name, .. } | ResumeSpec::Lanes { name, .. } => name.clone() },
-            burst: p.burst_no,
-            bursts_total: p.bursts_total,
-        });
-        let resumes = plan.map_or(0, |p| p.resumes_in_hour(now)) as u32;
-        let pending = self.seq_pending.as_ref().map(|p| ResumePendingStatus {
-            after: p.after,
-            in_s: p.due.filter(|_| p.waiting.is_none()).map(|d| d.saturating_duration_since(now_i).as_secs_f64()),
-            waiting_for: p.waiting.clone(),
-            burst: p.plan.next_burst().unwrap_or(1),
-            bursts_total: p.plan.bursts_total,
-            attempts: p.attempts,
-        });
-        // a dark or flat run's own progress, structured (the `phase` string stays English text for the log)
-        let calibration = match &self.job {
-            Job::Flats(f) => Some(CalibrationProgress { kind: "flat", done: self.status.capture.done, total: f.frames, state: if matches!(f.phase, FlatPhase::Adjust { .. }) { "finding_exposure" } else { "taking" } }),
-            Job::Darks(d) => Some(CalibrationProgress { kind: if d.flat_for.is_some() { "flat_dark" } else { "dark" }, done: d.acc.count(), total: d.frames, state: "taking" }),
-            _ => None,
-        };
-        let c = &mut self.status.capture;
-        c.calibration = calibration;
-        c.plan = status_plan;
-        c.resumes = resumes;
-        c.resume_pending = pending;
-        c.last_resume = self.last_resume.clone();
-        c.auto_resume = AutoResumeStatus { enabled: self.seq_on, window_min: self.seq_window_min };
-    }
-
-    /// Starts the paused recording again once the automatic flip is done.
-    fn step_resume(&mut self) {
-        let Some(at) = self.resume_at else { return };
-        if Instant::now() < at || self.flip.is_some() || self.require_idle().is_err() {
-            return;
-        }
-        self.resume_at = None;
-        let Some((spec, start)) = self.resume_after_flip.take() else { return };
-        self.resume_start = Some(ResumeStart { burst_no: start.burst_no, lanes_dir: start.lanes_dir.clone(), after: "flip", gap_s: (unix_now() as f64 - start.gap_s).max(0.0), resumes: vec![], started_unix: None });
-        let cmd = Self::spec_command(spec, "");
-        match self.handle(cmd) {
-            Ok(_) => self.event("capture_resumed", json!({ "after": "meridian flip" })),
-            Err(e) => {
-                self.resume_start = None;
-                self.status.error = Some(crate::msg::keyed("error.could_not_resume_the_recording_after", &[("e", e.to_string())]));
-            }
-        }
         self.publish();
     }
 
@@ -5000,139 +4613,6 @@ impl Engine {
         });
     }
 
-    /// Stops waiting to power the Pi off (the owner switched it off, or something said not to), with a notice when there is a reason to give.
-    fn power_off_disarm(&mut self, why: Option<&str>) {
-        if self.power_off.take().is_some() {
-            self.event("power_off_cancelled", json!({ "why": why }));
-            if let Some(w) = why { self.notice("warning", w.to_string()); }
-            self.status.power_off = None;
-            self.publish();
-        }
-    }
-
-    /// A recording finished by itself: if powering off is armed, the mount goes home (once, if the recording was not already asked to), and the Pi waits
-    /// for it and for the stacking, then counts down. Not with the camera's cooler on.
-    fn power_off_after_capture(&mut self, home_done: bool) {
-        // the cooler: when either the power-off or the cooler switch is armed, a cooler that is on is switched off at once
-        let cooler_on = self.status.camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on);
-        let cooler_only = self.cooler_off_armed.take().is_some();
-        if (cooler_only || self.power_off.is_some()) && cooler_on {
-            let r = self.handle(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(false), target_c: None, fan: None, heater: None } });
-            match r {
-                Ok(_) => {
-                    self.event("cooler_off_when_done", json!({}));
-                    self.notice_key("info", "notice.the_recording_is_finished_the_camera", &[]);
-                }
-                Err(e) => {
-                    self.notice_key("error", "notice.the_recording_is_finished_but_the", &[("e", e.to_string())]);
-                    if self.power_off.is_some() { self.power_off_disarm(Some("The Pi was not powered off: the cooler is still on.")); }
-                    return;
-                }
-            }
-        }
-        if self.power_off.is_none() { return; }
-        let now = Instant::now();
-        let phase = if self.mount.is_some() {
-            if !home_done { self.home_after_capture(); }
-            PowerOffPhase::WaitingMount
-        } else {
-            PowerOffPhase::WaitingStacker
-        };
-        if let Some(p) = self.power_off.as_mut() { p.phase = phase; p.since = now; }
-        self.event("power_off_waiting", json!({ "phase": match phase { PowerOffPhase::WaitingMount => "mount", _ => "stacker" } }));
-        self.step_power_off();
-    }
-
-    /// Moves the power-off along: the cooler off, the mount home, the stacking done, the countdown, then the power-off itself.
-    fn step_power_off(&mut self) {
-        if self.cooler_off_armed.is_some_and(|t| t.elapsed() > POWER_OFF_ARMED_FOR) {
-            self.cooler_off_armed = None;
-            self.notice_key("warning", "notice.switching_the_cooler_off_was_armed", &[]);
-        }
-        let cooler_armed = self.cooler_off_armed.is_some();
-        if self.status.cooler_off_when_done != cooler_armed { self.status.cooler_off_when_done = cooler_armed; self.publish(); }
-        let Some(po) = self.power_off.as_ref() else {
-            if self.status.power_off.is_some() { self.status.power_off = None; }
-            let available = power_off_available();
-            if self.status.power_off_available != available { self.status.power_off_available = available; self.publish(); }
-            return;
-        };
-        let now = Instant::now();
-        let (phase, since, armed_at, until) = (po.phase, po.since, po.armed_at, po.countdown_until);
-        if now.duration_since(armed_at) > POWER_OFF_ARMED_FOR {
-            self.power_off_disarm(Some("Powering the Pi off was armed for 24 hours and no recording finished: it is switched off again."));
-            return;
-        }
-        match phase {
-            PowerOffPhase::Armed => {}
-            PowerOffPhase::WaitingMount => {
-                let home = self.mount.is_none() || self.status.mount.as_ref().is_some_and(|m| m.at_home == Some(true) || matches!(m.park, Some(ParkState::Parked)));
-                if home {
-                    if let Some(p) = self.power_off.as_mut() { p.phase = PowerOffPhase::WaitingStacker; p.since = now; }
-                } else if now.duration_since(since) > POWER_OFF_MOUNT_WAIT {
-                    self.power_off_disarm(Some("The mount did not reach home in 10 minutes, so the Pi was not powered off."));
-                    return;
-                }
-            }
-            PowerOffPhase::WaitingStacker => {
-                let idle = matches!(self.job, Job::Idle) && self.draining.is_none() && self.stack_jobs.is_empty();
-                if idle {
-                    if let Some(p) = self.power_off.as_mut() { p.phase = PowerOffPhase::Countdown; p.countdown_until = Some(now + power_off_countdown()); }
-                    self.notice_key("warning", "notice.pi_powers_off_countdown", &[("seconds", power_off_countdown().as_secs().to_string())]);
-                } else if now.duration_since(since) > POWER_OFF_STACKER_WAIT {
-                    self.power_off_disarm(Some("The stacking did not finish in 3 hours, so the Pi was not powered off."));
-                    return;
-                }
-            }
-            PowerOffPhase::Countdown => {
-                if !matches!(self.job, Job::Idle) {
-                    self.power_off_disarm(Some("A new recording started: the Pi will not be powered off."));
-                    return;
-                }
-                if until.is_some_and(|u| now >= u) {
-                    self.power_off_now();
-                    return;
-                }
-            }
-        }
-        let po = self.power_off.as_ref().unwrap();
-        let st = match po.phase {
-            PowerOffPhase::Armed => PowerOffStatus { phase: "armed", seconds_left: None, message: "Armed: when a recording finishes by itself the mount goes home, the stacking finishes and the Pi powers off.".into() },
-            PowerOffPhase::WaitingMount => PowerOffStatus { phase: "waiting_mount", seconds_left: None, message: "The recording finished: waiting for the mount to reach home.".into() },
-            PowerOffPhase::WaitingStacker => PowerOffStatus { phase: "waiting_stacker", seconds_left: None, message: "Waiting for the stacking and the files to be written.".into() },
-            PowerOffPhase::Countdown => {
-                let left = po.countdown_until.map_or(0.0, |u| u.saturating_duration_since(now).as_secs_f64()).ceil() as u32;
-                PowerOffStatus { phase: "countdown", seconds_left: Some(left), message: format!("The Pi powers off in {left} s.") }
-            }
-        };
-        let available = power_off_available();
-        if self.status.power_off.as_ref() != Some(&st) || self.status.power_off_available != available {
-            self.status.power_off = Some(st);
-            self.status.power_off_available = available;
-            self.publish();
-        }
-    }
-
-    fn power_off_now(&mut self) {
-        self.event("power_off", json!({}));
-        log::warn!("the recording finished by itself and powering off was armed: powering the Pi off");
-        self.power_off = None;
-        self.status.power_off = None;
-        #[cfg(test)]
-        { POWER_OFF_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst); }
-        #[cfg(not(test))]
-        if power_off_dry_run() {
-            self.notice_key("warning", "notice.dry_run_the_pi_would_be", &[]);
-        } else {
-            match std::process::Command::new("systemctl").arg("poweroff").output() {
-                Ok(o) if o.status.success() => {}
-                Ok(o) => self.notice_key("error", "notice.pi_power_off_failed", &[("reason", String::from_utf8_lossy(&o.stderr).trim().to_string())]),
-                Err(e) => self.notice_key("error", "notice.the_pi_could_not_be_powered", &[("e", e.to_string())]),
-            }
-        }
-        self.publish();
-    }
-
     /// Plays the rehearsed eclipse: sets the simulated Moon's place from the wall clock, and ends it when the Moon has gone.
     fn step_rehearsal(&mut self) {
         let Some(r) = self.rehearsal.as_ref() else { return };
@@ -5381,145 +4861,6 @@ impl Engine {
             (Some((x, y)), Some(f)) => (x - f.width as f64 / 2.0).abs() < f.width as f64 * 0.08 && (y - f.height as f64 / 2.0).abs() < f.height as f64 * 0.08,
             _ => true,
         })
-    }
-
-    /// Writes what a restart of the service (an update, a crash) would need to put tracking and guiding back (`resume` in the config), every 20 seconds
-    /// while a real camera tracks a target: never for the simulator, so a test or a demo is not resumed. Anything the user does to stop clears it.
-    /// Every two seconds: the power readings become the status, and three rules run. A Raspberry Pi's under-voltage is said once per episode and counted;
-    /// a falling battery is warned about (15 and 10 percent) and, at the chosen level while it discharges, the recording is stopped and flushed (and the
-    /// computer powered off, if that is switched on); and the computer is kept awake when the settings and the machine call for it.
-    fn step_power(&mut self, force: bool) {
-        if !force && self.last_power_step.elapsed() < Duration::from_secs(2) { return; }
-        self.last_power_step = Instant::now();
-        let now = Instant::now();
-        let snap = self.power_override.clone().unwrap_or_else(|| self.power_src.lock().map(|g| g.clone()).unwrap_or_default());
-        let sdk = self.sdk_src.lock().map(|g| g.clone()).unwrap_or_default();
-        if sdk != self.status.camera_sdk {
-            if let Some(p) = sdk.first() { self.event("camera_sdk_problem", json!({ "driver": p.driver, "kind": p.kind, "product": p.product })); }
-            self.status.camera_sdk = sdk;
-        }
-        let toup = crate::sdkcheck::toupcam_info();
-        if toup != self.status.toupcam_sdk { self.status.toupcam_sdk = toup; }
-        let qhy = crate::sdkcheck::qhy_info();
-        if qhy != self.status.qhy_sdk { self.status.qhy_sdk = qhy; }
-        let recording = !matches!(self.job, Job::Idle);
-
-        // the supply
-        let uv = snap.pi.as_ref().is_some_and(|p| p.undervoltage_now);
-        if uv && !self.uv_prev {
-            self.uv_events += 1;
-            self.uv_since = Some(now);
-            self.uv_stopped = false;
-            self.event("undervoltage_start", json!({ "input_v": snap.pi.as_ref().and_then(|p| p.input_v), "recording": recording }));
-            self.notice_key("warning", "notice.the_power_supply_is_too_weak", &[]);
-        } else if !uv && self.uv_prev {
-            self.event("undervoltage_end", json!({ "seconds": self.uv_since.map(|t| t.elapsed().as_secs()) }));
-            self.uv_since = None;
-        }
-        self.uv_prev = uv;
-        if let Some(v) = snap.pi.as_ref().and_then(|p| p.input_v) { self.lowest_v = Some(self.lowest_v.map_or(v, |l| l.min(v))); }
-        let uv_stop_s = self.power_settings.undervoltage_stop_s;
-        if uv && uv_stop_s > 0.0 && !self.uv_stopped && recording && self.uv_since.is_some_and(|t| t.elapsed().as_secs_f64() >= uv_stop_s) {
-            self.uv_stopped = true;
-            self.event("undervoltage_stop", json!({ "after_s": uv_stop_s }));
-            self.abort_job("under-voltage");
-            self.notice_key("error", "notice.the_power_supply_stayed_too_weak", &[("uv_stop_s", format!("{:.0}", uv_stop_s))]);
-        }
-
-        // the battery
-        if let Some(level) = self.batt_warn.next(snap.battery.as_ref()) {
-            let pct = snap.battery.as_ref().map_or(0.0, |b| b.percent);
-            self.event("battery_low", json!({ "percent": pct, "warning": level }));
-            self.notice(if level <= 10 { "error" } else { "warning" }, format!("The battery is at {pct:.0}% and not charging. Plug in the computer, or the recording will be stopped and saved when it is nearly empty{}.", if self.power_settings.low_battery_stop { format!(" ({:.0}%)", self.power_settings.low_battery_percent) } else { " (that is switched off in More, Power)".to_string() }));
-        }
-        let level = self.power_settings.low_battery_percent;
-        if self.low_stop.is_none() && self.low_batt.stop_now(self.power_settings.low_battery_stop, level, snap.battery.as_ref()) {
-            let pct = snap.battery.as_ref().map_or(0.0, |b| b.percent);
-            let poweroff = self.power_settings.low_battery_poweroff;
-            self.event("low_battery_stop", json!({ "percent": pct, "recording": recording, "power_off": poweroff }));
-            if recording { self.abort_job("battery"); }
-            self.notice("error", format!("The battery is at {pct:.0}%: {}{}", if recording { "the recording was stopped and flushed to the drive to protect it." } else { "nothing was recording." }, if poweroff { " The computer powers off in 20 seconds." } else { "" }));
-            self.low_stop = Some(LowBatteryStop { at: now, poweroff_at: poweroff.then(|| now + Duration::from_secs(20)) });
-        }
-        let charged = snap.battery.as_ref().is_some_and(|b| b.charging || b.on_ac || b.percent > level + 5.0);
-        if charged && self.low_stop.is_some() {
-            // power is back: a power-off that was scheduled is cancelled, and a second fall can stop again
-            if self.low_stop.as_ref().is_some_and(|l| l.poweroff_at.is_some()) {
-                self.event("power_off_cancelled", json!({ "why": "power is back" }));
-                self.notice_key("info", "notice.power_is_back_the_computer_will", &[]);
-            }
-            self.low_stop = None;
-        }
-        if let Some(at) = self.low_stop.as_ref().and_then(|l| l.poweroff_at) {
-            let flushed = self.status.capture.buffer_queued == 0 && matches!(self.job, Job::Idle);
-            if now >= at && (flushed || self.low_stop.as_ref().is_some_and(|l| l.at.elapsed() > Duration::from_secs(60))) {
-                if let Some(l) = self.low_stop.as_mut() { l.poweroff_at = None; }
-                self.low_battery_poweroff();
-            }
-        }
-
-        // the computer is kept awake
-        let busy = recording || self.tracker.is_some() || matches!(self.guide, GuideState::Guiding(_) | GuideState::Calibrating(_));
-        let want = crate::power::want_awake(&self.power_settings.keep_awake, busy, snap.can_sleep, snap.has_lid);
-        if want && self.awake.is_none() && now >= self.awake_retry {
-            let taken = if self.power_override.is_some() { Ok(crate::power::AwakeLock::fake()) } else { crate::power::AwakeLock::take("SkyCtl is recording, tracking or guiding") };
-            match taken {
-                Ok(l) => { self.awake = Some(l); self.awake_error = None; self.event("awake_on", json!({ "mode": self.power_settings.keep_awake })); }
-                Err(e) => { self.awake_error = Some(e); self.awake_retry = now + Duration::from_secs(30); }
-            }
-        } else if !want && self.awake.is_some() {
-            self.awake = None;
-            self.event("awake_off", json!({}));
-        }
-        if !want { self.awake_error = None; }
-
-        // the status, published only when something in it changed
-        let ps = PowerStatus {
-            is_pi: snap.is_pi, pi: snap.pi.clone(), battery: snap.battery.clone(), can_sleep: snap.can_sleep, has_lid: snap.has_lid,
-            settings: self.power_settings.clone(), awake_held: self.awake.is_some(), awake_error: self.awake_error.clone(),
-            undervoltage_events: self.uv_events, lowest_input_v: self.lowest_v,
-            low_battery_action: self.low_stop.as_ref().map(|l| if l.poweroff_at.is_some() { "poweroff" } else { "stopped" }),
-        };
-        let sig = serde_json::to_string(&ps).unwrap_or_default();
-        if sig != self.power_sig {
-            self.power_sig = sig;
-            self.status.power = ps;
-            self.publish();
-        }
-    }
-
-    /// Powers the computer off after the low-battery stop has flushed what was recording (same permission and dry run as the power-off of a finished recording).
-    fn low_battery_poweroff(&mut self) {
-        self.event("power_off", json!({ "why": "battery" }));
-        #[cfg(test)]
-        { POWER_OFF_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst); }
-        #[cfg(not(test))]
-        if power_off_dry_run() {
-            self.notice_key("warning", "notice.dry_run_the_computer_would_be", &[]);
-        } else if !power_off_available() {
-            self.notice_key("error", "notice.the_battery_is_nearly_empty_and", &[]);
-        } else {
-            match std::process::Command::new("systemctl").arg("poweroff").output() {
-                Ok(o) if o.status.success() => {}
-                Ok(o) => self.notice_key("error", "notice.computer_power_off_failed", &[("reason", String::from_utf8_lossy(&o.stderr).trim().to_string())]),
-                Err(e) => self.notice_key("error", "notice.the_computer_could_not_be_powered", &[("e", e.to_string())]),
-            }
-        }
-    }
-
-    fn persist_resume(&mut self) {
-        if self.last_resume_save.elapsed() < Duration::from_secs(20) { return; }
-        self.last_resume_save = Instant::now();
-        if self.status.camera.as_ref().map_or(true, |c| c.driver == "simulator") { return; }
-        let Some(t) = self.status.tracking.as_ref().filter(|t| t.mode != "anchor") else { return };
-        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let _ = crate::config::set(self.storage.config_file(), "resume", resume_to_json(t.mode, t.radius, self.guide_was_centred(), at));
-    }
-
-    fn clear_resume(&mut self) {
-        self.resume_after_drop = None;
-        self.last_resume_save = Instant::now() - Duration::from_secs(3600);
-        let _ = crate::config::set(self.storage.config_file(), "resume", serde_json::Value::Null);
     }
 
     /// A control set on the simulated camera by the engine itself (a rehearsal): the status copy of its value follows, as it does for `SetControl`.
@@ -6280,38 +5621,6 @@ impl Engine {
         self.refresh_eclipse_status(now);
         }
         self.step_guide(now, GuideInput::Pos(virt));
-    }
-
-    /// The recording finished by itself and the owner asked for the mount to go home afterwards: stop guiding and send it.
-    fn home_after_capture(&mut self) {
-        if self.mount.is_none() {
-            return;
-        }
-        if self.flip.is_some() || self.goto.is_some() {
-            self.status.error = Some(crate::msg::keyed("error.the_recording_finished_but_a_flip", &[]));
-            return;
-        }
-        if let Err(e) = self.require_not_parked() {
-            self.event("home_when_done_skipped", json!({ "why": e }));
-            return;
-        }
-        self.stop_guiding_quietly();
-        match self.mount.as_mut().map(|m| m.go_home().map_err(s)) {
-            Some(Ok(())) => {
-                self.mount_tracking = false; // the mount stops tracking to go home; the next poll confirms
-                // this slew is ours, like the one from the Home button: without it the stop watch took it for a motion of somebody else's
-                // ("mount_moving_not_ours" in the log after every end-of-session home, 2026-12-13)
-                self.stop_watch.disarm();
-                self.manual_slew_until = Instant::now() + Duration::from_secs(60);
-                self.event("home_when_done", json!({}));
-                log::info!("recording finished: sending the mount home");
-            }
-            Some(Err(e)) => {
-                self.event("home_when_done_failed", json!({ "why": e }));
-                self.status.error = Some(crate::msg::keyed("error.the_recording_finished_but_the_mount", &[("e", e.to_string())]));
-            }
-            None => {}
-        }
     }
 
     /// Keeps the frame the tracker could not use, with what the software knew at that moment, in
