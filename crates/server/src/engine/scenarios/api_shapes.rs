@@ -122,7 +122,13 @@ fn request_for(method: &str, path: &str, dev: &Devices) -> (String, Option<Value
         "POST /api/mount/home" | "POST /api/mount/search-home" => j(r#"{"confirm":false}"#),
         "POST /api/mount/goto" | "POST /api/mount/goto-sun" => j(r#"{"target":"sun","confirm":true,"allow_unsynced_clock":true,"allow_below_horizon":true}"#),
         "POST /api/mount/flip" => j(r#"{"record_only":true}"#),
-        "PUT /api/site" => j(r#"{"latitude":20.0,"longitude":10.0}"#),
+        // a site where it is local midnight by the Sun, whatever the time of day: the goldens of the Go to routes hold the refusal "the Sun is below
+        // the horizon", and a fixed longitude gives the 200 of an answer in the daytime hours of the run
+        "PUT /api/site" => {
+            let utc_h = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() % 86400.0 / 3600.0;
+            let lon = ((-utc_h * 15.0 + 180.0).rem_euclid(360.0)) - 180.0;
+            Some(json!({ "latitude": 20.0, "longitude": lon }))
+        }
         "POST /api/tracking/start" => j(r#"{"mode":"limb"}"#),
         "POST /api/capture/sequence" => j(r#"{"frames":2}"#),
         "POST /api/capture/bursts" => j(r#"{"frames":2,"interval_s":1.0,"bursts":1}"#),
