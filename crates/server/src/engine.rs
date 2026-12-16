@@ -41,6 +41,8 @@ mod events;
 mod calframes;
 mod capture;
 mod power;
+mod plan;
+pub use plan::*;
 pub use power::*;
 pub use capture::*;
 pub use calframes::*;
@@ -48,13 +50,6 @@ pub use afterburst::*;
 pub use boot::*;
 pub use types::*;
 pub use command::*;
-
-/// What was recording, to start it again after an automatic meridian flip paused it.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-pub(crate) enum ResumeSpec {
-    Bursts { name: Option<String>, frames: Option<u32>, seconds: Option<f64>, interval_s: Option<f64>, bursts: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool, #[serde(default)] filter: Option<String> },
-    Lanes { name: Option<String>, kind: Option<String>, cycle_interval_s: Option<f64>, lanes: Vec<LaneSpec>, cycles: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool },
-}
 
 
 /// A meridian flip assist in progress: GoTo to the recorded pointing, then re-centre the Sun where it was.
@@ -255,55 +250,8 @@ struct AutoFocus {
     bursts: usize,
 }
 
-/// What a restart of the service would put back, as the config keeps it: the tracking mode and radius, whether guiding was on (and whether it held the
-/// middle of the frame), and when (Unix seconds).
-fn resume_to_json(mode: &str, radius: Option<f64>, guide: Option<bool>, at: u64) -> serde_json::Value {
-    json!({ "mode": mode, "radius": radius, "guide": guide, "at": at })
-}
-
-/// The record back, when it is fresh (at most 15 minutes old: a restart for an update or after a crash, not a session from yesterday) and names a mode
-/// that can be started again by itself (not an anchor, which needs a place).
-fn resume_from_json(v: &serde_json::Value, now_unix: u64, instant_now: Instant) -> Option<ResumeAfterDrop> {
-    let at = v.get("at")?.as_u64()?;
-    if now_unix.saturating_sub(at) > 900 { return None; }
-    let mode: &'static str = match v.get("mode")?.as_str()? { "sun_disc" => "sun_disc", "limb" => "limb", "planet" => "planet", _ => return None };
-    let guide = v.get("guide").and_then(|g| g.as_bool());
-    Some(ResumeAfterDrop { since: instant_now, mode, radius: v.get("radius").and_then(|r| r.as_f64()), guide, last_try: instant_now })
-}
-
-/// Where a resumed recording carries on from (issue #299): read once by the capture handler.
-struct ResumeStart {
-    /// The number of the last burst that was started: the next one is numbered after it.
-    burst_no: u32,
-    lanes_dir: Option<PathBuf>,
-    /// `camera_drop`, `restart`, `pause` or `flip`, written into each burst's note with the gap.
-    after: &'static str,
-    gap_s: f64,
-    resumes: Vec<u64>,
-    started_unix: Option<u64>,
-}
-
-/// A sequence that is waiting to be started again by itself, and what it waits for.
-struct SeqPending {
-    plan: crate::seqplan::Plan,
-    after: &'static str,
-    due: Option<Instant>,
-    attempts: u32,
-    waiting: Option<String>,
-}
-
 fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
-}
-
-/// The tracking and guiding a camera drop stopped, and when: they come back by themselves for ten minutes after it.
-struct ResumeAfterDrop {
-    since: Instant,
-    mode: &'static str,
-    radius: Option<f64>,
-    /// `Some(centred)` when guiding was running: held at the middle of the frame, or where the target was.
-    guide: Option<bool>,
-    last_try: Instant,
 }
 
 #[derive(Copy, Clone, PartialEq)]
