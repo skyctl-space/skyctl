@@ -4,7 +4,7 @@ SkyCtl is a small observatory computer for the Sun, the Moon and the planets. It
 
 ## Aim the telescope
 
-- **Go to the Sun, the Moon, Mars, Jupiter or Saturn.** It works out where the target is from your site and the computer's clock, slews there and switches on tracking at the solar, lunar or star rate. [Aim](aim.md#go-to-sun)
+- **Go to the Sun, the Moon or a planet (Mercury, Venus, Mars, Jupiter, Saturn, Uranus, Neptune).** It works out where the target is from your site and the computer's clock, slews there and switches on tracking at the solar, lunar or star rate. [Aim](aim.md#go-to-sun)
 - **Slew pad, home and sync.** Move by hand with the speeds the mount offers, send the mount home, and tell it where it really points. If the page loses its connection while a button is held, the mount stops by itself within about a second. [Aim](aim.md#move-by-hand)
 - **Find my mount, time and place.** SkyCtl asks each serial port which mount answers, and reads and sets the mount's clock and site. [Aim](aim.md#connect-the-mount)
 - **Learned pointing offset.** It learns how far the mount's coordinates sit from the true position and adds that to every Go to. [Aim](aim.md#the-mounts-pointing-offset)

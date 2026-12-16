@@ -87,7 +87,7 @@ This is what a first session looks like. Each step is a tab or a strip on the on
 
 1. **Set up (once).** Pick a *profile* (what you are imaging), describe your *optical setup* (telescope, Barlow or reducer, camera) and your *site*. [Getting started](docs/guide/getting-started.md), [Profiles](docs/guide/profiles.md)
 2. **Connect.** Open the camera and the mount (*Find my mount* asks each serial port which one answers), and let the Pi send the time and place to the mount if it needs it. [Aim](docs/guide/aim.md)
-3. **Aim.** *Go to Sun* (or the Moon, Mars, Jupiter, Saturn) slews from your site and the computer's clock and switches on tracking at the right rate. Centre with the slew pad and the centring aids. [Aim](docs/guide/aim.md)
+3. **Aim.** *Go to Sun* (or the Moon, or a planet from Mercury to Neptune) slews from your site and the computer's clock and switches on tracking at the right rate. Centre with the slew pad and the centring aids. [Aim](docs/guide/aim.md)
 4. **Hold.** Calibrate once, then turn on guiding: it follows the disc and corrects slow drift only. [Track](docs/guide/track.md)
 5. **Focus and expose.** Focus assist gives a sharpness score and history, with an electronic focuser and autofocus where you have one; the histogram, the stretch and the prominence view help you set the exposure. [Camera](docs/guide/camera.md)
 6. **Record.** Single frames, a sequence or scheduled bursts ("100 frames every 30 s") as SER, PNG or FITS, with darks and flats if you take them. *After each burst* you choose to keep the video, stack it, or both. [Record](docs/guide/record.md), [Recording modes](docs/guide/recording-modes.md), [Stacking](docs/guide/stacking.md)
