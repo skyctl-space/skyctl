@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skyctl.space/schemas/diag-manifest-1.json",
+  "title": "SkyCtl diagnostic bundle manifest, version 1",
+  "description": "manifest.json at the top of a skyctl-diag-<date>.tgz: every file of the bundle with its size and SHA-256, the section it belongs to, what was removed (by rule id, counted), what was left out and what was cut to fit the size cap. Bundles made before version 1 have no manifest. The test scripts/test_skyctl_diag.py checks every bundle it makes against this file.",
+  "type": "object",
+  "required": ["schema", "tool", "app_version", "box_id", "node_role", "made", "options", "sections", "redaction", "max_bytes", "truncated", "over_cap"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "skyctl.diag/1" },
+    "tool": { "const": "skyctl-diag" },
+    "app_version": { "type": "string" },
+    "box_id": { "type": ["string", "null"], "description": "The random id of the box (ADR 0054), or null when the settings file could not be read. Not a serial number." },
+    "node_role": { "type": "string", "description": "box today; a guide Pi or a fleet node later." },
+    "made": {
+      "type": "object",
+      "required": ["local", "utc"],
+      "additionalProperties": false,
+      "properties": {
+        "local": { "type": "string", "description": "Local date and time, as in file names (ADR 0031)." },
+        "utc": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" }
+      }
+    },
+    "options": {
+      "type": "object",
+      "required": ["camera_test", "sections", "max_mb", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "camera_test": { "type": "boolean" },
+        "sections": { "type": ["array", "null"], "items": { "type": "string" }, "description": "The sections asked for, or null for all of them." },
+        "max_mb": { "type": "number", "exclusiveMinimum": 0 },
+        "note": { "type": "boolean", "description": "Whether the person typed a line for the summary (the line itself is only in summary.txt)." }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/section" }
+    },
+    "redaction": { "$ref": "#/$defs/counts" },
+    "max_bytes": { "type": "integer", "minimum": 1 },
+    "truncated": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["section", "what", "reason"],
+        "additionalProperties": false,
+        "properties": { "section": { "type": "string" }, "what": { "type": "string" }, "reason": { "type": "string" } }
+      }
+    },
+    "over_cap": { "type": "boolean", "description": "True when the bundle is over the cap although everything that may be cut was cut." }
+  },
+  "$defs": {
+    "counts": {
+      "type": "object",
+      "description": "Redaction rule id to how many replacements it made (a value seen by two rules is counted twice: for reading, not for accounting). Ids: site.coordinates, site.derived, serial.usb, serial.camera, serial.key, net.mac, net.key, secret.token, secret.key, learned.value.",
+      "additionalProperties": { "type": "integer", "minimum": 1 }
+    },
+    "section": {
+      "type": "object",
+      "required": ["id", "title", "included", "files", "redaction"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "enum": ["summary", "system", "usb", "kernel", "journal", "events", "mount-trace", "settings", "api", "health", "camera-test", "crashes"] },
+        "title": { "type": "string" },
+        "included": { "type": "boolean" },
+        "reason": { "type": "string", "description": "Present when included is false." },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "size", "sha256"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "type": "string", "description": "Relative to the bundle's folder; manifest.json itself is not listed." },
+              "size": { "type": "integer", "minimum": 0 },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          }
+        },
+        "redaction": { "$ref": "#/$defs/counts" }
+      }
+    }
+  }
+}

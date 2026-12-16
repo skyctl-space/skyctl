@@ -2,10 +2,15 @@
 """skyctl-diag: collect what we need to find out why a camera or mount is not found, or why the app crashed, into ONE file to mail us.
 
     sudo skyctl-diag              collect everything now into skyctl-diag-<date>.tgz (asks before it stops the app for the camera test)
+    sudo skyctl-diag --sections usb,journal --max-mb 20 --note "what was wrong"   only some sections, a size cap, a line for the summary
+    skyctl-diag show <file.tgz>   what is in a bundle: its sections, sizes, what was removed (the manifest as a table)
+    skyctl-diag summary           the short text to paste into a mail or an issue, without making a bundle
     sudo skyctl-diag watch-on     start the crash recorder (a small service that keeps running, also after a reboot)
     sudo skyctl-diag watch-off    stop it
     skyctl-diag status            is the recorder running, and what it has caught so far
 
+Sections: summary, system, usb, kernel, journal, events, mount-trace, settings, api, health, camera-test, crashes (the summary is always there). The file has a
+manifest.json (docs/reference/diag-manifest.schema.json) that lists every file with its SHA-256, what was removed by which rule and what was left out or cut.
 Read-only: nothing is changed on the computer except that the app is stopped for about a minute for the camera test (and started again).
 The file has the computer's USB and kernel messages, the app's logs, what the camera driver says for each camera, and the crashes the
 recorder caught. Site coordinates, passwords, Bluetooth tokens, device serial numbers and the numbers that would give the place away (the hour
@@ -13,7 +18,9 @@ angle, altitude and azimuth of the Sun or the mount) are removed before anything
 Python 3 standard library only.
 """
 import base64
+import collections
 import datetime
+import hashlib
 import glob
 import json
 import os
@@ -104,21 +111,48 @@ def sensitive_key(k):
     return bool(_SECRET_KEY.search(k)) or (bool(_SKY_KEY.search(k)) and not _LIMIT_KEY.search(k))
 
 
+_PLACE_KEY = re.compile(r"(?i)(^|_)(latitude|longitude|lat|lon|lng|elevation)(_|$)|^site$")
+
+
+def key_rule(k):
+    """The id of the rule that removes the value under this JSON key, or None."""
+    k = str(k)
+    if _PLACE_KEY.search(k):
+        return "site.coordinates"
+    if _SECRET_KEY.search(k):
+        return "serial.key" if re.search(r"(?i)serial", k) else ("net.key" if re.search(r"(?i)ssid|psk|mac|bssid|address", k) else "secret.key")
+    if _SKY_KEY.search(k) and not _LIMIT_KEY.search(k):
+        return "site.derived"
+    return None
+
+
+# How often each rule fired, by id (the manifest lists them: "0 serials removed" on a bundle with a camera is itself a signal). The counts are of
+# replacements made, so a value seen by two rules is counted twice; they are for reading, not for accounting.
+COUNTS = collections.Counter()
+
+
+def _sub(rule, pattern, repl, text):
+    new, n = pattern.subn(repl, text)
+    if n:
+        COUNTS[rule] += n
+    return new
+
+
 def redact_text(text):
-    text = _SITE_REPLY.sub(lambda m: m.group(1) + "<site removed>", text)
-    text = _SERIAL.sub(lambda m: f"{m.group(1)}<removed>{m.group(3)}", text)
-    text = _USB_SERIAL.sub(lambda m: m.group(1) + "<removed>", text)
-    text = _CAM_SERIAL.sub("(<serial removed>)", text)
-    text = _MOUNT_SITE.sub(":S<site removed>#", text)
-    text = _MAC.sub("<mac removed>", text)
-    text = _COORD.sub(lambda m: f"{m.group(1)}{m.group(2)}<removed>", text)
-    text = _SECRET.sub(lambda m: f"{m.group(1)}{m.group(2)}<removed>", text)
-    text = _BEARER.sub(lambda m: m.group(1) + " <removed>", text)
-    text = _SKY_TEXT.sub(lambda m: m.group(1) + m.group(2) + "<removed>", text)
-    text = _TOKEN.sub("<token removed>", text)
-    text = _ARGON.sub("<hash removed>", text)
-    text = _COOKIE.sub(lambda m: m.group(1) + "<removed>", text)
-    text = _SERIAL_IN_PATH.sub(r"\1_<serial removed>-if", text)
+    text = _sub("site.coordinates", _SITE_REPLY, lambda m: m.group(1) + "<site removed>", text)
+    text = _sub("serial.usb", _SERIAL, lambda m: f"{m.group(1)}<removed>{m.group(3)}", text)
+    text = _sub("serial.usb", _USB_SERIAL, lambda m: m.group(1) + "<removed>", text)
+    text = _sub("serial.camera", _CAM_SERIAL, "(<serial removed>)", text)
+    text = _sub("site.coordinates", _MOUNT_SITE, ":S<site removed>#", text)
+    text = _sub("net.mac", _MAC, "<mac removed>", text)
+    text = _sub("site.coordinates", _COORD, lambda m: f"{m.group(1)}{m.group(2)}<removed>", text)
+    text = _sub("secret.token", _SECRET, lambda m: f"{m.group(1)}{m.group(2)}<removed>", text)
+    text = _sub("secret.token", _BEARER, lambda m: m.group(1) + " <removed>", text)
+    text = _sub("site.derived", _SKY_TEXT, lambda m: m.group(1) + m.group(2) + "<removed>", text)
+    text = _sub("secret.token", _TOKEN, "<token removed>", text)
+    text = _sub("secret.token", _ARGON, "<hash removed>", text)
+    text = _sub("secret.token", _COOKIE, lambda m: m.group(1) + "<removed>", text)
+    text = _sub("serial.usb", _SERIAL_IN_PATH, r"\1_<serial removed>-if", text)
     return text
 
 
@@ -127,9 +161,13 @@ def redact_json(v):
     if isinstance(v, dict):
         out = {}
         for k, x in v.items():
-            sensitive = sensitive_key(k)
+            rule = key_rule(k) if sensitive_key(k) else None
             k = redact_text(k)  # a serial number can be a key ("Apollo-M MINI (CAMP...)")
-            out[k] = "<removed>" if sensitive and not isinstance(x, bool) else redact_json(x)
+            if rule and not isinstance(x, bool):
+                COUNTS[rule] += 1
+                out[k] = "<removed>"
+            else:
+                out[k] = redact_json(x)
         return out
     if isinstance(v, list):
         return [redact_json(x) for x in v]
@@ -183,7 +221,8 @@ def learn_all(v):
 
 
 def sweep(root):
-    """Last pass over the files about to be archived: any learned private value still there is removed."""
+    """Last pass over the files about to be archived: any learned private value still there is removed. Returns how many were, by top folder."""
+    swept = collections.Counter()
     needles = sorted((n for n in _LEARNED if len(n) >= (5 if not n.strip("-.0123456789") else 4)), key=len, reverse=True)
     for dirpath, _dirs, files in os.walk(root):
         for f in files:
@@ -195,10 +234,15 @@ def sweep(root):
                 continue
             new = text
             for n in needles:
-                new = new.replace(n, "<removed>")
+                hits = new.count(n)
+                if hits:
+                    swept[os.path.relpath(p, root).split(os.sep)[0]] += hits
+                    COUNTS["learned.value"] += hits
+                    new = new.replace(n, "<removed>")
             if new != text:
                 with open(p, "w", errors="replace") as fh:
                     fh.write(new)
+    return swept
 
 
 # ---------------------------------------------------------------- the app's API
@@ -374,7 +418,8 @@ def app_internal_logs(dest):
         for f in glob.glob(os.path.join(d, "*.jsonl")):
             text = read_plain_file(f, root)
             if text is not None:
-                write(os.path.join(dest, "app-logs", os.path.basename(d), os.path.basename(f)), redact_log(text))
+                section = "mount-trace" if os.path.basename(f).startswith("mount") else "events"
+                write(os.path.join(dest, section, os.path.basename(d), os.path.basename(f)), redact_log(text))
 
 
 def settings_json():
@@ -431,13 +476,241 @@ def progress(path, **kw):
         pass
 
 
+_API_ANSWERS = {}  # the app's answers as read (private values still in them), for the summary; never written out as they are
+
+
 def api_dump():
     answers = {p: api(p) for p in ("/api/status", "/api/cameras", "/api/mount/ports", "/api/debug/state")}
+    _API_ANSWERS.clear()
+    _API_ANSWERS.update(answers)
     learn(answers)
     return json.dumps(redact_json(answers), indent=2)
 
 
-def collect(assume_yes=False, camera=True, out_dir=None, progress_file=None):
+def copy_crashes(dest):
+    src = os.path.join(STATE_DIR, "crashes")
+    if os.path.isdir(src):
+        shutil.copytree(src, os.path.join(dest, "recorded"), dirs_exist_ok=True)
+    wl = os.path.join(STATE_DIR, "watch.jsonl")
+    if os.path.exists(wl):
+        with open(wl, errors="replace") as f:
+            write(os.path.join(dest, "watch.jsonl"), redact_log(f.read()))
+    if not os.path.isdir(src) and not os.path.exists(wl):
+        write(os.path.join(dest, "none.txt"), "The crash recorder was not running (sudo skyctl-diag watch-on), so nothing was caught. The app's journal may still hold older crashes.\n")
+
+
+# ---------------------------------------------------------------- sections, the summary and the manifest (bundle version 1, docs/reference/diag-manifest.schema.json)
+
+SCHEMA = "skyctl.diag/1"
+MAX_MB = 20  # compressed; under GitHub's attachment limit and most mail limits
+# id, what the page and `show` call it, the step label. The ids are part of the format: the page's switches and `--sections` use them.
+SECTIONS = (
+    ("summary", "Summary", ""),
+    ("system", "The computer", "the computer"),
+    ("usb", "USB devices", "USB devices"),
+    ("kernel", "Kernel messages", "kernel messages (dmesg)"),
+    ("journal", "The app's log (journal)", "the app's log"),
+    ("events", "The app's event logs", "the app's event logs"),
+    ("mount-trace", "Mount commands and replies", "the mount's commands"),
+    ("settings", "The app's settings", "the app's settings"),
+    ("api", "What the app reports", "the app's view of the cameras and mount"),
+    ("health", "The health check", "the health check"),
+    ("camera-test", "The camera test", "camera test"),
+    ("crashes", "Crashes the recorder caught", "crashes the recorder caught"),
+)
+SECTION_IDS = tuple(i for i, _t, _l in SECTIONS)
+
+
+def section_steps(root):
+    """The steps that make each section's files (the 'events' step makes the mount-trace section too)."""
+    return {
+        "system": lambda: write(os.path.join(root, "system", "system.txt"), redact_text(system_text())),
+        "usb": lambda: write(os.path.join(root, "usb", "usb.txt"), redact_text(usb_text())),
+        "kernel": lambda: write(os.path.join(root, "kernel", "dmesg.txt"), redact_text(kernel_text())),
+        "journal": lambda: write(os.path.join(root, "journal", "app-journal.txt"), redact_text(app_logs())),
+        "events": lambda: app_internal_logs(root),
+        "settings": lambda: write(os.path.join(root, "settings", "settings.json"), settings_json()),
+        "api": lambda: write(os.path.join(root, "api", "app-api.json"), api_dump()),
+        "health": lambda: write(os.path.join(root, "health", "health-check.txt"), redact_text(run(["skyctl-check"], 60))),
+        "crashes": lambda: copy_crashes(os.path.join(root, "crashes")),
+    }
+
+
+def parse_sections(text):
+    """`--sections a,b` as a list of ids; raises ValueError naming an unknown one."""
+    ids = [x.strip() for x in str(text).split(",") if x.strip()]
+    bad = [i for i in ids if i not in SECTION_IDS]
+    if bad:
+        raise ValueError("unknown section " + ", ".join(bad) + " (known: " + ", ".join(SECTION_IDS) + ")")
+    return ids
+
+
+def app_version():
+    status = _API_ANSWERS.get("/api/status")
+    if isinstance(status, dict) and isinstance(status.get("version"), str):
+        return status["version"]
+    out = run(["dpkg-query", "-W", "-f", "${Version}", "skyctl"], 10).strip()
+    return out if out and not out.startswith("(") else "unknown"
+
+
+def read_first(*paths):
+    for p in paths:
+        try:
+            with open(p, "rb") as f:
+                return f.read(400).decode(errors="replace").replace("\0", "").strip()
+        except OSError:
+            continue
+    return ""
+
+
+def os_pretty_name():
+    for ln in read_first("/etc/os-release").splitlines():
+        if ln.startswith("PRETTY_NAME="):
+            return ln.split("=", 1)[1].strip().strip('"')
+    return ""
+
+
+def hardware_list(root):
+    """The cameras and mounts by model name (the USB product text, never a serial number), from the USB section."""
+    try:
+        with open(os.path.join(root, "usb", "usb.txt"), errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return []
+    block = text.split("=====")[1] if text.count("=====") >= 1 else text
+    out = []
+    for m in re.finditer(r"ID ([0-9a-f]{4}):([0-9a-f]{4})[ \t]*(.*)", block):
+        name = m.group(3).strip()
+        if name and not re.search(r"(?i)root hub|linux foundation", name):
+            out.append(f"{m.group(1)}:{m.group(2)} {name}")
+    return out
+
+
+def last_error_line(root):
+    try:
+        with open(os.path.join(root, "journal", "app-journal.txt"), errors="replace") as f:
+            lines = f.read().split("===== whole log")[-1].splitlines()
+    except OSError:
+        return ""
+    hits = [ln for ln in lines if re.search(r"(?i)\b(error|panic|failed)\b", ln)]
+    return hits[-1][:300] if hits else ""
+
+
+def summary_text(root, note=""):
+    """The short text of path (b): what a person pastes into a mail or an issue. Built from the files already written (so already redacted)."""
+    status = _API_ANSWERS.get("/api/status")
+    notices = []
+    if isinstance(status, dict):
+        for n in status.get("notices") or []:
+            if isinstance(n, dict):
+                notices.append(f"{n.get('level', '?')} {n.get('key') or '(no key)'}")  # the key only: the text of a notice can carry values
+    crashes = len(glob.glob(os.path.join(STATE_DIR, "crashes", "*")))
+    hw = hardware_list(root)
+    lines = [
+        "SkyCtl diagnostic summary",
+        f"made: {stamp()} (local time)",
+        f"app version: {app_version()}",
+        f"system: {os_pretty_name() or 'unknown'}, {os.uname().machine if hasattr(os, 'uname') else 'unknown'}",
+        f"board: {read_first('/proc/device-tree/model', '/sys/class/dmi/id/product_name') or 'unknown'}",
+        "hardware on the USB bus:" + ("" if hw else " none seen"),
+    ]
+    lines += [f"  {h}" for h in hw]
+    lines += [
+        "notices the app shows (level and key): " + ("; ".join(notices) if notices else "none"),
+        f"last error in the app's log: {last_error_line(root) or 'none found'}",
+        f"crashes the recorder caught: {crashes}",
+    ]
+    if note.strip():
+        lines += ["", "what the person said was wrong:", note.strip()[:2000]]
+    return redact_text("\n".join(lines) + "\n")
+
+
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def section_of(rel):
+    top = rel.split(os.sep)[0]
+    return top if top in SECTION_IDS and top != "summary" else "summary"  # summary.txt and README.txt sit at the top
+
+
+def tgz_size(root, arcname, path):
+    with tarfile.open(path, "w:gz") as tar:
+        tar.add(root, arcname=arcname)
+    return os.path.getsize(path)
+
+
+def fit_to_cap(root, arcname, max_bytes, scratch):
+    """Make the bundle fit: the oldest days of the event and mount logs go first, then the oldest lines of the app's journal. Never the summary, the
+    camera test or the crashes. Returns what was cut, for the manifest's `truncated`."""
+    cut = []
+    probe = os.path.join(scratch, "probe.tgz")
+    while tgz_size(root, arcname, probe) > max_bytes:
+        days = sorted((os.path.basename(p), p) for sec in ("events", "mount-trace") for p in glob.glob(os.path.join(root, sec, "*")) if os.path.isdir(p))
+        if days:
+            day, path = days[0]
+            sec = os.path.basename(os.path.dirname(path))
+            shutil.rmtree(path, ignore_errors=True)
+            cut.append({"section": sec, "what": f"the day {day}", "reason": "size cap"})
+            continue
+        jp = os.path.join(root, "journal", "app-journal.txt")
+        try:
+            with open(jp, errors="replace") as f:
+                head, sep, whole = f.read().partition("===== whole log\n")
+        except OSError:
+            break
+        lines = whole.splitlines()
+        if not sep or len(lines) < 50:
+            break
+        keep = lines[len(lines) // 4:]
+        with open(jp, "w", errors="replace") as f:
+            f.write(head + sep + "\n".join(keep) + "\n")
+        cut.append({"section": "journal", "what": f"the oldest {len(lines) - len(keep)} lines", "reason": "size cap"})
+    return cut
+
+
+def build_manifest(root, included, reasons, redaction, swept, truncated, options, over_cap):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    box_id = None
+    try:
+        with open(os.path.join(APP_DATA, "skyctl.json"), errors="replace") as f:
+            v = json.load(f).get("box_id")
+            box_id = v if isinstance(v, str) else None
+    except (OSError, ValueError, AttributeError):
+        pass
+    files = collections.defaultdict(list)
+    for dirpath, _dirs, names in os.walk(root):
+        for n in sorted(names):
+            p = os.path.join(dirpath, n)
+            rel = os.path.relpath(p, root)
+            if rel == "manifest.json":
+                continue
+            files[section_of(rel)].append({"path": rel.replace(os.sep, "/"), "size": os.path.getsize(p), "sha256": sha256_of(p)})
+    sections = []
+    for sid, title, _label in SECTIONS:
+        red = collections.Counter(redaction.get(sid, {}))
+        red.update(swept.get(sid, {}))
+        entry = {"id": sid, "title": title, "included": included.get(sid, False), "files": sorted(files.get(sid, []), key=lambda f: f["path"]), "redaction": dict(sorted(red.items()))}
+        if not entry["included"]:
+            entry["reason"] = reasons.get(sid, "left out")
+        sections.append(entry)
+    total = collections.Counter()
+    for s in sections:
+        total.update(s["redaction"])
+    return {
+        "schema": SCHEMA, "tool": "skyctl-diag", "app_version": app_version(), "box_id": box_id, "node_role": "box",
+        "made": {"local": stamp(), "utc": now.strftime("%Y-%m-%dT%H:%M:%SZ")},
+        "options": options, "sections": sections, "redaction": dict(sorted(total.items())),
+        "max_bytes": int(options["max_mb"] * 1024 * 1024), "truncated": truncated, "over_cap": over_cap,
+    }
+
+
+def collect(assume_yes=False, camera=True, out_dir=None, progress_file=None, sections=None, max_mb=MAX_MB, note=""):
+    """sections: None for all, else a list of section ids (the summary is always there). Returns the path of the .tgz."""
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
         os.chmod(out_dir, 0o755)
@@ -445,36 +718,61 @@ def collect(assume_yes=False, camera=True, out_dir=None, progress_file=None):
         out_dir = os.path.expanduser("~" + (os.environ.get("SUDO_USER") or ""))
     if not os.path.isdir(out_dir):
         out_dir = os.getcwd()
+    wanted = set(SECTION_IDS if sections is None else parse_sections(",".join(sections))) | {"summary"}
+    if not camera:
+        wanted.discard("camera-test")
     progress(progress_file, state="running", step="starting", started=stamp(), camera_test=camera, file=None, error=None)
+    COUNTS.clear()
+    _API_ANSWERS.clear()
     work = tempfile.mkdtemp(prefix="skyctl-diag-")
     name = f"skyctl-diag-{stamp()}"
     root = os.path.join(work, name)
     os.makedirs(root)
-    steps = [
-        ("the computer", lambda: write(os.path.join(root, "system.txt"), redact_text(system_text()))),
-        ("USB devices", lambda: write(os.path.join(root, "usb.txt"), redact_text(usb_text()))),
-        ("kernel messages (dmesg)", lambda: write(os.path.join(root, "dmesg.txt"), redact_text(kernel_text()))),
-        ("the app's log", lambda: write(os.path.join(root, "app-journal.txt"), redact_text(app_logs()))),
-        ("the app's own event logs", lambda: app_internal_logs(root)),
-        ("the app's settings", lambda: write(os.path.join(root, "settings.json"), settings_json())),
-        ("the app's view of the cameras and mount", lambda: write(os.path.join(root, "app-api.json"), api_dump())),
-        ("the health check", lambda: write(os.path.join(root, "health-check.txt"), redact_text(run(["skyctl-check"], 60)))),
-        ("crashes the recorder caught", lambda: copy_crashes(root)),
-    ]
-    for label, fn in steps:
+    steps = section_steps(root)
+    included, reasons, redaction = {"summary": True}, {}, {}
+    left_out = "left out by the person who made the bundle"
+    for sid, _title, label in SECTIONS:
+        if sid in ("summary", "mount-trace", "camera-test"):
+            continue
+        if sid not in wanted and not (sid == "events" and "mount-trace" in wanted):
+            included[sid], reasons[sid] = False, left_out
+            continue
         print(f"  {label} ...", flush=True)
         progress(progress_file, step=label)
+        before = collections.Counter(COUNTS)
         try:
-            fn()
+            steps[sid]()
         except Exception as e:  # noqa: BLE001  one failing step must not lose the rest
-            write(os.path.join(root, "collect-errors.txt"), f"{label}: {e}\n")
-    if camera:
+            write(os.path.join(root, sid, "collect-errors.txt"), f"{label}: {e}\n")
+        redaction[sid] = dict(collections.Counter(COUNTS) - before)
+        included[sid] = True
+    # one step makes both log folders: a person who left one of the two out does not get it
+    ran_logs = included.get("events", False)
+    for sid in ("events", "mount-trace"):
+        included[sid] = sid in wanted and ran_logs
+        if not included[sid]:
+            shutil.rmtree(os.path.join(root, sid), ignore_errors=True)
+            reasons[sid] = left_out
+    if "camera-test" in wanted:
         print("  camera test ...", flush=True)
         progress(progress_file, step="the camera test (the app is stopped for it and starts again by itself)")
-        write(os.path.join(root, "camera-test.txt"), redact_text(camera_test(assume_yes)))
-        write(os.path.join(root, "usb-after-test.txt"), redact_text(run(["lsusb", "-t"]) + "\n" + run(["sh", "-c", "dmesg -T 2>&1 | tail -60"])))
-    write(os.path.join(root, "README.txt"), f"SkyCtl diagnostic bundle made {stamp()} (local time) by skyctl-diag.\nSite coordinates, passwords, tokens, MAC addresses and serial numbers were removed, and so were the numbers that give the place away (the altitude, azimuth and hour angle of the Sun or of the mount, and the minutes to the meridian).\nSend this one file to the people who asked for it.\n")
-    sweep(root)
+        before = collections.Counter(COUNTS)
+        write(os.path.join(root, "camera-test", "camera-test.txt"), redact_text(camera_test(assume_yes)))
+        write(os.path.join(root, "camera-test", "usb-after-test.txt"), redact_text(run(["lsusb", "-t"]) + "\n" + run(["sh", "-c", "dmesg -T 2>&1 | tail -60"])))
+        redaction["camera-test"] = dict(collections.Counter(COUNTS) - before)
+        included["camera-test"] = True
+    else:
+        included["camera-test"] = False
+        reasons["camera-test"] = left_out if camera else "the camera test was switched off"
+    write(os.path.join(root, "summary.txt"), summary_text(root, note))
+    write(os.path.join(root, "README.txt"), f"SkyCtl diagnostic bundle made {stamp()} (local time) by skyctl-diag.\nmanifest.json lists every file with its size and SHA-256, and says what was removed and what was left out (`skyctl-diag show <this file>` prints it as a table); summary.txt is the short text to paste into a mail or an issue.\nSite coordinates, passwords, tokens, MAC addresses and serial numbers were removed, and so were the numbers that give the place away (the altitude, azimuth and hour angle of the Sun or of the mount, and the minutes to the meridian).\nSend this one file to the people who asked for it.\n")
+    swept = {sec: {"learned.value": n} for sec, n in sweep(root).items()}
+    options = {"camera_test": "camera-test" in wanted, "sections": None if sections is None else sorted(wanted - {"summary"}), "max_mb": max_mb, "note": bool(note.strip())}
+    max_bytes = int(max_mb * 1024 * 1024)
+    truncated = fit_to_cap(root, name, max_bytes, work)
+    over_cap = tgz_size(root, name, os.path.join(work, "probe.tgz")) > max_bytes
+    manifest = build_manifest(root, included, reasons, redaction, swept, truncated, options, over_cap)
+    write(os.path.join(root, "manifest.json"), json.dumps(manifest, indent=2) + "\n")
     target = os.path.join(out_dir, name + ".tgz")
     with tarfile.open(target, "w:gz") as tar:
         tar.add(root, arcname=name)
@@ -494,16 +792,51 @@ def collect(assume_yes=False, camera=True, out_dir=None, progress_file=None):
     return target
 
 
-def copy_crashes(root):
-    src = os.path.join(STATE_DIR, "crashes")
-    if os.path.isdir(src):
-        shutil.copytree(src, os.path.join(root, "crashes"), dirs_exist_ok=True)
-    wl = os.path.join(STATE_DIR, "watch.jsonl")
-    if os.path.exists(wl):
-        with open(wl, errors="replace") as f:
-            write(os.path.join(root, "watch.jsonl"), redact_log(f.read()))
-    if not os.path.isdir(src) and not os.path.exists(wl):
-        write(os.path.join(root, "crashes", "none.txt"), "The crash recorder was not running (sudo skyctl-diag watch-on), so nothing was caught. The app's journal may still hold older crashes.\n")
+def make_summary():
+    """`skyctl-diag summary`: the summary text without making a bundle (it reads the USB list, the app's log and the app's answer into a scratch folder)."""
+    COUNTS.clear()
+    _API_ANSWERS.clear()
+    work = tempfile.mkdtemp(prefix="skyctl-diag-summary-")
+    try:
+        steps = section_steps(work)
+        for sid in ("usb", "journal", "api"):
+            try:
+                steps[sid]()
+            except Exception:  # noqa: BLE001
+                pass
+        text = summary_text(work)
+        write(os.path.join(work, "summary.txt"), text)
+        sweep(work)
+        with open(os.path.join(work, "summary.txt"), errors="replace") as f:
+            return f.read()
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def load_manifest(path):
+    """The manifest of a bundle: a .tgz made by this tool, or a manifest.json. Raises ValueError for a bundle of the older kind (no manifest)."""
+    if path.endswith(".json"):
+        with open(path, errors="replace") as f:
+            return json.load(f)
+    with tarfile.open(path) as tar:
+        for m in tar.getmembers():
+            if m.isfile() and m.name.count("/") == 1 and m.name.endswith("/manifest.json"):
+                return json.load(tar.extractfile(m))
+    raise ValueError("no manifest.json in it: a bundle made before version 1 (everything is in it all the same)")
+
+
+def show_text(m):
+    rows = [("section", "files", "bytes", "removed", "status")]
+    for s in m["sections"]:
+        rows.append((s["id"], str(len(s["files"])), str(sum(f["size"] for f in s["files"])), str(sum(s["redaction"].values())), "included" if s["included"] else "left out: " + s.get("reason", "")))
+    w = [max(len(r[i]) for r in rows) for i in range(5)]
+    out = [f"{m['schema']}  app {m['app_version']}  box {m.get('box_id') or '-'}  made {m['made']['local']} (local) / {m['made']['utc']}",
+           f"size cap {m['max_bytes'] // (1024 * 1024)} MB" + ("  (STILL OVER THE CAP)" if m.get("over_cap") else "")]
+    out += ["  ".join(c.ljust(w[i]) for i, c in enumerate(r)).rstrip() for r in rows]
+    out.append("removed by rule: " + (", ".join(f"{k} {v}" for k, v in m["redaction"].items()) or "nothing"))
+    for t in m["truncated"]:
+        out.append(f"cut: {t['section']}: {t['what']} ({t['reason']})")
+    return "\n".join(out)
 
 
 # ---------------------------------------------------------------- the crash recorder
@@ -627,18 +960,38 @@ def need_root():
 def main(argv):
     cmd = argv[0] if argv else "collect"
     flags = [a for a in argv if a.startswith("--")]
+    opt = lambda n: argv[argv.index(n) + 1] if n in argv and argv.index(n) + 1 < len(argv) else None  # noqa: E731
     if cmd in ("-h", "--help", "help"):
         print(__doc__)
     elif cmd == "collect" or cmd.startswith("--"):
         need_root()
-        print("Collecting the diagnostic file. This takes a minute or two.")
-        opt = lambda n: argv[argv.index(n) + 1] if n in argv and argv.index(n) + 1 < len(argv) else None  # noqa: E731
         try:
-            target = collect(assume_yes="--yes" in flags, camera="--no-camera-test" not in flags, out_dir=opt("--out"), progress_file=opt("--progress"))
+            sections = parse_sections(opt("--sections")) if opt("--sections") is not None else None
+            max_mb = float(opt("--max-mb")) if opt("--max-mb") is not None else MAX_MB
+            if max_mb <= 0:
+                raise ValueError("--max-mb must be above 0")
+        except ValueError as e:
+            print(f"skyctl-diag: {e}")
+            sys.exit(2)
+        print("Collecting the diagnostic file. This takes a minute or two.")
+        try:
+            target = collect(assume_yes="--yes" in flags, camera="--no-camera-test" not in flags, out_dir=opt("--out"), progress_file=opt("--progress"), sections=sections, max_mb=max_mb, note=opt("--note") or "")
         except Exception as e:  # noqa: BLE001
             progress(opt("--progress"), state="failed", error=str(e))
             raise
         print(f"\nDone. Please send this one file by email:\n\n    {target}\n\nIt is about {os.path.getsize(target) // 1024} KB. Site coordinates, passwords and serial numbers are removed.")
+    elif cmd == "show":
+        path = argv[1] if len(argv) > 1 and not argv[1].startswith("--") else None
+        if not path:
+            print("usage: skyctl-diag show <file.tgz>")
+            sys.exit(2)
+        try:
+            print(show_text(load_manifest(path)))
+        except (OSError, ValueError, tarfile.TarError) as e:
+            print(f"skyctl-diag: {e}")
+            sys.exit(1)
+    elif cmd == "summary":
+        print(make_summary(), end="")
     elif cmd == "watch":
         watch()
     elif cmd == "watch-on":

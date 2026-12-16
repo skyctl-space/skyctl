@@ -4,6 +4,7 @@ import base64
 import importlib.machinery
 import importlib.util
 import datetime
+import hashlib
 import http.server
 import json
 import math
@@ -217,7 +218,7 @@ class Bundle(unittest.TestCase):
             target = d.collect(assume_yes=True, camera=True, out_dir=t)
             with tarfile.open(target) as tar:
                 names = tar.getnames()
-            for want in ("system.txt", "usb.txt", "dmesg.txt", "app-journal.txt", "settings.json", "camera-test.txt", "README.txt"):
+            for want in ("system.txt", "usb.txt", "dmesg.txt", "app-journal.txt", "settings.json", "camera-test.txt", "README.txt", "summary.txt", "manifest.json"):
                 self.assertTrue(any(n.endswith("/" + want) for n in names), want)
 
 
@@ -471,7 +472,7 @@ class PrivacyCanary(unittest.TestCase):
         texts = self.bundle()
         left, parsed = [], 0
         for name, text in texts.items():
-            if name.startswith("NAME "):
+            if name.startswith("NAME ") or name.endswith("/manifest.json"):  # the manifest's keys are rule ids ("secret.token") with COUNTS under them, not values
                 continue
             blobs = [text] if name.endswith(".json") else [ln for ln in text.splitlines() if ln.startswith("{")]
             for b in blobs:
@@ -510,6 +511,177 @@ class PrivacyCanary(unittest.TestCase):
         self.assertEqual(api["mount"]["serial_port"], "/dev/ttyUSB0")
         self.assertIn("min_altitude_deg", json.loads(next(t for n, t in texts.items() if not n.startswith("NAME ") and n.endswith("settings.json"))))  # a chosen limit is a setting, not the site
         self.assertIn("nNGM", next(t for n, t in texts.items() if not n.startswith("NAME ") and n.endswith("mount.jsonl")))
+
+    # ---- bundle version 1 (D-2): the manifest, the sections, the summary, the size cap
+
+    def extract(self, **kw):
+        """Make a bundle with collect(); returns (path, {name inside the bundle folder: bytes})."""
+        target = d.collect(assume_yes=True, camera=kw.pop("camera", True), out_dir=os.path.join(self.tmp.name, "out"), **kw)
+        files = {}
+        with tarfile.open(target) as tar:
+            for m in tar.getmembers():
+                if m.isfile():
+                    files[m.name.split("/", 1)[1]] = tar.extractfile(m).read()
+        return target, files
+
+    def test_the_manifest_lists_every_file_and_every_listed_file_is_there_with_its_hash(self):
+        _t, files = self.extract()
+        m = json.loads(files["manifest.json"])
+        listed = {f["path"]: f for s in m["sections"] for f in s["files"]}
+        self.assertEqual(set(listed), set(files) - {"manifest.json"})
+        for path, f in listed.items():
+            self.assertEqual(f["size"], len(files[path]), path)
+            self.assertEqual(f["sha256"], hashlib.sha256(files[path]).hexdigest(), path)
+        self.assertEqual([s["id"] for s in m["sections"]], list(d.SECTION_IDS))
+
+    def test_the_manifest_matches_the_schema_file(self):
+        _t, files = self.extract()
+        schema = json.load(open(os.path.join(HERE, "..", "docs", "reference", "diag-manifest.schema.json")))
+        self.assertEqual(validate(json.loads(files["manifest.json"]), schema, schema), [])
+        # the validator itself must be able to fail, or the test proves nothing
+        bad = json.loads(files["manifest.json"])
+        bad["sections"][0]["files"][0]["sha256"] = "nope"
+        del bad["max_bytes"]
+        self.assertGreaterEqual(len(validate(bad, schema, schema)), 2)
+
+    def test_the_manifest_counts_what_was_removed_by_rule_and_the_sections_say_where(self):
+        _t, files = self.extract()
+        m = json.loads(files["manifest.json"])
+        for rule in ("serial.usb", "site.coordinates", "net.mac", "secret.token", "site.derived"):
+            self.assertGreater(m["redaction"].get(rule, 0), 0, f"{rule} never fired on a bundle full of canaries: {m['redaction']}")
+        by_section = {s["id"]: s["redaction"] for s in m["sections"]}
+        self.assertTrue(by_section["usb"] and by_section["settings"] and by_section["events"])
+        self.assertEqual(sum(sum(r.values()) for r in by_section.values()), sum(m["redaction"].values()))
+
+    def test_a_section_left_out_is_not_in_the_archive_and_says_why(self):
+        _t, files = self.extract(sections=["usb", "journal"])
+        m = json.loads(files["manifest.json"])
+        sec = {s["id"]: s for s in m["sections"]}
+        self.assertTrue(sec["usb"]["included"] and sec["journal"]["included"] and sec["summary"]["included"])
+        for gone in ("system", "settings", "api", "events", "mount-trace", "camera-test", "crashes"):
+            self.assertFalse(sec[gone]["included"], gone)
+            self.assertTrue(sec[gone]["reason"], gone)
+            self.assertEqual(sec[gone]["files"], [], gone)
+        self.assertFalse(any(n.startswith(("settings/", "api/", "events/", "camera-test/")) for n in files))
+        self.assertIn("summary.txt", files)
+        self.assertEqual(m["options"]["sections"], ["journal", "usb"])
+        with self.assertRaises(ValueError):
+            d.collect(assume_yes=True, out_dir=os.path.join(self.tmp.name, "out"), sections=["usb", "nonsense"])
+
+    def test_without_the_camera_test_that_section_says_so(self):
+        _t, files = self.extract(camera=False)
+        sec = {s["id"]: s for s in json.loads(files["manifest.json"])["sections"]}
+        self.assertFalse(sec["camera-test"]["included"])
+        self.assertIn("switched off", sec["camera-test"]["reason"])
+
+    def test_the_summary_has_the_hardware_by_model_and_the_notice_keys_and_no_canary(self):
+        Fixture.answers["/api/status"]["version"] = "9.9.9 (local abc1234)"
+        Fixture.answers["/api/status"]["notices"] = [{"level": "warning", "key": "notice.usb.trouble", "text": f"bus trouble at {FAKE_MAC}"}]
+        _t, files = self.extract(note=f"the mount does not move, token {FAKE_TOKEN}, serial {FAKE_SERIAL}")
+        text = files["summary.txt"].decode()
+        self.assertIn("9.9.9 (local abc1234)", text)
+        self.assertIn("03c3:533c ZWO ASI533MC Pro", text)
+        self.assertIn("warning notice.usb.trouble", text)
+        self.assertIn("the mount does not move", text)
+        for c in (FAKE_MAC, FAKE_TOKEN, FAKE_SERIAL, FAKE_PASSWORD, repr(FAKE_LAT)):
+            self.assertNotIn(c, text)
+        self.assertTrue(json.loads(files["manifest.json"])["options"]["note"])
+
+    def test_the_size_cap_cuts_the_oldest_logs_first_and_says_so(self):
+        logs = os.path.join(d.APP_DATA, "logs")
+        for day in ("2026-06-19", "2026-06-20"):  # with the fixture's 2026-06-21 these are the three days the bundle reads
+            os.makedirs(os.path.join(logs, day))
+            with open(os.path.join(logs, day, "events.jsonl"), "w") as f:
+                f.write("".join(json.dumps({"t": "x", "event": "noise", "detail": os.urandom(48).hex()}) + "\n" for _ in range(1500)))  # does not compress
+        _t, files = self.extract(max_mb=0.1)
+        m = json.loads(files["manifest.json"])
+        self.assertTrue(m["truncated"], "nothing was cut at 100 KB")
+        cut_days = [t["what"] for t in m["truncated"] if t["section"] == "events"]
+        self.assertEqual(cut_days, sorted(cut_days), "the oldest day goes first")
+        self.assertEqual(cut_days[0], "the day 2026-06-19")
+        self.assertFalse(any(n.startswith("events/2026-06-19/") for n in files))
+        for kept in ("summary.txt", "camera-test/camera-test.txt"):
+            self.assertIn(kept, files)
+        self.assertFalse(m["over_cap"])
+        # the same bundle under the default cap loses nothing
+        _t2, files2 = self.extract()
+        self.assertEqual(json.loads(files2["manifest.json"])["truncated"], [])
+        self.assertIn("events/2026-06-19/events.jsonl", files2)
+
+    def test_a_cap_nothing_can_meet_is_said(self):
+        _t, files = self.extract(max_mb=0.0001)
+        m = json.loads(files["manifest.json"])
+        self.assertTrue(m["over_cap"])
+        self.assertIn("summary.txt", files)
+
+    def test_show_prints_the_manifest_and_an_old_bundle_without_one_is_said_plainly(self):
+        target, _files = self.extract()
+        text = d.show_text(d.load_manifest(target))
+        self.assertIn("skyctl.diag/1", text)
+        for sid in d.SECTION_IDS:
+            self.assertIn(sid, text)
+        old = os.path.join(self.tmp.name, "skyctl-diag-old.tgz")
+        src = os.path.join(self.tmp.name, "oldsrc")
+        os.makedirs(os.path.join(src, "skyctl-diag-old"))
+        with open(os.path.join(src, "skyctl-diag-old", "system.txt"), "w") as f:
+            f.write("x")
+        with tarfile.open(old, "w:gz") as tar:
+            tar.add(os.path.join(src, "skyctl-diag-old"), arcname="skyctl-diag-old")
+        with self.assertRaises(ValueError) as e:
+            d.load_manifest(old)
+        self.assertIn("before version 1", str(e.exception))
+
+    def test_the_summary_command_makes_no_bundle_and_leaks_nothing(self):
+        text = d.make_summary()
+        self.assertIn("SkyCtl diagnostic summary", text)
+        for c in (FAKE_MAC, FAKE_TOKEN, FAKE_SERIAL, FAKE_PASSWORD, repr(FAKE_LAT), repr(FAKE_LON)):
+            self.assertNotIn(c, text)
+        self.assertFalse(os.path.isdir(os.path.join(self.tmp.name, "out")))
+
+
+def validate(v, schema, root, path="$"):
+    """The part of JSON Schema the manifest schema uses (the script and its tests are standard library only): type, const, enum, required, properties,
+    additionalProperties, items, pattern, minimum, exclusiveMinimum and a local $ref. Returns a list of problems."""
+    import re as _re
+    if "$ref" in schema:
+        node = root
+        for part in schema["$ref"].lstrip("#/").split("/"):
+            node = node[part]
+        return validate(v, node, root, path)
+    bad = []
+    types = {"object": dict, "array": list, "string": str, "integer": int, "number": (int, float), "boolean": bool, "null": type(None)}
+    if "type" in schema:
+        allowed = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
+        ok = any(isinstance(v, types[t]) and not (t in ("integer", "number") and isinstance(v, bool)) for t in allowed)
+        if not ok:
+            return [f"{path}: {v!r} is not {allowed}"]
+    if "const" in schema and v != schema["const"]:
+        bad.append(f"{path}: {v!r} is not {schema['const']!r}")
+    if "enum" in schema and v not in schema["enum"]:
+        bad.append(f"{path}: {v!r} not in {schema['enum']}")
+    if "pattern" in schema and isinstance(v, str) and not _re.search(schema["pattern"], v):
+        bad.append(f"{path}: {v!r} does not match {schema['pattern']}")
+    if "minimum" in schema and isinstance(v, (int, float)) and v < schema["minimum"]:
+        bad.append(f"{path}: {v} below {schema['minimum']}")
+    if "exclusiveMinimum" in schema and isinstance(v, (int, float)) and v <= schema["exclusiveMinimum"]:
+        bad.append(f"{path}: {v} not above {schema['exclusiveMinimum']}")
+    if isinstance(v, dict):
+        for k in schema.get("required", []):
+            if k not in v:
+                bad.append(f"{path}: missing {k}")
+        props = schema.get("properties", {})
+        extra = schema.get("additionalProperties", True)
+        for k, x in v.items():
+            if k in props:
+                bad += validate(x, props[k], root, f"{path}.{k}")
+            elif extra is False:
+                bad.append(f"{path}: unexpected {k}")
+            elif isinstance(extra, dict):
+                bad += validate(x, extra, root, f"{path}.{k}")
+    if isinstance(v, list) and "items" in schema:
+        for i, x in enumerate(v):
+            bad += validate(x, schema["items"], root, f"{path}[{i}]")
+    return bad
 
 
 class X86(unittest.TestCase):
