@@ -2,7 +2,7 @@ import { ReactNode } from 'react'
 import { api, Status, calibrationFailed, isCalibrationFailure } from '../api'
 import { Disclosure, Empty, Section, Segmented, ToneIcon, useAction } from './ui'
 import { useHold } from '../hold'
-import { noun, profileOf, why } from '../profile'
+import { isSun, noun, profileOf, why } from '../profile'
 import { useSetting } from '../settings'
 import { GuideSettings } from './GuideSettings'
 import { t as tx, rich } from '../i18n'
@@ -51,6 +51,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
   // Planet centroid for Planet, Feature for Other, Disc edge for the Sun and the Moon
   const [chosen, setMode] = useSetting<Mode | ''>('tracking.mode', '')
   const prof = profileOf(status)
+  const sunLike = isSun(prof) // the words say "solar" only for the Sun profiles
   const profileMode: Mode = prof === 'planet' ? 'planet' : prof === 'other' ? 'anchor' : 'limb'
   const offFor = (m: Mode) => (m === 'anchor' ? null : m === 'planet' ? why(prof, 'planetTracker') : why(prof, 'limb'))
   const mode: Mode = chosen && !offFor(chosen) ? chosen : profileMode
@@ -111,8 +112,8 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
             <div className="hint-text">{t.mode} @ {t.x.toFixed(0)}, {t.y.toFixed(0)}{t.radius ? tx('tracktab.r_radius_px', { radius: t.radius.toFixed(0) }) : ''}</div>
           </Step>
           {!mountTracking && (
-            <Step done={false} warn title={tx('tracktab.mount_solar_tracking')} state="off" action={<button type="button" className="small primary" onClick={() => run(() => api('POST', '/mount/tracking', { enabled: true }))}>{tx('tracktab.turn_on_solar_tracking')}</button>}>
-              <div className="hint-text">{tx('tracktab.calibration_and_guiding_need_the')}</div>
+            <Step done={false} warn title={tx(sunLike ? 'tracktab.mount_solar_tracking' : 'tracktab.mount_tracking')} state="off" action={<button type="button" className="small primary" onClick={() => run(() => api('POST', '/mount/tracking', { enabled: true }))}>{tx(sunLike ? 'tracktab.turn_on_solar_tracking' : 'tracktab.turn_on_tracking')}</button>}>
+              <div className="hint-text">{tx(sunLike ? 'tracktab.calibration_and_guiding_need_the' : 'tracktab.calibration_and_guiding_need_tracking')}</div>
             </Step>
           )}
           <Step
@@ -156,7 +157,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
             )}
           </Step>
         </ol>
-        {!guiding && !ready && <p className="hint-text">{tx('tracktab.hold_position_needs_mount_solar')}{tx(mountTracking ? 'tracktab.state_on' : 'tracktab.state_off')}{tx('tracktab.and_a_calibration')}{calibrated ? tx('tracktab.state_done') : tx('tracktab.not_done_yet')}){t.lost ? tx('tracktab.and_a_target_in_view') : ''}{tx('tracktab.until_then_centre_by_hand')}</p>}
+        {!guiding && !ready && <p className="hint-text">{tx(`tracktab.hold_needs_${sunLike ? 'solar' : 'plain'}${t.lost ? '_target' : ''}`, { tracking: tx(mountTracking ? 'tracktab.state_on' : 'tracktab.state_off'), calibration: calibrated ? tx('tracktab.state_done') : tx('tracktab.not_done_yet') })}</p>}
       </Section>
       <Disclosure title={tx('tracktab.centre_the_disc_instead')}>
         <p className="hint-text">{rich('tracktab.moves_the_disc_centre_to')}</p>
