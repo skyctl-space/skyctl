@@ -34,7 +34,7 @@ impl Engine {
         if !matches!(self.out.status.profile, "sun_ha" | "sun_white") && !(self.eclipse.mode == "force" && self.out.status.profile != "planet") { return; }
         // The Sun's place and size for this: the model's (or the optics'), never the detector's own area radius, which for a thin crescent is
         // the radius of the crescent and puts the Moon at the wrong size. Without either there is nothing to compare the frame with.
-        let sun = match (self.sun_model.current(), self.radius_hint()) {
+        let sun = match (self.sun.model.current(), self.radius_hint()) {
             (Some(m), Some(r)) => Some((m.pos, r)),
             (None, Some(r)) => loc.map(|l| (l.pos, r)),
             _ => None,

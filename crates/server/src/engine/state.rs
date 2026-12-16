@@ -380,3 +380,82 @@ pub(super) struct StatusOut {
     pub(super) colour: preview::SharedColour,
     pub(super) demand: Arc<preview::Demand>,
 }
+
+pub(super) struct GuideUnit {
+    pub(super) params: GuideParams,
+    /// "Pause corrections while recording": the routine guiding corrections wait for the gap between bursts (skyctl.json `guide.pause_while_recording`).
+    pub(super) pause_while_recording: bool,
+    /// Since when a correction has been wanted but held back while frames were captured (for the 10 minute limit).
+    pub(super) held_since: Option<Instant>,
+    /// The held correction was forced during this hold (so the event is written once, not on every frame).
+    pub(super) forced: bool,
+    /// "Centre and hold" is still bringing the target to the middle: those pulses are not recording corrections and are never held.
+    pub(super) centring: bool,
+    pub(super) cal_generation: u32,
+    /// the camera, optics and mount a restore of the saved guiding calibration was last tried for (once each)
+    pub(super) cal_restore_tried: Option<crate::calstore::Context>,
+    /// since when the restore waits for the mount's first position (its side of the pier is read from the hour angle)
+    pub(super) cal_restore_since: Option<Instant>,
+    /// When the guiding calibration in use was saved, if it is one restored from an earlier session (not made now): shown on the Track tab (issue #135).
+    pub(super) cal_restored_from: Option<String>,
+    /// When the saved guiding calibration was refused at restore (the pier side rule): shown on the guiding card, not as a notice.
+    pub(super) cal_refused_from: Option<String>,
+    /// The side of the pier the guiding calibration in use is for (measured on it, restored for it, or turned over to it): None when that is not known.
+    pub(super) cal_side: Option<crate::calstore::Side>,
+    /// What each guiding correction was expected to do and what the picture did (guidediag.rs): for the event log.
+    pub(super) gdiag: crate::guidediag::Diag,
+    pub(super) state: GuideState,
+    pub(super) calibration: Option<Calibration>,
+    /// Guiding that was running when the target was lost: target spot and calibration, resumed when the limb is found again.
+    pub(super) hold: Option<(Vec2, Calibration)>,
+    /// A guide pulse is running (or just ended): the image moves on purpose, so the gate must follow the measurements.
+    pub(super) pulsing: bool,
+    pub(super) pulse_settle_until: Instant,
+    /// Last trustworthy guide position: when, where, and the guider's applied motion then.
+    pub(super) last_good: Option<(Instant, Vec2, Vec2)>,
+    /// While the Sun cannot be seen: the guider is fed a dead-reckoned position so the framing holds.
+    pub(super) dead: Option<DeadReckoning>,
+    /// What the mount does on its own, learned while guiding works.
+    pub(super) drift_model: DriftModel,
+    /// Lane recordings: the last position seen in a long-exposure frame, to turn the next one into a displacement.
+    pub(super) lane_prev: Option<(Instant, Vec2)>,
+    /// when the running calibration was last given a measurement (or started): `calibration_blind`
+    pub(super) cal_fed: Instant,
+}
+
+pub(super) struct SunUnit {
+    /// Last trustworthy Sun measurement (with the frame size): held for the mask and overlays while clouds hide the limb.
+    pub(super) model: crate::sunmodel::SunModel,
+    pub(super) held: bool,
+    /// Mean frame brightness (0..1) seen while the Sun was being measured well: what "good light" means for this setup.
+    pub(super) good_level: Option<f64>,
+    /// When the tracker started failing (it is only called lost after a couple of seconds: shadows come and go).
+    pub(super) fail_since: Option<Instant>,
+    pub(super) fail_saved: bool,
+    pub(super) last_event: Instant,
+    /// A slow average of the picture's brightness while it was normal: when the picture falls far below it (a shadow over the telescope, thick cloud)
+    /// the limb fit finds edges in noise and the Sun model followed them (2026-11-26: 400 px off in seconds, then 300 px of wrong corrections).
+    pub(super) bright_ref: f64,
+    /// Since when the tracker has been returning "held" (the fit jumped further than half a radius and was ignored)
+    pub(super) held_since: Option<Instant>,
+    /// The engine's own darkness decision of the last analysis (with its hysteresis)
+    pub(super) dark_now: bool,
+    /// the sensitivity (exposure times gain) when the picture last turned dark: a picture that is bright only because the exposure was raised since is not light
+    pub(super) dark_sens: f64,
+    pub(super) tracker: Option<Tracker>,
+    pub(super) lost: bool,
+    /// Debug aid: keep the frame (and what the software knew) whenever tracking is lost. Setting `debug.lost_frames`, on by default.
+    pub(super) save_lost: bool,
+    pub(super) lost_saved: u32,
+    pub(super) last_lost_saved: Option<Instant>,
+    pub(super) was_analysing: bool,
+    /// Expected solar radius in pixels (from optics), used to make partial-disc fits reliable.
+    pub(super) expected_radius: Option<f64>,
+    /// Recent radii measured from the limb when the optics' radius did not fit the data (see `fit_limb_auto`).
+    pub(super) radius_samples: std::collections::VecDeque<f64>,
+    /// Median of those, used as the radius hint once it is stable: it fixes the radius-centre degeneracy of short arcs.
+    pub(super) measured_radius: Option<f64>,
+    /// consecutive partial-limb fits that agreed with the optics: a measured size is forgotten only after a run of them
+    pub(super) radius_agree: u32,
+    pub(super) last_exposure_change: Instant,
+}

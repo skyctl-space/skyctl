@@ -160,8 +160,8 @@ impl Engine {
             // disc properly. The long prominence frames are saturated: measuring the Sun on them gives a wrong circle, which
             // then drives the mask and a false "tracking lost". Other lanes keep the last measurement and are not analysed.
             let sparse = matches!(&self.capture.job, Job::Capture(j) if j.lanes.is_some());
-            let drift = self.drift_model.drift();
-            if let GuideState::Guiding(g) = &mut self.guide { g.set_sparse(sparse); g.set_drift(drift); }
+            let drift = self.guide.drift_model.drift();
+            if let GuideState::Guiding(g) = &mut self.guide.state { g.set_sparse(sparse); g.set_drift(drift); }
             let analyse = match &self.capture.job {
                 Job::Capture(j) => j.turn_began.is_none() && j.turn_skip == 0 && j.lanes.as_ref().map_or(true, |l| l.skip == 0 && l.current == reference_lane(&l.specs)),
                 _ => true,
@@ -172,12 +172,12 @@ impl Engine {
             // The tracker measures the Sun on every analysis once it runs; the detector is then only needed when the tracker fails (it is
             // asked for then, see `step_tracking`) and now and then to keep the radius estimate current. Running both every time
             // doubled the work of the engine thread.
-            let tracker_on = self.tracker.as_ref().is_some_and(|t| t.mode() != "anchor");
+            let tracker_on = self.sun.tracker.as_ref().is_some_and(|t| t.mode() != "anchor");
             self.cam.analysis_n = self.cam.analysis_n.wrapping_add(1);
             let need_detect = analyse && self.out.status.profile != "other" && (!tracker_on || self.cam.analysis_n % 20 == 0);
             let hint = self.radius_hint();
             let t_loc = Instant::now();
-            let sun = if need_detect { detect_target(self.out.status.profile, &frame, hint, if self.sun_held || self.cam.analysis_n % 10 == 0 { None } else { self.out.status.sun.as_ref() }) } else { None };
+            let sun = if need_detect { detect_target(self.out.status.profile, &frame, hint, if self.sun.held || self.cam.analysis_n % 10 == 0 { None } else { self.out.status.sun.as_ref() }) } else { None };
             if let Some(l) = sun.as_ref() { self.eclipse.last_detect = Some((Instant::now(), l.partial, l.radius, false)); }
             if need_detect {
                 self.out.status.perf.locate_ms = ema(self.out.status.perf.locate_ms, t_loc.elapsed().as_secs_f64() * 1000.0);
@@ -187,9 +187,9 @@ impl Engine {
             if let (true, Some(l)) = (tracker_on, sun.as_ref()) {
                 let inside = l.pos.x - l.radius > 0.0 && l.pos.y - l.radius > 0.0 && l.pos.x + l.radius < frame.width as f64 && l.pos.y + l.radius < frame.height as f64;
                 if l.partial && l.radius_from_optics == Some(true) && inside {
-                    let off = self.tracker.as_ref().filter(|t| matches!(t.mode(), "limb" | "sun_disc")).map(|t| (t.position().pos - l.pos).len());
+                    let off = self.sun.tracker.as_ref().filter(|t| matches!(t.mode(), "limb" | "sun_disc")).map(|t| (t.position().pos - l.pos).len());
                     if off.is_some_and(|o| o > 0.04 * l.radius) {
-                        if let Some(t) = self.tracker.as_mut() { t.reseed(l.pos, l.radius); }
+                        if let Some(t) = self.sun.tracker.as_mut() { t.reseed(l.pos, l.radius); }
                         self.event("tracker_reseeded", json!({ "off_px": off, "to": [l.pos.x, l.pos.y] }));
                     }
                 }
@@ -210,55 +210,55 @@ impl Engine {
                 }
                 // darkness: much less light than the last minute or so, with the exposure unchanged
                 // (a few seconds after an exposure change are not judged: the frames in flight were taken with the old setting)
-                let settled = self.last_exposure_change.elapsed() > Duration::from_secs(5);
+                let settled = self.sun.last_exposure_change.elapsed() > Duration::from_secs(5);
                 let sens = self.sensitivity();
                 // A planet is a few tens of pixels in a dark sky: the mean of the frame is the sky, not the planet, and does not follow the exposure
                 // (the black level and the noise do not scale with it), so the light-level test called a planet frame dark whenever the exposure
                 // had changed (the 2026-12-06 Saturn session). The locator's own gate (8 sigma above the sky) is the judge there.
                 let dark = self.out.status.profile != "planet"
-                    && (picture_is_dark_at(settled, light_expected(self.bright_ref, sens), mean, self.dark_now, dark_shares(&self.out.status.profile)) || hold_dark(self.dark_now, sens, self.dark_sens));
-                if dark && !self.dark_now { self.dark_sens = sens; }
-                self.dark_now = dark;
+                    && (picture_is_dark_at(settled, light_expected(self.sun.bright_ref, sens), mean, self.sun.dark_now, dark_shares(&self.out.status.profile)) || hold_dark(self.sun.dark_now, sens, self.sun.dark_sens));
+                if dark && !self.sun.dark_now { self.sun.dark_sens = sens; }
+                self.sun.dark_now = dark;
                 if settled && !dark {
                     // analysis runs at 10 Hz: 0.998 per analysis is about a minute; held per unit of sensitivity
                     let per = mean / sens;
-                    self.bright_ref = if self.bright_ref == 0.0 { per } else { 0.998 * self.bright_ref + 0.002 * per };
+                    self.sun.bright_ref = if self.sun.bright_ref == 0.0 { per } else { 0.998 * self.sun.bright_ref + 0.002 * per };
                 }
                 let t_tr = Instant::now();
                 self.step_tracking(&frame, now, if tracker_on { None } else { sun }, hint, dark);
                 self.out.status.perf.track_ms = ema(self.out.status.perf.track_ms, t_tr.elapsed().as_secs_f64() * 1000.0);
-                self.was_analysing = true;
-                self.lane_prev = None;
-            } else if sparse && matches!(&self.capture.job, Job::Capture(j) if j.lanes.as_ref().is_some_and(|l| l.skip == 0)) && self.sun_model.current().is_some() {
+                self.sun.was_analysing = true;
+                self.guide.lane_prev = None;
+            } else if sparse && matches!(&self.capture.job, Job::Capture(j) if j.lanes.as_ref().is_some_and(|l| l.skip == 0)) && self.sun.model.current().is_some() {
                 // A long-exposure lane frame: its disc is saturated, so its position is biased, but it moves with the Sun. Compare it
                 // with the previous long-exposure frame and move the Sun model by the difference, so the outline and the coronagraph
                 // mask stay on the image between the disc bursts (the scope can slide hundreds of pixels meanwhile).
                 if let Some(m) = locate_sun(&frame, self.radius_hint()) {
-                    if let Some((t0, p0)) = self.lane_prev {
+                    if let Some((t0, p0)) = self.guide.lane_prev {
                         let d = m.pos - p0;
                         if now.duration_since(t0) < Duration::from_millis(1500) && d.len() < 80.0 {
-                            self.sun_model.shift(d);
-                            if let Some(cur) = self.sun_model.current() {
+                            self.sun.model.shift(d);
+                            if let Some(cur) = self.sun.model.current() {
                                 self.out.corona.lock().unwrap().sun = Some((cur.pos.x, cur.pos.y, cur.radius));
                                 self.out.status.sun = Some(cur);
                             }
                         }
                     }
-                    self.lane_prev = Some((now, m.pos));
+                    self.guide.lane_prev = Some((now, m.pos));
                 } else {
-                    self.lane_prev = None;
+                    self.guide.lane_prev = None;
                 }
-                if matches!(self.guide, GuideState::Guiding(_)) {
-                    if self.was_analysing { self.step_guide(now, GuideInput::Judge); } else { self.step_guide(now, GuideInput::Tick); }
+                if matches!(self.guide.state, GuideState::Guiding(_)) {
+                    if self.sun.was_analysing { self.step_guide(now, GuideInput::Judge); } else { self.step_guide(now, GuideInput::Tick); }
                 }
-                self.was_analysing = false;
-            } else if matches!(self.guide, GuideState::Guiding(_)) {
+                self.sun.was_analysing = false;
+            } else if matches!(self.guide.state, GuideState::Guiding(_)) {
                 // Lane recordings measure only the reference lane, in bursts with long gaps. Pulses must still end on time, and
                 // the corrections are judged when a burst of measurements ends (their frames then carry the long exposures).
-                if self.was_analysing { self.step_guide(now, GuideInput::Judge); } else { self.step_guide(now, GuideInput::Tick); }
-                self.was_analysing = false;
+                if self.sun.was_analysing { self.step_guide(now, GuideInput::Judge); } else { self.step_guide(now, GuideInput::Tick); }
+                self.sun.was_analysing = false;
             } else {
-                self.was_analysing = false;
+                self.sun.was_analysing = false;
             }
             self.log_session(&frame, now);
             let t_cl = Instant::now();

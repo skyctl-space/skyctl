@@ -112,88 +112,17 @@ pub struct Engine {
     power: PowerUnit,
     site_time: SiteTimeState,
     solve: SolveUnit,
-    guide_params: GuideParams,
-    /// "Pause corrections while recording": the routine guiding corrections wait for the gap between bursts (skyctl.json `guide.pause_while_recording`).
-    pause_guide_while_recording: bool,
-    /// Since when a correction has been wanted but held back while frames were captured (for the 10 minute limit).
-    guide_held_since: Option<Instant>,
-    /// The held correction was forced during this hold (so the event is written once, not on every frame).
-    guide_forced: bool,
-    /// "Centre and hold" is still bringing the target to the middle: those pulses are not recording corrections and are never held.
-    guide_centring: bool,
+    guide: GuideUnit,
     goto: GotoUnit,
     flip: FlipUnit,
-    cal_generation: u32,
-    /// the camera, optics and mount a restore of the saved guiding calibration was last tried for (once each)
-    cal_restore_tried: Option<crate::calstore::Context>,
-    /// since when the restore waits for the mount's first position (its side of the pier is read from the hour angle)
-    cal_restore_since: Option<Instant>,
-    /// Debug aid: keep the frame (and what the software knew) whenever tracking is lost. Setting `debug.lost_frames`, on by default.
-    save_lost: bool,
+    sun: SunUnit,
     cal: CalLibrary,
-    /// Last trustworthy Sun measurement (with the frame size): held for the mask and overlays while clouds hide the limb.
-    sun_model: crate::sunmodel::SunModel,
-    /// What the mount does on its own, learned while guiding works.
-    drift_model: DriftModel,
-    /// While the Sun cannot be seen: the guider is fed a dead-reckoned position so the framing holds.
-    dead: Option<DeadReckoning>,
-    /// Last trustworthy guide position: when, where, and the guider's applied motion then.
-    last_good: Option<(Instant, Vec2, Vec2)>,
-    /// A guide pulse is running (or just ended): the image moves on purpose, so the gate must follow the measurements.
-    pulsing: bool,
-    was_analysing: bool,
-    /// Lane recordings: the last position seen in a long-exposure frame, to turn the next one into a displacement.
-    lane_prev: Option<(Instant, Vec2)>,
-    pulse_settle_until: Instant,
     pad: PadState,
-    sun_held: bool,
-    /// Mean frame brightness (0..1) seen while the Sun was being measured well: what "good light" means for this setup.
-    good_level: Option<f64>,
-    /// When the tracker started failing (it is only called lost after a couple of seconds: shadows come and go).
-    fail_since: Option<Instant>,
-    /// when the running calibration was last given a measurement (or started): `calibration_blind`
-    cal_fed: Instant,
-    fail_saved: bool,
-    last_sun_event: Instant,
-    /// Guiding that was running when the target was lost: target spot and calibration, resumed when the limb is found again.
-    guide_hold: Option<(Vec2, Calibration)>,
-    lost_saved: u32,
-    last_lost_saved: Option<Instant>,
-    last_exposure_change: Instant,
-    /// A slow average of the picture's brightness while it was normal: when the picture falls far below it (a shadow over the telescope, thick cloud)
-    /// the limb fit finds edges in noise and the Sun model followed them (2026-11-26: 400 px off in seconds, then 300 px of wrong corrections).
-    bright_ref: f64,
-    /// Since when the tracker has been returning "held" (the fit jumped further than half a radius and was ignored)
-    held_since: Option<Instant>,
-    /// The engine's own darkness decision of the last analysis (with its hysteresis)
-    dark_now: bool,
-    /// the sensitivity (exposure times gain) when the picture last turned dark: a picture that is bright only because the exposure was raised since is not light
-    dark_sens: f64,
     plan: PlanUnit,
-    /// When the guiding calibration in use was saved, if it is one restored from an earlier session (not made now): shown on the Track tab (issue #135).
-    cal_restored_from: Option<String>,
-    /// When the saved guiding calibration was refused at restore (the pier side rule): shown on the guiding card, not as a notice.
-    cal_refused_from: Option<String>,
-    /// The side of the pier the guiding calibration in use is for (measured on it, restored for it, or turned over to it): None when that is not known.
-    cal_side: Option<crate::calstore::Side>,
-    /// What each guiding correction was expected to do and what the picture did (guidediag.rs): for the event log.
-    gdiag: crate::guidediag::Diag,
     hk: Housekeeping,
     capture: CaptureUnit,
-    tracker: Option<Tracker>,
-    lost: bool,
-    guide: GuideState,
-    calibration: Option<Calibration>,
     after: AfterBurstUnit,
     storage: Arc<Storage>,
-    /// Expected solar radius in pixels (from optics), used to make partial-disc fits reliable.
-    expected_radius: Option<f64>,
-    /// Recent radii measured from the limb when the optics' radius did not fit the data (see `fit_limb_auto`).
-    radius_samples: std::collections::VecDeque<f64>,
-    /// Median of those, used as the radius hint once it is stable: it fixes the radius-centre degeneracy of short arcs.
-    measured_radius: Option<f64>,
-    /// consecutive partial-limb fits that agreed with the optics: a measured size is forgotten only after a run of them
-    radius_agree: u32,
     out: StatusOut,
 }
 
@@ -259,7 +188,7 @@ impl Engine {
                 continue;
             }
             // Manual exposure: nothing is exposed until `Expose` (tracking, guiding, autofocus and recordings need frames and run as usual)
-            if self.cam.manual_exposure && !self.cam.expose_pending && matches!(self.capture.job, Job::Idle) && self.tracker.is_none() && matches!(self.guide, GuideState::Off) && self.focus.autofocus.is_none() && self.eclipse.rehearsal.is_none() {
+            if self.cam.manual_exposure && !self.cam.expose_pending && matches!(self.capture.job, Job::Idle) && self.sun.tracker.is_none() && matches!(self.guide.state, GuideState::Off) && self.focus.autofocus.is_none() && self.eclipse.rehearsal.is_none() {
                 match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(r) => self.dispatch(r),
                     Err(RecvTimeoutError::Timeout) => {}
@@ -397,13 +326,13 @@ impl Engine {
             Some(Some(b)) => Some(skyctl_tracking::bodies::angular_radius_arcsec(b, now_unix)),
             None => None,
         };
-        self.expected_radius = effective.zip(pixel).zip(target_arcsec).map(|((f, p), r)| r / solar::plate_scale_arcsec_per_px(f, p, bin));
+        self.sun.expected_radius = effective.zip(pixel).zip(target_arcsec).map(|((f, p), r)| r / solar::plate_scale_arcsec_per_px(f, p, bin));
         // the effective focal length the picture implies: from the stars' scale when a plate solve measured it (no disc needed, and the better number),
         // else from the size of the disc the tracker measured. 206.265 * pixel (um) / scale (arcsec per sensor pixel) is millimetres.
         let stars = self.solve.measured_scale;
         let eff_suggestion = match (stars, pixel) {
             (Some(s), Some(p)) if s > 0.0 => Some(206.265 * p / s),
-            _ => self.measured_radius.zip(pixel).zip(target_arcsec).map(|((r, p), a)| 206.265 * p * bin as f64 * r / a),
+            _ => self.sun.measured_radius.zip(pixel).zip(target_arcsec).map(|((r, p), a)| 206.265 * p * bin as f64 * r / a),
         };
         self.out.status.optics = OpticsStatus {
             focal_length_mm: self.cam.optics.focal_length_mm,
@@ -415,8 +344,8 @@ impl Engine {
             binning: bin,
             scale_arcsec_per_px: scale,
             solar_radius_arcsec: solar::angular_radius_arcsec(day),
-            expected_radius_px: self.expected_radius,
-            measured_radius_px: self.measured_radius,
+            expected_radius_px: self.sun.expected_radius,
+            measured_radius_px: self.sun.measured_radius,
             target_radius_arcsec: target_arcsec,
             suggested_effective_focal_mm: eff_suggestion,
             suggested_multiplier: eff_suggestion.zip(self.cam.optics.focal_length_mm).map(|(e, f)| e / f),
@@ -533,7 +462,7 @@ impl Engine {
 
     /// The target is measured in the picture right now (not predicted from an old measurement, not lost, not a dark frame).
     fn target_in_view(&self) -> bool {
-        self.out.status.sun.is_some() && !self.sun_held && !self.lost && !self.dark_now
+        self.out.status.sun.is_some() && !self.sun.held && !self.sun.lost && !self.sun.dark_now
     }
 
     // ---------------------------------------------------------------- commands
@@ -637,8 +566,8 @@ impl Engine {
             Command::TestFlipSearch { total_s, dark_s, settle_light_reference } => {
                 if let Some(t) = total_s { self.flip.search_limits.0 = Duration::from_secs_f64(t); }
                 if let Some(d) = dark_s { self.flip.search_limits.1 = Duration::from_secs_f64(d); }
-                if settle_light_reference { self.bright_ref = self.cam.last_mean / self.sensitivity(); }
-                Ok(json!({ "bright_ref": self.bright_ref, "dark": self.dark_now }))
+                if settle_light_reference { self.sun.bright_ref = self.cam.last_mean / self.sensitivity(); }
+                Ok(json!({ "bright_ref": self.sun.bright_ref, "dark": self.sun.dark_now }))
             }
             #[cfg(test)]
             Command::TestFlipLevel { level } => { self.flip.test_level = level; Ok(json!({})) }
@@ -969,12 +898,12 @@ impl Engine {
     /// Keeps the frame the tracker could not use, with what the software knew at that moment, in
     /// `<storage>/logs/<date>/lost/`. At most one per 10 s and 100 per run, so a flapping tracker cannot fill the drive.
     fn save_lost_frame(&mut self, frame: &Frame, why: &str) {
-        if !self.save_lost || self.lost_saved >= 100 || self.last_lost_saved.is_some_and(|t| t.elapsed() < Duration::from_secs(10)) {
+        if !self.sun.save_lost || self.sun.lost_saved >= 100 || self.sun.last_lost_saved.is_some_and(|t| t.elapsed() < Duration::from_secs(10)) {
             return;
         }
-        self.last_lost_saved = Some(Instant::now());
+        self.sun.last_lost_saved = Some(Instant::now());
         if self.save_frame_note(frame, "lost", why).is_some() {
-            self.lost_saved += 1;
+            self.sun.lost_saved += 1;
         }
     }
 
@@ -995,13 +924,13 @@ impl Engine {
             "time_utc": now.to_rfc3339(), "why": why,
             "frame": { "w": frame.width, "h": frame.height, "mean": frame.mean_fraction(), "saturated": frame.saturated_fraction() },
             "exposure_us": ctl(CTRL_EXPOSURE_US), "gain": ctl("gain"),
-            "seconds_since_exposure_change": self.last_exposure_change.elapsed().as_secs_f64(),
+            "seconds_since_exposure_change": self.sun.last_exposure_change.elapsed().as_secs_f64(),
             "tracking": self.out.status.tracking.as_ref().map(|t| json!({ "mode": t.mode, "x": t.x, "y": t.y, "radius": t.radius })),
             "sun": self.out.status.sun.as_ref().map(|s| json!({ "x": s.pos.x, "y": s.pos.y, "r": s.radius, "partial": s.partial })),
             "eclipse": self.out.status.eclipse, "occluder": self.out.status.occluder,
             "coronagraph": { "enabled": self.out.status.coronagraph.enabled, "scale": self.out.status.coronagraph.scale },
             "capture": self.out.status.capture.state, "lane": lane,
-            "guiding": match &self.guide { GuideState::Off => "off", GuideState::Calibrating(_) => "calibrating", GuideState::Guiding(_) => "guiding" },
+            "guiding": match &self.guide.state { GuideState::Off => "off", GuideState::Calibrating(_) => "calibrating", GuideState::Guiding(_) => "guiding" },
             "engine": self.debug_state(),
         });
         if skyctl_capture::write_png(&stem.with_extension("png"), frame).is_ok() {
@@ -1020,14 +949,14 @@ impl Engine {
         };
         json!({
             "job": match &self.capture.job { Job::Idle => "idle", Job::Capture(_) => "capture", _ => "other" },
-            "lanes": lanes, "lost": self.lost, "guide_hold": self.guide_hold.map(|(t, _)| [t.x, t.y]),
-            "seconds_since_exposure_change": self.last_exposure_change.elapsed().as_secs_f64(),
-            "tracker_position": self.tracker.as_ref().map(|t| { let p = t.position(); json!({ "x": p.pos.x, "y": p.pos.y, "radius": p.radius }) }),
-            "dead_reckoning": self.dead.is_some(), "unguided_drift_px_s": self.drift_model.drift().map(|d| [d.x, d.y]), "sun_held": self.sun_held, "learned_drift_px_s": self.sun_model.learned_drift().map(|d| [d.x, d.y]), "sun_for_mask": self.out.corona.lock().ok().and_then(|c| c.sun),
-            "mount_tracking": self.mnt.tracking, "fps": self.cam.fps_ema, "save_lost_frames": self.save_lost, "lost_saved": self.lost_saved,
+            "lanes": lanes, "lost": self.sun.lost, "guide_hold": self.guide.hold.map(|(t, _)| [t.x, t.y]),
+            "seconds_since_exposure_change": self.sun.last_exposure_change.elapsed().as_secs_f64(),
+            "tracker_position": self.sun.tracker.as_ref().map(|t| { let p = t.position(); json!({ "x": p.pos.x, "y": p.pos.y, "radius": p.radius }) }),
+            "dead_reckoning": self.guide.dead.is_some(), "unguided_drift_px_s": self.guide.drift_model.drift().map(|d| [d.x, d.y]), "sun_held": self.sun.held, "learned_drift_px_s": self.sun.model.learned_drift().map(|d| [d.x, d.y]), "sun_for_mask": self.out.corona.lock().ok().and_then(|c| c.sun),
+            "mount_tracking": self.mnt.tracking, "fps": self.cam.fps_ema, "save_lost_frames": self.sun.save_lost, "lost_saved": self.sun.lost_saved,
             "auto_flip": { "enabled": self.flip.auto.enabled, "recorded": self.flip.auto_pre.is_some(), "done": self.flip.auto_done, "late": self.flip.auto_late },
             "flip_rotation": { "rotate_recordings": self.flip.rotate_recordings, "rotate_live": self.flip.rotate_live, "active": self.flip.rotation.map(|r| r.sidecar()) },
-            "flip_phase": self.flip.state.as_ref().map(|f| f.phase), "mount_flags": self.mnt.mount.as_ref().and_then(|m| m.raw_flags()), "auto_flip_attempts": self.flip.auto_attempts, "calibration_generation": self.cal_generation,
+            "flip_phase": self.flip.state.as_ref().map(|f| f.phase), "mount_flags": self.mnt.mount.as_ref().and_then(|m| m.raw_flags()), "auto_flip_attempts": self.flip.auto_attempts, "calibration_generation": self.guide.cal_generation,
         })
     }
 
@@ -1042,13 +971,13 @@ impl Engine {
             "sun": self.out.status.sun.as_ref().map(|s| json!({ "x": s.pos.x, "y": s.pos.y, "r": s.radius, "partial": s.partial, "fit_rms": s.fit_rms })),
             "track": self.out.status.tracking.as_ref().map(|t| json!({ "mode": t.mode, "x": t.x, "y": t.y, "lost": t.lost })),
             // the tracker's own position and radius (what the guider is fed), and where the guider wants it: kept while a recording runs
-            "tracker": self.tracker.as_ref().map(|t| { let p = t.position(); json!({ "x": p.pos.x, "y": p.pos.y, "r": p.radius }) }),
-            "guide": { "state": match &self.guide { GuideState::Off => "off", GuideState::Calibrating(_) => "calibrating", GuideState::Guiding(_) => "guiding" }, "error_px": self.out.status.guiding.error_px, "target": self.out.status.guiding.target },
+            "tracker": self.sun.tracker.as_ref().map(|t| { let p = t.position(); json!({ "x": p.pos.x, "y": p.pos.y, "r": p.radius }) }),
+            "guide": { "state": match &self.guide.state { GuideState::Off => "off", GuideState::Calibrating(_) => "calibrating", GuideState::Guiding(_) => "guiding" }, "error_px": self.out.status.guiding.error_px, "target": self.out.status.guiding.target },
             "mount": self.out.status.mount.as_ref().map(|m| json!({ "tracking": m.tracking, "slewing": m.slewing })),
             "capture": self.out.status.capture.state,
             "mem": self.out.status.memory,
             // for the post-mortem of an eclipse: what we believed, the Moon model, the darkness rule and the mode
-            "eclipse": self.out.status.eclipse, "occluder": self.out.status.occluder, "dark": self.dark_now, "eclipse_mode": self.eclipse.mode,
+            "eclipse": self.out.status.eclipse, "occluder": self.out.status.occluder, "dark": self.sun.dark_now, "eclipse_mode": self.eclipse.mode,
         });
         self.hk.slog.write(now, rec, frame);
         // a full frame at the key moments of an eclipse and every 90 s (at most 24), with a note of what the software knew
@@ -1177,8 +1106,8 @@ impl Engine {
     fn set_optics(&mut self, o: OpticsSettings) -> Result<(), String> {
         crate::setups::check_optics(o.focal_length_mm, o.focal_multiplier, o.pixel_size_um, o.binning)?;
         self.cam.optics = o;
-        self.radius_samples.clear();
-        self.measured_radius = None;
+        self.sun.radius_samples.clear();
+        self.sun.measured_radius = None;
         crate::config::set(self.storage.config_file(), "optics", serde_json::to_value(&self.cam.optics).unwrap_or_default())?;
         Ok(())
     }

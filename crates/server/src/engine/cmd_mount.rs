@@ -28,7 +28,7 @@ impl Engine {
         if speed != 0.0 {
             self.require_not_parked()?;
         }
-        if !matches!(self.guide, GuideState::Off) {
+        if !matches!(self.guide.state, GuideState::Off) {
             return Err(crate::msg::keyed("error.stop_guiding_before_slewing_manually", &[]));
         }
         let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
@@ -196,8 +196,8 @@ impl Engine {
             let refuse = format!("{name} is {:.0} px{} from the middle of the sensor (the optical axis): centre it first with the pad or Hold position, then sync", off_px, off_arcmin.map_or(String::new(), |a| format!(" ({a:.1}')")));
             // a mount that reports its guide directions, with a calibration for THIS side of the pier (ADR 0047): the optical axis points at the object's
             // true position minus where the object is from the axis, and that is what the mount is told
-            let can_correct = self.mnt.mount.as_ref().is_some_and(|m| m.guide_sky_signs().is_some()) && self.calibration.is_some();
-            let side = self.pointing_side().filter(|side| can_correct && self.cal_side == Some(*side)).ok_or(refuse)?;
+            let can_correct = self.mnt.mount.as_ref().is_some_and(|m| m.guide_sky_signs().is_some()) && self.guide.calibration.is_some();
+            let side = self.pointing_side().filter(|side| can_correct && self.guide.cal_side == Some(*side)).ok_or(refuse)?;
             let d_frame = Vec2::new((p.x - sw / 2.0) / g.scale, (p.y - sh / 2.0) / g.scale);
             let (e, n) = self.off_centre_correction(d_frame, off_px, side, "centre it first with the pad or Hold position, then sync")?;
             (ra, dec) = crate::pointing::apply((ra, dec), -e, -n);
@@ -290,7 +290,7 @@ impl Engine {
         if let Some(u) = flip_offset { self.event("flip_pointing_offset", json!({ "offset": u })); }
         let flags_before = self.mnt.mount.as_ref().and_then(|m| m.raw_flags());
         let auto = std::mem::take(&mut self.flip.is_auto);
-        let was_guiding = matches!(self.guide, GuideState::Guiding(_));
+        let was_guiding = matches!(self.guide.state, GuideState::Guiding(_));
         self.stop_guiding_quietly();
         if let Some(st) = self.site_time.site {
             let st = SiteTime { latitude_deg: st.latitude, longitude_east_deg: st.longitude, unix_secs: now_unix as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
@@ -302,7 +302,7 @@ impl Engine {
         self.mnt.tracking = false;
         self.flip.last_flip = Some(json!({ "pre": pre, "started_unix": now_unix, "mount_hour_angle_h": mount_ha_h}));
         self.flip.state = Some(FlipState { started: Instant::now(), pre, moved: false, last_check: Instant::now(), slew_done_at: None, slew_s: None, phase: "slewing", centre: None, good_since: None, was_guiding, cal_gen: 0, rate,
-            mount_ha_h, turned: None, cal_gen0: self.cal_generation, not_in_view_since: None, flags_before, auto, sent: target, search: None, searched: None });
+            mount_ha_h, turned: None, cal_gen0: self.guide.cal_generation, not_in_view_since: None, flags_before, auto, sent: target, search: None, searched: None });
         Ok(json!({ "target_ra_hours": target.0, "target_dec_deg": target.1 }))
     }
     pub(super) fn cmd_set_flip_rotation(&mut self, rotate_recordings: Option<bool>, rotate_live: Option<bool>) -> Reply {
@@ -337,23 +337,23 @@ impl Engine {
         .map_err(s)?;
         self.stop_guiding_quietly();
         let p = t.position();
-        self.tracker = Some(t);
-        self.sun_model.reset();
+        self.sun.tracker = Some(t);
+        self.sun.model.reset();
         self.eclipse.occluder.reset();
         self.out.status.occluder = None; // the tracker's circle starts the model afresh
-        self.lost = false;
+        self.sun.lost = false;
         Ok(json!({}))
     }
     pub(super) fn cmd_stop_tracking(&mut self) -> Reply {
         self.clear_resume();
         self.stop_guiding_quietly();
-        self.tracker = None;
+        self.sun.tracker = None;
         self.out.status.tracking = None;
         Ok(json!({}))
     }
     pub(super) fn cmd_calibrate(&mut self) -> Reply {
         self.require_ready_to_guide(false)?;
-        self.gdiag.cal_take(); // a fresh trace for this calibration
+        self.guide.gdiag.cal_take(); // a fresh trace for this calibration
         self.begin_calibration();
         Ok(json!({}))
     }
@@ -367,19 +367,19 @@ impl Engine {
             let f = self.cam.last_frame.as_ref().ok_or("no frame received yet")?;
             Vec2::new(f.width as f64 / 2.0, f.height as f64 / 2.0)
         } else {
-            self.tracker.as_ref().unwrap().position().pos
+            self.sun.tracker.as_ref().unwrap().position().pos
         };
         self.out.status.guiding.target = Some((pos.x, pos.y));
-        self.gdiag.clear();
+        self.guide.gdiag.clear();
         let (q, ctx) = (self.guide_quality(), self.guide_mount_context());
         self.event("guiding_start", json!({ "target": [pos.x, pos.y], "centred": center, "quality": q, "mount": ctx,
-            "calibration": self.calibration.map(|c| json!({ "primary_dir": [c.primary_dir.x, c.primary_dir.y], "secondary_dir": [c.secondary_dir.x, c.secondary_dir.y], "rate": c.rate })) }));
-        self.guide = GuideState::Guiding(Guider::new(pos, self.calibration.unwrap(), self.effective_guide_params()));
-        self.guide_centring = center;
-        self.guide_held_since = None;
-        self.guide_forced = false;
-        self.drift_model.clear();
-        self.dead = None;
+            "calibration": self.guide.calibration.map(|c| json!({ "primary_dir": [c.primary_dir.x, c.primary_dir.y], "secondary_dir": [c.secondary_dir.x, c.secondary_dir.y], "rate": c.rate })) }));
+        self.guide.state = GuideState::Guiding(Guider::new(pos, self.guide.calibration.unwrap(), self.effective_guide_params()));
+        self.guide.centring = center;
+        self.guide.held_since = None;
+        self.guide.forced = false;
+        self.guide.drift_model.clear();
+        self.guide.dead = None;
         Ok(json!({}))
     }
     pub(super) fn cmd_stop_guiding(&mut self) -> Reply {
@@ -393,10 +393,10 @@ impl Engine {
         if !ok {
             return Err(crate::msg::keyed("error.out_of_range_window_2_60", &[]));
         }
-        self.guide_params = GuideParams { window: Duration::from_secs_f64(window_s), deadband_px, gain, speed, fast_speed, fast_above_px, ..self.guide_params };
-        if let Some(p) = pause_while_recording { self.pause_guide_while_recording = p; }
-        self.event("guide_params_set", json!({ "pause_while_recording": self.pause_guide_while_recording }));
-        crate::config::set(self.storage.config_file(), "guide", json!({ "window_s": window_s, "deadband_px": deadband_px, "gain": gain, "speed": speed, "fast_speed": fast_speed, "fast_above_px": fast_above_px, "pause_while_recording": self.pause_guide_while_recording }))?;
+        self.guide.params = GuideParams { window: Duration::from_secs_f64(window_s), deadband_px, gain, speed, fast_speed, fast_above_px, ..self.guide.params };
+        if let Some(p) = pause_while_recording { self.guide.pause_while_recording = p; }
+        self.event("guide_params_set", json!({ "pause_while_recording": self.guide.pause_while_recording }));
+        crate::config::set(self.storage.config_file(), "guide", json!({ "window_s": window_s, "deadband_px": deadband_px, "gain": gain, "speed": speed, "fast_speed": fast_speed, "fast_above_px": fast_above_px, "pause_while_recording": self.guide.pause_while_recording }))?;
         Ok(json!({}))
     }
     pub(super) fn cmd_connect_mount(&mut self, driver: String, device: Option<String>) -> Reply {

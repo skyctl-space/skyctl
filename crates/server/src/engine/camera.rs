@@ -49,7 +49,7 @@ impl Engine {
     pub(super) fn close_camera(&mut self) {
         self.eclipse.rehearsal = None;
         self.out.status.rehearsal = None;
-        self.sun_model.reset();
+        self.sun.model.reset();
         self.eclipse.occluder.reset();
         self.out.status.occluder = None;
         self.cam.camera = None;
@@ -59,7 +59,7 @@ impl Engine {
         self.cam.pixel_um = None;
         self.out.status.camera = None;
         self.cam.last_frame = None;
-        self.tracker = None;
+        self.sun.tracker = None;
         self.out.status.tracking = None;
         self.stop_guiding_quietly();
     }
@@ -115,8 +115,8 @@ impl Engine {
         // say what the drop took with it before it is gone: the recording, the tracker and the guiding all stop, and the Sun is no longer held
         let was = [
             match &self.capture.job { Job::Capture(_) => Some("the recording"), Job::Darks(_) => Some("the darks"), Job::Flats(_) => Some("the flats"), Job::Prominence(_) => Some("the prominence pair"), _ => None },
-            self.tracker.is_some().then_some("tracking"),
-            matches!(self.guide, GuideState::Guiding(_) | GuideState::Calibrating(_)).then_some("guiding"),
+            self.sun.tracker.is_some().then_some("tracking"),
+            matches!(self.guide.state, GuideState::Guiding(_) | GuideState::Calibrating(_)).then_some("guiding"),
         ];
         let stopped: Vec<&str> = was.into_iter().flatten().collect();
         // Issue #329: a camera that opens and never gives a picture is not reopened for ever. Openings in a row that failed without a frame are
@@ -149,7 +149,7 @@ impl Engine {
     }
 
     pub(super) fn set_exposure(&mut self, us: f64) {
-        self.last_exposure_change = Instant::now();
+        self.sun.last_exposure_change = Instant::now();
         self.event("exposure", json!({ "us": us }));
         if let Some(cam) = self.cam.camera.as_mut() {
             if cam.set_control(CTRL_EXPOSURE_US, us).is_ok() {

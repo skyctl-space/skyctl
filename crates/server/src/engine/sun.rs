@@ -73,31 +73,31 @@ impl Engine {
     pub(super) fn feed_sun_model(&mut self, meas: Option<SunLocation>, now: Instant, dims: (u32, u32)) -> Option<crate::sunmodel::Estimate> {
         // the image moves on purpose while slewing, calibrating or pulsing: follow the measurements then
         let free = self.mnt.state.slewing == Some(true) || self.goto.state.is_some() || self.flip.state.is_some() || now < self.pad.manual_slew_until
-            || matches!(self.guide, GuideState::Calibrating(_)) || self.pulsing || now < self.pulse_settle_until;
+            || matches!(self.guide.state, GuideState::Calibrating(_)) || self.guide.pulsing || now < self.guide.pulse_settle_until;
         // learn what good light looks like, and do not measure in the dark
         let level = self.out.status.camera.as_ref().map_or(0.0, |c| c.mean);
         let sens = self.sensitivity();
-        if !self.sun_held && meas.is_some() && level > 0.05 {
+        if !self.sun.held && meas.is_some() && level > 0.05 {
             let per = level / sens;
-            self.good_level = Some(self.good_level.map_or(per, |g| 0.995 * g + 0.005 * per));
+            self.sun.good_level = Some(self.sun.good_level.map_or(per, |g| 0.995 * g + 0.005 * per));
         }
-        let dark = self.out.status.profile != "planet" && crate::sunmodel::too_dark(self.good_level.map(|g| light_expected(g, sens)), level);
+        let dark = self.out.status.profile != "planet" && crate::sunmodel::too_dark(self.sun.good_level.map(|g| light_expected(g, sens)), level);
         let meas = if dark { None } else { meas };
         // dim light (not dark): a circle may confirm the model but never re-lock it (not for a planet, whose light does not follow the Sun's rules)
-        self.sun_model.set_dim(self.out.status.profile != "planet" && crate::sunmodel::too_dim_to_relock(self.good_level.map(|g| light_expected(g, sens)), level));
+        self.sun.model.set_dim(self.out.status.profile != "planet" && crate::sunmodel::too_dim_to_relock(self.sun.good_level.map(|g| light_expected(g, sens)), level));
         // an eclipse possible or seen: the model's radius guard is off (outside it the Sun's radius is a constant)
-        self.sun_model.set_eclipse(self.eclipse.mode != "off" && (self.eclipse.mode == "force" || self.out.status.eclipse.is_some()));
-        let est = self.sun_model.update(meas, now, dims, free, None);
-        let was_held = self.sun_held;
-        self.sun_held = est.is_some_and(|e| e.predicted && e.since_measured_s > 1.0);
-        if self.sun_held != was_held && self.last_sun_event.elapsed() > Duration::from_secs(5) {
-            self.last_sun_event = Instant::now();
-            self.event(if self.sun_held { "sun_predicted" } else { "sun_measured_again" }, json!({ "estimate": est.map(|e| json!({ "x": e.sun.pos.x, "y": e.sun.pos.y, "r": e.sun.radius, "since_measured_s": e.since_measured_s })), "measurement": meas.map(|f| json!({ "x": f.pos.x, "y": f.pos.y, "r": f.radius })) }));
+        self.sun.model.set_eclipse(self.eclipse.mode != "off" && (self.eclipse.mode == "force" || self.out.status.eclipse.is_some()));
+        let est = self.sun.model.update(meas, now, dims, free, None);
+        let was_held = self.sun.held;
+        self.sun.held = est.is_some_and(|e| e.predicted && e.since_measured_s > 1.0);
+        if self.sun.held != was_held && self.sun.last_event.elapsed() > Duration::from_secs(5) {
+            self.sun.last_event = Instant::now();
+            self.event(if self.sun.held { "sun_predicted" } else { "sun_measured_again" }, json!({ "estimate": est.map(|e| json!({ "x": e.sun.pos.x, "y": e.sun.pos.y, "r": e.sun.radius, "since_measured_s": e.since_measured_s })), "measurement": meas.map(|f| json!({ "x": f.pos.x, "y": f.pos.y, "r": f.radius })) }));
         }
         // The Moon's edge is often out of the frame (a long lens: the disc is bigger than the picture), and the scope is slewed over it:
         // a prediction from a measurement of long ago would draw a circle that is nowhere near the Moon. Show only what was measured lately.
         // (not while the picture is too dark to measure: the Moon in the Earth's shadow is dim, not gone, and the model goes on predicting)
-        let stale = self.out.status.profile == "moon" && !dark && !self.dark_now && est.is_some_and(|e| e.predicted && e.since_measured_s > 10.0);
+        let stale = self.out.status.profile == "moon" && !dark && !self.sun.dark_now && est.is_some_and(|e| e.predicted && e.since_measured_s > 10.0);
         let sun = if stale { None } else { est.map(|e| e.sun) };
         self.out.corona.lock().unwrap().sun = sun.as_ref().map(|s| (s.pos.x, s.pos.y, s.radius));
         self.out.status.sun = sun;
@@ -108,35 +108,35 @@ impl Engine {
 
     pub(super) fn step_tracking(&mut self, frame: &Frame, now: Instant, detector: Option<SunLocation>, hint: Option<f64>, dark: bool) {
         // checked on every frame, whatever the tracker says: it used to be looked at once, when the loss began, and never again
-        if matches!(self.guide, GuideState::Calibrating(_)) && calibration_blind(self.cal_fed, now) {
+        if matches!(self.guide.state, GuideState::Calibrating(_)) && calibration_blind(self.guide.cal_fed, now) {
             self.end_calibration_lost(now);
         }
         let profile = self.out.status.profile;
-        let prev = if self.sun_held || self.cam.analysis_n % 10 == 0 { None } else { self.out.status.sun }; // now and then look in the whole frame
-        let Some(t) = self.tracker.as_mut() else { return };
+        let prev = if self.sun.held || self.cam.analysis_n % 10 == 0 { None } else { self.out.status.sun }; // now and then look in the whole frame
+        let Some(t) = self.sun.tracker.as_mut() else { return };
         // frames still in flight after an exposure change (or a lane switch) are over- or under-exposed: not a real loss
-        let settling = self.last_exposure_change.elapsed() < Duration::from_secs(3);
+        let settling = self.sun.last_exposure_change.elapsed() < Duration::from_secs(3);
         let mut res = if dark { Err(TrackError::Dark) } else { t.update(frame) };
         // "held": the fit jumped by more than half a radius and was ignored. A flash of it is a shadow; seconds of it is a tracker that has lost
         // the target (the picture turned over, the scope moved, it locked on to something else) and reported nothing wrong for ever
         match &res {
             Ok(p) if p.held => {
-                let since = *self.held_since.get_or_insert(now);
+                let since = *self.sun.held_since.get_or_insert(now);
                 if now.duration_since(since) > Duration::from_secs(3) { res = Err(TrackError::NoLimb); }
             }
-            _ => self.held_since = None,
+            _ => self.sun.held_since = None,
         }
         let mode = t.mode();
         let anchor = mode == "anchor";
         let dims = (frame.width, frame.height);
         match res {
-            Err(_) if settling && !self.lost => {
+            Err(_) if settling && !self.sun.lost => {
                 if !anchor && !dark { let d = detector.or_else(|| detect_target(profile, frame, hint, prev.as_ref())); self.feed_sun_model(d, now, dims); }
                 else if !anchor { self.feed_sun_model(None, now, dims); }
             }
             Ok(p) => {
-                self.fail_since = None;
-                self.fail_saved = false;
+                self.sun.fail_since = None;
+                self.sun.fail_saved = false;
                 // the tracker's circle IS the model's circle: one estimate, shown once
                 let est = if anchor { None } else {
                     let meas = if p.held { None } else { Some(SunLocation { pos: p.pos, radius: p.radius.unwrap_or(1000.0), partial: true, radius_from_optics: None, fit_rms: None }) };
@@ -144,18 +144,18 @@ impl Engine {
                 };
                 let (sx, sy, sr) = est.map(|e| (e.sun.pos.x, e.sun.pos.y, Some(e.sun.radius))).unwrap_or((p.pos.x, p.pos.y, p.radius));
                 self.out.status.tracking = Some(TrackingStatus { mode, x: sx, y: sy, radius: sr, lost: false });
-                let was_lost = self.lost;
-                self.lost = false;
-                self.gdiag.tracking(now, true);
-                if was_lost { self.event("tracking_found", json!({ "x": sx, "y": sy, "radius": sr, "resuming_guiding": self.guide_hold.is_some(), "dead_reckoned_s": self.dead.as_ref().map(|d| d.age(now).as_secs_f64()) })); }
-                if was_lost && matches!(self.guide, GuideState::Off) && self.mnt.tracking {
-                    if let Some((target, cal)) = self.guide_hold.take() {
+                let was_lost = self.sun.lost;
+                self.sun.lost = false;
+                self.guide.gdiag.tracking(now, true);
+                if was_lost { self.event("tracking_found", json!({ "x": sx, "y": sy, "radius": sr, "resuming_guiding": self.guide.hold.is_some(), "dead_reckoned_s": self.guide.dead.as_ref().map(|d| d.age(now).as_secs_f64()) })); }
+                if was_lost && matches!(self.guide.state, GuideState::Off) && self.mnt.tracking {
+                    if let Some((target, cal)) = self.guide.hold.take() {
                         log::info!("tracking found again: guiding resumed");
                         self.event("guiding_resumed", json!({ "target": [target.x, target.y] }));
                         self.out.status.guiding.target = Some((target.x, target.y));
-                        self.guide = GuideState::Guiding(Guider::new(target, cal, self.effective_guide_params()));
-                        self.drift_model.clear();
-                        self.dead = None;
+                        self.guide.state = GuideState::Guiding(Guider::new(target, cal, self.effective_guide_params()));
+                        self.guide.drift_model.clear();
+                        self.guide.dead = None;
                         self.out.status.error = None;
                     }
                 }
@@ -164,15 +164,15 @@ impl Engine {
                 let trusted = if anchor { Some(p.pos) } else { est.filter(|e| !e.predicted).map(|e| e.sun.pos) };
                 match trusted {
                     Some(gp) => {
-                        if self.dead.take().is_some() {
-                            if let GuideState::Guiding(g) = &mut self.guide { g.reset_samples(); }
-                            self.gdiag.dead_reckoning(now, false);
+                        if self.guide.dead.take().is_some() {
+                            if let GuideState::Guiding(g) = &mut self.guide.state { g.reset_samples(); }
+                            self.guide.gdiag.dead_reckoning(now, false);
                             self.event("dead_reckoning_end", json!({}));
                             self.out.status.error = None;
                         }
-                        let applied = if let GuideState::Guiding(g) = &self.guide { g.applied() } else { Vec2::default() };
-                        if matches!(self.guide, GuideState::Guiding(_)) { self.drift_model.observe(now, gp, applied); }
-                        self.last_good = Some((now, gp, applied));
+                        let applied = if let GuideState::Guiding(g) = &self.guide.state { g.applied() } else { Vec2::default() };
+                        if matches!(self.guide.state, GuideState::Guiding(_)) { self.guide.drift_model.observe(now, gp, applied); }
+                        self.guide.last_good = Some((now, gp, applied));
                         self.step_guide(now, GuideInput::Pos(gp));
                     }
                     None => self.dead_reckon(now),
@@ -186,37 +186,37 @@ impl Engine {
                         // the model believes a fresh detection: the tracker, which has failed or been held, starts again from it (it used to try again
                         // from its stale place for ever, and a Sun that had moved by more than half a radius was never found)
                         if !est.predicted {
-                            if let Some(t) = self.tracker.as_mut() { t.reseed(est.sun.pos, est.sun.radius); }
+                            if let Some(t) = self.sun.tracker.as_mut() { t.reseed(est.sun.pos, est.sun.radius); }
                         }
                     }
                 } else if !anchor {
                     self.feed_sun_model(None, now, dims); // the model goes on predicting while the picture is too dark to measure
                 }
-                let since = *self.fail_since.get_or_insert(now);
+                let since = *self.sun.fail_since.get_or_insert(now);
                 let why = e.describe(self.noun());
-                if !self.fail_saved {
-                    self.fail_saved = true;
+                if !self.sun.fail_saved {
+                    self.sun.fail_saved = true;
                     self.save_lost_frame(frame, &why); // keep the first bad frame even if it turns out to be a blink
                 }
-                if !self.lost && now.duration_since(since) < Duration::from_secs(2) {
+                if !self.sun.lost && now.duration_since(since) < Duration::from_secs(2) {
                     return;
                 }
-                let first = !self.lost;
-                self.lost = true;
+                let first = !self.sun.lost;
+                self.sun.lost = true;
                 if let Some(ts) = self.out.status.tracking.as_mut() {
                     ts.lost = true;
                 }
                 if first {
-                    let held = match (&self.guide, self.calibration) { (GuideState::Guiding(g), Some(c)) => Some((g.target, c)), _ => None };
-                    let drift = self.drift_model.drift();
+                    let held = match (&self.guide.state, self.guide.calibration) { (GuideState::Guiding(g), Some(c)) => Some((g.target, c)), _ => None };
+                    let drift = self.guide.drift_model.drift();
                     log::warn!("tracking lost: {why}");
-                    self.gdiag.tracking(now, false);
-                    self.event("tracking_lost", json!({ "why": why, "was_guiding": held.is_some(), "drift_px_s": drift.map(|d| [d.x, d.y]), "seconds_since_exposure_change": self.last_exposure_change.elapsed().as_secs_f64() }));
-                    match (&self.guide, drift, self.last_good) {
+                    self.guide.gdiag.tracking(now, false);
+                    self.event("tracking_lost", json!({ "why": why, "was_guiding": held.is_some(), "drift_px_s": drift.map(|d| [d.x, d.y]), "seconds_since_exposure_change": self.sun.last_exposure_change.elapsed().as_secs_f64() }));
+                    match (&self.guide.state, drift, self.guide.last_good) {
                         (GuideState::Guiding(_), Some(d), Some((t0, p0, a0))) => {
                             // keep guiding on the learned drift: the framing is what matters
-                            self.dead = Some(DeadReckoning::new(t0, p0, a0, d));
-                            self.gdiag.dead_reckoning(now, true);
+                            self.guide.dead = Some(DeadReckoning::new(t0, p0, a0, d));
+                            self.guide.gdiag.dead_reckoning(now, true);
                             self.event("dead_reckoning_start", json!({ "drift_px_s": [d.x, d.y] }));
                             self.out.status.error = Some(crate::msg::keyed("error.tracking_lost_guiding_goes_on_from", &[("why", why.to_string())]));
                         }
@@ -225,7 +225,7 @@ impl Engine {
                         _ => {
                             self.out.status.error = Some(crate::msg::keyed("error.tracking_lost", &[("why", why.to_string())]));
                             self.stop_guiding_quietly();
-                            self.guide_hold = held; // pulses stop while blind; the mount keeps tracking on its own
+                            self.guide.hold = held; // pulses stop while blind; the mount keeps tracking on its own
                         }
                     }
                 }
@@ -237,8 +237,8 @@ impl Engine {
     /// Guides on a dead-reckoned position while the Sun cannot be seen, and gives up (pausing guiding) if that goes on too long
     /// or the corrections add up to too much to trust.
     pub(super) fn dead_reckon(&mut self, now: Instant) {
-        let Some(dr) = self.dead.as_ref() else { return };
-        let GuideState::Guiding(g) = &self.guide else { self.dead = None; return };
+        let Some(dr) = self.guide.dead.as_ref() else { return };
+        let GuideState::Guiding(g) = &self.guide.state else { self.guide.dead = None; return };
         let (applied, target) = (g.applied(), g.target);
         // How long a guess may go on: the guider hands over below a quarter of the light, which in a total solar eclipse is about 12 minutes before
         // totality, then up to 7.5 minutes of totality and about 12 of egress: 45 minutes with a margin (it was 15). A total solar eclipse hides the
@@ -247,26 +247,26 @@ impl Engine {
         // (the drift may be a pixel a second or more at a fine scale), not a fixed number of pixels.
         let moved_limit = self.out.status.sun.map_or(300.0, |s| (2.0 * s.radius).max(300.0));
         // the picture shows something of the wrong size for a minute (shade, a tree: 2026-12-15, #568): hold, and go on by itself when the Sun measures right again
-        if crate::sunmodel::radius_hold(self.sun_model.radius_refused_s()) {
-            let held = self.calibration.map(|c| (target, c));
-            self.event("guiding_held_wrong_radius", json!({ "refused_s": self.sun_model.radius_refused_s() }));
+        if crate::sunmodel::radius_hold(self.sun.model.radius_refused_s()) {
+            let held = self.guide.calibration.map(|c| (target, c));
+            self.event("guiding_held_wrong_radius", json!({ "refused_s": self.sun.model.radius_refused_s() }));
             self.stop_guiding_quietly();
-            self.guide_hold = held;
+            self.guide.hold = held;
             self.out.status.error = Some(crate::msg::keyed("error.the_sun_measures_the_wrong_size_guiding", &[("noun", self.noun_term())]));
             return;
         }
         if dr.age(now) > Duration::from_secs(45 * 60) || dr.moved_px(applied) > moved_limit || !self.mnt.tracking {
-            let held = self.calibration.map(|c| (target, c));
+            let held = self.guide.calibration.map(|c| (target, c));
             self.event("dead_reckoning_gave_up", json!({ "age_s": dr.age(now).as_secs_f64(), "moved_px": dr.moved_px(applied) }));
             self.stop_guiding_quietly();
-            self.guide_hold = held;
+            self.guide.hold = held;
             self.out.status.error = Some(crate::msg::keyed("error.tracking_lost_for_too_long_guiding", &[("noun", self.noun_term())]));
             return;
         }
         let virt = dr.position(now, applied);
         // the outline follows the best guess too, not the place where the Sun was last seen
-        self.sun_model.set_position(virt, now);
-        if let Some(cur) = self.sun_model.current() {
+        self.sun.model.set_position(virt, now);
+        if let Some(cur) = self.sun.model.current() {
             self.out.corona.lock().unwrap().sun = Some((cur.pos.x, cur.pos.y, cur.radius));
             self.out.status.sun = Some(cur);
             self.refresh_occluder_status(now);
@@ -279,27 +279,27 @@ impl Engine {
     pub(super) fn learn_radius(&mut self, sun: Option<&SunLocation>) {
         // a free fit through the edge points of an eclipsed disc (the Sun's limb and the bite's) has the wrong radius: nothing is learned while the Moon
         // is across the Sun
-        if self.out.status.occluder.is_some() { self.radius_samples.clear(); return; }
+        if self.out.status.occluder.is_some() { self.sun.radius_samples.clear(); return; }
         match sun {
             Some(s) if s.partial && s.radius_from_optics == Some(false) => {
-                self.radius_agree = 0;
-                self.radius_samples.push_back(s.radius);
-                if self.radius_samples.len() > 30 {
-                    self.radius_samples.pop_front();
+                self.sun.radius_agree = 0;
+                self.sun.radius_samples.push_back(s.radius);
+                if self.sun.radius_samples.len() > 30 {
+                    self.sun.radius_samples.pop_front();
                 }
-                if self.radius_samples.len() >= 10 {
-                    let mut v: Vec<f64> = self.radius_samples.iter().copied().collect();
+                if self.sun.radius_samples.len() >= 10 {
+                    let mut v: Vec<f64> = self.sun.radius_samples.iter().copied().collect();
                     v.sort_by(|a, b| a.total_cmp(b));
-                    self.measured_radius = Some(v[v.len() / 2]);
+                    self.sun.measured_radius = Some(v[v.len() / 2]);
                 }
             }
             Some(s) if s.partial && s.radius_from_optics == Some(true) => {
                 // the optics are consistent with the data: nothing to correct, once that has held for a while (one fit that
                 // happens to agree must not make a suggestion vanish a few seconds after it appeared)
-                self.radius_agree += 1;
-                if self.radius_agree >= 20 {
-                    self.radius_samples.clear();
-                    self.measured_radius = None;
+                self.sun.radius_agree += 1;
+                if self.sun.radius_agree >= 20 {
+                    self.sun.radius_samples.clear();
+                    self.sun.measured_radius = None;
                 }
             }
             _ => {}
@@ -308,6 +308,6 @@ impl Engine {
 
     /// The radius to expect: measured from the data if the optics' value turned out wrong, else the optics'.
     pub(super) fn radius_hint(&self) -> Option<f64> {
-        self.measured_radius.or(self.expected_radius)
+        self.sun.measured_radius.or(self.sun.expected_radius)
     }
 }
