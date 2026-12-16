@@ -60,6 +60,7 @@ impl Engine {
                 Ok(()) => {
                     self.mount_tracking = true;
                     self.mount_rate = rate;
+                    self.rate_source = RateSource::Set;
                     self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
                     log::info!("GoTo {target} finished; tracking is on");
                     self.arm_pointing_prompt();

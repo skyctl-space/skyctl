@@ -347,7 +347,7 @@ pub(super) fn app_for(s: &Scn) -> Router {
 async fn fixed_state(s: &Scn) -> Devices {
     let mut dev = Devices::default();
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
-    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.first_picture().await;
     s.connect_sim_mount().await;
     s.until(15.0, "the mount is read", |st| st.mount.is_some()).await;
     s.until(15.0, "the mount's own position is read", |st| st.mount.as_ref().and_then(|m| m.pointing.as_ref()).is_some()).await;

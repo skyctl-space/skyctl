@@ -45,7 +45,7 @@ async fn scenarios_connect() {
     let mut s = Scn::start("connect").await;
     s.checkpoint("nothing");
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
-    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.first_picture().await;
     s.connect_sim_mount().await;
     s.until(15.0, "the mount is read", |st| st.mount.is_some()).await;
     s.checkpoint("connected");
@@ -84,7 +84,7 @@ async fn scenarios_goto() {
 async fn scenarios_bursts() {
     let mut s = Scn::start("bursts").await;
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
-    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.first_picture().await;
     s.ok(Command::CaptureBursts { name: Some("scenario".into()), frames: Some(3), seconds: None, interval_s: Some(1.0), bursts: Some(3), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
     s.until(30.0, "the recording starts", |st| st.capture.state != "idle").await;
     s.checkpoint("recording");
@@ -126,7 +126,7 @@ async fn scenarios_flip_finds_the_sun() {
 async fn scenarios_camera_drop() {
     let mut s = Scn::start("camera-drop").await;
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim_cooled".into() }).await;
-    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.first_picture().await;
     s.ok(Command::StartTracking { mode: "sun_disc".into(), x: None, y: None, radius: None }).await;
     s.until(20.0, "tracking", |st| st.tracking.is_some()).await;
     s.ok(Command::CaptureBursts { name: Some("drop".into()), frames: Some(1_000_000), seconds: None, interval_s: None, bursts: Some(1), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
@@ -143,7 +143,7 @@ async fn scenarios_camera_drop() {
     s.ok(Command::SimCameraDrop).await;
     s.ok(Command::StopTracking).await;
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim_cooled".into() }).await;
-    s.until(15.0, "a first picture again", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.first_picture().await;
     assert!(s.h.status.borrow().tracking.is_none(), "a stopped tracker stays stopped");
     s.finish().await;
 }
@@ -199,7 +199,7 @@ async fn scenarios_pad_lease() {
 async fn scenarios_masters() {
     let mut s = Scn::start("masters").await;
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
-    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.first_picture().await;
     s.ok(Command::CaptureDarks { name: Some("scenario".into()), frames: 3 }).await;
     s.until(60.0, "the dark master is saved", |st| st.capture.state == "idle" && st.darks.available).await;
     s.checkpoint("dark");
@@ -428,7 +428,7 @@ async fn scenarios_ledger_bursts() {
     let mut s = Scn::start("ledger-bursts").await;
     s.frames_golden();
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
-    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.first_picture().await;
     s.ok(Command::CaptureBursts { name: Some("ledger".into()), frames: Some(4), seconds: None, interval_s: Some(1.0), bursts: Some(3), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
     s.until(30.0, "the recording starts", |st| st.capture.state != "idle").await;
     s.until(120.0, "the three bursts are saved", |st| st.capture.state == "idle" && st.capture.last_file.is_some()).await;
@@ -460,7 +460,7 @@ async fn scenarios_ledger_flats_darks() {
     let mut s = Scn::start("ledger-flats-darks").await;
     s.frames_golden();
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
-    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.first_picture().await;
     s.ok(Command::CaptureDarks { name: Some("ledger".into()), frames: 3 }).await;
     s.until(60.0, "the dark master is saved", |st| st.capture.state == "idle" && st.darks.available).await;
     s.ok(Command::SetControl { id: "sim_scene".into(), value: 1.0 }).await; // the simulator's flat field
@@ -495,7 +495,7 @@ async fn scenarios_ledger_prominence() {
 async fn scenarios_ledger_a_lane_without_a_gain_is_taken_at_the_starting_gain() {
     let mut s = Scn::start("ledger-lane-without-gain").await;
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
-    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.first_picture().await;
     let mut plain = lane("plain", 20_000.0, 0.0, false, None);
     plain.gain = None;
     let lanes = vec![lane("hi", 2000.0, 150.0, false, None), plain];
@@ -513,7 +513,7 @@ async fn scenarios_ledger_wheel_turn() {
     let mut s = Scn::start("ledger-wheel-turn").await;
     s.frames_golden();
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
-    s.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    s.first_picture().await;
     s.ok(Command::OpenFilterWheel { driver: "simulator".into(), id: "0".into() }).await;
     s.ok(Command::FilterWheelSettings { names: Some(vec!["L".into(), "Ha".into(), "OIII".into(), "SII".into(), "R".into()]), slots: None }).await;
     let lanes = vec![lane("a", 2000.0, 100.0, false, Some("Ha")), lane("b", 20_000.0, 120.0, false, Some("OIII"))];

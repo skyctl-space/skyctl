@@ -1,4 +1,5 @@
 profile [info] guide=off capture=idle profile=sun_ha
+mount_rate_at_connect [info] guide=off capture=idle rate=solar source=set tracking=false
 flip_search_started [info] guide=off capture=idle looks=# sent=[..]
 flip_search_sighted [info] guide=off capture=idle floor=# level=# look=# of=#
 flip_search_gave_up [warn] guide=off capture=idle elapsed_s=# looks=# of=# why=dark

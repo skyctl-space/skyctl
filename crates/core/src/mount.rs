@@ -181,6 +181,10 @@ pub trait Mount: Send {
     fn set_tracking_rate(&mut self, rate: TrackingRate) -> Result<()>;
     /// The rate the mount itself is set to (read-only), so a reconnect shows what the mount holds and not a guess. `None`: this driver cannot read it.
     fn tracking_rate(&mut self) -> Result<Option<TrackingRate>> { Ok(None) }
+    /// Tells a driver that keeps the tracking rate itself (Sky-Watcher: the board does not hold it) the rate the app has on record for a mount that
+    /// is already tracking, so that a later retiming (the guider's) does not put another one. Sends NOTHING to the mount. A driver that does not
+    /// keep the rate leaves it alone.
+    fn adopt_tracking_rate(&mut self, _rate: TrackingRate) {}
     /// Sets guiding speeds on both axes (signed; zero stops). Requires tracking.
     fn guide(&mut self, axis1: RadPerSec, axis2: RadPerSec) -> Result<()>;
     /// What a positive guide speed does to the pointing on each axis: `+1` moves it east (axis 1) or north (axis 2), `-1` west or south. `None`:

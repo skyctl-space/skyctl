@@ -1096,6 +1096,38 @@ mod tests {
         }
     }
 
+    /// Venus (and Mercury) show phases. The planet tracker follows the centroid of the lit part, so on a half disc it sits 4r/(3 pi) = 0.42 r from the
+    /// disc's centre, towards the lit side, and a thin crescent (0.65 r) is found and followed all the same. The mount keeps the lit part centred, not the whole
+    /// disc: steady while the phase is, a slow drift of at most 0.42 r (about 14 arcseconds for Venus) as it changes. A phase-aware fit is a follow-up.
+    #[test]
+    fn a_half_or_a_crescent_venus_is_found_and_the_centroid_leans_to_the_lit_side() {
+        let phase_frame = |cx: f64, cy: f64, r: f64, k: f64| {
+            // the lit part is the disc minus a second disc of the same radius shifted right by `k` radii (a lune: k = 1 is a half-ish crescent, 0.3 a fat one)
+            let (w, h) = (1280u32, 960u32);
+            let mut d = Vec::with_capacity((w * h * 2) as usize);
+            for y in 0..h {
+                for x in 0..w {
+                    let (dx, dy) = (x as f64 - cx, y as f64 - cy);
+                    let lit = (dx * dx + dy * dy).sqrt() < r && ((dx - k * r).powi(2) + dy * dy).sqrt() >= r;
+                    d.extend_from_slice(&(if lit { 31500u16 } else { 1500 }).to_le_bytes());
+                }
+            }
+            Frame::new(w, h, PixelFormat::Mono16, d)
+        };
+        let r = 28.0;
+        // a thin crescent (about 15 per cent of the disc lit) and a fat one (about 60 per cent)
+        for (k, max_lean) in [(0.3, 0.8), (1.0, 0.7)] {
+            let l = locate_planet(&phase_frame(600.0, 480.0, r, k), None).unwrap_or_else(|| panic!("a crescent with k {k} is found"));
+            let lean = (600.0 - l.pos.x) / r; // the lit side is on the left
+            assert!(lean > 0.2 && lean < max_lean, "k {k}: the centroid leans {lean:.2} radii to the lit side");
+            assert!((l.pos.y - 480.0).abs() < 0.7, "no lean across the terminator: {:?}", l.pos);
+            // and it is followed from frame to frame
+            let mut t = Tracker::planet(&phase_frame(600.0, 480.0, r, k)).unwrap();
+            let p = t.update(&phase_frame(606.0, 477.0, r, k)).unwrap();
+            assert!((p.pos.x - l.pos.x - 6.0).abs() < 0.7 && (p.pos.y - l.pos.y + 3.0).abs() < 0.7, "{:?}", p.pos);
+        }
+    }
+
     #[test]
     fn the_planet_tracker_is_not_taken_by_a_moon_or_by_noise() {
         // the 3 px moon alone (no planet in view) is not a planet

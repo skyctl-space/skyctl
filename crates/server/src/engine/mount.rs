@@ -207,6 +207,7 @@ impl Engine {
                     let power_on = self.mount.as_ref().is_some_and(|m| m.position_starts_at_power_on());
                     if power_on { self.power_on_doubt = PowerOnDoubt::Position; }
                     self.event("mount_link_lost", json!({ "link": "usb_or_serial", "position_untrusted": power_on }));
+                    self.mount_link_was_lost = true;
                     self.stop_guiding_quietly();
                     self.mount = None;
                     self.mount_tracking = false;
@@ -216,7 +217,7 @@ impl Engine {
                     if self.startup.enabled && self.startup.mount.is_some() {
                         self.auto_until = Some(Instant::now() + Duration::from_secs(600));
                     }
-                    self.publish(); // with no camera nothing else would: the page would go on showing a mount that is gone
+                    self.publish(); // the screen stops showing a mount that no longer answers at once, not at the next change
                 }
             }
             None => {}
@@ -290,6 +291,7 @@ impl Engine {
             let _ = m.stop();
         }
         self.disconnect_mount();
+        self.mount_link_was_lost = true;
         self.status.error = Some(crate::msg::keyed("error.the_bluetooth_link_to_the_mount", &[]));
         if self.startup.enabled && self.startup.mount.is_some() {
             self.auto_until = Some(Instant::now() + Duration::from_secs(600));
@@ -309,6 +311,13 @@ impl Engine {
         let m = skyctl_mount::connect_with(driver, device, &self.sky, &opts).map_err(s)?;
         self.adopt_mount(m);
         Ok(())
+    }
+
+    /// What the engine found when it took a mount over, for the log: the mount's tracking and the rate with where it comes from. (The line used to say
+    /// "tracking stays off", which has not been true since a restart stopped forcing it: the state is read back, #585.)
+    pub(super) fn connected_summary(&self) -> String {
+        let rate = if self.rate_source == RateSource::Unknown { "unknown".to_string() } else { rate_word(self.mount_rate).to_string() };
+        format!("tracking {}, rate {} ({})", if self.mount_tracking { "on" } else { "off" }, rate, self.rate_source.word())
     }
 
     /// The key the rate record of the connected mount goes under: its model, as the guiding calibration is keyed.
@@ -355,16 +364,31 @@ impl Engine {
         }
         // the rate the mount holds, not the engine's default (a reconnect used to show Solar while the mount was on the lunar rate, #216)
         self.rate_record = None;
+        self.rate_source = RateSource::Set;
         if let Some(Ok(Some(r))) = self.mount.as_mut().map(|m| m.tracking_rate()) {
             self.mount_rate = r;
+            self.rate_source = RateSource::Read;
         } else if let Some((r, at)) = self.recorded_mount_rate() {
-            // a mount that cannot report its rate (Sky-Watcher, OnStep): the last rate the app set for it, kept across a restart (#368)
+            // a mount that cannot report its rate (Sky-Watcher, OnStep): the last rate the app set for it, kept across a restart (#368). The mount is not
+            // written to: a driver that holds the rate itself is only told, so that the guider's retiming does not put another one.
             self.mount_rate = r;
+            self.rate_source = RateSource::Record;
             self.rate_record = Some((r, at));
+            if let Some(m) = self.mount.as_mut() { m.adopt_tracking_rate(r); }
             self.event("mount_rate_from_record", json!({ "rate": rate_word(r), "at": at }));
+        } else if self.mount_tracking {
+            // found tracking (the service restarted under it), at a rate it cannot tell and the app never recorded: a rate shown would be a guess (#368, #585)
+            self.rate_source = RateSource::Unknown;
         }
+        self.event("mount_rate_at_connect", json!({ "source": self.rate_source.word(), "rate": rate_word(self.mount_rate), "tracking": self.mount_tracking }));
         self.rate_persisted = Some(self.mount_rate); // only a change from here on is written
         self.load_pointing();
+        // A link that was lost may have been a power cycle, and a power-cycled mount starts again from its own default model; a re-plug of the
+        // same mount cannot be told from it by anything we can read (its position after a power cycle is "home", but so is a parked mount's), so
+        // every reconnection after a loss forgets what was learned (#612). A first connection and one the person asked for keep it.
+        if std::mem::take(&mut self.mount_link_was_lost) {
+            self.forget_pointing_offsets("mount_reconnected_after_link_loss");
+        }
         self.mount_site_time = None;
         self.mount_reports_site_time = None;
         self.site_time_sent = None;

@@ -1,1 +1,1 @@
-
+mount_rate_at_connect [info] guide=off capture=idle rate=solar source=set tracking=false

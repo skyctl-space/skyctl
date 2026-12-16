@@ -1,4 +1,5 @@
 profile [info] guide=off capture=idle profile=sun_ha
+mount_rate_at_connect [info] guide=off capture=idle rate=solar source=set tracking=false
 calibration_started [info] guide=off capture=idle mount={calibration_from,calibration_generation,hour_angle_h,mount_tracking,rate,side_judged,slewing,sync_ha_ref_h} partial=true quality={dark,dead_reckoning,fit_rms,partial,radius,radius_from_optics,tracker_lost,tracker_mode} short_arc=false
 calibration_returning [info] guide=calibrating capture=idle moved_px=# secs=[..] speed=#
 calibration_done [info] guide=calibrating capture=idle cut_short=false img_to_axes={m} mount={calibration_from,calibration_generation,hour_angle_h,mount_tracking,rate,side_judged,slewing,sync_ha_ref_h} moved_px=[..] predicted_px=# primary_dir={x,y} quality={dark,dead_reckoning,fit_rms,partial,radius,radius_from_optics,tracker_lost,tracker_mode} rate=[..] residual_fraction=# residual_limit=# residual_px=# returned=true secondary_dir={x,y} secs=[..] speed=# trace=[..]
