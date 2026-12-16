@@ -373,4 +373,158 @@ impl Engine {
         self.notice_key("info", "notice.the_sequence_will_not_be_started", &[]);
         Ok(json!({}))
     }
+    pub(super) fn cmd_set_dark_applied(&mut self, enabled: bool) -> Reply {
+        {
+            let mut s = self.flat.lock().unwrap();
+            if enabled && s.dark.is_none() {
+                return Err(crate::msg::keyed("error.no_master_dark_yet_capture_darks", &[]));
+            }
+            s.dark_enabled = enabled;
+        }
+        self.save_flat_choice();
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_set_flat_applied(&mut self, enabled: bool) -> Reply {
+        {
+            let mut s = self.flat.lock().unwrap();
+            if enabled && s.field.is_none() {
+                return Err(crate::msg::keyed("error.no_master_flat_yet_capture_flats", &[]));
+            }
+            s.enabled = enabled;
+        }
+        self.save_flat_choice();
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_set_keep_calibration_frames(&mut self, enabled: bool) -> Reply {
+        crate::config::set(self.storage.config_file(), "calibration_frames", json!({ "keep": enabled }))?;
+        self.keep_cal_frames = enabled;
+        Ok(json!({ "keep_frames": enabled }))
+    }
+    pub(super) fn cmd_set_lost_frames(&mut self, enabled: bool) -> Reply {
+        self.save_lost = enabled;
+        crate::config::set(self.storage.config_file(), "debug", json!({ "lost_frames": enabled }))?;
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_set_direct_io(&mut self, enabled: bool) -> Reply {
+        if enabled {
+            let dir = self.storage.dir();
+            skyctl_capture::direct_io_supported(&dir).map_err(|e| format!("this drive does not allow direct writes: {e}"))?;
+        }
+        self.direct_io = enabled;
+        crate::config::set(self.storage.config_file(), "direct_io", json!(enabled))?;
+        self.status.capture.direct_io = self.direct_io_state(None);
+        Ok(json!({ "direct_io": self.status.capture.direct_io }))
+    }
+    pub(super) fn cmd_set_after_burst(&mut self, patch: Value) -> Reply {
+        let mut a = self.after.clone();
+        if let Some(m) = patch["mode"].as_str() {
+            a.mode = AfterMode::from_id(m).ok_or("mode must be video, video_stack, stack_only or best_frames")?;
+        }
+        for (key, field, lo, hi) in [("stack_keep_percent", &mut a.stack_keep_percent, 1.0, 100.0), ("raw_keep_percent", &mut a.raw_keep_percent, 1.0, 100.0), ("margin", &mut a.margin, 1.0, 5.0)] {
+            if let Some(x) = patch[key].as_f64() {
+                if !(lo..=hi).contains(&x) {
+                    return Err(crate::msg::keyed("error.must_be_between_and", &[("key", key.to_string()), ("lo", lo.to_string()), ("hi", hi.to_string())]));
+                }
+                *field = x;
+            }
+        }
+        if matches!(a.mode, AfterMode::StackOnly | AfterMode::BestFrames) && !self.bridge.connected() {
+            return Err(crate::msg::keyed("error.no_stacker", &[]));
+        }
+        crate::config::set(self.storage.config_file(), "after_burst", a.to_json())?;
+        self.after = a;
+        self.event("after_burst_set", self.after.to_json());
+        Ok(self.after.to_json())
+    }
+    pub(super) fn cmd_set_buffer(&mut self, mb: u64) -> Reply {
+        if !(64..=8192).contains(&mb) {
+            return Err(crate::msg::keyed("error.buffer_must_be_between_64_and", &[]));
+        }
+        self.buffer_mb = mb;
+        crate::config::set(self.storage.config_file(), "capture", json!({ "buffer_mb": mb }))?;
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_set_coronagraph(&mut self, enabled: bool, scale: f64) -> Reply {
+        if !(0.8..=1.2).contains(&scale) {
+            return Err(crate::msg::keyed("error.mask_scale_must_be_0_8", &[]));
+        }
+        {
+            let mut c = self.corona.lock().unwrap();
+            c.enabled = enabled;
+            c.scale = scale;
+        }
+        crate::config::set(self.storage.config_file(), "coronagraph", json!({ "enabled": enabled, "scale": scale }))?;
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_set_focus(&mut self, enabled: bool, reset: bool) -> Reply {
+        if enabled {
+            if self.camera.is_none() {
+                return Err(crate::msg::keyed("error.no_camera_open", &[]));
+            }
+            if reset || self.focus.is_none() {
+                let now = Instant::now();
+                self.focus = Some(FocusState { started: now, last_scored: now - Duration::from_secs(1), burst_started: now, burst: vec![], live: None, history: vec![], window: None });
+            }
+            self.status.focus = FocusStatus { enabled: true, ..Default::default() };
+            self.publish();
+        } else {
+            self.focus = None;
+            self.status.focus = FocusStatus::default();
+            self.publish();
+        }
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_set_manual_exposure(&mut self, enabled: bool) -> Reply {
+        let cam_open = self.camera.is_some();
+        if enabled && cam_open && (self.tracker.is_some() || !matches!(self.guide, GuideState::Off)) {
+            return Err(crate::msg::keyed("error.tracking_and_guiding_need_the_live", &[]));
+        }
+        self.manual_exposure = enabled && cam_open;
+        self.expose_pending = false;
+        self.last_frame = None; // the picture of the last exposure is what a plate solve and Save use: not one from the live view before
+        if let Some(c) = self.camera.as_mut() { c.halt_stream(); }
+        self.frame_wait = Instant::now();
+        Ok(json!({ "manual_exposure": self.manual_exposure }))
+    }
+    pub(super) fn cmd_save_last_exposure(&mut self, format: Option<String>) -> Reply {
+        if !self.manual_exposure { return Err(crate::msg::keyed("error.this_saves_the_picture_of_the", &[])); }
+        let fits = match format.as_deref() {
+            None | Some("fits") => true,
+            Some("png") => false,
+            Some(o) => return Err(crate::msg::keyed("error.unknown_format_use_fits_or_png", &[("o", o.to_string())])),
+        };
+        let frame = self.last_frame.clone().ok_or("no picture yet: press Expose first")?;
+        self.require_capture_ready()?;
+        self.job = Job::Single { stem: self.new_stem("exposure", None), fits };
+        self.set_capture("single", "saving the last exposure", None);
+        let mean = frame.mean_fraction();
+        self.step_job(frame, mean);
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_expose(&mut self) -> Reply {
+        if self.camera.is_none() { return Err(crate::msg::keyed("error.no_camera_open", &[])); }
+        if !self.manual_exposure { return Err(crate::msg::keyed("error.long_exposure_mode_is_off_the", &[])); }
+        if !matches!(self.job, Job::Idle) { return Err(crate::msg::keyed("error.a_recording_is_running", &[])); }
+        if self.expose_pending { return Ok(json!({ "exposing": true })); }
+        if let Some(c) = self.camera.as_mut() { c.halt_stream(); } // a fresh exposure, started now
+        self.expose_pending = true;
+        self.frame_wait = Instant::now();
+        Ok(json!({ "exposing": true }))
+    }
+    pub(super) fn cmd_set_session_log(&mut self, enabled: bool, frame_every_s: Option<f64>) -> Reply {
+        if enabled {
+            let dir = self.storage.dir().join("logs");
+            self.slog.start(&dir, frame_every_s)?;
+        } else {
+            self.slog.stop();
+        }
+        self.trace_by_us = false; // the owner's choice from here on
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_set_startup(&mut self, enabled: bool) -> Reply {
+        self.startup.enabled = enabled;
+        self.auto_until = None;
+        self.save_startup();
+        Ok(json!({}))
+    }
 }
