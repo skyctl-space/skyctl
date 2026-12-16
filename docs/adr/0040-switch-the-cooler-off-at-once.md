@@ -29,3 +29,15 @@ Less code and a shorter power-off. A sensor that is cold when the cooler goes of
 ## Withdrawn (2026-12-14)
 
 The owner withdrew the standing rule ("the app never switches a cooler on or changes its target by itself, it only reports it") with no replacement: it conflicted with a future deep-sky sequence that cools and warms the camera as part of a plan the user wrote and started. What a camera maker's own library does by default (for example QHY's library switching a cooler on after connecting) is the camera's business and RustFlare does not override it. The text above is kept as history. The other decision, that switching the cooler off is immediate and there is no gradual warm-up, stays as plain behaviour.
+
+## Addendum (2026-12-15): the cooler comes back after a restart of the service
+
+A package install restarted the service during a session. The sensor had been cooled to 0 C; the settings file kept no cooler state, so after the restart the cooler was off and the sensor warmed to 25 C (darks and flats taken before no longer matched the lights after). The owner decided that the cooler is put back by itself after a restart of the service.
+
+- **What is kept.** In the settings file: `cooler_saved`, per camera (`driver/id`, like `camera_controls`), the target of a cooler the person switched on, written when they switch it on or change the target; and `cooler_stopped`, `{at, boot}`, written when the engine shuts down.
+- **A person's off wins, and is immediate.** Switching off (the button, the API, or the switch "off when the recording finishes by itself", which sends the same request) removes the camera's entry. A cooler that was off is never switched on by the restore.
+- **When it fires.** The first time a cooled camera opens after the start, with its cooler off, and only if the service stopped less than 15 minutes ago (the window of `resume`) on the same boot of the computer (`/proc/sys/kernel/random/boot_id`). A power-off or a reboot is a clean slate (a new boot id): the camera is warm, nobody is at it, and nothing is switched on by itself. A crash writes no stop record and restores nothing. A saved entry that is not used is dropped, so an old one never acts later.
+- **How.** One `SetCooler` request with the saved target, the same one the person's switch sends: no ramp, one time. One INFO log line, the event `cooler_restored` and one status-bar notice (`notice.the_cooler_was_switched_back_on_at`).
+- **Not QHY.** QHY's library may switch a cooler on by itself and the app writes no cooler parameter until the person switches it on (ADR 0055): a QHY camera is neither saved nor restored. A camera that already has its cooler on when it opens is left alone.
+
+Not run on a real cooled camera (simulator and engine tests only). The code is in `crates/server/src/engine/cooler_restore.rs`.

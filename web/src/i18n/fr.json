@@ -2535,6 +2535,7 @@
   "srv.notice.the_battery_is_nearly_empty_and": "La batterie est presque vide et l'ordinateur ne peut pas s'éteindre ici (pas d'autorisation : réinstallez le paquet).",
   "srv.notice.the_camera_is_back_too_late": "La caméra est revenue trop tard (ou la cible n'a pas été trouvée) pour que le suivi et le guidage redémarrent tout seuls : démarrez-les depuis l'onglet Visée.",
   "srv.notice.the_computer_could_not_be_powered": "L'ordinateur n'a pas pu être éteint : {e}",
+  "srv.notice.the_cooler_was_switched_back_on_at": "Le refroidissement de la caméra a été rallumé à {target} °C après le redémarrage.",
   "srv.notice.the_eclipse_trace_could_not_start": "La trace de l'éclipse n'a pas pu démarrer : {e}. Le disque est-il en place ?",
   "srv.notice.the_filter_wheel_has_not_said": "La roue à filtres ({name}) n'a pas indiqué qu'elle était arrivée après {wheel_move_limit} s. Déconnectez-la puis reconnectez-la : elle retrouve sa référence et les filtres peuvent de nouveau être choisis.",
   "srv.notice.the_filter_wheel_stopped_answering_it": "La roue à filtres ({name}) ne répond plus ({e}). Elle est reconnectée toute seule quand elle revient.",

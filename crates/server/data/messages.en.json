@@ -275,6 +275,7 @@
   "notice.the_battery_is_nearly_empty_and": "The battery is nearly empty and the computer cannot power itself off here (no permission: reinstall the package).",
   "notice.the_camera_is_back_too_late": "The camera is back too late (or the target was not found) for tracking and guiding to start again by themselves: start them from the Aim tab.",
   "notice.the_computer_could_not_be_powered": "The computer could not be powered off: {e}",
+  "notice.the_cooler_was_switched_back_on_at": "The camera's cooler was switched back on at {target} °C after the restart.",
   "notice.the_eclipse_trace_could_not_start": "The eclipse trace could not start: {e}. Is the drive in?",
   "notice.the_filter_wheel_has_not_said": "The filter wheel ({name}) has not said it arrived after {wheel_move_limit} s. Disconnect it and connect it again: it finds its reference and the filters can be chosen again.",
   "notice.the_filter_wheel_stopped_answering_it": "The filter wheel ({name}) stopped answering ({e}). It is reconnected by itself when it is back.",
