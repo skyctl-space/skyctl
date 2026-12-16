@@ -78,7 +78,7 @@ impl Engine {
             self.notice_key("warning", "notice.the_camera_is_back_too_late", &[]);
             return;
         }
-        if self.cam.camera.is_none() || self.cam.last_frame.is_none() || r.last_try.elapsed() < Duration::from_secs(2) { return; }
+        if !self.cam.camera.is_open() || self.cam.last_frame.is_none() || r.last_try.elapsed() < Duration::from_secs(2) { return; }
         r.last_try = Instant::now();
         let (mode, radius, guide) = (r.mode, r.radius, r.guide);
         if self.sun.tracker.is_none() {
@@ -228,7 +228,7 @@ impl Engine {
             return self.seq_give_up("warning", "tracking did not come back by itself, so the recording was not started on an unheld Sun; start tracking, then the recording".into());
         }
         let waiting: Option<String> = if self.flip.state.is_some() { Some("the meridian flip".into()) }
-            else if self.cam.camera.is_none() || self.cam.last_frame.is_none() || self.out.status.camera.as_ref().map_or(true, |c| c.width == 0) { Some("the camera".into()) }
+            else if !self.cam.camera.is_open() || self.cam.last_frame.is_none() || self.out.status.camera.as_ref().map_or(true, |c| c.width == 0) { Some("the camera".into()) }
             else if self.plan.resume_after_drop.is_some() { Some("tracking".into()) }
             else if self.require_idle().is_err() { Some("the buffer to be written".into()) }
             else { self.storage.ensure_ready().err().map(|e| format!("the drive ({e})")) };

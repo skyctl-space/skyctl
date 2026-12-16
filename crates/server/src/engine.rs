@@ -37,6 +37,7 @@ mod types;
 mod boot;
 mod state;
 use state::*;
+use camera_port::CameraPort;
 mod cooler_restore;
 mod afterburst;
 mod events;
@@ -53,6 +54,7 @@ mod eclipse;
 mod guide;
 mod frame;
 mod camera;
+mod camera_port;
 mod focus;
 mod publish;
 mod cmd_devices;
@@ -149,7 +151,7 @@ impl Engine {
             self.poll_mount();
             self.poll_focuser();
             self.poll_wheel();
-            if let Some(c) = self.cam.camera.as_mut() { c.housekeeping(); } // the driver's small regular chores (the QHY cooler's once-a-second call)
+            self.cam.camera.housekeeping(); // the driver's small regular chores (the QHY cooler's once-a-second call)
             self.poll_rotator();
             self.poll_cover();
             self.step_autofocus();
@@ -179,7 +181,7 @@ impl Engine {
                 }
             }
             self.step_pad_lease(); // after the queue is drained: a renewal that waited for a busy turn must count
-            if self.cam.camera.is_none() {
+            if !self.cam.camera.is_open() {
                 match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(r) => self.dispatch(r),
                     Err(RecvTimeoutError::Timeout) => {}
@@ -209,14 +211,14 @@ impl Engine {
                 continue;
             }
             let wait = self.capture_wait();
-            match self.cam.camera.as_mut().unwrap().capture(wait) {
+            match self.cam.camera.capture(wait) {
                 Err(Error::Timeout) if self.cam.frame_wait.elapsed() < Duration::from_secs_f64((self.exposure() / 1e6) * 2.0 + 10.0) => {}
                 Ok(mut frame) => {
                     self.cam.frame_wait = Instant::now();
                     self.cam.frame_since_open = true;
                     self.cam.empty_opens = 0; // a camera that gives pictures between its drops is reconnected as long as it comes back
                     let was_manual = self.cam.expose_pending;
-                    frame.bayer = self.cam.camera.as_ref().and_then(|c| c.bayer());
+                    frame.bayer = self.cam.camera.bayer();
                     if let Some(c) = self.out.status.camera.as_mut() {
                         c.bayer = frame.bayer.map(|b| b.name());
                     }
@@ -224,7 +226,7 @@ impl Engine {
                     if was_manual {
                         // one picture per trigger: the camera stops exposing until the next one
                         self.cam.expose_pending = false;
-                        if let Some(c) = self.cam.camera.as_mut() { c.halt_stream(); }
+                        self.cam.camera.halt_stream();
                         self.publish();
                     }
                 }
@@ -316,7 +318,7 @@ impl Engine {
             _ => (None, None),
         };
         // a camera that bins itself says so; for one that cannot, the binning typed into the optical setup is all there is
-        let bin = self.cam.camera.as_ref().filter(|c| c.binning_modes().len() > 1).map(|c| c.binning()).unwrap_or(self.cam.optics.binning).max(1);
+        let bin = self.cam.camera.binning().filter(|_| self.cam.camera.binning_modes().len() > 1).unwrap_or(self.cam.optics.binning).max(1);
         let effective = self.cam.optics.focal_length_mm.map(|f| f * self.cam.optics.focal_multiplier);
         let scale = effective.zip(pixel).map(|(f, p)| solar::plate_scale_arcsec_per_px(f, p, bin));
         let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
@@ -729,7 +731,7 @@ impl Engine {
         self.storage.dir()
     }
     fn require_capture_ready(&mut self) -> Result<(), String> {
-        if self.cam.camera.is_none() {
+        if !self.cam.camera.is_open() {
             return Err(crate::msg::keyed("error.no_camera_open", &[]));
         }
         self.require_idle()?;
@@ -793,7 +795,7 @@ impl Engine {
         self.cam.manual_exposure = false;
         self.cam.expose_pending = false;
         self.solve.measured_scale = None; // another camera, another pixel: what a plate solve measured is not carried over
-        self.cam.camera = Some(cam);
+        self.cam.camera.open(cam);
         self.refresh_roi();
         self.refresh_cooler();
         self.restore_cooler_after_restart();
@@ -831,7 +833,7 @@ impl Engine {
         }
         self.cam.last_auto_try = Instant::now();
         let mut changed = false;
-        if self.cam.camera.is_none() && !self.cam.camera_gave_up {
+        if !self.cam.camera.is_open() && !self.cam.camera_gave_up {
             if let Some((driver, id)) = self.cam.startup.camera.clone() {
                 match self.open_camera(&driver, &id) {
                     Ok(()) => { log::info!("reconnected camera {driver}/{id}"); changed = true; }
@@ -876,7 +878,7 @@ impl Engine {
                 }
             }
         }
-        let done = (self.cam.camera.is_some() || self.cam.startup.camera.is_none() || self.cam.camera_gave_up) && (self.mnt.mount.is_some() || self.cam.startup.mount.is_none()) && self.mnt.pending.is_none();
+        let done = (self.cam.camera.is_open() || self.cam.startup.camera.is_none() || self.cam.camera_gave_up) && (self.mnt.mount.is_some() || self.cam.startup.mount.is_none()) && self.mnt.pending.is_none();
         if done {
             self.cam.auto_until = None;
         }

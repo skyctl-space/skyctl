@@ -126,7 +126,7 @@ impl Engine {
         }
         self.mnt.pointing_read_ms = Some(t.elapsed().as_millis());
         // with no camera, or in Still mode, nothing else publishes between commands: the new reading (and its age) would not reach the status
-        if self.cam.camera.is_none() || self.cam.manual_exposure { self.publish(); }
+        if !self.cam.camera.is_open() || self.cam.manual_exposure { self.publish(); }
     }
 
     pub(super) fn poll_mount(&mut self) {

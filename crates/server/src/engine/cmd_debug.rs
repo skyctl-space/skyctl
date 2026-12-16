@@ -49,12 +49,12 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_sim_solve_delay(&mut self, seconds: f64) -> Reply {
-        if !self.simulated_camera() && self.cam.camera.is_some() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
+        if !self.simulated_camera() && self.cam.camera.is_open() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
         crate::platesolve::set_sim_delay_ms((seconds.clamp(0.0, 120.0) * 1000.0) as u64);
         Ok(json!({}))
     }
     pub(super) fn cmd_sim_solve_scale(&mut self, scale: Option<f64>) -> Reply {
-        if !self.simulated_camera() && self.cam.camera.is_some() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
+        if !self.simulated_camera() && self.cam.camera.is_open() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
         crate::platesolve::set_sim_scale(scale);
         Ok(json!({}))
     }

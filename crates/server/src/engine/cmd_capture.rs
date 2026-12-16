@@ -458,7 +458,7 @@ impl Engine {
     }
     pub(super) fn cmd_set_focus(&mut self, enabled: bool, reset: bool) -> Reply {
         if enabled {
-            if self.cam.camera.is_none() {
+            if !self.cam.camera.is_open() {
                 return Err(crate::msg::keyed("error.no_camera_open", &[]));
             }
             if reset || self.focus.state.is_none() {
@@ -475,14 +475,14 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_set_manual_exposure(&mut self, enabled: bool) -> Reply {
-        let cam_open = self.cam.camera.is_some();
+        let cam_open = self.cam.camera.is_open();
         if enabled && cam_open && (self.sun.tracker.is_some() || !matches!(self.guide.state, GuideState::Off)) {
             return Err(crate::msg::keyed("error.tracking_and_guiding_need_the_live", &[]));
         }
         self.cam.manual_exposure = enabled && cam_open;
         self.cam.expose_pending = false;
         self.cam.last_frame = None; // the picture of the last exposure is what a plate solve and Save use: not one from the live view before
-        if let Some(c) = self.cam.camera.as_mut() { c.halt_stream(); }
+        self.cam.camera.halt_stream();
         self.cam.frame_wait = Instant::now();
         Ok(json!({ "manual_exposure": self.cam.manual_exposure }))
     }
@@ -502,11 +502,11 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_expose(&mut self) -> Reply {
-        if self.cam.camera.is_none() { return Err(crate::msg::keyed("error.no_camera_open", &[])); }
+        if !self.cam.camera.is_open() { return Err(crate::msg::keyed("error.no_camera_open", &[])); }
         if !self.cam.manual_exposure { return Err(crate::msg::keyed("error.long_exposure_mode_is_off_the", &[])); }
         if !matches!(self.capture.job, Job::Idle) { return Err(crate::msg::keyed("error.a_recording_is_running", &[])); }
         if self.cam.expose_pending { return Ok(json!({ "exposing": true })); }
-        if let Some(c) = self.cam.camera.as_mut() { c.halt_stream(); } // a fresh exposure, started now
+        self.cam.camera.halt_stream(); // a fresh exposure, started now
         self.cam.expose_pending = true;
         self.cam.frame_wait = Instant::now();
         Ok(json!({ "exposing": true }))

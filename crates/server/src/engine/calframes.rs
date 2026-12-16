@@ -77,7 +77,7 @@ impl Engine {
             bit16: ctl("high_bit_depth").map(|v| v >= 0.5),
             temp_c: self.sensor_temps().0,
             setup: self.out.status.optics.setup.active.clone(),
-            binning: self.cam.camera.as_ref().map(|c| c.binning()),
+            binning: self.cam.camera.binning(),
             filter: self.current_filter(),
         })
     }

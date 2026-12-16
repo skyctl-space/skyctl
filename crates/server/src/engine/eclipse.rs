@@ -169,7 +169,7 @@ impl Engine {
     /// Plays the rehearsed eclipse: sets the simulated Moon's place from the wall clock, and ends it when the Moon has gone.
     pub(super) fn step_rehearsal(&mut self) {
         let Some(r) = self.eclipse.rehearsal.as_ref() else { return };
-        if !self.out.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") || self.cam.camera.is_none() {
+        if !self.out.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") || !self.cam.camera.is_open() {
             self.end_rehearsal("the simulated camera was closed");
             return;
         }
@@ -191,7 +191,7 @@ impl Engine {
         let (mode, speed, totality_s, depth_pct) = (r.mode, r.speed, r.totality_s, r.depth_pct);
         let changed = (progress - r.last_progress).abs() >= 0.0004;
         if changed {
-            if let Some(cam) = self.cam.camera.as_mut() { let _ = cam.set_control("sim_eclipse", progress); }
+            let _ = self.cam.camera.set_control("sim_eclipse", progress);
         }
         let want_status = self.eclipse.rehearsal.as_ref().is_some_and(|r| r.last_status.elapsed() >= Duration::from_secs(1));
         if let Some(r) = self.eclipse.rehearsal.as_mut() {
@@ -206,10 +206,10 @@ impl Engine {
 
     pub(super) fn end_rehearsal(&mut self, why: &str) {
         if self.eclipse.rehearsal.take().is_some() {
-            if let Some(cam) = self.cam.camera.as_mut() {
-                let _ = cam.set_control("sim_eclipse", 0.0);
-                let _ = cam.set_control("sim_eclipse_miss", 0.0);
-                let _ = cam.set_control("sim_moon_ratio", skyctl_camera::simulator::MOON_RADIUS_RATIO);
+            if self.cam.camera.is_open() {
+                let _ = self.cam.camera.set_control("sim_eclipse", 0.0);
+                let _ = self.cam.camera.set_control("sim_eclipse_miss", 0.0);
+                let _ = self.cam.camera.set_control("sim_moon_ratio", skyctl_camera::simulator::MOON_RADIUS_RATIO);
                 self.remember_sim_control("sim_moon_ratio", skyctl_camera::simulator::MOON_RADIUS_RATIO);
             }
             self.out.status.rehearsal = None;
