@@ -1896,6 +1896,60 @@ mod tests {
         assert!(g.diverged(), "reversed axes were not noticed with the planet tuning");
     }
 
+    /// The Moon scenario of the 2026-12-15 session (ASI533MC, anchor mode on a crater): the tracker's position jumps by about +-8 px from
+    /// frame to frame in clear sky, a slow steady drift is all the mount adds, and a thin cloud (30 s of +-40 px, with a few seconds when
+    /// there is no measurement at all) crosses at 300 s. Returns (RMS true error from 100 s on, worst true error, pulses, pulses during
+    /// the cloud, true error at the end of the cloud window plus 60 s).
+    struct MoonRun { rms: f64, worst: f64, pulses: usize, cloud_pulses: usize, diverged: bool }
+    fn moon_run(params: Option<GuideParams>, secs: f64) -> MoonRun {
+        let mut w = World::new(Vec2::default(), 0.0);
+        let cal = calibrate(&mut w);
+        let (p, q) = axis_dirs();
+        w.jitter = 8.0;
+        w.drift = (p + q) * (0.005 / std::f64::consts::SQRT_2);
+        let target = w.pos;
+        let mut g = params.map(|pr| Guider::new(target, cal, pr));
+        // the anchor does not only jump: it also wanders for seconds at a time (the averaged error of the session sat at 11 to 56 px), here an
+        // Ornstein-Uhlenbeck wander of 9 px (30 px in the cloud) with a correlation time of 6 s, on top of the frame-to-frame jump
+        let mut wander = Vec2::default();
+        let start = w.elapsed();
+        let (mut sq, mut n, mut worst, mut pulses, mut cloud_pulses, mut diverged) = (0.0, 0usize, 0f64, 0usize, 0usize, false);
+        while w.elapsed() - start < secs {
+            let t = w.elapsed() - start;
+            let cloud = (300.0..330.0).contains(&t);
+            let blind = (318.0..323.0).contains(&t);
+            w.jitter = if cloud { 40.0 } else { 8.0 };
+            let (sigma, tau) = (if cloud { 30.0 } else { 9.0 }, 6.0);
+            let (u, v) = { w.jitter = 1.0; let a = (w.noise(), w.noise()); w.jitter = if cloud { 40.0 } else { 8.0 }; a };
+            wander = wander * (1.0 - 0.1 / tau) + Vec2::new(u, v) * (sigma * (2.0 * 0.1 / tau as f64).sqrt() * 1.732);
+            if let Some(g) = g.as_mut() {
+                let c = if blind { g.tick(w.now) } else { let m = w.measured() + wander; g.step(w.now, m) };
+                if let Some(c) = c {
+                    if c != GuideCommand::STOP { pulses += 1; if cloud { cloud_pulses += 1; } }
+                    w.issue(c);
+                }
+                diverged |= g.diverged();
+            }
+            w.tick();
+            if t > 100.0 { let e = (w.pos - target).len(); sq += e * e; n += 1; worst = worst.max(e); }
+        }
+        MoonRun { rms: (sq / n as f64).sqrt(), worst, pulses, cloud_pulses, diverged }
+    }
+
+    /// The owner's settings of that session (dead band 12 px, gain 0.5, speed 0.5, window 10 s, settle 8 s) on that scenario: the guider
+    /// answers noise. Numbers (run with `--nocapture`), 900 s, seeded noise:
+    ///   no guiding (drift 0.005 px/s): true error rms 2.8 px, worst 4.5 px, 0 pulses.
+    ///   Sun settings: true error rms 5.0 px, worst 11.2 px, 81 pulses (4 of them in the cloud): worse than leaving the mount alone.
+    #[test]
+    fn the_sun_settings_chase_the_moons_anchor_noise() {
+        let sun = GuideParams { deadband_px: 12.0, gain: 0.5, speed: 0.5, ..GuideParams::default() };
+        let (off, on) = (moon_run(None, 900.0), moon_run(Some(sun), 900.0));
+        eprintln!("no guiding : rms {:5.1} px  worst {:5.1} px", off.rms, off.worst);
+        eprintln!("sun settings: rms {:5.1} px  worst {:5.1} px  {} pulses ({} in the cloud)  diverged {}", on.rms, on.worst, on.pulses, on.cloud_pulses, on.diverged);
+        assert!(on.pulses > 60, "the Sun settings sent only {} pulses on the Moon's noise", on.pulses);
+        assert!(on.rms > 1.5 * off.rms, "the Sun settings now beat no guiding on the Moon's noise ({:.1} against {:.1} px)", on.rms, off.rms);
+    }
+
     /// The integral term does not wind up on a large error (a slew, a bad measurement): it only takes small ones.
     #[test]
     fn the_integral_term_ignores_large_errors() {
