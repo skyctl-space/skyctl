@@ -236,6 +236,13 @@ impl Engine {
         }
     }
 
+    /// A mount that comes back after a loss stays as it is (a power-cycled one is not tracking): say so, once, so a solve is not taken with trailed stars (#613).
+    pub(super) fn say_tracking_is_off_after_reconnect(&mut self) {
+        if !self.mount_tracking && self.mount.is_some() {
+            self.notice_key("info", "notice.mount_back_tracking_off", &[]);
+        }
+    }
+
     /// The mount is back: the "lost contact, reconnecting" message was true a moment ago and is not any more.
     pub(super) fn clear_lost_mount_message(&mut self) {
         if self.status.error.as_deref().is_some_and(|e| e.starts_with("lost contact with the mount")) {
@@ -443,6 +450,7 @@ impl Engine {
 
     pub(super) fn disconnect_mount(&mut self) {
         self.sync_ha_ref = None;
+        self.position_synced_at = None;
         self.pending_mount = None;
         self.stop_guiding_quietly();
         self.mount = None;

@@ -95,6 +95,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         eclipse_logged: ("none", false),
         rehearsal: None,
         sync_ha_ref: None,
+        position_synced_at: None,
         pointing: crate::pointing::Store::default(),
         pointing_centred_since: None,
         pointing_last_learn: None,
