@@ -36,8 +36,8 @@ impl Engine {
             self.out.status.darks = DarksStatus { available: s.dark.is_some(), applied: s.dark_enabled && s.dark.is_some(), name: s.dark_name.clone(), exposure_us: s.dark_exposure_us, gain: s.dark_gain, matches_camera: dark_differs.is_empty(), differs: dark_differs, temp_c: dark_taken.as_ref().and_then(|k| k.temp_c), load_error: self.cal.pending.iter().find(|p| p.kind == "dark").map(|p| p.why.clone()), not_on_drive: self.cal.pending.iter().any(|p| p.kind == "dark" && p.absent) };
             self.out.status.flats = FlatsStatus { available: s.field.is_some(), applied: s.enabled && s.field.is_some(), name: s.name.clone(), differs: flat_differs, flat_dark: s.flat_dark_name.clone(), load_error: self.cal.pending.iter().find(|p| p.kind == "flat").map(|p| p.why.clone()), not_on_drive: self.cal.pending.iter().any(|p| p.kind == "flat" && p.absent) };
         }
-        let gp = self.guide_params;
-        self.out.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.pause_guide_while_recording };
+        let gp = self.guide.params;
+        self.out.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.guide.pause_while_recording };
         {
             let c = self.out.corona.lock().unwrap();
             self.out.status.coronagraph = CoronagraphStatus { enabled: c.enabled, scale: c.scale };
@@ -45,11 +45,11 @@ impl Engine {
             let col = self.out.colour.lock().unwrap();
             self.out.status.colour = ColourStatus { mode: col.mode, r: col.r, b: col.b, applied: col.applied };
         }
-        self.out.status.guiding.held = self.guide_hold.is_some();
-        self.out.status.guiding.dead_reckoning = self.dead.is_some();
-        self.out.status.guiding.calibration_from = if self.calibration.is_some() { self.cal_restored_from.clone() } else { None };
-        self.out.status.guiding.calibration_refused = if self.calibration.is_none() { self.cal_refused_from.clone() } else { None };
-        self.out.status.session_log = SessionLogStatus { lost_frames: self.save_lost, lost_saved: self.lost_saved, enabled: self.hk.slog.enabled(), lines: self.hk.slog.lines, frames: self.hk.slog.frames, bytes: self.hk.slog.bytes, file: self.hk.slog.file_name() };
+        self.out.status.guiding.held = self.guide.hold.is_some();
+        self.out.status.guiding.dead_reckoning = self.guide.dead.is_some();
+        self.out.status.guiding.calibration_from = if self.guide.calibration.is_some() { self.guide.cal_restored_from.clone() } else { None };
+        self.out.status.guiding.calibration_refused = if self.guide.calibration.is_none() { self.guide.cal_refused_from.clone() } else { None };
+        self.out.status.session_log = SessionLogStatus { lost_frames: self.sun.save_lost, lost_saved: self.sun.lost_saved, enabled: self.hk.slog.enabled(), lines: self.hk.slog.lines, frames: self.hk.slog.frames, bytes: self.hk.slog.bytes, file: self.hk.slog.file_name() };
         self.out.status.capture.eta_s = self.capture_eta();
         self.out.status.capture.home_when_done = matches!(&self.capture.job, Job::Capture(j) if j.home_when_done);
         self.publish_plan_status();
@@ -216,12 +216,12 @@ impl Engine {
             });
             crate::status::PointingStatus { ra_hours: ra, dec_deg: dec, altitude_deg: sky.map(|v| v.0), azimuth_deg: sky.map(|v| v.1), hour_angle_h: sky.map(|v| v.2), minutes_to_meridian: sky.map(|v| v.3), age_s: at.elapsed().as_secs_f64() }
         }) });
-        self.out.status.guiding.state = match self.guide {
+        self.out.status.guiding.state = match self.guide.state {
             GuideState::Off => "off",
             GuideState::Calibrating(_) => "calibrating",
             GuideState::Guiding(_) => "guiding",
         };
-        self.out.status.guiding.calibration = self.calibration;
+        self.out.status.guiding.calibration = self.guide.calibration;
         self.out.status_tx.send_replace(self.out.status.clone());
     }
 }

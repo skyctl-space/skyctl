@@ -105,6 +105,20 @@ GROUPS = {
     "out": ("StatusOut", "out", [
         ("status", "status"), ("status_tx", "status_tx"), ("preview_tx", "preview_tx"), ("corona", "corona"),
         ("peak_stretch", "peak_stretch"), ("colour", "colour"), ("demand", "demand")]),
+    "guide": ("GuideUnit", "guide", [
+        ("guide_params", "params"), ("pause_guide_while_recording", "pause_while_recording"), ("guide_held_since", "held_since"),
+        ("guide_forced", "forced"), ("guide_centring", "centring"), ("cal_generation", "cal_generation"),
+        ("cal_restore_tried", "cal_restore_tried"), ("cal_restore_since", "cal_restore_since"), ("cal_restored_from", "cal_restored_from"),
+        ("cal_refused_from", "cal_refused_from"), ("cal_side", "cal_side"), ("gdiag", "gdiag"), ("guide", "state"),
+        ("calibration", "calibration"), ("guide_hold", "hold"), ("pulsing", "pulsing"), ("pulse_settle_until", "pulse_settle_until"),
+        ("last_good", "last_good"), ("dead", "dead"), ("drift_model", "drift_model"), ("lane_prev", "lane_prev"), ("cal_fed", "cal_fed")]),
+    "sun": ("SunUnit", "sun", [
+        ("sun_model", "model"), ("sun_held", "held"), ("good_level", "good_level"), ("fail_since", "fail_since"),
+        ("fail_saved", "fail_saved"), ("last_sun_event", "last_event"), ("bright_ref", "bright_ref"), ("held_since", "held_since"),
+        ("dark_now", "dark_now"), ("dark_sens", "dark_sens"), ("tracker", "tracker"), ("lost", "lost"), ("save_lost", "save_lost"),
+        ("lost_saved", "lost_saved"), ("last_lost_saved", "last_lost_saved"), ("was_analysing", "was_analysing"),
+        ("expected_radius", "expected_radius"), ("radius_samples", "radius_samples"), ("measured_radius", "measured_radius"),
+        ("radius_agree", "radius_agree"), ("last_exposure_change", "last_exposure_change")]),
 }
 
 

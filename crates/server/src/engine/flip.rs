@@ -214,21 +214,21 @@ impl Engine {
             // copy; the stored one is turned here unless a recalibration during the flip replaced it.
             let mut cal_txt = "the guiding calibration is unchanged".to_string();
             if turned.is_some_and(|t| t.0) {
-                self.sun_model.flipped();
+                self.sun.model.flipped();
                 self.eclipse.occluder.flipped();
-                if self.cal_generation != f.cal_gen0 {
+                if self.guide.cal_generation != f.cal_gen0 {
                     cal_txt = "the guiding calibration was measured again".into();
-                } else if let Some(c) = self.calibration.and_then(|c| skyctl_tracking::flip::flipped_calibration(&c, dec_pier)) {
-                    self.calibration = Some(c);
-                    self.cal_restored_from = None;
-                    self.cal_side = Some(if f.mount_ha_h.unwrap_or(0.0) > 0.0 { crate::calstore::Side::West } else { crate::calstore::Side::East });
+                } else if let Some(c) = self.guide.calibration.and_then(|c| skyctl_tracking::flip::flipped_calibration(&c, dec_pier)) {
+                    self.guide.calibration = Some(c);
+                    self.guide.cal_restored_from = None;
+                    self.guide.cal_side = Some(if f.mount_ha_h.unwrap_or(0.0) > 0.0 { crate::calstore::Side::West } else { crate::calstore::Side::East });
                     cal_txt = if dec_pier { "the guiding calibration was turned over (the right ascension direction reversed; this mount's declination command already follows the pier)" } else { "the guiding calibration was turned over (both directions reversed)" }.into();
                     // saved over the file with the side the mount is on now: the flip is only ever started past the meridian to turn over, so after
                     // it the mount is on the west side (before it, east); a restart then finds this one and not the pre-flip one (issue #304)
                     if let Some(ctx) = self.cal_context() {
                         let side = if f.mount_ha_h.unwrap_or(0.0) > 0.0 { crate::calstore::Side::West } else { crate::calstore::Side::East };
                         if let Err(e) = crate::calstore::save(self.storage.config_file(), &ctx, &c, chrono::Utc::now().timestamp(), Some(side)) { log::warn!("the turned-over guiding calibration was not saved: {e}"); }
-                        self.cal_restore_tried = Some(ctx);
+                        self.guide.cal_restore_tried = Some(ctx);
                     }
                 } else {
                     cal_txt = "there is no guiding calibration: calibrate before guiding".into();
@@ -383,7 +383,7 @@ impl Engine {
                             f.phase = "searching";
                             let sent = f.sent;
                             self.event("flip_search_started", json!({ "looks": n, "sent": sent }));
-                        } else if since.elapsed() >= Duration::from_secs(FLIP_NOT_IN_VIEW_S) && (f.searched.is_some() || self.dark_now) {
+                        } else if since.elapsed() >= Duration::from_secs(FLIP_NOT_IN_VIEW_S) && (f.searched.is_some() || self.sun.dark_now) {
                             f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                             self.finish_flip(format!("the {} is not in view after the flip: put it back in its framing by hand, then press Hold position (the recording was not resumed)", noun), None);
                         }
@@ -396,16 +396,16 @@ impl Engine {
                             // elsewhere than the region's mirror, and that is what it is judged against
                             let region = region.unwrap_or_else(|| skyctl_tracking::flip::RegionGeometry::whole_frame(w, h));
                             let (target, rotated) = skyctl_tracking::flip::choose_target_in_region(before, sun.pos, w, h, &region);
-                            let cal = self.calibration.and_then(|c| if rotated { skyctl_tracking::flip::flipped_calibration(&c, dec_pier) } else { Some(c) });
+                            let cal = self.guide.calibration.and_then(|c| if rotated { skyctl_tracking::flip::flipped_calibration(&c, dec_pier) } else { Some(c) });
                             f.centre = Some(((target.x, target.y), rotated));
                             f.turned = Some((rotated, "the picture"));
                             match cal {
                                 None => self.finish_flip(format!("the mount {} but there is no guiding calibration: frame the {} by hand and calibrate", if rotated { "turned over" } else { "did not turn over" }, noun), None),
                                 Some(cal) => {
                                     self.out.status.guiding.target = Some((target.x, target.y));
-                                    self.guide = GuideState::Guiding(Guider::new(target, cal, gp));
-                                    self.drift_model.clear();
-                                    self.dead = None;
+                                    self.guide.state = GuideState::Guiding(Guider::new(target, cal, gp));
+                                    self.guide.drift_model.clear();
+                                    self.guide.dead = None;
                                     f.phase = "centring";
                                 }
                             }
@@ -423,7 +423,7 @@ impl Engine {
                 let n = fs.steps.len();
                 // A dark picture does not stop a search that has not sighted the target (it is the usual picture when the target is out of the frame):
                 // the whole search past `flip_search_limits.0` does, and the picture dark past `.1` once the target was sighted (a cloud).
-                if self.dark_now { fs.dark_since.get_or_insert_with(Instant::now); } else { fs.dark_since = None; }
+                if self.sun.dark_now { fs.dark_since.get_or_insert_with(Instant::now); } else { fs.dark_since = None; }
                 let (total_limit, dark_limit) = self.flip.search_limits;
                 let looks_made = fs.i.map_or(0, |i| i + 1);
                 let span = |d: Duration| if d.as_secs() >= 120 { format!("{} minutes", d.as_secs() / 60) } else { format!("{} seconds", d.as_secs()) };
@@ -568,15 +568,15 @@ impl Engine {
             }
             "recalibrating" => {
                 // the flip may have swapped the axes: measure them again, then go back to the target
-                match &self.guide {
+                match &self.guide.state {
                     GuideState::Calibrating(_) => {}
-                    _ if self.cal_generation != f.cal_gen => {
-                        let (Some(cal), Some((t, _))) = (self.calibration, f.centre) else { return self.finish_flip("recalibrated, but the target is unknown".into(), None) };
+                    _ if self.guide.cal_generation != f.cal_gen => {
+                        let (Some(cal), Some((t, _))) = (self.guide.calibration, f.centre) else { return self.finish_flip("recalibrated, but the target is unknown".into(), None) };
                         let target = Vec2::new(t.0, t.1);
                         self.out.status.guiding.target = Some(t);
-                        self.guide = GuideState::Guiding(Guider::new(target, cal, gp));
-                        self.drift_model.clear();
-                        self.dead = None;
+                        self.guide.state = GuideState::Guiding(Guider::new(target, cal, gp));
+                        self.guide.drift_model.clear();
+                        self.guide.dead = None;
                         f.good_since = None;
                         f.phase = "re-centring";
                     }
@@ -588,8 +588,8 @@ impl Engine {
             }
             phase => {
                 // centring / re-centring: done when the averaged error stays small for a few seconds
-                let small = self.out.status.guiding.error_px.is_some_and(|e| e < (self.guide_params.deadband_px * 2.0).max(4.0));
-                if !matches!(self.guide, GuideState::Guiding(_)) {
+                let small = self.out.status.guiding.error_px.is_some_and(|e| e < (self.guide.params.deadband_px * 2.0).max(4.0));
+                if !matches!(self.guide.state, GuideState::Guiding(_)) {
                     return self.finish_flip("guiding stopped during centring".into(), self.out.status.guiding.error_px);
                 }
                 if in_view {
@@ -605,7 +605,7 @@ impl Engine {
                         let turned = f.centre.map(|c| c.1).unwrap_or(false);
                         let err = self.out.status.guiding.error_px;
                         if phase == "centring" && f.was_guiding {
-                            f.cal_gen = self.cal_generation;
+                            f.cal_gen = self.guide.cal_generation;
                             f.phase = "recalibrating";
                             self.out.status.guiding.error_px = None;
                             self.begin_calibration();

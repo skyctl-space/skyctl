@@ -423,7 +423,7 @@ impl Engine {
                 job.burst_frames = spec.frames;
                 job.burst_seconds = spec.seconds;
                 l.skip = 2;
-                self.last_exposure_change = Instant::now();
+                self.sun.last_exposure_change = Instant::now();
                 l.current = ((job.burst_no - 1) % n) as usize;
                 self.set_exposure(spec.exposure_us);
                 if let (Some(g), Some(cam)) = (spec.gain, self.cam.camera.as_mut()) {

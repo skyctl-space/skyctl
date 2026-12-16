@@ -41,7 +41,7 @@ impl Engine {
         let ctl = |id: &str| self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
         let line = json!({ "t": now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "event": kind, "detail": detail,
             "exposure_us": ctl(CTRL_EXPOSURE_US), "gain": ctl("gain"), "capture": self.out.status.capture.state,
-            "guide": match &self.guide { GuideState::Off => "off", GuideState::Calibrating(_) => "calibrating", GuideState::Guiding(_) => "guiding" },
+            "guide": match &self.guide.state { GuideState::Off => "off", GuideState::Calibrating(_) => "calibrating", GuideState::Guiding(_) => "guiding" },
             "mount_tracking": self.mnt.tracking });
         let line = self.hk.journal.append(line); // the one choke point: the journal gives the line its seq, the disk keeps the whole line
         self.hk.alog.append(path, line.to_string(), Some(20 * 1024 * 1024)); // the writer thread does the disk work

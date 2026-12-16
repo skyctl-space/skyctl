@@ -41,7 +41,7 @@ impl Engine {
                 continue;
             }
             // A Go to, a flip, a pulse or a calibration took the mount over since the press: a zero-speed command now would cut into it. The lease only ever stops its own pad move.
-            if self.goto.state.is_some() || self.flip.state.is_some() || self.pulsing || matches!(self.guide, GuideState::Calibrating(_)) {
+            if self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing || matches!(self.guide.state, GuideState::Calibrating(_)) {
                 continue;
             }
             let axis = if axis_no == 0 { Axis::Primary } else { Axis::Secondary };
@@ -118,7 +118,7 @@ impl Engine {
         self.mnt.last_pointing_read = Some(Instant::now());
         // one failed read (a slow mount that answered late) keeps the last position, whose age grows; a driver that has none reports nothing
         let t = Instant::now();
-        let moving_now = slewing || pad || self.goto.state.is_some() || self.flip.state.is_some() || self.pulsing || t < self.pulse_settle_until || self.pad.stop_watch.is_armed();
+        let moving_now = slewing || pad || self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing || t < self.guide.pulse_settle_until || self.pad.stop_watch.is_armed();
         match self.mnt.mount.as_mut().map(|m| m.equatorial()) {
             Some(Ok(p)) => { self.mnt.pointing = p.map(|p| (p, Instant::now())); self.mnt.pointing_read_moving = moving_now; }
             Some(Err(_)) => {}
@@ -158,8 +158,8 @@ impl Engine {
                     // follow it silently. A stop with no move of ours behind it is reported after a few seconds, with the mount's reason.
                     let now = Instant::now();
                     let own_stop = self.mnt.own_stop_until.is_some_and(|u| now < u);
-                    let moving = now < self.pad.manual_slew_until || self.goto.state.is_some() || self.flip.state.is_some() || self.pulsing || now < self.pulse_settle_until
-                        || matches!(self.guide, GuideState::Calibrating(_)) || own_stop;
+                    let moving = now < self.pad.manual_slew_until || self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing || now < self.guide.pulse_settle_until
+                        || matches!(self.guide.state, GuideState::Calibrating(_)) || own_stop;
                     if t == self.mnt.tracking || t || moving {
                         if t != self.mnt.tracking {
                             log::info!("mount tracking is now {}{}", if t { "on" } else { "off" }, if own_stop { " (after our own stop)" } else if moving { " (it is moving)" } else { " (changed outside SkyCtl)" });
@@ -177,7 +177,7 @@ impl Engine {
                             } else {
                                 log::info!("mount tracking is now off (changed outside SkyCtl): {}", why.as_deref().unwrap_or("no reason given"));
                                 self.event("mount_stopped_tracking", json!({ "why": why }));
-                                if !matches!(self.guide, GuideState::Off) {
+                                if !matches!(self.guide.state, GuideState::Off) {
                                     self.stop_guiding_quietly();
                                     self.out.status.error = Some(crate::msg::keyed("error.the_mount_stopped_tracking_changed_on", &[]));
                                 }
@@ -234,7 +234,7 @@ impl Engine {
         use crate::stopwatch::Verdict;
         let now = Instant::now();
         // anything of ours that moves the mount now: a stop to confirm is then void (we started a new move), and "not ours" does not apply
-        let new_motion = self.goto.state.is_some() || self.flip.state.is_some() || self.pulsing || now < self.pulse_settle_until || matches!(self.guide, GuideState::Calibrating(_));
+        let new_motion = self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing || now < self.guide.pulse_settle_until || matches!(self.guide.state, GuideState::Calibrating(_));
         if new_motion {
             self.pad.stop_watch.disarm();
         }
@@ -279,7 +279,7 @@ impl Engine {
             self.event("mount_slew_finished", json!({}));
         }
         if old.tracking.is_some() && st.tracking.is_some() && old.tracking != st.tracking {
-            self.event("mount_tracking_changed", json!({ "tracking": st.tracking, "ours": self.goto.state.is_some() || self.flip.state.is_some() || self.pulsing }));
+            self.event("mount_tracking_changed", json!({ "tracking": st.tracking, "ours": self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing }));
         }
         if old.at_home.is_some() && st.at_home.is_some() && old.at_home != st.at_home {
             self.event("mount_home_changed", json!({ "at_home": st.at_home }));
@@ -483,7 +483,7 @@ impl Engine {
         self.mnt.mount = None;
         self.mnt.tracking = false;
         self.mnt.state = MountState::default();
-        self.calibration = None;
-        self.cal_side = None;
+        self.guide.calibration = None;
+        self.guide.cal_side = None;
     }
 }

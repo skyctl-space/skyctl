@@ -95,7 +95,7 @@ impl Engine {
         let exp = ctrl.value;
         // Flats are taken with a diffuser / defocused: sun tracking is meaningless.
         self.stop_guiding_quietly();
-        self.tracker = None;
+        self.sun.tracker = None;
         self.out.status.tracking = None;
         let stem = self.new_stem("flat", name.as_deref());
         self.capture.job = Job::Flats(Box::new(Flats { stem, target, frames, phase: FlatPhase::Adjust { iter: 0, skip: 1 }, original_exposure: exp, exposure_used: exp }));
@@ -401,7 +401,7 @@ impl Engine {
         Ok(json!({ "keep_frames": enabled }))
     }
     pub(super) fn cmd_set_lost_frames(&mut self, enabled: bool) -> Reply {
-        self.save_lost = enabled;
+        self.sun.save_lost = enabled;
         crate::config::set(self.storage.config_file(), "debug", json!({ "lost_frames": enabled }))?;
         Ok(json!({}))
     }
@@ -476,7 +476,7 @@ impl Engine {
     }
     pub(super) fn cmd_set_manual_exposure(&mut self, enabled: bool) -> Reply {
         let cam_open = self.cam.camera.is_some();
-        if enabled && cam_open && (self.tracker.is_some() || !matches!(self.guide, GuideState::Off)) {
+        if enabled && cam_open && (self.sun.tracker.is_some() || !matches!(self.guide.state, GuideState::Off)) {
             return Err(crate::msg::keyed("error.tracking_and_guiding_need_the_live", &[]));
         }
         self.cam.manual_exposure = enabled && cam_open;

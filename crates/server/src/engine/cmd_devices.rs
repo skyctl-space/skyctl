@@ -43,7 +43,7 @@ impl Engine {
             // what light to expect is worked out for the setting in force (see `light_expected`). Starting them again here made a picture
             // that is dark because the Moon covers the Sun look normal at the lower exposure that is set a few seconds before third contact,
             // and the tracker then took the corona for the Sun (found by the exposure-change eclipse test, issue #134).
-            self.last_exposure_change = Instant::now();
+            self.sun.last_exposure_change = Instant::now();
         }
         if let Some(c) = self.out.status.camera.as_mut().and_then(|c| c.controls.iter_mut().find(|c| c.id == id)) {
             c.value = value.clamp(c.min, c.max);
@@ -89,8 +89,8 @@ impl Engine {
         cam.set_roi(roi).map_err(s)?;
         // The frame geometry changed: positions, flats and darks no longer line up, so tracking starts over.
         self.stop_guiding_quietly();
-        self.tracker = None;
-        self.sun_model.reset();
+        self.sun.tracker = None;
+        self.sun.model.reset();
         self.eclipse.occluder.reset();
         self.out.status.occluder = None;
         self.out.status.tracking = None;
@@ -108,8 +108,8 @@ impl Engine {
         let (modes, bayer) = (cam.binning_modes(), cam.bayer().map(|b| b.name()));
         // The frame geometry and the scale changed: positions, flats and darks no longer line up, so tracking starts over.
         self.stop_guiding_quietly();
-        self.tracker = None;
-        self.sun_model.reset();
+        self.sun.tracker = None;
+        self.sun.model.reset();
         self.eclipse.occluder.reset();
         self.out.status.occluder = None;
         self.out.status.tracking = None;
@@ -136,8 +136,8 @@ impl Engine {
         let name = cam.read_modes().get(index).map(|m| m.name.clone()).unwrap_or_default();
         // The frame size may have changed: positions, flats and darks no longer line up, so tracking starts over (as for the binning).
         self.stop_guiding_quietly();
-        self.tracker = None;
-        self.sun_model.reset();
+        self.sun.tracker = None;
+        self.sun.model.reset();
         self.eclipse.occluder.reset();
         self.out.status.occluder = None;
         self.out.status.tracking = None;
@@ -324,29 +324,29 @@ impl Engine {
         let sun = |q: &str| q == "sun_white" || q == "sun_ha";
         if p != self.out.status.profile && !(sun(p) && sun(self.out.status.profile)) {
             // another target: the radius learned for the last one does not apply
-            self.radius_samples.clear();
-            self.measured_radius = None;
-            if self.tracker.is_none() {
+            self.sun.radius_samples.clear();
+            self.sun.measured_radius = None;
+            if self.sun.tracker.is_none() {
                 // and so does the model's estimate: it would refuse a target of another size (the gates are fractions of the radius)
-                self.sun_model.reset();
+                self.sun.model.reset();
         self.eclipse.occluder.reset();
         self.out.status.occluder = None;
-        self.bright_ref = 0.0;
-        self.good_level = None;
+        self.sun.bright_ref = 0.0;
+        self.sun.good_level = None;
                 self.out.status.sun = None;
                 self.out.corona.lock().unwrap().sun = None;
             }
         }
-        if p == "other" && self.tracker.is_none() {
+        if p == "other" && self.sun.tracker.is_none() {
             // nothing is assumed about the target: the Sun's outline, mask and chips go away with the detector
-            self.sun_model.reset();
+            self.sun.model.reset();
         self.eclipse.occluder.reset();
         self.out.status.occluder = None;
             self.out.status.sun = None;
             self.out.corona.lock().unwrap().sun = None;
         }
         self.out.status.profile = p;
-        self.sun_model.set_gate_floor(model_gate_floor(p));
+        self.sun.model.set_gate_floor(model_gate_floor(p));
         self.out.peak_stretch.store(p == "planet", std::sync::atomic::Ordering::Relaxed);
         crate::config::set(self.storage.config_file(), "profile", json!(p))?;
         self.event("profile", json!({ "profile": p }));

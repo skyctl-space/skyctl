@@ -81,13 +81,13 @@ impl Engine {
         if self.cam.camera.is_none() || self.cam.last_frame.is_none() || r.last_try.elapsed() < Duration::from_secs(2) { return; }
         r.last_try = Instant::now();
         let (mode, radius, guide) = (r.mode, r.radius, r.guide);
-        if self.tracker.is_none() {
+        if self.sun.tracker.is_none() {
             if self.handle(Command::StartTracking { mode: mode.to_string(), x: None, y: None, radius }).is_err() { return; }
             self.event("tracking_resumed", json!({ "mode": mode, "after": "camera drop" }));
         }
-        if self.lost { return; }
+        if self.sun.lost { return; }
         if let Some(centre) = guide {
-            if self.calibration.is_none() || !self.mnt.tracking || self.handle(Command::StartGuiding { center: centre }).is_err() { return; }
+            if self.guide.calibration.is_none() || !self.mnt.tracking || self.handle(Command::StartGuiding { center: centre }).is_err() { return; }
             self.event("guiding_resumed", json!({ "after": "camera drop" }));
         }
         self.plan.resume_after_drop = None;

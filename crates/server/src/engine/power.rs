@@ -272,7 +272,7 @@ impl Engine {
         }
 
         // the computer is kept awake
-        let busy = recording || self.tracker.is_some() || matches!(self.guide, GuideState::Guiding(_) | GuideState::Calibrating(_));
+        let busy = recording || self.sun.tracker.is_some() || matches!(self.guide.state, GuideState::Guiding(_) | GuideState::Calibrating(_));
         let want = crate::power::want_awake(&self.power.settings.keep_awake, busy, snap.can_sleep, snap.has_lid);
         if want && self.power.awake.is_none() && now >= self.power.awake_retry {
             let taken = if self.power.override_.is_some() { Ok(crate::power::AwakeLock::fake()) } else { crate::power::AwakeLock::take("SkyCtl is recording, tracking or guiding") };

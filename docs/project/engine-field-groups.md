@@ -11,10 +11,14 @@ Grouping rule: fields that the same step functions read and write together go to
 | **18a** (done, #630) | `MountUnit` (`mnt`), `PadState` (`pad`), `PointingState` (`pointing`) | 31 | used in `mount.rs`, `cmd_mount.rs`, `goto.rs`, `flip.rs`, `pointing.rs`, `power.rs`; the mount lane of P4.6 starts here |
 | **18b** (done, #631; `SiteTime` is `SiteTimeState` in code, the name is taken by `skyctl_core`) | `SiteTimeState` (`site_time`), `FocusUnit` (`focus`), `WheelUnit` (`wheel`), `RotatorUnit` (`rotator`), `CoverUnit` (`cover`), `SolveUnit` (`solve`), `PowerUnit` (`power`) | 59 | one device or one file each (`focus.rs`, `wheel.rs`, `rotator.rs`, `cover.rs`, `solve.rs`, `power.rs`); no shared state with the hot path |
 | **18c** (done, #632; the old `goto`, `flip`, `plan` fields are `goto.state`, `flip.state`, `plan.current`) | `GotoUnit` (`goto`), `FlipUnit` (`flip`), `EclipseUnit` (`eclipse`), `PlanUnit` (`plan`), `CalLibrary` (`cal`) | 62 | the step functions of the slow paths (`flip.rs`, `goto.rs`, `eclipse.rs`, `plan.rs`, `calframes.rs`) |
-| **18d1** (this one: `CameraUnit` `cam`, `CaptureUnit` `capture`, `AfterBurstUnit` `after` (old `after` is `after.state`), `Housekeeping` `hk`, `StatusOut` `out`) and **18d2** (`GuideUnit`, `SunUnit`) | `GuideUnit` (`guide`), `SunUnit` (`sun`), `CaptureUnit` (`capture`), `AfterBurstUnit` (`after`), `CameraUnit` (`cam`), `Housekeeping` (`hk`), `StatusOut` (`out`) | 113 | the hot path (`on_frame`, `step_capture`, `publish`): last, with the most uses. May be split in two PRs (d1: camera, capture, after, housekeeping, status; d2: guide, sun) if the diff is too large to review |
+| **18d1** (done, #633: `CameraUnit` `cam`, `CaptureUnit` `capture`, `AfterBurstUnit` `after` (old `after` is `after.state`), `Housekeeping` `hk`, `StatusOut` `out`) and **18d2** (this one: `GuideUnit` `guide` (old `guide` is `guide.state`, `guide_hold` is `guide.hold`), `SunUnit` `sun`) | `GuideUnit` (`guide`), `SunUnit` (`sun`), `CaptureUnit` (`capture`), `AfterBurstUnit` (`after`), `CameraUnit` (`cam`), `Housekeeping` (`hk`), `StatusOut` (`out`) | 113 | the hot path (`on_frame`, `step_capture`, `publish`): last, with the most uses. May be split in two PRs (d1: camera, capture, after, housekeeping, status; d2: guide, sun) if the diff is too large to review |
 | stays | `storage` (one `Arc<Storage>`, read everywhere) | 1 | not a group |
 
 Existing fields that already hold a struct and have the name of a group (`pointing`, `focus`, `flip`, `goto`, `plan`, `guide`, `after`) become the group's field named for what it is (`pointing.store`, `focus.state`, ...), chosen when its PR is done. Within a group the prefix is dropped (`mount_tracking` is `mnt.tracking`).
+
+## Status: the field regrouping (PR 18) is complete
+
+With 18d2 every field of `Engine` except `storage` sits in a group (265 of 266 fields in 21 groups; `storage`, one `Arc<Storage>` read everywhere, stays on `Engine` and is not a group). The groups are in `engine/state.rs`; a step function can now take `&mut self.guide` and `&self.capture` at once.
 
 ## The table
 
