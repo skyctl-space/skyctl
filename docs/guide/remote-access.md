@@ -65,7 +65,7 @@ The box listens on a second port that only the box itself can reach (`127.0.0.1:
 
 ## Letting a Tailscale login in
 
-An Admin can list Tailscale logins and give each one a role, **Device** or **Admin** (Settings, Remote access has the list, and offers the login that signed the box in as Admin; scripts use `PUT /api/remote/identities`, see the API reference). A phone signed in to your tailnet as that login then opens the box without typing the password. A login that is not on the list gets nothing: it sees the sign-in page like anyone else, and so does a device that carries tags (it has no person). Roles are the ones above.
+An Admin can list Tailscale logins and give each one a role, **Device** or **Admin** (Settings, Remote access has the list, and offers the login that signed the box in as Admin; scripts use `PUT /api/remote/identities`, see the API reference). Every change to the list (adding a login, changing a role, taking one off) is saved the moment you make it, and the page says *The list is saved*; if the box refuses, the page shows why, keeps the row, and offers *Try saving again*. A phone signed in to your tailnet as that login then opens the box without typing the password. A login that is not on the list gets nothing: it sees the sign-in page like anyone else, and so does a device that carries tags (it has no person). Roles are the ones above.
 
 Good to know:
 

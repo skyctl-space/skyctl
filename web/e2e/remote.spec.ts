@@ -225,8 +225,10 @@ test('the logins: the one that signed the box in is offered as Admin; two roles;
   const pg = await openRemote(page, 'connected')
   const logins = pg.getByTestId('remote-identities')
   await expect(logins.getByTestId('remote-logins-none')).toBeVisible()
-  await expect(logins.getByTestId('remote-logins-save')).toBeDisabled()
+  // nothing is staged, so there is no Save button: every change is written at once
+  await expect(logins.getByTestId('remote-logins-save')).toHaveCount(0)
   await logins.getByTestId('remote-offer-owner').click()
+  await expect(logins.getByTestId('remote-logins-saved')).toBeVisible()
   await expect(logins.getByTestId('remote-login-row')).toHaveCount(1)
   await expect(logins.getByLabel(`Role of ${OWNER}`)).toHaveValue('admin')
   await expect(logins.getByTestId('remote-offer-owner')).toHaveCount(0)
@@ -239,7 +241,6 @@ test('the logins: the one that signed the box in is offered as Admin; two roles;
   await logins.getByLabel('Tailscale login').fill('friend@example.test')
   await logins.getByTestId('remote-login-add').click()
   await expect(logins.getByTestId('remote-login-row')).toHaveCount(2)
-  await logins.getByTestId('remote-logins-save').click()
   await expect(logins.getByTestId('remote-logins-saved')).toBeVisible()
   const saved = JSON.parse((await call(page, 'GET', '/remote')).text) as { identities: Record<string, string> }
   expect(saved.identities).toEqual({ [OWNER]: 'admin', 'friend@example.test': 'device' })
@@ -254,8 +255,67 @@ test('the logins: the one that signed the box in is offered as Admin; two roles;
   await shot(page, '13-sharing')
   // and removed again
   await logins.getByTestId('remote-login-row').filter({ hasText: 'friend@example.test' }).getByRole('button', { name: 'Remove' }).click()
-  await logins.getByTestId('remote-logins-save').click()
   await expect.poll(async () => Object.keys((JSON.parse((await call(page, 'GET', '/remote')).text) as { identities: object }).identities)).toEqual([OWNER])
+})
+
+test('the one-click offer of the login that signed the box in is kept on the box: it is still listed after a reload', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('status.json', statusJson({ state: 'Running', https: true }))
+  await adminPage(page)
+  let pg = await openRemote(page, 'connected')
+  // start from an empty table whatever an earlier test left
+  expect((await call(page, 'PUT', '/remote/identities', { identities: {} })).status).toBe(200)
+  await page.reload()
+  pg = await openRemote(page, 'connected')
+  await pg.getByTestId('remote-identities').getByTestId('remote-offer-owner').click()
+  // the box holds it at once, without a second button
+  await expect.poll(async () => (JSON.parse((await call(page, 'GET', '/remote')).text) as { identities: object }).identities).toEqual({ [OWNER]: 'admin' })
+  await page.reload()
+  pg = await openRemote(page, 'connected')
+  const rows = pg.getByTestId('remote-identities').getByTestId('remote-login-row')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText(OWNER)
+  await expect(pg.getByTestId('remote-identities').getByTestId('remote-logins-none')).toHaveCount(0)
+})
+
+test('a login added through the form, a role change and a removal are written at once; a refused write shows its error and keeps the row', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('status.json', statusJson({ state: 'Running', https: true }))
+  await adminPage(page)
+  await openRemote(page, 'connected')
+  expect((await call(page, 'PUT', '/remote/identities', { identities: {} })).status).toBe(200)
+  await page.reload()
+  let pg = await openRemote(page, 'connected')
+  const logins = pg.getByTestId('remote-identities')
+  const held = async () => (JSON.parse((await call(page, 'GET', '/remote')).text) as { identities: Record<string, string> }).identities
+  await logins.getByLabel('Tailscale login').fill('alice@example.test')
+  await logins.getByTestId('remote-login-add').click()
+  await expect(logins.getByTestId('remote-logins-saved')).toBeVisible()
+  await expect.poll(held).toEqual({ 'alice@example.test': 'device' })
+  await page.reload()
+  pg = await openRemote(page, 'connected')
+  const rows = pg.getByTestId('remote-identities').getByTestId('remote-login-row')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('alice@example.test')
+  // a role change is written at once
+  await pg.getByLabel('Role of alice@example.test').selectOption('admin')
+  await expect.poll(held).toEqual({ 'alice@example.test': 'admin' })
+  // a refused write: the error is written under the section and the row stays on the page, with a way to try again
+  await page.route('**/api/remote/identities', (route) => route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'Only an Admin can change this.' }) }))
+  await logins.getByLabel('Tailscale login').fill('bob@example.test')
+  await logins.getByTestId('remote-login-add').click()
+  await expect(pg.getByTestId('remote-identities')).toContainText('Only an Admin can change this.')
+  await expect(rows).toHaveCount(2)
+  await expect(pg.getByTestId('remote-logins-save')).toBeVisible()
+  expect(await held()).toEqual({ 'alice@example.test': 'admin' })
+  // the box takes it again: the retry writes it
+  await page.unroute('**/api/remote/identities')
+  await pg.getByTestId('remote-logins-save').click()
+  await expect.poll(held).toEqual({ 'alice@example.test': 'admin', 'bob@example.test': 'device' })
+  await expect(pg.getByTestId('remote-logins-save')).toHaveCount(0)
+  // and a removal is written at once
+  await rows.filter({ hasText: 'bob@example.test' }).getByRole('button', { name: 'Remove' }).click()
+  await expect.poll(held).toEqual({ 'alice@example.test': 'admin' })
 })
 
 test('Sign out of Tailscale asks first, and leaves the box signed out', async ({ page }, info) => {

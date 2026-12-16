@@ -3597,7 +3597,7 @@
   "remote.login_what": "Iniciar sesión muestra un enlace. Ábrelo en cualquier dispositivo, el teléfono es lo más fácil, y aprueba esta caja en tu cuenta de Tailscale.",
   "remote.logins_hint": "Una persona que abre la dirección remota con una cuenta de Tailscale de esta lista entra sin contraseña, con el rol que elijas. Una cuenta que no está en la lista no recibe nada de esta lista e inicia sesión con una contraseña o un código.",
   "remote.logins_none": "Todavía no hay ninguna cuenta en la lista.",
-  "remote.logins_save": "Guardar la lista",
+  "remote.logins_save": "Intentar guardar otra vez",
   "remote.logins_saved": "La lista está guardada.",
   "remote.logins_title": "Quién entra con su cuenta de Tailscale",
   "remote.logout": "Cerrar sesión de Tailscale",
