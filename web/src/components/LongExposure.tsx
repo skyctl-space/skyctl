@@ -77,12 +77,16 @@ export function ModeSwitch({ status }: { status: Status | null }) {
   const wantRef = useRef(want)
   wantRef.current = want
   const pushedAt = useRef(0)
+  const acked = useRef<{ v: boolean; at: number } | null>(null)
   const synced = useRef<string | null>(null)
   const [retry, setRetry] = useState(0)
   const camId = cameraKey(status?.camera)
   useEffect(() => {
     if (!status?.camera || have === undefined) return
-    if (have === want) { sent.current = null; pushWanted.current = false; synced.current = camId; return }
+    // The status can lag behind a push the server has just answered (#474): it still shows the mode before it, which may be the one the user pressed in the
+    // meantime. Then it is not "in agreement": the server has what the push said, and the user's press is sent.
+    const ack = acked.current && Date.now() - acked.current.at < 2500 ? acked.current.v : null
+    if (have === want && (ack === null || ack === want)) { sent.current = null; pushWanted.current = false; synced.current = camId; return }
     if (!idle) return
     // a push is on its way: what the status shows now is not the server's last word (#474); when the push is answered the page's mode is sent again
     // if the user changed it meanwhile, and the status is judged after that
@@ -102,6 +106,7 @@ export function ModeSwitch({ status }: { status: Status | null }) {
       api('PUT', '/camera/manual-exposure', { enabled: v }).then(() => {
         if (wantRef.current !== v) { send(wantRef.current); return }
         inflight.current = false
+        acked.current = { v, at: Date.now() }
         tries.current = 0; pushWanted.current = false; pushedAt.current = Date.now(); setTimeout(() => setRetry((n) => n + 1), 2600)
       }).catch((e) => {
         inflight.current = false
