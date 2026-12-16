@@ -1,3 +1,4 @@
+mount_rate_at_connect [info] guide=off capture=idle rate=solar source=unknown tracking=true
 mount_stop_retry [info] guide=off capture=idle attempt=1 error=null reply=1 since_stop_ms=#
 mount_stop_confirmed [info] guide=off capture=idle latency_ms=# retries=1
 mount_stop_retry [info] guide=off capture=idle attempt=1 error=null reply=1 since_stop_ms=#
