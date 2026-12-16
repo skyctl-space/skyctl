@@ -845,74 +845,11 @@ impl Engine {
             Command::CloseFlatCover => self.cmd_close_flat_cover(),
             Command::FlatCoverCap { open } => self.cmd_flat_cover_cap(open),
             Command::FlatCoverLight { on, brightness } => self.cmd_flat_cover_light(on, brightness),
-            Command::ListFocusers => {
-                let mut list = vec![];
-                for d in &self.focuser_drivers {
-                    match d.enumerate() {
-                        Ok(f) => list.extend(f),
-                        Err(e) => log::debug!("focuser driver {}: {e}", d.name()),
-                    }
-                }
-                Ok(json!(list))
-            }
-            Command::OpenFocuser { driver, id } => {
-                self.close_focuser();
-                self.open_focuser(&driver, &id)?;
-                if driver != "simulator" {
-                    self.startup.focuser = Some((driver, id));
-                    self.save_startup();
-                }
-                Ok(json!({}))
-            }
-            Command::CloseFocuser => {
-                self.close_focuser();
-                self.startup.focuser = None; // closing on purpose: do not reopen it by itself
-                self.save_startup();
-                Ok(json!({}))
-            }
-            Command::FocuserSavePosition => {
-                let name = self.setups.active.clone().ok_or("no optical setup is active: choose or save one first (More, Optical setup)")?;
-                let f = self.focuser.as_mut().ok_or("no focuser open")?;
-                let pos = f.dev.state().map_err(s)?.position;
-                let mut next = self.setups.clone();
-                next.set_focuser_position(&name, pos)?;
-                next.persist(self.storage.config_file())?;
-                self.setups = next;
-                self.event("focuser_position_saved", json!({ "setup": name, "position": pos }));
-                self.refresh_focuser_status();
-                self.publish();
-                Ok(json!({ "setup": name, "position": pos }))
-            }
-            Command::AutofocusStart { span, points, bursts } => {
-                self.require_no_recording("autofocus does not start")?;
-                if self.autofocus.is_some() { return Err(crate::msg::keyed("error.autofocus_is_already_running", &[])); }
-                if self.camera.is_none() { return Err(crate::msg::keyed("error.no_camera_open_autofocus_judges_the", &[])); }
-                let f = self.focuser.as_mut().ok_or("no focuser open")?;
-                if f.state.hand_control { return Err(crate::msg::keyed("error.the_focuser_is_being_turned_by", &[])); }
-                let span = span.unwrap_or(400).clamp(20, 5000);
-                let n = points.unwrap_or(9).clamp(5, 21) as usize;
-                let pos = f.dev.state().map_err(s)?.position;
-                let lo = pos.saturating_sub(span);
-                let hi = (pos + span).min(f.settings.max_step);
-                if hi <= lo { return Err(crate::msg::keyed("error.there_is_no_room_to_sweep", &[])); }
-                let mut plan: Vec<u32> = (0..n).map(|i| lo + ((hi - lo) as f64 * i as f64 / (n - 1) as f64).round() as u32).collect();
-                plan.dedup();
-                let margin = f.settings.backlash.max(100);
-                let mut moves = std::collections::VecDeque::new();
-                if lo > 0 { moves.push_back(lo.saturating_sub(margin)); }
-                moves.push_back(plan[0]);
-                if self.focus.is_none() {
-                    let now = Instant::now();
-                    self.focus = Some(FocusState { started: now, last_scored: now - Duration::from_secs(1), burst_started: now, burst: vec![], live: None, history: vec![], window: None });
-                    self.status.focus = FocusStatus { enabled: true, ..Default::default() };
-                }
-                self.event("autofocus_start", json!({ "from": pos, "lo": plan[0], "hi": plan[plan.len() - 1], "points": plan.len() }));
-                self.autofocus = Some(AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Moving, moves, points: vec![], t0: 0.0, phase_since: Instant::now(), best: None, message: "Moving to the start of the sweep".into(), bursts: bursts.map_or(AF_BURSTS, |b| (b as usize).clamp(1, 12)) });
-                self.autofocus_result = None;
-                self.refresh_focuser_status();
-                self.publish();
-                Ok(json!({}))
-            }
+            Command::ListFocusers => self.cmd_list_focusers(),
+            Command::OpenFocuser { driver, id } => self.cmd_open_focuser(driver, id),
+            Command::CloseFocuser => self.cmd_close_focuser(),
+            Command::FocuserSavePosition => self.cmd_focuser_save_position(),
+            Command::AutofocusStart { span, points, bursts } => self.cmd_autofocus_start(span, points, bursts),
             Command::SetEclipse { mode, trace } => {
                 if let Some(m) = mode {
                     self.eclipse_mode = match m.as_str() { "auto" => "auto", "off" => "off", "force" => "force", _ => return Err(crate::msg::keyed("error.the_eclipse_mode_is_auto_off", &[])) };
@@ -1010,62 +947,10 @@ impl Engine {
                     None => json!({ "found": false, "searched_days": days, "now": now }),
                 })
             }
-            Command::AutofocusStop => {
-                if self.autofocus.is_none() { return Err(crate::msg::keyed("error.autofocus_is_not_running", &[])); }
-                self.finish_autofocus("stopped", "Stopped; the focuser stays where it is.");
-                if let Some(f) = self.focuser.as_mut() { let _ = f.dev.halt(); f.target = None; }
-                Ok(json!({}))
-            }
-            Command::FocuserMove { to, by } => {
-                self.require_no_recording("the focuser does not move")?;
-                if self.autofocus.is_some() { return Err(crate::msg::keyed("error.autofocus_is_running_stop_it_first", &[])); }
-                let f = self.focuser.as_mut().ok_or("no focuser open")?;
-                if f.state.hand_control { return Err(crate::msg::keyed("error.the_focuser_is_being_turned_by", &[])); }
-                let from = f.dev.state().map_err(s)?.position;
-                let target = match (to, by) {
-                    (Some(t), None) => t,
-                    (None, Some(b)) => (from as i64 + b as i64).clamp(0, f.settings.max_step as i64) as u32,
-                    _ => return Err(crate::msg::keyed("error.say_where_to_to_or_how", &[])),
-                };
-                f.dev.move_to(target).map_err(s)?;
-                f.target = Some(target);
-                f.state.moving = true;
-                self.event("focuser_move", json!({ "from": from, "to": target }));
-                self.last_focuser_poll = Instant::now() - Duration::from_secs(10);
-                self.refresh_focuser_status();
-                Ok(json!({ "from": from, "target": target }))
-            }
-            Command::FocuserHalt => {
-                if self.autofocus.is_some() { self.finish_autofocus("stopped", "Stopped; the focuser stays where it is."); }
-                let f = self.focuser.as_mut().ok_or("no focuser open")?;
-                f.dev.halt().map_err(s)?;
-                let (target, near) = (f.target.take(), f.state.position);
-                self.event("focuser_halt", json!({ "target": target, "position": near }));
-                self.last_focuser_poll = Instant::now() - Duration::from_secs(10);
-                Ok(json!({}))
-            }
-            Command::FocuserSettings { max_step, backlash, reverse, beep, position } => {
-                if position.is_some() { self.require_no_recording("a new zero is not set")?; }
-                let f = self.focuser.as_mut().ok_or("no focuser open")?;
-                let mut want = f.settings;
-                if let Some(v) = max_step { want.max_step = v; }
-                if let Some(v) = backlash { want.backlash = v; }
-                if let Some(v) = reverse { want.reverse = v; }
-                if let Some(v) = beep { want.beep = v; }
-                if want != f.settings {
-                    f.dev.set_settings(&want).map_err(s)?;
-                    f.settings = f.dev.settings().map_err(s)?;
-                }
-                if let Some(p) = position {
-                    f.dev.set_position(p).map_err(s)?;
-                    self.event("focuser_zero", json!({ "position": p }));
-                }
-                self.last_focuser_poll = Instant::now() - Duration::from_secs(10);
-                self.poll_focuser();
-                self.refresh_focuser_status(); // the settings changed even when the position did not
-                self.publish();
-                Ok(json!({}))
-            }
+            Command::AutofocusStop => self.cmd_autofocus_stop(),
+            Command::FocuserMove { to, by } => self.cmd_focuser_move(to, by),
+            Command::FocuserHalt => self.cmd_focuser_halt(),
+            Command::FocuserSettings { max_step, backlash, reverse, beep, position } => self.cmd_focuser_settings(max_step, backlash, reverse, beep, position),
             Command::OpenCamera { driver, id } => self.cmd_open_camera(driver, id),
             Command::CloseCamera => self.cmd_close_camera(),
             Command::SetControl { id, value } => self.cmd_set_control(id, value),
