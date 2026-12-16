@@ -357,7 +357,7 @@ impl Engine {
         self.require_not_parked()?;
         let can = self.mnt.mount.as_ref().ok_or("no mount connected")?.can_sync();
         if !can { return Err(crate::msg::keyed("error.this_mount_s_driver_cannot_sync", &[])); }
-        if self.goto.is_some() || self.flip.is_some() || self.mnt.state.slewing == Some(true) || Instant::now() < self.pad.manual_slew_until {
+        if self.goto.state.is_some() || self.flip.state.is_some() || self.mnt.state.slewing == Some(true) || Instant::now() < self.pad.manual_slew_until {
             return Err(crate::msg::keyed("error.the_mount_is_moving_sync_when", &[]));
         }
         let sol = self.solve.last.as_ref().ok_or("solve the picture first")?;

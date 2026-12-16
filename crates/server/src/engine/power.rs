@@ -325,7 +325,7 @@ impl Engine {
         if self.mnt.mount.is_none() {
             return;
         }
-        if self.flip.is_some() || self.goto.is_some() {
+        if self.flip.state.is_some() || self.goto.state.is_some() {
             self.status.error = Some(crate::msg::keyed("error.the_recording_finished_but_a_flip", &[]));
             return;
         }

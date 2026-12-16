@@ -18,14 +18,14 @@ impl Engine {
     /// now, and the dark and flat the recorder would choose (the same `catalog::choose` it uses for every burst).
     pub(super) fn calibration_library(&self) -> Value {
         let root = self.data_dir();
-        let Some(now) = self.cal_key() else { return json!({ "camera": null, "files": [], "dark": null, "flat": null, "keep_frames": self.keep_cal_frames }) };
+        let Some(now) = self.cal_key() else { return json!({ "camera": null, "files": [], "dark": null, "flat": null, "keep_frames": self.cal.keep_frames }) };
         let lib: Vec<_> = self.scan_library().into_iter().filter(|f| f.key.camera == now.camera).collect();
         // the dark and flat the recorder applies, under the plan of this camera and profile (`catalog::choose_all`); `auto` is the plain best fit
         let plans = self.calibration_plans();
         let (d, f, fd) = crate::catalog::choose_all(&lib, &now, &plans, self.status.profile);
         let pick = |c: crate::catalog::Choice| json!({ "file": c.file, "match": c.quality, "differs": c.differs, "chosen": c.chosen });
         let (dark, flat, flat_dark) = (pick(d), pick(f), pick(fd));
-        let live = { let s = self.flat.lock().unwrap(); (s.dark_name.clone(), s.name.clone()) };
+        let live = { let s = self.cal.flat.lock().unwrap(); (s.dark_name.clone(), s.name.clone()) };
         let mut files: Vec<Value> = lib
             .iter()
             .map(|f| {
@@ -56,7 +56,7 @@ impl Engine {
             })
             .collect();
         files.sort_by(|a, b| b["written_utc"].as_str().cmp(&a["written_utc"].as_str()));
-        json!({ "camera": now.camera, "settings": now, "dark": dark, "flat": flat, "flat_dark": flat_dark, "plan": plans.to_json(&now.camera, self.status.profile), "files": files, "keep_frames": self.keep_cal_frames })
+        json!({ "camera": now.camera, "settings": now, "dark": dark, "flat": flat, "flat_dark": flat_dark, "plan": plans.to_json(&now.camera, self.status.profile), "files": files, "keep_frames": self.cal.keep_frames })
     }
 
     /// What the person decided the recorder applies (`PUT /api/calibration/plan`, kept in the settings file): read fresh, the file is small and a burst ends rarely.
@@ -91,11 +91,11 @@ impl Engine {
 
     /// The settings a master was taken with, from its note (cached; `None` for a master from before the key was written).
     pub(super) fn master_key(&mut self, rel: &str) -> Option<crate::calkey::CalKey> {
-        if let Some(k) = self.master_keys.get(rel) {
+        if let Some(k) = self.cal.master_keys.get(rel) {
             return Some(k.clone());
         }
         let k = crate::calkey::read_from_note(&self.master_note(rel)?)?;
-        self.master_keys.insert(rel.to_string(), k.clone());
+        self.cal.master_keys.insert(rel.to_string(), k.clone());
         Some(k)
     }
 
@@ -108,8 +108,8 @@ impl Engine {
         let (key, name) = (format!("{}/{}", cs.driver, cs.id), cs.name.clone());
         // a different camera that takes over the same driver and id (a 2600MC after a 533MC, both "asi/0") is a different camera: its live masters go too
         let ident = format!("{key} ({name})");
-        if self.cal_camera.as_deref() != Some(ident.as_str()) {
-            let mut s = self.flat.lock().unwrap();
+        if self.cal.camera.as_deref() != Some(ident.as_str()) {
+            let mut s = self.cal.flat.lock().unwrap();
             s.field = None;
             s.name = None;
             s.flat_dark_name = None;
@@ -118,8 +118,8 @@ impl Engine {
             s.dark_exposure_us = None;
             s.dark_gain = None;
             drop(s);
-            self.pending_cal.clear();
-            self.cal_camera = Some(ident);
+            self.cal.pending.clear();
+            self.cal.camera = Some(ident);
         }
         let cfg = crate::config::read(self.storage.config_file());
         let saved = cfg.get("calibration").and_then(|c| c.get(&key)).cloned();
@@ -162,17 +162,17 @@ impl Engine {
     pub(super) fn try_load_master(&mut self, mut p: PendingCal, key: &str) {
         let res = if p.kind == "flat" {
             let fd = self.flat_dark_png_for(&p.rel);
-            load_flat(&self.storage, &self.flat, &p.rel, p.enabled, fd.as_deref())
+            load_flat(&self.storage, &self.cal.flat, &p.rel, p.enabled, fd.as_deref())
         } else {
-            load_dark(&self.storage, &self.flat, &p.rel, p.enabled, p.exposure_us, p.gain)
+            load_dark(&self.storage, &self.cal.flat, &p.rel, p.enabled, p.exposure_us, p.gain)
         };
         let label = p.kind;
-        let was = self.pending_cal.iter().position(|q| q.kind == p.kind);
+        let was = self.cal.pending.iter().position(|q| q.kind == p.kind);
         match res {
             Ok(()) => {
                 log::info!("{label}: loaded {} for {key}", p.rel);
                 if let Some(i) = was {
-                    self.pending_cal.remove(i);
+                    self.cal.pending.remove(i);
                     self.notice_key("info", "notice.your_was_loaded", &[("label", label.to_string()), ("rel", p.rel.to_string())]);
                     self.event("calibration_loaded", json!({ "kind": label, "master": p.rel, "camera": key }));
                 }
@@ -181,20 +181,20 @@ impl Engine {
                 p.why = e;
                 p.absent = crate::calstore::master_absent(&self.storage.dir(), &p.rel);
                 // a live master of this kind that is the one named is not missing anything
-                let live_same = { let s = self.flat.lock().unwrap(); if p.kind == "flat" { s.name.as_deref() == Some(p.rel.as_str()) } else { s.dark_name.as_deref() == Some(p.rel.as_str()) } };
+                let live_same = { let s = self.cal.flat.lock().unwrap(); if p.kind == "flat" { s.name.as_deref() == Some(p.rel.as_str()) } else { s.dark_name.as_deref() == Some(p.rel.as_str()) } };
                 if live_same {
-                    if let Some(i) = was { self.pending_cal.remove(i); }
+                    if let Some(i) = was { self.cal.pending.remove(i); }
                     return;
                 }
-                let told = was.map_or(false, |i| self.pending_cal[i].rel == p.rel && self.pending_cal[i].why == p.why);
-                if let Some(i) = was { self.pending_cal.remove(i); }
+                let told = was.map_or(false, |i| self.cal.pending[i].rel == p.rel && self.cal.pending[i].why == p.why);
+                if let Some(i) = was { self.cal.pending.remove(i); }
                 if !told {
                     log::warn!("{label}: cannot load {}: {}", p.rel, p.why);
                     // a file that is not there (a new drive) is a calm state on the darks and flats line; a file that is there and cannot be read warns
                     if !p.absent { self.notice_key("warning", "notice.your_could_not_be_loaded_it", &[("label", label.to_string()), ("why", p.why.to_string())]); }
                     self.event("calibration_load_failed", json!({ "kind": label, "master": p.rel, "camera": key, "why": p.why }));
                 }
-                self.pending_cal.push(p);
+                self.cal.pending.push(p);
             }
         }
     }
@@ -202,12 +202,12 @@ impl Engine {
     /// Tries the saved masters that could not be read again, every 5 seconds while any is pending (a stat of a missing file is cheap), so a drive
     /// that comes back is noticed within seconds.
     pub(super) fn retry_calibration(&mut self) {
-        if self.pending_cal.is_empty() || self.pending_cal_at.elapsed() < Duration::from_secs(5) {
+        if self.cal.pending.is_empty() || self.cal.pending_at.elapsed() < Duration::from_secs(5) {
             return;
         }
-        self.pending_cal_at = Instant::now();
-        let Some(key) = self.cal_camera.clone() else { return };
-        let todo: Vec<PendingCal> = self.pending_cal.iter().map(|p| PendingCal { kind: p.kind, rel: p.rel.clone(), enabled: p.enabled, exposure_us: p.exposure_us, gain: p.gain, ..Default::default() }).collect();
+        self.cal.pending_at = Instant::now();
+        let Some(key) = self.cal.camera.clone() else { return };
+        let todo: Vec<PendingCal> = self.cal.pending.iter().map(|p| PendingCal { kind: p.kind, rel: p.rel.clone(), enabled: p.enabled, exposure_us: p.exposure_us, gain: p.gain, ..Default::default() }).collect();
         for p in todo {
             self.try_load_master(p, &key);
         }
@@ -239,7 +239,7 @@ impl Engine {
             Ok(m) => {
                 // journal (ADR 0054): the master is saved and read back; the file's name and the settings it was taken with, never a path
                 self.event("calibration_saved", json!({ "kind": what.replace(' ', "_"), "frames": frames, "interrupted": interrupted, "master": m.file_name().map(|n| n.to_string_lossy().to_string()), "settings": self.cal_key() }));
-                let keep = self.keep_cal_frames;
+                let keep = self.cal.keep_frames;
                 crate::calmaster::mark_note(stem, m, keep || !ser.exists());
                 if keep {
                     return false;
@@ -264,7 +264,7 @@ impl Engine {
         match skyctl_capture::FlatField::from_master(master) {
             Ok(ff) => {
                 {
-                    let mut s = self.flat.lock().unwrap();
+                    let mut s = self.cal.flat.lock().unwrap();
                     s.field = Some(std::sync::Arc::new(ff));
                     s.enabled = true;
                     s.name = Some(rel_png);
@@ -291,13 +291,13 @@ impl Engine {
 
     /// Rebuilds the live view's flat with the flat dark the library has for it now (after a flat dark was taken or a flat installed).
     pub(super) fn refresh_flat_dark(&mut self) {
-        let (name, enabled) = { let s = self.flat.lock().unwrap(); (s.name.clone(), s.enabled) };
+        let (name, enabled) = { let s = self.cal.flat.lock().unwrap(); (s.name.clone(), s.enabled) };
         let Some(name) = name else { return };
         let fd = self.flat_dark_png_for(&name);
-        if fd == self.flat.lock().unwrap().flat_dark_name {
+        if fd == self.cal.flat.lock().unwrap().flat_dark_name {
             return;
         }
-        if let Err(e) = load_flat(&self.storage, &self.flat, &name, enabled, fd.as_deref()) {
+        if let Err(e) = load_flat(&self.storage, &self.cal.flat, &name, enabled, fd.as_deref()) {
             log::warn!("flat: cannot rebuild {name} with its flat dark: {e}");
         }
     }
@@ -318,7 +318,7 @@ impl Engine {
     pub(super) fn save_flat_choice(&self) {
         let Some(cs) = self.status.camera.as_ref() else { return };
         let key = format!("{}/{}", cs.driver, cs.id);
-        let s = self.flat.lock().unwrap();
+        let s = self.cal.flat.lock().unwrap();
         let mut cfg = crate::config::read(self.storage.config_file()).get("calibration").and_then(|v| v.as_object().cloned()).unwrap_or_default();
         let mut entry = cfg.get(&key).and_then(|v| v.as_object().cloned()).unwrap_or_default();
         if let Some(name) = &s.name {
@@ -456,7 +456,7 @@ impl Engine {
             return;
         }
         let empty = written.unwrap_or(0) == 0 && n == 0;
-        if self.keep_cal_frames && !empty {
+        if self.cal.keep_frames && !empty {
             self.notice_key("info", "notice.the_run_was_stopped_after_frames", &[("what", crate::msg::term_word(&what)), ("n", n.to_string())]);
             return;
         }

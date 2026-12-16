@@ -27,7 +27,7 @@ pub(super) const GOTO_RESIDUAL_LIMIT_ARCSEC: f64 = 7200.0;
 impl Engine {
     /// Follows a GoTo: once the mount has slewed and stopped, switch solar tracking on (the point of "Go to Sun").
     pub(super) fn step_goto(&mut self) {
-        let (started, moved, rate, target) = match self.goto.as_mut() {
+        let (started, moved, rate, target) = match self.goto.state.as_mut() {
             Some(g) if g.last_check.elapsed() >= Duration::from_secs(1) => {
                 g.last_check = Instant::now();
                 (g.started, g.moved, g.rate, g.target)
@@ -35,16 +35,16 @@ impl Engine {
             _ => return,
         };
         let Some(m) = self.mnt.mount.as_mut() else {
-            self.goto = None;
+            self.goto.state = None;
             return;
         };
         let Ok(st) = m.state() else { return };
         let moved = moved || st.slewing == Some(true);
-        if let Some(g) = self.goto.as_mut() {
+        if let Some(g) = self.goto.state.as_mut() {
             g.moved = moved;
         }
         if started.elapsed() > Duration::from_secs(300) {
-            self.goto = None;
+            self.goto.state = None;
             self.status.error = Some(crate::msg::keyed("error.the_goto_did_not_finish_within", &[]));
             return;
         }
@@ -53,8 +53,8 @@ impl Engine {
                 self.publish(); // the card on the picture shows the second step
                 return;
             }
-            let Some(m) = self.mnt.mount.as_mut() else { self.goto = None; return };
-            self.goto = None;
+            let Some(m) = self.mnt.mount.as_mut() else { self.goto.state = None; return };
+            self.goto.state = None;
             let r = m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true));
             match r {
                 Ok(()) => {
@@ -77,7 +77,7 @@ impl Engine {
     /// It corrects the target's motion and a mount that stopped short; it cannot correct the mount's pointing model, since the same coordinates
     /// give the same landing.
     pub(super) fn goto_second_look(&mut self) -> bool {
-        let Some((body, attempt, target)) = self.goto.as_ref().and_then(|g| g.body.map(|b| (b, g.attempt, g.target))) else { return false };
+        let Some((body, attempt, target)) = self.goto.state.as_ref().and_then(|g| g.body.map(|b| (b, g.attempt, g.target))) else { return false };
         let Some(site) = self.site_time.site else { return false };
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let (ra, dec) = skyctl_tracking::bodies::equatorial(body, now, site.latitude, site.longitude);
@@ -88,7 +88,7 @@ impl Engine {
         let sent = resend && m.goto_equatorial(ra, dec).is_ok();
         if sent {
             self.mnt.tracking = false;
-            if let Some(g) = self.goto.as_mut() {
+            if let Some(g) = self.goto.state.as_mut() {
                 g.attempt += 1;
                 g.to = (ra, dec);
                 g.moved = false;

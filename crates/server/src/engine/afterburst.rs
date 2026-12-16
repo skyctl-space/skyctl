@@ -219,8 +219,8 @@ impl Engine {
             // only when the library holds masters for this camera at all: with none, nothing was expected
             if !why.is_empty() {
                 uncalibrated = Some(why.join("; "));
-            } else if !self.no_library_noted && !lib.iter().any(|f| f.key.camera == k.camera) {
-                self.no_library_noted = true;
+            } else if !self.cal.no_library_noted && !lib.iter().any(|f| f.key.camera == k.camera) {
+                self.cal.no_library_noted = true;
                 self.notice_key("info", "notice.stacks_are_made_without_a_dark", &[]);
             }
             v
@@ -322,8 +322,8 @@ impl Engine {
             self.last_stack_note = Some(format!("{output} ({} of {} frames, {secs:.1} s)", v["kept"], v["frames"]));
             self.event("stack_done", json!({ "burst": j.rel, "output": output, "seconds": secs, "frames": j.count, "mode": j.mode.id(), "calibration": j.uncalibrated.as_deref().map_or("applied".to_string(), |w| format!("not applied: {w}")) }));
             if let Some(w) = &j.uncalibrated {
-                if self.uncalibrated_warned.get(w).map_or(true, |t| t.elapsed() >= Duration::from_secs(600)) {
-                    self.uncalibrated_warned.insert(w.clone(), Instant::now());
+                if self.cal.uncalibrated_warned.get(w).map_or(true, |t| t.elapsed() >= Duration::from_secs(600)) {
+                    self.cal.uncalibrated_warned.insert(w.clone(), Instant::now());
                     self.notice_key("warning", "notice.stacks_are_being_made_without_a", &[("w", w.to_string())]);
                 }
             }

@@ -30,8 +30,8 @@ impl Engine {
     /// Only for the Sun's profiles, with the whole disc in the frame (a disc cut by the frame has no bite), and only when the Moon's size is
     /// known: its apparent radius over the Sun's from the ephemeris (the simulator says its own).
     pub(super) fn update_occluder(&mut self, frame: &Frame, loc: Option<&SunLocation>, now: Instant) {
-        if self.eclipse_mode == "off" { return; }
-        if !matches!(self.status.profile, "sun_ha" | "sun_white") && !(self.eclipse_mode == "force" && self.status.profile != "planet") { return; }
+        if self.eclipse.mode == "off" { return; }
+        if !matches!(self.status.profile, "sun_ha" | "sun_white") && !(self.eclipse.mode == "force" && self.status.profile != "planet") { return; }
         // The Sun's place and size for this: the model's (or the optics'), never the detector's own area radius, which for a thin crescent is
         // the radius of the crescent and puts the Moon at the wrong size. Without either there is nothing to compare the frame with.
         let sun = match (self.sun_model.current(), self.radius_hint()) {
@@ -61,21 +61,21 @@ impl Engine {
         // The whole disc lit and nothing across it counts towards the end of the eclipse. The detector's area radius of a whole disc is a little under
         // the optics' (limb darkening, the threshold): a tenth under still counts; a crescent's (under 70 percent) does not
         // (each detection counts once, and only a recent one: the detector does not run on the frame of every Moon fit)
-        if let Some(d) = self.last_detect.as_mut() {
-            if !d.3 && d.0.elapsed() < Duration::from_secs(3) && meas.is_none() && !d.1 && d.2 >= 0.9 * radius { self.occluder.whole_sun_seen(); d.3 = true; }
+        if let Some(d) = self.eclipse.last_detect.as_mut() {
+            if !d.3 && d.0.elapsed() < Duration::from_secs(3) && meas.is_none() && !d.1 && d.2 >= 0.9 * radius { self.eclipse.occluder.whole_sun_seen(); d.3 = true; }
         }
-        self.occluder.update(now, meas);
+        self.eclipse.occluder.update(now, meas);
         // The model's own prediction says the Moon has left: further from the Sun than the two discs could touch (with a margin for its error).
         // Independent of the detector seeing the whole Sun three times, which a slow machine or a noisy frame can delay.
-        if let Some((p, r)) = self.occluder.predict(now) {
-            if p.len() > 1.5 * (radius + r) { self.occluder.reset(); }
+        if let Some((p, r)) = self.eclipse.occluder.predict(now) {
+            if p.len() > 1.5 * (radius + r) { self.eclipse.occluder.reset(); }
         }
     }
 
     /// The Moon's disc in picture coordinates: the Sun model's place plus the Moon's place against the Sun.
     pub(super) fn refresh_occluder_status(&mut self, now: Instant) {
-        self.status.occluder = match (self.status.sun, self.occluder.current(now)) {
-            (Some(s), Some(o)) if self.eclipse_mode != "off" && (matches!(self.status.profile, "sun_ha" | "sun_white") || (self.eclipse_mode == "force" && self.status.profile != "planet")) => Some(crate::status::OccluderStatus { x: s.pos.x + o.offset.x, y: s.pos.y + o.offset.y, r: o.radius, predicted: o.predicted }),
+        self.status.occluder = match (self.status.sun, self.eclipse.occluder.current(now)) {
+            (Some(s), Some(o)) if self.eclipse.mode != "off" && (matches!(self.status.profile, "sun_ha" | "sun_white") || (self.eclipse.mode == "force" && self.status.profile != "planet")) => Some(crate::status::OccluderStatus { x: s.pos.x + o.offset.x, y: s.pos.y + o.offset.y, r: o.radius, predicted: o.predicted }),
             _ => None,
         };
     }
@@ -84,7 +84,7 @@ impl Engine {
     /// on (when the site is known), the picture says whether the Moon is across the Sun. The ephemeris never switches the Moon model off (a wrong
     /// clock or site must not hide a real eclipse); it adds a warning when the two disagree.
     pub(super) fn refresh_eclipse_status(&mut self, now: Instant) {
-        if self.eclipse_mode == "off" {
+        if self.eclipse.mode == "off" {
             self.status.eclipse = None;
             self.eclipse_trace_tick(now, "none");
             return;
@@ -95,7 +95,7 @@ impl Engine {
             self.site_time.site.map(|s| skyctl_tracking::eclipse::forecast(unix, s.latitude, s.longitude))
         } else { None };
         let seen = self.status.occluder.zip(self.status.sun);
-        let since = self.occluder.since_measured(now).map(|d| d.as_secs_f64());
+        let since = self.eclipse.occluder.since_measured(now).map(|d| d.as_secs_f64());
         let measured = seen.map(|(o, s)| skyctl_tracking::eclipse::overlap_fraction((o.x - s.pos.x).hypot(o.y - s.pos.y), s.radius, o.r));
         let state = match (seen, fc) {
             (Some(_), _) if since.is_some_and(|t| t > 5.0) => "carried",
@@ -114,10 +114,10 @@ impl Engine {
         };
         self.eclipse_trace_tick(now, state);
         let logged = (state, warning.is_some());
-        if logged != self.eclipse_logged {
-            let from = self.eclipse_logged.0;
-            self.eclipse_logged = logged;
-            if state != "none" { self.keyframe_due = Some(match (from, state) { ("none" | "possible", "partial") => "first contact seen", (_, "annular") => "the ring: the Moon is inside the Sun", (_, "carried") => "the Moon is carried on", ("carried", _) => "the Moon is measured again", _ => "the state changed" }); }
+        if logged != self.eclipse.logged {
+            let from = self.eclipse.logged.0;
+            self.eclipse.logged = logged;
+            if state != "none" { self.eclipse.keyframe_due = Some(match (from, state) { ("none" | "possible", "partial") => "first contact seen", (_, "annular") => "the ring: the Moon is inside the Sun", (_, "carried") => "the Moon is carried on", ("carried", _) => "the Moon is measured again", _ => "the state changed" }); }
             self.event("eclipse_state", json!({ "from": from, "to": state, "separation_deg": fc.map(|f| f.separation_deg), "expected_obscuration": fc.map(|f| f.obscuration), "measured_obscuration": measured, "carried_s": since, "warning": warning, "site_known": self.site_time.site.is_some() }));
         }
     }
@@ -126,30 +126,30 @@ impl Engine {
     /// over. A session log the owner started is left alone. The trace is a post-mortem for a unique event, so it is on unless switched off.
     pub(super) fn eclipse_trace_tick(&mut self, now: Instant, state: &str) {
         if state != "none" {
-            self.trace_idle_since = None;
-            if self.eclipse_trace && !self.slog.enabled() && !self.trace_failed {
+            self.eclipse.trace_idle_since = None;
+            if self.eclipse.trace && !self.slog.enabled() && !self.eclipse.trace_failed {
                 let dir = self.storage.dir().join("logs");
                 match self.slog.start(&dir, Some(5.0)) {
                     Ok(()) => {
-                        self.trace_by_us = true;
+                        self.eclipse.trace_by_us = true;
                         self.event("eclipse_trace_started", json!({ "state": state, "file": self.slog.file_name() }));
                         self.notice_key("info", "notice.an_eclipse_is_possible_collecting_a", &[]);
                     }
                     Err(e) => {
-                        self.trace_failed = true;
+                        self.eclipse.trace_failed = true;
                         self.notice_key("warning", "notice.the_eclipse_trace_could_not_start", &[("e", e.to_string())]);
                     }
                 }
             }
         } else {
-            self.trace_failed = false;
-            if self.trace_by_us {
-                let since = *self.trace_idle_since.get_or_insert(now);
+            self.eclipse.trace_failed = false;
+            if self.eclipse.trace_by_us {
+                let since = *self.eclipse.trace_idle_since.get_or_insert(now);
                 if now.duration_since(since) > Duration::from_secs(300) {
                     self.slog.stop();
-                    self.trace_by_us = false;
-                    self.trace_idle_since = None;
-                    self.event("eclipse_trace_stopped", json!({ "keyframes": self.eclipse_keyframes }));
+                    self.eclipse.trace_by_us = false;
+                    self.eclipse.trace_idle_since = None;
+                    self.event("eclipse_trace_stopped", json!({ "keyframes": self.eclipse.keyframes }));
                 }
             }
         }
@@ -157,7 +157,7 @@ impl Engine {
     }
 
     pub(super) fn refresh_eclipse_settings(&mut self) {
-        let s = EclipseSettings { mode: self.eclipse_mode, trace: self.eclipse_trace, trace_running: self.slog.enabled() && (self.trace_by_us || self.status.eclipse.is_some()), keyframes: self.eclipse_keyframes };
+        let s = EclipseSettings { mode: self.eclipse.mode, trace: self.eclipse.trace, trace_running: self.slog.enabled() && (self.eclipse.trace_by_us || self.status.eclipse.is_some()), keyframes: self.eclipse.keyframes };
         if self.status.eclipse_settings != s { self.status.eclipse_settings = s; }
     }
 
@@ -168,7 +168,7 @@ impl Engine {
 
     /// Plays the rehearsed eclipse: sets the simulated Moon's place from the wall clock, and ends it when the Moon has gone.
     pub(super) fn step_rehearsal(&mut self) {
-        let Some(r) = self.rehearsal.as_ref() else { return };
+        let Some(r) = self.eclipse.rehearsal.as_ref() else { return };
         if !self.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") || self.camera.is_none() {
             self.end_rehearsal("the simulated camera was closed");
             return;
@@ -193,8 +193,8 @@ impl Engine {
         if changed {
             if let Some(cam) = self.camera.as_mut() { let _ = cam.set_control("sim_eclipse", progress); }
         }
-        let want_status = self.rehearsal.as_ref().is_some_and(|r| r.last_status.elapsed() >= Duration::from_secs(1));
-        if let Some(r) = self.rehearsal.as_mut() {
+        let want_status = self.eclipse.rehearsal.as_ref().is_some_and(|r| r.last_status.elapsed() >= Duration::from_secs(1));
+        if let Some(r) = self.eclipse.rehearsal.as_mut() {
             if changed { r.last_progress = progress; }
             if want_status { r.last_status = Instant::now(); }
         }
@@ -205,7 +205,7 @@ impl Engine {
     }
 
     pub(super) fn end_rehearsal(&mut self, why: &str) {
-        if self.rehearsal.take().is_some() {
+        if self.eclipse.rehearsal.take().is_some() {
             if let Some(cam) = self.camera.as_mut() {
                 let _ = cam.set_control("sim_eclipse", 0.0);
                 let _ = cam.set_control("sim_eclipse_miss", 0.0);

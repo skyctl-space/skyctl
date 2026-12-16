@@ -153,3 +153,119 @@ pub(super) struct PowerUnit {
     pub(super) awake_error: Option<String>,
     pub(super) sig: String,
 }
+
+pub(super) struct GotoUnit {
+    pub(super) state: Option<GotoState>,
+    /// The planet last gone to: what the planet profile's meridian flip follows.
+    pub(super) planet_target: Option<skyctl_tracking::bodies::Body>,
+}
+
+pub(super) struct FlipUnit {
+    pub(super) state: Option<FlipState>,
+    pub(super) last_flip: Option<Value>,
+    /// The limits of the flip's search for the target (`FLIP_SEARCH_TOTAL_S`, `FLIP_SEARCH_DARK_S`); a field so that a test can shorten them.
+    pub(super) search_limits: (Duration, Duration),
+    /// After a flip that turned the mount over: until when, for which side and since when (unix) its offset is to be learned the moment the target is
+    /// in view and steady, framed on its limb or not (ADR 0047, addendum 2026-12-15): the flip had no offset for the new side to aim with.
+    pub(super) learn: Option<(Instant, crate::calstore::Side, i64)>,
+    pub(super) learn_since: Option<Instant>,
+    /// The event of the first sighting in a flip's search, written at the next step (the step holds the flip).
+    pub(super) sight_event: Option<Value>,
+    /// A test sets the frame level the search sees (a sighting or a cloud without relying on the simulated optics); None outside tests.
+    pub(super) test_level: Option<f64>,
+    pub(super) auto: AutoFlip,
+    /// Turn recordings over after a turned-over flip (issue #81; the saved setting `flip_rotation.rotate_recordings`, off by default).
+    pub(super) rotate_recordings: bool,
+    /// Also turn the live view over then (the saved setting `flip_rotation.rotate_live`, off by default).
+    pub(super) rotate_live: bool,
+    /// A flip assist turned the mount over in this run and no second one turned it back: frames recorded while
+    /// this is set (and the matching option is on) are rotated 180 degrees. In memory only, on purpose: a new
+    /// session starts unrotated, whatever yesterday's last flip did.
+    pub(super) rotation: Option<FlipRotation>,
+    /// Pointing and Sun position recorded shortly before the meridian by the automatic flip.
+    pub(super) auto_pre: Option<Value>,
+    /// The automatic flip has been started (or given up) for this crossing of the meridian.
+    pub(super) auto_done: bool,
+    /// The automatic flip was switched on after the moment to flip, with nothing recorded before it: it does nothing this crossing
+    /// (the mount may already have been flipped by hand, and flipping it back would turn the Sun away).
+    pub(super) auto_late: bool,
+    /// When the last automatic or manual flip started: for a while after it the mount's own hour angle reading is not trusted to say a new crossing
+    /// is coming or that the flip is late (it jumps while the mount turns over; on 2026-12-09 a finished flip raised "late").
+    pub(super) started_at: Option<Instant>,
+    /// Tries of the automatic flip at this crossing (the mount did not turn over), the earliest time of the next, and whether the flip being
+    /// started is an automatic one.
+    pub(super) auto_attempts: u32,
+    pub(super) auto_not_before: Option<Instant>,
+    pub(super) is_auto: bool,
+    /// What the last flip did, in words, for the status line.
+    pub(super) summary: Option<String>,
+    pub(super) last_auto_check: Instant,
+    pub(super) last_auto_warn: Option<Instant>,
+    /// A recording paused for the automatic flip: what it was, and where its numbering carries on (the name does not change).
+    pub(super) resume_after_flip: Option<(ResumeSpec, ResumeStart)>,
+}
+
+pub(super) struct EclipseUnit {
+    pub(super) occluder: crate::occluder::OccluderModel,
+    /// The detector's latest location of the target: when, whether it was a partial disc, its radius, and whether the occluder model has counted it yet.
+    /// The detector runs on every 20th analysis and the Moon fit twice a second: they do not fall on the same frame, so the model reads this.
+    pub(super) last_detect: Option<(Instant, bool, f64, bool)>,
+    pub(super) mode: &'static str,
+    pub(super) trace: bool,
+    /// The trace's session log was started by the eclipse (and is stopped by it, a few minutes after the eclipse ends); a session log the owner
+    /// started is never stopped here.
+    pub(super) trace_by_us: bool,
+    pub(super) trace_idle_since: Option<Instant>,
+    pub(super) keyframes: u32,
+    pub(super) last_keyframe: Option<Instant>,
+    /// Why a key frame is wanted at the next frame (a change of state), set by `refresh_eclipse_status`.
+    pub(super) keyframe_due: Option<&'static str>,
+    /// The trace could not be started (said once, so a full drive does not raise a notice every second).
+    pub(super) trace_failed: bool,
+    /// The eclipse state last logged and whether its warning was, so that a change is an event and a steady state is not.
+    pub(super) logged: (&'static str, bool),
+    pub(super) rehearsal: Option<Rehearsal>,
+    pub(super) last_occluder_fit: Instant,
+    pub(super) trace_dir: Option<std::path::PathBuf>,
+}
+
+pub(super) struct PlanUnit {
+    /// A recording paused by the user: what it was, and where the numbering carries on.
+    pub(super) paused: Option<ResumeSpec>,
+    pub(super) paused_start: Option<ResumeStart>,
+    /// The running plan, as kept in `sequence.plan` on the app's own disk, and when it was last written (issue #299).
+    pub(super) current: Option<crate::seqplan::Plan>,
+    pub(super) saved: Instant,
+    pub(super) checked: bool,
+    pub(super) seq_pending: Option<SeqPending>,
+    pub(super) resume_start: Option<ResumeStart>,
+    /// Tracking did not come back after a camera drop: the recording is not started either.
+    pub(super) drop_resume_failed: bool,
+    pub(super) last_resume: Option<LastResumeStatus>,
+    /// The setting (More > Resume an interrupted sequence by itself), the window in minutes, and the wait before a resume starts.
+    pub(super) seq_on: bool,
+    pub(super) seq_window_min: u32,
+    pub(super) seq_delay: Duration,
+    /// The last capture that was started, and (while an automatic flip has paused one) the one to start again afterwards.
+    pub(super) last_capture: Option<ResumeSpec>,
+    pub(super) resume_at: Option<Instant>,
+    /// What a camera drop took (tracking, guiding), to put back when the picture and the target are back (issue #95).
+    pub(super) resume_after_drop: Option<ResumeAfterDrop>,
+    /// When the resume record (what a restart would put back) was last written.
+    pub(super) last_resume_save: Instant,
+}
+
+pub(super) struct CalLibrary {
+    /// Keep the raw frames of a dark or flat after its master was saved. Setting `calibration_frames.keep`, off by default (ADR 0033).
+    pub(super) keep_frames: bool,
+    pub(super) flat: skyctl_capture::SharedFlat,
+    /// Keys read from the notes of masters (by master path), so a master's settings are read once.
+    pub(super) master_keys: std::collections::HashMap<String, crate::calkey::CalKey>,
+    /// Saved masters that could not be read (the drive was away) and are tried again, and the camera whose masters are loaded.
+    pub(super) pending: Vec<PendingCal>,
+    pub(super) pending_at: Instant,
+    pub(super) camera: Option<String>,
+    /// When each "stacks made without a dark/flat" warning was last raised (once per 10 minutes per reason), and whether the "library has none" note was given.
+    pub(super) uncalibrated_warned: std::collections::HashMap<String, Instant>,
+    pub(super) no_library_noted: bool,
+}
