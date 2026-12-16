@@ -2,7 +2,7 @@
 
 Work is tracked on the [GitHub project board](https://github.com/users/ddompe/projects/1) (one issue per item; closed = done). This page is the narrative summary.
 
-**Where we are:** version 0.26.0 (2026-12-15). The recorder, mount, tracker and guider have run on the Sun with the owner's Player One Apollo-M MINI, ZWO AM3 and Lunt LS50 on a Raspberry Pi 5 (an iOptron HAE69C and a ZWO ASI174MM Mini have also been connected); the stacker (`rustflare-stack`) stacks finished recordings from disk and, new in 0.5.0, bursts straight from the recorder's shared frame ring ([After each burst](../guide/recording-modes.md), [ADR 0019](../adr/0019-shared-frame-ring.md)). What still needs real equipment is on the [hardware checklist](hardware-checklist.md) and the issues labelled `hardware-verification`.
+**Where we are:** version 0.26.1 (2026-12-16). The recorder, mount, tracker and guider have run on the Sun with the owner's Player One Apollo-M MINI, ZWO AM3 and Lunt LS50 on a Raspberry Pi 5 (an iOptron HAE69C and a ZWO ASI174MM Mini have also been connected); the stacker (`rustflare-stack`) stacks finished recordings from disk and, new in 0.5.0, bursts straight from the recorder's shared frame ring ([After each burst](../guide/recording-modes.md), [ADR 0019](../adr/0019-shared-frame-ring.md)). What still needs real equipment is on the [hardware checklist](hardware-checklist.md) and the issues labelled `hardware-verification`.
 
 **Next, in rough order:** stacking from memory on the Sun for an hour ([#87](https://github.com/ddompe/rustflare/issues/87)); the stacker compared with AutoStakkert and Siril ([#91](https://github.com/ddompe/rustflare/issues/91)); the Moon and a planet on real equipment (profiles); the ZWO ASI camera on USB 3, colour ASI cameras and the cooler (#30, #56, #92); the iOptron guiding and Go to Sun; an x86-64 Linux computer with real equipment (the amd64 package is built and installed in containers only), the new mount drivers on real mounts (OnStep and OnStepX: the SAL and the Juwei, Sky-Watcher), the Gemini focuser and Sync on the ZWO and OnStep mounts; the Dec slide (#82) and the stick's stalls (#86).
 
@@ -27,6 +27,17 @@ Released: 0.3.0 (first release), 0.3.1, 0.4.0 (field fixes from the first day on
 ### Unreleased
 
 - **The RustFlare compatibility is removed (0.27, ADR 0059):** the `RUSTFLARE_*` names, the copy of `rustflare.json`, the `rustflare-*` command links, the transitional package `rustflare`, the old hotspot profile, the `postinst` migration of the account and the folders, and the CI job that tested it. A capture drive keeps its `rustflare` folder for good. A box on RustFlare 0.24 or older goes through 0.26 first ([Updating](../guide/updating.md#coming-from-rustflare-024-or-older)); the package refuses to install over it and changes nothing.
+
+### 0.26.1 (2026-12-16)
+
+A fix release on 0.26.0: the field fixes of the first day of 0.26 and nothing else. Simulators only; none of it has run on the real Moon or the real mount yet.
+
+- **Moon guiding preset and a hold in cloud** ([#581](https://github.com/skyctl-space/skyctl/pull/581)): one wide dead band, a median of the measurements, and the guider holds, quietly, when cloud passes.
+- **ZWO AM3: a slew of ours is not "a move that is not ours"** ([#570](https://github.com/skyctl-space/skyctl/issues/570), [#578](https://github.com/skyctl-space/skyctl/pull/578)): the driver no longer raises the false `mount_moving_not_ours` warning during its own slew.
+- **Track tab wording** ([#577](https://github.com/skyctl-space/skyctl/pull/577)): the Moon, Planet and Other profiles say "tracking", not "solar tracking".
+- **Remote access: the login list saves at once** ([#583](https://github.com/skyctl-space/skyctl/pull/583)): the one-click login offer is kept immediately, and the tailnet table is proved to survive other writes.
+- **A camera setting changed just before a restart is kept** ([#584](https://github.com/skyctl-space/skyctl/pull/584)).
+- **The camera's cooler is switched back on by itself after a restart of the service** ([#587](https://github.com/skyctl-space/skyctl/pull/587)): within 15 minutes and on the same boot; a power-off is a clean slate. Simulators only; never run on a real cooled camera.
 
 ### 0.26.0 (2026-12-15)
 
