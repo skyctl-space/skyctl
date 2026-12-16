@@ -41,8 +41,9 @@ pub enum Command {
     SetEclipse { mode: Option<String>, trace: Option<bool> },
     /// The next eclipse of the Sun at the site within `days` that is above the horizon at its middle, with its contact times (good to about a minute).
     EclipseNext { days: f64 },
-    /// Tell the mount that where it points now is where `target` (`sun`, `moon`, `mercury`, `venus`, `mars`, `jupiter`, `saturn`, `uranus`, `neptune`) is: the object must be centred in the picture.
-    MountSync { target: String, allow_unsynced_clock: bool },
+    /// Tell the mount that where it points now is where `target` (`sun`, `moon`, `mercury`, `venus`, `mars`, `jupiter`, `saturn`, `uranus`, `neptune`) is: the object must be centred in the picture
+    /// (or, with `centred` and the Moon, the middle of the picture is taken as its centre).
+    MountSync { target: String, allow_unsynced_clock: bool, centred: bool },
     /// The mount's pointing offset (ADR 0047): `learn` takes the centred object now, `clear` forgets what was learned.
     PointingOffset { learn: bool, clear: bool },
     /// Plate solve the picture on the screen (in the background): where does it point, and how far is the mount from that. Moves nothing.

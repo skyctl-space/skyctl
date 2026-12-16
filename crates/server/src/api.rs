@@ -605,11 +605,12 @@ async fn pointing_offset(s: State<AppState>, Json(b): Json<PointingBody>) -> Res
 }
 
 #[derive(Deserialize)]
-struct SyncBody { target: String, #[serde(default)] allow_unsynced_clock: bool }
+struct SyncBody { target: String, #[serde(default)] allow_unsynced_clock: bool, #[serde(default)] centred: bool }
 /// Tells the mount that where it points now is where `target` is (the Sun, the Moon or a planet): the object must be centred in the picture. A sync
 /// moves nothing; later Go to's land closer. Refused while the mount moves, after it tracked across the meridian, or with the object off the axis.
+/// With `"centred": true` (the Moon only) the middle of the picture is taken as the Moon's centre, for a Moon larger than the field where there is no limb to find.
 async fn mount_sync(s: State<AppState>, Json(b): Json<SyncBody>) -> Res {
-    run(s, Command::MountSync { target: b.target, allow_unsynced_clock: b.allow_unsynced_clock }).await
+    run(s, Command::MountSync { target: b.target, allow_unsynced_clock: b.allow_unsynced_clock, centred: b.centred }).await
 }
 
 #[derive(Deserialize)]

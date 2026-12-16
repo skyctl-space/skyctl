@@ -962,7 +962,7 @@ impl Engine {
             Command::SimMountClock { time_offset_s, latitude_deg, longitude_east_deg } => self.cmd_sim_mount_clock(time_offset_s, latitude_deg, longitude_east_deg),
             Command::MountGoto { target, allow_unsynced_clock, allow_below_horizon } => self.cmd_mount_goto(target, allow_unsynced_clock, allow_below_horizon),
             Command::PointingOffset { learn, clear } => self.cmd_pointing_offset(learn, clear),
-            Command::MountSync { target, allow_unsynced_clock } => self.cmd_mount_sync(target, allow_unsynced_clock),
+            Command::MountSync { target, allow_unsynced_clock, centred } => self.cmd_mount_sync(target, allow_unsynced_clock, centred),
             Command::PlateSolve { blind } => self.cmd_plate_solve(blind),
             Command::SolveCancel => self.cmd_solve_cancel(),
             Command::SimSolveDelay { seconds } => self.cmd_sim_solve_delay(seconds),

@@ -141,7 +141,7 @@ impl Engine {
         self.event("goto", json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt, "pointing_offset": pointing_used }));
         Ok(json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt }))
     }
-    pub(super) fn cmd_mount_sync(&mut self, target: String, allow_unsynced_clock: bool) -> Reply {
+    pub(super) fn cmd_mount_sync(&mut self, target: String, allow_unsynced_clock: bool, centred: bool) -> Reply {
         self.require_not_parked()?;
         let can = self.mount.as_ref().ok_or("no mount connected")?.can_sync();
         if !can { return Err(crate::msg::keyed("error.this_mount_s_driver_cannot_sync", &[])); }
@@ -149,6 +149,10 @@ impl Engine {
             return Err(crate::msg::keyed("error.the_mount_is_moving_sync_when", &[]));
         }
         let body = if target == "sun" { None } else { Some(skyctl_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
+        // `centred`: the person says the middle of the picture is the Moon's centre (the Moon fills the field, so there is no limb to find; #218)
+        if centred && body != Some(skyctl_tracking::bodies::Body::Moon) {
+            return Err(crate::msg::keyed("error.the_middle_of_the_picture_is_only_for_the_moon", &[]));
+        }
         let name = match body { None => "the Sun", Some(skyctl_tracking::bodies::Body::Moon) => "the Moon", Some(b) => b.name() };
         let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
         self.refresh_ntp(true);
@@ -163,10 +167,16 @@ impl Engine {
         let (alt, _) = skyctl_tracking::solar::alt_az(ra, dec, now, site.latitude, site.longitude);
         if alt < 0.0 { return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees_2", &[("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() })), ("alt", format!("{:.0}", alt))])); }
         // the object has to be in the picture, and on the optical axis (the middle of the sensor: a region of interest is not the axis)
-        let loc = self.status.sun.ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?;
+        let loc_pos = if centred {
+            // what the person says is the Moon's centre: the middle of the frame (with a region of interest that is not the optical axis: the correction below handles it)
+            let cam = self.status.camera.as_ref().ok_or("no camera open")?;
+            Vec2::new(cam.width as f64 / 2.0, cam.height as f64 / 2.0)
+        } else {
+            self.status.sun.ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?.pos
+        };
         let g = self.region_geometry().ok_or("no camera open")?;
         let (sw, sh) = (g.sensor_w, g.sensor_h);
-        let p = g.to_sensor(loc.pos);
+        let p = g.to_sensor(loc_pos);
         let off_px = ((p.x - sw / 2.0).powi(2) + (p.y - sh / 2.0).powi(2)).sqrt();
         let off_arcmin = self.status.optics.scale_arcsec_per_px.map(|a| off_px * a / 60.0);
         let (mut ra, mut dec) = (ra, dec);
@@ -205,11 +215,11 @@ impl Engine {
         self.forget_pointing_offsets("mount_sync");
         std::thread::sleep(Duration::from_millis(400));
         let after = self.mount.as_mut().and_then(|m| m.equatorial().ok().flatten()).map(|(r, d)| skyctl_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
-        self.event("mount_sync", json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "ra_hours": ra, "dec_deg": dec, "side_known": !unknown_side }));
+        self.event("mount_sync", json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "ra_hours": ra, "dec_deg": dec, "side_known": !unknown_side, "centred": centred }));
         let framed = off_centre.map_or(String::new(), |d| format!(", which was {off_px:.0} px off the centre (the sync was corrected by {d:.2} degrees for that)"));
-        self.notice("info", format!("The mount is synced to {name}{framed}{}.", before.map_or(String::new(), |b| if b >= 120.0 { format!(" (its model was {:.1} degrees off)", b / 60.0) } else { format!(" (its model was {b:.1}' off)") })));
+        self.notice("info", format!("The mount is synced to {name}{}{framed}{}.", if centred { " (the middle of the picture taken as its centre)" } else { "" }, before.map_or(String::new(), |b| if b >= 120.0 { format!(" (its model was {:.1} degrees off)", b / 60.0) } else { format!(" (its model was {b:.1}' off)") })));
         self.publish();
-        Ok(json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "side_known": !unknown_side }))
+        Ok(json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "side_known": !unknown_side, "centred": centred }))
     }
     pub(super) fn cmd_pointing_offset(&mut self, learn: bool, clear: bool) -> Reply {
         if clear {

@@ -355,7 +355,7 @@
   "path": "/api/mount/sync",
   "tag": "moves",
   "summary": "Tells the mount that where it points is where an object is (Sun, Moon, a planet); moves nothing.",
-  "description": "Mount: sync. Body: `{\"target\": \"sun\"|\"moon\"|\"mercury\"|\"venus\"|\"mars\"|\"jupiter\"|\"saturn\"|\"uranus\"|\"neptune\", \"allow_unsynced_clock\"?: bool}`: tell the mount that where it points now is where the target is (iOptron: `:SRA`, `:Sd`, `:CM#`); the object must be found in the picture and within 8% of the sensor from its middle. Refused while the mount moves or is parked, below the horizon, and after a meridian crossing since the last Go to. Returns `before_arcmin` (how far off the model was), `after_arcmin`, `centre_offset_px`, `side_known`; `status.mount.can_sync`"
+  "description": "Mount: sync. Body: `{\"target\": \"sun\"|\"moon\"|\"mercury\"|\"venus\"|\"mars\"|\"jupiter\"|\"saturn\"|\"uranus\"|\"neptune\", \"allow_unsynced_clock\"?: bool, \"centred\"?: bool}`: tell the mount that where it points now is where the target is (iOptron: `:SRA`, `:Sd`, `:CM#`); the object must be found in the picture and within 8% of the sensor from its middle. With `centred: true` (the Moon only; for a Moon larger than the field, where there is no limb to find) the middle of the picture is taken as the Moon's centre instead and nothing needs to be found. Refused while the mount moves or is parked, below the horizon, and after a meridian crossing since the last Go to. Returns `before_arcmin` (how far off the model was), `after_arcmin`, `centre_offset_px`, `side_known`; `status.mount.can_sync`"
  },
  {
   "method": "POST",
