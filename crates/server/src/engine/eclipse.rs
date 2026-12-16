@@ -50,7 +50,7 @@ impl Engine {
                 let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
                 let day = chrono::Utc::now().format("%j").to_string().parse::<u32>().unwrap_or(1);
                 // the Moon as the observer sees it (up to 1.7 percent larger than from the Earth's centre when it is high), when the site is known
-                let moon = match self.site {
+                let moon = match self.site_time.site {
                     Some(st) => skyctl_tracking::bodies::moon_radius_arcsec_topocentric(unix, st.latitude, st.longitude),
                     None => skyctl_tracking::bodies::angular_radius_arcsec(skyctl_tracking::bodies::Body::Moon, unix),
                 };
@@ -92,7 +92,7 @@ impl Engine {
         let sun_profile = matches!(self.status.profile, "sun_ha" | "sun_white");
         let fc = if sun_profile {
             let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-            self.site.map(|s| skyctl_tracking::eclipse::forecast(unix, s.latitude, s.longitude))
+            self.site_time.site.map(|s| skyctl_tracking::eclipse::forecast(unix, s.latitude, s.longitude))
         } else { None };
         let seen = self.status.occluder.zip(self.status.sun);
         let since = self.occluder.since_measured(now).map(|d| d.as_secs_f64());
@@ -118,7 +118,7 @@ impl Engine {
             let from = self.eclipse_logged.0;
             self.eclipse_logged = logged;
             if state != "none" { self.keyframe_due = Some(match (from, state) { ("none" | "possible", "partial") => "first contact seen", (_, "annular") => "the ring: the Moon is inside the Sun", (_, "carried") => "the Moon is carried on", ("carried", _) => "the Moon is measured again", _ => "the state changed" }); }
-            self.event("eclipse_state", json!({ "from": from, "to": state, "separation_deg": fc.map(|f| f.separation_deg), "expected_obscuration": fc.map(|f| f.obscuration), "measured_obscuration": measured, "carried_s": since, "warning": warning, "site_known": self.site.is_some() }));
+            self.event("eclipse_state", json!({ "from": from, "to": state, "separation_deg": fc.map(|f| f.separation_deg), "expected_obscuration": fc.map(|f| f.obscuration), "measured_obscuration": measured, "carried_s": since, "warning": warning, "site_known": self.site_time.site.is_some() }));
         }
     }
 

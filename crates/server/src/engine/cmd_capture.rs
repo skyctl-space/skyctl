@@ -461,14 +461,14 @@ impl Engine {
             if self.camera.is_none() {
                 return Err(crate::msg::keyed("error.no_camera_open", &[]));
             }
-            if reset || self.focus.is_none() {
+            if reset || self.focus.state.is_none() {
                 let now = Instant::now();
-                self.focus = Some(FocusState { started: now, last_scored: now - Duration::from_secs(1), burst_started: now, burst: vec![], live: None, history: vec![], window: None });
+                self.focus.state = Some(FocusState { started: now, last_scored: now - Duration::from_secs(1), burst_started: now, burst: vec![], live: None, history: vec![], window: None });
             }
             self.status.focus = FocusStatus { enabled: true, ..Default::default() };
             self.publish();
         } else {
-            self.focus = None;
+            self.focus.state = None;
             self.status.focus = FocusStatus::default();
             self.publish();
         }
@@ -533,32 +533,32 @@ impl Engine {
                 return Err(crate::msg::keyed("error.powering_the_pi_off_needs_the", &[]));
             }
             let now = Instant::now();
-            self.power_off = Some(PowerOff { armed_at: now, phase: PowerOffPhase::Armed, since: now, countdown_until: None });
+            self.power.off = Some(PowerOff { armed_at: now, phase: PowerOffPhase::Armed, since: now, countdown_until: None });
             self.event("power_off_armed", json!({}));
             self.step_power_off();
             self.publish();
         } else {
             self.power_off_disarm(None);
         }
-        Ok(json!({ "armed": self.power_off.is_some() }))
+        Ok(json!({ "armed": self.power.off.is_some() }))
     }
     pub(super) fn cmd_set_cooler_off_when_done(&mut self, enabled: bool) -> Reply {
         if enabled {
             if !self.status.camera.as_ref().is_some_and(|c| c.cooler.available) {
                 return Err(crate::msg::keyed("error.the_open_camera_has_no_cooler", &[]));
             }
-            self.cooler_off_armed = Some(Instant::now());
+            self.power.cooler_off_armed = Some(Instant::now());
             self.event("cooler_off_armed", json!({}));
-        } else if self.cooler_off_armed.take().is_some() {
+        } else if self.power.cooler_off_armed.take().is_some() {
             self.event("cooler_off_cancelled", json!({}));
         }
         self.step_power_off();
         self.publish();
-        Ok(json!({ "armed": self.cooler_off_armed.is_some() }))
+        Ok(json!({ "armed": self.power.cooler_off_armed.is_some() }))
     }
     pub(super) fn cmd_set_power_settings(&mut self, patch: serde_json::Value) -> Reply {
         // the fields sent are merged into the settings in force; anything else is refused
-        let mut cur = serde_json::to_value(&self.power_settings).unwrap_or_default();
+        let mut cur = serde_json::to_value(&self.power.settings).unwrap_or_default();
         let Some(p) = patch.as_object() else { return Err(crate::msg::keyed("error.send_a_json_object", &[])) };
         for (k, v) in p {
             if cur.get(k).is_none() { return Err(crate::msg::keyed("error.is_not_a_power_setting_keep", &[("k", k.to_string())])); }
@@ -566,7 +566,7 @@ impl Engine {
         }
         let settings: crate::power::PowerSettings = serde_json::from_value(cur).map_err(|e| format!("a power setting has the wrong type: {e}"))?;
         settings.validate()?;
-        self.power_settings = settings.clone();
+        self.power.settings = settings.clone();
         let _ = crate::config::set(self.storage.config_file(), "power", serde_json::to_value(&settings).unwrap_or_default());
         self.step_power(true);
         self.publish();

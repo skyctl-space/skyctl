@@ -10,7 +10,7 @@ impl Engine {
         if self.status.camera.as_ref().map(|c| c.driver.as_str()) != Some("simulator") {
             return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[]));
         }
-        self.power_override = if clear { None } else {
+        self.power.override_ = if clear { None } else {
             Some(crate::power::Snapshot {
                 is_pi: false,
                 pi: (undervoltage || input_v.is_some()).then(|| crate::power::PiPower { input_v, undervoltage_now: undervoltage, ..Default::default() }),
@@ -21,9 +21,9 @@ impl Engine {
         };
         // a new simulated machine starts from nothing held and no back-off: a real D-Bus attempt that failed while the hook was off (a CI machine
         // has no logind) must not keep the simulated hold waiting for 30 seconds, and a fake hold must not outlive the hook
-        self.awake = None;
-        self.awake_error = None;
-        self.awake_retry = Instant::now();
+        self.power.awake = None;
+        self.power.awake_error = None;
+        self.power.awake_retry = Instant::now();
         self.step_power(true);
         self.publish();
         Ok(json!({}))

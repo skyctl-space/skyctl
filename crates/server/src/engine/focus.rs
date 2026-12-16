@@ -86,24 +86,24 @@ pub(super) fn analyse_sweep(points: &[[f64; 3]], start: u32) -> (Option<u32>, St
 
 impl Engine {
     pub(super) fn open_focuser(&mut self, driver: &str, id: &str) -> Result<(), String> {
-        let d = self.focuser_drivers.iter().find(|d| d.name() == driver).ok_or_else(|| format!("no focuser driver {driver}"))?;
+        let d = self.focus.drivers.iter().find(|d| d.name() == driver).ok_or_else(|| format!("no focuser driver {driver}"))?;
         let mut dev = d.open(id).map_err(s)?;
         let settings = dev.settings().map_err(s)?;
         let state = dev.state().map_err(s)?;
         log::info!("focuser {driver}/{id} open: {} at {}", dev.name(), state.position);
         self.event("focuser_open", json!({ "driver": driver, "id": id, "name": dev.name(), "position": state.position }));
-        self.focuser = Some(OpenFocuser { driver: driver.into(), id: id.into(), dev, target: None, settings, state });
+        self.focus.focuser = Some(OpenFocuser { driver: driver.into(), id: id.into(), dev, target: None, settings, state });
         self.refresh_focuser_status();
         Ok(())
     }
 
     pub(super) fn close_focuser(&mut self) {
-        self.focuser = None;
+        self.focus.focuser = None;
         self.status.focuser = None;
     }
 
     pub(super) fn refresh_focuser_status(&mut self) {
-        self.status.focuser = self.focuser.as_ref().map(|f| crate::status::FocuserStatus {
+        self.status.focuser = self.focus.focuser.as_ref().map(|f| crate::status::FocuserStatus {
             driver: f.driver.clone(),
             id: f.id.clone(),
             name: f.dev.name(),
@@ -125,17 +125,17 @@ impl Engine {
     }
 
     pub(super) fn autofocus_status(&self) -> Option<AutofocusStatus> {
-        match &self.autofocus {
+        match &self.focus.autofocus {
             Some(a) => Some(AutofocusStatus { state: "running".into(), message: a.message.clone(), step: a.idx.min(a.plan.len()), of: a.plan.len(), points: a.points.clone(), best: a.best, start: a.start }),
-            None => self.autofocus_result.clone(),
+            None => self.focus.autofocus_result.clone(),
         }
     }
 
     /// Ends the sweep with a state and a message that stay on the screen until the next one.
     pub(super) fn finish_autofocus(&mut self, state: &str, message: &str) {
-        if let Some(a) = self.autofocus.take() {
+        if let Some(a) = self.focus.autofocus.take() {
             self.event("autofocus_end", json!({ "state": state, "message": message, "best": a.best, "points": a.points }));
-            self.autofocus_result = Some(AutofocusStatus { state: state.into(), message: message.into(), step: a.points.len(), of: a.plan.len(), points: a.points, best: a.best, start: a.start });
+            self.focus.autofocus_result = Some(AutofocusStatus { state: state.into(), message: message.into(), step: a.points.len(), of: a.plan.len(), points: a.points, best: a.best, start: a.start });
             self.refresh_focuser_status();
             self.publish();
         }
@@ -143,27 +143,27 @@ impl Engine {
 
     /// Where the sweep goes next. Called from the loop; cheap when nothing is due.
     pub(super) fn step_autofocus(&mut self) {
-        let Some(mut a) = self.autofocus.take() else { return };
-        let fail = if self.focuser.is_none() { Some("The focuser stopped answering.") }
-            else if self.camera.is_none() || self.focus.is_none() { Some("Focus assist was switched off or the camera closed.") }
+        let Some(mut a) = self.focus.autofocus.take() else { return };
+        let fail = if self.focus.focuser.is_none() { Some("The focuser stopped answering.") }
+            else if self.camera.is_none() || self.focus.state.is_none() { Some("Focus assist was switched off or the camera closed.") }
             else if self.require_no_recording("").is_err() { Some("A recording started: the focuser must not move under it.") }
-            else if self.focuser.as_ref().map_or(false, |f| f.state.hand_control) { Some("The focuser is being turned with its hand controller.") }
+            else if self.focus.focuser.as_ref().map_or(false, |f| f.state.hand_control) { Some("The focuser is being turned with its hand controller.") }
             else if a.phase_since.elapsed() > AF_TIMEOUT { Some("Timed out waiting for the focuser or for a score (is the target in view, the cap off, the exposure right?).") }
             else { None };
         if let Some(m) = fail {
-            self.autofocus = Some(a);
+            self.focus.autofocus = Some(a);
             self.finish_autofocus("failed", m);
             return;
         }
-        let moving = self.focuser.as_ref().map_or(false, |f| f.target.is_some() || f.state.moving);
+        let moving = self.focus.focuser.as_ref().map_or(false, |f| f.target.is_some() || f.state.moving);
         let mut changed = false;
         match a.phase {
             AfPhase::Moving | AfPhase::Returning if !moving => {
                 if let Some(t) = a.moves.pop_front() {
-                    let f = self.focuser.as_mut().unwrap();
+                    let f = self.focus.focuser.as_mut().unwrap();
                     match f.dev.move_to(t) {
-                        Ok(()) => { f.target = Some(t); f.state.moving = true; self.last_focuser_poll = Instant::now() - Duration::from_secs(10); }
-                        Err(e) => { let m = format!("The focuser refused a move: {e}"); self.autofocus = Some(a); self.finish_autofocus("failed", &m); return; }
+                        Ok(()) => { f.target = Some(t); f.state.moving = true; self.focus.last_poll = Instant::now() - Duration::from_secs(10); }
+                        Err(e) => { let m = format!("The focuser refused a move: {e}"); self.focus.autofocus = Some(a); self.finish_autofocus("failed", &m); return; }
                     }
                 } else if a.phase == AfPhase::Moving {
                     a.phase = AfPhase::Settling(Instant::now() + AF_SETTLE);
@@ -172,13 +172,13 @@ impl Engine {
                 } else {
                     let m = a.message.clone();
                     let st = if a.best.is_some() { "done" } else { "failed" };
-                    self.autofocus = Some(a);
+                    self.focus.autofocus = Some(a);
                     self.finish_autofocus(st, &m);
                     return;
                 }
             }
             AfPhase::Settling(until) if Instant::now() >= until => {
-                let f = self.focus.as_mut().unwrap();
+                let f = self.focus.state.as_mut().unwrap();
                 let now = Instant::now();
                 f.burst.clear();
                 f.burst_started = now;
@@ -189,13 +189,13 @@ impl Engine {
                 changed = true;
             }
             AfPhase::Measuring => {
-                let f = self.focus.as_ref().unwrap();
+                let f = self.focus.state.as_ref().unwrap();
                 let fresh: Vec<[f64; 3]> = f.history.iter().filter(|h| h[0] > a.t0).copied().collect();
                 if fresh.len() >= a.bursts {
                     let k = fresh.len() as f64;
                     let score = fresh.iter().map(|h| h[1]).sum::<f64>() / k;
                     let err = fresh.iter().map(|h| h[2]).fold(0.0, f64::max) / k.sqrt();
-                    let pos = self.focuser.as_ref().map_or(a.plan[a.idx], |f| f.state.position);
+                    let pos = self.focus.focuser.as_ref().map_or(a.plan[a.idx], |f| f.state.position);
                     a.points.push([pos as f64, score, err]);
                     a.idx += 1;
                     a.phase_since = Instant::now();
@@ -205,10 +205,10 @@ impl Engine {
                         a.message = format!("Moving to point {} of {}", a.idx + 1, a.plan.len());
                     } else {
                         // analysis: the sharpest point, refined by a parabola through it and its neighbours
-                        let backlash = self.focuser.as_ref().map_or(0, |f| f.settings.backlash);
+                        let backlash = self.focus.focuser.as_ref().map_or(0, |f| f.settings.backlash);
                         let (target, msg) = analyse_sweep(&a.points, a.start);
                         let margin = backlash.max(100);
-                        let from = self.focuser.as_ref().map_or(0, |f| f.state.position);
+                        let from = self.focus.focuser.as_ref().map_or(0, |f| f.state.position);
                         match target {
                             Some(t) => {
                                 a.best = Some(t);
@@ -225,16 +225,16 @@ impl Engine {
             }
             _ => {}
         }
-        self.autofocus = Some(a);
+        self.focus.autofocus = Some(a);
         if changed { self.refresh_focuser_status(); self.publish(); }
     }
 
     /// Reads the focuser (four times a second while it moves, every two seconds otherwise) and publishes what changed. A focuser that stops
     /// answering is dropped with a notice, and the remembered one is tried again every few seconds.
     pub(super) fn poll_focuser(&mut self) {
-        let Some(f) = self.focuser.as_mut() else {
-            if self.startup.enabled && self.last_focuser_try.elapsed() >= Duration::from_secs(5) {
-                self.last_focuser_try = Instant::now();
+        let Some(f) = self.focus.focuser.as_mut() else {
+            if self.startup.enabled && self.focus.last_try.elapsed() >= Duration::from_secs(5) {
+                self.focus.last_try = Instant::now();
                 if let Some((driver, id)) = self.startup.focuser.clone() {
                     if self.open_focuser(&driver, &id).is_ok() { self.publish(); }
                 }
@@ -242,8 +242,8 @@ impl Engine {
             return;
         };
         let every = if f.state.moving || f.target.is_some() { Duration::from_millis(250) } else { Duration::from_secs(2) };
-        if self.last_focuser_poll.elapsed() < every { return; }
-        self.last_focuser_poll = Instant::now();
+        if self.focus.last_poll.elapsed() < every { return; }
+        self.focus.last_poll = Instant::now();
         match f.dev.state() {
             Ok(st) => {
                 let changed = st.position != f.state.position || st.moving != f.state.moving || st.hand_control != f.state.hand_control || st.temperature_c.map(|t| (t * 10.0).round()) != f.state.temperature_c.map(|t| (t * 10.0).round());

@@ -8,8 +8,8 @@ Grouping rule: fields that the same step functions read and write together go to
 
 | PR | Groups | Fields | Why this order |
 |---|---|---|---|
-| **18a** (this one) | `MountUnit` (`mnt`), `PadState` (`pad`), `PointingState` (`pointing`) | 31 | used in `mount.rs`, `cmd_mount.rs`, `goto.rs`, `flip.rs`, `pointing.rs`, `power.rs`; the mount lane of P4.6 starts here |
-| **18b** | `SiteTime` (`site_time`), `FocusUnit` (`focus`), `WheelUnit` (`wheel`), `RotatorUnit` (`rotator`), `CoverUnit` (`cover`), `SolveUnit` (`solve`), `PowerUnit` (`power`) | 59 | one device or one file each (`focus.rs`, `wheel.rs`, `rotator.rs`, `cover.rs`, `solve.rs`, `power.rs`); no shared state with the hot path |
+| **18a** (done, #630) | `MountUnit` (`mnt`), `PadState` (`pad`), `PointingState` (`pointing`) | 31 | used in `mount.rs`, `cmd_mount.rs`, `goto.rs`, `flip.rs`, `pointing.rs`, `power.rs`; the mount lane of P4.6 starts here |
+| **18b** (this one; `SiteTime` is `SiteTimeState` in code, the name is taken by `skyctl_core`) | `SiteTimeState` (`site_time`), `FocusUnit` (`focus`), `WheelUnit` (`wheel`), `RotatorUnit` (`rotator`), `CoverUnit` (`cover`), `SolveUnit` (`solve`), `PowerUnit` (`power`) | 59 | one device or one file each (`focus.rs`, `wheel.rs`, `rotator.rs`, `cover.rs`, `solve.rs`, `power.rs`); no shared state with the hot path |
 | **18c** | `GotoUnit` (`goto`), `FlipUnit` (`flip`), `EclipseUnit` (`eclipse`), `PlanUnit` (`plan`), `CalLibrary` (`cal`) | 62 | the step functions of the slow paths (`flip.rs`, `goto.rs`, `eclipse.rs`, `plan.rs`, `calframes.rs`) |
 | **18d** | `GuideUnit` (`guide`), `SunUnit` (`sun`), `CaptureUnit` (`capture`), `AfterBurstUnit` (`after`), `CameraUnit` (`cam`), `Housekeeping` (`hk`), `StatusOut` (`out`) | 113 | the hot path (`on_frame`, `step_capture`, `publish`): last, with the most uses. May be split in two PRs (d1: camera, capture, after, housekeeping, status; d2: guide, sun) if the diff is too large to review |
 | stays | `storage` (one `Arc<Storage>`, read everywhere) | 1 | not a group |

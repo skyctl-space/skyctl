@@ -30,6 +30,31 @@ GROUPS = {
     "pointing": ("PointingState", "pointing", [
         ("pointing", "store"), ("pointing_centred_since", "centred_since"), ("pointing_last_learn", "last_learn"),
         ("pointing_used", "used"), ("pointing_prompt_after", "prompt_after")]),
+    "site_time": ("SiteTimeState", "site_time", [
+        ("mount_site_time", "mount"), ("mount_reports_site_time", "mount_reports"), ("site_time_sent", "sent"),
+        ("last_site_time_read", "last_read"), ("auto_sync_done", "auto_sync_done"), ("auto_sync_pref", "auto_sync_pref"),
+        ("site", "site"), ("ntp_sync", "ntp_sync"), ("last_ntp_check", "last_ntp_check")]),
+    "focus": ("FocusUnit", "focus", [
+        ("focuser_drivers", "drivers"), ("focuser", "focuser"), ("last_focuser_poll", "last_poll"), ("last_focuser_try", "last_try"),
+        ("autofocus", "autofocus"), ("autofocus_result", "autofocus_result"), ("focus", "state")]),
+    "wheel": ("WheelUnit", "wheel", [
+        ("wheel_drivers", "drivers"), ("wheel", "wheel"), ("wheel_settings", "settings"), ("last_wheel_poll", "last_poll"),
+        ("last_wheel_try", "last_try")]),
+    "rotator": ("RotatorUnit", "rotator", [
+        ("rotator_drivers", "drivers"), ("rotator", "rotator"), ("rotator_settings", "settings"), ("last_rotator_poll", "last_poll"),
+        ("rotator_retry", "retry"), ("last_rotator_notice", "last_notice")]),
+    "cover": ("CoverUnit", "cover", [
+        ("cover_drivers", "drivers"), ("cover", "cover"), ("last_cover_poll", "last_poll"), ("last_cover_try", "last_try")]),
+    "solve": ("SolveUnit", "solve", [
+        ("solver_settings", "settings"), ("solver_dl", "dl"), ("solver_program", "program"), ("solver_refresh", "refresh"),
+        ("solver_installed", "installed"), ("solve_job", "job"), ("last_solve", "last"), ("exposure_astrometry", "exposure_astrometry"),
+        ("measured_scale", "measured_scale")]),
+    "power": ("PowerUnit", "power", [
+        ("power_off", "off"), ("cooler_off_armed", "cooler_off_armed"), ("power_src", "src"), ("sdk_src", "sdk_src"),
+        ("power_override", "override_"), ("power_settings", "settings"), ("awake", "awake"), ("awake_retry", "awake_retry"),
+        ("low_batt", "low_batt"), ("batt_warn", "batt_warn"), ("uv_prev", "uv_prev"), ("uv_since", "uv_since"),
+        ("uv_stopped", "uv_stopped"), ("uv_events", "uv_events"), ("lowest_v", "lowest_v"), ("low_stop", "low_stop"),
+        ("last_power_step", "last_step"), ("awake_error", "awake_error"), ("power_sig", "sig")]),
 }
 
 
@@ -76,14 +101,14 @@ def main():
     e0 = next(i for i in range(s0, len(bl)) if bl[i] == "    };")
     keep, vals, at = [], {}, None
     for i in range(s0 + 1, e0):
-        m = re.match(r"        ([a-z_0-9]+): (.*),$", bl[i])
+        m = re.match(r"        ([a-z_0-9]+): (.*?),(\s*//.*)?$", bl[i])
         if m and m.group(1) in olds:
-            vals[m.group(1)] = m.group(2)
+            vals[m.group(1)] = m.group(2) + "," + (m.group(3) or "")
             if at is None: at = len(keep)
         else:
             keep.append(bl[i])
     assert len(vals) == len(olds), set(olds) - set(vals)
-    lit = [f"        {fname}: {sname} {{"] + [f"            {n}: {vals[o]}," for o, n in pairs] + ["        },"]
+    lit = [f"        {fname}: {sname} {{"] + [f"            {n}: {vals[o]}" for o, n in pairs] + ["        },"]
     keep[at:at] = lit
     bl[s0 + 1:e0] = keep
     boot.write_text("\n".join(bl))

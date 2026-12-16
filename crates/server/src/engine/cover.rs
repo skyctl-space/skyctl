@@ -16,7 +16,7 @@ pub(super) struct OpenCover {
 impl Engine {
     pub(super) fn cmd_list_flat_covers(&mut self) -> Reply {
         let mut list = vec![];
-        for d in &self.cover_drivers {
+        for d in &self.cover.drivers {
             match d.enumerate() {
                 Ok(c) => list.extend(c),
                 Err(e) => log::debug!("flat cover driver {}: {e}", d.name()),
@@ -44,19 +44,19 @@ impl Engine {
 
     pub(super) fn cmd_flat_cover_cap(&mut self, open: bool) -> Reply {
         self.require_no_recording("the flat cover does not move")?;
-        let c = self.cover.as_mut().ok_or("no flat cover connected")?;
+        let c = self.cover.cover.as_mut().ok_or("no flat cover connected")?;
         c.dev.set_cap(open).map_err(s)?;
         c.target_open = Some(open);
         c.state.cap = skyctl_core::CapState::Moving;
         self.event("flat_cover_cap", json!({ "open": open }));
-        self.last_cover_poll = Instant::now() - Duration::from_secs(10);
+        self.cover.last_poll = Instant::now() - Duration::from_secs(10);
         self.refresh_cover_status();
         Ok(json!({}))
     }
 
     pub(super) fn cmd_flat_cover_light(&mut self, on: Option<bool>, brightness: Option<u32>) -> Reply {
         self.require_no_recording("the flat light does not change")?;
-        let c = self.cover.as_mut().ok_or("no flat cover connected")?;
+        let c = self.cover.cover.as_mut().ok_or("no flat cover connected")?;
         if !c.dev.has_light() {
             return Err(crate::msg::keyed("error.this_flat_cover_has_no_light", &[]));
         }
@@ -72,29 +72,29 @@ impl Engine {
             c.state.light_on = on;
         }
         self.event("flat_cover_light", json!({ "on": on, "brightness": brightness }));
-        self.last_cover_poll = Instant::now() - Duration::from_secs(10);
+        self.cover.last_poll = Instant::now() - Duration::from_secs(10);
         self.refresh_cover_status();
         Ok(json!({}))
     }
 
     pub(super) fn open_cover(&mut self, driver: &str, id: &str) -> Result<(), String> {
-        let d = self.cover_drivers.iter().find(|d| d.name() == driver).ok_or_else(|| format!("no flat cover driver {driver}"))?;
+        let d = self.cover.drivers.iter().find(|d| d.name() == driver).ok_or_else(|| format!("no flat cover driver {driver}"))?;
         let mut dev = d.open(id).map_err(s)?;
         let state = dev.state().map_err(s)?;
         log::info!("flat cover {driver}/{id} open: {} ({:?}, light {})", dev.name(), state.cap, state.light_on);
         self.event("flat_cover_open", json!({ "driver": driver, "id": id, "name": dev.name(), "cap": state.cap, "light_on": state.light_on }));
-        self.cover = Some(OpenCover { driver: driver.into(), id: id.into(), dev, state, target_open: None });
+        self.cover.cover = Some(OpenCover { driver: driver.into(), id: id.into(), dev, state, target_open: None });
         self.refresh_cover_status();
         Ok(())
     }
 
     pub(super) fn close_cover(&mut self) {
-        self.cover = None;
+        self.cover.cover = None;
         self.status.flat_cover = None;
     }
 
     pub(super) fn refresh_cover_status(&mut self) {
-        self.status.flat_cover = self.cover.as_ref().map(|c| crate::status::FlatCoverStatus {
+        self.status.flat_cover = self.cover.cover.as_ref().map(|c| crate::status::FlatCoverStatus {
             driver: c.driver.clone(),
             id: c.id.clone(),
             name: c.dev.name(),
@@ -109,9 +109,9 @@ impl Engine {
 
     /// Reads the cover (twice a second while the cap moves, every five seconds otherwise) and publishes what changed.
     pub(super) fn poll_cover(&mut self) {
-        let Some(c) = self.cover.as_mut() else {
-            if self.startup.enabled && self.last_cover_try.elapsed() >= Duration::from_secs(5) {
-                self.last_cover_try = Instant::now();
+        let Some(c) = self.cover.cover.as_mut() else {
+            if self.startup.enabled && self.cover.last_try.elapsed() >= Duration::from_secs(5) {
+                self.cover.last_try = Instant::now();
                 if let Some((driver, id)) = self.startup.flat_cover.clone() {
                     if self.open_cover(&driver, &id).is_ok() { self.publish(); }
                 }
@@ -119,8 +119,8 @@ impl Engine {
             return;
         };
         let every = if c.target_open.is_some() { Duration::from_millis(500) } else { Duration::from_secs(5) };
-        if self.last_cover_poll.elapsed() < every { return; }
-        self.last_cover_poll = Instant::now();
+        if self.cover.last_poll.elapsed() < every { return; }
+        self.cover.last_poll = Instant::now();
         match c.dev.state() {
             Ok(st) => {
                 use skyctl_core::CapState::*;

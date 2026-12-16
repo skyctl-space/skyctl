@@ -65,7 +65,7 @@ pub(super) fn power_off_available() -> bool {
 impl Engine {
     /// Stops waiting to power the Pi off (the owner switched it off, or something said not to), with a notice when there is a reason to give.
     pub(super) fn power_off_disarm(&mut self, why: Option<&str>) {
-        if self.power_off.take().is_some() {
+        if self.power.off.take().is_some() {
             self.event("power_off_cancelled", json!({ "why": why }));
             if let Some(w) = why { self.notice("warning", w.to_string()); }
             self.status.power_off = None;
@@ -78,8 +78,8 @@ impl Engine {
     pub(super) fn power_off_after_capture(&mut self, home_done: bool) {
         // the cooler: when either the power-off or the cooler switch is armed, a cooler that is on is switched off at once
         let cooler_on = self.status.camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on);
-        let cooler_only = self.cooler_off_armed.take().is_some();
-        if (cooler_only || self.power_off.is_some()) && cooler_on {
+        let cooler_only = self.power.cooler_off_armed.take().is_some();
+        if (cooler_only || self.power.off.is_some()) && cooler_on {
             let r = self.handle(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(false), target_c: None, fan: None, heater: None } });
             match r {
                 Ok(_) => {
@@ -88,12 +88,12 @@ impl Engine {
                 }
                 Err(e) => {
                     self.notice_key("error", "notice.the_recording_is_finished_but_the", &[("e", e.to_string())]);
-                    if self.power_off.is_some() { self.power_off_disarm(Some("The Pi was not powered off: the cooler is still on.")); }
+                    if self.power.off.is_some() { self.power_off_disarm(Some("The Pi was not powered off: the cooler is still on.")); }
                     return;
                 }
             }
         }
-        if self.power_off.is_none() { return; }
+        if self.power.off.is_none() { return; }
         let now = Instant::now();
         let phase = if self.mnt.mount.is_some() {
             if !home_done { self.home_after_capture(); }
@@ -101,20 +101,20 @@ impl Engine {
         } else {
             PowerOffPhase::WaitingStacker
         };
-        if let Some(p) = self.power_off.as_mut() { p.phase = phase; p.since = now; }
+        if let Some(p) = self.power.off.as_mut() { p.phase = phase; p.since = now; }
         self.event("power_off_waiting", json!({ "phase": match phase { PowerOffPhase::WaitingMount => "mount", _ => "stacker" } }));
         self.step_power_off();
     }
 
     /// Moves the power-off along: the cooler off, the mount home, the stacking done, the countdown, then the power-off itself.
     pub(super) fn step_power_off(&mut self) {
-        if self.cooler_off_armed.is_some_and(|t| t.elapsed() > POWER_OFF_ARMED_FOR) {
-            self.cooler_off_armed = None;
+        if self.power.cooler_off_armed.is_some_and(|t| t.elapsed() > POWER_OFF_ARMED_FOR) {
+            self.power.cooler_off_armed = None;
             self.notice_key("warning", "notice.switching_the_cooler_off_was_armed", &[]);
         }
-        let cooler_armed = self.cooler_off_armed.is_some();
+        let cooler_armed = self.power.cooler_off_armed.is_some();
         if self.status.cooler_off_when_done != cooler_armed { self.status.cooler_off_when_done = cooler_armed; self.publish(); }
-        let Some(po) = self.power_off.as_ref() else {
+        let Some(po) = self.power.off.as_ref() else {
             if self.status.power_off.is_some() { self.status.power_off = None; }
             let available = power_off_available();
             if self.status.power_off_available != available { self.status.power_off_available = available; self.publish(); }
@@ -131,7 +131,7 @@ impl Engine {
             PowerOffPhase::WaitingMount => {
                 let home = self.mnt.mount.is_none() || self.status.mount.as_ref().is_some_and(|m| m.at_home == Some(true) || matches!(m.park, Some(ParkState::Parked)));
                 if home {
-                    if let Some(p) = self.power_off.as_mut() { p.phase = PowerOffPhase::WaitingStacker; p.since = now; }
+                    if let Some(p) = self.power.off.as_mut() { p.phase = PowerOffPhase::WaitingStacker; p.since = now; }
                 } else if now.duration_since(since) > POWER_OFF_MOUNT_WAIT {
                     self.power_off_disarm(Some("The mount did not reach home in 10 minutes, so the Pi was not powered off."));
                     return;
@@ -140,7 +140,7 @@ impl Engine {
             PowerOffPhase::WaitingStacker => {
                 let idle = matches!(self.job, Job::Idle) && self.draining.is_none() && self.stack_jobs.is_empty();
                 if idle {
-                    if let Some(p) = self.power_off.as_mut() { p.phase = PowerOffPhase::Countdown; p.countdown_until = Some(now + power_off_countdown()); }
+                    if let Some(p) = self.power.off.as_mut() { p.phase = PowerOffPhase::Countdown; p.countdown_until = Some(now + power_off_countdown()); }
                     self.notice_key("warning", "notice.pi_powers_off_countdown", &[("seconds", power_off_countdown().as_secs().to_string())]);
                 } else if now.duration_since(since) > POWER_OFF_STACKER_WAIT {
                     self.power_off_disarm(Some("The stacking did not finish in 3 hours, so the Pi was not powered off."));
@@ -158,7 +158,7 @@ impl Engine {
                 }
             }
         }
-        let po = self.power_off.as_ref().unwrap();
+        let po = self.power.off.as_ref().unwrap();
         let st = match po.phase {
             PowerOffPhase::Armed => PowerOffStatus { phase: "armed", seconds_left: None, message: "Armed: when a recording finishes by itself the mount goes home, the stacking finishes and the Pi powers off.".into() },
             PowerOffPhase::WaitingMount => PowerOffStatus { phase: "waiting_mount", seconds_left: None, message: "The recording finished: waiting for the mount to reach home.".into() },
@@ -179,7 +179,7 @@ impl Engine {
     pub(super) fn power_off_now(&mut self) {
         self.event("power_off", json!({}));
         log::warn!("the recording finished by itself and powering off was armed: powering the Pi off");
-        self.power_off = None;
+        self.power.off = None;
         self.status.power_off = None;
         #[cfg(test)]
         { POWER_OFF_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst); }
@@ -202,11 +202,11 @@ impl Engine {
     /// a falling battery is warned about (15 and 10 percent) and, at the chosen level while it discharges, the recording is stopped and flushed (and the
     /// computer powered off, if that is switched on); and the computer is kept awake when the settings and the machine call for it.
     pub(super) fn step_power(&mut self, force: bool) {
-        if !force && self.last_power_step.elapsed() < Duration::from_secs(2) { return; }
-        self.last_power_step = Instant::now();
+        if !force && self.power.last_step.elapsed() < Duration::from_secs(2) { return; }
+        self.power.last_step = Instant::now();
         let now = Instant::now();
-        let snap = self.power_override.clone().unwrap_or_else(|| self.power_src.lock().map(|g| g.clone()).unwrap_or_default());
-        let sdk = self.sdk_src.lock().map(|g| g.clone()).unwrap_or_default();
+        let snap = self.power.override_.clone().unwrap_or_else(|| self.power.src.lock().map(|g| g.clone()).unwrap_or_default());
+        let sdk = self.power.sdk_src.lock().map(|g| g.clone()).unwrap_or_default();
         if sdk != self.status.camera_sdk {
             if let Some(p) = sdk.first() { self.event("camera_sdk_problem", json!({ "driver": p.driver, "kind": p.kind, "product": p.product })); }
             self.status.camera_sdk = sdk;
@@ -219,83 +219,83 @@ impl Engine {
 
         // the supply
         let uv = snap.pi.as_ref().is_some_and(|p| p.undervoltage_now);
-        if uv && !self.uv_prev {
-            self.uv_events += 1;
-            self.uv_since = Some(now);
-            self.uv_stopped = false;
+        if uv && !self.power.uv_prev {
+            self.power.uv_events += 1;
+            self.power.uv_since = Some(now);
+            self.power.uv_stopped = false;
             self.event("undervoltage_start", json!({ "input_v": snap.pi.as_ref().and_then(|p| p.input_v), "recording": recording }));
             self.notice_key("warning", "notice.the_power_supply_is_too_weak", &[]);
-        } else if !uv && self.uv_prev {
-            self.event("undervoltage_end", json!({ "seconds": self.uv_since.map(|t| t.elapsed().as_secs()) }));
-            self.uv_since = None;
+        } else if !uv && self.power.uv_prev {
+            self.event("undervoltage_end", json!({ "seconds": self.power.uv_since.map(|t| t.elapsed().as_secs()) }));
+            self.power.uv_since = None;
         }
-        self.uv_prev = uv;
-        if let Some(v) = snap.pi.as_ref().and_then(|p| p.input_v) { self.lowest_v = Some(self.lowest_v.map_or(v, |l| l.min(v))); }
-        let uv_stop_s = self.power_settings.undervoltage_stop_s;
-        if uv && uv_stop_s > 0.0 && !self.uv_stopped && recording && self.uv_since.is_some_and(|t| t.elapsed().as_secs_f64() >= uv_stop_s) {
-            self.uv_stopped = true;
+        self.power.uv_prev = uv;
+        if let Some(v) = snap.pi.as_ref().and_then(|p| p.input_v) { self.power.lowest_v = Some(self.power.lowest_v.map_or(v, |l| l.min(v))); }
+        let uv_stop_s = self.power.settings.undervoltage_stop_s;
+        if uv && uv_stop_s > 0.0 && !self.power.uv_stopped && recording && self.power.uv_since.is_some_and(|t| t.elapsed().as_secs_f64() >= uv_stop_s) {
+            self.power.uv_stopped = true;
             self.event("undervoltage_stop", json!({ "after_s": uv_stop_s }));
             self.abort_job("under-voltage");
             self.notice_key("error", "notice.the_power_supply_stayed_too_weak", &[("uv_stop_s", format!("{:.0}", uv_stop_s))]);
         }
 
         // the battery
-        if let Some(level) = self.batt_warn.next(snap.battery.as_ref()) {
+        if let Some(level) = self.power.batt_warn.next(snap.battery.as_ref()) {
             let pct = snap.battery.as_ref().map_or(0.0, |b| b.percent);
             self.event("battery_low", json!({ "percent": pct, "warning": level }));
-            self.notice(if level <= 10 { "error" } else { "warning" }, format!("The battery is at {pct:.0}% and not charging. Plug in the computer, or the recording will be stopped and saved when it is nearly empty{}.", if self.power_settings.low_battery_stop { format!(" ({:.0}%)", self.power_settings.low_battery_percent) } else { " (that is switched off in More, Power)".to_string() }));
+            self.notice(if level <= 10 { "error" } else { "warning" }, format!("The battery is at {pct:.0}% and not charging. Plug in the computer, or the recording will be stopped and saved when it is nearly empty{}.", if self.power.settings.low_battery_stop { format!(" ({:.0}%)", self.power.settings.low_battery_percent) } else { " (that is switched off in More, Power)".to_string() }));
         }
-        let level = self.power_settings.low_battery_percent;
-        if self.low_stop.is_none() && self.low_batt.stop_now(self.power_settings.low_battery_stop, level, snap.battery.as_ref()) {
+        let level = self.power.settings.low_battery_percent;
+        if self.power.low_stop.is_none() && self.power.low_batt.stop_now(self.power.settings.low_battery_stop, level, snap.battery.as_ref()) {
             let pct = snap.battery.as_ref().map_or(0.0, |b| b.percent);
-            let poweroff = self.power_settings.low_battery_poweroff;
+            let poweroff = self.power.settings.low_battery_poweroff;
             self.event("low_battery_stop", json!({ "percent": pct, "recording": recording, "power_off": poweroff }));
             if recording { self.abort_job("battery"); }
             self.notice("error", format!("The battery is at {pct:.0}%: {}{}", if recording { "the recording was stopped and flushed to the drive to protect it." } else { "nothing was recording." }, if poweroff { " The computer powers off in 20 seconds." } else { "" }));
-            self.low_stop = Some(LowBatteryStop { at: now, poweroff_at: poweroff.then(|| now + Duration::from_secs(20)) });
+            self.power.low_stop = Some(LowBatteryStop { at: now, poweroff_at: poweroff.then(|| now + Duration::from_secs(20)) });
         }
         let charged = snap.battery.as_ref().is_some_and(|b| b.charging || b.on_ac || b.percent > level + 5.0);
-        if charged && self.low_stop.is_some() {
+        if charged && self.power.low_stop.is_some() {
             // power is back: a power-off that was scheduled is cancelled, and a second fall can stop again
-            if self.low_stop.as_ref().is_some_and(|l| l.poweroff_at.is_some()) {
+            if self.power.low_stop.as_ref().is_some_and(|l| l.poweroff_at.is_some()) {
                 self.event("power_off_cancelled", json!({ "why": "power is back" }));
                 self.notice_key("info", "notice.power_is_back_the_computer_will", &[]);
             }
-            self.low_stop = None;
+            self.power.low_stop = None;
         }
-        if let Some(at) = self.low_stop.as_ref().and_then(|l| l.poweroff_at) {
+        if let Some(at) = self.power.low_stop.as_ref().and_then(|l| l.poweroff_at) {
             let flushed = self.status.capture.buffer_queued == 0 && matches!(self.job, Job::Idle);
-            if now >= at && (flushed || self.low_stop.as_ref().is_some_and(|l| l.at.elapsed() > Duration::from_secs(60))) {
-                if let Some(l) = self.low_stop.as_mut() { l.poweroff_at = None; }
+            if now >= at && (flushed || self.power.low_stop.as_ref().is_some_and(|l| l.at.elapsed() > Duration::from_secs(60))) {
+                if let Some(l) = self.power.low_stop.as_mut() { l.poweroff_at = None; }
                 self.low_battery_poweroff();
             }
         }
 
         // the computer is kept awake
         let busy = recording || self.tracker.is_some() || matches!(self.guide, GuideState::Guiding(_) | GuideState::Calibrating(_));
-        let want = crate::power::want_awake(&self.power_settings.keep_awake, busy, snap.can_sleep, snap.has_lid);
-        if want && self.awake.is_none() && now >= self.awake_retry {
-            let taken = if self.power_override.is_some() { Ok(crate::power::AwakeLock::fake()) } else { crate::power::AwakeLock::take("SkyCtl is recording, tracking or guiding") };
+        let want = crate::power::want_awake(&self.power.settings.keep_awake, busy, snap.can_sleep, snap.has_lid);
+        if want && self.power.awake.is_none() && now >= self.power.awake_retry {
+            let taken = if self.power.override_.is_some() { Ok(crate::power::AwakeLock::fake()) } else { crate::power::AwakeLock::take("SkyCtl is recording, tracking or guiding") };
             match taken {
-                Ok(l) => { self.awake = Some(l); self.awake_error = None; self.event("awake_on", json!({ "mode": self.power_settings.keep_awake })); }
-                Err(e) => { self.awake_error = Some(e); self.awake_retry = now + Duration::from_secs(30); }
+                Ok(l) => { self.power.awake = Some(l); self.power.awake_error = None; self.event("awake_on", json!({ "mode": self.power.settings.keep_awake })); }
+                Err(e) => { self.power.awake_error = Some(e); self.power.awake_retry = now + Duration::from_secs(30); }
             }
-        } else if !want && self.awake.is_some() {
-            self.awake = None;
+        } else if !want && self.power.awake.is_some() {
+            self.power.awake = None;
             self.event("awake_off", json!({}));
         }
-        if !want { self.awake_error = None; }
+        if !want { self.power.awake_error = None; }
 
         // the status, published only when something in it changed
         let ps = PowerStatus {
             is_pi: snap.is_pi, pi: snap.pi.clone(), battery: snap.battery.clone(), can_sleep: snap.can_sleep, has_lid: snap.has_lid,
-            settings: self.power_settings.clone(), awake_held: self.awake.is_some(), awake_error: self.awake_error.clone(),
-            undervoltage_events: self.uv_events, lowest_input_v: self.lowest_v,
-            low_battery_action: self.low_stop.as_ref().map(|l| if l.poweroff_at.is_some() { "poweroff" } else { "stopped" }),
+            settings: self.power.settings.clone(), awake_held: self.power.awake.is_some(), awake_error: self.power.awake_error.clone(),
+            undervoltage_events: self.power.uv_events, lowest_input_v: self.power.lowest_v,
+            low_battery_action: self.power.low_stop.as_ref().map(|l| if l.poweroff_at.is_some() { "poweroff" } else { "stopped" }),
         };
         let sig = serde_json::to_string(&ps).unwrap_or_default();
-        if sig != self.power_sig {
-            self.power_sig = sig;
+        if sig != self.power.sig {
+            self.power.sig = sig;
             self.status.power = ps;
             self.publish();
         }

@@ -146,7 +146,7 @@ pub(super) fn rotator_key(driver: &str, name: &str, identity: Option<&str>) -> S
 impl Engine {
     pub(super) fn cmd_list_rotators(&mut self) -> Reply {
         let mut list = vec![];
-        for d in &self.rotator_drivers {
+        for d in &self.rotator.drivers {
             match d.enumerate() {
                 Ok(r) => list.extend(r),
                 Err(e) => log::debug!("rotator driver {}: {e}", d.name()),
@@ -158,7 +158,7 @@ impl Engine {
     pub(super) fn cmd_open_rotator(&mut self, driver: String, id: String) -> Reply {
         // "Reconnect" asks for the id the rotator had: after a re-plug the SDK has given it another one, so the one that was open is looked for by
         // its identity
-        let want = self.rotator.as_ref().filter(|r| r.driver == driver && r.id == id).and_then(|r| r.dev.identity());
+        let want = self.rotator.rotator.as_ref().filter(|r| r.driver == driver && r.id == id).and_then(|r| r.dev.identity());
         self.close_rotator();
         self.open_rotator_matching(&driver, &id, want.as_deref())?;
         self.remember_rotator();
@@ -168,7 +168,7 @@ impl Engine {
     /// Remembers the open rotator for the next start and for a reconnection (the simulator is not remembered, except the one the tests of the
     /// reconnection unplug, `simulator-flaky`: it is never listed on a screen).
     fn remember_rotator(&mut self) {
-        let Some(r) = self.rotator.as_ref() else { return };
+        let Some(r) = self.rotator.rotator.as_ref() else { return };
         if r.driver == "simulator" && r.dev.identity().as_deref() != Some("simulator-flaky") { return; }
         let now = (Some((r.driver.clone(), r.id.clone())), r.dev.identity());
         if (self.startup.rotator.clone(), self.startup.rotator_identity.clone()) != now {
@@ -189,8 +189,8 @@ impl Engine {
     /// Moves to a mechanical angle (`to`), a sky position angle (`sky`) or by an amount (`by`, from where it was last sent).
     pub(super) fn cmd_rotator_move(&mut self, to: Option<f64>, by: Option<f64>, sky: Option<f64>) -> Reply {
         self.require_no_recording("the rotator does not turn")?;
-        let offset = self.rotator_settings.offset_deg;
-        let r = self.rotator.as_ref().ok_or("no rotator open")?;
+        let offset = self.rotator.settings.offset_deg;
+        let r = self.rotator.rotator.as_ref().ok_or("no rotator open")?;
         if [to, by, sky].iter().filter(|v| v.is_some()).count() != 1 {
             return Err(crate::msg::keyed("error.say_where_to_an_angle_to", &[]));
         }
@@ -214,7 +214,7 @@ impl Engine {
 
     /// Starts the move to `target` (mechanical) and returns at once; `poll_rotator` says when it is there.
     fn turn_rotator(&mut self, target: f64) -> Result<(), String> {
-        let r = self.rotator.as_mut().ok_or("no rotator open")?;
+        let r = self.rotator.rotator.as_mut().ok_or("no rotator open")?;
         let distance = (target - r.angle).abs();
         if distance < 0.05 && !r.moving {
             return Ok(()); // already there
@@ -227,33 +227,33 @@ impl Engine {
         r.limit = move_limit(distance);
         r.stuck = false;
         self.event("rotator_move", json!({ "from_deg": from, "to_deg": target }));
-        self.last_rotator_poll = Instant::now() - Duration::from_secs(10);
+        self.rotator.last_poll = Instant::now() - Duration::from_secs(10);
         self.refresh_rotator_status();
         Ok(())
     }
 
     pub(super) fn cmd_rotator_halt(&mut self) -> Reply {
-        let r = self.rotator.as_mut().ok_or("no rotator open")?;
+        let r = self.rotator.rotator.as_mut().ok_or("no rotator open")?;
         r.dev.halt().map_err(s)?;
         r.target = None;
         self.event("rotator_halt", json!({}));
-        self.last_rotator_poll = Instant::now() - Duration::from_secs(10);
+        self.rotator.last_poll = Instant::now() - Duration::from_secs(10);
         Ok(json!({}))
     }
 
     /// The direction (a rotator that has the setting) and the owner's name for it.
     pub(super) fn cmd_rotator_settings(&mut self, reverse: Option<bool>, label: Option<String>) -> Reply {
         if reverse.is_none() && label.is_none() { return Ok(json!({})); }
-        let r = self.rotator.as_mut().ok_or("no rotator open")?;
+        let r = self.rotator.rotator.as_mut().ok_or("no rotator open")?;
         if let Some(on) = reverse {
             if r.moving { return Err(crate::msg::keyed("error.the_direction_cannot_be_changed_while", &[])); }
             r.dev.set_reverse(on).map_err(s)?;
             r.reverse = Some(on);
-            self.rotator_settings.reverse = Some(on);
+            self.rotator.settings.reverse = Some(on);
         }
         if let Some(l) = label {
             let l: String = l.trim().chars().take(24).collect();
-            self.rotator_settings.label = (!l.is_empty()).then_some(l);
+            self.rotator.settings.label = (!l.is_empty()).then_some(l);
         }
         self.save_rotator_settings()?;
         self.refresh_rotator_status();
@@ -264,25 +264,25 @@ impl Engine {
     /// the screen shows and every recording's note says follows it.
     pub(super) fn cmd_rotator_sync(&mut self, sky_deg: f64) -> Reply {
         if !sky_deg.is_finite() { return Err(crate::msg::keyed("error.the_sky_angle_must_be_a", &[])); }
-        let r = self.rotator.as_ref().ok_or("no rotator open")?;
+        let r = self.rotator.rotator.as_ref().ok_or("no rotator open")?;
         if r.moving { return Err(crate::msg::keyed("error.wait_until_the_rotator_has_stopped", &[])); }
         let offset = norm360(sky_deg - r.angle);
-        self.rotator_settings.offset_deg = offset;
+        self.rotator.settings.offset_deg = offset;
         self.save_rotator_settings()?;
-        self.event("rotator_sync", json!({ "sky_deg": norm360(sky_deg), "angle_deg": self.rotator.as_ref().map(|r| r.angle), "offset_deg": offset }));
+        self.event("rotator_sync", json!({ "sky_deg": norm360(sky_deg), "angle_deg": self.rotator.rotator.as_ref().map(|r| r.angle), "offset_deg": offset }));
         self.refresh_rotator_status();
         Ok(json!({}))
     }
 
     fn save_rotator_settings(&mut self) -> Result<(), String> {
-        let key = self.rotator.as_ref().ok_or("no rotator open")?.key.clone();
+        let key = self.rotator.rotator.as_ref().ok_or("no rotator open")?.key.clone();
         let mut all = read_settings(&self.storage);
-        all.insert(key, self.rotator_settings.clone());
+        all.insert(key, self.rotator.settings.clone());
         crate::config::set(self.storage.config_file(), "rotator", serde_json::to_value(&all).unwrap_or_default())
     }
 
     pub(super) fn open_rotator_matching(&mut self, driver: &str, id: &str, want: Option<&str>) -> Result<(), String> {
-        let (found_id, mut dev) = find_rotator(&self.rotator_drivers, driver, id, want)?;
+        let (found_id, mut dev) = find_rotator(&self.rotator.drivers, driver, id, want)?;
         let id = found_id.as_str();
         let key = rotator_key(driver, &dev.name(), dev.identity().as_deref());
         let settings = read_settings(&self.storage).remove(&key).unwrap_or_default();
@@ -297,9 +297,9 @@ impl Engine {
         let range = dev.range();
         log::info!("rotator {driver}/{id} open: {} at {:.1} degrees (range {:.1} to {:.1}), settings key {key}", dev.name(), st.angle_deg, range.0, range.1);
         self.event("rotator_open", json!({ "driver": driver, "id": id, "name": dev.name(), "angle_deg": st.angle_deg, "identity": dev.identity(), "firmware": dev.firmware() }));
-        self.rotator_settings = settings;
+        self.rotator.settings = settings;
         let since = st.moving.then(Instant::now);
-        self.rotator = Some(OpenRotator {
+        self.rotator.rotator = Some(OpenRotator {
             driver: driver.into(), id: id.into(), key, dev, angle: st.angle_deg, moving: st.moving, hand_control: st.hand_control, range, reverse,
             target: None, since, limit: move_limit(360.0), stuck: false,
         });
@@ -308,15 +308,15 @@ impl Engine {
     }
 
     pub(super) fn close_rotator(&mut self) {
-        self.rotator = None;
-        self.rotator_settings = RotatorSettings::default(); // the next rotator loads its own
+        self.rotator.rotator = None;
+        self.rotator.settings = RotatorSettings::default(); // the next rotator loads its own
         self.status.rotator = None;
     }
 
     pub(super) fn refresh_rotator_status(&mut self) {
-        let offset = self.rotator_settings.offset_deg;
-        let label = self.rotator_settings.label.clone();
-        self.status.rotator = self.rotator.as_ref().map(|r| crate::status::RotatorStatus {
+        let offset = self.rotator.settings.offset_deg;
+        let label = self.rotator.settings.label.clone();
+        self.status.rotator = self.rotator.rotator.as_ref().map(|r| crate::status::RotatorStatus {
             driver: r.driver.clone(),
             id: r.id.clone(),
             name: r.dev.name(),
@@ -338,16 +338,16 @@ impl Engine {
 
     /// The angle and sky angle for a recording's metadata (`None`: no rotator open, or it moves, so there is no angle to write).
     pub(super) fn rotator_angles(&self) -> Option<(f64, f64)> {
-        let r = self.rotator.as_ref().filter(|r| !r.moving)?;
-        Some((r.angle, norm360(r.angle + self.rotator_settings.offset_deg)))
+        let r = self.rotator.rotator.as_ref().filter(|r| !r.moving)?;
+        Some((r.angle, norm360(r.angle + self.rotator.settings.offset_deg)))
     }
 
     /// The rotator for the sidecar note of a recording.
     pub(super) fn rotator_note(&self) -> Value {
-        let Some(r) = self.rotator.as_ref() else { return Value::Null };
+        let Some(r) = self.rotator.rotator.as_ref() else { return Value::Null };
         json!({
             "name": r.dev.name(), "identity": r.dev.identity(), "angle_deg": r.angle, "moving": r.moving,
-            "sky_pa_deg": norm360(r.angle + self.rotator_settings.offset_deg), "offset_deg": self.rotator_settings.offset_deg,
+            "sky_pa_deg": norm360(r.angle + self.rotator.settings.offset_deg), "offset_deg": self.rotator.settings.offset_deg,
             "reverse": r.reverse,
         })
     }
@@ -355,19 +355,19 @@ impl Engine {
     /// Reads the rotator (four times a second while it moves, every three seconds otherwise) and publishes what changed. When there is none open
     /// the remembered one is looked for, with a growing wait between tries.
     pub(super) fn poll_rotator(&mut self) {
-        let Some(r) = self.rotator.as_mut() else {
-            if self.startup.enabled && self.rotator_retry.due(Instant::now()) {
+        let Some(r) = self.rotator.rotator.as_mut() else {
+            if self.startup.enabled && self.rotator.retry.due(Instant::now()) {
                 if let Some((driver, id)) = self.startup.rotator.clone() {
                     let want = self.startup.rotator_identity.clone();
                     match self.open_rotator_matching(&driver, &id, want.as_deref()) {
                         Ok(()) => {
-                            self.rotator_retry.ok();
+                            self.rotator.retry.ok();
                             self.remember_rotator(); // it may have another id now
                             self.publish();
                         }
                         Err(e) => {
                             log::debug!("rotator {driver}/{id}: not back yet: {e}");
-                            self.rotator_retry.failed(Instant::now());
+                            self.rotator.retry.failed(Instant::now());
                         }
                     }
                 }
@@ -375,8 +375,8 @@ impl Engine {
             return;
         };
         let every = if r.moving || r.target.is_some() { Duration::from_millis(250) } else { Duration::from_secs(3) };
-        if self.last_rotator_poll.elapsed() < every { return; }
-        self.last_rotator_poll = Instant::now();
+        if self.rotator.last_poll.elapsed() < every { return; }
+        self.rotator.last_poll = Instant::now();
         match r.dev.state() {
             Ok(st) => {
                 let mut changed = r.moving != st.moving || r.hand_control != st.hand_control || (r.angle - st.angle_deg).abs() >= 0.05;
@@ -403,7 +403,7 @@ impl Engine {
                     self.notice_key("error", "notice.the_rotator_has_not_said_it", &[("name", name.to_string()), ("limit", limit.as_secs().to_string())]);
                 }
                 if changed {
-                    if !st.moving { let a = st.angle_deg; self.event("rotator_at", json!({ "angle_deg": a, "sky_pa_deg": norm360(a + self.rotator_settings.offset_deg) })); }
+                    if !st.moving { let a = st.angle_deg; self.event("rotator_at", json!({ "angle_deg": a, "sky_pa_deg": norm360(a + self.rotator.settings.offset_deg) })); }
                     self.refresh_rotator_status();
                     self.publish();
                 }
@@ -411,11 +411,11 @@ impl Engine {
             Err(e) => {
                 let name = r.dev.name();
                 self.close_rotator();
-                self.rotator_retry.lost(Instant::now());
+                self.rotator.retry.lost(Instant::now());
                 self.event("rotator_lost", json!({ "name": name, "why": e.to_string() }));
                 // a rotator that comes and goes (a USB link that keeps resetting) says it once, not every time
-                if self.last_rotator_notice.map_or(true, |t| t.elapsed() >= NOTICE_GAP) {
-                    self.last_rotator_notice = Some(Instant::now());
+                if self.rotator.last_notice.map_or(true, |t| t.elapsed() >= NOTICE_GAP) {
+                    self.rotator.last_notice = Some(Instant::now());
                     self.notice_key("error", "notice.the_rotator_stopped_answering_it_is", &[("name", name.to_string()), ("e", e.to_string())]);
                 } else {
                     log::warn!("rotator {name} stopped answering again ({e})");

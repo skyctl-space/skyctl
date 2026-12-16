@@ -59,3 +59,97 @@ pub(super) struct PointingState {
     /// From when the screen asks the owner to centre the object and say so (set when a Go to or a flip ends; it ends when an offset is learned, after 10 minutes, or when cleared).
     pub(super) prompt_after: Option<Instant>,
 }
+
+pub(super) struct SiteTimeState {
+    /// What the mount said about its own site and clock, with the Pi's clock when it said it and when (Unix seconds) it was read. Compared with the Pi's saved site at publish time.
+    pub(super) mount: Option<(skyctl_core::MountSiteTime, f64, i64)>,
+    /// Whether the driver reports its own site and clock: `None` until a read has answered on this connection, `Some(false)` for one that cannot
+    /// (a Sky-Watcher board), which the automatic send then serves without comparing.
+    pub(super) mount_reports: Option<bool>,
+    /// When the Pi's site and time were last given to the mount on this connection (the Pi's Unix seconds): by the automatic send, the button,
+    /// a Go to, a Sync or a flip. What the Aim tab shows for a mount that cannot report its own.
+    pub(super) sent: Option<i64>,
+    pub(super) last_read: Option<Instant>,
+    /// The automatic site and time sync has been decided for this connection (sent, or not needed): it happens once per connection.
+    pub(super) auto_sync_done: bool,
+    /// The saved setting `auto_sync_site_time` (on by default).
+    pub(super) auto_sync_pref: bool,
+    pub(super) site: Option<Site>,
+    pub(super) ntp_sync: Option<bool>,
+    pub(super) last_ntp_check: Instant,
+}
+
+pub(super) struct FocusUnit {
+    pub(super) drivers: Vec<Box<dyn skyctl_core::FocuserDriver>>,
+    pub(super) focuser: Option<OpenFocuser>,
+    pub(super) last_poll: Instant,
+    pub(super) last_try: Instant,
+    pub(super) autofocus: Option<AutoFocus>,
+    pub(super) autofocus_result: Option<AutofocusStatus>,
+    pub(super) state: Option<FocusState>,
+}
+
+pub(super) struct WheelUnit {
+    pub(super) drivers: Vec<Box<dyn skyctl_core::FilterWheelDriver>>,
+    pub(super) wheel: Option<wheel::OpenWheel>,
+    pub(super) settings: wheel::WheelSettings,
+    pub(super) last_poll: Instant,
+    pub(super) last_try: Instant,
+}
+
+pub(super) struct RotatorUnit {
+    pub(super) drivers: Vec<Box<dyn skyctl_core::RotatorDriver>>,
+    pub(super) rotator: Option<rotator::OpenRotator>,
+    pub(super) settings: rotator::RotatorSettings,
+    pub(super) last_poll: Instant,
+    /// The next time the remembered rotator is looked for, and how many tries in a row have failed (the wait grows).
+    pub(super) retry: rotator::Retry,
+    /// When the last "stopped answering" notice was shown (a rotator that comes and goes does not fill the screen with them).
+    pub(super) last_notice: Option<Instant>,
+}
+
+pub(super) struct CoverUnit {
+    pub(super) drivers: Vec<Box<dyn skyctl_core::FlatCoverDriver>>,
+    pub(super) cover: Option<cover::OpenCover>,
+    pub(super) last_poll: Instant,
+    pub(super) last_try: Instant,
+}
+
+pub(super) struct SolveUnit {
+    /// Plate solving: the user's longest focal length and storage, the index-file downloader, the solve running and the last answer.
+    pub(super) settings: crate::solverdata::SolverSettings,
+    pub(super) dl: crate::solverdata::Downloader,
+    pub(super) program: Option<std::path::PathBuf>,
+    pub(super) refresh: Option<Instant>,
+    pub(super) installed: Vec<crate::solverdata::Installed>,
+    pub(super) job: Option<solve::SolveJob>,
+    pub(super) last: Option<solve::SolvedPosition>,
+    pub(super) exposure_astrometry: Option<solve::ExposureAstrometry>,
+    /// What the last plate solve measured: arcseconds per SENSOR pixel (it stays true when the binning changes). Forgotten when another camera is opened.
+    pub(super) measured_scale: Option<f64>,
+}
+
+pub(super) struct PowerUnit {
+    pub(super) off: Option<PowerOff>,
+    /// Switching the cooler off when a recording finishes by itself is armed (since when), and its notice is due when the cooler is off.
+    pub(super) cooler_off_armed: Option<Instant>,
+    /// Power: the sampler's snapshot, the settings, the awake lock and the state of the rules that read the battery and the supply (power.rs).
+    pub(super) src: Arc<Mutex<crate::power::Snapshot>>,
+    /// What the bus check says about cameras whose library is missing (the thread of `sdkcheck`).
+    pub(super) sdk_src: Arc<Mutex<Vec<crate::sdkcheck::SdkProblem>>>,
+    pub(super) override_: Option<crate::power::Snapshot>,
+    pub(super) settings: crate::power::PowerSettings,
+    pub(super) awake: Option<crate::power::AwakeLock>,
+    pub(super) awake_retry: Instant,
+    pub(super) low_batt: crate::power::LowBatteryRule,
+    pub(super) batt_warn: crate::power::BatteryWarnings,
+    pub(super) uv_prev: bool,
+    pub(super) uv_since: Option<Instant>,
+    pub(super) uv_stopped: bool,
+    pub(super) uv_events: u32,
+    pub(super) lowest_v: Option<f64>,
+    pub(super) low_stop: Option<LowBatteryStop>,
+    pub(super) last_step: Instant,
+    pub(super) awake_error: Option<String>,
+    pub(super) sig: String,
+}
