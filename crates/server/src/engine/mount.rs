@@ -70,6 +70,23 @@ impl Engine {
         Some(skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, st.longitude)))
     }
 
+    /// A Go to or a flip is only sent when the mount's idea of where it points can be trusted: not on a mount without absolute encoders whose link
+    /// was lost since it was last synced (issue #600; it may have been switched on again somewhere else, and then its model is wrong).
+    pub(super) fn require_position_trusted(&self) -> Result<(), String> {
+        if self.power_on_doubt == PowerOnDoubt::Position {
+            return Err(crate::msg::keyed("error.the_mount_s_position_is_not_trusted", &[]));
+        }
+        Ok(())
+    }
+
+    /// A sync made the mount's pointing model right again; Home still goes to the position it was switched on at.
+    pub(super) fn synced_after_doubt(&mut self) {
+        if self.power_on_doubt == PowerOnDoubt::Position {
+            self.power_on_doubt = PowerOnDoubt::HomeOnly;
+            self.event("position_trusted_after_sync", json!({}));
+        }
+    }
+
     pub(super) fn require_not_parked(&self) -> Result<(), String> {
         match self.mount_state.park {
             Some(ParkState::Parked) | Some(ParkState::Parking) => Err(crate::msg::keyed("error.the_mount_is_parked_unpark_it", &[])),
@@ -186,7 +203,10 @@ impl Engine {
                     // A dead link (e.g. the mount re-enumerated on USB and our handle is stale): drop it and keep
                     // retrying the remembered device, instead of showing a mount that no longer answers.
                     log::warn!("lost contact with the mount: {e}");
-                    self.event("mount_link_lost", json!({ "link": "usb_or_serial" }));
+                    // a mount that takes its position at power-on may have been switched off and on again: its zero and model are not trusted until synced (#600)
+                    let power_on = self.mount.as_ref().is_some_and(|m| m.position_starts_at_power_on());
+                    if power_on { self.power_on_doubt = PowerOnDoubt::Position; }
+                    self.event("mount_link_lost", json!({ "link": "usb_or_serial", "position_untrusted": power_on }));
                     self.mount_link_was_lost = true;
                     self.stop_guiding_quietly();
                     self.mount = None;
@@ -334,6 +354,13 @@ impl Engine {
     }
 
     pub(super) fn adopt_mount(&mut self, m: Box<dyn Mount>) {
+        // a different kind of mount than the one that was lost: nothing to doubt; the same kind: the doubt stays until a sync or the owner's word
+        if !m.position_starts_at_power_on() {
+            self.power_on_doubt = PowerOnDoubt::None;
+        } else if self.power_on_doubt != PowerOnDoubt::None {
+            self.event("mount_position_untrusted", json!({ "doubt": format!("{:?}", self.power_on_doubt) }));
+            self.notice_key("warning", "notice.the_mount_came_back_but_it_may", &[]);
+        }
         self.mount = Some(m);
         // Connecting never changes the mount's tracking; read back what it is actually doing.
         self.mount_tracking = false;

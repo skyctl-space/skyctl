@@ -80,6 +80,19 @@ impl Default for OpticsSettings {
     fn default() -> Self { OpticsSettings { focal_length_mm: None, focal_multiplier: 1.0, pixel_size_um: None, binning: 1 } }
 }
 
+/// What the engine does not trust about a mount that has no absolute encoders (Sky-Watcher) after its link was lost and came back (issue #600): the
+/// mount may have been switched off and on again somewhere else, and then its zero, which Home goes to, and its pointing model are wherever it
+/// was switched on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(super) enum PowerOnDoubt {
+    #[default]
+    None,
+    /// Nothing that depends on where the mount thinks it points is sent (Go to, flip, Home) until it is synced; Home until it is said to be at home.
+    Position,
+    /// Synced since: a Go to and a flip are safe again (the model is right), Home still goes to the power-on position and waits for the owner's word.
+    HomeOnly,
+}
+
 /// Where the rate shown for the mount comes from (`status.mount.rate_source`): what the mount said, what the app set, the app's own record, or nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(super) enum RateSource {

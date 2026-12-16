@@ -271,6 +271,8 @@ function SendHome({ status, disabled, reason }: { status: Status; disabled: bool
   const [ask, setAsk] = useState(false)
   const { err, busy, run } = useAction()
   if (!status.mount) return null
+  // a Sky-Watcher whose link was lost may have been switched on again away from home: Home goes to where it was switched on (issue #600)
+  const doubt = !!status.mount.power_on_doubt
   return (
     <div className="home">
       {!ask ? (
@@ -278,9 +280,10 @@ function SendHome({ status, disabled, reason }: { status: Status; disabled: bool
       ) : (
         <div className="confirm" role="alertdialog" aria-label={t('aimtab.send_the_mount_home')}>
           <p>{t('aimtab.the_mount_will_slew_to')}</p>
+          {doubt && <p role="note" className="gate-why">{t('aimtab.home_goes_to_the_position_it_was_switched_on')}</p>}
           <div className="btnrow tight">
             <button type="button" className="grow" onClick={() => setAsk(false)}>{t('aimtab.cancel')}</button>
-            <button type="button" className="danger grow" disabled={busy || disabled} onClick={() => run(async () => { await api('POST', '/mount/home', { confirm: true }); setAsk(false) })}>{t('aimtab.send_home')}</button>
+            <button type="button" className="danger grow" disabled={busy || disabled} onClick={() => run(async () => { await api('POST', '/mount/home', doubt ? { confirm: true, switched_on_at_home: true } : { confirm: true }); setAsk(false) })}>{doubt ? t('aimtab.send_home_it_was_switched_on_at_home') : t('aimtab.send_home')}</button>
           </div>
         </div>
       )}

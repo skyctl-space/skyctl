@@ -154,7 +154,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/solver/download", post(solver_download))
         .route("/api/mount/slew", post(mount_slew))
         .route("/api/mount/stop", post(|s| run(s, Command::MountStop)))
-        .route("/api/mount/home", post(|s, b| mount_motion(s, b, Command::MountHome)))
+        .route("/api/mount/home", post(mount_home))
         .route("/api/mount/search-home", post(|s, b| mount_motion(s, b, Command::MountSearchHome)))
         .route("/api/mount/goto-sun", post(goto_sun))
         .route("/api/debug/mount-query", get(mount_query))
@@ -1521,7 +1521,13 @@ async fn ui_put(State(st): State<AppState>, Json(b): Json<UiSetting>) -> Res {
 }
 
 #[derive(Deserialize, Default)]
-struct Confirm { #[serde(default)] confirm: bool }
+struct Confirm { #[serde(default)] confirm: bool, #[serde(default)] switched_on_at_home: bool }
+
+/// Home after the link of a Sky-Watcher was lost: `switched_on_at_home` is the owner's word that it was switched on at its home position (issue #600).
+async fn mount_home(s: State<AppState>, body: Option<Json<Confirm>>) -> Res {
+    let switched_on_at_home = body.as_ref().is_some_and(|b| b.0.switched_on_at_home);
+    mount_motion(s, body, Command::MountHome { switched_on_at_home }).await
+}
 
 /// Going home MOVES the mount: refuse unless the caller says it is sure (the UI asks the user first).
 async fn mount_motion(s: State<AppState>, body: Option<Json<Confirm>>, cmd: Command) -> Res {

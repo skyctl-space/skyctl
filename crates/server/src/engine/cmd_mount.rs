@@ -66,13 +66,23 @@ impl Engine {
         self.stop_watch.arm(sent, Instant::now()); // read the slewing flag shortly after and resend if the stop did not take (stopwatch.rs)
         Ok(json!({}))
     }
-    pub(super) fn cmd_mount_home(&mut self) -> Reply {
+    pub(super) fn cmd_mount_home(&mut self, switched_on_at_home: bool) -> Reply {
         self.goto = None;
         self.require_idle()?;
         self.require_not_parked()?;
+        if self.power_on_doubt != PowerOnDoubt::None {
+            // the link was lost and the mount has no absolute encoders: Home is the position it was switched on at, which may not be home (#600)
+            if !switched_on_at_home {
+                self.event("home_refused_power_on", json!({ "doubt": format!("{:?}", self.power_on_doubt) }));
+                return Err(crate::msg::keyed("error.home_would_go_to_the_position_the_mount", &[]));
+            }
+            self.power_on_doubt = PowerOnDoubt::None;
+            self.event("power_on_home_confirmed", json!({}));
+        }
         self.stop_guiding_quietly();
         self.stop_watch.disarm();
         self.mount.as_mut().ok_or("no mount connected")?.go_home().map_err(s)?;
+        self.event("home", json!({ "switched_on_at_home": switched_on_at_home }));
         self.mount_tracking = false; // the mount stops tracking to go home; the next poll confirms
         self.manual_slew_until = Instant::now() + Duration::from_secs(60); // going home takes about 30 s and the mount reports "not tracking" meanwhile
         Ok(json!({}))
@@ -96,6 +106,7 @@ impl Engine {
     pub(super) fn cmd_mount_goto(&mut self, target: String, allow_unsynced_clock: bool, allow_below_horizon: bool) -> Reply {
         self.require_idle()?;
         self.require_not_parked()?;
+        self.require_position_trusted()?;
         if self.mount.is_none() {
             return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
@@ -211,6 +222,7 @@ impl Engine {
         let m = self.mount.as_mut().ok_or("no mount connected")?;
         m.sync_equatorial(ra, dec).map_err(s)?;
         self.sync_ha_ref = Some(ha_now);
+        self.synced_after_doubt();
         self.position_synced_at = Some((ra, dec));
         // a sync changes the mount's own model: what was learned about its offsets no longer holds
         self.forget_pointing_offsets("mount_sync");
@@ -251,6 +263,9 @@ impl Engine {
         self.require_not_parked()?;
         if self.flip.is_some() || self.goto.is_some() {
             return Err(crate::msg::keyed("error.a_goto_or_flip_is_already", &[]));
+        }
+        if !record_only {
+            self.require_position_trusted()?;
         }
         let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let pre = if restore {

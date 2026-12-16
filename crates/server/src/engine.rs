@@ -165,6 +165,8 @@ pub struct Engine {
     mount_tracking: bool,
     /// The rate the mount tracks at (or will when tracking is switched on): the Sun's unless a Go to or the user chose another.
     mount_rate: TrackingRate,
+    /// Whether the mount's position is trusted after its link was lost (`PowerOnDoubt`).
+    power_on_doubt: PowerOnDoubt,
     /// Where `mount_rate` comes from (`RateSource`).
     rate_source: RateSource,
     /// The rate last written to the record (`persist_mount_rate`), to write it only when it changes.
@@ -916,7 +918,7 @@ impl Engine {
             }
             Command::MountSlew { axis, speed, lease_ms, renew } => self.cmd_mount_slew(axis, speed, lease_ms, renew),
             Command::MountStop => self.cmd_mount_stop(),
-            Command::MountHome => self.cmd_mount_home(),
+            Command::MountHome { switched_on_at_home } => self.cmd_mount_home(switched_on_at_home),
             Command::MountSearchHome => self.cmd_mount_search_home(),
             Command::SetFlatApplied { enabled } => self.cmd_set_flat_applied(enabled),
             Command::SetGuideParams { window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording } => self.cmd_set_guide_params(window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording),

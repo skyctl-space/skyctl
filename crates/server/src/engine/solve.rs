@@ -389,6 +389,7 @@ impl Engine {
         let m = self.mount.as_mut().ok_or("no mount connected")?;
         let before_arcmin = before.map(|b| sep_arcmin(b, (ra, dec)));
         m.sync_equatorial(ra, dec).map_err(s)?;
+        self.synced_after_doubt();
         self.sync_ha_ref = Some(ha_now);
         self.position_synced_at = Some((ra, dec));
         // a sync changes the mount's own model: what was learned about its offsets no longer holds (the same rule as a Sync to a target)

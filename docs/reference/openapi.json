@@ -2361,6 +2361,13 @@
               "null"
             ]
           },
+          "power_on_doubt": {
+            "description": "`position` or `home`: the mount has no absolute encoders and its link was lost since it was last trusted, so it may have been switched on again away from home (issue #600). `position`: a Go to, a flip and Home are refused until it is synced; `home`: Home still is, until the owner says the mount was switched on at its home position (`POST /api/mount/home` with `switched_on_at_home`). Absent when trusted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rate": {
             "allOf": [
               {
@@ -9863,7 +9870,7 @@
     },
     "/api/mount/home": {
       "post": {
-        "description": "Mount: home. Body: `{\"confirm\":true}`: Send home, to the zero position the mount already has",
+        "description": "Mount: home. Body: `{\"confirm\":true}`: Send home, to the zero position the mount already has. While `status.mount.power_on_doubt` is set (a Sky-Watcher whose link was lost: it may have been switched on again away from home) it is refused unless the body also has `\"switched_on_at_home\":true`, the owner's word that the mount was switched on at home",
         "operationId": "post_api_mount_home",
         "requestBody": {
           "content": {

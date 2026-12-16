@@ -333,6 +333,12 @@ impl Engine {
             self.event("home_when_done_skipped", json!({ "why": e }));
             return;
         }
+        if self.power_on_doubt != PowerOnDoubt::None {
+            // the link was lost and the mount may have been switched on away from home: Home would go to where it was switched on (#600)
+            self.event("home_when_done_skipped", json!({ "why": "the mount's link was lost since it was switched on: its zero is not trusted" }));
+            self.notice_key("warning", "notice.the_recording_finished_but_the_mount_was_not_sent_home", &[]);
+            return;
+        }
         self.stop_guiding_quietly();
         match self.mount.as_mut().map(|m| m.go_home().map_err(s)) {
             Some(Ok(())) => {

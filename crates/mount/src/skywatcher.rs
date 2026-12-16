@@ -543,6 +543,9 @@ impl<P: Port> Mount for SkyWatcher<P> {
 
     fn slew_speeds(&self) -> Vec<f64> { self.speeds() }
 
+    /// No absolute encoders: the position the board was switched on at is count 0, which `go_home` goes to (issue #600).
+    fn position_starts_at_power_on(&self) -> bool { true }
+
     fn slewing_speed_supported(&self, speed: RadPerSec) -> bool {
         let m = (speed.0 / SIDEREAL_RATE.0).abs();
         self.speeds().iter().any(|s| (m / s - 1.0).abs() <= 0.01)
@@ -783,6 +786,7 @@ mod tests {
         assert!(m.port.written.starts_with(":e1\r:a1\r:a2\r:b1\r:g1\r:g2\r:f1\r:f2\r"), "{:?}", m.port.written);
         assert!(!m.port.written.contains(":J") && !m.port.written.contains(":G") && !m.port.written.contains(":K"));
         assert!(!m.tracking);
+        assert!(m.position_starts_at_power_on(), "no absolute encoders: the zero is where it was switched on (issue #600)");
     }
 
     #[test]
