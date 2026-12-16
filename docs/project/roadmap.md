@@ -26,6 +26,8 @@ Released: 0.3.0 (first release), 0.3.1, 0.4.0 (field fixes from the first day on
 
 ### Unreleased
 
+- **The RustFlare compatibility is removed (0.27, ADR 0059):** the `RUSTFLARE_*` names, the copy of `rustflare.json`, the `rustflare-*` command links, the transitional package `rustflare`, the old hotspot profile, the `postinst` migration of the account and the folders, and the CI job that tested it. A capture drive keeps its `rustflare` folder for good. A box on RustFlare 0.24 or older goes through 0.26 first ([Updating](../guide/updating.md#coming-from-rustflare-024-or-older)); the package refuses to install over it and changes nothing.
+
 ### 0.26.0 (2026-12-15)
 
 This release is about setting the box up, reaching it from far away, and a Sun that stays where it should. Not every part has run on real hardware: the first run of remote access through Tailscale is the owner's, the day after the release.
