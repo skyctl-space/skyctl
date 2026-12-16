@@ -27,4 +27,6 @@ mod calibration_return_tests;
 #[cfg(test)]
 mod calibration_load_and_stop_tests;
 #[cfg(test)]
+mod cooler_restore_tests;
+#[cfg(test)]
 mod controls_saved_tests;
