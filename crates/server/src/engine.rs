@@ -35,6 +35,7 @@ mod cover;
 mod command;
 mod types;
 mod boot;
+mod cooler_restore;
 pub use boot::*;
 pub use types::*;
 pub use command::*;
@@ -1111,6 +1112,7 @@ impl Engine {
     }
 
     fn shutdown(&mut self) {
+        self.mark_service_stopped(); // the cooler comes back after a restart of the service, not after a power cycle (cooler_restore.rs)
         self.touch_plan(true); // the plan stays on file: the next start may carry on from it
         self.abort_job("shutting down");
         self.stop_guiding_quietly();
@@ -2803,6 +2805,7 @@ impl Engine {
                 cam.set_cooler(&req).map_err(s)?;
                 if let Some(c) = self.status.camera.as_mut() { c.temperature_c = temp.or(c.temperature_c); }
                 self.refresh_cooler();
+                self.remember_cooler();
                 Ok(json!({}))
             }
             Command::ConnectMount { driver, device } => {
@@ -4634,6 +4637,7 @@ impl Engine {
         self.camera = Some(cam);
         self.refresh_roi();
         self.refresh_cooler();
+        self.restore_cooler_after_restart();
         Ok(())
     }
 
