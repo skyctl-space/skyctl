@@ -22,7 +22,7 @@ cp "$f" "$tmpd/a1"; run "$f"; cmp -s "$f" "$tmpd/a1" || { echo "FAIL: second run
 # the person sets the same value again after the migration: left alone (the marker says it was done once)
 printf 'SKYCTL_BIND=0.0.0.0:8080\n' >> "$f"; cp "$f" "$tmpd/a2"; run "$f"; cmp -s "$f" "$tmpd/a2" || { echo "FAIL: migrated twice"; fail=1; }
 
-for v in 'SKYCTL_BIND=0.0.0.0:9090' 'SKYCTL_BIND=127.0.0.1:8080' 'SKYCTL_BIND=0.0.0.0:80' 'SKYCTL_BIND=[::]:8080' 'SKYCTL_BIND=0.0.0.0:80800' 'RUSTFLARE_BIND=0.0.0.0:8080'; do # rustflare-legacy
+for v in 'SKYCTL_BIND=0.0.0.0:9090' 'SKYCTL_BIND=127.0.0.1:8080' 'SKYCTL_BIND=0.0.0.0:80' 'SKYCTL_BIND=[::]:8080' 'SKYCTL_BIND=0.0.0.0:80800'; do
   f="$tmpd/b"; printf '%s\nSKYCTL_DATA_DIR=/x\n' "$v" > "$f"; cp "$f" "$tmpd/b0"; run "$f"
   cmp -s "$f" "$tmpd/b0" || { echo "FAIL: $v was changed"; fail=1; }
 done

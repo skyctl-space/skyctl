@@ -209,8 +209,6 @@ class Server:
             return {"resources": [{"uri": u, "name": u.split("//")[1], "description": d, "mimeType": "application/json"} for u, (d, _) in RESOURCES.items()]}
         if method == "resources/read":
             uri = params["uri"]
-            if uri.startswith("rustflare://"):  # rustflare-legacy: the old scheme is accepted until 0.27
-                uri = "skyctl://" + uri[len("rustflare://"):]  # rustflare-legacy
             _, path = RESOURCES[uri]
             status, text = self.pi.request("GET", path)
             if status != 200:
@@ -238,7 +236,7 @@ def main():
     allow = expand(allow)
     if bad:
         sys.exit(f"unknown safety tag {bad}: choose from {', '.join(SAFETY)} (or control)")
-    password = open(a.password_file).read().strip() if a.password_file else os.environ.get("SKYCTL_PASSWORD") or os.environ.get("RUSTFLARE_PASSWORD")  # rustflare-legacy: until 0.27
+    password = open(a.password_file).read().strip() if a.password_file else os.environ.get("SKYCTL_PASSWORD")
     token = open(a.token_file).read().strip() if a.token_file else os.environ.get("SKYCTL_TOKEN") or None
     if set(allow) - set(ALWAYS) and not (password or token) and not is_local(a.url):
         sys.exit("refusing to offer settings, session, moves or destructive tools to a Pi that is not on this computer without a credential: set a password on the Pi, "

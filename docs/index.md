@@ -7,7 +7,7 @@
 SkyCtl is headless solar and planetary imaging for a Raspberry Pi or an x86-64 Linux computer (a mini PC, a laptop, a virtual machine) (planetary includes the Moon; the Sun is the best-supported target). It runs next to your telescope and you control it from the web browser on your phone: live view, Go to the Sun, Moon or a planet, tracking and guiding, and recording in SER, FITS or PNG.
 
 !!! note "Formerly RustFlare" <!-- rustflare-legacy -->
-    SkyCtl was called RustFlare up to version 0.24. If you installed the old package, [Moving from RustFlare](guide/updating.md#moving-from-rustflare) says what to do once; your settings and recordings are kept. The project's new home on GitHub is the `skyctl-space` organization. GitHub redirects the old repository address, but the old manual address (`ddompe.github.io/rustflare`) stops working after the move: update a bookmark to the address of this manual. <!-- rustflare-legacy -->
+    SkyCtl was called RustFlare up to version 0.24. If you installed the old package, [Moving from RustFlare](guide/updating.md#coming-from-rustflare-024-or-older) says what to do once; your settings and recordings are kept. The project's new home on GitHub is the `skyctl-space` organization. GitHub redirects the old repository address, but the old manual address (`ddompe.github.io/rustflare`) stops working after the move: update a bookmark to the address of this manual. <!-- rustflare-legacy -->
 
 This site has three parts.
 

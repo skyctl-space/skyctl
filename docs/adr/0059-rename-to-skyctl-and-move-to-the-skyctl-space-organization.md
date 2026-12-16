@@ -72,3 +72,7 @@ The project was named RustFlare. The name uses Rust's, which the Rust Foundation
 - Browsers ask for the password once more (the HTTP realm changed), and an iPhone's Home Screen icon keeps its old label until it is added again.
 - A box that is neither on the old apt address nor reads the message gets nothing new after the stub is retired: the message and the manual say so.
 - Not yet run on a real systemd: whether it accepts the moved folder and the copied drop-ins is what the owner's Pi shows first (`docs/project/hardware-checklist.md`).
+
+## Addendum (0.27): the compatibility is removed
+
+As decided above, 0.27 removes the `RUSTFLARE_*` aliases, the copy of `rustflare.json`, the `rustflare-*` links and the transitional package, the old hotspot profile, the `postinst` migration (account, folders, `/etc/default/rustflare`, apt line), the old key file names, the stub of the old address in `apt-repo.yml` and the CI job *Upgrade from RustFlare*. Kept on purpose: the capture folder `<mount>/rustflare` on a drive (never moved), and a `preinst` that refuses to install over a package `rustflare` older than 0.25 (a box must go through 0.26 first, otherwise it would start with an empty settings folder next to a running old service; the manual says how). The settings are not lost by any of this: 0.25 and 0.26 copied `rustflare.json` to `skyctl.json` on the first start, and a box that never ran either has to pass through 0.26.

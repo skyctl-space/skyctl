@@ -18,17 +18,22 @@ for v in "" install operator tailscale-up tailscale-install-x TAILSCALE-INSTALL 
 done
 sh "$helper" >/dev/null 2>&1; expect "$?" 64 "no verb is refused"
 sh "$helper" tailscale-install tailscale-operator >/dev/null 2>&1; expect "$?" 64 "two verbs are refused"
+sh "$helper" tailscale-signin tailscale-install >/dev/null 2>&1; expect "$?" 64 "signin with another verb is refused"
 sh "$helper" tailscale-install extra >/dev/null 2>&1; expect "$?" 64 "an extra argument is refused"
-# the two verbs are accepted by the check, and then ask for root (77) when run by anyone else
+# the three verbs are accepted by the check, and then ask for root (77) when run by anyone else
 if [ "$(id -u)" != 0 ]; then
     sh "$helper" tailscale-install >/dev/null 2>&1; expect "$?" 77 "tailscale-install is a verb (then wants root)"
     sh "$helper" tailscale-operator >/dev/null 2>&1; expect "$?" 77 "tailscale-operator is a verb (then wants root)"
+    sh "$helper" tailscale-signin >/dev/null 2>&1; expect "$?" 77 "tailscale-signin is a verb (then wants root)"
 fi
 
 # 2. the helper reads nothing from the caller: no "$@" use after the verb, no eval, no environment-driven path
 grep -nE '\beval\b|\$@|\$\*' "$helper" >"$tmpd/bad" && { echo "FAIL: the helper uses more than its one argument or an eval:"; cat "$tmpd/bad"; fail=1; }
 grep -q '^set -eu' "$helper" || { echo "FAIL: the helper does not start with set -eu"; fail=1; }
 
+# the sign-in verb refuses a box that is not signed out, and sets the operator in the same command as the sign-in
+grep -q 'BackendState.*NeedsLogin' "$helper" && grep -q 'tailscale up --operator=' "$helper" \
+    || { echo "FAIL: tailscale-signin does not check NeedsLogin or does not set the operator with the sign-in"; fail=1; }
 # 3. Tailscale's source is pinned
 sed -n '/# tailscale-source:begin/,/# tailscale-source:end/p' "$helper" > "$tmpd/fn.sh"
 [ -s "$tmpd/fn.sh" ] || { echo "FAIL: markers not found in the helper"; exit 1; }
@@ -47,12 +52,13 @@ expect "$(tailscale_apt_line ubuntu noble arm64)" \
 expect "$(tailscale_apt_line debian bookworm amd64)" \
     "deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg arch=amd64] https://pkgs.tailscale.com/stable/debian bookworm main" "the apt line of Debian 12"
 
-# 4. the unit and the polkit rule name exactly the two instances
+# 4. the unit and the polkit rule name exactly the three instances
 unit="$here/../packaging/skyctl-remote@.service"
 grep -q '^ExecStart=/usr/lib/skyctl/skyctl-remote %i$' "$unit" || { echo "FAIL: the unit does not pass its instance name to the helper"; fail=1; }
 grep -q 'skyctl-remote@tailscale-install.service' "$here/../packaging/postinst" && grep -q 'skyctl-remote@tailscale-operator.service' "$here/../packaging/postinst" \
-    || { echo "FAIL: the polkit rule does not name the two instances"; fail=1; }
+    && grep -q 'skyctl-remote@tailscale-signin.service' "$here/../packaging/postinst" \
+    || { echo "FAIL: the polkit rule does not name the three instances"; fail=1; }
 [ "$(grep -c 'skyctl-remote@' "$here/../packaging/postinst")" = 1 ] || { echo "FAIL: the polkit rule names another instance"; fail=1; }
 
-[ "$fail" = 0 ] && echo "ok: the remote-access helper takes two verbs and refuses the rest; its apt source is pinned"
+[ "$fail" = 0 ] && echo "ok: the remote-access helper takes three verbs and refuses the rest; its apt source is pinned"
 exit $fail

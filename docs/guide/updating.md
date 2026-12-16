@@ -13,39 +13,18 @@ sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb      # installs or 
 
 There is no update command on the computer: it only changes when you install a package (or run `apt upgrade` with the repository below).
 
-## Moving from RustFlare to SkyCtl (version 0.25.0) <!-- rustflare-legacy -->
+## Coming from RustFlare 0.24 or older <!-- rustflare-legacy -->
 
 <!-- rustflare-legacy:begin -->
-SkyCtl was called RustFlare up to version 0.24. Version 0.25 is the first under the new name, and it is the same program: your settings, the guiding calibration, the pointing offset, the calibration masters and the recordings are kept, and nothing on a capture drive is moved or renamed (a drive that has a `rustflare` folder keeps using it). Do this once, when no recording is running:
+SkyCtl was called RustFlare up to version 0.24. Versions 0.25 and 0.26 moved a box over from the old name by themselves (the service account, `/var/lib/skyctl`, the settings, the apt line); **version 0.27 no longer does**. A box that still has the old package `rustflare` cannot install 0.27 directly (the package says so and changes nothing): go through 0.26 first, once, when no recording is running. On the [0.26.0 release page](https://github.com/skyctl-space/skyctl/releases/tag/v0.26.0) download `skyctl_0.26.0-1_<arch>.deb` (arm64 or amd64) **and** `rustflare_0.25.0-1_all.deb`, and install the two in one call:
 
 ```sh
-sudo systemctl stop rustflare rustflare-stack            # stop the old service
-sudo cp -a /etc/default/rustflare /root/rustflare.default.bak 2>/dev/null; sudo tar czf /root/rustflare-state.tgz --exclude=rustflare/captures -C /var/lib rustflare   # a backup of the settings (not the recordings)
-curl -fsSL https://skyctl-space.github.io/skyctl/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://skyctl-space.github.io/skyctl stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
-sudo rm -f /etc/apt/sources.list.d/rustflare.list
-sudo apt update && sudo apt install skyctl
+sudo apt install ./skyctl_0.26.0-1_$(dpkg --print-architecture).deb ./rustflare_0.25.0-1_all.deb
 ```
 
-**A box that still has the old apt line** (`deb ... https://ddompe.github.io/rustflare stable main`, from the manual of the old name) keeps it, and keeps running the version it has, until its first upgrade. That address no longer belongs to the project's own site: for three months (after the release of 0.25) a small signed copy of the repository is served there, holding the current `skyctl` and the small package `rustflare` that makes apt move the box. So `sudo apt update && sudo apt full-upgrade` on such a box installs both (use `full-upgrade`: a plain `apt upgrade` keeps back a package that needs a new one), and the package then rewrites the old line to the new address. After the three months the old address stops answering and a box that has not been upgraded sees an error on `apt update` for that source: do the steps above then, the new address works already. <!-- rustflare-legacy -->
+Then check that `systemctl is-active skyctl` says `active` and that the page shows your drive, site and calibration, and update to the current version as usual. Your settings, calibrations and recordings are kept; a capture drive that has a `rustflare` folder keeps using it, for good, and nothing on it is moved.
 
-**What the package does for you:** the service account `rustflare` is renamed `skyctl` with the same user number (so every file it owns stays its own), `/var/lib/rustflare` becomes `/var/lib/skyctl` (a link is left at the old path), the settings you had in `/etc/default/rustflare` go to `/etc/default/skyctl` under their new names, the login you chose with `rustflare-user` is kept, the permission files are replaced, and the services are switched on again (left off if you had switched the old one off).
-
-**Check:** `systemctl is-active skyctl` says `active`; open `http://<your-pi>.local:8080` as before. The status bar shows the new version, and your drive, site and calibration are there. If you had a password, the browser asks for it once more (the login name changed from RustFlare to SkyCtl). The commands are now `skyctl-diag`, `skyctl-user`, `skyctl-hotspot`, and so on; the old names still work for one release. The settings names start with `SKYCTL_`; the old `RUSTFLARE_` names still work until version 0.27 (the status bar says when one is in use). On an iPhone, delete the Home Screen icon and add it again to see the new name.
-
-**If something is wrong, go back:**
-
-```sh
-sudo systemctl stop skyctl skyctl-stack
-sudo apt remove skyctl
-sudo rm /var/lib/rustflare && sudo mv /var/lib/skyctl /var/lib/rustflare     # only if /var/lib/rustflare is a link
-sudo usermod -l rustflare -d /var/lib/rustflare skyctl && sudo groupmod -n rustflare skyctl   # only if the account was renamed
-sudo apt install --allow-downgrades rustflare=0.24.0-1
-sudo mv /etc/default/rustflare.migrated-to-skyctl /etc/default/rustflare 2>/dev/null     # your old settings, if you had edited them
-sudo systemctl restart rustflare
-```
-
-and tell us what you saw (`sudo skyctl-diag`, or `sudo rustflare-diag` after going back, makes one file to send).
+**What 0.27 removed:** the old `RUSTFLARE_*` setting names are no longer read (use `SKYCTL_*`: the package already copied the lines of an edited `/etc/default/rustflare` to `/etc/default/skyctl` in 0.25 and 0.26, and `/etc/default/rustflare` is no longer read either); a `rustflare.json` that was never copied to `skyctl.json` is no longer copied; the old commands `rustflare-diag`, `rustflare-user` and the others are gone (the package `rustflare`, which only held links to the new ones, can be removed with `sudo apt purge rustflare`); the `rustflare://` addresses of the MCP helper are not understood; and the hotspot profile `RustFlare-hotspot` is no longer found by itself ([Hotspot](hotspot.md#set-up-once-at-home-on-the-pi) says how to keep it). A box that still follows the old apt address (`ddompe.github.io/rustflare`) gets nothing newer than 0.26 from there: put the line of the [apt repository](#with-the-signed-apt-repository) in its place.
 <!-- rustflare-legacy:end -->
 
 ## Tracking and guiding after an update or a restart

@@ -106,3 +106,22 @@ after removing whatever the client sent. That is useful (no second password on t
   `serve`; the identity header; `serve` persisting across a reboot.
 - The audit and the table record logins, which are personal data: they stay on the box (0600), are not sent anywhere, and are not in a
   diagnostics bundle.
+
+## Addendum (2026-12-15): the first sign-in is done by the helper, with the operator (issue #576)
+
+The operator preference (`tailscale set --operator=<account>`) belongs to a tailscaled **profile**. `tailscale login` always creates a new profile, so
+the permission set at install time was lost at the first sign-in, and the app's Sign in (run as the service account) failed with "profiles access
+denied" on a fresh box; run on a signed-in node, `tailscale login` also signed it out. Decision:
+
+- The helper has a **third fixed verb**, `tailscale-signin` (unit `skyctl-remote@tailscale-signin.service`, named in the polkit rule): as root it runs
+  `tailscale up --operator=<service account> --timeout=15m`, so the operator is set in the same command as the sign-in. The app starts the unit without
+  waiting and reads the link from `tailscale status --json` (`AuthURL`). The verb list stays fixed and nothing but the verb is read from the caller.
+- **A login never runs on a node that is signed in.** The helper refuses `tailscale-signin` (exit 69) unless `BackendState` is `NeedsLogin`, and the app
+  refuses `login` (409 `error.remote.signin_refused`) in any state but `NeedsLogin` (`Running` answers "already signed in"). A second press while a
+  sign-in waits returns the same link. The app no longer runs `tailscale login` itself, except as a fallback when the helper's unit cannot be started
+  at all (a package whose polkit rule predates the unit).
+- After `tailscale set --operator` and after `up --operator`, the helper reads `tailscale debug prefs` and fails (exit 70, the page's
+  `error.remote.operator_failed`) when `OperatorUser` is not the account: the set command used to report success whatever happened next.
+- The commands shown when the install cannot run are now `curl ... | sh` and `sudo tailscale up --operator=<account>` (sign in and permission in one).
+
+Tested on a stand-in `tailscale` only; the real flow (the link in `status --json` while `up` waits, `debug prefs` output, a second press) is a Pi check.
