@@ -155,6 +155,12 @@ pub struct GuideParams {
     pub aggression: f64,
     /// Size pulses with the rate measured from the responses (`RATE_RESPONSES`), not only the calibrated one.
     pub adaptive_rate: bool,
+    /// Judge from the window's median, averaging only the samples near it (a jump of the tracker, a passing cloud, does not pull the estimate).
+    /// The Moon's preset; the Sun and planets average every sample.
+    pub robust: bool,
+    /// Do not judge (hold, send nothing) while the robust spread of the window, per axis, is above this (px): thin cloud on an anchor.
+    /// 0 is off.
+    pub scatter_hold_px: f64,
 }
 
 impl Default for GuideParams {
@@ -181,6 +187,8 @@ impl Default for GuideParams {
             backoff: true,
             aggression: AGGRESSION,
             adaptive_rate: true,
+            robust: false,
+            scatter_hold_px: 0.0,
         }
     }
 }
@@ -197,6 +205,8 @@ impl GuideParams {
         self.backoff = false;
         self.aggression = f64::INFINITY;
         self.adaptive_rate = false;
+        self.robust = false;
+        self.scatter_hold_px = 0.0;
         self
     }
 
@@ -222,6 +232,38 @@ impl GuideParams {
         self
     }
 }
+
+impl GuideParams {
+    /// The Moon's tuning, applied on top of the usual parameters. A crater (anchor mode) is not a limb: the tracker's position jumps by
+    /// about 8 px from frame to frame and wanders by 10 px or more for seconds, and in thin cloud by 30 px (the session of 2026-12-15 sat
+    /// at 11 to 56 px of averaged error and sent a pulse in both axes almost every cycle, and the measured responses to pulses of about
+    /// 10 px pointed anywhere). So: one dead band of 25 px for both axes (the Sun's Dec half-share is for a limb with 2 to 3 px of
+    /// jitter), a longer window and settle (25 s, 20 s), a median before the average, a gain of 0.3, the calibrated rate only (a response
+    /// no bigger than the noise teaches nothing), the fast speed only above 80 px, and a hold while the window's spread says cloud.
+    /// The dead band is at least 25 px and the gain at most 0.3 whatever the user saved (a larger dead band or a smaller gain is kept); the
+    /// window and the fast threshold are the user's where they differ from the default, else the preset's. No integral term (a follow-up). Why these numbers: `moon_run` in the tests and docs/guide/track.md.
+    pub fn moon(mut self) -> GuideParams {
+        let d = GuideParams::default();
+        if self.window == d.window { self.window = MOON_WINDOW; }
+        // the owner's decision: on the Moon the preset's dead band is a minimum and its gain a maximum, whatever was saved (12 px and 0.5 were saved for the Sun)
+        self.deadband_px = self.deadband_px.max(MOON_DEADBAND_PX);
+        self.gain = self.gain.min(MOON_GAIN);
+        if self.fast_above_px == d.fast_above_px { self.fast_above_px = MOON_FAST_ABOVE_PX; }
+        if self.settle == d.settle { self.settle = MOON_SETTLE; }
+        self.dec_deadband_px = Some(self.deadband_px);
+        self.adaptive_rate = false;
+        self.robust = true;
+        self.scatter_hold_px = MOON_SCATTER_HOLD_PX;
+        self
+    }
+}
+
+pub const MOON_WINDOW: Duration = Duration::from_secs(25);
+pub const MOON_SETTLE: Duration = Duration::from_secs(20);
+pub const MOON_DEADBAND_PX: f64 = 25.0;
+pub const MOON_GAIN: f64 = 0.3;
+pub const MOON_FAST_ABOVE_PX: f64 = 80.0;
+pub const MOON_SCATTER_HOLD_PX: f64 = 14.0;
 
 pub const PLANET_KI: f64 = 0.25;
 pub const PLANET_INTEGRAL_LIMIT_PX: f64 = 15.0;
@@ -267,6 +309,8 @@ pub struct Guider {
     /// The caller does not want a pulse started now (frames are being recorded): the guider keeps collecting and averaging, so
     /// `filtered_error` stays current, but `judge` sends nothing and changes nothing else. See `set_hold`.
     hold: bool,
+    /// The last judgement found the window too scattered (`GuideParams::scatter_hold_px`).
+    scatter_held: bool,
     /// When not held: the longest time the pulses started by one judgement may add up to (the gap before the next burst starts).
     budget: Option<Duration>,
     /// Per axis: the factor on `params.speed` the guider raised itself to because the pulses it needed were cut short by `max_pulse`
@@ -344,7 +388,7 @@ const TREND_STEP_SLACK_PX: f64 = 3.0;
 
 impl Guider {
     pub fn new(target: Vec2, cal: Calibration, params: GuideParams) -> Guider {
-        Guider { target, cal, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, budget: None, boost: [1.0; 2], capped_run: [0; 2], capped_sign: [0.0; 2], free_run: [0; 2], boosts: vec![], divergences: VecDeque::new(), backoff_until: None, caution_left: 0, dec_boost_locked: false, backoffs: vec![], last_dir: [0.0; 2], reversal_seen: [false; 2], last_pulse: [None; 2], responses: [VecDeque::new(), VecDeque::new()] }
+        Guider { target, cal, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, scatter_held: false, budget: None, boost: [1.0; 2], capped_run: [0; 2], capped_sign: [0.0; 2], free_run: [0; 2], boosts: vec![], divergences: VecDeque::new(), backoff_until: None, caution_left: 0, dec_boost_locked: false, backoffs: vec![], last_dir: [0.0; 2], reversal_seen: [false; 2], last_pulse: [None; 2], responses: [VecDeque::new(), VecDeque::new()] }
     }
 
     /// The error kept growing after corrections, three judgements in a row: the guider should stop, the mount is not doing what the calibration says.
@@ -571,12 +615,34 @@ impl Guider {
         self.judge(now)
     }
 
-    fn judge(&mut self, now: Instant) -> Option<GuideCommand> {
+    /// The position the window says, and its spread (robust standard deviation per axis, the larger one; 0 unless `robust`). Robust: the
+    /// per-axis median, then the mean of the samples within 2.5 spreads (at least 4 px) of it.
+    fn window_estimate(&self) -> (Vec2, f64) {
         let n = self.samples.len() as f64;
         let mean = self.samples.iter().fold(Vec2::default(), |a, (_, p)| a + *p) * (1.0 / n);
+        if !self.params.robust || self.samples.len() < 5 { return (mean, 0.0); }
+        let med = |mut v: Vec<f64>| { v.sort_by(|a, b| a.total_cmp(b)); v[v.len() / 2] };
+        let (mx, my) = (med(self.samples.iter().map(|(_, p)| p.x).collect()), med(self.samples.iter().map(|(_, p)| p.y).collect()));
+        let sx = 1.4826 * med(self.samples.iter().map(|(_, p)| (p.x - mx).abs()).collect());
+        let sy = 1.4826 * med(self.samples.iter().map(|(_, p)| (p.y - my).abs()).collect());
+        let (lx, ly) = ((2.5 * sx).max(4.0), (2.5 * sy).max(4.0));
+        let (mut sum, mut k) = (Vec2::default(), 0.0);
+        for (_, p) in &self.samples {
+            if (p.x - mx).abs() <= lx && (p.y - my).abs() <= ly { sum = sum + *p; k += 1.0; }
+        }
+        let est = if k > 0.0 { sum * (1.0 / k) } else { Vec2::new(mx, my) };
+        (est, sx.max(sy))
+    }
+
+    /// The window is too scattered to judge (thin cloud on an anchor): nothing is sent until it settles. Only with `scatter_hold_px`.
+    pub fn scatter_held(&self) -> bool { self.scatter_held }
+
+    fn judge(&mut self, now: Instant) -> Option<GuideCommand> {
+        let (mean, spread) = self.window_estimate();
         let offset = self.target - mean;
         self.filtered_error = Some(offset);
-        if self.hold {
+        self.scatter_held = self.params.scatter_hold_px > 0.0 && spread > self.params.scatter_hold_px;
+        if self.hold || self.scatter_held {
             return None; // measured and judged, but nothing is sent now and no state moves on (the watchdog, the confirmation, the integral)
         }
         let sent_before = self.last_sent;
@@ -1894,6 +1960,145 @@ mod tests {
             w.tick();
         }
         assert!(g.diverged(), "reversed axes were not noticed with the planet tuning");
+    }
+
+    /// The Moon scenario of the 2026-12-15 session (ASI533MC, anchor mode on a crater): the tracker's position jumps by about +-8 px from
+    /// frame to frame in clear sky, a slow steady drift is all the mount adds, and a thin cloud (30 s of +-40 px, with a few seconds when
+    /// there is no measurement at all) crosses at 300 s. Returns (RMS true error from 100 s on, worst true error, pulses, pulses during
+    /// the cloud, true error at the end of the cloud window plus 60 s).
+    struct MoonRun { rms: f64, worst: f64, pulses: usize, cloud_pulses: usize, diverged: bool }
+    fn moon_run(params: Option<GuideParams>, secs: f64) -> MoonRun { moon_run_in(params, secs, 0.005, Vec2::default()) }
+    /// As `moon_run` with the mount's drift (px/s) and an offset (px) the picture starts with.
+    fn moon_run_in(params: Option<GuideParams>, secs: f64, drift: f64, offset: Vec2) -> MoonRun {
+        let mut w = World::new(Vec2::default(), 0.0);
+        let cal = calibrate(&mut w);
+        let (p, q) = axis_dirs();
+        w.jitter = 8.0;
+        w.drift = (p + q) * (drift / std::f64::consts::SQRT_2);
+        let target = w.pos;
+        w.pos = w.pos + offset;
+        let mut g = params.map(|pr| Guider::new(target, cal, pr));
+        // the anchor does not only jump: it also wanders for seconds at a time (the averaged error of the session sat at 11 to 56 px), here an
+        // Ornstein-Uhlenbeck wander of 9 px (30 px in the cloud) with a correlation time of 6 s, on top of the frame-to-frame jump
+        let mut wander = Vec2::default();
+        let start = w.elapsed();
+        let (mut sq, mut n, mut worst, mut pulses, mut cloud_pulses, mut diverged) = (0.0, 0usize, 0f64, 0usize, 0usize, false);
+        while w.elapsed() - start < secs {
+            let t = w.elapsed() - start;
+            let cloud = (300.0..330.0).contains(&t);
+            let blind = (318.0..323.0).contains(&t);
+            w.jitter = if cloud { 40.0 } else { 8.0 };
+            let (sigma, tau) = (if cloud { 30.0 } else { 9.0 }, 6.0);
+            let (u, v) = { w.jitter = 1.0; let a = (w.noise(), w.noise()); w.jitter = if cloud { 40.0 } else { 8.0 }; a };
+            wander = wander * (1.0 - 0.1 / tau) + Vec2::new(u, v) * (sigma * (2.0 * 0.1 / tau as f64).sqrt() * 1.732);
+            if let Some(g) = g.as_mut() {
+                let c = if blind { g.tick(w.now) } else { let m = w.measured() + wander; g.step(w.now, m) };
+                if let Some(c) = c {
+                    if c != GuideCommand::STOP { pulses += 1; if cloud { cloud_pulses += 1; } }
+                    w.issue(c);
+                }
+                diverged |= g.diverged();
+            }
+            w.tick();
+            if t > 100.0 { let e = (w.pos - target).len(); sq += e * e; n += 1; worst = worst.max(e); }
+        }
+        MoonRun { rms: (sq / n as f64).sqrt(), worst, pulses, cloud_pulses, diverged }
+    }
+
+    /// The owner's settings of that session (dead band 12 px, gain 0.5, speed 0.5, window 10 s, settle 8 s) on that scenario: the guider
+    /// answers noise. Numbers (run with `--nocapture`), 900 s, seeded noise:
+    ///   no guiding (drift 0.005 px/s): true error rms 2.8 px, worst 4.5 px, 0 pulses.
+    ///   Sun settings: true error rms 5.0 px, worst 11.2 px, 81 pulses (4 of them in the cloud): worse than leaving the mount alone.
+    #[test]
+    fn the_sun_settings_chase_the_moons_anchor_noise() {
+        let sun = GuideParams { deadband_px: 12.0, gain: 0.5, speed: 0.5, ..GuideParams::default() };
+        let (off, on) = (moon_run(None, 900.0), moon_run(Some(sun), 900.0));
+        eprintln!("no guiding : rms {:5.1} px  worst {:5.1} px", off.rms, off.worst);
+        eprintln!("sun settings: rms {:5.1} px  worst {:5.1} px  {} pulses ({} in the cloud)  diverged {}", on.rms, on.worst, on.pulses, on.cloud_pulses, on.diverged);
+        assert!(on.pulses > 60, "the Sun settings sent only {} pulses on the Moon's noise", on.pulses);
+        assert!(on.rms > 1.5 * off.rms, "the Sun settings now beat no guiding on the Moon's noise ({:.1} against {:.1} px)", on.rms, off.rms);
+    }
+
+    /// The Moon's preset on the same scenario: far fewer pulses, a true error no worse than leaving the mount alone, and nothing sent in the cloud.
+    ///   Moon preset (25 px dead band, gain 0.3, 25 s window, median): true error rms 2.8 px, worst 4.5 px, 0 pulses (against 81, rms 5.0 px with the Sun settings).
+    #[test]
+    fn the_moon_preset_ignores_the_anchor_noise_and_still_corrects_a_real_offset() {
+        let sun = GuideParams { deadband_px: 12.0, gain: 0.5, speed: 0.5, ..GuideParams::default() };
+        let moon = GuideParams::default().moon();
+        let (off, on, s) = (moon_run(None, 900.0), moon_run(Some(moon), 900.0), moon_run(Some(sun), 900.0));
+        eprintln!("no guiding : rms {:5.1} px  worst {:5.1} px", off.rms, off.worst);
+        eprintln!("sun settings: rms {:5.1} px  worst {:5.1} px  {} pulses ({} in the cloud)", s.rms, s.worst, s.pulses, s.cloud_pulses);
+        eprintln!("moon preset : rms {:5.1} px  worst {:5.1} px  {} pulses ({} in the cloud)  diverged {}", on.rms, on.worst, on.pulses, on.cloud_pulses, on.diverged);
+        assert!(on.pulses * 4 <= s.pulses, "{} pulses against {} with the Sun settings", on.pulses, s.pulses);
+        assert!(on.rms < s.rms && on.rms <= off.rms * 1.3 + 0.5, "the preset leaves {:.1} px rms (no guiding {:.1}, Sun settings {:.1})", on.rms, off.rms, s.rms);
+        assert_eq!(on.cloud_pulses, 0, "the preset pulsed in the cloud");
+        assert!(!on.diverged);
+    }
+
+    /// The preset is not deaf: a real offset (the mount slipped by 70 px) and a real drift (0.08 px/s, five times what the Moon's rate leaves)
+    /// are corrected through the same noise. True error rms from 100 s on, 900 s:
+    ///   no guiding: rms 91.1 px, worst 112.7 px; Moon preset: rms 30.7 px, worst 55.2 px, 60 pulses (the error stays about one dead band of 25 px, by design).
+    #[test]
+    fn the_moon_preset_still_corrects_a_real_offset_and_drift() {
+        let (off, on) = (moon_run_in(None, 900.0, 0.08, Vec2::new(70.0, 0.0)), moon_run_in(Some(GuideParams::default().moon()), 900.0, 0.08, Vec2::new(70.0, 0.0)));
+        eprintln!("real offset, no guiding: rms {:5.1} px worst {:5.1} px;  moon preset: rms {:5.1} px worst {:5.1} px, {} pulses", off.rms, off.worst, on.rms, on.worst, on.pulses);
+        assert!(on.rms < 0.5 * off.rms && on.rms < 35.0 && on.worst < 65.0, "the preset left {:.1} px rms against {:.1} unguided", on.rms, off.rms);
+    }
+
+    /// A dead band of 12 px and a gain of 0.5 saved for the Sun do not weaken the Moon: the preset's 25 px is a minimum and its 0.3 a maximum.
+    /// A wider dead band or a lower gain is kept; the window is the user's only where it differs from the default.
+    #[test]
+    fn the_moon_preset_dead_band_is_a_minimum_and_its_gain_a_maximum() {
+        let m = GuideParams { deadband_px: 12.0, gain: 0.5, ..GuideParams::default() }.moon();
+        assert_eq!((m.deadband_px, m.gain), (MOON_DEADBAND_PX, MOON_GAIN));
+        assert_eq!(m.dec_deadband(), MOON_DEADBAND_PX, "one dead band for both axes");
+        let w = GuideParams { deadband_px: 40.0, gain: 0.2, window: Duration::from_secs(40), ..GuideParams::default() }.moon();
+        assert_eq!((w.deadband_px, w.gain, w.dec_deadband(), w.window), (40.0, 0.2, 40.0, Duration::from_secs(40)));
+        assert_eq!(GuideParams { deadband_px: 12.0, gain: 0.5, ..GuideParams::default() }.moon().window, MOON_WINDOW);
+        let d = GuideParams::default().moon();
+        assert_eq!((d.deadband_px, d.gain, d.dec_deadband(), d.window), (MOON_DEADBAND_PX, MOON_GAIN, MOON_DEADBAND_PX, MOON_WINDOW));
+    }
+
+    /// A cloud on an offset mount (step 3): the picture goes to +-40 px of noise with a 30 px wander for 30 s, with 5 s of no measurement in it.
+    /// With the Moon preset the guider says it holds (`scatter_held`) and sends nothing from the start of the cloud to the end of it, and when
+    /// the target is measured again it goes on correcting the real 50 px offset without a jump (the true error never exceeds what it was).
+    /// The engine's dead reckoning feeds the guider a position, never a gap, so the gap is also tested here with `tick` only.
+    #[test]
+    fn the_moon_preset_holds_in_a_cloud_and_resumes_without_a_jump() {
+        let mut w = World::new(Vec2::default(), 0.0);
+        let cal = calibrate(&mut w);
+        let target = w.pos;
+        let mut g = Guider::new(target, cal, GuideParams::default().moon());
+        w.jitter = 8.0;
+        let mut slipped = false; // the mount slips by 50 px just before the cloud, so the correction has to wait for it to pass
+        let start = w.elapsed();
+        let (mut worst_before, mut worst_after, mut cloud_pulses, mut held_seen, mut last_cloud_err) = (0f64, 0f64, 0usize, false, f64::MAX);
+        let mut wander = Vec2::default();
+        while w.elapsed() - start < 600.0 {
+            let t = w.elapsed() - start;
+            if t > 195.0 && !slipped { slipped = true; w.pos = w.pos + Vec2::new(50.0, 0.0); }
+            let cloud = (200.0..230.0).contains(&t);
+            let blind = (215.0..220.0).contains(&t);
+            w.jitter = if cloud { 40.0 } else { 8.0 };
+            let (u, v) = { let j = w.jitter; w.jitter = 1.0; let a = (w.noise(), w.noise()); w.jitter = j; a };
+            wander = wander * (1.0 - 0.1 / 6.0) + Vec2::new(u, v) * ((if cloud { 30.0 } else { 3.0 }) * (2.0 * 0.1 / 6.0f64).sqrt() * 1.732);
+            let c = if blind { g.tick(w.now) } else { let m = w.measured() + wander; g.step(w.now, m) };
+            if let Some(c) = c {
+                if c != GuideCommand::STOP && cloud { cloud_pulses += 1; }
+                w.issue(c);
+            }
+            if cloud && t > 215.0 { held_seen |= g.scatter_held(); }
+            w.tick();
+            let e = (w.pos - target).len();
+            if t < 195.0 { worst_before = worst_before.max(e); }
+            if cloud { last_cloud_err = e; }
+            if t > 230.0 { worst_after = worst_after.max(e); }
+        }
+        eprintln!("worst before the cloud {worst_before:.1} px, at its end {last_cloud_err:.1} px, worst after {worst_after:.1} px, {cloud_pulses} pulses in the cloud, held seen {held_seen}");
+        assert_eq!(cloud_pulses, 0, "the guider pulsed in the cloud");
+        assert!(held_seen, "the guider never said it was holding in the cloud");
+        assert!(worst_after <= 50.0 + 5.0 && worst_after <= last_cloud_err + 5.0, "a jump after the cloud: {worst_after:.1} px against {last_cloud_err:.1} px");
+        assert!((w.pos - target).len() < 40.0, "the offset was not corrected after the cloud: {:.1} px", (w.pos - target).len());
     }
 
     /// The integral term does not wind up on a large error (a slew, a bad measurement): it only takes small ones.
