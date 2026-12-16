@@ -223,6 +223,7 @@ impl Engine {
         m.sync_equatorial(ra, dec).map_err(s)?;
         self.sync_ha_ref = Some(ha_now);
         self.synced_after_doubt();
+        self.position_synced_at = Some((ra, dec));
         // a sync changes the mount's own model: what was learned about its offsets no longer holds
         self.forget_pointing_offsets("mount_sync");
         std::thread::sleep(Duration::from_millis(400));

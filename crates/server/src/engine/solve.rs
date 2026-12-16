@@ -274,7 +274,7 @@ impl Engine {
             scale_given = scale;
             let dir = self.solver_dir();
             let config = platesolve_config(&dir, &solverdata::system_dirs())?;
-            let req = platesolve::Request { hint, scale_range: scale, radius_deg: 5.0, timeout: SOLVE_LIMIT, config: Some(config), progress: Some(progress.clone()) };
+            let req = platesolve::Request { hint, scale_range: scale, radius_deg: 5.0, timeout: SOLVE_LIMIT, config: Some(config), progress: Some(progress.clone()), position_synced: self.position_synced_is_near(mount_date) };
             let work = dir.join("work");
             std::thread::Builder::new().name("plate-solve".into()).spawn({ let cancel = cancel.clone(); move || { let _ = tx.send(platesolve::solve(&solver, &frame, &req, &work, &cancel)); } }).map_err(|e| format!("cannot start the solver: {e}"))?;
         }
@@ -344,6 +344,14 @@ impl Engine {
         self.publish();
     }
 
+    /// Whether the mount was synced in this connection and is still within 10 degrees of where it was synced: its position is then probably right.
+    pub(super) fn position_synced_is_near(&self, now_pos: Option<(f64, f64)>) -> bool {
+        match (self.position_synced_at, now_pos) {
+            (Some(a), Some(b)) => sep_arcmin(a, b) < 600.0,
+            _ => false,
+        }
+    }
+
     /// Tells the mount where it really points (the solved centre of the picture), and with `goto` then sends it to that target. The user chose both.
     pub(super) fn cmd_solve_sync(&mut self, goto: Option<String>, allow_unsynced_clock: bool) -> Reply {
         self.require_not_parked()?;
@@ -383,6 +391,7 @@ impl Engine {
         m.sync_equatorial(ra, dec).map_err(s)?;
         self.synced_after_doubt();
         self.sync_ha_ref = Some(ha_now);
+        self.position_synced_at = Some((ra, dec));
         // a sync changes the mount's own model: what was learned about its offsets no longer holds (the same rule as a Sync to a target)
         self.forget_pointing_offsets("plate_solve_sync");
         std::thread::sleep(Duration::from_millis(400));

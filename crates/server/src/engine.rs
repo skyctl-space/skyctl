@@ -141,6 +141,8 @@ pub struct Engine {
     rehearsal: Option<Rehearsal>,
     /// The mount's hour angle (hours) when we last positioned it (a Go to or a sync): a sync is refused once the mount has tracked across the meridian since.
     sync_ha_ref: Option<f64>,
+    /// Where (RA hours, Dec degrees, of date) the mount was last synced in this connection: a solve that fails near it does not blame the mount's position (#613).
+    position_synced_at: Option<(f64, f64)>,
     /// The mount's pointing offset per pier side (ADR 0047), loaded when a mount connects, and the learning state.
     pointing: crate::pointing::Store,
     pointing_centred_since: Option<Instant>,
@@ -1215,6 +1217,7 @@ impl Engine {
                         self.adopt_mount(m);
                         log::info!("reconnected mount over Bluetooth ({})", self.connected_summary());
                         self.event("mount_reconnected", json!({ "driver": "bluetooth" }));
+                        self.say_tracking_is_off_after_reconnect();
                         self.clear_lost_mount_message();
                         changed = true;
                     }
@@ -1237,7 +1240,7 @@ impl Engine {
                     if spawned.is_ok() { self.pending_mount = Some(rx); }
                 } else {
                 match self.connect_mount(&driver, device.as_deref()) {
-                    Ok(()) => { log::info!("reconnected mount {driver} {device:?} ({})", self.connected_summary()); self.event("mount_reconnected", json!({ "driver": driver })); self.clear_lost_mount_message(); changed = true; }
+                    Ok(()) => { log::info!("reconnected mount {driver} {device:?} ({})", self.connected_summary()); self.event("mount_reconnected", json!({ "driver": driver })); self.say_tracking_is_off_after_reconnect(); self.clear_lost_mount_message(); changed = true; }
                     Err(e) => log::debug!("auto mount {driver}: {e}"),
                 }
                 }

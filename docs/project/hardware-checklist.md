@@ -229,6 +229,10 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 
 Tested on simulators only. On a real mount: learn an offset (a Go to, centre the object, **Remember where it is now**; More, Debug, events: `pointing_offset_learned`), then (1) plate solve and Sync: the `pointing_offset_cleared` event says `plate_solve_sync` and `/api/status` has no `pointing_offset`; (2) learn it again, power-cycle the mount: after the automatic reconnection the event says `mount_reconnected_after_link_loss`. The reporter's next clear night is the check.
 
+## Plate-solve failure message after a Sync, and tracking after a reconnection (#613, items 1 and 2)
+
+Tested on simulators only. On a real mount: Sync from a solve, then solve a field that does not solve (a cluster core): the failure says both searches ran, the star count, that a crowded field or soft stars can fail, and does not tell you to Sync again. After a mount power cycle with tracking off, the reconnection notice says tracking is off. Item 3 (the dense field that did not solve) is open and waits for the star-detection comparison.
+
 ## ZWO tracking rate after a reconnect (analysis of 2026-12-16)
 
 Not yet run on a real AM3/AM5. The steps and what each outcome means are in [mount-rate-after-reconnect-2026-12-16.md](mount-rate-after-reconnect-2026-12-16.md), section 6: what `:GT#` really reports, whether `:TL#` alone changes the running rate of a tracking mount, and whether a service restart leaves the app and the sky with different rates.
