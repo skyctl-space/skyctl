@@ -35,6 +35,8 @@ mod cover;
 mod command;
 mod types;
 mod boot;
+mod state;
+use state::*;
 mod cooler_restore;
 mod afterburst;
 mod events;
@@ -139,20 +141,8 @@ pub struct Engine {
     /// The eclipse state last logged and whether its warning was, so that a change is an event and a steady state is not.
     eclipse_logged: (&'static str, bool),
     rehearsal: Option<Rehearsal>,
-    /// The mount's hour angle (hours) when we last positioned it (a Go to or a sync): a sync is refused once the mount has tracked across the meridian since.
-    sync_ha_ref: Option<f64>,
-    /// Where (RA hours, Dec degrees, of date) the mount was last synced in this connection: a solve that fails near it does not blame the mount's position (#613).
-    position_synced_at: Option<(f64, f64)>,
-    /// The mount's pointing offset per pier side (ADR 0047), loaded when a mount connects, and the learning state.
-    pointing: crate::pointing::Store,
-    pointing_centred_since: Option<Instant>,
-    pointing_last_learn: Option<Instant>,
-    /// What the last Go to or flip was given, for the status.
-    pointing_used: Option<crate::pointing::Used>,
-    /// From when the screen asks the owner to centre the object and say so (set when a Go to or a flip ends; it ends when an offset is learned, after 10 minutes, or when cleared).
-    pointing_prompt_after: Option<Instant>,
-    /// The mount's link was lost (a power cycle, a re-plug): what was learned about its pointing may belong to a model it no longer has (#612).
-    mount_link_was_lost: bool,
+    mnt: MountUnit,
+    pointing: PointingState,
     power_off: Option<PowerOff>,
     /// Switching the cooler off when a recording finishes by itself is armed (since when), and its notice is due when the cooler is off.
     cooler_off_armed: Option<Instant>,
@@ -161,30 +151,6 @@ pub struct Engine {
     last_focuser_try: Instant,
     sky: SimSky,
     camera: Option<Box<dyn Camera>>,
-    mount: Option<Box<dyn Mount>>,
-    mount_tracking: bool,
-    /// The rate the mount tracks at (or will when tracking is switched on): the Sun's unless a Go to or the user chose another.
-    mount_rate: TrackingRate,
-    /// Whether the mount's position is trusted after its link was lost (`PowerOnDoubt`).
-    power_on_doubt: PowerOnDoubt,
-    /// Where `mount_rate` comes from (`RateSource`).
-    rate_source: RateSource,
-    /// The rate last written to the record (`persist_mount_rate`), to write it only when it changes.
-    rate_persisted: Option<TrackingRate>,
-    /// The rate and the time of the app's own record it was restored from after a connect, while it still stands.
-    rate_record: Option<(TrackingRate, i64)>,
-    /// What the mount itself last reported (it can be changed from outside: its buttons, another app).
-    mount_state: MountState,
-    last_mount_poll: Instant,
-    /// Where the mount said it points, and when it was asked.
-    mount_pointing: Option<((f64, f64), Instant)>,
-    /// The mount was moving (or just had) when `mount_pointing` was read: such a position says nothing about where it stopped.
-    pointing_read_moving: bool,
-    /// After a stop of ours the mount's tracking flag may change (a board that ends its tracking with the stop): followed without a notice until then.
-    own_stop_until: Option<Instant>,
-    last_pointing_read: Option<Instant>,
-    /// How long the last position read took (ms): a mount that answers `:GEP#` in tens of milliseconds can be asked every second while the pad moves it.
-    pointing_read_ms: Option<u128>,
     /// What the mount said about its own site and clock, with the Pi's clock when it said it and when (Unix seconds) it was read. Compared with the Pi's saved site at publish time.
     mount_site_time: Option<(skyctl_core::MountSiteTime, f64, i64)>,
     /// Whether the driver reports its own site and clock: `None` until a read has answered on this connection, `Some(false)` for one that cannot
@@ -207,7 +173,6 @@ pub struct Engine {
     solve_job: Option<solve::SolveJob>,
     last_solve: Option<solve::SolvedPosition>,
     exposure_astrometry: Option<solve::ExposureAstrometry>,
-    mount_poll_failures: u32,
     site: Option<Site>,
     guide_params: GuideParams,
     /// "Pause corrections while recording": the routine guiding corrections wait for the gap between bursts (skyctl.json `guide.pause_while_recording`).
@@ -245,16 +210,7 @@ pub struct Engine {
     /// Lane recordings: the last position seen in a long-exposure frame, to turn the next one into a displacement.
     lane_prev: Option<(Instant, Vec2)>,
     pulse_settle_until: Instant,
-    manual_slew_until: Instant,
-    /// Confirms the stops we send (see stopwatch.rs) and the axes the slew pad is moving now.
-    stop_watch: crate::stopwatch::StopWatch,
-    pad_axes: [bool; 2],
-    /// The speed each held pad axis was last given (a renewal is the same request again) and its lease: the deadline and the lease in ms.
-    pad_speed: [f64; 2],
-    pad_lease: [Option<(Instant, u64)>; 2],
-    /// The mount reports tracking off and no move of ours explains it: since when, and whether the user has been told.
-    tracking_off_since: Option<Instant>,
-    tracking_off_noticed: bool,
+    pad: PadState,
     sun_held: bool,
     /// Mean frame brightness (0..1) seen while the Sun was being measured well: what "good light" means for this setup.
     good_level: Option<f64>,
@@ -382,8 +338,6 @@ pub struct Engine {
     last_auto_warn: Option<Instant>,
     ntp_sync: Option<bool>,
     last_ntp_check: Instant,
-    /// A Bluetooth connection attempt running on its own thread (auto-reconnect must not stall the engine).
-    pending_mount: Option<Receiver<Result<Box<dyn Mount>, String>>>,
     tracker: Option<Tracker>,
     lost: bool,
     guide: GuideState,
@@ -623,7 +577,7 @@ impl Engine {
         }
         self.stop_guiding_quietly();
         self.draining = None; // joins the writer: buffered frames are flushed before exit
-        self.mount = None; // drivers stop motion on drop
+        self.mnt.mount = None; // drivers stop motion on drop
     }
 
     fn dispatch(&mut self, r: Request) {
@@ -752,7 +706,7 @@ impl Engine {
         let (w, h) = (cam.width as f64, cam.height as f64);
         let sun = self.status.sun.as_ref().ok_or_else(|| format!("the {} must be in view to record its position", self.noun()))?;
         let (sx, sy, sr) = (sun.pos.x, sun.pos.y, sun.radius);
-        let m = self.mount.as_mut().ok_or("no mount connected")?;
+        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
         let (ra, dec) = m.equatorial().map_err(s)?.ok_or("this mount does not report where it points, so the position cannot be recorded")?;
         let site = self.site.map(|st| skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude));
         // the target's own place in the sky (the keys keep their old names; for the Sun they are the Sun's, as they always were)
@@ -881,12 +835,12 @@ impl Engine {
             Command::MountTracking { enabled: None, rate } => {
                 // only the rate: a mount that is not tracking stays that way
                 let Some(want) = rate else { return Err(crate::msg::keyed("error.say_whether_tracking_is_on_or", &[])) };
-                let was_on = self.mount_tracking;
-                let m = self.mount.as_mut().ok_or("no mount connected")?;
+                let was_on = self.mnt.tracking;
+                let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
                 m.set_tracking_rate(want).map_err(s)?;
-                self.mount_rate = want;
-                self.rate_source = RateSource::Set;
-                self.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
+                self.mnt.rate = want;
+                self.mnt.rate_source = RateSource::Set;
+                self.mnt.rate_persisted = None; // the record gets the time of now, the same rate or not (#437)
                 // some mounts start tracking when given a rate: put it back
                 if !was_on && m.state().ok().and_then(|st| st.tracking) == Some(true) {
                     m.set_tracking(false).map_err(s)?;
@@ -898,19 +852,19 @@ impl Engine {
                     self.require_not_parked()?;
                 }
                 // switching tracking on keeps the rate the mount was last given (a Go to Saturn leaves it sidereal), unless one is asked for; a rate nobody knows is not guessed
-                if enabled && rate.is_none() && self.rate_source == RateSource::Unknown {
+                if enabled && rate.is_none() && self.mnt.rate_source == RateSource::Unknown {
                     return Err(crate::msg::keyed("error.the_tracking_rate_of_this_mount_is_not_known", &[]));
                 }
-                let want = rate.unwrap_or(self.mount_rate);
-                let m = self.mount.as_mut().ok_or("no mount connected")?;
+                let want = rate.unwrap_or(self.mnt.rate);
+                let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
                 if enabled {
                     m.set_tracking_rate(want).map_err(s)?;
-                    self.mount_rate = want;
-                    self.rate_source = RateSource::Set;
+                    self.mnt.rate = want;
+                    self.mnt.rate_source = RateSource::Set;
                 }
                 m.set_tracking(enabled).map_err(s)?;
-                self.mount_tracking = enabled;
-                if enabled { self.rate_persisted = None; }
+                self.mnt.tracking = enabled;
+                if enabled { self.mnt.rate_persisted = None; }
                 if !enabled {
                     self.stop_guiding_quietly();
                 }
@@ -1209,11 +1163,11 @@ impl Engine {
                 }
             }
         }
-        if let Some(rx) = &self.pending_mount {
+        if let Some(rx) = &self.mnt.pending {
             match rx.try_recv() {
                 Ok(Ok(m)) => {
-                    self.pending_mount = None;
-                    if self.mount.is_none() && self.startup.mount.is_some() {
+                    self.mnt.pending = None;
+                    if self.mnt.mount.is_none() && self.startup.mount.is_some() {
                         self.adopt_mount(m);
                         log::info!("reconnected mount over Bluetooth ({})", self.connected_summary());
                         self.event("mount_reconnected", json!({ "driver": "bluetooth" }));
@@ -1222,12 +1176,12 @@ impl Engine {
                         changed = true;
                     }
                 }
-                Ok(Err(e)) => { self.pending_mount = None; log::debug!("auto mount (Bluetooth): {e}"); }
+                Ok(Err(e)) => { self.mnt.pending = None; log::debug!("auto mount (Bluetooth): {e}"); }
                 Err(TryRecvError::Empty) => {}
-                Err(TryRecvError::Disconnected) => self.pending_mount = None,
+                Err(TryRecvError::Disconnected) => self.mnt.pending = None,
             }
         }
-        if self.mount.is_none() && self.pending_mount.is_none() {
+        if self.mnt.mount.is_none() && self.mnt.pending.is_none() {
             if let Some((driver, device)) = self.startup.mount.clone() {
                 if device.as_deref().is_some_and(|d| d.starts_with(skyctl_mount::BLE_PREFIX)) {
                     // Bluetooth may take many seconds (the mount might not be advertising): never on the engine thread.
@@ -1237,7 +1191,7 @@ impl Engine {
                     let spawned = std::thread::Builder::new().name("ble-connect".into()).spawn(move || {
                         let _ = tx.send(skyctl_mount::connect_with(&driver, dev.as_deref(), &sky, &opts).map_err(|e| e.to_string()));
                     });
-                    if spawned.is_ok() { self.pending_mount = Some(rx); }
+                    if spawned.is_ok() { self.mnt.pending = Some(rx); }
                 } else {
                 match self.connect_mount(&driver, device.as_deref()) {
                     Ok(()) => { log::info!("reconnected mount {driver} {device:?} ({})", self.connected_summary()); self.event("mount_reconnected", json!({ "driver": driver })); self.say_tracking_is_off_after_reconnect(); self.clear_lost_mount_message(); changed = true; }
@@ -1246,7 +1200,7 @@ impl Engine {
                 }
             }
         }
-        let done = (self.camera.is_some() || self.startup.camera.is_none() || self.camera_gave_up) && (self.mount.is_some() || self.startup.mount.is_none()) && self.pending_mount.is_none();
+        let done = (self.camera.is_some() || self.startup.camera.is_none() || self.camera_gave_up) && (self.mnt.mount.is_some() || self.startup.mount.is_none()) && self.mnt.pending.is_none();
         if done {
             self.auto_until = None;
         }
@@ -1323,10 +1277,10 @@ impl Engine {
             "seconds_since_exposure_change": self.last_exposure_change.elapsed().as_secs_f64(),
             "tracker_position": self.tracker.as_ref().map(|t| { let p = t.position(); json!({ "x": p.pos.x, "y": p.pos.y, "radius": p.radius }) }),
             "dead_reckoning": self.dead.is_some(), "unguided_drift_px_s": self.drift_model.drift().map(|d| [d.x, d.y]), "sun_held": self.sun_held, "learned_drift_px_s": self.sun_model.learned_drift().map(|d| [d.x, d.y]), "sun_for_mask": self.corona.lock().ok().and_then(|c| c.sun),
-            "mount_tracking": self.mount_tracking, "fps": self.fps_ema, "save_lost_frames": self.save_lost, "lost_saved": self.lost_saved,
+            "mount_tracking": self.mnt.tracking, "fps": self.fps_ema, "save_lost_frames": self.save_lost, "lost_saved": self.lost_saved,
             "auto_flip": { "enabled": self.auto_flip.enabled, "recorded": self.auto_pre.is_some(), "done": self.auto_done, "late": self.auto_late },
             "flip_rotation": { "rotate_recordings": self.flip_rotate_recordings, "rotate_live": self.flip_rotate_live, "active": self.flip_rotation.map(|r| r.sidecar()) },
-            "flip_phase": self.flip.as_ref().map(|f| f.phase), "mount_flags": self.mount.as_ref().and_then(|m| m.raw_flags()), "auto_flip_attempts": self.auto_attempts, "calibration_generation": self.cal_generation,
+            "flip_phase": self.flip.as_ref().map(|f| f.phase), "mount_flags": self.mnt.mount.as_ref().and_then(|m| m.raw_flags()), "auto_flip_attempts": self.auto_attempts, "calibration_generation": self.cal_generation,
         })
     }
 
@@ -1443,8 +1397,8 @@ impl Engine {
             "rotator": self.rotator_note(),
             "camera": cam.map(|c| &c.name),
             "controls": cam.map(|c| c.controls.iter().map(|c| (c.id.clone(), c.value)).collect::<std::collections::BTreeMap<_, _>>()),
-            "mount": self.mount.as_ref().map(|m| m.info()),
-            "mount_tracking": self.mount_tracking,
+            "mount": self.mnt.mount.as_ref().map(|m| m.info()),
+            "mount_tracking": self.mnt.tracking,
             "focuser": self.focuser.as_ref().map(|f| json!({ "name": f.dev.name(), "position": f.state.position, "temperature_c": f.state.temperature_c })),
             "tracking": self.status.tracking,
             // the supply when this was written: a recording damaged by a weak supply can be explained by it (the event log has the times)

@@ -149,14 +149,14 @@ impl Engine {
             dec_deg: g.to.1,
             from_ra_hours: g.from.map(|f| f.0),
             from_dec_deg: g.from.map(|f| f.1),
-            distance_deg: self.mount_pointing.map(|((ra, dec), _)| skyctl_tracking::solar::angular_separation_deg(ra, dec, g.to.0, g.to.1)),
+            distance_deg: self.mnt.pointing.map(|((ra, dec), _)| skyctl_tracking::solar::angular_separation_deg(ra, dec, g.to.0, g.to.1)),
             attempt: g.attempt,
         });
         self.status.startup = StartupStatus {
             enabled: self.startup.enabled,
             camera: self.startup.camera.as_ref().map(|(d, id)| format!("{d} {id}")),
             mount: self.startup.mount.as_ref().map(|(d, dev)| format!("{d} {}", dev.clone().unwrap_or_default())),
-            retrying: self.auto_until.is_some() && self.startup.enabled && ((self.camera.is_none() && self.startup.camera.is_some()) || (self.mount.is_none() && self.startup.mount.is_some())),
+            retrying: self.auto_until.is_some() && self.startup.enabled && ((self.camera.is_none() && self.startup.camera.is_some()) || (self.mnt.mount.is_none() && self.startup.mount.is_some())),
         };
         let (queued, rate) = match (&self.job, &self.draining) {
             (Job::Capture(j), _) => (j.sink.queued(), j.sink.rate_bytes_per_s()),
@@ -206,8 +206,8 @@ impl Engine {
         }
         self.status.seq += 1;
         self.last_publish = Instant::now();
-        let ms = self.mount_state;
-        self.status.mount = self.mount.as_ref().map(|m| MountStatus { auto_sync_site_time: self.auto_sync_pref, info: m.info(), tracking: self.mount_tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), guide_pulses_stuck: m.pulses_stuck(), power_on_doubt: match self.power_on_doubt { PowerOnDoubt::None => None, PowerOnDoubt::Position => Some("position"), PowerOnDoubt::HomeOnly => Some("home") }, rate: self.mount_rate, rate_source: self.rate_source.word(), rate_record_unix: self.rate_record.map(|(_, at)| at), pointing_offset: self.pointing_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time_sent, site_time: self.mount_site_time.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mount_pointing.map(|((ra, dec), at)| {
+        let ms = self.mnt.state;
+        self.status.mount = self.mnt.mount.as_ref().map(|m| MountStatus { auto_sync_site_time: self.auto_sync_pref, info: m.info(), tracking: self.mnt.tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), guide_pulses_stuck: m.pulses_stuck(), power_on_doubt: match self.mnt.power_on_doubt { PowerOnDoubt::None => None, PowerOnDoubt::Position => Some("position"), PowerOnDoubt::HomeOnly => Some("home") }, rate: self.mnt.rate, rate_source: self.mnt.rate_source.word(), rate_record_unix: self.mnt.rate_record.map(|(_, at)| at), pointing_offset: self.pointing_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time_sent, site_time: self.mount_site_time.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mnt.pointing.map(|((ra, dec), at)| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let sky = self.site.map(|s| {
                 let (alt, az) = skyctl_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
