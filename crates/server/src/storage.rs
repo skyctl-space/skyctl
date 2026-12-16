@@ -739,6 +739,7 @@ fn service_home() -> Option<PathBuf> { None }
 fn service_user() -> String { "skyctl".into() }
 
 // rustflare-legacy:begin
+// KEPT FOR GOOD (not part of the 0.27 removal): a drive made before the rename holds its recordings in `rustflare`, and they are never moved.
 /// The name of the folder for recordings under `parent`: `skyctl`, unless the drive already holds one called `rustflare` (the name before the
 /// rename to SkyCtl, ADR 0059), which is used as it is: a drive's recordings are never split over two folders, and nothing is moved.
 const OLD_FOLDER_NAME: &str = "rustflare"; // rustflare-legacy
