@@ -3159,7 +3159,6 @@
   "vocab.keep_video": "Solo vídeo",
   "vocab.stack_only": "Solo stack",
   "vocab.video_stack": "Vídeo + stack",
-  "srv.notice.old_environment_names_are_still_used": "Estos ajustes todavía usan los nombres antiguos: {names}. Funcionan por ahora; cámbialos para que empiecen por SKYCTL_ (los nombres antiguos dejarán de funcionar en la versión 0.27).",
   "statusstrip.end_recording": "Terminar la grabación",
   "statusstrip.everything_recorded_so_far_saved": "Todo lo grabado hasta ahora se guarda.",
   "srv.error.box.name_empty": "el nombre no puede estar vacío",
