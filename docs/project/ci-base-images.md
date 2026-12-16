@@ -17,18 +17,27 @@ install (curl, git and the package's dependencies come from apt inside the job).
 Docker Hub rate-limits and has outages, and every run pulled three images from it. ghcr.io is next to the runners and needs no login for a public package.
 (apt mirrors are a separate cause of flakes: `scripts/ci/apt-retry.sh` retries those.)
 
-## One click, once, by the owner
+## Public packages
 
-A package that a workflow creates is **private** at first. In the organisation's package settings (github.com/orgs/skyctl-space/packages, each of the three
-packages, Package settings, Change visibility) set it to **Public**. Until then CI jobs of this repository may still pull it with the job's token only if the
-package is linked to the repository; a pull request from a fork and any anonymous pull cannot. So the step that makes `ci.yml` use these images is a second
-pull request that lands only after the three packages are public: until it lands, CI keeps pulling from Docker Hub and nothing is lost.
+A package that a workflow creates is private at first. The three packages were set to **Public** once in the organisation's package settings
+(github.com/orgs/skyctl-space/packages, Package settings, Change visibility), so pull requests from forks and anonymous pulls work. A new package
+would need the same click.
 
-## First time and refresh
+## Where the pins live
 
-1. Run the workflow: Actions, "Mirror the CI base images", Run workflow (or `gh workflow run mirror-ci-images.yml`). It also runs every Monday.
-2. Make the three packages public (above, first time only).
-3. Read the digests from the job summary of each run (`pin in ci.yml: ghcr.io/skyctl-space/ci-...@sha256:...`) and write them in the matrix of the install job in
-   `ci.yml` (`{name, image}`, so the digest sits in one place). A refresh is a pull request that changes those three digests; the weekly run only keeps the
-   copies fresh and does not change what CI uses until a digest is replaced.
-4. Because the matrix is pinned by digest, a copy that is overwritten under `latest` cannot change a CI run by itself.
+The install job's matrix in `.github/workflows/ci.yml` is a list of `{name, image}`, and each `image` is `ghcr.io/skyctl-space/ci-...@sha256:...`: the digest sits
+there and nowhere else. A copy that is overwritten under `latest` cannot change a CI run by itself.
+
+## Refresh
+
+1. Run the workflow: Actions, "Mirror the CI base images", Run workflow (or `gh workflow run mirror-ci-images.yml`). It also runs every Monday to keep the
+   copies fresh; that changes nothing CI uses.
+2. Read the new digests from the job summaries (`pin in ci.yml: ghcr.io/skyctl-space/ci-...@sha256:...`; the source digest of Docker Hub is logged too).
+3. One pull request replaces the three digests in the matrix. The install job is its test.
+
+The first mirror was run on 2026-12-16 and the three packages are public.
+
+## apt
+
+`scripts/ci/apt-retry.sh` retries apt on a mirror or network message only (see its header); the install job, the jobs that install libclang, `release.yml`
+and `apt-repo.yml` use it (`sudo scripts/ci/apt-retry.sh install ...` on a runner). `scripts/ci/test-apt-retry.sh` tests it.
