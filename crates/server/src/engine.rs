@@ -37,6 +37,8 @@ mod types;
 mod boot;
 mod afterburst;
 mod events;
+mod calframes;
+pub use calframes::*;
 pub use afterburst::*;
 pub use boot::*;
 pub use types::*;
@@ -8318,19 +8320,6 @@ fn rel(base: &std::path::Path, p: &std::path::Path) -> String {
 
 // ---------------------------------------------------------------- after each burst: stacking from memory (ADR 0019)
 
-
-/// A burst handed to the stacker that has not been answered yet.
-#[derive(Default)]
-struct PendingCal {
-    kind: &'static str,
-    rel: String,
-    enabled: bool,
-    exposure_us: Option<f64>,
-    gain: Option<f64>,
-    why: String,
-    /// The file is not there (another drive, or the folder is gone): normal at a new session, shown on the line, not as a warning.
-    absent: bool,
-}
 
 
 impl Engine {
