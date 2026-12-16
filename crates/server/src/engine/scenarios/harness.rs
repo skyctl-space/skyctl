@@ -69,6 +69,7 @@ impl Mount for RecMount {
         self.inner.guide(skyctl_core::RadPerSec(a1.0 * k), skyctl_core::RadPerSec(a2.0 * k))
     }
     fn guide_sky_signs(&self) -> Option<(f64, f64)> { self.inner.guide_sky_signs() }
+    fn pulse_guide(&mut self, a1_ms: i32, a2_ms: i32, rate: skyctl_core::RadPerSec) -> skyctl_core::Result<()> { self.inner.pulse_guide(a1_ms, a2_ms, rate) }
     fn guide_for(&mut self, a1: skyctl_core::RadPerSec, a2: skyctl_core::RadPerSec, d: Duration) -> skyctl_core::Result<()> {
         let k = self.k();
         self.ledger.push(format!("guide {}{}", sign(a1.0 * k), sign(a2.0 * k)));
