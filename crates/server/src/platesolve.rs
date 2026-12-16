@@ -206,6 +206,9 @@ pub struct Request {
     pub config: Option<PathBuf>,
     /// Where the solve says what it is doing now (the text the card shows); None: nowhere.
     pub progress: Option<Arc<Mutex<String>>>,
+    /// The mount was synced (to a target or from a solve) in this connection and has not moved far since: its position is probably right, so a failed
+    /// solve says what is known instead of blaming the position (#613).
+    pub position_synced: bool,
 }
 
 /// One search of a solve: where to look and how much of the time it may take.
@@ -286,7 +289,8 @@ pub fn run_attempts(req: &Request, mut run: impl FnMut(&Request, Duration) -> Re
     // every search failed with the mount's position as the guide: that position may be the cause (a mount without absolute encoders can be far off)
     if n < 2 { return Err(last); }
     let detail = last.trim_end_matches('.').to_string();
-    Err(crate::msg::keyed("solve.failed_everywhere", &[("detail", detail)]))
+    // a position that was just synced is not the likely cause: say what is known (both searches ran, the stars found are in `detail`)
+    Err(crate::msg::keyed(if req.position_synced { "solve.failed_everywhere_synced" } else { "solve.failed_everywhere" }, &[("detail", detail)]))
 }
 
 /// What the simulators answer: the sky position (equinox of date) the "telescope" really points at, or None for "the mount's own reading".
@@ -488,7 +492,7 @@ mod tests {
     }
 
     fn req(hint: bool, scale: Option<(f64, f64)>) -> Request {
-        Request { hint: hint.then_some((9.9, 19.3)), scale_range: scale, radius_deg: 5.0, timeout: Duration::from_secs(120), config: None, progress: None }
+        Request { hint: hint.then_some((9.9, 19.3)), scale_range: scale, radius_deg: 5.0, timeout: Duration::from_secs(120), config: None, progress: None, position_synced: false }
     }
 
     fn found() -> Solution { parse_output(OUT).unwrap() }
@@ -565,6 +569,10 @@ mod tests {
         assert_eq!(radii, vec![(true, 5.0), (true, 25.0), (false, 0.0)]);
         assert!(e.contains("did not match") && e.contains("may be far off") && e.contains("Sync"), "{e}");
         assert_eq!(crate::msg::lookup(&e).map(|(k, _)| k).as_deref(), Some("solve.failed_everywhere"), "the failure is one keyed sentence");
+        // a position that was just synced is not blamed: the message says what is known (both searches, the stars, a crowded field or soft stars)
+        let e = run_attempts(&Request { position_synced: true, ..req(true, None) }, |_, _| Err("the 40 stars found did not match the star catalogue".to_string())).unwrap_err();
+        assert_eq!(crate::msg::lookup(&e).map(|(k, _)| k).as_deref(), Some("solve.failed_everywhere_synced"));
+        assert!(e.contains("40 stars found") && e.contains("both") && e.contains("crowded") && !e.contains("far off") && !e.contains("point the telescope roughly"), "{e}");
         // a solve at the first search ends there
         let mut n = 0;
         run_attempts(&req(true, None), |_, _| { n += 1; Ok(found()) }).unwrap();
@@ -656,7 +664,7 @@ mod tests {
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         let frame = Frame::new(4, 4, PixelFormat::Mono16, vec![0; 32]);
         let work = dir.join("work");
-        let req = Request { hint: Some((12.6667, 10.0)), scale_range: scale_range(&[0.554]), radius_deg: 3.0, timeout: Duration::from_secs(10), config: Some(dir.join("cfg")), progress: None };
+        let req = Request { hint: Some((12.6667, 10.0)), scale_range: scale_range(&[0.554]), radius_deg: 3.0, timeout: Duration::from_secs(10), config: Some(dir.join("cfg")), progress: None, position_synced: false };
         let s = solve(&script, &frame, &req, &work, &AtomicBool::new(false)).unwrap();
         assert_eq!(s.stars, Some(18));
         assert_eq!(s.wcs.as_ref().map(|w| (w.crval, w.cd[0])), Some(((190.0, 10.0), -1.0e-4)), "the solver's WCS file is picked up");
@@ -698,7 +706,7 @@ mod tests {
         };
         let stars = [(100.0, 120.0, 3000.0), (300.5, 80.0, 1500.0), (220.0, 260.0, 400.0), (60.0, 250.0, 300.0), (340.0, 300.0, 250.0), (180.0, 40.0, 220.0), (350.0, 180.0, 200.0), (120.0, 330.0, 180.0)];
         let frame = crate::starfind::test_sky(&stars, &[(150, 150), (250, 200)], 400, 380);
-        let req = Request { hint: Some((12.6667, 10.0)), scale_range: scale_range(&[0.239]), radius_deg: 5.0, timeout: Duration::from_secs(20), config: None, progress: None };
+        let req = Request { hint: Some((12.6667, 10.0)), scale_range: scale_range(&[0.239]), radius_deg: 5.0, timeout: Duration::from_secs(20), config: None, progress: None, position_synced: false };
         // the list of stars solves: one run, on the list
         make("xyls");
         assert_eq!(solve(&script, &frame, &req, &work, &AtomicBool::new(false)).unwrap().stars, Some(18));
