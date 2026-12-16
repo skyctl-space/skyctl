@@ -699,4 +699,38 @@ mod tests {
         assert!(!s.set_password_if_none(hash_password("from the env again").unwrap()).unwrap());
         assert!(s.verify_password("from the env"));
     }
+
+    #[test]
+    fn the_tailnet_table_survives_every_other_write_and_a_reopen() {
+        let d = tmp("ts-table");
+        let s = Store::open(&d);
+        s.set_password(hash_password("first password").unwrap(), None, false).unwrap();
+        s.set_tailscale_identities([("Alice@Example.test".to_string(), Role::Admin)].into()).unwrap();
+        let want: std::collections::BTreeMap<String, Role> = [("alice@example.test".to_string(), Role::Admin)].into();
+        let still = |s: &Store, what: &str| {
+            assert_eq!(s.tailscale_identities(), want, "lost after {what}");
+            // and on disk, as the next start of the box reads it
+            assert_eq!(Store::open(&d).tailscale_identities(), want, "lost on disk after {what}");
+        };
+        still(&s, "saving the table");
+        let (a, ia) = s.create_session(SessionKind::Login, "me", Role::Admin, true, "x", 0).unwrap();
+        still(&s, "a new session");
+        let (_p, ip) = s.create_session(SessionKind::Pair, "phone", Role::Device, true, "x", 0).unwrap();
+        still(&s, "a pairing (a session of the kind Pair)");
+        assert!(s.session_by_secret(&a, "y", 5000).is_some());
+        still(&s, "a session seen again (its address and slide are saved)");
+        let (_t, it) = s.create_token("script", None, 0).unwrap();
+        still(&s, "a new token");
+        s.set_allowed_origins(vec!["https://box.example.test".into()]).unwrap();
+        still(&s, "a listed origin");
+        assert!(s.revoke_token(&it.id).unwrap());
+        still(&s, "a token revoked");
+        assert!(s.revoke_session(&ip.id).unwrap());
+        still(&s, "a session ended (sign-out)");
+        s.set_password(hash_password("second password").unwrap(), Some(&ia.id), true).unwrap();
+        still(&s, "a password change");
+        // only a removed password (the reset) ends the table
+        s.remove_password().unwrap();
+        assert!(s.tailscale_identities().is_empty());
+    }
 }

@@ -269,6 +269,26 @@ test('the logins: the one that signed the box in is offered as Admin; two roles;
   await expect.poll(async () => Object.keys((JSON.parse((await call(page, 'GET', '/remote')).text) as { identities: object }).identities)).toEqual([OWNER])
 })
 
+test('the one-click offer of the login that signed the box in is kept on the box: it is still listed after a reload', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('status.json', statusJson({ state: 'Running', https: true }))
+  await adminPage(page)
+  let pg = await openRemote(page, 'connected')
+  // start from an empty table whatever an earlier test left
+  expect((await call(page, 'PUT', '/remote/identities', { identities: {} })).status).toBe(200)
+  await page.reload()
+  pg = await openRemote(page, 'connected')
+  await pg.getByTestId('remote-identities').getByTestId('remote-offer-owner').click()
+  // the box holds it at once, without a second button
+  await expect.poll(async () => (JSON.parse((await call(page, 'GET', '/remote')).text) as { identities: object }).identities).toEqual({ [OWNER]: 'admin' })
+  await page.reload()
+  pg = await openRemote(page, 'connected')
+  const rows = pg.getByTestId('remote-identities').getByTestId('remote-login-row')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText(OWNER)
+  await expect(pg.getByTestId('remote-identities').getByTestId('remote-logins-none')).toHaveCount(0)
+})
+
 test('Sign out of Tailscale asks first, and leaves the box signed out', async ({ page }, info) => {
   const f = fake(info.project.name)
   f.put('status.json', statusJson({ state: 'Running', https: true }))

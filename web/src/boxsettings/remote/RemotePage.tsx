@@ -302,9 +302,9 @@ function Identities({ info, admin, onSaved }: { info: RemoteInfo; admin: boolean
   const owner = info.tailscale.login
   const valid = /^[^@\s]+@[^@\s]+$/.test(login.trim()) && !rows.some(([l]) => l.toLowerCase() === login.trim().toLowerCase())
   const add = (l: string, r: IdentityRole) => { setRows((x) => [...x, [l.trim(), r]]); setDone(false) }
-  const save = async () => {
+  const save = async (list: [string, IdentityRole][] = rows) => {
     setBusy(true); setErr(null)
-    const r = await putIdentities(Object.fromEntries(rows))
+    const r = await putIdentities(Object.fromEntries(list))
     setBusy(false)
     if (!r.ok) { setErr(r.message ?? null); return }
     setDone(true)
@@ -329,7 +329,7 @@ function Identities({ info, admin, onSaved }: { info: RemoteInfo; admin: boolean
           ))}
         </ul>
         {owner && !rows.some(([l]) => l.toLowerCase() === owner.toLowerCase()) && (
-          <button type="button" className="wide" data-testid="remote-offer-owner" onClick={() => add(owner, 'admin')}>{t('remote.login_offer_owner', { login: owner })}</button>
+          <button type="button" className="wide" data-testid="remote-offer-owner" onClick={() => { const next: [string, IdentityRole][] = [...rows, [owner, 'admin']]; setRows(next); void save(next) }}>{t('remote.login_offer_owner', { login: owner })}</button>
         )}
         <div className="field">
           <label htmlFor="rem-login-in">{t('remote.login_add_label')}</label>
