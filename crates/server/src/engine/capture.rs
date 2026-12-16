@@ -862,7 +862,7 @@ impl Engine {
                         // a flat dark is at the flat's exposure: it would be wrong for the imaging frames, so it does not become the live dark
                         if d.flat_for.is_none() {
                             {
-                                let mut st = self.flat.lock().unwrap();
+                                let mut st = self.cal.flat.lock().unwrap();
                                 st.dark = Some(std::sync::Arc::new(df));
                                 st.dark_enabled = true;
                                 st.dark_name = Some(rel_png.clone());

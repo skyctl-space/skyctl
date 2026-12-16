@@ -72,7 +72,7 @@ impl Engine {
 
     pub(super) fn feed_sun_model(&mut self, meas: Option<SunLocation>, now: Instant, dims: (u32, u32)) -> Option<crate::sunmodel::Estimate> {
         // the image moves on purpose while slewing, calibrating or pulsing: follow the measurements then
-        let free = self.mnt.state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() || now < self.pad.manual_slew_until
+        let free = self.mnt.state.slewing == Some(true) || self.goto.state.is_some() || self.flip.state.is_some() || now < self.pad.manual_slew_until
             || matches!(self.guide, GuideState::Calibrating(_)) || self.pulsing || now < self.pulse_settle_until;
         // learn what good light looks like, and do not measure in the dark
         let level = self.status.camera.as_ref().map_or(0.0, |c| c.mean);
@@ -86,7 +86,7 @@ impl Engine {
         // dim light (not dark): a circle may confirm the model but never re-lock it (not for a planet, whose light does not follow the Sun's rules)
         self.sun_model.set_dim(self.status.profile != "planet" && crate::sunmodel::too_dim_to_relock(self.good_level.map(|g| light_expected(g, sens)), level));
         // an eclipse possible or seen: the model's radius guard is off (outside it the Sun's radius is a constant)
-        self.sun_model.set_eclipse(self.eclipse_mode != "off" && (self.eclipse_mode == "force" || self.status.eclipse.is_some()));
+        self.sun_model.set_eclipse(self.eclipse.mode != "off" && (self.eclipse.mode == "force" || self.status.eclipse.is_some()));
         let est = self.sun_model.update(meas, now, dims, free, None);
         let was_held = self.sun_held;
         self.sun_held = est.is_some_and(|e| e.predicted && e.since_measured_s > 1.0);

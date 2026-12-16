@@ -139,7 +139,7 @@ impl Engine {
     /// been wanted for 10 minutes: `guiding_pulse_forced_during_capture`.
     pub(super) fn guide_hold_plan(&mut self, now: Instant) -> (bool, Option<Duration>) {
         let capturing = self.capturing_now();
-        let on = self.pause_guide_while_recording && self.status.profile != "planet" && self.flip.is_none();
+        let on = self.pause_guide_while_recording && self.status.profile != "planet" && self.flip.state.is_none();
         let centring_done = self.status.guiding.error_px.is_some_and(|e| e < (self.guide_params.deadband_px * 2.0).max(4.0));
         if self.guide_centring && centring_done { self.guide_centring = false; }
         if !on || self.guide_centring || !matches!(self.job, Job::Capture(_)) {

@@ -22,7 +22,7 @@ impl Engine {
             }
         }
         self.pad.manual_slew_until = Instant::now() + Duration::from_secs(if speed != 0.0 { 3600 } else { 3 });
-        if speed != 0.0 && self.goto.is_some() {
+        if speed != 0.0 && self.goto.state.is_some() {
             return Err(crate::msg::keyed("error.a_goto_is_running_press_stop", &[]));
         }
         if speed != 0.0 {
@@ -55,7 +55,7 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_mount_stop(&mut self) -> Reply {
-        self.goto = None; // STOP also cancels a GoTo
+        self.goto.state = None; // STOP also cancels a GoTo
         self.cancel_flip("stopped");
         self.stop_guiding_quietly();
         let sent = Instant::now();
@@ -67,7 +67,7 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_mount_home(&mut self, switched_on_at_home: bool) -> Reply {
-        self.goto = None;
+        self.goto.state = None;
         self.require_idle()?;
         self.require_not_parked()?;
         if self.mnt.power_on_doubt != PowerOnDoubt::None {
@@ -88,7 +88,7 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_mount_search_home(&mut self) -> Reply {
-        self.goto = None;
+        self.goto.state = None;
         self.require_idle()?;
         self.require_not_parked()?;
         self.stop_guiding_quietly();
@@ -144,10 +144,10 @@ impl Engine {
         m.goto_equatorial(ra, dec).map_err(s)?;
         self.mnt.tracking = false; // the mount stops for the slew; tracking is switched on at arrival
         if let Some(b) = body.filter(|b| *b != skyctl_tracking::bodies::Body::Moon) {
-            self.planet_target = Some(b); // the planet profile's flip follows this one
+            self.goto.planet_target = Some(b); // the planet profile's flip follows this one
             let _ = crate::config::set(self.storage.config_file(), "planet_target", json!(b.id()));
         }
-        self.goto = Some(GotoState { started: Instant::now(), moved: false, last_check: Instant::now(), target: id, rate, body, attempt: 0, from, to: (ra, dec) });
+        self.goto.state = Some(GotoState { started: Instant::now(), moved: false, last_check: Instant::now(), target: id, rate, body, attempt: 0, from, to: (ra, dec) });
         self.mnt.sync_ha_ref = Some(hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now, site.longitude), ra)); // the side the mount takes for this target
         self.event("goto", json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt, "pointing_offset": pointing_used }));
         Ok(json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt }))
@@ -156,7 +156,7 @@ impl Engine {
         self.require_not_parked()?;
         let can = self.mnt.mount.as_ref().ok_or("no mount connected")?.can_sync();
         if !can { return Err(crate::msg::keyed("error.this_mount_s_driver_cannot_sync", &[])); }
-        if self.goto.is_some() || self.flip.is_some() || self.mnt.state.slewing == Some(true) || Instant::now() < self.pad.manual_slew_until {
+        if self.goto.state.is_some() || self.flip.state.is_some() || self.mnt.state.slewing == Some(true) || Instant::now() < self.pad.manual_slew_until {
             return Err(crate::msg::keyed("error.the_mount_is_moving_sync_when", &[]));
         }
         let body = if target == "sun" { None } else { Some(skyctl_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
@@ -261,7 +261,7 @@ impl Engine {
     pub(super) fn cmd_start_flip(&mut self, record_only: bool, restore: bool) -> Reply {
         self.require_idle()?;
         self.require_not_parked()?;
-        if self.flip.is_some() || self.goto.is_some() {
+        if self.flip.state.is_some() || self.goto.state.is_some() {
             return Err(crate::msg::keyed("error.a_goto_or_flip_is_already", &[]));
         }
         if !record_only {
@@ -269,13 +269,13 @@ impl Engine {
         }
         let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let pre = if restore {
-            self.last_flip.as_ref().and_then(|v| v.get("pre")).cloned().ok_or("no recorded position: record one before the flip")?
+            self.flip.last_flip.as_ref().and_then(|v| v.get("pre")).cloned().ok_or("no recorded position: record one before the flip")?
         } else {
             self.snapshot_pre(now_unix)?
         };
         if record_only {
-            self.last_flip = Some(json!({ "pre": pre }));
-            let _ = crate::config::set(self.storage.config_file(), "last_flip", self.last_flip.clone().unwrap_or_default());
+            self.flip.last_flip = Some(json!({ "pre": pre }));
+            let _ = crate::config::set(self.storage.config_file(), "last_flip", self.flip.last_flip.clone().unwrap_or_default());
             return Ok(json!({ "recorded": true }));
         }
         let f = |k: &str| pre.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
@@ -289,7 +289,7 @@ impl Engine {
         self.mnt.sync_ha_ref = self.site_time.site.map(|st| hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude), target.0)); // the side the mount takes now
         if let Some(u) = flip_offset { self.event("flip_pointing_offset", json!({ "offset": u })); }
         let flags_before = self.mnt.mount.as_ref().and_then(|m| m.raw_flags());
-        let auto = std::mem::take(&mut self.flip_auto);
+        let auto = std::mem::take(&mut self.flip.is_auto);
         let was_guiding = matches!(self.guide, GuideState::Guiding(_));
         self.stop_guiding_quietly();
         if let Some(st) = self.site_time.site {
@@ -300,28 +300,28 @@ impl Engine {
         }
         self.mnt.mount.as_mut().ok_or("no mount connected")?.goto_equatorial(target.0, target.1).map_err(s)?;
         self.mnt.tracking = false;
-        self.last_flip = Some(json!({ "pre": pre, "started_unix": now_unix, "mount_hour_angle_h": mount_ha_h}));
-        self.flip = Some(FlipState { started: Instant::now(), pre, moved: false, last_check: Instant::now(), slew_done_at: None, slew_s: None, phase: "slewing", centre: None, good_since: None, was_guiding, cal_gen: 0, rate,
+        self.flip.last_flip = Some(json!({ "pre": pre, "started_unix": now_unix, "mount_hour_angle_h": mount_ha_h}));
+        self.flip.state = Some(FlipState { started: Instant::now(), pre, moved: false, last_check: Instant::now(), slew_done_at: None, slew_s: None, phase: "slewing", centre: None, good_since: None, was_guiding, cal_gen: 0, rate,
             mount_ha_h, turned: None, cal_gen0: self.cal_generation, not_in_view_since: None, flags_before, auto, sent: target, search: None, searched: None });
         Ok(json!({ "target_ra_hours": target.0, "target_dec_deg": target.1 }))
     }
     pub(super) fn cmd_set_flip_rotation(&mut self, rotate_recordings: Option<bool>, rotate_live: Option<bool>) -> Reply {
-        if let Some(on) = rotate_recordings { self.flip_rotate_recordings = on; }
-        if let Some(on) = rotate_live { self.flip_rotate_live = on; }
-        crate::config::set(self.storage.config_file(), "flip_rotation", json!({ "rotate_recordings": self.flip_rotate_recordings, "rotate_live": self.flip_rotate_live }))?;
-        self.event("flip_rotation_settings", json!({ "rotate_recordings": self.flip_rotate_recordings, "rotate_live": self.flip_rotate_live, "active": self.flip_rotation.is_some() }));
+        if let Some(on) = rotate_recordings { self.flip.rotate_recordings = on; }
+        if let Some(on) = rotate_live { self.flip.rotate_live = on; }
+        crate::config::set(self.storage.config_file(), "flip_rotation", json!({ "rotate_recordings": self.flip.rotate_recordings, "rotate_live": self.flip.rotate_live }))?;
+        self.event("flip_rotation_settings", json!({ "rotate_recordings": self.flip.rotate_recordings, "rotate_live": self.flip.rotate_live, "active": self.flip.rotation.is_some() }));
         self.publish();
-        Ok(json!({ "rotate_recordings": self.flip_rotate_recordings, "rotate_live": self.flip_rotate_live, "active": self.flip_rotation.is_some() }))
+        Ok(json!({ "rotate_recordings": self.flip.rotate_recordings, "rotate_live": self.flip.rotate_live, "active": self.flip.rotation.is_some() }))
     }
     pub(super) fn cmd_set_auto_flip(&mut self, enabled: bool, record_min: f64, flip_min: f64) -> Reply {
         if !(1.0..=60.0).contains(&record_min) || !(0.0..=60.0).contains(&flip_min) {
             return Err(crate::msg::keyed("error.record_1_to_60_minutes_before", &[]));
         }
-        self.auto_flip = AutoFlip { enabled, record_min, flip_min };
-        if !enabled { self.auto_pre = None; }
-        self.auto_done = false;
-        self.auto_late = false;
-        crate::config::set(self.storage.config_file(), "auto_flip", json!(self.auto_flip))?;
+        self.flip.auto = AutoFlip { enabled, record_min, flip_min };
+        if !enabled { self.flip.auto_pre = None; }
+        self.flip.auto_done = false;
+        self.flip.auto_late = false;
+        crate::config::set(self.storage.config_file(), "auto_flip", json!(self.flip.auto))?;
         Ok(json!({}))
     }
     pub(super) fn cmd_start_tracking(&mut self, mode: String, x: Option<f64>, y: Option<f64>, radius: Option<f64>) -> Reply {
@@ -339,7 +339,7 @@ impl Engine {
         let p = t.position();
         self.tracker = Some(t);
         self.sun_model.reset();
-        self.occluder.reset();
+        self.eclipse.occluder.reset();
         self.status.occluder = None; // the tracker's circle starts the model afresh
         self.lost = false;
         Ok(json!({}))
@@ -383,8 +383,8 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_stop_guiding(&mut self) -> Reply {
-        self.resume_after_drop = None;
-        self.last_resume_save = Instant::now() - Duration::from_secs(3600); // the record says "not guiding" at the next tick
+        self.plan.resume_after_drop = None;
+        self.plan.last_resume_save = Instant::now() - Duration::from_secs(3600); // the record says "not guiding" at the next tick
         self.stop_guiding_quietly();
         Ok(json!({}))
     }

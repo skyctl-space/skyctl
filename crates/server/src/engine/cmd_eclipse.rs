@@ -3,28 +3,28 @@ use super::*;
 impl Engine {
     pub(super) fn cmd_set_eclipse(&mut self, mode: Option<String>, trace: Option<bool>) -> Reply {
         if let Some(m) = mode {
-            self.eclipse_mode = match m.as_str() { "auto" => "auto", "off" => "off", "force" => "force", _ => return Err(crate::msg::keyed("error.the_eclipse_mode_is_auto_off", &[])) };
-            self.occluder.reset();
-            self.occluder.set_force(self.eclipse_mode == "force");
+            self.eclipse.mode = match m.as_str() { "auto" => "auto", "off" => "off", "force" => "force", _ => return Err(crate::msg::keyed("error.the_eclipse_mode_is_auto_off", &[])) };
+            self.eclipse.occluder.reset();
+            self.eclipse.occluder.set_force(self.eclipse.mode == "force");
             self.status.occluder = None;
             self.status.eclipse = None;
         }
-        if let Some(t) = trace { self.eclipse_trace = t; }
-        crate::config::set(self.storage.config_file(), "eclipse", json!({ "mode": self.eclipse_mode, "trace": self.eclipse_trace }))?;
-        self.event("eclipse_settings", json!({ "mode": self.eclipse_mode, "trace": self.eclipse_trace }));
+        if let Some(t) = trace { self.eclipse.trace = t; }
+        crate::config::set(self.storage.config_file(), "eclipse", json!({ "mode": self.eclipse.mode, "trace": self.eclipse.trace }))?;
+        self.event("eclipse_settings", json!({ "mode": self.eclipse.mode, "trace": self.eclipse.trace }));
         self.refresh_eclipse_settings();
         self.publish();
-        Ok(json!({ "mode": self.eclipse_mode, "trace": self.eclipse_trace }))
+        Ok(json!({ "mode": self.eclipse.mode, "trace": self.eclipse.trace }))
     }
     pub(super) fn cmd_eclipse_rehearsal(&mut self, action: String, mode: Option<String>, totality_s: Option<f64>, depth_pct: Option<f64>, speed: Option<f64>) -> Reply {
         match action.as_str() {
             "stop" => {
-                if self.rehearsal.is_none() { return Err(crate::msg::keyed("error.no_rehearsal_is_running", &[])); }
+                if self.eclipse.rehearsal.is_none() { return Err(crate::msg::keyed("error.no_rehearsal_is_running", &[])); }
                 self.end_rehearsal("stopped");
                 Ok(json!({}))
             }
             "start" => {
-                if self.rehearsal.is_some() { return Err(crate::msg::keyed("error.a_rehearsal_is_already_running_stop", &[])); }
+                if self.eclipse.rehearsal.is_some() { return Err(crate::msg::keyed("error.a_rehearsal_is_already_running_stop", &[])); }
                 if !self.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") {
                     return Err(crate::msg::keyed("error.a_rehearsal_drives_the_simulated_camera", &[]));
                 }
@@ -53,7 +53,7 @@ impl Engine {
                 cam.set_control("sim_eclipse", 0.0).map_err(s)?;
                 self.remember_sim_control("sim_moon_ratio", ratio);
                 self.event("rehearsal_start", json!({ "mode": mode, "speed": speed, "totality_s": totality_s, "depth_pct": depth_pct, "scenario_s": scenario_s }));
-                self.rehearsal = Some(Rehearsal { started: Instant::now(), mode, speed, totality_s, depth_pct, scenario_s, last_progress: 0.0, last_status: Instant::now() - Duration::from_secs(5) });
+                self.eclipse.rehearsal = Some(Rehearsal { started: Instant::now(), mode, speed, totality_s, depth_pct, scenario_s, last_progress: 0.0, last_status: Instant::now() - Duration::from_secs(5) });
                 self.step_rehearsal();
                 Ok(json!({ "wall_total_s": REH_LEAD_S + scenario_s / speed + REH_TAIL_S }))
             }

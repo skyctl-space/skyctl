@@ -47,10 +47,10 @@ impl Engine {
     }
 
     pub(super) fn close_camera(&mut self) {
-        self.rehearsal = None;
+        self.eclipse.rehearsal = None;
         self.status.rehearsal = None;
         self.sun_model.reset();
-        self.occluder.reset();
+        self.eclipse.occluder.reset();
         self.status.occluder = None;
         self.camera = None;
         self.focus.state = None;
@@ -96,7 +96,7 @@ impl Engine {
         self.seq_after_drop();
         self.abort_job("camera error");
         self.close_camera();
-        self.resume_after_drop = None;
+        self.plan.resume_after_drop = None;
         self.camera_gave_up = true;
         self.auto_until = None;
         self.status.camera_gave_up = Some(crate::status::CameraGaveUpStatus { last_error: format!("{e}"), tries, at: unix_now() });
@@ -128,7 +128,7 @@ impl Engine {
         let resume = self.status.tracking.as_ref().filter(|t| t.mode != "anchor").map(|t| {
             ResumeAfterDrop { since: Instant::now(), mode: t.mode, radius: t.radius, guide: self.guide_was_centred(), last_try: Instant::now() }
         });
-        let seq_note = if matches!(self.job, Job::Capture(_)) && self.plan.is_some() && self.seq_on { " The sequence starts again by itself (the next burst, the numbering carried on) once the camera is back." } else { "" };
+        let seq_note = if matches!(self.job, Job::Capture(_)) && self.plan.current.is_some() && self.plan.seq_on { " The sequence starts again by itself (the next burst, the numbering carried on) once the camera is back." } else { "" };
         if give_up { return self.camera_given_up(e, &stopped); }
         let text = format!(
             "The camera stopped answering ({e}).{}{seq_note} {}",
@@ -139,7 +139,7 @@ impl Engine {
         self.seq_after_drop();
         self.abort_job("camera error");
         self.close_camera();
-        self.resume_after_drop = resume;
+        self.plan.resume_after_drop = resume;
         if self.startup.enabled && self.startup.camera.is_some() {
             self.auto_until = Some(Instant::now() + Duration::from_secs(60));
         }

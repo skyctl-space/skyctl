@@ -16,11 +16,11 @@ impl Engine {
         let (manual, exposing, ready) = (self.manual_exposure, self.expose_pending, self.last_frame.is_some());
         if let Some(c) = self.status.camera.as_mut() { c.manual_exposure = manual; c.exposing = exposing; c.picture_ready = ready; }
         {
-            let (dark_name, flat_name) = { let s = self.flat.lock().unwrap(); (s.dark_name.clone(), s.name.clone()) };
+            let (dark_name, flat_name) = { let s = self.cal.flat.lock().unwrap(); (s.dark_name.clone(), s.name.clone()) };
             let now = self.cal_key();
             let dark_taken = dark_name.as_deref().and_then(|n| self.master_key(n));
             let flat_taken = flat_name.as_deref().and_then(|n| self.master_key(n));
-            let s = self.flat.lock().unwrap();
+            let s = self.cal.flat.lock().unwrap();
             let cur_exp = self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).map(|c| c.value);
             let cur_gain = self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == "gain")).map(|c| c.value);
             let close = |a: Option<f64>, b: Option<f64>| match (a, b) { (Some(a), Some(b)) => (a - b).abs() <= 0.01 * a.abs().max(b.abs()).max(1.0), _ => false };
@@ -33,8 +33,8 @@ impl Engine {
                 (Some(t), Some(n)) => crate::calkey::differences(t, n, crate::calkey::Kind::Flat),
                 _ => Vec::new(),
             };
-            self.status.darks = DarksStatus { available: s.dark.is_some(), applied: s.dark_enabled && s.dark.is_some(), name: s.dark_name.clone(), exposure_us: s.dark_exposure_us, gain: s.dark_gain, matches_camera: dark_differs.is_empty(), differs: dark_differs, temp_c: dark_taken.as_ref().and_then(|k| k.temp_c), load_error: self.pending_cal.iter().find(|p| p.kind == "dark").map(|p| p.why.clone()), not_on_drive: self.pending_cal.iter().any(|p| p.kind == "dark" && p.absent) };
-            self.status.flats = FlatsStatus { available: s.field.is_some(), applied: s.enabled && s.field.is_some(), name: s.name.clone(), differs: flat_differs, flat_dark: s.flat_dark_name.clone(), load_error: self.pending_cal.iter().find(|p| p.kind == "flat").map(|p| p.why.clone()), not_on_drive: self.pending_cal.iter().any(|p| p.kind == "flat" && p.absent) };
+            self.status.darks = DarksStatus { available: s.dark.is_some(), applied: s.dark_enabled && s.dark.is_some(), name: s.dark_name.clone(), exposure_us: s.dark_exposure_us, gain: s.dark_gain, matches_camera: dark_differs.is_empty(), differs: dark_differs, temp_c: dark_taken.as_ref().and_then(|k| k.temp_c), load_error: self.cal.pending.iter().find(|p| p.kind == "dark").map(|p| p.why.clone()), not_on_drive: self.cal.pending.iter().any(|p| p.kind == "dark" && p.absent) };
+            self.status.flats = FlatsStatus { available: s.field.is_some(), applied: s.enabled && s.field.is_some(), name: s.name.clone(), differs: flat_differs, flat_dark: s.flat_dark_name.clone(), load_error: self.cal.pending.iter().find(|p| p.kind == "flat").map(|p| p.why.clone()), not_on_drive: self.cal.pending.iter().any(|p| p.kind == "flat" && p.absent) };
         }
         let gp = self.guide_params;
         self.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.pause_guide_while_recording };
@@ -53,10 +53,10 @@ impl Engine {
         self.status.capture.eta_s = self.capture_eta();
         self.status.capture.home_when_done = matches!(&self.job, Job::Capture(j) if j.home_when_done);
         self.publish_plan_status();
-        self.status.capture.paused = self.paused.is_some() || self.resume_after_flip.is_some();
-        self.status.capture.paused_reason = if self.paused.is_some() { Some("paused by you".into()) } else if self.resume_after_flip.is_some() { Some("paused for the meridian flip".into()) } else { None };
-        self.status.last_flip = self.last_flip.clone();
-        let flip_stage = if !self.auto_flip.enabled { "off" } else if self.flip.is_some() { "flipping" } else if self.auto_late { "late" } else if self.auto_done { "done" } else if self.auto_pre.is_some() { "recorded" } else { "waiting" };
+        self.status.capture.paused = self.plan.paused.is_some() || self.flip.resume_after_flip.is_some();
+        self.status.capture.paused_reason = if self.plan.paused.is_some() { Some("paused by you".into()) } else if self.flip.resume_after_flip.is_some() { Some("paused for the meridian flip".into()) } else { None };
+        self.status.last_flip = self.flip.last_flip.clone();
+        let flip_stage = if !self.flip.auto.enabled { "off" } else if self.flip.state.is_some() { "flipping" } else if self.flip.auto_late { "late" } else if self.flip.auto_done { "done" } else if self.flip.auto_pre.is_some() { "recorded" } else { "waiting" };
         // The flip is decided by the MOUNT's own hour angle (`step_auto_flip`), so the timeline and the sentences follow it when it is known; with a Sun
         // larger than the frame, framed by its limb, the two clocks differ by minutes (2026-12-15: 2.8), and when they differ by more than one minute the
         // message says so.
@@ -67,15 +67,15 @@ impl Engine {
             (Some(a), Some(b)) if (a - b).abs() > 1.0 => format!(" {}", crate::msg::render("flip.status_clock_differs", &[("noun", self.noun_term()), ("sun_min", format!("{a:.0}")), ("mount_min", format!("{b:.0}"))])),
             _ => String::new(),
         };
-        let resume = self.resume_after_flip.is_some();
+        let resume = self.flip.resume_after_flip.is_some();
         let message = match (flip_stage, mins) {
             ("flipping", _) => {
-                let (phase, secs) = self.flip.as_ref().map(|f| (f.phase, f.started.elapsed().as_secs())).unwrap_or(("", 0));
+                let (phase, secs) = self.flip.state.as_ref().map(|f| (f.phase, f.started.elapsed().as_secs())).unwrap_or(("", 0));
                 let what = match phase {
                     "slewing" => "the mount is turning over".to_string(),
                     "settling" => format!("settling, looking for the {}", self.noun()),
                     "searching" => {
-                        let (i, n) = self.flip.as_ref().and_then(|f| f.search.as_ref()).map(|s| (s.i.map_or(0, |i| i + 1), s.steps.len())).unwrap_or((0, 0));
+                        let (i, n) = self.flip.state.as_ref().and_then(|f| f.search.as_ref()).map(|s| (s.i.map_or(0, |i| i + 1), s.steps.len())).unwrap_or((0, 0));
                         format!("the {} is not where the mount was sent: looking around it, step {i} of {n}", self.noun())
                     }
                     "centring" => format!("centring the {} where it was", self.noun()),
@@ -86,30 +86,30 @@ impl Engine {
                 format!("Meridian flip, {secs} s: {what}.{}", if resume { " The recording is paused and resumes afterwards." } else { "" })
             }
             ("late", Some(m)) => format!("Switched on {:.0} min after the meridian with no position recorded before it, so there is no flip this time: the mount may already be flipped, and flipping it back would lose the {}. It acts at the next crossing.", -m, self.noun()),
-            ("done", _) if resume && self.resume_at.is_some() => format!("Meridian flip done: {}. Resuming the recording in a moment.", self.flip_summary.clone().unwrap_or_default()),
-            ("done", _) if self.flip_summary.is_some() => format!("Meridian flip done: {}.", self.flip_summary.clone().unwrap_or_default()),
-            ("recorded" | "waiting", _) if self.auto_not_before.is_some_and(|t| Instant::now() < t) => format!("The mount did not turn over at the flip (try {} of {FLIP_ATTEMPTS}): trying again in {:.0} s.", self.auto_attempts, self.auto_not_before.map_or(0.0, |t| t.saturating_duration_since(Instant::now()).as_secs_f64())),
+            ("done", _) if resume && self.plan.resume_at.is_some() => format!("Meridian flip done: {}. Resuming the recording in a moment.", self.flip.summary.clone().unwrap_or_default()),
+            ("done", _) if self.flip.summary.is_some() => format!("Meridian flip done: {}.", self.flip.summary.clone().unwrap_or_default()),
+            ("recorded" | "waiting", _) if self.flip.auto_not_before.is_some_and(|t| Instant::now() < t) => format!("The mount did not turn over at the flip (try {} of {FLIP_ATTEMPTS}): trying again in {:.0} s.", self.flip.auto_attempts, self.flip.auto_not_before.map_or(0.0, |t| t.saturating_duration_since(Instant::now()).as_secs_f64())),
             ("recorded", Some(m)) => {
-                let when = if m + self.auto_flip.flip_min > 0.5 { format!("in {:.0} min", m + self.auto_flip.flip_min) } else { "any moment".to_string() };
+                let when = if m + self.flip.auto.flip_min > 0.5 { format!("in {:.0} min", m + self.flip.auto.flip_min) } else { "any moment".to_string() };
                 format!("Meridian flip {when}: position recorded{}.{clock_note}", if resume || matches!(self.job, Job::Capture(_)) { "; the recording pauses and resumes by itself" } else { "" })
             }
             ("recorded", None) => format!("Meridian flip: position recorded; waiting for the mount's own meridian{}.", if resume || matches!(self.job, Job::Capture(_)) { "; the recording pauses and resumes by itself" } else { "" }),
-            ("waiting", Some(m)) if m <= 15.0 && m > 0.0 => format!("Meridian flip in {m:.0} min (automatic; the position is recorded {:.0} min before).{clock_note}", self.auto_flip.record_min),
+            ("waiting", Some(m)) if m <= 15.0 && m > 0.0 => format!("Meridian flip in {m:.0} min (automatic; the position is recorded {:.0} min before).{clock_note}", self.flip.auto.record_min),
             // past the meridian and not yet recorded or started: never empty (2026-12-15: the panel vanished for 40 s right before the flip)
-            ("waiting", Some(m)) if m <= 0.0 => format!("{}{clock_note}", crate::msg::render("flip.status_past_meridian", &[("noun", self.noun_term()), ("minutes", format!("{:.0}", (m + self.auto_flip.flip_min).max(0.0).ceil()))])),
+            ("waiting", Some(m)) if m <= 0.0 => format!("{}{clock_note}", crate::msg::render("flip.status_past_meridian", &[("noun", self.noun_term()), ("minutes", format!("{:.0}", (m + self.flip.auto.flip_min).max(0.0).ceil()))])),
             ("waiting", None) => "Meridian flip: waiting for the mount's position.".to_string(),
             ("done", _) => "Meridian flip done.".to_string(),
             ("late", None) => "Switched on after the meridian with no position recorded before it, so there is no flip this time. It acts at the next crossing.".to_string(),
             _ => String::new(),
         };
         self.status.auto_flip = AutoFlipStatus {
-            enabled: self.auto_flip.enabled, record_min: self.auto_flip.record_min, flip_min: self.auto_flip.flip_min,
-            stage: flip_stage, message, clock: if self.auto_flip.enabled && mount_min.is_some() { "mount" } else { "sun" }, sun_min: if self.auto_flip.enabled { sun_min } else { None }, mount_min: if self.auto_flip.enabled { mount_min } else { None }, resume_pending: resume,
+            enabled: self.flip.auto.enabled, record_min: self.flip.auto.record_min, flip_min: self.flip.auto.flip_min,
+            stage: flip_stage, message, clock: if self.flip.auto.enabled && mount_min.is_some() { "mount" } else { "sun" }, sun_min: if self.flip.auto.enabled { sun_min } else { None }, mount_min: if self.flip.auto.enabled { mount_min } else { None }, resume_pending: resume,
         };
         self.status.flip_rotation = FlipRotationStatus {
-            rotate_recordings: self.flip_rotate_recordings, rotate_live: self.flip_rotate_live,
-            active: self.flip_rotation.is_some(), flip_unix: self.flip_rotation.map(|r| r.flip_unix),
-            turned_over_from: self.flip_rotation.map(|r| r.turned_over_from),
+            rotate_recordings: self.flip.rotate_recordings, rotate_live: self.flip.rotate_live,
+            active: self.flip.rotation.is_some(), flip_unix: self.flip.rotation.map(|r| r.flip_unix),
+            turned_over_from: self.flip.rotation.map(|r| r.turned_over_from),
         };
         self.status.clock = ClockStatus { ntp_synchronized: self.site_time.ntp_sync };
         self.status.site = self.site_time.site.map(|s| SiteStatus { latitude: s.latitude, longitude: s.longitude });
@@ -142,7 +142,7 @@ impl Engine {
                 SkyTarget { id: b.id(), name: b.name(), altitude_deg: alt, azimuth_deg: az, ra_hours: ra, dec_deg: dec }
             }).collect()
         }).unwrap_or_default();
-        self.status.goto = self.goto.as_ref().map(|g| GotoStatus {
+        self.status.goto = self.goto.state.as_ref().map(|g| GotoStatus {
             target: g.target,
             phase: if g.moved { "slewing" } else { "starting" },
             ra_hours: g.to.0,

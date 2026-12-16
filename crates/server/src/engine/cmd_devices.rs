@@ -91,7 +91,7 @@ impl Engine {
         self.stop_guiding_quietly();
         self.tracker = None;
         self.sun_model.reset();
-        self.occluder.reset();
+        self.eclipse.occluder.reset();
         self.status.occluder = None;
         self.status.tracking = None;
         self.status.sun = None;
@@ -110,7 +110,7 @@ impl Engine {
         self.stop_guiding_quietly();
         self.tracker = None;
         self.sun_model.reset();
-        self.occluder.reset();
+        self.eclipse.occluder.reset();
         self.status.occluder = None;
         self.status.tracking = None;
         self.status.sun = None;
@@ -138,7 +138,7 @@ impl Engine {
         self.stop_guiding_quietly();
         self.tracker = None;
         self.sun_model.reset();
-        self.occluder.reset();
+        self.eclipse.occluder.reset();
         self.status.occluder = None;
         self.status.tracking = None;
         self.status.sun = None;
@@ -329,7 +329,7 @@ impl Engine {
             if self.tracker.is_none() {
                 // and so does the model's estimate: it would refuse a target of another size (the gates are fractions of the radius)
                 self.sun_model.reset();
-        self.occluder.reset();
+        self.eclipse.occluder.reset();
         self.status.occluder = None;
         self.bright_ref = 0.0;
         self.good_level = None;
@@ -340,7 +340,7 @@ impl Engine {
         if p == "other" && self.tracker.is_none() {
             // nothing is assumed about the target: the Sun's outline, mask and chips go away with the detector
             self.sun_model.reset();
-        self.occluder.reset();
+        self.eclipse.occluder.reset();
         self.status.occluder = None;
             self.status.sun = None;
             self.corona.lock().unwrap().sun = None;

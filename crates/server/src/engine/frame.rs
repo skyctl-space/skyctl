@@ -178,7 +178,7 @@ impl Engine {
             let hint = self.radius_hint();
             let t_loc = Instant::now();
             let sun = if need_detect { detect_target(self.status.profile, &frame, hint, if self.sun_held || self.analysis_n % 10 == 0 { None } else { self.status.sun.as_ref() }) } else { None };
-            if let Some(l) = sun.as_ref() { self.last_detect = Some((Instant::now(), l.partial, l.radius, false)); }
+            if let Some(l) = sun.as_ref() { self.eclipse.last_detect = Some((Instant::now(), l.partial, l.radius, false)); }
             if need_detect {
                 self.status.perf.locate_ms = ema(self.status.perf.locate_ms, t_loc.elapsed().as_secs_f64() * 1000.0);
             }
@@ -195,8 +195,8 @@ impl Engine {
                 }
             }
             // the Moon's disc across the Sun: fitted twice a second, whether or not the detector ran
-            if analyse && self.last_occluder_fit.elapsed() >= Duration::from_millis(500) {
-                self.last_occluder_fit = Instant::now();
+            if analyse && self.eclipse.last_occluder_fit.elapsed() >= Duration::from_millis(500) {
+                self.eclipse.last_occluder_fit = Instant::now();
                 self.update_occluder(&frame, sun.as_ref(), now);
             }
             if analyse {

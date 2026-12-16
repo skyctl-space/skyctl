@@ -106,25 +106,7 @@ pub struct Engine {
     wheel: WheelUnit,
     rotator: RotatorUnit,
     cover: CoverUnit,
-    occluder: crate::occluder::OccluderModel,
-    /// The detector's latest location of the target: when, whether it was a partial disc, its radius, and whether the occluder model has counted it yet.
-    /// The detector runs on every 20th analysis and the Moon fit twice a second: they do not fall on the same frame, so the model reads this.
-    last_detect: Option<(Instant, bool, f64, bool)>,
-    eclipse_mode: &'static str,
-    eclipse_trace: bool,
-    /// The trace's session log was started by the eclipse (and is stopped by it, a few minutes after the eclipse ends); a session log the owner
-    /// started is never stopped here.
-    trace_by_us: bool,
-    trace_idle_since: Option<Instant>,
-    eclipse_keyframes: u32,
-    last_keyframe: Option<Instant>,
-    /// Why a key frame is wanted at the next frame (a change of state), set by `refresh_eclipse_status`.
-    keyframe_due: Option<&'static str>,
-    /// The trace could not be started (said once, so a full drive does not raise a notice every second).
-    trace_failed: bool,
-    /// The eclipse state last logged and whether its warning was, so that a change is an event and a steady state is not.
-    eclipse_logged: (&'static str, bool),
-    rehearsal: Option<Rehearsal>,
+    eclipse: EclipseUnit,
     mnt: MountUnit,
     pointing: PointingState,
     power: PowerUnit,
@@ -141,9 +123,8 @@ pub struct Engine {
     guide_forced: bool,
     /// "Centre and hold" is still bringing the target to the middle: those pulses are not recording corrections and are never held.
     guide_centring: bool,
-    goto: Option<GotoState>,
-    flip: Option<FlipState>,
-    last_flip: Option<Value>,
+    goto: GotoUnit,
+    flip: FlipUnit,
     cal_generation: u32,
     /// the camera, optics and mount a restore of the saved guiding calibration was last tried for (once each)
     cal_restore_tried: Option<crate::calstore::Context>,
@@ -151,8 +132,7 @@ pub struct Engine {
     cal_restore_since: Option<Instant>,
     /// Debug aid: keep the frame (and what the software knew) whenever tracking is lost. Setting `debug.lost_frames`, on by default.
     save_lost: bool,
-    /// Keep the raw frames of a dark or flat after its master was saved. Setting `calibration_frames.keep`, off by default (ADR 0033).
-    keep_cal_frames: bool,
+    cal: CalLibrary,
     /// Last trustworthy Sun measurement (with the frame size): held for the mask and overlays while clouds hide the limb.
     sun_model: crate::sunmodel::SunModel,
     /// What the mount does on its own, learned while guiding works.
@@ -191,33 +171,7 @@ pub struct Engine {
     dark_now: bool,
     /// the sensitivity (exposure times gain) when the picture last turned dark: a picture that is bright only because the exposure was raised since is not light
     dark_sens: f64,
-    /// The limits of the flip's search for the target (`FLIP_SEARCH_TOTAL_S`, `FLIP_SEARCH_DARK_S`); a field so that a test can shorten them.
-    flip_search_limits: (Duration, Duration),
-    /// After a flip that turned the mount over: until when, for which side and since when (unix) its offset is to be learned the moment the target is
-    /// in view and steady, framed on its limb or not (ADR 0047, addendum 2026-12-15): the flip had no offset for the new side to aim with.
-    flip_learn: Option<(Instant, crate::calstore::Side, i64)>,
-    flip_learn_since: Option<Instant>,
-    /// The event of the first sighting in a flip's search, written at the next step (the step holds the flip).
-    flip_sight_event: Option<Value>,
-    /// A test sets the frame level the search sees (a sighting or a cloud without relying on the simulated optics); None outside tests.
-    test_level: Option<f64>,
-    last_occluder_fit: Instant,
-    auto_flip: AutoFlip,
-    /// Turn recordings over after a turned-over flip (issue #81; the saved setting `flip_rotation.rotate_recordings`, off by default).
-    flip_rotate_recordings: bool,
-    /// Also turn the live view over then (the saved setting `flip_rotation.rotate_live`, off by default).
-    flip_rotate_live: bool,
-    /// A flip assist turned the mount over in this run and no second one turned it back: frames recorded while
-    /// this is set (and the matching option is on) are rotated 180 degrees. In memory only, on purpose: a new
-    /// session starts unrotated, whatever yesterday's last flip did.
-    flip_rotation: Option<FlipRotation>,
-    /// Pointing and Sun position recorded shortly before the meridian by the automatic flip.
-    auto_pre: Option<Value>,
-    /// The last capture that was started, and (while an automatic flip has paused one) the one to start again afterwards.
-    last_capture: Option<ResumeSpec>,
-    /// A recording paused for the automatic flip: what it was, and where its numbering carries on (the name does not change).
-    resume_after_flip: Option<(ResumeSpec, ResumeStart)>,
-    resume_at: Option<Instant>,
+    plan: PlanUnit,
     /// When the guiding calibration in use was saved, if it is one restored from an earlier session (not made now): shown on the Track tab (issue #135).
     cal_restored_from: Option<String>,
     /// When the saved guiding calibration was refused at restore (the pier side rule): shown on the guiding card, not as a notice.
@@ -226,27 +180,6 @@ pub struct Engine {
     cal_side: Option<crate::calstore::Side>,
     /// What each guiding correction was expected to do and what the picture did (guidediag.rs): for the event log.
     gdiag: crate::guidediag::Diag,
-    /// What a camera drop took (tracking, guiding), to put back when the picture and the target are back (issue #95).
-    resume_after_drop: Option<ResumeAfterDrop>,
-    /// When the resume record (what a restart would put back) was last written.
-    last_resume_save: Instant,
-    /// A recording paused by the user: what it was, and where the numbering carries on.
-    paused: Option<ResumeSpec>,
-    paused_start: Option<ResumeStart>,
-    /// The running plan, as kept in `sequence.plan` on the app's own disk, and when it was last written (issue #299).
-    plan: Option<crate::seqplan::Plan>,
-    plan_saved: Instant,
-    plan_checked: bool,
-    seq_pending: Option<SeqPending>,
-    resume_start: Option<ResumeStart>,
-    /// Tracking did not come back after a camera drop: the recording is not started either.
-    drop_resume_failed: bool,
-    last_resume: Option<LastResumeStatus>,
-    /// The setting (More > Resume an interrupted sequence by itself), the window in minutes, and the wait before a resume starts.
-    seq_on: bool,
-    seq_window_min: u32,
-    seq_delay: Duration,
-    trace_dir: Option<std::path::PathBuf>,
     last_prune: Option<Instant>,
     /// What the capture-state file last said and when (it is rewritten on a change and every 10 s as a heartbeat).
     state_file: Option<(String, Instant)>,
@@ -257,23 +190,6 @@ pub struct Engine {
     /// How long the engine spent on the previous frame (analysis, preview, pushing it to the recorder), to tell a stall in the
     /// camera's USB transfer from one in our own work (issue #86).
     last_frame_work: Duration,
-    /// The automatic flip has been started (or given up) for this crossing of the meridian.
-    auto_done: bool,
-    /// The automatic flip was switched on after the moment to flip, with nothing recorded before it: it does nothing this crossing
-    /// (the mount may already have been flipped by hand, and flipping it back would turn the Sun away).
-    auto_late: bool,
-    /// When the last automatic or manual flip started: for a while after it the mount's own hour angle reading is not trusted to say a new crossing
-    /// is coming or that the flip is late (it jumps while the mount turns over; on 2026-12-09 a finished flip raised "late").
-    flip_started_at: Option<Instant>,
-    /// Tries of the automatic flip at this crossing (the mount did not turn over), the earliest time of the next, and whether the flip being
-    /// started is an automatic one.
-    auto_attempts: u32,
-    auto_not_before: Option<Instant>,
-    flip_auto: bool,
-    /// What the last flip did, in words, for the status line.
-    flip_summary: Option<String>,
-    last_auto_check: Instant,
-    last_auto_warn: Option<Instant>,
     tracker: Option<Tracker>,
     lost: bool,
     guide: GuideState,
@@ -289,13 +205,6 @@ pub struct Engine {
     /// The user's choice of direct writes (saved); whether it is in use is decided per recording against the drive.
     direct_io: bool,
     stack_jobs: std::collections::HashMap<u64, StackJob>,
-    /// Saved masters that could not be read (the drive was away) and are tried again, and the camera whose masters are loaded.
-    pending_cal: Vec<PendingCal>,
-    pending_cal_at: Instant,
-    cal_camera: Option<String>,
-    /// When each "stacks made without a dark/flat" warning was last raised (once per 10 minutes per reason), and whether the "library has none" note was given.
-    uncalibrated_warned: std::collections::HashMap<String, Instant>,
-    no_library_noted: bool,
     /// Stop was pressed while the buffer was still draining or stacks were running: when, and whether it is reported done.
     stopping_since: Option<Instant>,
     job_no: u64,
@@ -339,8 +248,6 @@ pub struct Engine {
     camera_pixel_um: Option<f64>,
     /// Expected solar radius in pixels (from optics), used to make partial-disc fits reliable.
     expected_radius: Option<f64>,
-    /// The planet last gone to: what the planet profile's meridian flip follows.
-    planet_target: Option<skyctl_tracking::bodies::Body>,
     /// Recent radii measured from the limb when the optics' radius did not fit the data (see `fit_limb_auto`).
     radius_samples: std::collections::VecDeque<f64>,
     /// Median of those, used as the radius hint once it is stable: it fixes the radius-centre degeneracy of short arcs.
@@ -350,9 +257,6 @@ pub struct Engine {
     status: Status,
     status_tx: watch::Sender<Status>,
     preview_tx: SyncSender<Frame>,
-    flat: skyctl_capture::SharedFlat,
-    /// Keys read from the notes of masters (by master path), so a master's settings are read once.
-    master_keys: std::collections::HashMap<String, crate::calkey::CalKey>,
     /// When each recording folder's catalog was last written (finished bursts rewrite it at most every 30 s).
     catalog_written: std::collections::HashMap<PathBuf, Instant>,
     /// Folders whose catalog is out of date because a burst finished within 30 s of the last write: written when the drive is done or 30 s have passed.
@@ -446,7 +350,7 @@ impl Engine {
                 continue;
             }
             // Manual exposure: nothing is exposed until `Expose` (tracking, guiding, autofocus and recordings need frames and run as usual)
-            if self.manual_exposure && !self.expose_pending && matches!(self.job, Job::Idle) && self.tracker.is_none() && matches!(self.guide, GuideState::Off) && self.focus.autofocus.is_none() && self.rehearsal.is_none() {
+            if self.manual_exposure && !self.expose_pending && matches!(self.job, Job::Idle) && self.tracker.is_none() && matches!(self.guide, GuideState::Off) && self.focus.autofocus.is_none() && self.eclipse.rehearsal.is_none() {
                 match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(r) => self.dispatch(r),
                     Err(RecvTimeoutError::Timeout) => {}
@@ -532,7 +436,7 @@ impl Engine {
         use skyctl_tracking::bodies::Body;
         match self.status.profile {
             "moon" => Some(Some(Body::Moon)),
-            "planet" => self.planet_target.map(Some),
+            "planet" => self.goto.planet_target.map(Some),
             "other" => None,
             _ => Some(None),
         }
@@ -542,7 +446,7 @@ impl Engine {
     fn default_file_name(&self) -> Option<String> {
         match self.status.profile {
             "moon" => Some("Moon".into()),
-            "planet" => Some(self.planet_target.map_or("Planet", |b| b.name()).into()),
+            "planet" => Some(self.goto.planet_target.map_or("Planet", |b| b.name()).into()),
             _ => None,
         }
     }
@@ -677,15 +581,15 @@ impl Engine {
     fn sync_mount_trace(&mut self) {
         self.write_state_file();
         let dir = self.storage.internal_log_dir();
-        if self.trace_dir.as_ref() != Some(&dir) {
+        if self.eclipse.trace_dir.as_ref() != Some(&dir) {
             skyctl_mount::trace::set_dir(Some(dir.clone()));
-            self.trace_dir = Some(dir);
+            self.eclipse.trace_dir = Some(dir);
         }
         // keep the always-on logs inside their limit: at start and then once an hour
         if self.last_prune.map_or(true, |t| t.elapsed() > Duration::from_secs(3600)) {
             self.last_prune = Some(Instant::now());
             let today = crate::layout::local_stamp_now().0;
-            let n = crate::logs::prune(&self.trace_dir.clone().unwrap_or_default(), crate::logs::MAX_TOTAL_BYTES, crate::logs::MAX_DAYS, &today);
+            let n = crate::logs::prune(&self.eclipse.trace_dir.clone().unwrap_or_default(), crate::logs::MAX_TOTAL_BYTES, crate::logs::MAX_DAYS, &today);
             if n > 0 { log::info!("logs: removed {n} old day folder(s)"); }
         }
     }
@@ -695,22 +599,22 @@ impl Engine {
     /// The camera dropped while a plan was recording: it waits for the camera to come back and starts again by itself (called before the job is aborted).
     fn seq_after_drop(&mut self) {
         if !matches!(self.job, Job::Capture(_)) { return; }
-        let Some(mut plan) = self.plan.clone() else { return };
-        if !self.seq_on {
+        let Some(mut plan) = self.plan.current.clone() else { return };
+        if !self.plan.seq_on {
             self.event("sequence_resume_skipped", json!({ "why": "switched off" }));
             self.clear_plan();
             return;
         }
         plan.alive_unix = unix_now(); // the gap is counted from the drop
         let _ = crate::seqplan::save(&self.plan_file(), &plan);
-        self.drop_resume_failed = false;
+        self.plan.drop_resume_failed = false;
         self.event("sequence_interrupted", json!({ "after": "camera_drop", "burst": plan.burst_no, "of": plan.bursts_total }));
-        self.seq_pending = Some(SeqPending { plan, after: "camera_drop", due: None, attempts: 0, waiting: Some("the camera".into()) });
+        self.plan.seq_pending = Some(SeqPending { plan, after: "camera_drop", due: None, attempts: 0, waiting: Some("the camera".into()) });
     }
 
     /// A pending resume is dropped for a reason: the plan is cleared and the reason said.
     fn seq_give_up(&mut self, level: &'static str, why: String) {
-        let Some(p) = self.seq_pending.take() else { return };
+        let Some(p) = self.plan.seq_pending.take() else { return };
         self.clear_plan();
         crate::seqplan::clear(&self.plan_file());
         self.event("sequence_resume_refused", json!({ "why": why, "after": p.after }));
@@ -822,13 +726,13 @@ impl Engine {
             Command::DebugState => Ok(self.debug_state()),
             #[cfg(test)]
             Command::TestFlipSearch { total_s, dark_s, settle_light_reference } => {
-                if let Some(t) = total_s { self.flip_search_limits.0 = Duration::from_secs_f64(t); }
-                if let Some(d) = dark_s { self.flip_search_limits.1 = Duration::from_secs_f64(d); }
+                if let Some(t) = total_s { self.flip.search_limits.0 = Duration::from_secs_f64(t); }
+                if let Some(d) = dark_s { self.flip.search_limits.1 = Duration::from_secs_f64(d); }
                 if settle_light_reference { self.bright_ref = self.last_mean / self.sensitivity(); }
                 Ok(json!({ "bright_ref": self.bright_ref, "dark": self.dark_now }))
             }
             #[cfg(test)]
-            Command::TestFlipLevel { level } => { self.test_level = level; Ok(json!({})) }
+            Command::TestFlipLevel { level } => { self.flip.test_level = level; Ok(json!({})) }
             Command::CalibrationLibrary => Ok(self.calibration_library()),
             Command::DebugSnapshot => self.cmd_debug_snapshot(),
             Command::SetKeepCalibrationFrames { enabled } => self.cmd_set_keep_calibration_frames(enabled),
@@ -1212,9 +1116,9 @@ impl Engine {
             "tracker_position": self.tracker.as_ref().map(|t| { let p = t.position(); json!({ "x": p.pos.x, "y": p.pos.y, "radius": p.radius }) }),
             "dead_reckoning": self.dead.is_some(), "unguided_drift_px_s": self.drift_model.drift().map(|d| [d.x, d.y]), "sun_held": self.sun_held, "learned_drift_px_s": self.sun_model.learned_drift().map(|d| [d.x, d.y]), "sun_for_mask": self.corona.lock().ok().and_then(|c| c.sun),
             "mount_tracking": self.mnt.tracking, "fps": self.fps_ema, "save_lost_frames": self.save_lost, "lost_saved": self.lost_saved,
-            "auto_flip": { "enabled": self.auto_flip.enabled, "recorded": self.auto_pre.is_some(), "done": self.auto_done, "late": self.auto_late },
-            "flip_rotation": { "rotate_recordings": self.flip_rotate_recordings, "rotate_live": self.flip_rotate_live, "active": self.flip_rotation.map(|r| r.sidecar()) },
-            "flip_phase": self.flip.as_ref().map(|f| f.phase), "mount_flags": self.mnt.mount.as_ref().and_then(|m| m.raw_flags()), "auto_flip_attempts": self.auto_attempts, "calibration_generation": self.cal_generation,
+            "auto_flip": { "enabled": self.flip.auto.enabled, "recorded": self.flip.auto_pre.is_some(), "done": self.flip.auto_done, "late": self.flip.auto_late },
+            "flip_rotation": { "rotate_recordings": self.flip.rotate_recordings, "rotate_live": self.flip.rotate_live, "active": self.flip.rotation.map(|r| r.sidecar()) },
+            "flip_phase": self.flip.state.as_ref().map(|f| f.phase), "mount_flags": self.mnt.mount.as_ref().and_then(|m| m.raw_flags()), "auto_flip_attempts": self.flip.auto_attempts, "calibration_generation": self.cal_generation,
         })
     }
 
@@ -1235,17 +1139,17 @@ impl Engine {
             "capture": self.status.capture.state,
             "mem": self.status.memory,
             // for the post-mortem of an eclipse: what we believed, the Moon model, the darkness rule and the mode
-            "eclipse": self.status.eclipse, "occluder": self.status.occluder, "dark": self.dark_now, "eclipse_mode": self.eclipse_mode,
+            "eclipse": self.status.eclipse, "occluder": self.status.occluder, "dark": self.dark_now, "eclipse_mode": self.eclipse.mode,
         });
         self.slog.write(now, rec, frame);
         // a full frame at the key moments of an eclipse and every 90 s (at most 24), with a note of what the software knew
-        if self.status.eclipse.is_some() && self.eclipse_trace && self.slog.enabled() {
-            let why = self.keyframe_due.take().or_else(|| if self.last_keyframe.map_or(true, |t| t.elapsed() >= Duration::from_secs(90)) { Some("every 90 s") } else { None });
+        if self.status.eclipse.is_some() && self.eclipse.trace && self.slog.enabled() {
+            let why = self.eclipse.keyframe_due.take().or_else(|| if self.eclipse.last_keyframe.map_or(true, |t| t.elapsed() >= Duration::from_secs(90)) { Some("every 90 s") } else { None });
             if let Some(why) = why {
-                if self.eclipse_keyframes < 24 {
-                    self.last_keyframe = Some(now);
+                if self.eclipse.keyframes < 24 {
+                    self.eclipse.last_keyframe = Some(now);
                     if self.save_frame_note(frame, "eclipse", why).is_some() {
-                        self.eclipse_keyframes += 1;
+                        self.eclipse.keyframes += 1;
                         self.refresh_eclipse_settings();
                     }
                 }
@@ -1281,7 +1185,7 @@ impl Engine {
     /// What the profile images, as a folder word: `sun_ha`, `sun_white`, `moon`, the planet last gone to (`saturn`) or `planet`, `other`.
     fn target_slug(&self) -> String {
         match self.status.profile {
-            "planet" => self.planet_target.map_or("planet".to_string(), |b| crate::layout::slug(b.name(), 20).to_lowercase()),
+            "planet" => self.goto.planet_target.map_or("planet".to_string(), |b| crate::layout::slug(b.name(), 20).to_lowercase()),
             p => p.to_string(),
         }
     }
@@ -1356,7 +1260,7 @@ impl Engine {
 
     /// What is in use now, as a setup would save it.
     fn current_use(&self) -> crate::setups::Current {
-        let f = self.flat.lock().unwrap();
+        let f = self.cal.flat.lock().unwrap();
         crate::setups::Current { optics: self.optics.clone(), profile: self.status.profile.to_string(), flat: f.name.clone(), dark: f.dark_name.clone(), dark_exposure_us: f.dark_exposure_us, dark_gain: f.dark_gain }
     }
 
@@ -1390,16 +1294,16 @@ impl Engine {
         let mut not_restored = vec![];
         if let Some(rel) = &setup.flat {
             let fd = self.flat_dark_png_for(rel);
-            let blocked = if matches!(self.job, Job::Flats(_)) { Err(crate::msg::keyed("error.flats_are_being_captured", &[])) } else { load_flat(&self.storage, &self.flat, rel, true, fd.as_deref()) };
+            let blocked = if matches!(self.job, Job::Flats(_)) { Err(crate::msg::keyed("error.flats_are_being_captured", &[])) } else { load_flat(&self.storage, &self.cal.flat, rel, true, fd.as_deref()) };
             if let Err(e) = blocked {
                 not_restored.push(json!({ "what": "flat", "name": rel, "reason": e }));
             }
         }
         if let Some(rel) = &setup.dark {
-            let keep = { let f = self.flat.lock().unwrap(); (f.dark_name.as_deref() == Some(rel.as_str())).then_some((f.dark_exposure_us, f.dark_gain)) };
+            let keep = { let f = self.cal.flat.lock().unwrap(); (f.dark_name.as_deref() == Some(rel.as_str())).then_some((f.dark_exposure_us, f.dark_gain)) };
             // the exposure and gain saved with the setup, else those of the dark already loaded
             let (exp, gain) = match (setup.dark_exposure_us, setup.dark_gain) { (None, None) => keep.unwrap_or((None, None)), saved => saved };
-            let blocked = if matches!(self.job, Job::Darks(_)) { Err(crate::msg::keyed("error.darks_are_being_captured", &[])) } else { load_dark(&self.storage, &self.flat, rel, true, exp, gain) };
+            let blocked = if matches!(self.job, Job::Darks(_)) { Err(crate::msg::keyed("error.darks_are_being_captured", &[])) } else { load_dark(&self.storage, &self.cal.flat, rel, true, exp, gain) };
             if let Err(e) = blocked {
                 not_restored.push(json!({ "what": "dark", "name": rel, "reason": e }));
             }

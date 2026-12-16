@@ -88,7 +88,7 @@ impl Engine {
     pub(super) fn pointing_prompt(&self) -> Option<String> {
         let t = self.pointing.prompt_after?;
         let now = Instant::now();
-        if now < t || now > t + Duration::from_secs(600) || self.goto.is_some() || self.flip.is_some() {
+        if now < t || now > t + Duration::from_secs(600) || self.goto.state.is_some() || self.flip.state.is_some() {
             return None;
         }
         Some(match self.target_body()? { None => "sun".to_string(), Some(b) => b.id().to_string() })
@@ -108,7 +108,7 @@ impl Engine {
     pub(super) fn pointing_ready(&self, force: bool, now: Instant) -> Result<Readiness, String> {
         if self.site_time.site.is_none() { return Err(crate::msg::keyed("error.set_your_site_first_more_site", &[])); }
         if self.mnt.mount.is_none() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
-        let moving = self.mnt.state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() || self.pulsing
+        let moving = self.mnt.state.slewing == Some(true) || self.goto.state.is_some() || self.flip.state.is_some() || self.pulsing
             || now < self.pulse_settle_until || now < self.pad.manual_slew_until || matches!(self.guide, GuideState::Calibrating(_));
         if moving { return Err(crate::msg::keyed("error.the_mount_is_moving_learn_it", &[])); }
         if self.status.mount.as_ref().is_some_and(|ms| ms.at_home == Some(true) || matches!(ms.park, Some(ParkState::Parked) | Some(ParkState::Parking))) {
@@ -183,25 +183,25 @@ impl Engine {
     /// as centred) and the owner or the search brought it there. The guards of `learn_pointing` stay, and so do these: the model must hold it (not lost, not
     /// held, not dark) and the mount must be tracking, so a cloud or a partial the model rejects teaches nothing.
     pub(super) fn maybe_learn_after_flip(&mut self) {
-        let Some((until, side, since_unix)) = self.flip_learn else { return };
+        let Some((until, side, since_unix)) = self.flip.learn else { return };
         let now = Instant::now();
-        if now > until { self.flip_learn = None; return; }
-        if self.flip.is_some() { return; }
+        if now > until { self.flip.learn = None; return; }
+        if self.flip.state.is_some() { return; }
         let stored = match side { crate::calstore::Side::East => self.pointing.store.east, crate::calstore::Side::West => self.pointing.store.west };
         let mut learned = stored.is_some_and(|o| o.at >= since_unix);
         if !learned {
             let steady = self.target_in_view() && self.mnt.tracking && self.pointing_side() == Some(side) && self.pointing_ready(true, now).is_ok();
-            if !steady { self.flip_learn_since = None; return; }
-            let t = *self.flip_learn_since.get_or_insert(now);
+            if !steady { self.flip.learn_since = None; return; }
+            let t = *self.flip.learn_since.get_or_insert(now);
             if now.saturating_duration_since(t) < Duration::from_secs(5) { return; }
             learned = self.learn_pointing(true, now).is_ok();
-            self.flip_learn_since = None;
+            self.flip.learn_since = None;
         }
         if learned {
-            self.flip_learn = None;
+            self.flip.learn = None;
             let sentence = crate::msg::render("flip.learned_offset", &[]);
-            if let Some(sm) = self.flip_summary.as_mut() { sm.push_str("; "); sm.push_str(&sentence); }
-            if let Some(l) = self.last_flip.as_mut() { l["learned_offset"] = json!(true); }
+            if let Some(sm) = self.flip.summary.as_mut() { sm.push_str("; "); sm.push_str(&sentence); }
+            if let Some(l) = self.flip.last_flip.as_mut() { l["learned_offset"] = json!(true); }
             self.notice_key("info", "notice.flip_offset_learned", &[]);
         }
     }

@@ -55,7 +55,7 @@ impl Engine {
         let fmt = if cam.bits > 8 { skyctl_core::PixelFormat::Mono16 } else { skyctl_core::PixelFormat::Mono8 };
         let (w, h) = (cam.width, cam.height);
         let now = self.cal_key().ok_or("no camera open")?;
-        let want = flat.or_else(|| self.flat.lock().unwrap().name.clone()).ok_or("no flat to take flat darks for: take flats first, or name one")?;
+        let want = flat.or_else(|| self.cal.flat.lock().unwrap().name.clone()).ok_or("no flat to take flat darks for: take flats first, or name one")?;
         // a flat is named by its raw recording (.ser) or by its master picture
         let want_stem = crate::calmaster::lib_stem(&want).to_string();
         let lib = self.scan_library();
@@ -107,7 +107,7 @@ impl Engine {
         Ok(json!({ "level": effective, "requested_level": requested, "level_adjusted": adjusted, "level_min": FLAT_LEVEL_MIN, "level_max": FLAT_LEVEL_MAX }))
     }
     pub(super) fn cmd_capture_bursts(&mut self, name: Option<String>, frames: Option<u32>, seconds: Option<f64>, interval_s: Option<f64>, bursts: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool, filter: Option<String>) -> Reply {
-        let start = self.resume_start.take();
+        let start = self.plan.resume_start.take();
         let filter = filter.map(|f| self.canonical_filter(&f)).filter(|f| !f.is_empty());
         let rs = ResumeSpec::Bursts { name: name.clone(), frames, seconds, interval_s, bursts, format: format.clone(), on_full: on_full.clone(), home_when_done, filter: filter.clone() };
         self.require_capture_ready()?;
@@ -150,7 +150,7 @@ impl Engine {
         self.status.capture.stopped_early = None;
         self.status.capture.frames_lost = None;
         self.event("capture_start", json!({ "kind": "sequence" }));
-        self.last_capture = Some(rs.clone());
+        self.plan.last_capture = Some(rs.clone());
         self.job = Job::Capture(Box::new(CaptureJob {
             lanes: None,
             name: name.filter(|n| !n.trim().is_empty()).or_else(|| self.default_file_name()).unwrap_or_default(),
@@ -190,7 +190,7 @@ impl Engine {
         Ok(json!({ "buffer_frames": cap, "fits_in_buffer": frames.map_or(true, |f| f as usize <= cap) }))
     }
     pub(super) fn cmd_capture_lanes(&mut self, name: Option<String>, kind: Option<String>, cycle_interval_s: Option<f64>, lanes: Vec<LaneSpec>, cycles: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool) -> Reply {
-        let start = self.resume_start.take();
+        let start = self.plan.resume_start.take();
         let mut lanes = lanes;
         for l in lanes.iter_mut() {
             l.filter = l.filter.take().map(|f| self.canonical_filter(&f)).filter(|f| !f.is_empty());
@@ -257,7 +257,7 @@ impl Engine {
         self.status.capture.stopped_early = None;
         self.status.capture.frames_lost = None;
         self.event("capture_start", json!({ "kind": "lanes" }));
-        self.last_capture = Some(rs.clone());
+        self.plan.last_capture = Some(rs.clone());
         self.job = Job::Capture(Box::new(CaptureJob {
             lanes: Some(Lanes { specs: lanes, dir, original, cycle_interval: cycle_interval_s.map(Duration::from_secs_f64), cycle_started: Instant::now(), current: 0, skip: 0 }),
             name: name.filter(|n| !n.trim().is_empty()).or_else(|| self.default_file_name()).unwrap_or_default(),
@@ -302,34 +302,34 @@ impl Engine {
         }
         // the burst that is cut off stays as it is; the numbering carries on after it and the name does not change (issue #299)
         let (spec, start) = self.continuation().ok_or("nothing to resume from this recording")?;
-        self.paused = Some(spec);
-        self.paused_start = Some(start);
+        self.plan.paused = Some(spec);
+        self.plan.paused_start = Some(start);
         self.clear_plan();
         self.abort_job("paused by user");
         Ok(json!({}))
     }
     pub(super) fn cmd_capture_resume(&mut self) -> Reply {
-        let spec = self.paused.take().ok_or("nothing is paused")?;
-        let start = self.paused_start.take();
+        let spec = self.plan.paused.take().ok_or("nothing is paused")?;
+        let start = self.plan.paused_start.take();
         let cmd = Self::spec_command(spec.clone(), "");
-        self.resume_start = start.as_ref().map(|r| ResumeStart { burst_no: r.burst_no, lanes_dir: r.lanes_dir.clone(), after: r.after, gap_s: (unix_now() as f64 - r.gap_s).max(0.0), resumes: vec![], started_unix: None });
+        self.plan.resume_start = start.as_ref().map(|r| ResumeStart { burst_no: r.burst_no, lanes_dir: r.lanes_dir.clone(), after: r.after, gap_s: (unix_now() as f64 - r.gap_s).max(0.0), resumes: vec![], started_unix: None });
         match self.handle(cmd) {
             Ok(v) => { self.event("capture_resumed", json!({ "after": "pause" })); Ok(v) }
-            Err(e) => { self.resume_start = None; self.paused = Some(spec); self.paused_start = start; Err(e) }
+            Err(e) => { self.plan.resume_start = None; self.plan.paused = Some(spec); self.plan.paused_start = start; Err(e) }
         }
     }
     pub(super) fn cmd_capture_stop(&mut self) -> Reply {
-        self.paused = None;
-        self.paused_start = None;
+        self.plan.paused = None;
+        self.plan.paused_start = None;
         // a stop by the user is final: nothing of the plan is kept or resumed, a pending resume included
-        let was_pending = self.seq_pending.take().is_some();
+        let was_pending = self.plan.seq_pending.take().is_some();
         self.clear_plan();
         if was_pending && matches!(self.job, Job::Idle) && self.draining.is_none() && self.stack_jobs.is_empty() {
             self.event("sequence_resume_cancelled", json!({ "by": "stop" }));
             return Ok(json!({ "resume_cancelled": true }));
         }
-        self.resume_after_flip = None;
-        self.resume_at = None;
+        self.flip.resume_after_flip = None;
+        self.plan.resume_at = None;
         if matches!(self.job, Job::Idle) {
             // nothing is capturing, but the buffer may still be written or stacks running: Stop then means "no new bursts" (cancelled
             // above) and the engine reports what it waits for; nothing is discarded
@@ -340,8 +340,8 @@ impl Engine {
             self.begin_stopping();
             return Ok(json!({ "already_stopped": !first, "waiting": true, "writing_frames": self.draining.as_ref().map(|d| d.queued()), "stacks_pending": self.stack_jobs.len() }));
         }
-        self.last_capture = None;
-        self.resume_after_flip = None;
+        self.plan.last_capture = None;
+        self.flip.resume_after_flip = None;
         self.abort_job("stopped by user");
         self.begin_stopping();
         Ok(json!({}))
@@ -351,21 +351,21 @@ impl Engine {
             if !crate::seqplan::WINDOW_RANGE_MIN.contains(&w) {
                 return Err(format!("window_min must be between {} and {} minutes", crate::seqplan::WINDOW_RANGE_MIN.start(), crate::seqplan::WINDOW_RANGE_MIN.end()));
             }
-            self.seq_window_min = w;
+            self.plan.seq_window_min = w;
         }
-        if let Some(e) = enabled { self.seq_on = e; }
+        if let Some(e) = enabled { self.plan.seq_on = e; }
         let mut v = crate::config::read(self.storage.config_file()).get("sequence_resume").cloned().unwrap_or_else(|| json!({}));
-        v["enabled"] = json!(self.seq_on);
-        v["window_min"] = json!(self.seq_window_min);
+        v["enabled"] = json!(self.plan.seq_on);
+        v["window_min"] = json!(self.plan.seq_window_min);
         crate::config::set(self.storage.config_file(), "sequence_resume", v)?;
-        if !self.seq_on {
-            self.seq_pending = None;
+        if !self.plan.seq_on {
+            self.plan.seq_pending = None;
             if !matches!(self.job, Job::Capture(_)) { self.clear_plan(); }
         }
-        Ok(json!({ "enabled": self.seq_on, "window_min": self.seq_window_min }))
+        Ok(json!({ "enabled": self.plan.seq_on, "window_min": self.plan.seq_window_min }))
     }
     pub(super) fn cmd_cancel_sequence_resume(&mut self) -> Reply {
-        if self.seq_pending.take().is_none() {
+        if self.plan.seq_pending.take().is_none() {
             return Err(crate::msg::keyed("error.no_sequence_is_waiting_to_be", &[]));
         }
         self.clear_plan();
@@ -375,7 +375,7 @@ impl Engine {
     }
     pub(super) fn cmd_set_dark_applied(&mut self, enabled: bool) -> Reply {
         {
-            let mut s = self.flat.lock().unwrap();
+            let mut s = self.cal.flat.lock().unwrap();
             if enabled && s.dark.is_none() {
                 return Err(crate::msg::keyed("error.no_master_dark_yet_capture_darks", &[]));
             }
@@ -386,7 +386,7 @@ impl Engine {
     }
     pub(super) fn cmd_set_flat_applied(&mut self, enabled: bool) -> Reply {
         {
-            let mut s = self.flat.lock().unwrap();
+            let mut s = self.cal.flat.lock().unwrap();
             if enabled && s.field.is_none() {
                 return Err(crate::msg::keyed("error.no_master_flat_yet_capture_flats", &[]));
             }
@@ -397,7 +397,7 @@ impl Engine {
     }
     pub(super) fn cmd_set_keep_calibration_frames(&mut self, enabled: bool) -> Reply {
         crate::config::set(self.storage.config_file(), "calibration_frames", json!({ "keep": enabled }))?;
-        self.keep_cal_frames = enabled;
+        self.cal.keep_frames = enabled;
         Ok(json!({ "keep_frames": enabled }))
     }
     pub(super) fn cmd_set_lost_frames(&mut self, enabled: bool) -> Reply {
@@ -518,7 +518,7 @@ impl Engine {
         } else {
             self.slog.stop();
         }
-        self.trace_by_us = false; // the owner's choice from here on
+        self.eclipse.trace_by_us = false; // the owner's choice from here on
         Ok(json!({}))
     }
     pub(super) fn cmd_set_startup(&mut self, enabled: bool) -> Reply {

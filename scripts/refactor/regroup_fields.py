@@ -55,6 +55,30 @@ GROUPS = {
         ("low_batt", "low_batt"), ("batt_warn", "batt_warn"), ("uv_prev", "uv_prev"), ("uv_since", "uv_since"),
         ("uv_stopped", "uv_stopped"), ("uv_events", "uv_events"), ("lowest_v", "lowest_v"), ("low_stop", "low_stop"),
         ("last_power_step", "last_step"), ("awake_error", "awake_error"), ("power_sig", "sig")]),
+    "goto": ("GotoUnit", "goto", [("goto", "state"), ("planet_target", "planet_target")]),
+    "flip": ("FlipUnit", "flip", [
+        ("flip", "state"), ("last_flip", "last_flip"), ("flip_search_limits", "search_limits"), ("flip_learn", "learn"),
+        ("flip_learn_since", "learn_since"), ("flip_sight_event", "sight_event"), ("test_level", "test_level"), ("auto_flip", "auto"),
+        ("flip_rotate_recordings", "rotate_recordings"), ("flip_rotate_live", "rotate_live"), ("flip_rotation", "rotation"),
+        ("auto_pre", "auto_pre"), ("auto_done", "auto_done"), ("auto_late", "auto_late"), ("flip_started_at", "started_at"),
+        ("auto_attempts", "auto_attempts"), ("auto_not_before", "auto_not_before"), ("flip_auto", "is_auto"),
+        ("flip_summary", "summary"), ("last_auto_check", "last_auto_check"), ("last_auto_warn", "last_auto_warn"),
+        ("resume_after_flip", "resume_after_flip")]),
+    "eclipse": ("EclipseUnit", "eclipse", [
+        ("occluder", "occluder"), ("last_detect", "last_detect"), ("eclipse_mode", "mode"), ("eclipse_trace", "trace"),
+        ("trace_by_us", "trace_by_us"), ("trace_idle_since", "trace_idle_since"), ("eclipse_keyframes", "keyframes"),
+        ("last_keyframe", "last_keyframe"), ("keyframe_due", "keyframe_due"), ("trace_failed", "trace_failed"),
+        ("eclipse_logged", "logged"), ("rehearsal", "rehearsal"), ("last_occluder_fit", "last_occluder_fit"), ("trace_dir", "trace_dir")]),
+    "plan": ("PlanUnit", "plan", [
+        ("paused", "paused"), ("paused_start", "paused_start"), ("plan", "current"), ("plan_saved", "saved"), ("plan_checked", "checked"),
+        ("seq_pending", "seq_pending"), ("resume_start", "resume_start"), ("drop_resume_failed", "drop_resume_failed"),
+        ("last_resume", "last_resume"), ("seq_on", "seq_on"), ("seq_window_min", "seq_window_min"), ("seq_delay", "seq_delay"),
+        ("last_capture", "last_capture"), ("resume_at", "resume_at"), ("resume_after_drop", "resume_after_drop"),
+        ("last_resume_save", "last_resume_save")]),
+    "cal": ("CalLibrary", "cal", [
+        ("keep_cal_frames", "keep_frames"), ("flat", "flat"), ("master_keys", "master_keys"), ("pending_cal", "pending"),
+        ("pending_cal_at", "pending_at"), ("cal_camera", "camera"), ("uncalibrated_warned", "uncalibrated_warned"),
+        ("no_library_noted", "no_library_noted")]),
 }
 
 
@@ -101,14 +125,14 @@ def main():
     e0 = next(i for i in range(s0, len(bl)) if bl[i] == "    };")
     keep, vals, at = [], {}, None
     for i in range(s0 + 1, e0):
-        m = re.match(r"        ([a-z_0-9]+): (.*?),(\s*//.*)?$", bl[i])
+        m = re.match(r"        ([a-z_0-9]+)(?:: (.*?))?,(\s*//.*)?$", bl[i])
         if m and m.group(1) in olds:
-            vals[m.group(1)] = m.group(2) + "," + (m.group(3) or "")
+            vals[m.group(1)] = (m.group(2) if m.group(2) is not None else m.group(1)) + "," + (m.group(3) or "")
             if at is None: at = len(keep)
         else:
             keep.append(bl[i])
     assert len(vals) == len(olds), set(olds) - set(vals)
-    lit = [f"        {fname}: {sname} {{"] + [f"            {n}: {vals[o]}" for o, n in pairs] + ["        },"]
+    lit = [f"        {fname}: {sname} {{"] + [(f"            {vals[o]}" if vals[o].rstrip(",").split("//")[0].strip().rstrip(",") == n else f"            {n}: {vals[o]}") for o, n in pairs] + ["        },"]
     keep[at:at] = lit
     bl[s0 + 1:e0] = keep
     boot.write_text("\n".join(bl))
