@@ -47,6 +47,8 @@ mod goto;
 mod pointing;
 mod mount;
 mod sun;
+mod eclipse;
+pub use eclipse::*;
 pub use sun::*;
 pub use mount::*;
 pub use pointing::*;
@@ -157,27 +159,6 @@ const AF_SETTLE: Duration = Duration::from_millis(1200);
 /// A phase that takes longer than this has failed (a focuser that does not arrive, a picture that gives no score).
 const AF_TIMEOUT: Duration = Duration::from_secs(90);
 
-/// A rehearsed eclipse: the Moon moves at one pace from first to last contact (as the real one does), so a long totality has long partial phases around it
-/// and `speed` shortens the whole of it.
-struct Rehearsal {
-    started: Instant,
-    mode: &'static str,
-    speed: f64,
-    totality_s: Option<f64>,
-    depth_pct: Option<f64>,
-    /// First to last contact, in seconds of the eclipse (not of the wall clock).
-    scenario_s: f64,
-    last_progress: f64,
-    last_status: Instant,
-}
-
-/// Wall seconds before first contact and after the Moon has gone: the tracker settles, and the end of the eclipse is seen.
-const REH_LEAD_S: f64 = 20.0;
-const REH_TAIL_S: f64 = 40.0;
-/// A partial eclipse rehearsed lasts this long from first to last contact (an hour or two for a real one).
-const REH_PARTIAL_S: f64 = 1800.0;
-/// The Moon's radius over the Sun's in an annular rehearsal (the real ones range from about 0.93 to 0.99).
-const REH_ANNULAR_RATIO: f64 = 0.95;
 
 /// The hour angle (hours, -12 to 12) of a position with right ascension `ra_hours` when the local sidereal time is `lst_hours`.
 pub(crate) fn hour_angle_wrapped(lst_hours: f64, ra_hours: f64) -> f64 {
