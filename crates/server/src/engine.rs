@@ -102,27 +102,11 @@ pub(crate) fn crossed_meridian(then: f64, now: f64) -> bool {
 
 pub struct Engine {
     drivers: Vec<Box<dyn CameraDriver>>,
-    focuser_drivers: Vec<Box<dyn skyctl_core::FocuserDriver>>,
-    focuser: Option<OpenFocuser>,
-    wheel_drivers: Vec<Box<dyn skyctl_core::FilterWheelDriver>>,
-    wheel: Option<wheel::OpenWheel>,
-    wheel_settings: wheel::WheelSettings,
-    last_wheel_poll: Instant,
-    last_wheel_try: Instant,
-    rotator_drivers: Vec<Box<dyn skyctl_core::RotatorDriver>>,
-    rotator: Option<rotator::OpenRotator>,
-    rotator_settings: rotator::RotatorSettings,
-    last_rotator_poll: Instant,
-    /// The next time the remembered rotator is looked for, and how many tries in a row have failed (the wait grows).
-    rotator_retry: rotator::Retry,
-    /// When the last "stopped answering" notice was shown (a rotator that comes and goes does not fill the screen with them).
-    last_rotator_notice: Option<Instant>,
-    cover_drivers: Vec<Box<dyn skyctl_core::FlatCoverDriver>>,
-    cover: Option<cover::OpenCover>,
-    last_cover_poll: Instant,
-    last_cover_try: Instant,
+    focus: FocusUnit,
+    wheel: WheelUnit,
+    rotator: RotatorUnit,
+    cover: CoverUnit,
     occluder: crate::occluder::OccluderModel,
-    last_focuser_poll: Instant,
     /// The detector's latest location of the target: when, whether it was a partial disc, its radius, and whether the occluder model has counted it yet.
     /// The detector runs on every 20th analysis and the Moon fit twice a second: they do not fall on the same frame, so the model reads this.
     last_detect: Option<(Instant, bool, f64, bool)>,
@@ -143,37 +127,11 @@ pub struct Engine {
     rehearsal: Option<Rehearsal>,
     mnt: MountUnit,
     pointing: PointingState,
-    power_off: Option<PowerOff>,
-    /// Switching the cooler off when a recording finishes by itself is armed (since when), and its notice is due when the cooler is off.
-    cooler_off_armed: Option<Instant>,
-    autofocus: Option<AutoFocus>,
-    autofocus_result: Option<AutofocusStatus>,
-    last_focuser_try: Instant,
+    power: PowerUnit,
     sky: SimSky,
     camera: Option<Box<dyn Camera>>,
-    /// What the mount said about its own site and clock, with the Pi's clock when it said it and when (Unix seconds) it was read. Compared with the Pi's saved site at publish time.
-    mount_site_time: Option<(skyctl_core::MountSiteTime, f64, i64)>,
-    /// Whether the driver reports its own site and clock: `None` until a read has answered on this connection, `Some(false)` for one that cannot
-    /// (a Sky-Watcher board), which the automatic send then serves without comparing.
-    mount_reports_site_time: Option<bool>,
-    /// When the Pi's site and time were last given to the mount on this connection (the Pi's Unix seconds): by the automatic send, the button,
-    /// a Go to, a Sync or a flip. What the Aim tab shows for a mount that cannot report its own.
-    site_time_sent: Option<i64>,
-    last_site_time_read: Option<Instant>,
-    /// The automatic site and time sync has been decided for this connection (sent, or not needed): it happens once per connection.
-    auto_sync_done: bool,
-    /// The saved setting `auto_sync_site_time` (on by default).
-    auto_sync_pref: bool,
-    /// Plate solving: the user's longest focal length and storage, the index-file downloader, the solve running and the last answer.
-    solver_settings: crate::solverdata::SolverSettings,
-    solver_dl: crate::solverdata::Downloader,
-    solver_program: Option<std::path::PathBuf>,
-    solver_refresh: Option<Instant>,
-    solver_installed: Vec<crate::solverdata::Installed>,
-    solve_job: Option<solve::SolveJob>,
-    last_solve: Option<solve::SolvedPosition>,
-    exposure_astrometry: Option<solve::ExposureAstrometry>,
-    site: Option<Site>,
+    site_time: SiteTimeState,
+    solve: SolveUnit,
     guide_params: GuideParams,
     /// "Pause corrections while recording": the routine guiding corrections wait for the gap between bursts (skyctl.json `guide.pause_while_recording`).
     pause_guide_while_recording: bool,
@@ -184,7 +142,6 @@ pub struct Engine {
     /// "Centre and hold" is still bringing the target to the middle: those pulses are not recording corrections and are never held.
     guide_centring: bool,
     goto: Option<GotoState>,
-    focus: Option<FocusState>,
     flip: Option<FlipState>,
     last_flip: Option<Value>,
     cal_generation: u32,
@@ -273,25 +230,6 @@ pub struct Engine {
     resume_after_drop: Option<ResumeAfterDrop>,
     /// When the resume record (what a restart would put back) was last written.
     last_resume_save: Instant,
-    /// Power: the sampler's snapshot, the settings, the awake lock and the state of the rules that read the battery and the supply (power.rs).
-    power_src: Arc<Mutex<crate::power::Snapshot>>,
-    /// What the bus check says about cameras whose library is missing (the thread of `sdkcheck`).
-    sdk_src: Arc<Mutex<Vec<crate::sdkcheck::SdkProblem>>>,
-    power_override: Option<crate::power::Snapshot>,
-    power_settings: crate::power::PowerSettings,
-    awake: Option<crate::power::AwakeLock>,
-    awake_retry: Instant,
-    low_batt: crate::power::LowBatteryRule,
-    batt_warn: crate::power::BatteryWarnings,
-    uv_prev: bool,
-    uv_since: Option<Instant>,
-    uv_stopped: bool,
-    uv_events: u32,
-    lowest_v: Option<f64>,
-    low_stop: Option<LowBatteryStop>,
-    last_power_step: Instant,
-    awake_error: Option<String>,
-    power_sig: String,
     /// A recording paused by the user: what it was, and where the numbering carries on.
     paused: Option<ResumeSpec>,
     paused_start: Option<ResumeStart>,
@@ -336,8 +274,6 @@ pub struct Engine {
     flip_summary: Option<String>,
     last_auto_check: Instant,
     last_auto_warn: Option<Instant>,
-    ntp_sync: Option<bool>,
-    last_ntp_check: Instant,
     tracker: Option<Tracker>,
     lost: bool,
     guide: GuideState,
@@ -409,8 +345,6 @@ pub struct Engine {
     radius_samples: std::collections::VecDeque<f64>,
     /// Median of those, used as the radius hint once it is stable: it fixes the radius-centre degeneracy of short arcs.
     measured_radius: Option<f64>,
-    /// What the last plate solve measured: arcseconds per SENSOR pixel (it stays true when the binning changes). Forgotten when another camera is opened.
-    measured_scale: Option<f64>,
     /// consecutive partial-limb fits that agreed with the optics: a measured size is forgotten only after a run of them
     radius_agree: u32,
     status: Status,
@@ -512,7 +446,7 @@ impl Engine {
                 continue;
             }
             // Manual exposure: nothing is exposed until `Expose` (tracking, guiding, autofocus and recordings need frames and run as usual)
-            if self.manual_exposure && !self.expose_pending && matches!(self.job, Job::Idle) && self.tracker.is_none() && matches!(self.guide, GuideState::Off) && self.autofocus.is_none() && self.rehearsal.is_none() {
+            if self.manual_exposure && !self.expose_pending && matches!(self.job, Job::Idle) && self.tracker.is_none() && matches!(self.guide, GuideState::Off) && self.focus.autofocus.is_none() && self.rehearsal.is_none() {
                 match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(r) => self.dispatch(r),
                     Err(RecvTimeoutError::Timeout) => {}
@@ -626,7 +560,7 @@ impl Engine {
     fn target_equatorial(&self, t: Option<Option<skyctl_tracking::bodies::Body>>, unix: f64) -> Option<(f64, f64)> {
         match t? {
             None => Some(skyctl_tracking::solar::sun_equatorial(unix)),
-            Some(b) => self.site.map(|st| skyctl_tracking::bodies::equatorial(b, unix, st.latitude, st.longitude)),
+            Some(b) => self.site_time.site.map(|st| skyctl_tracking::bodies::equatorial(b, unix, st.latitude, st.longitude)),
         }
     }
 
@@ -653,7 +587,7 @@ impl Engine {
         self.expected_radius = effective.zip(pixel).zip(target_arcsec).map(|((f, p), r)| r / solar::plate_scale_arcsec_per_px(f, p, bin));
         // the effective focal length the picture implies: from the stars' scale when a plate solve measured it (no disc needed, and the better number),
         // else from the size of the disc the tracker measured. 206.265 * pixel (um) / scale (arcsec per sensor pixel) is millimetres.
-        let stars = self.measured_scale;
+        let stars = self.solve.measured_scale;
         let eff_suggestion = match (stars, pixel) {
             (Some(s), Some(p)) if s > 0.0 => Some(206.265 * p / s),
             _ => self.measured_radius.zip(pixel).zip(target_arcsec).map(|((r, p), a)| 206.265 * p * bin as f64 * r / a),
@@ -683,12 +617,12 @@ impl Engine {
     /// once a minute while it is not known to be synced, and every 10 minutes once it is (each call wakes systemd-timedated
     /// and fills the journal), unless forced.
     fn refresh_ntp(&mut self, force: bool) {
-        let every = if self.ntp_sync == Some(true) { Duration::from_secs(600) } else { Duration::from_secs(60) };
-        if !force && self.last_ntp_check.elapsed() < every {
+        let every = if self.site_time.ntp_sync == Some(true) { Duration::from_secs(600) } else { Duration::from_secs(60) };
+        if !force && self.site_time.last_ntp_check.elapsed() < every {
             return;
         }
-        self.last_ntp_check = Instant::now();
-        self.ntp_sync = std::process::Command::new("timedatectl")
+        self.site_time.last_ntp_check = Instant::now();
+        self.site_time.ntp_sync = std::process::Command::new("timedatectl")
             .args(["show", "-p", "NTPSynchronized", "--value"])
             .output()
             .ok()
@@ -708,7 +642,7 @@ impl Engine {
         let (sx, sy, sr) = (sun.pos.x, sun.pos.y, sun.radius);
         let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
         let (ra, dec) = m.equatorial().map_err(s)?.ok_or("this mount does not report where it points, so the position cannot be recorded")?;
-        let site = self.site.map(|st| skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude));
+        let site = self.site_time.site.map(|st| skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude));
         // the target's own place in the sky (the keys keep their old names; for the Sun they are the Sun's, as they always were)
         let target = self.target_body();
         let (tra, tdec) = self.target_equatorial(target, now_unix).unwrap_or_else(|| skyctl_tracking::solar::sun_equatorial(now_unix));
@@ -1116,7 +1050,7 @@ impl Engine {
         self.frame_since_open = false;
         self.manual_exposure = false;
         self.expose_pending = false;
-        self.measured_scale = None; // another camera, another pixel: what a plate solve measured is not carried over
+        self.solve.measured_scale = None; // another camera, another pixel: what a plate solve measured is not carried over
         self.camera = Some(cam);
         self.refresh_roi();
         self.refresh_cooler();
@@ -1393,13 +1327,13 @@ impl Engine {
             "written_utc": chrono::Utc::now().to_rfc3339(),
             "calibration_key": self.cal_key(),
             "filter": self.current_filter(),
-            "filter_wheel": self.wheel.as_ref().map(|w| json!({ "name": w.dev.name(), "slot": w.position, "slots": w.dev.slots() })),
+            "filter_wheel": self.wheel.wheel.as_ref().map(|w| json!({ "name": w.dev.name(), "slot": w.position, "slots": w.dev.slots() })),
             "rotator": self.rotator_note(),
             "camera": cam.map(|c| &c.name),
             "controls": cam.map(|c| c.controls.iter().map(|c| (c.id.clone(), c.value)).collect::<std::collections::BTreeMap<_, _>>()),
             "mount": self.mnt.mount.as_ref().map(|m| m.info()),
             "mount_tracking": self.mnt.tracking,
-            "focuser": self.focuser.as_ref().map(|f| json!({ "name": f.dev.name(), "position": f.state.position, "temperature_c": f.state.temperature_c })),
+            "focuser": self.focus.focuser.as_ref().map(|f| json!({ "name": f.dev.name(), "position": f.state.position, "temperature_c": f.state.temperature_c })),
             "tracking": self.status.tracking,
             // the supply when this was written: a recording damaged by a weak supply can be explained by it (the event log has the times)
             "power": json!({

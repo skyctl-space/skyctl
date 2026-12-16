@@ -154,7 +154,7 @@ pub(super) fn filter_name(names: &[String], slot: u32) -> String {
 impl Engine {
     pub(super) fn cmd_list_filter_wheels(&mut self) -> Reply {
         let mut list = vec![];
-        for d in &self.wheel_drivers {
+        for d in &self.wheel.drivers {
             match d.enumerate() {
                 Ok(w) => list.extend(w),
                 Err(e) => log::debug!("filter wheel driver {}: {e}", d.name()),
@@ -166,7 +166,7 @@ impl Engine {
     pub(super) fn cmd_open_filter_wheel(&mut self, driver: String, id: String) -> Reply {
         // the screen's "Reconnect" asks for the id the wheel had: after a re-plug the SDK has given it another one, so the wheel that was open
         // is looked for by its identity
-        let want = self.wheel.as_ref().filter(|w| w.driver == driver && w.id == id).and_then(|w| w.dev.identity());
+        let want = self.wheel.wheel.as_ref().filter(|w| w.driver == driver && w.id == id).and_then(|w| w.dev.identity());
         self.close_wheel();
         self.open_wheel_matching(&driver, &id, want.as_deref())?;
         self.remember_wheel();
@@ -175,7 +175,7 @@ impl Engine {
 
     /// Remembers the open wheel for the next start and for a reconnection (the simulator is not remembered).
     fn remember_wheel(&mut self) {
-        let Some(w) = self.wheel.as_ref() else { return };
+        let Some(w) = self.wheel.wheel.as_ref() else { return };
         if w.driver == "simulator" { return; }
         let now = (Some((w.driver.clone(), w.id.clone())), w.dev.identity());
         if (self.startup.filter_wheel.clone(), self.startup.filter_wheel_identity.clone()) != now {
@@ -196,8 +196,8 @@ impl Engine {
     /// Turns the wheel to `slot` (from 0), or to the slot whose filter is called `name` (case is ignored).
     pub(super) fn cmd_filter_wheel_select(&mut self, slot: Option<u32>, name: Option<String>) -> Reply {
         self.require_no_recording("the filter wheel does not turn")?;
-        let names = self.wheel_settings.names.clone();
-        let w = self.wheel.as_mut().ok_or("no filter wheel open")?;
+        let names = self.wheel.settings.names.clone();
+        let w = self.wheel.wheel.as_mut().ok_or("no filter wheel open")?;
         let slot = match (slot, name) {
             (Some(s), _) => s,
             (None, Some(n)) => (0..w.dev.slots())
@@ -211,8 +211,8 @@ impl Engine {
 
     /// Starts the turn to `slot` (from 0) and returns at once; `poll_wheel` says when it is there.
     pub(super) fn turn_wheel(&mut self, slot: u32) -> Result<(), String> {
-        let names = self.wheel_settings.names.clone();
-        let w = self.wheel.as_mut().ok_or("no filter wheel open")?;
+        let names = self.wheel.settings.names.clone();
+        let w = self.wheel.wheel.as_mut().ok_or("no filter wheel open")?;
         w.dev.move_to(slot).map_err(s)?;
         let from = w.position;
         w.target = Some(slot);
@@ -220,21 +220,21 @@ impl Engine {
         w.since = Some(Instant::now());
         w.stuck = false;
         self.event("filter_wheel_move", json!({ "from": from, "to": slot, "filter": filter_name(&names, slot) }));
-        self.last_wheel_poll = Instant::now() - Duration::from_secs(10);
+        self.wheel.last_poll = Instant::now() - Duration::from_secs(10);
         self.refresh_wheel_status();
         Ok(())
     }
 
     /// The slot (from 0) whose filter is called `name`, case and edge spaces aside.
     pub(super) fn slot_of(&self, name: &str) -> Option<u32> {
-        let w = self.wheel.as_ref()?;
-        (0..w.dev.slots()).find(|s| filter_name(&self.wheel_settings.names, *s).eq_ignore_ascii_case(name.trim()))
+        let w = self.wheel.wheel.as_ref()?;
+        (0..w.dev.slots()).find(|s| filter_name(&self.wheel.settings.names, *s).eq_ignore_ascii_case(name.trim()))
     }
 
     /// A filter as the wheel names it (the case the owner typed it in), or the text trimmed when the wheel is not open or has no such filter.
     pub(super) fn canonical_filter(&self, name: &str) -> String {
         match self.slot_of(name) {
-            Some(s) => filter_name(&self.wheel_settings.names, s),
+            Some(s) => filter_name(&self.wheel.settings.names, s),
             None => name.trim().to_string(),
         }
     }
@@ -244,7 +244,7 @@ impl Engine {
     pub(super) fn check_filters(&self, wanted: &[Option<&str>], resuming: bool) -> Result<(), String> {
         let wanted: Vec<&str> = wanted.iter().flatten().copied().filter(|f| !f.trim().is_empty()).collect();
         if wanted.is_empty() { return Ok(()); }
-        let Some(w) = self.wheel.as_ref() else {
+        let Some(w) = self.wheel.wheel.as_ref() else {
             if resuming { return Ok(()); }
             return Err(format!("the filter {} was chosen but no filter wheel is connected: connect it (More, Filter wheel) or choose no filter", wanted[0]));
         };
@@ -253,7 +253,7 @@ impl Engine {
         }
         for f in wanted {
             if self.slot_of(f).is_none() {
-                let have: Vec<String> = (0..w.dev.slots()).map(|i| filter_name(&self.wheel_settings.names, i)).collect();
+                let have: Vec<String> = (0..w.dev.slots()).map(|i| filter_name(&self.wheel.settings.names, i)).collect();
                 return Err(format!("no filter called {f} in the wheel (it has {})", have.join(", ")));
             }
         }
@@ -264,7 +264,7 @@ impl Engine {
     /// `Ok(false)`: it is turning (or not connected yet: it is waited for up to [`WHEEL_WAIT`], `waiting` keeps since when); `Err`: the recording
     /// cannot go on (a wheel that does not arrive, one that is gone for good, a filter it does not have). Called for every frame while it turns.
     pub(super) fn wheel_for_recording(&mut self, name: &str, waiting: &mut Option<Instant>) -> Result<bool, String> {
-        if self.wheel.is_none() {
+        if self.wheel.wheel.is_none() {
             let since = *waiting.get_or_insert_with(Instant::now);
             if since.elapsed() >= WHEEL_WAIT {
                 return Err(crate::msg::keyed("error.the_filter_wheel_is_not_connected", &[("name", name.to_string()), ("wheel_wait", WHEEL_WAIT.as_secs().to_string())]));
@@ -274,7 +274,7 @@ impl Engine {
         }
         *waiting = None;
         let slot = self.slot_of(name).ok_or_else(|| format!("no filter called {name} in the wheel"))?;
-        let w = self.wheel.as_mut().unwrap();
+        let w = self.wheel.wheel.as_mut().unwrap();
         if w.stuck {
             return Err(stuck_message(&w.dev.name(), w.dev.move_limit()));
         }
@@ -298,26 +298,26 @@ impl Engine {
     /// Saves the filter names and, for a wheel that takes it, the slot count.
     pub(super) fn cmd_filter_wheel_settings(&mut self, names: Option<Vec<String>>, slots: Option<u32>) -> Reply {
         if names.is_none() && slots.is_none() { return Ok(json!({})); }
-        let key = self.wheel.as_ref().ok_or("no filter wheel open")?.key.clone();
+        let key = self.wheel.wheel.as_ref().ok_or("no filter wheel open")?.key.clone();
         if let Some(n) = slots {
-            let w = self.wheel.as_mut().ok_or("no filter wheel open")?;
+            let w = self.wheel.wheel.as_mut().ok_or("no filter wheel open")?;
             if !w.dev.slot_choices().contains(&n) {
                 return Err(crate::msg::keyed("error.this_wheel_cannot_be_set_to", &[("n", n.to_string())]));
             }
             w.dev.set_slots(n).map_err(s)?;
-            self.wheel_settings.slots = Some(n);
+            self.wheel.settings.slots = Some(n);
         }
         if let Some(mut n) = names {
             n.truncate(16);
             for x in n.iter_mut() {
                 *x = x.trim().chars().take(24).collect();
             }
-            self.wheel_settings.names = n;
+            self.wheel.settings.names = n;
         }
         // saved under this wheel's key, the others stay as they are
         let mut store = WheelStore::read(&self.storage);
         store.legacy = None; // it was given to the first wheel when that one opened
-        store.wheels.insert(key, self.wheel_settings.clone());
+        store.wheels.insert(key, self.wheel.settings.clone());
         store.save(&self.storage)?;
         self.refresh_wheel_status();
         Ok(json!({}))
@@ -330,7 +330,7 @@ impl Engine {
     /// Opens the wheel `id` of `driver`, or, when the SDK has given it another id since (after it was plugged in again), the wheel with the
     /// identity `want` (see `find_wheel`).
     pub(super) fn open_wheel_matching(&mut self, driver: &str, id: &str, want: Option<&str>) -> Result<(), String> {
-        let (found_id, mut dev) = find_wheel(&self.wheel_drivers, driver, id, want)?;
+        let (found_id, mut dev) = find_wheel(&self.wheel.drivers, driver, id, want)?;
         let id = found_id.as_str();
         let key = wheel_key(driver, &dev.name(), dev.identity().as_deref());
         let mut store = WheelStore::read(&self.storage);
@@ -348,22 +348,22 @@ impl Engine {
         let position = dev.position().map_err(s)?;
         log::info!("filter wheel {driver}/{id} open: {} ({} slots) at {:?}, settings key {key}", dev.name(), dev.slots(), position);
         self.event("filter_wheel_open", json!({ "driver": driver, "id": id, "name": dev.name(), "slots": dev.slots(), "position": position, "identity": dev.identity() }));
-        self.wheel_settings = settings;
+        self.wheel.settings = settings;
         let since = position.is_none().then(Instant::now); // a reset on connecting turns it too
-        self.wheel = Some(OpenWheel { driver: driver.into(), id: id.into(), key, dev, target: None, position, since, stuck: false });
+        self.wheel.wheel = Some(OpenWheel { driver: driver.into(), id: id.into(), key, dev, target: None, position, since, stuck: false });
         self.refresh_wheel_status();
         Ok(())
     }
 
     pub(super) fn close_wheel(&mut self) {
-        self.wheel = None;
-        self.wheel_settings = WheelSettings::default(); // the next wheel loads its own
+        self.wheel.wheel = None;
+        self.wheel.settings = WheelSettings::default(); // the next wheel loads its own
         self.status.filter_wheel = None;
     }
 
     pub(super) fn refresh_wheel_status(&mut self) {
-        let names = &self.wheel_settings.names;
-        self.status.filter_wheel = self.wheel.as_ref().map(|w| {
+        let names = &self.wheel.settings.names;
+        self.status.filter_wheel = self.wheel.wheel.as_ref().map(|w| {
             let slots = w.dev.slots();
             crate::status::FilterWheelStatus {
                 driver: w.driver.clone(),
@@ -384,15 +384,15 @@ impl Engine {
 
     /// The filter in the light path now, for the recordings' metadata (`None`: no wheel, or it is turning).
     pub(super) fn current_filter(&self) -> Option<String> {
-        let w = self.wheel.as_ref()?;
-        w.position.map(|p| filter_name(&self.wheel_settings.names, p))
+        let w = self.wheel.wheel.as_ref()?;
+        w.position.map(|p| filter_name(&self.wheel.settings.names, p))
     }
 
     /// Reads the wheel (four times a second while it turns, every three seconds otherwise) and publishes what changed.
     pub(super) fn poll_wheel(&mut self) {
-        let Some(w) = self.wheel.as_mut() else {
-            if self.startup.enabled && self.last_wheel_try.elapsed() >= Duration::from_secs(5) {
-                self.last_wheel_try = Instant::now();
+        let Some(w) = self.wheel.wheel.as_mut() else {
+            if self.startup.enabled && self.wheel.last_try.elapsed() >= Duration::from_secs(5) {
+                self.wheel.last_try = Instant::now();
                 if let Some((driver, id)) = self.startup.filter_wheel.clone() {
                     let want = self.startup.filter_wheel_identity.clone();
                     if self.open_wheel_matching(&driver, &id, want.as_deref()).is_ok() {
@@ -404,8 +404,8 @@ impl Engine {
             return;
         };
         let every = if w.position.is_none() || w.target.is_some() { Duration::from_millis(250) } else { Duration::from_secs(3) };
-        if self.last_wheel_poll.elapsed() < every { return; }
-        self.last_wheel_poll = Instant::now();
+        if self.wheel.last_poll.elapsed() < every { return; }
+        self.wheel.last_poll = Instant::now();
         match w.dev.position() {
             Ok(p) => {
                 let mut changed = p != w.position;
@@ -430,7 +430,7 @@ impl Engine {
                     self.notice_key("error", "notice.the_filter_wheel_has_not_said", &[("name", name.to_string()), ("wheel_move_limit", limit.as_secs().to_string())]);
                 }
                 if changed {
-                    if let Some(at) = p { self.event("filter_wheel_at", json!({ "slot": at, "filter": filter_name(&self.wheel_settings.names, at) })); }
+                    if let Some(at) = p { self.event("filter_wheel_at", json!({ "slot": at, "filter": filter_name(&self.wheel.settings.names, at) })); }
                     self.refresh_wheel_status();
                     self.publish();
                 }

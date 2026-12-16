@@ -274,8 +274,8 @@ impl Engine {
 
     pub(super) fn abort_job(&mut self, why: &str) {
         if matches!(self.job, Job::Capture(_)) {
-            let cooler = self.cooler_off_armed.take().is_some();
-            if self.power_off.is_some() {
+            let cooler = self.power.cooler_off_armed.take().is_some();
+            if self.power.off.is_some() {
                 self.power_off_disarm(Some(if cooler { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off, and the cooler is left as it is." } else { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off." }));
             } else if cooler {
                 self.notice_key("warning", "notice.the_recording_was_stopped_or_failed", &[]);

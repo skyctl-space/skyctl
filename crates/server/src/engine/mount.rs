@@ -64,7 +64,7 @@ impl Engine {
     /// The mount's own hour angle (hours) and minutes to its meridian from its last reading of where it points, when that is recent.
     pub(super) fn mount_meridian(&self) -> Option<(f64, f64)> {
         let ((ra, _), at) = self.mnt.pointing?;
-        let st = self.site?;
+        let st = self.site_time.site?;
         if at.elapsed() > Duration::from_secs(60) { return None; }
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         Some(skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, st.longitude)))
@@ -144,7 +144,7 @@ impl Engine {
             return;
         }
         self.mnt.last_poll = Instant::now();
-        if self.last_site_time_read.is_none_or(|t| t.elapsed() >= crate::sitetime::READ_INTERVAL) {
+        if self.site_time.last_read.is_none_or(|t| t.elapsed() >= crate::sitetime::READ_INTERVAL) {
             self.read_mount_site_time();
             self.maybe_auto_sync_site_time();
         }
@@ -396,11 +396,11 @@ impl Engine {
         if std::mem::take(&mut self.mnt.link_was_lost) {
             self.forget_pointing_offsets("mount_reconnected_after_link_loss");
         }
-        self.mount_site_time = None;
-        self.mount_reports_site_time = None;
-        self.site_time_sent = None;
-        self.last_site_time_read = None;
-        self.auto_sync_done = false;
+        self.site_time.mount = None;
+        self.site_time.mount_reports = None;
+        self.site_time.sent = None;
+        self.site_time.last_read = None;
+        self.site_time.auto_sync_done = false;
         self.read_mount_site_time();
         self.maybe_auto_sync_site_time();
     }
@@ -410,20 +410,20 @@ impl Engine {
         if self.mnt.mount.is_none() {
             return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
-        let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude), or Use my location on the Aim tab")?;
+        let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude), or Use my location on the Aim tab")?;
         self.require_not_parked()?;
         if self.mnt.state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() {
             return Err(crate::msg::keyed("error.the_mount_is_slewing_wait_until", &[]));
         }
         let now = unix_now_f64();
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: local_offset_minutes() };
-        let before = self.mount_site_time.map(|(m, ..)| m);
+        let before = self.site_time.mount.map(|(m, ..)| m);
         self.mnt.mount.as_mut().ok_or("no mount connected")?.set_site_time(&st).map_err(|e| e.to_string())?;
-        self.site_time_sent = Some(st.unix_secs);
+        self.site_time.sent = Some(st.unix_secs);
         self.read_mount_site_time();
         self.event(if auto { "mount_site_time_auto_sync" } else { "mount_site_time_sync" }, json!({ "latitude": site.latitude, "longitude_east": site.longitude, "unix": st.unix_secs, "utc_offset_minutes": st.utc_offset_minutes,
             "mount_before": before.map(|m| json!({ "latitude": m.latitude_deg, "longitude_east": m.longitude_east_deg, "unix": m.unix_secs, "utc_offset_minutes": m.utc_offset_minutes })),
-            "ntp_synchronized": self.ntp_sync }));
+            "ntp_synchronized": self.site_time.ntp_sync }));
         Ok(())
     }
 
@@ -432,22 +432,22 @@ impl Engine {
     /// every session; nothing is sent when the Pi's clock is not synchronised to a time server (it could be the wrong one), when no site is saved,
     /// or while the mount moves. These are set commands that move nothing.
     pub(super) fn maybe_auto_sync_site_time(&mut self) {
-        if self.auto_sync_done || self.mnt.mount.is_none() {
+        if self.site_time.auto_sync_done || self.mnt.mount.is_none() {
             return;
         }
-        if !self.auto_sync_pref {
+        if !self.site_time.auto_sync_pref {
             return;
         }
-        let Some(site) = self.site else { return };
+        let Some(site) = self.site_time.site else { return };
         let can_set = self.mnt.mount.as_ref().is_some_and(|m| m.can_set_site_time());
-        if self.mount_reports_site_time.is_none() || (self.mount_site_time.is_none() && !can_set) {
+        if self.site_time.mount_reports.is_none() || (self.site_time.mount.is_none() && !can_set) {
             return; // nothing read yet (try again at the next read), or nothing that could be sent
         }
-        if self.ntp_sync != Some(true) || self.mnt.state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() {
+        if self.site_time.ntp_sync != Some(true) || self.mnt.state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() {
             return; // try again at the next read
         }
-        self.auto_sync_done = true;
-        let compared = self.mount_site_time.map(|(mst, _, at)| crate::sitetime::compare(mst, Some((site.latitude, site.longitude)), unix_now_f64(), local_offset_minutes(), at));
+        self.site_time.auto_sync_done = true;
+        let compared = self.site_time.mount.map(|(mst, _, at)| crate::sitetime::compare(mst, Some((site.latitude, site.longitude)), unix_now_f64(), local_offset_minutes(), at));
         let Some(why) = auto_send_why(compared) else { return };
         match self.sync_site_time_now(true) {
             Ok(()) => log::info!("mount: sent the Pi's site and time ({why})"),
@@ -458,17 +458,17 @@ impl Engine {
     /// Asks the mount for its own site and clock (read-only) and keeps the answer with the Pi's clock at that moment. A mount that cannot
     /// say leaves nothing; a failed read keeps the last answer and is tried again at the next interval.
     pub(super) fn read_mount_site_time(&mut self) {
-        self.last_site_time_read = Some(Instant::now());
+        self.site_time.last_read = Some(Instant::now());
         let before = unix_now_f64();
         match self.mnt.mount.as_mut().map(|m| m.read_site_time()) {
             Some(Ok(Some(mst))) => {
                 let after = unix_now_f64();
-                self.mount_site_time = Some((mst, (before + after) / 2.0, after as i64));
-                self.mount_reports_site_time = Some(true);
+                self.site_time.mount = Some((mst, (before + after) / 2.0, after as i64));
+                self.site_time.mount_reports = Some(true);
             }
             Some(Ok(None)) => {
-                self.mount_site_time = None;
-                self.mount_reports_site_time = Some(false);
+                self.site_time.mount = None;
+                self.site_time.mount_reports = Some(false);
             }
             Some(Err(e)) => log::warn!("reading the mount's site and time: {e}"),
             None => {}

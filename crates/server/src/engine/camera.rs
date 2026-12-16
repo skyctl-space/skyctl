@@ -53,7 +53,7 @@ impl Engine {
         self.occluder.reset();
         self.status.occluder = None;
         self.camera = None;
-        self.focus = None;
+        self.focus.state = None;
         self.status.focus = FocusStatus::default();
         self.status.roi = None;
         self.camera_pixel_um = None;

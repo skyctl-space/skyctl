@@ -37,7 +37,7 @@ impl Engine {
     pub(super) fn step_focus(&mut self, frame: &Frame) {
         let noun = self.noun();
         let planet = self.status.profile == "planet";
-        let Some(f) = self.focus.as_mut() else { return };
+        let Some(f) = self.focus.state.as_mut() else { return };
         let now = Instant::now();
         if now.duration_since(f.last_scored) < Duration::from_millis(40) {
             return;

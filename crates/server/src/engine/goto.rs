@@ -78,7 +78,7 @@ impl Engine {
     /// give the same landing.
     pub(super) fn goto_second_look(&mut self) -> bool {
         let Some((body, attempt, target)) = self.goto.as_ref().and_then(|g| g.body.map(|b| (b, g.attempt, g.target))) else { return false };
-        let Some(site) = self.site else { return false };
+        let Some(site) = self.site_time.site else { return false };
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let (ra, dec) = skyctl_tracking::bodies::equatorial(body, now, site.latitude, site.longitude);
         let Some(m) = self.mnt.mount.as_mut() else { return false };

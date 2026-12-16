@@ -372,7 +372,7 @@ impl Engine {
             crate::calstore::Judged::Wait => return,
             crate::calstore::Judged::Side(s) => s,
         };
-        if side_now.is_none() && ha.is_none() && self.site.is_some() && waited.elapsed() < Duration::from_secs(20) { return; }
+        if side_now.is_none() && ha.is_none() && self.site_time.site.is_some() && waited.elapsed() < Duration::from_secs(20) { return; }
         self.cal_restore_tried = Some(ctx.clone());
         self.cal_restore_since = None;
         let now = chrono::Utc::now().timestamp();

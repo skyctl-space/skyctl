@@ -115,9 +115,9 @@ impl Engine {
             None => ("the Sun", "sun", TrackingRate::Solar),
             Some(b) => (b.name(), b.id(), if b == skyctl_tracking::bodies::Body::Moon { TrackingRate::Lunar } else { TrackingRate::Sidereal }),
         };
-        let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
+        let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
         self.refresh_ntp(true);
-        if self.ntp_sync == Some(false) && !allow_unsynced_clock {
+        if self.site_time.ntp_sync == Some(false) && !allow_unsynced_clock {
             return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_2", &[("name", crate::msg::term(id))]));
         }
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
@@ -139,7 +139,7 @@ impl Engine {
             _ => m.equatorial().ok().flatten(),
         };
         m.set_site_time(&st).map_err(s)?;
-        self.site_time_sent = Some(st.unix_secs);
+        self.site_time.sent = Some(st.unix_secs);
         let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
         m.goto_equatorial(ra, dec).map_err(s)?;
         self.mnt.tracking = false; // the mount stops for the slew; tracking is switched on at arrival
@@ -165,9 +165,9 @@ impl Engine {
             return Err(crate::msg::keyed("error.the_middle_of_the_picture_is_only_for_the_moon", &[]));
         }
         let name = match body { None => "the Sun", Some(skyctl_tracking::bodies::Body::Moon) => "the Moon", Some(b) => b.name() };
-        let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
+        let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
         self.refresh_ntp(true);
-        if self.ntp_sync == Some(false) && !allow_unsynced_clock {
+        if self.site_time.ntp_sync == Some(false) && !allow_unsynced_clock {
             return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_3", &[("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() }))]));
         }
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
@@ -218,7 +218,7 @@ impl Engine {
         // no limit on how far off the mount was: the owner centres the object by eye and the sync is the answer to "the mount is wrong" (a mount far off after a bad Go to, a wrong clock or epoch); the distance is reported instead
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
         m.set_site_time(&st).map_err(s)?;
-        self.site_time_sent = Some(st.unix_secs);
+        self.site_time.sent = Some(st.unix_secs);
         let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
         m.sync_equatorial(ra, dec).map_err(s)?;
         self.mnt.sync_ha_ref = Some(ha_now);
@@ -286,16 +286,16 @@ impl Engine {
         let base = skyctl_tracking::flip::carried_target((f("ra_hours"), f("dec_deg")), (f("sun_ra_hours"), f("sun_dec_deg")), target_now);
         let mount_ha_h = self.mount_meridian().map(|v| v.0);
         let (target, flip_offset) = self.flip_target_with_offset(base, target_now, now_unix);
-        self.mnt.sync_ha_ref = self.site.map(|st| hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude), target.0)); // the side the mount takes now
+        self.mnt.sync_ha_ref = self.site_time.site.map(|st| hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude), target.0)); // the side the mount takes now
         if let Some(u) = flip_offset { self.event("flip_pointing_offset", json!({ "offset": u })); }
         let flags_before = self.mnt.mount.as_ref().and_then(|m| m.raw_flags());
         let auto = std::mem::take(&mut self.flip_auto);
         let was_guiding = matches!(self.guide, GuideState::Guiding(_));
         self.stop_guiding_quietly();
-        if let Some(st) = self.site {
+        if let Some(st) = self.site_time.site {
             let st = SiteTime { latitude_deg: st.latitude, longitude_east_deg: st.longitude, unix_secs: now_unix as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
             if self.mnt.mount.as_mut().ok_or("no mount connected")?.set_site_time(&st).is_ok() {
-                self.site_time_sent = Some(st.unix_secs);
+                self.site_time.sent = Some(st.unix_secs);
             }
         }
         self.mnt.mount.as_mut().ok_or("no mount connected")?.goto_equatorial(target.0, target.1).map_err(s)?;
@@ -422,7 +422,7 @@ impl Engine {
         if !(-90.0..=90.0).contains(&latitude) || !(-180.0..=180.0).contains(&longitude) {
             return Err(crate::msg::keyed("error.latitude_must_be_90_90_and", &[]));
         }
-        self.site = Some(Site { latitude, longitude });
+        self.site_time.site = Some(Site { latitude, longitude });
         crate::config::set(self.storage.config_file(), "site", json!({ "latitude": latitude, "longitude": longitude }))?;
         Ok(json!({}))
     }
@@ -433,9 +433,9 @@ impl Engine {
     }
     pub(super) fn cmd_set_auto_site_sync(&mut self, enabled: bool) -> Reply {
         crate::config::set(self.storage.config_file(), "auto_sync_site_time", json!(enabled))?;
-        self.auto_sync_pref = enabled;
+        self.site_time.auto_sync_pref = enabled;
         if enabled {
-            self.auto_sync_done = false; // the next read may send them
+            self.site_time.auto_sync_done = false; // the next read may send them
         }
         self.event("auto_sync_site_time", json!({ "enabled": enabled }));
         self.publish();

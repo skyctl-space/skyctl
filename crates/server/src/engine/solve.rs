@@ -49,7 +49,7 @@ impl Engine {
     /// The WCS cards for `frame`, if it is the picture that was plate solved. The solver saw a colour mosaic added up in 2x2 blocks, so its pixels are
     /// twice the size of the saved file's: the reference pixel and the matrix are scaled to the file.
     pub(super) fn astrometry_wcs(&self, frame: &Frame) -> Option<skyctl_capture::FitsWcs> {
-        let a = self.exposure_astrometry.as_ref().filter(|a| a.frame_at == frame.captured_at)?;
+        let a = self.solve.exposure_astrometry.as_ref().filter(|a| a.frame_at == frame.captured_at)?;
         let w = a.wcs.as_ref()?;
         let f = if w.width > 0.0 { frame.width as f64 / w.width } else { 1.0 };
         Some(skyctl_capture::FitsWcs { crval: w.crval, crpix: ((w.crpix.0 - 0.5) * f + 0.5, (w.crpix.1 - 0.5) * f + 0.5), cd: [w.cd[0] / f, w.cd[1] / f, w.cd[2] / f, w.cd[3] / f] })
@@ -57,7 +57,7 @@ impl Engine {
 
     /// Lines for the FITS header saying what the sky says and what the mount said (the mount's reading is of date, the solution J2000).
     pub(super) fn astrometry_comments(&self, frame: &Frame) -> Vec<String> {
-        let Some(a) = self.exposure_astrometry.as_ref().filter(|a| a.frame_at == frame.captured_at) else { return vec![] };
+        let Some(a) = self.solve.exposure_astrometry.as_ref().filter(|a| a.frame_at == frame.captured_at) else { return vec![] };
         let hms = |h: f64| { let t = (h * 3600.0).round() as i64; format!("{}h{:02}m{:02}s", t / 3600, t % 3600 / 60, t % 60) };
         let dms = |d: f64| { let t = (d.abs() * 3600.0).round() as i64; format!("{}{}d{:02}m{:02}s", if d < 0.0 { "-" } else { "+" }, t / 3600, t % 3600 / 60, t % 60) };
         let mut v = vec![format!("plate solved by astrometry.net{}: centre {} {} (equinox of date)", a.stars.map(|n| format!(", {n} stars")).unwrap_or_default(), hms(a.solved_date.0), dms(a.solved_date.1))];
@@ -106,12 +106,12 @@ impl Engine {
         let cam_h = self.status.roi.as_ref().map(|r| r.sensor_height as f64).or_else(|| self.status.camera.as_ref().map(|c| c.height as f64));
         match (cam_h, self.status.optics.pixel_size_um) {
             (Some(h), Some(px)) if h > 0.0 && px > 0.0 => h * px / 1000.0,
-            _ => self.solver_settings.sensor_height_mm,
+            _ => self.solve.settings.sensor_height_mm,
         }
     }
 
     fn solver_plan(&self) -> solverdata::Plan {
-        let s = &self.solver_settings;
+        let s = &self.solve.settings;
         solverdata::plan(solverdata::field_arcmin(s.max_focal_length_mm, self.sensor_height_mm()), (s.max_storage_gb * 1e9) as u64)
     }
 
@@ -124,9 +124,9 @@ impl Engine {
     /// Reads the settings saved in the settings file and, if a download was wanted when the program stopped, goes on with it.
     pub(super) fn load_solver_settings(&mut self) {
         let cfg = crate::config::read(self.storage.config_file());
-        self.solver_settings = cfg.get("solver").and_then(|v| serde_json::from_value::<SolverSettings>(v.clone()).ok()).unwrap_or_default().clamped();
-        self.solver_program = platesolve::find_solver(cfg.get("solver_path").and_then(|v| v.as_str()));
-        if cfg.get("solver_download").and_then(|v| v.as_bool()).unwrap_or(false) && self.solver_program.is_some() {
+        self.solve.settings = cfg.get("solver").and_then(|v| serde_json::from_value::<SolverSettings>(v.clone()).ok()).unwrap_or_default().clamped();
+        self.solve.program = platesolve::find_solver(cfg.get("solver_path").and_then(|v| v.as_str()));
+        if cfg.get("solver_download").and_then(|v| v.as_bool()).unwrap_or(false) && self.solve.program.is_some() {
             let _ = self.cmd_solver_download("start");
         }
     }
@@ -134,17 +134,17 @@ impl Engine {
     /// What `status.solver` says. The files on disk are counted at most every few seconds (they change under a download); the rest is cheap and
     /// recomputed every time, since the camera, the optical setup and the profile change what "ready" means.
     pub(super) fn refresh_solver_status(&mut self, force: bool) {
-        if force || self.solver_refresh.map_or(true, |t| t.elapsed() >= Duration::from_secs(3)) {
-            self.solver_refresh = Some(Instant::now());
-            self.solver_installed = solverdata::installed(&self.solver_dirs());
-            if self.solver_program.is_none() {
-                self.solver_program = platesolve::find_solver(crate::config::read(self.storage.config_file()).get("solver_path").and_then(|v| v.as_str()));
+        if force || self.solve.refresh.map_or(true, |t| t.elapsed() >= Duration::from_secs(3)) {
+            self.solve.refresh = Some(Instant::now());
+            self.solve.installed = solverdata::installed(&self.solver_dirs());
+            if self.solve.program.is_none() {
+                self.solve.program = platesolve::find_solver(crate::config::read(self.storage.config_file()).get("solver_path").and_then(|v| v.as_str()));
             }
         }
-        let installed = self.solver_installed.clone();
+        let installed = self.solve.installed.clone();
         let field = self.picture_field_arcmin();
         let simulated = self.simulated_camera();
-        let reason = if simulated { None } else if self.solver_program.is_none() {
+        let reason = if simulated { None } else if self.solve.program.is_none() {
             Some("Plate solving needs the astrometry.net program: sudo apt install astrometry.net".to_string())
         } else if installed.is_empty() {
             Some("No index files are installed: choose your longest focal length and storage in More, Plate solving, and download them".to_string())
@@ -153,14 +153,14 @@ impl Engine {
         } else { None };
         let plan = self.solver_plan();
         self.status.solver = SolverStatus {
-            program: self.solver_program.is_some(),
-            settings: self.solver_settings.clone(),
+            program: self.solve.program.is_some(),
+            settings: self.solve.settings.clone(),
             plan,
             installed,
             field_arcmin: field,
             ready: reason.is_none(),
             reason,
-            download: self.solver_dl.state(),
+            download: self.solve.dl.state(),
             dir: self.solver_dir().display().to_string(),
         };
     }
@@ -168,16 +168,16 @@ impl Engine {
     /// Pauses the download while a recording runs (the disk and the network belong to the recording).
     /// Cancel: the solver thread stops the program, removes its files and answers "cancelled"; `step_solve` then shows that on the card.
     pub(super) fn cmd_solve_cancel(&mut self) -> Reply {
-        let job = self.solve_job.as_ref().ok_or("no solve is running")?;
+        let job = self.solve.job.as_ref().ok_or("no solve is running")?;
         job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         Ok(json!({}))
     }
 
     pub(super) fn step_solver_data(&mut self) {
         let recording = matches!(self.job, Job::Capture(_) | Job::Darks(_) | Job::Flats(_) | Job::Prominence(_));
-        self.solver_dl.set_paused(recording);
+        self.solve.dl.set_paused(recording);
         let was = self.status.solver.download.clone();
-        let now = self.solver_dl.state();
+        let now = self.solve.dl.state();
         if was != now && (was.running != now.running || was.paused != now.paused || was.files_done != now.files_done || was.error != now.error) {
             if was.running && !now.running {
                 if now.finished { let _ = crate::config::set(self.storage.config_file(), "solver_download", json!(false)); self.event("solver_data", json!({ "finished": true, "files": now.files_done })); }
@@ -191,7 +191,7 @@ impl Engine {
     pub(super) fn cmd_solver_settings(&mut self, s: SolverSettings) -> Reply {
         let s = s.clamped();
         crate::config::set(self.storage.config_file(), "solver", serde_json::to_value(&s).unwrap_or_default())?;
-        self.solver_settings = s;
+        self.solve.settings = s;
         self.refresh_solver_status(true);
         self.publish();
         Ok(json!({ "plan": self.status.solver.plan }))
@@ -203,13 +203,13 @@ impl Engine {
                 let plan = self.solver_plan();
                 let dir = self.solver_dir();
                 platesolve_config(&dir, &solverdata::system_dirs())?;
-                if self.solver_program.is_none() { return Err(crate::msg::keyed("error.the_solver_is_not_installed_sudo", &[])); }
-                self.solver_dl.start(&dir, &plan.series, solverdata::BASE_URL, &solverdata::system_dirs());
+                if self.solve.program.is_none() { return Err(crate::msg::keyed("error.the_solver_is_not_installed_sudo", &[])); }
+                self.solve.dl.start(&dir, &plan.series, solverdata::BASE_URL, &solverdata::system_dirs());
                 let _ = crate::config::set(self.storage.config_file(), "solver_download", json!(true));
                 self.event("solver_data", json!({ "started": true, "series": plan.series, "bytes": plan.bytes }));
             }
             "stop" => {
-                self.solver_dl.stop();
+                self.solve.dl.stop();
                 let _ = crate::config::set(self.storage.config_file(), "solver_download", json!(false));
                 self.event("solver_data", json!({ "stopped": true }));
             }
@@ -217,7 +217,7 @@ impl Engine {
         }
         self.refresh_solver_status(true);
         self.publish();
-        Ok(json!({ "download": self.solver_dl.state() }))
+        Ok(json!({ "download": self.solve.dl.state() }))
     }
 
     /// The scale range handed to the solver, in the pixels of the picture it is given (a colour mosaic is halved, so its pixels are twice the size):
@@ -241,7 +241,7 @@ impl Engine {
 
     /// Solves the picture on the screen in a thread of its own. The answer arrives in `step_solve`.
     pub(super) fn cmd_plate_solve(&mut self, blind: bool) -> Reply {
-        if self.solve_job.is_some() { return Err(crate::msg::keyed("error.a_solve_is_already_running", &[])); }
+        if self.solve.job.is_some() { return Err(crate::msg::keyed("error.a_solve_is_already_running", &[])); }
         let frame = self.last_frame.clone().ok_or("no picture yet: open the camera")?;
         let frame_at = frame.captured_at;
         let bayer = frame.bayer.is_some();
@@ -264,7 +264,7 @@ impl Engine {
                 std::thread::spawn(move || { let _ = tx.send(if platesolve::sim_wait(delay, &cancel) { Err(platesolve::CANCELLED.into()) } else { Ok(sol) }); });
             }
         } else {
-            let solver = self.solver_program.clone().ok_or("Plate solving needs the astrometry.net program: sudo apt install astrometry.net")?;
+            let solver = self.solve.program.clone().ok_or("Plate solving needs the astrometry.net program: sudo apt install astrometry.net")?;
             let installed = solverdata::installed(&self.solver_dirs());
             if installed.is_empty() { return Err(crate::msg::keyed("error.no_index_files_are_installed_choose", &[])); }
             let field = if blind { None } else { self.picture_field_arcmin() };
@@ -279,10 +279,10 @@ impl Engine {
             std::thread::Builder::new().name("plate-solve".into()).spawn({ let cancel = cancel.clone(); move || { let _ = tx.send(platesolve::solve(&solver, &frame, &req, &work, &cancel)); } }).map_err(|e| format!("cannot start the solver: {e}"))?;
         }
         let context = self.solve_context(hint.is_some(), scale_given, blind);
-        self.solve_job = Some(SolveJob { rx, scale_divisor: if !simulated && bayer { 2.0 } else { 1.0 }, blind, progress, frame_at, started: Instant::now(), mount_date, simulated, context: context.clone(), cancel });
+        self.solve.job = Some(SolveJob { rx, scale_divisor: if !simulated && bayer { 2.0 } else { 1.0 }, blind, progress, frame_at, started: Instant::now(), mount_date, simulated, context: context.clone(), cancel });
         self.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "solving", message: crate::msg::keyed("solve.solving", &[]), at_unix: now, seconds: Some(0.0), limit_seconds: Some(SOLVE_LIMIT.as_secs() as u32), stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated });
-        self.last_solve = None;
-        self.exposure_astrometry = None;
+        self.solve.last = None;
+        self.solve.exposure_astrometry = None;
         self.event("plate_solve", with_context(json!({ "started": true, "simulated": simulated, "mount_date": mount_date }), &context, None));
         self.publish();
         // allowed in Video mode (the API refuses nothing for the screen's sake), but the answer says what to expect
@@ -290,7 +290,7 @@ impl Engine {
     }
 
     pub(super) fn step_solve(&mut self) {
-        let Some(job) = self.solve_job.as_ref() else { return };
+        let Some(job) = self.solve.job.as_ref() else { return };
         let res = match job.rx.try_recv() {
             Ok(r) => r,
             Err(TryRecvError::Empty) => {
@@ -306,7 +306,7 @@ impl Engine {
             }
             Err(TryRecvError::Disconnected) => Err(crate::msg::keyed("error.the_solver_stopped_without_an_answer", &[])),
         };
-        let job = self.solve_job.take().unwrap();
+        let job = self.solve.job.take().unwrap();
         let (now, seconds) = (unix_now(), job.started.elapsed().as_secs_f64());
         match res {
             Ok(sol) => {
@@ -314,7 +314,7 @@ impl Engine {
                 let true_scale = sol.scale_arcsec_px.map(|s| s / job.scale_divisor);
                 if let Some(s) = true_scale.filter(|s| (0.02..120.0).contains(s)) {
                     // kept per sensor pixel, so it stays true when the binning changes: it is what the optical setup is compared with
-                    self.measured_scale = Some(s / self.status.optics.binning.max(1) as f64);
+                    self.solve.measured_scale = Some(s / self.status.optics.binning.max(1) as f64);
                     self.refresh_optics();
                 }
                 let (ra, dec) = platesolve::j2000_to_date(sol.ra_j2000_hours, sol.dec_j2000_deg, now);
@@ -325,8 +325,8 @@ impl Engine {
                 self.event("plate_solve", with_context(json!({ "solved": true, "seconds": (seconds * 10.0).round() / 10.0, "stars": sol.stars, "index": sol.index, "ra_hours": ra, "dec_deg": dec,
                     "ra_j2000_hours": sol.ra_j2000_hours, "dec_j2000_deg": sol.dec_j2000_deg, "mount_date": job.mount_date,
                     "offset_arcmin": offset, "offset_arcmin_if_mount_is_j2000": offset_if_j2000, "rotation_deg": sol.rotation_deg, "scale_arcsec_px": true_scale, "blind": job.blind, "simulated": job.simulated }), &job.context, Some(&last_search)));
-                self.last_solve = Some(SolvedPosition { ra_date: ra, dec_date: dec, mount_date: job.mount_date, at: Instant::now() });
-                self.exposure_astrometry = Some(ExposureAstrometry { frame_at: job.frame_at, wcs: sol.wcs.clone(), mount_date: job.mount_date, solved_date: (ra, dec), stars: sol.stars, offset_arcmin: offset });
+                self.solve.last = Some(SolvedPosition { ra_date: ra, dec_date: dec, mount_date: job.mount_date, at: Instant::now() });
+                self.solve.exposure_astrometry = Some(ExposureAstrometry { frame_at: job.frame_at, wcs: sol.wcs.clone(), mount_date: job.mount_date, solved_date: (ra, dec), stars: sol.stars, offset_arcmin: offset });
                 let message = platesolve::solved_message(seconds, offset);
                 self.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "solved", message, at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: sol.stars, ra_hours: Some(ra), dec_deg: Some(dec), ra_j2000_hours: Some(sol.ra_j2000_hours), dec_j2000_deg: Some(sol.dec_j2000_deg),
                     offset_arcmin: offset, rotation_deg: sol.rotation_deg, scale_arcsec_px: true_scale, synced: false, simulated: job.simulated });
@@ -360,12 +360,12 @@ impl Engine {
         if self.goto.is_some() || self.flip.is_some() || self.mnt.state.slewing == Some(true) || Instant::now() < self.pad.manual_slew_until {
             return Err(crate::msg::keyed("error.the_mount_is_moving_sync_when", &[]));
         }
-        let sol = self.last_solve.as_ref().ok_or("solve the picture first")?;
+        let sol = self.solve.last.as_ref().ok_or("solve the picture first")?;
         if sol.at.elapsed() > SOLUTION_VALID { return Err(crate::msg::keyed("error.the_solution_is_too_old_solve", &[])); }
         let (ra, dec, then) = (sol.ra_date, sol.dec_date, sol.mount_date);
-        let site = self.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
+        let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
         self.refresh_ntp(true);
-        if self.ntp_sync == Some(false) && !allow_unsynced_clock {
+        if self.site_time.ntp_sync == Some(false) && !allow_unsynced_clock {
             return Err(crate::msg::keyed("error.the_pi_s_clock_is_not", &[]));
         }
         let now = unix_now();
@@ -385,7 +385,7 @@ impl Engine {
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
         let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
         m.set_site_time(&st).map_err(s)?;
-        self.site_time_sent = Some(st.unix_secs);
+        self.site_time.sent = Some(st.unix_secs);
         let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
         let before_arcmin = before.map(|b| sep_arcmin(b, (ra, dec)));
         m.sync_equatorial(ra, dec).map_err(s)?;
@@ -399,7 +399,7 @@ impl Engine {
         self.event("mount_sync", json!({ "source": "plate_solve", "before_arcmin": before_arcmin, "after_arcmin": after, "ra_hours": ra, "dec_deg": dec }));
         self.notice("info", format!("The mount is synced to the solved position{}.", before_arcmin.map_or(String::new(), |b| if b >= 120.0 { format!(" (it was {:.1} degrees off)", b / 60.0) } else { format!(" (it was {b:.1}′ off)") })));
         if let Some(st) = self.status.solve.as_mut() { st.synced = true; }
-        self.last_solve = None; // the mount's position changed: another solve before another sync
+        self.solve.last = None; // the mount's position changed: another solve before another sync
         self.publish();
         let mut out = json!({ "before_arcmin": before_arcmin, "after_arcmin": after });
         if let Some(target) = goto {

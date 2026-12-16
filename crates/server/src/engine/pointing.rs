@@ -63,7 +63,7 @@ impl Engine {
     /// Adds the learned offset for the side the mount takes for a target at `pos` (RA hours, Dec degrees).
     pub(super) fn with_pointing_offset(&mut self, pos: (f64, f64), now_unix: f64) -> ((f64, f64), Option<crate::pointing::Used>) {
         use crate::calstore::Side;
-        let Some(site) = self.site else { return (pos, None) };
+        let Some(site) = self.site_time.site else { return (pos, None) };
         let ha = hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, site.longitude), pos.0);
         let Some(side) = Side::from_hour_angle_checked(ha) else { return (pos, None) };
         match self.pointing.store.offset_for(side, now_unix as i64) {
@@ -106,7 +106,7 @@ impl Engine {
     /// object is on the optical axis well enough (5 percent of the sensor's short side by itself, 8 percent for the button). `OffCentre` (the button only):
     /// it is further out and `learn_pointing` has to correct for where it is; `d_frame` is its position minus the optical axis in picture pixels.
     pub(super) fn pointing_ready(&self, force: bool, now: Instant) -> Result<Readiness, String> {
-        if self.site.is_none() { return Err(crate::msg::keyed("error.set_your_site_first_more_site", &[])); }
+        if self.site_time.site.is_none() { return Err(crate::msg::keyed("error.set_your_site_first_more_site", &[])); }
         if self.mnt.mount.is_none() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
         let moving = self.mnt.state.slewing == Some(true) || self.goto.is_some() || self.flip.is_some() || self.pulsing
             || now < self.pulse_settle_until || now < self.pad.manual_slew_until || matches!(self.guide, GuideState::Calibrating(_));
