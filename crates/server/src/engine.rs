@@ -48,6 +48,8 @@ mod pointing;
 mod mount;
 mod sun;
 mod eclipse;
+mod guide;
+pub use guide::*;
 pub use eclipse::*;
 pub use sun::*;
 pub use mount::*;
@@ -63,15 +65,6 @@ pub use boot::*;
 pub use types::*;
 pub use command::*;
 
-
-/// A calibration rides out blinks of the target (it works from medians); once it has had no measurement for this long it is over (#434).
-const CAL_LOST_LIMIT: Duration = Duration::from_secs(30);
-
-/// True when a calibration has been fed nothing for `CAL_LOST_LIMIT`: counted from the last measurement it was given, so a loss that
-/// flickers (found for a frame, lost again) neither resets the count nor adds up, and a target that is only predicted does not count as seen.
-fn calibration_blind(last_fed: Instant, now: Instant) -> bool {
-    now.saturating_duration_since(last_fed) >= CAL_LOST_LIMIT
-}
 
 /// The target out of view this long after the slew and the flip stops waiting for it.
 /// A camera that opened and failed without one picture this many times in a row is not reconnected any more (issue #329).
@@ -109,20 +102,6 @@ fn choices_of(cam: &dyn skyctl_core::Camera) -> Vec<skyctl_core::ChoiceDesc> {
     vec![skyctl_core::ChoiceDesc { id: skyctl_core::camera::CHOICE_READ_MODE.into(), label: "Read mode".into(), options: modes.into_iter().map(|m| m.name).collect(), value: cam.read_mode() }]
 }
 
-/// What the guider is given on a frame: a measured position, only the time (a pulse may need to end), or the order to
-/// judge what was collected (the end of a burst of measurements in a lane recording).
-enum GuideInput {
-    Pos(Vec2),
-    Tick,
-    Judge,
-}
-
-enum GuideState {
-    Off,
-    Calibrating(Calibrator),
-    Guiding(Guider),
-}
-
 
 /// An open focuser and what is known of it between two polls.
 /// One autofocus sweep: positions to visit (rising, so every measurement is approached from the same side), a score for each, then the move to the peak.
@@ -149,9 +128,6 @@ fn unix_now() -> u64 {
 
 #[derive(Copy, Clone, PartialEq)]
 enum AfPhase { Moving, Settling(Instant), Measuring, Returning }
-
-/// The guider's dead band floor on the Planets profile, in arcseconds (the Sun's is 2.5): offsets below it are left alone.
-const PLANET_DEADBAND_ARCSEC: f64 = 1.5;
 
 /// Bursts averaged at each point, and the wait after a move for the picture to settle.
 const AF_BURSTS: usize = 2;
