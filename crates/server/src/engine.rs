@@ -55,6 +55,9 @@ mod focus;
 mod publish;
 mod cmd_devices;
 mod cmd_mount;
+mod cmd_capture;
+mod cmd_eclipse;
+mod cmd_debug;
 pub use focus::*;
 pub use camera::*;
 pub use frame::*;
@@ -851,103 +854,11 @@ impl Engine {
             Command::CloseFocuser => self.cmd_close_focuser(),
             Command::FocuserSavePosition => self.cmd_focuser_save_position(),
             Command::AutofocusStart { span, points, bursts } => self.cmd_autofocus_start(span, points, bursts),
-            Command::SetEclipse { mode, trace } => {
-                if let Some(m) = mode {
-                    self.eclipse_mode = match m.as_str() { "auto" => "auto", "off" => "off", "force" => "force", _ => return Err(crate::msg::keyed("error.the_eclipse_mode_is_auto_off", &[])) };
-                    self.occluder.reset();
-                    self.occluder.set_force(self.eclipse_mode == "force");
-                    self.status.occluder = None;
-                    self.status.eclipse = None;
-                }
-                if let Some(t) = trace { self.eclipse_trace = t; }
-                crate::config::set(self.storage.config_file(), "eclipse", json!({ "mode": self.eclipse_mode, "trace": self.eclipse_trace }))?;
-                self.event("eclipse_settings", json!({ "mode": self.eclipse_mode, "trace": self.eclipse_trace }));
-                self.refresh_eclipse_settings();
-                self.publish();
-                Ok(json!({ "mode": self.eclipse_mode, "trace": self.eclipse_trace }))
-            }
-            Command::EclipseRehearsal { action, mode, totality_s, depth_pct, speed } => {
-                match action.as_str() {
-                    "stop" => {
-                        if self.rehearsal.is_none() { return Err(crate::msg::keyed("error.no_rehearsal_is_running", &[])); }
-                        self.end_rehearsal("stopped");
-                        Ok(json!({}))
-                    }
-                    "start" => {
-                        if self.rehearsal.is_some() { return Err(crate::msg::keyed("error.a_rehearsal_is_already_running_stop", &[])); }
-                        if !self.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") {
-                            return Err(crate::msg::keyed("error.a_rehearsal_drives_the_simulated_camera", &[]));
-                        }
-                        let mode: &'static str = match mode.as_deref() { None | Some("total") => "total", Some("partial") => "partial", Some("annular") => "annular", _ => return Err(crate::msg::keyed("error.the_mode_is_total_annular_or", &[])) };
-                        let speed = speed.unwrap_or(10.0).clamp(1.0, 60.0);
-                        // the Moon is the larger of the two in a total eclipse, the smaller in an annular one (a ring is left)
-                        let ratio = if mode == "annular" { REH_ANNULAR_RATIO } else { skyctl_camera::simulator::MOON_RADIUS_RATIO };
-                        // the share of the first to last contact the Moon spends covering the whole Sun (or, annular, wholly inside it), in the simulator's geometry
-                        let span = (ratio - 1.0).abs() / (ratio + 1.0);
-                        let (scenario_s, miss, totality_s, depth_pct) = if mode != "partial" {
-                            let t = totality_s.unwrap_or(240.0).clamp(30.0, 420.0);
-                            (t / span, 0.0, Some(t), None)
-                        } else {
-                            let d = depth_pct.unwrap_or(40.0).clamp(5.0, 95.0);
-                            // the path's distance from the centre that gives that cover (bisection: the cover falls as the miss grows)
-                            let (mut lo, mut hi) = (span, 1.0);
-                            for _ in 0..50 {
-                                let m = 0.5 * (lo + hi);
-                                if skyctl_tracking::eclipse::overlap_fraction(m * (1.0 + ratio), 1.0, ratio) * 100.0 > d { lo = m } else { hi = m }
-                            }
-                            (REH_PARTIAL_S, 0.5 * (lo + hi), None, Some(d))
-                        };
-                        let cam = self.camera.as_mut().ok_or("no camera open")?;
-                        cam.set_control("sim_eclipse_miss", miss).map_err(s)?;
-                        cam.set_control("sim_moon_ratio", ratio).map_err(s)?;
-                        cam.set_control("sim_eclipse", 0.0).map_err(s)?;
-                        self.remember_sim_control("sim_moon_ratio", ratio);
-                        self.event("rehearsal_start", json!({ "mode": mode, "speed": speed, "totality_s": totality_s, "depth_pct": depth_pct, "scenario_s": scenario_s }));
-                        self.rehearsal = Some(Rehearsal { started: Instant::now(), mode, speed, totality_s, depth_pct, scenario_s, last_progress: 0.0, last_status: Instant::now() - Duration::from_secs(5) });
-                        self.step_rehearsal();
-                        Ok(json!({ "wall_total_s": REH_LEAD_S + scenario_s / speed + REH_TAIL_S }))
-                    }
-                    _ => Err(crate::msg::keyed("error.the_action_is_start_or_stop", &[])),
-                }
-            }
-            Command::SetPowerOff { enabled } => {
-                if enabled {
-                    if !power_off_available() {
-                        return Err(crate::msg::keyed("error.powering_the_pi_off_needs_the", &[]));
-                    }
-                    let now = Instant::now();
-                    self.power_off = Some(PowerOff { armed_at: now, phase: PowerOffPhase::Armed, since: now, countdown_until: None });
-                    self.event("power_off_armed", json!({}));
-                    self.step_power_off();
-                    self.publish();
-                } else {
-                    self.power_off_disarm(None);
-                }
-                Ok(json!({ "armed": self.power_off.is_some() }))
-            }
-            Command::SetCoolerOffWhenDone { enabled } => {
-                if enabled {
-                    if !self.status.camera.as_ref().is_some_and(|c| c.cooler.available) {
-                        return Err(crate::msg::keyed("error.the_open_camera_has_no_cooler", &[]));
-                    }
-                    self.cooler_off_armed = Some(Instant::now());
-                    self.event("cooler_off_armed", json!({}));
-                } else if self.cooler_off_armed.take().is_some() {
-                    self.event("cooler_off_cancelled", json!({}));
-                }
-                self.step_power_off();
-                self.publish();
-                Ok(json!({ "armed": self.cooler_off_armed.is_some() }))
-            }
-            Command::EclipseNext { days } => {
-                let st = self.site.ok_or("the site is not set (Settings, Site and clock): the eclipse times need to know where you are")?;
-                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-                let days = days.clamp(1.0, 3700.0);
-                Ok(match skyctl_tracking::eclipse::next_eclipse(now, days, st.latitude, st.longitude) {
-                    Some(c) => json!({ "found": true, "kind": c.kind, "c1": c.c1, "c2": c.c2, "max": c.max, "c3": c.c3, "c4": c.c4, "totality_s": c.totality_s(), "magnitude": c.max_magnitude, "obscuration": c.max_obscuration, "sun_altitude_deg": c.sun_altitude_deg, "accuracy_s": skyctl_tracking::eclipse::CONTACT_ACCURACY_S, "now": now }),
-                    None => json!({ "found": false, "searched_days": days, "now": now }),
-                })
-            }
+            Command::SetEclipse { mode, trace } => self.cmd_set_eclipse(mode, trace),
+            Command::EclipseRehearsal { action, mode, totality_s, depth_pct, speed } => self.cmd_eclipse_rehearsal(action, mode, totality_s, depth_pct, speed),
+            Command::SetPowerOff { enabled } => self.cmd_set_power_off(enabled),
+            Command::SetCoolerOffWhenDone { enabled } => self.cmd_set_cooler_off_when_done(enabled),
+            Command::EclipseNext { days } => self.cmd_eclipse_next(days),
             Command::AutofocusStop => self.cmd_autofocus_stop(),
             Command::FocuserMove { to, by } => self.cmd_focuser_move(to, by),
             Command::FocuserHalt => self.cmd_focuser_halt(),
@@ -958,12 +869,7 @@ impl Engine {
             Command::SetCooler { req } => self.cmd_set_cooler(req),
             Command::ConnectMount { driver, device } => self.cmd_connect_mount(driver, device),
             Command::DisconnectMount => self.cmd_disconnect_mount(),
-            Command::SetStartup { enabled } => {
-                self.startup.enabled = enabled;
-                self.auto_until = None;
-                self.save_startup();
-                Ok(json!({}))
-            }
+            Command::SetStartup { enabled } => self.cmd_set_startup(enabled),
             Command::MountTracking { enabled: None, rate } => {
                 // only the rate: a mount that is not tracking stays that way
                 let Some(want) = rate else { return Err(crate::msg::keyed("error.say_whether_tracking_is_on_or", &[])) };
@@ -1001,138 +907,17 @@ impl Engine {
             Command::MountStop => self.cmd_mount_stop(),
             Command::MountHome => self.cmd_mount_home(),
             Command::MountSearchHome => self.cmd_mount_search_home(),
-            Command::SetFlatApplied { enabled } => {
-                {
-                    let mut s = self.flat.lock().unwrap();
-                    if enabled && s.field.is_none() {
-                        return Err(crate::msg::keyed("error.no_master_flat_yet_capture_flats", &[]));
-                    }
-                    s.enabled = enabled;
-                }
-                self.save_flat_choice();
-                Ok(json!({}))
-            }
+            Command::SetFlatApplied { enabled } => self.cmd_set_flat_applied(enabled),
             Command::SetGuideParams { window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording } => self.cmd_set_guide_params(window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording),
-            Command::RefreshCatalog { path } => {
-                let root = self.data_dir();
-                let start = match path.as_deref().filter(|p| !p.is_empty()) {
-                    Some(p) => crate::files::resolve(&root, p)?,
-                    None => root.clone(),
-                };
-                let mut n = 0;
-                let mut stack = vec![start];
-                while let Some(d) = stack.pop() {
-                    let Ok(rd) = std::fs::read_dir(&d) else { continue };
-                    let mut has_ser = false;
-                    for e in rd.flatten() {
-                        let p = e.path();
-                        let name = e.file_name().to_string_lossy().to_string();
-                        if p.is_dir() {
-                            if name != "stacks" && name != "logs" && name != "calibration" && !name.starts_with('.') {
-                                stack.push(p);
-                            }
-                        } else if name.ends_with(".ser") {
-                            has_ser = true;
-                        }
-                    }
-                    if has_ser && self.refresh_catalog(&d, true) {
-                        n += 1;
-                    }
-                }
-                Ok(json!({ "folders": n }))
-            }
+            Command::RefreshCatalog { path } => self.cmd_refresh_catalog(path),
             Command::GetTags => self.cmd_get_tags(),
             Command::SetTag { scope, full, tag } => self.cmd_set_tag(scope, full, tag),
-            Command::ExportCatalog { path } => {
-                let root = self.data_dir();
-                let dir = crate::files::resolve(&root, &path)?;
-                let cat_path = dir.join("catalog.json");
-                let mut cat: Value = std::fs::read(&cat_path).ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or("this folder has no catalog.json: record something here or refresh the catalog first")?;
-                let target = dir.join("calibration");
-                std::fs::create_dir_all(&target).map_err(s)?;
-                let (mut copied, mut bytes, mut missing) = (0u32, 0u64, Vec::<String>::new());
-                let mut done: std::collections::HashMap<String, String> = Default::default();
-                if let Some(recs) = cat.get_mut("recordings").and_then(|r| r.as_array_mut()) {
-                    for rec in recs {
-                        for kind in ["dark", "flat", "flat_dark"] {
-                            let Some(entry) = rec.get_mut(kind) else { continue };
-                            let Some(file) = entry.get("file").and_then(|f| f.as_str()).map(String::from) else { continue };
-                            if file.starts_with("calibration/") && !file.starts_with("../") {
-                                continue; // already a copy next to the recordings
-                            }
-                            let new = match done.get(&file) {
-                                Some(n) => n.clone(),
-                                None => {
-                                    // a raw recording that was deleted after its master was saved is copied as its master
-                                    let named = dir.join(&file);
-                                    let src = skyctl_stack::master::resolve(&named).unwrap_or(named);
-                                    let Some(name) = src.file_name().map(|n| n.to_string_lossy().to_string()) else { continue };
-                                    if !src.is_file() {
-                                        missing.push(file.clone());
-                                        continue;
-                                    }
-                                    let dst = target.join(&name);
-                                    if !dst.exists() {
-                                        bytes += std::fs::copy(&src, &dst).map_err(|e| format!("copying {name}: {e}"))?;
-                                        let _ = std::fs::copy(skyctl_stack::master::note_path(&src), skyctl_stack::master::note_path(&dst));
-                                        copied += 1;
-                                    }
-                                    let n = format!("calibration/{name}");
-                                    done.insert(file.clone(), n.clone());
-                                    n
-                                }
-                            };
-                            entry["file"] = Value::String(new);
-                        }
-                    }
-                }
-                cat["exported"] = Value::Bool(true);
-                let tmp = dir.join("catalog.json.tmp");
-                std::fs::write(&tmp, serde_json::to_vec_pretty(&cat).unwrap_or_default()).and_then(|_| std::fs::rename(&tmp, &cat_path)).map_err(s)?;
-                Ok(json!({ "copied": copied, "bytes": bytes, "missing": missing }))
-            }
-            Command::SetFocus { enabled, reset } => {
-                if enabled {
-                    if self.camera.is_none() {
-                        return Err(crate::msg::keyed("error.no_camera_open", &[]));
-                    }
-                    if reset || self.focus.is_none() {
-                        let now = Instant::now();
-                        self.focus = Some(FocusState { started: now, last_scored: now - Duration::from_secs(1), burst_started: now, burst: vec![], live: None, history: vec![], window: None });
-                    }
-                    self.status.focus = FocusStatus { enabled: true, ..Default::default() };
-                    self.publish();
-                } else {
-                    self.focus = None;
-                    self.status.focus = FocusStatus::default();
-                    self.publish();
-                }
-                Ok(json!({}))
-            }
+            Command::ExportCatalog { path } => self.cmd_export_catalog(path),
+            Command::SetFocus { enabled, reset } => self.cmd_set_focus(enabled, reset),
             Command::SetProfile { id } => self.cmd_set_profile(id),
             Command::SetColour { mode, r, b } => self.cmd_set_colour(mode, r, b),
-            Command::SetCoronagraph { enabled, scale } => {
-                if !(0.8..=1.2).contains(&scale) {
-                    return Err(crate::msg::keyed("error.mask_scale_must_be_0_8", &[]));
-                }
-                {
-                    let mut c = self.corona.lock().unwrap();
-                    c.enabled = enabled;
-                    c.scale = scale;
-                }
-                crate::config::set(self.storage.config_file(), "coronagraph", json!({ "enabled": enabled, "scale": scale }))?;
-                Ok(json!({}))
-            }
-            Command::SetSessionLog { enabled, frame_every_s } => {
-                if enabled {
-                    let dir = self.storage.dir().join("logs");
-                    self.slog.start(&dir, frame_every_s)?;
-                } else {
-                    self.slog.stop();
-                }
-                self.trace_by_us = false; // the owner's choice from here on
-                Ok(json!({}))
-            }
+            Command::SetCoronagraph { enabled, scale } => self.cmd_set_coronagraph(enabled, scale),
+            Command::SetSessionLog { enabled, frame_every_s } => self.cmd_set_session_log(enabled, frame_every_s),
             Command::DebugState => Ok(self.debug_state()),
             #[cfg(test)]
             Command::TestFlipSearch { total_s, dark_s, settle_light_reference } => {
@@ -1144,59 +929,13 @@ impl Engine {
             #[cfg(test)]
             Command::TestFlipLevel { level } => { self.test_level = level; Ok(json!({})) }
             Command::CalibrationLibrary => Ok(self.calibration_library()),
-            Command::DebugSnapshot => {
-                let frame = self.last_frame.clone().ok_or("no frame received yet")?;
-                let path = self.save_frame_note(&frame, "debug", "snapshot requested").ok_or("could not write the snapshot (storage?)")?;
-                Ok(json!({ "png": format!("/files/{path}.png"), "note": format!("/files/{path}.json") }))
-            }
-            Command::SetKeepCalibrationFrames { enabled } => {
-                crate::config::set(self.storage.config_file(), "calibration_frames", json!({ "keep": enabled }))?;
-                self.keep_cal_frames = enabled;
-                Ok(json!({ "keep_frames": enabled }))
-            }
-            Command::SetLostFrames { enabled } => {
-                self.save_lost = enabled;
-                crate::config::set(self.storage.config_file(), "debug", json!({ "lost_frames": enabled }))?;
-                Ok(json!({}))
-            }
+            Command::DebugSnapshot => self.cmd_debug_snapshot(),
+            Command::SetKeepCalibrationFrames { enabled } => self.cmd_set_keep_calibration_frames(enabled),
+            Command::SetLostFrames { enabled } => self.cmd_set_lost_frames(enabled),
             Command::SetRoi { fraction, region } => self.cmd_set_roi(fraction, region),
-            Command::SetManualExposure { enabled } => {
-                let cam_open = self.camera.is_some();
-                if enabled && cam_open && (self.tracker.is_some() || !matches!(self.guide, GuideState::Off)) {
-                    return Err(crate::msg::keyed("error.tracking_and_guiding_need_the_live", &[]));
-                }
-                self.manual_exposure = enabled && cam_open;
-                self.expose_pending = false;
-                self.last_frame = None; // the picture of the last exposure is what a plate solve and Save use: not one from the live view before
-                if let Some(c) = self.camera.as_mut() { c.halt_stream(); }
-                self.frame_wait = Instant::now();
-                Ok(json!({ "manual_exposure": self.manual_exposure }))
-            }
-            Command::SaveLastExposure { format } => {
-                if !self.manual_exposure { return Err(crate::msg::keyed("error.this_saves_the_picture_of_the", &[])); }
-                let fits = match format.as_deref() {
-                    None | Some("fits") => true,
-                    Some("png") => false,
-                    Some(o) => return Err(crate::msg::keyed("error.unknown_format_use_fits_or_png", &[("o", o.to_string())])),
-                };
-                let frame = self.last_frame.clone().ok_or("no picture yet: press Expose first")?;
-                self.require_capture_ready()?;
-                self.job = Job::Single { stem: self.new_stem("exposure", None), fits };
-                self.set_capture("single", "saving the last exposure", None);
-                let mean = frame.mean_fraction();
-                self.step_job(frame, mean);
-                Ok(json!({}))
-            }
-            Command::Expose => {
-                if self.camera.is_none() { return Err(crate::msg::keyed("error.no_camera_open", &[])); }
-                if !self.manual_exposure { return Err(crate::msg::keyed("error.long_exposure_mode_is_off_the", &[])); }
-                if !matches!(self.job, Job::Idle) { return Err(crate::msg::keyed("error.a_recording_is_running", &[])); }
-                if self.expose_pending { return Ok(json!({ "exposing": true })); }
-                if let Some(c) = self.camera.as_mut() { c.halt_stream(); } // a fresh exposure, started now
-                self.expose_pending = true;
-                self.frame_wait = Instant::now();
-                Ok(json!({ "exposing": true }))
-            }
+            Command::SetManualExposure { enabled } => self.cmd_set_manual_exposure(enabled),
+            Command::SaveLastExposure { format } => self.cmd_save_last_exposure(format),
+            Command::Expose => self.cmd_expose(),
             Command::SetBinning { bin } => self.cmd_set_binning(bin),
             Command::SetReadMode { index } => self.cmd_set_read_mode(index),
             Command::StartFlip { record_only, restore } => self.cmd_start_flip(record_only, restore),
@@ -1205,106 +944,20 @@ impl Engine {
             Command::SetSite { latitude, longitude } => self.cmd_set_site(latitude, longitude),
             Command::SyncSiteTime => self.cmd_sync_site_time(),
             Command::SetAutoSiteSync { enabled } => self.cmd_set_auto_site_sync(enabled),
-            Command::SimPower { battery_percent, charging, on_ac, undervoltage, input_v, can_sleep, has_lid, clear } => {
-                if self.status.camera.as_ref().map(|c| c.driver.as_str()) != Some("simulator") {
-                    return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[]));
-                }
-                self.power_override = if clear { None } else {
-                    Some(crate::power::Snapshot {
-                        is_pi: false,
-                        pi: (undervoltage || input_v.is_some()).then(|| crate::power::PiPower { input_v, undervoltage_now: undervoltage, ..Default::default() }),
-                        battery: battery_percent.map(|p| crate::power::Battery { percent: p, charging, on_ac, minutes_left: None }),
-                        can_sleep,
-                        has_lid,
-                    })
-                };
-                // a new simulated machine starts from nothing held and no back-off: a real D-Bus attempt that failed while the hook was off (a CI machine
-                // has no logind) must not keep the simulated hold waiting for 30 seconds, and a fake hold must not outlive the hook
-                self.awake = None;
-                self.awake_error = None;
-                self.awake_retry = Instant::now();
-                self.step_power(true);
-                self.publish();
-                Ok(json!({}))
-            }
-            Command::SetPowerSettings { patch } => {
-                // the fields sent are merged into the settings in force; anything else is refused
-                let mut cur = serde_json::to_value(&self.power_settings).unwrap_or_default();
-                let Some(p) = patch.as_object() else { return Err(crate::msg::keyed("error.send_a_json_object", &[])) };
-                for (k, v) in p {
-                    if cur.get(k).is_none() { return Err(crate::msg::keyed("error.is_not_a_power_setting_keep", &[("k", k.to_string())])); }
-                    cur[k] = v.clone();
-                }
-                let settings: crate::power::PowerSettings = serde_json::from_value(cur).map_err(|e| format!("a power setting has the wrong type: {e}"))?;
-                settings.validate()?;
-                self.power_settings = settings.clone();
-                let _ = crate::config::set(self.storage.config_file(), "power", serde_json::to_value(&settings).unwrap_or_default());
-                self.step_power(true);
-                self.publish();
-                Ok(json!({}))
-            }
-            Command::SetSequenceResume { enabled, window_min } => {
-                if let Some(w) = window_min {
-                    if !crate::seqplan::WINDOW_RANGE_MIN.contains(&w) {
-                        return Err(format!("window_min must be between {} and {} minutes", crate::seqplan::WINDOW_RANGE_MIN.start(), crate::seqplan::WINDOW_RANGE_MIN.end()));
-                    }
-                    self.seq_window_min = w;
-                }
-                if let Some(e) = enabled { self.seq_on = e; }
-                let mut v = crate::config::read(self.storage.config_file()).get("sequence_resume").cloned().unwrap_or_else(|| json!({}));
-                v["enabled"] = json!(self.seq_on);
-                v["window_min"] = json!(self.seq_window_min);
-                crate::config::set(self.storage.config_file(), "sequence_resume", v)?;
-                if !self.seq_on {
-                    self.seq_pending = None;
-                    if !matches!(self.job, Job::Capture(_)) { self.clear_plan(); }
-                }
-                Ok(json!({ "enabled": self.seq_on, "window_min": self.seq_window_min }))
-            }
-            Command::CancelSequenceResume => {
-                if self.seq_pending.take().is_none() {
-                    return Err(crate::msg::keyed("error.no_sequence_is_waiting_to_be", &[]));
-                }
-                self.clear_plan();
-                self.event("sequence_resume_cancelled", json!({ "by": "user" }));
-                self.notice_key("info", "notice.the_sequence_will_not_be_started", &[]);
-                Ok(json!({}))
-            }
-            Command::SimCameraDrop => {
-                if self.status.camera.as_ref().map(|c| c.driver.as_str()) != Some("simulator") {
-                    return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[]));
-                }
-                self.camera_failed(Error::Camera("simulated drop".into()));
-                Ok(json!({}))
-            }
-            Command::SimCameraSilent { on } => {
-                self.sim_silent = on;
-                Ok(json!({}))
-            }
-            Command::SimMountClock { time_offset_s, latitude_deg, longitude_east_deg } => {
-                if self.mount.as_ref().map(|m| m.info()).as_deref() != Some("Simulated mount") {
-                    return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated_2", &[]));
-                }
-                skyctl_mount::simulator::set_sim_clock(skyctl_mount::simulator::SimClock { time_offset_s, latitude_deg, longitude_east_deg });
-                self.read_mount_site_time();
-                self.publish();
-                Ok(json!({}))
-            }
+            Command::SimPower { battery_percent, charging, on_ac, undervoltage, input_v, can_sleep, has_lid, clear } => self.cmd_sim_power(battery_percent, charging, on_ac, undervoltage, input_v, can_sleep, has_lid, clear),
+            Command::SetPowerSettings { patch } => self.cmd_set_power_settings(patch),
+            Command::SetSequenceResume { enabled, window_min } => self.cmd_set_sequence_resume(enabled, window_min),
+            Command::CancelSequenceResume => self.cmd_cancel_sequence_resume(),
+            Command::SimCameraDrop => self.cmd_sim_camera_drop(),
+            Command::SimCameraSilent { on } => self.cmd_sim_camera_silent(on),
+            Command::SimMountClock { time_offset_s, latitude_deg, longitude_east_deg } => self.cmd_sim_mount_clock(time_offset_s, latitude_deg, longitude_east_deg),
             Command::MountGoto { target, allow_unsynced_clock, allow_below_horizon } => self.cmd_mount_goto(target, allow_unsynced_clock, allow_below_horizon),
             Command::PointingOffset { learn, clear } => self.cmd_pointing_offset(learn, clear),
             Command::MountSync { target, allow_unsynced_clock } => self.cmd_mount_sync(target, allow_unsynced_clock),
             Command::PlateSolve { blind } => self.cmd_plate_solve(blind),
             Command::SolveCancel => self.cmd_solve_cancel(),
-            Command::SimSolveDelay { seconds } => {
-                if !self.simulated_camera() && self.camera.is_some() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
-                crate::platesolve::set_sim_delay_ms((seconds.clamp(0.0, 120.0) * 1000.0) as u64);
-                Ok(json!({}))
-            }
-            Command::SimSolveScale { scale } => {
-                if !self.simulated_camera() && self.camera.is_some() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
-                crate::platesolve::set_sim_scale(scale);
-                Ok(json!({}))
-            }
+            Command::SimSolveDelay { seconds } => self.cmd_sim_solve_delay(seconds),
+            Command::SimSolveScale { scale } => self.cmd_sim_solve_scale(scale),
             Command::SolveSync { goto, allow_unsynced_clock } => self.cmd_solve_sync(goto, allow_unsynced_clock),
             Command::SolverSettings { settings } => self.cmd_solver_settings(settings),
             Command::SolverDownload { action } => self.cmd_solver_download(&action),
@@ -1313,414 +966,28 @@ impl Engine {
             Command::Calibrate => self.cmd_calibrate(),
             Command::StartGuiding { center } => self.cmd_start_guiding(center),
             Command::StopGuiding => self.cmd_stop_guiding(),
-            Command::CaptureDarks { name, frames } => {
-                self.require_capture_ready()?;
-                if !(1..=500).contains(&frames) {
-                    return Err(crate::msg::keyed("error.dark_frame_count_must_be_1", &[]));
-                }
-                let cam = self.status.camera.as_ref().ok_or("no camera open")?;
-                if cam.width == 0 {
-                    return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
-                }
-                let fmt = if cam.bits > 8 { skyctl_core::PixelFormat::Mono16 } else { skyctl_core::PixelFormat::Mono8 };
-                let gain = cam.controls.iter().find(|c| c.id == "gain").map(|c| c.value).unwrap_or(0.0);
-                let (w, h) = (cam.width, cam.height);
-                let exposure_us = self.exposure();
-                self.stop_guiding_quietly();
-                self.job = Job::Darks(Box::new(Darks { stem: self.new_stem("dark", name.as_deref()), frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us, gain, skip: 2, raw: None, flat_for: None, restore_exposure: None }));
-                self.set_capture("flats", "dark frames: keep the cap on", Some(frames));
-                Ok(json!({}))
-            }
-            Command::CaptureFlatDarks { flat, frames } => {
-                self.require_capture_ready()?;
-                if !(1..=500).contains(&frames) {
-                    return Err(crate::msg::keyed("error.flat_dark_frame_count_must_be", &[]));
-                }
-                let cam = self.status.camera.as_ref().ok_or("no camera open")?;
-                if cam.width == 0 {
-                    return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
-                }
-                let fmt = if cam.bits > 8 { skyctl_core::PixelFormat::Mono16 } else { skyctl_core::PixelFormat::Mono8 };
-                let (w, h) = (cam.width, cam.height);
-                let now = self.cal_key().ok_or("no camera open")?;
-                let want = flat.or_else(|| self.flat.lock().unwrap().name.clone()).ok_or("no flat to take flat darks for: take flats first, or name one")?;
-                // a flat is named by its raw recording (.ser) or by its master picture
-                let want_stem = crate::calmaster::lib_stem(&want).to_string();
-                let lib = self.scan_library();
-                let f = lib.iter().find(|f| f.kind == crate::calkey::Kind::Flat && crate::calmaster::lib_stem(&f.rel) == want_stem && f.key.camera == now.camera).ok_or_else(|| format!("{want} is not a flat of this camera's library"))?;
-                let used = f.flat_exposure_us.ok_or("that flat's note does not say the exposure it was taken at (flats from before the notes carried it): take the flat again")?;
-                let mut taken = f.key.clone();
-                taken.exposure_us = Some(used);
-                // the flat dark must share everything the flat's own dark current depends on except the exposure, which is set here
-                let differs: Vec<&str> = crate::calkey::differences(&taken, &now, crate::calkey::Kind::Dark).into_iter().filter(|d| !matches!(*d, "exposure" | "temperature")).collect();
-                if !differs.is_empty() {
-                    return Err(format!("the camera's {} differ from the flat's: set them back to what the flat was taken with (gain {:?}, offset {:?})", differs.join(", "), taken.gain.map(|g| g.round()), taken.offset.map(|o| o.round())));
-                }
-                let (gain, original) = (now.gain.unwrap_or(0.0), self.exposure());
-                let flat_rel = f.rel.clone();
-                self.stop_guiding_quietly();
-                self.set_exposure(used);
-                let exposure_us = self.exposure();
-                self.job = Job::Darks(Box::new(Darks { stem: self.new_stem("dark", Some("flatdark")), frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us, gain, skip: 2, raw: None, flat_for: Some(flat_rel), restore_exposure: Some(original) }));
-                self.set_capture("flats", "flat dark frames: keep the cap on", Some(frames));
-                Ok(json!({ "exposure_us": exposure_us }))
-            }
-            Command::SetDarkApplied { enabled } => {
-                {
-                    let mut s = self.flat.lock().unwrap();
-                    if enabled && s.dark.is_none() {
-                        return Err(crate::msg::keyed("error.no_master_dark_yet_capture_darks", &[]));
-                    }
-                    s.dark_enabled = enabled;
-                }
-                self.save_flat_choice();
-                Ok(json!({}))
-            }
-            Command::CaptureProminence { name, factor } => {
-                self.require_capture_ready()?;
-                if !(2.0..=64.0).contains(&factor) {
-                    return Err(crate::msg::keyed("error.exposure_factor_must_be_2_to", &[]));
-                }
-                if self.status.sun.is_none() {
-                    return Err(crate::msg::keyed("error.no_sun_found_in_the_frame", &[]));
-                }
-                let exp = self.exposure();
-                self.job = Job::Prominence(Box::new(Prominence { stem: self.new_stem("prom", name.as_deref()), factor, original_exposure: exp, long_exposure: exp, disc: None, skip: 0 }));
-                self.set_capture("single", "disc exposure", None);
-                Ok(json!({}))
-            }
-            Command::CaptureSingle { name, format } => {
-                self.require_capture_ready()?;
-                let fits = match format.as_deref() {
-                    None | Some("png") => false,
-                    Some("fits") => true,
-                    Some(o) => return Err(crate::msg::keyed("error.unknown_format_use_png_or_fits", &[("o", o.to_string())])),
-                };
-                self.job = Job::Single { stem: self.new_stem("frame", name.as_deref()), fits };
-                self.set_capture("single", "waiting for frame", None);
-                Ok(json!({}))
-            }
-            Command::CaptureBursts { name, frames, seconds, interval_s, bursts, format, on_full, home_when_done, filter } => {
-                let start = self.resume_start.take();
-                let filter = filter.map(|f| self.canonical_filter(&f)).filter(|f| !f.is_empty());
-                let rs = ResumeSpec::Bursts { name: name.clone(), frames, seconds, interval_s, bursts, format: format.clone(), on_full: on_full.clone(), home_when_done, filter: filter.clone() };
-                self.require_capture_ready()?;
-                self.require_after_burst_ready()?;
-                self.check_filters(&[filter.as_deref()], start.is_some())?;
-                if frames.is_none() && seconds.is_none() {
-                    return Err(crate::msg::keyed("error.give_a_frame_count_and_or", &[]));
-                }
-                if frames == Some(0) || seconds.is_some_and(|s| s <= 0.0) {
-                    return Err(crate::msg::keyed("error.frame_count_and_duration_must_be", &[]));
-                }
-                let interval = match interval_s {
-                    Some(i) if i >= 0.5 => Some(Duration::from_secs_f64(i)),
-                    Some(_) => return Err(crate::msg::keyed("error.interval_must_be_at_least_0", &[])),
-                    None => None,
-                };
-                let total_bursts = if interval.is_some() { bursts } else { Some(1) };
-                if total_bursts == Some(0) {
-                    return Err(crate::msg::keyed("error.number_of_bursts_must_be_positive", &[]));
-                }
-                let format = match format.as_deref() {
-                    None | Some("ser") => Format::Ser,
-                    Some("png") => Format::Png,
-                    Some("fits") => Format::Fits,
-                    Some(o) => return Err(crate::msg::keyed("error.unknown_format_use_ser_png_or", &[("o", o.to_string())])),
-                };
-                let drop_when_full = match on_full.as_deref() {
-                    None | Some("wait") => false,
-                    Some("drop") => true,
-                    Some(o) => return Err(crate::msg::keyed("error.unknown_buffer_policy_use_wait_or", &[("o", o.to_string())])),
-                };
-                let cam = self.status.camera.as_ref().ok_or("no camera open")?;
-                if cam.width == 0 {
-                    return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
-                }
-                let frame_bytes = cam.width as u64 * cam.height as u64 * (cam.bits as u64 / 8).max(1);
-                let burst_hint = frames.map(|f| f as f64).or(seconds.map(|sec| sec * cam.fps.max(1.0)));
-                let cap = self.size_buffer(frame_bytes, burst_hint);
-                let kind = if interval.is_some() { "burst" } else { "seq" };
-                self.status.capture.stopped_early = None;
-                self.status.capture.frames_lost = None;
-                self.event("capture_start", json!({ "kind": "sequence" }));
-                self.last_capture = Some(rs.clone());
-                self.job = Job::Capture(Box::new(CaptureJob {
-                    lanes: None,
-                    name: name.filter(|n| !n.trim().is_empty()).or_else(|| self.default_file_name()).unwrap_or_default(),
-                    kind,
-                    format,
-                    burst_frames: frames,
-                    burst_seconds: seconds,
-                    interval,
-                    total_bursts,
-                    burst_no: start.as_ref().map_or(0, |r| r.burst_no),
-                    phase: CapPhase::Waiting { next_at: Instant::now() },
-                    max_file: self.storage.info().max_file_bytes,
-                    last_check: Instant::now(),
-                    sink: FrameSink::with_policy(cap, drop_when_full),
-                    drop_when_full,
-                    sink_no: self.next_sink_no(),
-                    cur: None,
-                    warned_no_stacker: false,
-                    disc_track: Vec::new(),
-                    home_when_done,
-                    bursts_done: 0,
-                    burst_time_sum: 0.0,
-                    resumed: start.as_ref().map(|r| (r.after, r.gap_s)),
-                    filter: filter.clone(),
-                    rotate180: false,
-                    flip_rotation: None,
-                    turn_began: None,
-                    turn_s: None,
-                    wheel_wait: None,
-                    turn_skip: 0,
-                }));
-                self.status.capture.dropped = 0;
-                self.reset_pulse_counts();
-                self.set_capture(if interval.is_some() { "bursts" } else { "sequence" }, "starting", frames);
-                self.status.capture.bursts_total = total_bursts;
-                self.begin_plan(rs, total_bursts, None, start);
-                Ok(json!({ "buffer_frames": cap, "fits_in_buffer": frames.map_or(true, |f| f as usize <= cap) }))
-            }
-            Command::CaptureLanes { name, kind, cycle_interval_s, lanes, cycles, format, on_full, home_when_done } => {
-                let start = self.resume_start.take();
-                let mut lanes = lanes;
-                for l in lanes.iter_mut() {
-                    l.filter = l.filter.take().map(|f| self.canonical_filter(&f)).filter(|f| !f.is_empty());
-                }
-                let rs = ResumeSpec::Lanes { name: name.clone(), kind: kind.clone(), cycle_interval_s, lanes: lanes.clone(), cycles, format: format.clone(), on_full: on_full.clone(), home_when_done };
-                if cycle_interval_s.is_some_and(|i| i < 1.0) {
-                    return Err(crate::msg::keyed("error.the_time_between_cycles_must_be", &[]));
-                }
-                let kind_label: &'static str = match kind.as_deref() {
-                    None | Some("hdr") => "hdr",
-                    Some("prominence") => "prominence",
-                    Some(o) => return Err(crate::msg::keyed("error.unknown_lane_kind_use_hdr_or", &[("o", o.to_string())])),
-                };
-                self.require_capture_ready()?;
-                self.require_after_burst_ready()?;
-                if !(2..=6).contains(&lanes.len()) {
-                    return Err(crate::msg::keyed("error.give_2_to_6_lanes", &[]));
-                }
-                let wanted: Vec<Option<&str>> = lanes.iter().map(|l| l.filter.as_deref()).collect();
-                self.check_filters(&wanted, start.is_some())?;
-                let mut seen = std::collections::HashSet::new();
-                for l in &lanes {
-                    if sanitize(&l.name).is_empty() || !seen.insert(sanitize(&l.name)) {
-                        return Err(crate::msg::keyed("error.every_lane_needs_its_own_name", &[]));
-                    }
-                    if l.exposure_us <= 0.0 || (l.frames.is_none() && l.seconds.is_none()) || l.frames == Some(0) || l.seconds.is_some_and(|s| s <= 0.0) {
-                        return Err(crate::msg::keyed("error.lane_give_a_positive_exposure_and", &[("name", l.name.to_string())]));
-                    }
-                }
-                if cycles == Some(0) {
-                    return Err(crate::msg::keyed("error.number_of_cycles_must_be_positive", &[]));
-                }
-                let format = match format.as_deref() {
-                    None | Some("ser") => Format::Ser,
-                    Some("png") => Format::Png,
-                    Some("fits") => Format::Fits,
-                    Some(o) => return Err(crate::msg::keyed("error.unknown_format_use_ser_png_or", &[("o", o.to_string())])),
-                };
-                let drop_when_full = match on_full.as_deref() {
-                    None | Some("wait") => false,
-                    Some("drop") => true,
-                    Some(o) => return Err(crate::msg::keyed("error.unknown_buffer_policy_use_wait_or", &[("o", o.to_string())])),
-                };
-                let cam = self.status.camera.as_ref().ok_or("no camera open")?;
-                if cam.width == 0 {
-                    return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
-                }
-                let frame_bytes = cam.width as u64 * cam.height as u64 * (cam.bits as u64 / 8).max(1);
-                let fps = cam.fps.max(1.0);
-                let gain = cam.controls.iter().find(|c| c.id == "gain").map(|c| c.value);
-                let burst_hint = lanes.iter().map(|l| l.frames.map(|f| f as f64).or(l.seconds.map(|sec| sec * fps)).unwrap_or(0.0)).fold(0.0, f64::max);
-                let cap = self.size_buffer(frame_bytes, Some(burst_hint).filter(|h| *h > 0.0));
-                let original = (self.exposure(), gain);
-                // a resumed run writes into the folder it was writing into (when that is still there), and keeps its manifest
-                let dir = start.as_ref().and_then(|r| r.lanes_dir.clone()).filter(|d| d.is_dir()).unwrap_or_else(|| self.new_stem(kind_label, name.as_deref()));
-                let _ = std::fs::create_dir_all(&dir);
-                let manifest = self.sidecar("lane-session", json!({ "kind": kind_label, "cycles": cycles, "lanes": lanes.iter().map(|l| json!({ "name": l.name, "exposure_us": l.exposure_us, "gain": l.gain, "frames": l.frames, "seconds": l.seconds, "mask_disc": l.mask_disc, "filter": l.filter })).collect::<Vec<_>>() }));
-                if !dir.join("session.json").exists() {
-                    let _ = std::fs::write(dir.join("session.json"), serde_json::to_vec_pretty(&manifest).unwrap_or_default());
-                }
-                let lanes_dir = dir.clone();
-                let total = cycles.map(|c| c * lanes.len() as u32);
-                let n_lanes = lanes.len();
-                self.status.capture.stopped_early = None;
-                self.status.capture.frames_lost = None;
-                self.event("capture_start", json!({ "kind": "lanes" }));
-                self.last_capture = Some(rs.clone());
-                self.job = Job::Capture(Box::new(CaptureJob {
-                    lanes: Some(Lanes { specs: lanes, dir, original, cycle_interval: cycle_interval_s.map(Duration::from_secs_f64), cycle_started: Instant::now(), current: 0, skip: 0 }),
-                    name: name.filter(|n| !n.trim().is_empty()).or_else(|| self.default_file_name()).unwrap_or_default(),
-                    kind: kind_label,
-                    format,
-                    burst_frames: None,
-                    burst_seconds: None,
-                    interval: Some(Duration::ZERO),
-                    total_bursts: total,
-                    burst_no: start.as_ref().map_or(0, |r| r.burst_no),
-                    phase: CapPhase::Waiting { next_at: Instant::now() },
-                    max_file: self.storage.info().max_file_bytes,
-                    last_check: Instant::now(),
-                    sink: FrameSink::with_policy(cap, drop_when_full),
-                    drop_when_full,
-                    sink_no: self.next_sink_no(),
-                    cur: None,
-                    warned_no_stacker: false,
-                    disc_track: Vec::new(),
-                    home_when_done,
-                    bursts_done: 0,
-                    burst_time_sum: 0.0,
-                    resumed: start.as_ref().map(|r| (r.after, r.gap_s)),
-                    filter: None,
-                    rotate180: false,
-                    flip_rotation: None,
-                    turn_began: None,
-                    turn_s: None,
-                    wheel_wait: None,
-                    turn_skip: 0,
-                }));
-                self.status.capture.dropped = 0;
-                self.reset_pulse_counts();
-                self.set_capture("bursts", "starting", None);
-                self.status.capture.bursts_total = total;
-                self.begin_plan(rs, total, Some(lanes_dir), start);
-                Ok(json!({ "lanes": n_lanes, "buffer_frames": cap }))
-            }
+            Command::CaptureDarks { name, frames } => self.cmd_capture_darks(name, frames),
+            Command::CaptureFlatDarks { flat, frames } => self.cmd_capture_flat_darks(flat, frames),
+            Command::SetDarkApplied { enabled } => self.cmd_set_dark_applied(enabled),
+            Command::CaptureProminence { name, factor } => self.cmd_capture_prominence(name, factor),
+            Command::CaptureSingle { name, format } => self.cmd_capture_single(name, format),
+            Command::CaptureBursts { name, frames, seconds, interval_s, bursts, format, on_full, home_when_done, filter } => self.cmd_capture_bursts(name, frames, seconds, interval_s, bursts, format, on_full, home_when_done, filter),
+            Command::CaptureLanes { name, kind, cycle_interval_s, lanes, cycles, format, on_full, home_when_done } => self.cmd_capture_lanes(name, kind, cycle_interval_s, lanes, cycles, format, on_full, home_when_done),
             Command::MountQuery { what } => self.cmd_mount_query(what),
-            Command::SetDirectIo { enabled } => {
-                if enabled {
-                    let dir = self.storage.dir();
-                    skyctl_capture::direct_io_supported(&dir).map_err(|e| format!("this drive does not allow direct writes: {e}"))?;
-                }
-                self.direct_io = enabled;
-                crate::config::set(self.storage.config_file(), "direct_io", json!(enabled))?;
-                self.status.capture.direct_io = self.direct_io_state(None);
-                Ok(json!({ "direct_io": self.status.capture.direct_io }))
-            }
-            Command::SetAfterBurst { patch } => {
-                let mut a = self.after.clone();
-                if let Some(m) = patch["mode"].as_str() {
-                    a.mode = AfterMode::from_id(m).ok_or("mode must be video, video_stack, stack_only or best_frames")?;
-                }
-                for (key, field, lo, hi) in [("stack_keep_percent", &mut a.stack_keep_percent, 1.0, 100.0), ("raw_keep_percent", &mut a.raw_keep_percent, 1.0, 100.0), ("margin", &mut a.margin, 1.0, 5.0)] {
-                    if let Some(x) = patch[key].as_f64() {
-                        if !(lo..=hi).contains(&x) {
-                            return Err(crate::msg::keyed("error.must_be_between_and", &[("key", key.to_string()), ("lo", lo.to_string()), ("hi", hi.to_string())]));
-                        }
-                        *field = x;
-                    }
-                }
-                if matches!(a.mode, AfterMode::StackOnly | AfterMode::BestFrames) && !self.bridge.connected() {
-                    return Err(crate::msg::keyed("error.no_stacker", &[]));
-                }
-                crate::config::set(self.storage.config_file(), "after_burst", a.to_json())?;
-                self.after = a;
-                self.event("after_burst_set", self.after.to_json());
-                Ok(self.after.to_json())
-            }
-            Command::AckNotices { id } => {
-                for n in self.status.notices.iter_mut().filter(|n| id.map_or(true, |i| i == n.id)) {
-                    n.acked = true;
-                }
-                Ok(json!({}))
-            }
-            Command::SetBuffer { mb } => {
-                if !(64..=8192).contains(&mb) {
-                    return Err(crate::msg::keyed("error.buffer_must_be_between_64_and", &[]));
-                }
-                self.buffer_mb = mb;
-                crate::config::set(self.storage.config_file(), "capture", json!({ "buffer_mb": mb }))?;
-                Ok(json!({}))
-            }
-            Command::CaptureFlats { name, frames, level } => {
-                self.require_capture_ready()?;
-                if frames == 0 {
-                    return Err(crate::msg::keyed("error.frame_count_must_be_positive", &[]));
-                }
-                let ctrl = self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).ok_or("camera has no exposure control")?;
-                // the API stays tolerant: a level outside the range is moved into it, and the answer says so (issue #435)
-                let requested = level.unwrap_or(0.5);
-                let effective = requested.clamp(FLAT_LEVEL_MIN, FLAT_LEVEL_MAX);
-                let target = FlatTarget {
-                    level: effective,
-                    min_exposure_us: ctrl.min,
-                    max_exposure_us: ctrl.max,
-                    ..Default::default()
-                };
-                let exp = ctrl.value;
-                // Flats are taken with a diffuser / defocused: sun tracking is meaningless.
-                self.stop_guiding_quietly();
-                self.tracker = None;
-                self.status.tracking = None;
-                let stem = self.new_stem("flat", name.as_deref());
-                self.job = Job::Flats(Box::new(Flats { stem, target, frames, phase: FlatPhase::Adjust { iter: 0, skip: 1 }, original_exposure: exp, exposure_used: exp }));
-                self.set_capture("flats", "finding exposure", Some(frames));
-                let adjusted = (effective - requested).abs() > 1e-9;
-                if adjusted {
-                    self.event("flat_level_adjusted", json!({ "requested": requested, "used": effective }));
-                }
-                Ok(json!({ "level": effective, "requested_level": requested, "level_adjusted": adjusted, "level_min": FLAT_LEVEL_MIN, "level_max": FLAT_LEVEL_MAX }))
-            }
+            Command::SetDirectIo { enabled } => self.cmd_set_direct_io(enabled),
+            Command::SetAfterBurst { patch } => self.cmd_set_after_burst(patch),
+            Command::AckNotices { id } => self.cmd_ack_notices(id),
+            Command::SetBuffer { mb } => self.cmd_set_buffer(mb),
+            Command::CaptureFlats { name, frames, level } => self.cmd_capture_flats(name, frames, level),
             Command::SetOptics { focal_length_mm, focal_multiplier, pixel_size_um, binning } => self.cmd_set_optics(focal_length_mm, focal_multiplier, pixel_size_um, binning),
             Command::ListSetups => Ok(self.setups.to_json(&self.current_use())),
             Command::OpticsSampling { seeing } => self.cmd_optics_sampling(seeing),
             Command::SaveSetup { name, body } => self.cmd_save_setup(name, body),
             Command::DeleteSetup { name } => self.cmd_delete_setup(name),
             Command::ApplySetup { name } => self.apply_setup(&name),
-            Command::CapturePause => {
-                if !matches!(self.job, Job::Capture(_)) {
-                    return Err(crate::msg::keyed("error.only_a_running_sequence_or_lane", &[]));
-                }
-                // the burst that is cut off stays as it is; the numbering carries on after it and the name does not change (issue #299)
-                let (spec, start) = self.continuation().ok_or("nothing to resume from this recording")?;
-                self.paused = Some(spec);
-                self.paused_start = Some(start);
-                self.clear_plan();
-                self.abort_job("paused by user");
-                Ok(json!({}))
-            }
-            Command::CaptureResume => {
-                let spec = self.paused.take().ok_or("nothing is paused")?;
-                let start = self.paused_start.take();
-                let cmd = Self::spec_command(spec.clone(), "");
-                self.resume_start = start.as_ref().map(|r| ResumeStart { burst_no: r.burst_no, lanes_dir: r.lanes_dir.clone(), after: r.after, gap_s: (unix_now() as f64 - r.gap_s).max(0.0), resumes: vec![], started_unix: None });
-                match self.handle(cmd) {
-                    Ok(v) => { self.event("capture_resumed", json!({ "after": "pause" })); Ok(v) }
-                    Err(e) => { self.resume_start = None; self.paused = Some(spec); self.paused_start = start; Err(e) }
-                }
-            }
-            Command::CaptureStop => {
-                self.paused = None;
-                self.paused_start = None;
-                // a stop by the user is final: nothing of the plan is kept or resumed, a pending resume included
-                let was_pending = self.seq_pending.take().is_some();
-                self.clear_plan();
-                if was_pending && matches!(self.job, Job::Idle) && self.draining.is_none() && self.stack_jobs.is_empty() {
-                    self.event("sequence_resume_cancelled", json!({ "by": "stop" }));
-                    return Ok(json!({ "resume_cancelled": true }));
-                }
-                self.resume_after_flip = None;
-                self.resume_at = None;
-                if matches!(self.job, Job::Idle) {
-                    // nothing is capturing, but the buffer may still be written or stacks running: Stop then means "no new bursts" (cancelled
-                    // above) and the engine reports what it waits for; nothing is discarded
-                    if self.draining.is_none() && self.stack_jobs.is_empty() {
-                        return Err(crate::msg::keyed("error.nothing_is_being_captured", &[]));
-                    }
-                    let first = self.stopping_since.is_none();
-                    self.begin_stopping();
-                    return Ok(json!({ "already_stopped": !first, "waiting": true, "writing_frames": self.draining.as_ref().map(|d| d.queued()), "stacks_pending": self.stack_jobs.len() }));
-                }
-                self.last_capture = None;
-                self.resume_after_flip = None;
-                self.abort_job("stopped by user");
-                self.begin_stopping();
-                Ok(json!({}))
-            }
+            Command::CapturePause => self.cmd_capture_pause(),
+            Command::CaptureResume => self.cmd_capture_resume(),
+            Command::CaptureStop => self.cmd_capture_stop(),
         }
     }
 
