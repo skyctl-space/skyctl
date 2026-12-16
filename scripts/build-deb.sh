@@ -104,13 +104,5 @@ DEB_ARGS=(--no-build --no-strip --target "$TARGET" -p skyctl-server --output dis
 [ -n "$VERSION" ] && DEB_ARGS+=(--deb-version "$VERSION")
 cargo deb "${DEB_ARGS[@]}"
 
-# The transitional package of the old name (architecture all, no Rust): a box that has the old package is moved to this one by apt, and the old command
-# names keep working as links (ADR 0059). Built here so every release and every local build (scripts/pi-deploy.sh) carries it; dropped in 0.27.
-if command -v dpkg-deb >/dev/null 2>&1; then
-  scripts/build-transitional-deb.sh --needs "$(awk '/^\[workspace.package\]/{f=1;next} /^\[/{f=0} f && /^version = /{gsub(/"/,"",$3); print $3; exit}' Cargo.toml)"
-else
-  echo "dpkg-deb not found: the transitional package of the old name is not built (only a box that has the old package needs it)" >&2
-fi
-
-(cd dist && for f in skyctl_*.deb rustflare_*_all.deb; do if [ -e "$f" ]; then sha256sum "$f" 2>/dev/null || shasum -a 256 "$f"; fi; done > SHA256SUMS) # rustflare-legacy: the transitional package of the old name is in the checksums too
+(cd dist && for f in skyctl_*.deb; do if [ -e "$f" ]; then sha256sum "$f" 2>/dev/null || shasum -a 256 "$f"; fi; done > SHA256SUMS)
 ls -la dist

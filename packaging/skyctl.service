@@ -11,11 +11,6 @@ CPUWeight=500
 IOWeight=500
 OOMScoreAdjust=-500
 # Settings (listen address, data directory) live in /etc/default/skyctl.
-# rustflare-legacy:begin
-# The settings file of the old name is read first (a box that has not been through the package's migration yet): its RUSTFLARE_ names still work
-# until 0.27, and the new file wins. The package's postinst moves the lines to /etc/default/skyctl and sets the old file aside.
-EnvironmentFile=-/etc/default/rustflare
-# rustflare-legacy:end
 EnvironmentFile=-/etc/default/skyctl
 User=skyctl
 Group=skyctl

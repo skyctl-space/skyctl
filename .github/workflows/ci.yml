@@ -24,9 +24,8 @@ concurrency:
 #   app        the app build, the smoke test, the browser tests: anything but documents, brand images, issue templates and the scripts that only decide what runs
 #   rust       the Rust unit tests and both package builds: not for a change that is only documents or only the web page
 #   eclipse    the real-time eclipse simulations: the tracking, the simulators, the engine, the guiding, or this workflow (scripts/ci-needs-long-checks.sh)
-#   packaging  the install tests and the upgrade tests in clean containers: the package, how it is built, the lockfile, the manifests, the vendor libraries
-#              or the workflows. A pull request runs all seven upgrade combinations when this is true and none otherwise; a merge group runs the install tests
-#              and one upgrade way per image whenever it builds the packages.
+#   packaging  the install tests in clean containers: the package, how it is built, the lockfile, the manifests, the vendor libraries or the workflows.
+#              A merge group runs them whenever it builds the packages.
 # A push to main runs EVERYTHING (the last word on what is released; a tag runs release.yml, which builds the packages itself). The docs checks and "CI passed"
 # always run. A job that is not needed reports "skipped", and "CI passed" counts a skipped job as passed but a failed or cancelled one (and a failed job that
 # made others skip) as failed: see the last job's needs.
@@ -39,8 +38,6 @@ jobs:
       rust: ${{ steps.files.outputs.rust }}
       eclipse: ${{ steps.files.outputs.eclipse }}
       install: ${{ steps.files.outputs.install }}
-      upgrade_on: ${{ steps.files.outputs.upgrade_on }}
-      upgrade: ${{ steps.files.outputs.upgrade }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,13 +49,10 @@ jobs:
           MG_BASE: ${{ github.event.merge_group.base_sha }}
           MG_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
-          full='[{"image":"debian:12","way":"A"},{"image":"debian:12","way":"B"},{"image":"debian:12","way":"C"},{"image":"ubuntu:22.04","way":"A"},{"image":"ubuntu:22.04","way":"B"},{"image":"ubuntu:24.04","way":"A"},{"image":"ubuntu:24.04","way":"B"}]'
-          one='[{"image":"debian:12","way":"A"},{"image":"ubuntu:22.04","way":"A"},{"image":"ubuntu:24.04","way":"A"}]'
-          off='[{"image":"debian:12","way":"A"}]' # a matrix is never empty; the job is skipped by its if
-          emit() { printf '%s\n' "app=$1" "rust=$2" "eclipse=$3" "install=$4" "upgrade_on=$5" "upgrade=$6" >> "$GITHUB_OUTPUT"; }
+          emit() { printf '%s\n' "app=$1" "rust=$2" "eclipse=$3" "install=$4" >> "$GITHUB_OUTPUT"; }
           if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
             echo "A push to main (or a run by hand) runs every check."
-            emit true true true true true "$full"
+            emit true true true true
             exit 0
           fi
           if [ "$EVENT" = pull_request ]; then
@@ -73,11 +67,11 @@ jobs:
           get() { echo "$scope" | sed -n "s/^$1=//p"; }
           app="$(get app)"; rust="$(get rust)"; packaging="$(get packaging)"; eclipse="$(get eclipse)"
           if [ "$EVENT" = pull_request ]; then
-            # the install and upgrade tests only when the package could have changed
-            emit "$app" "$rust" "$eclipse" "$packaging" "$packaging" "$([ "$packaging" = true ] && echo "$full" || echo "$off")"
+            # the install tests only when the package could have changed
+            emit "$app" "$rust" "$eclipse" "$packaging"
           else
-            # the merge queue is the last gate before main: whenever the packages are built, they are installed on every image and upgraded one way per image
-            emit "$app" "$rust" "$eclipse" "$rust" "$rust" "$([ "$rust" = true ] && echo "$one" || echo "$off")"
+            # the merge queue is the last gate before main: whenever the packages are built, they are installed on every image
+            emit "$app" "$rust" "$eclipse" "$rust"
           fi
 
   # the checks that need no build and take seconds: they always run, so a pull request of documents only still has them
@@ -288,8 +282,8 @@ jobs:
     name: CI passed
     if: always()
     # every job but the quarantine is listed, "changes" and "build" too: a job that failed makes the jobs that need it "skipped", so a green "CI passed" must
-    # also see the failure itself. rustflare-legacy: upgrade-from-rustflare is the job for the move from the old name.
-    needs: [changes, docs, unit, build, eclipse, smoke, browser, package-arm64, package-amd64, install-amd64, upgrade-from-rustflare] # rustflare-legacy
+    # also see the failure itself.
+    needs: [changes, docs, unit, build, eclipse, smoke, browser, package-arm64, package-amd64, install-amd64]
     runs-on: ubuntu-latest
     steps:
       # skipped is not a failure: a check nothing in the change can affect is not run (see the top of this file); failure and cancelled are
@@ -414,15 +408,10 @@ jobs:
         with:
           name: skyctl-amd64-deb
           path: dist
-      - name: The package holds no path of the old name, and says what it replaces
+      - name: The package holds no path of the old name
         run: |
-          # rustflare-legacy:begin
-          # (a package of the old name's paths would collide with the transitional package's links, and a path left behind is a rename that was missed)
-          if dpkg-deb -c dist/skyctl_*_amd64.deb | awk '{print $NF}' | grep -i rustflare; then echo 'a path of the old name is in the package'; exit 1; fi
-          dpkg-deb -f dist/skyctl_*_amd64.deb Breaks Replaces | grep -c 'rustflare (<< 0.25.0~)' | grep -qx 2
-          dpkg-deb -f dist/rustflare_*_all.deb Package Architecture Depends
-          dpkg-deb -c dist/rustflare_*_all.deb | grep -c 'usr/bin/rustflare-' | grep -qx 6
-          # rustflare-legacy:end
+          # (a path left behind is a rename that was missed)
+          if dpkg-deb -c dist/skyctl_*_amd64.deb | awk '{print $NF}' | grep -i rustflare; then echo 'a path of the old name is in the package'; exit 1; fi # rustflare-legacy: the check for the old name
       - name: Install the package
         run: |
           DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/skyctl_*_amd64.deb
@@ -489,32 +478,3 @@ jobs:
           ls /etc/polkit-1/rules.d
           test -z "$(ls /etc/polkit-1/rules.d | grep skyctl)"
 
-  # rustflare-legacy:begin
-  # A box that has the last released package of the old name (RustFlare 0.24.0) moves to SkyCtl (ADR 0059): the account is renamed with the same number, the
-  # settings and the folder move, the drop-ins and the polkit rules follow, the old apt source is rewritten, the old commands still work, the old settings names
-  # still work and the log says to change them, and the way back (the recipe of the message to users) works. Three ways in: A the manual's `apt install skyctl`,
-  # B `apt full-upgrade` on a box that never read it (the old source serves the new packages), C a person who had switched the old service off. A CONTAINER HAS NO
-  # systemd: the test uses a stand-in for systemctl, so what it proves is the package scripts and the program, not systemd (scripts/test-upgrade-from-rustflare.sh
-  # says what a real machine must still show; the owner's Pi does).
-  upgrade-from-rustflare:
-    name: Upgrade from RustFlare 0.24.0 (${{ matrix.image }}, way ${{ matrix.way }})
-    needs: [changes, package-amd64]
-    if: needs.changes.outputs.upgrade_on == 'true'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # all seven (debian: A, B, C; the two Ubuntus: A, B) or one way per image: decided by the job "Which checks are needed"
-        include: ${{ fromJSON(needs.changes.outputs.upgrade) }}
-    container: ${{ matrix.image }}
-    steps:
-      - name: Tools the checkout needs
-        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates git
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: skyctl-amd64-deb
-          path: dist
-      - name: Move a RustFlare 0.24.0 box to SkyCtl, check it, go back
-        run: scripts/test-upgrade-from-rustflare.sh dist ${{ matrix.way }}
-  # rustflare-legacy:end

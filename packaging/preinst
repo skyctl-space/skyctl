@@ -1,17 +1,17 @@
 #!/bin/sh
-# rustflare-legacy:file (this script looks at the package of the old name, RustFlare, ADR 0059)
+# rustflare-legacy:file (this guard looks for the package of the old name, RustFlare, ADR 0059)
+# Since 0.27 this package no longer moves a box over from the package of the old name (the account, the settings folder, /etc/default/rustflare, the apt
+# line). A box that still has RustFlare 0.24 or older must go through SkyCtl 0.25 or 0.26 first; installing over it would start with an empty settings
+# folder and a second account, and leave the old service running next to this one. So refuse, with the way out written down.
 set -e
 case "$1" in
 install|upgrade)
-    # Coming from the package of the old name: did the person switch its service off? The new package's postinst keeps it off then. When apt takes the old
-    # package apart for this one (Breaks), the old prerm has switched all three of its units off, so "the main one off and the crash recorder on" is the only
-    # sign of a choice that can be told from that.
-    if [ -e /lib/systemd/system/rustflare.service ] || [ -e /etc/systemd/system/rustflare.service ]; then
-        if command -v systemctl >/dev/null 2>&1 \
-           && [ "$(systemctl is-enabled rustflare.service 2>/dev/null || true)" = disabled ] \
-           && [ "$(systemctl is-enabled rustflare-diag-watch.service 2>/dev/null || true)" = enabled ]; then
-            mkdir -p /run/skyctl-migration
-            : > /run/skyctl-migration/was-disabled
+    if command -v dpkg-query >/dev/null 2>&1; then
+        old=$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}\n' rustflare 2>/dev/null | awk '$1 ~ /^i/ {print $2}' | head -1 || true)
+        if [ -n "$old" ] && dpkg --compare-versions "$old" lt 0.25.0~; then
+            echo "skyctl: this box still has the package rustflare $old (the old name). Install SkyCtl 0.26 first (it moves the settings and the account), then this version:" >&2
+            echo "skyctl: https://skyctl-space.github.io/skyctl/guide/updating/ ; nothing was changed." >&2
+            exit 1
         fi
     fi
     ;;

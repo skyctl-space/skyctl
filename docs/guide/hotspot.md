@@ -15,7 +15,7 @@ Out in a field there may be no Wi-Fi. `skyctl-hotspot` turns the Pi into a Wi-Fi
 sudo skyctl-hotspot create --ssid SkyCtl --password 'a long password'   # password >= 8 characters; omit it to get a random one
 ```
 
-A hotspot you made before the program was renamed keeps its profile `RustFlare-hotspot` and its network name (your phone has it saved): `skyctl-hotspot` finds and uses it, so there is nothing to redo. <!-- rustflare-legacy --> A new hotspot is called `SkyCtl-<name of the Pi>` unless you give `--ssid`.
+A hotspot you made before the program was renamed (up to 0.26 the program found it by itself) is profile `RustFlare-hotspot`: to keep using it and its network name (your phone has it saved), give its name each time, `sudo SKYCTL_HOTSPOT_PROFILE=RustFlare-hotspot skyctl-hotspot up --yes`, or run `create` again with the same `--ssid`. <!-- rustflare-legacy --> A new hotspot is called `SkyCtl-<name of the Pi>` unless you give `--ssid`.
 
 This only defines the profile (WPA2, `10.42.0.1` for the Pi, addresses for phones from NetworkManager's built-in DHCP). Nothing is switched on.
 

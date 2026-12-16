@@ -30,7 +30,7 @@
 
 ### Names from before the rename
 
-The program was called RustFlare up to version 0.24 and its settings began with `RUSTFLARE_`. Until version 0.27 every `RUSTFLARE_X` that has no `SKYCTL_X` still works: the program reads it as `SKYCTL_X`, writes one line in the log ("RUSTFLARE_BIND is deprecated, use SKYCTL_BIND (supported until 0.27)") and shows one notice in the status bar. When both are set, the `SKYCTL_` one wins. The package copies the lines of an edited `/etc/default/rustflare` to `/etc/default/skyctl` under the new names, and keeps the old file as `/etc/default/rustflare.migrated-to-skyctl`. The settings file `rustflare.json` is copied to `skyctl.json` on the first start (the old file stays, so going back to the old package finds it). See [Updating](../guide/updating.md#moving-from-rustflare). <!-- rustflare-legacy -->
+The program was called RustFlare up to version 0.24 and its settings began with `RUSTFLARE_`. Since version 0.27 those names are not read at all, and neither is `/etc/default/rustflare`: use the `SKYCTL_` name. (The package of 0.25 and 0.26 had already copied the lines of an edited `/etc/default/rustflare` to `/etc/default/skyctl`.) See [Updating](../guide/updating.md#coming-from-rustflare-024-or-older). <!-- rustflare-legacy -->
 
 ## Helper commands
 

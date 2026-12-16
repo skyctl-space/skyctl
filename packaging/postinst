@@ -2,99 +2,6 @@
 set -e
 case "$1" in
 configure)
-    MIGRATED=0
-    RENAME_FAILED=0
-    # the apt line a person who follows the manual's recipe gets from the migration below (the address changes with the move of the repository)
-    NEW_SOURCE_URL="https://skyctl-space.github.io/skyctl"
-    # rustflare-legacy:begin
-    # ---- Coming from the package of the old name (RustFlare, up to 0.24), ADR 0059. Every step is safe to run twice and does nothing on a fresh install.
-    # The units of the old name must not be running while the account and the folders change names. (The transitional package, or the old prerm when
-    # apt deconfigures it, stopped them already; this is for a person who installed this package by hand over a running old one.)
-    for u in rustflare-stack rustflare-diag-watch rustflare; do
-        [ -e "/lib/systemd/system/$u.service" ] || [ -e "/etc/systemd/system/$u.service" ] || [ -e "/etc/systemd/system/multi-user.target.wants/$u.service" ] || continue
-        systemctl stop "$u.service" >/dev/null 2>&1 || true
-    done
-    # 1. The service account keeps its number and changes its name, so every file it owns (here and on the capture drive) stays its own.
-    if getent passwd rustflare >/dev/null && ! getent passwd skyctl >/dev/null; then
-        if usermod -l skyctl -d /var/lib/skyctl -c "SkyCtl" rustflare; then
-            MIGRATED=1
-            if getent group rustflare >/dev/null && ! getent group skyctl >/dev/null; then
-                groupmod -n skyctl rustflare || echo "skyctl: the group rustflare could not be renamed; the account was." >&2
-            fi
-            echo "skyctl: the service account rustflare was renamed to skyctl (same user number, so the files stay yours)." >&2
-        else
-            RENAME_FAILED=1
-            echo "skyctl: the service account rustflare could not be renamed (is a process of it still running?); a new account skyctl is made and the folders are handed to it." >&2
-        fi
-    fi
-    # 2. The settings folder (and the diagnostic bundles) move once; a link at the old path keeps an absolute path saved in the settings working.
-    # (systemd's StateDirectory= of the new unit is the real folder; the link is only for people and for the saved paths.)
-    for pair in "rustflare:skyctl" "rustflare-diag:skyctl-diag"; do
-        old="/var/lib/${pair%%:*}"; new="/var/lib/${pair##*:}"
-        if [ -d "$old" ] && [ ! -L "$old" ] && [ ! -e "$new" ]; then
-            mv "$old" "$new"
-            ln -s "$new" "$old"
-            MIGRATED=1
-            echo "skyctl: $old moved to $new (a link is left at the old path)." >&2
-        elif [ -d "$old" ] && [ ! -L "$old" ] && [ -d "$new" ]; then
-            echo "skyctl: both $old and $new exist; nothing was moved (see the manual, Updating)." >&2
-        fi
-    done
-    if [ "$MIGRATED" = 1 ] && [ -d /var/lib/skyctl ]; then
-        printf 'migrated from the package rustflare by skyctl %s on %s\n' "${2:-?}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /var/lib/skyctl/.migrated-from-rustflare
-    fi
-    # 3. Drop-ins the person or `rustflare-user` made (the account the service runs as, the core pinning): copied, the old folders left alone (inert without the old units).
-    for pair in "rustflare.service.d:skyctl.service.d" "rustflare-stack.service.d:skyctl-stack.service.d"; do
-        old="/etc/systemd/system/${pair%%:*}"; new="/etc/systemd/system/${pair##*:}"
-        [ -d "$old" ] || continue
-        mkdir -p "$new"
-        for f in "$old"/*.conf; do
-            [ -e "$f" ] || continue
-            [ -e "$new/$(basename "$f")" ] && continue
-            sed -e 's/^User=rustflare$/User=skyctl/' -e 's/^Group=rustflare$/Group=skyctl/' "$f" > "$new/$(basename "$f")"
-            echo "skyctl: copied $f to $new/ ." >&2
-            MIGRATED=1
-        done
-    done
-    # 4. The settings file of the old name (/etc/default/rustflare, if the person edited it: dpkg removes an unmodified one, and sets an edited one aside as
-    # .dpkg-bak when the old package becomes the transitional one): its active lines are added to /etc/default/skyctl under the new names, and the old file
-    # is kept as /etc/default/rustflare.migrated-to-skyctl (not deleted: a way back needs it). The unit reads the old name's file too until then, and the
-    # program accepts the old names until 0.27 whatever happens here.
-    OLD_DEFAULTS=""
-    for f in /etc/default/rustflare /etc/default/rustflare.dpkg-bak; do
-        if [ -f "$f" ]; then OLD_DEFAULTS="$f"; break; fi
-    done
-    if [ -n "$OLD_DEFAULTS" ]; then
-        if ! grep -q 'migrated from /etc/default/rustflare' /etc/default/skyctl 2>/dev/null; then
-            LINES=$(sed -n -e 's/^[[:space:]]*RUSTFLARE_\([A-Za-z0-9_]*=.*\)$/SKYCTL_\1/p' "$OLD_DEFAULTS" | sed -e 's#/var/lib/rustflare#/var/lib/skyctl#g')
-            if [ -n "$LINES" ]; then
-                { printf '\n# --- migrated from /etc/default/rustflare by the package (ADR 0059) ---\n'; printf '%s\n' "$LINES"; } >> /etc/default/skyctl
-                echo "skyctl: the settings of /etc/default/rustflare were added to /etc/default/skyctl." >&2
-            fi
-        fi
-        mv "$OLD_DEFAULTS" /etc/default/rustflare.migrated-to-skyctl
-        MIGRATED=1
-    fi
-    # 5. The old polkit rules (the stack, power-off and diagnostics ones), the old unit links and the journal setting: the new ones are written below / shipped.
-    rm -f /etc/polkit-1/rules.d/50-rustflare-stack.rules /etc/polkit-1/rules.d/50-rustflare-poweroff.rules /etc/polkit-1/rules.d/50-rustflare-diag.rules
-    if [ -f /etc/systemd/journald.conf.d/50-rustflare-persistent-journal.conf ] \
-       && cmp -s /etc/systemd/journald.conf.d/50-rustflare-persistent-journal.conf /etc/systemd/journald.conf.d/50-skyctl-persistent-journal.conf; then
-        rm -f /etc/systemd/journald.conf.d/50-rustflare-persistent-journal.conf
-    fi
-    # 6. The apt source: exactly the line the manual published is replaced (signed by the key that now ships in this package); anything else is the person's own.
-    OLD_SOURCE_URL="https://ddompe.github.io/rustflare" # rustflare-legacy: the address the old manual published, kept when the new one changes
-    if [ -f /etc/apt/sources.list.d/rustflare.list ] && [ ! -e /etc/apt/sources.list.d/skyctl.list ]; then
-        if [ "$(grep -v '^[[:space:]]*#' /etc/apt/sources.list.d/rustflare.list | grep -c .)" = 1 ] \
-           && grep -Eq "^deb \[signed-by=/usr/share/keyrings/rustflare\.gpg( arch=[a-z0-9]+)?\] ${OLD_SOURCE_URL} stable main$" /etc/apt/sources.list.d/rustflare.list; then
-            cp /etc/apt/sources.list.d/rustflare.list /etc/apt/sources.list.d/rustflare.list.bak
-            echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] ${NEW_SOURCE_URL} stable main" > /etc/apt/sources.list.d/skyctl.list
-            rm -f /etc/apt/sources.list.d/rustflare.list
-            echo "skyctl: the apt source rustflare.list became skyctl.list (a copy is in rustflare.list.bak)." >&2
-        else
-            echo "skyctl: /etc/apt/sources.list.d/rustflare.list was changed by hand and is left as it is; see the manual (Updating) for the new line." >&2
-        fi
-    fi
-    # rustflare-legacy:end
     # The old default of /etc/default/skyctl (an active SKYCTL_BIND=0.0.0.0:8080, written by old packages and kept by dpkg as a conffile) would stop the box
     # from taking port 80: an explicit SKYCTL_BIND wins (ADR 0063, addendum). Only that exact old default is commented out, once; any other value is the
     # person's choice. Never fails the install. scripts/test-postinst-bind-migration.sh extracts this function and tests it.
@@ -103,7 +10,7 @@ configure)
         f="${1:-/etc/default/skyctl}"
         [ -f "$f" ] || return 0
         grep -q 'commented out by the package: this was the old default' "$f" 2>/dev/null && return 0
-        active=$(grep -c -E '^[[:space:]]*(SKYCTL|RUSTFLARE)_BIND[[:space:]]*=' "$f" 2>/dev/null || true) # rustflare-legacy: an old-name bind line is a person's choice too
+        active=$(grep -c -E '^[[:space:]]*SKYCTL_BIND[[:space:]]*=' "$f" 2>/dev/null || true)
         old=$(grep -c -E "^[[:space:]]*SKYCTL_BIND[[:space:]]*=[[:space:]]*[\"']?0\\.0\\.0\\.0:8080[\"']?[[:space:]]*\$" "$f" 2>/dev/null || true)
         [ "${old:-0}" -ge 1 ] && [ "${old:-0}" = "${active:-0}" ] || return 0
         tmp=$(mktemp "${f}.XXXXXX") || return 0
@@ -129,11 +36,9 @@ configure)
         getent group "$g" >/dev/null && adduser --quiet skyctl "$g" || true
     done
     install -d -o skyctl -g skyctl -m 0755 /var/lib/skyctl /var/lib/skyctl/captures
-    # a folder that was moved (or that this script made) belongs to the account, whatever number it had before
-    if [ "$RENAME_FAILED" = 1 ]; then chown -R skyctl:skyctl /var/lib/skyctl 2>/dev/null || true; fi
     # First install via `sudo apt install`: run as the person installing, so USB drives that the desktop
-    # auto-mounts for that login are writable. Not applied again on upgrades or unattended updates, nor when this is the move from the old package.
-    if [ "$MIGRATED" = 0 ] && [ ! -e /etc/systemd/system/skyctl.service.d/user.conf ] && [ -n "${SUDO_USER:-}" ] \
+    # auto-mounts for that login are writable. Not applied again on upgrades or unattended updates.
+    if [ ! -e /etc/systemd/system/skyctl.service.d/user.conf ] && [ -n "${SUDO_USER:-}" ] \
        && [ "$SUDO_USER" != root ] && [ "$(id -u "$SUDO_USER" 2>/dev/null || echo 0)" -ge 1000 ]; then
         /usr/bin/skyctl-user --no-restart "$SUDO_USER" || true
     fi
@@ -238,16 +143,7 @@ RULE
     # `sudo skyctl-server --reset-password` (a lost password, ADR 0066) works from any folder
     ln -sf /opt/skyctl/skyctl-server /usr/bin/skyctl-server
     systemctl daemon-reload || true
-    # A person who had switched the old service off (and left its crash recorder on) keeps it off: the old package's units were marked by the
-    # preinst. Everyone else, and every fresh install, gets it switched on.
-    DISABLED_BEFORE=0
-    if [ -e /run/skyctl-migration/was-disabled ]; then
-        DISABLED_BEFORE=1
-        echo "skyctl: the old service was switched off, so skyctl.service is left switched off too (sudo systemctl enable --now skyctl to start it)." >&2
-        rm -f /run/skyctl-migration/was-disabled
-    else
-        systemctl enable skyctl.service >/dev/null 2>&1 || true
-    fi
+    systemctl enable skyctl.service >/dev/null 2>&1 || true
     # the crash recorder: it keeps evidence when the app ends, for the Send diagnostics file; almost no load
     systemctl enable skyctl-diag-watch.service >/dev/null 2>&1 || true
     # the stacker is always ready: it waits at the lowest priority and only touches recordings the recorder has marked finished
@@ -267,8 +163,8 @@ RULE
     if [ ! -e /opt/skyctl/lib/libqhyccd.so ] && grep -qsx 1618 /sys/bus/usb/devices/*/idVendor && ! ldconfig -p 2>/dev/null | grep -q 'libqhyccd\.so' && [ -z "${SKYCTL_QHY_LIB:-}" ]; then
         echo "skyctl: a QHY device (USB vendor 1618) is plugged in but this package has no libqhyccd for this computer. Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libqhy. Other systems: QHY's SDK for Linux and SKYCTL_QHY_LIB (see the manual, Hardware: QHY). Do not run the install.sh of QHY's SDK. Then: sudo systemctl restart skyctl." >&2
     fi
-    # restart (not start) so an upgrade runs the new binary; a service that was switched off is not started
-    [ "$DISABLED_BEFORE" = 1 ] || systemctl restart skyctl.service || true
+    # restart (not start) so an upgrade runs the new binary
+    systemctl restart skyctl.service || true
     systemctl restart skyctl-stack.service || true
     systemctl restart skyctl-diag-watch.service >/dev/null 2>&1 || true
     ;;

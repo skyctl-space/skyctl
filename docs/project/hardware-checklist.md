@@ -2,20 +2,6 @@
 
 Everything below was built and tested on the simulators; each item needs the real device. The version on the Pi is shown at the right of the status bar (or `dpkg -s skyctl`); the software at the time of writing is `0.8.2`. Tick off an item, then close its GitHub issue.
 
-<!-- rustflare-legacy:begin -->
-## The move from RustFlare to SkyCtl ([ADR 0059](../adr/0059-rename-to-skyctl-and-move-to-the-skyctl-space-organization.md)), first on the owner's Pi
-
-The package scripts are tested in clean containers with a stand-in for `systemctl` (the CI job *Upgrade from RustFlare 0.24.0*); a real systemd and a real box have not run them. Before and after, with no recording running and the mount at home or parked:
-
-- [ ] Before: `systemctl show rustflare -p User`, `ls /etc/systemd/system/rustflare*.d/ /etc/apt/sources.list.d/`, `sudo cat /etc/default/rustflare | grep -v '^#'`; a backup `sudo tar czf ~/pre-skyctl.tgz --exclude=rustflare/captures -C /var/lib rustflare /etc/default/rustflare /etc/systemd/system/rustflare*.d`, copied to the Mac. <!-- rustflare-legacy -->
-- [ ] Install the new `skyctl` package and the transitional `rustflare` package together (`scripts/pi-deploy.sh` does both).
-- [ ] `systemctl is-active skyctl skyctl-stack skyctl-diag-watch`; `systemctl show skyctl -p User` is the login it was; `ls -l /var/lib/rustflare` is a link; no `50-rustflare-*.rules` in `/etc/polkit-1/rules.d/` (`ls /etc/polkit-1/rules.d/ | grep -c rustflare` gives 0). <!-- rustflare-legacy -->
-- [ ] **systemd accepts the moved folder and the copied drop-ins** (the one thing the containers cannot show); the status shows the drive selected, the new version, the camera and the mount reconnecting; the guiding calibration is offered on connect (the notice "restored"); the pointing offset is there; the power-off switch shows in Record (the new polkit rule); the stacker is running.
-- [ ] The log has no `RUSTFLARE_` deprecation line if `/etc/default/skyctl` was migrated, and one status-bar notice if a `RUSTFLARE_` name is still set; the browser asks for the password once more.
-- [ ] The session log is switched on again (it resets on a restart); tracking and guiding start again by themselves; a paused burst sequence does not.
-- [ ] The way back (the recipe in [Updating](../guide/updating.md#moving-from-rustflare)) on a spare box or a copy of the backup.
-<!-- rustflare-legacy:end -->
-
 ## Controls on the picture ([ADR 0028](../adr/0028-controls-on-the-picture.md))
 
 - [ ] **Slew** pad on a real mount (HAE69C, AM3, OnStep): hold N, S, E, W on a phone, release stops each move; closing the pad while held stops it; STOP; the speed list is the mount's; the arrow keys on a computer

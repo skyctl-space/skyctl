@@ -19,12 +19,6 @@ STATE="$(pi_status | python3 -c 'import sys,json; print(json.load(sys.stdin)["ca
 echo "capture state on the Pi: $STATE"
 if [ "$STATE" = unknown ] && [ "$FORCE" != 1 ]; then echo "cannot read the capture state on the Pi (does the box answer, and may this user read /var/lib/skyctl/local-read-token with sudo?): fix that, or use --force (which also skips the recording guard)" >&2; exit 1; fi
 if [ "$STATE" != "idle" ] && [ "$FORCE" != 1 ]; then echo "not idle: stop the recording first, or use --force" >&2; exit 1; fi
-# rustflare-legacy:begin
-# A box that still has the package of the old name needs the transitional package of that name in the same apt call (until 0.27; ADR 0059): it carries the
-# old command names and stops the old units, and without it apt would offer to remove the old package instead
-OLD_DEB="$(ls -t dist/rustflare_*_all.deb 2>/dev/null | head -1 || true)"
-# rustflare-legacy:end
 scp -q "$DEB" "$HOST:/tmp/sc.deb"
-[ -n "$OLD_DEB" ] && scp -q "$OLD_DEB" "$HOST:/tmp/sc-transitional.deb"
-ssh "$HOST" 'sudo apt-get install -y --allow-downgrades -o Dpkg::Options::=--force-confold /tmp/sc.deb $(ls /tmp/sc-transitional.deb 2>/dev/null) 2>&1 | tail -2; rm -f /tmp/sc.deb /tmp/sc-transitional.deb; sleep 8; systemctl is-active skyctl'
+ssh "$HOST" 'sudo apt-get install -y --allow-downgrades -o Dpkg::Options::=--force-confold /tmp/sc.deb 2>&1 | tail -2; rm -f /tmp/sc.deb; sleep 8; systemctl is-active skyctl'
 pi_status | python3 -c 'import sys,json; d=json.load(sys.stdin); print("camera:", d["camera"] and d["camera"]["name"], "| mount:", d["mount"] and d["mount"]["info"])' || echo "(the box did not answer after the install: see journalctl -u skyctl)"
