@@ -1,0 +1,15 @@
+[package]
+name = "skyctl-sky"
+description = "Sky maths for the planetarium: apparent place of date, alt/az, rise, transit and set, twilight, dark window, separation. Pure, no I/O."
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# The Sun, the Moon and the planets are the existing ones (one model of where they are); see README.md "Dependencies".
+skyctl-tracking.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
