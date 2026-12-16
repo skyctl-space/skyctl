@@ -180,16 +180,16 @@ impl Engine {
         // the object has to be in the picture, and on the optical axis (the middle of the sensor: a region of interest is not the axis)
         let loc_pos = if centred {
             // what the person says is the Moon's centre: the middle of the frame (with a region of interest that is not the optical axis: the correction below handles it)
-            let cam = self.status.camera.as_ref().ok_or("no camera open")?;
+            let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
             Vec2::new(cam.width as f64 / 2.0, cam.height as f64 / 2.0)
         } else {
-            self.status.sun.ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?.pos
+            self.out.status.sun.ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?.pos
         };
         let g = self.region_geometry().ok_or("no camera open")?;
         let (sw, sh) = (g.sensor_w, g.sensor_h);
         let p = g.to_sensor(loc_pos);
         let off_px = ((p.x - sw / 2.0).powi(2) + (p.y - sh / 2.0).powi(2)).sqrt();
-        let off_arcmin = self.status.optics.scale_arcsec_per_px.map(|a| off_px * a / 60.0);
+        let off_arcmin = self.out.status.optics.scale_arcsec_per_px.map(|a| off_px * a / 60.0);
         let (mut ra, mut dec) = (ra, dec);
         let mut off_centre: Option<f64> = None; // degrees the sync was corrected by for an object off the axis
         if off_px > 0.08 * sw.min(sh) {
@@ -326,7 +326,7 @@ impl Engine {
     }
     pub(super) fn cmd_start_tracking(&mut self, mode: String, x: Option<f64>, y: Option<f64>, radius: Option<f64>) -> Reply {
         self.require_not_flats()?;
-        let f = self.last_frame.as_ref().ok_or("no frame received yet")?;
+        let f = self.cam.last_frame.as_ref().ok_or("no frame received yet")?;
         let t = match mode.as_str() {
             "sun_disc" => Tracker::sun_disc(f),
             "limb" => Tracker::limb(f, radius.or(self.radius_hint())),
@@ -340,7 +340,7 @@ impl Engine {
         self.tracker = Some(t);
         self.sun_model.reset();
         self.eclipse.occluder.reset();
-        self.status.occluder = None; // the tracker's circle starts the model afresh
+        self.out.status.occluder = None; // the tracker's circle starts the model afresh
         self.lost = false;
         Ok(json!({}))
     }
@@ -348,7 +348,7 @@ impl Engine {
         self.clear_resume();
         self.stop_guiding_quietly();
         self.tracker = None;
-        self.status.tracking = None;
+        self.out.status.tracking = None;
         Ok(json!({}))
     }
     pub(super) fn cmd_calibrate(&mut self) -> Reply {
@@ -364,12 +364,12 @@ impl Engine {
             return Err(crate::msg::keyed("error.the_tracking_rate_of_this_mount_is_not_known", &[]));
         }
         let pos = if center {
-            let f = self.last_frame.as_ref().ok_or("no frame received yet")?;
+            let f = self.cam.last_frame.as_ref().ok_or("no frame received yet")?;
             Vec2::new(f.width as f64 / 2.0, f.height as f64 / 2.0)
         } else {
             self.tracker.as_ref().unwrap().position().pos
         };
-        self.status.guiding.target = Some((pos.x, pos.y));
+        self.out.status.guiding.target = Some((pos.x, pos.y));
         self.gdiag.clear();
         let (q, ctx) = (self.guide_quality(), self.guide_mount_context());
         self.event("guiding_start", json!({ "target": [pos.x, pos.y], "centred": center, "quality": q, "mount": ctx,
@@ -402,14 +402,14 @@ impl Engine {
     pub(super) fn cmd_connect_mount(&mut self, driver: String, device: Option<String>) -> Reply {
         self.connect_mount(&driver, device.as_deref())?;
         if driver != "simulator" {
-            self.startup.mount = Some((driver, device));
+            self.cam.startup.mount = Some((driver, device));
             self.save_startup();
         }
         Ok(json!({}))
     }
     pub(super) fn cmd_disconnect_mount(&mut self) -> Reply {
         self.disconnect_mount();
-        self.startup.mount = None;
+        self.cam.startup.mount = None;
         self.save_startup();
         Ok(json!({}))
     }
@@ -429,7 +429,7 @@ impl Engine {
     pub(super) fn cmd_sync_site_time(&mut self) -> Reply {
         self.sync_site_time_now(false)?;
         self.publish();
-        Ok(json!({ "site_time": self.status.mount.as_ref().and_then(|m| m.site_time.clone()) }))
+        Ok(json!({ "site_time": self.out.status.mount.as_ref().and_then(|m| m.site_time.clone()) }))
     }
     pub(super) fn cmd_set_auto_site_sync(&mut self, enabled: bool) -> Reply {
         crate::config::set(self.storage.config_file(), "auto_sync_site_time", json!(enabled))?;

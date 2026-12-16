@@ -6,8 +6,8 @@ impl Engine {
             self.eclipse.mode = match m.as_str() { "auto" => "auto", "off" => "off", "force" => "force", _ => return Err(crate::msg::keyed("error.the_eclipse_mode_is_auto_off", &[])) };
             self.eclipse.occluder.reset();
             self.eclipse.occluder.set_force(self.eclipse.mode == "force");
-            self.status.occluder = None;
-            self.status.eclipse = None;
+            self.out.status.occluder = None;
+            self.out.status.eclipse = None;
         }
         if let Some(t) = trace { self.eclipse.trace = t; }
         crate::config::set(self.storage.config_file(), "eclipse", json!({ "mode": self.eclipse.mode, "trace": self.eclipse.trace }))?;
@@ -25,7 +25,7 @@ impl Engine {
             }
             "start" => {
                 if self.eclipse.rehearsal.is_some() { return Err(crate::msg::keyed("error.a_rehearsal_is_already_running_stop", &[])); }
-                if !self.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") {
+                if !self.out.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") {
                     return Err(crate::msg::keyed("error.a_rehearsal_drives_the_simulated_camera", &[]));
                 }
                 let mode: &'static str = match mode.as_deref() { None | Some("total") => "total", Some("partial") => "partial", Some("annular") => "annular", _ => return Err(crate::msg::keyed("error.the_mode_is_total_annular_or", &[])) };
@@ -47,7 +47,7 @@ impl Engine {
                     }
                     (REH_PARTIAL_S, 0.5 * (lo + hi), None, Some(d))
                 };
-                let cam = self.camera.as_mut().ok_or("no camera open")?;
+                let cam = self.cam.camera.as_mut().ok_or("no camera open")?;
                 cam.set_control("sim_eclipse_miss", miss).map_err(s)?;
                 cam.set_control("sim_moon_ratio", ratio).map_err(s)?;
                 cam.set_control("sim_eclipse", 0.0).map_err(s)?;

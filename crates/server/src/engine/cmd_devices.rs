@@ -3,7 +3,7 @@ use super::*;
 impl Engine {
     pub(super) fn cmd_list_cameras(&mut self) -> Reply {
         let mut list = vec![];
-        for d in &self.drivers {
+        for d in &self.cam.drivers {
             match d.enumerate() {
                 Ok(c) => list.extend(c),
                 Err(e) => log::warn!("driver {}: {e}", d.name()),
@@ -15,11 +15,11 @@ impl Engine {
         self.require_idle()?;
         self.open_camera(&driver, &id)?;
         // opened by hand: the count of empty openings starts again, and reconnecting by itself is allowed again
-        self.empty_opens = 0;
-        self.camera_gave_up = false;
-        self.status.camera_gave_up = None;
+        self.cam.empty_opens = 0;
+        self.cam.camera_gave_up = false;
+        self.out.status.camera_gave_up = None;
         if driver != "simulator" {
-            self.startup.camera = Some((driver, id));
+            self.cam.startup.camera = Some((driver, id));
             self.save_startup();
         }
         Ok(json!({}))
@@ -27,7 +27,7 @@ impl Engine {
     pub(super) fn cmd_close_camera(&mut self) -> Reply {
         self.require_idle()?;
         self.close_camera();
-        self.startup.camera = None; // closing on purpose: do not reopen it by itself
+        self.cam.startup.camera = None; // closing on purpose: do not reopen it by itself
         self.save_startup();
         Ok(json!({}))
     }
@@ -36,7 +36,7 @@ impl Engine {
         if matches!(id.as_str(), CTRL_EXPOSURE_US | "gain" | "offset" | "high_bit_depth") {
             self.require_not_calibrating()?;
         }
-        let cam = self.camera.as_mut().ok_or("no camera open")?;
+        let cam = self.cam.camera.as_mut().ok_or("no camera open")?;
         cam.set_control(&id, value).map_err(s)?;
         if id == CTRL_EXPOSURE_US || id == "gain" {
             // The darkness tests keep their references across a change: they are held per unit of sensitivity (exposure times gain) and
@@ -45,27 +45,27 @@ impl Engine {
             // and the tracker then took the corona for the Sun (found by the exposure-change eclipse test, issue #134).
             self.last_exposure_change = Instant::now();
         }
-        if let Some(c) = self.status.camera.as_mut().and_then(|c| c.controls.iter_mut().find(|c| c.id == id)) {
+        if let Some(c) = self.out.status.camera.as_mut().and_then(|c| c.controls.iter_mut().find(|c| c.id == id)) {
             c.value = value.clamp(c.min, c.max);
         }
         if !id.starts_with("sim_") {
-            if let Some(cs) = self.status.camera.as_ref() {
+            if let Some(cs) = self.out.status.camera.as_ref() {
                 let key = format!("{}/{}", cs.driver, cs.id);
-                let entry = self.camera_controls.entry(key).or_insert_with(|| json!({}));
+                let entry = self.cam.controls.entry(key).or_insert_with(|| json!({}));
                 if let Some(o) = entry.as_object_mut() {
                     o.insert(id.clone(), json!(value.clamp(cs.controls.iter().find(|c| c.id == id).map_or(f64::MIN, |c| c.min), cs.controls.iter().find(|c| c.id == id).map_or(f64::MAX, |c| c.max))));
                 }
-                self.controls_dirty = Some(Instant::now()); // written to disk a moment later, not per slider tick
+                self.cam.controls_dirty = Some(Instant::now()); // written to disk a moment later, not per slider tick
             }
         }
         Ok(json!({}))
     }
     pub(super) fn cmd_set_cooler(&mut self, req: skyctl_core::CoolerRequest) -> Reply {
-        let cam = self.camera.as_mut().ok_or("no camera open")?;
+        let cam = self.cam.camera.as_mut().ok_or("no camera open")?;
         cam.cooler().ok_or("this camera has no cooler")?;
         let temp = cam.temperature_c();
         cam.set_cooler(&req).map_err(s)?;
-        if let Some(c) = self.status.camera.as_mut() { c.temperature_c = temp.or(c.temperature_c); }
+        if let Some(c) = self.out.status.camera.as_mut() { c.temperature_c = temp.or(c.temperature_c); }
         self.refresh_cooler();
         self.remember_cooler();
         Ok(json!({}))
@@ -73,7 +73,7 @@ impl Engine {
     pub(super) fn cmd_set_roi(&mut self, fraction: Option<f64>, region: Option<skyctl_core::Roi>) -> Reply {
         self.require_idle()?;
         self.require_not_flats()?;
-        let cam = self.camera.as_mut().ok_or("no camera open")?;
+        let cam = self.cam.camera.as_mut().ok_or("no camera open")?;
         let sensor = cam.sensor_size().ok_or("this camera cannot report its sensor size, so a region of interest is not available")?;
         let want = match (fraction, region) {
             (_, Some(r)) => r,
@@ -92,17 +92,17 @@ impl Engine {
         self.tracker = None;
         self.sun_model.reset();
         self.eclipse.occluder.reset();
-        self.status.occluder = None;
-        self.status.tracking = None;
-        self.status.sun = None;
-        self.last_frame = None;
+        self.out.status.occluder = None;
+        self.out.status.tracking = None;
+        self.out.status.sun = None;
+        self.cam.last_frame = None;
         self.refresh_roi();
         Ok(json!({ "width": roi.width, "height": roi.height, "x": roi.x, "y": roi.y }))
     }
     pub(super) fn cmd_set_binning(&mut self, bin: u32) -> Reply {
         self.require_idle()?;
         self.require_not_flats()?;
-        let cam = self.camera.as_mut().ok_or("no camera open")?;
+        let cam = self.cam.camera.as_mut().ok_or("no camera open")?;
         if cam.binning() == bin { return Ok(json!({ "binning": bin })); }
         cam.set_binning(bin).map_err(s)?;
         let (modes, bayer) = (cam.binning_modes(), cam.bayer().map(|b| b.name()));
@@ -111,11 +111,11 @@ impl Engine {
         self.tracker = None;
         self.sun_model.reset();
         self.eclipse.occluder.reset();
-        self.status.occluder = None;
-        self.status.tracking = None;
-        self.status.sun = None;
-        self.last_frame = None;
-        if let Some(c) = self.status.camera.as_mut() { c.binning = bin; c.binning_modes = modes; c.bayer = bayer; c.width = 0; c.height = 0; }
+        self.out.status.occluder = None;
+        self.out.status.tracking = None;
+        self.out.status.sun = None;
+        self.cam.last_frame = None;
+        if let Some(c) = self.out.status.camera.as_mut() { c.binning = bin; c.binning_modes = modes; c.bayer = bayer; c.width = 0; c.height = 0; }
         self.refresh_roi();
         self.event("binning", json!({ "binning": bin }));
         self.load_calibration_for_camera();
@@ -125,7 +125,7 @@ impl Engine {
     pub(super) fn cmd_set_read_mode(&mut self, index: usize) -> Reply {
         self.require_idle()?;
         self.require_not_flats()?;
-        let cam = self.camera.as_mut().ok_or("no camera open")?;
+        let cam = self.cam.camera.as_mut().ok_or("no camera open")?;
         if cam.read_modes().len() < 2 {
             return Err(crate::msg::keyed("error.this_camera_has_no_read_mode_to", &[]));
         }
@@ -139,17 +139,17 @@ impl Engine {
         self.tracker = None;
         self.sun_model.reset();
         self.eclipse.occluder.reset();
-        self.status.occluder = None;
-        self.status.tracking = None;
-        self.status.sun = None;
-        self.last_frame = None;
-        if let Some(c) = self.status.camera.as_mut() { c.controls = controls; c.choices = choices; c.binning = 1; c.binning_modes = modes; c.bayer = bayer; c.width = 0; c.height = 0; }
-        if let Some(cs) = self.status.camera.as_ref() {
+        self.out.status.occluder = None;
+        self.out.status.tracking = None;
+        self.out.status.sun = None;
+        self.cam.last_frame = None;
+        if let Some(c) = self.out.status.camera.as_mut() { c.controls = controls; c.choices = choices; c.binning = 1; c.binning_modes = modes; c.bayer = bayer; c.width = 0; c.height = 0; }
+        if let Some(cs) = self.out.status.camera.as_ref() {
             let key = format!("{}/{}", cs.driver, cs.id);
-            if let Some(o) = self.camera_controls.entry(key).or_insert_with(|| json!({})).as_object_mut() {
+            if let Some(o) = self.cam.controls.entry(key).or_insert_with(|| json!({})).as_object_mut() {
                 o.insert(READ_MODE_KEY.into(), json!(index));
             }
-            self.controls_dirty = Some(Instant::now());
+            self.cam.controls_dirty = Some(Instant::now());
         }
         self.refresh_roi();
         self.event("read_mode", json!({ "read_mode": index, "name": name }));
@@ -171,25 +171,25 @@ impl Engine {
         self.close_focuser();
         self.open_focuser(&driver, &id)?;
         if driver != "simulator" {
-            self.startup.focuser = Some((driver, id));
+            self.cam.startup.focuser = Some((driver, id));
             self.save_startup();
         }
         Ok(json!({}))
     }
     pub(super) fn cmd_close_focuser(&mut self) -> Reply {
         self.close_focuser();
-        self.startup.focuser = None; // closing on purpose: do not reopen it by itself
+        self.cam.startup.focuser = None; // closing on purpose: do not reopen it by itself
         self.save_startup();
         Ok(json!({}))
     }
     pub(super) fn cmd_focuser_save_position(&mut self) -> Reply {
-        let name = self.setups.active.clone().ok_or("no optical setup is active: choose or save one first (More, Optical setup)")?;
+        let name = self.cam.setups.active.clone().ok_or("no optical setup is active: choose or save one first (More, Optical setup)")?;
         let f = self.focus.focuser.as_mut().ok_or("no focuser open")?;
         let pos = f.dev.state().map_err(s)?.position;
-        let mut next = self.setups.clone();
+        let mut next = self.cam.setups.clone();
         next.set_focuser_position(&name, pos)?;
         next.persist(self.storage.config_file())?;
-        self.setups = next;
+        self.cam.setups = next;
         self.event("focuser_position_saved", json!({ "setup": name, "position": pos }));
         self.refresh_focuser_status();
         self.publish();
@@ -198,7 +198,7 @@ impl Engine {
     pub(super) fn cmd_autofocus_start(&mut self, span: Option<u32>, points: Option<u32>, bursts: Option<u32>) -> Reply {
         self.require_no_recording("autofocus does not start")?;
         if self.focus.autofocus.is_some() { return Err(crate::msg::keyed("error.autofocus_is_already_running", &[])); }
-        if self.camera.is_none() { return Err(crate::msg::keyed("error.no_camera_open_autofocus_judges_the", &[])); }
+        if self.cam.camera.is_none() { return Err(crate::msg::keyed("error.no_camera_open_autofocus_judges_the", &[])); }
         let f = self.focus.focuser.as_mut().ok_or("no focuser open")?;
         if f.state.hand_control { return Err(crate::msg::keyed("error.the_focuser_is_being_turned_by", &[])); }
         let span = span.unwrap_or(400).clamp(20, 5000);
@@ -216,7 +216,7 @@ impl Engine {
         if self.focus.state.is_none() {
             let now = Instant::now();
             self.focus.state = Some(FocusState { started: now, last_scored: now - Duration::from_secs(1), burst_started: now, burst: vec![], live: None, history: vec![], window: None });
-            self.status.focus = FocusStatus { enabled: true, ..Default::default() };
+            self.out.status.focus = FocusStatus { enabled: true, ..Default::default() };
         }
         self.event("autofocus_start", json!({ "from": pos, "lo": plan[0], "hi": plan[plan.len() - 1], "points": plan.len() }));
         self.focus.autofocus = Some(AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Moving, moves, points: vec![], t0: 0.0, phase_since: Instant::now(), best: None, message: "Moving to the start of the sweep".into(), bursts: bursts.map_or(AF_BURSTS, |b| (b as usize).clamp(1, 12)) });
@@ -286,16 +286,16 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_optics_sampling(&mut self, seeing: String) -> Reply {
-        let o = &self.status.optics;
-        let cam = self.status.camera.as_ref();
+        let o = &self.out.status.optics;
+        let cam = self.out.status.camera.as_ref();
         let input = crate::sampling::Input {
             focal_mm: o.effective_focal_mm,
             pixel_um: o.pixel_size_um,
             binning: o.binning.max(1),
-            aperture_mm: self.setups.active_setup().and_then(|s| s.aperture_mm),
-            profile: self.status.profile.to_string(),
+            aperture_mm: self.cam.setups.active_setup().and_then(|s| s.aperture_mm),
+            profile: self.out.status.profile.to_string(),
             frame: cam.map(|c| (c.width, c.height)),
-            target: o.target_radius_arcsec.map(|r| (match self.status.profile { "moon" => "Moon", "planet" => "planet", _ => "Sun" }.to_string(), 2.0 * r)),
+            target: o.target_radius_arcsec.map(|r| (match self.out.status.profile { "moon" => "Moon", "planet" => "planet", _ => "Sun" }.to_string(), 2.0 * r)),
             seeing,
             cameras: crate::sampling::catalogue_cameras(),
             camera_name: cam.map(|c| c.name.clone()),
@@ -304,25 +304,25 @@ impl Engine {
     }
     pub(super) fn cmd_save_setup(&mut self, name: String, body: Value) -> Reply {
         let cur = self.current_use();
-        let mut next = self.setups.clone();
+        let mut next = self.cam.setups.clone();
         let saved = next.save(&name, &body, &cur)?;
         next.persist(self.storage.config_file())?;
-        self.setups = next;
+        self.cam.setups = next;
         self.event("optics_setup_saved", json!({ "name": saved.name }));
-        Ok(json!({ "saved": saved, "active": self.setups.active, "modified": self.setups.modified(&cur) }))
+        Ok(json!({ "saved": saved, "active": self.cam.setups.active, "modified": self.cam.setups.modified(&cur) }))
     }
     pub(super) fn cmd_delete_setup(&mut self, name: String) -> Reply {
-        let mut next = self.setups.clone();
+        let mut next = self.cam.setups.clone();
         let gone = next.delete(&name)?;
         next.persist(self.storage.config_file())?;
-        self.setups = next;
+        self.cam.setups = next;
         self.event("optics_setup_deleted", json!({ "name": gone.name }));
-        Ok(json!({ "deleted": gone.name, "active": self.setups.active }))
+        Ok(json!({ "deleted": gone.name, "active": self.cam.setups.active }))
     }
     pub(super) fn cmd_set_profile(&mut self, id: String) -> Reply {
         let Some(p) = crate::status::PROFILES.iter().find(|p| **p == id).copied() else { return Err(format!("unknown profile {id} (use {})", crate::status::PROFILES.join(", "))) };
         let sun = |q: &str| q == "sun_white" || q == "sun_ha";
-        if p != self.status.profile && !(sun(p) && sun(self.status.profile)) {
+        if p != self.out.status.profile && !(sun(p) && sun(self.out.status.profile)) {
             // another target: the radius learned for the last one does not apply
             self.radius_samples.clear();
             self.measured_radius = None;
@@ -330,24 +330,24 @@ impl Engine {
                 // and so does the model's estimate: it would refuse a target of another size (the gates are fractions of the radius)
                 self.sun_model.reset();
         self.eclipse.occluder.reset();
-        self.status.occluder = None;
+        self.out.status.occluder = None;
         self.bright_ref = 0.0;
         self.good_level = None;
-                self.status.sun = None;
-                self.corona.lock().unwrap().sun = None;
+                self.out.status.sun = None;
+                self.out.corona.lock().unwrap().sun = None;
             }
         }
         if p == "other" && self.tracker.is_none() {
             // nothing is assumed about the target: the Sun's outline, mask and chips go away with the detector
             self.sun_model.reset();
         self.eclipse.occluder.reset();
-        self.status.occluder = None;
-            self.status.sun = None;
-            self.corona.lock().unwrap().sun = None;
+        self.out.status.occluder = None;
+            self.out.status.sun = None;
+            self.out.corona.lock().unwrap().sun = None;
         }
-        self.status.profile = p;
+        self.out.status.profile = p;
         self.sun_model.set_gate_floor(model_gate_floor(p));
-        self.peak_stretch.store(p == "planet", std::sync::atomic::Ordering::Relaxed);
+        self.out.peak_stretch.store(p == "planet", std::sync::atomic::Ordering::Relaxed);
         crate::config::set(self.storage.config_file(), "profile", json!(p))?;
         self.event("profile", json!({ "profile": p }));
         Ok(json!({}))
@@ -358,7 +358,7 @@ impl Engine {
             return Err(crate::msg::keyed("error.gains_must_be_between_0_25", &[]));
         }
         {
-            let mut c = self.colour.lock().unwrap();
+            let mut c = self.out.colour.lock().unwrap();
             c.mode = mode;
             c.r = r;
             c.b = b;
@@ -369,10 +369,10 @@ impl Engine {
     }
     pub(super) fn cmd_get_tags(&mut self) -> Reply {
         // the open camera and every saved setup have a tag from now on (it is given the first time a name is seen)
-        if let Some(c) = self.status.camera.as_ref().map(|c| c.name.clone()) {
+        if let Some(c) = self.out.status.camera.as_ref().map(|c| c.name.clone()) {
             self.tag("camera", &c, &crate::layout::camera_tag_base(&c));
         }
-        for name in self.setups.list.iter().map(|x| x.name.clone()).collect::<Vec<_>>() {
+        for name in self.cam.setups.list.iter().map(|x| x.name.clone()).collect::<Vec<_>>() {
             self.tag("setup", &name, &crate::layout::slug(&name, 24));
         }
         let tags = crate::config::read(self.storage.config_file()).get("tags").cloned().unwrap_or(json!({}));

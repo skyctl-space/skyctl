@@ -78,7 +78,7 @@ impl Engine {
             self.notice_key("warning", "notice.the_camera_is_back_too_late", &[]);
             return;
         }
-        if self.camera.is_none() || self.last_frame.is_none() || r.last_try.elapsed() < Duration::from_secs(2) { return; }
+        if self.cam.camera.is_none() || self.cam.last_frame.is_none() || r.last_try.elapsed() < Duration::from_secs(2) { return; }
         r.last_try = Instant::now();
         let (mode, radius, guide) = (r.mode, r.radius, r.guide);
         if self.tracker.is_none() {
@@ -140,7 +140,7 @@ impl Engine {
 
     /// While a plan is recording, says every 30 s that the app is alive (a restart much later does not resume it); `force` writes now.
     pub(super) fn touch_plan(&mut self, force: bool) {
-        if !matches!(self.job, Job::Capture(_)) || (!force && self.plan.saved.elapsed() < Duration::from_secs(30)) { return; }
+        if !matches!(self.capture.job, Job::Capture(_)) || (!force && self.plan.saved.elapsed() < Duration::from_secs(30)) { return; }
         let file = self.plan_file();
         let Some(p) = self.plan.current.as_mut() else { return };
         p.alive_unix = unix_now();
@@ -157,7 +157,7 @@ impl Engine {
     /// What the running recording is, and where its numbering carries on, for a pause: the burst that is cut off stays as it is and the next one
     /// is numbered after it. The name does not change. (`gap_s` holds the unix second of the pause until it is resumed.)
     pub(super) fn continuation(&self) -> Option<(ResumeSpec, ResumeStart)> {
-        let Job::Capture(j) = &self.job else { return None };
+        let Job::Capture(j) = &self.capture.job else { return None };
         let mut spec = self.plan.last_capture.clone()?;
         let single = matches!(&spec, ResumeSpec::Bursts { interval_s: None, .. });
         let burst_no = if single { 0 } else { j.burst_no };
@@ -216,7 +216,7 @@ impl Engine {
             self.clear_plan();
             return;
         }
-        if !matches!(self.job, Job::Idle) {
+        if !matches!(self.capture.job, Job::Idle) {
             self.plan.seq_pending = None; // something else was started (a new recording replaces the plan)
             return;
         }
@@ -228,7 +228,7 @@ impl Engine {
             return self.seq_give_up("warning", "tracking did not come back by itself, so the recording was not started on an unheld Sun; start tracking, then the recording".into());
         }
         let waiting: Option<String> = if self.flip.state.is_some() { Some("the meridian flip".into()) }
-            else if self.camera.is_none() || self.last_frame.is_none() || self.status.camera.as_ref().map_or(true, |c| c.width == 0) { Some("the camera".into()) }
+            else if self.cam.camera.is_none() || self.cam.last_frame.is_none() || self.out.status.camera.as_ref().map_or(true, |c| c.width == 0) { Some("the camera".into()) }
             else if self.plan.resume_after_drop.is_some() { Some("tracking".into()) }
             else if self.require_idle().is_err() { Some("the buffer to be written".into()) }
             else { self.storage.ensure_ready().err().map(|e| format!("the drive ({e})")) };
@@ -236,14 +236,14 @@ impl Engine {
         pending.waiting = waiting.clone();
         if waiting.is_some() {
             pending.due = None;
-            if self.last_publish.elapsed() >= Duration::from_millis(500) { self.publish(); }
+            if self.hk.last_publish.elapsed() >= Duration::from_millis(500) { self.publish(); }
             return;
         }
         // back-off after a failed try: 0, 5, 20, 65 s on top of the wait
         let extra = Duration::from_secs(if pending.attempts == 0 { 0 } else { 5 * (3u64.pow(pending.attempts) - 1) / 2 });
         let due = *pending.due.get_or_insert_with(|| Instant::now() + self.plan.seq_delay + extra);
         if Instant::now() < due {
-            if self.last_publish.elapsed() >= Duration::from_millis(500) { self.publish(); }
+            if self.hk.last_publish.elapsed() >= Duration::from_millis(500) { self.publish(); }
             return;
         }
         let (plan, after, attempts) = (pending.plan.clone(), pending.after, pending.attempts);
@@ -297,12 +297,12 @@ impl Engine {
             attempts: p.attempts,
         });
         // a dark or flat run's own progress, structured (the `phase` string stays English text for the log)
-        let calibration = match &self.job {
-            Job::Flats(f) => Some(CalibrationProgress { kind: "flat", done: self.status.capture.done, total: f.frames, state: if matches!(f.phase, FlatPhase::Adjust { .. }) { "finding_exposure" } else { "taking" } }),
+        let calibration = match &self.capture.job {
+            Job::Flats(f) => Some(CalibrationProgress { kind: "flat", done: self.out.status.capture.done, total: f.frames, state: if matches!(f.phase, FlatPhase::Adjust { .. }) { "finding_exposure" } else { "taking" } }),
             Job::Darks(d) => Some(CalibrationProgress { kind: if d.flat_for.is_some() { "flat_dark" } else { "dark" }, done: d.acc.count(), total: d.frames, state: "taking" }),
             _ => None,
         };
-        let c = &mut self.status.capture;
+        let c = &mut self.out.status.capture;
         c.calibration = calibration;
         c.plan = status_plan;
         c.resumes = resumes;
@@ -325,7 +325,7 @@ impl Engine {
             Ok(_) => self.event("capture_resumed", json!({ "after": "meridian flip" })),
             Err(e) => {
                 self.plan.resume_start = None;
-                self.status.error = Some(crate::msg::keyed("error.could_not_resume_the_recording_after", &[("e", e.to_string())]));
+                self.out.status.error = Some(crate::msg::keyed("error.could_not_resume_the_recording_after", &[("e", e.to_string())]));
             }
         }
         self.publish();
@@ -334,8 +334,8 @@ impl Engine {
     pub(super) fn persist_resume(&mut self) {
         if self.plan.last_resume_save.elapsed() < Duration::from_secs(20) { return; }
         self.plan.last_resume_save = Instant::now();
-        if self.status.camera.as_ref().map_or(true, |c| c.driver == "simulator") { return; }
-        let Some(t) = self.status.tracking.as_ref().filter(|t| t.mode != "anchor") else { return };
+        if self.out.status.camera.as_ref().map_or(true, |c| c.driver == "simulator") { return; }
+        let Some(t) = self.out.status.tracking.as_ref().filter(|t| t.mode != "anchor") else { return };
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let _ = crate::config::set(self.storage.config_file(), "resume", resume_to_json(t.mode, t.radius, self.guide_was_centred(), at));
     }

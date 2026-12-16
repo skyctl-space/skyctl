@@ -22,7 +22,7 @@ impl Engine {
         let lib: Vec<_> = self.scan_library().into_iter().filter(|f| f.key.camera == now.camera).collect();
         // the dark and flat the recorder applies, under the plan of this camera and profile (`catalog::choose_all`); `auto` is the plain best fit
         let plans = self.calibration_plans();
-        let (d, f, fd) = crate::catalog::choose_all(&lib, &now, &plans, self.status.profile);
+        let (d, f, fd) = crate::catalog::choose_all(&lib, &now, &plans, self.out.status.profile);
         let pick = |c: crate::catalog::Choice| json!({ "file": c.file, "match": c.quality, "differs": c.differs, "chosen": c.chosen });
         let (dark, flat, flat_dark) = (pick(d), pick(f), pick(fd));
         let live = { let s = self.cal.flat.lock().unwrap(); (s.dark_name.clone(), s.name.clone()) };
@@ -56,7 +56,7 @@ impl Engine {
             })
             .collect();
         files.sort_by(|a, b| b["written_utc"].as_str().cmp(&a["written_utc"].as_str()));
-        json!({ "camera": now.camera, "settings": now, "dark": dark, "flat": flat, "flat_dark": flat_dark, "plan": plans.to_json(&now.camera, self.status.profile), "files": files, "keep_frames": self.cal.keep_frames })
+        json!({ "camera": now.camera, "settings": now, "dark": dark, "flat": flat, "flat_dark": flat_dark, "plan": plans.to_json(&now.camera, self.out.status.profile), "files": files, "keep_frames": self.cal.keep_frames })
     }
 
     /// What the person decided the recorder applies (`PUT /api/calibration/plan`, kept in the settings file): read fresh, the file is small and a burst ends rarely.
@@ -66,18 +66,18 @@ impl Engine {
 
     /// The settings the camera has now, as a calibration key; `None` without a camera.
     pub(super) fn cal_key(&self) -> Option<crate::calkey::CalKey> {
-        let cam = self.status.camera.as_ref()?;
+        let cam = self.out.status.camera.as_ref()?;
         let ctl = |id: &str| cam.controls.iter().find(|c| c.id == id).map(|c| c.value);
         Some(crate::calkey::CalKey {
             camera: cam.name.clone(),
-            roi: self.status.roi.as_ref().map(|r| [r.x, r.y, r.width, r.height]),
+            roi: self.out.status.roi.as_ref().map(|r| [r.x, r.y, r.width, r.height]),
             exposure_us: ctl(CTRL_EXPOSURE_US),
             gain: ctl("gain"),
             offset: ctl("offset"),
             bit16: ctl("high_bit_depth").map(|v| v >= 0.5),
             temp_c: self.sensor_temps().0,
-            setup: self.status.optics.setup.active.clone(),
-            binning: self.camera.as_ref().map(|c| c.binning()),
+            setup: self.out.status.optics.setup.active.clone(),
+            binning: self.cam.camera.as_ref().map(|c| c.binning()),
             filter: self.current_filter(),
         })
     }
@@ -104,7 +104,7 @@ impl Engine {
     /// different one and is otherwise kept until a saved one has loaded in its place; a saved master that cannot be read (the drive is away) is
     /// remembered and tried again (`retry_calibration`).
     pub(super) fn load_calibration_for_camera(&mut self) {
-        let Some(cs) = self.status.camera.as_ref() else { return };
+        let Some(cs) = self.out.status.camera.as_ref() else { return };
         let (key, name) = (format!("{}/{}", cs.driver, cs.id), cs.name.clone());
         // a different camera that takes over the same driver and id (a 2600MC after a 533MC, both "asi/0") is a different camera: its live masters go too
         let ident = format!("{key} ({name})");
@@ -273,7 +273,7 @@ impl Engine {
                 self.save_flat_choice();
                 self.refresh_flat_dark(); // a flat dark of the same settings may already be in the library
             }
-            Err(e) => self.status.error = Some(crate::msg::keyed("error.master_flat_unusable", &[("e", e.to_string())])),
+            Err(e) => self.out.status.error = Some(crate::msg::keyed("error.master_flat_unusable", &[("e", e.to_string())])),
         }
     }
 
@@ -303,20 +303,20 @@ impl Engine {
     }
 
     pub(super) fn fail_flats(&mut self, f: Box<Flats>, msg: String) -> Job {
-        let taken = self.status.capture.done;
+        let taken = self.out.status.capture.done;
         if let FlatPhase::Collect { writer, .. } = f.phase {
             let _ = writer.finalize();
         }
         self.event("calibration_discarded", json!({ "kind": "flat", "frames": taken, "why": "failed" }));
         self.set_exposure(f.original_exposure);
-        self.status.error = Some(msg);
+        self.out.status.error = Some(msg);
         self.finish_capture(None, "failed");
         Job::Idle
     }
 
     /// Remembers the master flat and dark of the open camera (config key `calibration`, by camera): each camera has its own.
     pub(super) fn save_flat_choice(&self) {
-        let Some(cs) = self.status.camera.as_ref() else { return };
+        let Some(cs) = self.out.status.camera.as_ref() else { return };
         let key = format!("{}/{}", cs.driver, cs.id);
         let s = self.cal.flat.lock().unwrap();
         let mut cfg = crate::config::read(self.storage.config_file()).get("calibration").and_then(|v| v.as_object().cloned()).unwrap_or_default();
@@ -385,8 +385,8 @@ impl Engine {
         if folder.is_empty() || folder.starts_with("calibration") || folder.starts_with("stacks") || folder.starts_with("logs") {
             return false;
         }
-        if !force && self.catalog_written.get(dir).map_or(false, |t| t.elapsed() < Duration::from_secs(30)) {
-            self.catalog_pending.insert(dir.to_path_buf());
+        if !force && self.hk.catalog_written.get(dir).map_or(false, |t| t.elapsed() < Duration::from_secs(30)) {
+            self.hk.catalog_pending.insert(dir.to_path_buf());
             return false;
         }
         let Ok(rd) = std::fs::read_dir(dir) else { return false };
@@ -412,13 +412,13 @@ impl Engine {
         recordings.sort_by(|a, b| a.start_utc.cmp(&b.start_utc).then_with(|| a.file.cmp(&b.file)));
         let first = recordings.iter().find_map(|r| r.key.as_ref());
         let camera_tag = first.map(|k| self.tag("camera", &k.camera, &crate::layout::camera_tag_base(&k.camera)));
-        let catalog = crate::catalog::build(&folder, first.map(|k| k.camera.as_str()), camera_tag.as_deref(), first.and_then(|k| k.setup.as_deref()), &recordings, &self.scan_library(), &self.calibration_plans(), self.status.profile);
+        let catalog = crate::catalog::build(&folder, first.map(|k| k.camera.as_str()), camera_tag.as_deref(), first.and_then(|k| k.setup.as_deref()), &recordings, &self.scan_library(), &self.calibration_plans(), self.out.status.profile);
         let path = dir.join("catalog.json");
         let tmp = dir.join("catalog.json.tmp");
         let ok = std::fs::write(&tmp, serde_json::to_vec_pretty(&catalog).unwrap_or_default()).and_then(|_| std::fs::rename(&tmp, &path)).is_ok();
         if ok {
-            self.catalog_pending.remove(dir);
-            self.catalog_written.insert(dir.to_path_buf(), Instant::now());
+            self.hk.catalog_pending.remove(dir);
+            self.hk.catalog_written.insert(dir.to_path_buf(), Instant::now());
         } else {
             log::warn!("catalog: cannot write {}", path.display());
         }
@@ -471,7 +471,7 @@ impl Engine {
 
     /// Removes the orphan raw calibration files (see `calmaster::orphans`), after logging an event that lists them. At start-up and after a run.
     pub(super) fn sweep_calibration_orphans(&mut self) {
-        let active = match &self.job { Job::Flats(f) => Some(f.stem.clone()), Job::Darks(d) => Some(d.stem.clone()), _ => None };
+        let active = match &self.capture.job { Job::Flats(f) => Some(f.stem.clone()), Job::Darks(d) => Some(d.stem.clone()), _ => None };
         let root = self.data_dir();
         let list = crate::calmaster::orphans(&root, crate::calmaster::ORPHAN_MIN_AGE, active.as_deref());
         if list.is_empty() {

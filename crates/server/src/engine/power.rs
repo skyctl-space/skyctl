@@ -68,7 +68,7 @@ impl Engine {
         if self.power.off.take().is_some() {
             self.event("power_off_cancelled", json!({ "why": why }));
             if let Some(w) = why { self.notice("warning", w.to_string()); }
-            self.status.power_off = None;
+            self.out.status.power_off = None;
             self.publish();
         }
     }
@@ -77,7 +77,7 @@ impl Engine {
     /// for it and for the stacking, then counts down. Not with the camera's cooler on.
     pub(super) fn power_off_after_capture(&mut self, home_done: bool) {
         // the cooler: when either the power-off or the cooler switch is armed, a cooler that is on is switched off at once
-        let cooler_on = self.status.camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on);
+        let cooler_on = self.out.status.camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on);
         let cooler_only = self.power.cooler_off_armed.take().is_some();
         if (cooler_only || self.power.off.is_some()) && cooler_on {
             let r = self.handle(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(false), target_c: None, fan: None, heater: None } });
@@ -113,11 +113,11 @@ impl Engine {
             self.notice_key("warning", "notice.switching_the_cooler_off_was_armed", &[]);
         }
         let cooler_armed = self.power.cooler_off_armed.is_some();
-        if self.status.cooler_off_when_done != cooler_armed { self.status.cooler_off_when_done = cooler_armed; self.publish(); }
+        if self.out.status.cooler_off_when_done != cooler_armed { self.out.status.cooler_off_when_done = cooler_armed; self.publish(); }
         let Some(po) = self.power.off.as_ref() else {
-            if self.status.power_off.is_some() { self.status.power_off = None; }
+            if self.out.status.power_off.is_some() { self.out.status.power_off = None; }
             let available = power_off_available();
-            if self.status.power_off_available != available { self.status.power_off_available = available; self.publish(); }
+            if self.out.status.power_off_available != available { self.out.status.power_off_available = available; self.publish(); }
             return;
         };
         let now = Instant::now();
@@ -129,7 +129,7 @@ impl Engine {
         match phase {
             PowerOffPhase::Armed => {}
             PowerOffPhase::WaitingMount => {
-                let home = self.mnt.mount.is_none() || self.status.mount.as_ref().is_some_and(|m| m.at_home == Some(true) || matches!(m.park, Some(ParkState::Parked)));
+                let home = self.mnt.mount.is_none() || self.out.status.mount.as_ref().is_some_and(|m| m.at_home == Some(true) || matches!(m.park, Some(ParkState::Parked)));
                 if home {
                     if let Some(p) = self.power.off.as_mut() { p.phase = PowerOffPhase::WaitingStacker; p.since = now; }
                 } else if now.duration_since(since) > POWER_OFF_MOUNT_WAIT {
@@ -138,7 +138,7 @@ impl Engine {
                 }
             }
             PowerOffPhase::WaitingStacker => {
-                let idle = matches!(self.job, Job::Idle) && self.draining.is_none() && self.stack_jobs.is_empty();
+                let idle = matches!(self.capture.job, Job::Idle) && self.capture.draining.is_none() && self.after.jobs.is_empty();
                 if idle {
                     if let Some(p) = self.power.off.as_mut() { p.phase = PowerOffPhase::Countdown; p.countdown_until = Some(now + power_off_countdown()); }
                     self.notice_key("warning", "notice.pi_powers_off_countdown", &[("seconds", power_off_countdown().as_secs().to_string())]);
@@ -148,7 +148,7 @@ impl Engine {
                 }
             }
             PowerOffPhase::Countdown => {
-                if !matches!(self.job, Job::Idle) {
+                if !matches!(self.capture.job, Job::Idle) {
                     self.power_off_disarm(Some("A new recording started: the Pi will not be powered off."));
                     return;
                 }
@@ -169,9 +169,9 @@ impl Engine {
             }
         };
         let available = power_off_available();
-        if self.status.power_off.as_ref() != Some(&st) || self.status.power_off_available != available {
-            self.status.power_off = Some(st);
-            self.status.power_off_available = available;
+        if self.out.status.power_off.as_ref() != Some(&st) || self.out.status.power_off_available != available {
+            self.out.status.power_off = Some(st);
+            self.out.status.power_off_available = available;
             self.publish();
         }
     }
@@ -180,7 +180,7 @@ impl Engine {
         self.event("power_off", json!({}));
         log::warn!("the recording finished by itself and powering off was armed: powering the Pi off");
         self.power.off = None;
-        self.status.power_off = None;
+        self.out.status.power_off = None;
         #[cfg(test)]
         { POWER_OFF_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst); }
         #[cfg(not(test))]
@@ -207,15 +207,15 @@ impl Engine {
         let now = Instant::now();
         let snap = self.power.override_.clone().unwrap_or_else(|| self.power.src.lock().map(|g| g.clone()).unwrap_or_default());
         let sdk = self.power.sdk_src.lock().map(|g| g.clone()).unwrap_or_default();
-        if sdk != self.status.camera_sdk {
+        if sdk != self.out.status.camera_sdk {
             if let Some(p) = sdk.first() { self.event("camera_sdk_problem", json!({ "driver": p.driver, "kind": p.kind, "product": p.product })); }
-            self.status.camera_sdk = sdk;
+            self.out.status.camera_sdk = sdk;
         }
         let toup = crate::sdkcheck::toupcam_info();
-        if toup != self.status.toupcam_sdk { self.status.toupcam_sdk = toup; }
+        if toup != self.out.status.toupcam_sdk { self.out.status.toupcam_sdk = toup; }
         let qhy = crate::sdkcheck::qhy_info();
-        if qhy != self.status.qhy_sdk { self.status.qhy_sdk = qhy; }
-        let recording = !matches!(self.job, Job::Idle);
+        if qhy != self.out.status.qhy_sdk { self.out.status.qhy_sdk = qhy; }
+        let recording = !matches!(self.capture.job, Job::Idle);
 
         // the supply
         let uv = snap.pi.as_ref().is_some_and(|p| p.undervoltage_now);
@@ -264,7 +264,7 @@ impl Engine {
             self.power.low_stop = None;
         }
         if let Some(at) = self.power.low_stop.as_ref().and_then(|l| l.poweroff_at) {
-            let flushed = self.status.capture.buffer_queued == 0 && matches!(self.job, Job::Idle);
+            let flushed = self.out.status.capture.buffer_queued == 0 && matches!(self.capture.job, Job::Idle);
             if now >= at && (flushed || self.power.low_stop.as_ref().is_some_and(|l| l.at.elapsed() > Duration::from_secs(60))) {
                 if let Some(l) = self.power.low_stop.as_mut() { l.poweroff_at = None; }
                 self.low_battery_poweroff();
@@ -296,7 +296,7 @@ impl Engine {
         let sig = serde_json::to_string(&ps).unwrap_or_default();
         if sig != self.power.sig {
             self.power.sig = sig;
-            self.status.power = ps;
+            self.out.status.power = ps;
             self.publish();
         }
     }
@@ -326,7 +326,7 @@ impl Engine {
             return;
         }
         if self.flip.state.is_some() || self.goto.state.is_some() {
-            self.status.error = Some(crate::msg::keyed("error.the_recording_finished_but_a_flip", &[]));
+            self.out.status.error = Some(crate::msg::keyed("error.the_recording_finished_but_a_flip", &[]));
             return;
         }
         if let Err(e) = self.require_not_parked() {
@@ -352,7 +352,7 @@ impl Engine {
             }
             Some(Err(e)) => {
                 self.event("home_when_done_failed", json!({ "why": e }));
-                self.status.error = Some(crate::msg::keyed("error.the_recording_finished_but_the_mount", &[("e", e.to_string())]));
+                self.out.status.error = Some(crate::msg::keyed("error.the_recording_finished_but_the_mount", &[("e", e.to_string())]));
             }
             None => {}
         }

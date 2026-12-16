@@ -45,7 +45,7 @@ impl Engine {
         }
         if started.elapsed() > Duration::from_secs(300) {
             self.goto.state = None;
-            self.status.error = Some(crate::msg::keyed("error.the_goto_did_not_finish_within", &[]));
+            self.out.status.error = Some(crate::msg::keyed("error.the_goto_did_not_finish_within", &[]));
             return;
         }
         if st.slewing == Some(false) && (moved || started.elapsed() > Duration::from_secs(8)) {
@@ -65,7 +65,7 @@ impl Engine {
                     log::info!("GoTo {target} finished; tracking is on");
                     self.arm_pointing_prompt();
                 }
-                Err(e) => self.status.error = Some(crate::msg::keyed("error.the_mount_arrived_but_tracking_could", &[("e", e.to_string())])),
+                Err(e) => self.out.status.error = Some(crate::msg::keyed("error.the_mount_arrived_but_tracking_could", &[("e", e.to_string())])),
             }
             self.publish();
         }

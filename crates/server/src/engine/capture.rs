@@ -162,10 +162,10 @@ impl Engine {
 
     /// Seconds until the running recording ends, as far as can be told: `None` when it runs until stopped.
     pub(super) fn capture_eta(&self) -> Option<f64> {
-        let Job::Capture(job) = &self.job else { return None };
+        let Job::Capture(job) = &self.capture.job else { return None };
         let total = job.total_bursts?;
         let now = Instant::now();
-        let fps = self.status.camera.as_ref().map_or(30.0, |c| c.fps.max(1.0));
+        let fps = self.out.status.camera.as_ref().map_or(30.0, |c| c.fps.max(1.0));
         let spec_burst = || match (job.burst_seconds, job.burst_frames) {
             (Some(sec), Some(n)) => sec.min(n as f64 / fps),
             (Some(sec), None) => sec,
@@ -212,7 +212,7 @@ impl Engine {
     /// Frames are being captured to a recording right now: a burst is in progress, or a continuous sequence runs. Between bursts, while
     /// the buffered frames are written out, and with no recording it is false.
     pub(super) fn capturing_now(&self) -> bool {
-        matches!(&self.job, Job::Capture(j) if matches!(j.phase, CapPhase::Capturing { .. }))
+        matches!(&self.capture.job, Job::Capture(j) if matches!(j.phase, CapPhase::Capturing { .. }))
     }
 
     /// A turned burst that dropped frames (issue #81, ADR 0048): say so. Turning every frame costs processing time
@@ -231,11 +231,11 @@ impl Engine {
     /// and what to change (ADR 0034).
     pub(super) fn size_buffer(&mut self, frame_bytes: u64, burst_hint: Option<f64>) -> usize {
         self.refresh_memory();
-        let m = self.status.memory.clone();
-        let hint = if self.after.mode == AfterMode::Video { None } else { burst_hint };
-        let plan = crate::memory::plan_buffer(frame_bytes, self.buffer_mb, m.available_mb, crate::memory::stacker_headroom_mb(&m), hint);
-        self.buffer_cap = plan.frames;
-        self.event("buffer_sized", json!({ "frames": plan.frames, "frame_mb": frame_bytes as f64 / 1048576.0, "configured_mb": self.buffer_mb, "available_mb": m.available_mb,
+        let m = self.out.status.memory.clone();
+        let hint = if self.after.state.mode == AfterMode::Video { None } else { burst_hint };
+        let plan = crate::memory::plan_buffer(frame_bytes, self.capture.buffer_mb, m.available_mb, crate::memory::stacker_headroom_mb(&m), hint);
+        self.capture.buffer_cap = plan.frames;
+        self.event("buffer_sized", json!({ "frames": plan.frames, "frame_mb": frame_bytes as f64 / 1048576.0, "configured_mb": self.capture.buffer_mb, "available_mb": m.available_mb,
             "stacker_headroom_mb": crate::memory::stacker_headroom_mb(&m), "stacker_private_peak_mb": m.stacker_private_peak_mb, "stacker_peak_mb": m.stacker_peak_mb, "burst_frames": hint, "two_bursts_frames": plan.two_bursts, "holds_two_bursts": plan.holds_two, "limit": plan.limit }));
         if !plan.holds_two {
             let text = crate::memory::too_small_text(&plan, frame_bytes, hint.unwrap_or(0.0), m.available_mb);
@@ -245,19 +245,19 @@ impl Engine {
     }
 
     pub(super) fn set_capture(&mut self, state: &'static str, phase: &str, total: Option<u32>) {
-        self.status.capture.state = state;
-        self.status.capture.phase = phase.into();
-        self.status.capture.done = 0;
-        self.status.capture.total = total;
-        self.status.capture.file = None;
-        self.status.capture.burst = None;
-        self.status.capture.bursts_total = None;
-        self.status.capture.next_in_s = None;
+        self.out.status.capture.state = state;
+        self.out.status.capture.phase = phase.into();
+        self.out.status.capture.done = 0;
+        self.out.status.capture.total = total;
+        self.out.status.capture.file = None;
+        self.out.status.capture.burst = None;
+        self.out.status.capture.bursts_total = None;
+        self.out.status.capture.next_in_s = None;
     }
 
     pub(super) fn finish_capture(&mut self, file: Option<String>, note: &str) {
         self.event("capture_end", json!({ "note": note, "file": file }));
-        let c = &mut self.status.capture;
+        let c = &mut self.out.status.capture;
         c.state = "idle";
         c.phase = note.into();
         c.file = None;
@@ -265,15 +265,15 @@ impl Engine {
         if file.is_some() {
             c.last_file = file;
         }
-        self.job = Job::Idle;
+        self.capture.job = Job::Idle;
         self.sweep_calibration_orphans();
-        if let Some(dir) = self.status.capture.last_file.as_ref().and_then(|f| self.data_dir().join(f).parent().map(|p| p.to_path_buf())) {
+        if let Some(dir) = self.out.status.capture.last_file.as_ref().and_then(|f| self.data_dir().join(f).parent().map(|p| p.to_path_buf())) {
             self.refresh_catalog(&dir, true);
         }
     }
 
     pub(super) fn abort_job(&mut self, why: &str) {
-        if matches!(self.job, Job::Capture(_)) {
+        if matches!(self.capture.job, Job::Capture(_)) {
             let cooler = self.power.cooler_off_armed.take().is_some();
             if self.power.off.is_some() {
                 self.power_off_disarm(Some(if cooler { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off, and the cooler is left as it is." } else { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off." }));
@@ -285,8 +285,8 @@ impl Engine {
         if !matches!(why, "camera error" | "shutting down" | "paused for the automatic meridian flip") {
             self.clear_plan(); // stopped by the user or for the supply: the plan does not outlive it
         }
-        self.event("capture_abort", json!({ "why": why, "job": match &self.job { Job::Idle => "idle", Job::Capture(_) => "capture", Job::Single { .. } => "single", Job::Prominence(_) => "prominence", Job::Darks(_) => "darks", Job::Flats(_) => "flats" } }));
-        let job = std::mem::replace(&mut self.job, Job::Idle);
+        self.event("capture_abort", json!({ "why": why, "job": match &self.capture.job { Job::Idle => "idle", Job::Capture(_) => "capture", Job::Single { .. } => "single", Job::Prominence(_) => "prominence", Job::Darks(_) => "darks", Job::Flats(_) => "flats" } }));
+        let job = std::mem::replace(&mut self.capture.job, Job::Idle);
         match job {
             Job::Idle | Job::Single { .. } => {}
             Job::Prominence(p) => self.set_exposure(p.original_exposure), // never leave the long exposure on the camera
@@ -311,8 +311,8 @@ impl Engine {
                     self.note_turned_drops(flip_rotation.is_some(), sink.dropped(), burst_no);
                 }
                 sink.close();
-                self.draining_no = sink_no;
-                self.draining = Some(sink);
+                self.capture.draining_no = sink_no;
+                self.capture.draining = Some(sink);
             }
             Job::Flats(f) => {
                 let Flats { stem, exposure_used, original_exposure, target, phase, .. } = *f;
@@ -331,14 +331,14 @@ impl Engine {
 
     pub(super) fn step_job(&mut self, frame: Frame, mean: f64) {
         #[cfg(test)] scenarios::arrive(self, &frame); // the frame ledger (test-only)
-        let job = std::mem::replace(&mut self.job, Job::Idle);
-        self.job = match job {
+        let job = std::mem::replace(&mut self.capture.job, Job::Idle);
+        self.capture.job = match job {
             Job::Idle => Job::Idle,
             Job::Single { stem, fits } => {
                 let path = stem.with_extension(if fits { "fits" } else { "png" });
-                let ctl = |id: &str| self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
-                let meta = skyctl_capture::FitsMeta { instrument: self.status.camera.as_ref().map(|c| c.name.clone()), exposure_us: ctl(CTRL_EXPOSURE_US), gain: ctl("gain"), object: crate::status::profile_object(self.status.profile), filter: self.current_filter(), rotator_angle_deg: self.rotator_angles().map(|a| a.0), rotator_pa_deg: self.rotator_angles().map(|a| a.1), sensor_temp_c: self.sensor_temps().0, set_temp_c: self.sensor_temps().1, comments: self.astrometry_comments(&frame), wcs: self.astrometry_wcs(&frame) };
-                let gains = { let c = self.colour.lock().unwrap(); match c.mode { "off" => [1.0; 3], "manual" => [c.r, 1.0, c.b], _ => frame.bayer.map(|p| skyctl_capture::debayer::auto_white_balance(&frame, p)).unwrap_or([1.0; 3]) } };
+                let ctl = |id: &str| self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
+                let meta = skyctl_capture::FitsMeta { instrument: self.out.status.camera.as_ref().map(|c| c.name.clone()), exposure_us: ctl(CTRL_EXPOSURE_US), gain: ctl("gain"), object: crate::status::profile_object(self.out.status.profile), filter: self.current_filter(), rotator_angle_deg: self.rotator_angles().map(|a| a.0), rotator_pa_deg: self.rotator_angles().map(|a| a.1), sensor_temp_c: self.sensor_temps().0, set_temp_c: self.sensor_temps().1, comments: self.astrometry_comments(&frame), wcs: self.astrometry_wcs(&frame) };
+                let gains = { let c = self.out.colour.lock().unwrap(); match c.mode { "off" => [1.0; 3], "manual" => [c.r, 1.0, c.b], _ => frame.bayer.map(|p| skyctl_capture::debayer::auto_white_balance(&frame, p)).unwrap_or([1.0; 3]) } };
                 let r = std::fs::create_dir_all(path.parent().unwrap()).map_err(s).and_then(|_| {
                     if fits {
                         skyctl_capture::write_fits(&path, &frame, &meta).map_err(s)
@@ -357,7 +357,7 @@ impl Engine {
                         self.finish_capture(Some(rel(&self.data_dir(), &path)), "saved");
                     }
                     Err(e) => {
-                        self.status.error = Some(crate::msg::keyed("error.saving_frame_failed", &[("e", e.to_string())]));
+                        self.out.status.error = Some(crate::msg::keyed("error.saving_frame_failed", &[("e", e.to_string())]));
                         self.finish_capture(None, "failed");
                     }
                 }
@@ -379,8 +379,8 @@ impl Engine {
         let total_txt = job.total_bursts.map(|t| format!("/{t}")).unwrap_or_default();
         if let CapPhase::Waiting { next_at } = job.phase {
             if now < next_at {
-                self.status.capture.next_in_s = Some((next_at - now).as_secs_f64());
-                self.status.capture.phase = format!("waiting {:.0} s for burst {}{total_txt}", (next_at - now).as_secs_f64().ceil(), job.burst_no + 1);
+                self.out.status.capture.next_in_s = Some((next_at - now).as_secs_f64());
+                self.out.status.capture.phase = format!("waiting {:.0} s for burst {}{total_txt}", (next_at - now).as_secs_f64().ceil(), job.burst_no + 1);
                 #[cfg(test)] scenarios::fate_capture("not recording: waiting", &job.lanes, job.burst_no + 1, 0);
                 return Job::Capture(job);
             }
@@ -393,8 +393,8 @@ impl Engine {
                 match self.wheel_for_recording(&f, &mut job.wheel_wait) {
                     Ok(false) => {
                         let began = *job.turn_began.get_or_insert(now);
-                        self.status.capture.next_in_s = None;
-                        self.status.capture.phase = format!("turning the filter wheel to {f} ({:.0} s)", began.elapsed().as_secs_f64());
+                        self.out.status.capture.next_in_s = None;
+                        self.out.status.capture.phase = format!("turning the filter wheel to {f} ({:.0} s)", began.elapsed().as_secs_f64());
                         #[cfg(test)] scenarios::fate_capture("skipped: wheel turning", &job.lanes, job.burst_no + 1, 0);
                         return Job::Capture(job);
                     }
@@ -426,7 +426,7 @@ impl Engine {
                 self.last_exposure_change = Instant::now();
                 l.current = ((job.burst_no - 1) % n) as usize;
                 self.set_exposure(spec.exposure_us);
-                if let (Some(g), Some(cam)) = (spec.gain, self.camera.as_mut()) {
+                if let (Some(g), Some(cam)) = (spec.gain, self.cam.camera.as_mut()) {
                     let _ = cam.set_control("gain", g);
                 }
                 self.event("lane", json!({ "name": spec.name, "exposure_us": spec.exposure_us, "gain": spec.gain, "cycle": cycle, "mask_disc": spec.mask_disc }));
@@ -440,11 +440,11 @@ impl Engine {
             if job.kind == "burst" {
                 stem = stem.with_file_name(format!("{}_b{:03}", stem.file_name().unwrap().to_string_lossy(), job.burst_no));
             }
-            let instrument = self.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default();
-            let ctl = |id: &str| self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
+            let instrument = self.out.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default();
+            let ctl = |id: &str| self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
             // Issue #81: decided once, at the burst's start, whether its frames are turned back after the flip.
             let rotation = self.recording_flip_rotation();
-            let mut fits_comments = vec![format!("flat applied to preview only: {}", if self.status.flats.applied { "yes" } else { "no" }), "frames are raw".into()];
+            let mut fits_comments = vec![format!("flat applied to preview only: {}", if self.out.status.flats.applied { "yes" } else { "no" }), "frames are raw".into()];
             if let Some(r) = rotation {
                 let when = chrono::DateTime::from_timestamp(r.flip_unix, 0).map(|t| t.format("%Y-%m-%dT%H:%M:%SZ").to_string()).unwrap_or_default();
                 fits_comments.push(format!("rotated 180 degrees after a meridian flip at {when}"));
@@ -453,7 +453,7 @@ impl Engine {
                 instrument: Some(instrument.clone()),
                 exposure_us: ctl(CTRL_EXPOSURE_US),
                 gain: ctl("gain"),
-                object: crate::status::profile_object(self.status.profile),
+                object: crate::status::profile_object(self.out.status.profile),
                 filter: self.current_filter(),
                 rotator_angle_deg: self.rotator_angles().map(|a| a.0),
                 rotator_pa_deg: self.rotator_angles().map(|a| a.1),
@@ -470,13 +470,13 @@ impl Engine {
             } else {
                 job.sink.begin(spec);
             }
-            self.status.capture.burst = Some(job.burst_no);
+            self.out.status.capture.burst = Some(job.burst_no);
             if let Some(n) = lane_label {
-                self.status.capture.phase = format!("lane {n}");
+                self.out.status.capture.phase = format!("lane {n}");
             }
-            self.status.capture.next_in_s = None;
-            self.status.capture.done = 0;
-            self.status.capture.file = Some(rel(&self.data_dir(), &stem));
+            self.out.status.capture.next_in_s = None;
+            self.out.status.capture.done = 0;
+            self.out.status.capture.file = Some(rel(&self.data_dir(), &stem));
             job.disc_track.clear();
             job.phase = CapPhase::Capturing { stem, started: now, taken: 0 };
             job.rotate180 = rotation.is_some();
@@ -502,7 +502,7 @@ impl Engine {
         let frame_bytes = frame.data.len() as u64;
         // Issue #81: a turned frame's disc positions turn with it, so the stacker blacks out the right place.
         let (fw, fh) = (frame.width as f64, frame.height as f64);
-        let disc_pos = job.lanes.as_ref().filter(|l| l.specs[l.current].mask_disc).map(|_| match self.status.sun.as_ref() {
+        let disc_pos = job.lanes.as_ref().filter(|l| l.specs[l.current].mask_disc).map(|_| match self.out.status.sun.as_ref() {
             Some(s) => {
                 let (x, y) = if job.rotate180 { (fw - 1.0 - s.pos.x, fh - 1.0 - s.pos.y) } else { (s.pos.x, s.pos.y) };
                 [(x * 10.0).round() as f32 / 10.0, (y * 10.0).round() as f32 / 10.0, (s.radius * 10.0).round() as f32 / 10.0]
@@ -517,7 +517,7 @@ impl Engine {
             match job.sink.try_push(frame) {
                 None => return self.fail_capture(job, "the disk writer stopped unexpectedly".into()),
                 Some(false) => {
-                    self.status.capture.dropped = job.sink.dropped();
+                    self.out.status.capture.dropped = job.sink.dropped();
                     #[cfg(test)] scenarios::fate_capture("dropped: buffer full", &job.lanes, job.burst_no, *taken);
                     return Job::Capture(job); // not counted: only frames that reach the disk count toward the goal
                 }
@@ -531,8 +531,8 @@ impl Engine {
         if let Some(p) = disc_pos {
             job.disc_track.push(p);
         }
-        self.status.capture.done = *taken;
-        self.status.capture.phase = format!("burst {}{total_txt}: capturing", job.burst_no);
+        self.out.status.capture.done = *taken;
+        self.out.status.capture.phase = format!("burst {}{total_txt}: capturing", job.burst_no);
 
         let mut stop: Option<String> = job.sink.error().map(|e| format!("writing failed: {e}"));
         if stop.is_none() && job.last_check.elapsed() >= Duration::from_secs(2) {
@@ -584,8 +584,8 @@ impl Engine {
             self.event("capture_stopped_early", json!({ "why": why, "frames": taken, "frames_in_ram": in_ram }));
             if why.starts_with("storage not available") || why.starts_with("writing failed") { self.note_usb_trouble("drive", &why); }
             self.notice("error", note.clone());
-            self.status.capture.stopped_early = Some(note);
-            self.status.error = Some(crate::msg::keyed("error.recording_stopped_frames_in_this_burst", &[("why", why.to_string()), ("taken", taken.to_string())]));
+            self.out.status.capture.stopped_early = Some(note);
+            self.out.status.error = Some(crate::msg::keyed("error.recording_stopped_frames_in_this_burst", &[("why", why.to_string()), ("taken", taken.to_string())]));
             return self.fail_capture_keep(job);
         }
         job.bursts_done += 1;
@@ -596,13 +596,13 @@ impl Engine {
             self.restore_lanes(&job);
             let home = job.home_when_done;
             let CaptureJob { sink, sink_no, .. } = *job;
-            self.draining_no = sink_no;
-            if self.stack_jobs.values().any(|j| j.sink_no == sink_no) {
-                self.close_when_stacked = true; // bursts are still being stacked from memory: the sink stays open for them
+            self.capture.draining_no = sink_no;
+            if self.after.jobs.values().any(|j| j.sink_no == sink_no) {
+                self.capture.close_when_stacked = true; // bursts are still being stacked from memory: the sink stays open for them
             } else {
                 sink.close();
             }
-            self.draining = Some(sink);
+            self.capture.draining = Some(sink);
             self.finish_capture(None, "captured; writing buffered frames to disk");
             if home {
                 self.home_after_capture();
@@ -625,7 +625,7 @@ impl Engine {
     pub(super) fn restore_lanes(&mut self, job: &CaptureJob) {
         if let Some(l) = &job.lanes {
             self.set_exposure(l.original.0);
-            if let (Some(g), Some(cam)) = (l.original.1, self.camera.as_mut()) {
+            if let (Some(g), Some(cam)) = (l.original.1, self.cam.camera.as_mut()) {
                 let _ = cam.set_control("gain", g);
             }
         }
@@ -633,7 +633,7 @@ impl Engine {
 
     /// Ends a capture job after an error, keeping whatever was already written.
     pub(super) fn fail_capture(&mut self, job: Box<CaptureJob>, why: String) -> Job {
-        self.status.error = Some(why);
+        self.out.status.error = Some(why);
         self.fail_capture_keep(job)
     }
 
@@ -642,8 +642,8 @@ impl Engine {
         self.restore_lanes(&job);
         let CaptureJob { sink, sink_no, .. } = *job;
         sink.close();
-        self.draining_no = sink_no;
-        self.draining = Some(sink);
+        self.capture.draining_no = sink_no;
+        self.capture.draining = Some(sink);
         self.finish_capture(None, "stopped");
         Job::Idle
     }
@@ -652,31 +652,31 @@ impl Engine {
     pub(super) fn poll_sink(&mut self) {
         let mut finished = vec![];
         let mut err = None;
-        if let Job::Capture(j) = &self.job {
+        if let Job::Capture(j) = &self.capture.job {
             finished.extend(j.sink.take_finished());
         }
         let mut done = false;
-        if let Some(d) = &self.draining {
+        if let Some(d) = &self.capture.draining {
             finished.extend(d.take_finished());
             err = d.error();
             done = d.queued() == 0 && d.is_finished();
             if done && d.rate_bytes_per_s() > 0.0 {
-                self.last_disk_mb_s = d.rate_bytes_per_s() / 1e6;
+                self.capture.last_disk_mb_s = d.rate_bytes_per_s() / 1e6;
             }
         }
         if done {
-            self.draining = None;
+            self.capture.draining = None;
             // the stacker maps the ring too: let go of it now, so that its shared memory is freed when the recording ends
-            let no = self.draining_no;
-            if self.ring_sent == Some(no) {
-                self.bridge.release_ring(no);
-                self.ring_sent = None;
+            let no = self.capture.draining_no;
+            if self.capture.ring_sent == Some(no) {
+                self.capture.bridge.release_ring(no);
+                self.capture.ring_sent = None;
             }
             self.refresh_memory();
-            if matches!(self.job, Job::Idle) {
-                self.status.capture.state = "idle";
-                self.status.capture.phase = "saved".into();
-                self.status.capture.next_in_s = None;
+            if matches!(self.capture.job, Job::Idle) {
+                self.out.status.capture.state = "idle";
+                self.out.status.capture.phase = "saved".into();
+                self.out.status.capture.next_in_s = None;
             }
         }
         for f in finished {
@@ -689,18 +689,18 @@ impl Engine {
                     format!("{} of the frames of {file} were lost: the drive could not keep up with the camera and the RAM buffer was full, so the oldest waiting frames were overwritten (\"drop frames\" mode). The file holds {} frames.", f.dropped, f.frames)
                 };
                 self.event("frames_dropped", json!({ "file": file, "dropped": f.dropped, "written": f.frames }));
-                self.status.error = Some(note.clone());
+                self.out.status.error = Some(note.clone());
                 self.notice("error", note.clone());
-                self.status.capture.frames_lost = Some(note);
+                self.out.status.capture.frames_lost = Some(note);
                 let side = f.path.with_extension("json");
                 if let Some(mut v) = std::fs::read_to_string(&side).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
                     v["details"]["dropped_frames"] = json!(f.dropped);
                     v["details"]["frames_written"] = json!(f.frames);
-                    self.alog.replace(side, serde_json::to_string_pretty(&v).unwrap_or_default());
+                    self.hk.alog.replace(side, serde_json::to_string_pretty(&v).unwrap_or_default());
                 }
             }
             if f.frames > 0 {
-                self.status.capture.last_file = Some(rel(&self.data_dir(), &f.path));
+                self.out.status.capture.last_file = Some(rel(&self.data_dir(), &f.path));
                 if let Some(dir) = f.path.parent() {
                     self.refresh_catalog(dir, false);
                 }
@@ -710,15 +710,15 @@ impl Engine {
             }
         }
         // folders whose catalog waited: written once the drive has caught up, or when 30 s have passed since the last write
-        let due: Vec<PathBuf> = self.catalog_pending.iter().filter(|d| done || self.catalog_written.get(*d).map_or(true, |t| t.elapsed() >= Duration::from_secs(30))).cloned().collect();
+        let due: Vec<PathBuf> = self.hk.catalog_pending.iter().filter(|d| done || self.hk.catalog_written.get(*d).map_or(true, |t| t.elapsed() >= Duration::from_secs(30))).cloned().collect();
         for d in due {
             if !self.refresh_catalog(&d, true) {
-                self.catalog_pending.remove(&d);
+                self.hk.catalog_pending.remove(&d);
             }
         }
         if let Some(e) = err {
-            if self.status.error.is_none() {
-                self.status.error = Some(crate::msg::keyed("error.writing_to_disk_failed", &[("e", e.to_string())]));
+            if self.out.status.error.is_none() {
+                self.out.status.error = Some(crate::msg::keyed("error.writing_to_disk_failed", &[("e", e.to_string())]));
             }
         }
     }
@@ -737,13 +737,13 @@ impl Engine {
                     FlatDecision::Accept => {
                         f.exposure_used = exp;
                         let path = f.stem.with_extension("ser");
-                        let cam = self.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default();
+                        let cam = self.out.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default();
                         let r = std::fs::create_dir_all(path.parent().unwrap()).map_err(s).and_then(|_| SerWriter::create_color(&path, frame.width, frame.height, frame.format, frame.bayer, &cam, "SkyCtl flats").map_err(s));
                         match r {
                             Ok(writer) => {
                                 f.phase = FlatPhase::Collect { writer, acc: FlatAccumulator::new(frame.width, frame.height, frame.format) };
-                                self.status.capture.phase = format!("collecting at {exp:.0} µs ({:.0}%)", mean * 100.0);
-                                self.status.capture.file = Some(rel(&self.data_dir(), &path));
+                                self.out.status.capture.phase = format!("collecting at {exp:.0} µs ({:.0}%)", mean * 100.0);
+                                self.out.status.capture.file = Some(rel(&self.data_dir(), &path));
                                 // this frame is already at the right level: use it
                                 return self.step_flats(f, frame, mean);
                             }
@@ -753,7 +753,7 @@ impl Engine {
                     FlatDecision::SetExposure(e) => {
                         *iter += 1;
                         *skip = 2;
-                        self.status.capture.phase = format!("finding exposure ({iter}): {:.0}% → {:.0} µs", mean * 100.0, e);
+                        self.out.status.capture.phase = format!("finding exposure ({iter}): {:.0}% → {:.0} µs", mean * 100.0, e);
                         self.set_exposure(e);
                         #[cfg(test)] scenarios::fate("measured: exposure set", "flats", 0, None);
                         Job::Flats(f)
@@ -766,7 +766,7 @@ impl Engine {
                 if let Err(e) = r {
                     return self.fail_flats(f, format!("flats failed: {e}"));
                 }
-                self.status.capture.done = acc.count();
+                self.out.status.capture.done = acc.count();
                 #[cfg(test)] scenarios::fate("written", "flats", acc.count(), Some((f.exposure_used, None)));
                 if acc.count() < f.frames {
                     return Job::Flats(f);
@@ -785,7 +785,7 @@ impl Engine {
                     self.install_flat(m, rel_png);
                 }
                 if let (Err(e), Err(_)) = (&master_res, &fits_res) {
-                    self.status.error = Some(crate::msg::keyed("error.master_flat_failed", &[("e", e.to_string())]));
+                    self.out.status.error = Some(crate::msg::keyed("error.master_flat_failed", &[("e", e.to_string())]));
                 }
                 let sc = self.sidecar("flats", json!({ "frames": n, "exposure_us": exposure_used, "target_level": target.level, "final_mean": mean, "master": master.file_name().map(|n| n.to_string_lossy().to_string()), "restored_exposure_us": original_exposure, "calibration_key": self.cal_key() }));
                 self.write_sidecar(&stem, &sc);
@@ -817,7 +817,7 @@ impl Engine {
         }
         if d.raw.is_none() {
             let path = d.stem.with_extension("ser");
-            let cam = self.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default();
+            let cam = self.out.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default();
             match std::fs::create_dir_all(path.parent().unwrap()).map_err(s).and_then(|_| SerWriter::create_color(&path, frame.width, frame.height, frame.format, frame.bayer, &cam, "SkyCtl darks").map_err(s)) {
                 Ok(w) => d.raw = Some(w),
                 Err(e) => log::warn!("the raw dark frames are not kept: {e}"), // the master is still made
@@ -830,13 +830,13 @@ impl Engine {
             }
         }
         if let Err(e) = d.acc.add(&frame) {
-            self.status.error = Some(crate::msg::keyed("error.darks", &[("e", e.to_string())]));
+            self.out.status.error = Some(crate::msg::keyed("error.darks", &[("e", e.to_string())]));
             self.finish_capture(None, "failed");
             return Job::Idle;
         }
-        self.status.capture.done = d.acc.count();
+        self.out.status.capture.done = d.acc.count();
         #[cfg(test)] scenarios::fate("written", "darks", d.acc.count(), Some((d.exposure_us, Some(d.gain))));
-        self.status.capture.phase = "dark frames: keep the cap on".into();
+        self.out.status.capture.phase = "dark frames: keep the cap on".into();
         if d.acc.count() < d.frames {
             return Job::Darks(d);
         }
@@ -879,13 +879,13 @@ impl Engine {
                         self.finish_capture(Some(rel_png), "saved");
                     }
                     Err(e) => {
-                        self.status.error = Some(crate::msg::keyed("error.master_dark_unusable", &[("e", e.to_string())]));
+                        self.out.status.error = Some(crate::msg::keyed("error.master_dark_unusable", &[("e", e.to_string())]));
                         self.finish_capture(None, "failed");
                     }
                 }
             }
             Err(e) => {
-                self.status.error = Some(crate::msg::keyed("error.saving_the_master_dark_failed", &[("e", e.to_string())]));
+                self.out.status.error = Some(crate::msg::keyed("error.saving_the_master_dark_failed", &[("e", e.to_string())]));
                 self.finish_capture(None, "failed");
             }
         }
@@ -895,18 +895,18 @@ impl Engine {
     pub(super) fn step_prominence(&mut self, mut p: Box<Prominence>, frame: Frame) -> Job {
         let dir_ok = std::fs::create_dir_all(p.stem.parent().unwrap());
         if let Err(e) = dir_ok {
-            self.status.error = Some(crate::msg::keyed("error.prominence", &[("e", e.to_string())]));
+            self.out.status.error = Some(crate::msg::keyed("error.prominence", &[("e", e.to_string())]));
             self.finish_capture(None, "failed");
             return Job::Idle;
         }
         match p.disc.take() {
             None => {
-                let Some(sun) = self.status.sun.as_ref().map(|s| (s.pos.x, s.pos.y, s.radius)) else {
-                    self.status.error = Some(crate::msg::keyed("error.prominence_the_sun_was_lost_from", &[]));
+                let Some(sun) = self.out.status.sun.as_ref().map(|s| (s.pos.x, s.pos.y, s.radius)) else {
+                    self.out.status.error = Some(crate::msg::keyed("error.prominence_the_sun_was_lost_from", &[]));
                     self.finish_capture(None, "failed");
                     return Job::Idle;
                 };
-                let max = self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).map(|c| c.max).unwrap_or(2_000_000.0);
+                let max = self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).map(|c| c.max).unwrap_or(2_000_000.0);
                 p.long_exposure = (p.original_exposure * p.factor).min(max);
                 p.disc = Some((frame, sun));
                 #[cfg(test)] scenarios::fate("kept: disc frame", format!("prominence pair, factor {}", p.factor), 1, Some((p.original_exposure, None)));
@@ -942,7 +942,7 @@ impl Engine {
                         self.finish_capture(Some(rel_path), "saved");
                     }
                     Err(e) => {
-                        self.status.error = Some(crate::msg::keyed("error.prominence_capture_failed", &[("e", e.to_string())]));
+                        self.out.status.error = Some(crate::msg::keyed("error.prominence_capture_failed", &[("e", e.to_string())]));
                         self.finish_capture(None, "failed");
                     }
                 }

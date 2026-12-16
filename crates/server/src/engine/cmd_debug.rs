@@ -2,12 +2,12 @@ use super::*;
 
 impl Engine {
     pub(super) fn cmd_debug_snapshot(&mut self) -> Reply {
-        let frame = self.last_frame.clone().ok_or("no frame received yet")?;
+        let frame = self.cam.last_frame.clone().ok_or("no frame received yet")?;
         let path = self.save_frame_note(&frame, "debug", "snapshot requested").ok_or("could not write the snapshot (storage?)")?;
         Ok(json!({ "png": format!("/files/{path}.png"), "note": format!("/files/{path}.json") }))
     }
     pub(super) fn cmd_sim_power(&mut self, battery_percent: Option<f64>, charging: bool, on_ac: bool, undervoltage: bool, input_v: Option<f64>, can_sleep: bool, has_lid: bool, clear: bool) -> Reply {
-        if self.status.camera.as_ref().map(|c| c.driver.as_str()) != Some("simulator") {
+        if self.out.status.camera.as_ref().map(|c| c.driver.as_str()) != Some("simulator") {
             return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[]));
         }
         self.power.override_ = if clear { None } else {
@@ -29,14 +29,14 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_sim_camera_drop(&mut self) -> Reply {
-        if self.status.camera.as_ref().map(|c| c.driver.as_str()) != Some("simulator") {
+        if self.out.status.camera.as_ref().map(|c| c.driver.as_str()) != Some("simulator") {
             return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[]));
         }
         self.camera_failed(Error::Camera("simulated drop".into()));
         Ok(json!({}))
     }
     pub(super) fn cmd_sim_camera_silent(&mut self, on: bool) -> Reply {
-        self.sim_silent = on;
+        self.cam.sim_silent = on;
         Ok(json!({}))
     }
     pub(super) fn cmd_sim_mount_clock(&mut self, time_offset_s: i64, latitude_deg: Option<f64>, longitude_east_deg: Option<f64>) -> Reply {
@@ -49,17 +49,17 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_sim_solve_delay(&mut self, seconds: f64) -> Reply {
-        if !self.simulated_camera() && self.camera.is_some() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
+        if !self.simulated_camera() && self.cam.camera.is_some() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
         crate::platesolve::set_sim_delay_ms((seconds.clamp(0.0, 120.0) * 1000.0) as u64);
         Ok(json!({}))
     }
     pub(super) fn cmd_sim_solve_scale(&mut self, scale: Option<f64>) -> Reply {
-        if !self.simulated_camera() && self.camera.is_some() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
+        if !self.simulated_camera() && self.cam.camera.is_some() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
         crate::platesolve::set_sim_scale(scale);
         Ok(json!({}))
     }
     pub(super) fn cmd_ack_notices(&mut self, id: Option<u64>) -> Reply {
-        for n in self.status.notices.iter_mut().filter(|n| id.map_or(true, |i| i == n.id)) {
+        for n in self.out.status.notices.iter_mut().filter(|n| id.map_or(true, |i| i == n.id)) {
             n.acked = true;
         }
         Ok(json!({}))

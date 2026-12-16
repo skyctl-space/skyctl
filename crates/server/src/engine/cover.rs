@@ -29,7 +29,7 @@ impl Engine {
         self.close_cover();
         self.open_cover(&driver, &id)?;
         if driver != "simulator" {
-            self.startup.flat_cover = Some((driver, id));
+            self.cam.startup.flat_cover = Some((driver, id));
             self.save_startup();
         }
         Ok(json!({}))
@@ -37,7 +37,7 @@ impl Engine {
 
     pub(super) fn cmd_close_flat_cover(&mut self) -> Reply {
         self.close_cover();
-        self.startup.flat_cover = None; // disconnecting on purpose: do not reconnect it by itself
+        self.cam.startup.flat_cover = None; // disconnecting on purpose: do not reconnect it by itself
         self.save_startup();
         Ok(json!({}))
     }
@@ -90,11 +90,11 @@ impl Engine {
 
     pub(super) fn close_cover(&mut self) {
         self.cover.cover = None;
-        self.status.flat_cover = None;
+        self.out.status.flat_cover = None;
     }
 
     pub(super) fn refresh_cover_status(&mut self) {
-        self.status.flat_cover = self.cover.cover.as_ref().map(|c| crate::status::FlatCoverStatus {
+        self.out.status.flat_cover = self.cover.cover.as_ref().map(|c| crate::status::FlatCoverStatus {
             driver: c.driver.clone(),
             id: c.id.clone(),
             name: c.dev.name(),
@@ -110,9 +110,9 @@ impl Engine {
     /// Reads the cover (twice a second while the cap moves, every five seconds otherwise) and publishes what changed.
     pub(super) fn poll_cover(&mut self) {
         let Some(c) = self.cover.cover.as_mut() else {
-            if self.startup.enabled && self.cover.last_try.elapsed() >= Duration::from_secs(5) {
+            if self.cam.startup.enabled && self.cover.last_try.elapsed() >= Duration::from_secs(5) {
                 self.cover.last_try = Instant::now();
-                if let Some((driver, id)) = self.startup.flat_cover.clone() {
+                if let Some((driver, id)) = self.cam.startup.flat_cover.clone() {
                     if self.open_cover(&driver, &id).is_ok() { self.publish(); }
                 }
             }

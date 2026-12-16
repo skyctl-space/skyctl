@@ -269,3 +269,114 @@ pub(super) struct CalLibrary {
     pub(super) uncalibrated_warned: std::collections::HashMap<String, Instant>,
     pub(super) no_library_noted: bool,
 }
+
+pub(super) struct CameraUnit {
+    pub(super) drivers: Vec<Box<dyn CameraDriver>>,
+    pub(super) camera: Option<Box<dyn Camera>>,
+    pub(super) sky: SimSky,
+    /// Control values to re-apply when each camera is opened, keyed `driver/id`; written back lazily.
+    pub(super) controls: serde_json::Map<String, Value>,
+    pub(super) controls_dirty: Option<Instant>,
+    /// While set, keep trying to reconnect the remembered camera/mount (they may not be enumerated yet at boot).
+    pub(super) auto_until: Option<Instant>,
+    pub(super) last_auto_try: Instant,
+    pub(super) pixel_um: Option<f64>,
+    pub(super) optics: OpticsSettings,
+    /// Named optical setups (trains), and which one is in use.
+    pub(super) setups: crate::setups::Setups,
+    pub(super) startup: Startup,
+    pub(super) last_analysis: Instant,
+    pub(super) last_mean: f64,
+    pub(super) last_frame: Option<Frame>,
+    /// When the last frame came (or the camera was opened): a camera that sends none for twice the exposure and ten seconds has failed.
+    pub(super) frame_wait: Instant,
+    /// Manual (long) exposure: the live loop waits for `Expose` instead of exposing all the time.
+    pub(super) manual_exposure: bool,
+    pub(super) expose_pending: bool,
+    /// When `last_frame` was taken: it is refreshed at most twice a second (a 5.7 MB copy), which is plenty for snapshots and flats.
+    pub(super) last_frame_saved: Instant,
+    /// Counts analyses, to run the Sun detector now and then while the tracker is on.
+    pub(super) analysis_n: u32,
+    /// How long the engine spent on the previous frame (analysis, preview, pushing it to the recorder), to tell a stall in the
+    /// camera's USB transfer from one in our own work (issue #86).
+    pub(super) last_frame_work: Duration,
+    /// Gaps between camera frames much longer than usual, to trace what stalled capture.
+    pub(super) last_gap_event: Option<Instant>,
+    /// Issue #329: the camera now open has delivered a frame; openings in a row that failed without one; the reconnecting was given up (until a manual Open).
+    pub(super) frame_since_open: bool,
+    pub(super) empty_opens: u32,
+    pub(super) camera_gave_up: bool,
+    /// Test hook: no frame is read.
+    pub(super) sim_silent: bool,
+    pub(super) last_frame_at: Option<Instant>,
+    pub(super) last_temp: Instant,
+    pub(super) fps_ema: f64,
+    pub(super) rate_meter: crate::ratemeter::RateMeter,
+    pub(super) last_preview: Instant,
+}
+
+pub(super) struct CaptureUnit {
+    pub(super) job: Job,
+    /// Sink of a finished/aborted capture that is still writing its buffered frames to disk.
+    pub(super) draining: Option<FrameSink>,
+    pub(super) draining_no: u64,
+    /// The finished recording's sink stays open until the bursts waiting for a stack are answered.
+    pub(super) close_when_stacked: bool,
+    pub(super) bridge: Bridge,
+    /// The user's choice of direct writes (saved); whether it is in use is decided per recording against the drive.
+    pub(super) direct_io: bool,
+    /// Stop was pressed while the buffer was still draining or stacks were running: when, and whether it is reported done.
+    pub(super) stopping_since: Option<Instant>,
+    pub(super) job_no: u64,
+    pub(super) sink_counter: u64,
+    pub(super) ring_sent: Option<u64>,
+    pub(super) buffer_mb: u64,
+    pub(super) buffer_cap: usize,
+    /// Real write speed of the most recent finished capture (MB/s), kept after the writer is gone.
+    pub(super) last_disk_mb_s: f64,
+    /// What the capture-state file last said and when (it is rewritten on a change and every 10 s as a heartbeat).
+    pub(super) state_file: Option<(String, Instant)>,
+}
+
+pub(super) struct AfterBurstUnit {
+    pub(super) state: AfterBurst,
+    pub(super) jobs: std::collections::HashMap<u64, StackJob>,
+    pub(super) s_per_frame: f64,
+    pub(super) stacked: u32,
+    pub(super) last_note: Option<String>,
+}
+
+pub(super) struct Housekeeping {
+    /// File writes (event log, state file) happen on a low-priority thread, never on this one.
+    pub(super) alog: crate::asynclog::AsyncLog,
+    pub(super) slog: crate::sessionlog::SessionLog,
+    pub(super) journal: Arc<crate::journal::Journal>,
+    /// Stamped on every turn of the loop and every publish; the HTTP side reads it to say the engine stalled (ADR 0052).
+    pub(super) heartbeat: Arc<crate::heartbeat::Heartbeat>,
+    pub(super) last_prune: Option<Instant>,
+    pub(super) notice_id: u64,
+    /// Memory as last sampled (every 5 s while the engine publishes), when, and when a low-memory notice was last raised / a memory event last logged.
+    pub(super) mem_at: Option<Instant>,
+    pub(super) low_mem_noticed: Option<Instant>,
+    pub(super) mem_event_at: Option<Instant>,
+    /// When each recording folder's catalog was last written (finished bursts rewrite it at most every 30 s).
+    pub(super) catalog_written: std::collections::HashMap<PathBuf, Instant>,
+    /// Folders whose catalog is out of date because a burst finished within 30 s of the last write: written when the drive is done or 30 s have passed.
+    pub(super) catalog_pending: std::collections::HashSet<PathBuf>,
+    /// The recording drive's USB link speed, read at most every 30 s.
+    pub(super) drive_link: Option<(Instant, Option<u32>)>,
+    /// USB trouble seen (unix seconds, `camera` or `drive`): the status carries the counts, the last hour apart.
+    pub(super) usb_events: Vec<(u64, &'static str)>,
+    pub(super) last_publish: Instant,
+}
+
+pub(super) struct StatusOut {
+    pub(super) status: Status,
+    pub(super) status_tx: watch::Sender<Status>,
+    pub(super) preview_tx: SyncSender<Frame>,
+    pub(super) corona: preview::SharedCorona,
+    /// Auto-stretch to the brightest part of the frame instead of the 99.8th percentile (the planet profile: a planet covers well under 0.2 % of the frame).
+    pub(super) peak_stretch: Arc<std::sync::atomic::AtomicBool>,
+    pub(super) colour: preview::SharedColour,
+    pub(super) demand: Arc<preview::Demand>,
+}

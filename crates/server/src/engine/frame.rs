@@ -36,14 +36,14 @@ impl Engine {
     /// publish the history and the peak of its smoothed curve.
     pub(super) fn step_focus(&mut self, frame: &Frame) {
         let noun = self.noun();
-        let planet = self.status.profile == "planet";
+        let planet = self.out.status.profile == "planet";
         let Some(f) = self.focus.state.as_mut() else { return };
         let now = Instant::now();
         if now.duration_since(f.last_scored) < Duration::from_millis(40) {
             return;
         }
         f.last_scored = now;
-        let sun = self.status.sun.as_ref().map(|s| (s.pos.x, s.pos.y, s.radius));
+        let sun = self.out.status.sun.as_ref().map(|s| (s.pos.x, s.pos.y, s.radius));
         // the window stays where the Sun was when the session began; it is placed again once, if the Sun was not known then
         if f.window.map_or(true, |(_, had_sun)| !had_sun && sun.is_some()) {
             f.window = Some((skyctl_tracking::focus::Window::new(sun, frame.width, frame.height), sun.is_some()));
@@ -83,7 +83,7 @@ impl Engine {
         let peak = skyctl_tracking::focus::peak(&f.history);
         let t_now = now.duration_since(f.started).as_secs_f64();
         let skip = f.history.len().saturating_sub(90);
-        self.status.focus = FocusStatus {
+        self.out.status.focus = FocusStatus {
             enabled: true,
             live: f.live,
             lucky: last.map(|h| h[1]),
@@ -99,7 +99,7 @@ impl Engine {
     pub(super) fn on_frame(&mut self, frame: Frame) {
         let t = Instant::now();
         self.on_frame_inner(frame);
-        self.last_frame_work = t.elapsed();
+        self.cam.last_frame_work = t.elapsed();
     }
 
     pub(super) fn on_frame_inner(&mut self, frame: Frame) {
@@ -107,38 +107,38 @@ impl Engine {
         let now = Instant::now();
         let t_frame = now;
         let ema = |old: f64, new: f64| if old == 0.0 { new } else { 0.95 * old + 0.05 * new };
-        if let Some(prev) = self.last_frame_at.replace(now) {
+        if let Some(prev) = self.cam.last_frame_at.replace(now) {
             let gap = now.duration_since(prev).as_secs_f64();
             // a stall: far longer than the frames usually take. Logged with what the machine was doing, so a stall can be traced to
             // a cause (memory, the disk writer, another program) afterwards; at most once a second
-            if self.fps_ema > 1.0 && gap > (8.0 / self.fps_ema).max(0.25) && self.last_gap_event.map_or(true, |t| t.elapsed() > Duration::from_secs(1)) {
-                self.last_gap_event = Some(now);
+            if self.cam.fps_ema > 1.0 && gap > (8.0 / self.cam.fps_ema).max(0.25) && self.cam.last_gap_event.map_or(true, |t| t.elapsed() > Duration::from_secs(1)) {
+                self.cam.last_gap_event = Some(now);
                 let load1 = std::fs::read_to_string("/proc/loadavg").ok().and_then(|t| t.split_whitespace().next().and_then(|v| v.parse::<f64>().ok()));
-                let c = &self.status.capture;
-                self.event("frame_gap", json!({ "gap_s": (gap * 1000.0).round() / 1000.0, "usual_s": (1000.0 / self.fps_ema).round() / 1000.0, "capture": c.state, "burst": c.burst,
-                    "prev_frame_work_ms": (self.last_frame_work.as_secs_f64() * 1000.0).round(), "waiting_for_camera_ms": ((gap - self.last_frame_work.as_secs_f64()).max(0.0) * 1000.0).round(),
-                    "buffer_queued": c.buffer_queued, "disk_mb_s": c.disk_mb_s, "ram_available_mb": mem_available_mb(), "memory": memory_state(), "load1": load1, "log_lines_dropped": self.alog.dropped() }));
+                let c = &self.out.status.capture;
+                self.event("frame_gap", json!({ "gap_s": (gap * 1000.0).round() / 1000.0, "usual_s": (1000.0 / self.cam.fps_ema).round() / 1000.0, "capture": c.state, "burst": c.burst,
+                    "prev_frame_work_ms": (self.cam.last_frame_work.as_secs_f64() * 1000.0).round(), "waiting_for_camera_ms": ((gap - self.cam.last_frame_work.as_secs_f64()).max(0.0) * 1000.0).round(),
+                    "buffer_queued": c.buffer_queued, "disk_mb_s": c.disk_mb_s, "ram_available_mb": mem_available_mb(), "memory": memory_state(), "load1": load1, "log_lines_dropped": self.hk.alog.dropped() }));
             }
         }
         // frames counted over a window of time, not an average of 1 / gap (ratemeter.rs, issue 429)
-        self.fps_ema = self.rate_meter.frame(now);
+        self.cam.fps_ema = self.cam.rate_meter.frame(now);
         // Analysis (statistics, histogram, Sun location, tracking) runs at ~10 Hz regardless of the camera's
         // frame rate: it is far more than guiding needs, and it keeps fast cameras free for recording.
-        let mut mean = self.last_mean;
-        if now.duration_since(self.last_analysis) >= analysis_gap(self.status.perf.analysis_ms, frame.width as u64 * frame.height as u64) {
-            self.last_analysis = now;
+        let mut mean = self.cam.last_mean;
+        if now.duration_since(self.cam.last_analysis) >= analysis_gap(self.out.status.perf.analysis_ms, frame.width as u64 * frame.height as u64) {
+            self.cam.last_analysis = now;
             let t_an = Instant::now();
             let t_st = Instant::now();
             let fs = frame.stats(HIST_BINS);
-            self.status.perf.stats_ms = ema(self.status.perf.stats_ms, t_st.elapsed().as_secs_f64() * 1000.0);
+            self.out.status.perf.stats_ms = ema(self.out.status.perf.stats_ms, t_st.elapsed().as_secs_f64() * 1000.0);
             mean = fs.mean;
-            self.last_mean = mean;
-            let refresh_temp = self.last_temp.elapsed() > Duration::from_secs(3);
+            self.cam.last_mean = mean;
+            let refresh_temp = self.cam.last_temp.elapsed() > Duration::from_secs(3);
             if refresh_temp {
-                self.last_temp = now;
+                self.cam.last_temp = now;
             }
-            let temp = if refresh_temp { self.camera.as_mut().and_then(|c| c.temperature_c()) } else { None };
-            if let Some(c) = self.status.camera.as_mut() {
+            let temp = if refresh_temp { self.cam.camera.as_mut().and_then(|c| c.temperature_c()) } else { None };
+            if let Some(c) = self.out.status.camera.as_mut() {
                 c.width = frame.width;
                 c.height = frame.height;
                 c.frames += 1;
@@ -159,28 +159,28 @@ impl Engine {
             // In a lane recording only the reference lane (the shortest exposure that is not coronagraph-masked) shows the
             // disc properly. The long prominence frames are saturated: measuring the Sun on them gives a wrong circle, which
             // then drives the mask and a false "tracking lost". Other lanes keep the last measurement and are not analysed.
-            let sparse = matches!(&self.job, Job::Capture(j) if j.lanes.is_some());
+            let sparse = matches!(&self.capture.job, Job::Capture(j) if j.lanes.is_some());
             let drift = self.drift_model.drift();
             if let GuideState::Guiding(g) = &mut self.guide { g.set_sparse(sparse); g.set_drift(drift); }
-            let analyse = match &self.job {
+            let analyse = match &self.capture.job {
                 Job::Capture(j) => j.turn_began.is_none() && j.turn_skip == 0 && j.lanes.as_ref().map_or(true, |l| l.skip == 0 && l.current == reference_lane(&l.specs)),
                 _ => true,
             };
             if !analyse {
-                self.status.perf.analysis_ms = ema(self.status.perf.analysis_ms, t_an.elapsed().as_secs_f64() * 1000.0);
+                self.out.status.perf.analysis_ms = ema(self.out.status.perf.analysis_ms, t_an.elapsed().as_secs_f64() * 1000.0);
             }
             // The tracker measures the Sun on every analysis once it runs; the detector is then only needed when the tracker fails (it is
             // asked for then, see `step_tracking`) and now and then to keep the radius estimate current. Running both every time
             // doubled the work of the engine thread.
             let tracker_on = self.tracker.as_ref().is_some_and(|t| t.mode() != "anchor");
-            self.analysis_n = self.analysis_n.wrapping_add(1);
-            let need_detect = analyse && self.status.profile != "other" && (!tracker_on || self.analysis_n % 20 == 0);
+            self.cam.analysis_n = self.cam.analysis_n.wrapping_add(1);
+            let need_detect = analyse && self.out.status.profile != "other" && (!tracker_on || self.cam.analysis_n % 20 == 0);
             let hint = self.radius_hint();
             let t_loc = Instant::now();
-            let sun = if need_detect { detect_target(self.status.profile, &frame, hint, if self.sun_held || self.analysis_n % 10 == 0 { None } else { self.status.sun.as_ref() }) } else { None };
+            let sun = if need_detect { detect_target(self.out.status.profile, &frame, hint, if self.sun_held || self.cam.analysis_n % 10 == 0 { None } else { self.out.status.sun.as_ref() }) } else { None };
             if let Some(l) = sun.as_ref() { self.eclipse.last_detect = Some((Instant::now(), l.partial, l.radius, false)); }
             if need_detect {
-                self.status.perf.locate_ms = ema(self.status.perf.locate_ms, t_loc.elapsed().as_secs_f64() * 1000.0);
+                self.out.status.perf.locate_ms = ema(self.out.status.perf.locate_ms, t_loc.elapsed().as_secs_f64() * 1000.0);
             }
             // the detector's fit of a disc the frame does not cut (the Moon across the Sun, the Moon's phase) corrects a tracker that has been drawn
             // to the bite or the terminator instead (the tracker fits one circle to all the edge points and the bite's can win once it is deep)
@@ -215,8 +215,8 @@ impl Engine {
                 // A planet is a few tens of pixels in a dark sky: the mean of the frame is the sky, not the planet, and does not follow the exposure
                 // (the black level and the noise do not scale with it), so the light-level test called a planet frame dark whenever the exposure
                 // had changed (the 2026-12-06 Saturn session). The locator's own gate (8 sigma above the sky) is the judge there.
-                let dark = self.status.profile != "planet"
-                    && (picture_is_dark_at(settled, light_expected(self.bright_ref, sens), mean, self.dark_now, dark_shares(&self.status.profile)) || hold_dark(self.dark_now, sens, self.dark_sens));
+                let dark = self.out.status.profile != "planet"
+                    && (picture_is_dark_at(settled, light_expected(self.bright_ref, sens), mean, self.dark_now, dark_shares(&self.out.status.profile)) || hold_dark(self.dark_now, sens, self.dark_sens));
                 if dark && !self.dark_now { self.dark_sens = sens; }
                 self.dark_now = dark;
                 if settled && !dark {
@@ -226,10 +226,10 @@ impl Engine {
                 }
                 let t_tr = Instant::now();
                 self.step_tracking(&frame, now, if tracker_on { None } else { sun }, hint, dark);
-                self.status.perf.track_ms = ema(self.status.perf.track_ms, t_tr.elapsed().as_secs_f64() * 1000.0);
+                self.out.status.perf.track_ms = ema(self.out.status.perf.track_ms, t_tr.elapsed().as_secs_f64() * 1000.0);
                 self.was_analysing = true;
                 self.lane_prev = None;
-            } else if sparse && matches!(&self.job, Job::Capture(j) if j.lanes.as_ref().is_some_and(|l| l.skip == 0)) && self.sun_model.current().is_some() {
+            } else if sparse && matches!(&self.capture.job, Job::Capture(j) if j.lanes.as_ref().is_some_and(|l| l.skip == 0)) && self.sun_model.current().is_some() {
                 // A long-exposure lane frame: its disc is saturated, so its position is biased, but it moves with the Sun. Compare it
                 // with the previous long-exposure frame and move the Sun model by the difference, so the outline and the coronagraph
                 // mask stay on the image between the disc bursts (the scope can slide hundreds of pixels meanwhile).
@@ -239,8 +239,8 @@ impl Engine {
                         if now.duration_since(t0) < Duration::from_millis(1500) && d.len() < 80.0 {
                             self.sun_model.shift(d);
                             if let Some(cur) = self.sun_model.current() {
-                                self.corona.lock().unwrap().sun = Some((cur.pos.x, cur.pos.y, cur.radius));
-                                self.status.sun = Some(cur);
+                                self.out.corona.lock().unwrap().sun = Some((cur.pos.x, cur.pos.y, cur.radius));
+                                self.out.status.sun = Some(cur);
                             }
                         }
                     }
@@ -262,29 +262,29 @@ impl Engine {
             }
             self.log_session(&frame, now);
             let t_cl = Instant::now();
-            if self.last_frame.is_none() || self.manual_exposure || self.last_frame_saved.elapsed() >= Duration::from_millis(500) { // every exposure in Still mode: Save and Plate solve use the last one
-                self.last_frame = Some(frame.clone());
-                self.last_frame_saved = Instant::now();
+            if self.cam.last_frame.is_none() || self.cam.manual_exposure || self.cam.last_frame_saved.elapsed() >= Duration::from_millis(500) { // every exposure in Still mode: Save and Plate solve use the last one
+                self.cam.last_frame = Some(frame.clone());
+                self.cam.last_frame_saved = Instant::now();
             }
-            self.status.perf.clone_ms = ema(self.status.perf.clone_ms, t_cl.elapsed().as_secs_f64() * 1000.0);
-            self.status.perf.analysis_ms = ema(self.status.perf.analysis_ms, t_an.elapsed().as_secs_f64() * 1000.0);
+            self.out.status.perf.clone_ms = ema(self.out.status.perf.clone_ms, t_cl.elapsed().as_secs_f64() * 1000.0);
+            self.out.status.perf.analysis_ms = ema(self.out.status.perf.analysis_ms, t_an.elapsed().as_secs_f64() * 1000.0);
         }
-        if let Some(c) = self.status.camera.as_mut() {
-            c.fps = self.fps_ema;
+        if let Some(c) = self.out.status.camera.as_mut() {
+            c.fps = self.cam.fps_ema;
         }
-        if self.last_preview.elapsed() >= Duration::from_millis(66) && self.demand.wanted() {
-            self.last_preview = now;
-            let _ = self.preview_tx.try_send(frame.clone());
+        if self.cam.last_preview.elapsed() >= Duration::from_millis(66) && self.out.demand.wanted() {
+            self.cam.last_preview = now;
+            let _ = self.out.preview_tx.try_send(frame.clone());
         }
         // The frame is moved (not copied) into the recording path.
         let t_job = Instant::now();
         self.step_job(frame, mean);
-        self.status.perf.job_ms = ema(self.status.perf.job_ms, t_job.elapsed().as_secs_f64() * 1000.0);
-        if self.last_publish.elapsed() >= Duration::from_millis(150) {
+        self.out.status.perf.job_ms = ema(self.out.status.perf.job_ms, t_job.elapsed().as_secs_f64() * 1000.0);
+        if self.hk.last_publish.elapsed() >= Duration::from_millis(150) {
             let t_pub = Instant::now();
             self.publish();
-            self.status.perf.publish_ms = ema(self.status.perf.publish_ms, t_pub.elapsed().as_secs_f64() * 1000.0);
+            self.out.status.perf.publish_ms = ema(self.out.status.perf.publish_ms, t_pub.elapsed().as_secs_f64() * 1000.0);
         }
-        self.status.perf.frame_ms = ema(self.status.perf.frame_ms, t_frame.elapsed().as_secs_f64() * 1000.0);
+        self.out.status.perf.frame_ms = ema(self.out.status.perf.frame_ms, t_frame.elapsed().as_secs_f64() * 1000.0);
     }
 }
