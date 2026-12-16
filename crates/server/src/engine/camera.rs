@@ -19,15 +19,15 @@ pub(super) fn choices_of(cam: &dyn skyctl_core::Camera) -> Vec<skyctl_core::Choi
 impl Engine {
     /// Re-reads the region of interest from the camera into the status.
     pub(super) fn refresh_roi(&mut self) {
-        self.out.status.roi = self.cam.camera.as_ref().and_then(|c| {
-            let (r, (sw, sh)) = (c.roi()?, c.sensor_size()?);
-            Some(RoiStatus { x: r.x, y: r.y, width: r.width, height: r.height, sensor_width: sw, sensor_height: sh, limits: c.roi_limits() })
-        });
+        self.out.status.roi = (|| {
+            let (r, (sw, sh)) = (self.cam.camera.roi()?, self.cam.camera.sensor_size()?);
+            Some(RoiStatus { x: r.x, y: r.y, width: r.width, height: r.height, sensor_width: sw, sensor_height: sh, limits: self.cam.camera.roi_limits() })
+        })();
     }
 
     /// Reads the cooler into the status (an uncooled camera gets `available: false`).
     pub(super) fn refresh_cooler(&mut self) {
-        let st = self.cam.camera.as_mut().and_then(|c| c.cooler());
+        let st = self.cam.camera.cooler();
         let Some(c) = self.out.status.camera.as_mut() else { return };
         c.cooler = match st {
             Some(s) => CoolerView {
@@ -52,7 +52,7 @@ impl Engine {
         self.sun.model.reset();
         self.eclipse.occluder.reset();
         self.out.status.occluder = None;
-        self.cam.camera = None;
+        self.cam.camera.close();
         self.focus.state = None;
         self.out.status.focus = FocusStatus::default();
         self.out.status.roi = None;
@@ -151,8 +151,8 @@ impl Engine {
     pub(super) fn set_exposure(&mut self, us: f64) {
         self.sun.last_exposure_change = Instant::now();
         self.event("exposure", json!({ "us": us }));
-        if let Some(cam) = self.cam.camera.as_mut() {
-            if cam.set_control(CTRL_EXPOSURE_US, us).is_ok() {
+        if self.cam.camera.is_open() {
+            if self.cam.camera.set_control(CTRL_EXPOSURE_US, us).is_ok() {
                 if let Some(c) = self.out.status.camera.as_mut().and_then(|c| c.controls.iter_mut().find(|c| c.id == CTRL_EXPOSURE_US)) {
                     c.value = us.clamp(c.min, c.max);
                 }

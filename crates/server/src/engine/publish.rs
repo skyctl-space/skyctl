@@ -156,7 +156,7 @@ impl Engine {
             enabled: self.cam.startup.enabled,
             camera: self.cam.startup.camera.as_ref().map(|(d, id)| format!("{d} {id}")),
             mount: self.cam.startup.mount.as_ref().map(|(d, dev)| format!("{d} {}", dev.clone().unwrap_or_default())),
-            retrying: self.cam.auto_until.is_some() && self.cam.startup.enabled && ((self.cam.camera.is_none() && self.cam.startup.camera.is_some()) || (self.mnt.mount.is_none() && self.cam.startup.mount.is_some())),
+            retrying: self.cam.auto_until.is_some() && self.cam.startup.enabled && ((!self.cam.camera.is_open() && self.cam.startup.camera.is_some()) || (self.mnt.mount.is_none() && self.cam.startup.mount.is_some())),
         };
         let (queued, rate) = match (&self.capture.job, &self.capture.draining) {
             (Job::Capture(j), _) => (j.sink.queued(), j.sink.rate_bytes_per_s()),

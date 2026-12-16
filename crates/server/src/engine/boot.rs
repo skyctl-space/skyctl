@@ -67,7 +67,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
     let engine = Engine {
         cam: CameraUnit {
             drivers: cams::drivers(sky.clone()),
-            camera: None,
+            camera: CameraPort::closed(),
             sky,
             controls: crate::config::read(storage.config_file()).get("camera_controls").and_then(|v| v.as_object().cloned()).unwrap_or_default(),
             controls_dirty: None,

@@ -137,7 +137,7 @@ impl Engine {
             if refresh_temp {
                 self.cam.last_temp = now;
             }
-            let temp = if refresh_temp { self.cam.camera.as_mut().and_then(|c| c.temperature_c()) } else { None };
+            let temp = if refresh_temp { self.cam.camera.temperature_c() } else { None };
             if let Some(c) = self.out.status.camera.as_mut() {
                 c.width = frame.width;
                 c.height = frame.height;

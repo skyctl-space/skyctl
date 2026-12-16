@@ -36,8 +36,8 @@ impl Engine {
         if matches!(id.as_str(), CTRL_EXPOSURE_US | "gain" | "offset" | "high_bit_depth") {
             self.require_not_calibrating()?;
         }
-        let cam = self.cam.camera.as_mut().ok_or("no camera open")?;
-        cam.set_control(&id, value).map_err(s)?;
+        self.cam.camera.ensure_open()?;
+        self.cam.camera.set_control(&id, value).map_err(s)?;
         if id == CTRL_EXPOSURE_US || id == "gain" {
             // The darkness tests keep their references across a change: they are held per unit of sensitivity (exposure times gain) and
             // what light to expect is worked out for the setting in force (see `light_expected`). Starting them again here made a picture
@@ -61,10 +61,10 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_set_cooler(&mut self, req: skyctl_core::CoolerRequest) -> Reply {
-        let cam = self.cam.camera.as_mut().ok_or("no camera open")?;
-        cam.cooler().ok_or("this camera has no cooler")?;
-        let temp = cam.temperature_c();
-        cam.set_cooler(&req).map_err(s)?;
+        self.cam.camera.ensure_open()?;
+        self.cam.camera.cooler().ok_or("this camera has no cooler")?;
+        let temp = self.cam.camera.temperature_c();
+        self.cam.camera.set_cooler(&req).map_err(s)?;
         if let Some(c) = self.out.status.camera.as_mut() { c.temperature_c = temp.or(c.temperature_c); }
         self.refresh_cooler();
         self.remember_cooler();
@@ -73,8 +73,8 @@ impl Engine {
     pub(super) fn cmd_set_roi(&mut self, fraction: Option<f64>, region: Option<skyctl_core::Roi>) -> Reply {
         self.require_idle()?;
         self.require_not_flats()?;
-        let cam = self.cam.camera.as_mut().ok_or("no camera open")?;
-        let sensor = cam.sensor_size().ok_or("this camera cannot report its sensor size, so a region of interest is not available")?;
+        self.cam.camera.ensure_open()?;
+        let sensor = self.cam.camera.sensor_size().ok_or("this camera cannot report its sensor size, so a region of interest is not available")?;
         let want = match (fraction, region) {
             (_, Some(r)) => r,
             (Some(f), None) => {
@@ -85,8 +85,8 @@ impl Engine {
             }
             (None, None) => return Err(crate::msg::keyed("error.give_a_fraction_or_a_region", &[])),
         };
-        let roi = skyctl_core::fit_roi(want, sensor, &cam.roi_limits())?;
-        cam.set_roi(roi).map_err(s)?;
+        let roi = skyctl_core::fit_roi(want, sensor, &self.cam.camera.roi_limits())?;
+        self.cam.camera.set_roi(roi).map_err(s)?;
         // The frame geometry changed: positions, flats and darks no longer line up, so tracking starts over.
         self.stop_guiding_quietly();
         self.sun.tracker = None;
@@ -102,10 +102,10 @@ impl Engine {
     pub(super) fn cmd_set_binning(&mut self, bin: u32) -> Reply {
         self.require_idle()?;
         self.require_not_flats()?;
-        let cam = self.cam.camera.as_mut().ok_or("no camera open")?;
-        if cam.binning() == bin { return Ok(json!({ "binning": bin })); }
-        cam.set_binning(bin).map_err(s)?;
-        let (modes, bayer) = (cam.binning_modes(), cam.bayer().map(|b| b.name()));
+        self.cam.camera.ensure_open()?;
+        if self.cam.camera.binning() == Some(bin) { return Ok(json!({ "binning": bin })); }
+        self.cam.camera.set_binning(bin).map_err(s)?;
+        let (modes, bayer) = (self.cam.camera.binning_modes(), self.cam.camera.bayer().map(|b| b.name()));
         // The frame geometry and the scale changed: positions, flats and darks no longer line up, so tracking starts over.
         self.stop_guiding_quietly();
         self.sun.tracker = None;
@@ -125,15 +125,15 @@ impl Engine {
     pub(super) fn cmd_set_read_mode(&mut self, index: usize) -> Reply {
         self.require_idle()?;
         self.require_not_flats()?;
-        let cam = self.cam.camera.as_mut().ok_or("no camera open")?;
-        if cam.read_modes().len() < 2 {
+        self.cam.camera.ensure_open()?;
+        if self.cam.camera.read_modes().len() < 2 {
             return Err(crate::msg::keyed("error.this_camera_has_no_read_mode_to", &[]));
         }
-        if cam.read_mode() == index { return Ok(json!({ "read_mode": index })); }
-        cam.set_read_mode(index).map_err(s)?;
-        let (controls, choices) = (cam.controls().map_err(s)?, choices_of(cam.as_ref()));
-        let (modes, bayer) = (cam.binning_modes(), cam.bayer().map(|b| b.name()));
-        let name = cam.read_modes().get(index).map(|m| m.name.clone()).unwrap_or_default();
+        if self.cam.camera.read_mode() == index { return Ok(json!({ "read_mode": index })); }
+        self.cam.camera.set_read_mode(index).map_err(s)?;
+        let (controls, choices) = (self.cam.camera.controls().map_err(s)?, self.cam.camera.choices());
+        let (modes, bayer) = (self.cam.camera.binning_modes(), self.cam.camera.bayer().map(|b| b.name()));
+        let name = self.cam.camera.read_modes().get(index).map(|m| m.name.clone()).unwrap_or_default();
         // The frame size may have changed: positions, flats and darks no longer line up, so tracking starts over (as for the binning).
         self.stop_guiding_quietly();
         self.sun.tracker = None;
@@ -198,7 +198,7 @@ impl Engine {
     pub(super) fn cmd_autofocus_start(&mut self, span: Option<u32>, points: Option<u32>, bursts: Option<u32>) -> Reply {
         self.require_no_recording("autofocus does not start")?;
         if self.focus.autofocus.is_some() { return Err(crate::msg::keyed("error.autofocus_is_already_running", &[])); }
-        if self.cam.camera.is_none() { return Err(crate::msg::keyed("error.no_camera_open_autofocus_judges_the", &[])); }
+        if !self.cam.camera.is_open() { return Err(crate::msg::keyed("error.no_camera_open_autofocus_judges_the", &[])); }
         let f = self.focus.focuser.as_mut().ok_or("no focuser open")?;
         if f.state.hand_control { return Err(crate::msg::keyed("error.the_focuser_is_being_turned_by", &[])); }
         let span = span.unwrap_or(400).clamp(20, 5000);

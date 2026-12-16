@@ -145,7 +145,7 @@ impl Engine {
     pub(super) fn step_autofocus(&mut self) {
         let Some(mut a) = self.focus.autofocus.take() else { return };
         let fail = if self.focus.focuser.is_none() { Some("The focuser stopped answering.") }
-            else if self.cam.camera.is_none() || self.focus.state.is_none() { Some("Focus assist was switched off or the camera closed.") }
+            else if !self.cam.camera.is_open() || self.focus.state.is_none() { Some("Focus assist was switched off or the camera closed.") }
             else if self.require_no_recording("").is_err() { Some("A recording started: the focuser must not move under it.") }
             else if self.focus.focuser.as_ref().map_or(false, |f| f.state.hand_control) { Some("The focuser is being turned with its hand controller.") }
             else if a.phase_since.elapsed() > AF_TIMEOUT { Some("Timed out waiting for the focuser or for a score (is the target in view, the cap off, the exposure right?).") }

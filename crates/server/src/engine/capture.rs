@@ -426,8 +426,8 @@ impl Engine {
                 self.sun.last_exposure_change = Instant::now();
                 l.current = ((job.burst_no - 1) % n) as usize;
                 self.set_exposure(spec.exposure_us);
-                if let (Some(g), Some(cam)) = (spec.gain, self.cam.camera.as_mut()) {
-                    let _ = cam.set_control("gain", g);
+                if let (Some(g), true) = (spec.gain, self.cam.camera.is_open()) {
+                    let _ = self.cam.camera.set_control("gain", g);
                 }
                 self.event("lane", json!({ "name": spec.name, "exposure_us": spec.exposure_us, "gain": spec.gain, "cycle": cycle, "mask_disc": spec.mask_disc }));
                 lane_label = Some(spec.name.clone());
@@ -625,8 +625,8 @@ impl Engine {
     pub(super) fn restore_lanes(&mut self, job: &CaptureJob) {
         if let Some(l) = &job.lanes {
             self.set_exposure(l.original.0);
-            if let (Some(g), Some(cam)) = (l.original.1, self.cam.camera.as_mut()) {
-                let _ = cam.set_control("gain", g);
+            if let (Some(g), true) = (l.original.1, self.cam.camera.is_open()) {
+                let _ = self.cam.camera.set_control("gain", g);
             }
         }
     }
