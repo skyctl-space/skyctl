@@ -302,4 +302,75 @@ impl Engine {
         crate::config::set(self.storage.config_file(), "auto_flip", json!(self.auto_flip))?;
         Ok(json!({}))
     }
+    pub(super) fn cmd_start_tracking(&mut self, mode: String, x: Option<f64>, y: Option<f64>, radius: Option<f64>) -> Reply {
+        self.require_not_flats()?;
+        let f = self.last_frame.as_ref().ok_or("no frame received yet")?;
+        let t = match mode.as_str() {
+            "sun_disc" => Tracker::sun_disc(f),
+            "limb" => Tracker::limb(f, radius.or(self.radius_hint())),
+            "planet" => Tracker::planet(f),
+            "anchor" => Tracker::anchor(f, Vec2::new(x.ok_or("anchor needs x,y")?, y.ok_or("anchor needs x,y")?)),
+            other => return Err(crate::msg::keyed("error.unknown_tracking_mode", &[("other", other.to_string())])),
+        }
+        .map_err(s)?;
+        self.stop_guiding_quietly();
+        let p = t.position();
+        self.tracker = Some(t);
+        self.sun_model.reset();
+        self.occluder.reset();
+        self.status.occluder = None; // the tracker's circle starts the model afresh
+        self.lost = false;
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_stop_tracking(&mut self) -> Reply {
+        self.clear_resume();
+        self.stop_guiding_quietly();
+        self.tracker = None;
+        self.status.tracking = None;
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_calibrate(&mut self) -> Reply {
+        self.require_ready_to_guide(false)?;
+        self.gdiag.cal_take(); // a fresh trace for this calibration
+        self.begin_calibration();
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_start_guiding(&mut self, center: bool) -> Reply {
+        self.require_ready_to_guide(true)?;
+        let pos = if center {
+            let f = self.last_frame.as_ref().ok_or("no frame received yet")?;
+            Vec2::new(f.width as f64 / 2.0, f.height as f64 / 2.0)
+        } else {
+            self.tracker.as_ref().unwrap().position().pos
+        };
+        self.status.guiding.target = Some((pos.x, pos.y));
+        self.gdiag.clear();
+        let (q, ctx) = (self.guide_quality(), self.guide_mount_context());
+        self.event("guiding_start", json!({ "target": [pos.x, pos.y], "centred": center, "quality": q, "mount": ctx,
+            "calibration": self.calibration.map(|c| json!({ "primary_dir": [c.primary_dir.x, c.primary_dir.y], "secondary_dir": [c.secondary_dir.x, c.secondary_dir.y], "rate": c.rate })) }));
+        self.guide = GuideState::Guiding(Guider::new(pos, self.calibration.unwrap(), self.effective_guide_params()));
+        self.guide_centring = center;
+        self.guide_held_since = None;
+        self.guide_forced = false;
+        self.drift_model.clear();
+        self.dead = None;
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_stop_guiding(&mut self) -> Reply {
+        self.resume_after_drop = None;
+        self.last_resume_save = Instant::now() - Duration::from_secs(3600); // the record says "not guiding" at the next tick
+        self.stop_guiding_quietly();
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_set_guide_params(&mut self, window_s: f64, deadband_px: f64, gain: f64, speed: f64, fast_speed: f64, fast_above_px: f64, pause_while_recording: Option<bool>) -> Reply {
+        let ok = (2.0..=60.0).contains(&window_s) && (0.0..=30.0).contains(&deadband_px) && (0.05..=1.0).contains(&gain) && (0.1..=0.9).contains(&speed) && (0.1..=0.9).contains(&fast_speed) && (2.0..=200.0).contains(&fast_above_px);
+        if !ok {
+            return Err(crate::msg::keyed("error.out_of_range_window_2_60", &[]));
+        }
+        self.guide_params = GuideParams { window: Duration::from_secs_f64(window_s), deadband_px, gain, speed, fast_speed, fast_above_px, ..self.guide_params };
+        if let Some(p) = pause_while_recording { self.pause_guide_while_recording = p; }
+        self.event("guide_params_set", json!({ "pause_while_recording": self.pause_guide_while_recording }));
+        crate::config::set(self.storage.config_file(), "guide", json!({ "window_s": window_s, "deadband_px": deadband_px, "gain": gain, "speed": speed, "fast_speed": fast_speed, "fast_above_px": fast_above_px, "pause_while_recording": self.pause_guide_while_recording }))?;
+        Ok(json!({}))
+    }
 }
