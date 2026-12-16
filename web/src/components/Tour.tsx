@@ -32,7 +32,7 @@ export const levelsFor = (ids: string[]): TourLevel[] => ids.map((id) => levels(
  * can be dragged by its handle (a mouse, a finger, or the arrow keys with the handle focused; a double tap puts it back) and keeps the place the user gave it
  * for the rest of the tour; it stays between the header's bottom and the tab bar and status line, so it never covers the way to another tab.
  */
-const GAP = 10, PAD = 6, STEP = 16
+const GAP = 10, PAD = 6, STEP = 16, MIN_NARROW = 300
 /** Scrolls the panels that hold the control (the nearest scrollable ancestors) and never the document: scrollIntoView would also move the page (#459, ADR 0022). */
 function showInScroller(el: HTMLElement, block: 'start' | 'center') {
   for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
@@ -169,11 +169,24 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
     if (!el) return
     const R = tourRoom()
     el.style.setProperty('--tour-max-h', `${R.b - R.t - 2 * GAP}px`)
-    const c = el.getBoundingClientRect()
-    const size = { w: c.width, h: c.height }
+    el.style.width = '' // the width the style sheet gives it; narrowed below only when that is the one way to keep clear of the lit control
+    let c = el.getBoundingClientRect()
+    let size = { w: c.width, h: c.height }
     const r = latest.current.rect
     const target: Box | null = r ? { l: r.left - PAD, t: r.top - PAD, r: r.left + r.width + PAD, b: r.top + r.height + PAD } : null
-    const p = user.current ? fitInRoom(user.current, size, R, GAP) : placeTourPanel(target, size, R, GAP, latest.current.middle ? 'middle' : 'bottom')
+    const fallback = latest.current.middle ? 'middle' : 'bottom'
+    let p = user.current ? fitInRoom(user.current, size, R, GAP) : placeTourPanel(target, size, R, GAP, fallback)
+    // A big lit control in the middle of a wide screen (a section of Settings) leaves no free place for the whole panel, but there is room beside it for a
+    // narrower one: the panel is made that wide, rather than covering a strip of what it explains.
+    if (target && !user.current && p.x < target.r && p.x + size.w > target.l && p.y < target.b && p.y + size.h > target.t) {
+      const side = Math.max(target.l - GAP - (R.l + GAP), R.r - GAP - (target.r + GAP))
+      if (side >= MIN_NARROW && side < size.w) {
+        el.style.width = `${Math.floor(side)}px`
+        c = el.getBoundingClientRect()
+        size = { w: c.width, h: c.height }
+        p = placeTourPanel(target, size, R, GAP, fallback)
+      }
+    }
     el.style.left = `${p.x}px`
     el.style.top = `${p.y}px`
     el.style.visibility = 'visible'
