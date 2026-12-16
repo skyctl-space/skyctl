@@ -1553,7 +1553,7 @@ mod ble_tests {
 
 #[derive(Deserialize)]
 struct GotoBody {
-    /// "sun" (default) or moon, mars, jupiter, saturn.
+    /// "sun" (default) or moon, mercury, venus, mars, jupiter, saturn, uranus, neptune.
     target: Option<String>,
     #[serde(default)]
     confirm: bool,

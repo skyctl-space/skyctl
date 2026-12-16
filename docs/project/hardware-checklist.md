@@ -104,7 +104,7 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 |---|---|
 | #30 | Mono ASI: open, exposure and gain, fps at full frame; USB 3 cable and blue port; ROI 50 % and 25 % (#76) |
 | #56 | Colour ASI: header says colour with the pattern; the live view colours are plausible; a SER opens in Siril/AutoStakkert with the right Bayer pattern |
-| new | Aim > Go to: pick Moon, Jupiter, Saturn, Mars in turn (the selector shows altitude; one below the horizon is greyed with its reason: the screen never sends the mount below the horizon). Check the mount arrives within a degree or two, tracking starts (lunar rate for the Moon), and how far the target is from the frame centre (note it: the planets use approximate elements) |
+| new | Aim > Go to: pick Moon, Jupiter, Saturn, Mars and Venus in turn (Venus, Mercury, Uranus and Neptune were added in 0.27 on the simulators only: check Venus lands within a degree of the camera's field, in daylight or at dusk if you can; Uranus and Neptune are tiny and faint: expect to centre them by hand) (the selector shows altitude; one below the horizon is greyed with its reason: the screen never sends the mount below the horizon). Check the mount arrives within a degree or two, tracking starts (lunar rate for the Moon), and how far the target is from the frame centre (note it: the planets use approximate elements) |
 | new | Record a short planetary video (SER, short exposure, high gain) and check it plays; try *Home when finished* at the end of a counted recording |
 
 ## Storage by UUID
@@ -223,6 +223,10 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 | Eclipse | More, Eclipse: mode Auto/Off/Force, the chip on a real partial eclipse (possible, covered, the ephemeris numbers, the warning when the clock or site is wrong), the debug trace starts by itself and the key frames and session log are in `logs/<day>` afterwards (built 2026-11-30, simulators only; the 2027-02-06 eclipse, if visible, is the first real test) |
 | Optical setups | save the real trains, apply one with its profile, flat and dark |
 
+
+## A learned pointing offset is forgotten by a plate-solve Sync and by a reconnection (#612)
+
+Tested on simulators only. On a real mount: learn an offset (a Go to, centre the object, **Remember where it is now**; More, Debug, events: `pointing_offset_learned`), then (1) plate solve and Sync: the `pointing_offset_cleared` event says `plate_solve_sync` and `/api/status` has no `pointing_offset`; (2) learn it again, power-cycle the mount: after the automatic reconnection the event says `mount_reconnected_after_link_loss`. The reporter's next clear night is the check.
 
 ## ZWO tracking rate after a reconnect (analysis of 2026-12-16)
 

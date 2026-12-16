@@ -212,11 +212,7 @@ impl Engine {
         m.sync_equatorial(ra, dec).map_err(s)?;
         self.sync_ha_ref = Some(ha_now);
         // a sync changes the mount's own model: what was learned about its offsets no longer holds
-        if !self.pointing.is_empty() {
-            self.pointing.clear();
-            self.save_pointing();
-            self.pointing_used = None;
-        }
+        self.forget_pointing_offsets("mount_sync");
         std::thread::sleep(Duration::from_millis(400));
         let after = self.mount.as_mut().and_then(|m| m.equatorial().ok().flatten()).map(|(r, d)| skyctl_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
         self.event("mount_sync", json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "ra_hours": ra, "dec_deg": dec, "side_known": !unknown_side, "centred": centred }));

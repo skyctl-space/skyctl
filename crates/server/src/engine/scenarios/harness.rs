@@ -27,6 +27,8 @@ fn sign(v: f64) -> char { if v > 0.0 { '+' } else if v < 0.0 { '-' } else { '0' 
 pub(super) struct MountSwitches {
     /// Guide pulses reach the mount with their sign turned over: a guider that has lost its calibration (a flip nobody told it about).
     pub invert_guide: AtomicBool,
+    /// The mount no longer answers its reads: a power cycle or a cable that came out (the engine drops it after three failed polls).
+    pub link_dead: AtomicBool,
 }
 
 /// Wraps any mount; every COMMAND that moves or changes it is written to the ledger (the reads are not: they are periodic and only their
@@ -50,8 +52,14 @@ impl Mount for RecMount {
     fn can_sync(&self) -> bool { self.inner.can_sync() }
     fn dec_guide_follows_pier(&self) -> bool { self.inner.dec_guide_follows_pier() }
     fn link(&self) -> Option<skyctl_core::LinkInfo> { self.inner.link() }
-    fn state(&mut self) -> skyctl_core::Result<MountState> { self.inner.state() }
-    fn equatorial(&mut self) -> skyctl_core::Result<Option<(f64, f64)>> { self.inner.equatorial() }
+    fn state(&mut self) -> skyctl_core::Result<MountState> {
+        if self.switches.link_dead.load(Ordering::SeqCst) { return Err(skyctl_core::Error::Mount("no answer (a test cut the link)".into())) }
+        self.inner.state()
+    }
+    fn equatorial(&mut self) -> skyctl_core::Result<Option<(f64, f64)>> {
+        if self.switches.link_dead.load(Ordering::SeqCst) { return Err(skyctl_core::Error::Mount("no answer (a test cut the link)".into())) }
+        self.inner.equatorial()
+    }
     fn query(&mut self, what: &str) -> skyctl_core::Result<String> { self.inner.query(what) }
     fn why_not_tracking(&mut self) -> Option<String> { self.inner.why_not_tracking() }
     fn raw_flags(&self) -> Option<String> { self.inner.raw_flags() }

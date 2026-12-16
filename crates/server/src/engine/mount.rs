@@ -187,6 +187,7 @@ impl Engine {
                     // retrying the remembered device, instead of showing a mount that no longer answers.
                     log::warn!("lost contact with the mount: {e}");
                     self.event("mount_link_lost", json!({ "link": "usb_or_serial" }));
+                    self.mount_link_was_lost = true;
                     self.stop_guiding_quietly();
                     self.mount = None;
                     self.mount_tracking = false;
@@ -196,6 +197,7 @@ impl Engine {
                     if self.startup.enabled && self.startup.mount.is_some() {
                         self.auto_until = Some(Instant::now() + Duration::from_secs(600));
                     }
+                    self.publish(); // the screen stops showing a mount that no longer answers at once, not at the next change
                 }
             }
             None => {}
@@ -269,6 +271,7 @@ impl Engine {
             let _ = m.stop();
         }
         self.disconnect_mount();
+        self.mount_link_was_lost = true;
         self.status.error = Some(crate::msg::keyed("error.the_bluetooth_link_to_the_mount", &[]));
         if self.startup.enabled && self.startup.mount.is_some() {
             self.auto_until = Some(Instant::now() + Duration::from_secs(600));
@@ -337,6 +340,12 @@ impl Engine {
         }
         self.rate_persisted = Some(self.mount_rate); // only a change from here on is written
         self.load_pointing();
+        // A link that was lost may have been a power cycle, and a power-cycled mount starts again from its own default model; a re-plug of the
+        // same mount cannot be told from it by anything we can read (its position after a power cycle is "home", but so is a parked mount's), so
+        // every reconnection after a loss forgets what was learned (#612). A first connection and one the person asked for keep it.
+        if std::mem::take(&mut self.mount_link_was_lost) {
+            self.forget_pointing_offsets("mount_reconnected_after_link_loss");
+        }
         self.mount_site_time = None;
         self.mount_reports_site_time = None;
         self.site_time_sent = None;

@@ -149,6 +149,8 @@ pub struct Engine {
     pointing_used: Option<crate::pointing::Used>,
     /// From when the screen asks the owner to centre the object and say so (set when a Go to or a flip ends; it ends when an offset is learned, after 10 minutes, or when cleared).
     pointing_prompt_after: Option<Instant>,
+    /// The mount's link was lost (a power cycle, a re-plug): what was learned about its pointing may belong to a model it no longer has (#612).
+    mount_link_was_lost: bool,
     power_off: Option<PowerOff>,
     /// Switching the cooler off when a recording finishes by itself is armed (since when), and its notice is due when the cooler is off.
     cooler_off_armed: Option<Instant>,
