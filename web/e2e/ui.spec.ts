@@ -80,11 +80,11 @@ test('Go to the Moon and planets: one target selector, a greyed-out button below
   await page.getByRole('tab', { name: /^Aim/ }).click()
   await page.getByTestId('goto-launch-btn').click()
   const status = async () => (await page.request.get('/api/status')).json()
-  await expect.poll(async () => (await status()).sky_targets?.length ?? 0).toBe(4)
+  await expect.poll(async () => (await status()).sky_targets?.length ?? 0).toBe(8)
   const targets: { id: string; name: string; altitude_deg: number }[] = (await status()).sky_targets
   expect(targets.map((t) => t.id)).toEqual(['moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'])
   const select = page.getByLabel('Go to target')
-  await expect(select.locator('option')).toHaveCount(5)
+  await expect(select.locator('option')).toHaveCount(9)
   for (const t of targets) {
     await select.selectOption(t.id)
     const goBtn = page.getByRole('button', { name: `Go to ${t.name}` })
