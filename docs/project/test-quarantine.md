@@ -6,10 +6,6 @@ A Playwright test is quarantined by `@quarantine` in its title; a Rust test by `
 
 ## Quarantined now
 
-### 0b. (quarantined 2026-12-15, issue #555) `tour.spec.ts`: *the panel does not cover the control it lights, on every step of the first guide* (Playwright)
-
-Step 10 (the Settings control, `[data-tour='settings-security']`) failed on desktop twice in a row, with and without a retry, in a run of #561 on the Colima runner, and was flaky on the phone project in two earlier runs of the same branch. It does not involve the flip overlay (none is armed in that test). Suspected cause: the tour panel's placement before the header has settled (a race in the page). Quarantined by the owner's rule: fixed with the others in one job at the end of the day (#555 is the list).
-
 ### 0. (quarantined 2026-12-15, issue #555) `box-page.spec.ts`: *the name is edited, discarded and saved; the list row and the box agree* (Playwright)
 
 The merge queue run for #536 failed it twice (desktop, shard 3, the first test on a fresh server): `box-name-save` was enabled with nothing typed. Suspected cause: the Box page compares the draft with the saved name before the box has loaded (a race in the page, not the test). Quarantined at once by the owner's rule: a test that needs triage leaves the gate and is fixed with the others in one job at the end of the day (#555 is the list). Fix it, take `@quarantine` off, and move the entry to *Back in the gate*.
@@ -19,6 +15,10 @@ The merge queue run for #536 failed it twice (desktop, shard 3, the first test o
 Both depended on how long the engine had been up: the flip's search did not start in a dark picture, and a settled light reference calls a Sun out of the frame dark. The owner decided on 2026-12-15 (issue #473) that the search starts in the dark, within limits ([ADR 0047, addendum](../adr/0047-learn-the-mounts-pointing-offset-per-pier-side.md)). The two tests were rewritten with that pull request: they now settle the light reference first (a test hook, no waiting) so the picture is judged dark, and they pass with the engine up for any time. Four new tests cover the dark limit, the total limit and the hold after giving up.
 
 ## Back in the gate
+
+### `the panel does not cover the control it lights, on every step of the first guide` (Playwright, `tour.spec.ts`; quarantined 2026-12-15, issue #555; back in the gate by the pull request "Stabilize: the tour panel")
+
+**Not a flake: it failed every time on desktop** (step 10, the Security section of Settings; it was reported as step 11 in some runs, and #555 had it as "flaky on the phone"). **Cause (the page).** The lit control is a whole section of Settings, 598 px wide in the middle of a 1280 px screen; the panel is 480 px wide, so no place beside, above or below was free and the panel took the one that covered least (23 px of the section). **Fix.** `Tour.tsx` narrows the panel to the room beside the lit control (at least 300 px) when that is the only way to keep clear of it. On a phone a section of Settings fills the screen and no free place exists: the test no longer asks for one there (the panel covers the least it can and can be dragged). The test also polls for the settled boxes instead of waiting 450 ms.
 
 ### `Video and Still each keep their own exposure, remembered per camera` (Playwright, `picture-controls.spec.ts`; quarantined 2026-12-14, back in the gate by the pull request for #474)
 

@@ -206,15 +206,23 @@ test('the handle moves the panel with the arrow keys and a double click puts it 
   await expect(page.locator('.tour-card h2')).not.toHaveText(title!)
 })
 
-test('the panel does not cover the control it lights, on every step of the first guide @quarantine', async ({ page }) => {
+test('the panel does not cover the control it lights, on every step of the first guide', async ({ page }) => {
   await startCapture(page)
   const n = (tour.levels as { steps: unknown[] }[])[0].steps.length
   let checked = 0
   for (let i = 0; i < n; i++) {
     if (await page.locator('.tour-hole').isVisible()) {
-      await page.waitForTimeout(450) // the lit box settles
-      const h = (await page.locator('.tour-hole').boundingBox())!
-      expect(intersects(await panelBox(page), h), `step ${i}: the panel covers the lit control`).toBe(false)
+      // the lit box and the panel settle (the dialog of a Settings step draws, the panel is placed again): polled, until they are clear of each other
+      await expect.poll(async () => {
+        const h = await page.locator('.tour-hole').boundingBox()
+        if (!h) return 'no hole'
+        const pb = await panelBox(page)
+        const v = page.viewportSize()!
+        // a lit control that fills the screen (a section of Settings on a phone) leaves no free place for the panel, above, below or beside it: the panel then
+        // covers the least it can, and the person may drag it (the test above); the rule is checked wherever a free place exists
+        const noFreePlace = h.height + pb.height + 20 > v.height && h.width + pb.width + 20 > v.width
+        return noFreePlace || !intersects(pb, h) ? 'clear' : `step ${i}: the panel covers the lit control: panel ${JSON.stringify(pb)}, lit ${JSON.stringify(h)}`
+      }, { timeout: 10_000 }).toBe('clear')
       checked++
     }
     if (i < n - 1) await page.locator('.tour-btns .primary').click()
