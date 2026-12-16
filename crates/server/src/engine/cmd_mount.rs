@@ -70,6 +70,10 @@ impl Engine {
     pub(super) fn cmd_mount_stop(&mut self) -> Reply {
         self.goto.state = None; // STOP also cancels a GoTo
         self.cancel_flip("stopped");
+        // what a camera drop would put back by itself (tracking, guiding) is cancelled too, as by Stop guiding: guiding must not start again on its own
+        // when the camera comes back, on a mount that was just stopped
+        self.plan.resume_after_drop = None;
+        self.plan.last_resume_save = Instant::now() - Duration::from_secs(3600); // the record says "not guiding" at the next tick
         self.stop_guiding_quietly();
         self.send_our_stop().map_err(s)?;
         Ok(json!({}))
