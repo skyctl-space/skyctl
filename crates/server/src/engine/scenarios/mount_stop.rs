@@ -81,3 +81,57 @@ async fn a_stop_the_mount_refuses_during_a_go_to_is_resent_and_stays_ours() {
     assert!(!has(&s, "mount_moving_not_ours", a), "the move was ours");
     s.discard();
 }
+
+fn site_with_the_sun_up(s: &Scn) -> Command {
+    let utc_h = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() % 86400.0 / 3600.0;
+    let _ = s;
+    Command::SetSite { latitude: 20.0, longitude: (((11.0 - utc_h) * 15.0 + 180.0).rem_euclid(360.0)) - 180.0 }
+}
+
+/// Finding 3: the pad's window was set for an hour before the press was even accepted, and STOP never reset it: a Sync was refused for an hour
+/// ("the mount is moving"), and "something of ours moves it" stayed true. A press, then STOP: the window is closed.
+#[tokio::test]
+async fn a_stop_closes_the_pad_window_a_press_opened() {
+    let s = Scn::start("mount-stop-pad-window").await;
+    s.connect_sim_mount().await;
+    press(&s, 5000).await;
+    let f = facts(&s).await;
+    assert_eq!((f["pad_held"].clone(), f["pad_window"].clone()), (json!(true), json!(true)));
+    s.ok(Command::MountStop).await;
+    let f = facts(&s).await;
+    assert_eq!((f["pad_held"].clone(), f["pad_window"].clone()), (json!(false), json!(false)), "a STOP ends the pad's window");
+    s.discard();
+}
+
+/// Finding 3: a press that is refused (here: a Go to runs) leaves no window behind.
+#[tokio::test]
+async fn a_refused_pad_press_leaves_no_window() {
+    let s = Scn::start("mount-stop-refused-press").await;
+    s.ok(site_with_the_sun_up(&s)).await;
+    s.connect_sim_mount().await;
+    s.ok(Command::MountGoto { target: "jupiter".into(), allow_unsynced_clock: true, allow_below_horizon: true }).await;
+    let r = s.cmd(Command::MountSlew { axis: skyctl_core::Axis::Primary, speed: 8.0, lease_ms: Some(5000), renew: false }).await;
+    assert!(r.is_err(), "a press during a Go to is refused");
+    let f = facts(&s).await;
+    assert_eq!((f["pad_held"].clone(), f["pad_window"].clone()), (json!(false), json!(false)), "a refused press opens no window");
+    s.ok(Command::MountStop).await;
+    s.discard();
+}
+
+/// Finding 4: the release of a pad axis was sent into a running Go to (the lease expiry guards against it, the release did not): one axis of
+/// the slew could be cut. With a Go to running the release only clears the pad's state.
+#[tokio::test]
+async fn a_pad_release_is_not_sent_into_a_running_go_to() {
+    let s = Scn::start("mount-stop-release-in-goto").await;
+    s.ok(site_with_the_sun_up(&s)).await;
+    s.connect_sim_mount().await;
+    press(&s, 5000).await;
+    s.ok(Command::MountGoto { target: "jupiter".into(), allow_unsynced_clock: true, allow_below_horizon: true }).await;
+    let n = s.mount.entries().len();
+    s.ok(Command::MountSlew { axis: skyctl_core::Axis::Primary, speed: 0.0, lease_ms: None, renew: false }).await;
+    let sent: Vec<String> = s.mount.entries()[n..].to_vec();
+    assert!(!sent.iter().any(|e| e.starts_with("slew ")), "no pad command reached the mount during the Go to: {sent:?}");
+    assert_eq!(facts(&s).await["pad_held"], false, "the axis is released all the same");
+    s.ok(Command::MountStop).await;
+    s.discard();
+}
