@@ -41,7 +41,7 @@ impl Engine {
                 continue;
             }
             // A Go to, a flip, a pulse or a calibration took the mount over since the press: a zero-speed command now would cut into it. The lease only ever stops its own pad move.
-            if self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing || matches!(self.guide.state, GuideState::Calibrating(_)) {
+            if self.motion_owners(now).blocks_lease_stop() {
                 continue;
             }
             let axis = if axis_no == 0 { Axis::Primary } else { Axis::Secondary };
@@ -109,8 +109,6 @@ impl Engine {
     }
 
     pub(super) fn read_mount_pointing(&mut self) {
-        let pad = self.pad.axes.iter().any(|a| *a) || Instant::now() < self.pad.manual_slew_until;
-        let slewing = self.mnt.state.slewing == Some(true);
         let every_ms = self.pointing_every_ms();
         if self.mnt.last_pointing_read.is_some_and(|t| t.elapsed() < Duration::from_millis(every_ms)) {
             return;
@@ -118,7 +116,7 @@ impl Engine {
         self.mnt.last_pointing_read = Some(Instant::now());
         // one failed read (a slow mount that answered late) keeps the last position, whose age grows; a driver that has none reports nothing
         let t = Instant::now();
-        let moving_now = slewing || pad || self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing || t < self.guide.pulse_settle_until || self.pad.stop_watch.is_armed();
+        let moving_now = self.motion_owners(t).pointing_read_is_moving();
         match self.mnt.mount.as_mut().map(|m| m.equatorial()) {
             Some(Ok(p)) => { self.mnt.pointing = p.map(|p| (p, Instant::now())); self.mnt.pointing_read_moving = moving_now; }
             Some(Err(_)) => {}
@@ -157,9 +155,9 @@ impl Engine {
                     // "not tracking" for as long as it lasts, and it tracks again by itself afterwards. That is not "the mount stopped":
                     // follow it silently. A stop with no move of ours behind it is reported after a few seconds, with the mount's reason.
                     let now = Instant::now();
-                    let own_stop = self.mnt.own_stop_until.is_some_and(|u| now < u);
-                    let moving = now < self.pad.manual_slew_until || self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing || now < self.guide.pulse_settle_until
-                        || matches!(self.guide.state, GuideState::Calibrating(_)) || own_stop;
+                    let owners = self.motion_owners(now);
+                    let own_stop = owners.has(motion::MotionOwner::OwnStopWindow);
+                    let moving = owners.explains_tracking_off();
                     if t == self.mnt.tracking || t || moving {
                         if t != self.mnt.tracking {
                             log::info!("mount tracking is now {}{}", if t { "on" } else { "off" }, if own_stop { " (after our own stop)" } else if moving { " (it is moving)" } else { " (changed outside SkyCtl)" });
@@ -234,11 +232,12 @@ impl Engine {
         use crate::stopwatch::Verdict;
         let now = Instant::now();
         // anything of ours that moves the mount now: a stop to confirm is then void (we started a new move), and "not ours" does not apply
-        let new_motion = self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing || now < self.guide.pulse_settle_until || matches!(self.guide.state, GuideState::Calibrating(_));
+        let owners = self.motion_owners(now);
+        let new_motion = owners.voids_stop_confirmation();
         if new_motion {
             self.pad.stop_watch.disarm();
         }
-        let ours = new_motion || now < self.pad.manual_slew_until || self.pad.axes.iter().any(|a| *a);
+        let ours = owners.is_ours();
         match self.pad.stop_watch.observe(now, slewing, ours) {
             Verdict::Nothing => {}
             Verdict::Confirmed { latency_ms, retries } => self.event("mount_stop_confirmed", json!({ "latency_ms": latency_ms, "retries": retries })),
