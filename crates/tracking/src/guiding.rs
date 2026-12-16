@@ -240,13 +240,14 @@ impl GuideParams {
     /// 10 px pointed anywhere). So: one dead band of 25 px for both axes (the Sun's Dec half-share is for a limb with 2 to 3 px of
     /// jitter), a longer window and settle (25 s, 20 s), a median before the average, a gain of 0.3, the calibrated rate only (a response
     /// no bigger than the noise teaches nothing), the fast speed only above 80 px, and a hold while the window's spread says cloud.
-    /// A value the user changed from the default (dead band, gain, window, fast threshold) is kept as the user set it; the others are the
-    /// preset's. No integral term (a follow-up). Why these numbers: `moon_run` in the tests and docs/guide/track.md.
+    /// The dead band is at least 25 px and the gain at most 0.3 whatever the user saved (a larger dead band or a smaller gain is kept); the
+    /// window and the fast threshold are the user's where they differ from the default, else the preset's. No integral term (a follow-up). Why these numbers: `moon_run` in the tests and docs/guide/track.md.
     pub fn moon(mut self) -> GuideParams {
         let d = GuideParams::default();
         if self.window == d.window { self.window = MOON_WINDOW; }
-        if self.deadband_px == d.deadband_px { self.deadband_px = MOON_DEADBAND_PX; }
-        if self.gain == d.gain { self.gain = MOON_GAIN; }
+        // the owner's decision: on the Moon the preset's dead band is a minimum and its gain a maximum, whatever was saved (12 px and 0.5 were saved for the Sun)
+        self.deadband_px = self.deadband_px.max(MOON_DEADBAND_PX);
+        self.gain = self.gain.min(MOON_GAIN);
         if self.fast_above_px == d.fast_above_px { self.fast_above_px = MOON_FAST_ABOVE_PX; }
         if self.settle == d.settle { self.settle = MOON_SETTLE; }
         self.dec_deadband_px = Some(self.deadband_px);
@@ -2044,13 +2045,16 @@ mod tests {
         assert!(on.rms < 0.5 * off.rms && on.rms < 35.0 && on.worst < 65.0, "the preset left {:.1} px rms against {:.1} unguided", on.rms, off.rms);
     }
 
-    /// The user's own values win over the preset where they differ from the defaults; the rest is the preset's.
+    /// A dead band of 12 px and a gain of 0.5 saved for the Sun do not weaken the Moon: the preset's 25 px is a minimum and its 0.3 a maximum.
+    /// A wider dead band or a lower gain is kept; the window is the user's only where it differs from the default.
     #[test]
-    fn the_moon_preset_keeps_what_the_user_set() {
+    fn the_moon_preset_dead_band_is_a_minimum_and_its_gain_a_maximum() {
         let m = GuideParams { deadband_px: 12.0, gain: 0.5, ..GuideParams::default() }.moon();
-        assert_eq!((m.deadband_px, m.gain), (12.0, 0.5));
-        assert_eq!(m.dec_deadband(), 12.0, "one dead band for both axes");
-        assert_eq!(m.window, MOON_WINDOW);
+        assert_eq!((m.deadband_px, m.gain), (MOON_DEADBAND_PX, MOON_GAIN));
+        assert_eq!(m.dec_deadband(), MOON_DEADBAND_PX, "one dead band for both axes");
+        let w = GuideParams { deadband_px: 40.0, gain: 0.2, window: Duration::from_secs(40), ..GuideParams::default() }.moon();
+        assert_eq!((w.deadband_px, w.gain, w.dec_deadband(), w.window), (40.0, 0.2, 40.0, Duration::from_secs(40)));
+        assert_eq!(GuideParams { deadband_px: 12.0, gain: 0.5, ..GuideParams::default() }.moon().window, MOON_WINDOW);
         let d = GuideParams::default().moon();
         assert_eq!((d.deadband_px, d.gain, d.dec_deadband(), d.window), (MOON_DEADBAND_PX, MOON_GAIN, MOON_DEADBAND_PX, MOON_WINDOW));
     }
