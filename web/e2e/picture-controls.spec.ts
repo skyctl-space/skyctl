@@ -277,12 +277,16 @@ test.describe('Controls on the picture', () => {
     const exposure = async () => ((await (await page.request.get('/api/status')).json()) as { camera: { controls: { id: string; value: number }[] } }).camera.controls.find((c) => c.id === 'exposure_us')!.value
     const manual = async () => ((await (await page.request.get('/api/status')).json()) as { camera: { manual_exposure: boolean } }).camera.manual_exposure
     const setExp = (v: number) => page.request.put('/api/camera/control', { data: { id: 'exposure_us', value: v } })
+    // The page starts with nothing remembered: cleared before it runs (clearing after it had loaded, and reloading, let the first page write the old exposure back
+    // into the memory, and the second put it on the camera after this test had set its own: the video exposure then came back as the old one, #474).
+    await page.addInitScript(() => { if (!sessionStorage.getItem('exposureTestCleared')) { sessionStorage.setItem('exposureTestCleared', '1'); localStorage.removeItem('rf.exposureMode'); localStorage.removeItem('rf.exposureMemory') } })
     await page.goto('/')
-    await page.evaluate(() => { localStorage.removeItem('rf.exposureMode'); localStorage.removeItem('rf.exposureMemory') })
-    await page.reload()
+    const memory = (mode: string) => page.evaluate((m) => { const all = JSON.parse(localStorage.getItem('rf.exposureMemory') ?? '{}') as Record<string, Record<string, { exposureUs: number }>>; return all['simulator:sim0']?.[m]?.exposureUs ?? null }, mode)
+    await expect.poll(() => memory('video'), { message: 'the page has finished its start: it knows this camera' }).not.toBeNull()
     await setExp(3000)
     await expect.poll(exposure).toBe(3000)
     await expect(page.getByText('3.00 ms').first()).toBeVisible() // the screen has it too before the mode is switched
+    await expect.poll(() => memory('video'), { message: 'the page remembers it for Video' }).toBe(3000)
     const mode = page.getByRole('radiogroup', { name: 'Exposure mode' })
     await mode.getByRole('radio', { name: 'Still' }).click()
     await expect.poll(manual, { timeout: 30_000 }).toBe(true)
