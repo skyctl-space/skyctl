@@ -205,6 +205,8 @@ pub mod test_support {
         pub slews: u32,
         /// The mock refuses every zero-speed slew command with an error.
         pub fail_zero: bool,
+        /// The mock refuses every full stop (`stop`) with an error, and does not obey it.
+        pub fail_stop: bool,
     }
 
     pub struct Stubborn(pub Arc<Mutex<Script>>);
@@ -251,6 +253,7 @@ pub mod test_support {
         fn slewing_speed_supported(&self, _speed: RadPerSec) -> bool { true }
         fn stop(&mut self) -> Result<()> {
             self.0.lock().unwrap().stops += 1;
+            if self.0.lock().unwrap().fail_stop { return Err(skyctl_core::Error::Mount("the mount did not answer".into())); }
             self.obey();
             Ok(())
         }

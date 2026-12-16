@@ -570,6 +570,17 @@ impl Engine {
             }
             #[cfg(test)]
             Command::TestFlipLevel { level } => { self.flip.test_level = level; Ok(json!({})) }
+            #[cfg(test)]
+            Command::TestMotion { age_moves } => {
+                if age_moves {
+                    if let Some(g) = self.goto.state.as_mut() { g.started -= Duration::from_secs(3600); }
+                    if let Some(f) = self.flip.state.as_mut() { f.started -= Duration::from_secs(3600); }
+                }
+                let f = self.motion_facts(Instant::now());
+                Ok(json!({ "pad_window": f.pad_window, "pad_held": f.pad_held, "goto": f.goto, "flip": f.flip, "calibrating": f.calibrating, "pulsing": f.pulsing,
+                    "settling": f.settling, "own_stop_window": f.own_stop_window, "stop_armed": f.stop_armed, "slewing": f.slewing,
+                    "resume_after_drop": self.plan.resume_after_drop.is_some() }))
+            }
             Command::CalibrationLibrary => Ok(self.calibration_library()),
             Command::DebugSnapshot => self.cmd_debug_snapshot(),
             Command::SetKeepCalibrationFrames { enabled } => self.cmd_set_keep_calibration_frames(enabled),

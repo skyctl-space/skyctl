@@ -29,6 +29,8 @@ pub(super) struct MountSwitches {
     pub invert_guide: AtomicBool,
     /// The mount no longer answers its reads: a power cycle or a cable that came out (the engine drops it after three failed polls).
     pub link_dead: AtomicBool,
+    /// The mount refuses every full stop with an error (the stop is still entered in the ledger, the wrapped mount does not get it).
+    pub fail_stop: AtomicBool,
 }
 
 /// Wraps any mount; every COMMAND that moves or changes it is written to the ledger (the reads are not: they are periodic and only their
@@ -89,7 +91,11 @@ impl Mount for RecMount {
         self.inner.slew(axis, speed)
     }
     fn slewing_speed_supported(&self, speed: skyctl_core::RadPerSec) -> bool { self.inner.slewing_speed_supported(speed) }
-    fn stop(&mut self) -> skyctl_core::Result<()> { self.ledger.push("stop"); self.inner.stop() }
+    fn stop(&mut self) -> skyctl_core::Result<()> {
+        self.ledger.push("stop");
+        if self.switches.fail_stop.load(std::sync::atomic::Ordering::SeqCst) { return Err(skyctl_core::Error::Mount("the mount did not answer".into())); }
+        self.inner.stop()
+    }
     fn stop_again(&mut self) -> skyctl_core::Result<String> { self.ledger.push("stop_again"); self.inner.stop_again() }
 }
 

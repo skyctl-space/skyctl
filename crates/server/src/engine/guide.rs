@@ -110,6 +110,17 @@ impl Engine {
             if let Some(m) = self.mnt.mount.as_mut() {
                 let _ = m.guide(RadPerSec(0.0), RadPerSec(0.0));
             }
+            // the pulse that was in flight is cut short: it is not running any more, and the picture settles as after any pulse (a pulse left
+            // marked as running kept the pad's lease, the stop confirmation and every "something of ours moves it" predicate wrong for good)
+            self.end_pulse();
+        }
+    }
+
+    /// A pulse of ours is over (stopped, refused or cut short): the image settles for 1.5 s, as after any pulse.
+    pub(super) fn end_pulse(&mut self) {
+        if self.guide.pulsing {
+            self.guide.pulsing = false;
+            self.guide.pulse_settle_until = Instant::now() + Duration::from_millis(1500);
         }
     }
 
@@ -346,6 +357,7 @@ impl Engine {
             if let Err(e) = r {
                 failure = Some(format!("guiding stopped: {e}"));
                 self.guide.state = GuideState::Off;
+                self.end_pulse(); // the pulse the mount refused is not running
             }
         }
         if let Some(f) = failure {
