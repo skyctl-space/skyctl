@@ -6096,6 +6096,7 @@ impl Engine {
     fn effective_guide_params(&self) -> GuideParams {
         let mut p = self.guide_params;
         if self.status.profile == "planet" { p = p.planet(); }
+        if self.status.profile == "moon" { p = p.moon(); }
         if let Some(scale) = self.status.optics.scale_arcsec_per_px.filter(|s| *s > 0.0) {
             // a planet's centre is measured far more exactly than the Sun's edge, so its floor is lower (issue #154)
             let floor_arcsec = if self.status.profile == "planet" { PLANET_DEADBAND_ARCSEC } else { 2.5 };
