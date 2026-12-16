@@ -1,0 +1,49 @@
+use super::*;
+
+impl Engine {
+    /// Something the user must see, and that stays until they dismiss it. Also an event in the log.
+    pub(super) fn notice(&mut self, level: &'static str, text: String) {
+        // a text made by `msg::keyed` (an `Err` or a message built earlier) brings its key along
+        match crate::msg::lookup(&text) {
+            Some((k, p)) => self.push_notice(level, text, Some(k), Some(p)),
+            None => self.push_notice(level, text, None, None),
+        }
+    }
+
+    /// A notice with a key and parameters (ADR 0053): the English text is made from the catalog (`data/messages.en.json`), the page translates by key.
+    pub(super) fn notice_key(&mut self, level: &'static str, key: &'static str, params: &[(&str, String)]) {
+        let text = crate::msg::render(key, params);
+        self.push_notice(level, text, Some(key.to_string()), Some(crate::msg::params_object(params)));
+    }
+
+    pub(super) fn push_notice(&mut self, level: &'static str, text: String, key: Option<String>, params: Option<serde_json::Map<String, Value>>) {
+        self.notice_id += 1;
+        let mut detail = json!({ "level": level, "text": text });
+        if let (Some(k), Some(p)) = (&key, &params) {
+            detail["key"] = json!(k);
+            detail["params"] = json!(p);
+        }
+        self.event("notice", detail);
+        log::warn!("{text}");
+        let at = chrono::Local::now().format("%H:%M:%S").to_string();
+        self.status.notices.push(crate::status::Notice { id: self.notice_id, level, text, key, params, at, acked: false });
+        let n = self.status.notices.len();
+        if n > 50 {
+            self.status.notices.drain(..n - 50);
+        }
+    }
+
+    /// Always-on event log (and the journal, ADR 0054): one JSON line per tracking, guiding, exposure or flip event in `<storage>/logs/<date>/events.jsonl`
+    /// (small: events, not frames). Explains afterwards what the software did and when. Capped at 20 MB a day.
+    pub(super) fn event(&self, kind: &str, detail: Value) {
+        let now = chrono::Utc::now();
+        let path = self.storage.internal_log_dir().join(crate::layout::local_stamp_now().0).join("events.jsonl"); // the folder is the local day, `t` stays UTC
+        let ctl = |id: &str| self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
+        let line = json!({ "t": now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "event": kind, "detail": detail,
+            "exposure_us": ctl(CTRL_EXPOSURE_US), "gain": ctl("gain"), "capture": self.status.capture.state,
+            "guide": match &self.guide { GuideState::Off => "off", GuideState::Calibrating(_) => "calibrating", GuideState::Guiding(_) => "guiding" },
+            "mount_tracking": self.mount_tracking });
+        let line = self.journal.append(line); // the one choke point: the journal gives the line its seq, the disk keeps the whole line
+        self.alog.append(path, line.to_string(), Some(20 * 1024 * 1024)); // the writer thread does the disk work
+    }
+}
