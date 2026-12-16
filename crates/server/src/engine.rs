@@ -50,6 +50,11 @@ mod sun;
 mod eclipse;
 mod guide;
 mod frame;
+mod camera;
+mod focus;
+mod publish;
+pub use focus::*;
+pub use camera::*;
 pub use frame::*;
 pub use guide::*;
 pub use eclipse::*;
@@ -68,55 +73,12 @@ pub use types::*;
 pub use command::*;
 
 
-/// The target out of view this long after the slew and the flip stops waiting for it.
-/// A camera that opened and failed without one picture this many times in a row is not reconnected any more (issue #329).
-const MAX_EMPTY_OPENS: u32 = 3;
 
-
-/// The key of the saved read mode in the per-camera settings (`camera_controls`), beside the control values.
-const READ_MODE_KEY: &str = "read_mode";
-
-/// The choices a camera offers for the status: its read modes as one select (none for a camera that has no read mode at all; one mode is listed too, and the page greys it).
-fn choices_of(cam: &dyn skyctl_core::Camera) -> Vec<skyctl_core::ChoiceDesc> {
-    let modes = cam.read_modes();
-    if modes.is_empty() {
-        return vec![];
-    }
-    vec![skyctl_core::ChoiceDesc { id: skyctl_core::camera::CHOICE_READ_MODE.into(), label: "Read mode".into(), options: modes.into_iter().map(|m| m.name).collect(), value: cam.read_mode() }]
-}
-
-
-/// An open focuser and what is known of it between two polls.
-/// One autofocus sweep: positions to visit (rising, so every measurement is approached from the same side), a score for each, then the move to the peak.
-struct AutoFocus {
-    start: u32,
-    plan: Vec<u32>,
-    idx: usize,
-    phase: AfPhase,
-    /// Moves still to make before the phase ends (the first goes a little past, then to the target, so the last move is always upward).
-    moves: std::collections::VecDeque<u32>,
-    points: Vec<[f64; 3]>,
-    /// When the focus bursts that count began (seconds on the focus session's clock).
-    t0: f64,
-    phase_since: Instant,
-    best: Option<u32>,
-    message: String,
-    /// Focus bursts averaged at each point (more of them for a finer pass: seeing averages out).
-    bursts: usize,
-}
 
 fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-#[derive(Copy, Clone, PartialEq)]
-enum AfPhase { Moving, Settling(Instant), Measuring, Returning }
-
-/// Bursts averaged at each point, and the wait after a move for the picture to settle.
-const AF_BURSTS: usize = 2;
-const AF_SETTLE: Duration = Duration::from_millis(1200);
-/// A phase that takes longer than this has failed (a focuser that does not arrive, a picture that gives no score).
-const AF_TIMEOUT: Duration = Duration::from_secs(90);
 
 
 /// The hour angle (hours, -12 to 12) of a position with right ascension `ra_hours` when the local sidereal time is `lst_hours`.
@@ -130,15 +92,6 @@ pub(crate) fn crossed_meridian(then: f64, now: f64) -> bool {
     then * now < 0.0 && (then.abs() > 0.02 || now.abs() > 0.02)
 }
 
-
-struct OpenFocuser {
-    driver: String,
-    id: String,
-    dev: Box<dyn skyctl_core::Focuser>,
-    target: Option<u32>,
-    settings: skyctl_core::FocuserSettings,
-    state: skyctl_core::FocuserState,
-}
 
 pub struct Engine {
     drivers: Vec<Box<dyn CameraDriver>>,
@@ -867,230 +820,6 @@ impl Engine {
     /// The target is measured in the picture right now (not predicted from an old measurement, not lost, not a dark frame).
     fn target_in_view(&self) -> bool {
         self.status.sun.is_some() && !self.sun_held && !self.lost && !self.dark_now
-    }
-
-    fn publish(&mut self) {
-        self.beat();
-        // the key of the error shown (a string made by `msg::keyed` is remembered with its key)
-        let k = self.status.error.as_deref().and_then(crate::msg::lookup);
-        if let Some(s) = self.status.solve.as_mut() {
-            (s.message_key, s.message_params) = match crate::msg::lookup(&s.message) { Some((k, p)) => (Some(k), Some(p)), None => (None, None) };
-        }
-        (self.status.error_key, self.status.error_params) = match k { Some((k, p)) => (Some(k), Some(p)), None => (None, None) };
-        self.refresh_focuser_status(); // the active optical setup (and where it was in focus) may have changed
-        self.refresh_optics();
-        self.refresh_solver_status(false);
-        self.refresh_ntp(false);
-        let (manual, exposing, ready) = (self.manual_exposure, self.expose_pending, self.last_frame.is_some());
-        if let Some(c) = self.status.camera.as_mut() { c.manual_exposure = manual; c.exposing = exposing; c.picture_ready = ready; }
-        {
-            let (dark_name, flat_name) = { let s = self.flat.lock().unwrap(); (s.dark_name.clone(), s.name.clone()) };
-            let now = self.cal_key();
-            let dark_taken = dark_name.as_deref().and_then(|n| self.master_key(n));
-            let flat_taken = flat_name.as_deref().and_then(|n| self.master_key(n));
-            let s = self.flat.lock().unwrap();
-            let cur_exp = self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).map(|c| c.value);
-            let cur_gain = self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == "gain")).map(|c| c.value);
-            let close = |a: Option<f64>, b: Option<f64>| match (a, b) { (Some(a), Some(b)) => (a - b).abs() <= 0.01 * a.abs().max(b.abs()).max(1.0), _ => false };
-            // a master taken after the key was introduced says what differs; an older one is judged by exposure and gain, as before
-            let dark_differs: Vec<&'static str> = match (&dark_taken, &now) {
-                (Some(t), Some(n)) => crate::calkey::differences(t, n, crate::calkey::Kind::Dark),
-                _ => { let mut d = Vec::new(); if !close(s.dark_exposure_us, cur_exp) { d.push("exposure") } if !close(s.dark_gain, cur_gain) { d.push("gain") } d }
-            };
-            let flat_differs: Vec<&'static str> = match (&flat_taken, &now) {
-                (Some(t), Some(n)) => crate::calkey::differences(t, n, crate::calkey::Kind::Flat),
-                _ => Vec::new(),
-            };
-            self.status.darks = DarksStatus { available: s.dark.is_some(), applied: s.dark_enabled && s.dark.is_some(), name: s.dark_name.clone(), exposure_us: s.dark_exposure_us, gain: s.dark_gain, matches_camera: dark_differs.is_empty(), differs: dark_differs, temp_c: dark_taken.as_ref().and_then(|k| k.temp_c), load_error: self.pending_cal.iter().find(|p| p.kind == "dark").map(|p| p.why.clone()), not_on_drive: self.pending_cal.iter().any(|p| p.kind == "dark" && p.absent) };
-            self.status.flats = FlatsStatus { available: s.field.is_some(), applied: s.enabled && s.field.is_some(), name: s.name.clone(), differs: flat_differs, flat_dark: s.flat_dark_name.clone(), load_error: self.pending_cal.iter().find(|p| p.kind == "flat").map(|p| p.why.clone()), not_on_drive: self.pending_cal.iter().any(|p| p.kind == "flat" && p.absent) };
-        }
-        let gp = self.guide_params;
-        self.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.pause_guide_while_recording };
-        {
-            let c = self.corona.lock().unwrap();
-            self.status.coronagraph = CoronagraphStatus { enabled: c.enabled, scale: c.scale };
-            self.status.capture.direct_io.wanted = self.direct_io;
-            let col = self.colour.lock().unwrap();
-            self.status.colour = ColourStatus { mode: col.mode, r: col.r, b: col.b, applied: col.applied };
-        }
-        self.status.guiding.held = self.guide_hold.is_some();
-        self.status.guiding.dead_reckoning = self.dead.is_some();
-        self.status.guiding.calibration_from = if self.calibration.is_some() { self.cal_restored_from.clone() } else { None };
-        self.status.guiding.calibration_refused = if self.calibration.is_none() { self.cal_refused_from.clone() } else { None };
-        self.status.session_log = SessionLogStatus { lost_frames: self.save_lost, lost_saved: self.lost_saved, enabled: self.slog.enabled(), lines: self.slog.lines, frames: self.slog.frames, bytes: self.slog.bytes, file: self.slog.file_name() };
-        self.status.capture.eta_s = self.capture_eta();
-        self.status.capture.home_when_done = matches!(&self.job, Job::Capture(j) if j.home_when_done);
-        self.publish_plan_status();
-        self.status.capture.paused = self.paused.is_some() || self.resume_after_flip.is_some();
-        self.status.capture.paused_reason = if self.paused.is_some() { Some("paused by you".into()) } else if self.resume_after_flip.is_some() { Some("paused for the meridian flip".into()) } else { None };
-        self.status.last_flip = self.last_flip.clone();
-        let flip_stage = if !self.auto_flip.enabled { "off" } else if self.flip.is_some() { "flipping" } else if self.auto_late { "late" } else if self.auto_done { "done" } else if self.auto_pre.is_some() { "recorded" } else { "waiting" };
-        // The flip is decided by the MOUNT's own hour angle (`step_auto_flip`), so the timeline and the sentences follow it when it is known; with a Sun
-        // larger than the frame, framed by its limb, the two clocks differ by minutes (2026-12-15: 2.8), and when they differ by more than one minute the
-        // message says so.
-        let sun_min = self.status.flip_target.as_ref().map(|k| k.minutes_to_meridian);
-        let mount_min = self.mount_meridian().map(|v| v.1);
-        let mins = mount_min.or(sun_min);
-        let clock_note = match (sun_min, mount_min) {
-            (Some(a), Some(b)) if (a - b).abs() > 1.0 => format!(" {}", crate::msg::render("flip.status_clock_differs", &[("noun", self.noun_term()), ("sun_min", format!("{a:.0}")), ("mount_min", format!("{b:.0}"))])),
-            _ => String::new(),
-        };
-        let resume = self.resume_after_flip.is_some();
-        let message = match (flip_stage, mins) {
-            ("flipping", _) => {
-                let (phase, secs) = self.flip.as_ref().map(|f| (f.phase, f.started.elapsed().as_secs())).unwrap_or(("", 0));
-                let what = match phase {
-                    "slewing" => "the mount is turning over".to_string(),
-                    "settling" => format!("settling, looking for the {}", self.noun()),
-                    "searching" => {
-                        let (i, n) = self.flip.as_ref().and_then(|f| f.search.as_ref()).map(|s| (s.i.map_or(0, |i| i + 1), s.steps.len())).unwrap_or((0, 0));
-                        format!("the {} is not where the mount was sent: looking around it, step {i} of {n}", self.noun())
-                    }
-                    "centring" => format!("centring the {} where it was", self.noun()),
-                    "recalibrating" => "recalibrating the guider".to_string(),
-                    "re-centring" => format!("bringing the {} back to its place", self.noun()),
-                    _ => "working".to_string(),
-                };
-                format!("Meridian flip, {secs} s: {what}.{}", if resume { " The recording is paused and resumes afterwards." } else { "" })
-            }
-            ("late", Some(m)) => format!("Switched on {:.0} min after the meridian with no position recorded before it, so there is no flip this time: the mount may already be flipped, and flipping it back would lose the {}. It acts at the next crossing.", -m, self.noun()),
-            ("done", _) if resume && self.resume_at.is_some() => format!("Meridian flip done: {}. Resuming the recording in a moment.", self.flip_summary.clone().unwrap_or_default()),
-            ("done", _) if self.flip_summary.is_some() => format!("Meridian flip done: {}.", self.flip_summary.clone().unwrap_or_default()),
-            ("recorded" | "waiting", _) if self.auto_not_before.is_some_and(|t| Instant::now() < t) => format!("The mount did not turn over at the flip (try {} of {FLIP_ATTEMPTS}): trying again in {:.0} s.", self.auto_attempts, self.auto_not_before.map_or(0.0, |t| t.saturating_duration_since(Instant::now()).as_secs_f64())),
-            ("recorded", Some(m)) => {
-                let when = if m + self.auto_flip.flip_min > 0.5 { format!("in {:.0} min", m + self.auto_flip.flip_min) } else { "any moment".to_string() };
-                format!("Meridian flip {when}: position recorded{}.{clock_note}", if resume || matches!(self.job, Job::Capture(_)) { "; the recording pauses and resumes by itself" } else { "" })
-            }
-            ("recorded", None) => format!("Meridian flip: position recorded; waiting for the mount's own meridian{}.", if resume || matches!(self.job, Job::Capture(_)) { "; the recording pauses and resumes by itself" } else { "" }),
-            ("waiting", Some(m)) if m <= 15.0 && m > 0.0 => format!("Meridian flip in {m:.0} min (automatic; the position is recorded {:.0} min before).{clock_note}", self.auto_flip.record_min),
-            // past the meridian and not yet recorded or started: never empty (2026-12-15: the panel vanished for 40 s right before the flip)
-            ("waiting", Some(m)) if m <= 0.0 => format!("{}{clock_note}", crate::msg::render("flip.status_past_meridian", &[("noun", self.noun_term()), ("minutes", format!("{:.0}", (m + self.auto_flip.flip_min).max(0.0).ceil()))])),
-            ("waiting", None) => "Meridian flip: waiting for the mount's position.".to_string(),
-            ("done", _) => "Meridian flip done.".to_string(),
-            ("late", None) => "Switched on after the meridian with no position recorded before it, so there is no flip this time. It acts at the next crossing.".to_string(),
-            _ => String::new(),
-        };
-        self.status.auto_flip = AutoFlipStatus {
-            enabled: self.auto_flip.enabled, record_min: self.auto_flip.record_min, flip_min: self.auto_flip.flip_min,
-            stage: flip_stage, message, clock: if self.auto_flip.enabled && mount_min.is_some() { "mount" } else { "sun" }, sun_min: if self.auto_flip.enabled { sun_min } else { None }, mount_min: if self.auto_flip.enabled { mount_min } else { None }, resume_pending: resume,
-        };
-        self.status.flip_rotation = FlipRotationStatus {
-            rotate_recordings: self.flip_rotate_recordings, rotate_live: self.flip_rotate_live,
-            active: self.flip_rotation.is_some(), flip_unix: self.flip_rotation.map(|r| r.flip_unix),
-            turned_over_from: self.flip_rotation.map(|r| r.turned_over_from),
-        };
-        self.status.clock = ClockStatus { ntp_synchronized: self.ntp_sync };
-        self.status.site = self.site.map(|s| SiteStatus { latitude: s.latitude, longitude: s.longitude });
-        self.status.sky_sun = self.site.map(|s| {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-            let (ra, dec) = skyctl_tracking::solar::sun_equatorial(now);
-            let (alt, az) = skyctl_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
-            let (ha, mins) = skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, s.longitude));
-            SkySun { altitude_deg: alt, azimuth_deg: az, ra_hours: ra, dec_deg: dec, hour_angle_h: ha, minutes_to_meridian: mins }
-        });
-        let target = self.target_body();
-        self.status.target = target.map(|t| match t { None => TargetStatus { id: "sun", name: "Sun" }, Some(b) => TargetStatus { id: b.id(), name: b.name() } });
-        self.status.flip_target = self.site.zip(target).map(|(st, t)| {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-            let (ra, dec) = self.target_equatorial(Some(t), now).unwrap_or((0.0, 0.0));
-            let lst = skyctl_tracking::solar::local_sidereal_hours(now, st.longitude);
-            match t {
-                // the Sun: exactly the numbers of status.sky_sun
-                None => { let (ha, mins) = skyctl_tracking::flip::meridian_timing(ra, lst); FlipTargetStatus { id: "sun", name: "Sun", ra_hours: ra, dec_deg: dec, hour_angle_h: ha, minutes_to_meridian: mins, rate: TrackingRate::Solar } }
-                Some(b) => {
-                    let (ha, mins) = skyctl_tracking::flip::meridian_timing_at_rate(ra, lst, skyctl_tracking::bodies::hour_angle_rate(b, now, st.latitude, st.longitude));
-                    FlipTargetStatus { id: b.id(), name: b.name(), ra_hours: ra, dec_deg: dec, hour_angle_h: ha, minutes_to_meridian: mins, rate: rate_of_body(Some(b)) }
-                }
-            }
-        });
-        self.status.sky_targets = self.site.map(|st| {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-            skyctl_tracking::bodies::Body::ALL.iter().map(|&b| {
-                let (ra, dec, alt, az) = skyctl_tracking::bodies::altitude_azimuth(b, now, st.latitude, st.longitude);
-                SkyTarget { id: b.id(), name: b.name(), altitude_deg: alt, azimuth_deg: az, ra_hours: ra, dec_deg: dec }
-            }).collect()
-        }).unwrap_or_default();
-        self.status.goto = self.goto.as_ref().map(|g| GotoStatus {
-            target: g.target,
-            phase: if g.moved { "slewing" } else { "starting" },
-            ra_hours: g.to.0,
-            dec_deg: g.to.1,
-            from_ra_hours: g.from.map(|f| f.0),
-            from_dec_deg: g.from.map(|f| f.1),
-            distance_deg: self.mount_pointing.map(|((ra, dec), _)| skyctl_tracking::solar::angular_separation_deg(ra, dec, g.to.0, g.to.1)),
-            attempt: g.attempt,
-        });
-        self.status.startup = StartupStatus {
-            enabled: self.startup.enabled,
-            camera: self.startup.camera.as_ref().map(|(d, id)| format!("{d} {id}")),
-            mount: self.startup.mount.as_ref().map(|(d, dev)| format!("{d} {}", dev.clone().unwrap_or_default())),
-            retrying: self.auto_until.is_some() && self.startup.enabled && ((self.camera.is_none() && self.startup.camera.is_some()) || (self.mount.is_none() && self.startup.mount.is_some())),
-        };
-        let (queued, rate) = match (&self.job, &self.draining) {
-            (Job::Capture(j), _) => (j.sink.queued(), j.sink.rate_bytes_per_s()),
-            (_, Some(d)) => (d.queued(), d.rate_bytes_per_s()),
-            _ => (0, 0.0),
-        };
-        let dropped_now = match (&self.job, &self.draining) {
-            (Job::Capture(j), _) => Some(j.sink.dropped()),
-            (_, Some(d)) => Some(d.dropped()),
-            _ => None,
-        };
-        self.watch_memory();
-        let c = &mut self.status.capture;
-        if let Some(d) = dropped_now {
-            c.dropped = d;
-        }
-        c.buffer_queued = queued;
-        c.buffer_capacity = self.buffer_cap;
-        c.buffer_mb = self.buffer_mb;
-        if self.drive_link.map_or(true, |(t, _)| t.elapsed() > Duration::from_secs(30)) {
-            self.drive_link = Some((Instant::now(), self.storage.info().link_mbps));
-        }
-        let link = self.drive_link.and_then(|(_, l)| l);
-        c.drive_link_mbps = link;
-        c.drive_mb_s = crate::storage::write_estimate_mb_s(link);
-        c.ram_available_mb = mem_available_mb();
-        c.disk_mb_s = if rate > 0.0 { rate / 1e6 } else { self.last_disk_mb_s };
-        if matches!(self.job, Job::Idle) && self.draining.is_some() {
-            c.state = "flushing";
-            c.phase = if queued > 0 { format!("writing {queued} buffered frames to disk") } else { "flushing to the storage medium (safe to unplug when done)".into() };
-        }
-        self.status.after_burst = AfterBurstStatus {
-            mode: self.after.mode.id().into(),
-            stack_keep_percent: self.after.stack_keep_percent,
-            raw_keep_percent: self.after.raw_keep_percent,
-            margin: self.after.margin,
-            stacker_connected: self.bridge.connected(),
-            stacking: self.stack_jobs.len(),
-            stacked: self.stacked_count,
-            last: self.last_stack_note.clone(),
-            stack_s_per_frame: self.stack_s_per_frame,
-            stack_left_s: self.stack_left_s(),
-            stack_frames: if self.stack_jobs.is_empty() { None } else { Some(self.stack_jobs.values().map(|j| j.count).sum()) },
-        };
-        if matches!(self.job, Job::Idle) && self.draining.is_some() && self.close_when_stacked {
-            self.status.capture.phase = format!("stacking {} burst(s) from memory", self.stack_jobs.len());
-        }
-        self.status.seq += 1;
-        self.last_publish = Instant::now();
-        let ms = self.mount_state;
-        self.status.mount = self.mount.as_ref().map(|m| MountStatus { auto_sync_site_time: self.auto_sync_pref, info: m.info(), tracking: self.mount_tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), guide_pulses_stuck: m.pulses_stuck(), rate: self.mount_rate, rate_record_unix: self.rate_record.map(|(_, at)| at), pointing_offset: self.pointing_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time_sent, site_time: self.mount_site_time.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mount_pointing.map(|((ra, dec), at)| {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-            let sky = self.site.map(|s| {
-                let (alt, az) = skyctl_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
-                let (ha, mins) = skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, s.longitude));
-                (alt, az, ha, mins)
-            });
-            crate::status::PointingStatus { ra_hours: ra, dec_deg: dec, altitude_deg: sky.map(|v| v.0), azimuth_deg: sky.map(|v| v.1), hour_angle_h: sky.map(|v| v.2), minutes_to_meridian: sky.map(|v| v.3), age_s: at.elapsed().as_secs_f64() }
-        }) });
-        self.status.guiding.state = match self.guide {
-            GuideState::Off => "off",
-            GuideState::Calibrating(_) => "calibrating",
-            GuideState::Guiding(_) => "guiding",
-        };
-        self.status.guiding.calibration = self.calibration;
-        self.status_tx.send_replace(self.status.clone());
     }
 
     // ---------------------------------------------------------------- commands
@@ -2843,13 +2572,6 @@ impl Engine {
             self.notice("warning", format!("Memory is running low: {} free; the recorder holds {}, the stacker {}, the frame buffer {}. The kernel may stop the stacker, or the recorder, to get memory back. Stop the recording and start it again to give memory back, or lower the RAM buffer in Settings, Advanced.", f(m.available_mb), f(m.app_rss_mb), f(m.stacker_rss_mb), f(m.ring_mb)));
         }
     }
-    /// Re-reads the region of interest from the camera into the status.
-    fn refresh_roi(&mut self) {
-        self.status.roi = self.camera.as_ref().and_then(|c| {
-            let (r, (sw, sh)) = (c.roi()?, c.sensor_size()?);
-            Some(RoiStatus { x: r.x, y: r.y, width: r.width, height: r.height, sensor_width: sw, sensor_height: sh, limits: c.roi_limits() })
-        });
-    }
 
     /// A dark, flat or flat dark run is taking frames: what the master depends on (exposure, gain, offset, bit depth) is held until it ends.
     /// The region, binning and read mode are held by `require_idle` already.
@@ -2934,19 +2656,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Reads the cooler into the status (an uncooled camera gets `available: false`).
-    fn refresh_cooler(&mut self) {
-        let st = self.camera.as_mut().and_then(|c| c.cooler());
-        let Some(c) = self.status.camera.as_mut() else { return };
-        c.cooler = match st {
-            Some(s) => CoolerView {
-                available: true, on: s.on, target_c: s.target_c, target_min_c: s.target_min_c, target_max_c: s.target_max_c,
-                power_pct: s.power_pct, temp_c: c.temperature_c, fan: s.fan, heater: s.heater,
-            },
-            None => CoolerView::default(),
-        };
-    }
-
     // ---- the mount's pointing offset per pier side (ADR 0047, issue #280) ----
 
     /// Where the camera's frame sits on the sensor (the whole sensor, or the region of interest, binned or not).
@@ -2956,14 +2665,6 @@ impl Engine {
             Some(r) => skyctl_tracking::flip::RegionGeometry { sensor_w: r.sensor_width as f64, sensor_h: r.sensor_height as f64, origin_x: r.x as f64, origin_y: r.y as f64, scale: r.width as f64 / (cam.width.max(1) as f64) },
             None => skyctl_tracking::flip::RegionGeometry::whole_frame(cam.width as f64, cam.height as f64),
         })
-    }
-
-    /// Writes changed camera control values to the settings file once they have settled for a moment.
-    fn flush_controls(&mut self) {
-        if self.controls_dirty.is_some_and(|t| t.elapsed() >= Duration::from_millis(1500)) {
-            self.controls_dirty = None;
-            let _ = crate::config::set(self.storage.config_file(), "camera_controls", Value::Object(self.camera_controls.clone()));
-        }
     }
 
     fn save_startup(&self) {
@@ -3045,288 +2746,6 @@ impl Engine {
             Job::Capture(_) | Job::Darks(_) | Job::Flats(_) | Job::Prominence(_) => Err(crate::msg::keyed("error.while_a_recording_runs_it_would", &[("what", what.to_string())])),
             _ => Ok(()),
         }
-    }
-
-    fn open_focuser(&mut self, driver: &str, id: &str) -> Result<(), String> {
-        let d = self.focuser_drivers.iter().find(|d| d.name() == driver).ok_or_else(|| format!("no focuser driver {driver}"))?;
-        let mut dev = d.open(id).map_err(s)?;
-        let settings = dev.settings().map_err(s)?;
-        let state = dev.state().map_err(s)?;
-        log::info!("focuser {driver}/{id} open: {} at {}", dev.name(), state.position);
-        self.event("focuser_open", json!({ "driver": driver, "id": id, "name": dev.name(), "position": state.position }));
-        self.focuser = Some(OpenFocuser { driver: driver.into(), id: id.into(), dev, target: None, settings, state });
-        self.refresh_focuser_status();
-        Ok(())
-    }
-
-    fn close_focuser(&mut self) {
-        self.focuser = None;
-        self.status.focuser = None;
-    }
-
-    fn refresh_focuser_status(&mut self) {
-        self.status.focuser = self.focuser.as_ref().map(|f| crate::status::FocuserStatus {
-            driver: f.driver.clone(),
-            id: f.id.clone(),
-            name: f.dev.name(),
-            firmware: f.dev.firmware(),
-            position: f.state.position,
-            target: f.target,
-            moving: f.state.moving,
-            hand_control: f.state.hand_control,
-            temperature_c: f.state.temperature_c,
-            max_step: f.settings.max_step,
-            hardware_max_step: f.dev.hardware_max_step(),
-            backlash: f.settings.backlash,
-            reverse: f.settings.reverse,
-            beep: f.settings.beep,
-            setup: self.setups.active.clone(),
-            setup_position: self.setups.active_setup().and_then(|s| s.focuser_position),
-            autofocus: self.autofocus_status(),
-        });
-    }
-
-    fn autofocus_status(&self) -> Option<AutofocusStatus> {
-        match &self.autofocus {
-            Some(a) => Some(AutofocusStatus { state: "running".into(), message: a.message.clone(), step: a.idx.min(a.plan.len()), of: a.plan.len(), points: a.points.clone(), best: a.best, start: a.start }),
-            None => self.autofocus_result.clone(),
-        }
-    }
-
-    /// Ends the sweep with a state and a message that stay on the screen until the next one.
-    fn finish_autofocus(&mut self, state: &str, message: &str) {
-        if let Some(a) = self.autofocus.take() {
-            self.event("autofocus_end", json!({ "state": state, "message": message, "best": a.best, "points": a.points }));
-            self.autofocus_result = Some(AutofocusStatus { state: state.into(), message: message.into(), step: a.points.len(), of: a.plan.len(), points: a.points, best: a.best, start: a.start });
-            self.refresh_focuser_status();
-            self.publish();
-        }
-    }
-
-    /// Where the sweep goes next. Called from the loop; cheap when nothing is due.
-    fn step_autofocus(&mut self) {
-        let Some(mut a) = self.autofocus.take() else { return };
-        let fail = if self.focuser.is_none() { Some("The focuser stopped answering.") }
-            else if self.camera.is_none() || self.focus.is_none() { Some("Focus assist was switched off or the camera closed.") }
-            else if self.require_no_recording("").is_err() { Some("A recording started: the focuser must not move under it.") }
-            else if self.focuser.as_ref().map_or(false, |f| f.state.hand_control) { Some("The focuser is being turned with its hand controller.") }
-            else if a.phase_since.elapsed() > AF_TIMEOUT { Some("Timed out waiting for the focuser or for a score (is the target in view, the cap off, the exposure right?).") }
-            else { None };
-        if let Some(m) = fail {
-            self.autofocus = Some(a);
-            self.finish_autofocus("failed", m);
-            return;
-        }
-        let moving = self.focuser.as_ref().map_or(false, |f| f.target.is_some() || f.state.moving);
-        let mut changed = false;
-        match a.phase {
-            AfPhase::Moving | AfPhase::Returning if !moving => {
-                if let Some(t) = a.moves.pop_front() {
-                    let f = self.focuser.as_mut().unwrap();
-                    match f.dev.move_to(t) {
-                        Ok(()) => { f.target = Some(t); f.state.moving = true; self.last_focuser_poll = Instant::now() - Duration::from_secs(10); }
-                        Err(e) => { let m = format!("The focuser refused a move: {e}"); self.autofocus = Some(a); self.finish_autofocus("failed", &m); return; }
-                    }
-                } else if a.phase == AfPhase::Moving {
-                    a.phase = AfPhase::Settling(Instant::now() + AF_SETTLE);
-                    a.message = format!("Point {} of {}: letting the picture settle", a.idx + 1, a.plan.len());
-                    changed = true;
-                } else {
-                    let m = a.message.clone();
-                    let st = if a.best.is_some() { "done" } else { "failed" };
-                    self.autofocus = Some(a);
-                    self.finish_autofocus(st, &m);
-                    return;
-                }
-            }
-            AfPhase::Settling(until) if Instant::now() >= until => {
-                let f = self.focus.as_mut().unwrap();
-                let now = Instant::now();
-                f.burst.clear();
-                f.burst_started = now;
-                a.t0 = now.duration_since(f.started).as_secs_f64();
-                a.phase = AfPhase::Measuring;
-                a.phase_since = now;
-                a.message = format!("Point {} of {}: measuring", a.idx + 1, a.plan.len());
-                changed = true;
-            }
-            AfPhase::Measuring => {
-                let f = self.focus.as_ref().unwrap();
-                let fresh: Vec<[f64; 3]> = f.history.iter().filter(|h| h[0] > a.t0).copied().collect();
-                if fresh.len() >= a.bursts {
-                    let k = fresh.len() as f64;
-                    let score = fresh.iter().map(|h| h[1]).sum::<f64>() / k;
-                    let err = fresh.iter().map(|h| h[2]).fold(0.0, f64::max) / k.sqrt();
-                    let pos = self.focuser.as_ref().map_or(a.plan[a.idx], |f| f.state.position);
-                    a.points.push([pos as f64, score, err]);
-                    a.idx += 1;
-                    a.phase_since = Instant::now();
-                    if a.idx < a.plan.len() {
-                        a.moves.push_back(a.plan[a.idx]);
-                        a.phase = AfPhase::Moving;
-                        a.message = format!("Moving to point {} of {}", a.idx + 1, a.plan.len());
-                    } else {
-                        // analysis: the sharpest point, refined by a parabola through it and its neighbours
-                        let backlash = self.focuser.as_ref().map_or(0, |f| f.settings.backlash);
-                        let (target, msg) = analyse_sweep(&a.points, a.start);
-                        let margin = backlash.max(100);
-                        let from = self.focuser.as_ref().map_or(0, |f| f.state.position);
-                        match target {
-                            Some(t) => {
-                                a.best = Some(t);
-                                if t < from { a.moves.push_back(t.saturating_sub(margin)); }
-                                a.moves.push_back(t);
-                            }
-                            None => { if a.start < from { a.moves.push_back(a.start.saturating_sub(margin)); } a.moves.push_back(a.start); }
-                        }
-                        a.message = msg;
-                        a.phase = AfPhase::Returning;
-                    }
-                    changed = true;
-                }
-            }
-            _ => {}
-        }
-        self.autofocus = Some(a);
-        if changed { self.refresh_focuser_status(); self.publish(); }
-    }
-
-    /// Reads the focuser (four times a second while it moves, every two seconds otherwise) and publishes what changed. A focuser that stops
-    /// answering is dropped with a notice, and the remembered one is tried again every few seconds.
-    fn poll_focuser(&mut self) {
-        let Some(f) = self.focuser.as_mut() else {
-            if self.startup.enabled && self.last_focuser_try.elapsed() >= Duration::from_secs(5) {
-                self.last_focuser_try = Instant::now();
-                if let Some((driver, id)) = self.startup.focuser.clone() {
-                    if self.open_focuser(&driver, &id).is_ok() { self.publish(); }
-                }
-            }
-            return;
-        };
-        let every = if f.state.moving || f.target.is_some() { Duration::from_millis(250) } else { Duration::from_secs(2) };
-        if self.last_focuser_poll.elapsed() < every { return; }
-        self.last_focuser_poll = Instant::now();
-        match f.dev.state() {
-            Ok(st) => {
-                let changed = st.position != f.state.position || st.moving != f.state.moving || st.hand_control != f.state.hand_control || st.temperature_c.map(|t| (t * 10.0).round()) != f.state.temperature_c.map(|t| (t * 10.0).round());
-                if f.target.is_some() && !st.moving {
-                    f.target = None; // it is there
-                }
-                f.state = st;
-                if changed {
-                    self.refresh_focuser_status();
-                    self.publish();
-                }
-            }
-            Err(e) => {
-                let name = f.dev.name();
-                self.close_focuser();
-                self.notice_key("error", "notice.the_focuser_stopped_answering_it_is", &[("name", name.to_string()), ("e", e.to_string())]);
-                self.publish();
-            }
-        }
-    }
-
-    fn close_camera(&mut self) {
-        self.rehearsal = None;
-        self.status.rehearsal = None;
-        self.sun_model.reset();
-        self.occluder.reset();
-        self.status.occluder = None;
-        self.camera = None;
-        self.focus = None;
-        self.status.focus = FocusStatus::default();
-        self.status.roi = None;
-        self.camera_pixel_um = None;
-        self.status.camera = None;
-        self.last_frame = None;
-        self.tracker = None;
-        self.status.tracking = None;
-        self.stop_guiding_quietly();
-    }
-
-    /// A control set on the simulated camera by the engine itself (a rehearsal): the status copy of its value follows, as it does for `SetControl`.
-    fn remember_sim_control(&mut self, id: &str, value: f64) {
-        if let Some(c) = self.status.camera.as_mut().and_then(|c| c.controls.iter_mut().find(|c| c.id == id)) { c.value = value; }
-    }
-
-    /// Counts a USB problem that was SEEN (a camera that stopped answering, a capture drive that vanished or failed a write) and says so once
-    /// with what is known: never a prediction from how the ports are used. `kind` is `camera` or `drive`.
-    fn note_usb_trouble(&mut self, kind: &'static str, why: &str) {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        self.usb_events.push((now, kind));
-        let count = |k: &str, since: u64| self.usb_events.iter().filter(|(t, kk)| *kk == k && *t >= since).count() as u32;
-        let hour = now.saturating_sub(3600);
-        let drive_link = self.storage.info().link_mbps;
-        let camera_link = self.status.camera.as_ref().and_then(|c| c.usb.as_ref()).map(|u| u.speed_mbps);
-        let t = crate::status::UsbTroubleStatus {
-            camera_drops: count("camera", 0), camera_drops_hour: count("camera", hour),
-            drive_losses: count("drive", 0), drive_losses_hour: count("drive", hour),
-            last_at: now, last_what: format!("{}: {why}", if kind == "camera" { "camera stopped answering" } else { "capture drive" }),
-            drive_link_mbps: drive_link, camera_link_mbps: camera_link.or(self.status.usb_trouble.as_ref().and_then(|u| u.camera_link_mbps)),
-        };
-        self.event("usb_trouble", json!({ "kind": kind, "why": why, "camera_drops": t.camera_drops, "drive_losses": t.drive_losses, "drive_link_mbps": t.drive_link_mbps, "camera_link_mbps": t.camera_link_mbps }));
-        self.status.usb_trouble = Some(t);
-    }
-
-    /// The camera opened and sent nothing `MAX_EMPTY_OPENS` times in a row (issue #329): it stays closed and ONE notice says why. A sequence that was
-    /// waiting for the camera is given up with its own notice (nothing starts into a closed camera, and nothing loops); tracking is not resumed either.
-    fn camera_given_up(&mut self, e: Error, stopped: &[&str]) {
-        let tries = self.empty_opens;
-        self.note_usb_trouble("camera", &format!("{e}"));
-        self.seq_after_drop();
-        self.abort_job("camera error");
-        self.close_camera();
-        self.resume_after_drop = None;
-        self.camera_gave_up = true;
-        self.auto_until = None;
-        self.status.camera_gave_up = Some(crate::status::CameraGaveUpStatus { last_error: format!("{e}"), tries, at: unix_now() });
-        self.event("camera_gave_up", json!({ "tries": tries, "last_error": format!("{e}") }));
-        self.seq_give_up("error", "the camera opened but sent no picture, so it was not reconnected".into());
-        self.status.error = Some(crate::msg::keyed("error.camera_error", &[("e", e.to_string())]));
-        self.notice("error", format!(
-            "The camera opened {tries} times in a row but sent no picture ({e}), so it is not reconnected any more.{} Check the USB cable, the port and any hub; on Linux a frame over 8 MiB also needs usbfs_memory_mb raised. The kernel log (dmesg) says what the USB link did. Open the camera again (Camera tab) to try again.",
-            if stopped.is_empty() { String::new() } else { format!(" Stopped with it: {}.", stopped.join(", ")) },
-        ));
-        self.publish();
-    }
-
-    fn camera_failed(&mut self, e: Error) {
-        log::error!("camera failed: {e}");
-        // say what the drop took with it before it is gone: the recording, the tracker and the guiding all stop, and the Sun is no longer held
-        let was = [
-            match &self.job { Job::Capture(_) => Some("the recording"), Job::Darks(_) => Some("the darks"), Job::Flats(_) => Some("the flats"), Job::Prominence(_) => Some("the prominence pair"), _ => None },
-            self.tracker.is_some().then_some("tracking"),
-            matches!(self.guide, GuideState::Guiding(_) | GuideState::Calibrating(_)).then_some("guiding"),
-        ];
-        let stopped: Vec<&str> = was.into_iter().flatten().collect();
-        // Issue #329: a camera that opens and never gives a picture is not reopened for ever. Openings in a row that failed without a frame are
-        // counted (a frame resets the count, and so does opening the camera by hand); the third one stops the reconnecting.
-        if !self.frame_since_open { self.empty_opens += 1; }
-        let give_up = self.startup.enabled && self.startup.camera.is_some() && self.empty_opens >= MAX_EMPTY_OPENS;
-        let reconnect = self.startup.enabled && self.startup.camera.is_some() && !give_up;
-        // tracking (not an anchor, which needs a place) and guiding come back by themselves once the picture is back and the target is found
-        let resume = self.status.tracking.as_ref().filter(|t| t.mode != "anchor").map(|t| {
-            ResumeAfterDrop { since: Instant::now(), mode: t.mode, radius: t.radius, guide: self.guide_was_centred(), last_try: Instant::now() }
-        });
-        let seq_note = if matches!(self.job, Job::Capture(_)) && self.plan.is_some() && self.seq_on { " The sequence starts again by itself (the next burst, the numbering carried on) once the camera is back." } else { "" };
-        if give_up { return self.camera_given_up(e, &stopped); }
-        let text = format!(
-            "The camera stopped answering ({e}).{}{seq_note} {}",
-            if stopped.is_empty() { String::new() } else { format!(" Stopped with it: {}.", stopped.join(", ")) },
-            if reconnect && resume.is_some() { "It is being reconnected; tracking and guiding start again by themselves once the picture is back and the target is found." } else if reconnect { "It is being reconnected; start what you need again once the picture is back." } else { "Connect it again (Camera tab); automatic reconnecting is off." },
-        );
-        self.note_usb_trouble("camera", &format!("{e}"));
-        self.seq_after_drop();
-        self.abort_job("camera error");
-        self.close_camera();
-        self.resume_after_drop = resume;
-        if self.startup.enabled && self.startup.camera.is_some() {
-            self.auto_until = Some(Instant::now() + Duration::from_secs(60));
-        }
-        self.status.error = Some(crate::msg::keyed("error.camera_error", &[("e", e.to_string())]));
-        self.notice("error", text);
-        self.publish();
     }
 
     // ----------------------------------------------------------------- frames
@@ -3493,31 +2912,6 @@ impl Engine {
         let dir = self.data_dir().join(date).join(folder);
         let time = crate::layout::free_time(&dir, &time, |t| crate::layout::recording_stem(kind, t, filter, &suffix));
         dir.join(crate::layout::recording_stem(kind, &time, filter, &suffix))
-    }
-
-    fn set_exposure(&mut self, us: f64) {
-        self.last_exposure_change = Instant::now();
-        self.event("exposure", json!({ "us": us }));
-        if let Some(cam) = self.camera.as_mut() {
-            if cam.set_control(CTRL_EXPOSURE_US, us).is_ok() {
-                if let Some(c) = self.status.camera.as_mut().and_then(|c| c.controls.iter_mut().find(|c| c.id == CTRL_EXPOSURE_US)) {
-                    c.value = us.clamp(c.min, c.max);
-                }
-            }
-        }
-    }
-
-    fn exposure(&self) -> f64 {
-        self.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).map(|c| c.value).unwrap_or(0.0)
-    }
-
-    /// The sensor temperature now and the cooler's target (only while the cooler is on), for the FITS header and the notes file: darks must be matched to
-    /// the temperature the lights were taken at.
-    fn sensor_temps(&self) -> (Option<f64>, Option<f64>) {
-        let Some(c) = self.status.camera.as_ref() else { return (None, None) };
-        let temp = c.temperature_c.or(c.cooler.temp_c);
-        let target = if c.cooler.available && c.cooler.on { c.cooler.target_c } else { None };
-        (temp, target)
     }
 
     fn sidecar(&self, kind: &str, extra: Value) -> Value {
@@ -3700,51 +3094,6 @@ pub(crate) async fn real_time_turn() -> tokio::sync::SemaphorePermit<'static> {
     TURNS.acquire().await.expect("the semaphore is never closed")
 }
 
-
-/// Picks the focus from a sweep of (position, score, error): the sharpest point, refined by a parabola through it and its neighbours.
-/// Returns where to go (None when the scores show no peak at all) and what to tell the owner.
-fn analyse_sweep(points: &[[f64; 3]], start: u32) -> (Option<u32>, String) {
-    let n = points.len();
-    let (mut bi, mut hi, mut lo) = (0usize, f64::MIN, f64::MAX);
-    for (i, p) in points.iter().enumerate() {
-        if p[1] > hi { hi = p[1]; bi = i; }
-        lo = lo.min(p[1]);
-    }
-    if n < 3 || !(hi > 0.0) || hi < 1.25 * lo.max(1e-9) {
-        return (None, format!("No clear peak: the scores hardly changed across the sweep. Is the target in view, the cap off and the exposure right? The focuser went back to {start}."));
-    }
-    let noise = points[bi][2];
-    let a = bi.saturating_sub(2);
-    let b = (bi + 2).min(n - 1);
-    let w = &points[a..=b];
-    // least squares parabola y = c0 + c1 x + c2 x^2 on x centred on the best point
-    let x0 = points[bi][0];
-    let (mut s0, mut s1, mut s2, mut s3, mut s4, mut t0, mut t1, mut t2) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-    for p in w {
-        let x = (p[0] - x0) / 100.0;
-        s0 += 1.0; s1 += x; s2 += x * x; s3 += x * x * x; s4 += x * x * x * x;
-        t0 += p[1]; t1 += x * p[1]; t2 += x * x * p[1];
-    }
-    // solve the 3x3 normal equations by Cramer's rule
-    let det = |m: [[f64; 3]; 3]| m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    let m = [[s0, s1, s2], [s1, s2, s3], [s2, s3, s4]];
-    let d = det(m);
-    let mut best = x0;
-    if w.len() >= 3 && d.abs() > 1e-9 {
-        let c1 = det([[s0, t0, s2], [s1, t1, s3], [s2, t2, s4]]) / d;
-        let c2 = det([[s0, s1, t0], [s1, s2, t1], [s2, s3, t2]]) / d;
-        if c2 < 0.0 {
-            let v = x0 + (-c1 / (2.0 * c2)) * 100.0;
-            best = v.clamp(w[0][0], w[w.len() - 1][0]);
-        }
-    }
-    let target = best.round().max(0.0) as u32;
-    let edge = bi == 0 || bi == n - 1;
-    let mut msg = format!("Focus at {target} (score {:.2} at the best point, {:.2} at the weakest; {n} points).", hi, lo);
-    if edge { msg.push_str(" The sharpest point was at the end of the sweep, so the true focus may lie further that way: run it again from here, with a wider range."); }
-    else if hi - lo < 2.0 * noise { msg.push_str(" The difference between the best and the weakest point is within the noise: treat the result with care."); }
-    (Some(target), msg)
-}
 
 
 
