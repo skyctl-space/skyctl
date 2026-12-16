@@ -48,6 +48,7 @@ mod plan;
 mod flip;
 mod goto;
 mod pointing;
+mod motion;
 mod mount;
 mod sun;
 mod eclipse;

@@ -1,0 +1,142 @@
+//! Who is moving the mount now: `MotionOwner`, computed from the state the engine already keeps (PR 19, plan section 3.4).
+//!
+//! Five places of the mount code asked "is something of ours moving it?" with five different expressions. They are named here and NOT
+//! unified: they differ on purpose (for example only `poll_mount` counts the window after our own stop, only the pointing read counts
+//! the stop confirmation and the mount's own "slewing"). Each predicate is the old expression, written once, and a truth-table test
+//! over every combination of the facts keeps the old expression as its oracle.
+use super::*;
+
+/// One thing that can be moving the mount, or explaining why it is not tracking. The plan's eight, and three more that the five
+/// predicates read: `PadHeld` (an axis of the slew pad is held now, `pad.axes`, as against `Pad`, the pad's or a home move's window),
+/// `StopConfirming` (the stop watch is armed) and `ReportsSlewing` (the mount itself says it slews).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum MotionOwner {
+    Idle,
+    /// The window after a pad move, a Go home or a search home (`pad.manual_slew_until`).
+    Pad,
+    PadHeld,
+    Goto,
+    Flip,
+    Calibration,
+    GuidePulse,
+    /// The settling time after a guide pulse (`guide.pulse_settle_until`).
+    Settling,
+    /// The 10 s after a stop of ours (`mnt.own_stop_until`).
+    OwnStopWindow,
+    StopConfirming,
+    ReportsSlewing,
+}
+
+/// The facts the owners are computed from (what the engine keeps); a plain value so that a test can run every combination.
+#[derive(Clone, Copy, Default, Debug)]
+pub(super) struct MotionFacts {
+    pub pad_window: bool,
+    pub pad_held: bool,
+    pub goto: bool,
+    pub flip: bool,
+    pub calibrating: bool,
+    pub pulsing: bool,
+    pub settling: bool,
+    pub own_stop_window: bool,
+    pub stop_armed: bool,
+    pub slewing: bool,
+}
+
+/// Every owner that is active now (a Go to and a pad hold can both be, in a test or a race: the predicates are about the set).
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(super) struct MotionOwners(u16);
+
+impl MotionOwners {
+    pub(super) fn from_facts(f: MotionFacts) -> Self {
+        let mut s = MotionOwners(0);
+        for (on, o) in [
+            (f.pad_window, MotionOwner::Pad), (f.pad_held, MotionOwner::PadHeld), (f.goto, MotionOwner::Goto), (f.flip, MotionOwner::Flip),
+            (f.calibrating, MotionOwner::Calibration), (f.pulsing, MotionOwner::GuidePulse), (f.settling, MotionOwner::Settling),
+            (f.own_stop_window, MotionOwner::OwnStopWindow), (f.stop_armed, MotionOwner::StopConfirming), (f.slewing, MotionOwner::ReportsSlewing),
+        ] {
+            if on { s.0 |= 1 << o as u16; }
+        }
+        s
+    }
+    pub(super) fn has(self, o: MotionOwner) -> bool {
+        if o == MotionOwner::Idle { self.0 == 0 } else { self.0 & (1 << o as u16) != 0 }
+    }
+    fn any(self, of: &[MotionOwner]) -> bool { of.iter().any(|o| self.has(*o)) }
+
+    /// A Go to, a flip, a pulse or a calibration took the mount over: the pad's lease must not send its zero-speed stop into it (`step_pad_lease`).
+    pub(super) fn blocks_lease_stop(self) -> bool {
+        use MotionOwner::*;
+        self.any(&[Goto, Flip, GuidePulse, Calibration])
+    }
+    /// A move of ours explains "not tracking" (the AM3 reports it for as long as a move lasts), the window after our own stop included (`poll_mount`).
+    pub(super) fn explains_tracking_off(self) -> bool {
+        use MotionOwner::*;
+        self.any(&[Pad, Goto, Flip, GuidePulse, Settling, Calibration, OwnStopWindow])
+    }
+    /// A new move of ours: a stop to confirm is void (`verify_our_stop`).
+    pub(super) fn voids_stop_confirmation(self) -> bool {
+        use MotionOwner::*;
+        self.any(&[Goto, Flip, GuidePulse, Settling, Calibration])
+    }
+    /// Anything of ours moves the mount, so that "moving and not ours" does not apply (`verify_our_stop`).
+    pub(super) fn is_ours(self) -> bool {
+        use MotionOwner::*;
+        self.voids_stop_confirmation() || self.any(&[Pad, PadHeld])
+    }
+    /// The position read while this holds says nothing about where the mount stopped (`read_mount_pointing`).
+    pub(super) fn pointing_read_is_moving(self) -> bool {
+        use MotionOwner::*;
+        self.any(&[ReportsSlewing, Pad, PadHeld, Goto, Flip, GuidePulse, Settling, StopConfirming])
+    }
+}
+
+impl Engine {
+    /// The facts of now, from the state the engine keeps.
+    pub(super) fn motion_facts(&self, now: Instant) -> MotionFacts {
+        MotionFacts {
+            pad_window: now < self.pad.manual_slew_until,
+            pad_held: self.pad.axes.iter().any(|a| *a),
+            goto: self.goto.state.is_some(),
+            flip: self.flip.state.is_some(),
+            calibrating: matches!(self.guide.state, GuideState::Calibrating(_)),
+            pulsing: self.guide.pulsing,
+            settling: now < self.guide.pulse_settle_until,
+            own_stop_window: self.mnt.own_stop_until.is_some_and(|u| now < u),
+            stop_armed: self.pad.stop_watch.is_armed(),
+            slewing: self.mnt.state.slewing == Some(true),
+        }
+    }
+    pub(super) fn motion_owners(&self, now: Instant) -> MotionOwners { MotionOwners::from_facts(self.motion_facts(now)) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn facts(bits: u32) -> MotionFacts {
+        let b = |i: u32| bits & (1 << i) != 0;
+        MotionFacts { pad_window: b(0), pad_held: b(1), goto: b(2), flip: b(3), calibrating: b(4), pulsing: b(5), settling: b(6), own_stop_window: b(7), stop_armed: b(8), slewing: b(9) }
+    }
+
+    /// Every combination of the ten facts (1024), each predicate against the expression it replaced, copied here as the oracle.
+    #[test]
+    fn each_motion_predicate_equals_the_expression_it_replaced_over_every_combination() {
+        for bits in 0..1024u32 {
+            let f = facts(bits);
+            let o = MotionOwners::from_facts(f);
+            // mount.rs step_pad_lease
+            assert_eq!(o.blocks_lease_stop(), f.goto || f.flip || f.pulsing || f.calibrating, "blocks_lease_stop {f:?}");
+            // mount.rs poll_mount: `moving`
+            assert_eq!(o.explains_tracking_off(), f.pad_window || f.goto || f.flip || f.pulsing || f.settling || f.calibrating || f.own_stop_window, "explains_tracking_off {f:?}");
+            // mount.rs verify_our_stop: `new_motion`
+            let new_motion = f.goto || f.flip || f.pulsing || f.settling || f.calibrating;
+            assert_eq!(o.voids_stop_confirmation(), new_motion, "voids_stop_confirmation {f:?}");
+            // mount.rs verify_our_stop: `ours`
+            assert_eq!(o.is_ours(), new_motion || f.pad_window || f.pad_held, "is_ours {f:?}");
+            // mount.rs read_mount_pointing: `moving_now` (`pad` there is the held axes or the window)
+            let pad = f.pad_held || f.pad_window;
+            assert_eq!(o.pointing_read_is_moving(), f.slewing || pad || f.goto || f.flip || f.pulsing || f.settling || f.stop_armed, "pointing_read_is_moving {f:?}");
+            assert_eq!(o.has(MotionOwner::Idle), bits == 0);
+        }
+    }
+}
