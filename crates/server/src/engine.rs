@@ -956,20 +956,8 @@ impl Engine {
             Command::CloseCamera => self.cmd_close_camera(),
             Command::SetControl { id, value } => self.cmd_set_control(id, value),
             Command::SetCooler { req } => self.cmd_set_cooler(req),
-            Command::ConnectMount { driver, device } => {
-                self.connect_mount(&driver, device.as_deref())?;
-                if driver != "simulator" {
-                    self.startup.mount = Some((driver, device));
-                    self.save_startup();
-                }
-                Ok(json!({}))
-            }
-            Command::DisconnectMount => {
-                self.disconnect_mount();
-                self.startup.mount = None;
-                self.save_startup();
-                Ok(json!({}))
-            }
+            Command::ConnectMount { driver, device } => self.cmd_connect_mount(driver, device),
+            Command::DisconnectMount => self.cmd_disconnect_mount(),
             Command::SetStartup { enabled } => {
                 self.startup.enabled = enabled;
                 self.auto_until = None;
@@ -1214,29 +1202,9 @@ impl Engine {
             Command::StartFlip { record_only, restore } => self.cmd_start_flip(record_only, restore),
             Command::SetFlipRotation { rotate_recordings, rotate_live } => self.cmd_set_flip_rotation(rotate_recordings, rotate_live),
             Command::SetAutoFlip { enabled, record_min, flip_min } => self.cmd_set_auto_flip(enabled, record_min, flip_min),
-            Command::SetSite { latitude, longitude } => {
-                if !(-90.0..=90.0).contains(&latitude) || !(-180.0..=180.0).contains(&longitude) {
-                    return Err(crate::msg::keyed("error.latitude_must_be_90_90_and", &[]));
-                }
-                self.site = Some(Site { latitude, longitude });
-                crate::config::set(self.storage.config_file(), "site", json!({ "latitude": latitude, "longitude": longitude }))?;
-                Ok(json!({}))
-            }
-            Command::SyncSiteTime => {
-                self.sync_site_time_now(false)?;
-                self.publish();
-                Ok(json!({ "site_time": self.status.mount.as_ref().and_then(|m| m.site_time.clone()) }))
-            }
-            Command::SetAutoSiteSync { enabled } => {
-                crate::config::set(self.storage.config_file(), "auto_sync_site_time", json!(enabled))?;
-                self.auto_sync_pref = enabled;
-                if enabled {
-                    self.auto_sync_done = false; // the next read may send them
-                }
-                self.event("auto_sync_site_time", json!({ "enabled": enabled }));
-                self.publish();
-                Ok(json!({}))
-            }
+            Command::SetSite { latitude, longitude } => self.cmd_set_site(latitude, longitude),
+            Command::SyncSiteTime => self.cmd_sync_site_time(),
+            Command::SetAutoSiteSync { enabled } => self.cmd_set_auto_site_sync(enabled),
             Command::SimPower { battery_percent, charging, on_ac, undervoltage, input_v, can_sleep, has_lid, clear } => {
                 if self.status.camera.as_ref().map(|c| c.driver.as_str()) != Some("simulator") {
                     return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[]));
@@ -1622,11 +1590,7 @@ impl Engine {
                 self.begin_plan(rs, total, Some(lanes_dir), start);
                 Ok(json!({ "lanes": n_lanes, "buffer_frames": cap }))
             }
-            Command::MountQuery { what } => {
-                let m = self.mount.as_mut().ok_or("no mount connected")?;
-                let reply = m.query(&what).map_err(s)?;
-                Ok(json!({ "what": what, "reply": reply }))
-            }
+            Command::MountQuery { what } => self.cmd_mount_query(what),
             Command::SetDirectIo { enabled } => {
                 if enabled {
                     let dir = self.storage.dir();

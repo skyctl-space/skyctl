@@ -373,4 +373,46 @@ impl Engine {
         crate::config::set(self.storage.config_file(), "guide", json!({ "window_s": window_s, "deadband_px": deadband_px, "gain": gain, "speed": speed, "fast_speed": fast_speed, "fast_above_px": fast_above_px, "pause_while_recording": self.pause_guide_while_recording }))?;
         Ok(json!({}))
     }
+    pub(super) fn cmd_connect_mount(&mut self, driver: String, device: Option<String>) -> Reply {
+        self.connect_mount(&driver, device.as_deref())?;
+        if driver != "simulator" {
+            self.startup.mount = Some((driver, device));
+            self.save_startup();
+        }
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_disconnect_mount(&mut self) -> Reply {
+        self.disconnect_mount();
+        self.startup.mount = None;
+        self.save_startup();
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_mount_query(&mut self, what: String) -> Reply {
+        let m = self.mount.as_mut().ok_or("no mount connected")?;
+        let reply = m.query(&what).map_err(s)?;
+        Ok(json!({ "what": what, "reply": reply }))
+    }
+    pub(super) fn cmd_set_site(&mut self, latitude: f64, longitude: f64) -> Reply {
+        if !(-90.0..=90.0).contains(&latitude) || !(-180.0..=180.0).contains(&longitude) {
+            return Err(crate::msg::keyed("error.latitude_must_be_90_90_and", &[]));
+        }
+        self.site = Some(Site { latitude, longitude });
+        crate::config::set(self.storage.config_file(), "site", json!({ "latitude": latitude, "longitude": longitude }))?;
+        Ok(json!({}))
+    }
+    pub(super) fn cmd_sync_site_time(&mut self) -> Reply {
+        self.sync_site_time_now(false)?;
+        self.publish();
+        Ok(json!({ "site_time": self.status.mount.as_ref().and_then(|m| m.site_time.clone()) }))
+    }
+    pub(super) fn cmd_set_auto_site_sync(&mut self, enabled: bool) -> Reply {
+        crate::config::set(self.storage.config_file(), "auto_sync_site_time", json!(enabled))?;
+        self.auto_sync_pref = enabled;
+        if enabled {
+            self.auto_sync_done = false; // the next read may send them
+        }
+        self.event("auto_sync_site_time", json!({ "enabled": enabled }));
+        self.publish();
+        Ok(json!({}))
+    }
 }
