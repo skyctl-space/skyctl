@@ -17,7 +17,7 @@ No calendar estimates: none has been measured. Panel status lives in [panels.md]
 | 9. Unattended | alerts and channels, safety sources, Review and reports | new routes | after 6 |
 | Later | fleet, joined scopes, scheduler, live stack, polar alignment, roof, uploads | | |
 
-The order 2 to 5 (unguided first, guiding later) is the owner's. The order after that is a proposal.
+The order 2 to 5 (unguided first, guiding later) is the owner's. The first release may ship unguided, with guiding shown as *Coming soon* (2026-12-17). The order after that is a proposal.
 
 ## Working in parallel
 

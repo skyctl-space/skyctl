@@ -21,10 +21,13 @@ Our own design, authoritative over NINA (NINA is where the requirements came fro
 * After a restart or power cut: carry on by itself **only if nothing has to move**; otherwise wait for *Resume* (no countdown). The interrupted frame is not counted.
 * All guide stars lost: **keep exposing**, tag frames unguided; no pause, skip or park for this. Unsafe, flip and mount limits still apply. (This replaces "finish the frame, wait, skip" in older text.)
 * The end of a night chooses **Park** or **Send home**; a mount with no park of its own uses the position the box keeps ([#718](https://github.com/skyctl-space/skyctl/issues/718)).
+* Editing a running sequence applies **at once, with undo**; no draft or *Apply*. The running step is never changed.
+* **Pause** finishes the current frame and keeps guiding.
+* The first release may ship unguided; guiding then says *Coming soon*.
 * No roof or dome control in the first release.
 * A run lives on the box and needs no page (ADR 0057).
 
-Open items (Start's place, draft or direct editing, what Pause does, flip step order, some releases) are in [README.md](README.md#open-nobody-has-decided-these).
+Open items (Start's place, flip step order, some releases) are in [README.md](README.md#open-nobody-has-decided-these).
 
 ## NINA parity
 

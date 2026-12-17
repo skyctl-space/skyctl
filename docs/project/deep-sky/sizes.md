@@ -16,11 +16,11 @@ One module (`web/src/shell/sizeClass.ts`) reads them; a panel writes no media qu
 | Class | Query | Open panels | Navigation |
 |---|---|---|---|
 | phone | `(max-width: 699px), (max-height: 520px) and (max-width: 950px)` | 1 | bottom bar (portrait), 56 px rail (landscape) |
-| tablet | 700 to 1279 wide | 4 (3 portrait); more start as strips | rail 72 |
+| tablet | 700 to 1279 wide | 5 (portrait: 3, not revisited); more start as strips | rail 72 |
 | laptop | 1280 to 1679 | 6 | rail 72 |
 | desktop | 1680 and up | 8, undocked windows **[later]** | rail 72 |
 
-The cap counts open panels, not strips. `DN-B-Tiered-Main` keeps five open (see [open item 9](README.md#open-nobody-has-decided-these)).
+The cap counts open panels, not strips. Five on a landscape tablet is the owner's decision of 2026-12-17, as `DN-B-Tiered-Main` draws.
 
 ## Density tokens (option B)
 
