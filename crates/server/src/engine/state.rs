@@ -329,6 +329,8 @@ pub(super) struct CameraUnit {
     /// Manual (long) exposure: the live loop waits for `Expose` instead of exposing all the time.
     pub(super) manual_exposure: bool,
     pub(super) expose_pending: bool,
+    /// The exposure `SaveLastExposure` wrote last (the frame's own monotonic time, the format, the file's path under the data folder): the same exposure is not written twice.
+    pub(super) saved_exposure: Option<(Instant, bool, String)>,
     /// When `last_frame` was taken: it is refreshed at most twice a second (a 5.7 MB copy), which is plenty for snapshots and flats.
     pub(super) last_frame_saved: Instant,
     /// Counts analyses, to run the Sun detector now and then while the tracker is on.

@@ -86,6 +86,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
             frame_wait: Instant::now(),
             manual_exposure: false,
             expose_pending: false,
+            saved_exposure: None,
             last_frame_saved: Instant::now(),
             analysis_n: 0,
             last_frame_work: Duration::ZERO,

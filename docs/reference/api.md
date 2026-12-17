@@ -99,6 +99,7 @@ JSON over HTTP; errors are `400 {"error": "…"}` (English, as ever), with `"key
 | | body |
 |---|---|
 | `POST /api/capture/single` | `{"name"?,"format"?}` |
+| `POST /api/capture/last-exposure` | `{"format"?}` (`fits` default, or `png`): Still mode, saves the picture of the last exposure without exposing again. Answers `{"saved":true,"name":"exposure_074015.fits","file":"<day folder>/exposure_074015.fits"}`; the same exposure in the same format asked again answers `{"already_saved":true,"name","file"}` and writes nothing (while the file is still there) |
 | `POST /api/capture/sequence` | `{"name"?,"frames"?,"seconds"?,"format"?,"filter"?}` (`format`: `ser` or `png`; at least one limit; `filter`: a filter of the open wheel, which is turned to it and read back before the first frame, see [filter per recording](#filter-per-recording-and-per-lane)) |
 | `POST /api/capture/bursts` | `{"name"?,"frames"?,"seconds"?,"interval_s","bursts"?,"format"?,"filter"?}`: a burst every `interval_s` (start to start); `bursts` omitted = until stopped |
 | `POST /api/capture/lanes` | `{"name"?,"kind"?:"hdr"\|"prominence","cycle_interval_s"?,"cycles"?,"format"?,"on_full"?,"home_when_done"?,"lanes":[{"name","exposure_us","gain"?,"frames"?,"seconds"?,"mask_disc"?,"filter"?}]}`: HDR or prominence lanes, see [Capture formats](capture-formats.md#hdr-bracketing-lanes). `mask_disc` saves the disc position with every frame of that lane (the frames stay raw) |

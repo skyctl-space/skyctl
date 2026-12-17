@@ -329,3 +329,18 @@ test('strict red in the guided tour and the first-run wizard', async ({ page }) 
     await expectRed(page, 'the wizard name step')
   } finally { await page.request.post('/api/debug/sim-box-setup', { data: { step: 'done' } }) }
 })
+
+test('strict red in Still mode: the Save chip and the resting Save button (#675)', async ({ page }) => {
+  test.setTimeout(60_000)
+  await goRed(page)
+  const mode = page.getByRole('radiogroup', { name: 'Exposure mode' })
+  await expect(mode).toBeVisible()
+  await mode.getByRole('radio', { name: 'Still' }).click()
+  await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { camera: { manual_exposure: boolean } }).camera.manual_exposure).toBe(true)
+  await page.getByRole('button', { name: /^Expose/ }).click()
+  await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { camera: { picture_ready: boolean; exposing: boolean } }).camera, { timeout: 20_000 }).toMatchObject({ picture_ready: true, exposing: false })
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByTestId('save-chip')).toContainText('Saved: exposure_')
+  await expect(page.getByRole('button', { name: /^Save/ })).toBeDisabled()
+  await expectRed(page, 'the Save chip and the resting Save button')
+})
