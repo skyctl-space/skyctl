@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "GET /sky/*rest",
+  "route": "GET /sky/*rest",
+  "shape": "string",
+  "status": 404
+}
