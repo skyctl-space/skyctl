@@ -479,7 +479,7 @@ button.danger-outline { border-color: var(--bad); }
 .fm-actions .btn, a.btn { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 .9rem; border: 1.5px solid var(--control-line); border-radius: var(--radius); background: var(--raised); color: var(--fg); text-decoration: none; font-weight: 650; font-size: .95rem; }
 .fm-foot { padding: .6rem 1rem .8rem; border-top: 1px solid var(--line-soft); background: var(--surface); }
 @media (max-width: 699px) { .fm-row { grid-template-columns: auto 1fr; } .fm-actions { grid-column: 2; justify-content: flex-start; } }
-@media (min-width: 900px) { .fm-screen { inset: 3vh 8vw; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .6); } }
+@media (min-width: 900px) { .fm-screen { inset: 3vh 8vw; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg) 60%, transparent); } }
 
 .lane { border: 1px solid var(--line-soft); border-radius: 8px; padding: .5rem .6rem; margin: .6rem 0; }
 .fm-lanes { margin-top: .3rem; font-size: .9rem; }
@@ -1941,7 +1941,7 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-camera { flex: none; min-width: 120px; height: 64px; margin: 0; border-radius: 0; }
 .sky-strip.arrived { border-top-color: var(--line); }
 @media (min-width: 900px) and (min-height: 521px) {
-  .sky-sheet { left: 50%; right: auto; width: min(720px, calc(100vw - 2rem)); transform: translateX(-50%); top: 4vh; bottom: calc(2.75rem + 4vh); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .6); }
+  .sky-sheet { left: 50%; right: auto; width: min(720px, calc(100vw - 2rem)); transform: translateX(-50%); top: 4vh; bottom: calc(2.75rem + 4vh); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg) 60%, transparent); }
 }
 :root[data-theme='red'] .sky-strip { border-top: 4px double var(--fg); }
 :root[data-theme='red'] .sky-bar b { background: var(--fg); }
