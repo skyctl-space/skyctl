@@ -138,6 +138,7 @@ function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Stat
   const reason = goReason(status, v, o.name, tz)
   return (
     <section className="sky-card" aria-label={o.name} data-testid="sky-card">
+      <div className="sky-card-scroll" data-testid="sky-card-scroll">
       <header className="sky-card-head">
         <div>
           <h3>{o.name}</h3>
@@ -166,6 +167,7 @@ function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Stat
       )}
       <FramingBlock o={o} status={status} />
       <AddToList id={o.id} name={o.name} />
+      </div>
       <GotoFoot id={o.id} name={o.name} why={reason} status={status} vis={v} toAim={toAim} openSite={() => openSettings('site')} />
     </section>
   )
