@@ -1,4 +1,4 @@
-//! The camera thread (PR 27a, the stage 1 plan section 3.3): the second implementation of `CameraPort`, chosen by `SKYCTL_CAMERA_THREAD=1`.
+//! The camera thread (PR 27a, the stage 1 plan section 3.3): the second implementation of `CameraPort`, the default; `SKYCTL_CAMERA_THREAD=0` chooses the first.
 //!
 //! One thread per opened camera. It opens the camera, captures, runs the driver's housekeeping, runs the closures the engine sends it between two captures,
 //! and closes the camera, so a vendor library sees one thread for the whole life of a handle.

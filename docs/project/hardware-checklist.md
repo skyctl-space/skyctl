@@ -272,7 +272,7 @@ The QHY600 is 61.7 MP (9600 x 6422, 123 MB per 16-bit frame), the QHY461 and QHY
 
 ## The seam and the sky of 2026-12-16 and 17: what only a real device can show
 
-All of this merged on 2026-12-16 and 17 and was tested on the simulators and mock mounts only. Each item says what to do, what to look at, what a pass and a fail look like, and where it came from. The camera thread (flag on) and the ZWO real-length pulses are in the field-day runbook (it is not on `main` yet; check it when it lands) and are not repeated here. Events are read in More, Debug, events (`GET /api/debug/events`); the mount's own log is `GET /api/debug/mount`.
+All of this merged on 2026-12-16 and 17 and was tested on the simulators and mock mounts only. Each item says what to do, what to look at, what a pass and a fail look like, and where it came from. The camera thread (on by default since 2026-12-17, `SKYCTL_CAMERA_THREAD=0` switches it off; only QHY cameras are not field tested, [camera-thread-field-test.md](camera-thread-field-test.md)) and the ZWO real-length pulses are in the field-day runbook (it is not on `main` yet; check it when it lands) and are not repeated here. Events are read in More, Debug, events (`GET /api/debug/events`); the mount's own log is `GET /api/debug/mount`.
 
 ### 1. The motion-intent record (PR 28, [#666](https://github.com/skyctl-space/skyctl/pull/666), [ADR 0052](../adr/0052-no-device-call-may-block-the-engine-without-a-deadline.md))
 
