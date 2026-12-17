@@ -4,7 +4,7 @@ Status: **on by default** since 2026-12-17 (the owner's decision, to test it in 
 
 **Which path is running:** the app's log says `camera path: a thread of its own` or `camera path: the engine thread` at start and at each camera open (`journalctl -u skyctl -b | grep "camera path"`); every line of the session log has `camera_thread` (true or false); the diagnostics file has the journal and repeats the newest `camera path` line in `summary.txt`.
 
-**CI:** the unit job runs the whole workspace's tests with the default (thread on) and then the server's tests again with `SKYCTL_CAMERA_THREAD=0`. The refusal matrix (`refusals_*`) always runs on the engine thread, in both runs (section 2). The browser tests and the smoke test run the default only.
+**CI:** the unit job runs the tests with the default (thread on) only; the second run with `SKYCTL_CAMERA_THREAD=0` was removed on 2026-12-17 (the owner's decision to drop the off path). The refusal matrix (`refusals_*`) still runs on the engine thread (section 2). The browser tests and the smoke test run the default only.
 
 ## 1. What it is
 

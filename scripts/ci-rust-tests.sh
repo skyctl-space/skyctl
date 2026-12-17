@@ -29,7 +29,10 @@ echo "=== ${#failed[@]} test(s) failed; running them once more, alone ==="
 printf '  %s\n' "${failed[@]}"
 exact=()
 for t in "${failed[@]}"; do exact+=("$t"); done
-if cargo test "${args[@]}" -- --exact "${exact[@]}"; then
+# the retry names the failed tests itself: only cargo's arguments are kept, not the filters after `--`
+cargo_args=()
+for a in "${args[@]}"; do [ "$a" = -- ] && break; cargo_args+=("$a"); done
+if cargo test "${cargo_args[@]}" -- --exact "${exact[@]}"; then
   {
     echo "### Flaky Rust tests (failed once, passed alone on the retry)"
     echo
