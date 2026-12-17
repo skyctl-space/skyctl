@@ -50,7 +50,7 @@ mod goto;
 mod pointing;
 mod motion;
 mod mount_port;
-use mount_port::MountSlot;
+use mount_port::Mounted;
 mod mount;
 mod sun;
 mod eclipse;
@@ -219,7 +219,7 @@ impl Engine {
             match self.cam.camera.capture(wait) {
                 Err(Error::Timeout) if self.cam.frame_wait.elapsed() < Duration::from_secs_f64((self.exposure() / 1e6) * 2.0 + 10.0) => {}
                 Ok(mut frame) => {
-                    self.cam.frame_wait = Instant::now();
+                    self.cam.frame_wait = self.now();
                     self.cam.frame_since_open = true;
                     self.cam.empty_opens = 0; // a camera that gives pictures between its drops is reconnected as long as it comes back
                     let was_manual = self.cam.expose_pending;
@@ -239,6 +239,10 @@ impl Engine {
             }
         }
     }
+
+    /// The engine's clock for decisions about time passing (monotonic): the real one in production. Every deadline, interval and age in the
+    /// engine reads it here, so that one clock can be put in its place (a test clock) without touching the steps.
+    pub(super) fn now(&self) -> Instant { Instant::now() }
 
     /// Stamps the heartbeat. A gap of more than the stall threshold since the last stamp means a device call held the engine: the log and the events say how long.
     fn beat(&self) {
@@ -260,7 +264,7 @@ impl Engine {
         }
         self.stop_guiding_quietly();
         self.capture.draining = None; // joins the writer: buffered frames are flushed before exit
-        self.mnt.mount = None; // drivers stop motion on drop
+        self.mnt.mount.detach(); // drivers stop motion on drop
     }
 
     fn dispatch(&mut self, r: Request) {
@@ -356,25 +360,20 @@ impl Engine {
         };
     }
 
-    /// Is the Pi's clock synchronised to a time server? (`timedatectl`; None where it cannot be read.) Checked at most
-    /// once a minute while it is not known to be synced, and every 10 minutes once it is (each call wakes systemd-timedated
-    /// and fills the journal), unless forced.
-    fn refresh_ntp(&mut self, force: bool) {
-        let every = if self.site_time.ntp_sync == Some(true) { Duration::from_secs(600) } else { Duration::from_secs(60) };
-        if !force && self.site_time.last_ntp_check.elapsed() < every {
-            return;
+    /// Asks now whether the Pi's clock is synchronised to a time server (`timedatectl`; `None` where it cannot be read). Only for a command that must
+    /// know before it acts (a Go to, a sync, a plate solve): it starts a process, so `publish` never calls it (`adopt_sampled_ntp`).
+    fn check_ntp_now(&mut self) {
+        self.site_time.ntp_sync = crate::power::read_ntp_synchronized();
+    }
+
+    /// Takes the answer the power sampler's thread found about the clock when it is a new one (it checks every minute while the clock is not known to be
+    /// synced and every ten once it is: each call wakes systemd-timedated and fills the journal). Starts no process.
+    fn adopt_sampled_ntp(&mut self) {
+        let sampled = self.power.ntp.lock().map(|g| *g).unwrap_or(None);
+        if sampled != self.site_time.ntp_seen {
+            self.site_time.ntp_seen = sampled;
+            self.site_time.ntp_sync = sampled;
         }
-        self.site_time.last_ntp_check = Instant::now();
-        self.site_time.ntp_sync = std::process::Command::new("timedatectl")
-            .args(["show", "-p", "NTPSynchronized", "--value"])
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .and_then(|o| match String::from_utf8_lossy(&o.stdout).trim() {
-                "yes" => Some(true),
-                "no" => Some(false),
-                _ => None,
-            });
     }
 
     /// Where the mount points and where the Sun is in the picture right now, for the flip to come back to.
@@ -383,7 +382,7 @@ impl Engine {
         let (w, h) = (cam.width as f64, cam.height as f64);
         let sun = self.out.status.sun.as_ref().ok_or_else(|| format!("the {} must be in view to record its position", self.noun()))?;
         let (sx, sy, sr) = (sun.pos.x, sun.pos.y, sun.radius);
-        let (ra, dec) = self.mnt.equatorial().ok_or("no mount connected")?.map_err(s)?.ok_or("this mount does not report where it points, so the position cannot be recorded")?;
+        let (ra, dec) = self.mnt.mount.equatorial().ok_or("no mount connected")?.map_err(s)?.ok_or("this mount does not report where it points, so the position cannot be recorded")?;
         let site = self.site_time.site.map(|st| skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude));
         // the target's own place in the sky (the keys keep their old names; for the Sun they are the Sun's, as they always were)
         let target = self.target_body();
@@ -413,7 +412,7 @@ impl Engine {
         let updated = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let body = json!({ "state": c.state, "busy": busy, "next_in_s": c.next_in_s, "dir": self.storage.dir().to_string_lossy(), "updated": updated }).to_string();
         self.hk.alog.replace(path, body);
-        self.capture.state_file = Some((key, Instant::now()));
+        self.capture.state_file = Some((key, self.now()));
     }
 
     fn sync_mount_trace(&mut self) {
@@ -425,7 +424,7 @@ impl Engine {
         }
         // keep the always-on logs inside their limit: at start and then once an hour
         if self.hk.last_prune.map_or(true, |t| t.elapsed() > Duration::from_secs(3600)) {
-            self.hk.last_prune = Some(Instant::now());
+            self.hk.last_prune = Some(self.now());
             let today = crate::layout::local_stamp_now().0;
             let n = crate::logs::prune(&self.eclipse.trace_dir.clone().unwrap_or_default(), crate::logs::MAX_TOTAL_BYTES, crate::logs::MAX_DAYS, &today);
             if n > 0 { log::info!("logs: removed {n} old day folder(s)"); }
@@ -571,6 +570,17 @@ impl Engine {
             }
             #[cfg(test)]
             Command::TestFlipLevel { level } => { self.flip.test_level = level; Ok(json!({})) }
+            #[cfg(test)]
+            Command::TestMotion { age_moves } => {
+                if age_moves {
+                    if let Some(g) = self.goto.state.as_mut() { g.started -= Duration::from_secs(3600); }
+                    if let Some(f) = self.flip.state.as_mut() { f.started -= Duration::from_secs(3600); }
+                }
+                let f = self.motion_facts(Instant::now());
+                Ok(json!({ "pad_window": f.pad_window, "pad_held": f.pad_held, "goto": f.goto, "flip": f.flip, "calibrating": f.calibrating, "pulsing": f.pulsing,
+                    "settling": f.settling, "own_stop_window": f.own_stop_window, "stop_armed": f.stop_armed, "slewing": f.slewing,
+                    "resume_after_drop": self.plan.resume_after_drop.is_some() }))
+            }
             Command::CalibrationLibrary => Ok(self.calibration_library()),
             Command::DebugSnapshot => self.cmd_debug_snapshot(),
             Command::SetKeepCalibrationFrames { enabled } => self.cmd_set_keep_calibration_frames(enabled),
@@ -641,7 +651,7 @@ impl Engine {
             return;
         }
         if self.capture.stopping_since.is_none() {
-            self.capture.stopping_since = Some(Instant::now());
+            self.capture.stopping_since = Some(self.now());
             self.event("capture_stop_waiting", json!({ "writing_frames": queued, "stacks_pending": self.after.jobs.len() }));
         }
         self.step_stopping();
@@ -690,7 +700,7 @@ impl Engine {
             m.ring_mb = Some((r.n_slots() as u64 * r.slot_stride() as u64) / 1048576);
         }
         self.out.status.memory = m;
-        self.hk.mem_at = Some(Instant::now());
+        self.hk.mem_at = Some(self.now());
     }
 
     /// Every 5 s: the memory sample for the status and the session log, a line in the events once a minute while something records, and a
@@ -703,7 +713,7 @@ impl Engine {
         let busy = !matches!(self.capture.job, Job::Idle) || self.capture.draining.is_some();
         let m = self.out.status.memory.clone();
         if busy && self.hk.mem_event_at.map_or(true, |t| t.elapsed() >= Duration::from_secs(60)) {
-            self.hk.mem_event_at = Some(Instant::now());
+            self.hk.mem_event_at = Some(self.now());
             self.event("memory", json!(m));
         }
         let low = match (m.available_mb, m.total_mb) {
@@ -711,7 +721,7 @@ impl Engine {
             _ => false,
         };
         if busy && low && self.hk.low_mem_noticed.map_or(true, |t| t.elapsed() >= Duration::from_secs(1800)) {
-            self.hk.low_mem_noticed = Some(Instant::now());
+            self.hk.low_mem_noticed = Some(self.now());
             let f = |v: Option<u64>| v.map_or("unknown".to_string(), |v| format!("{v} MB"));
             self.notice("warning", format!("Memory is running low: {} free; the recorder holds {}, the stacker {}, the frame buffer {}. The kernel may stop the stacker, or the recorder, to get memory back. Stop the recording and start it again to give memory back, or lower the RAM buffer in Settings, Advanced.", f(m.available_mb), f(m.app_rss_mb), f(m.stacker_rss_mb), f(m.ring_mb)));
         }
@@ -779,7 +789,7 @@ impl Engine {
             }
         }
         self.cam.pixel_um = cam.pixel_size_um();
-        self.cam.frame_wait = Instant::now();
+        self.cam.frame_wait = self.now();
         let bayer = cam.bayer().map(|b| b.name());
         let (binning, binning_modes) = (cam.binning(), cam.binning_modes());
         let choices = choices_of(cam.as_ref());
@@ -825,11 +835,11 @@ impl Engine {
         }
         // Looking for the remembered camera and mount goes on after the first minutes, only more slowly: a device that lost its power or was plugged in
         // later (the camera ran out of battery on 2026-11-29) is picked up when it is back, without anyone opening the app and pressing Connect.
-        let patient = Instant::now() > until;
+        let patient = self.now() > until;
         if self.cam.last_auto_try.elapsed() < Duration::from_secs(if patient { 20 } else { 5 }) {
             return;
         }
-        self.cam.last_auto_try = Instant::now();
+        self.cam.last_auto_try = self.now();
         let mut changed = false;
         if !self.cam.camera.is_open() && !self.cam.camera_gave_up {
             if let Some((driver, id)) = self.cam.startup.camera.clone() {
@@ -843,7 +853,7 @@ impl Engine {
             match rx.try_recv() {
                 Ok(Ok(m)) => {
                     self.mnt.pending = None;
-                    if !self.mnt.connected() && self.cam.startup.mount.is_some() {
+                    if !self.mnt.mount.connected() && self.cam.startup.mount.is_some() {
                         self.adopt_mount(m);
                         log::info!("reconnected mount over Bluetooth ({})", self.connected_summary());
                         self.event("mount_reconnected", json!({ "driver": "bluetooth" }));
@@ -857,7 +867,7 @@ impl Engine {
                 Err(TryRecvError::Disconnected) => self.mnt.pending = None,
             }
         }
-        if !self.mnt.connected() && self.mnt.pending.is_none() {
+        if !self.mnt.mount.connected() && self.mnt.pending.is_none() {
             if let Some((driver, device)) = self.cam.startup.mount.clone() {
                 if device.as_deref().is_some_and(|d| d.starts_with(skyctl_mount::BLE_PREFIX)) {
                     // Bluetooth may take many seconds (the mount might not be advertising): never on the engine thread.
@@ -876,7 +886,7 @@ impl Engine {
                 }
             }
         }
-        let done = (self.cam.camera.is_open() || self.cam.startup.camera.is_none() || self.cam.camera_gave_up) && (self.mnt.connected() || self.cam.startup.mount.is_none()) && self.mnt.pending.is_none();
+        let done = (self.cam.camera.is_open() || self.cam.startup.camera.is_none() || self.cam.camera_gave_up) && (self.mnt.mount.connected() || self.cam.startup.mount.is_none()) && self.mnt.pending.is_none();
         if done {
             self.cam.auto_until = None;
         }
@@ -901,7 +911,7 @@ impl Engine {
         if !self.sun.save_lost || self.sun.lost_saved >= 100 || self.sun.last_lost_saved.is_some_and(|t| t.elapsed() < Duration::from_secs(10)) {
             return;
         }
-        self.sun.last_lost_saved = Some(Instant::now());
+        self.sun.last_lost_saved = Some(self.now());
         if self.save_frame_note(frame, "lost", why).is_some() {
             self.sun.lost_saved += 1;
         }
@@ -956,7 +966,7 @@ impl Engine {
             "mount_tracking": self.mnt.tracking, "fps": self.cam.fps_ema, "save_lost_frames": self.sun.save_lost, "lost_saved": self.sun.lost_saved,
             "auto_flip": { "enabled": self.flip.auto.enabled, "recorded": self.flip.auto_pre.is_some(), "done": self.flip.auto_done, "late": self.flip.auto_late },
             "flip_rotation": { "rotate_recordings": self.flip.rotate_recordings, "rotate_live": self.flip.rotate_live, "active": self.flip.rotation.map(|r| r.sidecar()) },
-            "flip_phase": self.flip.state.as_ref().map(|f| f.phase), "mount_flags": self.mnt.raw_flags(), "auto_flip_attempts": self.flip.auto_attempts, "calibration_generation": self.guide.cal_generation,
+            "flip_phase": self.flip.state.as_ref().map(|f| f.phase), "mount_flags": self.mnt.mount.raw_flags(), "auto_flip_attempts": self.flip.auto_attempts, "calibration_generation": self.guide.cal_generation,
         })
     }
 
@@ -1073,7 +1083,7 @@ impl Engine {
             "rotator": self.rotator_note(),
             "camera": cam.map(|c| &c.name),
             "controls": cam.map(|c| c.controls.iter().map(|c| (c.id.clone(), c.value)).collect::<std::collections::BTreeMap<_, _>>()),
-            "mount": self.mnt.info(),
+            "mount": self.mnt.mount.info(),
             "mount_tracking": self.mnt.tracking,
             "focuser": self.focus.focuser.as_ref().map(|f| json!({ "name": f.dev.name(), "position": f.state.position, "temperature_c": f.state.temperature_c })),
             "tracking": self.out.status.tracking,

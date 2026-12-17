@@ -4,12 +4,14 @@ impl Engine {
     /// Builds the status one fragment at a time (each `publish_*` below owns the fields it names and reads the state next to them), then sends it.
     /// The ORDER is kept as it always was: a fragment may read what an earlier one wrote (or, `publish_flip`, what the last publish wrote).
     pub(super) fn publish(&mut self) {
+        #[cfg(test)]
+        crate::power::ntp_test::IN_PUBLISH.with(|c| c.set(true));
         self.beat();
         self.publish_error_keys();
         self.refresh_focuser_status(); // the active optical setup (and where it was in focus) may have changed
         self.refresh_optics();
         self.refresh_solver_status(false);
-        self.refresh_ntp(false);
+        self.adopt_sampled_ntp();
         self.publish_camera_flags();
         self.publish_calibration();
         self.publish_guide_params();
@@ -24,9 +26,11 @@ impl Engine {
         self.publish_capture_buffer();
         self.publish_after_burst();
         self.out.status.seq += 1;
-        self.hk.last_publish = Instant::now();
+        self.hk.last_publish = self.now();
         self.publish_mount();
         self.out.status_tx.send_replace(self.out.status.clone());
+        #[cfg(test)]
+        crate::power::ntp_test::IN_PUBLISH.with(|c| c.set(false));
     }
 
     /// Status fragment: the keys of the error and of the plate solve message.
@@ -150,7 +154,7 @@ impl Engine {
             ("late", Some(m)) => format!("Switched on {:.0} min after the meridian with no position recorded before it, so there is no flip this time: the mount may already be flipped, and flipping it back would lose the {}. It acts at the next crossing.", -m, self.noun()),
             ("done", _) if resume && self.plan.resume_at.is_some() => format!("Meridian flip done: {}. Resuming the recording in a moment.", self.flip.summary.clone().unwrap_or_default()),
             ("done", _) if self.flip.summary.is_some() => format!("Meridian flip done: {}.", self.flip.summary.clone().unwrap_or_default()),
-            ("recorded" | "waiting", _) if self.flip.auto_not_before.is_some_and(|t| Instant::now() < t) => format!("The mount did not turn over at the flip (try {} of {FLIP_ATTEMPTS}): trying again in {:.0} s.", self.flip.auto_attempts, self.flip.auto_not_before.map_or(0.0, |t| t.saturating_duration_since(Instant::now()).as_secs_f64())),
+            ("recorded" | "waiting", _) if self.flip.auto_not_before.is_some_and(|t| self.now() < t) => format!("The mount did not turn over at the flip (try {} of {FLIP_ATTEMPTS}): trying again in {:.0} s.", self.flip.auto_attempts, self.flip.auto_not_before.map_or(0.0, |t| t.saturating_duration_since(self.now()).as_secs_f64())),
             ("recorded", Some(m)) => {
                 let when = if m + self.flip.auto.flip_min > 0.5 { format!("in {:.0} min", m + self.flip.auto.flip_min) } else { "any moment".to_string() };
                 format!("Meridian flip {when}: position recorded{}.{clock_note}", if resume || matches!(self.capture.job, Job::Capture(_)) { "; the recording pauses and resumes by itself" } else { "" })
@@ -230,7 +234,7 @@ impl Engine {
             enabled: self.cam.startup.enabled,
             camera: self.cam.startup.camera.as_ref().map(|(d, id)| format!("{d} {id}")),
             mount: self.cam.startup.mount.as_ref().map(|(d, dev)| format!("{d} {}", dev.clone().unwrap_or_default())),
-            retrying: self.cam.auto_until.is_some() && self.cam.startup.enabled && ((!self.cam.camera.is_open() && self.cam.startup.camera.is_some()) || (!self.mnt.connected() && self.cam.startup.mount.is_some())),
+            retrying: self.cam.auto_until.is_some() && self.cam.startup.enabled && ((!self.cam.camera.is_open() && self.cam.startup.camera.is_some()) || (!self.mnt.mount.connected() && self.cam.startup.mount.is_some())),
         };
     }
 
@@ -291,7 +295,7 @@ impl Engine {
     /// Status fragment: the mount.
     fn publish_mount(&mut self) {
         let ms = self.mnt.state;
-        self.out.status.mount = self.mnt.reader().map(|m| MountStatus { auto_sync_site_time: self.site_time.auto_sync_pref, info: m.info(), tracking: self.mnt.tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), guide_pulses_stuck: m.pulses_stuck(), power_on_doubt: match self.mnt.power_on_doubt { PowerOnDoubt::None => None, PowerOnDoubt::Position => Some("position"), PowerOnDoubt::HomeOnly => Some("home") }, rate: self.mnt.rate, rate_source: self.mnt.rate_source.word(), rate_record_unix: self.mnt.rate_record.map(|(_, at)| at), pointing_offset: self.pointing_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time.sent, site_time: self.site_time.mount.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site_time.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mnt.pointing.map(|((ra, dec), at)| {
+        self.out.status.mount = self.mnt.mount.reader().map(|m| MountStatus { auto_sync_site_time: self.site_time.auto_sync_pref, info: m.info(), tracking: self.mnt.tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), guide_pulses_stuck: m.pulses_stuck(), power_on_doubt: match self.mnt.power_on_doubt { PowerOnDoubt::None => None, PowerOnDoubt::Position => Some("position"), PowerOnDoubt::HomeOnly => Some("home") }, rate: self.mnt.rate, rate_source: self.mnt.rate_source.word(), rate_record_unix: self.mnt.rate_record.map(|(_, at)| at), pointing_offset: self.pointing_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time.sent, site_time: self.site_time.mount.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site_time.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mnt.pointing.map(|((ra, dec), at)| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let sky = self.site_time.site.map(|s| {
                 let (alt, az) = skyctl_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);

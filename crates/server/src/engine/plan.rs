@@ -122,7 +122,7 @@ impl Engine {
             log::warn!("{e}");
             self.notice_key("warning", "notice.this_sequence_cannot_be_resumed_by", &[("e", e.to_string())]);
         }
-        self.plan.saved = Instant::now();
+        self.plan.saved = self.now();
         self.plan.current = Some(plan);
     }
 
@@ -135,7 +135,7 @@ impl Engine {
         p.last_burst_unix = now;
         p.alive_unix = now;
         let _ = crate::seqplan::save(&file, p);
-        self.plan.saved = Instant::now();
+        self.plan.saved = self.now();
     }
 
     /// While a plan is recording, says every 30 s that the app is alive (a restart much later does not resume it); `force` writes now.
@@ -145,7 +145,7 @@ impl Engine {
         let Some(p) = self.plan.current.as_mut() else { return };
         p.alive_unix = unix_now();
         let _ = crate::seqplan::save(&file, p);
-        self.plan.saved = Instant::now();
+        self.plan.saved = self.now();
     }
 
     /// The plan ends: a stop by the user, the end of the sequence, a cancelled resume. The file goes.
@@ -279,7 +279,7 @@ impl Engine {
 
     pub(super) fn publish_plan_status(&mut self) {
         let now = unix_now();
-        let now_i = Instant::now();
+        let now_i = self.now();
         let plan = self.plan.current.as_ref().or(self.plan.seq_pending.as_ref().map(|p| &p.plan));
         let status_plan = plan.map(|p| PlanStatus {
             kind: match &p.spec { ResumeSpec::Bursts { .. } => "bursts", ResumeSpec::Lanes { .. } => "lanes" },
@@ -314,7 +314,7 @@ impl Engine {
     /// Starts the paused recording again once the automatic flip is done.
     pub(super) fn step_resume(&mut self) {
         let Some(at) = self.plan.resume_at else { return };
-        if Instant::now() < at || self.flip.state.is_some() || self.require_idle().is_err() {
+        if self.now() < at || self.flip.state.is_some() || self.require_idle().is_err() {
             return;
         }
         self.plan.resume_at = None;
@@ -333,7 +333,7 @@ impl Engine {
 
     pub(super) fn persist_resume(&mut self) {
         if self.plan.last_resume_save.elapsed() < Duration::from_secs(20) { return; }
-        self.plan.last_resume_save = Instant::now();
+        self.plan.last_resume_save = self.now();
         if self.out.status.camera.as_ref().map_or(true, |c| c.driver == "simulator") { return; }
         let Some(t) = self.out.status.tracking.as_ref().filter(|t| t.mode != "anchor") else { return };
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -342,7 +342,7 @@ impl Engine {
 
     pub(super) fn clear_resume(&mut self) {
         self.plan.resume_after_drop = None;
-        self.plan.last_resume_save = Instant::now() - Duration::from_secs(3600);
+        self.plan.last_resume_save = self.now() - Duration::from_secs(3600);
         let _ = crate::config::set(self.storage.config_file(), "resume", serde_json::Value::Null);
     }
 }

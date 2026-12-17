@@ -228,7 +228,7 @@ impl Engine {
         self.capture.job_no += 1;
         let no = self.capture.job_no;
         let est_s = count as f64 * self.after.s_per_frame;
-        self.after.jobs.insert(no, StackJob { uncalibrated, sink_no: job.sink_no, burst_id: id, first, count, stem: stem.to_path_buf(), rel: rel_name.clone(), mode: cur.mode, deferred: cur.deferred, sent: Instant::now(), est_s });
+        self.after.jobs.insert(no, StackJob { uncalibrated, sink_no: job.sink_no, burst_id: id, first, count, stem: stem.to_path_buf(), rel: rel_name.clone(), mode: cur.mode, deferred: cur.deferred, sent: self.now(), est_s });
         let sent = count >= 4
             && self.capture.bridge.connected()
             && (self.capture.ring_sent == Some(job.sink_no) || job.sink.ring_fd().is_some_and(|fd| {
@@ -323,7 +323,7 @@ impl Engine {
             self.event("stack_done", json!({ "burst": j.rel, "output": output, "seconds": secs, "frames": j.count, "mode": j.mode.id(), "calibration": j.uncalibrated.as_deref().map_or("applied".to_string(), |w| format!("not applied: {w}")) }));
             if let Some(w) = &j.uncalibrated {
                 if self.cal.uncalibrated_warned.get(w).map_or(true, |t| t.elapsed() >= Duration::from_secs(600)) {
-                    self.cal.uncalibrated_warned.insert(w.clone(), Instant::now());
+                    self.cal.uncalibrated_warned.insert(w.clone(), self.now());
                     self.notice_key("warning", "notice.stacks_are_being_made_without_a", &[("w", w.to_string())]);
                 }
             }

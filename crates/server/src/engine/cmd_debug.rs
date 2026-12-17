@@ -23,7 +23,7 @@ impl Engine {
         // has no logind) must not keep the simulated hold waiting for 30 seconds, and a fake hold must not outlive the hook
         self.power.awake = None;
         self.power.awake_error = None;
-        self.power.awake_retry = Instant::now();
+        self.power.awake_retry = self.now();
         self.step_power(true);
         self.publish();
         Ok(json!({}))
@@ -40,7 +40,7 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_sim_mount_clock(&mut self, time_offset_s: i64, latitude_deg: Option<f64>, longitude_east_deg: Option<f64>) -> Reply {
-        if self.mnt.info().as_deref() != Some("Simulated mount") {
+        if self.mnt.mount.info().as_deref() != Some("Simulated mount") {
             return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated_2", &[]));
         }
         skyctl_mount::simulator::set_sim_clock(skyctl_mount::simulator::SimClock { time_offset_s, latitude_deg, longitude_east_deg });

@@ -126,7 +126,7 @@ impl Engine {
         let reconnect = self.cam.startup.enabled && self.cam.startup.camera.is_some() && !give_up;
         // tracking (not an anchor, which needs a place) and guiding come back by themselves once the picture is back and the target is found
         let resume = self.out.status.tracking.as_ref().filter(|t| t.mode != "anchor").map(|t| {
-            ResumeAfterDrop { since: Instant::now(), mode: t.mode, radius: t.radius, guide: self.guide_was_centred(), last_try: Instant::now() }
+            ResumeAfterDrop { since: self.now(), mode: t.mode, radius: t.radius, guide: self.guide_was_centred(), last_try: self.now() }
         });
         let seq_note = if matches!(self.capture.job, Job::Capture(_)) && self.plan.current.is_some() && self.plan.seq_on { " The sequence starts again by itself (the next burst, the numbering carried on) once the camera is back." } else { "" };
         if give_up { return self.camera_given_up(e, &stopped); }
@@ -141,7 +141,7 @@ impl Engine {
         self.close_camera();
         self.plan.resume_after_drop = resume;
         if self.cam.startup.enabled && self.cam.startup.camera.is_some() {
-            self.cam.auto_until = Some(Instant::now() + Duration::from_secs(60));
+            self.cam.auto_until = Some(self.now() + Duration::from_secs(60));
         }
         self.out.status.error = Some(crate::msg::keyed("error.camera_error", &[("e", e.to_string())]));
         self.notice("error", text);
@@ -149,7 +149,7 @@ impl Engine {
     }
 
     pub(super) fn set_exposure(&mut self, us: f64) {
-        self.sun.last_exposure_change = Instant::now();
+        self.sun.last_exposure_change = self.now();
         self.event("exposure", json!({ "us": us }));
         if self.cam.camera.is_open() {
             if self.cam.camera.set_control(CTRL_EXPOSURE_US, us).is_ok() {

@@ -37,6 +37,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
     let journal = Arc::new(crate::journal::Journal::new(box_id, crate::journal::new_id("e_")));
     let (tx, rx) = mpsc::channel();
     let guide_params = load_guide_params(&storage);
+    let sampler = if cfg!(test) { (Arc::new(Mutex::new(crate::power::Snapshot::default())), Arc::new(Mutex::new(None))) } else { crate::power::spawn() };
     let mut first_status = Status::default();
     first_status.guide_params = GuideParamsStatus { window_s: guide_params.window.as_secs_f64(), deadband_px: guide_params.deadband_px, gain: guide_params.gain, speed: guide_params.speed, fast_speed: guide_params.fast_speed, fast_above_px: guide_params.fast_above_px, pause_while_recording: load_pause_guide(&storage) };
     let profile = crate::config::read(storage.config_file()).get("profile").and_then(|v| v.as_str()).and_then(Profile::from_id).unwrap_or(Profile::SunHa);
@@ -145,7 +146,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
             trace_dir: None,
         },
         mnt: MountUnit {
-            mount: None,
+            mount: Mounted::default(),
             tracking: false,
             rate: TrackingRate::Solar,
             power_on_doubt: PowerOnDoubt::None,
@@ -177,7 +178,8 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         power: PowerUnit {
             off: None,
             cooler_off_armed: None,
-            src: if cfg!(test) { Arc::new(Mutex::new(crate::power::Snapshot::default())) } else { crate::power::spawn() },
+            src: sampler.0,
+            ntp: sampler.1,
             sdk_src: if cfg!(test) { Arc::new(Mutex::new(vec![])) } else { crate::sdkcheck::spawn() },
             override_: None,
             settings: load_power_settings(&storage),
@@ -204,7 +206,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
             auto_sync_pref: crate::config::read(storage.config_file()).get("auto_sync_site_time").and_then(|v| v.as_bool()).unwrap_or(true),
             site: crate::config::read(storage.config_file()).get("site").and_then(|v| serde_json::from_value(v.clone()).ok()),
             ntp_sync: None,
-            last_ntp_check: Instant::now() - Duration::from_secs(120),
+            ntp_seen: None,
         },
         solve: SolveUnit {
             settings: Default::default(),

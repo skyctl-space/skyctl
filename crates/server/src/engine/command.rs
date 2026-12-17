@@ -121,6 +121,9 @@ pub enum Command {
     /// Sets the frame level the flip's search sees (None: the camera's own).
     #[cfg(test)]
     TestFlipLevel { level: Option<f64> },
+    /// Test hook: the facts under the motion predicates now; with `age_moves` a Go to and a flip in progress are made to have started an hour ago.
+    #[cfg(test)]
+    TestMotion { age_moves: bool },
     CalibrationLibrary,
     /// Debugging: save the latest frame and a note now; returns the path under the storage folder.
     DebugSnapshot,

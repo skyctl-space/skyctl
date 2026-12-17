@@ -386,9 +386,10 @@ impl<P: Port> Mount for Ioptron<P> {
     /// with another. This function therefore cannot know that the stop took: the engine reads the slewing flag afterwards and calls
     /// `stop_again` (crates/server/src/stopwatch.rs). Do not make `stop` retry by itself: a blind resend is the thing that may be dropped.
     fn stop(&mut self) -> Result<()> {
-        self.set(":Q#")?;
-        self.set(":qR#")?;
-        self.set(":qD#")
+        // all three are sent, whatever the first one answered: a firmware that is busy and drops `:Q#` must not keep `:qR#` and `:qD#` from
+        // being tried, and the first error is the one returned
+        let (q, r, d) = (self.set(":Q#"), self.set(":qR#"), self.set(":qD#"));
+        q.and(r).and(d)
     }
 
     /// One more `:Q#` (reply returned for the event log), sent by the engine at least 700 ms after the last command, only inside the
@@ -726,6 +727,17 @@ mod tests {
         assert_eq!(m.port.written, ":Q#");
         m.port.replies.clear();
         assert!(m.stop_again().is_err(), "a mount that does not answer is an error, not a confirmed stop");
+    }
+
+    /// A `:Q#` the firmware does not answer must not keep `:qR#` and `:qD#` from being sent (review of 2026-12-16, finding 2): all three go, the
+    /// first error is returned.
+    #[test]
+    fn a_stop_whose_first_command_is_not_answered_still_sends_the_other_two() {
+        let mut m = mount("");
+        m.port.written.clear();
+        m.port.replies.clear();
+        assert!(m.stop().is_err(), "nothing answered");
+        assert_eq!(m.port.written, ":Q#:qR#:qD#");
     }
 
     /// The slewing flag the engine confirms against: status 2 and 4 are slewing, tracking and guiding are not.

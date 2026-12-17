@@ -227,7 +227,7 @@ impl Engine {
         r.limit = move_limit(distance);
         r.stuck = false;
         self.event("rotator_move", json!({ "from_deg": from, "to_deg": target }));
-        self.rotator.last_poll = Instant::now() - Duration::from_secs(10);
+        self.rotator.last_poll = self.now() - Duration::from_secs(10);
         self.refresh_rotator_status();
         Ok(())
     }
@@ -237,7 +237,7 @@ impl Engine {
         r.dev.halt().map_err(s)?;
         r.target = None;
         self.event("rotator_halt", json!({}));
-        self.rotator.last_poll = Instant::now() - Duration::from_secs(10);
+        self.rotator.last_poll = self.now() - Duration::from_secs(10);
         Ok(json!({}))
     }
 
@@ -356,7 +356,7 @@ impl Engine {
     /// the remembered one is looked for, with a growing wait between tries.
     pub(super) fn poll_rotator(&mut self) {
         let Some(r) = self.rotator.rotator.as_mut() else {
-            if self.cam.startup.enabled && self.rotator.retry.due(Instant::now()) {
+            if self.cam.startup.enabled && self.rotator.retry.due(self.now()) {
                 if let Some((driver, id)) = self.cam.startup.rotator.clone() {
                     let want = self.cam.startup.rotator_identity.clone();
                     match self.open_rotator_matching(&driver, &id, want.as_deref()) {
@@ -367,7 +367,7 @@ impl Engine {
                         }
                         Err(e) => {
                             log::debug!("rotator {driver}/{id}: not back yet: {e}");
-                            self.rotator.retry.failed(Instant::now());
+                            self.rotator.retry.failed(self.now());
                         }
                     }
                 }
@@ -411,11 +411,11 @@ impl Engine {
             Err(e) => {
                 let name = r.dev.name();
                 self.close_rotator();
-                self.rotator.retry.lost(Instant::now());
+                self.rotator.retry.lost(self.now());
                 self.event("rotator_lost", json!({ "name": name, "why": e.to_string() }));
                 // a rotator that comes and goes (a USB link that keeps resetting) says it once, not every time
                 if self.rotator.last_notice.map_or(true, |t| t.elapsed() >= NOTICE_GAP) {
-                    self.rotator.last_notice = Some(Instant::now());
+                    self.rotator.last_notice = Some(self.now());
                     self.notice_key("error", "notice.the_rotator_stopped_answering_it_is", &[("name", name.to_string()), ("e", e.to_string())]);
                 } else {
                     log::warn!("rotator {name} stopped answering again ({e})");

@@ -36,7 +36,7 @@ impl Engine {
             self.notice_key("warning", "notice.calibrating_with_only_part_of_the", &[]);
         }
         self.guide.state = GuideState::Calibrating(self.new_calibrator());
-        self.guide.cal_fed = Instant::now();
+        self.guide.cal_fed = self.now();
     }
 
     /// A calibration that has had no measurement for `CAL_LOST_LIMIT` ends here (#434): the mount is stopped (a pulse in progress too), the
@@ -110,6 +110,17 @@ impl Engine {
             if let Some(mut m) = self.mnt.mount.port() {
                 let _ = m.guide(RadPerSec(0.0), RadPerSec(0.0));
             }
+            // the pulse that was in flight is cut short: it is not running any more, and the picture settles as after any pulse (a pulse left
+            // marked as running kept the pad's lease, the stop confirmation and every "something of ours moves it" predicate wrong for good)
+            self.end_pulse();
+        }
+    }
+
+    /// A pulse of ours is over (stopped, refused or cut short): the image settles for 1.5 s, as after any pulse.
+    pub(super) fn end_pulse(&mut self) {
+        if self.guide.pulsing {
+            self.guide.pulsing = false;
+            self.guide.pulse_settle_until = self.now() + Duration::from_millis(1500);
         }
     }
 
@@ -346,6 +357,7 @@ impl Engine {
             if let Err(e) = r {
                 failure = Some(format!("guiding stopped: {e}"));
                 self.guide.state = GuideState::Off;
+                self.end_pulse(); // the pulse the mount refused is not running
             }
         }
         if let Some(f) = failure {
@@ -378,7 +390,7 @@ impl Engine {
         let now = chrono::Utc::now().timestamp();
         let flip_turned = crate::config::read(self.storage.config_file()).get("last_flip")
             .filter(|f| f.get("turned_over").and_then(Value::as_bool) == Some(true)).and_then(|f| f.get("finished_unix")?.as_i64());
-        let dec_pier = self.mnt.dec_guide_follows_pier();
+        let dec_pier = self.mnt.mount.dec_guide_follows_pier();
         let Some(r) = crate::calstore::restore(self.storage.config_file(), &ctx, now, side_now, flip_turned, dec_pier) else { return };
         let when = chrono::DateTime::from_timestamp(r.at, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
         match (r.cal, r.plan) {
@@ -405,7 +417,7 @@ impl Engine {
         let cam = self.out.status.camera.as_ref()?;
         // a simulated camera is the same one every time and means nothing on the sky: nothing is saved for it or restored to it
         if cam.driver == "simulator" { return None; }
-        let mount_info = self.mnt.info()?;
+        let mount_info = self.mnt.mount.info()?;
         let o = &self.out.status.optics;
         Some(crate::calstore::Context::new(&cam.name, o.effective_focal_mm, o.pixel_size_um, o.binning, &mount_info))
     }
@@ -417,11 +429,11 @@ impl Engine {
         if self.guide.cal_side != Some(side) {
             return Err(crate::msg::keyed("error.the_object_is_px_from_the_2", &[("off_px", format!("{:.0}", off_px)), ("word", crate::msg::term(side.word())), ("centre_it", centre_it.to_string())]));
         }
-        let signs = self.mnt.guide_sky_signs()
+        let signs = self.mnt.mount.guide_sky_signs()
             .ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and this mount's guide directions on the sky are not known: {centre_it}"))?;
         let scale = self.out.status.optics.measured_scale_arcsec_px.or(self.out.status.optics.scale_arcsec_per_px).filter(|s| *s > 0.0)
             .ok_or_else(|| format!("the object is {off_px:.0} px from the middle of the sensor and the picture's scale is not known (set the focal length and the pixel size, or plate solve): {centre_it}"))?;
-        let dec_pier = self.mnt.dec_guide_follows_pier();
+        let dec_pier = self.mnt.mount.dec_guide_follows_pier();
         let (e, n) = crate::pointing::off_centre_correction(d_frame, &cal, scale, signs, dec_pier, side).ok_or("the guiding calibration could not be used")?;
         let deg = (e * e + n * n).sqrt();
         if deg > crate::pointing::OFF_CENTRE_MAX_DEG {
@@ -438,7 +450,7 @@ impl Engine {
         if self.sun.lost {
             return Err(crate::msg::keyed("error.target_is_lost", &[]));
         }
-        if !self.mnt.connected() {
+        if !self.mnt.mount.connected() {
             return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
         if !self.mnt.tracking {

@@ -44,6 +44,7 @@ impl Engine {
             g.moved = moved;
         }
         if started.elapsed() > Duration::from_secs(300) {
+            let _ = self.send_our_stop(); // a mount that still slews is ours: stop it, and confirm the stop, before the Go to is forgotten
             self.goto.state = None;
             self.out.status.error = Some(crate::msg::keyed("error.the_goto_did_not_finish_within", &[]));
             return;

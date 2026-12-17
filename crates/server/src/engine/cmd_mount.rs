@@ -14,14 +14,13 @@ impl Engine {
         if let Some(l) = lease_ms {
             let running = self.pad.axes[axis_no] && self.pad.lease[axis_no].is_some() && self.pad.speed[axis_no] == speed;
             if running {
-                self.pad.lease[axis_no] = Some((Instant::now() + Duration::from_millis(l), l));
+                self.pad.lease[axis_no] = Some((self.now() + Duration::from_millis(l), l));
                 return Ok(if renew { json!({ "renewed": true }) } else { json!({}) });
             }
             if renew {
                 return Ok(json!({ "renewed": false }));
             }
         }
-        self.pad.manual_slew_until = Instant::now() + Duration::from_secs(if speed != 0.0 { 3600 } else { 3 });
         if speed != 0.0 && self.goto.state.is_some() {
             return Err(crate::msg::keyed("error.a_goto_is_running_press_stop", &[]));
         }
@@ -31,16 +30,29 @@ impl Engine {
         if !matches!(self.guide.state, GuideState::Off) {
             return Err(crate::msg::keyed("error.stop_guiding_before_slewing_manually", &[]));
         }
+        if speed == 0.0 && self.mnt.mount.connected() && self.motion_owners(self.now()).blocks_lease_stop() {
+            // A Go to or a flip took the mount over since the press: a zero-speed command now would cut into it (the lease expiry guards against
+            // the same). The release only ends the pad's own state.
+            self.pad.axes[axis_no] = false;
+            self.pad.lease[axis_no] = None;
+            self.pad.speed[axis_no] = 0.0;
+            return Ok(json!({}));
+        }
+        let now = self.now();
         let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         if speed == 0.0 {
-            let sent = Instant::now();
+            let sent = now;
             self.pad.lease[axis_no] = None;
-            m.slew(axis, SlewSpeed::zero()).map_err(s)?;
+            let r = m.slew(axis, SlewSpeed::zero());
+            // Whatever the mount answered, the axis is no longer held by us and the release is confirmed (stopwatch.rs), but only when the pad
+            // moves nothing else: a resent `:Q#` would stop the other axis too. (A release that returned at the error left the axis "held", armed
+            // nothing, and the mount went on moving with nothing resending the stop, as the lease expiry does.)
             self.pad.axes[axis_no] = false;
-            // Confirm the release (stopwatch.rs), but only when the pad moves nothing else: a resent `:Q#` would stop the other axis too.
             if !self.pad.axes.iter().any(|a| *a) {
-                self.pad.stop_watch.arm(sent, Instant::now());
+                self.pad.stop_watch.arm(sent, now);
             }
+            self.pad.manual_slew_until = now + Duration::from_secs(3);
+            r.map_err(s)?;
         } else {
             self.pad.axes[axis_no] = true;
             self.pad.stop_watch.disarm();
@@ -48,23 +60,37 @@ impl Engine {
             if !m.slewing_speed_supported(RadPerSec(rate.0.abs())) {
                 return Err(crate::msg::keyed("error.slew_speed_x_sidereal_not_supported", &[("abs", speed.abs().to_string())]));
             }
+            // the window opens when the press is accepted (it used to open, for an hour, before the refusals)
+            self.pad.manual_slew_until = now + Duration::from_secs(3600);
             m.slew(axis, SlewSpeed::Specific(rate)).map_err(s)?;
             self.pad.speed[axis_no] = speed;
-            self.pad.lease[axis_no] = lease_ms.map(|l| (Instant::now() + Duration::from_millis(l), l));
+            self.pad.lease[axis_no] = lease_ms.map(|l| (self.now() + Duration::from_millis(l), l));
         }
         Ok(json!({}))
     }
     pub(super) fn cmd_mount_stop(&mut self) -> Reply {
         self.goto.state = None; // STOP also cancels a GoTo
         self.cancel_flip("stopped");
+        // what a camera drop would put back by itself (tracking, guiding) is cancelled too, as by Stop guiding: guiding must not start again on its own
+        // when the camera comes back, on a mount that was just stopped
+        self.plan.resume_after_drop = None;
+        self.plan.last_resume_save = self.now() - Duration::from_secs(3600); // the record says "not guiding" at the next tick
         self.stop_guiding_quietly();
-        let sent = Instant::now();
-        self.mnt.mount.port().ok_or("no mount connected")?.stop().map_err(s)?;
-        self.mnt.own_stop_until = Some(Instant::now() + Duration::from_secs(10)); // a mount whose stop also ends its tracking is not "stopped by itself"
+        self.send_our_stop().map_err(s)?;
+        Ok(json!({}))
+    }
+    /// Our stop of the mount, and what goes with it, whatever the mount answered: a stop that returned an error must still be confirmed (the
+    /// engine reads the slewing flag and resends it, stopwatch.rs) and must still count as ours, or the move it was meant to end becomes
+    /// "not ours" and nothing is sent to it. Without a mount there is nothing to bookkeep.
+    pub(super) fn send_our_stop(&mut self) -> Result<(), String> {
+        let sent = self.now();
+        let r = self.mnt.mount.port().ok_or("no mount connected")?.stop();
+        self.mnt.own_stop_until = Some(self.now() + Duration::from_secs(10)); // a mount whose stop also ends its tracking is not "stopped by itself"
         self.pad.axes = [false; 2];
         self.pad.lease = [None; 2];
-        self.pad.stop_watch.arm(sent, Instant::now()); // read the slewing flag shortly after and resend if the stop did not take (stopwatch.rs)
-        Ok(json!({}))
+        self.pad.manual_slew_until = self.now(); // a STOP ends the pad's window (and a Go home's, a search home's): nothing of ours moves it now
+        self.pad.stop_watch.arm(sent, self.now()); // read the slewing flag shortly after and resend if the stop did not take (stopwatch.rs)
+        r.map_err(|e| e.to_string())
     }
     pub(super) fn cmd_mount_home(&mut self, switched_on_at_home: bool) -> Reply {
         self.goto.state = None;
@@ -84,7 +110,7 @@ impl Engine {
         self.mnt.mount.port().ok_or("no mount connected")?.go_home().map_err(s)?;
         self.event("home", json!({ "switched_on_at_home": switched_on_at_home }));
         self.mnt.tracking = false; // the mount stops tracking to go home; the next poll confirms
-        self.pad.manual_slew_until = Instant::now() + Duration::from_secs(60); // going home takes about 30 s and the mount reports "not tracking" meanwhile
+        self.pad.manual_slew_until = self.now() + Duration::from_secs(60); // going home takes about 30 s and the mount reports "not tracking" meanwhile
         Ok(json!({}))
     }
     pub(super) fn cmd_mount_search_home(&mut self) -> Reply {
@@ -99,7 +125,7 @@ impl Engine {
         }
         m.search_home().map_err(s)?;
         self.mnt.tracking = false;
-        self.pad.manual_slew_until = Instant::now() + Duration::from_secs(120); // the search moves both axes to their sensors and takes a while
+        self.pad.manual_slew_until = self.now() + Duration::from_secs(120); // the search moves both axes to their sensors and takes a while
         self.event("search_home", json!({}));
         Ok(json!({}))
     }
@@ -107,7 +133,7 @@ impl Engine {
         self.require_idle()?;
         self.require_not_parked()?;
         self.require_position_trusted()?;
-        if !self.mnt.connected() {
+        if !self.mnt.mount.connected() {
             return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
         let body = if target == "sun" { None } else { Some(skyctl_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
@@ -116,7 +142,7 @@ impl Engine {
             Some(b) => (b.name(), b.id(), if b == skyctl_tracking::bodies::Body::Moon { TrackingRate::Lunar } else { TrackingRate::Sidereal }),
         };
         let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
-        self.refresh_ntp(true);
+        self.check_ntp_now();
         if self.site_time.ntp_sync == Some(false) && !allow_unsynced_clock {
             return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_2", &[("name", crate::msg::term(id))]));
         }
@@ -147,16 +173,16 @@ impl Engine {
             self.goto.planet_target = Some(b); // the planet profile's flip follows this one
             let _ = crate::config::set(self.storage.config_file(), "planet_target", json!(b.id()));
         }
-        self.goto.state = Some(GotoState { started: Instant::now(), moved: false, last_check: Instant::now(), target: id, rate, body, attempt: 0, from, to: (ra, dec) });
+        self.goto.state = Some(GotoState { started: self.now(), moved: false, last_check: self.now(), target: id, rate, body, attempt: 0, from, to: (ra, dec) });
         self.mnt.sync_ha_ref = Some(hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now, site.longitude), ra)); // the side the mount takes for this target
         self.event("goto", json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt, "pointing_offset": pointing_used }));
         Ok(json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt }))
     }
     pub(super) fn cmd_mount_sync(&mut self, target: String, allow_unsynced_clock: bool, centred: bool) -> Reply {
         self.require_not_parked()?;
-        let can = self.mnt.can_sync().ok_or("no mount connected")?;
+        let can = self.mnt.mount.can_sync().ok_or("no mount connected")?;
         if !can { return Err(crate::msg::keyed("error.this_mount_s_driver_cannot_sync", &[])); }
-        if self.goto.state.is_some() || self.flip.state.is_some() || self.mnt.state.slewing == Some(true) || Instant::now() < self.pad.manual_slew_until {
+        if self.goto.state.is_some() || self.flip.state.is_some() || self.mnt.state.slewing == Some(true) || self.now() < self.pad.manual_slew_until {
             return Err(crate::msg::keyed("error.the_mount_is_moving_sync_when", &[]));
         }
         let body = if target == "sun" { None } else { Some(skyctl_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
@@ -166,7 +192,7 @@ impl Engine {
         }
         let name = match body { None => "the Sun", Some(skyctl_tracking::bodies::Body::Moon) => "the Moon", Some(b) => b.name() };
         let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
-        self.refresh_ntp(true);
+        self.check_ntp_now();
         if self.site_time.ntp_sync == Some(false) && !allow_unsynced_clock {
             return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_3", &[("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() }))]));
         }
@@ -196,7 +222,7 @@ impl Engine {
             let refuse = format!("{name} is {:.0} px{} from the middle of the sensor (the optical axis): centre it first with the pad or Hold position, then sync", off_px, off_arcmin.map_or(String::new(), |a| format!(" ({a:.1}')")));
             // a mount that reports its guide directions, with a calibration for THIS side of the pier (ADR 0047): the optical axis points at the object's
             // true position minus where the object is from the axis, and that is what the mount is told
-            let can_correct = self.mnt.guide_sky_signs().is_some() && self.guide.calibration.is_some();
+            let can_correct = self.mnt.mount.guide_sky_signs().is_some() && self.guide.calibration.is_some();
             let side = self.pointing_side().filter(|side| can_correct && self.guide.cal_side == Some(*side)).ok_or(refuse)?;
             let d_frame = Vec2::new((p.x - sw / 2.0) / g.scale, (p.y - sh / 2.0) / g.scale);
             let (e, n) = self.off_centre_correction(d_frame, off_px, side, "centre it first with the pad or Hold position, then sync")?;
@@ -227,7 +253,7 @@ impl Engine {
         // a sync changes the mount's own model: what was learned about its offsets no longer holds
         self.forget_pointing_offsets("mount_sync");
         std::thread::sleep(Duration::from_millis(400));
-        let after = self.mnt.equatorial_ok().map(|(r, d)| skyctl_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
+        let after = self.mnt.mount.equatorial_ok().map(|(r, d)| skyctl_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
         self.event("mount_sync", json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "ra_hours": ra, "dec_deg": dec, "side_known": !unknown_side, "centred": centred }));
         let framed = off_centre.map_or(String::new(), |d| format!(", which was {off_px:.0} px off the centre (the sync was corrected by {d:.2} degrees for that)"));
         self.notice("info", format!("The mount is synced to {name}{}{framed}{}.", if centred { " (the middle of the picture taken as its centre)" } else { "" }, before.map_or(String::new(), |b| if b >= 120.0 { format!(" (its model was {:.1} degrees off)", b / 60.0) } else { format!(" (its model was {b:.1}' off)") })));
@@ -245,7 +271,7 @@ impl Engine {
             return Ok(json!({ "cleared": true }));
         }
         if learn {
-            let l = self.learn_pointing(true, Instant::now())?;
+            let l = self.learn_pointing(true, self.now())?;
             self.publish();
             let mut r = json!({ "learned": true, "offset": l.used });
             if let (Some(o), Some((px, (e, n)))) = (r.as_object_mut(), l.off_centre) {
@@ -288,7 +314,7 @@ impl Engine {
         let (target, flip_offset) = self.flip_target_with_offset(base, target_now, now_unix);
         self.mnt.sync_ha_ref = self.site_time.site.map(|st| hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude), target.0)); // the side the mount takes now
         if let Some(u) = flip_offset { self.event("flip_pointing_offset", json!({ "offset": u })); }
-        let flags_before = self.mnt.raw_flags();
+        let flags_before = self.mnt.mount.raw_flags();
         let auto = std::mem::take(&mut self.flip.is_auto);
         let was_guiding = matches!(self.guide.state, GuideState::Guiding(_));
         self.stop_guiding_quietly();
@@ -301,7 +327,7 @@ impl Engine {
         self.mnt.mount.port().ok_or("no mount connected")?.goto_equatorial(target.0, target.1).map_err(s)?;
         self.mnt.tracking = false;
         self.flip.last_flip = Some(json!({ "pre": pre, "started_unix": now_unix, "mount_hour_angle_h": mount_ha_h}));
-        self.flip.state = Some(FlipState { started: Instant::now(), pre, moved: false, last_check: Instant::now(), slew_done_at: None, slew_s: None, phase: "slewing", centre: None, good_since: None, was_guiding, cal_gen: 0, rate,
+        self.flip.state = Some(FlipState { started: self.now(), pre, moved: false, last_check: self.now(), slew_done_at: None, slew_s: None, phase: "slewing", centre: None, good_since: None, was_guiding, cal_gen: 0, rate,
             mount_ha_h, turned: None, cal_gen0: self.guide.cal_generation, not_in_view_since: None, flags_before, auto, sent: target, search: None, searched: None });
         Ok(json!({ "target_ra_hours": target.0, "target_dec_deg": target.1 }))
     }
@@ -384,7 +410,7 @@ impl Engine {
     }
     pub(super) fn cmd_stop_guiding(&mut self) -> Reply {
         self.plan.resume_after_drop = None;
-        self.plan.last_resume_save = Instant::now() - Duration::from_secs(3600); // the record says "not guiding" at the next tick
+        self.plan.last_resume_save = self.now() - Duration::from_secs(3600); // the record says "not guiding" at the next tick
         self.stop_guiding_quietly();
         Ok(json!({}))
     }
@@ -414,7 +440,7 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_mount_query(&mut self, what: String) -> Reply {
-        let reply = self.mnt.query(&what).ok_or("no mount connected")?.map_err(s)?;
+        let reply = self.mnt.mount.query(&what).ok_or("no mount connected")?.map_err(s)?;
         Ok(json!({ "what": what, "reply": reply }))
     }
     pub(super) fn cmd_set_site(&mut self, latitude: f64, longitude: f64) -> Reply {

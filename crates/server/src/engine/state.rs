@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) struct MountUnit {
-    pub(super) mount: Option<Box<dyn Mount>>,
+    pub(super) mount: Mounted,
     pub(super) tracking: bool,
     /// The rate the mount tracks at (or will when tracking is switched on): the Sun's unless a Go to or the user chose another.
     pub(super) rate: TrackingRate,
@@ -76,7 +76,8 @@ pub(super) struct SiteTimeState {
     pub(super) auto_sync_pref: bool,
     pub(super) site: Option<Site>,
     pub(super) ntp_sync: Option<bool>,
-    pub(super) last_ntp_check: Instant,
+    /// The sampler's answer about the clock as `publish` last saw it: a new one replaces `ntp_sync` (a forced check in a command is kept until then).
+    pub(super) ntp_seen: Option<bool>,
 }
 
 pub(super) struct FocusUnit {
@@ -135,6 +136,8 @@ pub(super) struct PowerUnit {
     pub(super) cooler_off_armed: Option<Instant>,
     /// Power: the sampler's snapshot, the settings, the awake lock and the state of the rules that read the battery and the supply (power.rs).
     pub(super) src: Arc<Mutex<crate::power::Snapshot>>,
+    /// The clock's answer from the sampler's thread (`power::NtpPoll`).
+    pub(super) ntp: crate::power::NtpCell,
     /// What the bus check says about cameras whose library is missing (the thread of `sdkcheck`).
     pub(super) sdk_src: Arc<Mutex<Vec<crate::sdkcheck::SdkProblem>>>,
     pub(super) override_: Option<crate::power::Snapshot>,

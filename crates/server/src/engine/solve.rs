@@ -135,7 +135,7 @@ impl Engine {
     /// recomputed every time, since the camera, the optical setup and the profile change what "ready" means.
     pub(super) fn refresh_solver_status(&mut self, force: bool) {
         if force || self.solve.refresh.map_or(true, |t| t.elapsed() >= Duration::from_secs(3)) {
-            self.solve.refresh = Some(Instant::now());
+            self.solve.refresh = Some(self.now());
             self.solve.installed = solverdata::installed(&self.solver_dirs());
             if self.solve.program.is_none() {
                 self.solve.program = platesolve::find_solver(crate::config::read(self.storage.config_file()).get("solver_path").and_then(|v| v.as_str()));
@@ -247,7 +247,7 @@ impl Engine {
         let bayer = frame.bayer.is_some();
         let simulated = self.simulated_camera();
         let now = unix_now();
-        let mount_date = self.mnt.equatorial_ok();
+        let mount_date = self.mnt.mount.equatorial_ok();
         let hint = mount_date.map(|(r, d)| platesolve::date_to_j2000(r, d, now));
         let (tx, rx) = std::sync::mpsc::channel();
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -279,7 +279,7 @@ impl Engine {
             std::thread::Builder::new().name("plate-solve".into()).spawn({ let cancel = cancel.clone(); move || { let _ = tx.send(platesolve::solve(&solver, &frame, &req, &work, &cancel)); } }).map_err(|e| format!("cannot start the solver: {e}"))?;
         }
         let context = self.solve_context(hint.is_some(), scale_given, blind);
-        self.solve.job = Some(SolveJob { rx, scale_divisor: if !simulated && bayer { 2.0 } else { 1.0 }, blind, progress, frame_at, started: Instant::now(), mount_date, simulated, context: context.clone(), cancel });
+        self.solve.job = Some(SolveJob { rx, scale_divisor: if !simulated && bayer { 2.0 } else { 1.0 }, blind, progress, frame_at, started: self.now(), mount_date, simulated, context: context.clone(), cancel });
         self.out.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "solving", message: crate::msg::keyed("solve.solving", &[]), at_unix: now, seconds: Some(0.0), limit_seconds: Some(SOLVE_LIMIT.as_secs() as u32), stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated });
         self.solve.last = None;
         self.solve.exposure_astrometry = None;
@@ -325,7 +325,7 @@ impl Engine {
                 self.event("plate_solve", with_context(json!({ "solved": true, "seconds": (seconds * 10.0).round() / 10.0, "stars": sol.stars, "index": sol.index, "ra_hours": ra, "dec_deg": dec,
                     "ra_j2000_hours": sol.ra_j2000_hours, "dec_j2000_deg": sol.dec_j2000_deg, "mount_date": job.mount_date,
                     "offset_arcmin": offset, "offset_arcmin_if_mount_is_j2000": offset_if_j2000, "rotation_deg": sol.rotation_deg, "scale_arcsec_px": true_scale, "blind": job.blind, "simulated": job.simulated }), &job.context, Some(&last_search)));
-                self.solve.last = Some(SolvedPosition { ra_date: ra, dec_date: dec, mount_date: job.mount_date, at: Instant::now() });
+                self.solve.last = Some(SolvedPosition { ra_date: ra, dec_date: dec, mount_date: job.mount_date, at: self.now() });
                 self.solve.exposure_astrometry = Some(ExposureAstrometry { frame_at: job.frame_at, wcs: sol.wcs.clone(), mount_date: job.mount_date, solved_date: (ra, dec), stars: sol.stars, offset_arcmin: offset });
                 let message = platesolve::solved_message(seconds, offset);
                 self.out.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "solved", message, at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: sol.stars, ra_hours: Some(ra), dec_deg: Some(dec), ra_j2000_hours: Some(sol.ra_j2000_hours), dec_j2000_deg: Some(sol.dec_j2000_deg),
@@ -355,16 +355,16 @@ impl Engine {
     /// Tells the mount where it really points (the solved centre of the picture), and with `goto` then sends it to that target. The user chose both.
     pub(super) fn cmd_solve_sync(&mut self, goto: Option<String>, allow_unsynced_clock: bool) -> Reply {
         self.require_not_parked()?;
-        let can = self.mnt.can_sync().ok_or("no mount connected")?;
+        let can = self.mnt.mount.can_sync().ok_or("no mount connected")?;
         if !can { return Err(crate::msg::keyed("error.this_mount_s_driver_cannot_sync", &[])); }
-        if self.goto.state.is_some() || self.flip.state.is_some() || self.mnt.state.slewing == Some(true) || Instant::now() < self.pad.manual_slew_until {
+        if self.goto.state.is_some() || self.flip.state.is_some() || self.mnt.state.slewing == Some(true) || self.now() < self.pad.manual_slew_until {
             return Err(crate::msg::keyed("error.the_mount_is_moving_sync_when", &[]));
         }
         let sol = self.solve.last.as_ref().ok_or("solve the picture first")?;
         if sol.at.elapsed() > SOLUTION_VALID { return Err(crate::msg::keyed("error.the_solution_is_too_old_solve", &[])); }
         let (ra, dec, then) = (sol.ra_date, sol.dec_date, sol.mount_date);
         let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
-        self.refresh_ntp(true);
+        self.check_ntp_now();
         if self.site_time.ntp_sync == Some(false) && !allow_unsynced_clock {
             return Err(crate::msg::keyed("error.the_pi_s_clock_is_not", &[]));
         }
@@ -395,7 +395,7 @@ impl Engine {
         // a sync changes the mount's own model: what was learned about its offsets no longer holds (the same rule as a Sync to a target)
         self.forget_pointing_offsets("plate_solve_sync");
         std::thread::sleep(Duration::from_millis(400));
-        let after = self.mnt.equatorial_ok().map(|a| sep_arcmin(a, (ra, dec)));
+        let after = self.mnt.mount.equatorial_ok().map(|a| sep_arcmin(a, (ra, dec)));
         self.event("mount_sync", json!({ "source": "plate_solve", "before_arcmin": before_arcmin, "after_arcmin": after, "ra_hours": ra, "dec_deg": dec }));
         self.notice("info", format!("The mount is synced to the solved position{}.", before_arcmin.map_or(String::new(), |b| if b >= 120.0 { format!(" (it was {:.1} degrees off)", b / 60.0) } else { format!(" (it was {b:.1}′ off)") })));
         if let Some(st) = self.out.status.solve.as_mut() { st.synced = true; }

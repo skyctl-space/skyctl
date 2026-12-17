@@ -3,7 +3,7 @@
 //! the same names and signatures (`self.mnt.mount.port()` where the engine had `self.mnt.mount.as_mut()`), so that a function keeps
 //! its calls, their order and their arguments. `MountReader` is the same for the getters of the status literal.
 //!
-//! It is an `impl` on `MountUnit`, which owns the handle, so a read borrows the handle and nothing else of the engine. Every method is the
+//! It is an `impl` on `Mounted`, which owns the handle (`self.mnt.mount`), so a read borrows the handle and nothing else of the engine. Every method is the
 //! call the engine made before, on the same handle, with an owned result: `None` is "no mount connected" (the callers keep their own
 //! wording of that error). In-thread, no new thread, the same calls in the same order: the mount trace does not change.
 use super::*;
@@ -11,38 +11,43 @@ use super::*;
 /// The error of a mount call (the one the drivers return).
 pub(super) type MountError = Error;
 
-impl MountUnit {
-    pub(super) fn connected(&self) -> bool { self.mount.is_some() }
-    pub(super) fn info(&self) -> Option<String> { self.mount.as_ref().map(|m| m.info()) }
-    pub(super) fn link(&self) -> Option<skyctl_core::LinkInfo> { self.mount.as_ref().and_then(|m| m.link()) }
-    pub(super) fn raw_flags(&self) -> Option<String> { self.mount.as_ref().and_then(|m| m.raw_flags()) }
-    pub(super) fn can_sync(&self) -> Option<bool> { self.mount.as_ref().map(|m| m.can_sync()) }
-    pub(super) fn can_set_site_time(&self) -> bool { self.mount.as_ref().is_some_and(|m| m.can_set_site_time()) }
-    pub(super) fn guide_sky_signs(&self) -> Option<(f64, f64)> { self.mount.as_ref().and_then(|m| m.guide_sky_signs()) }
-    pub(super) fn dec_guide_follows_pier(&self) -> bool { self.mount.as_ref().is_some_and(|m| m.dec_guide_follows_pier()) }
-    pub(super) fn position_starts_at_power_on(&self) -> bool { self.mount.as_ref().is_some_and(|m| m.position_starts_at_power_on()) }
+impl Mounted {
+    pub(super) fn connected(&self) -> bool { self.h.is_some() }
+    pub(super) fn info(&self) -> Option<String> { self.h.as_ref().map(|m| m.info()) }
+    pub(super) fn link(&self) -> Option<skyctl_core::LinkInfo> { self.h.as_ref().and_then(|m| m.link()) }
+    pub(super) fn raw_flags(&self) -> Option<String> { self.h.as_ref().and_then(|m| m.raw_flags()) }
+    pub(super) fn can_sync(&self) -> Option<bool> { self.h.as_ref().map(|m| m.can_sync()) }
+    pub(super) fn can_set_site_time(&self) -> bool { self.h.as_ref().is_some_and(|m| m.can_set_site_time()) }
+    pub(super) fn guide_sky_signs(&self) -> Option<(f64, f64)> { self.h.as_ref().and_then(|m| m.guide_sky_signs()) }
+    pub(super) fn dec_guide_follows_pier(&self) -> bool { self.h.as_ref().is_some_and(|m| m.dec_guide_follows_pier()) }
+    pub(super) fn position_starts_at_power_on(&self) -> bool { self.h.as_ref().is_some_and(|m| m.position_starts_at_power_on()) }
     /// What the mount says it is doing now (`None`: no mount).
-    pub(super) fn state(&mut self) -> Option<Result<MountState, MountError>> { self.mount.as_mut().map(|m| m.state()) }
+    pub(super) fn state(&mut self) -> Option<Result<MountState, MountError>> { self.h.as_mut().map(|m| m.state()) }
     /// Where the mount says it points, RA hours and Dec degrees of date (`Ok(None)`: it does not report it).
-    pub(super) fn equatorial(&mut self) -> Option<Result<Option<(f64, f64)>, MountError>> { self.mount.as_mut().map(|m| m.equatorial()) }
+    pub(super) fn equatorial(&mut self) -> Option<Result<Option<(f64, f64)>, MountError>> { self.h.as_mut().map(|m| m.equatorial()) }
     /// The same, as the engine uses it where a failed read is the same as no position.
-    pub(super) fn equatorial_ok(&mut self) -> Option<(f64, f64)> { self.mount.as_mut().and_then(|m| m.equatorial().ok().flatten()) }
-    pub(super) fn tracking_rate(&mut self) -> Option<Result<Option<TrackingRate>, MountError>> { self.mount.as_mut().map(|m| m.tracking_rate()) }
-    pub(super) fn why_not_tracking(&mut self) -> Option<String> { self.mount.as_mut().and_then(|m| m.why_not_tracking()) }
-    pub(super) fn read_site_time(&mut self) -> Option<Result<Option<skyctl_core::MountSiteTime>, MountError>> { self.mount.as_mut().map(|m| m.read_site_time()) }
+    pub(super) fn equatorial_ok(&mut self) -> Option<(f64, f64)> { self.h.as_mut().and_then(|m| m.equatorial().ok().flatten()) }
+    pub(super) fn tracking_rate(&mut self) -> Option<Result<Option<TrackingRate>, MountError>> { self.h.as_mut().map(|m| m.tracking_rate()) }
+    pub(super) fn why_not_tracking(&mut self) -> Option<String> { self.h.as_mut().and_then(|m| m.why_not_tracking()) }
+    pub(super) fn read_site_time(&mut self) -> Option<Result<Option<skyctl_core::MountSiteTime>, MountError>> { self.h.as_mut().map(|m| m.read_site_time()) }
     /// A raw query (the debug route).
-    pub(super) fn query(&mut self, what: &str) -> Option<Result<String, MountError>> { self.mount.as_mut().map(|m| m.query(what)) }
+    pub(super) fn query(&mut self, what: &str) -> Option<Result<String, MountError>> { self.h.as_mut().map(|m| m.query(what)) }
 }
 
 /// A handle on the open mount, for the calls that move it or that are made between two moves (same names and signatures as the trait).
 pub(super) struct MountPort<'a> { m: &'a mut dyn Mount }
 
-/// `Option<Box<dyn Mount>>` to a port, borrowing only that field (so `self.mnt.tracking` can be set while a port is held).
-pub(super) trait MountSlot {
-    fn port(&mut self) -> Option<MountPort<'_>>;
-}
-impl MountSlot for Option<Box<dyn Mount>> {
-    fn port(&mut self) -> Option<MountPort<'_>> { self.as_mut().map(|m| MountPort { m: m.as_mut() }) }
+/// The open mount, if any: the only owner of the handle (its field is private to this file, so nothing else of the engine can call the mount).
+#[derive(Default)]
+pub(super) struct Mounted { h: Option<Box<dyn Mount>> }
+
+impl Mounted {
+    /// A mount was opened.
+    pub(super) fn attach(&mut self, m: Box<dyn Mount>) { self.h = Some(m); }
+    /// The mount is dropped (a driver stops motion when it is dropped).
+    pub(super) fn detach(&mut self) { self.h = None; }
+    /// A handle for the calls that move the mount, borrowing only this field (so `self.mnt.tracking` can be set while a port is held).
+    pub(super) fn port(&mut self) -> Option<MountPort<'_>> { self.h.as_mut().map(|m| MountPort { m: m.as_mut() }) }
 }
 
 impl MountPort<'_> {
@@ -69,8 +74,8 @@ impl MountPort<'_> {
 /// The getters the status literal reads, on the open mount.
 pub(super) struct MountReader<'a> { m: &'a dyn Mount }
 
-impl MountUnit {
-    pub(super) fn reader(&self) -> Option<MountReader<'_>> { self.mount.as_ref().map(|m| MountReader { m: m.as_ref() }) }
+impl Mounted {
+    pub(super) fn reader(&self) -> Option<MountReader<'_>> { self.h.as_ref().map(|m| MountReader { m: m.as_ref() }) }
 }
 
 impl MountReader<'_> {
