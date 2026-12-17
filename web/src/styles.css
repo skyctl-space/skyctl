@@ -1082,15 +1082,17 @@ progress.buf { height: .5rem; }
 .region-notes { margin: .3rem 0 0; }
 .warn-line { margin: .15rem 0; color: var(--warn); font-size: .88rem; font-weight: 600; line-height: 1.35; }
 .region-lock { margin: .6rem 0 0; }
-.region-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin-top: .6rem; }
+.region-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; margin-top: .6rem; }
 .region-btns button { padding: 0 .3rem; font-size: .92rem; white-space: normal; line-height: 1.15; }
 .region-result { margin: 0 0 .35rem; font-size: .88rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .region-apply { position: sticky; bottom: 0; margin: auto calc(-1 * var(--pad)) 0; padding: .55rem var(--pad) .6rem; background: var(--bg); border-top: 1px solid var(--line-soft); z-index: 2; }
-.region-apply button { width: 100%; min-height: 44px; }
+.region-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 1.25rem; }
+.region-foot button { width: 100%; min-height: 48px; }
+.region-cancel { background: transparent; border-style: dashed; }
 /* "Not applied yet": a small label laid on the top edge of the Apply bar, out of the flow, so nothing in the panel changes size when it comes and goes (ADR 0022) */
 .region-pending { position: absolute; right: var(--pad); top: 0; transform: translateY(-50%); padding: 0 .55rem; border-radius: 999px; background: var(--warn); color: #1c0503; font-size: .75rem; font-weight: 700; line-height: 1.5; white-space: nowrap; pointer-events: none; }
 .region-apply[data-pending="true"] .region-result { color: var(--warn); }
-@media (max-height: 700px) and (orientation: portrait) { .region-help, .region-title { display: none; } .panel.choosing { padding-top: .5rem; } }
+@media (max-height: 900px) and (orientation: portrait) { .region-help, .region-title { display: none; } .panel.choosing { padding-top: .5rem; } }
 .region-done { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: 0 0 .75rem; padding: .5rem .75rem; background: var(--surface); border: 1.5px solid var(--ok); border-radius: var(--radius); font-size: .92rem; line-height: 1.35; }
 .region-done > span { flex: 1 1 14rem; min-width: 0; }
 .region-done button { min-height: 44px; }
@@ -1919,8 +1921,11 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-note p { margin: .25rem 0 0; }
 .sky-body { display: flex; flex-direction: column; }
 .sky-body > * { flex: none; }
-.sky-body > .sky-card { flex: 1 0 auto; }
+/* the card fills the body and does not outgrow it: what scrolls is the card's own region (.sky-card-scroll) and the foot is the last row below it, never over it */
+.sky-body > .sky-card { flex: 1 1 auto; min-height: 0; }
 .sky-card { display: flex; flex-direction: column; gap: .5rem; }
+.sky-card-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: .5rem; }
+.sky-card-scroll > * { flex: none; }
 .sky-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
 .sky-card-head h3 { margin: 0; font-size: 1.6rem; line-height: 1.15; }
 .sky-common { margin: .1rem 0 0; color: var(--muted); font-size: 1.05rem; }
@@ -1930,9 +1935,8 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-facts dt { color: var(--muted); } .sky-facts dd { margin: 0; font-weight: 650; }
 .sky-geometric { margin: 0; }
 /* the foot of the card: Go to lies at the same place as Cancel (row one); the button that moves is row two, 16 px under it, so a second tap in one place can only cancel */
-/* a sticky offset counts from the body's CONTENT edge, which already lies above the body's padding (the 76 px that keep the STOP strip and the keyboard clear): bottom 0 puts the foot where it rests at the end of the scroll, so nothing is ever under it */
-.sky-foot { margin-top: auto; position: sticky; bottom: 0; z-index: 2; background: var(--bg); padding-top: .5rem; display: grid; gap: .5rem; }
-/* the foot reserves its own room: it may take what the body has less one control's height, and the question inside it (the one part that can be long) is what gives way and scrolls, so the last control of any card can be scrolled to above the foot */
+.sky-foot { flex: none; background: var(--bg); padding-top: .5rem; display: grid; gap: .5rem; }
+/* the foot may take what the body has less one control's height, and the question inside it (the one part that can be long) is what gives way and scrolls, so the card's region keeps room above it */
 .sky-foot.asking { display: flex; flex-direction: column; max-height: calc(100cqh - 72px); }
 .sky-foot.asking > * { flex: none; }
 .sky-foot.asking > .sky-ask-body { flex: 0 1 auto; min-height: 3rem; }
