@@ -55,6 +55,7 @@ mod sitehandshake;
 mod sitetime;
 mod skyapi;
 mod skystore;
+mod skyimport;
 mod skystoreapi;
 mod gotoapi;
 mod stopwatch;

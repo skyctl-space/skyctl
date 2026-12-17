@@ -100,7 +100,7 @@ struct ObjectsFile {
 
 // ------------------------------------------------------------------ what a request may say
 
-#[derive(Deserialize, Default, Debug)]
+#[derive(Deserialize, Default, Debug, Clone)]
 #[serde(default)]
 pub struct ObjectIn {
     pub id: Option<String>,
@@ -134,6 +134,20 @@ pub struct ListIn {
     pub created_utc: Option<String>,
     /// "Save mine over theirs": the revision is not compared.
     pub force: bool,
+}
+
+
+/// What an imported list item points at: a reference that is already checked, or the n-th new object of the same import.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ImportTarget {
+    Ref(String),
+    New(usize),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ImportItem {
+    pub target: ImportTarget,
+    pub note: String,
 }
 
 // ------------------------------------------------------------------ what can go wrong
@@ -245,7 +259,7 @@ fn rfc3339_or_now(s: &Option<String>) -> String {
     }
 }
 
-fn clean_name(s: &Option<String>) -> Res<String> {
+pub(crate) fn clean_name(s: &Option<String>) -> Res<String> {
     let c = clean_text(s.as_deref().unwrap_or(""), TextLimit::NAME);
     if c.is_empty() {
         return bad("error.sky.bad_name");
@@ -258,7 +272,7 @@ fn finite_in(v: f64, lo: f64, hi: f64) -> bool {
 }
 
 /// The rules for an object: what is stored is the cleaned, checked copy. `id` is the id it will have.
-fn make_object(inp: &ObjectIn, id: String, created: String) -> Res<UserObject> {
+pub(crate) fn make_object(inp: &ObjectIn, id: String, created: String) -> Res<UserObject> {
     let name = clean_name(&inp.name)?;
     let (Some(ra), Some(dec)) = (inp.ra_deg, inp.dec_deg) else { return bad("error.sky.bad_coords") };
     if !finite_in(ra, 0.0, 360.0) || ra >= 360.0 || !finite_in(dec, -90.0, 90.0) {
@@ -296,7 +310,7 @@ fn make_object(inp: &ObjectIn, id: String, created: String) -> Res<UserObject> {
 
 /// A reference to an object of the sky: `dso:<designation>`, `star:<number>`, `body:<Name>` or `user:<uuid>`, cleaned and checked by its shape only
 /// (whether the object exists is the sky's, and a list may name what a pack does not have yet).
-fn make_ref(s: &str) -> Res<String> {
+pub(crate) fn make_ref(s: &str) -> Res<String> {
     let c = clean_text(s, REF);
     let Some((scheme, rest)) = c.split_once(':') else { return bad("error.sky.bad_ref") };
     let ok = match scheme {
@@ -718,6 +732,65 @@ impl SkyStore {
         self.save_list(&l)?;
         g.lists.insert(id, l.clone());
         Ok(l)
+    }
+
+
+    /// An import (I8): a NEW list and the new objects its items need, saved together (all or none; the objects' revision goes up by one when there are
+    /// any). Never overwrites a list or an object: every id here is made now. One write for the rate limit.
+    pub fn import_list(&self, name: &str, objects: &[ObjectIn], items: &[ImportItem]) -> Res<(List, Vec<UserObject>)> {
+        let mut g = self.lock();
+        let name = clean_name(&Some(name.to_string()))?;
+        if items.len() > MAX_ITEMS {
+            return Err(StoreError::TooBig("error.sky.too_many_items", vec![("max", MAX_ITEMS.to_string())]));
+        }
+        let mut made = Vec::with_capacity(objects.len());
+        for i in objects {
+            made.push(make_object(i, format!("user:{}", new_uuid()), now_utc())?);
+        }
+        let mut seen = BTreeSet::new();
+        let mut out = Vec::with_capacity(items.len());
+        for it in items {
+            let reference = match &it.target {
+                ImportTarget::Ref(r) => make_ref(r)?,
+                ImportTarget::New(n) => made.get(*n).map(|o| o.id.clone()).ok_or(StoreError::Bad("error.sky.bad_ref", vec![]))?,
+            };
+            if !seen.insert(reference.clone()) {
+                return bad("error.sky.duplicate_item");
+            }
+            out.push(Item { reference, note: clean_text(&it.note, TextLimit::NOTE) });
+        }
+        if !made.is_empty() && g.objects_read_only {
+            return Err(StoreError::ReadOnly);
+        }
+        self.allow_write(&mut g)?;
+        if g.lists.len() >= MAX_LISTS {
+            return Err(StoreError::TooBig("error.sky.too_many_lists", vec![("max", MAX_LISTS.to_string())]));
+        }
+        if g.objects.len() + made.len() > MAX_OBJECTS {
+            return Err(StoreError::TooBig("error.sky.too_many_objects", vec![("max", MAX_OBJECTS.to_string())]));
+        }
+        let id = new_uuid();
+        let now = now_utc();
+        let l = List { version: VERSION, id: id.clone(), name, rev: 1, created_utc: now.clone(), changed_utc: now, items: out, next: None };
+        let old = (g.objects.clone(), g.objects_rev);
+        let mut next_objects = old.0.clone();
+        next_objects.extend(made.iter().cloned());
+        let rev = old.1 + 1;
+        if !made.is_empty() {
+            self.save_objects(&g, &next_objects, rev)?;
+        }
+        if let Err(e) = self.save_list(&l) {
+            if !made.is_empty() {
+                let _ = self.save_objects(&g, &old.0, old.1);
+            }
+            return Err(e);
+        }
+        if !made.is_empty() {
+            g.objects = next_objects;
+            g.objects_rev = rev;
+        }
+        g.lists.insert(id, l.clone());
+        Ok((l, made))
     }
 
     /// Replaces a whole list. `If-Match` is the revision read; `inp.force` saves over a newer one.
