@@ -1,4 +1,5 @@
-import { KeyboardEvent, PointerEvent, ReactNode, useEffect, useRef, useState } from 'react'
+import { KeyboardEvent, PointerEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { place } from '../hudPlace'
 import { Snow, ToneIcon, drainOf } from './ui'
 import { api as callApi, Status, reportError } from '../api'
 import { FocusBody } from './FocusAssist'
@@ -6,7 +7,7 @@ import { clipText, HistPlot } from './Histogram'
 import { clipping, profileOf } from '../profile'
 import { useSetting } from '../settings'
 import { useHold } from '../hold'
-import { dms, hms, meridianText, spanText } from './MountPosition'
+import { azDeg, dms, hms, meridianText, spanText } from './MountPosition'
 import { ExposureBar, useExposureProgress } from './LongExposure'
 import { t as tx, rich, fmtNumber } from '../i18n'
 import { darkView, darkDeltaText } from '../calline'
@@ -82,6 +83,46 @@ export function useHudLayout(): HudApi {
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
 
+/** The widget moved last keeps the place it was given; the others make way. */
+let lastMoved: HudId | null = null
+
+/** Keeps the widgets clear of each other, of the chips and of the picture's own labels (hudPlace.ts). */
+function useClearPlaces() {
+  const layer = useRef<HTMLDivElement>(null)
+  const run = useRef(() => {})
+  run.current = () => {
+    const el = layer.current
+    if (!el) return
+    const L = el.getBoundingClientRect()
+    const all = [...el.querySelectorAll<HTMLElement>(':scope > .hud-w')].filter((x) => !x.dataset.drag)
+    all.sort((a, b) => Number(b.dataset.hud === lastMoved) - Number(a.dataset.hud === lastMoved))
+    const boxes = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((x) => x.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+      .map((r) => ({ x: r.left - L.left, y: r.top - L.top, w: r.width, h: r.height }))
+    const fixed = boxes('.chips-wrap .chip-item, .live-tools, .hud-layer > .hud-w[data-drag]')
+    const wanted = all.map((x) => {
+      const w = x.offsetWidth, h = x.offsetHeight
+      return { x: parseFloat(x.style.getPropertyValue('--fx')) * Math.max(0, L.width - w), y: parseFloat(x.style.getPropertyValue('--fy')) * Math.max(0, L.height - h), w, h }
+    })
+    place(L.width, L.height, wanted, fixed, boxes('.live .hud')).forEach((p, i) => {
+      all[i].style.setProperty('--dx', `${Math.round(p.x - wanted[i].x)}px`)
+      all[i].style.setProperty('--dy', `${Math.round(p.y - wanted[i].y)}px`)
+    })
+  }
+  useLayoutEffect(() => { run.current() })
+  // what changes without this layer drawing again: its size, a widget's size, a chip that comes or goes
+  useEffect(() => {
+    let frame = 0
+    const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => run.current()) }
+    const size = new ResizeObserver(later)
+    const watch = () => { const el = layer.current; size.disconnect(); if (el) { size.observe(el); for (const c of el.children) size.observe(c) } later() }
+    const tree = new MutationObserver(watch)
+    tree.observe(document.querySelector('.app') ?? document.body, { childList: true, subtree: true })
+    watch()
+    return () => { cancelAnimationFrame(frame); size.disconnect(); tree.disconnect() }
+  }, [])
+  return layer
+}
+
 export function Widget({ id, label, w, api, mini, children, onTap, testId, ariaLabel, expanded, className, attrs }: { id: HudId; label: string; w: W; api: HudApi; mini: ReactNode; children?: ReactNode; /** a tap does this instead of minimising (the flip overlay opens its card) */ onTap?: () => void; testId?: string; ariaLabel?: string; expanded?: boolean; className?: string; attrs?: Record<string, string | number> }) {
   const ref = useRef<HTMLDivElement>(null)
   const drag = useRef<{ sx: number; sy: number; left: number; top: number; rx: number; ry: number; moved: boolean; fx: number; fy: number } | null>(null)
@@ -98,7 +139,11 @@ export function Widget({ id, label, w, api, mini, children, onTap, testId, ariaL
     e.stopPropagation()
     const dx = e.clientX - d.sx, dy = e.clientY - d.sy
     if (!d.moved && Math.hypot(dx, dy) < 6) return
-    d.moved = true
+    if (!d.moved) { // from here on the finger decides the place: the offset that kept it clear is dropped
+      d.moved = true
+      ref.current!.dataset.drag = '1'
+      ref.current!.style.setProperty('--dx', '0px'); ref.current!.style.setProperty('--dy', '0px')
+    }
     d.fx = d.rx > 0 ? clamp((d.left + dx) / d.rx) : 0
     d.fy = d.ry > 0 ? clamp((d.top + dy) / d.ry) : 0
     setVars(d.fx, d.fy)
@@ -108,20 +153,23 @@ export function Widget({ id, label, w, api, mini, children, onTap, testId, ariaL
     drag.current = null
     if (!d) return
     e.stopPropagation()
+    delete ref.current!.dataset.drag
+    if (d.moved) lastMoved = id
     if (d.moved) api.move(id, d.fx, d.fy)
     else if (onTap) onTap()
     else api.setMin(id, !w.min)
   }
-  const cancel = () => { drag.current = null; setVars(w.fx, w.fy) }
+  const cancel = () => { drag.current = null; delete ref.current!.dataset.drag; setVars(w.fx, w.fy) }
   const key = (e: KeyboardEvent) => {
     const step = 0.05
     const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (onTap) onTap(); else api.setMin(id, !w.min) }
-    else if (d[e.key]) { e.preventDefault(); api.move(id, clamp(w.fx + d[e.key][0]), clamp(w.fy + d[e.key][1])) }
+    else if (d[e.key]) { e.preventDefault(); lastMoved = id; api.move(id, clamp(w.fx + d[e.key][0]), clamp(w.fy + d[e.key][1])) }
   }
   return (
     <div
       ref={ref}
+      data-hud={id}
       className={`hud-w ${w.min ? 'min' : ''}${className ? ` ${className}` : ''}`}
       data-testid={testId}
       {...attrs}
@@ -175,6 +223,7 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
   const errHist = useErrorHistory(status)
   const hold = useHold(status)
   const expProgress = useExposureProgress(status)
+  const layer = useClearPlaces()
   const cam = status?.camera
   const c = status?.capture
   if (!status || !cam || !c) return null
@@ -233,6 +282,7 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
     out.push(
       <Widget key="hist" id="hist" label={tx('hud.histogram')} w={w('hist')} api={api}
         mini={<span className={clipped ? 'bad-text' : ''}>{clipped ? <>{tx('hud.clip')}{' '}<b className="cv">{clipWord}</b></> : tx('hud.no_clipping')}</span>}>
+ <span className="cl">{tx('hud.histogram')}</span>
         <HistPlot className="hud-hist" bins={cam.histogram} rgb={cam.histogram_rgb} saturatedRgb={cam.saturated_rgb} clipped={clipped} planet={status?.profile === 'planet'} hidden />
         <div className={clipped ? 'bad-text' : 'ok'}>{clipped ? tx('hud.clipping_clipword', { clipWord }) : tx('hud.no_clipping')}</div>
       </Widget>,
@@ -256,8 +306,8 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
           {gn && <><dt>{tx('hud.gain')}</dt><dd><b>{Math.round(gn.value)}</b></dd></>}
           {cam.temperature_c != null && <><dt>{tx('hud.sensor')}</dt><dd>{cam.cooler?.on && <Snow />}<b>{cam.temperature_c.toFixed(1)}</b> °C</dd></>}
           {mountText && <><dt>{tx('hud.mount')}</dt><dd><b>{mountText}</b></dd></>}
-          <dt>{tx('hud.flat')}</dt><dd className={flats ? 'ok' : 'muted'}><button type="button" className="hud-link" aria-label={tx('hud.flat_opens_flats_and_darks')} onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'flat' }))}>{flats ? 'applied' : 'none'}</button></dd>
-          <dt>{tx('hud.dark')}</dt><dd className={dv.tone === 'muted' ? 'muted' : dv.tone === 'ok' ? 'ok' : 'warn-text'}><button type="button" className="hud-link" aria-label={tx('hud.dark_opens_flats_and_darks')} title={dv.temp ? tx('hud.dark_temp_expected', { then: fmtNumber(Math.round(dv.temp.then)), now: fmtNumber(Math.round(dv.temp.now)) }) : undefined} data-dark-view={dv.temp ? 'temperature' : dv.word} onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'dark' }))}>{dv.temp ? tx('hud.dark_applied_temp', { difference: darkDeltaText(dv.temp.delta) }) : dv.word}</button></dd>
+          <dt>{tx('hud.flat')}</dt><dd className={flats ? 'ok' : 'muted'}><button type="button" className="hud-link" aria-label={tx('hud.flat_opens_flats_and_darks')} onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'flat' }))}>{flats ? tx('hud.cal_applied') : tx('hud.cal_none')}</button></dd>
+          <dt>{tx('hud.dark')}</dt><dd className={dv.tone === 'muted' ? 'muted' : dv.tone === 'ok' ? 'ok' : 'warn-text'}><button type="button" className="hud-link" aria-label={tx('hud.dark_opens_flats_and_darks')} title={dv.temp ? tx('hud.dark_temp_expected', { then: fmtNumber(Math.round(dv.temp.then)), now: fmtNumber(Math.round(dv.temp.now)) }) : undefined} data-dark-view={dv.temp ? 'temperature' : dv.word} onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'dark' }))}>{dv.temp ? tx('hud.dark_applied_temp', { difference: darkDeltaText(dv.temp.delta) }) : dv.word === 'applied' ? tx('hud.cal_applied') : dv.word === 'none' ? tx('hud.cal_none') : tx('hud.cal_differs')}</button></dd>
         </dl>
       </Widget>,
     )
@@ -273,7 +323,7 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
         <dl className="hud-grid">
           <dt>{tx('hud.ra')}</dt><dd><b>{hms(pt.ra_hours)}</b></dd>
           <dt>{tx('hud.dec')}</dt><dd><b>{dms(pt.dec_deg)}</b></dd>
-          {pt.altitude_deg != null && pt.azimuth_deg != null && <><dt>{tx('hud.alt_az')}</dt><dd><b>{pt.altitude_deg.toFixed(0)}°</b> / <b>{pt.azimuth_deg.toFixed(0)}°</b></dd></>}
+          {pt.altitude_deg != null && pt.azimuth_deg != null && <><dt>{tx('hud.alt_az')}</dt><dd><b>{pt.altitude_deg.toFixed(0)}°</b> / <b>{azDeg(pt.azimuth_deg)}°</b></dd></>}
           {m != null && <><dt>{tx('hud.meridian')}</dt><dd className={mer?.tone === 'warn' ? 'bad-text' : ''}>{m >= 0 ? tx('hud.in') : tx('hud.passed')}<b>{spanText(m)}</b></dd></>}
         </dl>
       </Widget>,
@@ -309,7 +359,7 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
       </Widget>,
     )
   }
-  return <div className="hud-layer" style={{ '--hud-a': api.opacity } as React.CSSProperties}>{out}</div>
+  return <div ref={layer} className="hud-layer" style={{ '--hud-a': api.opacity } as React.CSSProperties}>{out}</div>
 }
 
 /** The Widgets card's content: one switch per widget, the transparency of every overlay and card, and a reset. */

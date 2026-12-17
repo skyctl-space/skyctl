@@ -116,12 +116,12 @@ function useListing(path: string, refreshKey: unknown, enabled = true) {
 
 /** Record-tab entry point: a summary line and the button that opens the full-screen manager. */
 export function FileManagerButton({ status, onOpen }: { status: Status | null; onOpen: () => void }) {
-  const { data } = useListing('', status?.capture.last_file)
+  const { data, loading } = useListing('', status?.capture.last_file)
   const n = data?.entries.reduce((a, e) => a + e.files, 0) ?? 0
   const total = data?.entries.reduce((a, e) => a + e.size, 0) ?? 0
   return (
     <button type="button" className="wide" onClick={onOpen}>
-      {tx('filemanager.files')}{' '}{n ? `${plural(n, 'file')}, ${size(total)}` : tx('filemanager.nothing_captured_yet')}
+      {tx('filemanager.files')}{' '}{n ? `${plural(n, 'file')}, ${size(total)}` : !data ? (loading ? tx('filemanager.counting') : '') : tx('filemanager.nothing_captured_yet')}
     </button>
   )
 }

@@ -293,7 +293,7 @@ button, .live, .live *, .pad, .tabs { -webkit-user-select: none; user-select: no
   .camname { display: none; }
   .view { padding: .4rem; gap: .35rem; }
   .tabs button { min-height: 44px; }
-  .panel { padding: .6rem .75rem calc(1rem + env(safe-area-inset-bottom)); }
+  .panel { --panel-pb: calc(1rem + env(safe-area-inset-bottom)); padding: .6rem .75rem var(--panel-pb); }
   .pad > * { min-height: 56px; }
   .offset { padding: .4rem .75rem; margin-bottom: .6rem; }
   .offset-big { font-size: 1.2rem; }
@@ -314,7 +314,7 @@ button, .live, .live *, .pad, .tabs { -webkit-user-select: none; user-select: no
 
 /* ---------- overlay widgets on the live view ---------- */
 .hud-layer { position: absolute; inset: 6px; z-index: 3; pointer-events: none; }
-.hud-w { position: absolute; left: calc(var(--fx) * 100%); top: calc(var(--fy) * 100%); transform: translate(calc(var(--fx) * -100%), calc(var(--fy) * -100%));
+.hud-w { position: absolute; left: calc(var(--fx) * 100%); top: calc(var(--fy) * 100%); transform: translate(calc(var(--fx) * -100% + var(--dx, 0px)), calc(var(--fy) * -100% + var(--dy, 0px)));
   pointer-events: auto; touch-action: none; cursor: grab; max-width: 62%; min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: .1rem;
   padding: .35rem .65rem; background: rgba(14, 12, 11, var(--hud-a, .55)); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); border: 1.5px solid rgba(255, 255, 255, .28); text-shadow: 0 1px 2px #000a; border-radius: 10px; color: #fff; font-size: .85rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .hud-w:active { cursor: grabbing; border-color: var(--accent); }
@@ -355,7 +355,7 @@ button, .live, .live *, .pad, .tabs { -webkit-user-select: none; user-select: no
 .pad-btn:disabled { opacity: .35; }
 
 /* Status overlay: label/value grid */
-.hud-grid { display: grid; grid-template-columns: auto auto; gap: .1rem .8rem; margin: 0; align-items: baseline; }
+.hud-grid { display: grid; grid-template-columns: auto auto; gap: .1rem .8rem; margin: 0; align-items: baseline; white-space: nowrap; } /* a widget at the right edge is not squeezed into a column of words */
 .hud-grid dt { color: #d6cfca; font-size: .8rem; }
 .hud-grid dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 
@@ -745,7 +745,7 @@ code { font-size: max(.875em, 12px); }
 /* ---------- shell ---------- */
 .top { padding: .25rem 1rem; padding-top: max(.25rem, env(safe-area-inset-top)); }
 .tabs button { min-height: 52px; }
-.panel { padding: .75rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); }
+.panel { --panel-pb: calc(1.5rem + env(safe-area-inset-bottom)); padding: .75rem 1rem var(--panel-pb); }
 .sbar { height: calc(45px + env(safe-area-inset-bottom)); }
 /* the bar must be as tall as its 44 px button (rule near .mount-pos): a 40 px bar let the button stick out of the app and made the document 5 px taller than the window (#459) */
 .sbar-btn { min-height: 44px; }
@@ -795,7 +795,7 @@ code { font-size: max(.875em, 12px); }
   .tools-sheet { position: fixed; right: .5rem; top: 58px; z-index: 40; width: min(20rem, 44vw); max-height: calc(100dvh - 58px - 54px); }
   .tabs { border-bottom: 1px solid var(--line); }
   .tabs button { min-height: 48px; }
-  .panel { padding: .5rem .75rem calc(1rem + env(safe-area-inset-bottom)); }
+  .panel { --panel-pb: calc(1rem + env(safe-area-inset-bottom)); padding: .5rem .75rem var(--panel-pb); }
   .quick-rec { flex-direction: row; align-items: center; gap: .6rem; }
   .hist svg { height: 3rem; }
 }
@@ -985,6 +985,7 @@ summary { min-height: 44px; }
   .app[data-tab='record'], .app[data-tab='more'] { --pic-h: calc(30dvh - 58px); }
   .app[data-nocam] { --pic-h: 16dvh; }
   .live-slot { flex: none; height: var(--pic-h); }
+  .app[data-full] .live-slot { flex: 1 1 0; height: auto; } /* Hide controls: the picture has the whole screen, and so do the widgets */
   .view { flex: none; }
 }
 
@@ -1356,8 +1357,6 @@ button.rec-stop { cursor: pointer; }
 :is(.stage, .card-layer) .hud-menu-body .hud-toggles { margin-bottom: .4rem; }
 .solve-card.compact .tools-sheet { gap: .25rem; }
 
-/* Hide controls: the tab panel is gone, so the cards and widgets float over the whole screen above the status line (the rail keeps its column) */
-.stage.stage-full { position: fixed; inset: 0 0 calc(45px + env(safe-area-inset-bottom)) 0; z-index: 20; }
 
 .rail-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -.01em; font-size: .6rem; }
 
@@ -1431,10 +1430,10 @@ fieldset.locked:disabled { opacity: .55; }
 
 /* Record tab, summary first: one card that says what Start will do, then one row per decision (each opens a sheet with only its fields). */
 .rec-summary { margin: 0 0 .6rem; padding: .6rem .8rem; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: .2rem; }
-.rec-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .2rem; } /* 8 px given back to the 4 px taller status bar (#459): the idle Record tab fits a tablet without scrolling */
-.rec-row { width: 100%; min-height: 44px; display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) auto; align-items: center; gap: .6rem; text-align: left; padding: .4rem .8rem; }
-.rec-row .rr-t { font-weight: 700; }
-.rec-row .rr-v { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rec-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; } /* 8 px given back to the 4 px taller status bar (#459): the idle Record tab fits a tablet without scrolling */
+.rec-row { width: 100%; min-height: 44px; display: grid; grid-template-columns: fit-content(10rem) minmax(0, 1fr) auto; align-items: center; gap: .6rem; text-align: left; padding: .15rem .7rem; }
+.rec-row .rr-t { font-weight: 700; line-height: 1.15; } /* two lines of either still fit the 44 px of the row, on any font */
+.rec-row .rr-v { color: var(--muted); min-width: 0; overflow-wrap: anywhere; font-size: .85rem; line-height: 1.2; } /* the value is what matters: it wraps, never cut */
 .rec-row .rr-chev { transform: none; opacity: .7; }
 @media (max-width: 480px) { .rec-row { grid-template-columns: minmax(0, 1fr) auto; } .rec-row .rr-v { grid-column: 1; grid-row: 2; } .rec-row .rr-chev { grid-column: 2; grid-row: 1 / span 2; } }
 /* the Record tab keeps the switch, not its paragraph (the guide explains what each one does) */
@@ -1529,17 +1528,10 @@ fieldset.locked:disabled { opacity: .55; }
   .recbar.confirm .quick-rec { flex: 1 1 0; min-width: 0; }
   .recbar.confirm .danger { flex: 1 1 0; min-width: 0; }
 }
-@media (max-width: 700px) {
-  /* the chips (Set up, notes...) sit over the bottom of the picture: the picture's readouts keep clear of them while there is one */
-  .app:has(.chips-wrap .chip) .hud-layer { bottom: 3.3rem; }
-}
-
 /* the rarely used rail items sit under one Tools button on a phone in portrait (a 3 x 3 grid of the same buttons, with their words) */
 .rail-tools { position: absolute; left: calc(100% + .4rem); top: 0; z-index: 10; display: grid; grid-template-columns: repeat(3, 60px); gap: 4px; padding: .35rem; max-height: 100%; overflow-y: auto; background: var(--surface); border: 1.5px solid var(--control-line); border-radius: var(--radius); box-shadow: 0 6px 16px #0008; }
 .rail-tools .rail-btn { min-height: 56px; }
 .rail-tools .rail-label { display: block; }
-/* Hide controls: the stage is above the rail (so the picture and its readouts fill the screen); the rail and its Tools menu go above the readouts */
-.app[data-full] .rail { z-index: 21; }
 /* while the Tools menu is open the rail (and so the menu) goes above the chips that float over the bottom of the picture */
 .rail:has(.rail-tools) { z-index: 12; }
 
@@ -2016,3 +2008,9 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-sheet > * { grid-column: 1; }
 /* while the Stop strip shows, the panel ends above it with 12 px to spare: nothing tappable lies within 12 px of Stop (the strip is safety) */
 .sky-sheet:has(.sky-strip) > .sky-body.sky-panel { margin-bottom: 76px; max-height: calc(100% - 76px); }
+
+/* a summary says its value in full: up to three lines, not cut at the first (UI review 2026-12-17) */
+.disc .disc-sum, .settings-row-sum { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }
+/* the tab panel goes on below its edge (moreBelow.ts): the same fade and arrow as a sky card */
+.panel[data-more]:not(.choosing)::after { content: '\25BE'; content: '\25BE' / ''; position: sticky; bottom: calc(-1 * var(--panel-pb, 1.5rem)); z-index: 5; display: block; height: 28px; margin-top: -28px; text-align: center; font-size: 1.3rem; line-height: 40px; color: var(--fg); pointer-events: none; background: linear-gradient(to bottom, transparent, var(--bg) 80%); }
+.sync-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--muted); font-size: .85rem; text-decoration: underline; }
