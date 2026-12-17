@@ -142,6 +142,7 @@ Rules that cut across these:
 - **Names are strings that tests and the manual read.** The Playwright tests find controls by role and name; `web/src/content/tour.json` points at controls by selector; `docs/guide/` quotes the words. Renaming a string means changing all three: `grep -rn "the old words" web/src web/e2e docs/guide`.
 - **Names are local, metadata is UTC** ([ADR 0031](../adr/0031-name-files-in-local-time.md)): a file or folder name shows the Pi's local date and time; times inside files are UTC. Show a UTC time only when it is the thing the person asked for.
 - **Dates and sizes** use the helpers in `saved.ts`, `ui.tsx` (`endsText`) and `Storage.tsx` (`gb`); do not format them again.
+- **A time of day follows the browser's 12 or 24 hour setting**, on every screen: format it with `formatTime` (or `serverTime` for a time the server already wrote out) from `web/src/timeofday.ts`, never with `toLocaleTimeString` or a hand-made HH:MM; `node web/scripts/check-time-format.mjs` (CI) fails otherwise.
 - **English only.** The strings are in the components; there is no translation layer, so keep a string whole (never build a sentence from fragments that another language would reorder).
 
 ## The guided tour, the glossary and the manual

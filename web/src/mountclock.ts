@@ -1,5 +1,6 @@
 import { ClockPlace, MountSiteTime, Status } from './api'
 import { t } from './i18n'
+import { formatTime } from './timeofday'
 
 /** "3 min 12 s", "45 s", "2 h 5 min". */
 export function spanWords(secs: number): string {
@@ -13,7 +14,9 @@ export function spanWords(secs: number): string {
 export const placeText = (c: ClockPlace) => (c.latitude_deg == null || c.longitude_east_deg == null ? t('mountclock.not_reported') : `${Math.abs(c.latitude_deg).toFixed(3)}° ${c.latitude_deg >= 0 ? 'N' : 'S'}, ${Math.abs(c.longitude_east_deg).toFixed(3)}° ${c.longitude_east_deg >= 0 ? 'E' : 'W'}`)
 
 const pad = (n: number) => String(n).padStart(2, '0')
-const stamp = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
+/** The UTC fields of `d`: the date as ISO writes it, and the time of day in the browser's habit. */
+const clockOf = (d: Date) => formatTime(d, { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC' })
+const stamp = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${clockOf(d)}`
 const zoneName = (off: number) => `UTC${off < 0 ? '-' : '+'}${Math.floor(Math.abs(off) / 60)}${Math.abs(off) % 60 ? `:${pad(Math.abs(off) % 60)}` : ''}`
 
 /** The clock in the Pi's local time first (its own zone), UTC second: "2026-11-26 21:04:10 (UTC+1) · 20:04:10 UTC". */
@@ -22,7 +25,7 @@ export function timeText(c: ClockPlace, piOffsetMinutes?: number | null): string
   const off = piOffsetMinutes ?? c.utc_offset_minutes ?? null
   const utc = stamp(new Date(c.unix_secs * 1000))
   if (off == null) return t('mountclock.utc_utc', { utc })
-  return t('mountclock.value_off_utc_utc', { value: stamp(new Date((c.unix_secs + off * 60) * 1000)), off: zoneName(off), utc: utc.slice(11) })
+  return t('mountclock.value_off_utc_utc', { value: stamp(new Date((c.unix_secs + off * 60) * 1000)), off: zoneName(off), utc: clockOf(new Date(c.unix_secs * 1000)) })
 }
 
 const km = (deg: number) => Math.round(deg * 111)
@@ -43,7 +46,7 @@ export function mountClockSummary(status: Status): string {
   const m = status.mount
   if (m?.site_time || !m?.can_set_site_time) return clockSummary(m?.site_time)
   const sent = m.site_time_sent_unix
-  const at = sent != null ? new Date(sent * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null
+  const at = sent != null ? formatTime(new Date(sent * 1000)) : null
   return `${at ? t('mountclock.sent_by_the_pi_at', { at }) : t('mountclock.not_sent_yet')} · not reported by the mount`
 }
 

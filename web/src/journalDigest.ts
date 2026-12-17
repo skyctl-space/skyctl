@@ -1,4 +1,5 @@
 import type { JournalEvent } from './journal'
+import { formatTime } from './timeofday'
 
 /**
  * What happened while the page was away, as a few sentences (the owner's complaint of 2026-12-15: a list of raw events is useless). Pure: no
@@ -38,7 +39,7 @@ const KINDS: Record<string, { key: string; severity: DigestSeverity }> = {
   low_battery_stop: { key: 'awaydigest.low_battery_stop', severity: 'error' },
 }
 
-const hhmm = (iso: string): string => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
+const hhmm = (iso: string): string => formatTime(new Date(iso))
 
 /** The kind a journal event is counted under, or null when it has no sentence (noise or unknown). */
 function kindOf(e: JournalEvent): { id: string; key: string; severity: DigestSeverity; notice?: DigestLine['notice'] } | null {

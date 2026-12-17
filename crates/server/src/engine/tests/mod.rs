@@ -39,3 +39,5 @@ mod rate_known_tests;
 mod goto_speed_tests;
 #[cfg(test)]
 mod publish_tests;
+
+mod camera_thread_tests;

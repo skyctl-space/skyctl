@@ -298,11 +298,21 @@ pub fn effective_name(b: &BoxSettings, box_id: &str) -> String {
     b.name.clone().unwrap_or_else(|| default_name(hostname().as_deref(), box_id))
 }
 
+/// `SKYCTL_DEEPSKY=1` switches the deep-sky screen on for review. Any other value, or none, leaves it off.
+fn deepsky_flag(value: Option<&str>) -> Option<bool> {
+    (value == Some("1")).then_some(true)
+}
+fn deepsky() -> Option<bool> {
+    static ON: OnceLock<Option<bool>> = OnceLock::new();
+    *ON.get_or_init(|| deepsky_flag(std::env::var("SKYCTL_DEEPSKY").ok().as_deref()))
+}
+
 /// Puts `box` and `setup` on a status (the HTTP side completes the status, as it does `server_tz`; the engine does not know them).
 pub fn stamp(s: &mut crate::status::Status, file: &Path, box_id: &str) {
     let b = load_cached(file);
     s.box_info = Some(BoxStatus { id: box_id.to_string(), name: effective_name(&b, box_id), mode: b.mode });
     s.setup = Some(SetupStatus { step: b.setup.step });
+    s.deepsky = deepsky();
 }
 
 static PORTS: OnceLock<Vec<u16>> = OnceLock::new();
@@ -400,6 +410,16 @@ pub async fn sim_box_setup(State(st): State<AppState>, Json(b): Json<Value>) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_deep_sky_flag_is_off_and_absent_from_the_status_unless_it_is_1() {
+        for v in [None, Some(""), Some("0"), Some("true")] {
+            assert_eq!(super::deepsky_flag(v), None, "{v:?}");
+        }
+        assert_eq!(super::deepsky_flag(Some("1")), Some(true));
+        let off = serde_json::to_value(crate::status::Status::default()).unwrap();
+        assert!(!off.as_object().unwrap().contains_key("deepsky"), "with the flag off the status is as before");
+    }
+
     use super::*;
 
     fn dir(name: &str) -> PathBuf {

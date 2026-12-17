@@ -5,6 +5,7 @@ import { useSetting } from '../settings'
 import { noun, profileOf, why } from '../profile'
 import { Why } from './Profile'
 import { t } from '../i18n'
+import { formatTime } from '../timeofday'
 
 const mins = (m: number) => { const a = Math.abs(m); return a >= 90 ? `${(a / 60).toFixed(1)} h` : t('meridianflip.a_min', { a: Math.round(a) }) }
 
@@ -59,7 +60,7 @@ export function MeridianFlip({ status }: { status: Status }) {
       )}
       {last?.pre && (
         <div className="hint-text">
-          {t('meridianflip.recorded_unix_body_at_sun', { unix: last.pre.unix ? new Date(last.pre.unix * 1000).toLocaleTimeString() : '', body, sun_x: Math.round(last.pre.sun_x ?? 0), sun_y: Math.round(last.pre.sun_y ?? 0) })}{last.total_s != null && <>{' '}{t('meridianflip.last_flip_slew')}{' '}{last.slew_s != null ? `${last.slew_s.toFixed(0)} s` : '?'}{t('meridianflip.total_total_s_s_image', { total_s: last.total_s.toFixed(0) })}{' '}{last.image_turned_over ? t('meridianflip.turned_over') : t('meridianflip.not_turned_over')}{last.post_error_px != null ? t('meridianflip.post_error_px_px_off', { post_error_px: last.post_error_px.toFixed(1) }) : ''}.</>}
+          {t('meridianflip.recorded_unix_body_at_sun', { unix: last.pre.unix ? formatTime(new Date(last.pre.unix * 1000), { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '', body, sun_x: Math.round(last.pre.sun_x ?? 0), sun_y: Math.round(last.pre.sun_y ?? 0) })}{last.total_s != null && <>{' '}{t('meridianflip.last_flip_slew')}{' '}{last.slew_s != null ? `${last.slew_s.toFixed(0)} s` : '?'}{t('meridianflip.total_total_s_s_image', { total_s: last.total_s.toFixed(0) })}{' '}{last.image_turned_over ? t('meridianflip.turned_over') : t('meridianflip.not_turned_over')}{last.post_error_px != null ? t('meridianflip.post_error_px_px_off', { post_error_px: last.post_error_px.toFixed(1) }) : ''}.</>}
           {last.result && <> {last.result}</>}
         </div>
       )}
@@ -89,7 +90,7 @@ function FlipRotation({ status }: { status: Status }) {
   const r = status.flip_rotation
   const put = (patch: { rotate_recordings?: boolean; rotate_live?: boolean }) => run(() => api('PUT', '/mount/flip-rotation', patch))
   const state = !r?.active ? t('meridianflip.no_flip_that_turned_the')
-    : r.rotate_recordings ? t('meridianflip.turned_over_flip_at_flip', { flip_unix: r.flip_unix ? new Date(r.flip_unix * 1000).toLocaleTimeString() : '?', turned_over_from: r.turned_over_from === 'assumed' ? t('meridianflip.assumed_from_the_mount_being') : '' })
+    : r.rotate_recordings ? t('meridianflip.turned_over_flip_at_flip', { flip_unix: r.flip_unix ? formatTime(new Date(r.flip_unix * 1000), { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '?', turned_over_from: r.turned_over_from === 'assumed' ? t('meridianflip.assumed_from_the_mount_being') : '' })
     : t('meridianflip.turned_over_but_recordings_are')
   return (
     <div className="autoflip">

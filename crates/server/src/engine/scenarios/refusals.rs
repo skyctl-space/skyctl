@@ -297,7 +297,15 @@ async fn matrix(name: &'static str, want: &St, profile: &str) -> Vec<String> {
     lines
 }
 
+/// With the camera on its own thread (`SKYCTL_CAMERA_THREAD=1`) the matrix is not run. Its goldens hold the answers of ONE ordering: a command is served after
+/// the frame in hand (the Sun has drifted 15 px a second by the Sync row: how far depends on how long the rows before took, so the row answers `ok`, "the
+/// Sun is N px from the middle" or "tracked across the meridian" by timing), and a command right after the first picture finds `last_frame` saved. With
+/// the camera thread a command is served at once, which is the point of it. The answers that do not depend on timing are in the other tests of the suite.
+/// (docs/project/camera-thread-field-test.md, "Tests that do not run with the switch on".)
+fn on_the_camera_thread() -> bool { camera_thread_from_env() }
+
 async fn state_test(name: &'static str) {
+    if on_the_camera_thread() { return }
     let want = STATES.iter().find(|s| s.name == name).unwrap();
     let lines = matrix(name, want, "sun_ha").await;
     // the row of #481
@@ -324,6 +332,7 @@ const PROFILE_DEPENDENT_TODAY: &[(&str, &str)] = &[("planet", "StartFlip"), ("pl
 /// I18: the API refuses nothing because of the profile. The same commands in the same state give the same answers under each of the five profiles.
 #[tokio::test]
 async fn refusals_do_not_depend_on_the_profile() {
+    if on_the_camera_thread() { return } // see on_the_camera_thread
     let want = STATES.iter().find(|s| s.name == "idle").unwrap();
     let base = matrix("profile-sun_white", want, "sun_white").await;
     let mut differ: Vec<(String, String)> = Vec::new();

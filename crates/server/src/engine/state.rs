@@ -188,6 +188,8 @@ pub(super) struct PowerUnit {
 
 pub(super) struct GotoUnit {
     pub(super) state: Option<GotoState>,
+    /// The name and the coordinates (the mount's frame: hours, degrees) of the last Go to to a named point, for the FITS `OBJECT`. Memory only.
+    pub(super) last_point: Option<(String, f64, f64)>,
     /// The planet last gone to: what the planet profile's meridian flip follows.
     pub(super) planet_target: Option<skyctl_tracking::bodies::Body>,
     /// The Sun guard's distance (None: off, a test build only) and the near-Sun tickets out now (memory only: never written, never in a status).
@@ -309,7 +311,7 @@ pub(super) struct CalLibrary {
 }
 
 pub(super) struct CameraUnit {
-    pub(super) drivers: Vec<Box<dyn CameraDriver>>,
+    pub(super) drivers: Vec<Arc<dyn CameraDriver>>,
     pub(super) camera: CameraPort,
     pub(super) sky: SimSky,
     /// Control values to re-apply when each camera is opened, keyed `driver/id`; written back lazily.
