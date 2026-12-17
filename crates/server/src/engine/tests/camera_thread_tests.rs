@@ -214,3 +214,11 @@ async fn a_camera_stuck_for_good_is_failed_like_one_that_stopped_answering() {
     until(&h, 15.0, "pictures from the new camera", |h| h.status.borrow().camera.as_ref().is_some_and(|c| c.frames > 3)).await;
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// The camera thread is the default; only an explicit "no" reads the camera on the engine thread.
+#[test]
+fn the_camera_thread_is_on_unless_switched_off() {
+    use super::super::boot::camera_thread_setting;
+    for on in [None, Some(""), Some("1"), Some("true"), Some("on")] { assert!(camera_thread_setting(on), "{on:?}") }
+    for off in [Some("0"), Some("false"), Some("off"), Some("no"), Some(" OFF ")] { assert!(!camera_thread_setting(off), "{off:?}") }
+}

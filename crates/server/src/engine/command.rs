@@ -125,6 +125,10 @@ pub enum Command {
     /// Sets the frame level the flip's search sees (None: the camera's own).
     #[cfg(test)]
     TestFlipLevel { level: Option<f64> },
+    /// The flip's search does not take the target as found before a look has ended with a sighting. Whether the tracker holds a returned target within
+    /// the look it returned in, or only after that look, depends on the speed of the machine, and with it the `flip_search_sighted` event.
+    #[cfg(test)]
+    TestFlipHoldUntilSighted,
     /// Test hook: what a look that sees only a sliver of limb does: `n` free fits of radius `r` given to the radius learning.
     #[cfg(test)]
     TestSliver { r: f64, n: u32 },

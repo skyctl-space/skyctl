@@ -1,6 +1,6 @@
 # Three-point polar alignment from plate solves
 
-Status: **proposed design, not reviewed, nothing built** (2026-12-17). The owner asked that it be accounted for in front end and back end. Frames: `PA-Start`, `PA-Solving`, `PA-Adjust`, `PA-Done`, `PA-Failures`, `PA-Phone` in the *Polar alignment* row of the [canvas](README.md#the-canvas). The release is [an open question](#open-questions). Panel: `ds.polar` in [panels.md](panels.md).
+Status: **design approved, not built** (the owner approved the `PA-*` mockups on 2026-12-17, after reviewing the first version: the bullseye, the edge arrow, Repeat and saving per optical setup come from that review). The approval covers the screens; the [open questions](#open-questions) are not decided, and where this file says *proposal* it stays one. Nothing is implemented. Frames: `PA-Start`, `PA-Solving`, `PA-Adjust`, `PA-Done`, `PA-Failures`, `PA-Phone`, `PA-Far` in the *Polar alignment* row of the [canvas](README.md#the-canvas). It is built right after aiming, before focus (stage 3b of [plan.md](plan.md), the owner's decision of 2026-12-17); no release is named for it. Panel: `ds.polar` in [panels.md](panels.md).
 
 ## The screen
 
@@ -10,10 +10,30 @@ A 480 px **task sheet** beside the live view ([shell.md](shell.md), "a multi-ste
 |---|---|---|
 | 1. Before | `PA-Start` | preconditions with reasons, start position, direction, step, exposure, who turns (box or hand), what will move |
 | 2. Three solves | `PA-Solving` | which point, try n of 3, what the solver is doing, how far the mount turned, Cancel |
-| 3. Adjust | `PA-Adjust` | altitude and azimuth error with an arrow and words, total, age of the value, a star-to-target overlay, *Pause updates*, *Measure again* |
-| 4. Done | `PA-Done` | last live value (marked as not re-measured), what changed, what to redo |
+| 3. Adjust | `PA-Adjust`, `PA-Far` | the **bullseye**, numbers with which screw and direction, total, age of the value, *Pause updates*, *Measure again*; on the picture, the secondary star-to-target overlay |
+| 4. Done | `PA-Done` | last live value (marked as not re-measured), previous and new, *Repeat*, save and restore, what to redo |
 | Failures, manual | `PA-Failures` | no solve, cloud, limit, meridian, stopped, stop not confirmed, turning by hand, weak geometry |
 | Phone | `PA-Phone` | one status line and *Stop motion* only |
+
+### The bullseye (primary display)
+
+As on the ASIAIR: the centre is the pole, a dot shows where the RA axis is, horizontally the azimuth error and vertically the altitude error, inside rings. It is drawn from the error alone, so it never depends on a star being in the picture.
+
+* **Seen facing the visible pole:** up = axis too high, right = axis to the right (east in the north). The person drives the dot to the centre. The southern hemisphere mirroring is unverified.
+* **Sizes are angles on the sky:** `x = azimuth error x cos(latitude)`, `y = altitude error`; the dot's distance from the centre is the total error (its direction from `x`, `y`). The numbers beside it are the same sky angles. (A screw's own azimuth turn is the sky number divided by `cos(latitude)`; it is not shown.)
+* **Rings auto-scale.** Four rings; the outer one is the smallest of 10°, 5°, 2°, 1°, 30′, 20′, 10′, 5′, 2′, 1′, 30″ that is at least 1.25 times the total error. It zooms in only when the error is under 90 percent of what the next scale needs, so it does not flicker. Beyond 10° the dot sits on the rim with its number.
+* **Good enough** is a dashed circle (also named in words). Smaller than 5 px it is drawn at 5 px and the screen says it is not to scale.
+* Red theme: the dot, rings and dashed circle differ by shape and line style, not colour.
+
+### The picture overlay (secondary)
+
+A ring on a bright star and where that star will be when the axis is right. When that place is **outside the picture**, an arrow from the star reaches the edge, with the distance ("target is outside: 3° 40′ this way"). With no usable star or no current solve, a chip says the overlay is paused; it is never silently missing.
+
+### Repeat, save and restore
+
+* **Repeat** (step 4) is a fresh three-solve run with the same settings, and then shows previous against new. It turns back along the arc just travelled, so no new ground is entered; limits and the Sun are judged again. By hand: turn back.
+* **Saved per optical setup** (no active setup: a box default): the settings (step, direction, exposure, bin, start position, tolerance) and the last 20 results (time in UTC, altitude, azimuth, total, previous total, measured or live). No site coordinates.
+* **Restore** loads the settings. It **cannot turn the screws back**, and an old result says nothing about a mount that has been moved since; the screen says both.
 
 **Red theme:** the strict rule (G = B = 0, [ui-guidelines.md](../ui-guidelines.md)) covers the sheet and the overlay. Direction and state are words, arrow shapes and dashed borders, never hue.
 
@@ -49,7 +69,7 @@ azimuth error  = wrap180(A_a - A_target)               positive: axis turned clo
 total error    = angle between n and the target vector
 ```
 
-The azimuth number is the turn of the azimuth screws; its size on the sky is that times `cos(latitude)`. Show one of the two consistently (proposal: the screw angle per axis, the sky angle as the total).
+The formula's azimuth error is the turn of the azimuth screws; the screen shows its size on the sky, that times `cos(latitude)` (see the bullseye). For an error of several degrees the two numbers are not exactly the two legs of the total, so the total is always computed from the vectors.
 
 Using the horizontal frame means tracking may stay **on** (stars stay round): a camera direction is still on the same circle whether the RA axis was turned by tracking or by the move.
 
@@ -83,7 +103,14 @@ The screws turn the whole mount: the camera and the RA axis move by the same rot
 
 **Updates:** expose, solve with the previous solution as the hint and the known scale, publish, repeat (expected 4 to 8 s; not measured). A picture taken while a screw is being turned is trailed and does not solve: that is normal, not a failure. After 30 s without a solve the value is dimmed with its time. One solve moves nothing, so showing each solve does not break the rule "never act on a single measurement"; still, a jump larger than 30 arcminutes is shown only when a second solve agrees. Updates stop after 15 minutes without a change or a viewer (proposal).
 
-The star-to-target overlay is `S⁻¹` applied to the pixel of a bright star with the solve's WCS: where that star will be when the axis is right. It is drawn from the model, never used to decide anything.
+The overlay is `S⁻¹` applied to the pixel of a bright star with the solve's WCS. It is drawn from the model, never used to decide anything.
+
+### A large first error (several degrees)
+
+* **The fit is exact at any size:** the circle and the rotations use no small-angle approximation.
+* **The live solve converges** in a noise-free simulation of the Gauss-Newton step (3000 random cases each, latitudes 10 to 65, `|v · north| >= 0.3`): every case up to 10 degrees of error and of screw movement from the reference; 0.7 percent failed at 20 degrees and 3 percent at 30. A step that does not converge, or a residual above the solve noise, is shown as *Measure again*, never as a number. Each update starts from the last value.
+* **Elsewhere:** the first solve's mount-position hint is off by about the error, so the solver may need its whole-sky search ([#428](https://github.com/skyctl-space/skyctl/issues/428)). The meridian and limit checks use the mount's reading, which is off by about as much: keep a margin of the last measured error (unknown before the first run: 5 degrees). A screw can reach the end of its travel: move the tripod and measure again.
+* **Not verified:** noisy data and real screws with large errors (play, a base that is not level). A tilted base makes the azimuth screw also change altitude a little; the live loop fits two named rotations, so the error of that is unknown. Repeat after a large correction.
 
 ### Sources, and what is not verified
 
@@ -104,7 +131,7 @@ The star-to-target overlay is `S⁻¹` applied to the pixel of a bright star wit
 | Stop confirmation | `engine/mount.rs` (`verify_our_stop`), [ADR 0030](../../adr/0030-confirm-our-own-stops-never-interfere.md) | |
 | Who is moving the mount | `engine/motion.rs` (`MotionOwner`) | needs a new owner |
 | Sun guard, Go to preflight | `engine/goto_point.rs` ([ADR 0070](../../adr/0070-go-to-a-coordinate-the-server-is-the-authority.md)) | guards Go to only |
-| Position limits per optical setup | [ADR 0051](../../adr/0051-software-limits-for-mount-positions-per-optical-setup.md) (proposed), [#430](https://github.com/skyctl-space/skyctl/issues/430); a Go-to-only first part is in a draft pull request (#705) | **not on main**; does not cover axis moves |
+| Position limits per optical setup | [ADR 0051](../../adr/0051-software-limits-for-mount-positions-per-optical-setup.md) (proposed), [#430](https://github.com/skyctl-space/skyctl/issues/430); a first part is merged (#705): `crates/server/src/mountlimits.rs` (lowest altitude, hour-angle range), judged by `limits_guard` in `engine/goto_point.rs` | **Go to only**; does not cover axis moves. No zones yet |
 | Simulated mount and sky | `crates/mount/src/simulator.rs`, `crates/core/src/sim.rs`, the simulated solve | no polar axis, no geometry: the solve answers where the mount says |
 
 ## What is missing
@@ -112,8 +139,9 @@ The star-to-target overlay is `S⁻¹` applied to the pixel of a bright star wit
 1. A pure module (`crates/tracking/src/polar.rs`): axis from three directions, the screw solve, refraction, conditioning, the path check of a planned turn. No I/O.
 2. An engine operation `engine/polar.rs` with its states and `status.polar`.
 3. A timed one-axis move with a dead man (below).
-4. Routes, the panel and sheet, strings, a guide page, a tour or glossary entry.
-5. A simulator with a real polar axis.
+4. A `polar` entry on the optical setup (`crates/server/src/setups.rs`) for the saved settings and results.
+5. Routes, the panel and sheet, strings, a guide page, a tour or glossary entry.
+6. A simulator with a real polar axis.
 
 ## The engine operation
 
@@ -133,7 +161,7 @@ Safety rules:
 * A **time cap** per turn (twice the expected time); over it, stop and fail. The engine is the dead man: if the box's process dies during a turn the mount keeps moving until its own limit. Same hazard as the pad; the moderate speed bounds it. Hardware check below.
 * **Meridian:** away from home, the whole turn must go away from the meridian on the side the mount is on (never toward counterweight-up). Within 5 degrees of the meridian the person says which side the tube is on. The other direction is greyed with the reason.
 * **Near the pole** (Dec above 75 degrees) the hour angle says nothing about the axis: require the mount at home, or the person's word that the counterweight is down, and at most 80 degrees of turn from there.
-* **Limits (#430):** check the planned arc (sampled every degree) against the active setup's lowest altitude, hour-angle range and zones **before** moving, and stop if a reading during the turn breaks one. Today's draft checks Go to only, so this is a new caller of the same judge. No override here.
+* **Limits (#430):** check the planned arc (sampled every degree) against the active setup's lowest altitude and hour-angle range (and zones once ADR 0051's are built) **before** moving, and stop if a reading during the turn breaks one. Today's code judges Go to only, so this is a new caller of the same judge (`mountlimits::check_slew`). No override here.
 * **Sun:** refused when the Sun is above -1 degree and any point of the arc is within 15 degrees of it. No ticket.
 * **Never during a recording** or a run.
 * A stop that cannot be confirmed, or a lost link: the routine ends with the message in `PA-Failures`; only stops are sent (ADR 0030).
@@ -159,8 +187,10 @@ In `crates/server/data/api-routes.json`, then OpenAPI and `docs/reference/api.md
 | `POST /api/polar/start` | `moves` | `{confirm:true, mode:"box"\|"hand", direction:"west"\|"east", step_deg, exposure_s, bin}`; `"check_only":true` judges the preconditions and the arc and moves nothing |
 | `POST /api/polar/continue` | `moves` | retry a solve, carry on after `stopped`, or (manual) "I turned it, solve" |
 | `POST /api/polar/return` | `moves` | `{confirm:true}`: back to the first point, same rules |
-| `POST /api/polar/measure` | `moves` | `{confirm:true}`: three new points |
+| `POST /api/polar/measure` | `moves` | `{confirm:true}`: three new points (*Repeat* and *Measure again*), turning back along the last arc |
 | `POST /api/polar/updates` | `session` | `{on}`: pause or resume live updates |
+| `GET /api/polar/saved` | `read` | the active setup's saved settings and results |
+| `PUT /api/polar/saved` | `settings` | save settings, or add the last result. Restore is the screen loading these into step 1; it moves nothing |
 | `POST /api/polar/finish` | `session` | ends the routine, keeps the last result, stops a turn; never refused |
 | `POST /api/mount/stop` | `session` | unchanged; also ends a turn |
 | `PUT /api/debug/sim-polar` | `test` | `{alt_error_arcmin, az_error_arcmin, solve_noise_arcsec, fail_solves}` |
@@ -191,9 +221,8 @@ Add to [hardware-checklist.md](../hardware-checklist.md) when built; all unverif
 
 ## Open questions
 
-1. **Release:** the first deep-sky release, or later? (Unguided imaging cares more about good alignment than guided.)
-2. **Which pole:** the true celestial pole, or the refracted one (higher by about 1.7 arcminutes at 30 degrees of latitude, more at low latitudes)? Proposal: the true pole.
-3. **"Good enough" threshold:** 2 arcminutes is drawn; fixed, a setting, or computed from focal length and exposure?
-4. **Does the solar UI get it too** (daytime is impossible, but the same box at night)? Not drawn.
-5. **Manual mode in the first build**, or only box-driven?
-6. **Depends on #430:** ship with the altitude and hour-angle checks of the draft, or wait for the full limits of ADR 0051?
+1. **Which pole:** the true celestial pole, or the refracted one (higher by about 1.7 arcminutes at 30 degrees of latitude, more at low latitudes)? Proposal: the true pole.
+2. **"Good enough" threshold:** 2 arcminutes is drawn and is saved per setup; should the default be computed from focal length and exposure?
+3. **Does the solar UI get it too** (daytime is impossible, but the same box at night)? Not drawn.
+4. **Manual mode in the first build**, or only box-driven?
+5. **Depends on #430:** ship with the altitude and hour-angle checks merged in #705, or wait for the full limits of ADR 0051?

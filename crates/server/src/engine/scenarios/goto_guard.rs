@@ -162,6 +162,82 @@ async fn the_name_of_a_point_is_in_the_goto_status() {
     s.discard();
 }
 
+// ---- forbidden positions of an optical setup (issue #430) ----
+
+async fn save_limits(s: &Scn, limits: Value) { s.ok(Command::SaveSetup { name: "Newton".into(), body: json!({ "limits": limits }) }).await; }
+
+/// A far point whose altitude is between 8 and 80 degrees (so a limit above or below it can be chosen), and that altitude.
+async fn mid_point(s: &Scn) -> (GotoWhat, f64) {
+    for d in [40.0, 30.0, 50.0, 60.0, 25.0] {
+        let what = point(point_from_sun(d));
+        let mut r = req(what.clone());
+        r.check_only = true;
+        r.allow_below_horizon = true;
+        let alt = s.ok(Command::MountGotoSky(Box::new(r))).await["alt_deg"].as_f64().unwrap();
+        if (8.0..80.0).contains(&alt) { return (what, alt); }
+    }
+    panic!("no point at a middle altitude today");
+}
+
+#[tokio::test]
+async fn a_target_under_the_setups_lowest_altitude_is_refused_and_check_only_says_so_and_moves_nothing() {
+    let s = started("goto-limits-alt", 11.0).await;
+    let (what, alt) = mid_point(&s).await;
+    // no setup, no limit
+    let mut r = req(what.clone());
+    r.check_only = true;
+    assert_eq!(s.ok(Command::MountGotoSky(Box::new(r.clone()))).await["would"], "go");
+    save_limits(&s, json!({ "min_altitude_deg": alt + 3.0 })).await;
+    let before = s.mount.entries();
+    let v = s.ok(Command::MountGotoSky(Box::new(r.clone()))).await;
+    assert_eq!((v["would"].clone(), v["kind"].clone(), v["reason_key"].clone()), (json!("refuse"), json!("limit"), json!("error.goto.limit_target_altitude")), "{v}");
+    assert_eq!(s.mount.entries().len(), before.len(), "a check_only sent the mount something");
+    let e = s.cmd(Command::MountGotoSky(Box::new(req(what.clone())))).await.expect_err("under the limit");
+    assert_eq!(key_of(&e), "error.goto.limit_target_altitude", "{e}");
+    assert!(e.contains("Newton"), "{e}");
+    assert_eq!(gotos(&s), 0, "nothing was sent to the mount");
+    // the old body command is judged too: the Sun is far under 85 degrees
+    save_limits(&s, json!({ "min_altitude_deg": 85.0 })).await;
+    let e = s.cmd(Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: false }).await.expect_err("sun");
+    assert_eq!(key_of(&e), "error.goto.limit_target_altitude", "{e}");
+    assert_eq!(gotos(&s), 0);
+    // under the limit by the other side: goes
+    save_limits(&s, json!({ "min_altitude_deg": alt - 3.0 })).await;
+    s.ok(Command::MountGotoSky(Box::new(req(what)))).await;
+    assert_eq!(gotos(&s), 1);
+    s.discard();
+}
+
+#[tokio::test]
+async fn an_hour_angle_range_refuses_a_target_outside_it_and_limits_survive_a_resave() {
+    let s = started("goto-limits-ha", 11.0).await;
+    let (what, _) = mid_point(&s).await;
+    // a range that cannot hold the target whatever its hour angle is: a sliver of 0.01 h far from it is found by trying both halves of the sky
+    let mut refused = false;
+    for (a, b) in [(-12.0, -11.0), (11.0, 12.0), (-0.5, 0.5), (5.0, 6.0), (-6.0, -5.0)] {
+        save_limits(&s, json!({ "ha_min_hours": a, "ha_max_hours": b })).await;
+        if let Err(e) = s.cmd(Command::MountGotoSky(Box::new(req(what.clone())))).await {
+            assert_eq!(key_of(&e), "error.goto.limit_target_hour_angle", "{e}");
+            refused = true;
+            break;
+        }
+        s.until(40.0, "the Go to is done", |st| st.goto.is_none()).await;
+    }
+    assert!(refused, "one of the slivers must exclude the target");
+    // saving the setup again without a word of limits keeps them
+    s.ok(Command::SaveSetup { name: "Newton".into(), body: json!({ "notes": "renamed notes" }) }).await;
+    let l = s.ok(Command::ListSetups).await;
+    assert!(l["setups"][0]["limits"]["ha_min_hours"].is_number(), "{l}");
+    // and null clears them
+    s.ok(Command::SaveSetup { name: "Newton".into(), body: json!({ "limits": null }) }).await;
+    let l = s.ok(Command::ListSetups).await;
+    assert!(l["setups"][0].get("limits").is_none(), "{l}");
+    // a wrong range is refused when saving
+    let e = s.cmd(Command::SaveSetup { name: "Newton".into(), body: json!({ "limits": { "ha_min_hours": 3.0, "ha_max_hours": -3.0 } }) }).await.expect_err("wrong range");
+    assert!(e.contains("hour angle"), "{e}");
+    s.discard();
+}
+
 /// The pictures of a night object carry its name and the cards stacking tools sort by: a Go to to a named point, then a FITS single and a sequence.
 #[tokio::test]
 async fn pictures_after_a_go_to_carry_the_target_and_the_stacking_cards() {
