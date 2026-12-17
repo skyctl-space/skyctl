@@ -8,13 +8,15 @@
 #   FIELD_DAY_EXTRA="origin/some-branch origin/other" scripts/field-day-branch.sh   more branches (for example the mount-lane's PR 28 while it is open)
 #
 # The branches, in order (one that is not on origin yet is skipped and said so): fd-timed-pulse (PR 22c), fd-probe-pulse-script (spike P),
-# fd-camera-thread-27b (PR 26, 27a and 27b stacked: the camera thread), then FIELD_DAY_EXTRA. A merge that conflicts stops the script and leaves the folder for a human.
+# (FIELD_DAY_NO_CAMERA=1 leaves it out) fd-camera-thread-27b (PR 26, 27a and 27b stacked: the camera thread), then FIELD_DAY_EXTRA. A merge that conflicts stops the script and leaves the folder for a human.
 set -eu
 cd "$(dirname "$0")/.."
 PUSH=0
 for a in "$@"; do case "$a" in --push) PUSH=1;; *) echo "unknown option $a" >&2; exit 2;; esac; done
 BRANCH=fd-field-day
-BRANCHES="origin/fd-timed-pulse origin/fd-probe-pulse-script origin/fd-camera-thread-27b ${FIELD_DAY_EXTRA:-}"
+CAMERA="origin/fd-camera-thread-27b"
+[ "${FIELD_DAY_NO_CAMERA:-0}" = 1 ] && CAMERA=""   # until the camera-thread branch merges cleanly with main
+BRANCHES="origin/fd-timed-pulse origin/fd-probe-pulse-script $CAMERA ${FIELD_DAY_EXTRA:-}"
 WORK=".local/wt-field-day"
 
 git fetch -q origin
