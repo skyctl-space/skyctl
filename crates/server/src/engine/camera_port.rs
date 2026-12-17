@@ -6,8 +6,8 @@ pub(super) type CameraError = Error;
 
 /// The one way the engine reaches the open camera (PR 21 and 27a, the stage 1 plan section 3.3).
 ///
-/// Two implementations behind one set of methods. By default the camera sits in the port and every call runs on the engine thread. With
-/// `SKYCTL_CAMERA_THREAD=1` (`camera_thread.rs`) the camera lives on a thread of its own and the same calls run there, between two captures; what
+/// Two implementations behind one set of methods. By default (`camera_thread.rs`) the camera lives on a thread of its own and the calls run there,
+/// between two captures. With `SKYCTL_CAMERA_THREAD=0` the camera sits in the port and every call runs on the engine thread. With the thread, what
 /// the engine only reads (the region of interest, the binning, the read modes, the Bayer pattern) comes from a snapshot taken after every call that can
 /// change it. A method gives one owned value; a closed port answers like "no camera": `None`, an empty list, or an error.
 pub(super) struct CameraPort {

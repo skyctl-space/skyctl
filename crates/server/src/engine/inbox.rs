@@ -10,7 +10,7 @@ pub(super) enum Input {
     Request(Request),
     /// The camera answered: a frame, a timeout (the wait slice ended with no frame) or an error.
     Frame(Result<Frame, Error>),
-    /// A frame, a timeout or an error posted by camera thread `thread` (only with `SKYCTL_CAMERA_THREAD=1`): `classify` turns it into `Frame` or drops it.
+    /// A frame, a timeout or an error posted by camera thread `thread` (only with the camera thread): `classify` turns it into `Frame` or drops it.
     CameraFrame { thread: u64, result: Result<Frame, Error> },
     /// The wait ended with nothing: the polls run again.
     Tick,

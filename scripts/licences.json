@@ -69,6 +69,11 @@
       "source": "SkyCtl's own pin of skyview's sky data pack; the pack's data licences are in NOTICE.md, section Sky data (ADR 0072)"
     },
     {
+      "path": "vendor/skyview-manifest.json",
+      "licence": "MIT",
+      "source": "SkyCtl's own pin of skyview's code archive (the sky map component, MIT; its font is Bitstream Vera); the files are not in the repository, NOTICE.md, section skyview"
+    },
+    {
       "path": "vendor/zwo",
       "licence": "MIT",
       "source": "ZWO SDK headers and licence text (vendor/zwo/LICENSE-ZWO-SDK.txt); the libraries are in vendor/sdk-manifest.json"

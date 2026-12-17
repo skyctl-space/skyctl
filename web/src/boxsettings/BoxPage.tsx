@@ -28,6 +28,7 @@ export function BoxPage({ c }: { c: Ctx }) {
   const zone = useAction()
   const clock = useAction()
   const whyRec = useId()
+  const whySave = useId()
   const loaded = useAction()
   const change = useAction()
   const [pending, setPending] = useState<string | null>(null)
@@ -74,8 +75,9 @@ export function BoxPage({ c }: { c: Ctx }) {
         {(id) => <input id={id} value={name} maxLength={NAME_MAX} autoComplete="off" data-testid="box-name" onChange={(e) => { setName(e.target.value); setDirty(true); setSaved(false) }} />}
       </Field>
       {empty && <p className="hint-text gate-why" role="note">{t('setup.name_empty')}</p>}
+      {!empty && !dirty && !saved && <p className="hint-text gate-why" id={whySave} role="note">{t('settings.box_name_unchanged')}</p>}
       <div className="btnrow tight">
-        <button type="button" className="grow" data-testid="box-name-save" disabled={rename.busy || empty || !dirty} onClick={saveName}>{t('moretab.save')}</button>
+        <button type="button" className="grow" data-testid="box-name-save" disabled={rename.busy || empty || !dirty} aria-describedby={!empty && !dirty && !saved ? whySave : undefined} onClick={saveName}>{t('moretab.save')}</button>
         {dirty && <button type="button" data-testid="box-name-discard" onClick={() => { setName(box?.name ?? status?.box?.name ?? ''); setDirty(false) }}>{t('settings.box_discard')}</button>}
       </div>
       {saved && !dirty && <p className="hint-text" role="status" data-testid="box-name-saved">{t('moretab.saved')}</p>}

@@ -596,6 +596,16 @@ def last_error_line(root):
     return hits[-1][:300] if hits else ""
 
 
+def camera_path_line(root):
+    """The app's own words for where the camera runs (the camera thread or the engine thread), from the newest such line of the journal."""
+    try:
+        with open(os.path.join(root, "journal", "app-journal.txt"), errors="replace") as f:
+            hits = re.findall(r"camera path: [^\n]*", f.read())
+    except OSError:
+        return ""
+    return hits[-1][:200] if hits else ""
+
+
 def summary_text(root, note=""):
     """The short text of path (b): what a person pastes into a mail or an issue. Built from the files already written (so already redacted)."""
     status = _API_ANSWERS.get("/api/status")
@@ -620,6 +630,9 @@ def summary_text(root, note=""):
         f"last error in the app's log: {last_error_line(root) or 'none found'}",
         f"crashes the recorder caught: {crashes}",
     ]
+    path = camera_path_line(root)
+    if path:
+        lines.append(path)
     if note.strip():
         lines += ["", "what the person said was wrong:", note.strip()[:2000]]
     return redact_text("\n".join(lines) + "\n")

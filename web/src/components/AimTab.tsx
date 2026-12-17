@@ -9,6 +9,7 @@ import { isSun, noun, profileForTarget, profileOf, PROFILES } from '../profile'
 import { Term } from './Term'
 import { locate, SiteChoices } from './SiteHelp'
 import { SyncPanel } from './SyncPanel'
+import { azDeg } from './MountPosition'
 import { mountClockSummary, placeText, sendReason, spanWords, timeText } from '../mountclock'
 
 type Port = { path: string; label: string; driver?: string; model?: string }
@@ -488,8 +489,8 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
           {t('aimtab.you_are_on_the')}{' '}<b>{PROFILES.find((x) => x.id === prof)?.label}</b>{' '}{t('aimtab.profile_and_chose_name_switch', { name })}{' '}<b>{PROFILES.find((x) => x.id === offerSwitch)?.label}</b>{' '}{t('aimtab.so_the_words_and_the')}<div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('PUT', '/profile', { id: offerSwitch }))}>{t('aimtab.switch_to')}{' '}{PROFILES.find((x) => x.id === offerSwitch)?.label}</button></div>
         </div>
       )}
-      {alt != null && !planet && sky && <div className={below ? t('aimtab.gate_why_hint_text') : 'hint-text'} id={below ? 'why-goto-below' : undefined}>{t('aimtab.sun_now_altitude_altitude_deg', { altitude_deg: sky.altitude_deg.toFixed(1), azimuth_deg: sky.azimuth_deg.toFixed(0) })}{sky.altitude_deg < 0 ? t('aimtab.below_the_horizon_go_to') : ''}</div>}
-      {planet && <div className={below ? t('aimtab.gate_why_hint_text') : 'hint-text'} id={below ? 'why-goto-below' : undefined}>{t('aimtab.name_now_altitude_altitude_deg', { name: planet.name, altitude_deg: planet.altitude_deg.toFixed(1), azimuth_deg: planet.azimuth_deg.toFixed(0) })}{below ? t('aimtab.below_the_horizon_go_to') : ''}</div>}
+      {alt != null && !planet && sky && <div className={below ? t('aimtab.gate_why_hint_text') : 'hint-text'} id={below ? 'why-goto-below' : undefined}>{t('aimtab.sun_now_altitude_altitude_deg', { altitude_deg: sky.altitude_deg.toFixed(1), azimuth_deg: azDeg(sky.azimuth_deg) })}{sky.altitude_deg < 0 ? t('aimtab.below_the_horizon_go_to') : ''}</div>}
+      {planet && <div className={below ? t('aimtab.gate_why_hint_text') : 'hint-text'} id={below ? 'why-goto-below' : undefined}>{t('aimtab.name_now_altitude_altitude_deg', { name: planet.name, altitude_deg: planet.altitude_deg.toFixed(1), azimuth_deg: azDeg(planet.azimuth_deg) })}{below ? t('aimtab.below_the_horizon_go_to') : ''}</div>}
       <ErrorLine error={err} />
     </div>
   )
