@@ -298,7 +298,7 @@ impl Engine {
             | FocuserMove { .. } | FocuserHalt | FocuserSavePosition | AutofocusStart { .. } | AutofocusStop | SetEclipse { .. } | EclipseNext { .. }
             | PlateSolve { .. } | SolveCancel | SimSolveScale { .. } | SimSolveDelay { .. } | SolverSettings { .. } | SolverDownload { .. } | SetPowerOff { .. }
             | SetCoolerOffWhenDone { .. } | EclipseRehearsal { .. } | FocuserSettings { .. } | OpenCamera { .. } | SetControl { .. } | SetCooler { .. }
-            | SetSite { .. } | SetAutoSiteSync { .. } | SimCameraDrop | SimCameraSilent { .. } | SetSequenceResume { .. } | CancelSequenceResume
+            | SetSite { .. } | SetAutoSiteSync { .. } | SetGotoSpeed { .. } | SimCameraDrop | SimCameraSilent { .. } | SetSequenceResume { .. } | CancelSequenceResume
             | SimPower { .. } | SetPowerSettings { .. } | DebugState
             | CalibrationLibrary | DebugSnapshot | SetLostFrames { .. } | SetKeepCalibrationFrames { .. } | SetFlipRotation { .. } | SetRoi { .. }
             | SetBinning { .. } | SetReadMode { .. } | SetManualExposure { .. } | Expose | SaveLastExposure { .. } | SetSessionLog { .. } | CaptureProminence { .. }
@@ -544,6 +544,21 @@ impl Engine {
         self.sync_site_time_now(false)?;
         self.publish();
         Ok(json!({ "site_time": self.out.status.mount.as_ref().and_then(|m| m.site_time.clone()) }))
+    }
+    /// The Go to top speed of the open mount (issue #678): the driver judges it (a refusal is the answer), it is kept for this model of mount and
+    /// taken again when the mount connects. A Go to already running is not changed.
+    pub(super) fn cmd_set_goto_speed(&mut self, x: f64) -> Reply {
+        let key = self.mount_rate_key().ok_or_else(|| crate::msg::keyed("error.no_mount_connected", &[]))?;
+        {
+            let mut m = self.mnt.mount.port().ok_or_else(|| crate::msg::keyed("error.no_mount_connected", &[]))?;
+            m.set_goto_speed(x).map_err(|e| e.to_string())?;
+        }
+        let mut all = crate::config::read(self.storage.config_file()).get("mount_goto_speed").and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        all.insert(key, json!(x));
+        crate::config::set(self.storage.config_file(), "mount_goto_speed", serde_json::Value::Object(all))?;
+        self.event("mount_goto_speed", json!({ "x": x }));
+        self.publish();
+        Ok(json!({}))
     }
     pub(super) fn cmd_set_auto_site_sync(&mut self, enabled: bool) -> Reply {
         crate::config::set(self.storage.config_file(), "auto_sync_site_time", json!(enabled))?;
