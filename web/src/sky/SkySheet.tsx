@@ -13,6 +13,7 @@ import { closeSky, selectSky, useSkyRoute } from './route'
 import { GotoFoot, Why } from './GotoFoot'
 import { useMoreBelow } from './moreBelow'
 import { objectCard, ObjectAnswer, Problem, searchObjects, SkyObject, Visibility } from './skyApi'
+import { formatTime } from '../timeofday'
 
 /**
  * The Sky sheet without the map (milestone I3 of the sky plan): search, the object card, and a Go to that is shown greyed with its reason until the
@@ -43,7 +44,7 @@ const remember = (o: { id: string; name: string; kind: string }) => {
 
 function clock(unix: number | null | undefined, tz?: string): string {
   if (unix == null) return ''
-  const f = (zone?: string) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', timeZone: zone }).format(new Date(unix * 1000))
+  const f = (zone?: string) => formatTime(new Date(unix * 1000), { hour: '2-digit', minute: '2-digit', timeZone: zone })
   try { return f(tz) } catch { return f() }
 }
 const num = (v: number, digits = 0) => v.toFixed(digits)

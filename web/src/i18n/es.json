@@ -534,7 +534,7 @@
   "eclipsechecklist.good_to_about_a_minute": "Preciso hasta unos 3 segundos si el reloj y el lugar son correctos (la efeméride, comparada con los horarios publicados por la NASA para 2024 y 2027), no al segundo: para los horarios exactos usa una tabla publicada para tu lugar exacto.",
   "eclipsechecklist.greatest_eclipse": "Máximo del eclipse",
   "eclipsechecklist.last_contact": "Último contacto",
-  "eclipsechecklist.local_tz_d_d2_d3": "{local} ({tz}), {d}:{d2}:{d3} UTC",
+  "eclipsechecklist.local_tz_utc": "{local} ({tz}), {utc} UTC",
   "eclipsechecklist.looking": "Buscando…",
   "eclipsechecklist.next_eclipse_at_your_site": "Próximo eclipse en tu ubicación",
   "eclipsechecklist.no_eclipse_of_the_sun": "No hay ningún eclipse de Sol sobre el horizonte en tu ubicación en los próximos {searched_days} años.",
