@@ -168,6 +168,8 @@ impl Engine {
             ("late", None) => "Switched on after the meridian with no position recorded before it, so there is no flip this time. It acts at the next crossing.".to_string(),
             _ => String::new(),
         };
+        // at home or parked there is no side of the pier to be past or late for (ADR 0037): no sentence, so no warning
+        let message = if matches!(flip_stage, "late" | "waiting") && mins.is_some_and(|m| m <= 0.0) && !self.mount_side_can_be_judged() { String::new() } else { message };
         self.out.status.auto_flip = AutoFlipStatus {
             enabled: self.flip.auto.enabled, record_min: self.flip.auto.record_min, flip_min: self.flip.auto.flip_min,
             stage: flip_stage, message, clock: if self.flip.auto.enabled && mount_min.is_some() { "mount" } else { "sun" }, sun_min: if self.flip.auto.enabled { sun_min } else { None }, mount_min: if self.flip.auto.enabled { mount_min } else { None }, resume_pending: resume,

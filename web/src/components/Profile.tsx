@@ -24,7 +24,7 @@ export function ProfilePicker({ status }: { status: Status | null }) {
         </select>
         <button type="button" className="quiet" aria-expanded={what} aria-controls="profile-what" onClick={() => setWhat(!what)}>{t('profile.what_is_this')}</button>
       </div>
-      <p className="profile-short">{cur?.short}{setupLine(status) ? <> · <span aria-label={t('profile.optical_setup_in_use_status', { status: setupLine(status) })}>{t('profile.in_use_status', { status: setupLine(status) })}</span></> : null}</p>
+      <p className="profile-short">{cur?.short}{setupLine(status) && !status?.camera ? <> · <span aria-label={t('profile.optical_setup_in_use_status', { status: setupLine(status) })}>{t('profile.in_use_status', { status: setupLine(status) })}</span></> : null}</p>
       {what && (
         <p className="hint-text" id="profile-what">{t('profile.blurb_the_words_and_the', { blurb: cur?.blurb })}</p>
       )}

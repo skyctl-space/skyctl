@@ -272,7 +272,7 @@ test('the prominence recording with the coronagraph masks the disc in its lane o
 test('focus assist scores the image, falls when defocused and keeps a best marker', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Focus/ }).click()
-  await page.getByRole('switch', { name: 'Focus assist' }).check()
+  await page.getByRole('switch', { name: 'Show the score' }).check()
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).focus.history.length, { timeout: 15_000 }).toBeGreaterThan(1)
   const sharp = (await (await page.request.get('/api/status')).json()).focus.lucky
   await page.request.put('/api/camera/control', { data: { id: 'sim_defocus', value: 12 } })
@@ -280,7 +280,7 @@ test('focus assist scores the image, falls when defocused and keeps a best marke
   await expect(page.locator('.focus-score').getByText(/best \d/)).toBeVisible()
   await expect(page.getByRole('img', { name: /Focus score history/ })).toBeVisible()
   await page.request.put('/api/camera/control', { data: { id: 'sim_defocus', value: 0 } })
-  await page.getByRole('switch', { name: 'Focus assist' }).uncheck()
+  await page.getByRole('switch', { name: 'Show the score' }).uncheck()
 })
 
 test('focus assist on a planet scores the planet and falls when it is defocused', async ({ page }) => {
