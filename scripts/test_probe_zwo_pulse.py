@@ -107,7 +107,7 @@ class RunTests(unittest.TestCase):
     def test_a_mount_that_rounds_short_pulses_up_fails_the_hint(self):
         f = pz.FakeMount(rounds_up_to=400)
         p, rows = run(f, [50, 100], axes=("dec",))
-        self.assertIn("NOT all ratios", pz.summarise(rows))
+        self.assertIn("NOT all Dec ratios", pz.summarise(rows))
 
     def test_a_mount_that_ignores_short_pulses_is_reported_not_crashed(self):
         f = pz.FakeMount(ignores_below=100)
