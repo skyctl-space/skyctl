@@ -108,6 +108,8 @@ jobs:
         run: sh scripts/test-postinst-bind-migration.sh
       - name: The remote-access helper refuses every verb but its two and pins Tailscale's source to the supported systems (ADR 0069)
         run: sh scripts/test-skyctl-remote.sh
+      - name: The skyview pin (the fetch script refuses placeholders, a changed file and a changed archive; the pin script writes a manifest from a release)
+        run: bash scripts/test-fetch-skyview.sh
       - name: The MCP server for agents (against a mock Pi that serves the committed API description)
         run: python3 scripts/test_skyctl_mcp.py
       - name: The diagnostic collector (what it removes, that a bare machine still gives a bundle)
@@ -356,12 +358,19 @@ jobs:
         with:
           path: vendor/.cache/sky-pack
           key: sky-pack-${{ hashFiles('vendor/sky-pack-manifest.json') }}
+      - name: skyview component (cache keyed on the manifest)
+        uses: actions/cache@v4
+        with:
+          path: vendor/.cache/skyview
+          key: skyview-${{ hashFiles('vendor/skyview-manifest.json') }}
       - name: Build package
         env:
           # a pull request may build without the libraries while the vendor release does not exist yet; main and tags may not
           SKYCTL_VENDOR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
           # the same for the sky pack when its source cannot be reached (a pull request only; a pack that does not match its sha256 always fails)
           SKYCTL_SKY_PACK_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # the same for the skyview component when its release cannot be reached (exit 3); main and tags need it
+          SKYCTL_SKYVIEW_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh
       - name: The package carries ZWO's arm64 libraries and their licence
         run: |
@@ -418,12 +427,19 @@ jobs:
         with:
           path: vendor/.cache/sky-pack
           key: sky-pack-${{ hashFiles('vendor/sky-pack-manifest.json') }}
+      - name: skyview component (cache keyed on the manifest)
+        uses: actions/cache@v4
+        with:
+          path: vendor/.cache/skyview
+          key: skyview-${{ hashFiles('vendor/skyview-manifest.json') }}
       - name: Build package
         env:
           # a pull request may build without the libraries while the vendor release does not exist yet; main and tags may not
           SKYCTL_VENDOR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
           # the same for the sky pack when its source cannot be reached (a pull request only; a pack that does not match its sha256 always fails)
           SKYCTL_SKY_PACK_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # the same for the skyview component when its release cannot be reached (exit 3); main and tags need it
+          SKYCTL_SKYVIEW_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh --arch amd64
       - uses: actions/upload-artifact@v4
         with:
@@ -527,6 +543,25 @@ jobs:
           test -s /opt/skyctl/sky/pack/manifest.json
           test -s /opt/skyctl/sky/pack/objects.svo
           dpkg -L skyctl | grep -q "/opt/skyctl/sky/pack/licenses/CC-BY-SA-4.0-OpenNGC.txt"
+      - name: The skyview component ships in the package when the manifest is pinned, and the installed app serves it
+        run: |
+          if [ -e /opt/skyctl/sky/skyview/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
+            echo "::warning::package built WITHOUT the skyview component (pull request only: its release could not be reached); its checks are skipped"
+            exit 0
+          fi
+          # the manifest names the files: every one is installed, none other is
+          python3 - <<'PY'
+          import json, os, sys
+          m = json.load(open("vendor/skyview-manifest.json"))
+          if not m["released"]: sys.exit("the manifest is not pinned, yet the package has the component")
+          d = "/opt/skyctl/sky/skyview/" + m["version"]
+          want = sorted(f["path"] for f in m["files"])
+          got = sorted(os.listdir(d))
+          if want != got: sys.exit(f"installed {got}, the manifest pins {want}")
+          for f in m["files"]:
+              if os.path.getsize(os.path.join(d, f["path"])) != f["bytes"]: sys.exit(f["path"] + ": wrong size")
+          print("skyview", m["version"], "installed:", len(want), "files")
+          PY
       - name: Smoke test on the simulators, with the installed binary
         run: |
           scripts/smoke.sh /opt/skyctl/skyctl-server ./data-smoke | tee smoke.log

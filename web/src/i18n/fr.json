@@ -3,6 +3,8 @@
   "about.ephemeris": "Positions du Soleil et de la Lune : VSOP87 (Bretagnon et Francou 1988) et ELP2000-82B (Chapront-Touzé et Chapront 1983), tables numériques de l'IMCCE, Observatoire de Paris.",
   "about.formerly": "SkyCtl s'appelait RustFlare jusqu'à la version 0.24 (le même programme sous un autre nom).",
   "about.notices": "Les mentions et licences des bibliothèques fournies avec SkyCtl se trouvent dans /usr/share/doc/skyctl/ sur l'ordinateur.",
+  "about.skyview": "skyview {version}, la carte du ciel, © Les contributeurs de SkyCtl, licence MIT. Les données du ciel qu'il lit gardent leurs propres licences : étoiles de l'ESA Hipparcos et Tycho-2 (CC BY-NC 3.0 IGO, usage non commercial uniquement), objets du ciel profond d'OpenNGC (CC BY-SA 4.0), noms d'étoiles de l'UAI (CC BY 4.0).",
+  "about.skyview_no_version": "skyview, la carte du ciel, © Les contributeurs de SkyCtl, licence MIT. Les données du ciel qu'il lit gardent leurs propres licences : étoiles de l'ESA Hipparcos et Tycho-2 (CC BY-NC 3.0 IGO, usage non commercial uniquement), objets du ciel profond d'OpenNGC (CC BY-SA 4.0), noms d'étoiles de l'UAI (CC BY 4.0).",
   "about.touptek_sdk": "SDK ToupTek (libtoupcam), version {version}, © ToupTek, utilisé pour piloter les caméras ToupTek et compatibles.",
   "about.touptek_sdk_no_version": "SDK ToupTek (libtoupcam), © ToupTek, utilisé pour piloter les caméras ToupTek et compatibles.",
   "about.version": "SkyCtl {version}",
