@@ -183,6 +183,8 @@ pub struct Sky {
     dirs: Vec<PathBuf>,
     state: Mutex<PackState>,
     cache: Mutex<Cache>,
+    /// The person's own objects and lists (milestone I7). In memory only until `with_store` gives it a folder.
+    pub store: Arc<crate::skystore::SkyStore>,
 }
 
 impl Default for Sky {
@@ -199,7 +201,13 @@ impl Sky {
     }
 
     pub fn with_pool(dirs: Vec<PathBuf>, pool: SkyPool) -> Sky {
-        Sky { pool, dirs, state: Mutex::new(PackState::Untried), cache: Mutex::new(Cache { map: HashMap::new(), tick: 0 }) }
+        Sky { pool, dirs, state: Mutex::new(PackState::Untried), cache: Mutex::new(Cache { map: HashMap::new(), tick: 0 }), store: Arc::new(crate::skystore::SkyStore::memory()) }
+    }
+
+    /// The store that keeps the person's objects and lists (`<state>/sky`).
+    pub fn with_store(mut self, store: crate::skystore::SkyStore) -> Sky {
+        self.store = Arc::new(store);
+        self
     }
 
     /// The places a pack is looked for on a box: `SKYCTL_SKY_PACK`, the package's folder, and `sky/pack` in the state folder.
@@ -485,13 +493,14 @@ pub async fn objects(State(st): State<AppState>, Query(q): Query<HashMap<String,
         Ok(v) => v,
         Err(e) => return respond(Err(e), pack),
     };
-    let key = format!("obj|{}|{}|{}", text.to_lowercase(), kind.as_deref().unwrap_or(""), limit);
+    let key = format!("obj|{}|{}|{}|u{}", text.to_lowercase(), kind.as_deref().unwrap_or(""), limit, sky.store.objects_rev());
     let rec = recording(&st);
     let t_text = text.clone();
     let r = sky
         .run(key, TTL_SEARCH, rec, move |sky| {
             let cat = sky.catalogue()?;
-            let hits = cat.search(&t_text, kind.as_deref(), limit, &[]);
+            let users = crate::skystoreapi::as_sky_objects(&sky.store.objects().1);
+            let hits = cat.search(&t_text, kind.as_deref(), limit, &users);
             Ok(json!({
                 "q": t_text, "limit": limit,
                 "objects": hits.iter().map(|h| { let mut o = object_json(&h.object); o["match"] = json!(h.tier); o["copies_catalogue"] = json!(h.copies_catalogue); o }).collect::<Vec<_>>(),
@@ -516,8 +525,8 @@ pub async fn object(State(st): State<AppState>, Path(id): Path<String>, Query(q)
         if !["dso", "star", "body", "user"].contains(&scheme) || !id.contains(':') {
             return Err(bad("error.sky.bad_id", &[]));
         }
-        // a person's own objects are the sky store's (milestone I7): the id is reserved, and it is never read as a path or a file name
-        if scheme == "user" {
+        // a person's own object is looked up in the store's memory by a uuid it parsed: the id is never read as a path or a file name
+        if scheme == "user" && crate::skystore::user_uuid(&id["user:".len()..]).is_none() {
             return Err(SkyError::NotFound);
         }
         let t = p.time(now)?;
@@ -537,14 +546,29 @@ pub async fn object(State(st): State<AppState>, Path(id): Path<String>, Query(q)
     let tt = t.unwrap_or(now);
     let site_key = site.map_or("-".to_string(), |s| format!("{:.2},{:.2}", s.lat_deg, s.lon_east_deg));
     let night = site.map_or(0, |s| night_index(s, tt));
-    let key = format!("one|{id}|{site_key}|{limit}|{}|{night}", t.map_or("now".to_string(), |t| format!("{}", (t / 60.0).floor())));
+    let key = format!("one|{id}|{site_key}|{limit}|{}|{night}|u{}", t.map_or("now".to_string(), |t| format!("{}", (t / 60.0).floor())), if id.starts_with("user:") { sky.store.objects_rev() } else { 0 });
     let ttl = if t.is_some() { Duration::from_secs(u64::MAX / 4) } else { TTL_NOW };
     let rec = recording(&st);
     let r = sky
         .run(key, ttl, rec, move |sky| {
-            let cat = sky.catalogue()?;
-            let obj = cat.get(&id).ok_or(SkyError::NotFound)?;
+            let owned;
+            let held;
+            let copies;
+            let obj = if id.starts_with("user:") {
+                let u = sky.store.user_object(&id).ok_or(SkyError::NotFound)?;
+                // R6: marked when it copies a name of the catalogue (a box without the pack cannot say, and says no)
+                copies = sky.catalogue().map(|c| c.has_name(&u.name)).unwrap_or(false);
+                owned = crate::skystoreapi::as_sky_object(&u);
+                &owned
+            } else {
+                copies = false;
+                held = sky.catalogue()?;
+                held.get(&id).ok_or(SkyError::NotFound)?
+            };
             let mut out = json!({ "object": object_json(obj) });
+            if obj.source == skyctl_sky::catalogue::Source::User {
+                out["object"]["copies_catalogue"] = json!(copies);
+            }
             let target = match (obj.ra_hours, obj.dec_deg) {
                 (Some(ra), Some(dec)) => Some(Target::fixed(ra, dec)),
                 _ => body_target(&obj.name),

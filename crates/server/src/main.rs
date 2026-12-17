@@ -54,6 +54,8 @@ mod setups;
 mod sitehandshake;
 mod sitetime;
 mod skyapi;
+mod skystore;
+mod skystoreapi;
 mod gotoapi;
 mod stopwatch;
 #[cfg(test)]
@@ -171,7 +173,7 @@ async fn run() -> std::io::Result<()> {
     let tailnet = access.remote.clone();
     // the sky's own small pool and the pack (read once now, before any recording; a box without the pack says "no sky data yet")
     let mut opts = api::Options::from_env();
-    opts.sky = std::sync::Arc::new(skyapi::Sky::new(skyapi::Sky::default_dirs(&state_dir)));
+    opts.sky = std::sync::Arc::new(skyapi::Sky::new(skyapi::Sky::default_dirs(&state_dir)).with_store(skystore::SkyStore::open(&state_dir.join("sky"))));
     opts.sky.preload();
     let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts, access }, args.web_dir);
     let shutdown = async {
