@@ -1095,6 +1095,7 @@ impl Engine {
         self.cam.optics = o;
         self.sun.radius_samples.clear();
         self.sun.measured_radius = None;
+        self.sun.disc_radius = None;
         crate::config::set(self.storage.config_file(), "optics", serde_json::to_value(&self.cam.optics).unwrap_or_default())?;
         Ok(())
     }

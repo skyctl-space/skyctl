@@ -50,6 +50,8 @@ Two rules, and the lower of the two wins:
 
 The expected radius is the target's angular radius (the Sun's from the day of the year, 943 to 976 arcsec; the Moon's from its distance, about 880 to 1010) divided by the plate scale (206.265 x pixel size x binning / effective focal length). It is the prior for the fits and the gate for the model.
 
+**A whole disc says its own size.** The optics' value is only as good as the focal length typed in, and in an eclipse the fits see an arc that cannot tell the radius: at 1.7 percent too large (5 px on 300) the outline sat 5 to 16 px off the Sun through a simulated eclipse. So when the Limb tracker is started on a Sun wholly inside the frame, its radius is fitted freely (`whole_disc_radius`; used when within 5 percent of the optics') and that is the radius hint while the tracker runs. Not while the Moon is already across the Sun, and not when the disc is cut by the frame (there the optics' radius stays).
+
 ## 2. The Moon by day and through its phases (`locate_moon`)
 
 The Sun's detector assumes a black sky and a disc much brighter than it. The daylight Moon in a long lens breaks both (found on real frames, 2026-11-29: ASI533MC on a C11, the Moon 3512 px in radius in a 3008 px frame, the sky at 40 percent of the Moon's brightness on the red channel). So the Moon has its own detector, used for the `moon` profile only:
@@ -100,6 +102,8 @@ When the tracker fails for 2 s (a blink does not count; a tracker that has been 
 
 * **if it was guiding and the drift is known** (the guider's `DriftModel`: the Theil-Sen slope of position minus the motion the guider's own pulses caused, at least 20 samples over at least 60 s of good guiding, over a window of 10 minutes, capped at 6 px/s) it starts **dead reckoning**: the guider carries on with a virtual position = the last good position + the learned drift x the time + the motion of the pulses sent since. The sun model's outline follows the same estimate (`SunModel::set_position`), so it does not stand where the target was last seen while the target moves on;
 * otherwise the guider's pulses stop, guiding is paused with the calibration and the target held, and it **resumes by itself** when the tracker finds the target again (a lost tracker is re-seeded from a detection the model believes).
+
+A guide pulse ends when the guider is told the time, so **a frame the tracker cannot read still tells it** (before, a pulse in flight ran on until the tracker was declared lost, 2 s later, or 3 s after an exposure change: 20 px of movement in the simulated eclipse, the outline standing still under it).
 
 Dead reckoning gives up after **45 minutes** (it was 15; see the darkness rule in section 4), or when the pulses have moved the picture by more than **twice the radius (at least 300 px)**, or when the mount stops tracking. *Why those numbers:* a total solar eclipse hides the Sun for up to 7.5 minutes and the guider has to carry through it; the drift is steady for that long (it is the mount's), so the error grows slowly (a learned drift wrong by 0.1 px/s is 45 px after 7.5 minutes). The old limit of 300 px of pulses would have cut guiding off after five minutes at a drift of a pixel a second, which a fine plate scale can show; a limit in units of the target's size does not depend on the scale. The limit is **not** a confidence measure; it is a safety stop.
 
