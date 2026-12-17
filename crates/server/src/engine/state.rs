@@ -276,7 +276,7 @@ pub(super) struct CalLibrary {
 }
 
 pub(super) struct CameraUnit {
-    pub(super) drivers: Vec<Box<dyn CameraDriver>>,
+    pub(super) drivers: Vec<Arc<dyn CameraDriver>>,
     pub(super) camera: CameraPort,
     pub(super) sky: SimSky,
     /// Control values to re-apply when each camera is opened, keyed `driver/id`; written back lazily.

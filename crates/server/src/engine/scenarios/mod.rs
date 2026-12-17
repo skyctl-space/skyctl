@@ -8,6 +8,7 @@
 //! `RECORD_GOLDENS=1 cargo test -p skyctl-server scenarios` rewrites the files; a changed golden needs a stated reason in the pull request.
 
 mod api_shapes;
+mod camera_thread;
 mod cases;
 mod harness;
 mod ledger;

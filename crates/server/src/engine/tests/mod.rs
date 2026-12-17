@@ -38,3 +38,5 @@ mod power_on_doubt_tests;
 mod rate_known_tests;
 #[cfg(test)]
 mod publish_tests;
+
+mod camera_thread_tests;
