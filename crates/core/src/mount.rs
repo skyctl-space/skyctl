@@ -59,6 +59,19 @@ pub enum ParkState {
     Parked,
 }
 
+/// The Go to speed setting of a mount (a multiple of sidereal, 0 is the board's own top speed).
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct GotoSpeed {
+    /// The speed in force now.
+    pub x: f64,
+    /// The driver's default for this board.
+    pub default: f64,
+    /// The cap: a Go to is never asked for more.
+    pub max: f64,
+    /// Whether the driver sends the speed to the board at all (false: the board's command set has no such argument in use here).
+    pub applies: bool,
+}
+
 /// What the mount itself says it is doing. Fields are `None` when the driver cannot tell. The mount can be
 /// changed from outside (its own buttons, another app), so this is read back, never assumed.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
@@ -169,6 +182,10 @@ pub trait Mount: Send {
     /// The manual slew speeds this mount offers, as multiples of the sidereal rate in ascending order; the UI builds its speed list from this
     /// (mounts differ: a speed one mount has another has not). Empty: the driver does not say.
     fn slew_speeds(&self) -> Vec<f64> { Vec::new() }
+    /// The Go to speed setting of this mount, when it has one (Sky-Watcher): see [`GotoSpeed`]. `None`: the mount sets its own Go to speed.
+    fn goto_speed(&self) -> Option<GotoSpeed> { None }
+    /// Sets the Go to top speed, as a multiple of sidereal (0: the board's own, where the driver allows it). Refused above the driver's cap.
+    fn set_goto_speed(&mut self, _x: f64) -> Result<()> { Err(crate::Error::Unsupported("go to speed".into())) }
     /// Whether `search_home` exists on this mount.
     fn can_search_home(&self) -> bool { false }
     /// Finds the mechanical zero (home) position with the mount's homing sensors and makes it the new zero. Moves the mount, and is not the same

@@ -58,6 +58,7 @@ impl MountPort<'_> {
     pub(super) fn go_home(&mut self) -> Result<(), MountError> { self.m.go_home() }
     pub(super) fn can_search_home(&self) -> bool { self.m.can_search_home() }
     pub(super) fn search_home(&mut self) -> Result<(), MountError> { self.m.search_home() }
+    pub(super) fn set_goto_speed(&mut self, x: f64) -> Result<(), MountError> { self.m.set_goto_speed(x) }
     pub(super) fn equatorial(&mut self) -> Result<Option<(f64, f64)>, MountError> { self.m.equatorial() }
     pub(super) fn state(&mut self) -> Result<MountState, MountError> { self.m.state() }
     pub(super) fn set_site_time(&mut self, st: &SiteTime) -> Result<(), MountError> { self.m.set_site_time(st) }
@@ -83,6 +84,7 @@ impl MountReader<'_> {
     pub(super) fn link(&self) -> Option<skyctl_core::LinkInfo> { self.m.link() }
     pub(super) fn pulses_stuck(&self) -> u32 { self.m.pulses_stuck() }
     pub(super) fn slew_speeds(&self) -> Vec<f64> { self.m.slew_speeds() }
+    pub(super) fn goto_speed(&self) -> Option<skyctl_core::GotoSpeed> { self.m.goto_speed() }
     pub(super) fn can_search_home(&self) -> bool { self.m.can_search_home() }
     pub(super) fn can_sync(&self) -> bool { self.m.can_sync() }
     pub(super) fn can_set_site_time(&self) -> bool { self.m.can_set_site_time() }

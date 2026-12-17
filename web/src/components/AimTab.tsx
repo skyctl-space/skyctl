@@ -321,6 +321,33 @@ function saveMyLocation(run: (f: () => Promise<unknown>) => unknown) {
   void run(async () => { const p = await locate(); await api('PUT', '/site', p) })
 }
 
+/** The Go to top speed of a Sky-Watcher mount (issue #678). Always shown; greyed with its reason where it does not apply (ADR 0021). Nothing moves. */
+const GOTO_CHOICES = [16, 64, 128, 200, 400, 800]
+function GotoSpeed({ status }: { status: Status }) {
+  const { err, busy, run } = useAction()
+  const g = status.mount?.goto_speed
+  const word = (x: number) => (x === 0 ? t('aimtab.goto_speed_own') : t('aimtab.goto_speed_x', { x }))
+  const reason = !g ? t('aimtab.goto_speed_no') : !g.applies ? t('aimtab.goto_speed_classic') : status.capture.state !== 'idle' ? t('aimtab.not_while_recording') : null
+  const choices = g ? [...(g.default === 0 ? [0] : []), ...GOTO_CHOICES.filter((x) => x <= g.max), ...(GOTO_CHOICES.includes(g.x) || g.x === 0 ? [] : [g.x])].sort((a, b) => a - b) : []
+  return (
+    <Disclosure title={t('aimtab.goto_speed_title')} summary={g ? word(g.x) : t('aimtab.goto_speed_none')}>
+      <div className="mountclock">
+        <label className="field">
+          <span>{t('aimtab.goto_speed_title')}</span>
+          <select value={g?.x ?? ''} disabled={busy || !!reason} aria-describedby={reason ? 'why-gotospeed' : undefined}
+            onChange={(e) => run(() => api('PUT', '/mount/goto-speed', { x: Number(e.target.value) }))}>
+            {!g && <option value="">{t('aimtab.goto_speed_none')}</option>}
+            {choices.map((x) => <option key={x} value={x}>{word(x)}{x === g?.default ? ` (${t('aimtab.goto_speed_default')})` : ''}</option>)}
+          </select>
+        </label>
+        {reason && <div className="gate-why hint-text" id="why-gotospeed">{reason}</div>}
+        <p className="hint-text">{t('aimtab.goto_speed_hint')}</p>
+        <ErrorLine error={err} />
+      </div>
+    </Disclosure>
+  )
+}
+
 /** What the mount itself holds as its site and time, next to the Pi's, and a button that sends the Pi's (nothing moves). */
 function MountClock({ status, focus, onOpen }: { status: Status; focus?: { id: string; nonce: number } | null; /** tells the notes sheet whether this section is open, so it does not offer a second Send */ onOpen?: (open: boolean) => void }) {
   const { err, busy, run } = useAction()
@@ -531,6 +558,7 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
       <PointingOffset status={status} />
       <SyncPanel status={status} disabled={parked || !!status.goto} />
       <MountClock status={status} focus={focus} onOpen={onClockOpen} />
+      <GotoSpeed status={status} />
       <Disclosure tour="flip" title={t('aimtab.meridian_flip')} summary={flipSummary(status)}>
         <MeridianFlip status={status} />
       </Disclosure>
