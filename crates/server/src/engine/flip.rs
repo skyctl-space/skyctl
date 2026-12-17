@@ -441,6 +441,7 @@ impl Engine {
                     let elapsed_s = fs.started.elapsed().as_secs_f64();
                     fs.giving_up = Some(txt);
                     let Some(mut m) = self.mnt.mount.port() else { return self.finish_flip("the mount disconnected during the search".into(), None) };
+                    self.mnt.intent.begin("flip_search", true); // a move of the search, written down before it is sent (intent.rs)
                     if let Err(e) = m.goto_equatorial(sent.0, sent.1) { log::warn!("the flip's search could not send the mount back to the aim: {e}"); }
                     self.mnt.tracking = false;
                     fs.moved = false;
@@ -476,6 +477,7 @@ impl Engine {
                     None => {
                         // the first look
                         let (ra, dec) = at(&fs.steps, 0);
+                        self.mnt.intent.begin("flip_search", true); // a move of the search, written down before it is sent (intent.rs)
                         if let Err(e) = m.goto_equatorial(ra, dec) {
                             f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                             return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
@@ -545,12 +547,14 @@ impl Engine {
                                 if i + 1 >= n {
                                     f.searched = Some(json!({ "looks": n, "of": n, "found": null, "sighted": fs.sighted }));
                                     f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
+                                    self.mnt.intent.begin("flip_search", true); // a move of the search, written down before it is sent (intent.rs)
                                     let _ = m.goto_equatorial(sent.0, sent.1);
                                     self.event("flip_search_exhausted", json!({ "looks": n, "radius_deg": crate::pointing::SEARCH_RADIUS_DEG, "sighted": fs.sighted }));
                                     let key = if fs.sighted { "flip.search_sighted_not_placed" } else { "flip.search_not_found" };
                                     return self.finish_flip(crate::msg::render(key, &[("noun", noun_term.clone()), ("looks", n.to_string()), ("n", n.to_string())]), None);
                                 }
                                 let (ra, dec) = at(&fs.steps, i + 1);
+                                self.mnt.intent.begin("flip_search", true); // a move of the search, written down before it is sent (intent.rs)
                                 if let Err(e) = m.goto_equatorial(ra, dec) {
                                     f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
                                     return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);

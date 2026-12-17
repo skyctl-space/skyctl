@@ -11,6 +11,7 @@ mod api_shapes;
 mod cases;
 mod harness;
 mod ledger;
+mod motion_intent;
 mod mount_stop;
 mod pointing_reset;
 mod refusals;
