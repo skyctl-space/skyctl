@@ -289,7 +289,7 @@ impl Engine {
     pub(super) fn touches_mount(cmd: &Command) -> bool {
         use Command::*;
         match cmd {
-            MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountGoto { .. } | ConnectMount { .. }
+            MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
             | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. }
             | StartTracking { .. } | StopTracking | Calibrate | StartGuiding { .. } | StopGuiding | SetAutoFlip { .. } | CaptureStop | CloseCamera => true,
             ListCameras | ListFilterWheels | OpenFilterWheel { .. } | CloseFilterWheel | FilterWheelSelect { .. } | FilterWheelSettings { .. } | ListRotators
