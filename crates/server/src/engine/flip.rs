@@ -404,7 +404,7 @@ impl Engine {
                                 None => self.finish_flip(format!("the mount {} but there is no guiding calibration: frame the {} by hand and calibrate", if rotated { "turned over" } else { "did not turn over" }, noun), None),
                                 Some(cal) => {
                                     self.out.status.guiding.target = Some((target.x, target.y));
-                                    self.guide.state = GuideState::Guiding(Guider::new(target, cal, gp));
+                                    self.guide.state = GuideState::Guiding(SolarGuider::boxed(target, cal, gp));
                                     self.guide.drift_model.clear();
                                     self.guide.dead = None;
                                     f.phase = "centring";
@@ -575,7 +575,7 @@ impl Engine {
                         let (Some(cal), Some((t, _))) = (self.guide.calibration, f.centre) else { return self.finish_flip("recalibrated, but the target is unknown".into(), None) };
                         let target = Vec2::new(t.0, t.1);
                         self.out.status.guiding.target = Some(t);
-                        self.guide.state = GuideState::Guiding(Guider::new(target, cal, gp));
+                        self.guide.state = GuideState::Guiding(SolarGuider::boxed(target, cal, gp));
                         self.guide.drift_model.clear();
                         self.guide.dead = None;
                         f.good_since = None;

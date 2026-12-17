@@ -49,10 +49,62 @@ impl Pulse {
     }
 }
 
+/// The guiding algorithm as the engine uses it (PR 22, the provisional trait of the plan's section 3.5; named `GuideAlgorithm` because `Guider` is
+/// the solar guider's own type in `skyctl_tracking`). It is in the server crate and not frozen until a second implementation exists (a star guider,
+/// stage 2). The engine asks only these questions and gives only these inputs: a measured position, the time, the order to judge, and the
+/// context it reads from outside (hold, sparse, drift). `SolarGuider` is the one implementation, an adapter over `skyctl_tracking::Guider`.
+pub(super) trait GuideAlgorithm {
+    /// Where the guider keeps the target, and what it has applied so far.
+    fn target(&self) -> Vec2;
+    fn applied(&self) -> Vec2;
+    fn filtered_error(&self) -> Option<Vec2>;
+    fn divergence_state(&self) -> (u32, Option<f64>, usize);
+    fn diverged(&self) -> bool;
+    /// The inputs of one turn: a measured position, only the time, or the order to judge what was collected.
+    fn step(&mut self, now: Instant, pos: Vec2) -> Option<GuideCommand>;
+    fn tick(&mut self, now: Instant) -> Option<GuideCommand>;
+    fn judge_now(&mut self, now: Instant) -> Option<GuideCommand>;
+    /// What the engine says about the setting: holding for a burst (with a time budget), sparse measurements, the mount's own drift.
+    fn set_hold(&mut self, hold: bool, budget: Option<Duration>);
+    fn set_sparse(&mut self, sparse: bool);
+    fn set_drift(&mut self, drift: Option<Vec2>);
+    fn reset_samples(&mut self);
+    /// The rest of a pulse just started, for a mount that takes its length in the command.
+    fn pulse_remaining(&self, now: Instant) -> Option<Duration>;
+    /// What the guider did by itself, for the journal (taken once).
+    fn take_boosts(&mut self) -> Vec<skyctl_tracking::guiding::GuideBoost>;
+    fn take_backoffs(&mut self) -> Vec<skyctl_tracking::guiding::GuideBackoff>;
+}
+
+/// The solar guider behind the trait: every method is the call the engine made on `skyctl_tracking::Guider`.
+pub(super) struct SolarGuider(Guider);
+
+impl SolarGuider {
+    pub(super) fn boxed(target: Vec2, cal: Calibration, params: GuideParams) -> Box<dyn GuideAlgorithm + Send> { Box::new(SolarGuider(Guider::new(target, cal, params))) }
+}
+
+impl GuideAlgorithm for SolarGuider {
+    fn target(&self) -> Vec2 { self.0.target }
+    fn applied(&self) -> Vec2 { self.0.applied() }
+    fn filtered_error(&self) -> Option<Vec2> { self.0.filtered_error() }
+    fn divergence_state(&self) -> (u32, Option<f64>, usize) { self.0.divergence_state() }
+    fn diverged(&self) -> bool { self.0.diverged() }
+    fn step(&mut self, now: Instant, pos: Vec2) -> Option<GuideCommand> { self.0.step(now, pos) }
+    fn tick(&mut self, now: Instant) -> Option<GuideCommand> { self.0.tick(now) }
+    fn judge_now(&mut self, now: Instant) -> Option<GuideCommand> { self.0.judge_now(now) }
+    fn set_hold(&mut self, hold: bool, budget: Option<Duration>) { self.0.set_hold(hold, budget) }
+    fn set_sparse(&mut self, sparse: bool) { self.0.set_sparse(sparse) }
+    fn set_drift(&mut self, drift: Option<Vec2>) { self.0.set_drift(drift) }
+    fn reset_samples(&mut self) { self.0.reset_samples() }
+    fn pulse_remaining(&self, now: Instant) -> Option<Duration> { self.0.pulse_remaining(now) }
+    fn take_boosts(&mut self) -> Vec<skyctl_tracking::guiding::GuideBoost> { self.0.take_boosts() }
+    fn take_backoffs(&mut self) -> Vec<skyctl_tracking::guiding::GuideBackoff> { self.0.take_backoffs() }
+}
+
 pub(super) enum GuideState {
     Off,
     Calibrating(Calibrator),
-    Guiding(Guider),
+    Guiding(Box<dyn GuideAlgorithm + Send>),
 }
 
 /// The guider's dead band floor on the Planets profile, in arcseconds (the Sun's is 2.5): offsets below it are left alone.
@@ -270,7 +322,7 @@ impl Engine {
                         self.guide.gdiag.position(now, pos);
                         cmd = g.step(now, pos);
                         // show the averaged offset the guider acts on (the instantaneous one is mostly seeing)
-                        self.out.status.guiding.error_px = Some(g.filtered_error().map_or((g.target - pos).len(), |e| e.len()));
+                        self.out.status.guiding.error_px = Some(g.filtered_error().map_or((g.target() - pos).len(), |e| e.len()));
                     }
                     GuideInput::Tick => cmd = g.tick(now),
                     GuideInput::Judge => {
@@ -342,7 +394,7 @@ impl Engine {
         }
         if diverged {
             let (growing, last_len, trend) = if let GuideState::Guiding(g) = &self.guide.state { g.divergence_state() } else { (0, None, 0) };
-            let (target, offset) = if let GuideState::Guiding(g) = &self.guide.state { (Some([g.target.x, g.target.y]), g.filtered_error().map(|e| [e.x, e.y])) } else { (None, None) };
+            let (target, offset) = if let GuideState::Guiding(g) = &self.guide.state { (Some([g.target().x, g.target().y]), g.filtered_error().map(|e| [e.x, e.y])) } else { (None, None) };
             let cal = self.guide.calibration.map(|c| json!({ "primary_dir": [c.primary_dir.x, c.primary_dir.y], "secondary_dir": [c.secondary_dir.x, c.secondary_dir.y], "rate": c.rate }));
             self.event("guiding_diverged", json!({ "growing_judgements": growing, "last_offset_px": last_len, "trend_corrections": trend, "target": target, "offset_px": offset,
                 "last_position": self.out.status.tracking.as_ref().map(|t| [t.x, t.y]), "deadband_px": self.guide.params.deadband_px, "calibration": cal,
@@ -369,7 +421,7 @@ impl Engine {
                 if let (GuideState::Guiding(g), Some(cal), Some(d)) = (&self.guide.state, self.guide.calibration, pulse_for) {
                     let secs = d.as_secs_f64();
                     let expected = cal.primary_dir * (cal.rate[0] * c.primary * secs) + cal.secondary_dir * (cal.rate[1] * c.secondary * secs);
-                    let (offset, target) = (g.filtered_error(), g.target);
+                    let (offset, target) = (g.filtered_error(), g.target());
                     let q = self.guide_quality();
                     let ev = self.guide.gdiag.correction(now, c.primary, c.secondary, d, expected, offset, target, q);
                     self.event("guide_correction", ev);
@@ -491,5 +543,33 @@ impl Engine {
             return Err(crate::msg::keyed("error.already_calibrating_guiding", &[]));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The trait is only a pipe: the same positions at the same times give the same pulses (and the same errors, targets and divergence) through
+    /// `SolarGuider` as through `skyctl_tracking::Guider` itself.
+    #[test]
+    fn the_solar_guider_behind_the_trait_gives_the_pulses_of_the_guider_itself() {
+        let cal = Calibration::from_motion(Vec2::new(1.0, 0.0), Vec2::new(0.0, 1.0), 4.0, 2.0).expect("a calibration");
+        let target = Vec2::new(500.0, 400.0);
+        let (mut bare, mut boxed) = (Guider::new(target, cal, GuideParams::default()), SolarGuider::boxed(target, cal, GuideParams::default()));
+        assert_eq!(boxed.target(), bare.target);
+        let t0 = Instant::now();
+        let mut pulses = 0;
+        for i in 0..400u32 {
+            let now = t0 + Duration::from_millis(250 * i as u64);
+            let pos = target + Vec2::new(6.0 * ((i as f64) * 0.05).sin() + 0.02 * i as f64, 4.0 * ((i as f64) * 0.03).cos() - 3.0);
+            let (a, b) = if i % 5 == 4 { (bare.tick(now), boxed.tick(now)) } else { (bare.step(now, pos), boxed.step(now, pos)) };
+            assert_eq!(a, b, "turn {i}");
+            assert_eq!(bare.filtered_error(), boxed.filtered_error(), "turn {i}");
+            assert_eq!((bare.diverged(), bare.pulse_remaining(now)), (boxed.diverged(), boxed.pulse_remaining(now)), "turn {i}");
+            if a.is_some_and(|c| c != GuideCommand::STOP) { pulses += 1 }
+        }
+        assert!(pulses > 5, "the loop made corrections ({pulses})");
+        assert_eq!(bare.applied(), boxed.applied());
     }
 }

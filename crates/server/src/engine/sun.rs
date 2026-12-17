@@ -140,7 +140,7 @@ impl Engine {
                         log::info!("tracking found again: guiding resumed");
                         self.event("guiding_resumed", json!({ "target": [target.x, target.y] }));
                         self.out.status.guiding.target = Some((target.x, target.y));
-                        self.guide.state = GuideState::Guiding(Guider::new(target, cal, self.effective_guide_params()));
+                        self.guide.state = GuideState::Guiding(SolarGuider::boxed(target, cal, self.effective_guide_params()));
                         self.guide.drift_model.clear();
                         self.guide.dead = None;
                         self.out.status.error = None;
@@ -194,7 +194,7 @@ impl Engine {
                     ts.lost = true;
                 }
                 if first {
-                    let held = match (&self.guide.state, self.guide.calibration) { (GuideState::Guiding(g), Some(c)) => Some((g.target, c)), _ => None };
+                    let held = match (&self.guide.state, self.guide.calibration) { (GuideState::Guiding(g), Some(c)) => Some((g.target(), c)), _ => None };
                     let drift = self.guide.drift_model.drift();
                     log::warn!("tracking lost: {why}");
                     self.guide.gdiag.tracking(now, false);
@@ -226,7 +226,7 @@ impl Engine {
     pub(super) fn dead_reckon(&mut self, now: Instant) {
         let Some(dr) = self.guide.dead.as_ref() else { return };
         let GuideState::Guiding(g) = &self.guide.state else { self.guide.dead = None; return };
-        let (applied, target) = (g.applied(), g.target);
+        let (applied, target) = (g.applied(), g.target());
         // How long a guess may go on: the guider hands over below a quarter of the light, which in a total solar eclipse is about 12 minutes before
         // totality, then up to 7.5 minutes of totality and about 12 of egress: 45 minutes with a margin (it was 15). A total solar eclipse hides the
         // Sun for up to 7.5 minutes, and the guider must carry it through. The learned
