@@ -189,6 +189,7 @@ pub mod test_support {
     use skyctl_core::{Axis, Mount, MountState, RadPerSec, Result, SlewSpeed, TrackingRate};
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
+    use std::time::Instant;
 
     /// What the mock mount does and what it was told.
     #[derive(Default)]
@@ -205,8 +206,15 @@ pub mod test_support {
         pub slews: u32,
         /// The mock refuses every zero-speed slew command with an error.
         pub fail_zero: bool,
+        /// The mount refuses every move (a non-zero slew) with an error.
+        pub fail_slew: bool,
+        /// The mock can search home (off by default: the status says `can_search_home`, and goldens pin it).
+        pub can_search_home: bool,
         /// The mock refuses every full stop (`stop`) with an error, and does not obey it.
         pub fail_stop: bool,
+        /// The mock can sync (off by default, the status says `can_sync` and goldens pin it), and every call that reaches it is logged with its time.
+        pub can_sync: bool,
+        pub calls: Vec<(&'static str, Instant)>,
     }
 
     pub struct Stubborn(pub Arc<Mutex<Script>>);
@@ -222,9 +230,19 @@ pub mod test_support {
         }
     }
 
+    impl Stubborn {
+        fn log(&self, what: &'static str) { self.0.lock().unwrap().calls.push((what, Instant::now())); }
+    }
+
     impl Mount for Stubborn {
         fn info(&self) -> String { "Mock HAE69C".into() }
+        fn can_sync(&self) -> bool { self.0.lock().unwrap().can_sync }
+        fn sync_equatorial(&mut self, _ra_hours: f64, _dec_deg: f64) -> Result<()> { self.log("sync_equatorial"); Ok(()) }
+        fn equatorial(&mut self) -> Result<Option<(f64, f64)>> { self.log("equatorial"); Ok(None) }
+        fn set_site_time(&mut self, _st: &skyctl_core::SiteTime) -> Result<()> { self.log("set_site_time"); Ok(()) }
+        fn pulse_watch(&mut self, _now: Instant) -> Vec<skyctl_core::MountNote> { self.log("pulse_watch"); Vec::new() }
         fn state(&mut self) -> Result<MountState> {
+            self.log("state");
             Ok(MountState { tracking: Some(true), slewing: Some(self.0.lock().unwrap().slewing), ..Default::default() })
         }
         fn set_tracking(&mut self, _enabled: bool) -> Result<()> { Ok(()) }
@@ -243,6 +261,7 @@ pub mod test_support {
                 self.0.lock().unwrap().stops += 1;
                 self.obey();
             } else {
+                if self.0.lock().unwrap().fail_slew { return Err(skyctl_core::Error::Mount("the mount refused".into())); }
                 let mut s = self.0.lock().unwrap();
                 s.slewing = true;
                 s.slews += 1;
@@ -251,6 +270,8 @@ pub mod test_support {
             Ok(())
         }
         fn slewing_speed_supported(&self, _speed: RadPerSec) -> bool { true }
+        fn can_search_home(&self) -> bool { self.0.lock().unwrap().can_search_home }
+        fn search_home(&mut self) -> Result<()> { Ok(()) }
         fn stop(&mut self) -> Result<()> {
             self.0.lock().unwrap().stops += 1;
             if self.0.lock().unwrap().fail_stop { return Err(skyctl_core::Error::Mount("the mount did not answer".into())); }

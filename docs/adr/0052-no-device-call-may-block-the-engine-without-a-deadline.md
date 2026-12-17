@@ -37,3 +37,27 @@ A new driver follows the rule: open a serial port through `rustflare_core::seria
 - No watchdog that restarts the engine or the process. A restart can end a recording; whether to do it is the owner's.
 - No abandoned-thread wrapper around the vendor calls (see above).
 - A read that gets a byte every few hundred milliseconds for ever is still bounded only per byte; no device does that, and the drivers' answers have a length limit.
+
+## Addendum (Proposed, 2026-12-17): a move of ours is written down before it starts
+
+"No watchdog that restarts the engine" above stays the rule for solar and attended use. If a restart is ever allowed (deep-sky mode, an unattended sequence: the owner's choice of 2026-12-14), the mount must be safe first, and ADR 0030 says to send nothing to a mount that moves with nothing of ours active, which a restart makes true of a move we started. So, as built in PR 28 (`engine/intent.rs`):
+
+- A move of ours is written to `motion-intent.json` in the box's own state folder BEFORE its command is sent, by a small writer thread (the engine never waits for the disk; a write that has not landed or failed is "unknown", said once as `motion_intent_write_failed`). A kill in the few milliseconds before the write lands is not covered.
+- The record is cleared when OUR STOP IS SENT (the stop's confirmation stays ADR 0030's separate mechanism), and, for a bounded move, when the mount has finished.
+- At the first mount a start-up takes over, a CONTINUOUS record (the pad) of the same mount means the move was ours: our stop is sent and confirmed inside ADR 0030's window (`motion_intent_recovered`). No record, or a record of another mount, changes nothing: "not ours, send nothing" stands.
+- BOUNDED moves (Go to, its second look, the flip and its search steps, Home, Search home) are written and cleared the same way, but a start-up that finds one only reports it (`motion_intent_bounded_found`). Watching it to its expected end and then stopping a mount that someone may have taken over meanwhile bends ADR 0030; it needs its own decision and a window, and is a later pull request.
+
+## Addendum (Proposed, 2026-12-17): what a start-up does to a bounded move
+
+The addendum above leaves one thing open: a start-up that finds the record of a BOUNDED move (a Go to, the second look of a Go to to a planet or the Moon, the flip and the steps of its search, Home, Search home; `motion_intent_bounded_found`). Today it only reports it and sends nothing. The plan's first idea, "watch it to its expected end plus 30 s, then stop it", sends a stop minutes after a restart to a mount that someone may have taken over meanwhile (a hand controller, ASIAIR): that bends ADR 0030's rule "a mount that moves with nothing of ours active gets nothing sent". This addendum gives that bend a window, so it is decided and bounded instead of open-ended. Proposed for the owner; nothing is built (issue #662).
+
+**The rule proposed.**
+
+1. **A bounded move has a latest end.** The engine already gives up on each: a Go to after 300 s, the flip after 1500 s, Home 60 s and Search home 120 s (the pad window each sets). The record keeps the time it was written (`since_unix`) and its kind; the latest end is `since + limit`, and the stop window is `since + limit + 30 s`.
+2. **A start-up after the stop window sends nothing.** The move is over whatever it was, and a mount that moves later is not ours: the record is cleared and `motion_intent_bounded_found` says it was stale. This is what keeps the bend bounded: a record can never stop a mount more than `limit + 30 s` after the move began.
+3. **A start-up inside the window of the same mount watches, then stops, and only a mount that is still moving.** If the mount reports `slewing` at the end of the move's own limit (`since + limit`), the move is taken to be ours (it has run longer than the engine ever lets one run) and our stop is sent and confirmed as ADR 0030 says (`motion_intent_recovered`, kind recorded). If the mount is not slewing, the record is cleared and nothing is sent. If it stops by itself earlier, the same.
+4. **Attended use does not change.** In solar and attended use the engine does not restart by itself (above), so only a crash or a kill reaches this rule; the owner may prefer to send nothing there. The proposal is therefore to ENABLE the rule only for a restart the engine's own watchdog makes while an unattended sequence runs (the deep-sky mode of the owner's choice of 2026-12-14), and to keep "report and send nothing" otherwise. A setting would carry the choice; its default is "send nothing".
+
+**What it costs.** A move someone else started within the window (a hand controller that slews right after a restart) can be stopped once, at the end of the window, if it is still running then; nothing later. A stop sent to a mount that has already stopped does nothing. The first mount that is taken over after a start decides; a mount of another model is never touched (the record names it).
+
+**Decide before building:** whether a stop at the end of the window is acceptable at all for attended use (rule 4); the margin (30 s) and whether the limits above are the right ones; whether Home and Search home belong in the rule (a stop during a search for home may leave the mount away from its sensor). Tests, when built: simulated kills during a Go to and a flip with the start-up inside and after the window, a mount that moves because a person moves it (it is stopped only inside the window and only once), and a mount that stopped by itself.

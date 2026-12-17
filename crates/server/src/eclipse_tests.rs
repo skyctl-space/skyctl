@@ -1319,3 +1319,108 @@ async fn guiding_writes_each_correction_and_what_the_picture_did_about_it() {
     assert!(resp[0]["overlapped_by_next_correction"].is_boolean(), "{}", resp[0]);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Sets up a sync of the Sun on whatever mount `connect` connects (the way `a_sync_corrects_the_mounts_idea_of_where_the_sun_is` does): the site where
+/// it is about eleven in the morning by the Sun, the camera and optics, the Sun found in the picture, the simulated sky pointed at it. With `goto` the mount
+/// is also sent there and waited for (the simulator mount; a mock mount cannot).
+async fn sun_sync_ready(connect: Command, goto: bool) -> (Handle, SimSky, std::path::PathBuf) {
+    let (h, sky, dir) = start().await;
+    h.call(connect).await.unwrap();
+    let utc_h = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() % 86400.0 / 3600.0;
+    let lon = (((11.0 - utc_h) * 15.0 + 180.0).rem_euclid(360.0)) - 180.0;
+    h.call(Command::SetSite { latitude: 20.0, longitude: lon }).await.unwrap();
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    h.call(Command::SetProfile { id: "sun_ha".into() }).await.unwrap();
+    h.call(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await.unwrap();
+    if goto { h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap(); } // a mock mount cannot say its rate
+    wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
+    if goto {
+        h.call(Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: false }).await.unwrap();
+        wait_for(&h, 20.0, "the Go to is done", |s| s.goto.is_none() && s.mount.as_ref().is_some_and(|m| m.slewing != Some(true))).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    } else {
+        let (ra, dec) = skyctl_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
+        skyctl_mount::simulator::set_sim_pointing(&sky, ra, dec);
+        wait_for(&h, 15.0, "the Sun is in the middle of the picture", |s| s.sun.is_some()).await;
+    }
+    (h, sky, dir)
+}
+
+fn sun_sync() -> Command { Command::MountSync { target: "sun".into(), allow_unsynced_clock: true, centred: false } }
+
+/// A sync no longer holds the engine thread for the mount's read-back (it slept 400 ms): a command sent after it is answered first, the sync's own
+/// reply (with the read-back in it) follows, and it is the same reply as before.
+#[tokio::test]
+async fn a_sync_does_not_hold_the_engine_while_it_waits_for_the_read_back() {
+    let _turn = crate::engine::real_time_turn().await;
+    let _g = SOLVE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+    let (h, sky, dir) = sun_sync_ready(Command::ConnectMount { driver: "simulator".into(), device: None }, true).await;
+    let (ra, dec) = skyctl_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
+    skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.01, dec);
+    // the sync is queued first (polling its future once sends it), then a command that needs no mount: the engine answers the second while the
+    // first waits; with the old sleep both answers were ready together and the sync's came first
+    let mut sync = Box::pin(h.call(sun_sync()));
+    tokio::select! { biased; _ = &mut sync => panic!("the sync answered before the engine took the next command"), _ = std::future::ready(()) => {} }
+    let cheap = h.call(Command::SetEclipse { mode: None, trace: None });
+    tokio::pin!(cheap);
+    let first = tokio::select! { biased; _ = &mut sync => "sync", _ = &mut cheap => "cheap" };
+    assert_eq!(first, "cheap", "the engine took the next command while the sync waited for its read-back");
+    let r = sync.await.unwrap();
+    assert!(r["before_arcmin"].as_f64().unwrap() > 0.0 && r["after_arcmin"].as_f64().unwrap() < 1.0, "the reply still carries the read-back: {r}");
+    assert!(h.status.borrow().notices.iter().any(|n| n.text.contains("The mount is synced to the Sun")));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A command that moves the mount, arriving while a sync waits for its read-back, finds the read-back done first (as with the old blocking sleep,
+/// nothing touched the mount in that window): the sync's answer comes before the Go to's and measures the mount where the sync left it, and each
+/// event carries the request that made it (the read-back's `mount_sync` the sync's, the `goto` the Go to's).
+#[tokio::test]
+async fn a_go_to_sent_right_after_a_sync_finds_the_read_back_done_first() {
+    let _turn = crate::engine::real_time_turn().await;
+    let _g = SOLVE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+    let (h, sky, dir) = sun_sync_ready(Command::ConnectMount { driver: "simulator".into(), device: None }, true).await;
+    let (ra, dec) = skyctl_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
+    skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.01, dec);
+    let since = h.journal.head();
+    let mut sync = Box::pin(crate::idempotency::REQUEST_ID.scope("req-sync".to_string(), h.call(sun_sync())));
+    tokio::select! { biased; _ = &mut sync => panic!("the sync answered at once"), _ = std::future::ready(()) => {} }
+    // the Go to goes somewhere else (the Sun's place): if it ran before the read-back, the mount would be moving and not where the sync left it
+    let goto = crate::idempotency::REQUEST_ID.scope("req-goto".to_string(), h.call(Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: true }));
+    tokio::pin!(goto);
+    let first = tokio::select! { biased; r = &mut sync => Some(r), _ = &mut goto => None };
+    let r = first.expect("the read-back was completed before the Go to ran").unwrap();
+    assert!(r["after_arcmin"].as_f64().unwrap() < 1.0, "the read-back measured the mount where the sync left it: {r}");
+    let _ = goto.await;
+    let events = h.journal.since(since, 4000).events;
+    let id_of = |kind: &str| events.iter().find(|e| e["event"] == kind).and_then(|e| e.get("request_id").cloned());
+    assert_eq!(id_of("mount_sync"), Some(serde_json::json!("req-sync")), "{events:?}");
+    assert_eq!(id_of("goto"), Some(serde_json::json!("req-goto")), "the Go to's event keeps its request (it lost it after a read-back)");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The quiet window, structurally: after the sync's command nothing reaches the mount (no read of its state, no pulse watch, no stop, no site and time
+/// write) until the read-back, at least 400 ms later, and the first call after the sync is the read-back itself.
+#[tokio::test]
+async fn nothing_reaches_the_mount_between_a_sync_and_its_read_back() {
+    use crate::stopwatch::test_support::*;
+    let _turn = crate::engine::real_time_turn().await;
+    let _g = SOLVE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+    let script = Arc::new(std::sync::Mutex::new(Script { can_sync: true, ..Script::default() }));
+    put("quiet-window-mock", Box::new(Stubborn(script.clone())));
+    let (h, _sky, dir) = sun_sync_ready(Command::ConnectMount { driver: "quiet-window-mock".into(), device: None }, false).await;
+    // the mount's polls are going (state, pulse watch): let them be seen before the sync
+    let t0 = Instant::now();
+    while !script.lock().unwrap().calls.iter().any(|(c, _)| *c == "state") {
+        assert!(t0.elapsed().as_secs_f64() < 20.0 * crate::engine::test_slack(), "the mount was never polled");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let sync = h.call(sun_sync()).await;
+    assert!(sync.is_ok(), "{sync:?}");
+    let calls = script.lock().unwrap().calls.clone();
+    let i = calls.iter().position(|(c, _)| *c == "sync_equatorial").expect("the sync reached the mount");
+    let (_, synced_at) = calls[i];
+    let (what, at) = calls[i + 1];
+    assert_eq!(what, "equatorial", "the first call after the sync is its read-back: {:?}", calls[i..].iter().take(5).map(|c| c.0).collect::<Vec<_>>());
+    assert!(at.duration_since(synced_at) >= Duration::from_millis(390), "the read-back came {:?} after the sync", at.duration_since(synced_at));
+    let _ = std::fs::remove_dir_all(dir);
+}

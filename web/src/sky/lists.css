@@ -1,0 +1,48 @@
+/* The Lists part of the Sky sheet (milestone I7). Tokens only, so the red theme stays strict red; every target is --tap high. */
+.sky-tabs { margin: .25rem 0 .5rem; }
+.sky-tabs button { min-height: var(--tap); }
+.sky-toast-slot { position: absolute; left: .75rem; right: .75rem; bottom: 76px; pointer-events: none; }
+.sky-toast { pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .25rem .25rem .25rem .9rem; min-height: 56px; background: var(--surface); border: 1.5px solid var(--fg); border-radius: var(--radius); }
+.sky-toast span { min-width: 0; overflow-wrap: anywhere; }
+.sky-toast button { flex: none; }
+.sky-lists, .sky-listview { display: grid; gap: .25rem; align-content: start; min-width: 0; }
+.sky-listrow { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.sky-listrow .sky-row-meta, .sky-picker .sky-row-meta { flex: none; }
+.sky-picker .sky-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.sky-newlist { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .5rem; }
+.sky-newlist input { flex: 1 1 12rem; min-width: 0; }
+.sky-iconbtn { flex: none; width: var(--tap); min-width: var(--tap); height: var(--tap); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.sky-iconbtn:disabled { opacity: .35; }
+.sky-ownrow { display: flex; align-items: center; gap: .25rem; }
+.sky-ownrow .sky-row { flex: 1 1 auto; min-width: 0; }
+.sky-lhead { display: flex; align-items: center; gap: .5rem; }
+.sky-back2 { display: inline-flex; align-items: center; gap: .3rem; margin-right: auto; padding: 0 .6rem; border-color: transparent; background: transparent; }
+.sky-lname { margin: .25rem 0 0; font-size: 1.4rem; line-height: 1.2; overflow-wrap: anywhere; }
+.sky-saving { margin: 0 0 .25rem; min-height: 1.3em; }
+.sky-items { list-style: none; margin: 0; padding: 0; }
+.sky-item { display: grid; grid-template-columns: 2rem minmax(0, 1fr); column-gap: .25rem; border-bottom: 1px solid var(--line-soft); padding-bottom: .25rem; }
+.sky-num { grid-row: 1; align-self: center; text-align: center; font-weight: 750; color: var(--muted); }
+.sky-item .sky-itemmain { grid-column: 2; border-bottom: 0; min-width: 0; overflow-wrap: anywhere; }
+.sky-note-text { font-size: .95rem; color: var(--fg); }
+.sky-itemact { grid-column: 2; display: flex; gap: .5rem; flex-wrap: wrap; }
+.sky-noteform { grid-column: 1 / -1; }
+.sky-own { display: grid; gap: .25rem; }
+.sky-tag, .sky-own .sky-tag { justify-self: start; padding: .1rem .6rem; border: 1.5px solid var(--fg); border-radius: 999px; font-weight: 700; font-size: .9rem; }
+.sky-add { flex: none; display: grid; gap: .25rem; margin-top: .25rem; }
+.sky-add-status { min-height: 48px; display: flex; align-items: center; gap: .75rem; font-size: .95rem; }
+.sky-add-status button.small { flex: none; }
+.sky-picker { display: grid; gap: .5rem; padding: .5rem; border: 1.5px solid var(--control-line); border-radius: var(--radius); }
+.sky-form { display: grid; gap: .25rem; min-width: 0; }
+.sky-lab { display: block; color: var(--muted); font-size: .9rem; font-weight: 600; margin-bottom: .3rem; }
+.sky-nboxes { display: flex; gap: .4rem; align-items: center; }
+.sky-nbox { position: relative; flex: 1 1 0; min-width: 0; }
+.sky-nbox.wide { flex: 1 1 auto; }
+.sky-nbox input { padding-right: 1.6rem; text-align: right; }
+.sky-nbox span { position: absolute; right: .5rem; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.sky-nbox input[aria-invalid='true'], .sky-form input[aria-invalid='true'] { border-color: var(--bad); }
+.sky-sign { flex: none; width: var(--tap); min-width: var(--tap); padding: 0; font-size: 1.3rem; }
+.sky-ferr { margin: .25rem 0 0; }
+.sky-echo { min-height: 1.4em; }
+.sky-seg { margin: .5rem 0 0; }
+.sky-damaged { margin: 0 0 .25rem; }
+.sky-lname { text-transform: none; letter-spacing: normal; }

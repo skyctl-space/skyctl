@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/sky/lists/:uuid with a body of keys []",
+  "route": "PUT /api/sky/lists/:uuid",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 404
+}

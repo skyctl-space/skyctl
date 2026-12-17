@@ -1,0 +1,13 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/sky/tonight",
+  "route": "GET /api/sky/tonight",
+  "shape": {
+    "bodies": [],
+    "objects": [],
+    "reason_key": "string",
+    "site": "null",
+    "total": "int"
+  },
+  "status": 200
+}

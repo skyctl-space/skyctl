@@ -1,0 +1,14 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/sky/lists",
+  "route": "GET /api/sky/lists",
+  "shape": {
+    "damaged": [],
+    "limits": {
+      "max_items": "int",
+      "max_lists": "int"
+    },
+    "lists": []
+  },
+  "status": 200
+}

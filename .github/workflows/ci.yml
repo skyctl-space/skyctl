@@ -38,6 +38,7 @@ jobs:
       rust: ${{ steps.files.outputs.rust }}
       eclipse: ${{ steps.files.outputs.eclipse }}
       install: ${{ steps.files.outputs.install }}
+      licences: ${{ steps.files.outputs.licences }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,10 +50,10 @@ jobs:
           MG_BASE: ${{ github.event.merge_group.base_sha }}
           MG_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
-          emit() { printf '%s\n' "app=$1" "rust=$2" "eclipse=$3" "install=$4" >> "$GITHUB_OUTPUT"; }
+          emit() { printf '%s\n' "app=$1" "rust=$2" "eclipse=$3" "install=$4" "licences=$5" >> "$GITHUB_OUTPUT"; }
           if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
             echo "A push to main (or a run by hand) runs every check."
-            emit true true true true
+            emit true true true true true
             exit 0
           fi
           if [ "$EVENT" = pull_request ]; then
@@ -65,13 +66,13 @@ jobs:
           scope="$(echo "$files" | scripts/ci-scope.sh)"
           echo "$scope"
           get() { echo "$scope" | sed -n "s/^$1=//p"; }
-          app="$(get app)"; rust="$(get rust)"; packaging="$(get packaging)"; eclipse="$(get eclipse)"
+          app="$(get app)"; rust="$(get rust)"; packaging="$(get packaging)"; eclipse="$(get eclipse)"; licences="$(get licences)"
           if [ "$EVENT" = pull_request ]; then
             # the install tests only when the package could have changed
-            emit "$app" "$rust" "$eclipse" "$packaging"
+            emit "$app" "$rust" "$eclipse" "$packaging" "$licences"
           else
             # the merge queue is the last gate before main: whenever the packages are built, they are installed on every image
-            emit "$app" "$rust" "$eclipse" "$rust"
+            emit "$app" "$rust" "$eclipse" "$rust" "$licences"
           fi
 
   # the checks that need no build and take seconds: they always run, so a pull request of documents only still has them
@@ -113,6 +114,22 @@ jobs:
         run: python3 scripts/test_refactor_tools.py
       - name: The AM3 pulse probe (FIELD-DAY spike P, parsers, fake mount, confirmation, abort, redaction, no hardware)
         run: python3 scripts/test_probe_zwo_pulse.py
+
+  licences:
+    name: Licences (Rust and npm dependencies, bundled data)
+    needs: changes
+    if: needs.changes.outputs.licences == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - name: The checker against bad fixtures (a copyleft crate, a missing licence, an unlisted data file all fail)
+        run: node scripts/check-licences.mjs --self-test
+      - name: Every dependency and bundled data file has an allowed licence or a listed exception (fails closed)
+        run: node scripts/check-licences.mjs
 
   unit:
     name: Unit tests
@@ -291,7 +308,7 @@ jobs:
     if: always()
     # every job but the quarantine is listed, "changes" and "build" too: a job that failed makes the jobs that need it "skipped", so a green "CI passed" must
     # also see the failure itself.
-    needs: [changes, docs, unit, build, eclipse, smoke, browser, package-arm64, package-amd64, install-amd64]
+    needs: [changes, docs, licences, unit, build, eclipse, smoke, browser, package-arm64, package-amd64, install-amd64]
     runs-on: ubuntu-latest
     steps:
       # skipped is not a failure: a check nothing in the change can affect is not run (see the top of this file); failure and cancelled are
@@ -329,10 +346,17 @@ jobs:
         with:
           path: vendor/.cache
           key: vendor-sdks-${{ hashFiles('vendor/sdk-manifest.json') }}
+      - name: Sky data pack (cache keyed on the manifest)
+        uses: actions/cache@v4
+        with:
+          path: vendor/.cache/sky-pack
+          key: sky-pack-${{ hashFiles('vendor/sky-pack-manifest.json') }}
       - name: Build package
         env:
           # a pull request may build without the libraries while the vendor release does not exist yet; main and tags may not
           SKYCTL_VENDOR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # the same for the sky pack when its source cannot be reached (a pull request only; a pack that does not match its sha256 always fails)
+          SKYCTL_SKY_PACK_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh
       - name: The package carries ZWO's arm64 libraries and their licence
         run: |
@@ -384,10 +408,17 @@ jobs:
         with:
           path: vendor/.cache
           key: vendor-sdks-${{ hashFiles('vendor/sdk-manifest.json') }}
+      - name: Sky data pack (cache keyed on the manifest)
+        uses: actions/cache@v4
+        with:
+          path: vendor/.cache/sky-pack
+          key: sky-pack-${{ hashFiles('vendor/sky-pack-manifest.json') }}
       - name: Build package
         env:
           # a pull request may build without the libraries while the vendor release does not exist yet; main and tags may not
           SKYCTL_VENDOR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # the same for the sky pack when its source cannot be reached (a pull request only; a pack that does not match its sha256 always fails)
+          SKYCTL_SKY_PACK_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh --arch amd64
       - uses: actions/upload-artifact@v4
         with:
@@ -482,8 +513,23 @@ jobs:
         run: |
           /usr/bin/skyctl-memcg || true
           /usr/bin/skyctl-check || true
+      - name: The sky pack ships in the package and the installed app searches it
+        run: |
+          if [ -e /opt/skyctl/sky/pack/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
+            echo "::warning::package built WITHOUT the sky pack (pull request only: its source was not reachable); the sky checks are skipped"
+            exit 0
+          fi
+          test -s /opt/skyctl/sky/pack/manifest.json
+          test -s /opt/skyctl/sky/pack/objects.svo
+          dpkg -L skyctl | grep -q "/opt/skyctl/sky/pack/licenses/CC-BY-SA-4.0-OpenNGC.txt"
       - name: Smoke test on the simulators, with the installed binary
-        run: scripts/smoke.sh /opt/skyctl/skyctl-server ./data-smoke
+        run: |
+          scripts/smoke.sh /opt/skyctl/skyctl-server ./data-smoke | tee smoke.log
+          # the installed app found its pack and searched it (the smoke test asks the sky first)
+          if [ ! -e /opt/skyctl/sky/pack/NOT-BUNDLED.txt ]; then
+            grep -q "pack=ready" smoke.log
+            grep -q "first=dso:NGC 224" smoke.log
+          fi
       - name: Removing the package takes the polkit rules it wrote away (the four, the diagnostics, the host-name and the remote-access ones included)
         run: |
           # a container has no polkit, so the postinst wrote none: stand in for what it writes on a computer that has it

@@ -92,6 +92,25 @@ fi
 # a package built without the firmware says so in its folder (and the glob of the package's asset list is never empty)
 [ -n "$(ls -A "$FW_STAGE")" ] || echo "This package was built without QHY's camera firmware (the vendor release was not available)." > "$FW_STAGE/NOT-BUNDLED.txt"
 
+# The sky data pack (the objects, the star names and the licence texts the server reads for search and visibility): not in the repository either; the fetch
+# script downloads it into vendor/.cache/sky-pack and checks every sha256 against vendor/sky-pack-manifest.json. Staged where the package's asset list looks
+# (it ends up in /opt/skyctl/sky/pack). A box without it works and answers "no sky data yet".
+SKY_STAGE="${CARGO_TARGET_DIR:-target}/$TARGET/release/sky-pack"
+rm -rf "$SKY_STAGE"; mkdir -p "$SKY_STAGE"
+set +e
+SKY_DIR=$(scripts/fetch-sky-pack.sh)
+SKY_FETCH=$?
+set -e
+if [ "$SKY_FETCH" = 0 ]; then
+  cp -R "$SKY_DIR"/. "$SKY_STAGE"/
+elif [ "$SKY_FETCH" = 3 ] && [ -n "${SKYCTL_SKY_PACK_OPTIONAL:-}" ]; then
+  echo "WARNING: building WITHOUT the sky data pack (SKYCTL_SKY_PACK_OPTIONAL): the box will say 'no sky data yet'" >&2
+  echo "This package was built without the sky data pack (its source was not reachable)." > "$SKY_STAGE/NOT-BUNDLED.txt"
+else
+  echo "the sky data pack could not be fetched or verified (exit $SKY_FETCH): see scripts/fetch-sky-pack.sh" >&2
+  exit 1
+fi
+
 mkdir -p dist
 # A local build without --version must sort ABOVE the released version it is based on (dpkg: 0.2.6 < 0.2.6+dev...
 # < 0.2.7), so it can be installed over it (a plain `apt install ./x.deb`) and the next release still upgrades it.

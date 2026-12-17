@@ -14,6 +14,8 @@ pub(super) struct GotoState {
     /// Where the mount pointed when it was sent, and where it was sent (the target's place then): for the card on the picture.
     pub(super) from: Option<(f64, f64)>,
     pub(super) to: (f64, f64),
+    /// A Go to a coordinate: its cleaned name, for `status.goto.name`.
+    pub(super) name: Option<String>,
 }
 
 /// After a Go to to the Moon or a planet: how far (arcseconds) the mount's own reading may be from where the target is now before it is sent again,
@@ -86,7 +88,9 @@ impl Engine {
         let Some((mra, mdec)) = m.equatorial().ok().flatten() else { return false };
         let residual = skyctl_tracking::solar::angular_separation_deg(mra, mdec, ra, dec) * 3600.0;
         let resend = residual > GOTO_RESIDUAL_ARCSEC && residual < GOTO_RESIDUAL_LIMIT_ARCSEC && attempt < GOTO_MAX_RESENDS;
+        if resend { self.mnt.intent.begin("goto_second_look", true); }
         let sent = resend && m.goto_equatorial(ra, dec).is_ok();
+        if resend && !sent { self.mnt.intent.end(); }
         if sent {
             self.mnt.tracking = false;
             if let Some(g) = self.goto.state.as_mut() {

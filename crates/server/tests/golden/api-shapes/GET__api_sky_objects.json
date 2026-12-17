@@ -1,0 +1,14 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/sky/objects",
+  "route": "GET /api/sky/objects",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "pack": {
+      "state": "string"
+    },
+    "params": {}
+  },
+  "status": 503
+}

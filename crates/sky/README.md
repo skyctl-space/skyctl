@@ -11,6 +11,10 @@ let ev = rise_transit_set(m31, site, t0, 30.0);               // first rise / tr
 let dark = dark_windows(m31, site, t0, t0 + 86400.0, 30.0, -18.0);
 ```
 
+## What the server does with it (milestone I1)
+
+Besides the maths, the crate holds what `/api/sky/*` is made of, all pure: `pack` reads skyview's data pack (manifest, objects, star names, stars; size and sha256 checked first, damaged input is an error), `catalogue` builds the search (ids `dso:`, `star:`, `body:`, ranking with the catalogue's exact designation ahead of any person's copy, misspellings for 3 to 32 characters, never for a designation), `visibility` is one object's night (`night_start`, `report`), `setup` is the field of view from the optics and the camera angle's source, and `testpack` writes a small synthetic pack for tests. Nothing here reads a file but `Pack::load_dir`, a clock, the network or the status. Tests: `tests/catalogue.rs` (and, when `scripts/fetch-sky-pack.sh` has put the real pack in `vendor/.cache`, a test against it).
+
 ## Conventions
 
 | What | Convention |
