@@ -1115,6 +1115,13 @@
  },
  {
   "method": "GET",
+  "path": "/api/sky/framing",
+  "tag": "read",
+  "summary": "What the active optics give for one object: the field, the object's size in it, the sampling and the frame's corners on the sky.",
+  "description": "Query: `id` (`dso:`, `star:` or `user:`; a planet has no fixed position, give coordinates) OR `ra_hours` and `dec_deg` (J2000) with optional `major_arcmin`, `minor_arcmin` and `pa_deg` (the object's long axis, position angle from north through east); optional `angle` (-360 to 360: the position angle of the picture's top edge; default the setup's) and `parity` (`normal` or `mirrored`, default `normal`). `{object {ra_hours, dec_deg, epoch, major_arcmin, minor_arcmin, pa_deg}, field {width_deg, height_deg, diagonal_deg, scale_arcsec_px, focal_mm, pixel_um, binning, frame_px} | null, field_missing [focal_length, pixel_size, camera], sampling_arcsec_px, angle {source: rotator | solve | given | none, angle_deg}, parity, percent_of_short_side, object_px, verdict: fits | too_big | too_small | null, verdict_key, object_angle_in_frame_deg, corners [{ra_hours, dec_deg}] | null}`. Angles follow ADR 0071: the angle is the position angle of the picture's TOP edge from north through east (a rotator's sky angle with its offset applied, a plate solve's rotation, used as they are); `corners` are the picture's top-left, top-right, bottom-right and bottom-left (a normal picture has east on the left when its angle is 0); `object_angle_in_frame_deg` is the object's axis minus the camera angle, drawn counter-clockwise from the top on a normal picture and clockwise on a mirrored one. `verdict` compares the object's long side with the frame's short side: over 100 % too_big, under 10 % too_small, else fits; null without a size or without optics. With no optics the field is null and `field_missing` says why (200). By coordinates it needs no pool and answers during a recording; by an id it is looked up on the sky's pool (`429`, `503` as the other sky routes, `404` for an unknown object). No side effect."
+ },
+ {
+  "method": "GET",
   "path": "/api/sky/tonight",
   "tag": "read",
   "summary": "What is worth observing tonight: twilights, the Moon's phase, the Sun, Moon and planets, and the objects up long enough in the dark; or a list's items.",

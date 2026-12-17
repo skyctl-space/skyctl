@@ -8,6 +8,7 @@ pub mod apparent;
 pub mod catalogue;
 pub mod curve;
 pub mod events;
+pub mod framing;
 pub mod horizon;
 pub mod nutation;
 pub mod pack;

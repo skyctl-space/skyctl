@@ -16,6 +16,10 @@ Nothing found says so and what to try. When the box is working on other question
 
 The card shows the name, what it is, its size and magnitude, and one line that says whether it is up now, how high and in which direction. Under it: when it is highest, when it sets (or rises) and how far the Moon is. Altitudes are **geometric**: the air bends light a little, so a real object looks slightly higher. Without a site set the card says so and offers **Open Site and clock**; Settings returns to the sheet with your object kept.
 
+## Framing
+
+Under the object's facts the card has a **Framing** block: the field of view your optics give (in degrees), the sampling in arcseconds per pixel, how long the object is as a percentage of the frame's short side, and a small drawing of the frame with the object inside it at its size and angle, with arrows for north (N) and east (E). The verdict is one of: fits, too big for this frame, or small in this frame (under a tenth of the short side). The frame is drawn at the rotator's sky angle if you have a rotator, else at the angle of the last plate solve, else with north up; the angle is counted from north towards east, the same number the rotator and the plate solve use. Without a connected camera, a focal length or a pixel size the block stays and says which one is missing. It moves nothing.
+
 ## Go to…
 
 **Go to…** first asks the box what it would do (nothing is sent to the mount yet) and shows the answer in the sheet: where the telescope will turn to (name, right ascension and declination of today), how high the object is, how far the Sun is, and whether following the Sun, the Moon or a planet stops, or tracking is switched on. **Cancel** lies exactly where Go to… was, and the red button that moves the mount is the row below it, so a second tap in the same place can only cancel. The red button says what will happen ("Go to M 33", "Go to my coordinates", "Stop following, go to the Moon"), and an unusual move arms for 1.5 seconds first: the button is dashed and says "Ready in a moment." until it is live. The question closes by itself after 30 seconds without a touch.
