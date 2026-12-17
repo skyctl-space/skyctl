@@ -27,8 +27,9 @@ async function covered(page: Page): Promise<string[]> {
   })
 }
 
-/** A phone picture is too small for every widget expanded: the status strip starts as its one line there, as it does by default. */
-const piled = (page: Page) => ((page.viewportSize()?.width ?? 0) < 700 ? { ...PILED, strip: { ...PILED.strip, min: true } } : PILED)
+/** A phone picture is too small for every widget expanded: only the histogram starts open there (the status strip is one line by default), so that there is room
+ *  for everything whatever the system's fonts are. */
+const piled = (page: Page) => ((page.viewportSize()?.width ?? 0) < 700 ? { ...PILED, strip: { ...PILED.strip, min: true }, guide: { ...PILED.guide, min: true } } : PILED)
 const layoutKey = (page: Page) => ((page.viewportSize()?.width ?? 0) < 700 ? 'hud.layout.phone' : 'hud.layout.wide')
 
 test.beforeEach(async ({ page }) => {
