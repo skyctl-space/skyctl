@@ -2877,6 +2877,7 @@
   "srv.notice.calibration_lost_blind_kept": "The {noun} was lost for {blind} s while calibrating, so the calibration was stopped and the mount too. The calibration in use was kept.",
   "srv.notice.calibration_lost_moved": "The {noun} was lost for {blind} s while calibrating, so the calibration was stopped and the mount too. The mount had been moved for the calibration and the {noun} was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate. Calibrate again when the target is back.",
   "srv.notice.calibration_lost_moved_kept": "The {noun} was lost for {blind} s while calibrating, so the calibration was stopped and the mount too. The mount had been moved for the calibration and the {noun} was not back in view, so it was not brought back: it may be off its place, centre it again before you calibrate. The calibration in use was kept.",
+  "srv.notice.camera_stalled": "The camera has not answered for {seconds} s: it is stuck inside its driver. The mount and the rest of the app still respond. If it does not come back, unplug the camera and plug it in again.",
   "srv.notice.camera_back_tracking_guiding_restarted": "The camera is back: tracking and guiding started again.",
   "srv.notice.camera_back_tracking_restarted": "The camera is back: tracking started again.",
   "srv.notice.computer_power_off_failed": "The computer could not be powered off: {reason}",
