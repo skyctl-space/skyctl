@@ -4,6 +4,7 @@ import { t } from '../i18n'
 import { ErrorLine, ToneIcon } from '../components/ui'
 import { RecBar } from '../boxsettings/SettingsShell'
 import { separation } from '../components/GotoCard'
+import { isSun, profileOf } from '../profile'
 import { openSettings } from '../boxsettings/route'
 import { AddToList, OwnMark } from './AddToList'
 import { FramingBlock } from './Framing'
@@ -289,7 +290,7 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
         : <ObjectCard a={card.a} status={status} close={() => selectSky(null)} toAim={toAim} />
   } else {
     body = (
-      <SkyHome recent={
+      <SkyHome status={status} recent={
         <>
           {recents.length > 0 ? (
             <>
@@ -298,7 +299,7 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
                 {recents.map((r) => <li key={r.id}><button type="button" className="sky-row" onClick={() => pick(r.id)} data-testid="sky-recent"><span className="sky-row-name">{r.name}</span><ul className="sky-dots sky-row-meta"><li>{kindWord(r.kind)}</li></ul></button></li>)}
               </ul>
             </>
-          ) : <p className="hint-text sky-empty">{t('sky.hint')}</p>}
+          ) : <p className="hint-text sky-empty">{isSun(profileOf(status)) ? t('sky.hint_sun') : t('sky.hint')}</p>}
           {recording && <div className="needs sky-note" role="note" data-testid="sky-rec-note"><b>{t('sky.waits.title')}</b><p>{t('sky.waits.text')}</p></div>}
           <p className="hint-text sky-maplater">{t('sky.map_later')}</p>
         </>

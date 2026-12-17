@@ -1,5 +1,9 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
+import { Status } from '../api'
+import { profileOf } from '../profile'
+import { TonightList } from './SkyTonight'
+import { SolarList, defaultTab, tabOrder, SolarTab } from './SkySolar'
 import { selectSky } from './route'
 import { createList, deleteList, getList, listLists, listObjects, ListDoc, ListSummary, removeObject, addObject, saveList, StoreProblem, UserObject, Damaged } from './listsApi'
 import { problemText, refLabel } from './listsText'
@@ -11,18 +15,21 @@ import './lists.css'
  * rows open the object's CARD: a row never moves the mount (R5), the Go to and its confirmation are the card's. Every change names the revision it read;
  * a clash says "changed elsewhere" and asks (Reload, or Keep mine), it never overwrites quietly.
  */
-type Tab = 'recent' | 'lists'
-let kept: { tab: Tab; list: string | null } = { tab: 'recent', list: null }
+type Tab = SolarTab
+// `tab` stays null until the person picks one: until then the profile chooses (the bodies for the Sun, the Moon and the planets), and it follows a change of profile
+let kept: { tab: Tab | null; list: string | null } = { tab: null, list: null }
 
 interface Toast { text: string; undo?: () => Promise<void> }
 
-export function SkyHome({ recent }: { recent: ReactNode }) {
-  const [tab, setTab] = useState<Tab>(kept.tab)
+export function SkyHome({ recent, status }: { recent: ReactNode; status: Status | null }) {
+  const profile = profileOf(status)
+  const [chosen, setTab] = useState<Tab | null>(kept.tab)
+  const tab = chosen ?? defaultTab(profile)
   const [list, setList] = useState<string | null>(kept.list)
   const [toast, setToast] = useState<Toast | null>(null)
   const timer = useRef(0)
   const [epoch, setEpoch] = useState(0)
-  useEffect(() => { kept = { tab, list } }, [tab, list])
+  useEffect(() => { kept = { tab: chosen, list } }, [chosen, list])
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const notify = useCallback((tt: Toast | null) => {
     window.clearTimeout(timer.current); setToast(tt)
@@ -32,10 +39,11 @@ export function SkyHome({ recent }: { recent: ReactNode }) {
   return (
     <div className="sky-home" data-testid="sky-home">
       <div className="seg sky-tabs" role="tablist" aria-label={t('sky.lists.tabs')}>
-        <button type="button" role="tab" aria-selected={tab === 'recent'} className={tab === 'recent' ? 'on' : ''} onClick={() => setTab('recent')} data-testid="sky-tab-recent">{t('sky.lists.tab_recent')}</button>
-        <button type="button" role="tab" aria-selected={tab === 'lists'} className={tab === 'lists' ? 'on' : ''} onClick={() => setTab('lists')} data-testid="sky-tab-lists" data-tour="sky-lists">{t('sky.lists.tab_lists')}</button>
+        {tabOrder(profile).map((k) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`sky-tab-${k}`} data-tour={k === 'lists' ? 'sky-lists' : undefined}>{k === 'tonight' ? t('sky.tonight.tab') : k === 'recent' ? t('sky.lists.tab_recent') : k === 'lists' ? t('sky.lists.tab_lists') : t('sky.solar.tab')}</button>
+        ))}
       </div>
-      {tab === 'recent' ? recent : <Lists key={epoch} list={list} setList={setList} notify={notify} />}
+      {tab === 'tonight' ? <TonightList tz={status?.server_tz?.name} /> : tab === 'solar' ? <SolarList status={status} /> : tab === 'recent' ? recent : <Lists key={epoch} list={list} setList={setList} notify={notify} />}
       <div className="sky-toast-slot" aria-live="polite">
         {toast && <div className="sky-toast" role="status" data-testid="sky-toast"><span>{toast.text}</span>{toast.undo && <button type="button" onClick={() => { void undo() }} data-testid="sky-undo">{t('sky.lists.undo')}</button>}</div>}
       </div>

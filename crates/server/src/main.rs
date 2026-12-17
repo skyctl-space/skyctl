@@ -57,6 +57,7 @@ mod skyapi;
 mod skystore;
 mod skyimport;
 mod skystoreapi;
+mod skytonight;
 mod gotoapi;
 mod stopwatch;
 #[cfg(test)]

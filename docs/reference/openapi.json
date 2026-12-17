@@ -11712,7 +11712,7 @@
         "x-skyctl-role": "device"
       },
       "get": {
-        "description": "`{version, id, name, rev, created_utc, changed_utc, items: [{ref, note}], next}`. `404` `error.sky.no_such_item` for an id that is not a UUID or not there; no file is opened by a name.",
+        "description": "`{version, id, name, rev, created_utc, changed_utc, items: [{ref, note}], next}`. `404` `error.sky.no_such_item` for an id that is not a UUID or not there; no file is opened by a name. With `?tonight=true` (and optionally `date`, `min_alt_deg`, `min_hours`, `limit`, `offset`, `lat`, `lon`, as for `GET /api/sky/tonight`) every item also has `tonight`, its row for that night (`rise`, `transit`, `set`, `best_time`, `max_alt_deg`, `hours_above`, `meets`, `moon_separation_deg`, `warning`, `resolved`), and the document has `tonight` with the night (twilights, the Moon's phase) and `pack`; without a site `tonight` is null with `reason_key`. Worked out in the sky's pool (`429`, `503` while a recording runs for what is not cached); the ETag stays the list's revision.",
         "operationId": "get_api_sky_lists_uuid",
         "parameters": [
           {
@@ -11949,6 +11949,39 @@
           }
         },
         "summary": "What the sky is shown for: the site, the time, the field of view the optics give, the camera angle and its source, the profile.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/sky/tonight": {
+      "get": {
+        "description": "Query `date` (YYYY-MM-DD, the evening the night starts; default the night in progress or the next), `min_alt_deg` (0 to 89, default 30), `min_hours` (0 to 24, default 2: the dark time above the minimum altitude), `types` (comma separated groups or kinds: `dso` is the default, `star`, `user`, `galaxy`, ...), `max_mag`, `limit` (1 to 200, default 50), `offset`, `list=<uuid>` (the items of that list, in its order, instead of the ranked objects; `types`, `max_mag` and `min_hours` do not filter them, `meets` says whether an item reaches `min_hours`), `lat` and `lon` (both, for another place). `{site {lat_deg, lon_deg}, date, window {start, end}, twilight {sunset, civil, nautical, astronomical: {state, dusk, dawn}}, dark [{start, end}], moon {illuminated, phase, waxing, age_deg, elongation_deg, at}, bodies [row], params, total, objects [row], pack}`; with `list`, `list {id, name, rev, count, next}` and `items [row + {ref, note, resolved}]` instead of `objects`. A row is `{id, name, kind, mag, state, rise, transit, set, transit_alt_deg, best_time, max_alt_deg, hours_above, meets, windows [{start, end}], moon_separation_deg, warning}` (Unix seconds; `hours_above` is the time in astronomical darkness above `min_alt_deg`; rise, transit and set are at that altitude for an object, at the horizon for a body; `warning` is `sky.tonight.too_low` or `sky.tonight.moon_near` (the Moon up and within 30 degrees at the best time) or null). The objects are ranked by whole half hours of dark time, then the brighter, then the higher, then the id. The same inputs give the same answer, kept in the cache by place, night, parameters, pack version and the revision of the list and of the person's objects. Without a site (and without `lat` and `lon`) the answer is `200 {site: null, reason_key: error.sky.no_site, objects: [], bodies: []}`. `404` for a `list` that is not there. Worked out in the sky's own pool: `429` with `Retry-After` when its queue is full, `503` `error.sky.waits_for_recording` for what is not cached while a recording runs, `503` `error.sky.no_data` without the sky pack. No side effect; nothing here touches the engine, a camera or the mount.",
+        "operationId": "get_api_sky_tonight",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "What is worth observing tonight: twilights, the Moon's phase, the Sun, Moon and planets, and the objects up long enough in the dark; or a list's items.",
         "tags": [
           "read"
         ],
