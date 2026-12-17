@@ -17,6 +17,38 @@ pub(super) enum GuideInput {
     Judge,
 }
 
+/// A guide pulse running, and the settling that follows it: the unit's own record, written only by these methods (the engine never sets the fields).
+/// "Running" means the image moves on purpose, so the gate must follow the measurements; the settle is how long the picture takes to be still again.
+pub(super) struct Pulse { running: bool, settle_until: Instant }
+
+/// How long the picture settles after a pulse ends.
+const PULSE_SETTLE: Duration = Duration::from_millis(1500);
+
+impl Pulse {
+    pub(super) fn new() -> Pulse { Pulse { running: false, settle_until: Instant::now() } }
+    /// A pulse is running (or just ended).
+    pub(super) fn running(&self) -> bool { self.running }
+    /// The picture is still settling after a pulse.
+    pub(super) fn settling(&self, now: Instant) -> bool { now < self.settle_until }
+    /// The guider gave a command: a pulse starts, or (the stop command) it ends and the picture settles.
+    pub(super) fn command(&mut self, stop: bool, now: Instant) {
+        self.running = !stop;
+        if stop { self.settle_until = now + PULSE_SETTLE; }
+    }
+    /// A pulse that is running is over (stopped, refused or cut short): the picture settles. Nothing happens when none runs.
+    pub(super) fn end_if_running(&mut self, now: Instant) {
+        if self.running {
+            self.running = false;
+            self.settle_until = now + PULSE_SETTLE;
+        }
+    }
+    /// The guiding was ended for good (a calibration lost): no pulse runs, whether or not one did, and the picture settles.
+    pub(super) fn end(&mut self, now: Instant) {
+        self.running = false;
+        self.settle_until = now + PULSE_SETTLE;
+    }
+}
+
 pub(super) enum GuideState {
     Off,
     Calibrating(Calibrator),
@@ -59,8 +91,7 @@ impl Engine {
         self.event("calibration_failed", json!({ "why": msg, "lost_s": blind, "target_back": false, "moved_mount": moved, "moved_px": report.moved_px, "secs": report.secs, "returned": false,
             "kept_calibration": kept, "trace": trace, "quality": self.guide_quality(), "mount": self.guide_mount_context() }));
         self.stop_guiding_quietly(); // ends the pulse in progress too
-        self.guide.pulsing = false;
-        self.guide.pulse_settle_until = now + Duration::from_millis(1500);
+        self.guide.pulse.end(now);
         self.out.status.error = Some(crate::msg::keyed("error.calibration_failed", &[("msg", msg.to_string())]));
         self.notice("warning", msg);
     }
@@ -118,10 +149,8 @@ impl Engine {
 
     /// A pulse of ours is over (stopped, refused or cut short): the image settles for 1.5 s, as after any pulse.
     pub(super) fn end_pulse(&mut self) {
-        if self.guide.pulsing {
-            self.guide.pulsing = false;
-            self.guide.pulse_settle_until = self.now() + Duration::from_millis(1500);
-        }
+        let now = self.now();
+        self.guide.pulse.end_if_running(now);
     }
 
     /// While guiding: `Some(true)` when it holds the middle of the frame, `Some(false)` when it holds another place (what a resume puts back); `None` when not guiding.
@@ -326,8 +355,7 @@ impl Engine {
             self.notice_key("warning", "notice.guiding_stopped_after_repeated_divergences", &[("count", skyctl_tracking::guiding::BACKOFF_STOP_AFTER.to_string()), ("minutes", (skyctl_tracking::guiding::BACKOFF_WINDOW.as_secs() / 60).to_string())]);
         }
         if let Some(c) = cmd {
-            self.guide.pulsing = c != GuideCommand::STOP;
-            if !self.guide.pulsing { self.guide.pulse_settle_until = now + Duration::from_millis(1500); }
+            self.guide.pulse.command(c == GuideCommand::STOP, now);
             let capturing = self.capturing_now();
             let burst = match &self.capture.job { Job::Capture(j) => Some(j.burst_no), _ => None };
             self.hk.slog.note_pulse(c.primary, c.secondary, capturing, burst);

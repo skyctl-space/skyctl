@@ -60,7 +60,7 @@ impl Engine {
     pub(super) fn feed_sun_model(&mut self, meas: Option<SunLocation>, now: Instant, dims: (u32, u32)) -> Option<crate::sunmodel::Estimate> {
         // the image moves on purpose while slewing, calibrating or pulsing: follow the measurements then
         let free = self.mnt.state.slewing == Some(true) || self.goto.state.is_some() || self.flip.state.is_some() || now < self.pad.manual_slew_until
-            || matches!(self.guide.state, GuideState::Calibrating(_)) || self.guide.pulsing || now < self.guide.pulse_settle_until;
+            || matches!(self.guide.state, GuideState::Calibrating(_)) || self.guide.pulse.running() || self.guide.pulse.settling(now);
         // learn what good light looks like, and do not measure in the dark
         let level = self.out.status.camera.as_ref().map_or(0.0, |c| c.mean);
         let sens = self.sensitivity();

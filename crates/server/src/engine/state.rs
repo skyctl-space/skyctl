@@ -412,8 +412,7 @@ pub(super) struct GuideUnit {
     /// Guiding that was running when the target was lost: target spot and calibration, resumed when the limb is found again.
     pub(super) hold: Option<(Vec2, Calibration)>,
     /// A guide pulse is running (or just ended): the image moves on purpose, so the gate must follow the measurements.
-    pub(super) pulsing: bool,
-    pub(super) pulse_settle_until: Instant,
+    pub(super) pulse: super::guide::Pulse,
     /// Last trustworthy guide position: when, where, and the guider's applied motion then.
     pub(super) last_good: Option<(Instant, Vec2, Vec2)>,
     /// While the Sun cannot be seen: the guider is fed a dead-reckoned position so the framing holds.
