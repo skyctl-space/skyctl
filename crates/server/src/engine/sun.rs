@@ -267,6 +267,9 @@ impl Engine {
         // a free fit through the edge points of an eclipsed disc (the Sun's limb and the bite's) has the wrong radius: nothing is learned while the Moon
         // is across the Sun
         if self.out.status.occluder.is_some() { self.sun.radius_samples.clear(); return; }
+        // nor during a flip: a look of its search can show a sliver of limb, whose free fit has any radius. Learned, it stays the radius to expect, and the
+        // whole disc is then taken for an occulted one and never found again (seen in CI: 341 px learned for a 298 px Sun)
+        if self.flip.state.is_some() { return; }
         match sun {
             Some(s) if s.partial && s.radius_from_optics == Some(false) => {
                 self.sun.radius_agree = 0;
