@@ -1,6 +1,6 @@
 # Three-point polar alignment from plate solves
 
-Status: **design approved, not built** (the owner approved the `PA-*` mockups on 2026-12-17, after reviewing the first version: the bullseye, the edge arrow, Repeat and saving per optical setup come from that review). The approval covers the screens; the release and the other [open questions](#open-questions) are not decided, and where this file says *proposal* it stays one. Nothing is implemented. Frames: `PA-Start`, `PA-Solving`, `PA-Adjust`, `PA-Done`, `PA-Failures`, `PA-Phone`, `PA-Far` in the *Polar alignment* row of the [canvas](README.md#the-canvas). The release is [an open question](#open-questions). Panel: `ds.polar` in [panels.md](panels.md).
+Status: **design approved, not built** (the owner approved the `PA-*` mockups on 2026-12-17, after reviewing the first version: the bullseye, the edge arrow, Repeat and saving per optical setup come from that review). The approval covers the screens; the [open questions](#open-questions) are not decided, and where this file says *proposal* it stays one. Nothing is implemented. Frames: `PA-Start`, `PA-Solving`, `PA-Adjust`, `PA-Done`, `PA-Failures`, `PA-Phone`, `PA-Far` in the *Polar alignment* row of the [canvas](README.md#the-canvas). It is built right after aiming, before focus (stage 3b of [plan.md](plan.md), the owner's decision of 2026-12-17); no release is named for it. Panel: `ds.polar` in [panels.md](panels.md).
 
 ## The screen
 
@@ -221,9 +221,8 @@ Add to [hardware-checklist.md](../hardware-checklist.md) when built; all unverif
 
 ## Open questions
 
-1. **Release:** the first deep-sky release, or later? (Unguided imaging cares more about good alignment than guided.)
-2. **Which pole:** the true celestial pole, or the refracted one (higher by about 1.7 arcminutes at 30 degrees of latitude, more at low latitudes)? Proposal: the true pole.
-3. **"Good enough" threshold:** 2 arcminutes is drawn and is saved per setup; should the default be computed from focal length and exposure?
-4. **Does the solar UI get it too** (daytime is impossible, but the same box at night)? Not drawn.
-5. **Manual mode in the first build**, or only box-driven?
-6. **Depends on #430:** ship with the altitude and hour-angle checks merged in #705, or wait for the full limits of ADR 0051?
+1. **Which pole:** the true celestial pole, or the refracted one (higher by about 1.7 arcminutes at 30 degrees of latitude, more at low latitudes)? Proposal: the true pole.
+2. **"Good enough" threshold:** 2 arcminutes is drawn and is saved per setup; should the default be computed from focal length and exposure?
+3. **Does the solar UI get it too** (daytime is impossible, but the same box at night)? Not drawn.
+4. **Manual mode in the first build**, or only box-driven?
+5. **Depends on #430:** ship with the altitude and hour-angle checks merged in #705, or wait for the full limits of ADR 0051?
