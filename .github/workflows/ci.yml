@@ -171,6 +171,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Build web UI
         run: cd web && npm ci && npm run build
+      - name: Lint the web UI (the UI shell contract's rules, warnings only for now)
+        run: cd web && npm run lint
       - name: Build the server and the stacker
         run: cargo build --release -p skyctl-server -p skyctl-stack
       - uses: actions/upload-artifact@v4
