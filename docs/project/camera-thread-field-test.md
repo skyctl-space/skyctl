@@ -1,7 +1,6 @@
-# The camera thread: spike C, and the field test (2026-12-16)
+# The camera thread: spike C, and the field test (2026-12-16, results 2026-12-17)
 
-Status: **code ready, never run on a real camera.** It is off by default (`SKYCTL_CAMERA_THREAD` unset) and is not merged until the owner has run
-the field test below on real hardware. Plan: [stage-1-refactor-plan-2026-12-14.md](stage-1-refactor-plan-2026-12-14.md) sections 3.3, 5 (Track E: spike C, PRs 26, 27a, 27b) and 8.
+Status: **field test passed on 2026-12-17 on one camera** (section 6 says what was and was not tested); the owner approved the merge. It stays off by default (`SKYCTL_CAMERA_THREAD` unset). Plan: [stage-1-refactor-plan-2026-12-14.md](stage-1-refactor-plan-2026-12-14.md) sections 3.3, 5 (Track E: spike C, PRs 26, 27a, 27b) and 8.
 
 ## 1. What it is
 
@@ -148,3 +147,16 @@ golden and no API shape (the one additive key is skipped when absent). Nothing i
 ## 5. After the field test
 
 If it passes: the owner says so, the three pull requests are merged in order (26 is behaviour-neutral on its own and can go first), and the switch stays off by default for one minor release (plan decision R4), on by default only after a Sun session with bursts and lanes and the switch on, **never in the release that removes the legacy names (0.27)**. If it fails: the numbers go in an issue, the switch stays off, the review's variants a and b (the per-frame burst logic inside the camera actor, or a settings generation on every frame) are the fallback (stage 2).
+
+## 6. Results of the field test (2026-12-17)
+
+Apollo-M Mini on a Raspberry Pi 5, with `SKYCTL_CAMERA_THREAD=1`:
+
+| What | Result |
+|---|---|
+| Frame rate | the same as with the switch off |
+| STOP during a 10 s exposure | confirmed in 0.2 to 0.3 s, against 1.2 s with the switch off. This is the time to confirmation; the engine's reply time of section 3.4 (under 100 ms) is not reported separately |
+| Camera cable unplugged in live view | recovered |
+| Camera cable unplugged during a recording | recovered |
+
+**Not tested:** lane recording, cooled cameras, QHY cameras. The rest of sections 3.2 and 3.3 has no reported result either. The switch stays off by default; section 5's condition for turning it on (a Sun session with bursts and lanes and the switch on) still holds.
