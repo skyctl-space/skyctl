@@ -28,10 +28,10 @@ A registered placeholder says *Coming soon* on screen. **Status below is what is
 | `ds.target_form` | Target form | Sequence (stacked with the tree) | main | main | not shown | SQ-Form | 0.1 | coming soon | form-to-document generator, estimates |
 | `ds.inspector` | Inspector | Sequence | right | right | not shown | SQ-Run, SQ-Edit, SQ-End | 0.1 | coming soon | sequence document |
 | `ds.dry_run` | Dry run | Sequence | right, strip | right | not shown | SQ-Dry | 0.1 | coming soon | model-night runner, warnings |
-| `ds.library` | Library | Review | main | main | More, read only | WS-Review | 0.1 | coming soon | file routes exist; per-frame records, rejects |
-| `ds.viewer` | Viewer | Review | main | main | More, read only | WS-Review | 0.1 | coming soon | stretch and statistics of a stored frame |
+| `ds.library` | Library | Review | main | main | More, read only | WS-Review | 0.1 | on simulators | folders, search and the picked file; delete, tags, download and re-stack through the file manager (read only on a phone); not built: per-frame records, rejects |
+| `ds.viewer` | Viewer | Review | main | main | More, read only | WS-Review | 0.1 | on simulators | the picture of a stack or image, frame size, count, duration and brightness of a recording, download; not built: stretch, histogram and star statistics of a stored frame, a picture of a SER or FITS frame |
 | `ds.session_report` | Session report | Review | main | main | More, read only | WS-Review, SP-Homes | later | coming soon | report generation |
-| `ds.storage` | Storage and transfer | Review, Equipment | right | right | More, read only | WS-Review | not set | coming soon | storage routes exist; transfer, manifest |
+| `ds.storage` | Storage and transfer | Review, Equipment | right | right | More, read only | WS-Review | not set | on simulators | drive, free space, choose, eject, reserve and direct writing (the solar screen's settings; a line on a phone); not built: transfer, manifest |
 | `ds.ready` | Ready | Equipment (Sequence hidden) | right, strip | right, strip | not shown | SP-Homes (not drawn as a panel) | later | coming soon | readiness checks |
 | `ds.devices` | Devices | Equipment (Monitor hidden) | main | main | More, read only | SP-Safety | 0.1 | on simulators | one list: camera, mount, focuser, filter wheel, rotator, flat cover, each connected and disconnected (read only on a phone); not built: connect-all, the camera's settings (the connect form of the mount is the solar screen's) |
 | `ds.optics` | Optics | Equipment | right | right | not shown | no frame of its own | 0.1 | on simulators | saved optical setups, apply and manage, focal length, pixel size and scale (the solar screen's setup dialog); not built: focus offsets by filter |
