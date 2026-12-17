@@ -15,7 +15,7 @@ A registered placeholder says *Coming soon* on screen. **Status below is what is
 | `ds.image_history` | Image history | Monitor, Review | main, under Live view | right, strip | not shown | DN-B-Tiered-Main, SP-Homes | 0.1 | coming soon | star detection (HFR), per-frame records |
 | `ds.focus` | Focus | Equipment (Monitor on desktop) | right, strip | right, strip | not shown | Shell-Desktop, SP-Homes | 0.1 | coming soon | autofocus on stars (today's sweep scores surface texture) |
 | `ds.safety` | Safety and weather | Equipment (Monitor on desktop) | right, strip | right, strip | not shown | SP-Safety | 0.1 | coming soon | safety sources, on-unsafe policy |
-| `ds.journal` | Journal | Logs (Monitor on desktop) | main | main | More, read only | Shell-Desktop | 0.1 | coming soon | journal exists (ADR 0054); deep-sky event classes |
+| `ds.journal` | Journal | Logs (Monitor on desktop) | main | main | More, read only | Shell-Desktop | 0.1 | on simulators | the last 200 events of this run with their details, filter by severity; not built: deep-sky event classes, filter by kind and scope |
 | `ds.framing` | Sky map and framing | Frame, Plan | main | main | More, read only | DN-B-Tiered-Frame, WS-Plan | 0.1 | coming soon | map layers on the sky view, framing draft, survey images |
 | `ds.target_planner` | Target planner | Plan | right | right | More, read only | WS-Plan | 0.1 | coming soon | tonight and visibility routes exist; ranking, month and projects |
 | `ds.target_card` | Target card | Plan | right | right | More, read only | WS-Plan | 0.1 | coming soon | object routes exist; plan store |
@@ -39,9 +39,9 @@ A registered placeholder says *Coming soon* on screen. **Status below is what is
 | `ds.polar` | Polar alignment | Equipment | right, strip; opens a 480 px task sheet | right, strip; task sheet | Status line and Stop motion | PA-Start, PA-Solving, PA-Adjust, PA-Done, PA-Failures, PA-Phone, PA-Far | not set | coming soon | [design](polar-alignment.md) (screens approved 2026-12-17; after aiming, before focus: [plan](plan.md) stage 3b): three-solve fit, engine operation, timed RA move, routes, simulator polar axis |
 | `ds.topology` | Topology and sync group | Equipment (Monitor hidden) | right, strip | right, strip | not shown | Joined-Topology, Joined-Degraded | later | coming soon | box-to-box link |
 | `ds.guide_log` | Guide log | Logs | right | right | More, read only | no frame of its own | not set | coming soon | per-step guide log for stars |
-| `ds.mount_log` | Mount commands | Logs | right | right | not shown | no frame of its own | not set | coming soon | debug route exists |
-| `ds.audit` | Audit log | Logs | right, strip | right, strip | not shown | no frame of its own | later | coming soon | audit route exists (ADR 0067); admin only |
-| `ds.diagnostics` | Diagnostics | Logs | right, strip | right, strip | not shown | no frame of its own | not set | coming soon | diagnostic routes exist |
+| `ds.mount_log` | Mount commands | Logs | right | right | not shown | no frame of its own | not set | on simulators | the last 100 commands and replies without status polls (a mount that traces its commands; the simulated mount writes none) |
+| `ds.audit` | Audit log | Logs | right, strip | right, strip | not shown | no frame of its own | later | on simulators | the security log, newest 50, for an Admin (the solar screen's block, opened by hand) |
+| `ds.diagnostics` | Diagnostics | Logs | right, strip | right, strip | not shown | no frame of its own | not set | on simulators | make and download the diagnostic file (asks first); where the computer cannot make one it says why |
 | `ds.roof` | Roof or dome | Equipment | main, strip | main, strip | not shown | SP-Safety | later | coming soon | enclosure drivers |
 | `ds.power_box` | Switches and power box | Equipment | main, strip | main, strip | not shown | SP-Safety | later | coming soon | switch drivers |
 | `ds.cover` | Cover and flat panel | Equipment | main, strip | main, strip | not shown | SP-Safety | 0.1 | on simulators | connect, open and close the cap (asks first), flat light and brightness; greyed while recording; not built: flat wizard |
