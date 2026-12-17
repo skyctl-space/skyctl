@@ -494,11 +494,26 @@ impl Engine {
             Some(o) => return Err(crate::msg::keyed("error.unknown_format_use_fits_or_png", &[("o", o.to_string())])),
         };
         let frame = self.cam.last_frame.clone().ok_or("no picture yet: press Expose first")?;
+        // the same exposure in the same format is written once (#675): a second press answers with the file that is already there
+        if let Some((t, f, rel_path)) = &self.cam.saved_exposure {
+            if *t == frame.t_mono && *f == fits && self.data_dir().join(rel_path).exists() {
+                let name = std::path::Path::new(rel_path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                return Ok(json!({ "already_saved": true, "name": name, "file": rel_path }));
+            }
+        }
         self.require_capture_ready()?;
         self.capture.job = Job::Single { stem: self.new_stem("exposure", None), fits };
         self.set_capture("single", "saving the last exposure", None);
         let mean = frame.mean_fraction();
+        let t_mono = frame.t_mono;
         self.step_job(frame, mean);
+        if self.out.status.capture.phase == "saved" {
+            if let Some(rel_path) = self.out.status.capture.last_file.clone() {
+                let name = std::path::Path::new(&rel_path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                self.cam.saved_exposure = Some((t_mono, fits, rel_path.clone()));
+                return Ok(json!({ "saved": true, "name": name, "file": rel_path }));
+            }
+        }
         Ok(json!({}))
     }
     pub(super) fn cmd_expose(&mut self) -> Reply {

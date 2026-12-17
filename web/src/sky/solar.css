@@ -1,0 +1,5 @@
+/* The Solar system part of the Sky sheet (milestone I10). Tokens only, so the red theme stays strict red. */
+.sky-solar { display: grid; gap: .25rem; align-content: start; min-width: 0; }
+.sky-solar-order:empty { display: none; }
+.sky-solar-row.down .sky-row-name { color: var(--muted); font-weight: 650; }
+.sky-tabs button { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }

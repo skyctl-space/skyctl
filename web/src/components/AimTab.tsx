@@ -501,12 +501,14 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
       {!g && reason && <div className="gate-why hint-text" id="why-goto-launch" role="note">{reason}</div>}
       {!g && !reason && alt != null && <div className="hint-text">{name[0].toUpperCase() + name.slice(1)} {below ? t('aimtab.is_below_the_horizon') : t('aimtab.is_alt_up', { alt: alt.toFixed(0) })}</div>}
       <FrameReadout status={status} />
+      {!g && <SkyEntry />}
       <ErrorLine error={err} />
     </div>
   )
 }
 
 import { MeridianFlip, flipSummary } from './MeridianFlip'
+import { SkyEntry } from '../sky/SkyEntry'
 import { t, rich } from '../i18n'
 
 const RATE_NAME = { get solar() { return t('aimtab.solar') }, get lunar() { return t('aimtab.lunar') }, get sidereal() { return t('aimtab.star') } } as const

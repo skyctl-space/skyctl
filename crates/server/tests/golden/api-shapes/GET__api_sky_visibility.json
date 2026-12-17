@@ -1,0 +1,15 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/sky/visibility",
+  "route": "GET /api/sky/visibility",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {
+      "max": "string",
+      "min": "string",
+      "name": "string"
+    }
+  },
+  "status": 400
+}

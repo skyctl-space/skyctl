@@ -1,0 +1,13 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/sky/lists/import with a body of keys []",
+  "route": "POST /api/sky/lists/import",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {
+      "version": "string"
+    }
+  },
+  "status": 400
+}

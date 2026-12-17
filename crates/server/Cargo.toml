@@ -33,6 +33,7 @@ skyctl-filterwheel.workspace = true
 skyctl-rotator.workspace = true
 skyctl-cover.workspace = true
 skyctl-tracking.workspace = true
+skyctl-sky.workspace = true
 skyctl-capture.workspace = true
 skyctl-stack.workspace = true
 skyctl-ring.workspace = true
@@ -83,6 +84,8 @@ assets = [
   # QHY's camera firmware (unpacked by scripts/build-deb.sh from the vendor release; the app uploads it to a camera that waits for it, ADR 0055)
   ["target/release/vendor-qhy-firmware/*", "opt/skyctl/lib/qhy-firmware/", "644"],
   ["../../web/dist/**/*", "opt/skyctl/web/", "644"],
+  # the sky data pack (objects, star names, licence texts), staged by scripts/build-deb.sh from vendor/sky-pack-manifest.json; the server reads it from here
+  ["target/release/sky-pack/**/*", "opt/skyctl/sky/pack/", "644"],
   ["../../packaging/skyctl.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-stack.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-reset.service", "lib/systemd/system/", "644"],

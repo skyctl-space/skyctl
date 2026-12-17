@@ -27,6 +27,7 @@ impl Engine {
     /// cleared even when the mount does not take the command: the stop watch then resends it. A lease touches nothing but the pad (a Go to, a
     /// flip, a pulse and a calibration are refused while the pad moves, and have no lease).
     pub(super) fn step_pad_lease(&mut self) {
+        if self.sync_quiet() { return; } // a lease that runs out in the window sends its stop right after it (the next turn)
         let now = self.now();
         for axis_no in 0..2 {
             let Some((deadline, lease_ms)) = self.pad.lease[axis_no] else { continue };
@@ -53,6 +54,7 @@ impl Engine {
             self.pad.manual_slew_until = self.now() + Duration::from_secs(3);
             if !self.pad.axes.iter().any(|a| *a) {
                 self.pad.stop_watch.arm(sent, self.now());
+                self.mnt.intent.end(); // our stop was sent: the record goes
             }
             let silent_s = ((now.saturating_duration_since(deadline).as_secs_f64() + lease_ms as f64 / 1000.0) * 10.0).round() / 10.0;
             self.event("pad_lease_expired", json!({ "axis": if axis_no == 0 { "primary" } else { "secondary" }, "lease_s": lease_ms as f64 / 1000.0, "silent_s": silent_s, "error": error }));
@@ -128,6 +130,9 @@ impl Engine {
     }
 
     pub(super) fn poll_mount(&mut self) {
+        // the 400 ms after a sync: nothing asks the mount anything (a position read now would be the old model with a fresh time, the stop watch and the
+        // driver's pulse watch may send, the automatic site and time sync writes). One rule for all of them.
+        if self.sync_quiet() { return; }
         self.check_link();
         self.persist_mount_rate();
         self.maybe_learn_pointing();
@@ -186,6 +191,7 @@ impl Engine {
                     }
                 }
                 let changed = st != self.mnt.state;
+                self.mnt.intent.observe_slewing(st.slewing);
                 if changed {
                     self.journal_mount_changes(&st);
                 }
@@ -278,7 +284,7 @@ impl Engine {
             self.event("mount_slew_finished", json!({}));
         }
         if old.tracking.is_some() && st.tracking.is_some() && old.tracking != st.tracking {
-            self.event("mount_tracking_changed", json!({ "tracking": st.tracking, "ours": self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing }));
+            self.event("mount_tracking_changed", json!({ "tracking": st.tracking, "ours": self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulse.running() }));
         }
         if old.at_home.is_some() && st.at_home.is_some() && old.at_home != st.at_home {
             self.event("mount_home_changed", json!({ "at_home": st.at_home }));
@@ -361,6 +367,8 @@ impl Engine {
             self.notice_key("warning", "notice.the_mount_came_back_but_it_may", &[]);
         }
         self.mnt.mount.attach(m);
+        self.mnt.intent.mount_info = self.mnt.mount.info();
+        self.recover_intent(); // a move of ours that a previous process left running is stopped before anything else is done with the mount
         // Connecting never changes the mount's tracking; read back what it is actually doing.
         self.mnt.tracking = false;
         self.mnt.state = MountState::default();

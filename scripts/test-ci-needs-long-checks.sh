@@ -35,7 +35,7 @@ check false ""
 # the scope: which parts of CI a change needs (app, rust, packaging, eclipse), one line each
 scope() { # expected "app rust packaging eclipse", then the changed files
   local want="$1"; shift
-  local got; got="$(printf '%s\n' "$@" | "$here/ci-scope.sh" | sed 's/^[a-z]*=//' | tr '\n' ' ' | sed 's/ $//')"
+  local got; got="$(printf '%s\n' "$@" | "$here/ci-scope.sh" | grep -v '^licences=' | sed 's/^[a-z]*=//' | tr '\n' ' ' | sed 's/ $//')"
   if [ "$got" != "$want" ]; then echo "FAIL: scope expected [$want], got [$got] for: $*"; fail=1; fi
 }
 # docs only: nothing but the docs checks
@@ -76,5 +76,22 @@ scope "true true true false" .github/workflows/release.yml
 # a script CI runs is not a low-risk file
 scope "true true false false" scripts/smoke.sh
 scope "true true false false" scripts/ci-rust-tests.sh
+# the licence check runs for what it reads
+lic() { # expected true|false, then the changed files
+  local want="$1"; shift
+  local got; got="$(printf '%s\n' "$@" | "$here/ci-scope.sh" | sed -n 's/^licences=//p')"
+  if [ "$got" != "$want" ]; then echo "FAIL: licences expected [$want], got [$got] for: $*"; fail=1; fi
+}
+lic true Cargo.lock
+lic true web/package-lock.json
+lic true vendor/zwo/README.md
+lic true crates/tracking/data/vsop87a_earth.txt
+lic true web/public/devices/zwo-am3.webp
+lic true NOTICE.md
+lic true scripts/licences.json
+lic false docs/guide/index.md README.md
+lic false crates/server/src/engine.rs
+lic false ""
+scope "false false false false" scripts/check-licences.mjs scripts/licences.json
 [ "$fail" = 0 ] && echo "ci-needs-long-checks: all cases pass"
 exit "$fail"
