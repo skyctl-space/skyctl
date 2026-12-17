@@ -310,6 +310,8 @@ mod tests {
         }
         let mut v = Vec::new();
         walk(dir, dir, &mut v);
+        // the rig's engine writes `capture.state` again every 10 s with the time in it: no route's doing, and a slow run crosses that
+        v.retain(|(n, _)| n != "capture.state");
         v.sort();
         v
     }

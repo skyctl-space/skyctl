@@ -159,6 +159,7 @@ impl Engine {
         if !self.mnt.mount.connected() {
             return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
+        self.goto.last_point = None; // a body is named by the profile, not by the point gone to before
         let body = if target == "sun" { None } else { Some(skyctl_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
         let (_, id, rate) = match body {
             None => ("the Sun", "sun", TrackingRate::Solar),
@@ -308,7 +309,7 @@ impl Engine {
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
             | DeleteSetup { .. } | ApplySetup { .. } => false,
             #[cfg(test)]
-            TestFlipSearch { .. } | TestFlipLevel { .. } | TestMotion { .. } | TestIntent => false,
+            TestFlipSearch { .. } | TestFlipLevel { .. } | TestSliver { .. } | TestMotion { .. } | TestIntent => false,
         }
     }
     /// The window after a sync in which nothing may talk to the mount (the read-back is parked and not yet due).

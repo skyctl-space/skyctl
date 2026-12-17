@@ -274,6 +274,21 @@ async fn scenarios_flip_search_finds_the_sun_in_the_dark() {
     s.finish().await;
 }
 
+/// The looks of a search show slivers of limb, and a free fit through a sliver has any radius: here one learns 341 px for a disc of about 300 (as in CI,
+/// where the whole disc was then never fitted again). Once the search has found the target, what was learned during it is forgotten.
+#[tokio::test]
+async fn scenarios_flip_search_forgets_the_radius_its_looks_learned() {
+    let s = flip_with_the_sun_out_of_frame("flip-search-radius", (None, None)).await;
+    s.until(60.0, "the search starts", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
+    // more than the learning keeps, so the simulator's own fits are outvoted
+    s.ok(Command::TestSliver { r: 341.0, n: 30 }).await;
+    s.until(10.0, "the sliver's radius is learned", |st| st.optics.measured_radius_px == Some(341.0)).await;
+    let since = s.h.journal.head();
+    s.sky.nudge(skyctl_core::Vec2::new(-1300.0, 0.0)); // the mount has come round to where the Sun is
+    s.until_event(120.0, "flip_search_found", since).await;
+    s.until(30.0, "the sliver's radius is forgotten", |st| st.optics.measured_radius_px.zip(st.optics.expected_radius_px).is_none_or(|(m, e)| (m / e - 1.0).abs() < 0.05)).await;
+}
+
 /// A flip that lands 1.1 degrees off (the simulated Sun is that far from where the mount was sent) is found by the axes of the new pattern in fewer
 /// looks than the old grid of 0.35 degrees would have needed, and the offset of the side the mount is on afterwards is learned and said so.
 /// Not pinned by a golden (the learning waits for the Sun to be steady, which takes the machine's time).
@@ -313,7 +328,18 @@ async fn scenarios_flip_search_finds_an_error_of_1_1_degrees_and_learns_the_side
     // the simulated mount cannot tell the app which way its guide commands point on the sky, so an off-centre Sun cannot be corrected for here: the Sun
     // is put in the middle, as the guider (or the owner) does, and the offset of the new side is learned from it and said so
     s.sky.recentre();
-    s.until_event(120.0, "pointing_offset_learned", since).await;
+    // when the offset is not learned, say what the engine saw: learning needs the Sun found, not lost, within 8 percent of the middle and the mount tracking
+    let t2 = Instant::now();
+    while !s.h.journal.since(since, 2000).events.iter().any(|e| e["event"] == "pointing_offset_learned") {
+        if t2.elapsed().as_secs_f64() > 120.0 * test_slack() {
+            let kinds: Vec<String> = s.h.journal.since(since, 2000).events.iter().filter(|e| !e["event"].as_str().unwrap_or("").starts_with("mount_")).map(|e| e.to_string()).collect();
+            let st = s.h.status.borrow();
+            panic!("no pointing_offset_learned: sun {:?}, tracking {:?}, mount {:?}, guiding {}, flip {:?}, last flip {:?}, error {:?}, events {kinds:?}",
+                st.sun.map(|p| (p.pos.x, p.pos.y, p.radius)), st.tracking.as_ref().map(|t| (t.x, t.y, t.lost)), st.mount.as_ref().map(|m| (m.tracking, m.pointing.as_ref().map(|p| (p.ra_hours, p.dec_deg, p.age_s)), m.pointing_offset.is_some())),
+                st.guiding.state, st.flip.as_ref().map(|f| (f.phase.clone(), f.detail.clone())), st.last_flip, st.error);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     s.until(60.0, "the flip's record says the offset was learned", |st| st.last_flip.as_ref().is_some_and(|l| l["learned_offset"] == true)).await;
     s.until(10.0, "the flip's summary says it", |st| st.notices.iter().any(|n| n.text.contains("learned the offset of this side"))).await;
     s.until(10.0, "an offset is stored for the side the mount is on", |st| st.mount.as_ref().is_some_and(|m| m.pointing_offset.is_some())).await;
