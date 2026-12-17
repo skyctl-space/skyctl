@@ -3799,6 +3799,8 @@
   "shell.panel_menu": "Menu of {panel}",
   "shell.collapse": "Collapse",
   "shell.expand": "Expand",
+  "shell.collapse_panel": "Collapse {panel}",
+  "shell.expand_panel": "Expand {panel}",
   "shell.move_main": "Move to the main area",
   "shell.move_right": "Move to the right column",
   "shell.float": "Float over the workspace",

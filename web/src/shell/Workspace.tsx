@@ -1,3 +1,4 @@
+import { Icon } from './icons'
 import { useRef, useState } from 'react'
 import { t } from '../i18n'
 import { PanelBody, PanelMenu, summaryOf, type MenuItem } from './PanelFrame'
@@ -31,7 +32,6 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
     const id = p.spec.id
     const change = (c: Parameters<LayoutApi['change']>[2]) => layout.change(place, id, c)
     const items: MenuItem[] = []
-    if (p.region !== 'float') items.push({ id: 'collapse', label: p.collapsed ? t('shell.expand') : t('shell.collapse'), go: () => change({ collapsed: !p.collapsed }) })
     if (p.region !== 'main') items.push({ id: 'main', label: t('shell.move_main'), go: () => change({ region: 'main', stack: id, collapsed: false }) })
     if (p.region !== 'right') items.push({ id: 'right', label: t('shell.move_right'), go: () => change({ region: 'right', stack: id, collapsed: false }) })
     if (p.region !== 'float') items.push({ id: 'float', label: t('shell.float'), go: () => {
@@ -63,6 +63,14 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
             </div>
           ) : (
             <><h2>{title}</h2><span className="pf-sum">{summaryOf(p.spec, c)}</span></>
+          )}
+          {p.region !== 'float' && (
+            <button type="button" className="pf-collapse" aria-expanded={!p.collapsed} data-testid={`pc-${p.spec.id}`}
+              aria-label={p.collapsed ? t('shell.expand_panel', { panel: title }) : t('shell.collapse_panel', { panel: title })}
+              title={p.collapsed ? t('shell.expand') : t('shell.collapse')}
+              onClick={() => layout.change(place, p.spec.id, { collapsed: !p.collapsed })}>
+              <Icon name={p.collapsed ? 'chevron_down' : 'chevron_up'} size={18} />
+            </button>
           )}
           <PanelMenu title={title} items={menu(p, s)} />
         </header>

@@ -69,7 +69,7 @@ test('a panel is collapsed, floated, hidden and brought back from its menu, and 
     await panel(page, id).getByRole('button', { name: /^Menu of/ }).click()
     await page.getByTestId(`pm-${item}`).click()
   }
-  await menu('guiding', 'collapse')
+  await page.getByTestId('pc-ds.guiding').click()
   await expect(guiding).toHaveClass(/strip/)
   // the write to the device store is not waited for by the page: wait for it here, then reload
   await expect.poll(() => page.evaluate(() => new Promise<string>((ok) => {

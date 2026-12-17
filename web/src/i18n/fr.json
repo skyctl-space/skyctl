@@ -4110,6 +4110,8 @@
   "shell.panel_menu": "Menu de {panel}",
   "shell.collapse": "Replier",
   "shell.expand": "Déplier",
+  "shell.collapse_panel": "Replier {panel}",
+  "shell.expand_panel": "Déplier {panel}",
   "shell.move_main": "Placer dans la zone principale",
   "shell.move_right": "Placer dans la colonne de droite",
   "shell.float": "Détacher en fenêtre flottante",

@@ -4110,6 +4110,8 @@
   "shell.panel_menu": "Menú de {panel}",
   "shell.collapse": "Plegar",
   "shell.expand": "Desplegar",
+  "shell.collapse_panel": "Plegar {panel}",
+  "shell.expand_panel": "Desplegar {panel}",
   "shell.move_main": "Mover a la zona principal",
   "shell.move_right": "Mover a la columna derecha",
   "shell.float": "Dejar flotando",
