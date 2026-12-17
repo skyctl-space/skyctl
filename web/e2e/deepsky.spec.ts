@@ -25,10 +25,17 @@ async function still(page: Page) {
 
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
 
+/** Opens a workspace: the rail on a wide screen; the bottom bar, with its More, on a phone. */
+async function workspace(page: Page, id: string) {
+  const item = page.getByTestId(`ds-ws-${id}`).locator('visible=true')
+  if (!(await item.count())) await page.getByTestId('ds-ws-more').click()
+  await item.click()
+}
+
 /** The document is as big as the window and nothing sticks out of it. */
-async function fixed(page: Page) {
+async function fixed(page: Page, where: string) {
   const size = await page.evaluate(() => ({ h: document.documentElement.scrollHeight - window.innerHeight, w: document.documentElement.scrollWidth - window.innerWidth }))
-  expect(size).toEqual({ h: 0, w: 0 })
+  expect(size, where).toEqual({ h: 0, w: 0 })
 }
 
 test('a test exposure is taken and saved, then a sequence of long exposures is recorded without a guider', async ({ page }) => {
@@ -66,12 +73,31 @@ test('stopping a sequence asks first', async ({ page }) => {
   await expect(page.getByTestId('ds-start')).toBeVisible()
 })
 
-test('what cannot be done yet is greyed with its reason, and the other workspaces say so', async ({ page }) => {
+test('what cannot be done yet is greyed with its reason', async ({ page }) => {
   for (const name of ['One FITS file per frame', 'Dither between frames']) await expect(page.getByRole('button', { name })).toBeDisabled()
   await expect(page.getByText('dithering is not built yet')).toBeVisible()
-  const review = page.getByTestId('ds-ws-review').locator('visible=true')
-  await review.click()
+  await workspace(page, 'sequence')
   await expect(page.getByTestId('ds-todo')).toContainText('Not built in this preview yet')
+  await workspace(page, 'review')
+  await expect(page.getByRole('button', { name: 'Grade the frames' })).toBeDisabled()
+})
+
+test('the other workspaces show what the box has: devices, solve and field, tonight, files and the journal', async ({ page }) => {
+  await workspace(page, 'equipment')
+  await expect(page.getByRole('radio', { name: 'Camera' })).toBeChecked()
+  await page.getByRole('radio', { name: 'Mount' }).click()
+  await expect(page.getByRole('button', { name: /Disconnect/ }).first()).toBeAttached()
+  await workspace(page, 'frame')
+  await page.getByTestId('ds-solve').click()
+  await expect(page.getByTestId('solve-card')).toBeVisible()
+  await workspace(page, 'plan')
+  await expect(page.getByTestId('ds-plan')).toBeVisible()
+  await page.getByRole('button', { name: 'Find a target' }).click()
+  await expect(page).toHaveURL(/ui=deepsky#sky/)
+  await page.goBack()
+  await expect(page.getByTestId('ds-plan')).toBeVisible()
+  await workspace(page, 'logs')
+  await expect(page.getByTestId('ds-logs').locator('li').first()).toBeVisible()
 })
 
 test('the screen is fixed at phone and desktop sizes, in three languages', async ({ page }, info) => {
@@ -81,9 +107,12 @@ test('the screen is fixed at phone and desktop sizes, in three languages', async
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height })
       await page.goto('/?ui=deepsky')
-      await expect(page.getByTestId('ds-start')).toBeVisible()
-      await fixed(page)
-      expect((await overflowing(page)).filter((o) => !o.clippedBy), `${lang} ${width}x${height}`).toEqual([])
+      for (const ws of ['monitor', 'equipment', 'frame', 'plan', 'review', 'logs']) {
+        await workspace(page, ws)
+        await fixed(page, `${lang} ${width}x${height} ${ws}`)
+        expect((await overflowing(page)).filter((o) => !o.clippedBy), `${lang} ${width}x${height} ${ws}`).toEqual([])
+      }
+      await workspace(page, 'monitor')
     }
   }
   await page.evaluate(() => localStorage.removeItem('rf-lang'))

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { ReactNode, useEffect, useState } from 'react'
 import { api, CameraInfo, reportError, Status } from '../api'
-import { ErrorLine, Field, Section, ToneIcon, useAction, endsText, Tone } from '../components/ui'
+import { ErrorLine, Field, Section, useAction } from '../components/ui'
 import { ModeSwitch, useExposureProgress } from '../components/LongExposure'
 import { useExposureMode } from '../exposureMode'
 import { FilterPick } from '../components/FilterPick'
@@ -19,7 +19,7 @@ function lastObject(): string {
   try { const v = JSON.parse(localStorage.getItem('rf-sky-recents') ?? '[]'); return typeof v?.[0]?.name === 'string' ? v[0].name : '' } catch { return '' }
 }
 
-const span = (seconds: number) => (seconds < 90 ? t('deepsky.span_s', { seconds: Math.round(seconds) }) : t('deepsky.span_min', { minutes: Math.round(seconds / 60) }))
+export const span = (seconds: number) => (seconds < 90 ? t('deepsky.span_s', { seconds: Math.round(seconds) }) : t('deepsky.span_min', { minutes: Math.round(seconds / 60) }))
 
 /** Why nothing can be exposed or started now; null when it can. */
 function blocked(status: Status | null): string | null {
@@ -29,7 +29,7 @@ function blocked(status: Status | null): string | null {
   return null
 }
 
-export function Monitor({ status, openCalibration, openOptics, stopMount }: { status: Status | null; openCalibration: () => void; openOptics: () => void; stopMount: () => void }) {
+export function Monitor({ status, picture, openCalibration, openOptics }: { status: Status | null; picture: ReactNode; openCalibration: () => void; openOptics: () => void }) {
   const cam = status?.camera
   const m = status?.mount
   const c = status?.capture
@@ -64,25 +64,10 @@ export function Monitor({ status, openCalibration, openOptics, stopMount }: { st
   const start = () => run(() => api('POST', '/capture/sequence', { name: shownName.trim() || undefined, frames, format: 'ser', filter: filter || undefined }))
   const stop = () => { setAsking(false); api('POST', '/capture/stop').catch((e) => reportError(e, t('app.stop'))) }
 
-  let tone: Tone = 'ok'
-  let sentence: string
-  if (!cam) { tone = 'warn'; sentence = t('deepsky.run_no_camera') }
-  else if (c && c.state !== 'idle') {
-    tone = 'rec'
-    const done = c.total ? t('deepsky.run_frames', { done: c.done, total: c.total }) : t('deepsky.run_count', { done: c.done })
-    sentence = c.paused ? t('deepsky.run_paused', { frames: done }) : c.eta_s != null ? t('deepsky.run_recording_ends', { frames: done, ends: endsText(c.eta_s) }) : t('deepsky.run_recording', { frames: done })
-  } else if (progress) { tone = 'rec'; sentence = progress.into >= progress.total ? t('longexposure.waiting_for_the_picture') : t('longexposure.exposing_into_of_total', { into: progress.into.toFixed(0), total: span(progress.total) }) }
-  else sentence = t('deepsky.run_ready')
-
   return (
     <div className="ds-monitor">
-      <div className="ds-run" data-testid="ds-run">
-        <span className="ds-run-text" role="status"><ToneIcon tone={tone} /> {sentence}</span>
-        {m && <button type="button" className="danger stop ds-stop" data-testid="ds-stop-mount" onClick={stopMount}>{t('deepsky.stop_mount')}</button>}
-      </div>
       <div className="ds-picture" data-testid="ds-picture">
-        {cam ? <Stream /> : <CameraMissing />}
-        {cam && still && idle && !cam.picture_ready && !progress && <span className="ds-chip">{t('deepsky.no_picture_yet')}</span>}
+        {cam ? picture : <CameraMissing />}
       </div>
       <div className="ds-side">
         <div className="ds-scroll">
@@ -189,12 +174,6 @@ function NumberField({ label, value, min, max, disabled, onSet }: { label: strin
       {(id) => <input id={id} type="text" inputMode="decimal" value={text ?? String(value)} disabled={disabled} onChange={(e) => setText(e.target.value)} onBlur={apply} onKeyDown={(e) => { if (e.key === 'Enter') apply() }} />}
     </Field>
   )
-}
-
-/** The camera's picture, asked again when the stream breaks (a camera opened after the page, a restarted box). */
-function Stream() {
-  const [again, setAgain] = useState(0)
-  return <img src={`/stream.mjpg?fps=5${again ? `&r=${again}` : ''}`} alt={t('liveview.live_view')} draggable={false} onError={() => { window.setTimeout(() => setAgain((n) => n + 1), 2000) }} />
 }
 
 /** No camera yet: the ones found, one tap each. */

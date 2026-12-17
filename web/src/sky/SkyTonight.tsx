@@ -11,7 +11,7 @@ import { formatTime } from '../timeofday'
  */
 type Load = { s: 'loading' } | { s: 'ok'; a: TonightAnswer } | { s: 'problem'; p: Problem }
 
-export function TonightList({ tz }: { tz?: string }) {
+export function TonightList({ tz, onPick = selectSky }: { tz?: string; /** what a row does; inside the Sky sheet it chooses the object there */ onPick?: (id: string) => void }) {
   const [load, setLoad] = useState<Load>({ s: 'loading' })
   const [again, setAgain] = useState(0)
   useEffect(() => {
@@ -59,7 +59,7 @@ export function TonightList({ tz }: { tz?: string }) {
           const warn = o.warning === 'sky.tonight.moon_near' ? t('sky.tonight.moon_near', { sep: Math.round(o.moon_separation_deg ?? 0) }) : o.warning === 'sky.tonight.too_low' ? t('sky.tonight.too_low') : null
           return (
             <li key={o.id}>
-              <button type="button" className="sky-row" onClick={() => selectSky(o.id)} data-testid="sky-tonight-row" aria-describedby={warn ? `tw-${o.id}` : undefined}>
+              <button type="button" className="sky-row" onClick={() => onPick(o.id)} data-testid="sky-tonight-row" aria-describedby={warn ? `tw-${o.id}` : undefined}>
                 <span className="sky-row-name">{o.name}</span>
                 <ul className="sky-dots sky-row-meta">{bits.map((x) => <li key={x}>{x}</li>)}</ul>
                 {warn && <span className="sky-note-text" id={`tw-${o.id}`} data-testid="sky-tonight-warning">{warn}</span>}

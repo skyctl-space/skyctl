@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { api, reportError, useStatus } from '../api'
+import { useStatus } from '../api'
 import { useSetting } from '../settings'
 import { applyTheme, nextTheme, type Theme } from '../theme'
 import { useStorage } from '../components/Storage'
@@ -16,16 +16,21 @@ import { OpticalSetupsModal } from '../components/OpticalSetups'
 import { useLanguage, t } from '../i18n'
 import { openSolar } from './flag'
 import { Monitor } from './Monitor'
+import { RunBar } from './RunBar'
+import { Device, Equipment, Frame, Logs, Plan, Review } from './Workspaces'
+import { LiveView } from '../components/LiveView'
+import { useDisplay } from '../display'
+import { useRegion } from '../components/RegionPanel'
+import { MOVED_TO_SETTINGS } from '../boxsettings/moved'
 import './deepsky.css'
 
 const SkySheet = lazy(() => import('../sky/SkySheet').then((m) => ({ default: m.SkySheet })))
 
-/** The workspaces of the design (deep-sky UI top level, section 3.2). Those without `ready` say what they will hold and why they are not here yet. */
+/** The workspaces of the design (deep-sky UI top level, section 3.2). Sequence says what it will hold and why it is not here yet. */
 export type Workspace = 'plan' | 'frame' | 'sequence' | 'monitor' | 'review' | 'equipment' | 'logs'
 const ALL: Workspace[] = ['plan', 'frame', 'sequence', 'monitor', 'review', 'equipment', 'logs']
 /** The phone's bottom bar; the rest sit under More. */
 const PHONE: Workspace[] = ['monitor', 'plan', 'frame', 'review']
-const READY: Workspace[] = ['monitor']
 const WS_KEY = 'rf.deepskyWorkspace'
 
 export function DeepSkyApp() {
@@ -43,17 +48,23 @@ export function DeepSkyApp() {
   const [theme, setTheme] = useSetting<Theme>('ui.theme', 'night')
   useEffect(() => { applyTheme(theme) }, [theme])
   const sky = useSkyRoute()
+  const [display, setDisplay, resetDisplay] = useDisplay()
+  const region = useRegion(status)
+  const [device, setDevice] = useState<Device>('camera')
   // the flag was turned off (or never on): this address is the solar screen
   useEffect(() => { if (status && !status.deepsky) openSolar() }, [status])
   if (status && !status.deepsky) return null
   const openFiles = () => { closeSettings(); setFilesOpen(true) }
   const current = ALL.includes(ws) ? ws : 'monitor'
-  const go = (w: Workspace) => { setMore(false); setWs(w) }
+  const go = (w: Workspace) => { if (region.active) region.cancel(); setMore(false); setWs(w) }
   const item = (w: Workspace, extra = '') => (
     <button key={w} type="button" className={`ds-nav-item${current === w ? ' on' : ''}${extra}`} aria-current={current === w ? 'page' : undefined} data-testid={`ds-ws-${w}`} onClick={() => go(w)}>{t(`deepsky.ws_${w}`)}</button>
   )
-  const stopMount = () => { api('POST', '/mount/stop').catch((e) => reportError(e, t('deepsky.stop_mount'))) }
-
+  // what a panel of the solar screen asks to open: a box setting, or (the rest is in its More tab) the solar screen
+  const openMore = (id: string) => { const to = MOVED_TO_SETTINGS[id]; if (to) openSettings(to); else openSolar() }
+  const openCalibration = () => setCalOpen(true)
+  const openOptics = () => setOpticsOpen(true)
+  const picture = <div className="live-slot"><LiveView status={status} display={display} setDisplay={setDisplay} resetDisplay={resetDisplay} anchorPick={false} onPicked={() => {}} region={region} openMore={openMore} /></div>
   return (
     <div className="ds" data-testid="deepsky">
       <header className="top">
@@ -70,13 +81,18 @@ export function DeepSkyApp() {
       </header>
       <nav className="ds-rail" aria-label={t('deepsky.workspaces')}>{ALL.map((w) => item(w))}</nav>
       <main className="ds-main">
-        {current === 'monitor' && <Monitor status={status} openCalibration={() => setCalOpen(true)} openOptics={() => setOpticsOpen(true)} stopMount={stopMount} />}
-        {!READY.includes(current) && (
-          <div className="ds-todo" data-testid="ds-todo">
-            <h2>{t(`deepsky.ws_${current}`)}</h2>
-            <p>{t(`deepsky.todo_${current}`)}</p>
+        <RunBar status={status} />
+        {current === 'monitor' && <Monitor status={status} picture={picture} openCalibration={openCalibration} openOptics={openOptics} />}
+        {current === 'equipment' && <Equipment status={status} picture={picture} device={device} setDevice={setDevice} region={region} openMore={openMore} openOptics={openOptics} openCalibration={openCalibration} />}
+        {current === 'frame' && <Frame status={status} picture={picture} openOptics={openOptics} />}
+        {current === 'plan' && <Plan tz={status?.server_tz?.name} />}
+        {current === 'review' && <Review status={status} openFiles={openFiles} openCalibration={openCalibration} />}
+        {current === 'logs' && <Logs head={status?.event_head} />}
+        {current === 'sequence' && (
+          <div className="ds-page" data-testid="ds-todo">
+            <h2>{t('deepsky.ws_sequence')}</h2>
+            <p>{t('deepsky.todo_sequence')}</p>
             <p className="hint-text">{t('deepsky.todo_reason')}</p>
-            <button type="button" onClick={openSolar}>{t('deepsky.solar_screen')}</button>
           </div>
         )}
       </main>
@@ -87,7 +103,7 @@ export function DeepSkyApp() {
       </nav>
       <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else openSolar() }} />
       <AccessLayer status={status} />
-      {sky.open && <Suspense fallback={null}><SkySheet status={status} connected={connected} toCamera={() => { closeSky(); go('monitor') }} toAim={() => { closeSky(); go('equipment') }} openGuides={() => closeSky()} /></Suspense>}
+      {sky.open && <Suspense fallback={null}><SkySheet status={status} connected={connected} toCamera={() => { closeSky(); go('monitor') }} toAim={() => { closeSky(); setDevice('mount'); go('equipment') }} openGuides={() => closeSky()} /></Suspense>}
       <SettingsShell mode="deepsky" status={status} storage={storage} openFiles={openFiles} />
       {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
       {calOpen && <DarksFlatsSheet status={status} onClose={() => setCalOpen(false)} />}
