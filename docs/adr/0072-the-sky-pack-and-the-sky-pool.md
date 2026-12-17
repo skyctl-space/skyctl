@@ -21,8 +21,9 @@ each in its own file with its licence text.
    server reads (and the pack's own `manifest.json`), its path, size and sha256. `scripts/fetch-sky-pack.sh` downloads into `vendor/.cache/sky-pack/<version>/`,
    verifies every size and hash, never keeps a file that does not match (exit 1) and says "cannot be reached" separately (exit 3). It caches like
    `scripts/fetch-vendor-sdks.sh` (CI caches the folder by the manifest's hash; `SKYCTL_SKY_PACK_SRC` takes a local folder). A change of the manifest is a pin
-   bump: a pull request that names the skyview commit, as for the SDK libraries. Only what the server reads is pinned now (objects, names, the stars, the
-   licence texts); the pictures and the deeper star layers are pinned with the pages that draw them.
+   bump: a pull request that names the skyview commit, as for the SDK libraries. At first only what the server reads was pinned; with the map (I6) every file the
+   pack's own manifest lists is pinned (the constellation lines, which the map cannot start without, and the all-sky pictures; about 15 MB in all), and
+   the fetch script refuses a pack that lists a file the manifest does not. The star files and the DSS2 picture file are for non-commercial use (NOTICE.md).
 2. **The package carries it.** `scripts/build-deb.sh` stages the folder and the `.deb` installs it in `/opt/skyctl/sky/pack/` with the licence texts. A pull
    request may build without it when its source cannot be reached (`SKYCTL_SKY_PACK_OPTIONAL`, set by CI for pull requests only, and the package then holds a
    `NOT-BUNDLED.txt`); main and tags must have it. The install test in clean containers checks that the installed app finds M 31.
