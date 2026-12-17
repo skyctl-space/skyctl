@@ -1906,7 +1906,7 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-verdict-row { display: flex; align-items: center; gap: .5rem; }
 .sky-help { flex: none; width: var(--tap); min-width: var(--tap); padding: 0; border-radius: 50%; font-weight: 750; }
 .sky-sheet > .settings-rec { grid-row: 2; }
-.sky-body { grid-row: 3; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .5rem .75rem calc(76px + var(--sky-kb, 0px)); }
+.sky-body { grid-row: 3; min-height: 0; container-type: size; overflow-y: auto; overscroll-behavior: contain; padding: .5rem .75rem calc(76px + var(--sky-kb, 0px)); }
 .sky-h { margin: .5rem 0 .25rem; font-size: .9rem; color: var(--muted); font-weight: 650; }
 .sky-results { list-style: none; margin: 0; padding: 0; }
 .sky-row { display: grid; gap: .1rem; width: 100%; min-height: 56px; padding: .35rem .25rem; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; color: var(--fg); font-weight: 400; line-height: 1.3; }
@@ -1931,8 +1931,12 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-facts dt { color: var(--muted); } .sky-facts dd { margin: 0; font-weight: 650; }
 .sky-geometric { margin: 0; }
 /* the foot of the card: Go to lies at the same place as Cancel (row one); the button that moves is row two, 16 px under it, so a second tap in one place can only cancel */
-.sky-foot { margin-top: auto; position: sticky; bottom: calc(76px + var(--sky-kb, 0px)); z-index: 2; background: var(--bg); padding-top: .5rem; display: grid; gap: .5rem; }
-.sky-foot.asking { max-height: 100%; }
+/* a sticky offset counts from the body's CONTENT edge, which already lies above the body's padding (the 76 px that keep the STOP strip and the keyboard clear): bottom 0 puts the foot where it rests at the end of the scroll, so nothing is ever under it */
+.sky-foot { margin-top: auto; position: sticky; bottom: 0; z-index: 2; background: var(--bg); padding-top: .5rem; display: grid; gap: .5rem; }
+/* the foot reserves its own room: it may take what the body has less one control's height, and the question inside it (the one part that can be long) is what gives way and scrolls, so the last control of any card can be scrolled to above the foot */
+.sky-foot.asking { display: flex; flex-direction: column; max-height: calc(100cqh - 72px); }
+.sky-foot.asking > * { flex: none; }
+.sky-foot.asking > .sky-ask-body { flex: 0 1 auto; min-height: 3rem; }
 .sky-foot.asking .sky-ask-body { border-top: 2px solid var(--bad); padding-top: .5rem; }
 .sky-actions { display: grid; grid-template-rows: 56px minmax(56px, auto); gap: 16px; }
 .sky-go, .sky-go-2 { min-height: 56px; font-size: 1.1rem; }
