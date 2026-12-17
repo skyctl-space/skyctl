@@ -33,7 +33,7 @@ import { GearIcon } from './boxsettings/icons'
 import { Wizard } from './setup/Wizard'
 import { useWizardOpen } from './setup/state'
 import { useLanguage } from './i18n'
-import { FirstRun, GuidesMenu, Tour, TourLevel } from './components/Tour'
+import { FirstRun, GuidesMenu, levelsFor, Tour, TourLevel } from './components/Tour'
 import { t as tx } from './i18n'
 import { AccessLayer } from './access/AccessLayer'
 import { closeSky, useSkyRoute } from './sky/route'
@@ -249,7 +249,7 @@ export function App() {
       {tour && <Tour levels={tour} setTab={setTab} onLevelDone={finishLevel} onClose={() => setTour(null)} />}
       <Wizard status={status} onTour={() => setGuide('first')} onCamera={() => { markSeen(); setGuide('none'); setTab('camera') }} />
       <AccessLayer status={status} />
-      {sky.open && <Suspense fallback={null}><SkySheet status={status} connected={connected} toCamera={() => { closeSky(); setTab('camera') }} toAim={() => { closeSky(); setTab('aim') }} openGuides={() => setGuide('menu')} /></Suspense>}
+      {sky.open && <Suspense fallback={null}><SkySheet status={status} connected={connected} toCamera={() => { closeSky(); setTab('camera') }} toAim={() => { closeSky(); setTab('aim') }} openGuides={() => startTour(levelsFor(['sky']))} /></Suspense>}
       <SettingsShell mode="solar" status={status} storage={storage} openFiles={openFiles} />
       {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
       {calOpen && <DarksFlatsSheet status={status} onClose={() => setCalOpen(null)} />}
