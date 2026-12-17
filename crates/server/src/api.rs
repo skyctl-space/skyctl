@@ -1449,13 +1449,19 @@ async fn setup_delete(s: State<AppState>, axum::extract::Path(name): axum::extra
 async fn setup_apply(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Res { run_setup(s, Command::ApplySetup { name }).await }
 
 #[derive(Deserialize)]
-struct PreviewSettings { stretch: bool }
+struct PreviewSettings {
+    stretch: bool,
+    /// The faint-object stretch on top of `stretch`; left out means off, so the solar screen's switch never leaves it behind.
+    #[serde(default)]
+    faint: bool,
+}
 async fn preview_get(State(st): State<AppState>) -> Json<Value> {
-    Json(json!({ "stretch": st.stretch.load(std::sync::atomic::Ordering::Relaxed) }))
+    Json(json!({ "stretch": st.stretch.load(std::sync::atomic::Ordering::Relaxed), "faint": crate::preview::faint() }))
 }
 async fn preview_put(State(st): State<AppState>, Json(b): Json<PreviewSettings>) -> Json<Value> {
+    crate::preview::set_faint(b.faint);
     st.stretch.store(b.stretch, std::sync::atomic::Ordering::Relaxed);
-    Json(json!({ "stretch": b.stretch }))
+    Json(json!({ "stretch": b.stretch, "faint": b.faint }))
 }
 
 /// Serial devices that could be a mount: stable `/dev/serial/by-id/*` names when available.

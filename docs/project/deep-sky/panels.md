@@ -8,8 +8,8 @@ A registered placeholder says *Coming soon* on screen. **Status below is what is
 
 | Panel id | Name | Workspace | Tablet 1180x820 | Laptop 1440x900 | Phone | Frame | Release | Status | Backend: what is missing or already there |
 |---|---|---|---|---|---|---|---|---|---|
-| `ds.live_view` | Live view | Monitor (Frame, Review hidden) | main | main | Live screen | DN-B-Tiered-Main | 0.1 | on simulators | the picture of the open camera (MJPEG); not built: connect from this screen, stretch, histogram, star statistics, chips |
-| `ds.run_state` | Run state | Monitor, Sequence | right | right | Glance card 1 | DN-B-Tiered-Main, SQ-Run, SQ-States | 0.1 | on simulators | Stop motion only (`POST /api/mount/stop`); not built: sequencer engine, pause, skip, refocus, park, abort, Start |
+| `ds.live_view` | Live view | Monitor (Frame, Review hidden) | main | main | Live screen | DN-B-Tiered-Main | 0.1 | on simulators | video or still, test exposure, exposure presets to 600 s, screen stretch (off, auto, faint; display only), histogram of the raw frame. Missing: star statistics, chips, live stack |
+| `ds.run_state` | Run state | Monitor, Sequence | right | right | Glance card 1 | DN-B-Tiered-Main, SQ-Run, SQ-States | 0.1 | on simulators | start, pause, resume and abort of the Target form's run, progress and end time, Stop motion. Missing: sequencer engine, skip and refocus, park |
 | `ds.guiding` | Guiding | Monitor (Equipment hidden) | right | right | Glance card 3 | GM-Main, GM-Expanded, GM-States, GM-Phone | 0.1; may ship as *Coming soon* | coming soon | multistar guider with primary replacement, dither, deep-sky guiding status |
 | `ds.flip` | Meridian flip | Monitor, Sequence | right | right, strip | Glance card 2 | DN-B-Tiered-Main | 0.1 | coming soon | flip by coordinates without a disc; step status |
 | `ds.image_history` | Image history | Monitor, Review | main, under Live view | right, strip | not shown | DN-B-Tiered-Main, SP-Homes | 0.1 | coming soon | star detection (HFR), per-frame records |
@@ -25,7 +25,7 @@ A registered placeholder says *Coming soon* on screen. **Status below is what is
 | `ds.mount` | Mount | Frame (Monitor hidden) | right, strip | right, strip | not shown | DN-B-Tiered-Frame | 0.1 | coming soon | park, set park position, parked state (#718) |
 | `ds.rotator` | Rotator | Frame | right, strip | right, strip | not shown | DN-B-Tiered-Frame | 0.1 | coming soon | rotator routes exist (ADR 0045); solve and rotate |
 | `ds.sequence_tree` | Sequence tree | Sequence | main | main | not shown | SQ-Run, SQ-Edit, SQ-End | 0.1 | coming soon | sequence document, engine, validation |
-| `ds.target_form` | Target form | Sequence (stacked with the tree) | main | main | not shown | SQ-Form | 0.1 | coming soon | form-to-document generator, estimates |
+| `ds.target_form` | Target form | Sequence (stacked with the tree) | main | main | not shown | SQ-Form | 0.1 | on simulators | one target by hand: name, exposure, gain, frames, filter, FITS per frame or SER (today's sequence route). Missing: several filters and targets, dusk to dawn, writing the tree, estimates of disk space |
 | `ds.inspector` | Inspector | Sequence | right | right | not shown | SQ-Run, SQ-Edit, SQ-End | 0.1 | coming soon | sequence document |
 | `ds.dry_run` | Dry run | Sequence | right, strip | right | not shown | SQ-Dry | 0.1 | coming soon | model-night runner, warnings |
 | `ds.library` | Library | Review | main | main | More, read only | WS-Review | 0.1 | coming soon | file routes exist; per-frame records, rejects |

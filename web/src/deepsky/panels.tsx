@@ -1,7 +1,7 @@
 // The deep-sky panel catalogue: every panel of the design, registered where it belongs. Those without behaviour yet say so and what will be there.
 import { registerPanel, registerToolbar } from '../shell/registry'
 import type { PanelSpec, Placement } from '../shell/types'
-import { liveView, runState } from './real'
+import { liveView, runState, targetForm } from './real'
 import { GuidingSoon, MountSoon, SequenceSoon, Soon, StepSoon } from './Soon'
 
 type Extra = Partial<Omit<PanelSpec, 'id' | 'title' | 'icon' | 'workspaces' | 'phone'>>
@@ -27,7 +27,7 @@ export function registerDeepSkyPanels() {
   panel('mount', 'scopes', [{ workspace: 'frame', order: 40, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'monitor', order: 95, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' }, { render: () => <MountSoon /> })
   panel('rotator', 'theme', [{ workspace: 'frame', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('sequence_tree', 'sequence', [{ workspace: 'sequence', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { render: () => <SequenceSoon /> })
-  panel('target_form', 'plan', [{ workspace: 'sequence', order: 5, defaultDock: { '*': { region: 'main', stack: 'ds.sequence_tree' } } }], { kind: 'none', why: 'deepsky.phone_none' })
+  panel('target_form', 'plan', [{ workspace: 'sequence', order: 5, defaultDock: { '*': { region: 'main', stack: 'ds.sequence_tree' } } }], { kind: 'none', why: 'deepsky.phone_none' }, targetForm)
   panel('inspector', 'more', [{ workspace: 'sequence', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { render: () => <StepSoon /> })
   panel('dry_run', 'run', [{ workspace: 'sequence', order: 40, defaultDock: { '*': { region: 'right' }, tablet: { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('library', 'review', [{ workspace: 'review', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true })

@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react'
+import { api } from '../../api'
+import { StopAsk, stopAsks, useAskTimeout } from '../../components/StatusStrip'
+import { useExposureProgress } from '../../components/LongExposure'
+import { endsText, ErrorLine, useAction } from '../../components/ui'
+import { t } from '../../i18n'
+import type { PanelCtx } from '../../shell/types'
+import { exposureOf, span, usePlan, useStart } from './store'
+
+/** What runs now and the rescue actions. Start, Pause and Abort act on the run of the Target form; Park, Skip and Refocus wait for their engine. */
+export function RunState({ c }: { c: PanelCtx }) {
+  const status = c.status
+  const cap = status?.capture
+  const act = useAction()
+  const { plan } = usePlan()
+  const { why, start, err: startErr, busy: starting } = useStart(status)
+  const progress = useExposureProgress(status)
+  const [asking, setAsking] = useState<'abort' | 'pause' | null>(null)
+  useAskTimeout(asking, () => setAsking(null))
+  const running = !!cap && cap.state !== 'idle'
+  // a paused run is idle on the box, which keeps what is left of it
+  const paused = !!cap?.paused
+  useEffect(() => { if (!running) setAsking(null) }, [running])
+  const exp = exposureOf(status)
+  // the phone's Glance card carries Stop motion and Pause run; the others are on its Run screen (contract C.3)
+  const all = !c.phone || c.screen === 'run'
+  const stop = () => { setAsking(null); void act.run(() => api('POST', '/capture/stop')) }
+  const pause = () => { setAsking(null); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
+  // pausing cuts the exposure that is running off: it asks when that is worth asking about (contract A.4)
+  const spoils = !paused && !!exp && exp.value >= 10e6
+  const soon = (key: string, minor = false) => <button key={key} type="button" className={minor ? 'rescue minor' : 'rescue'} disabled aria-describedby="rescue-why">{t(key)}</button>
+
+  let sentence = t('deepsky.idle')
+  if (cap && (running || paused)) {
+    const done = cap.total ? t('deepsky.run_frames', { done: cap.done, total: cap.total }) : t('deepsky.run_count', { done: cap.done })
+    sentence = paused ? t('deepsky.run_paused', { frames: done }) : cap.eta_s != null ? t('deepsky.run_recording_ends', { frames: done, ends: endsText(cap.eta_s) }) : t('deepsky.run_recording', { frames: done })
+  } else if (progress) sentence = progress.into >= progress.total ? t('longexposure.waiting_for_the_picture') : t('longexposure.exposing_into_of_total', { into: progress.into.toFixed(0), total: span(progress.total) })
+  const pausable = paused || (!!cap && cap.state === 'sequence' && !cap.stopping)
+
+  return (
+    <div className="runstate" data-testid="ds-run">
+      <p className="ds-run-text" role="status">{sentence}</p>
+      {!c.phone && !running && !paused && (
+        <>
+          <p className="hint-text">{exp ? t('deepsky.total', { frames: plan.frames, each: span(exp.value / 1e6), total: span((plan.frames * exp.value) / 1e6) }) : null}</p>
+          <button type="button" className="primary rescue minor" data-testid="ds-start" disabled={!!why || starting} aria-describedby={why ? 'ds-start-why' : undefined} onClick={() => void start()}>{t('deepsky.start', { count: plan.frames })}</button>
+          {why && <p className="hint-text" id="ds-start-why" data-why="">{why}</p>}
+        </>
+      )}
+      {asking === 'abort' && status ? <StopAsk status={status} onKeep={() => setAsking(null)} onConfirm={stop} /> : asking === 'pause' ? (
+        <div className="tform-needs" role="alertdialog" aria-label={t('deepsky.pause_ask')}>
+          <p>{t('deepsky.pause_ask')}</p>
+          <div className="btnrow">
+            <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
+            <button type="button" className="danger" onClick={pause}>{t('deepsky.pause_run')}</button>
+          </div>
+        </div>
+      ) : (
+        <div className="rescue-grid">
+          {/* never asks, never greyed */}
+          <button type="button" className="rescue stop" data-testid="ds-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
+          <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>
+          {/* the hardware buttons keep their rows, apart from Skip and Refocus */}
+          {all && [
+            soon('deepsky.park'),
+            <button key="abort" type="button" className={running || paused ? 'rescue stop' : 'rescue'} data-testid="ds-abort" disabled={!running && !paused} onClick={() => (status && stopAsks(status) && !paused ? setAsking('abort') : stop())}>{t('deepsky.abort')}</button>,
+            soon('deepsky.skip', true), soon('deepsky.refocus', true),
+          ]}
+        </div>
+      )}
+      <ErrorLine error={act.err || startErr} />
+      {all && <p id="rescue-why" className="hint-text" data-why="">{t('deepsky.rescue_soon')}</p>}
+    </div>
+  )
+}
