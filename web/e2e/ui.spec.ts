@@ -204,6 +204,7 @@ test('Prominence view toggles from the live view tools', async ({ page }) => {
   const btn = page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Prominence' })
   await tool(page, btn)
   if ((await btn.getAttribute('aria-disabled')) === 'true') test.skip(true, 'the simulator scene has no Sun in view')
+  await expect(btn).toHaveAttribute('aria-pressed', 'false') // the tap toggles what the screen shows: it must show "off" first
   await btn.click()
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).coronagraph.enabled).toBe(true)
   await tool(page, btn) // on a phone the Tools menu closed after the tap

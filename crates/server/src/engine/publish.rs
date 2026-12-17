@@ -46,7 +46,8 @@ impl Engine {
     /// Status fragment: what the engine knows of the exposure and the picture.
     fn publish_camera_flags(&mut self) {
         let (manual, exposing, ready) = (self.cam.manual_exposure, self.cam.expose_pending, self.cam.last_frame.is_some());
-        if let Some(c) = self.out.status.camera.as_mut() { c.manual_exposure = manual; c.exposing = exposing; c.picture_ready = ready; }
+        let stalled = self.cam.camera.stalled_s();
+        if let Some(c) = self.out.status.camera.as_mut() { c.manual_exposure = manual; c.exposing = exposing; c.picture_ready = ready; c.stalled_s = stalled; }
     }
 
     /// Status fragment: darks and flats, and whether they match the camera now.

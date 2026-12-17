@@ -27,10 +27,6 @@ impl CameraPort {
         CameraPort { camera: None, mode: Some(ThreadMode { inbox, handles, tuning: Default::default(), next_id: 0 }), thread: None, stash: None }
     }
 
-    /// Tests: shorter deadlines for the calls and the stall.
-    #[cfg(test)]
-    pub(super) fn tune(&mut self, tuning: super::camera_thread::Tuning) { if let Some(m) = self.mode.as_mut() { m.tuning = tuning } }
-
     pub(super) fn threaded(&self) -> bool { self.mode.is_some() }
 
     pub(super) fn is_open(&self) -> bool { self.camera.is_some() || self.thread.is_some() }

@@ -55,7 +55,7 @@ impl CameraDriver for SimulatorDriver {
         }
         // the shared sky drifts while nothing tracks it: a camera opened after a long wait would find the Sun out of the frame, so it starts centred
         self.sky.recentre();
-        Ok(Box::new(SimCamera { colour: id != "sim0", cooler: (id == "sim_cooled").then(SimCooler::new), sky: self.sky.clone(), exposure_us: 2000.0, gain: 100.0, offset: 10.0, high_bit: true, scene: 0, roi: None, bin: 1, zoom: 1.0, defocus: 0.0, phase: 0.5, seeing: 0.0, eclipse: 0.0, eclipse_miss: 0.0, moon_ratio: MOON_RADIUS_RATIO, lunar_eclipse: 0.0, read_mode: 0, read_mode_names: match id { "sim_cooled" => vec!["Standard", "Low noise"], "sim_osc" => vec!["Standard"], _ => vec![] }, rng: 0x9E3779B97F4A7C15, delivered: 0 }))
+        Ok(Box::new(SimCamera { colour: id != "sim0", cooler: (id == "sim_cooled").then(SimCooler::new), sky: self.sky.clone(), exposure_us: 2000.0, gain: 100.0, offset: 10.0, high_bit: true, scene: 0, roi: None, bin: 1, zoom: 1.0, defocus: 0.0, phase: 0.5, seeing: 0.0, eclipse: 0.0, eclipse_miss: 0.0, moon_ratio: MOON_RADIUS_RATIO, lunar_eclipse: 0.0, read_mode: 0, read_mode_names: match id { "sim_cooled" => vec!["Standard", "Low noise"], "sim_osc" => vec!["Standard"], _ => vec![] }, rng: 0x9E3779B97F4A7C15, delivered: 0, exposing_since: None }))
     }
 }
 
@@ -123,6 +123,8 @@ struct SimCamera {
     rng: u64,
     /// Frames delivered so far (stamped on each as `Frame::seq`, with the exposure and gain it was taken at: the engine's test-only frame ledger).
     delivered: u64,
+    /// Start of the exposure under way, when the last wait ended before it did.
+    exposing_since: Option<Instant>,
 }
 
 impl SimCamera {
@@ -192,7 +194,10 @@ impl Camera for SimCamera {
         ])
     }
 
+    fn halt_stream(&mut self) { self.exposing_since = None; }
+
     fn set_control(&mut self, id: &str, value: f64) -> Result<()> {
+        if id == CTRL_EXPOSURE_US { self.exposing_since = None; }
         match id {
             CTRL_EXPOSURE_US => self.exposure_us = value.clamp(50.0, 2_000_000.0),
             CTRL_GAIN => self.gain = value.clamp(0.0, 400.0),
@@ -216,8 +221,16 @@ impl Camera for SimCamera {
         Ok(())
     }
 
-    fn capture(&mut self, _timeout: Duration) -> Result<Frame> {
-        let start = Instant::now();
+    fn capture(&mut self, timeout: Duration) -> Result<Frame> {
+        // An exposure longer than the wait answers `Timeout`, as a real camera does, and keeps running for the next call.
+        let pace = Duration::from_micros(self.exposure_us as u64).max(Duration::from_millis(33));
+        let start = *self.exposing_since.get_or_insert_with(Instant::now);
+        let rest = pace.saturating_sub(start.elapsed());
+        if rest > timeout {
+            std::thread::sleep(timeout);
+            return Err(Error::Timeout);
+        }
+        self.exposing_since = None;
         let off = self.sky.offset();
         let (mut cx, mut cy) = (W as f64 / 2.0 + off.x, H as f64 / 2.0 + off.y);
         if self.scene == 3 && self.seeing > 0.0 {
@@ -299,8 +312,7 @@ impl Camera for SimCamera {
         }
 
         // pace like a real sensor
-        let frame_time = Duration::from_micros(self.exposure_us as u64).max(Duration::from_millis(33));
-        if let Some(rest) = frame_time.checked_sub(start.elapsed()) {
+        if let Some(rest) = pace.checked_sub(start.elapsed()) {
             std::thread::sleep(rest);
         }
         let full_frame = Frame::new(W, H, if self.high_bit { PixelFormat::Mono16 } else { PixelFormat::Mono8 }, data);
