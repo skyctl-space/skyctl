@@ -108,6 +108,32 @@ impl Engine {
             }
             Input::Frame(Err(e)) => self.camera_failed(e),
         }
+        self.poll_camera_stall(); // after every input: the news of a stall (or its end) must not wait for a quiet moment
         true
+    }
+
+    /// The camera thread's heartbeat (PR 27b). A camera that is stuck inside its driver is a stalled camera, not a stalled engine: the engine says so once
+    /// (an event, a notice), keeps the number in the status rising while it lasts, and, when no frame has come for as long as a camera that does not
+    /// answer is given anyway (twice the exposure and ten seconds), fails it like any camera that stopped answering. Nothing here runs without a camera thread.
+    pub(super) fn poll_camera_stall(&mut self) {
+        if !self.cam.camera.threaded() { return }
+        match self.cam.camera.stall_news() {
+            Some(true) => {
+                let secs = self.cam.camera.stalled_s().unwrap_or(0.0);
+                log::warn!("the camera has not answered for {secs:.1} s (stuck inside its driver)");
+                self.event("camera_stalled", json!({ "seconds": secs }));
+                self.notice_key("warning", "notice.camera_stalled", &[("seconds", format!("{secs:.0}"))]);
+                self.publish();
+            }
+            Some(false) => {
+                log::info!("the camera answers again");
+                self.event("camera_unstalled", json!({}));
+                self.publish();
+            }
+            None => if self.cam.camera.stalled_s().is_some() && self.hk.last_publish.elapsed() >= Duration::from_secs(1) { self.publish() },
+        }
+        if self.cam.camera.stalled_s().is_some() && self.cam.camera.waiting_for_frame() && self.cam.frame_wait.elapsed() >= Duration::from_secs_f64((self.exposure() / 1e6) * 2.0 + 10.0) {
+            self.camera_failed(Error::Timeout);
+        }
     }
 }
