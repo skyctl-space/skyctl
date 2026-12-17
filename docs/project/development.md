@@ -145,6 +145,10 @@ Re-record with `RECORD_GOLDENS=1 cargo test -p skyctl-server api_shapes` or `...
 **Local builds and releases are different things.** `scripts/pi-deploy.sh user@host` builds the package from your checkout (`scripts/build-deb.sh`, version `X.Y.Z+dev<date>.<commit>`, which sorts above the release it is based on) and installs it, and refuses while the Pi is recording unless `--force`. A local build shows `X.Y.Z (local <commit>)` at the right of the status bar (`status.version`); a release built by `release.yml` shows the plain version. Only a pushed tag makes a release; nobody should release from a local build.
 
 
+## Licences
+
+`node scripts/check-licences.mjs` (CI job "Licences", run when a lockfile or manifest, `vendor/`, `crates/*/data`, `web/public/devices`, `NOTICE.md` or the check changes, and on main) fails closed on three things: (a) every Rust dependency (`cargo metadata`) and (b) every npm production dependency of `web/` (`package-lock.json`) must have a licence expression that `scripts/licences.json` allows (MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, MPL-2.0, Unicode-3.0, CC0-1.0, Unlicense, 0BSD; for `A OR B` one is enough, for `A AND B` both), or an entry under `exceptions` for that package and that exact text, with a reason; (c) every file under `crates/*/data`, `vendor/` and `web/public/devices` needs a `data` entry (a file or a folder, with licence and source), and every library in `vendor/sdk-manifest.json` must name vendor, version, source, sha256 and licence (their licences are not judged again here, ADR 0043). A missing licence field, an unknown licence, an unlisted file or an entry that points at nothing fails. An entry with `"status": "needs-owner-decision"` passes and is printed as a warning on every run until the owner decides. `node scripts/check-licences.mjs --self-test` runs the checker against bad fixtures. A new dependency with a licence outside the list: add it to `exceptions` with the reason, and to `NOTICE.md` if the licence asks for a credit; a new data file: add the entry and, if it came from somebody else, the credit to `NOTICE.md`.
+
 ## Conventions
 
 - New cross-cutting decisions get an ADR.
