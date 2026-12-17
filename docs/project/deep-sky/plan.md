@@ -2,6 +2,13 @@
 
 No calendar estimates: none has been measured. Panel status lives in [panels.md](panels.md).
 
+## Where it stands (2026-12-17)
+
+* **Design:** written and merged (this folder); the polar alignment screens approved.
+* **Code:** a preview behind `SKYCTL_DEEPSKY=1` is on `main` (`web/src/deepsky/`, #714), with further preview screens and shell lint rules in open pull requests (#717, #725). The shell of [shell.md](shell.md) (stage 1, `web/src/shell/`) is being built and is not on `main`.
+* **Stage 2 in part:** target name in folders and FITS headers, and sequences from Still mode, are merged.
+* **Hardware:** nothing of deep sky is verified on real hardware.
+
 ## Stages
 
 | Stage | What | Needs from the server or engine | Can run in parallel with |

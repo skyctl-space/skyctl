@@ -1,6 +1,6 @@
 # Three-point polar alignment from plate solves
 
-Status: **proposed design, not reviewed, nothing built** (2026-12-17). The owner reviewed the first frames the same day: the bullseye, the edge arrow, Repeat and saving per optical setup below are from that review. The owner asked that it be accounted for in front end and back end. Frames: `PA-Start`, `PA-Solving`, `PA-Adjust`, `PA-Done`, `PA-Failures`, `PA-Phone`, `PA-Far` in the *Polar alignment* row of the [canvas](README.md#the-canvas). The release is [an open question](#open-questions). Panel: `ds.polar` in [panels.md](panels.md).
+Status: **design approved, not built** (the owner approved the `PA-*` mockups on 2026-12-17, after reviewing the first version: the bullseye, the edge arrow, Repeat and saving per optical setup come from that review). The approval covers the screens; the release and the other [open questions](#open-questions) are not decided, and where this file says *proposal* it stays one. Nothing is implemented. Frames: `PA-Start`, `PA-Solving`, `PA-Adjust`, `PA-Done`, `PA-Failures`, `PA-Phone`, `PA-Far` in the *Polar alignment* row of the [canvas](README.md#the-canvas). The release is [an open question](#open-questions). Panel: `ds.polar` in [panels.md](panels.md).
 
 ## The screen
 

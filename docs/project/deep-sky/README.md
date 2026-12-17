@@ -9,7 +9,7 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [shell.md](shell.md) | The screen: slots, rail, panels, overlays, safety, night use, data, layouts. [v1] and later |
 | [sizes.md](sizes.md) | Densities, size classes, target devices |
 | [sequencer.md](sequencer.md) | The sequence model, the run rules, every NINA piece and where it lives |
-| [polar-alignment.md](polar-alignment.md) | Three-point polar alignment: the sheet, the method, the engine operation, API, tests (proposed, not reviewed) |
+| [polar-alignment.md](polar-alignment.md) | Three-point polar alignment: the sheet, the method, the engine operation, API, tests (screens approved, not built) |
 | [panels.md](panels.md) | **The list**: every panel, its place, frame, release, status, missing backend |
 | [plan.md](plan.md) | Order of work, what can run in parallel, how status stays current |
 
@@ -30,6 +30,7 @@ Owner's decisions of **2026-12-17**:
 11. **Editing a running sequence applies at once, with undo**, as NINA does: no draft and no *Apply*. The running step is never changed.
 12. **Pause finishes the current frame and keeps guiding.**
 13. The first deep-sky release **may ship unguided**; the guiding panels then say *Coming soon*.
+14. The **polar alignment screens** (`PA-*`) are approved, including the bullseye as the primary error display, *Repeat* and saving per optical setup ([polar-alignment.md](polar-alignment.md)). Its release and open questions are not decided.
 
 Agreed on 2026-12-14: one shell; seven workspaces on a left rail (Plan, Frame, Sequence, Monitor, Review, Equipment, Logs) with the fleet above them; layouts are kept on the device; the first release is one box (no roof or dome control, no scheduler, no live stack, no joined heads); native guiding only (no PHD2 bridge); the deep-sky UI and the planetarium are AGPL-3.0, while the engine, server, client, shell and kit stay MIT.
 
@@ -54,7 +55,7 @@ Other tracked decisions win over anything here that disagrees: the red theme is 
 | Remote seat | `Remote-Seat`, `Remote-Lost`, `Remote-Away` | tunnel names other than Tailscale |
 | First contact | `Mode-Choice`, `UI-Alone` | |
 | Red theme | the strict red rule above | `Red-Tablet`, `Red-Phone` (colours) |
-| Polar alignment (proposed, not reviewed) | `PA-Start`, `PA-Solving`, `PA-Adjust`, `PA-Done`, `PA-Failures`, `PA-Phone`, `PA-Far` | the polar alignment card in `SP-Homes` |
+| Polar alignment (approved 2026-12-17; not built) | `PA-Start`, `PA-Solving`, `PA-Adjust`, `PA-Done`, `PA-Failures`, `PA-Phone`, `PA-Far` | the polar alignment card in `SP-Homes` |
 | Flows | `Workflows` | |
 
 ## Open: nobody has decided these
