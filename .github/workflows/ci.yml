@@ -92,6 +92,8 @@ jobs:
         run: |
           node web/scripts/check-html-sinks.mjs --self-test
           node web/scripts/check-html-sinks.mjs
+          node web/scripts/check-time-format.mjs --self-test
+          node web/scripts/check-time-format.mjs
       - name: The red night-vision theme's palette (contrast ratios of the contract, green and blue at most 0.55 of red)
         run: node web/scripts/check-theme-contrast.mjs
       - name: The location hop page keeps nothing and only returns to private addresses (hostile URLs)
@@ -144,6 +146,8 @@ jobs:
           shared-key: debug
       - name: Unit tests (a failed test runs once more, alone, and is named in the job summary when it passes)
         run: scripts/ci-rust-tests.sh --workspace
+      - name: The server's tests again with the camera on its own thread (SKYCTL_CAMERA_THREAD=1; the goldens and the frame ledgers must be the same, docs/project/camera-thread-field-test.md)
+        run: SKYCTL_CAMERA_THREAD=1 scripts/ci-rust-tests.sh -p skyctl-server
       - name: The QHY driver against a fake libqhyccd, and the status of the QHY SDK (built with the qhy feature; nothing here needs a QHY camera)
         run: |
           cargo test -p skyctl-camera --features qhy
@@ -362,7 +366,7 @@ jobs:
           SKYCTL_VENDOR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
           # the same for the sky pack when its source cannot be reached (a pull request only; a pack that does not match its sha256 always fails)
           SKYCTL_SKY_PACK_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
-          # and for the skyview component while its first release does not exist (the manifest then holds placeholder pins: exit 3); main and tags need real pins
+          # the same for the skyview component when its release cannot be reached (exit 3); main and tags need it
           SKYCTL_SKYVIEW_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh
       - name: The package carries ZWO's arm64 libraries and their licence
@@ -431,7 +435,7 @@ jobs:
           SKYCTL_VENDOR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
           # the same for the sky pack when its source cannot be reached (a pull request only; a pack that does not match its sha256 always fails)
           SKYCTL_SKY_PACK_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
-          # and for the skyview component while its first release does not exist (the manifest then holds placeholder pins: exit 3); main and tags need real pins
+          # the same for the skyview component when its release cannot be reached (exit 3); main and tags need it
           SKYCTL_SKYVIEW_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh --arch amd64
       - uses: actions/upload-artifact@v4
@@ -535,11 +539,13 @@ jobs:
           fi
           test -s /opt/skyctl/sky/pack/manifest.json
           test -s /opt/skyctl/sky/pack/objects.svo
+          # every file the pack's own manifest lists is installed (the map cannot start without the required ones), with its licence texts
+          python3 -c 'import json, os, sys; d = "/opt/skyctl/sky/pack/"; left = [f["path"] for f in json.load(open(d + "manifest.json"))["files"] if not os.path.isfile(d + f["path"])]; sys.exit("missing from the package: %s" % left if left else 0)'
           dpkg -L skyctl | grep -q "/opt/skyctl/sky/pack/licenses/CC-BY-SA-4.0-OpenNGC.txt"
       - name: The skyview component ships in the package when the manifest is pinned, and the installed app serves it
         run: |
           if [ -e /opt/skyctl/sky/skyview/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
-            echo "::warning::package built WITHOUT the skyview component (pull request only: its first release is not pinned yet); its checks are skipped"
+            echo "::warning::package built WITHOUT the skyview component (pull request only: its release could not be reached); its checks are skipped"
             exit 0
           fi
           # the manifest names the files: every one is installed, none other is

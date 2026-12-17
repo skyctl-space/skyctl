@@ -1,7 +1,7 @@
 import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react'
 import type { Status } from '../api'
 import { t } from '../i18n'
-import { bodiesFrom, boxNow, centreFor, Covered, LayerDef, lstDeg, julianDay, mountPoint, skyTheme, suggestion } from './mapLogic'
+import { bodiesFrom, boxNow, centreAltAz, centreFor, Covered, LayerDef, lstDeg, julianDay, mountPoint, skyTheme, suggestion } from './mapLogic'
 import { loadSkyview, Located } from './skyviewAssets'
 
 /**
@@ -82,8 +82,16 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
       if (!pos) return
       const v = el.getView()
       const fov = Math.min(Math.max(v.fov_deg, MIN_FOV), 30)
-      const c = centreFor(pos[0], pos[1], latest.current.covered, el.getBoundingClientRect().width, fov)
-      el.setView(c.ra, c.dec, fov)
+      const width = el.getBoundingClientRect().width
+      const site = latest.current.status?.site, now = boxNow(clock.current.serverMs, clock.current.at, performance.now())
+      if (site && now != null) {
+        const [ra, dec] = el.precess(pos[0], pos[1], true)
+        const c = centreAltAz(ra, dec, site.latitude, lstDeg(now, site.longitude), latest.current.covered, width, fov)
+        el.setViewAltAz(c.alt, c.az, fov)
+      } else {
+        const c = centreFor(pos[0], pos[1], latest.current.covered, width, fov)
+        el.setView(c.ra, c.dec, fov)
+      }
     })
   }, [])
 

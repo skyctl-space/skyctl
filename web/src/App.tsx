@@ -37,12 +37,15 @@ import { FirstRun, GuidesMenu, levelsFor, Tour, TourLevel } from './components/T
 import { t as tx } from './i18n'
 import { AccessLayer } from './access/AccessLayer'
 import { closeSky, useSkyRoute } from './sky/route'
+import { registerDeepSkySection } from './deepsky/flag'
 
 // the sky is a lazy chunk: nothing of it is requested before the sheet is first opened (the solar screen pays for the entry row only)
 const SkySheet = lazy(() => import('./sky/SkySheet').then((m) => ({ default: m.SkySheet })))
 
 // the sections of Settings (a deep-sky UI registers its own the same way)
 registerSolarSections()
+// the way into the deep-sky preview: a section that shows only while the box has it switched on
+registerDeepSkySection()
 
 // the labels are read when drawn (getters), so a change of language shows at once
 const TABS: { id: TabId; label: string }[] = [

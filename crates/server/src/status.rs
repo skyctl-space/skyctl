@@ -47,6 +47,10 @@ pub struct CameraStatus {
     pub saturated_rgb: Option<[f64; 3]>,
     /// How the camera is attached (USB cameras on Linux): the link speed and whether it is slower than the camera can do.
     pub usb: Option<UsbLinkStatus>,
+    /// With the camera thread (`SKYCTL_CAMERA_THREAD=1`) only: the camera has not answered for this many seconds (it is stuck inside its driver). The rest of
+    /// the app keeps working; absent while the camera answers, and always absent without the camera thread.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stalled_s: Option<f64>,
 }
 
 /// The engine stopped reconnecting a camera that opened but never gave a picture (issue #329). Present until the camera is opened again by hand.
@@ -1071,6 +1075,10 @@ pub struct Status {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_params: Option<serde_json::Map<String, serde_json::Value>>,
     pub seq: u64,
+    /// The deep-sky screen is switched on for review (`SKYCTL_DEEPSKY=1`). Absent otherwise, and not in the published schema while it is a preview. Set by the HTTP side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub deepsky: Option<bool>,
 }
 
 impl Default for Status {
@@ -1141,6 +1149,7 @@ impl Default for Status {
             error_key: None,
             error_params: None,
             seq: 0,
+            deepsky: None,
         }
     }
 }

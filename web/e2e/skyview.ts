@@ -1,6 +1,7 @@
 import { Page, test } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
+import { SKYVIEW_VERSION } from './skyview-version'
 
 /**
  * The pinned skyview artifact for the browser tests. The box serves it at `/sky/skyview/...` and `/sky/pack/...` (milestone I5); a test that draws the map
@@ -21,6 +22,6 @@ export async function serveArtifact(page: Page) {
     if (rel.includes('..') || !fs.existsSync(p)) return r.fulfill({ status: 404, body: '' })
     return r.fulfill({ contentType: TYPES[path.extname(p)] ?? 'application/octet-stream', body: fs.readFileSync(p), headers: { 'cache-control': 'no-store' } })
   }
-  await page.route('**/sky/skyview/0.0.0/**', file('v', 4))
+  await page.route(`**/sky/skyview/${SKYVIEW_VERSION}/**`, file('v', 4))
   await page.route('**/sky/pack/2026.12.1/**', file('pk', 4))
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads the sky data pack's files that the server reads (objects, names, named stars, licence texts: see vendor/sky-pack-manifest.json) into
+# Downloads the sky data pack's files (what the server reads and what the map draws, with the licence texts: see vendor/sky-pack-manifest.json) into
 # vendor/.cache/sky-pack/<pack_version>/ and verifies every size and sha256 against the manifest. Idempotent: a file that is already there and
 # verified is skipped. Fails loudly on a mismatch and never keeps a file that does not match. Prints the folder on stdout, everything else on stderr.
 #
@@ -67,4 +67,12 @@ if [ "$MISSING" != 0 ]; then
   echo "the sky pack could not be fetched completely: a box without it says 'no sky data yet' (set SKYCTL_SKY_PACK_OPTIONAL=1 to build anyway)" >&2
   exit 3
 fi
+# the map loads every file the pack's own manifest lists (and cannot start without the required ones): a pin that leaves one out is a broken package
+python3 -I - "$MANIFEST" "$DEST/manifest.json" <<'PY' >&2 || exit 1
+import json, sys
+pinned = {f["path"] for f in json.load(open(sys.argv[1]))["files"]}
+left = sorted({f["path"] for f in json.load(open(sys.argv[2]))["files"]} - pinned)
+if left:
+    sys.exit("the pack's manifest.json lists files that vendor/sky-pack-manifest.json does not pin: " + ", ".join(left))
+PY
 echo "$DEST"

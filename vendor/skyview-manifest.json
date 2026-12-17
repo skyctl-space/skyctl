@@ -1,69 +1,69 @@
 {
- "_comment": "PLACEHOLDER PINS (\"released\": false): skyview has no vX.Y.Z release yet (milestone K0), so nothing here is a real hash and scripts/fetch-skyview.sh refuses it (exit 3: a pull request sets SKYCTL_SKYVIEW_OPTIONAL and builds without the component; main and tags may not). The one step that makes it real once the release exists: scripts/update-skyview-pin.sh <version> (it reads skyview-artifact.json, SHA256SUMS and the code archive from the release, checks them against each other and rewrites this file). The skyview component (code archive only: wasm, JS glue, sky-view.js, sky-view.d.ts, the font, the licence texts) the page loads (docs/project/skyview-integration-plan-2026-12-16.md, milestone I5). The data pack is pinned separately in vendor/sky-pack-manifest.json. Written by scripts/update-skyview-pin.sh from the release's skyview-artifact.json; scripts/fetch-skyview.sh downloads the archive, checks it and every file against this list and prints vendor/.cache/skyview/<version>/; the package stages the files in /opt/skyctl/sky/skyview/<version>/ and the server serves them at /sky/skyview/<version>/. A change of this file is a pin bump: a pull request that names the skyview commit.",
- "released": false,
- "version": "0.1.0",
- "commit": "UNPINNED",
+ "_comment": "The skyview component (code archive only: wasm, JS glue, sky-view.js, sky-view.d.ts, the font, the licence texts) the page loads (docs/project/skyview-integration-plan-2026-12-16.md, milestone I5). The data pack is pinned separately in vendor/sky-pack-manifest.json. Written by scripts/update-skyview-pin.sh from the release's skyview-artifact.json; scripts/fetch-skyview.sh downloads the archive, checks it and every file against this list and prints vendor/.cache/skyview/<version>/; the package stages the files in /opt/skyctl/sky/skyview/<version>/ and the server serves them at /sky/skyview/<version>/. A change of this file is a pin bump: a pull request that names the skyview commit.",
+ "released": true,
+ "version": "0.1.0-beta.2",
+ "commit": "8c2a127c296ec9a5b897f689782d8494513dcc78",
  "repo": "skyctl-space/skyview",
- "base_url": "https://github.com/skyctl-space/skyview/releases/download/v0.1.0",
+ "base_url": "https://github.com/skyctl-space/skyview/releases/download/v0.1.0-beta.2",
  "licence": "MIT",
  "artifact": {
   "path": "skyview-artifact.json",
-  "bytes": 0,
-  "sha256": "UNPINNED"
+  "bytes": 5430,
+  "sha256": "f5ca3fec72155a6a44ae3a093df415e28a188f19473243a09d8f8853f3da1a9d"
  },
  "archive": {
-  "path": "skyview-0.1.0.tgz",
-  "top_dir": "skyview-0.1.0",
-  "bytes": 0,
-  "sha256": "UNPINNED"
+  "path": "skyview-0.1.0-beta.2.tgz",
+  "top_dir": "skyview-0.1.0-beta.2",
+  "bytes": 487820,
+  "sha256": "df6c4769832dba81e0b467b6334d2f8df03e31eab7fb35eb0a4ea643808fa9ce"
  },
  "files": [
   {
    "path": "DejaVu-LICENSE.txt",
-   "bytes": 0,
-   "sha256": "UNPINNED",
+   "bytes": 4816,
+   "sha256": "d75938dec098f06f0ac3c00853065d94f020be1c3c62ef1dc2975ba15b4d9b0e",
    "spdx": "Bitstream-Vera"
   },
   {
    "path": "DejaVuSansMono.ttf",
-   "bytes": 0,
-   "sha256": "UNPINNED",
+   "bytes": 335068,
+   "sha256": "67fa085e9e72a7565ac36cb6a77bdac701e18c7a46d0c15b9b08714a1e1a2042",
    "spdx": "Bitstream-Vera"
   },
   {
    "path": "LICENSE",
-   "bytes": 0,
-   "sha256": "UNPINNED",
+   "bytes": 1080,
+   "sha256": "c389207398fe4fb9850aa3925b6c9d4edc9873bfe247a358e7fab1d829efba18",
    "spdx": "MIT"
   },
   {
    "path": "THIRD_PARTY_LICENSES.md",
-   "bytes": 0,
-   "sha256": "UNPINNED",
+   "bytes": 4047,
+   "sha256": "4a8f52340cb78ae3bac7915316ed456fd690bc5328f1cdbb16d07ed08b18e376",
    "spdx": "see file"
   },
   {
    "path": "sky-view.d.ts",
-   "bytes": 0,
-   "sha256": "UNPINNED",
+   "bytes": 14381,
+   "sha256": "41c634f8be037cd789f27c3a9b27439e6e182402510a394cb1b4e5e0de4c99da",
    "spdx": "MIT"
   },
   {
    "path": "sky-view.js",
-   "bytes": 0,
-   "sha256": "UNPINNED",
+   "bytes": 32996,
+   "sha256": "87a38dd5547deacb69664249dca58dc12a5ab33d14c0869b0bd19f3af8b5003b",
    "spdx": "MIT"
   },
   {
    "path": "skyview_wasm.js",
-   "bytes": 0,
-   "sha256": "UNPINNED",
+   "bytes": 50452,
+   "sha256": "d882d9b0d967e40bac458bb29574b3aed089e93066222469a7ad6133f2b150d7",
    "spdx": "MIT"
   },
   {
    "path": "skyview_wasm_bg.wasm",
-   "bytes": 0,
-   "sha256": "UNPINNED",
+   "bytes": 612689,
+   "sha256": "d7efe030f60e17fb5de9546ffcc20e61ef6aa5901c0778feeac643b61d5cc956",
    "spdx": "MIT"
   }
  ]

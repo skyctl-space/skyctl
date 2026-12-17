@@ -40,6 +40,23 @@ export function centreFor(raDeg: number, decDeg: number, c: Covered, widthPx: nu
   return { ra: (((raDeg + dx / cos) % 360) + 360) % 360, dec }
 }
 
+/**
+ * The same with a site. The component keeps the ground level (up on the screen is the zenith, not north), so the shift has to be made in altitude and
+ * azimuth: a shift in declination moves the object sideways at most hours and can leave it under the panel. Takes the position of date and the box's local
+ * sidereal time; returns where `setViewAltAz` should point.
+ */
+export function centreAltAz(raDeg: number, decDeg: number, latDeg: number, lst: number, c: Covered, widthPx: number, fovDeg: number): { alt: number; az: number } {
+  const rad = Math.PI / 180
+  const h = (lst - raDeg) * rad, dec = decDeg * rad, lat = latDeg * rad
+  const alt = Math.asin(Math.max(-1, Math.min(1, Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(h)))) / rad
+  const az = Math.atan2(-Math.cos(dec) * Math.sin(h), Math.sin(dec) * Math.cos(lat) - Math.cos(dec) * Math.cos(h) * Math.sin(lat)) / rad
+  if (!(widthPx > 0) || !(fovDeg > 0)) return { alt, az: (az + 360) % 360 }
+  const pxPerDeg = widthPx / fovDeg
+  const up = Math.max(-89.5, Math.min(89.5, alt - (c.bottom - c.top) / 2 / pxPerDeg)) // the object sits above the centre when the bottom is covered
+  const cos = Math.max(0.05, Math.cos(up * rad))
+  return { alt: up, az: (((az + c.right / 2 / pxPerDeg / cos) % 360) + 360) % 360 } // and left of it when the right is covered: the centre has a larger azimuth
+}
+
 /** A tap on the map is only a SUGGESTION: an id the sheet may select. Anything else, and the empty sky, selects nothing. Never a move. */
 export function suggestion(pick: { host_id?: string | null } | null | undefined): string | null {
   const id = pick?.host_id

@@ -14,7 +14,9 @@ import { GotoFoot, Why } from './GotoFoot'
 import { MapApi, MapState, SkyMap } from './SkyMap'
 import { Covered, layerChanges, NOTHING, readLayerChoice } from './mapLogic'
 import { LayersSheet } from './Layers'
+import { useMoreBelow } from './moreBelow'
 import { objectCard, ObjectAnswer, Problem, searchObjects, SkyObject, Visibility } from './skyApi'
+import { formatTime } from '../timeofday'
 
 /**
  * The Sky sheet without the map (milestone I3 of the sky plan): search, the object card, and a Go to that is shown greyed with its reason until the
@@ -45,7 +47,7 @@ const remember = (o: { id: string; name: string; kind: string }) => {
 
 function clock(unix: number | null | undefined, tz?: string): string {
   if (unix == null) return ''
-  const f = (zone?: string) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', timeZone: zone }).format(new Date(unix * 1000))
+  const f = (zone?: string) => formatTime(new Date(unix * 1000), { hour: '2-digit', minute: '2-digit', timeZone: zone })
   try { return f(tz) } catch { return f() }
 }
 const num = (v: number, digits = 0) => v.toFixed(digits)
@@ -126,6 +128,7 @@ function goReason(status: Status | null, vis: Visibility | null | undefined, nam
 }
 
 function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Status | null; close: () => void; toAim: () => void }) {
+  const scrollRef = useMoreBelow()
   const o = a.object, v = a.visibility
   const tz = status?.server_tz?.name
   const common = o.names.find((n) => n !== o.name) ?? ''
@@ -141,7 +144,7 @@ function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Stat
   const reason = goReason(status, v, o.name, tz)
   return (
     <section className="sky-card" aria-label={o.name} data-testid="sky-card">
-      <div className="sky-card-scroll" data-testid="sky-card-scroll">
+      <div className="sky-card-scroll" data-testid="sky-card-scroll" ref={scrollRef}>
       <header className="sky-card-head">
         <div>
           <h3>{o.name}</h3>

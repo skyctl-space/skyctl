@@ -45,6 +45,8 @@ The code is MIT; the sky data keeps its own licences, one file each, with the li
 - Stars: ESA, the Hipparcos Catalogue (1997) and the Tycho-2 Catalogue (Hog et al. 2000), CC BY-NC 3.0 IGO. "Credit: ESA".
 - Names of stars: the IAU Working Group on Star Names, CC BY 4.0.
 - Constellation figures: d3-celestial, BSD-3-Clause.
+- The all-sky picture (`tiles-sky-0.svt`, `tiles-sky-1.svt`): made by skyview from ESA's Gaia DR4 sky map, CC BY-SA 3.0 IGO. Credit: ESA/Gaia/DPAC.
+- The detail pictures (`tiles-sky-2.svt`): Digitized Sky Survey (DSS2 red), STScI/NASA; plates POSS-II (c) California Institute of Technology and UK Schmidt (c) Anglo-Australian Observatory Board / UK SERC/PPARC, distributed by agreement; CC BY-NC-SA 4.0, **for non-commercial use**. Cutouts reprojected by skyview.
 
 ## skyview (MIT, the sky map component in `/opt/skyctl/sky/skyview/<version>/`)
 

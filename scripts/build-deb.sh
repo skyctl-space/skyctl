@@ -113,8 +113,8 @@ fi
 
 # The skyview component (wasm, JS glue, sky-view.js, the font, the licence texts: the code archive only; the data pack is the one above): pinned by sha256 in
 # vendor/skyview-manifest.json, fetched by scripts/fetch-skyview.sh into vendor/.cache/skyview/<version>/ and staged as <version>/ where the package's asset
-# list looks (it ends up in /opt/skyctl/sky/skyview/<version>/, served read-only at /sky/skyview/<version>/). While skyview has no release the manifest holds
-# placeholder pins and the fetch exits 3: only SKYCTL_SKYVIEW_OPTIONAL (CI sets it for pull requests) lets the build go on without it; main and tags may not.
+# list looks (it ends up in /opt/skyctl/sky/skyview/<version>/, served read-only at /sky/skyview/<version>/). A fetch that cannot reach the release exits 3:
+# only SKYCTL_SKYVIEW_OPTIONAL (CI sets it for pull requests) lets the build go on without it; main and tags may not.
 SKYVIEW_STAGE="${CARGO_TARGET_DIR:-target}/$TARGET/release/skyview"
 rm -rf "$SKYVIEW_STAGE"; mkdir -p "$SKYVIEW_STAGE"
 set +e
@@ -127,7 +127,7 @@ if [ "$SKYVIEW_FETCH" = 0 ]; then
   cp -R "$SKYVIEW_DIR"/. "$SKYVIEW_STAGE/$SKYVIEW_VERSION"/
 elif [ "$SKYVIEW_FETCH" = 3 ] && [ -n "${SKYCTL_SKYVIEW_OPTIONAL:-}" ]; then
   echo "WARNING: building WITHOUT the skyview component (SKYCTL_SKYVIEW_OPTIONAL): the sky page has no map" >&2
-  echo "This package was built without the skyview component (its release is not pinned yet)." > "$SKYVIEW_STAGE/NOT-BUNDLED.txt"
+  echo "This package was built without the skyview component (its release could not be reached)." > "$SKYVIEW_STAGE/NOT-BUNDLED.txt"
 else
   echo "the skyview component could not be fetched or verified (exit $SKYVIEW_FETCH): see scripts/fetch-skyview.sh" >&2
   exit 1

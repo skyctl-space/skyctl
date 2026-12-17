@@ -149,6 +149,9 @@ pub(super) fn reference_lane(specs: &[LaneSpec]) -> usize {
     specs.iter().enumerate().filter(|(_, l)| !l.mask_disc).min_by(|a, b| a.1.exposure_us.total_cmp(&b.1.exposure_us)).map_or(0, |(i, _)| i)
 }
 
+/// How far (degrees) the mount may be from the last named Go to for a picture still to carry its name: framing nudges stay inside, another target does not.
+const GOTO_NAME_RADIUS_DEG: f64 = 1.0;
+
 impl Engine {
     /// How long the frame wait may last: a second, shorter (never under 250 ms, see the comment where it is used) while a pad lease runs, so that
     /// a lease that runs out is noticed within a quarter of a second even while a long exposure is waited for.
@@ -157,6 +160,29 @@ impl Engine {
         match self.pad.lease.iter().flatten().map(|(t, _)| t.saturating_duration_since(now)).min() {
             Some(left) => left.clamp(Duration::from_millis(250), Duration::from_millis(1000)),
             None => Duration::from_millis(1000),
+        }
+    }
+
+    /// The FITS `OBJECT`: the name of the last Go to to a named point while the mount still points there, else what the profile says is imaged.
+    fn fits_object(&self) -> Option<String> {
+        if let (Some((name, ra, dec)), Some(((mra, mdec), at))) = (&self.goto.last_point, self.mnt.pointing) {
+            if at.elapsed() < Duration::from_secs(60) && skyctl_tracking::solar::angular_separation_deg(*ra, *dec, mra, mdec) < GOTO_NAME_RADIUS_DEG {
+                return Some(name.clone());
+            }
+        }
+        crate::status::profile_object(self.profile.as_str())
+    }
+
+    /// The FITS cards that describe the camera and the optics of a picture taken now (no site, no serial number).
+    fn fits_setup(&self) -> skyctl_capture::FitsMeta {
+        let optics = &self.out.status.optics;
+        skyctl_capture::FitsMeta {
+            image_type: Some("Light Frame".into()),
+            offset: self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == skyctl_core::camera::CTRL_OFFSET)).map(|c| c.value),
+            binning: Some(optics.binning.max(1)),
+            pixel_size_um: optics.pixel_size_um,
+            focal_length_mm: optics.effective_focal_mm,
+            ..Default::default()
         }
     }
 
@@ -337,7 +363,7 @@ impl Engine {
             Job::Single { stem, fits } => {
                 let path = stem.with_extension(if fits { "fits" } else { "png" });
                 let ctl = |id: &str| self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
-                let meta = skyctl_capture::FitsMeta { instrument: self.out.status.camera.as_ref().map(|c| c.name.clone()), exposure_us: ctl(CTRL_EXPOSURE_US), gain: ctl("gain"), object: crate::status::profile_object(self.profile.as_str()), filter: self.current_filter(), rotator_angle_deg: self.rotator_angles().map(|a| a.0), rotator_pa_deg: self.rotator_angles().map(|a| a.1), sensor_temp_c: self.sensor_temps().0, set_temp_c: self.sensor_temps().1, comments: self.astrometry_comments(&frame), wcs: self.astrometry_wcs(&frame) };
+                let meta = skyctl_capture::FitsMeta { instrument: self.out.status.camera.as_ref().map(|c| c.name.clone()), exposure_us: ctl(CTRL_EXPOSURE_US), gain: ctl("gain"), object: self.fits_object(), filter: self.current_filter(), rotator_angle_deg: self.rotator_angles().map(|a| a.0), rotator_pa_deg: self.rotator_angles().map(|a| a.1), sensor_temp_c: self.sensor_temps().0, set_temp_c: self.sensor_temps().1, comments: self.astrometry_comments(&frame), wcs: self.astrometry_wcs(&frame), ..self.fits_setup() };
                 let gains = { let c = self.out.colour.lock().unwrap(); match c.mode { "off" => [1.0; 3], "manual" => [c.r, 1.0, c.b], _ => frame.bayer.map(|p| skyctl_capture::debayer::auto_white_balance(&frame, p)).unwrap_or([1.0; 3]) } };
                 let r = std::fs::create_dir_all(path.parent().unwrap()).map_err(s).and_then(|_| {
                     if fits {
@@ -453,7 +479,7 @@ impl Engine {
                 instrument: Some(instrument.clone()),
                 exposure_us: ctl(CTRL_EXPOSURE_US),
                 gain: ctl("gain"),
-                object: crate::status::profile_object(self.profile.as_str()),
+                object: self.fits_object(),
                 filter: self.current_filter(),
                 rotator_angle_deg: self.rotator_angles().map(|a| a.0),
                 rotator_pa_deg: self.rotator_angles().map(|a| a.1),
@@ -461,6 +487,7 @@ impl Engine {
                 set_temp_c: self.sensor_temps().1,
                 comments: fits_comments,
                 wcs: None,
+                ..self.fits_setup()
             };
             let spec = BurstSpec { stem: stem.clone(), format: job.format, instrument, max_file_bytes: job.max_file, fits_meta };
             if self.plan_burst(&mut job) {
