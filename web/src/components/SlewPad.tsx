@@ -16,7 +16,8 @@ export const PAD_LEASE_MS = 1000
 export const PAD_RENEW_MS = 300
 
 /** The hold-to-move slew pad: pointer down starts the slew, pointer up (or cancel, or leaving the tab) stops it. */
-function Pad({ status, locked }: { status: Status; locked: boolean }) {
+/** `keys`: the arrow keys of the whole page drive the pad (the solar screen); without it only the focused button does. */
+export function Pad({ status, locked, keys: arrows = true }: { status: Status; locked: boolean; keys?: boolean }) {
   const [saved, setSpeed] = useSetting('mount.slew_speed', 8)
   // the speeds come from the mount's driver (mounts differ); the saved choice snaps to the nearest one this mount has
   const speeds = status.mount?.slew_speeds?.length ? status.mount.slew_speeds : SPEEDS
@@ -53,8 +54,7 @@ function Pad({ status, locked }: { status: Status; locked: boolean }) {
     const typing = (t: EventTarget | null) => t instanceof HTMLElement && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || !!t.closest('[role=tablist]'))
     const down = (e: KeyboardEvent) => { const k = keys[e.key]; if (!k || e.repeat || typing(e.target) || e.altKey || e.ctrlKey || e.metaKey) return; e.preventDefault(); start(e.key, k[0], k[1]) }
     const up = (e: KeyboardEvent) => { if (keys[e.key]) stop(e.key) }
-    window.addEventListener('keydown', down)
-    window.addEventListener('keyup', up)
+    if (arrows) { window.addEventListener('keydown', down); window.addEventListener('keyup', up) }
     window.addEventListener('blur', stopAll)
     document.addEventListener('visibilitychange', stopAll)
     window.addEventListener('pagehide', stopAll)

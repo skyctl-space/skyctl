@@ -4,6 +4,7 @@ import { Disclosure, ErrorLine, Section, Switch, ToneIcon, useAction } from './u
 import { useSetting } from '../settings'
 import { openCard, useCard } from '../pictureCard'
 import { DeviceCard } from './DeviceCard'
+import { InlineConfirm } from './InlineConfirm'
 import { useDatasheet } from '../datasheet'
 import { isSun, noun, profileForTarget, profileOf, PROFILES } from '../profile'
 import { Term } from './Term'
@@ -14,7 +15,7 @@ import { mountClockSummary, placeText, sendReason, spanWords, timeText } from '.
 
 type Port = { path: string; label: string; driver?: string; model?: string }
 
-function MountConnect() {
+export function MountConnect() {
   const [drivers, setDrivers] = useState<string[]>([])
   const [driver, setDriver] = useSetting('mount.driver', 'zwo')
   const [device, setDevice] = useSetting('mount.device', '')
@@ -215,8 +216,11 @@ const shortInfo = (s: string) => s.replace(/ on \/dev\/\S+/, '')
  * The Mount header: the one place that owns the mount's name, its link and state, tracking and the rate. The datasheet at the foot and the Track tab read
  * the same status field; nothing else on the tab says "tracking" again.
  */
-function MountHeader({ status, parked }: { status: Status; parked: boolean }) {
+/** `ask`: a change of tracking is confirmed in place first (the deep-sky screen: the route moves the mount). */
+export function MountHeader({ status, parked, ask }: { status: Status; parked: boolean; ask?: boolean }) {
   const { err, run } = useAction()
+  const [pending, setPending] = useState<{ enabled?: boolean; rate?: 'solar' | 'lunar' | 'sidereal' } | null>(null)
+  const track = (body: { enabled?: boolean; rate?: 'solar' | 'lunar' | 'sidereal' }) => (ask ? setPending(body) : void run(() => api('POST', '/mount/tracking', body)))
   const m = status.mount!
   const wantRate = PROFILES.find((x) => x.id === profileOf(status))?.rate ?? null
   const rate = m.rate ?? 'solar'
@@ -238,18 +242,23 @@ function MountHeader({ status, parked }: { status: Status; parked: boolean }) {
           {tags.map((x) => <li key={x.t}>{x.tone && x.tone !== 'info' && <ToneIcon tone={x.tone} size={12} />}{x.t}</li>)}
         </ul>
       </div>
-      <Switch label={unknown ? t('aimtab.tracking_rate_unknown') : t('aimtab.rate_name_tracking', { RATE_NAME: RATE_NAME[rate] })} checked={m.tracking} disabled={parked} onChange={(on) => run(() => api('POST', '/mount/tracking', { enabled: on }))} />
+      <Switch label={unknown ? t('aimtab.tracking_rate_unknown') : t('aimtab.rate_name_tracking', { RATE_NAME: RATE_NAME[rate] })} checked={m.tracking} disabled={parked} onChange={(on) => track({ enabled: on })} />
       <div className="seg" role="group" aria-label={t('aimtab.tracking_rate')}>
         {(['solar', 'lunar', 'sidereal'] as const).map((r) => (
-          <button key={r} type="button" className={!unknown && rate === r ? 'on' : ''} aria-pressed={!unknown && rate === r} disabled={parked} onClick={() => run(() => api('POST', '/mount/tracking', { rate: r }))}>{RATE_NAME[r]}</button>
+          <button key={r} type="button" className={!unknown && rate === r ? 'on' : ''} aria-pressed={!unknown && rate === r} disabled={parked} onClick={() => track({ rate: r })}>{RATE_NAME[r]}</button>
         ))}
       </div>
       {unknown && <p className="hint-text" role="note">{t('aimtab.the_rate_is_not_known_choose')}</p>}
       {m.rate_record_unix != null && <p className="hint-text" role="note">{t('aimtab.the_rate_name_rate_shown', { RATE_NAME: RATE_NAME[rate].toLowerCase() })}{' '}{formatTime(new Date(m.rate_record_unix * 1000), { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{t('aimtab.this_mount_cannot_report_its')}</p>}
       {wantRate && (unknown || wantRate !== rate) && !parked && (
         <div className="needs" role="note">
-          {t('aimtab.tracking_is_rate_name_switch', { RATE_NAME: RATE_NAME[rate], RATE_FOR: RATE_FOR[wantRate] })}<div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('POST', '/mount/tracking', { enabled: true, rate: wantRate }))}>{m.tracking ? t('aimtab.switch_to_rate_name', { RATE_NAME: RATE_NAME[wantRate] }) : t('aimtab.switch_to_rate_name_and', { RATE_NAME: RATE_NAME[wantRate] })}</button></div>
+          {t('aimtab.tracking_is_rate_name_switch', { RATE_NAME: RATE_NAME[rate], RATE_FOR: RATE_FOR[wantRate] })}<div className="btnrow tight"><button type="button" className="grow" onClick={() => track({ enabled: true, rate: wantRate })}>{m.tracking ? t('aimtab.switch_to_rate_name', { RATE_NAME: RATE_NAME[wantRate] }) : t('aimtab.switch_to_rate_name_and', { RATE_NAME: RATE_NAME[wantRate] })}</button></div>
         </div>
+      )}
+      {pending && (
+        <InlineConfirm label={t('confirm.tracking_label')} action={t('confirm.tracking_do')} onCancel={() => setPending(null)}
+          text={pending.rate ? t('confirm.tracking_rate', { rate: RATE_NAME[pending.rate] }) : t(pending.enabled ? 'confirm.tracking_on' : 'confirm.tracking_off')}
+          onConfirm={() => { const body = pending; setPending(null); void run(() => api('POST', '/mount/tracking', body)) }} />
       )}
     </Section>
   )
@@ -268,7 +277,7 @@ function SiteNeeds({ status, openMore }: { status: Status; openMore?: (focus: st
 }
 
 /** Send the mount to its home position, after an explicit confirmation. There is deliberately no park or unpark here. */
-function SendHome({ status, disabled, reason }: { status: Status; disabled: boolean; reason: string | null }) {
+export function SendHome({ status, disabled, reason }: { status: Status; disabled: boolean; reason: string | null }) {
   const [ask, setAsk] = useState(false)
   const { err, busy, run } = useAction()
   if (!status.mount) return null
