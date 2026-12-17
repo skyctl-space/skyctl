@@ -274,6 +274,21 @@ async fn scenarios_flip_search_finds_the_sun_in_the_dark() {
     s.finish().await;
 }
 
+/// The looks of a search show slivers of limb, and a free fit through a sliver has any radius: here one learns 341 px for a disc of about 300 (as in CI,
+/// where the whole disc was then never fitted again). Once the search has found the target, what was learned during it is forgotten.
+#[tokio::test]
+async fn scenarios_flip_search_forgets_the_radius_its_looks_learned() {
+    let s = flip_with_the_sun_out_of_frame("flip-search-radius", (None, None)).await;
+    s.until(60.0, "the search starts", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
+    // more than the learning keeps, so the simulator's own fits are outvoted
+    s.ok(Command::TestSliver { r: 341.0, n: 30 }).await;
+    s.until(10.0, "the sliver's radius is learned", |st| st.optics.measured_radius_px == Some(341.0)).await;
+    let since = s.h.journal.head();
+    s.sky.nudge(skyctl_core::Vec2::new(-1300.0, 0.0)); // the mount has come round to where the Sun is
+    s.until_event(120.0, "flip_search_found", since).await;
+    s.until(30.0, "the sliver's radius is forgotten", |st| st.optics.measured_radius_px.zip(st.optics.expected_radius_px).is_none_or(|(m, e)| (m / e - 1.0).abs() < 0.05)).await;
+}
+
 /// A flip that lands 1.1 degrees off (the simulated Sun is that far from where the mount was sent) is found by the axes of the new pattern in fewer
 /// looks than the old grid of 0.35 degrees would have needed, and the offset of the side the mount is on afterwards is learned and said so.
 /// Not pinned by a golden (the learning waits for the Sun to be steady, which takes the machine's time).

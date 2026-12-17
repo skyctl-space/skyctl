@@ -125,6 +125,9 @@ pub enum Command {
     /// Sets the frame level the flip's search sees (None: the camera's own).
     #[cfg(test)]
     TestFlipLevel { level: Option<f64> },
+    /// Test hook: what a look that sees only a sliver of limb does: `n` free fits of radius `r` given to the radius learning.
+    #[cfg(test)]
+    TestSliver { r: f64, n: u32 },
     /// Test hook: the facts under the motion predicates now; with `age_moves` a Go to and a flip in progress are made to have started an hour ago.
     #[cfg(test)]
     TestMotion { age_moves: bool },

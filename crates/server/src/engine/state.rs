@@ -207,6 +207,8 @@ pub(super) struct FlipUnit {
     pub(super) learn_since: Option<Instant>,
     /// The event of the first sighting in a flip's search, written at the next step (the step holds the flip).
     pub(super) sight_event: Option<Value>,
+    /// The learned disc radius (see `SunState::measured_radius`) as it was when a search began: what the search's looks teach is forgotten when it ends.
+    pub(super) radius_before_search: Option<Option<f64>>,
     /// A test sets the frame level the search sees (a sighting or a cloud without relying on the simulated optics); None outside tests.
     pub(super) test_level: Option<f64>,
     pub(super) auto: AutoFlip,

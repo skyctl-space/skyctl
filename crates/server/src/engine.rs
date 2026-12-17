@@ -593,6 +593,12 @@ impl Engine {
             #[cfg(test)]
             Command::TestFlipLevel { level } => { self.flip.test_level = level; Ok(json!({})) }
             #[cfg(test)]
+            Command::TestSliver { r, n } => {
+                let s = SunLocation { pos: skyctl_core::Vec2::new(0.0, 0.0), radius: r, partial: true, radius_from_optics: Some(false), fit_rms: None };
+                for _ in 0..n { self.learn_radius(Some(&s)); }
+                Ok(json!({}))
+            }
+            #[cfg(test)]
             Command::TestIntent => {
                 self.mnt.intent.flush();
                 Ok(json!({ "log": self.mnt.intent.log.lock().unwrap().clone(), "set": self.mnt.intent.set.as_ref().map(|r| r.kind.clone()), "unknown": self.mnt.intent.unknown() }))
