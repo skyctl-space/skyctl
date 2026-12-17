@@ -161,3 +161,31 @@ async fn the_name_of_a_point_is_in_the_goto_status() {
     s.until(10.0, "the status says where it goes", |st| st.goto.as_ref().is_some_and(|g| g.target == "point" && g.name.as_deref() == Some("Test point"))).await;
     s.discard();
 }
+
+/// The pictures of a night object carry its name and the cards stacking tools sort by: a Go to to a named point, then a FITS single and a sequence.
+#[tokio::test]
+async fn pictures_after_a_go_to_carry_the_target_and_the_stacking_cards() {
+    let s = started("goto-fits-cards", 23.0).await;
+    s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
+    s.ok(Command::SetProfile { id: "other".into() }).await;
+    s.ok(Command::SetOptics { focal_length_mm: Some(480.0), focal_multiplier: 1.0, pixel_size_um: Some(3.76), binning: 1 }).await;
+    s.first_picture().await;
+    let goto = GotoReq { allow_below_horizon: true, ..req(point(point_from_sun(90.0))) };
+    s.ok(Command::MountGotoSky(Box::new(goto))).await;
+    s.until(40.0, "the Go to is done", |st| st.goto.is_none()).await;
+    s.ok(Command::CaptureSingle { name: None, format: Some("fits".into()) }).await;
+    s.until(20.0, "the single is saved", |st| st.capture.phase == "saved").await;
+    let header = |rel: String| String::from_utf8_lossy(&std::fs::read(s.dir.join("data").join(rel)).unwrap()[..2880]).to_string();
+    let h = header(s.h.status.borrow().capture.last_file.clone().unwrap());
+    for c in ["OBJECT  = 'Test point'", "IMAGETYP= 'Light Frame'", "OFFSET  =", "XBINNING=                    1", "XPIXSZ  =                3.760", "FOCALLEN=                480.0"] {
+        assert!(h.contains(c), "{c} missing in {h}");
+    }
+    assert!(!h.contains("SITE") && !h.contains("OBSGEO"), "no place in the file: {h}");
+    s.ok(Command::CaptureBursts { name: None, frames: Some(2), seconds: None, interval_s: None, bursts: None, format: Some("fits".into()), on_full: None, home_when_done: false, filter: None }).await;
+    s.until(30.0, "the sequence is written", |st| st.capture.state == "idle" && st.capture.stopping.is_none() && st.capture.last_file.as_ref().is_some_and(|f| f.contains("seq_"))).await;
+    let folder = s.h.status.borrow().capture.last_file.clone().unwrap();
+    let dir = s.dir.join("data").join(&folder);
+    let first = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "fits")).unwrap();
+    let h = String::from_utf8_lossy(&std::fs::read(first).unwrap()[..2880]).to_string();
+    assert!(h.contains("OBJECT  = 'Test point'") && h.contains("IMAGETYP= 'Light Frame'"), "{h}");
+}

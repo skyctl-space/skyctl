@@ -227,6 +227,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         },
         goto: GotoUnit {
             state: None,
+            last_point: None,
             planet_target: crate::config::read(storage.config_file()).get("planet_target").and_then(|v| v.as_str()).and_then(skyctl_tracking::bodies::Body::from_id),
             guard_deg: goto_point::default_guard(),
             tickets: Vec::new(),
