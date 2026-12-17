@@ -38,6 +38,7 @@ mod boot;
 mod state;
 use state::*;
 use camera_port::CameraPort;
+use inbox::Input;
 mod cooler_restore;
 mod afterburst;
 mod events;
@@ -60,6 +61,7 @@ mod guide;
 mod frame;
 mod camera;
 mod camera_port;
+mod camera_thread;
 mod inbox;
 mod focus;
 mod publish;
@@ -144,7 +146,7 @@ fn sanitize(name: &str) -> String {
 
 
 impl Engine {
-    fn run(mut self, rx: Receiver<Request>) {
+    fn run(mut self, rx: Receiver<Input>) {
         // saved settings (site, flat, guiding) are in the status from the first request, not only after the first event
         self.load_solver_settings();
         self.sweep_calibration_orphans();
@@ -184,7 +186,13 @@ impl Engine {
             }
             loop {
                 match rx.try_recv() {
-                    Ok(r) => self.dispatch(r),
+                    Ok(i) => match self.classify(i) {
+                        Input::Request(r) => self.dispatch(r),
+                        // a frame of the camera thread came while the commands were drained: the wait that follows hands it out first
+                        Input::Frame(f) => { self.cam.camera.stash(f); break }
+                        Input::Closed => return self.shutdown(),
+                        Input::Tick | Input::CameraFrame { .. } => {}
+                    },
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => return self.shutdown(),
                 }
@@ -741,39 +749,22 @@ impl Engine {
 
     fn open_camera(&mut self, driver: &str, id: &str) -> Result<(), String> {
         self.close_camera();
-        let d = self.cam.drivers.iter().find(|d| d.name() == driver).ok_or(format!("unknown driver {driver}"))?;
-        #[cfg(not(test))]
-        let mut cam = d.open(id).map_err(s)?;
-        #[cfg(test)]
-        let mut cam = match scenarios::camera_hook(&self.storage.dir(), &self.cam.sky, id) { Some(c) => c, None => d.open(id).map_err(s)? }; // the scenario harness: a ledger of what the camera was told
-        let info = cam.info();
-        // The read mode the user chose for this camera comes first: it changes the frame size and the ranges of the controls read next. A refusal is a log line, not a failure.
-        if cam.read_modes().len() > 1 {
-            if let Some(i) = self.cam.controls.get(&format!("{}/{}", info.driver, info.id)).and_then(|v| v.get(READ_MODE_KEY)).and_then(|v| v.as_u64()) {
-                if let Err(e) = cam.set_read_mode(i as usize) {
-                    log::warn!("camera {}: the saved read mode {i} was not applied: {e}", info.name);
-                }
-            }
-        }
-        let mut controls = cam.controls().map_err(s)?;
-        // Re-apply what was last set on this camera (exposure, gain, ...), so a reboot comes back as it was.
-        if let Some(saved) = self.cam.controls.get(&format!("{}/{}", info.driver, info.id)).and_then(|v| v.as_object()) {
-            let mut ids: Vec<&String> = saved.keys().collect();
-            ids.sort_by_key(|k| k.as_str() != "high_bit_depth"); // the output format first: it can change the others' limits
-            for id in ids {
-                if let (Some(v), Some(c)) = (saved[id].as_f64(), controls.iter_mut().find(|c| &c.id == id)) {
-                    let v = v.clamp(c.min, c.max);
-                    if cam.set_control(id, v).is_ok() {
-                        c.value = v;
-                    }
-                }
-            }
-        }
-        self.cam.pixel_um = cam.pixel_size_um();
+        let d = self.cam.drivers.iter().find(|d| d.name() == driver).ok_or(format!("unknown driver {driver}"))?.clone();
+        // What opening needs, owned: it runs on the camera thread when there is one (a vendor library then sees one thread for the whole life of a handle).
+        let (id, saved, dir, sky) = (id.to_string(), self.cam.controls.clone(), self.storage.dir(), self.cam.sky.clone());
+        let opened = self.cam.camera.open_with(move || {
+            #[cfg(not(test))]
+            let _ = (&dir, &sky);
+            #[cfg(not(test))]
+            let mut cam = d.open(&id).map_err(s)?;
+            #[cfg(test)]
+            let mut cam = match scenarios::camera_hook(&dir, &sky, &id) { Some(c) => c, None => d.open(&id).map_err(s)? }; // the scenario harness: a ledger of what the camera was told
+            let init = init_camera(&mut cam, &saved)?;
+            Ok((cam, init))
+        })?;
+        let Opened { info, controls, pixel_um, bayer, binning, binning_modes, choices } = opened;
+        self.cam.pixel_um = pixel_um;
         self.cam.frame_wait = self.now();
-        let bayer = cam.bayer().map(|b| b.name());
-        let (binning, binning_modes) = (cam.binning(), cam.binning_modes());
-        let choices = choices_of(cam.as_ref());
         self.out.status.camera = Some(CameraStatus { driver: info.driver, id: info.id, name: info.name, controls, choices, bayer, binning, binning_modes, ..Default::default() });
         self.load_calibration_for_camera();
         let usb = crate::storage::camera_usb_speed(&self.out.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default());
@@ -784,7 +775,6 @@ impl Engine {
         self.cam.manual_exposure = false;
         self.cam.expose_pending = false;
         self.solve.measured_scale = None; // another camera, another pixel: what a plate solve measured is not carried over
-        self.cam.camera.open(cam);
         self.refresh_roi();
         self.refresh_cooler();
         self.restore_cooler_after_restart();
