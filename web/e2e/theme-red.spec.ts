@@ -93,7 +93,7 @@ async function offenders(page: Page) {
       }
       // a filled block: the ink as a background over an area of a thumb or more. STOP and the bars that show a quantity are the only ones.
       const bg = parse(cs.backgroundColor)
-      if (bg && bg[3] > 0.5 && bg[0] >= 140 && r.width * r.height >= 28 * 28 && !el.closest('.pad-stop, .hstop, .recbar .danger, .fullrec, .settings-rec button, [data-stop], [role=progressbar], progress, meter')) {
+      if (bg && bg[3] > 0.5 && bg[0] >= 140 && r.width * r.height >= 28 * 28 && !el.closest('.pad-stop, .hstop, .recbar .danger, .fullrec, .settings-rec button, .sky-stop, [data-stop], [role=progressbar], progress, meter')) {
         out.push(`${nameOf(el)} is a filled block (${Math.round(r.width)} x ${Math.round(r.height)}), only STOP may be`)
       }
     }
@@ -215,6 +215,34 @@ test('strict red with a recording running (the bar, Stop, the Settings bar) and 
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await expectRed(page, 'the Stop question', 'stop-question')
   await page.getByRole('button', { name: /Keep recording/ }).click()
+})
+
+test('strict red in the Sky sheet: the search, the card with its greyed Go to, the Stop strip and the arrival', async ({ page }) => {
+  const body = (o: unknown) => JSON.stringify(o)
+  const obj = { id: 'dso:M 33', name: 'M 33', names: ['M 33', 'Triangulum Galaxy'], kind: 'galaxy', group: 'dso', source: 'catalogue', epoch: 'j2000', ra_hours: 1.56, dec_deg: 30.6, mag: 5.7, size_arcmin: [70, 41], pa_deg: 23, constellation: 'Triangulum' }
+  const now = Math.floor(Date.now() / 1000)
+  await page.route(/\/api\/sky\/objects\?/, (r) => r.fulfill({ contentType: 'application/json', body: body({ objects: [obj] }) }))
+  await page.route(/\/api\/sky\/objects\/[^?]+/, (r) => r.fulfill({ contentType: 'application/json', body: body({ object: obj, visibility: { now: { alt_deg: 58, az_deg: 225, above_limit: true }, state: 'crosses', limit_deg: 30, rise: now, transit: now + 3600, set: now + 9000, transit_alt_deg: 71, sun: { alt_deg: -30, separation_deg: 124 }, moon: { separation_deg: 95 } } }) }))
+  let moving = true
+  await page.routeWebSocket(/\/api\/ws/, (ws) => {
+    const server = ws.connectToServer()
+    server.onMessage((m) => { try { const s = JSON.parse(String(m)); if (moving && s.mount) s.goto = { target: 'moon', phase: 'slewing', ra_hours: 3, dec_deg: 20, from_ra_hours: 1, from_dec_deg: 10, distance_deg: 9, attempt: 0 }; else s.goto = null; ws.send(JSON.stringify(s)) } catch { ws.send(m) } })
+    ws.onMessage((m) => server.send(m))
+  })
+  await put(page, '/ui', { key: 'ui.theme', value: 'red' })
+  await put(page, '/ui', { key: 'ui.tour_seen', value: true })
+  await page.goto('/#sky')
+  await expect(page.getByTestId('sky-strip')).toContainText('Going to')
+  await expectRed(page, 'the Sky sheet at rest')
+  await page.getByTestId('sky-search').fill('m33')
+  await expect(page.getByTestId('sky-result')).toHaveCount(1)
+  await expectRed(page, 'the Sky sheet with results')
+  await page.getByTestId('sky-result').click()
+  await expect(page.getByTestId('sky-card')).toBeVisible()
+  await expectRed(page, 'the Sky sheet with a card and the Stop strip')
+  moving = false
+  await expect(page.getByRole('button', { name: 'Show the camera' })).toBeVisible()
+  await expectRed(page, 'the Sky sheet after arrival')
 })
 
 test('strict red in the guided tour and the first-run wizard', async ({ page }) => {
