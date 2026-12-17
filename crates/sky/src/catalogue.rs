@@ -242,6 +242,11 @@ impl Catalogue {
         self.entries.len()
     }
 
+    /// Every object of the catalogue, in the pack's order (the deterministic order the "tonight" list is made from).
+    pub fn iter(&self) -> impl Iterator<Item = &Object> {
+        self.entries.iter().map(|e| &e.obj)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

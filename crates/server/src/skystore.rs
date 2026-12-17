@@ -693,6 +693,12 @@ impl SkyStore {
             .collect()
     }
 
+    /// The revision of a list without copying it (the sky's cache keys on it).
+    pub fn list_rev(&self, uuid: &str) -> Option<u64> {
+        let u = parse_uuid(uuid)?;
+        self.lock().lists.get(&u).map(|l| l.rev)
+    }
+
     pub fn list(&self, uuid: &str) -> Option<List> {
         let u = parse_uuid(uuid)?;
         self.lock().lists.get(&u).cloned()
