@@ -12,7 +12,8 @@ interface Found { driver: string; id: string; name: string }
  * connected a Rotator button appears in the rail beside the picture and opens its dial. Nothing turns from here, and a rotator that is unplugged
  * is found again by itself (by its serial number).
  */
-export function RotatorPanel({ status }: { status: Status | null }) {
+/** `inline`: the dial is shown next to this panel (the deep-sky screen), so no button opens the card. */
+export function RotatorPanel({ status, inline }: { status: Status | null; inline?: boolean }) {
   const r = status?.rotator ?? null
   const { err, run } = useAction()
   const [list, setList] = useState<Found[]>([])
@@ -70,7 +71,7 @@ export function RotatorPanel({ status }: { status: Status | null }) {
         <input id="rot-label" maxLength={24} value={label} placeholder={r.name} onChange={(e) => setLabel(e.target.value)} onBlur={() => { if ((r.label ?? '') !== label.trim()) run(() => api('PUT', '/rotator/settings', { label })) }} />
       </div>
       <div className="btnrow tight">
-        <button type="button" className="grow" onClick={() => openCard('rotator')}>{t('rotatorpanel.open_the_dial')}</button>
+        {!inline && <button type="button" className="grow" onClick={() => openCard('rotator')}>{t('rotatorpanel.open_the_dial')}</button>}
         <button type="button" className="quiet" onClick={() => run(() => api('POST', '/rotator/close'))}>{t('rotatorpanel.disconnect')}</button>
       </div>
       <ErrorLine error={err} />

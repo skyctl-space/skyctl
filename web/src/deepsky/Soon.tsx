@@ -16,17 +16,6 @@ export const GuidingSoon = ({ phone }: { phone: boolean }) => (
   </>
 )
 
-/** Park and home are two different places (a mount may have both): each has its own button, none of them does anything yet. */
-export const MountSoon = () => (
-  <>
-    <Soon line="deepsky.p_mount_soon" />
-    <div className="rescue-grid">
-      {['mount_home', 'mount_park', 'mount_unpark', 'mount_set_park'].map((k) => <button key={k} type="button" disabled>{t(`deepsky.${k}`)}</button>)}
-    </div>
-    <p className="hint-text" data-why="">{t('deepsky.mount_parked')}</p>
-  </>
-)
-
 /** The tree's three areas (our design, architecture 2.11): what runs at the start, the targets with their conditions and triggers, the end of the night. */
 const AREAS = [
   ['seq_start', ['seq_unpark', 'seq_wait_dark', 'seq_cool']],
