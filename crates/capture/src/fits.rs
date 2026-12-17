@@ -24,6 +24,16 @@ pub struct FitsMeta {
     pub sensor_temp_c: Option<f64>,
     /// The cooler's target in degrees Celsius, only while the cooler is on: `SET-TEMP`.
     pub set_temp_c: Option<f64>,
+    /// `IMAGETYP`: what kind of frame this is, as stacking tools sort them ("Light Frame").
+    pub image_type: Option<String>,
+    /// The camera's offset (black level) setting: `OFFSET`.
+    pub offset: Option<f64>,
+    /// `XBINNING` and `YBINNING`.
+    pub binning: Option<u32>,
+    /// The sensor's own pixel size in micrometres; `XPIXSZ` and `YPIXSZ` are this times the binning.
+    pub pixel_size_um: Option<f64>,
+    /// Effective focal length (with the Barlow or reducer) in millimetres: `FOCALLEN`.
+    pub focal_length_mm: Option<f64>,
     /// Extra free-text history cards (e.g. "flat applied: no").
     pub comments: Vec<String>,
     /// Where the picture points, from a plate solve of this very picture: the standard WCS cards (a tangent projection on the J2000 sky).
@@ -97,6 +107,9 @@ pub fn encode(frame: &Frame, meta: &FitsMeta) -> Vec<u8> {
     if let Some(i) = &meta.instrument {
         cards.push(text_card("INSTRUME", i));
     }
+    if let Some(t) = &meta.image_type {
+        cards.push(text_card("IMAGETYP", t));
+    }
     if let Some(o) = &meta.object {
         cards.push(text_card("OBJECT", o));
     }
@@ -114,6 +127,21 @@ pub fn encode(frame: &Frame, meta: &FitsMeta) -> Vec<u8> {
     }
     if let Some(g) = meta.gain {
         cards.push(card("GAIN", &format!("{g}"), "camera gain setting"));
+    }
+    if let Some(o) = meta.offset {
+        cards.push(card("OFFSET", &format!("{o}"), "camera offset setting"));
+    }
+    if let Some(b) = meta.binning {
+        cards.push(card("XBINNING", &b.to_string(), ""));
+        cards.push(card("YBINNING", &b.to_string(), ""));
+        if let Some(p) = meta.pixel_size_um {
+            let v = format!("{:.3}", p * b as f64);
+            cards.push(card("XPIXSZ", &v, "pixel size with binning, micrometres"));
+            cards.push(card("YPIXSZ", &v, "pixel size with binning, micrometres"));
+        }
+    }
+    if let Some(f) = meta.focal_length_mm {
+        cards.push(card("FOCALLEN", &format!("{f:.1}"), "effective focal length, mm"));
     }
     if let Some(t) = meta.sensor_temp_c {
         cards.push(card("CCD-TEMP", &format!("{t:.1}"), "sensor temperature, Celsius"));
@@ -193,6 +221,20 @@ mod tests {
         let vals: Vec<i16> = d.chunks(2).map(|c| i16::from_be_bytes([c[0], c[1]])).collect();
         // bottom row first: [65535, 32768] then [1, 2], each minus 32768
         assert_eq!(vals, vec![32767, 0, -32767, -32766]);
+    }
+
+    #[test]
+    fn the_cards_stacking_tools_read() {
+        let f = Frame::new(2, 2, PixelFormat::Mono16, vec![0; 8]);
+        let head = |m: FitsMeta| String::from_utf8_lossy(&encode(&f, &m)[..2880]).to_string();
+        let h = head(FitsMeta { image_type: Some("Light Frame".into()), offset: Some(30.0), binning: Some(2), pixel_size_um: Some(3.76), focal_length_mm: Some(480.0), ..Default::default() });
+        for c in ["IMAGETYP= 'Light Frame'", "OFFSET  =                   30", "XBINNING=                    2", "YBINNING=                    2", "XPIXSZ  =                7.520", "YPIXSZ  =                7.520", "FOCALLEN=                480.0"] {
+            assert!(h.contains(c), "{c} missing in {h}");
+        }
+        let none = head(FitsMeta::default());
+        for k in ["IMAGETYP", "OFFSET", "XBINNING", "XPIXSZ", "FOCALLEN"] {
+            assert!(!none.contains(k), "{k} claimed without a value");
+        }
     }
 
     #[test]
