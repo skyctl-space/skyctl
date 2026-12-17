@@ -107,11 +107,9 @@ test.describe('the map in the Sky sheet', () => {
     await page.getByTestId('sky-result').click()
     await expect(page.getByTestId('sky-card')).toBeVisible()
     await expect.poll(() => el(page).evaluate((e: any) => e.getState().selection !== null)).toBe(true) // eslint-disable-line @typescript-eslint/no-explicit-any
-    const sel = await el(page).evaluate((e: any) => e.getState().selection) // eslint-disable-line @typescript-eslint/no-explicit-any
     const map = (await page.getByTestId('sky-map').boundingBox())!, panel = (await page.getByTestId('sky-body').boundingBox())!
     const portrait = panel.width > map.width * 0.8
-    // in the horizon view the component holds the centre above -10 degrees of altitude, so an object low in the sky cannot be moved up: the test judges the offset only when it could be
-    const alt = await el(page).evaluate((e: any) => e.getView().alt_deg) // eslint-disable-line @typescript-eslint/no-explicit-any
-    if (portrait && alt > -9.5) expect(sel[1] + map.y).toBeLessThan(panel.y) // not hidden under the panel
+    // the component keeps the ground level, so this holds at any hour only because the shift is made in altitude and azimuth
+    if (portrait) await expect.poll(async () => { const at = await el(page).evaluate((e: any) => e.getState().selection); return at ? at[1] + map.y : Infinity }).toBeLessThan(panel.y) // eslint-disable-line @typescript-eslint/no-explicit-any
   })
 })

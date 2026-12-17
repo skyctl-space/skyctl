@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { bodiesFrom, boxNow, centreFor, julianDay, layerChanges, lstDeg, mountPoint, offeredLayers, readLayerChoice, skyTheme, suggestion } from '../src/sky/mapLogic'
+import { bodiesFrom, boxNow, centreAltAz, centreFor, julianDay, layerChanges, lstDeg, mountPoint, offeredLayers, readLayerChoice, skyTheme, suggestion } from '../src/sky/mapLogic'
 
 // The pure part of the map's wrapper, without a browser.
 
@@ -31,6 +31,24 @@ test('the centre is shifted so the object lands in the part that shows', () => {
   expect(centreFor(1, 89, { top: 0, bottom: -4000, right: 0 }, 400, 40).dec).toBeLessThanOrEqual(89.5)
   expect(centreFor(1, 0, { top: 0, bottom: 0, right: 400 }, 400, 40).ra).toBeGreaterThanOrEqual(0)
   expect(centreFor(5, 5, { top: 0, bottom: 10, right: 0 }, 0, 40)).toEqual({ ra: 5, dec: 5 })
+})
+
+test('with a site the shift is made in altitude and azimuth, because the ground is level', () => {
+  const none = { top: 0, bottom: 0, right: 0 }
+  // on the meridian, latitude 40, declination 0: due south at 50 degrees
+  const south = centreAltAz(100, 0, 40, 100, none, 400, 40)
+  expect(south.alt).toBeCloseTo(50, 6); expect(south.az).toBeCloseTo(180, 6)
+  // six hours after the meridian on the equator: setting, due west
+  const west = centreAltAz(10, 0, 40, 100, none, 400, 40)
+  expect(west.alt).toBeCloseTo(0, 6); expect(west.az).toBeCloseTo(270, 6)
+  // covered at the bottom: the centre is that much lower, in the same direction
+  const under = centreAltAz(100, 0, 40, 100, { top: 0, bottom: 200, right: 0 }, 400, 40)
+  expect(under.alt).toBeCloseTo(40, 6); expect(under.az).toBeCloseTo(180, 6)
+  // covered at the right: the centre has a larger azimuth
+  expect(centreAltAz(100, 0, 40, 100, { top: 0, bottom: 0, right: 200 }, 400, 40).az).toBeGreaterThan(180)
+  // never past the zenith, never NaN
+  expect(centreAltAz(100, 40, 40, 100, { top: 4000, bottom: 0, right: 0 }, 400, 40).alt).toBeLessThanOrEqual(89.5)
+  expect(Number.isFinite(centreAltAz(5, 90, 90, 5, none, 0, 40).az)).toBe(true)
 })
 
 test('a tap suggests only an id of the four kinds; the empty sky and anything odd suggests nothing', () => {
