@@ -151,7 +151,7 @@ test.describe('Sky sheet', () => {
     await expect(page.getByTestId('sky-nodata')).toContainText('Update SkyCtl')
   })
 
-  test('the card: what it is, when it is up, the Moon; Go to is greyed with its reason and sends nothing', async ({ page }) => {
+  test('the card: what it is, when it is up, the Moon; Go to is live and looking sends nothing', async ({ page }) => {
     const posts: string[] = []
     page.on('request', (r) => { if (r.method() === 'POST' && /\/mount\//.test(r.url())) posts.push(r.url()) })
     await page.route(CARD, (r) => json(r, 200, { object: m33, visibility: vis(58) }))
@@ -166,13 +166,10 @@ test.describe('Sky sheet', () => {
     await expect(page.getByTestId('sky-facts')).toContainText('71°')
     await expect(page.getByTestId('sky-facts')).toContainText('95° away')
     const go = page.getByTestId('sky-goto')
-    await expect(go).toHaveAttribute('aria-disabled', 'true')
-    await expect(page.getByTestId('sky-goto-why')).toBeVisible()
-    await expect(page.getByTestId('sky-goto-why')).toContainText('comes in a later version')
-    await expect(go).toHaveAttribute('aria-describedby', 'sky-why-later')
-    await go.click({ force: true })
-    expect(posts).toEqual([])
+    await expect(go).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(page.getByTestId('sky-goto-why')).toHaveCount(0)
     expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(56)
+    expect(posts).toEqual([]) // looking at a card moves nothing (the Go to question is in sky-goto.spec.ts)
   })
 
   test('below the horizon, with no mount, and with no site each say their own reason', async ({ page }) => {

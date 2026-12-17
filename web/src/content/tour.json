@@ -595,7 +595,7 @@
         {
           "id": "open",
           "title": "Search the sky",
-          "text": "This row opens the sky: a full-screen sheet with a search box. Type a name or a number (M 31, NGC 224, Vega, Jupiter), tap a result and the card says what it is, when it is highest and how far the Moon is. Going to an object from there comes in a later version; if the mount moves, the sheet keeps a big red Stop at the bottom. ‹ Camera at the top left always takes you back.",
+          "text": "This row opens the sky: a full-screen sheet with a search box. Type a name or a number (M 31, NGC 224, Vega, Jupiter), tap a result and the card says what it is, when it is highest and how far the Moon is. Go to… on the card first asks the box what it would do and tells you in words; only the red button under Cancel moves the mount, and while it moves the sheet stays open with a big red Stop at the bottom. ‹ Camera at the top left always takes you back.",
           "target": "[data-tour='sky-open']",
           "tab": "aim",
           "needs": "the mount is connected"

@@ -1918,7 +1918,10 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-empty b { display: block; font-size: 1.05rem; }
 .sky-maplater { margin-top: 1rem; }
 .sky-note p { margin: .25rem 0 0; }
-.sky-card { display: grid; gap: .5rem; }
+.sky-body { display: flex; flex-direction: column; }
+.sky-body > * { flex: none; }
+.sky-body > .sky-card { flex: 1 0 auto; }
+.sky-card { display: flex; flex-direction: column; gap: .5rem; }
 .sky-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
 .sky-card-head h3 { margin: 0; font-size: 1.6rem; line-height: 1.15; }
 .sky-common { margin: .1rem 0 0; color: var(--muted); font-size: 1.05rem; }
@@ -1927,10 +1930,29 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-facts { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; margin: 0; }
 .sky-facts dt { color: var(--muted); } .sky-facts dd { margin: 0; font-weight: 650; }
 .sky-geometric { margin: 0; }
-.sky-actions { display: grid; gap: .5rem; margin-top: .5rem; }
-.sky-go { min-height: 56px; font-size: 1.1rem; }
+/* the foot of the card: Go to lies at the same place as Cancel (row one); the button that moves is row two, 16 px under it, so a second tap in one place can only cancel */
+.sky-foot { margin-top: auto; position: sticky; bottom: calc(76px + var(--sky-kb, 0px)); z-index: 2; background: var(--bg); padding-top: .5rem; display: grid; gap: .5rem; }
+.sky-foot.asking { max-height: 100%; }
+.sky-foot.asking .sky-ask-body { border-top: 2px solid var(--bad); padding-top: .5rem; }
+.sky-actions { display: grid; grid-template-rows: 56px minmax(56px, auto); gap: 16px; }
+.sky-go, .sky-go-2 { min-height: 56px; font-size: 1.1rem; }
 .sky-go[aria-disabled='true'] { background: transparent; color: var(--muted); border: 1.5px dashed var(--control-line); cursor: not-allowed; }
 .sky-why { margin: 0; }
+.sky-why-row { display: grid; gap: .4rem; align-content: start; }
+.sky-ask-body { max-height: min(34dvh, 260px); overflow-y: auto; overscroll-behavior: contain; line-height: 1.35; }
+.sky-ask-body p { margin: .35rem 0 0; }
+.sky-ask-head { display: block; font-size: 1.15rem; }
+.sky-ask-head.bad, .sky-ask-danger { color: var(--bad); font-weight: 750; }
+.sky-ask-tick { display: grid; gap: .25rem; }
+.sky-tick { display: flex; align-items: center; gap: .75rem; min-height: 56px; font-weight: 650; }
+.sky-tick input { flex: none; width: 28px; height: 28px; }
+.sky-ready { margin: 0; min-height: 1.2em; }
+.sky-confirm { position: relative; overflow: hidden; }
+.sky-confirm.arming, .sky-confirm[aria-disabled='true'] { background: transparent; color: var(--muted); border: 1.5px dashed var(--control-line); cursor: not-allowed; }
+.sky-confirm.arming::after { content: ''; position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: currentColor; transform-origin: left; animation: sky-arm var(--arm-ms, 500ms) linear forwards; }
+@keyframes sky-arm { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .sky-confirm.arming::after { animation: sky-arm var(--arm-ms, 500ms) steps(4, end) forwards; } }
+@media (max-height: 640px) { .sky-actions { gap: 8px; } .sky-ask-body { max-height: 26dvh; } }
 .sky-strip { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; display: flex; align-items: stretch; gap: .75rem; padding: 0 0 0 .75rem; background: var(--surface); border-top: 3px solid var(--bad); }
 .sky-strip-text { flex: 1 1 auto; min-width: 0; display: grid; align-content: center; gap: .1rem; line-height: 1.2; }
 .sky-strip-text > span { font-size: .85rem; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

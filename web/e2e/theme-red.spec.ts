@@ -245,6 +245,38 @@ test('strict red in the Sky sheet: the search, the card with its greyed Go to, t
   await expectRed(page, 'the Sky sheet after arrival')
 })
 
+test('strict red in the Sky sheet\'s Go to confirmation: the question, the near-Sun tick and the late refusal', async ({ page }) => {
+  const body = (o: unknown) => JSON.stringify(o)
+  const obj = { id: 'dso:M 33', name: 'M 33', names: ['M 33', 'Triangulum Galaxy'], kind: 'galaxy', group: 'dso', source: 'catalogue', epoch: 'j2000', ra_hours: 1.56, dec_deg: 30.6, mag: 5.7, size_arcmin: [70, 41], pa_deg: 23, constellation: 'Triangulum' }
+  const now = Math.floor(Date.now() / 1000)
+  await page.route(/\/api\/sky\/objects\/[^?]+/, (r) => r.fulfill({ contentType: 'application/json', body: body({ object: obj, visibility: { now: { alt_deg: 58, az_deg: 225, above_limit: true }, state: 'crosses', limit_deg: 30, rise: now, transit: now + 3600, set: now + 9000, transit_alt_deg: 71, sun: { alt_deg: 20, separation_deg: 11 }, moon: { separation_deg: 95 } } }) }))
+  let sun = false
+  await page.route(/\/api\/mount\/goto$/, (r) => {
+    const b = JSON.parse(r.request().postData() ?? '{}')
+    if (b.confirm) return r.fulfill({ status: 409, contentType: 'application/json', body: body({ error: 'a recording is running' }) })
+    return r.fulfill({ contentType: 'application/json', body: body(sun
+      ? { would: 'refuse', kind: 'sun', reason: 'M 33 is 11 degrees from the Sun', reason_key: '', ra_hours: 1.57, dec_deg: 30.7, separation_sun_deg: 11.2, alt_deg: 38, turn_deg: 11, near_sun: { ticket: 'T', expires_s: 60, separation_deg: 11.2 } }
+      : { would: 'go', kind: 'ok', ra_hours: 1.57, dec_deg: 30.7, separation_sun_deg: 124, alt_deg: 58, turn_deg: 14 }) })
+  })
+  await put(page, '/ui', { key: 'ui.theme', value: 'red' })
+  await put(page, '/ui', { key: 'ui.tour_seen', value: true })
+  await page.goto('/#sky/dso%3AM%2033')
+  await page.getByTestId('sky-goto').click()
+  await expect(page.getByTestId('sky-ask-confirm')).toHaveAttribute('data-armed', '1')
+  await expectRed(page, 'the Go to question')
+  await page.getByTestId('sky-ask-confirm').click()
+  await expect(page.getByTestId('sky-ask-late')).toBeVisible()
+  await expectRed(page, 'the late refusal')
+  await page.getByTestId('sky-ask-close').click()
+  sun = true
+  await page.getByTestId('sky-goto').click()
+  await expect(page.getByTestId('sky-ask-tick')).toBeVisible()
+  await expectRed(page, 'the near-Sun question, not ticked')
+  await page.getByTestId('sky-ask-tick').click()
+  await expect(page.getByTestId('sky-ask-confirm')).toHaveAttribute('data-armed', '1')
+  await expectRed(page, 'the near-Sun question, ticked and armed')
+})
+
 test('strict red in the guided tour and the first-run wizard', async ({ page }) => {
   test.setTimeout(120_000)
   await goRed(page)

@@ -131,5 +131,5 @@ How the app handles an eclipse of the Sun, and the trace to keep for afterwards.
 
 Find a star, a galaxy or a planet by name and see when it is up. Needs a mount (to see the row).
 
-1. **Search the sky.** This row opens the sky: a full-screen sheet with a search box. Type a name or a number (M 31, NGC 224, Vega, Jupiter), tap a result and the card says what it is, when it is highest and how far the Moon is. Going to an object from there comes in a later version; if the mount moves, the sheet keeps a big red Stop at the bottom. ‹ Camera at the top left always takes you back.
+1. **Search the sky.** This row opens the sky: a full-screen sheet with a search box. Type a name or a number (M 31, NGC 224, Vega, Jupiter), tap a result and the card says what it is, when it is highest and how far the Moon is. Go to… on the card first asks the box what it would do and tells you in words; only the red button under Cancel moves the mount, and while it moves the sheet stays open with a big red Stop at the bottom. ‹ Camera at the top left always takes you back.
 
