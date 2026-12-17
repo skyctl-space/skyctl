@@ -8,7 +8,7 @@ use super::super::*;
 
 /// The site where the Sun crossed the meridian ten minutes ago, WHATEVER the time of day (the flip judges what it did by the hour angle: with a
 /// fixed longitude a golden recorded in the morning is another run in the afternoon).
-async fn set_site_with_the_sun_past_the_meridian(s: &Scn) {
+pub(super) async fn set_site_with_the_sun_past_the_meridian(s: &Scn) {
     let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
     let (sra, _) = skyctl_tracking::solar::sun_equatorial(now());
     let lst0 = skyctl_tracking::solar::local_sidereal_hours(now(), 0.0);

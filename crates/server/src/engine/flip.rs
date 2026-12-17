@@ -339,6 +339,7 @@ impl Engine {
         });
         self.out.status.flip = Some(FlipStatus { phase: f.phase, elapsed_s: elapsed.as_secs_f64(), detail, auto: f.auto, guiding_was_on: f.was_guiding, search });
         if elapsed > Duration::from_secs(1500) {
+            let _ = self.send_our_stop(); // the move was ours: stop it, and confirm the stop, before the flip is forgotten
             self.finish_flip("gave up after 25 minutes".into(), None);
             self.out.status.error = Some(crate::msg::keyed("error.meridian_flip_assist_timed_out", &[]));
             return;
