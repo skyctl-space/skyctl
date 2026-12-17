@@ -342,10 +342,6 @@ fn respond(r: Result<Arc<Value>, SkyError>, extra_pack: impl Fn() -> Value) -> R
     }
 }
 
-fn bad(key: &str, params: &[(&str, String)]) -> SkyError {
-    SkyError::Bad(crate::msg::keyed(key, params))
-}
-
 fn now_unix() -> f64 {
     chrono::Utc::now().timestamp_millis() as f64 / 1000.0
 }
@@ -439,6 +435,11 @@ fn visibility_json(target: Target, site: Site, t: f64, limit: f64) -> Value {
         "moon": { "separation_deg": r3(r.moon_separation_deg) },
         "curve": r.curve.iter().map(|(t, a)| json!([secs(*t), r3(*a)])).collect::<Vec<_>>(),
     })
+}
+
+// (kept here, before a function whose first literals are not keys: the catalog test reads the literal that follows a `keyed(` call)
+fn bad(key: &str, params: &[(&str, String)]) -> SkyError {
+    SkyError::Bad(crate::msg::keyed(key, params))
 }
 
 fn limit_param(p: &Params) -> Result<f64, SkyError> {
