@@ -52,7 +52,7 @@ export function FocusAssist({ status }: { status: Status | null }) {
   const atBest = f?.lucky != null && f.best != null && Math.abs(f.lucky - f.best) <= Math.hypot(f.lucky_err ?? 0, f.best_err ?? 0)
   return (
     <div>
-      <Switch label={tx('focusassist.focus_assist')} checked={on} onChange={(v) => { setWant(v); run(() => api('PUT', '/focus', { enabled: v })) }}
+      <Switch label={tx('focusassist.show_the_score')} checked={on} onChange={(v) => { setWant(v); run(() => api('PUT', '/focus', { enabled: v })) }}
         hint={tx('focusassist.turn_the_focuser_slowly_the')} />
       {on && (
         <>

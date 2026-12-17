@@ -530,7 +530,7 @@
             ]
           },
           "stalled_s": {
-            "description": "With the camera thread (`SKYCTL_CAMERA_THREAD=1`) only: the camera has not answered for this many seconds (it is stuck inside its driver). The rest of the app keeps working; absent while the camera answers, and always absent without the camera thread.",
+            "description": "With the camera thread (the default; `SKYCTL_CAMERA_THREAD=0` switches it off) only: the camera has not answered for this many seconds (it is stuck inside its driver). The rest of the app keeps working; absent while the camera answers, and always absent without the camera thread.",
             "format": "double",
             "type": [
               "number",
@@ -13419,6 +13419,49 @@
         ],
         "x-safety": "read",
         "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/sky/{rest}": {
+      "get": {
+        "description": "Static files of the package (`/opt/skyctl/sky/skyview/<version>/`, pinned by sha256 in `vendor/skyview-manifest.json`): `skyview_wasm_bg.wasm` (`application/wasm`), `skyview_wasm.js`, `sky-view.js`, `sky-view.d.ts`, `DejaVuSansMono.ttf` and the licence texts. The version is in the path, so a file is served with `Cache-Control: public, max-age=31536000, immutable`; `X-Content-Type-Options: nosniff` and the page's Content-Security-Policy are on every answer. Nothing else is served under `/sky/`: any other path, an unknown version, a name with a dot at the front or a slash, a link or a folder is `404`. Not JSON.",
+        "operationId": "get_sky_rest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rest",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The skyview component's files (wasm, JS, font, licence texts), read-only, under /sky/skyview/<version>/<file>.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": true,
         "x-skyctl-role": "device"
       }
     },

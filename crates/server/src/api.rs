@@ -47,6 +47,8 @@ pub struct Options {
     pub test_routes: bool,
     /// The sky's pool, pack and cache (`/api/sky/*`, `skyapi.rs`). The default has no folder to read a pack from: the sky answers "no sky data yet".
     pub sky: std::sync::Arc<crate::skyapi::Sky>,
+    /// Where the skyview component's version folders are (`/sky/skyview/<version>/<file>`, `skyview.rs`). The default has none: every such path is a 404.
+    pub skyview_dirs: Vec<PathBuf>,
 }
 
 impl std::fmt::Debug for Options {
@@ -57,7 +59,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new() }
     }
 }
 
@@ -254,6 +256,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/optics", put(optics_put))
         .route("/api/optics/setups", get(setups_list))
         .route("/api/optics/sampling", get(optics_sampling))
+        .route("/sky/*rest", get(crate::skyview::serve))
         .route("/api/sky/objects", get(crate::skyapi::objects))
         .route("/api/sky/objects/:id", get(crate::skyapi::object))
         .route("/api/sky/visibility", get(crate::skyapi::visibility))
@@ -311,7 +314,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
 /// request headers are dropped and no validator is sent, so the page is always read again; hashed files keep their normal caching.
 async fn no_stale_pages(mut req: axum::extract::Request, next: axum::middleware::Next) -> Response {
     let path = req.uri().path();
-    let page = !(path.starts_with("/api/") || path.starts_with("/files/") || path.starts_with("/assets/"));
+    let page = !(path.starts_with("/api/") || path.starts_with("/files/") || path.starts_with("/assets/") || path.starts_with("/sky/"));
     if page {
         req.headers_mut().remove(header::IF_MODIFIED_SINCE);
         req.headers_mut().remove(header::IF_NONE_MATCH);

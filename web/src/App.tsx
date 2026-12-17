@@ -1,4 +1,5 @@
-import { KeyboardEvent, lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { KeyboardEvent, lazy, Suspense, useEffect, useRef, useState, useCallback } from 'react'
+import { useMoreBelow } from './sky/moreBelow'
 import { api, useStatus, reportError, isCalibrationFailure, Status } from './api'
 import { useDisplay } from './display'
 import { useSetting } from './settings'
@@ -106,7 +107,9 @@ export function App() {
   const [theme, setTheme] = useSetting<Theme>('ui.theme', 'night')
   useEffect(() => { applyTheme(theme) }, [theme])
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
-  const panelRef = useRef<HTMLElement>(null)
+  const panelRef = useRef<HTMLElement | null>(null)
+  const moreBelow = useMoreBelow()
+  const panelBoth = useCallback((el: HTMLElement | null) => { panelRef.current = el; moreBelow(el) }, [moreBelow])
   useEffect(() => { panelRef.current?.scrollTo(0, 0) }, [tab])
   const cam = status?.camera
   const [saved] = useSaved(status)
@@ -199,7 +202,7 @@ export function App() {
       </header>
       <section className="view" aria-label={tx('app.live_view')} data-tour="picture">
         <div className="live-slot">
-          <LiveView full={full} status={status} display={display} setDisplay={setDisplay} resetDisplay={resetDisplay} anchorPick={anchorPick} onPicked={() => setAnchorPick(false)} region={region} openMore={openMore} />
+          <LiveView status={status} display={display} setDisplay={setDisplay} resetDisplay={resetDisplay} anchorPick={anchorPick} onPicked={() => setAnchorPick(false)} region={region} openMore={openMore} />
         </div>
         <StatusStrip status={status} storage={storage?.current ?? null} goto={goto} onStop={stopCapture} clockOpen={clockOpen && tab === 'aim'} hide={tab === 'aim' ? ['sun'] : []} />
       </section>
@@ -232,7 +235,7 @@ export function App() {
         })}
       </nav>
 
-      <main ref={panelRef} className={`panel${region.active ? ' choosing' : ''}`} id="panel" role="tabpanel" aria-label={region.active ? tx('app.choose_the_region') : TABS.find((x) => x.id === tab)?.label} tabIndex={-1}>
+      <main ref={panelBoth} className={`panel${region.active ? ' choosing' : ''}`} id="panel" role="tabpanel" aria-label={region.active ? tx('app.choose_the_region') : TABS.find((x) => x.id === tab)?.label} tabIndex={-1}>
         {region.active && <RegionPanel region={region} />}
         {!region.active && <RegionDone region={region} />}
         {!region.active && tab === 'camera' && <CameraTab status={status} region={region} next={() => goto('aim')} openOptics={() => setOpticsOpen(true)} openCalibration={() => setCalOpen('flat')} />}

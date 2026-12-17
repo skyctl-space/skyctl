@@ -2,4 +2,4 @@
 .sky-solar { display: grid; gap: .25rem; align-content: start; min-width: 0; }
 .sky-solar-order:empty { display: none; }
 .sky-solar-row.down .sky-row-name { color: var(--muted); font-weight: 650; }
-.sky-tabs button { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.sky-tabs button { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; white-space: normal; line-height: 1.2; padding-left: .35rem; padding-right: .35rem; } /* a long label takes two lines on a narrow phone, never cut */

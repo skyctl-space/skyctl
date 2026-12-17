@@ -15,7 +15,7 @@ export function FocusTab({ status }: { status: Status | null }) {
   const sheet = useDatasheet('focuser', status, status?.focuser ? `${status.focuser.driver}/${status.focuser.id}` : null)
   return (
     <>
-      <Disclosure tour="focus" open title={t('focustab.focus_assist')} summary={status?.focus?.enabled ? t('focustab.score_lucky', { lucky: status.focus.lucky?.toFixed(2) ?? '…' }) : 'off'}>
+      <Disclosure tour="focus" open title={t('focustab.focus_assist')} summary={status?.focus?.enabled ? t('focustab.score_lucky', { lucky: status.focus.lucky?.toFixed(2) ?? '…' }) : undefined}>
         <FocusAssist status={status} />
       </Disclosure>
       <Disclosure tour="focuser" open title={t('focustab.focuser')} summary={status?.focuser ? t('focustab.position_of_max_step', { position: status.focuser.position, max_step: status.focuser.max_step }) : t('focustab.none_connected')}>

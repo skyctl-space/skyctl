@@ -41,6 +41,8 @@ echo "== cameras";            curl -s "$A/cameras"; echo
 # the sky (the search reads the pack first, so the setup then says it is ready): no pack in a build tree (503, "no sky data yet"), the pack of the package when installed; the setup answers either way
 echo "== sky search";         curl -s "$A/sky/objects?q=m31" | python3 -c 'import sys,json; s=json.load(sys.stdin); print("  first=%s" % ((s.get("objects") or [{}])[0].get("id") or s.get("error")))'
 echo "== sky setup";          curl -s "$A/sky/setup" | python3 -c 'import sys,json; s=json.load(sys.stdin); print("  pack=%s profile=%s" % (s["pack"]["state"], s["profile"]))'
+# the skyview component is served read-only under /sky/skyview/<version>/ and nothing else under /sky/: an unknown version or path is a 404 with nosniff, never the page
+echo "== skyview route";      curl -s -o /dev/null -D - "$BASE/sky/skyview/0.0.0/skyview_wasm_bg.wasm" | tr -d '\r' | awk 'NR==1{print "  " $0} tolower($1)=="x-content-type-options:"{print "  nosniff=" $2}'
 echo "== open camera";        call POST /camera/open '{"driver":"simulator","id":"sim0"}'
 echo "== connect mount";      call POST /mount/connect '{"driver":"simulator"}'
 echo "== mount tracking on";  call POST /mount/tracking '{"enabled":true}'
