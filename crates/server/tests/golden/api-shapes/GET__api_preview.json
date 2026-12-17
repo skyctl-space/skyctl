@@ -3,6 +3,7 @@
   "request": "GET /api/preview",
   "route": "GET /api/preview",
   "shape": {
+    "faint": "bool",
     "stretch": "bool"
   },
   "status": 200
