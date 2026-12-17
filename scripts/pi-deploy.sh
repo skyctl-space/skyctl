@@ -13,7 +13,7 @@ DEB="$(ls -t dist/skyctl_*_arm64.deb | head -1)"; echo "package: $DEB"
 # The box answers nobody without a credential when it has a password. It writes a read-only token for its own tools at each start (re-read before every
 # call: a restart makes a new one); `sudo cat` over ssh reads it. The token goes to curl on the Pi through its standard input, not its command line.
 pi_status() {
-  ssh "$HOST" 'T=$(sudo -n cat /var/lib/skyctl/local-read-token 2>/dev/null || cat /var/lib/skyctl/local-read-token 2>/dev/null || true); { [ -n "$T" ] && printf "header = \"Authorization: Bearer %s\"\n" "$T"; } | { curl -sk -m 10 -K - https://localhost:8443/api/status || curl -s -m 10 -K - http://localhost:8080/api/status; }'
+  ssh "$HOST" 'T=$(sudo -n cat /var/lib/skyctl/local-read-token 2>/dev/null || cat /var/lib/skyctl/local-read-token 2>/dev/null || true); { [ -n "$T" ] && printf "header = \"Authorization: Bearer %s\"\n" "$T"; } | curl -sf -m 10 -K - http://127.0.0.1:8080/api/status'
 }
 STATE="$(pi_status | python3 -c 'import sys,json; print(json.load(sys.stdin)["capture"]["state"])' 2>/dev/null || echo unknown)"
 echo "capture state on the Pi: $STATE"
