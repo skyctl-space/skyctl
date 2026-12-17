@@ -111,3 +111,8 @@ export async function postGoto<T>(body: Record<string, unknown>): Promise<GotoCa
 export const checkGoto = (objectId: string) => postGoto<GotoCheck>({ object_id: objectId, check_only: true })
 export const startGoto = (objectId: string, ticket?: string) =>
   postGoto<unknown>({ object_id: objectId, confirm: true, ...(ticket ? { allow_near_sun: true, near_sun_ticket: ticket } : {}) })
+
+/** One row of `GET /api/sky/tonight` (I4): the night for one object. `warning` is a key (`sky.tonight.too_low`, `sky.tonight.moon_near`) or null. */
+export interface TonightRow { id: string; name: string; kind: string; mag: number | null; best_time: number | null; max_alt_deg: number | null; hours_above: number | null; meets: boolean; moon_separation_deg: number | null; warning: string | null }
+export interface TonightAnswer { site: { lat_deg: number; lon_deg: number } | null; reason_key?: string; objects: TonightRow[]; total?: number }
+export const tonightRoute = (signal: AbortSignal) => get<TonightAnswer>('/tonight?limit=20', signal)

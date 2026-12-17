@@ -94,6 +94,7 @@ test.describe('Sky sheet', () => {
     await expect(page.getByTestId('sky-card')).toContainText('M 33')
     await page.getByRole('button', { name: 'Camera: back to the picture' }).click()
     await page.getByTestId('sky-entry').click()
+    await page.getByTestId('sky-tab-recent').click() // the Sun profile opens on the solar system (I10)
     await expect(page.getByTestId('sky-recent')).toHaveCount(1)
     await expect(page.getByTestId('sky-recent')).toContainText('M 33')
   })
