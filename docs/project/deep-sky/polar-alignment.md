@@ -131,7 +131,7 @@ The overlay is `S⁻¹` applied to the pixel of a bright star with the solve's W
 | Stop confirmation | `engine/mount.rs` (`verify_our_stop`), [ADR 0030](../../adr/0030-confirm-our-own-stops-never-interfere.md) | |
 | Who is moving the mount | `engine/motion.rs` (`MotionOwner`) | needs a new owner |
 | Sun guard, Go to preflight | `engine/goto_point.rs` ([ADR 0070](../../adr/0070-go-to-a-coordinate-the-server-is-the-authority.md)) | guards Go to only |
-| Position limits per optical setup | [ADR 0051](../../adr/0051-software-limits-for-mount-positions-per-optical-setup.md) (proposed), [#430](https://github.com/skyctl-space/skyctl/issues/430); a Go-to-only first part is in a draft pull request (#705) | **not on main**; does not cover axis moves |
+| Position limits per optical setup | [ADR 0051](../../adr/0051-software-limits-for-mount-positions-per-optical-setup.md) (proposed), [#430](https://github.com/skyctl-space/skyctl/issues/430); a first part is merged (#705): `crates/server/src/mountlimits.rs` (lowest altitude, hour-angle range), judged by `limits_guard` in `engine/goto_point.rs` | **Go to only**; does not cover axis moves. No zones yet |
 | Simulated mount and sky | `crates/mount/src/simulator.rs`, `crates/core/src/sim.rs`, the simulated solve | no polar axis, no geometry: the solve answers where the mount says |
 
 ## What is missing
@@ -161,7 +161,7 @@ Safety rules:
 * A **time cap** per turn (twice the expected time); over it, stop and fail. The engine is the dead man: if the box's process dies during a turn the mount keeps moving until its own limit. Same hazard as the pad; the moderate speed bounds it. Hardware check below.
 * **Meridian:** away from home, the whole turn must go away from the meridian on the side the mount is on (never toward counterweight-up). Within 5 degrees of the meridian the person says which side the tube is on. The other direction is greyed with the reason.
 * **Near the pole** (Dec above 75 degrees) the hour angle says nothing about the axis: require the mount at home, or the person's word that the counterweight is down, and at most 80 degrees of turn from there.
-* **Limits (#430):** check the planned arc (sampled every degree) against the active setup's lowest altitude, hour-angle range and zones **before** moving, and stop if a reading during the turn breaks one. Today's draft checks Go to only, so this is a new caller of the same judge. No override here.
+* **Limits (#430):** check the planned arc (sampled every degree) against the active setup's lowest altitude and hour-angle range (and zones once ADR 0051's are built) **before** moving, and stop if a reading during the turn breaks one. Today's code judges Go to only, so this is a new caller of the same judge (`mountlimits::check_slew`). No override here.
 * **Sun:** refused when the Sun is above -1 degree and any point of the arc is within 15 degrees of it. No ticket.
 * **Never during a recording** or a run.
 * A stop that cannot be confirmed, or a lost link: the routine ends with the message in `PA-Failures`; only stops are sent (ADR 0030).
@@ -226,4 +226,4 @@ Add to [hardware-checklist.md](../hardware-checklist.md) when built; all unverif
 3. **"Good enough" threshold:** 2 arcminutes is drawn and is saved per setup; should the default be computed from focal length and exposure?
 4. **Does the solar UI get it too** (daytime is impossible, but the same box at night)? Not drawn.
 5. **Manual mode in the first build**, or only box-driven?
-6. **Depends on #430:** ship with the altitude and hour-angle checks of the draft, or wait for the full limits of ADR 0051?
+6. **Depends on #430:** ship with the altitude and hour-angle checks merged in #705, or wait for the full limits of ADR 0051?
