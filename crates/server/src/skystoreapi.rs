@@ -2,7 +2,7 @@
 //!
 //! | route | tag |
 //! |---|---|
-//! | `GET /api/sky/user-objects`, `GET /api/sky/lists`, `GET /api/sky/lists/{uuid}` | `read` (memory only: no disk, no side effect) |
+//! | `GET /api/sky/user-objects`, `GET /api/sky/lists`, `GET /api/sky/lists/{uuid}` | `read` (memory only: no disk, no side effect; `?tonight=true` adds each item's row for a night, in the sky's pool: `skytonight.rs`) |
 //! | `POST /api/sky/user-objects`, `PUT` and `DELETE /api/sky/user-objects/{uuid}` | `settings`, `If-Match` required |
 //! | `POST /api/sky/lists`, `PUT` and `DELETE /api/sky/lists/{uuid}` | `settings`, `If-Match` on `PUT` (unless `force`) and `DELETE` |
 //!
@@ -13,12 +13,13 @@
 use crate::api::{error_body, AppState};
 use crate::skystore::{self as store, ListIn, ObjectIn, StoreError, UserObject};
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::{json, Value};
 use skyctl_sky::catalogue::Object;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// A person's object as the sky's search and object routes see it.
@@ -181,8 +182,13 @@ pub async fn lists_get(State(st): State<AppState>) -> Response {
     .into_response()
 }
 
-pub async fn list_get(State(st): State<AppState>, Path(uuid): Path<String>) -> Response {
+pub async fn list_get(State(st): State<AppState>, Path(uuid): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
     match st.opts.sky.store.list(&uuid) {
+        // `?tonight=true`: each item with its row for a night (worked out in the sky's pool, the sky routes' 429, cache and recording rule)
+        Some(l) if matches!(q.get("tonight").map(|v| v.as_str()), Some("true") | Some("1")) => {
+            let rev = l.rev;
+            etag(crate::skytonight::list_with_tonight(&st, uuid, q, l).await, rev)
+        }
         Some(l) => etag(Json(list_doc(&l)).into_response(), l.rev),
         None => keyed(StatusCode::NOT_FOUND, "error.sky.no_such_item", &[]),
     }

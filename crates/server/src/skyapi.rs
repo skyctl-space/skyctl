@@ -331,7 +331,7 @@ pub fn respond_public(r: Result<Arc<Value>, SkyError>) -> Response {
     respond(r, || json!({}))
 }
 
-fn respond(r: Result<Arc<Value>, SkyError>, extra_pack: impl Fn() -> Value) -> Response {
+pub(crate) fn respond(r: Result<Arc<Value>, SkyError>, extra_pack: impl Fn() -> Value) -> Response {
     match r {
         Ok(v) => Json(v.as_ref().clone()).into_response(),
         Err(SkyError::Busy) => err(StatusCode::TOO_MANY_REQUESTS, "error.sky.busy", &[], Some(2)),
@@ -355,20 +355,20 @@ fn respond(r: Result<Arc<Value>, SkyError>, extra_pack: impl Fn() -> Value) -> R
     }
 }
 
-fn now_unix() -> f64 {
+pub(crate) fn now_unix() -> f64 {
     chrono::Utc::now().timestamp_millis() as f64 / 1000.0
 }
 
 /// A recording is running: the sky answers from its cache only.
-fn recording(st: &AppState) -> bool {
+pub(crate) fn recording(st: &AppState) -> bool {
     st.engine.status.borrow().capture.state != "idle"
 }
 
 /// What a request carries, checked. `Err` is the answer to give.
-struct Params(HashMap<String, String>);
+pub(crate) struct Params(pub(crate) HashMap<String, String>);
 
 impl Params {
-    fn num(&self, name: &str, lo: f64, hi: f64) -> Result<Option<f64>, SkyError> {
+    pub(crate) fn num(&self, name: &str, lo: f64, hi: f64) -> Result<Option<f64>, SkyError> {
         let Some(s) = self.0.get(name) else { return Ok(None) };
         match s.trim().parse::<f64>() {
             Ok(v) if v.is_finite() && v >= lo && v <= hi => Ok(Some(v)),
@@ -377,7 +377,7 @@ impl Params {
     }
 
     /// `t`: Unix seconds within 100 years of now.
-    fn time(&self, now: f64) -> Result<Option<f64>, SkyError> {
+    pub(crate) fn time(&self, now: f64) -> Result<Option<f64>, SkyError> {
         const CENTURY: f64 = 100.0 * 365.25 * 86400.0;
         match self.num("t", now - CENTURY, now + CENTURY) {
             Err(_) => Err(bad("error.sky.bad_time", &[])),
@@ -386,7 +386,7 @@ impl Params {
     }
 
     /// The site: both `lat` and `lon` (east positive) when given, else the box's, rounded to 0.01 degree.
-    fn site(&self, st: &AppState) -> Result<Site, SkyError> {
+    pub(crate) fn site(&self, st: &AppState) -> Result<Site, SkyError> {
         let (lat, lon) = (self.num("lat", -90.0, 90.0)?, self.num("lon", -180.0, 180.0)?);
         let (lat, lon) = match (lat, lon) {
             (Some(a), Some(b)) => (a, b),
@@ -400,10 +400,10 @@ impl Params {
     }
 }
 
-fn r3(v: f64) -> f64 {
+pub(crate) fn r3(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0
 }
-fn secs(v: f64) -> i64 {
+pub(crate) fn secs(v: f64) -> i64 {
     v.round() as i64
 }
 
@@ -419,7 +419,7 @@ fn object_json(o: &Object) -> Value {
     })
 }
 
-fn body_target(name: &str) -> Option<Target> {
+pub(crate) fn body_target(name: &str) -> Option<Target> {
     if name == "Sun" {
         return Some(Target::Sun);
     }
@@ -451,7 +451,7 @@ fn visibility_json(target: Target, site: Site, t: f64, limit: f64) -> Value {
 }
 
 // (kept here, before a function whose first literals are not keys: the catalog test reads the literal that follows a `keyed(` call)
-fn bad(key: &str, params: &[(&str, String)]) -> SkyError {
+pub(crate) fn bad(key: &str, params: &[(&str, String)]) -> SkyError {
     SkyError::Bad(crate::msg::keyed(key, params))
 }
 
