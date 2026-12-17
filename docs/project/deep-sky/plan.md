@@ -15,7 +15,8 @@ No calendar estimates: none has been measured. Panel status lives in [panels.md]
 | 7. Framing and planning | sky map layers, numbers panel, plan store, mosaic, framing check | plan and framing routes | 3 to 6 |
 | 8. Native guiding | multistar guider with primary replacement, Guiding panel, calibration on the sky | a new guider; proof against PHD2 | UI can be built on a fixture |
 | 9. Unattended | alerts and channels, safety sources, Review and reports | new routes | after 6 |
-| Later | fleet, joined scopes, scheduler, live stack, polar alignment, roof, uploads | | |
+| Later | fleet, joined scopes, scheduler, live stack, roof, uploads | | |
+| Not placed | [polar alignment](polar-alignment.md): the release is open. Needs stage 3 (solve on real stars, safe moves) first; the pure fit and the simulator can start early | a new engine operation | 3 to 6 |
 
 The order 2 to 5 (unguided first, guiding later) is the owner's. The first release may ship unguided, with guiding shown as *Coming soon* (2026-12-17). The order after that is a proposal.
 

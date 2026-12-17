@@ -9,6 +9,7 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [shell.md](shell.md) | The screen: slots, rail, panels, overlays, safety, night use, data, layouts. [v1] and later |
 | [sizes.md](sizes.md) | Densities, size classes, target devices |
 | [sequencer.md](sequencer.md) | The sequence model, the run rules, every NINA piece and where it lives |
+| [polar-alignment.md](polar-alignment.md) | Three-point polar alignment: the sheet, the method, the engine operation, API, tests (proposed, not reviewed) |
 | [panels.md](panels.md) | **The list**: every panel, its place, frame, release, status, missing backend |
 | [plan.md](plan.md) | Order of work, what can run in parallel, how status stays current |
 
@@ -53,6 +54,7 @@ Other tracked decisions win over anything here that disagrees: the red theme is 
 | Remote seat | `Remote-Seat`, `Remote-Lost`, `Remote-Away` | tunnel names other than Tailscale |
 | First contact | `Mode-Choice`, `UI-Alone` | |
 | Red theme | the strict red rule above | `Red-Tablet`, `Red-Phone` (colours) |
+| Polar alignment (proposed, not reviewed) | `PA-Start`, `PA-Solving`, `PA-Adjust`, `PA-Done`, `PA-Failures`, `PA-Phone` | the polar alignment card in `SP-Homes` |
 | Flows | `Workflows` | |
 
 ## Open: nobody has decided these
@@ -64,6 +66,7 @@ Do not decide them in code review. Ask the owner; record the answer here.
 3. **Releases that our documents disagree on**: conditional blocks, dry run, the tree editor with undo and templates, estimates. The parity table draws them in the first release except where marked.
 4. Proposals in the shell contract never confirmed by the owner: six rescue actions, gloves as a density, one-ink state in the red theme, *seen* and *acknowledged* as two states with 10-minute repeats, `Shift+P` to pause, layouts keyed by tablet orientation, take-over with a 5 s *Keep control*. They are written in [shell.md](shell.md) as the working rule.
 5. How the fleet's *observer* seat and soft lock fit the two roles of ADR 0065 (observers are deferred there).
+6. Polar alignment: which release (the first deep-sky release or later), and the other questions at the end of [polar-alignment.md](polar-alignment.md#open-questions).
 
 ## How the design changes
 
