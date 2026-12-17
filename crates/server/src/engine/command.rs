@@ -89,6 +89,8 @@ pub enum Command {
     /// Sync site and time, slew to the target's current position, then switch tracking on at the target's rate. Moves the mount.
     /// `target`: "sun" (the default) or a body id (moon, mercury, venus, mars, jupiter, saturn, uranus, neptune). Below the horizon only with `allow_below_horizon`.
     MountGoto { target: String, allow_unsynced_clock: bool, allow_below_horizon: bool },
+    /// The Go to of the sky (ADR 0070): a body or a J2000 point, `check_only` (judges, moves nothing, may mint a one-use near-Sun ticket) or the move.
+    MountGotoSky(Box<goto_point::GotoReq>),
     /// Observer site (decimal degrees, east-positive longitude).
     SetSite { latitude: f64, longitude: f64 },
     /// Sends the Pi's saved site and clock to the mount (`Mount::set_site_time`) and reads them back. Moves nothing.

@@ -54,6 +54,7 @@ mod setups;
 mod sitehandshake;
 mod sitetime;
 mod skyapi;
+mod gotoapi;
 mod stopwatch;
 #[cfg(test)]
 mod padlease_tests;

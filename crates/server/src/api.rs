@@ -166,7 +166,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/mount/search-home", post(|s, b| mount_motion(s, b, Command::MountSearchHome)))
         .route("/api/mount/goto-sun", post(goto_sun))
         .route("/api/debug/mount-query", get(mount_query))
-        .route("/api/mount/goto", post(goto_target))
+        .route("/api/mount/goto", post(crate::gotoapi::goto))
         .route("/api/mount/flip", post(mount_flip))
         .route("/api/site", put(site_put))
         .route("/api/box/time", get(crate::boxtime::get_time))

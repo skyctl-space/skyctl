@@ -318,6 +318,11 @@ fn err(status: StatusCode, key: &str, params: &[(&str, String)], retry_after: Op
     r
 }
 
+/// The answer to a sky error, for the Go to's id lookup (the same statuses and keys as the sky routes).
+pub fn respond_public(r: Result<Arc<Value>, SkyError>) -> Response {
+    respond(r, || json!({}))
+}
+
 fn respond(r: Result<Arc<Value>, SkyError>, extra_pack: impl Fn() -> Value) -> Response {
     match r {
         Ok(v) => Json(v.as_ref().clone()).into_response(),
@@ -1115,6 +1120,11 @@ mod tests {
         for f in files {
             let text = std::fs::read_to_string(&f).unwrap();
             for word in ["skyctl_sky", "skyapi", "SkyPool", "Catalogue"] {
+                // the one allowed name (I2): the coordinate Go to's precession, `skyctl_sky::apparent::apparent_place`, one line of `goto_point.rs`
+                if word == "skyctl_sky" && f.ends_with("goto_point.rs") {
+                    assert_eq!(text.matches("skyctl_sky").count(), 1, "goto_point.rs may name skyctl_sky once, for the precession");
+                    continue;
+                }
                 assert!(!text.contains(word), "{} names {word}: the sky is not the engine's (issue #655)", f.display());
             }
         }

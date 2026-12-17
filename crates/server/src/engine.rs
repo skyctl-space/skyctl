@@ -47,6 +47,7 @@ mod power;
 mod plan;
 mod flip;
 mod goto;
+pub mod goto_point;
 mod pointing;
 mod intent;
 mod motion;
@@ -614,6 +615,7 @@ impl Engine {
             Command::SimCameraSilent { on } => self.cmd_sim_camera_silent(on),
             Command::SimMountClock { time_offset_s, latitude_deg, longitude_east_deg } => self.cmd_sim_mount_clock(time_offset_s, latitude_deg, longitude_east_deg),
             Command::MountGoto { target, allow_unsynced_clock, allow_below_horizon } => self.cmd_mount_goto(target, allow_unsynced_clock, allow_below_horizon),
+            Command::MountGotoSky(req) => self.cmd_goto_sky(*req),
             Command::PointingOffset { learn, clear } => self.cmd_pointing_offset(learn, clear),
             Command::MountSync { target, allow_unsynced_clock, centred } => self.cmd_mount_sync(target, allow_unsynced_clock, centred),
             Command::PlateSolve { blind } => self.cmd_plate_solve(blind),

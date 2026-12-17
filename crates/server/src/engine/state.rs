@@ -163,6 +163,10 @@ pub(super) struct GotoUnit {
     pub(super) state: Option<GotoState>,
     /// The planet last gone to: what the planet profile's meridian flip follows.
     pub(super) planet_target: Option<skyctl_tracking::bodies::Body>,
+    /// The Sun guard's distance (None: off, a test build only) and the near-Sun tickets out now (memory only: never written, never in a status).
+    pub(super) guard_deg: Option<f64>,
+    pub(super) tickets: Vec<goto_point::Ticket>,
+    pub(super) ticket_life: Duration,
 }
 
 pub(super) struct FlipUnit {

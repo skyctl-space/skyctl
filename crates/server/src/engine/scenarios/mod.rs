@@ -9,6 +9,7 @@
 
 mod api_shapes;
 mod cases;
+mod goto_guard;
 mod harness;
 mod ledger;
 mod motion_intent;

@@ -365,5 +365,13 @@
   "error.sky.bad_time": "t must be a time in Unix seconds within 100 years of now",
   "error.sky.bad_id": "an object id starts with dso:, star:, body: or user:",
   "error.sky.no_such_object": "no such object",
-  "error.sky.failed": "the sky could not work this out"
+  "error.sky.failed": "the sky could not work this out",
+  "error.goto.near_the_sun": "{name_The} is {sep} degrees from the Sun, which is up: a telescope without a solar filter must not point there. Ask again with check_only to get a one-use ticket",
+  "error.goto.point_near_the_sun": "the target is {sep} degrees from the Sun, which is up: a telescope without a solar filter must not point there. Ask again with check_only to get a one-use ticket",
+  "error.goto.ticket_invalid": "this override needs the one-use ticket from a check_only answer for this target: it is missing, used, expired or for another target",
+  "error.goto.point_below_the_horizon": "the target is below the horizon (altitude {alt} degrees)",
+  "error.goto.one_target": "name the target once: target, object_id or coords",
+  "error.goto.coords_differ": "the coordinates sent differ from the object's own by more than one arcminute: the server uses its own, send the id alone",
+  "error.goto.bad_coords": "ra_hours must be 0 to 24 and dec_deg -90 to 90, in J2000",
+  "error.goto.needs_confirm": "this moves the mount: send {\"confirm\": true}"
 }
