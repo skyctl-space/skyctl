@@ -929,7 +929,7 @@
   "path": "/api/capture/last-exposure",
   "tag": "session",
   "summary": "Saves the picture of the last long exposure to a file (FITS by default), without exposing again.",
-  "description": "Long exposure mode only. Writes the picture the last `POST /api/camera/expose` gave, with the camera's settings in the FITS header. Body (optional) `{\"format\": \"fits\"|\"png\"}`. Refused with no exposure yet, or while a recording runs."
+  "description": "Long exposure mode only. Writes the picture the last `POST /api/camera/expose` gave, with the camera's settings in the FITS header. Body (optional) `{\"format\": \"fits\"|\"png\"}`. Refused with no exposure yet, or while a recording runs. Answers `{\"saved\": true, \"name\": ..., \"file\": ...}`, or, when this same exposure was already saved in this format and the file is still there, `{\"already_saved\": true, \"name\": ..., \"file\": ...}` without writing a second file."
  },
  {
   "method": "PUT",
