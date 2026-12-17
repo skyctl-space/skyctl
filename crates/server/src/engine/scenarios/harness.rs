@@ -482,7 +482,7 @@ impl Scn {
     /// Starts an engine of its own (its own data folder) and takes its turn on the CPU (`real_time_turn`).
     pub async fn start(name: &'static str) -> Scn { Scn::start_with(name, |_| {}).await }
 
-    /// As `start`, with the camera on its own thread (`SKYCTL_CAMERA_THREAD=1`) or not, whatever the environment says.
+    /// As `start`, with the camera on its own thread or on the engine thread, whatever the environment says.
     pub async fn start_in_mode(name: &'static str, camera_thread: bool) -> Scn { Scn::start_with_mode(name, |_| {}, camera_thread).await }
 
     /// The same, with something put in the data folder before the engine starts (a motion-intent record a killed process left, say).
