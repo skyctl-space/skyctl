@@ -2,6 +2,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
 import { Status } from '../api'
 import { profileOf } from '../profile'
+import { TonightList } from './SkyTonight'
 import { SolarList, defaultTab, tabOrder, SolarTab } from './SkySolar'
 import { selectSky } from './route'
 import { createList, deleteList, getList, listLists, listObjects, ListDoc, ListSummary, removeObject, addObject, saveList, StoreProblem, UserObject, Damaged } from './listsApi'
@@ -39,10 +40,10 @@ export function SkyHome({ recent, status }: { recent: ReactNode; status: Status 
     <div className="sky-home" data-testid="sky-home">
       <div className="seg sky-tabs" role="tablist" aria-label={t('sky.lists.tabs')}>
         {tabOrder(profile).map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`sky-tab-${k}`} data-tour={k === 'lists' ? 'sky-lists' : undefined}>{k === 'recent' ? t('sky.lists.tab_recent') : k === 'lists' ? t('sky.lists.tab_lists') : t('sky.solar.tab')}</button>
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`sky-tab-${k}`} data-tour={k === 'lists' ? 'sky-lists' : undefined}>{k === 'tonight' ? t('sky.tonight.tab') : k === 'recent' ? t('sky.lists.tab_recent') : k === 'lists' ? t('sky.lists.tab_lists') : t('sky.solar.tab')}</button>
         ))}
       </div>
-      {tab === 'solar' ? <SolarList status={status} /> : tab === 'recent' ? recent : <Lists key={epoch} list={list} setList={setList} notify={notify} />}
+      {tab === 'tonight' ? <TonightList tz={status?.server_tz?.name} /> : tab === 'solar' ? <SolarList status={status} /> : tab === 'recent' ? recent : <Lists key={epoch} list={list} setList={setList} notify={notify} />}
       <div className="sky-toast-slot" aria-live="polite">
         {toast && <div className="sky-toast" role="status" data-testid="sky-toast"><span>{toast.text}</span>{toast.undo && <button type="button" onClick={() => { void undo() }} data-testid="sky-undo">{t('sky.lists.undo')}</button>}</div>}
       </div>

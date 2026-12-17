@@ -13,16 +13,15 @@ import './solar.css'
  * moves the mount (R5); a body that is down is quieter with its reason in words, and still opens. The 15 degrees are the server's Sun guard
  * (`SUN_GUARD_DEG`): the server decides, this line only says so first.
  */
-export type SolarTab = 'solar' | 'recent' | 'lists'
+export type SolarTab = 'tonight' | 'solar' | 'recent' | 'lists'
 const SUN_GUARD_DEG = 15
 
 /** The tab the sheet opens on for a profile, when the person has not chosen one: the bodies for the Sun, the Moon and the planets. */
-export const defaultTab = (p: ProfileId): SolarTab => (p === 'other' ? 'recent' : 'solar')
-// TONIGHT (milestone I9, route /api/sky/tonight, PR 686): on `other` the ranked Tonight list leads here once the route has merged. Nothing is asked
-// before then: a route that does not exist is never called.
+export const defaultTab = (p: ProfileId): SolarTab => (p === 'other' ? 'tonight' : 'solar')
+// `other` (deep sky) opens on Tonight (SkyTonight.tsx, GET /api/sky/tonight); search is in the head on every profile.
 
 /** The order of the tabs: the bodies first on the Sun, Moon and planet profiles, last on `other` (deep sky first). */
-export const tabOrder = (p: ProfileId): SolarTab[] => (p === 'other' ? ['recent', 'lists', 'solar'] : ['solar', 'recent', 'lists'])
+export const tabOrder = (p: ProfileId): SolarTab[] => (p === 'other' ? ['tonight', 'recent', 'lists', 'solar'] : ['solar', 'recent', 'lists'])
 
 type Body = NonNullable<Status['sky_targets']>[number]
 

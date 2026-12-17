@@ -3748,5 +3748,14 @@
   "sky.solar.moon_sets": "Se pone a las {time}",
   "sky.solar.no_site": "Fije el lugar en Ajustes para ver qué está visible.",
   "sky.solar.list": "Cuerpos del sistema solar",
-  "sky.hint_sun": "El perfil Sol se abre en el Sol, la Luna y los planetas. Un nombre o un número sigue encontrando estrellas y objetos de cielo profundo."
+  "sky.hint_sun": "El perfil Sol se abre en el Sol, la Luna y los planetas. Un nombre o un número sigue encontrando estrellas y objetos de cielo profundo.",
+  "sky.tonight.tab": "Esta noche",
+  "sky.tonight.title": "Esta noche",
+  "sky.tonight.none_title": "Nada se mantiene arriba el tiempo suficiente esta noche",
+  "sky.tonight.none_text": "Nada del catálogo supera los 30° durante dos horas en la oscuridad. Busque un objeto por su nombre.",
+  "sky.tonight.best": "Mejor a las {time}",
+  "sky.tonight.alt": "{alt}° de altura",
+  "sky.tonight.hours": "{hours} h de oscuridad",
+  "sky.tonight.moon_near": "La Luna está a {sep}° y sobre el horizonte: borra el objeto",
+  "sky.tonight.too_low": "Nunca sube lo bastante en la oscuridad esta noche"
 }
