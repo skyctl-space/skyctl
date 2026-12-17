@@ -510,6 +510,12 @@ impl Scn {
         self.ok(Command::ConnectMount { driver, device: None }).await;
     }
 
+    /// Puts a simulated mount where the engine's auto-reconnect finds it again (same driver name as `connect_sim_mount`), without connecting it.
+    pub fn offer_sim_mount_again(&self) {
+        let inner: Box<dyn Mount> = Box::new(skyctl_mount::simulator::SimMount::new(self.sky.clone()));
+        crate::stopwatch::test_support::put(&format!("scenario-mount-{}", self.name), Box::new(RecMount { inner, ledger: self.mount.clone(), switches: self.switches.clone() }));
+    }
+
     /// Waits for the first picture of the camera (its size is known when it opens, before any picture exists).
     pub async fn first_picture(&self) {
         self.until(15.0, "a first picture", |st| st.camera.as_ref().is_some_and(|c| c.picture_ready)).await;

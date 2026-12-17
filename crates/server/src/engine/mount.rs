@@ -170,6 +170,9 @@ impl Engine {
                         self.mnt.tracking = t;
                         self.mnt.tracking_off_since = None;
                         self.mnt.tracking_off_noticed = false;
+                        if t && self.drop_tracking_off_notice() {
+                            self.publish();
+                        }
                     } else {
                         let since = *self.mnt.tracking_off_since.get_or_insert(now);
                         if now.duration_since(since) >= Duration::from_secs(6) && !self.mnt.tracking_off_noticed {
@@ -266,6 +269,13 @@ impl Engine {
         if !self.mnt.tracking && self.mnt.mount.connected() {
             self.notice_key("info", "notice.mount_back_tracking_off", &[]);
         }
+    }
+
+    /// Tracking is seen on again: the "tracking is off" notice of a reconnect is not true any more and leaves the screen (it stays in the log).
+    fn drop_tracking_off_notice(&mut self) -> bool {
+        let before = self.out.status.notices.len();
+        self.out.status.notices.retain(|n| n.key.as_deref() != Some("notice.mount_back_tracking_off"));
+        before != self.out.status.notices.len()
     }
 
     /// The mount is back: the "lost contact, reconnecting" message was true a moment ago and is not any more.
