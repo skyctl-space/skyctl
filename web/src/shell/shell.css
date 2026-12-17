@@ -1,0 +1,118 @@
+/* The shell (UI shell contract, section B). A grid of slots that fills the window; the page never scrolls; colours are the tokens only. */
+/* Every size of the shell is a density token, set here and nowhere else (docs: contract B.2). --ctl is what is drawn, --pad-hit the invisible pad on each side. */
+.ds {
+  /* fine (a mouse or trackpad): the compact sizes, no pad */
+  --ctl: 32px; --pad-hit: 0px; --head-h: 30px; --rescue-h: 44px; --tb-h: 44px; --sb-h: 36px; --rail-w: 72px; --rail-item-h: 52px;
+  --gap: 6px; --gap-ctl: 8px; --pad: 10px; --font: 13px; --font-small: 12px; --font-head: 13px; --icon: 20px; --radius-shell: 8px;
+  --right-def: 372px; --right-min: 300px; --right-max: 560px; --strip-w: 40px;
+}
+/* touch: drawn 36, hit 44 */
+:root[data-density='touch'] .ds { --ctl: 36px; --pad-hit: 4px; --head-h: 36px; --rescue-h: 48px; --tb-h: 48px; --sb-h: 40px; --rail-item-h: 56px; --right-def: 384px; }
+/* gloves: a display setting, the Night watch preset picks it */
+:root[data-density='gloves'] .ds { --ctl: 56px; --pad-hit: 0px; --head-h: 56px; --rescue-h: 56px; --tb-h: 56px; --sb-h: 48px; --rail-item-h: 56px; --gap: 12px; --gap-ctl: 12px; --font: 14px; --right-def: 400px; }
+:root[data-size-class='phone'] .ds { --rail-w: 56px; }
+.ds { height: 100vh; height: 100dvh; display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: 'top top' 'rail area' 'sbar sbar'; overflow: clip; font-size: var(--font); }
+.ds button { min-height: var(--ctl); min-width: var(--ctl); }
+.ds { --hit: calc(var(--ctl) + 2 * var(--pad-hit)); }
+.ds .tb button, .ds .pf button, .ds .ws-tools button { position: relative; }
+.ds .tb button::after, .ds .pf button::after, .ds .ws-tools button::after { content: ''; position: absolute; inset: calc(-1 * var(--pad-hit)); }
+
+.tb { grid-area: top; display: flex; align-items: center; gap: var(--gap); height: calc(var(--tb-h) + var(--sat)); padding: var(--sat) calc(var(--gap) + var(--sar)) 0 calc(var(--gap) + var(--sal)); border-bottom: 1px solid var(--line-soft); min-width: 0; }
+.tb h1 { margin: 0; font-size: 1.1rem; font-weight: 800; letter-spacing: -.03em; }
+.tb h1 span { color: var(--accent); }
+.tb .mark { flex: none; }
+.tb-space { flex: 1; min-width: 0; }
+.tb-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 8px; background: none; border-color: transparent; color: var(--muted); }
+.tb-pop { position: relative; min-width: 0; }
+.switcher .tb-btn { border-color: var(--control-line); color: var(--fg); text-align: left; max-width: 16rem; }
+.switcher b, .switcher small { display: block; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--font); }
+.switcher small { font-size: var(--font-small); color: var(--muted); font-weight: 500; }
+.tb-sheet { position: absolute; top: calc(100% + 4px); right: 0; z-index: var(--z-popover); min-width: 14rem; max-width: 20rem; display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--surface); border: 1.5px solid var(--control-line); border-radius: var(--radius); }
+.switcher .tb-sheet { left: 0; right: auto; }
+.tb-link { display: inline-flex; align-items: center; gap: 6px; font-size: var(--font-small); color: var(--muted); white-space: nowrap; }
+.tb-link i { width: .6rem; height: .6rem; border-radius: 50%; background: currentColor; }
+.tb-link.ok i { color: var(--ok); }
+.tb-link.bad { color: var(--bad); }
+.tb-role { font-size: var(--font-small); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; }
+
+.rail { grid-area: rail; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; padding: 6px 2px 6px calc(2px + var(--sal)); border-right: 1px solid var(--line-soft); }
+.nav-item { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--font-small); font-weight: 600; overflow: hidden; }
+.ds .nav-item { min-height: var(--rail-item-h); }
+.nav-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-item.on { background: var(--raised); color: var(--fg); box-shadow: inset 3px 0 var(--accent); }
+.ds.fleet .rail { opacity: .55; }
+.bottombar { grid-area: nav; display: flex; border-top: 1px solid var(--line); background: var(--surface); padding-bottom: var(--sab); }
+.bottombar .nav-item { flex: 1 1 0; min-width: 0; border-radius: 0; }
+.ds .bottombar .nav-item { min-width: 0; }
+.bottombar .nav-item.on { box-shadow: inset 0 3px var(--accent); }
+.ds > .sbar { height: calc(var(--sb-h) + var(--sab)); }
+
+.area { grid-area: area; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.ws { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ws-tools { flex: none; display: flex; align-items: center; gap: var(--gap); padding: 0 var(--gap); min-height: var(--hit); overflow-x: auto; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+.ws-docks { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(var(--right-min), var(--right-w, var(--right-def)), var(--right-max)); grid-template-rows: minmax(0, 1fr); gap: var(--gap); padding: var(--gap); }
+.ws-docks.one { grid-template-columns: minmax(0, 1fr); }
+.ws-main, .ws-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; }
+.ws-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 2fr); grid-auto-rows: minmax(0, 1fr); }
+.ws-main > .pf:first-child, .ws-main > .pf:last-child:nth-child(even) { grid-column: 1 / -1; }
+.ws-main > .pf.strip { align-self: start; }
+/* rows that hold only strips take their own height */
+.ws-main:not(:has(> .pf:nth-child(n+2):not(.strip))) { grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto; }
+.ws-right > .pf { flex: 1 1 0; }
+.ws-right > .pf.strip { flex: 0 0 auto; }
+/* the rescue actions are never cut off: that panel takes the height of its content */
+.ws-right > .pf:has(.rescue-grid):not(.strip) { flex: 0 0 auto; }
+.pf { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: calc(var(--ctl) * 3); background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius-shell); }
+.pf.strip { min-height: 0; }
+.pf-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: var(--head-h); padding-left: var(--pad); border-bottom: 1px solid var(--line-soft); }
+.pf.strip .pf-head { border-bottom: 0; }
+.pf-head h2 { margin: 0; font-size: var(--font-head); white-space: nowrap; }
+.pf-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-small); color: var(--muted); }
+.pf-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; margin-block: calc(-1 * var(--pad-hit)); padding-block: var(--pad-hit); }
+.pf-tabs button { flex: none; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: var(--font-head); }
+.pf-tabs button[aria-selected='true'] { color: var(--fg); box-shadow: inset 0 -3px var(--accent); }
+.pf-menu { position: relative; margin-left: auto; flex: none; }
+.pf-more { background: none; border-color: transparent; padding: 0; }
+.pf-pop { position: absolute; top: 100%; right: 0; z-index: var(--z-popover); display: flex; flex-direction: column; min-width: 14rem; max-height: 45vh; overflow-y: auto; background: var(--raised); border: 1.5px solid var(--control-line); border-radius: var(--radius); }
+.pf-pop.up { top: auto; bottom: 100%; }
+.ds .pf .pf-pop button::after { content: none; }
+.ds .pf .pf-pop button { min-height: var(--hit); }
+.pf-pop button { flex: none; text-align: left; border: 0; border-radius: 0; font-size: var(--font-head); }
+.pf-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--gap) var(--pad); display: flex; flex-direction: column; gap: var(--gap-ctl); }
+.pf-body.stale { opacity: .6; }
+.pf-body p { margin: 0; }
+.pf-state { display: flex; flex-direction: column; gap: var(--gap); align-items: flex-start; }
+.pf-why { color: var(--muted); }
+
+.ws-float { position: absolute; z-index: var(--z-float); display: flex; width: min(22rem, 100% - 32px); max-height: min(26rem, 100% - 32px); background: var(--surface); border: 1.5px solid var(--control-line); border-radius: var(--radius-shell); }
+.ws-float > .pf { flex: 1; min-width: 0; border: 0; min-height: 12rem; }
+.ws-float-strip { flex: none; width: var(--strip-w); display: flex; flex-direction: column; border-right: 1px solid var(--line-soft); }
+.ds .nav-item svg, .ds .tb svg { width: var(--icon); height: var(--icon); }
+.ds .ws-float-strip button { min-width: 0; padding: 0; background: none; border: 0; }
+.ws-grip { flex: 1; display: flex; align-items: center; justify-content: center; cursor: move; touch-action: none; color: var(--muted); }
+
+.phone-screen { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap); padding: var(--gap); }
+.phone-screen .pf.card { min-height: 0; flex: none; }
+.phone-screen .pf-body { overflow: visible; }
+.phone-screen h3 { margin: 0; font-size: var(--font-small); color: var(--muted); }
+.phone-group { display: flex; flex-direction: column; gap: 4px; }
+.phone-group button { text-align: left; }
+.phone-back { align-self: flex-start; }
+
+/* a tablet held upright cannot fit a 480 px main beside a 300 px column: the column goes under it */
+:root[data-size-class='tablet'] .ws-docks:not(.one) { --stack-rows: minmax(320px, .6fr) minmax(0, 1fr); }
+@media (orientation: portrait) {
+  :root[data-size-class='tablet'] .ws-docks:not(.one) { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--stack-rows); }
+}
+/* a phone on its side: the rail, icons only */
+:root[data-size-class='phone'] .rail .nav-item span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:root[data-size-class='phone'] .ds .rail .nav-item { min-height: var(--hit); }
+:root[data-size-class='phone'] .rail { gap: 0; }
+@media (orientation: portrait) {
+  :root[data-size-class='phone'] .ds { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: 'top' 'area' 'sbar' 'nav'; }
+  :root[data-size-class='phone'] .ds > .sbar { height: var(--sb-h); padding-bottom: 0; }
+}
+:root[data-size-class='phone'] .tb { gap: 2px; padding-left: 6px; padding-right: 6px; }
+:root[data-size-class='phone'] .ds .tb button { min-width: min(40px, var(--ctl)); }
+:root[data-size-class='phone'] .switcher { flex: 0 1 auto; }
+:root[data-size-class='phone'] .tb-link { font-size: 0; }

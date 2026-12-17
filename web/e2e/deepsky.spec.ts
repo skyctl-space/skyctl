@@ -1,100 +1,148 @@
 import { expect, Page, test } from '@playwright/test'
-import { openSettings, resetSimulators, stopCapture } from './reset'
+import { openSettings, resetSimulators } from './reset'
 import { overflowing } from './overflow'
 
-// The deep-sky preview, on a server started with SKYCTL_DEEPSKY=1 (its own, see playwright.config.ts).
+// The Deep sky mode, on a server that offers it (SKYCTL_DEEPSKY=1, its own, see playwright.config.ts). Every panel is in its place; most are placeholders.
+const setMode = (page: Page, mode: string) => page.request.put('/api/box', { data: { mode } })
+const boxMode = async (page: Page) => (await (await page.request.get('/api/box')).json()).mode as string
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await resetSimulators(page)
-  await page.request.put('/api/profile', { data: { id: 'other' } })
-  await page.goto('/?ui=deepsky')
+  await setMode(page, 'deepsky')
+  await page.goto('/')
   await expect(page.getByTestId('deepsky')).toBeVisible()
-  await page.evaluate(() => { localStorage.removeItem('rf.deepskyWorkspace'); localStorage.removeItem('rf.deepskyName'); localStorage.removeItem('rf.deepskyFrames') })
 })
 test.afterEach(async ({ page }) => {
-  await stopCapture(page)
-  await page.request.put('/api/camera/manual-exposure', { data: { enabled: false } })
-  await page.request.put('/api/camera/control', { data: { id: 'exposure_us', value: 2000 } })
+  await page.request.post('/api/debug/sim-box-setup', { data: { step: 'done' } })
+  await setMode(page, 'solar')
 })
 
-/** Long exposures need the camera in Still (the switch is the solar screen's). */
-async function still(page: Page) {
-  await page.getByRole('radio', { name: 'Still' }).click()
-  await expect(page.getByRole('textbox', { name: 'Seconds' })).toBeEnabled()
-}
-
-const status = async (page: Page) => (await page.request.get('/api/status')).json()
+const PHONE = ['glance', 'live', 'run', 'alerts', 'scopes', 'more']
+const WIDE = ['monitor', 'plan', 'frame', 'sequence', 'review', 'equipment', 'logs']
+const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
 
 /** The document is as big as the window and nothing sticks out of it. */
-async function fixed(page: Page) {
+async function fixed(page: Page, what: string) {
   const size = await page.evaluate(() => ({ h: document.documentElement.scrollHeight - window.innerHeight, w: document.documentElement.scrollWidth - window.innerWidth }))
-  expect(size).toEqual({ h: 0, w: 0 })
+  expect(size, what).toEqual({ h: 0, w: 0 })
+  expect((await overflowing(page)).filter((o) => !o.clippedBy), what).toEqual([])
 }
 
-test('a test exposure is taken and saved, then a sequence of long exposures is recorded without a guider', async ({ page }) => {
-  await page.getByRole('textbox', { name: 'Name of the files' }).fill('M 42')
-  await still(page)
-  await page.getByRole('textbox', { name: 'Seconds' }).fill('1')
-  await page.getByRole('textbox', { name: 'Seconds' }).press('Enter')
-  await expect.poll(async () => (await status(page)).camera.controls.find((c: { id: string }) => c.id === 'exposure_us').value).toBe(1_000_000)
-  await page.getByTestId('ds-expose').click()
-  await expect(page.getByTestId('ds-save')).toBeEnabled()
-  await page.getByTestId('ds-save').click()
-  await expect(page.getByText(/^Saved: /)).toBeVisible()
-
-  await page.getByRole('textbox', { name: 'Frames' }).fill('3')
-  await page.getByRole('textbox', { name: 'Frames' }).press('Enter')
-  await expect(page.getByTestId('ds-total')).toContainText('3 × 1 s')
-  await page.getByTestId('ds-start').click()
-  await expect(page.getByTestId('ds-run')).toContainText('Recording')
-  await expect.poll(async () => (await status(page)).capture.last_file ?? '', { timeout: 20_000 }).toContain('M')
-  await expect.poll(async () => (await status(page)).capture.state, { timeout: 20_000 }).toBe('idle')
-  expect((await status(page)).guiding.state).not.toBe('guiding')
-})
-
-test('stopping a sequence asks first', async ({ page }) => {
-  await still(page)
-  await page.getByRole('textbox', { name: 'Seconds' }).fill('1')
-  await page.getByRole('textbox', { name: 'Seconds' }).press('Enter')
-  await page.getByTestId('ds-start').click()
-  await page.getByTestId('ds-stop').click()
-  await page.getByRole('button', { name: 'Keep recording' }).click()
-  await expect(page.getByTestId('ds-stop')).toBeVisible()
-  await page.getByTestId('ds-stop').click()
-  await page.getByRole('alertdialog').getByRole('button', { name: /Stop/ }).click()
-  await expect.poll(async () => (await status(page)).capture.state, { timeout: 20_000 }).toBe('idle')
-  await expect(page.getByTestId('ds-start')).toBeVisible()
-})
-
-test('what cannot be done yet is greyed with its reason, and the other workspaces say so', async ({ page }) => {
-  for (const name of ['One FITS file per frame', 'Dither between frames']) await expect(page.getByRole('button', { name })).toBeDisabled()
-  await expect(page.getByText('dithering is not built yet')).toBeVisible()
-  const review = page.getByTestId('ds-ws-review').locator('visible=true')
-  await review.click()
-  await expect(page.getByTestId('ds-todo')).toContainText('Not built in this preview yet')
-})
-
-test('the screen is fixed at phone and desktop sizes, in three languages', async ({ page }, info) => {
-  const sizes = info.project.name.includes('phone') ? [[320, 640], [390, 844], [844, 390]] : [[1280, 800], [1180, 820]]
+test('the screen is fixed in every place, at phone, tablet and laptop sizes, in three languages', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  const phone = info.project.name.includes('phone')
+  const sizes = phone ? [[320, 640], [390, 844], [844, 390]] : [[1180, 820], [820, 1180], [1440, 900]]
   for (const lang of ['en', 'es', 'fr']) {
     await page.evaluate((l) => localStorage.setItem('rf-lang', l), lang)
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height })
-      await page.goto('/?ui=deepsky')
-      await expect(page.getByTestId('ds-start')).toBeVisible()
-      await fixed(page)
-      expect((await overflowing(page)).filter((o) => !o.clippedBy), `${lang} ${width}x${height}`).toEqual([])
+      await page.goto('/')
+      await expect(page.getByTestId('deepsky')).toBeVisible()
+      for (const place of phone ? PHONE : WIDE) {
+        await page.getByTestId(`ds-nav-${place}`).click()
+        await fixed(page, `${lang} ${width}x${height} ${place}`)
+      }
     }
   }
   await page.evaluate(() => localStorage.removeItem('rf-lang'))
 })
 
-test('Settings leads to the screen and back', async ({ page }) => {
-  await page.goto('/')
-  const pg = await openSettings(page, 'deepsky')
-  await pg.getByRole('button', { name: 'Open the deep-sky screen' }).click()
+test('each workspace has its panels, and a placeholder says what will be there', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the phone has destinations, not workspaces')
+  for (const [ws, ids] of Object.entries({
+    plan: ['framing', 'target_planner', 'target_card', 'tonight'], frame: ['framing', 'framing_numbers', 'last_solve', 'mount', 'rotator'],
+    sequence: ['target_form', 'inspector', 'run_state', 'dry_run'], monitor: ['live_view', 'run_state', 'guiding', 'flip', 'image_history'],
+    review: ['library', 'viewer', 'session_report', 'storage'], equipment: ['devices', 'optics', 'calibration', 'polar'], logs: ['journal', 'guide_log', 'mount_log', 'audit'],
+  })) {
+    await page.getByTestId(`ds-nav-${ws}`).click()
+    for (const id of ids) await expect(panel(page, id), `${ws} ${id}`).toBeVisible()
+  }
+  await page.getByTestId('ds-nav-frame').click()
+  await expect(panel(page, 'framing')).toContainText('Coming soon')
+})
+
+test('a panel is collapsed, floated, hidden and brought back from its menu, and the choice is kept', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'no docking on a phone')
+  const guiding = panel(page, 'guiding')
+  const menu = async (id: string, item: string) => {
+    await panel(page, id).getByRole('button', { name: /^Menu of/ }).click()
+    await page.getByTestId(`pm-${item}`).click()
+  }
+  await menu('guiding', 'collapse')
+  await expect(guiding).toHaveClass(/strip/)
+  // the write to the device store is not waited for by the page: wait for it here, then reload
+  await expect.poll(() => page.evaluate(() => new Promise<string>((ok) => {
+    const open = indexedDB.open('skyctl')
+    open.onsuccess = () => { const get = open.result.transaction('device').objectStore('device').get('layouts'); get.onsuccess = () => { open.result.close(); ok(JSON.stringify(get.result ?? null)) } }
+  }))).toContain('collapsed')
+  await page.reload()
+  await expect(guiding).toHaveClass(/strip/)
+  await menu('guiding', 'float')
+  await expect(page.locator('.ws-float')).toBeVisible()
+  await menu('guiding', 'right')
+  await expect(page.locator('.ws-float')).toHaveCount(0)
+  await menu('guiding', 'hide')
+  await expect(guiding).toHaveCount(0)
+  await menu('flip', 'show-ds.guiding')
+  await expect(guiding).toBeVisible()
+  await menu('flip', 'reset')
+  await expect(guiding).not.toHaveClass(/strip/)
+})
+
+test('Stop motion is there on every size and stops the mount without asking', async ({ page }) => {
+  const sent = page.waitForRequest((r) => r.url().endsWith('/api/mount/stop') && r.method() === 'POST')
+  await page.getByTestId('ds-stop-motion').click()
+  await sent
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+})
+
+test('the kit page shows the components and every panel', async ({ page }) => {
+  await page.goto('/#kit')
+  await expect(page.getByTestId('kit')).toBeVisible()
+  await expect(panel(page, 'fleet')).toBeAttached()
+  await page.goto('/#kit/panel/ds.guiding')
+  await expect(page.getByTestId('kit').locator('[data-panel]')).toHaveCount(1)
+})
+
+test('the sequencer opens on the target form, with the tree as its tab: start, targets and end', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the sequence is not on a phone')
+  await page.getByTestId('ds-nav-sequence').click()
+  await expect(panel(page, 'target_form')).toBeVisible()
+  await page.getByRole('tab', { name: 'Sequence tree' }).click()
+  for (const area of ['Start', 'Targets', 'End']) await expect(panel(page, 'sequence_tree').getByRole('region', { name: area })).toBeVisible()
+  for (const id of ['inspector', 'run_state', 'dry_run']) await expect(panel(page, id)).toBeVisible()
+})
+
+test('the screen follows the box mode, changed in Settings, Box after a question', async ({ page }) => {
+  const pg = await openSettings(page, 'box')
+  await pg.getByRole('radio', { name: 'Solar and planetary' }).click()
+  await pg.getByTestId('box-mode-change').click()
+  await expect(page.getByTestId('deepsky')).toHaveCount(0)
+  expect(await boxMode(page)).toBe('solar')
+  const back = await openSettings(page, 'box')
+  await back.getByRole('radio', { name: 'Deep sky' }).click()
+  await back.getByTestId('box-mode-change').click()
   await expect(page.getByTestId('deepsky')).toBeVisible()
-  await page.getByRole('button', { name: 'Solar', exact: true }).click()
-  await expect(page.getByTestId('settings-gear')).toBeVisible()
+  // the solar screen's socket is closed on the way: the connection is not reported as lost
+  await expect(page.getByText(/Connection lost/)).toHaveCount(0)
+})
+
+test('the Display and Layouts settings are on the deep-sky screen', async ({ page }) => {
+  await openSettings(page, 'layouts')
+  await expect(page.getByRole('button', { name: 'Reset all layouts' })).toBeVisible()
+  await openSettings(page, 'display')
+  await expect(page.getByRole('switch', { name: /Gloves/ })).toBeVisible()
+})
+
+test('the first-run setup offers Deep sky and the box keeps it, without leaving the wizard', async ({ page }) => {
+  await page.request.post('/api/debug/sim-box-setup', { data: { step: 'mode', mode: 'solar' } })
+  await page.goto('/')
+  const wizard = page.getByRole('dialog', { name: 'Set up SkyCtl', exact: true })
+  await wizard.getByRole('radio', { name: /Deep sky/ }).click()
+  await wizard.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect.poll(() => boxMode(page)).toBe('deepsky')
+  // still setting up: the screen changes only when the setup is over
+  await expect(wizard).toBeVisible()
   await expect(page.getByTestId('deepsky')).toHaveCount(0)
 })

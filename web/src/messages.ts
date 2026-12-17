@@ -11,7 +11,7 @@ import { formatTime } from './timeofday'
  * A chip on the picture is about what you are looking at; a message is about the setup. See docs/project/proposal-record-tab.md.
  */
 export type Severity = 'bad' | 'warn' | 'info'
-export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security'
+export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security' | 'box'
 export interface Message {
   /** Stable and readable (`drive.usb3`), never derived from the wording. */
   id: string
@@ -62,6 +62,8 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const stalled = status.engine_stalled_s
   if (stalled != null) out.push({ id: 'engine.stalled', sig: 'stalled', severity: 'bad', fixed: true, text: tx('messages.the_engine_has_not_answered', { stalled: Math.round(stalled) }),
     detail: tx('messages.a_device_call_is_not') })
+  // set to a mode this box does not offer: it works as a solar box and says why
+  if (status.box?.unavailable_mode) out.push({ id: 'box.mode_unavailable', sig: status.box.unavailable_mode, severity: 'warn', text: tx('messages.mode_unavailable'), detail: tx('messages.mode_unavailable_detail'), action: { label: tx('messages.change'), go: 'box' } })
   // a box with no password: advice, so it can be dismissed; the chip on the picture is what stays
   if (status.access?.mode === 'open' && status.access.reminder !== false) out.push({ id: 'security.no_password', sig: 'open', severity: 'warn', text: tx('access.msg_open'), detail: tx('access.msg_open_detail'), action: { label: tx('access.msg_open_action'), go: 'security' } })
   // sign-in is being throttled (many wrong tries from many places): a signed-in device is not held, and is told why a person at the door is

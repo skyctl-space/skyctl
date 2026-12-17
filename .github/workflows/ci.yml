@@ -88,6 +88,8 @@ jobs:
         run: node web/scripts/gen-guide-docs.mjs --check
       - name: The translation files (every key used exists, no file has a key English lacks, parameters, numbers and units kept, the server's messages match its catalog)
         run: node web/scripts/check-i18n.mjs
+      - name: Every deep-sky panel is listed with a status in docs/project/deep-sky/panels.md
+        run: node web/scripts/check-deepsky-panels.mjs
       - name: No HTML sink (innerHTML, dangerouslySetInnerHTML, eval ...) in web/src (ADR 0070)
         run: |
           node web/scripts/check-html-sinks.mjs --self-test

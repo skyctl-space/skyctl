@@ -37,7 +37,7 @@ import { FirstRun, GuidesMenu, Tour, TourLevel } from './components/Tour'
 import { t as tx } from './i18n'
 import { AccessLayer } from './access/AccessLayer'
 import { closeSky, useSkyRoute } from './sky/route'
-import { registerDeepSkySection } from './deepsky/flag'
+import { useFollowBoxMode } from './entry'
 
 // the sky is a lazy chunk: nothing of it is requested before the sheet is first opened (the solar screen pays for the entry row only)
 const SkySheet = lazy(() => import('./sky/SkySheet').then((m) => ({ default: m.SkySheet })))
@@ -45,7 +45,6 @@ const SkySheet = lazy(() => import('./sky/SkySheet').then((m) => ({ default: m.S
 // the sections of Settings (a deep-sky UI registers its own the same way)
 registerSolarSections()
 // the way into the deep-sky preview: a section that shows only while the box has it switched on
-registerDeepSkySection()
 
 // the labels are read when drawn (getters), so a change of language shows at once
 const TABS: { id: TabId; label: string }[] = [
@@ -99,6 +98,7 @@ export function App() {
   useEffect(() => { if (!tourSeen && status && guide === 'none' && !tour) setGuide('first') }, [status !== null]) // eslint-disable-line react-hooks/exhaustive-deps
   const markSeen = () => { setTourSeen(true); api('PUT', '/ui', { key: 'ui.tour_seen', value: true }).catch(() => {}) } // at once: the usual save waits a moment
   const wizardOpen = useWizardOpen(status) // the first-run wizard comes before the tour's question
+  useFollowBoxMode(status, wizardOpen)
   const startTour = (levels: TourLevel[]) => { markSeen(); setGuide('none'); setFull(false); setTour(levels) }
   const finishLevel = (id: string) => setTourDone(tourDone.includes(id) ? tourDone : [...tourDone, id])
   /** the Aim tab's Mount time and place section is open: the notes sheet then leaves the sending to it */
@@ -242,7 +242,7 @@ export function App() {
         {!region.active && tab === 'record' && <RecordTab status={status} goto={(_t, f) => openMore(f)} openFiles={openFiles} toCamera={() => setTab('camera')} openCalibration={() => setCalOpen('flat')} />}
         {!region.active && tab === 'more' && <MoreTab status={status} focus={focus} openFiles={openFiles} openOptics={() => setOpticsOpen(true)} opticsOpen={opticsOpen} />}
       </main>
-      <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={tab === 'record'} onAction={(a) => { if (a.go === 'files') openFiles(a.path ?? ''); else if (a.go === 'camera') setTab('camera'); else if (a.go === 'calibration') setCalOpen('flat'); else openMore(a.go) }} />
+      <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={tab === 'record'} onAction={(a) => { if (a.go === 'files') openFiles(a.path ?? ''); else if (a.go === 'camera') setTab('camera'); else if (a.go === 'calibration') setCalOpen('flat'); else if (a.go === 'box') openSettings('box'); else openMore(a.go) }} />
       {full && status && status.capture.state !== 'idle' && (
         <FullRecStop status={status} onStop={() => api('POST', '/capture/stop').catch((e) => reportError(e, tx('app.stop')))} />
       )}

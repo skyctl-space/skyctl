@@ -1,0 +1,131 @@
+import { useRef, useState } from 'react'
+import { t } from '../i18n'
+import { PanelBody, PanelMenu, summaryOf, type MenuItem } from './PanelFrame'
+import { toolbarFor } from './registry'
+import { resolve, type LayoutApi, type Placed } from './layout'
+import type { PanelCtx, PlaceId, Region } from './types'
+
+type Ctx = Omit<PanelCtx, 'region'>
+const FLOATS = { tablet: 1, laptop: 3, desktop: 3, phone: 0 } as const
+
+interface Stack { id: string; region: Region; panels: Placed[] }
+function stacks(placed: Placed[]): Stack[] {
+  const out = new Map<string, Stack>()
+  for (const p of placed) {
+    const k = `${p.region}/${p.stack}`
+    if (!out.has(k)) out.set(k, { id: p.stack, region: p.region, panels: [] })
+    out.get(k)!.panels.push(p)
+  }
+  return [...out.values()]
+}
+
+/** The workspace area: the toolbar, the dock regions `main` and `right`, and the floating layer clipped to the area (B.4, B.5). */
+export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; layout: LayoutApi }) {
+  const placed = resolve(place, ctx.size, layout.key, layout.layout)
+  const shown = placed.filter((p) => !p.hidden)
+  const hidden = placed.filter((p) => p.hidden)
+  const floating = shown.filter((p) => p.region === 'float')
+  const tools = toolbarFor(place)
+
+  const menu = (p: Placed, stack: Stack | null): MenuItem[] => {
+    const id = p.spec.id
+    const change = (c: Parameters<LayoutApi['change']>[2]) => layout.change(place, id, c)
+    const items: MenuItem[] = []
+    if (p.region !== 'float') items.push({ id: 'collapse', label: p.collapsed ? t('shell.expand') : t('shell.collapse'), go: () => change({ collapsed: !p.collapsed }) })
+    if (p.region !== 'main') items.push({ id: 'main', label: t('shell.move_main'), go: () => change({ region: 'main', stack: id, collapsed: false }) })
+    if (p.region !== 'right') items.push({ id: 'right', label: t('shell.move_right'), go: () => change({ region: 'right', stack: id, collapsed: false }) })
+    if (p.region !== 'float') items.push({ id: 'float', label: t('shell.float'), go: () => {
+      for (const f of floating.slice(0, Math.max(0, floating.length - FLOATS[ctx.size] + 1))) layout.change(place, f.spec.id, { region: 'right', stack: f.spec.id })
+      change({ region: 'float', stack: id, collapsed: false })
+    } })
+    if (stack && stack.panels.length > 1) items.push({ id: 'unstack', label: t('shell.unstack'), go: () => change({ stack: id }) })
+    else if (p.region !== 'float') for (const o of shown) if (o.region === p.region && o.spec.id !== id) {
+      items.push({ id: `stack-${o.spec.id}`, label: t('shell.stack_with', { panel: t(o.spec.title) }), go: () => { change({ stack: o.stack, collapsed: false }); layout.tab(place, o.stack, id) } })
+      break
+    }
+    if (p.spec.canHide !== false) items.push({ id: 'hide', label: t('shell.hide'), go: () => change({ hidden: true }) })
+    for (const h of hidden) items.push({ id: `show-${h.spec.id}`, label: t('shell.show', { panel: t(h.spec.title) }), go: () => layout.change(place, h.spec.id, { hidden: false, collapsed: true }) })
+    items.push({ id: 'reset', label: t('shell.reset_workspace'), go: () => layout.reset(place) })
+    return items
+  }
+
+  const frame = (s: Stack) => {
+    const tab = layout.layout.tabs[`${place}/${s.id}`]
+    const p = s.panels.find((x) => x.spec.id === tab) ?? s.panels[0]
+    const title = t(p.spec.title)
+    const c: PanelCtx = { ...ctx, region: s.region }
+    return (
+      <section key={`${s.region}/${s.id}`} className={`pf${p.collapsed ? ' strip' : ''}`} data-panel={p.spec.id} aria-label={title}>
+        <header className="pf-head">
+          {s.panels.length > 1 ? (
+            <div className="pf-tabs" role="tablist" data-scrolls="">
+              {s.panels.map((x) => <button key={x.spec.id} type="button" role="tab" aria-selected={x === p} onClick={() => layout.tab(place, s.id, x.spec.id)}>{t(x.spec.title)}</button>)}
+            </div>
+          ) : (
+            <><h2>{title}</h2><span className="pf-sum">{summaryOf(p.spec, c)}</span></>
+          )}
+          <PanelMenu title={title} items={menu(p, s)} />
+        </header>
+        {!p.collapsed && <PanelBody spec={p.spec} ctx={c} />}
+      </section>
+    )
+  }
+
+  const region = (name: Region) => stacks(shown.filter((p) => p.region === name))
+  const main = region('main'), right = region('right')
+  const basis = Math.max(0, ...right.map((s) => s.panels[0].basis ?? 0))
+  return (
+    <div className="ws">
+      {tools.length > 0 && (
+        <div className="ws-tools" role="toolbar" aria-label={t('shell.toolbar')} data-scrolls="">
+          {tools.map((k) => <button key={k} type="button" disabled aria-describedby="ws-tools-why">{t(k)}</button>)}
+          <span id="ws-tools-why" className="hint-text" data-why="">{t('shell.coming_soon')}</span>
+        </div>
+      )}
+      <div className={`ws-docks${right.length ? '' : ' one'}`} style={basis ? ({ '--right-w': `${basis}px` } as React.CSSProperties) : undefined}>
+        <div className="ws-main" data-slot="main" data-scrolls="">{main.map(frame)}</div>
+        {right.length > 0 && <div className="ws-right" data-slot="right" data-scrolls="">{right.map(frame)}</div>}
+        {stacks(floating).slice(0, FLOATS[ctx.size]).map((s, i) => (
+          <Float key={s.id} index={i} at={s.panels[0]} save={(x, y) => layout.change(place, s.panels[0].spec.id, { x, y })} close={() => layout.change(place, s.panels[0].spec.id, { region: 'right' })}>
+            {frame(s)}
+          </Float>
+        ))}
+        {shown.length === 0 && <div className="pf-state"><p>{t('shell.all_hidden')}</p><button type="button" onClick={() => layout.reset(place)}>{t('shell.reset_workspace')}</button></div>}
+      </div>
+    </div>
+  )
+}
+
+/** A floating card (ADR 0046): Close and the drag handle in a 40 px strip at its left; arrows move it, a double tap puts it back. */
+function Float({ children, index, at, save, close }: { children: React.ReactNode; index: number; at: Placed; save: (x?: number, y?: number) => void; close: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null)
+  const from = useRef<{ dx: number; dy: number } | null>(null)
+  const clamp = (x: number, y: number) => {
+    const a = ref.current!.parentElement!.getBoundingClientRect(), c = ref.current!.getBoundingClientRect()
+    return { x: Math.round(Math.min(Math.max(0, x), a.width - c.width)), y: Math.round(Math.min(Math.max(0, y), a.height - c.height)) }
+  }
+  const pos = drag ?? (at.x === undefined ? null : { x: at.x, y: at.y! })
+  const move = (dx: number, dy: number) => {
+    const c = ref.current!, p = clamp(c.offsetLeft + dx, c.offsetTop + dy)
+    save(p.x, p.y)
+  }
+  return (
+    <div className="ws-float" ref={ref} style={pos ? { left: pos.x, top: pos.y } : { left: 16 + index * 32, top: 16 + index * 32 }}>
+      <div className="ws-float-strip">
+        <button type="button" aria-label={t('shell.close_float')} onClick={close}>✕</button>
+        <div className="ws-grip" role="button" tabIndex={0} aria-label={t('shell.move_card')}
+          onDoubleClick={() => { setDrag(null); save(undefined, undefined) }}
+          onKeyDown={(e) => {
+            const d = e.shiftKey ? 64 : 8
+            const by = e.key === 'ArrowLeft' ? [-d, 0] : e.key === 'ArrowRight' ? [d, 0] : e.key === 'ArrowUp' ? [0, -d] : e.key === 'ArrowDown' ? [0, d] : null
+            if (by) { e.preventDefault(); move(by[0], by[1]) }
+          }}
+          onPointerDown={(e) => { const c = ref.current!; from.current = { dx: e.clientX - c.offsetLeft, dy: e.clientY - c.offsetTop }; e.currentTarget.setPointerCapture(e.pointerId) }}
+          onPointerMove={(e) => { if (from.current) setDrag(clamp(e.clientX - from.current.dx, e.clientY - from.current.dy)) }}
+          onPointerUp={() => { from.current = null; if (drag) { save(drag.x, drag.y); setDrag(null) } }}>⋮⋮</div>
+      </div>
+      {children}
+    </div>
+  )
+}
