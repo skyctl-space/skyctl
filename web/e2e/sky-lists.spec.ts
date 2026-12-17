@@ -256,7 +256,9 @@ test.describe('Sky lists', () => {
   })
 
   test('Go to from a list row is the card\'s own: the row opens the card, Go to asks (check_only, nothing moves) and Cancel leaves the mount alone', async ({ page }) => {
-    await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
+    // the server checks the real sky: a longitude from the clock keeps the object (RA 120 degrees, Dec 20) near the meridian whatever the hour of the run
+    const gmst = (280.46061837 + 360.98564736629 * (Date.now() / 86400000 + 2440587.5 - 2451545)) % 360
+    await page.request.put('/api/site', { data: { latitude: 40, longitude: ((120 - gmst + 540) % 360) - 180 } })
     const r = await page.request.post('/api/sky/user-objects', { data: { name: 'Field', ra_deg: 120, dec_deg: 20 }, headers: { 'If-Match': `"${(await (await page.request.get('/api/sky/user-objects')).json()).rev}"` } })
     const uid = (await r.json()).object.id as string
     const now = Math.floor(Date.now() / 1000)
