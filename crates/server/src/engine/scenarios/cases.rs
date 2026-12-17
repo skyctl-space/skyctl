@@ -235,7 +235,7 @@ async fn scenarios_guiding_gives_up() {
 
 /// The flip scenarios of the search (#473): a tracked Sun, a flip under way, the light reference settled as after a minute of running (so the pushed-out
 /// Sun is judged DARK), the Sun pushed out of the frame. `limits` are the search's own (whole search, dark without a break), shortened for the test.
-async fn flip_with_the_sun_out_of_frame(name: &'static str, limits: (Option<f64>, Option<f64>)) -> Scn {
+pub(super) async fn flip_with_the_sun_out_of_frame(name: &'static str, limits: (Option<f64>, Option<f64>)) -> Scn {
     let s = Scn::start(name).await;
     set_site_with_the_sun_past_the_meridian(&s).await;
     s.sun_session_up_to_tracking().await;

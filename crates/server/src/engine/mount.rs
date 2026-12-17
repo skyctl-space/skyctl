@@ -53,6 +53,7 @@ impl Engine {
             self.pad.manual_slew_until = self.now() + Duration::from_secs(3);
             if !self.pad.axes.iter().any(|a| *a) {
                 self.pad.stop_watch.arm(sent, self.now());
+                self.mnt.intent.end(); // our stop was sent: the record goes
             }
             let silent_s = ((now.saturating_duration_since(deadline).as_secs_f64() + lease_ms as f64 / 1000.0) * 10.0).round() / 10.0;
             self.event("pad_lease_expired", json!({ "axis": if axis_no == 0 { "primary" } else { "secondary" }, "lease_s": lease_ms as f64 / 1000.0, "silent_s": silent_s, "error": error }));
@@ -186,6 +187,7 @@ impl Engine {
                     }
                 }
                 let changed = st != self.mnt.state;
+                self.mnt.intent.observe_slewing(st.slewing);
                 if changed {
                     self.journal_mount_changes(&st);
                 }
@@ -361,6 +363,8 @@ impl Engine {
             self.notice_key("warning", "notice.the_mount_came_back_but_it_may", &[]);
         }
         self.mnt.mount.attach(m);
+        self.mnt.intent.mount_info = self.mnt.mount.info();
+        self.recover_intent(); // a move of ours that a previous process left running is stopped before anything else is done with the mount
         // Connecting never changes the mount's tracking; read back what it is actually doing.
         self.mnt.tracking = false;
         self.mnt.state = MountState::default();
