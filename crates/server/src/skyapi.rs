@@ -631,32 +631,43 @@ pub async fn visibility(State(st): State<AppState>, Query(q): Query<HashMap<Stri
     respond(r, pack)
 }
 
+/// The optics the sky reads from the status (focal length, pixel size and the camera's frame) and what is missing of them, as the setup names it.
+fn optics_of(s: &crate::status::Status) -> (Option<Optics>, Vec<&'static str>) {
+    let cam = s.camera.as_ref();
+    let o = (|| {
+        Some(Optics {
+            focal_mm: s.optics.effective_focal_mm?,
+            pixel_um: s.optics.pixel_size_um?,
+            width_px: cam?.width,
+            height_px: cam?.height,
+            binning: cam?.binning.max(1),
+        })
+    })();
+    let missing: Vec<&str> = [
+        s.optics.effective_focal_mm.is_none().then_some("focal_length"),
+        s.optics.pixel_size_um.is_none().then_some("pixel_size"),
+        cam.is_none().then_some("camera"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (o, missing)
+}
+
+/// The camera's angle on the sky: the rotator's sky angle (its offset applied), else the last solve's, else none (ADR 0071).
+fn angle_of(s: &crate::status::Status) -> AngleSource {
+    AngleSource::choose(s.rotator.as_ref().map(|r| r.sky_pa_deg), s.solve.as_ref().filter(|v| v.phase == "solved").and_then(|v| v.rotation_deg))
+}
+
 /// `GET /api/sky/setup`: the place, the time, the field the optics give and what is imaged. Reads the status only (no sky maths, no pool, no cache).
 pub async fn setup(State(st): State<AppState>) -> Response {
     let now = now_unix();
     let (site, profile, optics, angle, rec) = {
         let s = st.engine.status.borrow();
         let site = s.site.as_ref().filter(|x| x.latitude.is_finite() && x.longitude.is_finite()).map(|x| Site::new(x.latitude, x.longitude));
-        let cam = s.camera.as_ref();
-        let o = (|| {
-            Some(Optics {
-                focal_mm: s.optics.effective_focal_mm?,
-                pixel_um: s.optics.pixel_size_um?,
-                width_px: cam?.width,
-                height_px: cam?.height,
-                binning: cam?.binning.max(1),
-            })
-        })();
-        let missing: Vec<&str> = [
-            s.optics.effective_focal_mm.is_none().then_some("focal_length"),
-            s.optics.pixel_size_um.is_none().then_some("pixel_size"),
-            cam.is_none().then_some("camera"),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        let angle = AngleSource::choose(s.rotator.as_ref().map(|r| r.sky_pa_deg), s.solve.as_ref().filter(|v| v.phase == "solved").and_then(|v| v.rotation_deg));
-        (site, s.profile, (o, missing, s.optics.binning), angle, s.capture.state != "idle")
+        let angle = angle_of(&s);
+        let (o, m) = optics_of(&s);
+        (site, s.profile, (o, m, s.optics.binning), angle, s.capture.state != "idle")
     };
     let (o, missing, _) = optics;
     let field = o.and_then(|o| fov(&o).map(|f| (o, f)));
@@ -677,6 +688,111 @@ pub async fn setup(State(st): State<AppState>) -> Response {
     }))
     .into_response()
 }
+
+/// `GET /api/sky/framing?id=<object id>` or `?ra_hours=&dec_deg=[&major_arcmin=&minor_arcmin=&pa_deg=]`, optional `angle` (position angle of the picture's top edge, -360 to
+/// 360, default the setup's) and `parity` (`normal` or `mirrored`, default `normal`). What the active optics give for that object (ADR 0071): the field, the object's size in
+/// it, the sampling and the frame's four corners. Reads the status and does arithmetic; by an id it looks the object up on the sky's pool, by coordinates it needs no pool
+/// and answers during a recording.
+pub async fn framing(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
+    use skyctl_sky::framing as fr;
+    let sky = st.opts.sky.clone();
+    let pack = { let s = sky.clone(); move || s.pack_info() };
+    let p = Params(q);
+    // (ra, dec, major, minor, pa) of the object
+    type Obj = (f64, f64, Option<f64>, Option<f64>, Option<f64>);
+    let parsed = (|| -> Result<(Option<String>, Option<Obj>, Option<f64>, fr::Parity), SkyError> {
+        let parity = match p.0.get("parity").map(|v| v.as_str()) {
+            None | Some("normal") => fr::Parity::Normal,
+            Some("mirrored") => fr::Parity::Mirrored,
+            _ => return Err(bad("error.sky.bad_parity", &[])),
+        };
+        let angle = p.num("angle", -360.0, 360.0)?;
+        if let Some(id) = p.0.get("id") {
+            if id.chars().count() > 128 || !["dso:", "star:", "body:", "user:"].iter().any(|k| id.starts_with(k)) {
+                return Err(bad("error.sky.bad_id", &[]));
+            }
+            return Ok((Some(id.clone()), None, angle, parity));
+        }
+        let (ra, dec) = (p.num("ra_hours", 0.0, 24.0)?, p.num("dec_deg", -90.0, 90.0)?);
+        let (Some(ra), Some(dec)) = (ra, dec) else {
+            return Err(bad("error.sky.bad_number", &[("name", "ra_hours and dec_deg".into()), ("min", "ra 0 to 24, dec -90".into()), ("max", "90".into())]));
+        };
+        let (major, minor, pa) = (p.num("major_arcmin", 0.0, 10800.0)?, p.num("minor_arcmin", 0.0, 10800.0)?, p.num("pa_deg", -360.0, 360.0)?);
+        Ok((None, Some((ra % 24.0, dec, major, minor, pa)), angle, parity))
+    })();
+    let (id, coords, angle_in, parity) = match parsed {
+        Ok(v) => v,
+        Err(e) => return respond(Err(e), pack),
+    };
+    let (optics, missing, setup_angle) = {
+        let s = st.engine.status.borrow();
+        let (o, m) = optics_of(&s);
+        (o, m, angle_of(&s))
+    };
+    // the object: by coordinates as given, by an id from the catalogue or the person's own objects on the sky's pool
+    let obj: Result<Obj, SkyError> = match (id, coords) {
+        (_, Some(c)) => Ok(c),
+        (Some(id), None) => {
+            let key = format!("frameobj|{id}|u{}", if id.starts_with("user:") { sky.store.objects_rev() } else { 0 });
+            let rec = recording(&st);
+            sky.run(key, Duration::from_secs(300), rec, move |sky| {
+                let owned;
+                let held;
+                let o = if id.starts_with("user:") {
+                    if crate::skystore::user_uuid(&id["user:".len()..]).is_none() {
+                        return Err(SkyError::NotFound);
+                    }
+                    owned = crate::skystoreapi::as_sky_object(&sky.store.user_object(&id).ok_or(SkyError::NotFound)?);
+                    &owned
+                } else {
+                    held = sky.catalogue()?;
+                    held.get(&id).ok_or(SkyError::NotFound)?
+                };
+                let (Some(ra), Some(dec)) = (o.ra_hours, o.dec_deg) else { return Err(bad("error.sky.framing_needs_position", &[])) };
+                Ok(json!([ra, dec, o.major_arcmin, o.minor_arcmin, o.pa_deg]))
+            })
+            .await
+            .map(|v| {
+                let a = v.as_array().cloned().unwrap_or_default();
+                let f = |i: usize| a.get(i).and_then(|x| x.as_f64());
+                (f(0).unwrap_or(0.0), f(1).unwrap_or(0.0), f(2), f(3), f(4))
+            })
+        }
+        _ => Err(SkyError::Failed),
+    };
+    let (ra, dec, major, minor, pa) = match obj {
+        Ok(v) => v,
+        Err(e) => return respond(Err(e), pack),
+    };
+    let field = optics.and_then(|o| fov(&o).map(|f| (o, f)));
+    let angle_deg = angle_in.map(|a| a.rem_euclid(360.0)).or(setup_angle.angle_deg());
+    let angle_source = if angle_in.is_some() { "given" } else { setup_angle.word() };
+    let judged = field.as_ref().and_then(|(_, f)| major.and_then(|m| fr::judge(m, f)));
+    Json(json!({
+        "object": { "ra_hours": r6(ra), "dec_deg": r5(dec), "epoch": "j2000", "major_arcmin": major, "minor_arcmin": minor, "pa_deg": pa.map(|v| r3(v.rem_euclid(360.0))) },
+        "field": field.as_ref().map(|(o, f)| json!({
+            "width_deg": r3(f.width_deg), "height_deg": r3(f.height_deg), "diagonal_deg": r3(f.diagonal_deg), "scale_arcsec_px": (f.scale_arcsec_px * 1e4).round() / 1e4,
+            "focal_mm": o.focal_mm, "pixel_um": o.pixel_um, "binning": o.binning, "frame_px": [o.width_px, o.height_px],
+        })),
+        "field_missing": if field.is_some() { Vec::new() } else { missing },
+        "sampling_arcsec_px": field.as_ref().map(|(_, f)| (f.scale_arcsec_px * 1e4).round() / 1e4),
+        "angle": { "source": angle_source, "angle_deg": angle_deg.map(r3) },
+        "parity": if parity == fr::Parity::Normal { "normal" } else { "mirrored" },
+        "percent_of_short_side": judged.map(|(p, _)| (p * 10.0).round() / 10.0),
+        "object_px": field.as_ref().and_then(|(_, f)| major.map(|m| (m * 60.0 / f.scale_arcsec_px).round())),
+        "verdict": judged.map(|(_, v)| v.word()),
+        "verdict_key": judged.map(|(_, v)| format!("sky.framing.{}", v.word())),
+        "object_angle_in_frame_deg": match (pa, angle_deg) { (Some(pa), Some(a)) => Some(r3(fr::angle_in_frame(pa, a))), _ => None },
+        "corners": match (&field, angle_deg) {
+            (Some((_, f)), Some(a)) => Some(fr::corners(ra, dec, f.width_deg, f.height_deg, a, parity).iter().map(|c| json!({ "ra_hours": r6(c.ra_hours), "dec_deg": r5(c.dec_deg) })).collect::<Vec<_>>()),
+            _ => None,
+        },
+    }))
+    .into_response()
+}
+
+fn r5(v: f64) -> f64 { (v * 1e5).round() / 1e5 }
+fn r6(v: f64) -> f64 { (v * 1e6).round() / 1e6 }
 
 #[cfg(test)]
 mod tests {
@@ -852,6 +968,54 @@ mod tests {
             assert!(t0.elapsed().as_secs_f64() < 30.0 * crate::engine::test_slack(), "the site never appeared: {v}");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn framing_by_coordinates_and_by_id_with_the_optics_and_without() {
+        let r = rig("framing");
+        // no camera, no optics: 200, the field is null and says what is missing
+        let (s, _, v) = get(&r.app, "/api/sky/framing?ra_hours=0.712&dec_deg=41.27&major_arcmin=190").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert!(v["field"].is_null() && v["verdict"].is_null() && v["corners"].is_null(), "{v}");
+        assert!(v["field_missing"].as_array().unwrap().contains(&json!("focal_length")), "{v}");
+        // bad input
+        for u in ["/api/sky/framing", "/api/sky/framing?ra_hours=25&dec_deg=0", "/api/sky/framing?ra_hours=1&dec_deg=0&angle=400", "/api/sky/framing?ra_hours=1&dec_deg=0&parity=left", "/api/sky/framing?id=x"] {
+            assert_eq!(get(&r.app, u).await.0, StatusCode::BAD_REQUEST, "{u}");
+        }
+        assert_eq!(get(&r.app, "/api/sky/framing?id=dso:Nothing%20Here").await.0, StatusCode::NOT_FOUND);
+        // an object with a position, by id (the test pack's first object)
+        let (_, _, f) = get(&r.app, "/api/sky/objects?q=m31").await;
+        let id = f["objects"][0]["id"].as_str().unwrap().to_string();
+        let (s, _, v) = get(&r.app, &format!("/api/sky/framing?id={}", id.replace(' ', "%20"))).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert!(v["object"]["ra_hours"].is_number(), "{v}");
+        // a camera and optics: the simulator's frame at 1000 mm
+        r.h.call(crate::engine::Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+        r.h.call(crate::engine::Command::SetOptics { focal_length_mm: Some(1000.0), focal_multiplier: 1.0, pixel_size_um: Some(4.8), binning: 1 }).await.unwrap();
+        let t0 = Instant::now();
+        let v = loop {
+            let (_, _, v) = get(&r.app, "/api/sky/framing?ra_hours=6&dec_deg=0&major_arcmin=20&pa_deg=35&angle=20").await;
+            if v["field"].is_object() {
+                break v;
+            }
+            assert!(t0.elapsed().as_secs_f64() < 30.0 * crate::engine::test_slack(), "no field: {v}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        let w = v["field"]["width_deg"].as_f64().unwrap();
+        let (px, py) = (v["field"]["frame_px"][0].as_f64().unwrap(), v["field"]["frame_px"][1].as_f64().unwrap());
+        // by hand: 2 atan(px * 4.8 um / 2 / 1000 mm)
+        let by_hand = 2.0 * (px * 0.0048 / 2.0 / 1000.0).atan().to_degrees();
+        assert!((w - by_hand).abs() < 0.001, "{w} vs {by_hand}");
+        assert!((v["sampling_arcsec_px"].as_f64().unwrap() - 0.99).abs() < 0.001, "{v}");
+        assert_eq!(v["angle"]["source"], "given");
+        assert_eq!(v["angle"]["angle_deg"], 20.0);
+        assert_eq!(v["object_angle_in_frame_deg"], 15.0);
+        assert_eq!(v["corners"].as_array().unwrap().len(), 4);
+        let short = (py * 0.0048 / 2.0 / 1000.0).atan().to_degrees() * 2.0 * 60.0;
+        assert!((v["percent_of_short_side"].as_f64().unwrap() - 20.0 / short.min(w * 60.0) * 100.0).abs() < 0.2, "{v}");
+        assert!(["fits", "too_big", "too_small"].contains(&v["verdict"].as_str().unwrap()));
+        assert_eq!(v["verdict_key"], format!("sky.framing.{}", v["verdict"].as_str().unwrap()));
         let _ = std::fs::remove_dir_all(&r.dir);
     }
 

@@ -257,6 +257,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/sky/objects/:id", get(crate::skyapi::object))
         .route("/api/sky/visibility", get(crate::skyapi::visibility))
         .route("/api/sky/setup", get(crate::skyapi::setup))
+        .route("/api/sky/framing", get(crate::skyapi::framing))
         .route("/api/sky/user-objects", get(crate::skystoreapi::objects_get).post(crate::skystoreapi::object_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/sky/user-objects/:uuid", put(crate::skystoreapi::object_put).delete(crate::skystoreapi::object_delete).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/sky/lists", get(crate::skystoreapi::lists_get).post(crate::skystoreapi::list_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))

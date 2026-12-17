@@ -365,6 +365,8 @@
   "error.sky.bad_time": "t must be a time in Unix seconds within 100 years of now",
   "error.sky.bad_id": "an object id starts with dso:, star:, body: or user:",
   "error.sky.no_such_object": "no such object",
+  "error.sky.bad_parity": "parity is \"normal\" or \"mirrored\"",
+  "error.sky.framing_needs_position": "this object has no fixed position to frame: a planet moves, so give its coordinates for the time you want",
   "error.sky.failed": "the sky could not work this out",
   "error.sky.bad_name": "a name is needed: 1 to 120 characters that can be read",
   "error.sky.bad_coords": "the position is needed: ra_deg from 0 up to 360 and dec_deg from -90 to 90 (J2000)",
