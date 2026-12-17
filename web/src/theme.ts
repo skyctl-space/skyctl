@@ -5,7 +5,7 @@ export type Theme = 'night' | 'day' | 'red'
 export function nextTheme(t: Theme): Theme { return t === 'day' ? 'night' : t === 'night' ? 'red' : 'day' }
 
 /** The colour of the phone's browser bar for each theme (the page's own ground colour, never a bright one in the red theme). */
-export const THEME_COLOR: Record<Theme, string> = { night: '#0E0C0B', day: '#f6f3ef', red: '#070101' }
+export const THEME_COLOR: Record<Theme, string> = { night: '#0E0C0B', day: '#f6f3ef', red: '#060000' }
 
 /** Sets the theme on the page and on the `theme-color` meta; called before the first render and whenever the theme changes. */
 export function applyTheme(t: Theme) {

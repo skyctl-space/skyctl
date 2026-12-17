@@ -1,7 +1,11 @@
 #!/usr/bin/env node
-// The red night-vision theme's palette check (UI shell contract, section O). No browser, no server: it reads `:root[data-theme='red']` in
-// web/src/styles.css and checks (1) the WCAG 2.x contrast ratios the contract computed, which must not be lowered, and (2) the hue rule:
-// in every colour token green and blue are at most 0.55 of red, so there is no orange, green or blue and no white.
+// The red night-vision theme's palette check. No browser, no server: it reads `:root[data-theme='red']` in web/src/styles.css and checks
+// (1) the WCAG 2.x contrast ratios, which must not be lowered, and (2) the hue rule: STRICT RED (owner's decision of 2026-12-16): in every colour token
+// green and blue are exactly 0, so the screen gives off no green or blue light at all.
+// The floors are lower than the old orange-red palette's (7 for body text, 4.5 for the rest) because a pure red cannot be brighter than 0.2126 in
+// relative luminance: #ff0000 on the near-black ground is 5.2:1 and the dim ink #e00000 is 4.1:1. So text has a floor of 4.0:1 (WCAG's large-text
+// floor is 3 and its normal-text floor is 4.5; the red theme is an eyepiece mode, read dark-adapted at short range, where what hurts is light, not
+// contrast), and rank comes from size, weight, position and outline, never from a brighter or a different colour.
 // Also imported by web/e2e/theme-red.spec.ts for the same numbers.
 //
 //   node web/scripts/check-theme-contrast.mjs
@@ -13,9 +17,9 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const CSS = path.join(here, '..', 'src', 'styles.css')
 
 /** The numbers of the contract (a luminance above this, or a hue outside it, in the red theme is a bug). */
-export const HUE_MAX = 0.55 // green and blue, each at most this fraction of red
-export const LUM_MAX = 0.42 // the brightest permitted ink (--fg #ff8a73 is 0.40); white is 1.0
-export const SAT_FLOOR = 48 // a colour whose brightest channel is below this is "black" for the hue rule
+export const HUE_MAX = 0 // green and blue: exactly zero in every colour
+export const LUM_MAX = 0.22 // the brightest permitted ink (--fg #ff0000 is 0.2126); white is 1.0
+export const TEXT_MIN = 4.0 // the floor for text and for text-like marks (see the header)
 
 export function redTokens(css = fs.readFileSync(CSS, 'utf8')) {
   const out = {}
@@ -36,15 +40,15 @@ export const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => 
 
 /** [foreground token, background token, minimum ratio, what it is] */
 export const PAIRS = [
-  ['--fg', '--bg', 7, 'body text'], ['--fg', '--surface', 7, 'body text on a surface'],
-  ['--muted', '--bg', 4.5, 'secondary text'], ['--muted', '--surface', 4.5, 'secondary text on a surface'],
-  ['--faint', '--bg', 4.5, 'faint text'], ['--faint', '--surface', 4.5, 'faint text on a surface'],
-  ['--link', '--bg', 4.5, 'links'],
+  ['--fg', '--bg', TEXT_MIN, 'body text'], ['--fg', '--surface', TEXT_MIN, 'body text on a surface'], ['--fg', '--raised', TEXT_MIN, 'body text on a button'],
+  ['--muted', '--bg', TEXT_MIN, 'dim text'], ['--muted', '--surface', TEXT_MIN, 'dim text on a surface'], ['--muted', '--raised', TEXT_MIN, 'dim text on a button'],
+  ['--faint', '--bg', TEXT_MIN, 'faint text'], ['--faint', '--surface', TEXT_MIN, 'faint text on a surface'],
+  ['--link', '--bg', TEXT_MIN, 'links'],
   ['--control-line', '--bg', 3, 'control border on the page'], ['--control-line', '--raised', 3, 'control border on a button'],
   ['--track', '--bg', 3, 'slider track'],
   ['--disabled-fg', '--bg', 3, 'greyed text on the page'], ['--disabled-fg', '--raised', 3, 'greyed text on a button'], ['--disabled-fg', '--surface', 3, 'greyed text on a surface'],
-  ['--accent', '--bg', 3, 'accent on the page'], ['--accent-ink', '--accent', 4.5, 'text on the accent'],
-  ['--ok', '--bg', 4.5, 'ok text'], ['--bad', '--bg', 4.5, 'bad text'], ['--warn', '--bg', 4.5, 'warn text'], ['--info', '--bg', 4.5, 'info text'],
+  ['--accent', '--bg', TEXT_MIN, 'accent on the page'], ['--accent-ink', '--accent', TEXT_MIN, 'text on the accent (STOP is the one filled control)'],
+  ['--ok', '--bg', TEXT_MIN, 'ok text'], ['--bad', '--bg', TEXT_MIN, 'bad text'], ['--warn', '--bg', TEXT_MIN, 'warn text'], ['--info', '--bg', TEXT_MIN, 'info text'],
   ['--series-ra', '--plot-bg', 3, 'RA series'], ['--series-dec', '--plot-bg', 3, 'Dec series'],
   ['--hist-m', '--plot-bg', 3, 'histogram'], ['--hist-r', '--plot-bg', 3, 'histogram'], ['--hist-g', '--plot-bg', 3, 'histogram'], ['--hist-b', '--plot-bg', 3, 'histogram'],
 ]
@@ -60,7 +64,7 @@ export function check(tok = redTokens()) {
   for (const [k, v] of Object.entries(tok)) {
     if (!/^#[0-9a-f]{6}$/i.test(v)) continue
     const [r, g, b] = rgb(v)
-    if (Math.max(r, g, b) >= SAT_FLOOR && (g > r * HUE_MAX || b > r * HUE_MAX)) bad.push(`${k} ${v} has green or blue above ${HUE_MAX} of red`)
+    if (g > r * HUE_MAX || b > r * HUE_MAX) bad.push(`${k} ${v} has green or blue in it (strict red: G = B = 0)`)
     if (lum(v) > LUM_MAX) bad.push(`${k} ${v} is brighter than ${LUM_MAX}`)
   }
   return bad
@@ -69,5 +73,5 @@ export function check(tok = redTokens()) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const bad = check()
   if (bad.length) { console.error(bad.join('\n')); process.exit(1) }
-  console.log(`red theme palette ok (${PAIRS.length} contrast pairs, hue rule on ${Object.keys(redTokens()).length} tokens)`)
+  console.log(`red theme palette ok (${PAIRS.length} contrast pairs, hue rule (G = B = 0) on ${Object.keys(redTokens()).length} tokens)`)
 }
