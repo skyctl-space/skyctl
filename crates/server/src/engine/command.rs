@@ -125,6 +125,9 @@ pub enum Command {
     /// Sets the frame level the flip's search sees (None: the camera's own).
     #[cfg(test)]
     TestFlipLevel { level: Option<f64> },
+    /// Test hook: what a look that sees only a sliver of limb does: `n` free fits of radius `r` given to the radius learning.
+    #[cfg(test)]
+    TestSliver { r: f64, n: u32 },
     /// Test hook: the facts under the motion predicates now; with `age_moves` a Go to and a flip in progress are made to have started an hour ago.
     #[cfg(test)]
     TestMotion { age_moves: bool },
@@ -231,7 +234,9 @@ pub(super) struct Request {
 /// Cloneable handle used by the HTTP layer.
 #[derive(Clone)]
 pub struct Handle {
-    pub(super) tx: mpsc::Sender<Request>,
+    pub(super) tx: mpsc::Sender<Input>,
+    /// Alive as long as any handle is: a threaded camera keeps the inbox open, so the engine asks this to know when to stop.
+    pub(super) _alive: Arc<()>,
     pub status: watch::Receiver<Status>,
     pub preview: watch::Receiver<Option<Arc<Vec<u8>>>>,
     /// The engine's last turn: read without the engine thread, so it still works when the engine sleeps in a device call.
@@ -263,7 +268,7 @@ impl Handle {
     pub async fn call(&self, cmd: Command) -> Reply {
         let (reply, rx) = oneshot::channel();
         let request_id = crate::idempotency::REQUEST_ID.try_with(|id| id.clone()).ok();
-        self.tx.send(Request { cmd, request_id, reply }).map_err(|_| "engine stopped".to_string())?;
+        self.tx.send(Input::Request(Request { cmd, request_id, reply })).map_err(|_| "engine stopped".to_string())?;
         rx.await.map_err(|_| "engine stopped".to_string())?
     }
 }

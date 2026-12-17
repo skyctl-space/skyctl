@@ -27,6 +27,7 @@ export async function resetSimulators(page: Page) {
   await post('/camera/open', { driver: 'simulator', id: 'sim0' })
   await post('/mount/connect', { driver: 'simulator' })
   await put('/profile', { id: 'sun_ha' })
+  await put('/coronagraph', { enabled: false, scale: 1.03 }) // left on, the next test's first tap on Prominence switches it OFF
   // a camera keeps its exposure and the stretch between sessions: a test that set a long one (Still mode) must not slow every test after it
   await put('/camera/control', { id: 'exposure_us', value: 2000 }); await put('/preview', { stretch: false })
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).camera?.fps ?? 0, { timeout: 10_000 }).toBeGreaterThan(1)

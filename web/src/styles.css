@@ -1926,6 +1926,9 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-card { display: flex; flex-direction: column; gap: .5rem; }
 .sky-card-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: .5rem; }
 .sky-card-scroll > * { flex: none; }
+/* something lies below the cut edge (data-more, moreBelow.ts): a fade with a small arrow stays at that edge; it takes no height and no tap */
+.sky-card-scroll[data-more]::after, .sky-ask-body[data-more]::after { content: '\25BE'; content: '\25BE' / ''; position: sticky; bottom: 0; z-index: 1; display: block; flex: none; height: 28px; margin-top: -28px; text-align: center; font-size: 1.3rem; line-height: 40px; color: var(--fg); pointer-events: none; background: linear-gradient(to bottom, transparent, var(--bg) 80%); }
+.sky-card-scroll[data-more]::after { margin-top: calc(-28px - .5rem); }
 .sky-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
 .sky-card-head h3 { margin: 0; font-size: 1.6rem; line-height: 1.15; }
 .sky-common { margin: .1rem 0 0; color: var(--muted); font-size: 1.05rem; }

@@ -1,0 +1,55 @@
+//! Issue #515: a job started in Still (long exposure) mode must not count the time the camera sat idle as a camera that stopped answering.
+
+use super::super::*;
+use skyctl_core::camera::CTRL_EXPOSURE_US;
+
+/// Long enough that the camera only counts as failed after 12.4 s (twice the exposure and ten seconds), and longer than the engine's 1 s wait.
+const EXPOSURE_US: f64 = 1_200_000.0;
+
+async fn until(h: &Handle, secs: f64, what: &str, f: impl Fn(&Status) -> bool) {
+    let t0 = Instant::now();
+    while t0.elapsed().as_secs_f64() < secs * test_slack() {
+        if f(&h.status.borrow()) { return; }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let s = h.status.borrow();
+    panic!("{what}: not within {secs} s (capture {} {}, error {:?})", s.capture.state, s.capture.phase, s.error);
+}
+
+/// An engine on the simulator, in Still mode, with a first picture already seen.
+async fn still_camera(tag: &str) -> (Handle, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("skyctl-still-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+    let (h, _jh) = spawn(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    until(&h, 15.0, "a first picture", |s| s.camera.as_ref().is_some_and(|c| c.picture_ready)).await;
+    h.call(Command::SetControl { id: CTRL_EXPOSURE_US.into(), value: EXPOSURE_US }).await.unwrap();
+    h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
+    (h, dir)
+}
+
+/// Single capture, darks, flats and a sequence, each on its own engine so that one idle wait serves all of them.
+#[tokio::test]
+async fn a_job_started_after_an_idle_still_mode_is_not_a_dead_camera() {
+    let single = still_camera("single").await;
+    let darks = still_camera("darks").await;
+    let flats = still_camera("flats").await;
+    let seq = still_camera("seq").await;
+    // the age of the last picture IS the condition: past the limit for a camera that stopped answering
+    tokio::time::sleep(Duration::from_secs_f64(EXPOSURE_US / 1e6 * 2.0 + 10.5)).await;
+    let _turn = crate::engine::real_time_turn().await;
+    flats.0.call(Command::SetControl { id: "sim_scene".into(), value: 1.0 }).await.unwrap(); // the simulator's flat field
+    single.0.call(Command::CaptureSingle { name: None, format: Some("fits".into()) }).await.unwrap();
+    darks.0.call(Command::CaptureDarks { name: None, frames: 1 }).await.unwrap();
+    flats.0.call(Command::CaptureFlats { name: None, frames: 1, level: Some(0.5) }).await.unwrap();
+    seq.0.call(Command::CaptureBursts { name: None, frames: Some(2), seconds: None, interval_s: None, bursts: None, format: Some("fits".into()), on_full: None, home_when_done: false, filter: None }).await.unwrap();
+    for (what, (h, dir)) in [("single", single), ("darks", darks), ("flats", flats), ("sequence", seq)] {
+        until(&h, 40.0, what, |s| s.capture.state == "idle" || s.camera.is_none()).await;
+        let s = h.status.borrow().clone();
+        assert!(s.camera.is_some() && s.usb_trouble.is_none(), "{what}: the camera was given up on: {:?}", s.error);
+        assert!(s.capture.last_file.is_some(), "{what}: nothing saved (phase {}, error {:?})", s.capture.phase, s.error);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

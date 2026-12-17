@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { SKYVIEW_VERSION } from './skyview-version'
 
 // The Content-Security-Policy the server sends (ADR 0070, crates/server/src/webheaders.rs): the page's own script is the only script, and nothing the
 // page truly uses is blocked. Each main screen, the Settings sections and the API description page are opened and any violation (the browser's
@@ -80,21 +81,21 @@ test('inline script is refused by the policy', async ({ page }) => {
 // let a hostile imported name run script on an origin that can move the mount (ADR 0070).
 test('the policy lets a page instantiate a wasm module from the box and still refuses eval', async ({ page }) => {
   const violations = await watch(page)
-  const r = await page.request.get('/sky/skyview/0.0.0/skyview_wasm_bg.wasm')
+  const r = await page.request.get(`/sky/skyview/${SKYVIEW_VERSION}/skyview_wasm_bg.wasm`)
   expect(r.status()).toBe(200)
   expect(r.headers()['content-type']).toBe('application/wasm')
   expect(r.headers()['cache-control']).toBe('public, max-age=31536000, immutable')
   expect(r.headers()['x-content-type-options']).toBe('nosniff')
-  expect((await page.request.get('/sky/skyview/0.0.0/nope.wasm')).status()).toBe(404)
+  expect((await page.request.get(`/sky/skyview/${SKYVIEW_VERSION}/nope.wasm`)).status()).toBe(404)
   expect((await page.request.get('/sky/pack/2026.12.1/manifest.json')).status()).toBe(404)
   await page.goto('/')
-  const out = await page.evaluate(async () => {
+  const out = await page.evaluate(async (version) => {
     const res: { wasm: string; evalRefused: boolean; fnRefused: boolean } = { wasm: '', evalRefused: false, fnRefused: false }
-    try { const m = await WebAssembly.instantiateStreaming(fetch('/sky/skyview/0.0.0/skyview_wasm_bg.wasm'), {}); res.wasm = m.instance ? 'ok' : 'no instance' } catch (e) { res.wasm = String(e) }
+    try { const m = await WebAssembly.instantiateStreaming(fetch(`/sky/skyview/${version}/skyview_wasm_bg.wasm`), {}); res.wasm = m.instance ? 'ok' : 'no instance' } catch (e) { res.wasm = String(e) }
     try { (0, eval)('1+1') } catch { res.evalRefused = true }
     try { new Function('return 1')() } catch { res.fnRefused = true }
     return res
-  })
+  }, SKYVIEW_VERSION)
   expect(out.wasm).toBe('ok')
   expect(out.evalRefused, 'eval stays refused').toBe(true)
   expect(out.fnRefused, 'new Function stays refused').toBe(true)
