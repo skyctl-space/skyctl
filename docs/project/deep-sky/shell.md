@@ -50,7 +50,7 @@ Patterns, so no panel invents its own:
 
 * **Selection across panels** is a shell store per workspace (target, sequence row, frame, mosaic tile, device). Panels never import each other.
 * **A long operation**: what runs, which step, a bar, Cancel (never asks). Never a spinner alone.
-* **A draft**: labelled, with Undo, Redo, Apply, Discard; applying to something running asks first. The map edits only a draft.
+* **A draft**: labelled, with Undo, Redo, Apply, Discard; applying to something running asks first. The map edits only a draft. Editing a running sequence does **not** use a draft: it applies at once, with Undo (2026-12-17).
 * **A multi-step flow on a tablet** (polar alignment, flat wizard) is a 480 px task sheet beside the live view **[later]**.
 * **New component**: from the kit; a new *pattern* (of confirming, listing, showing state) needs an ADR first.
 
@@ -61,7 +61,7 @@ Each action names a route in `crates/server/data/api-routes.json` with that rout
 | Action | Asks | Effect |
 |---|---|---|
 | **Stop motion** | never, never greyed | halts every axis; the run waits for you |
-| **Pause run** | only if it would spoil a frame | see open item 3; Undo 10 s |
+| **Pause run** | no | finishes the current frame, keeps tracking, cooler and guiding; Undo 10 s |
 | Skip (names its object) | no, Undo | |
 | Refocus | yes | |
 | **Park** | yes, says the run pauses | the park position, not home |

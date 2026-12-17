@@ -25,6 +25,10 @@ Owner's decisions of **2026-12-17**:
 7. The **focused box reconnects by itself** with backoff, with *Stop retrying*.
 8. **Our own sequencer design is authoritative** (NINA is a source of requirements). Every NINA piece has a place; later ones are drawn as *Coming soon*.
 9. **`SKYCTL_DEEPSKY` only gates the mode** until it ships. The mode is built in its final form and **chosen on first run**.
+10. A tablet (landscape) shows **five open panels**, as `DN-B-Tiered-Main` draws (this replaces the cap of four).
+11. **Editing a running sequence applies at once, with undo**, as NINA does: no draft and no *Apply*. The running step is never changed.
+12. **Pause finishes the current frame and keeps guiding.**
+13. The first deep-sky release **may ship unguided**; the guiding panels then say *Coming soon*.
 
 Agreed on 2026-12-14: one shell; seven workspaces on a left rail (Plan, Frame, Sequence, Monitor, Review, Equipment, Logs) with the fleet above them; layouts are kept on the device; the first release is one box (no roof or dome control, no scheduler, no live stack, no joined heads); native guiding only (no PHD2 bridge); the deep-sky UI and the planetarium are AGPL-3.0, while the engine, server, client, shell and kit stay MIT.
 
@@ -39,7 +43,7 @@ Other tracked decisions win over anything here that disagrees: the red theme is 
 | Density and the Monitor / Frame layout on a tablet | `DN-B-Tiered-Main`, `DN-B-Tiered-Frame` | `Main`, `WS-Monitor`, `WS-Frame` (32 px, small text); `S0-*-44`; `DN-A-*`, `DN-C-*` (not chosen) |
 | Gloves density | `S0-Main-56`, `S0-Frame-56`, `S0-Monitor-56`, `S0-OneScope-56`, `S0-Glance-56` (sizes) | |
 | Guiding | `GM-Main`, `GM-Expanded`, `GM-States`, `GM-Phone` | the guiding panel in every other frame |
-| Sequencer | `SQ-Form`, `SQ-Run`, `SQ-Edit`, `SQ-Dry`, `SQ-End`, `SQ-States`, `SP-Palette`, `SP-Pickers` | `WS-Sequence`, `Shell-Laptop` (their tree; "close roof") |
+| Sequencer | `SQ-Form`, `SQ-Run`, `SQ-Edit`, `SQ-Dry`, `SQ-End`, `SQ-States`, `SP-Palette`, `SP-Pickers` | `WS-Sequence`, `Shell-Laptop` (their tree; "close roof"); the draft and *Apply to the running sequence* in `SQ-Edit` |
 | Equipment extras and other homes | `SP-Safety`, `SP-Homes` | |
 | Plan, Review (layout and content; sizes per density B) | `WS-Plan`, `WS-Review` | their header strip, rail and button sizes |
 | Laptop and desktop arrangement | `Shell-Laptop`, `Shell-Desktop` (which panels, where) | their sizes, "Recalibrate", roof rows, the `Scopes` rail item |
@@ -56,14 +60,10 @@ Other tracked decisions win over anything here that disagrees: the red theme is 
 Do not decide them in code review. Ask the owner; record the answer here.
 
 1. **Where Start lives.** `SQ-Dry` draws it in the Dry run panel; the usability review puts it in Run state, which cannot be hidden. The shell being built follows the latter.
-2. **Editing while running**: apply each edit at once with Undo, or collect a draft with *Apply* (`SQ-Edit` draws a draft). Agreed either way: the running step is never changed.
-3. **Pause**: finish the frame or stop it; keep guiding or not (`SQ-States`). The shell contract proposes finish the frame, keep tracking, cooler and guiding.
-4. **Order of the meridian flip's steps.**
-5. **Releases that our documents disagree on**: conditional blocks, dry run, the tree editor with undo and templates, estimates. The parity table draws them in the first release except where marked.
-6. **Guiding and the first release**: native guiding with multi-star is in the first release, and the order of work is an unguided night first. Whether a release may ship unguided is not decided.
-7. Proposals in the shell contract never confirmed by the owner: six rescue actions, gloves as a density, one-ink state in the red theme, *seen* and *acknowledged* as two states with 10-minute repeats, `Shift+P` to pause, layouts keyed by tablet orientation, take-over with a 5 s *Keep control*. They are written in [shell.md](shell.md) as the working rule.
-8. How the fleet's *observer* seat and soft lock fit the two roles of ADR 0065 (observers are deferred there).
-9. **Open panels on a tablet**: `DN-B-Tiered-Main` keeps five open, with Image history under the live view; the shell contract caps a tablet at four and the panel map starts Image history and Meridian flip as strips.
+2. **Order of the meridian flip's steps.**
+3. **Releases that our documents disagree on**: conditional blocks, dry run, the tree editor with undo and templates, estimates. The parity table draws them in the first release except where marked.
+4. Proposals in the shell contract never confirmed by the owner: six rescue actions, gloves as a density, one-ink state in the red theme, *seen* and *acknowledged* as two states with 10-minute repeats, `Shift+P` to pause, layouts keyed by tablet orientation, take-over with a 5 s *Keep control*. They are written in [shell.md](shell.md) as the working rule.
+5. How the fleet's *observer* seat and soft lock fit the two roles of ADR 0065 (observers are deferred there).
 
 ## How the design changes
 
