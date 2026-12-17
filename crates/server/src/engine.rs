@@ -546,7 +546,7 @@ impl Engine {
                 Ok(json!({}))
             }
             Command::MountSlew { axis, speed, lease_ms, renew } => self.cmd_mount_slew(axis, speed, lease_ms, renew),
-            Command::MountStop => self.cmd_mount_stop(),
+            Command::MountStop => self.stop_now(),
             Command::MountHome { switched_on_at_home } => self.cmd_mount_home(switched_on_at_home),
             Command::MountSearchHome => self.cmd_mount_search_home(),
             Command::SetFlatApplied { enabled } => self.cmd_set_flat_applied(enabled),

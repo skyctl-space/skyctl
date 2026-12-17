@@ -68,6 +68,16 @@ impl Engine {
         }
         Ok(json!({}))
     }
+    /// Stop motion (#481, plan section 3.4): the focuser's halt and the rotator's halt when one is open, THEN the mount's stop (ADR 0030's
+    /// confirmation, and what `MountStop` cancels: a Go to, a flip, guiding). The halts come first and do not depend on the mount: a missing
+    /// mount ("no mount connected") or a slow one (an iOptron stop takes 300 to 600 ms) does not keep them from happening. A rotator may be
+    /// halted during a recording (ADR 0045's one exception). The answer is the mount's. Only the user's Stop motion comes here: the stops the
+    /// engine gives itself (a timeout, the pad's lease) are `send_our_stop`, the mount alone.
+    pub(super) fn stop_now(&mut self) -> Reply {
+        if self.focus.focuser.is_some() { let _ = self.cmd_focuser_halt(); }
+        if self.rotator.rotator.is_some() { let _ = self.cmd_rotator_halt(); }
+        self.cmd_mount_stop()
+    }
     pub(super) fn cmd_mount_stop(&mut self) -> Reply {
         self.goto.state = None; // STOP also cancels a GoTo
         self.cancel_flip("stopped");

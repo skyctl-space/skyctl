@@ -163,3 +163,17 @@ async fn a_simulated_focuser_is_not_remembered_for_the_next_start() {
     assert!(!cfg.contains("sim_eaf"), "{cfg}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Stop motion (#481, PR 20b): `MountStop` halts the focuser too, and the answer stays the mount's ("no mount connected" here).
+#[tokio::test]
+async fn stop_motion_halts_the_focuser_as_well_as_the_mount() {
+    let (h, dir) = engine("stop-motion");
+    h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+    h.call(Command::FocuserMove { to: None, by: Some(20_000) }).await.unwrap();
+    assert!(status(&h).await.moving);
+    let e = h.call(Command::MountStop).await.unwrap_err();
+    assert!(e.contains("no mount connected"), "{e}");
+    let held = settled(&h).await;
+    assert!(held.position < 8000 && held.target.is_none(), "the focuser was halted at {}", held.position);
+    let _ = std::fs::remove_dir_all(dir);
+}
