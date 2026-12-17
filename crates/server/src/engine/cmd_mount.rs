@@ -179,6 +179,7 @@ impl Engine {
             return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees", &[("name", crate::msg::term(id)), ("alt", format!("{:.0}", alt))]));
         }
         self.body_sun_guard(id, near_sun_ok)?;
+        self.limits_guard(ra, dec, now)?;
         self.stop_guiding_quietly();
         // the mount's own coordinates are off the sky's by what was learned for the side it will take (ADR 0047)
         let ((ra, dec), pointing_used) = self.with_pointing_offset((ra, dec), now);
