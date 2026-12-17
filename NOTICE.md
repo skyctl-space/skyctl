@@ -47,3 +47,11 @@ The code is MIT; the sky data keeps its own licences, one file each, with the li
 - Constellation figures: d3-celestial, BSD-3-Clause.
 
 The positions of the Sun, the Moon and the planets, and the sky maths (`crates/sky`), are SkyCtl's own and MIT.
+
+## Device photos (`web/public/devices`)
+
+The cut-out photos of cameras, mounts and focusers in the device cards are the manufacturers' product photos (ZWO, Player One Astronomy, Sky-Watcher, iOptron; the HAE69C from a retailer's page), each with its page in `image_source` of `crates/server/data/catalog.json`. They stay the property of their owners and are shown only to identify the device in use; they are removed if a rights holder asks ([docs/reference/device-images.md](docs/reference/device-images.md)). No permission is on file: `scripts/licences.json` marks them `needs-owner-decision`.
+
+## jpeg-encoder (MIT OR Apache-2.0, and IJG)
+
+The Rust crate `jpeg-encoder` is used to write JPEG pictures. Its licence text adds the Independent JPEG Group's licence for the code derived from IJG's library: "this software is based in part on the work of the Independent JPEG Group".
