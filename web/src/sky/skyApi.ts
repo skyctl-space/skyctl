@@ -18,6 +18,7 @@ export interface SkyObject {
   mag: number | null
   size_arcmin: [number, number | null] | null
   constellation: string | null
+  copies_catalogue?: boolean
 }
 
 export interface Visibility {

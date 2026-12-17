@@ -5,6 +5,8 @@ import { ErrorLine, ToneIcon } from '../components/ui'
 import { RecBar } from '../boxsettings/SettingsShell'
 import { separation } from '../components/GotoCard'
 import { openSettings } from '../boxsettings/route'
+import { AddToList, OwnMark } from './AddToList'
+import { SkyHome } from './SkyLists'
 import { closeSky, selectSky, useSkyRoute } from './route'
 import { GotoFoot, Why } from './GotoFoot'
 import { objectCard, ObjectAnswer, Problem, searchObjects, SkyObject, Visibility } from './skyApi'
@@ -142,6 +144,7 @@ function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Stat
         <button type="button" className="sky-x" onClick={close} aria-label={t('sky.card.close')}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
       </header>
       <ul className="sky-dots sky-meta" data-testid="sky-meta">{meta.map((m) => <li key={m}>{m}</li>)}</ul>
+      <OwnMark o={o} />
       {v ? (
         <>
           <div className="sky-verdict-row"><ToneIcon tone={v.now.above_limit ? 'ok' : 'warn'} size={14} /><ul className="sky-dots sky-verdict" data-testid="sky-verdict">{verdict.map((x) => <li key={x}>{x}</li>)}</ul></div>
@@ -159,6 +162,7 @@ function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Stat
           <div className="btnrow"><button type="button" onClick={() => openSettings('site')}>{t('sky.nosite.open')}</button></div>
         </div>
       )}
+      <AddToList id={o.id} name={o.name} />
       <GotoFoot id={o.id} name={o.name} why={reason} status={status} vis={v} toAim={toAim} openSite={() => openSettings('site')} />
     </section>
   )
@@ -283,18 +287,20 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
         : <ObjectCard a={card.a} status={status} close={() => selectSky(null)} toAim={toAim} />
   } else {
     body = (
-      <div className="sky-home" data-testid="sky-home">
-        {recents.length > 0 ? (
-          <>
-            <h3 className="sky-h">{t('sky.recent')}</h3>
-            <ul className="sky-results">
-              {recents.map((r) => <li key={r.id}><button type="button" className="sky-row" onClick={() => pick(r.id)} data-testid="sky-recent"><span className="sky-row-name">{r.name}</span><ul className="sky-dots sky-row-meta"><li>{kindWord(r.kind)}</li></ul></button></li>)}
-            </ul>
-          </>
-        ) : <p className="hint-text sky-empty">{t('sky.hint')}</p>}
-        {recording && <div className="needs sky-note" role="note" data-testid="sky-rec-note"><b>{t('sky.waits.title')}</b><p>{t('sky.waits.text')}</p></div>}
-        <p className="hint-text sky-maplater">{t('sky.map_later')}</p>
-      </div>
+      <SkyHome recent={
+        <>
+          {recents.length > 0 ? (
+            <>
+              <h3 className="sky-h">{t('sky.recent')}</h3>
+              <ul className="sky-results">
+                {recents.map((r) => <li key={r.id}><button type="button" className="sky-row" onClick={() => pick(r.id)} data-testid="sky-recent"><span className="sky-row-name">{r.name}</span><ul className="sky-dots sky-row-meta"><li>{kindWord(r.kind)}</li></ul></button></li>)}
+              </ul>
+            </>
+          ) : <p className="hint-text sky-empty">{t('sky.hint')}</p>}
+          {recording && <div className="needs sky-note" role="note" data-testid="sky-rec-note"><b>{t('sky.waits.title')}</b><p>{t('sky.waits.text')}</p></div>}
+          <p className="hint-text sky-maplater">{t('sky.map_later')}</p>
+        </>
+      } />
     )
   }
 

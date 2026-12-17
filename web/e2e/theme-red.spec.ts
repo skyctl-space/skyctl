@@ -277,6 +277,40 @@ test('strict red in the Sky sheet\'s Go to confirmation: the question, the near-
   await expectRed(page, 'the near-Sun question, ticked and armed')
 })
 
+test('strict red in the Sky sheet lists: the tabs, a list with its rows, the conflict, the object form and the Add to list picker', async ({ page }) => {
+  const obj = { id: 'dso:M 33', name: 'M 33', names: ['M 33'], kind: 'galaxy', group: 'dso', source: 'catalogue', epoch: 'j2000', ra_hours: 1.56, dec_deg: 30.6, mag: 5.7, size_arcmin: [70, 41], pa_deg: 23, constellation: 'Triangulum' }
+  await page.route(/\/api\/sky\/objects\/[^?]+/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ object: obj, visibility: null, visibility_reason: 'no_site' }) }))
+  const made = await (await page.request.post('/api/sky/lists', { data: { name: 'Red list', items: [{ ref: 'dso:M 33', note: 'a note' }, { ref: 'body:Moon' }] } })).json()
+  try {
+    await put(page, '/ui', { key: 'ui.theme', value: 'red' })
+    await put(page, '/ui', { key: 'ui.tour_seen', value: true })
+    await page.goto('/#sky')
+    await page.getByTestId('sky-tab-lists').click()
+    await expect(page.getByTestId('sky-list-row')).toContainText('Red list')
+    await expectRed(page, 'the Sky lists index')
+    await page.getByTestId('sky-list-row').click()
+    await expect(page.getByTestId('sky-item')).toHaveCount(2)
+    await expectRed(page, 'a list with its rows')
+    const cur = await (await page.request.get(`/api/sky/lists/${made.id}`)).json()
+    await page.request.put(`/api/sky/lists/${made.id}`, { data: { name: 'Red list', items: [{ ref: 'dso:M 33' }] }, headers: { 'If-Match': `"${cur.rev}"` } })
+    await page.getByTestId('sky-item-down').first().click()
+    await expect(page.getByTestId('sky-conflict')).toBeVisible()
+    await expectRed(page, 'the changed-elsewhere notice')
+    await page.getByTestId('sky-conflict-reload').click()
+    await page.getByTestId('sky-list-back').click()
+    await page.getByTestId('sky-newobject').click()
+    await page.getByTestId('sky-obj-save').click()
+    await expectRed(page, 'the object form with its errors')
+    await page.goto('/#sky/dso%3AM%2033')
+    await page.getByTestId('sky-add-button').click()
+    await expect(page.getByTestId('sky-pick-list')).toBeVisible()
+    await expectRed(page, 'the Add to list picker')
+  } finally {
+    const cur = await page.request.get(`/api/sky/lists/${made.id}`)
+    if (cur.ok()) await page.request.delete(`/api/sky/lists/${made.id}`, { headers: { 'If-Match': cur.headers()['etag'] } })
+  }
+})
+
 test('strict red in the guided tour and the first-run wizard', async ({ page }) => {
   test.setTimeout(120_000)
   await goRed(page)
