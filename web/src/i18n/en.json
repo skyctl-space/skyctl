@@ -5,6 +5,8 @@
   "about.notices": "The notices and licences of the libraries that ship with SkyCtl are in /usr/share/doc/skyctl/ on the computer.",
   "about.qhy_sdk": "QHY SDK (libqhyccd), version {version}, © QHYCCD, used to drive QHY cameras (not yet tried on a real QHY camera).",
   "about.qhy_sdk_no_version": "QHY SDK (libqhyccd), © QHYCCD, used to drive QHY cameras (not yet tried on a real QHY camera).",
+  "about.skyview": "skyview {version}, the sky map, © The SkyCtl contributors, MIT licence. The sky data it reads keeps its own licences: stars from ESA Hipparcos and Tycho-2 (CC BY-NC 3.0 IGO, non-commercial use only), deep-sky objects from OpenNGC (CC BY-SA 4.0), star names from the IAU (CC BY 4.0).",
+  "about.skyview_no_version": "skyview, the sky map, © The SkyCtl contributors, MIT licence. The sky data it reads keeps its own licences: stars from ESA Hipparcos and Tycho-2 (CC BY-NC 3.0 IGO, non-commercial use only), deep-sky objects from OpenNGC (CC BY-SA 4.0), star names from the IAU (CC BY 4.0).",
   "about.touptek_sdk": "ToupTek SDK (libtoupcam), version {version}, © ToupTek, used to drive ToupTek and compatible cameras.",
   "about.touptek_sdk_no_version": "ToupTek SDK (libtoupcam), © ToupTek, used to drive ToupTek and compatible cameras.",
   "about.version": "SkyCtl {version}",

@@ -74,3 +74,31 @@ test('inline script is refused by the policy', async ({ page }) => {
   await expect.poll(async () => (await violations()).length).toBeGreaterThan(0)
   expect(await page.evaluate(() => (window as unknown as { __ran?: boolean }).__ran)).toBeUndefined()
 })
+
+// The sky map's module (milestone I5): the box serves the skyview component at /sky/skyview/<version>/ (a tiny stand-in module here), and the policy
+// lets a page compile WebAssembly BY NAME ('wasm-unsafe-eval' on script-src) while eval and the like stay refused: a wildcard or 'unsafe-eval' would
+// let a hostile imported name run script on an origin that can move the mount (ADR 0070).
+test('the policy lets a page instantiate a wasm module from the box and still refuses eval', async ({ page }) => {
+  const violations = await watch(page)
+  const r = await page.request.get('/sky/skyview/0.0.0/skyview_wasm_bg.wasm')
+  expect(r.status()).toBe(200)
+  expect(r.headers()['content-type']).toBe('application/wasm')
+  expect(r.headers()['cache-control']).toBe('public, max-age=31536000, immutable')
+  expect(r.headers()['x-content-type-options']).toBe('nosniff')
+  expect((await page.request.get('/sky/skyview/0.0.0/nope.wasm')).status()).toBe(404)
+  expect((await page.request.get('/sky/pack/2026.12.1/manifest.json')).status()).toBe(404)
+  await page.goto('/')
+  const out = await page.evaluate(async () => {
+    const res: { wasm: string; evalRefused: boolean; fnRefused: boolean } = { wasm: '', evalRefused: false, fnRefused: false }
+    try { const m = await WebAssembly.instantiateStreaming(fetch('/sky/skyview/0.0.0/skyview_wasm_bg.wasm'), {}); res.wasm = m.instance ? 'ok' : 'no instance' } catch (e) { res.wasm = String(e) }
+    try { (0, eval)('1+1') } catch { res.evalRefused = true }
+    try { new Function('return 1')() } catch { res.fnRefused = true }
+    return res
+  })
+  expect(out.wasm).toBe('ok')
+  expect(out.evalRefused, 'eval stays refused').toBe(true)
+  expect(out.fnRefused, 'new Function stays refused').toBe(true)
+  // the refused eval and Function are the policy doing its work: the one violation the test expects, nothing else
+  const seen = (await violations()).filter(v => !/eval|unsafe-eval/i.test(v))
+  expect(seen).toEqual([])
+})

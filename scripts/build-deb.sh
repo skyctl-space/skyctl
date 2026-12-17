@@ -111,6 +111,28 @@ else
   exit 1
 fi
 
+# The skyview component (wasm, JS glue, sky-view.js, the font, the licence texts: the code archive only; the data pack is the one above): pinned by sha256 in
+# vendor/skyview-manifest.json, fetched by scripts/fetch-skyview.sh into vendor/.cache/skyview/<version>/ and staged as <version>/ where the package's asset
+# list looks (it ends up in /opt/skyctl/sky/skyview/<version>/, served read-only at /sky/skyview/<version>/). While skyview has no release the manifest holds
+# placeholder pins and the fetch exits 3: only SKYCTL_SKYVIEW_OPTIONAL (CI sets it for pull requests) lets the build go on without it; main and tags may not.
+SKYVIEW_STAGE="${CARGO_TARGET_DIR:-target}/$TARGET/release/skyview"
+rm -rf "$SKYVIEW_STAGE"; mkdir -p "$SKYVIEW_STAGE"
+set +e
+SKYVIEW_DIR=$(scripts/fetch-skyview.sh)
+SKYVIEW_FETCH=$?
+set -e
+if [ "$SKYVIEW_FETCH" = 0 ]; then
+  SKYVIEW_VERSION=$(basename "$SKYVIEW_DIR")
+  mkdir -p "$SKYVIEW_STAGE/$SKYVIEW_VERSION"
+  cp -R "$SKYVIEW_DIR"/. "$SKYVIEW_STAGE/$SKYVIEW_VERSION"/
+elif [ "$SKYVIEW_FETCH" = 3 ] && [ -n "${SKYCTL_SKYVIEW_OPTIONAL:-}" ]; then
+  echo "WARNING: building WITHOUT the skyview component (SKYCTL_SKYVIEW_OPTIONAL): the sky page has no map" >&2
+  echo "This package was built without the skyview component (its release is not pinned yet)." > "$SKYVIEW_STAGE/NOT-BUNDLED.txt"
+else
+  echo "the skyview component could not be fetched or verified (exit $SKYVIEW_FETCH): see scripts/fetch-skyview.sh" >&2
+  exit 1
+fi
+
 mkdir -p dist
 # A local build without --version must sort ABOVE the released version it is based on (dpkg: 0.2.6 < 0.2.6+dev...
 # < 0.2.7), so it can be installed over it (a plain `apt install ./x.deb`) and the next release still upgrades it.
