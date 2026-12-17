@@ -71,5 +71,5 @@ forward. This replaces the plan's condition R4 (on by default only after a Sun s
 - The path without the thread stays: CI runs the server's tests with the default and again with `SKYCTL_CAMERA_THREAD=0`.
 - The running path is written in the app's log (`camera path: ...`, at start and at each camera open), in every line of the session log
   (`camera_thread`) and in the summary of the diagnostics file.
-- Not field tested: lane recording, cooled cameras, QHY cameras. The field test ran on one camera (Apollo-M Mini).
+- The field test ran on an Apollo-M Mini. On 2026-12-17 the ZWO ASI533MC Pro, a cooled camera, passed with the thread on: cooling, bursts, a two-lane recording with 0 dropped frames, cooler changes during a 10 s exposure, STOP, 5 reopens, and the cooler switched off and the power off at the end of a recording. Not field tested: QHY cameras.
 - Rollback: `Environment=SKYCTL_CAMERA_THREAD=0` and a restart; nothing is stored because of the thread.

@@ -1,6 +1,6 @@
 # The camera thread: spike C, and the field test (2026-12-16, results 2026-12-17)
 
-Status: **on by default** since 2026-12-17 (the owner's decision, to test it in use and fix forward; `SKYCTL_CAMERA_THREAD=0` switches it off; [ADR 0068 addendum](../adr/0068-the-engine-is-split-by-moves-first.md)). The field test passed on one camera (section 6). **Not field tested: lane recording, cooled cameras, QHY cameras.** Sections 2 to 5 are the record of how it was tried while it was off by default. Plan: [stage-1-refactor-plan-2026-12-14.md](stage-1-refactor-plan-2026-12-14.md) sections 3.3, 5 (Track E: spike C, PRs 26, 27a, 27b) and 8.
+Status: **on by default** since 2026-12-17 (the owner's decision, to test it in use and fix forward; `SKYCTL_CAMERA_THREAD=0` switches it off; [ADR 0068 addendum](../adr/0068-the-engine-is-split-by-moves-first.md)). The field test passed on the Apollo-M Mini and the ASI533MC Pro (section 6). **Not field tested: QHY cameras.** Sections 2 to 5 are the record of how it was tried while it was off by default. Plan: [stage-1-refactor-plan-2026-12-14.md](stage-1-refactor-plan-2026-12-14.md) sections 3.3, 5 (Track E: spike C, PRs 26, 27a, 27b) and 8.
 
 **Which path is running:** the app's log says `camera path: a thread of its own` or `camera path: the engine thread` at start and at each camera open (`journalctl -u skyctl -b | grep "camera path"`); every line of the session log has `camera_thread` (true or false); the diagnostics file has the journal and repeats the newest `camera path` line in `summary.txt`.
 
@@ -168,4 +168,6 @@ Apollo-M Mini on a Raspberry Pi 5, with `SKYCTL_CAMERA_THREAD=1`:
 | Camera cable unplugged in live view | recovered |
 | Camera cable unplugged during a recording | recovered |
 
-**Not tested:** lane recording, cooled cameras, QHY cameras. The rest of sections 3.2 and 3.3 has no reported result either. The owner turned it on by default the same day, without the Sun session with bursts and lanes of section 5, to test it in use and fix forward. Lane recording, cooled cameras and QHY cameras are still not field tested.
+**Not tested:** lane recording, cooled cameras, QHY cameras. The rest of sections 3.2 and 3.3 has no reported result either. The owner turned it on by default the same day, without the Sun session with bursts and lanes of section 5, to test it in use and fix forward. Lane recording and cooled cameras were tested later that day (below); QHY cameras are still not field tested.
+
+On 2026-12-17 the ZWO ASI533MC Pro, a cooled camera, passed with the thread on: cooling, bursts, a two-lane recording with 0 dropped frames, cooler changes during a 10 s exposure, STOP, 5 reopens, and the cooler switched off and the power off at the end of a recording.
