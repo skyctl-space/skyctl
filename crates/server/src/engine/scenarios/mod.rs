@@ -10,6 +10,7 @@
 mod api_shapes;
 mod camera_thread;
 mod cases;
+mod goto_guard;
 mod harness;
 mod ledger;
 mod motion_intent;

@@ -27,7 +27,7 @@ function useSheet(): boolean {
 }
 
 /** A recording runs: its state and a Stop that asks once, as the bar under the picture does. Pinned over the sheet, so a running recording is never out of sight. */
-function RecBar({ status }: { status: Status }) {
+export function RecBar({ status }: { status: Status }) {
   const c = status.capture
   const [asking, setAsking] = useState(false)
   useAskTimeout(asking, () => setAsking(false))

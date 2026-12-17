@@ -804,6 +804,9 @@ pub struct GotoStatus {
     pub distance_deg: Option<f64>,
     /// 0 for the first move; 1 and up after the mount was sent again to correct a miss (the second step).
     pub attempt: u8,
+    /// A Go to a coordinate: the target's name (cleaned and capped by the server); absent for the Sun, the Moon and the planets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]

@@ -1842,6 +1842,7 @@ dependencies = [
  "skyctl-mount",
  "skyctl-ring",
  "skyctl-rotator",
+ "skyctl-sky",
  "skyctl-stack",
  "skyctl-tracking",
  "tokio",
@@ -1857,6 +1858,8 @@ version = "0.26.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
+ "skyctl-core",
  "skyctl-tracking",
 ]
 

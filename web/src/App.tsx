@@ -1,4 +1,4 @@
-import { KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { KeyboardEvent, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, useStatus, reportError, isCalibrationFailure, Status } from './api'
 import { useDisplay } from './display'
 import { useSetting } from './settings'
@@ -36,6 +36,10 @@ import { useLanguage } from './i18n'
 import { FirstRun, GuidesMenu, Tour, TourLevel } from './components/Tour'
 import { t as tx } from './i18n'
 import { AccessLayer } from './access/AccessLayer'
+import { closeSky, useSkyRoute } from './sky/route'
+
+// the sky is a lazy chunk: nothing of it is requested before the sheet is first opened (the solar screen pays for the entry row only)
+const SkySheet = lazy(() => import('./sky/SkySheet').then((m) => ({ default: m.SkySheet })))
 
 // the sections of Settings (a deep-sky UI registers its own the same way)
 registerSolarSections()
@@ -70,6 +74,7 @@ export function App() {
   // Files and Settings are never open at once (opening one replaces the other)
   const settingsHash = useSettingsHash()
   const settingsOpen = parseHash(settingsHash) !== null
+  const sky = useSkyRoute()
   useEffect(() => { if (settingsOpen) setFilesOpen(false) }, [settingsOpen])
   const [display, setDisplay, resetDisplay] = useDisplay()
   const [savedTab, setSavedTab] = useSetting<TabId>('ui.tab', 'camera')
@@ -244,6 +249,7 @@ export function App() {
       {tour && <Tour levels={tour} setTab={setTab} onLevelDone={finishLevel} onClose={() => setTour(null)} />}
       <Wizard status={status} onTour={() => setGuide('first')} onCamera={() => { markSeen(); setGuide('none'); setTab('camera') }} />
       <AccessLayer status={status} />
+      {sky.open && <Suspense fallback={null}><SkySheet status={status} connected={connected} toCamera={() => { closeSky(); setTab('camera') }} toAim={() => { closeSky(); setTab('aim') }} openGuides={() => setGuide('menu')} /></Suspense>}
       <SettingsShell mode="solar" status={status} storage={storage} openFiles={openFiles} />
       {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
       {calOpen && <DarksFlatsSheet status={status} onClose={() => setCalOpen(null)} />}

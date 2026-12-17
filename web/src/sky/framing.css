@@ -1,0 +1,13 @@
+/* The Framing block of the object card (milestone I9). Tokens only, so the red theme stays strict red; no target here is smaller than --tap (there is none: it is a reading). */
+.sky-framing { display: grid; gap: .35rem; border-top: 1px solid var(--line-soft); padding-top: .5rem; }
+.sky-framing h4 { margin: 0; font-size: 1.05rem; }
+.sky-framing[aria-disabled="true"] { color: var(--muted); }
+.fr-svg { width: 100%; max-width: 22rem; height: auto; justify-self: center; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); }
+.fr-frame { fill: none; stroke: var(--fg); stroke-width: 1.5; }
+.fr-top { stroke: var(--fg); stroke-width: 4; stroke-linecap: round; fill: none; }
+.fr-object { fill: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.fr-centre { stroke: var(--muted); stroke-width: 1; }
+.fr-arrow { stroke: var(--fg); stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.fr-letter { fill: var(--fg); font-size: 10px; font-weight: 700; }
+.fr-verdict { margin: 0; font-weight: 650; }
+.fr-reason { margin: 0; }

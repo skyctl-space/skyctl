@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/sky/objects/:id",
+  "route": "GET /api/sky/objects/:id",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

@@ -149,6 +149,10 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_mount_goto(&mut self, target: String, allow_unsynced_clock: bool, allow_below_horizon: bool) -> Reply {
+        self.cmd_mount_goto_g(target, allow_unsynced_clock, allow_below_horizon, false)
+    }
+    /// `near_sun_ok`: a ticket for this very target was used (ADR 0070, R4); without it a planet or the Moon within 15 degrees of the Sun is refused.
+    pub(super) fn cmd_mount_goto_g(&mut self, target: String, allow_unsynced_clock: bool, allow_below_horizon: bool, near_sun_ok: bool) -> Reply {
         self.require_idle()?;
         self.require_not_parked()?;
         self.require_position_trusted()?;
@@ -174,6 +178,7 @@ impl Engine {
         if alt < -1.0 && (body.is_none() || !allow_below_horizon) {
             return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees", &[("name", crate::msg::term(id)), ("alt", format!("{:.0}", alt))]));
         }
+        self.body_sun_guard(id, near_sun_ok)?;
         self.stop_guiding_quietly();
         // the mount's own coordinates are off the sky's by what was learned for the side it will take (ADR 0047)
         let ((ra, dec), pointing_used) = self.with_pointing_offset((ra, dec), now);
@@ -193,7 +198,7 @@ impl Engine {
             self.goto.planet_target = Some(b); // the planet profile's flip follows this one
             let _ = crate::config::set(self.storage.config_file(), "planet_target", json!(b.id()));
         }
-        self.goto.state = Some(GotoState { started: self.now(), moved: false, last_check: self.now(), target: id, rate, body, attempt: 0, from, to: (ra, dec) });
+        self.goto.state = Some(GotoState { started: self.now(), moved: false, last_check: self.now(), target: id, rate, body, attempt: 0, from, to: (ra, dec), name: None });
         self.mnt.sync_ha_ref = Some(hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now, site.longitude), ra)); // the side the mount takes for this target
         self.event("goto", json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt, "pointing_offset": pointing_used }));
         Ok(json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt }))
@@ -272,13 +277,75 @@ impl Engine {
         self.mnt.position_synced_at = Some((ra, dec));
         // a sync changes the mount's own model: what was learned about its offsets no longer holds
         self.forget_pointing_offsets("mount_sync");
-        std::thread::sleep(Duration::from_millis(400));
+        // the mount needs a moment to take the new model before its position says anything: the engine does not sleep for it (it used to sleep 400 ms
+        // here, and the guider, the tracker and every other command waited too). The read-back, the event, the notice and the reply follow when it is
+        // due (`step_sync_readback`); `dispatch` holds the reply of the request that made the sync until then, and NOTHING else talks to the mount in
+        // the window (`sync_quiet`, `settle_sync_readback`).
+        self.mnt.sync_readback = Some(SyncReadback { due: self.now() + SYNC_READBACK_AFTER, target, name: name.to_string(), ra, dec, before, off_px, off_centre, unknown_side, centred, origin: self.mnt.dispatching, reply: None, request_id: crate::journal::current_request() });
+        Ok(json!({}))
+    }
+    /// Does this command move, stop, point, connect or ask the mount, or start something that does? It completes a parked sync read-back first. An
+    /// exhaustive `match`: a command added later does not compile until somebody has decided which it is.
+    pub(super) fn touches_mount(cmd: &Command) -> bool {
+        use Command::*;
+        match cmd {
+            MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
+            | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. }
+            | StartTracking { .. } | StopTracking | Calibrate | StartGuiding { .. } | StopGuiding | SetAutoFlip { .. } | CaptureStop | CloseCamera => true,
+            ListCameras | ListFilterWheels | OpenFilterWheel { .. } | CloseFilterWheel | FilterWheelSelect { .. } | FilterWheelSettings { .. } | ListRotators
+            | OpenRotator { .. } | CloseRotator | RotatorMove { .. } | RotatorHalt | RotatorSettings { .. } | RotatorSync { .. } | ListFlatCovers
+            | OpenFlatCover { .. } | CloseFlatCover | FlatCoverCap { .. } | FlatCoverLight { .. } | ListFocusers | OpenFocuser { .. } | CloseFocuser
+            | FocuserMove { .. } | FocuserHalt | FocuserSavePosition | AutofocusStart { .. } | AutofocusStop | SetEclipse { .. } | EclipseNext { .. }
+            | PlateSolve { .. } | SolveCancel | SimSolveScale { .. } | SimSolveDelay { .. } | SolverSettings { .. } | SolverDownload { .. } | SetPowerOff { .. }
+            | SetCoolerOffWhenDone { .. } | EclipseRehearsal { .. } | FocuserSettings { .. } | OpenCamera { .. } | SetControl { .. } | SetCooler { .. }
+            | SetSite { .. } | SetAutoSiteSync { .. } | SimCameraDrop | SimCameraSilent { .. } | SetSequenceResume { .. } | CancelSequenceResume
+            | SimPower { .. } | SetPowerSettings { .. } | DebugState
+            | CalibrationLibrary | DebugSnapshot | SetLostFrames { .. } | SetKeepCalibrationFrames { .. } | SetFlipRotation { .. } | SetRoi { .. }
+            | SetBinning { .. } | SetReadMode { .. } | SetManualExposure { .. } | Expose | SaveLastExposure { .. } | SetSessionLog { .. } | CaptureProminence { .. }
+            | CaptureDarks { .. } | CaptureFlatDarks { .. } | SetDarkApplied { .. } | SetCoronagraph { .. } | SetProfile { .. } | SetColour { .. }
+            | SetFocus { .. } | RefreshCatalog { .. } | ExportCatalog { .. } | GetTags { .. } | SetTag { .. } | SetGuideParams { .. } | SetFlatApplied { .. }
+            | CaptureSingle { .. } | CaptureLanes { .. } | CaptureBursts { .. } | SetBuffer { .. } | SetAfterBurst { .. } | SetDirectIo { .. } | AckNotices { .. }
+            | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
+            | DeleteSetup { .. } | ApplySetup { .. } => false,
+            #[cfg(test)]
+            TestFlipSearch { .. } | TestFlipLevel { .. } | TestMotion { .. } | TestIntent => false,
+        }
+    }
+    /// The window after a sync in which nothing may talk to the mount (the read-back is parked and not yet due).
+    pub(super) fn sync_quiet(&self) -> bool {
+        self.mnt.sync_readback.as_ref().is_some_and(|p| self.now() < p.due)
+    }
+    /// A sync waiting for its read-back that is due is finished (with or without a request waiting for its answer).
+    pub(super) fn step_sync_readback(&mut self) {
+        if self.mnt.sync_readback.as_ref().is_some_and(|p| self.now() >= p.due) {
+            self.finish_sync_readback();
+        }
+    }
+    /// Finishes a parked sync now, waiting out what is left of the 400 ms the mount needs: for anything that is about to move or stop the mount, so
+    /// that, as with the old blocking sleep, nothing touches the mount between the sync and its read-back. Costs at most the old 400 ms, and only when
+    /// something would have run in that window.
+    pub(super) fn settle_sync_readback(&mut self) {
+        let Some(due) = self.mnt.sync_readback.as_ref().map(|p| p.due) else { return };
+        std::thread::sleep(due.saturating_duration_since(self.now()));
+        self.finish_sync_readback();
+    }
+    /// Something of ours is about to move the mount without being asked (`MotionOwners::may_move_by_itself`).
+    pub(super) fn mount_may_move_by_itself(&self) -> bool { self.motion_owners(self.now()).may_move_by_itself() }
+    /// Reads where the mount points after a sync, tells the journal and the screen, and answers the request that waited for it.
+    pub(super) fn finish_sync_readback(&mut self) {
+        let Some(p) = self.mnt.sync_readback.take() else { return };
+        let SyncReadback { target, name, ra, dec, before, off_px, off_centre, unknown_side, centred, reply, request_id, .. } = p;
+        // the events of the read-back carry the request of the sync; the request that is running now gets its id back afterwards
+        let running = crate::journal::current_request();
+        crate::journal::set_current_request(request_id);
         let after = self.mnt.mount.equatorial_ok().map(|(r, d)| skyctl_tracking::solar::angular_separation_deg(r, d, ra, dec) * 60.0);
         self.event("mount_sync", json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "ra_hours": ra, "dec_deg": dec, "side_known": !unknown_side, "centred": centred }));
         let framed = off_centre.map_or(String::new(), |d| format!(", which was {off_px:.0} px off the centre (the sync was corrected by {d:.2} degrees for that)"));
         self.notice("info", format!("The mount is synced to {name}{}{framed}{}.", if centred { " (the middle of the picture taken as its centre)" } else { "" }, before.map_or(String::new(), |b| if b >= 120.0 { format!(" (its model was {:.1} degrees off)", b / 60.0) } else { format!(" (its model was {b:.1}' off)") })));
         self.publish();
-        Ok(json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "side_known": !unknown_side, "centred": centred }))
+        crate::journal::set_current_request(running);
+        let out = json!({ "target": target, "before_arcmin": before, "after_arcmin": after, "centre_offset_px": off_px, "off_centre_px": off_centre.map(|_| off_px), "corrected_deg": off_centre, "side_known": !unknown_side, "centred": centred });
+        if let Some(r) = reply { let _ = r.send(Ok(out)); }
     }
     pub(super) fn cmd_pointing_offset(&mut self, learn: bool, clear: bool) -> Reply {
         if clear {
@@ -422,7 +489,7 @@ impl Engine {
         let (q, ctx) = (self.guide_quality(), self.guide_mount_context());
         self.event("guiding_start", json!({ "target": [pos.x, pos.y], "centred": center, "quality": q, "mount": ctx,
             "calibration": self.guide.calibration.map(|c| json!({ "primary_dir": [c.primary_dir.x, c.primary_dir.y], "secondary_dir": [c.secondary_dir.x, c.secondary_dir.y], "rate": c.rate })) }));
-        self.guide.state = GuideState::Guiding(Guider::new(pos, self.guide.calibration.unwrap(), self.effective_guide_params()));
+        self.guide.state = GuideState::Guiding(SolarGuider::boxed(pos, self.guide.calibration.unwrap(), self.effective_guide_params()));
         self.guide.centring = center;
         self.guide.held_since = None;
         self.guide.forced = false;

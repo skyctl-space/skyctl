@@ -53,6 +53,12 @@ mod listen;
 mod setups;
 mod sitehandshake;
 mod sitetime;
+mod skyapi;
+mod skystore;
+mod skyimport;
+mod skystoreapi;
+mod skytonight;
+mod gotoapi;
 mod stopwatch;
 #[cfg(test)]
 mod padlease_tests;
@@ -167,7 +173,11 @@ async fn run() -> std::io::Result<()> {
     let journal = handle.journal.clone();
     let auth_word = access.auth_word();
     let tailnet = access.remote.clone();
-    let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts: api::Options::from_env(), access }, args.web_dir);
+    // the sky's own small pool and the pack (read once now, before any recording; a box without the pack says "no sky data yet")
+    let mut opts = api::Options::from_env();
+    opts.sky = std::sync::Arc::new(skyapi::Sky::new(skyapi::Sky::default_dirs(&state_dir)).with_store(skystore::SkyStore::open(&state_dir.join("sky"))));
+    opts.sky.preload();
+    let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts, access }, args.web_dir);
     let shutdown = async {
         let _ = tokio::signal::ctrl_c().await;
         log::info!("shutting down");
