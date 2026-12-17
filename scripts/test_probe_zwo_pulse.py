@@ -102,7 +102,7 @@ class RunTests(unittest.TestCase):
             self.assertAlmostEqual(float(r["ratio"]), 1.0, delta=0.25, msg=str(r))
         timing = [r for r in rows if r["phase"] == "timing"]
         self.assertTrue(all(r["flag_seen"] == 1 for r in timing))
-        self.assertIn("every ratio from 50 ms up is inside", pz.summarise(rows))
+        self.assertIn("every Dec ratio from 50 ms up is inside", pz.summarise(rows))
 
     def test_a_mount_that_rounds_short_pulses_up_fails_the_hint(self):
         f = pz.FakeMount(rounds_up_to=400)

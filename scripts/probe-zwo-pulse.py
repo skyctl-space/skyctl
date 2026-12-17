@@ -123,12 +123,12 @@ def summarise(rows, started_note=""):
         t = ""
         if timing:
             r = timing[0]
-            t = f"{float(r['flag_on_ms']):.0f}" if r["flag_seen"] == "1" else "never seen on"
+            t = f"{float(r['flag_on_ms']):.0f}" if str(r["flag_seen"]) == "1" else "never seen on"
             t += f" (read every {float(r['read_interval_ms']):.0f} ms)"
         d = "; ".join(f"{r['axis']} {r['direction']}: {float(r['ratio']):.2f}" if r["ratio"] not in ("", None) else f"{r['axis']} {r['direction']}: n/a" for r in disp)
         out.append(f"{ms:>9} | {t:<30} | {d}")
         if ms >= 50:
-            for r in disp:
+            for r in [r for r in disp if r["axis"] == "dec"]:   # RA is read to 15 arcsec: shown, not judged
                 try:
                     ratio = float(r["ratio"])
                 except (TypeError, ValueError):
@@ -136,9 +136,9 @@ def summarise(rows, started_note=""):
                     continue
                 if not 0.75 <= ratio <= 1.25:
                     verdict_ok = False
-    out += ["", "R8 reading (a hint, the owner decides): the real-length pulse is honoured down to 50 ms when every ratio from 50 ms up is between 0.75 and 1.25,",
+    out += ["", "R8 reading (a hint, the owner decides): the real-length pulse is honoured down to 50 ms when every Dec ratio from 50 ms up is between 0.75 and 1.25 (RA is read to 15 arcsec: shown, not judged),",
             "the flag is never still on 1.5 s after a pulse (no `guide_pulse_stuck` look-alike) and the two directions agree.",
-            "THIS RUN: " + ("every ratio from 50 ms up is inside 0.75 to 1.25." if verdict_ok and by else "NOT all ratios from 50 ms up are inside 0.75 to 1.25 (or none were measured): do not switch PR 22c on."),
+            "THIS RUN: " + ("every Dec ratio from 50 ms up is inside 0.75 to 1.25." if verdict_ok and by else "NOT all Dec ratios from 50 ms up are inside 0.75 to 1.25 (or none were measured): do not switch PR 22c on."),
             "Bring back this file and the CSV. A ratio far from 1 below 100 ms means the mount rounds a short pulse up or ignores it."]
     return "\n".join(out) + "\n"
 
