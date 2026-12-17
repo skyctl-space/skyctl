@@ -10,7 +10,7 @@ The integration branch `fd-field-day` (rebuilt by `scripts/field-day-branch.sh`,
 |---|---|---|
 | PR 22c: the ZWO driver's real-length solar guide pulses, **switched off by default** (`SKYCTL_ZWO_REAL_LENGTH_PULSES=1` turns it on) | `fd-timed-pulse` | mock-I/O tests in CI; the field step 7 and 9 below |
 | Spike P probe: `scripts/probe-zwo-pulse.py` (a script on the computer next to the mount, not part of the package) | `fd-probe-pulse-script` | its tests with a fake mount in CI |
-| The camera thread (spike C / PR 27, off by default: `SKYCTL_CAMERA_THREAD=1`) | `fd-camera-thread` (when it exists) | [camera-thread-field-test.md](camera-thread-field-test.md) (written by another agent; follow it as it stands, it is not repeated here) |
+| The camera thread (spike C / PR 27, off by default: `SKYCTL_CAMERA_THREAD=1`) | `fd-camera-thread-27b` (PR 26, 27a, 27b stacked) | [camera-thread-field-test.md](camera-thread-field-test.md) (written by another agent; follow it as it stands, it is not repeated here) |
 | The motion-intent record, PR 28 | `origin/p4.7-pr28-motion-intent` (until it is merged; passed in `FIELD_DAY_EXTRA`) | step 8b below |
 
 PR 22b (`Mount::pulse_guide`, the required primitive) is already on main (#594): nothing to test but that nothing changed.
