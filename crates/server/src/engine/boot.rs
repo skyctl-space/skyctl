@@ -148,6 +148,9 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         },
         mnt: MountUnit {
             mount: Mounted::default(),
+            sync_readback: None,
+            dispatching: None,
+            request_count: 0,
             intent,
             tracking: false,
             rate: TrackingRate::Solar,

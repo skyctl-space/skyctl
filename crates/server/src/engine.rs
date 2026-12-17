@@ -154,6 +154,7 @@ impl Engine {
             self.retry_calibration();
             self.step_stopping();
             self.auto_connect_tick();
+            self.step_sync_readback(); // the read-back is the first thing the mount is asked after a sync, before any poll
             self.poll_mount();
             self.poll_focuser();
             self.poll_wheel();
@@ -257,6 +258,7 @@ impl Engine {
     }
 
     fn shutdown(&mut self) {
+        self.settle_sync_readback();
         self.mark_service_stopped(); // the cooler comes back after a restart of the service, not after a power cycle (cooler_restore.rs)
         self.touch_plan(true); // the plan stays on file: the next start may carry on from it
         self.abort_job("shutting down");
@@ -272,14 +274,27 @@ impl Engine {
     }
 
     fn dispatch(&mut self, r: Request) {
-        crate::journal::set_current_request(r.request_id);
+        self.mnt.request_count += 1;
+        let seq = self.mnt.request_count;
+        crate::journal::set_current_request(r.request_id.clone());
+        self.mnt.dispatching = Some(seq);
         let res = self.handle(r.cmd);
+        self.mnt.dispatching = None;
         self.check_link();
         if res.is_ok() {
             self.out.status.error = None;
         }
         self.publish();
         crate::journal::set_current_request(None);
+        // a sync keeps its answer until the mount's read-back is due (`step_sync_readback`), without holding the engine: only the request that made it
+        if res.is_ok() {
+            if let Some(p) = self.mnt.sync_readback.as_mut().filter(|p| p.origin == Some(seq) && p.reply.is_none()) {
+                p.reply = Some(r.reply);
+                // with something of ours about to move the mount, nothing runs in the window, as before the sleep went
+                if self.mount_may_move_by_itself() { self.settle_sync_readback(); }
+                return;
+            }
+        }
         let _ = r.reply.send(res);
     }
 
@@ -471,6 +486,8 @@ impl Engine {
     // ---------------------------------------------------------------- commands
 
     fn handle(&mut self, cmd: Command) -> Reply {
+        // a command that moves, stops, points, connects or asks the mount (from a request or from the engine itself) finds a parked sync finished first
+        if Self::touches_mount(&cmd) { self.settle_sync_readback(); }
         match cmd {
             Command::ListCameras => self.cmd_list_cameras(),
             Command::ListFilterWheels => self.cmd_list_filter_wheels(),

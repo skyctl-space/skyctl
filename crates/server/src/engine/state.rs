@@ -1,7 +1,34 @@
 use super::*;
 
+/// How long after a sync the mount's position is read back (it takes the new model in about this time). Nothing talks to the mount before then.
+pub(super) const SYNC_READBACK_AFTER: Duration = Duration::from_millis(400);
+
+/// What a sync needs to finish: the read-back, the event, the notice and the reply (`Engine::finish_sync_readback`).
+pub(super) struct SyncReadback {
+    pub(super) due: Instant,
+    pub(super) target: String,
+    pub(super) name: String,
+    pub(super) ra: f64,
+    pub(super) dec: f64,
+    pub(super) before: Option<f64>,
+    pub(super) off_px: f64,
+    pub(super) off_centre: Option<f64>,
+    pub(super) unknown_side: bool,
+    pub(super) centred: bool,
+    /// The request that made the sync (`Engine::dispatch` numbers them), or none when the engine made it itself: only that request's reply is held for
+    /// the read-back, and a sync with no request just finishes at its due time.
+    pub(super) origin: Option<u64>,
+    pub(super) reply: Option<oneshot::Sender<Reply>>,
+    pub(super) request_id: Option<String>,
+}
+
 pub(super) struct MountUnit {
     pub(super) mount: Mounted,
+    /// A sync whose read-back is still to come.
+    pub(super) sync_readback: Option<SyncReadback>,
+    /// The request `dispatch` is running now, and the count of them.
+    pub(super) dispatching: Option<u64>,
+    pub(super) request_count: u64,
     /// The motion-intent record (intent.rs).
     pub(super) intent: super::intent::Intent,
     pub(super) tracking: bool,
