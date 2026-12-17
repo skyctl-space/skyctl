@@ -3,17 +3,19 @@ import { api, Status } from '../api'
 import { clockNote } from '../mountclock'
 import { useSetting } from '../settings'
 import { t as tx } from '../i18n'
+import { formatTime } from '../timeofday'
 
 interface Next { found: boolean; kind?: 'partial' | 'total' | 'annular'; c1?: number; c2?: number | null; max?: number; c3?: number | null; c4?: number; totality_s?: number | null; magnitude?: number; obscuration?: number; sun_altitude_deg?: number; accuracy_s?: number; now?: number; searched_days?: number }
 
 const two = (n: number) => String(n).padStart(2, '0')
+const SECONDS = { hour: '2-digit', minute: '2-digit', second: '2-digit' } as const
 /** A time as the browser's own clock reads it, with the date, and in UTC: the clock of a travelling owner is not the site's. */
 function when(unix: number): string {
   const d = new Date(unix * 1000)
-  const local = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`
+  const local = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${formatTime(d, SECONDS)}`
   const off = -d.getTimezoneOffset()
   const tz = `UTC${off >= 0 ? '+' : '-'}${Math.floor(Math.abs(off) / 60)}${Math.abs(off) % 60 ? ':' + two(Math.abs(off) % 60) : ''}`
-  return tx('eclipsechecklist.local_tz_d_d2_d3', { local, tz, d: two(d.getUTCHours()), d2: two(d.getUTCMinutes()), d3: two(d.getUTCSeconds()) })
+  return tx('eclipsechecklist.local_tz_utc', { local, tz, utc: formatTime(d, { ...SECONDS, timeZone: 'UTC' }) })
 }
 const span = (s: number) => tx('eclipsechecklist.seconds_min_seconds2_s', { seconds: Math.floor(s / 60), seconds2: Math.round(s % 60) })
 

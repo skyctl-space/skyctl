@@ -5,6 +5,7 @@ import { ProfileId, isSun, profileOf } from '../profile'
 import { separation } from '../components/GotoCard'
 import { selectSky } from './route'
 import { objectCard, Visibility } from './skyApi'
+import { formatTime } from '../timeofday'
 import './solar.css'
 
 /**
@@ -34,7 +35,7 @@ export function allBodies(status: Status | null): Body[] {
 const DIRS = ['sky.dir.n', 'sky.dir.ne', 'sky.dir.e', 'sky.dir.se', 'sky.dir.s', 'sky.dir.sw', 'sky.dir.w', 'sky.dir.nw']
 const dirWord = (az: number) => t(DIRS[Math.round((((az % 360) + 360) % 360) / 45) % 8])
 const clock = (unix: number, tz?: string) => {
-  const f = (zone?: string) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', timeZone: zone }).format(new Date(unix * 1000))
+  const f = (zone?: string) => formatTime(new Date(unix * 1000), { hour: '2-digit', minute: '2-digit', timeZone: zone })
   try { return f(tz) } catch { return f() }
 }
 
