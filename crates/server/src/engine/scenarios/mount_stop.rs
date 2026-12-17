@@ -246,3 +246,22 @@ async fn the_motion_facts_follow_the_commands_and_fall_back_to_idle_after_a_stop
     until_facts("everything falls back to nothing after a STOP", 20.0, Box::new(|f| is(f, &[]))).await;
     s.discard();
 }
+
+/// Stop motion halts the focuser even when the mount's stop fails (the halts come first and do not depend on the mount), and the failed
+/// stop is still armed and confirmed (finding 2, unchanged): the answer is the mount's error.
+#[tokio::test]
+async fn stop_motion_halts_the_focuser_when_the_mounts_stop_fails() {
+    let s = Scn::start("mount-stop-halts-focuser").await;
+    s.connect_sim_mount().await;
+    s.ok(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await;
+    s.ok(Command::FocuserMove { to: None, by: Some(20_000) }).await;
+    s.until(10.0, "the focuser moves", |st| st.focuser.as_ref().is_some_and(|f| f.moving)).await;
+    s.switches.fail_stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    let a = s.h.journal.head();
+    let r = s.cmd(Command::MountStop).await;
+    assert!(r.is_err(), "the answer is the mount's: {r:?}");
+    assert!(has(&s, "focuser_halt", a), "the focuser was halted");
+    // the mount was idle, so the armed confirmation reads "not slewing" and is confirmed (it was armed although the stop errored)
+    s.until_event(15.0, "mount_stop_confirmed", a).await;
+    s.discard();
+}

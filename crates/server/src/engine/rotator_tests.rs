@@ -196,3 +196,17 @@ async fn the_note_and_the_fits_header_of_a_recording_carry_the_angles() {
     let note = files.iter().filter(|p| p.extension().is_some_and(|x| x == "json")).find_map(|p| serde_json::from_slice::<Value>(&std::fs::read(p).ok()?).ok().filter(|v| v.get("rotator").is_some_and(|r| !r.is_null()))).expect("a note with the rotator");
     assert_eq!((note["rotator"]["angle_deg"].as_f64(), note["rotator"]["sky_pa_deg"].as_f64(), note["rotator"]["offset_deg"].as_f64()), (Some(18.0), Some(100.0), Some(82.0)));
 }
+
+/// Stop motion (#481, PR 20b): `MountStop` halts a moving rotator too, and the answer stays the mount's.
+#[tokio::test]
+async fn stop_motion_halts_the_rotator_as_well_as_the_mount() {
+    let (h, dir) = engine_in("stop-motion", |_| {});
+    h.call(open_sim("0")).await.unwrap();
+    h.call(mv(Some(300.0), None, None)).await.unwrap();
+    assert!(rot(&h).moving);
+    let e = h.call(Command::MountStop).await.unwrap_err();
+    assert!(e.contains("no mount connected"), "{e}");
+    until(&h, 5.0, "it stopped", |s| s.rotator.as_ref().is_some_and(|r| !r.moving && r.target_deg.is_none())).await;
+    assert!(rot(&h).angle_deg < 300.0, "{}", rot(&h).angle_deg);
+    let _ = std::fs::remove_dir_all(dir);
+}
