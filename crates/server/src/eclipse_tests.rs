@@ -361,7 +361,7 @@ async fn eclipse_mode_off_shows_nothing_and_auto_starts_the_trace_with_key_frame
     // a made-up site, so there is an ephemeris to compare with (the real Moon is nowhere near the real Sun now)
     h.call(Command::SetSite { latitude: 0.0, longitude: 0.0 }).await.unwrap();
     h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
-    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    if goto { h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap(); } // a mock mount cannot say its rate
     wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
     assert_eq!(h.status.borrow().eclipse_settings.mode, "auto");
 
@@ -530,7 +530,7 @@ async fn a_sync_on_the_middle_of_the_picture_tells_the_mount_where_the_moons_cen
     h.call(Command::SetSite { latitude: 20.0, longitude: lon }).await.unwrap();
     h.call(Command::SetProfile { id: "moon".into() }).await.unwrap();
     // no camera open: there is no picture whose middle could be the Moon's centre
-    let e = h.call(Command::MountSync { target: "moon".into(), allow_unsynced_clock: true, centred: true }).await.unwrap_err();
+    let e = h.call(sun_sync()).await.unwrap_err();
     assert!(e.contains("no camera"), "{e}");
     h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
     // only the Moon: for the Sun and the planets the detector finds the disc
@@ -539,7 +539,7 @@ async fn a_sync_on_the_middle_of_the_picture_tells_the_mount_where_the_moons_cen
     // the mount thinks it points 9 arcminutes of right ascension off the Moon's centre: the sync puts it right and says how far off it was
     let (ra, dec) = skyctl_tracking::bodies::equatorial(skyctl_tracking::bodies::Body::Moon, now(), 20.0, lon);
     skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.01, dec);
-    let r = h.call(Command::MountSync { target: "moon".into(), allow_unsynced_clock: true, centred: true }).await.unwrap();
+    let r = h.call(sun_sync()).await.unwrap();
     let before = r["before_arcmin"].as_f64().unwrap();
     assert!((before - 9.0 * dec.to_radians().cos()).abs() < 2.0, "the model was {before} arcminutes off the Moon's centre");
     assert!(r["after_arcmin"].as_f64().unwrap() < 1.0, "synced: {r}");
@@ -1320,18 +1320,33 @@ async fn guiding_writes_each_correction_and_what_the_picture_did_about_it() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Sets up a Moon sync on whatever mount `connect` connects: the site where the Moon is up, the Moon profile, a camera.
-async fn moon_sync_ready(connect: Command) -> (Handle, SimSky, std::path::PathBuf) {
+/// Sets up a sync of the Sun on whatever mount `connect` connects (the way `a_sync_corrects_the_mounts_idea_of_where_the_sun_is` does): the site where
+/// it is about eleven in the morning by the Sun, the camera and optics, the Sun found in the picture, the simulated sky pointed at it. With `goto` the mount
+/// is also sent there and waited for (the simulator mount; a mock mount cannot).
+async fn sun_sync_ready(connect: Command, goto: bool) -> (Handle, SimSky, std::path::PathBuf) {
     let (h, sky, dir) = start().await;
     h.call(connect).await.unwrap();
-    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
-    let moon_alt = |lon: f64| skyctl_tracking::bodies::altitude_azimuth(skyctl_tracking::bodies::Body::Moon, now(), 20.0, lon).2;
-    let lon = (0..12).map(|i| -180.0 + 30.0 * i as f64).max_by(|a, b| moon_alt(*a).total_cmp(&moon_alt(*b))).unwrap();
+    let utc_h = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() % 86400.0 / 3600.0;
+    let lon = (((11.0 - utc_h) * 15.0 + 180.0).rem_euclid(360.0)) - 180.0;
     h.call(Command::SetSite { latitude: 20.0, longitude: lon }).await.unwrap();
-    h.call(Command::SetProfile { id: "moon".into() }).await.unwrap();
     h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    h.call(Command::SetProfile { id: "sun_ha".into() }).await.unwrap();
+    h.call(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
+    if goto {
+        h.call(Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: false }).await.unwrap();
+        wait_for(&h, 20.0, "the Go to is done", |s| s.goto.is_none() && s.mount.as_ref().is_some_and(|m| m.slewing != Some(true))).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    } else {
+        let (ra, dec) = skyctl_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
+        skyctl_mount::simulator::set_sim_pointing(&sky, ra, dec);
+        wait_for(&h, 15.0, "the Sun is in the middle of the picture", |s| s.sun.is_some()).await;
+    }
     (h, sky, dir)
 }
+
+fn sun_sync() -> Command { Command::MountSync { target: "sun".into(), allow_unsynced_clock: true, centred: false } }
 
 /// A sync no longer holds the engine thread for the mount's read-back (it slept 400 ms): a command sent after it is answered first, the sync's own
 /// reply (with the read-back in it) follows, and it is the same reply as before.
@@ -1339,14 +1354,12 @@ async fn moon_sync_ready(connect: Command) -> (Handle, SimSky, std::path::PathBu
 async fn a_sync_does_not_hold_the_engine_while_it_waits_for_the_read_back() {
     let _turn = crate::engine::real_time_turn().await;
     let _g = SOLVE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
-    let (h, sky, dir) = moon_sync_ready(Command::ConnectMount { driver: "simulator".into(), device: None }).await;
-    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
-    let site = h.status.borrow().site.clone().expect("the site");
-    let (ra, dec) = skyctl_tracking::bodies::equatorial(skyctl_tracking::bodies::Body::Moon, now(), site.latitude, site.longitude);
+    let (h, sky, dir) = sun_sync_ready(Command::ConnectMount { driver: "simulator".into(), device: None }, true).await;
+    let (ra, dec) = skyctl_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
     skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.01, dec);
     // the sync is queued first (polling its future once sends it), then a command that needs no mount: the engine answers the second while the
     // first waits; with the old sleep both answers were ready together and the sync's came first
-    let mut sync = Box::pin(h.call(Command::MountSync { target: "moon".into(), allow_unsynced_clock: true, centred: true }));
+    let mut sync = Box::pin(h.call(sun_sync()));
     tokio::select! { biased; _ = &mut sync => panic!("the sync answered before the engine took the next command"), _ = std::future::ready(()) => {} }
     let cheap = h.call(Command::SetEclipse { mode: None, trace: None });
     tokio::pin!(cheap);
@@ -1354,7 +1367,7 @@ async fn a_sync_does_not_hold_the_engine_while_it_waits_for_the_read_back() {
     assert_eq!(first, "cheap", "the engine took the next command while the sync waited for its read-back");
     let r = sync.await.unwrap();
     assert!(r["before_arcmin"].as_f64().unwrap() > 0.0 && r["after_arcmin"].as_f64().unwrap() < 1.0, "the reply still carries the read-back: {r}");
-    assert!(h.status.borrow().notices.iter().any(|n| n.text.contains("The mount is synced to the Moon")));
+    assert!(h.status.borrow().notices.iter().any(|n| n.text.contains("The mount is synced to the Sun")));
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1365,15 +1378,13 @@ async fn a_sync_does_not_hold_the_engine_while_it_waits_for_the_read_back() {
 async fn a_go_to_sent_right_after_a_sync_finds_the_read_back_done_first() {
     let _turn = crate::engine::real_time_turn().await;
     let _g = SOLVE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
-    let (h, sky, dir) = moon_sync_ready(Command::ConnectMount { driver: "simulator".into(), device: None }).await;
-    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
-    let site = h.status.borrow().site.clone().expect("the site");
-    let (ra, dec) = skyctl_tracking::bodies::equatorial(skyctl_tracking::bodies::Body::Moon, now(), site.latitude, site.longitude);
+    let (h, sky, dir) = sun_sync_ready(Command::ConnectMount { driver: "simulator".into(), device: None }, true).await;
+    let (ra, dec) = skyctl_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
     skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.01, dec);
     let since = h.journal.head();
-    let mut sync = Box::pin(crate::idempotency::REQUEST_ID.scope("req-sync".to_string(), h.call(Command::MountSync { target: "moon".into(), allow_unsynced_clock: true, centred: true })));
+    let mut sync = Box::pin(crate::idempotency::REQUEST_ID.scope("req-sync".to_string(), h.call(sun_sync())));
     tokio::select! { biased; _ = &mut sync => panic!("the sync answered at once"), _ = std::future::ready(()) => {} }
-    // the Go to goes somewhere else (the Sun's place): if it ran before the read-back, the mount would be moving and far from the Moon
+    // the Go to goes somewhere else (the Sun's place): if it ran before the read-back, the mount would be moving and not where the sync left it
     let goto = crate::idempotency::REQUEST_ID.scope("req-goto".to_string(), h.call(Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: true }));
     tokio::pin!(goto);
     let first = tokio::select! { biased; r = &mut sync => Some(r), _ = &mut goto => None };
@@ -1396,14 +1407,14 @@ async fn nothing_reaches_the_mount_between_a_sync_and_its_read_back() {
     let _g = SOLVE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
     let script = Arc::new(std::sync::Mutex::new(Script { can_sync: true, ..Script::default() }));
     put("quiet-window-mock", Box::new(Stubborn(script.clone())));
-    let (h, _sky, dir) = moon_sync_ready(Command::ConnectMount { driver: "quiet-window-mock".into(), device: None }).await;
+    let (h, _sky, dir) = sun_sync_ready(Command::ConnectMount { driver: "quiet-window-mock".into(), device: None }, false).await;
     // the mount's polls are going (state, pulse watch): let them be seen before the sync
     let t0 = Instant::now();
     while !script.lock().unwrap().calls.iter().any(|(c, _)| *c == "state") {
         assert!(t0.elapsed().as_secs_f64() < 20.0 * crate::engine::test_slack(), "the mount was never polled");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let sync = h.call(Command::MountSync { target: "moon".into(), allow_unsynced_clock: true, centred: true }).await;
+    let sync = h.call(sun_sync()).await;
     assert!(sync.is_ok(), "{sync:?}");
     let calls = script.lock().unwrap().calls.clone();
     let i = calls.iter().position(|(c, _)| *c == "sync_equatorial").expect("the sync reached the mount");
