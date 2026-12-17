@@ -73,15 +73,16 @@ impl MotionOwners {
         use MotionOwner::*;
         self.any(&[Pad, Goto, Flip, GuidePulse, Settling, Calibration, OwnStopWindow])
     }
-    /// A new move of ours: a stop to confirm is void (`verify_our_stop`).
+    /// A new move of ours: a stop to confirm is void (`verify_our_stop`). The picture settling after a pulse is not a move: a stop of ours given
+    /// inside that window is newer than the pulse and is confirmed like any other (ADR 0030; a pulse that comes after it voids it, as before).
     pub(super) fn voids_stop_confirmation(self) -> bool {
         use MotionOwner::*;
-        self.any(&[Goto, Flip, GuidePulse, Settling, Calibration])
+        self.any(&[Goto, Flip, GuidePulse, Calibration])
     }
     /// Anything of ours moves the mount, so that "moving and not ours" does not apply (`verify_our_stop`).
     pub(super) fn is_ours(self) -> bool {
         use MotionOwner::*;
-        self.voids_stop_confirmation() || self.any(&[Pad, PadHeld])
+        self.voids_stop_confirmation() || self.any(&[Settling, Pad, PadHeld])
     }
     /// The position read while this holds says nothing about where the mount stopped (`read_mount_pointing`).
     pub(super) fn pointing_read_is_moving(self) -> bool {
@@ -128,11 +129,12 @@ mod tests {
             assert_eq!(o.blocks_lease_stop(), f.goto || f.flip || f.pulsing || f.calibrating, "blocks_lease_stop {f:?}");
             // mount.rs poll_mount: `moving`
             assert_eq!(o.explains_tracking_off(), f.pad_window || f.goto || f.flip || f.pulsing || f.settling || f.calibrating || f.own_stop_window, "explains_tracking_off {f:?}");
-            // mount.rs verify_our_stop: `new_motion`
-            let new_motion = f.goto || f.flip || f.pulsing || f.settling || f.calibrating;
+            // mount.rs verify_our_stop: `new_motion` (the settling window is NOT one: a stop given inside it is confirmed; the one deliberate change
+            // of the predicate, the owner's decision of 2026-12-17)
+            let new_motion = f.goto || f.flip || f.pulsing || f.calibrating;
             assert_eq!(o.voids_stop_confirmation(), new_motion, "voids_stop_confirmation {f:?}");
-            // mount.rs verify_our_stop: `ours`
-            assert_eq!(o.is_ours(), new_motion || f.pad_window || f.pad_held, "is_ours {f:?}");
+            // mount.rs verify_our_stop: `ours` (the settling window still counts: a mount that moves then is not "not ours")
+            assert_eq!(o.is_ours(), new_motion || f.settling || f.pad_window || f.pad_held, "is_ours {f:?}");
             // mount.rs read_mount_pointing: `moving_now` (`pad` there is the held axes or the window)
             let pad = f.pad_held || f.pad_window;
             assert_eq!(o.pointing_read_is_moving(), f.slewing || pad || f.goto || f.flip || f.pulsing || f.settling || f.stop_armed, "pointing_read_is_moving {f:?}");

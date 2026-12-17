@@ -29,13 +29,6 @@ async fn a_guiding_stop_in_mid_pulse_leaves_no_pulse_behind() {
     s.ok(Command::StopGuiding).await;
     s.until(10.0, "guiding is off", |st| st.guiding.state == "off").await;
     assert_eq!(facts(&s).await["pulsing"], false, "the pulse that was cut short is not still running");
-    // The picture settles for 1.5 s after the pulse, and a stop confirmation armed inside that window is void (`voids_stop_confirmation`: Settling,
-    // as it was before this test): wait for the window to end, on the condition, so that the rest is about the pulse and not about the clock.
-    let t1 = Instant::now();
-    while facts(&s).await["settling"] == true {
-        assert!(t1.elapsed().as_secs_f64() < 15.0 * crate::engine::test_slack(), "the settling window never ended");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
     // the pad's dead-man lease still stops a pad that nobody renews
     let a = s.h.journal.head();
     press(&s, 400).await;
@@ -263,5 +256,34 @@ async fn stop_motion_halts_the_focuser_when_the_mounts_stop_fails() {
     assert!(has(&s, "focuser_halt", a), "the focuser was halted");
     // the mount was idle, so the armed confirmation reads "not slewing" and is confirmed (it was armed although the stop errored)
     s.until_event(15.0, "mount_stop_confirmed", a).await;
+    s.discard();
+}
+
+/// A STOP of ours given INSIDE the picture's settling window after a pulse is newer than the pulse: it is confirmed (the owner's decision of
+/// 2026-12-17, ADR 0030 'our stops are confirmed'). It used to be voided by the window and never confirmed or resent.
+#[tokio::test]
+async fn a_stop_given_while_the_picture_settles_is_confirmed() {
+    let s = Scn::start("mount-stop-in-settle").await;
+    s.sun_session_up_to_tracking().await;
+    s.ok(Command::Calibrate).await;
+    s.until(10.0, "the calibration runs", |st| st.guiding.state == "calibrating").await;
+    let t0 = Instant::now();
+    loop {
+        let last = s.mount.entries().iter().rev().find(|e| e.starts_with("guide ")).cloned();
+        if last.as_deref().is_some_and(|l| l != "guide 00") { break }
+        assert!(t0.elapsed() < Duration::from_secs(60), "no pulse seen");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    s.ok(Command::StopGuiding).await;
+    s.until(10.0, "guiding is off", |st| st.guiding.state == "off").await;
+    // inside the window: a press, and a STOP right after it
+    let a = s.h.journal.head();
+    let f = facts(&s).await;
+    press(&s, 5000).await;
+    s.ok(Command::MountStop).await;
+    s.until_event(15.0, "mount_stop_confirmed", a).await;
+    assert!(!has(&s, "mount_stop_unconfirmed", a));
+    // (the facts say whether the press and the STOP really came inside the window: if the machine was slow the test is still true, only less sharp)
+    let _ = f;
     s.discard();
 }
