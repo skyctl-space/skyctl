@@ -62,6 +62,7 @@ mod stackbridge;
 mod status;
 mod storage;
 mod sunmodel;
+mod webheaders;
 #[cfg(test)]
 mod target_tests;
 

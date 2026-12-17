@@ -14,6 +14,7 @@ pub mod mount;
 pub mod rotator;
 pub mod serial;
 pub mod sim;
+pub mod text;
 pub mod vendorlib;
 
 pub use camera::{centred_roi, fit_roi, Camera, CameraDriver, CameraInfo, ChoiceDesc, ControlDesc, ReadMode, CoolerRequest, CoolerStatus, Roi, RoiLimits};
@@ -23,5 +24,6 @@ pub use filterwheel::{FilterWheel, FilterWheelDriver, FilterWheelInfo};
 pub use focuser::{Focuser, FocuserDriver, FocuserInfo, FocuserSettings, FocuserState};
 pub use frame::{BayerPattern, ChannelStats, Frame, FrameMeta, FrameStats, PixelFormat, SourceId};
 pub use geom::{Mat2, Vec2};
+pub use text::{clean_text, TextLimit};
 pub use rotator::{Rotator, RotatorDriver, RotatorInfo, RotatorState};
 pub use mount::{pulse_speeds, Axis, LinkInfo, Mount, MountNote, MountSiteTime, MountState, ParkState, RadPerSec, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};

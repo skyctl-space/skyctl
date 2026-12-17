@@ -279,6 +279,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .layer(axum::middleware::from_fn_with_state(crate::idempotency::Store::default(), crate::idempotency::layer))
         // outside the idempotency layer: who is calling is decided before any stored answer can be replayed (ADR 0064, decision 8)
         .layer(axum::middleware::from_fn_with_state(state.access.clone(), crate::access_http::layer))
+        // outermost: every answer, a refusal and a file download included, carries the page's policy (ADR 0070)
+        .layer(axum::middleware::from_fn(crate::webheaders::layer))
         .with_state(state)
 }
 
