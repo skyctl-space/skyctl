@@ -59,14 +59,16 @@ impl Engine {
 
     /// Turns what came over the wire into what the loop acts on: a frame from the current camera thread is a `Frame` (when a frame is wanted at all:
     /// one that arrives after the camera was set to manual exposure, say, is dropped, as no capture would have been made), one from an old thread is
-    /// nothing, and a tick of a threaded engine is also where the end of the last `Handle` is noticed.
+    /// nothing, and every input of a threaded engine is also where the end of the last `Handle` is noticed.
     pub(super) fn classify(&mut self, i: Input) -> Input {
+        // a camera thread keeps the inbox open, so the end of the last `Handle` is not a disconnect: look at every input, not only at a tick (a
+        // camera that posts a frame every few milliseconds never lets the wait time out, and the engine would never shut down)
+        if self.cam.camera.handles_gone() { return Input::Closed; }
         match i {
             Input::CameraFrame { thread, result } => match self.cam.camera.accept(thread, result) {
                 Some(r) if self.idle_wait().is_none() => Input::Frame(r),
                 _ => Input::Tick,
             },
-            Input::Tick if self.cam.camera.handles_gone() => Input::Closed,
             other => other,
         }
     }
