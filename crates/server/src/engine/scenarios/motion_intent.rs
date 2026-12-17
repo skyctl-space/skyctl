@@ -80,7 +80,7 @@ async fn home_is_written_down_and_cleared_when_the_mount_has_finished() {
 async fn search_home_is_written_down_before_it_is_sent() {
     use crate::stopwatch::test_support::*;
     let s = Scn::start("intent-search-home").await;
-    s.connect_mount(Box::new(Stubborn(Arc::new(Mutex::new(Script::default()))))).await;
+    s.connect_mount(Box::new(Stubborn(Arc::new(Mutex::new(Script { can_search_home: true, ..Script::default() }))))).await;
     s.ok(Command::MountSearchHome).await;
     let v = intent(&s).await;
     assert!(kinds(&v).contains(&"search_home".to_string()), "{v}");

@@ -207,6 +207,8 @@ pub mod test_support {
         pub fail_zero: bool,
         /// The mount refuses every move (a non-zero slew) with an error.
         pub fail_slew: bool,
+        /// The mock can search home (off by default: the status says `can_search_home`, and goldens pin it).
+        pub can_search_home: bool,
         /// The mock refuses every full stop (`stop`) with an error, and does not obey it.
         pub fail_stop: bool,
     }
@@ -254,7 +256,7 @@ pub mod test_support {
             Ok(())
         }
         fn slewing_speed_supported(&self, _speed: RadPerSec) -> bool { true }
-        fn can_search_home(&self) -> bool { true }
+        fn can_search_home(&self) -> bool { self.0.lock().unwrap().can_search_home }
         fn search_home(&mut self) -> Result<()> { Ok(()) }
         fn stop(&mut self) -> Result<()> {
             self.0.lock().unwrap().stops += 1;
