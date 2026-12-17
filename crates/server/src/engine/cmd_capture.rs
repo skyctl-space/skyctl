@@ -161,9 +161,9 @@ impl Engine {
             interval,
             total_bursts,
             burst_no: start.as_ref().map_or(0, |r| r.burst_no),
-            phase: CapPhase::Waiting { next_at: Instant::now() },
+            phase: CapPhase::Waiting { next_at: self.now() },
             max_file: self.storage.info().max_file_bytes,
-            last_check: Instant::now(),
+            last_check: self.now(),
             sink: FrameSink::with_policy(cap, drop_when_full),
             drop_when_full,
             sink_no: self.next_sink_no(),
@@ -259,7 +259,7 @@ impl Engine {
         self.event("capture_start", json!({ "kind": "lanes" }));
         self.plan.last_capture = Some(rs.clone());
         self.capture.job = Job::Capture(Box::new(CaptureJob {
-            lanes: Some(Lanes { specs: lanes, dir, original, cycle_interval: cycle_interval_s.map(Duration::from_secs_f64), cycle_started: Instant::now(), current: 0, skip: 0 }),
+            lanes: Some(Lanes { specs: lanes, dir, original, cycle_interval: cycle_interval_s.map(Duration::from_secs_f64), cycle_started: self.now(), current: 0, skip: 0 }),
             name: name.filter(|n| !n.trim().is_empty()).or_else(|| self.default_file_name()).unwrap_or_default(),
             kind: kind_label,
             format,
@@ -268,9 +268,9 @@ impl Engine {
             interval: Some(Duration::ZERO),
             total_bursts: total,
             burst_no: start.as_ref().map_or(0, |r| r.burst_no),
-            phase: CapPhase::Waiting { next_at: Instant::now() },
+            phase: CapPhase::Waiting { next_at: self.now() },
             max_file: self.storage.info().max_file_bytes,
-            last_check: Instant::now(),
+            last_check: self.now(),
             sink: FrameSink::with_policy(cap, drop_when_full),
             drop_when_full,
             sink_no: self.next_sink_no(),
@@ -462,7 +462,7 @@ impl Engine {
                 return Err(crate::msg::keyed("error.no_camera_open", &[]));
             }
             if reset || self.focus.state.is_none() {
-                let now = Instant::now();
+                let now = self.now();
                 self.focus.state = Some(FocusState { started: now, last_scored: now - Duration::from_secs(1), burst_started: now, burst: vec![], live: None, history: vec![], window: None });
             }
             self.out.status.focus = FocusStatus { enabled: true, ..Default::default() };
@@ -483,7 +483,7 @@ impl Engine {
         self.cam.expose_pending = false;
         self.cam.last_frame = None; // the picture of the last exposure is what a plate solve and Save use: not one from the live view before
         self.cam.camera.halt_stream();
-        self.cam.frame_wait = Instant::now();
+        self.cam.frame_wait = self.now();
         Ok(json!({ "manual_exposure": self.cam.manual_exposure }))
     }
     pub(super) fn cmd_save_last_exposure(&mut self, format: Option<String>) -> Reply {
@@ -508,7 +508,7 @@ impl Engine {
         if self.cam.expose_pending { return Ok(json!({ "exposing": true })); }
         self.cam.camera.halt_stream(); // a fresh exposure, started now
         self.cam.expose_pending = true;
-        self.cam.frame_wait = Instant::now();
+        self.cam.frame_wait = self.now();
         Ok(json!({ "exposing": true }))
     }
     pub(super) fn cmd_set_session_log(&mut self, enabled: bool, frame_every_s: Option<f64>) -> Reply {
@@ -532,7 +532,7 @@ impl Engine {
             if !power_off_available() {
                 return Err(crate::msg::keyed("error.powering_the_pi_off_needs_the", &[]));
             }
-            let now = Instant::now();
+            let now = self.now();
             self.power.off = Some(PowerOff { armed_at: now, phase: PowerOffPhase::Armed, since: now, countdown_until: None });
             self.event("power_off_armed", json!({}));
             self.step_power_off();
@@ -547,7 +547,7 @@ impl Engine {
             if !self.out.status.camera.as_ref().is_some_and(|c| c.cooler.available) {
                 return Err(crate::msg::keyed("error.the_open_camera_has_no_cooler", &[]));
             }
-            self.power.cooler_off_armed = Some(Instant::now());
+            self.power.cooler_off_armed = Some(self.now());
             self.event("cooler_off_armed", json!({}));
         } else if self.power.cooler_off_armed.take().is_some() {
             self.event("cooler_off_cancelled", json!({}));

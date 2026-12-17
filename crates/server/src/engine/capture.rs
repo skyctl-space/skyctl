@@ -153,7 +153,7 @@ impl Engine {
     /// How long the frame wait may last: a second, shorter (never under 250 ms, see the comment where it is used) while a pad lease runs, so that
     /// a lease that runs out is noticed within a quarter of a second even while a long exposure is waited for.
     pub(super) fn capture_wait(&self) -> Duration {
-        let now = Instant::now();
+        let now = self.now();
         match self.pad.lease.iter().flatten().map(|(t, _)| t.saturating_duration_since(now)).min() {
             Some(left) => left.clamp(Duration::from_millis(250), Duration::from_millis(1000)),
             None => Duration::from_millis(1000),
@@ -164,7 +164,7 @@ impl Engine {
     pub(super) fn capture_eta(&self) -> Option<f64> {
         let Job::Capture(job) = &self.capture.job else { return None };
         let total = job.total_bursts?;
-        let now = Instant::now();
+        let now = self.now();
         let fps = self.out.status.camera.as_ref().map_or(30.0, |c| c.fps.max(1.0));
         let spec_burst = || match (job.burst_seconds, job.burst_frames) {
             (Some(sec), Some(n)) => sec.min(n as f64 / fps),
@@ -375,7 +375,7 @@ impl Engine {
     }
 
     pub(super) fn step_capture(&mut self, mut job: Box<CaptureJob>, mut frame: Frame) -> Job {
-        let now = Instant::now();
+        let now = self.now();
         let total_txt = job.total_bursts.map(|t| format!("/{t}")).unwrap_or_default();
         if let CapPhase::Waiting { next_at } = job.phase {
             if now < next_at {
@@ -418,12 +418,12 @@ impl Engine {
                 let spec = l.specs[((job.burst_no - 1) % n) as usize].clone();
                 let cycle = (job.burst_no - 1) / n + 1;
                 if (job.burst_no - 1) % n == 0 {
-                    l.cycle_started = Instant::now();
+                    l.cycle_started = self.now();
                 }
                 job.burst_frames = spec.frames;
                 job.burst_seconds = spec.seconds;
                 l.skip = 2;
-                self.sun.last_exposure_change = Instant::now();
+                self.sun.last_exposure_change = self.now();
                 l.current = ((job.burst_no - 1) % n) as usize;
                 self.set_exposure(spec.exposure_us);
                 if let (Some(g), true) = (spec.gain, self.cam.camera.is_open()) {
@@ -613,10 +613,10 @@ impl Engine {
         let next_at = if let Some(l) = &job.lanes {
             // time-lapse cadence: after the last lane of a cycle, wait for the next cycle slot
             match l.cycle_interval {
-                Some(i) if job.burst_no % l.specs.len() as u32 == 0 => (l.cycle_started + i).max(Instant::now()),
-                _ => Instant::now(),
+                Some(i) if job.burst_no % l.specs.len() as u32 == 0 => (l.cycle_started + i).max(self.now()),
+                _ => self.now(),
             }
-        } else { (started + job.interval.unwrap()).max(Instant::now()) };
+        } else { (started + job.interval.unwrap()).max(self.now()) };
         job.phase = CapPhase::Waiting { next_at };
         Job::Capture(job)
     }

@@ -97,7 +97,7 @@ impl Engine {
         if !self.flip.auto.enabled || self.flip.last_auto_check.elapsed() < Duration::from_secs(1) {
             return;
         }
-        self.flip.last_auto_check = Instant::now();
+        self.flip.last_auto_check = self.now();
         // The MOUNT's own hour angle decides (a Sun larger than the frame is framed by its limb, so the mount can point minutes away from the Sun's
         // centre, and it is the mount that stops tracking and flips at its meridian); the Sun's, when the mount does not say where it points.
         // (a mount that has not been read yet is waited for: the position cannot be recorded without it either)
@@ -117,7 +117,7 @@ impl Engine {
             self.flip.auto_not_before = None;
             return;
         }
-        if self.flip.auto_not_before.is_some_and(|t| Instant::now() < t) {
+        if self.flip.auto_not_before.is_some_and(|t| self.now() < t) {
             return; // waiting to try again after a flip that did not turn the mount over
         }
         // Switched on after the moment to flip, with no position recorded before it: the mount cannot be told which side of the pier it is on
@@ -141,7 +141,7 @@ impl Engine {
                 Err(e) => {
                     // say so (once in a while): this failing silently is what left the first real flip without a recorded position
                     if self.flip.last_auto_warn.map_or(true, |t| t.elapsed() > Duration::from_secs(30)) {
-                        self.flip.last_auto_warn = Some(Instant::now());
+                        self.flip.last_auto_warn = Some(self.now());
                         log::warn!("auto flip: cannot record the position: {e}");
                         self.event("auto_flip_record_failed", json!({ "why": e, "minutes_to_meridian": mins }));
                         self.out.status.error = Some(crate::msg::keyed("error.automatic_meridian_flip_cannot_record_the", &[("e", e.to_string())]));
@@ -172,7 +172,7 @@ impl Engine {
             self.flip.last_flip = Some(json!({ "pre": pre }));
         }
         self.flip.is_auto = true;
-        self.flip.started_at = Some(Instant::now());
+        self.flip.started_at = Some(self.now());
         self.flip.auto_attempts += 1;
         let attempt = self.flip.auto_attempts;
         match self.handle(Command::StartFlip { record_only: false, restore }) {
@@ -278,14 +278,14 @@ impl Engine {
             self.flip.last_flip = Some(rec);
             self.flip.summary = Some(summary.clone());
             if turned.is_some_and(|t| t.0) {
-                self.flip.learn = self.pointing_side().map(|side| (Instant::now() + Duration::from_secs(FLIP_LEARN_WINDOW_S), side, finished_unix));
+                self.flip.learn = self.pointing_side().map(|side| (self.now() + Duration::from_secs(FLIP_LEARN_WINDOW_S), side, finished_unix));
                 self.flip.learn_since = None;
             }
             if f.auto && turned.is_some_and(|t| !t.0) {
                 if self.flip.auto_attempts < FLIP_ATTEMPTS {
                     retry = true;
                     self.flip.auto_done = false;
-                    self.flip.auto_not_before = Some(Instant::now() + Duration::from_secs(FLIP_RETRY_S));
+                    self.flip.auto_not_before = Some(self.now() + Duration::from_secs(FLIP_RETRY_S));
                     self.notice_key("warning", "notice.meridian_flip_retry", &[("try", self.flip.auto_attempts.to_string()), ("tries", FLIP_ATTEMPTS.to_string()), ("minutes", (FLIP_RETRY_S / 60).to_string())]);
                 } else {
                     gave_up = true;
@@ -301,7 +301,7 @@ impl Engine {
         if retry { return; } // the recording stays paused until the flip works
         if self.flip.resume_after_flip.is_some() {
             if !gave_up && self.flip.last_flip.as_ref().and_then(|l| l.get("result")).and_then(|r| r.as_str()).is_some_and(|r| r.starts_with("done")) {
-                self.plan.resume_at = Some(Instant::now() + Duration::from_secs(5)); // let the mount and guiding settle first
+                self.plan.resume_at = Some(self.now() + Duration::from_secs(5)); // let the mount and guiding settle first
             } else {
                 self.flip.resume_after_flip = None;
                 self.out.status.error = Some(crate::msg::keyed("error.the_meridian_flip_did_not_finish", &[("noun", self.noun_term())]));

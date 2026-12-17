@@ -220,7 +220,7 @@ impl Engine {
         w.since = Some(Instant::now());
         w.stuck = false;
         self.event("filter_wheel_move", json!({ "from": from, "to": slot, "filter": filter_name(&names, slot) }));
-        self.wheel.last_poll = Instant::now() - Duration::from_secs(10);
+        self.wheel.last_poll = self.now() - Duration::from_secs(10);
         self.refresh_wheel_status();
         Ok(())
     }
@@ -392,7 +392,7 @@ impl Engine {
     pub(super) fn poll_wheel(&mut self) {
         let Some(w) = self.wheel.wheel.as_mut() else {
             if self.cam.startup.enabled && self.wheel.last_try.elapsed() >= Duration::from_secs(5) {
-                self.wheel.last_try = Instant::now();
+                self.wheel.last_try = self.now();
                 if let Some((driver, id)) = self.cam.startup.filter_wheel.clone() {
                     let want = self.cam.startup.filter_wheel_identity.clone();
                     if self.open_wheel_matching(&driver, &id, want.as_deref()).is_ok() {

@@ -4,12 +4,14 @@ impl Engine {
     /// Builds the status one fragment at a time (each `publish_*` below owns the fields it names and reads the state next to them), then sends it.
     /// The ORDER is kept as it always was: a fragment may read what an earlier one wrote (or, `publish_flip`, what the last publish wrote).
     pub(super) fn publish(&mut self) {
+        #[cfg(test)]
+        crate::power::ntp_test::IN_PUBLISH.with(|c| c.set(true));
         self.beat();
         self.publish_error_keys();
         self.refresh_focuser_status(); // the active optical setup (and where it was in focus) may have changed
         self.refresh_optics();
         self.refresh_solver_status(false);
-        self.refresh_ntp(false);
+        self.adopt_sampled_ntp();
         self.publish_camera_flags();
         self.publish_calibration();
         self.publish_guide_params();
@@ -24,9 +26,11 @@ impl Engine {
         self.publish_capture_buffer();
         self.publish_after_burst();
         self.out.status.seq += 1;
-        self.hk.last_publish = Instant::now();
+        self.hk.last_publish = self.now();
         self.publish_mount();
         self.out.status_tx.send_replace(self.out.status.clone());
+        #[cfg(test)]
+        crate::power::ntp_test::IN_PUBLISH.with(|c| c.set(false));
     }
 
     /// Status fragment: the keys of the error and of the plate solve message.
@@ -150,7 +154,7 @@ impl Engine {
             ("late", Some(m)) => format!("Switched on {:.0} min after the meridian with no position recorded before it, so there is no flip this time: the mount may already be flipped, and flipping it back would lose the {}. It acts at the next crossing.", -m, self.noun()),
             ("done", _) if resume && self.plan.resume_at.is_some() => format!("Meridian flip done: {}. Resuming the recording in a moment.", self.flip.summary.clone().unwrap_or_default()),
             ("done", _) if self.flip.summary.is_some() => format!("Meridian flip done: {}.", self.flip.summary.clone().unwrap_or_default()),
-            ("recorded" | "waiting", _) if self.flip.auto_not_before.is_some_and(|t| Instant::now() < t) => format!("The mount did not turn over at the flip (try {} of {FLIP_ATTEMPTS}): trying again in {:.0} s.", self.flip.auto_attempts, self.flip.auto_not_before.map_or(0.0, |t| t.saturating_duration_since(Instant::now()).as_secs_f64())),
+            ("recorded" | "waiting", _) if self.flip.auto_not_before.is_some_and(|t| self.now() < t) => format!("The mount did not turn over at the flip (try {} of {FLIP_ATTEMPTS}): trying again in {:.0} s.", self.flip.auto_attempts, self.flip.auto_not_before.map_or(0.0, |t| t.saturating_duration_since(self.now()).as_secs_f64())),
             ("recorded", Some(m)) => {
                 let when = if m + self.flip.auto.flip_min > 0.5 { format!("in {:.0} min", m + self.flip.auto.flip_min) } else { "any moment".to_string() };
                 format!("Meridian flip {when}: position recorded{}.{clock_note}", if resume || matches!(self.capture.job, Job::Capture(_)) { "; the recording pauses and resumes by itself" } else { "" })

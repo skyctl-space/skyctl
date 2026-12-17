@@ -162,11 +162,11 @@ impl Engine {
                 if let Some(t) = a.moves.pop_front() {
                     let f = self.focus.focuser.as_mut().unwrap();
                     match f.dev.move_to(t) {
-                        Ok(()) => { f.target = Some(t); f.state.moving = true; self.focus.last_poll = Instant::now() - Duration::from_secs(10); }
+                        Ok(()) => { f.target = Some(t); f.state.moving = true; self.focus.last_poll = self.now() - Duration::from_secs(10); }
                         Err(e) => { let m = format!("The focuser refused a move: {e}"); self.focus.autofocus = Some(a); self.finish_autofocus("failed", &m); return; }
                     }
                 } else if a.phase == AfPhase::Moving {
-                    a.phase = AfPhase::Settling(Instant::now() + AF_SETTLE);
+                    a.phase = AfPhase::Settling(self.now() + AF_SETTLE);
                     a.message = format!("Point {} of {}: letting the picture settle", a.idx + 1, a.plan.len());
                     changed = true;
                 } else {
@@ -177,7 +177,7 @@ impl Engine {
                     return;
                 }
             }
-            AfPhase::Settling(until) if Instant::now() >= until => {
+            AfPhase::Settling(until) if self.now() >= until => {
                 let f = self.focus.state.as_mut().unwrap();
                 let now = Instant::now();
                 f.burst.clear();
@@ -198,7 +198,7 @@ impl Engine {
                     let pos = self.focus.focuser.as_ref().map_or(a.plan[a.idx], |f| f.state.position);
                     a.points.push([pos as f64, score, err]);
                     a.idx += 1;
-                    a.phase_since = Instant::now();
+                    a.phase_since = self.now();
                     if a.idx < a.plan.len() {
                         a.moves.push_back(a.plan[a.idx]);
                         a.phase = AfPhase::Moving;
@@ -234,7 +234,7 @@ impl Engine {
     pub(super) fn poll_focuser(&mut self) {
         let Some(f) = self.focus.focuser.as_mut() else {
             if self.cam.startup.enabled && self.focus.last_try.elapsed() >= Duration::from_secs(5) {
-                self.focus.last_try = Instant::now();
+                self.focus.last_try = self.now();
                 if let Some((driver, id)) = self.cam.startup.focuser.clone() {
                     if self.open_focuser(&driver, &id).is_ok() { self.publish(); }
                 }

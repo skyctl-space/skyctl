@@ -43,7 +43,7 @@ impl Engine {
             // what light to expect is worked out for the setting in force (see `light_expected`). Starting them again here made a picture
             // that is dark because the Moon covers the Sun look normal at the lower exposure that is set a few seconds before third contact,
             // and the tracker then took the corona for the Sun (found by the exposure-change eclipse test, issue #134).
-            self.sun.last_exposure_change = Instant::now();
+            self.sun.last_exposure_change = self.now();
         }
         if let Some(c) = self.out.status.camera.as_mut().and_then(|c| c.controls.iter_mut().find(|c| c.id == id)) {
             c.value = value.clamp(c.min, c.max);
@@ -55,7 +55,7 @@ impl Engine {
                 if let Some(o) = entry.as_object_mut() {
                     o.insert(id.clone(), json!(value.clamp(cs.controls.iter().find(|c| c.id == id).map_or(f64::MIN, |c| c.min), cs.controls.iter().find(|c| c.id == id).map_or(f64::MAX, |c| c.max))));
                 }
-                self.cam.controls_dirty = Some(Instant::now()); // written to disk a moment later, not per slider tick
+                self.cam.controls_dirty = Some(self.now()); // written to disk a moment later, not per slider tick
             }
         }
         Ok(json!({}))
@@ -149,7 +149,7 @@ impl Engine {
             if let Some(o) = self.cam.controls.entry(key).or_insert_with(|| json!({})).as_object_mut() {
                 o.insert(READ_MODE_KEY.into(), json!(index));
             }
-            self.cam.controls_dirty = Some(Instant::now());
+            self.cam.controls_dirty = Some(self.now());
         }
         self.refresh_roi();
         self.event("read_mode", json!({ "read_mode": index, "name": name }));
@@ -214,12 +214,12 @@ impl Engine {
         if lo > 0 { moves.push_back(lo.saturating_sub(margin)); }
         moves.push_back(plan[0]);
         if self.focus.state.is_none() {
-            let now = Instant::now();
+            let now = self.now();
             self.focus.state = Some(FocusState { started: now, last_scored: now - Duration::from_secs(1), burst_started: now, burst: vec![], live: None, history: vec![], window: None });
             self.out.status.focus = FocusStatus { enabled: true, ..Default::default() };
         }
         self.event("autofocus_start", json!({ "from": pos, "lo": plan[0], "hi": plan[plan.len() - 1], "points": plan.len() }));
-        self.focus.autofocus = Some(AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Moving, moves, points: vec![], t0: 0.0, phase_since: Instant::now(), best: None, message: "Moving to the start of the sweep".into(), bursts: bursts.map_or(AF_BURSTS, |b| (b as usize).clamp(1, 12)) });
+        self.focus.autofocus = Some(AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Moving, moves, points: vec![], t0: 0.0, phase_since: self.now(), best: None, message: "Moving to the start of the sweep".into(), bursts: bursts.map_or(AF_BURSTS, |b| (b as usize).clamp(1, 12)) });
         self.focus.autofocus_result = None;
         self.refresh_focuser_status();
         self.publish();
@@ -246,7 +246,7 @@ impl Engine {
         f.target = Some(target);
         f.state.moving = true;
         self.event("focuser_move", json!({ "from": from, "to": target }));
-        self.focus.last_poll = Instant::now() - Duration::from_secs(10);
+        self.focus.last_poll = self.now() - Duration::from_secs(10);
         self.refresh_focuser_status();
         Ok(json!({ "from": from, "target": target }))
     }
@@ -256,7 +256,7 @@ impl Engine {
         f.dev.halt().map_err(s)?;
         let (target, near) = (f.target.take(), f.state.position);
         self.event("focuser_halt", json!({ "target": target, "position": near }));
-        self.focus.last_poll = Instant::now() - Duration::from_secs(10);
+        self.focus.last_poll = self.now() - Duration::from_secs(10);
         Ok(json!({}))
     }
     pub(super) fn cmd_focuser_settings(&mut self, max_step: Option<u32>, backlash: Option<u32>, reverse: Option<bool>, beep: Option<bool>, position: Option<u32>) -> Reply {
@@ -275,7 +275,7 @@ impl Engine {
             f.dev.set_position(p).map_err(s)?;
             self.event("focuser_zero", json!({ "position": p }));
         }
-        self.focus.last_poll = Instant::now() - Duration::from_secs(10);
+        self.focus.last_poll = self.now() - Duration::from_secs(10);
         self.poll_focuser();
         self.refresh_focuser_status(); // the settings changed even when the position did not
         self.publish();

@@ -78,7 +78,7 @@ impl Engine {
         let was_held = self.sun.held;
         self.sun.held = est.is_some_and(|e| e.predicted && e.since_measured_s > 1.0);
         if self.sun.held != was_held && self.sun.last_event.elapsed() > Duration::from_secs(5) {
-            self.sun.last_event = Instant::now();
+            self.sun.last_event = self.now();
             self.event(if self.sun.held { "sun_predicted" } else { "sun_measured_again" }, json!({ "estimate": est.map(|e| json!({ "x": e.sun.pos.x, "y": e.sun.pos.y, "r": e.sun.radius, "since_measured_s": e.since_measured_s })), "measurement": meas.map(|f| json!({ "x": f.pos.x, "y": f.pos.y, "r": f.radius })) }));
         }
         // The Moon's edge is often out of the frame (a long lens: the disc is bigger than the picture), and the scope is slewed over it:
