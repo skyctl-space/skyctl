@@ -27,6 +27,7 @@ impl Engine {
     /// cleared even when the mount does not take the command: the stop watch then resends it. A lease touches nothing but the pad (a Go to, a
     /// flip, a pulse and a calibration are refused while the pad moves, and have no lease).
     pub(super) fn step_pad_lease(&mut self) {
+        if self.sync_quiet() { return; } // a lease that runs out in the window sends its stop right after it (the next turn)
         let now = self.now();
         for axis_no in 0..2 {
             let Some((deadline, lease_ms)) = self.pad.lease[axis_no] else { continue };
@@ -129,6 +130,9 @@ impl Engine {
     }
 
     pub(super) fn poll_mount(&mut self) {
+        // the 400 ms after a sync: nothing asks the mount anything (a position read now would be the old model with a fresh time, the stop watch and the
+        // driver's pulse watch may send, the automatic site and time sync writes). One rule for all of them.
+        if self.sync_quiet() { return; }
         self.check_link();
         self.persist_mount_rate();
         self.maybe_learn_pointing();
@@ -280,7 +284,7 @@ impl Engine {
             self.event("mount_slew_finished", json!({}));
         }
         if old.tracking.is_some() && st.tracking.is_some() && old.tracking != st.tracking {
-            self.event("mount_tracking_changed", json!({ "tracking": st.tracking, "ours": self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing }));
+            self.event("mount_tracking_changed", json!({ "tracking": st.tracking, "ours": self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulse.running() }));
         }
         if old.at_home.is_some() && st.at_home.is_some() && old.at_home != st.at_home {
             self.event("mount_home_changed", json!({ "at_home": st.at_home }));

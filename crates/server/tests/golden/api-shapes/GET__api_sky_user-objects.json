@@ -1,0 +1,14 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/sky/user-objects",
+  "route": "GET /api/sky/user-objects",
+  "shape": {
+    "damaged": [],
+    "limits": {
+      "max_objects": "int"
+    },
+    "objects": [],
+    "rev": "int"
+  },
+  "status": 200
+}

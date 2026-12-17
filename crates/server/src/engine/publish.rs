@@ -226,6 +226,7 @@ impl Engine {
             from_dec_deg: g.from.map(|f| f.1),
             distance_deg: self.mnt.pointing.map(|((ra, dec), _)| skyctl_tracking::solar::angular_separation_deg(ra, dec, g.to.0, g.to.1)),
             attempt: g.attempt,
+            name: g.name.clone(),
         });
     }
 

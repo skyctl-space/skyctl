@@ -19,12 +19,17 @@ pub(super) enum MotionOwner {
     Flip,
     Calibration,
     GuidePulse,
-    /// The settling time after a guide pulse (`guide.pulse_settle_until`).
+    /// The settling time after a guide pulse (`guide.pulse`).
     Settling,
     /// The 10 s after a stop of ours (`mnt.own_stop_until`).
     OwnStopWindow,
     StopConfirming,
     ReportsSlewing,
+    /// The guider runs (pulses are coming) and the automatic flip may start a flip by itself: things of ours that will move the mount without being asked.
+    Guiding,
+    AutoFlip,
+    /// A held pad axis has a lease that will send its stop.
+    PadLease,
 }
 
 /// The facts the owners are computed from (what the engine keeps); a plain value so that a test can run every combination.
@@ -40,6 +45,9 @@ pub(super) struct MotionFacts {
     pub own_stop_window: bool,
     pub stop_armed: bool,
     pub slewing: bool,
+    pub guiding: bool,
+    pub auto_flip: bool,
+    pub pad_lease: bool,
 }
 
 /// Every owner that is active now (a Go to and a pad hold can both be, in a test or a race: the predicates are about the set).
@@ -53,6 +61,7 @@ impl MotionOwners {
             (f.pad_window, MotionOwner::Pad), (f.pad_held, MotionOwner::PadHeld), (f.goto, MotionOwner::Goto), (f.flip, MotionOwner::Flip),
             (f.calibrating, MotionOwner::Calibration), (f.pulsing, MotionOwner::GuidePulse), (f.settling, MotionOwner::Settling),
             (f.own_stop_window, MotionOwner::OwnStopWindow), (f.stop_armed, MotionOwner::StopConfirming), (f.slewing, MotionOwner::ReportsSlewing),
+            (f.guiding, MotionOwner::Guiding), (f.auto_flip, MotionOwner::AutoFlip), (f.pad_lease, MotionOwner::PadLease),
         ] {
             if on { s.0 |= 1 << o as u16; }
         }
@@ -84,6 +93,12 @@ impl MotionOwners {
         use MotionOwner::*;
         self.voids_stop_confirmation() || self.any(&[Settling, Pad, PadHeld])
     }
+    /// Something of ours is about to move the mount without being asked (a Go to, a flip, the automatic flip, the guider, a pad window or a held axis's
+    /// lease): a parked sync read-back is finished first (`settle_sync_readback`).
+    pub(super) fn may_move_by_itself(self) -> bool {
+        use MotionOwner::*;
+        self.any(&[Goto, Flip, AutoFlip, Guiding, Pad, PadLease])
+    }
     /// The position read while this holds says nothing about where the mount stopped (`read_mount_pointing`).
     pub(super) fn pointing_read_is_moving(self) -> bool {
         use MotionOwner::*;
@@ -100,11 +115,14 @@ impl Engine {
             goto: self.goto.state.is_some(),
             flip: self.flip.state.is_some(),
             calibrating: matches!(self.guide.state, GuideState::Calibrating(_)),
-            pulsing: self.guide.pulsing,
-            settling: now < self.guide.pulse_settle_until,
+            pulsing: self.guide.pulse.running(),
+            settling: self.guide.pulse.settling(now),
             own_stop_window: self.mnt.own_stop_until.is_some_and(|u| now < u),
             stop_armed: self.pad.stop_watch.is_armed(),
             slewing: self.mnt.state.slewing == Some(true),
+            guiding: !matches!(self.guide.state, GuideState::Off),
+            auto_flip: self.flip.auto.enabled || self.flip.resume_after_flip.is_some(),
+            pad_lease: self.pad.lease.iter().any(|l| l.is_some()),
         }
     }
     pub(super) fn motion_owners(&self, now: Instant) -> MotionOwners { MotionOwners::from_facts(self.motion_facts(now)) }
@@ -116,13 +134,13 @@ mod tests {
 
     fn facts(bits: u32) -> MotionFacts {
         let b = |i: u32| bits & (1 << i) != 0;
-        MotionFacts { pad_window: b(0), pad_held: b(1), goto: b(2), flip: b(3), calibrating: b(4), pulsing: b(5), settling: b(6), own_stop_window: b(7), stop_armed: b(8), slewing: b(9) }
+        MotionFacts { pad_window: b(0), pad_held: b(1), goto: b(2), flip: b(3), calibrating: b(4), pulsing: b(5), settling: b(6), own_stop_window: b(7), stop_armed: b(8), slewing: b(9), guiding: b(10), auto_flip: b(11), pad_lease: b(12) }
     }
 
-    /// Every combination of the ten facts (1024), each predicate against the expression it replaced, copied here as the oracle.
+    /// Every combination of the thirteen facts (8192), each predicate against the expression it replaced, copied here as the oracle.
     #[test]
     fn each_motion_predicate_equals_the_expression_it_replaced_over_every_combination() {
-        for bits in 0..1024u32 {
+        for bits in 0..8192u32 {
             let f = facts(bits);
             let o = MotionOwners::from_facts(f);
             // mount.rs step_pad_lease
@@ -138,6 +156,8 @@ mod tests {
             // mount.rs read_mount_pointing: `moving_now` (`pad` there is the held axes or the window)
             let pad = f.pad_held || f.pad_window;
             assert_eq!(o.pointing_read_is_moving(), f.slewing || pad || f.goto || f.flip || f.pulsing || f.settling || f.stop_armed, "pointing_read_is_moving {f:?}");
+            // engine.rs `mount_may_move_by_itself` (the held-branch expression: a Go to, a flip, the automatic flip, guiding of any kind, the pad window or a lease)
+            assert_eq!(o.may_move_by_itself(), f.goto || f.flip || f.auto_flip || f.guiding || f.pad_window || f.pad_lease, "may_move_by_itself {f:?}");
             assert_eq!(o.has(MotionOwner::Idle), bits == 0);
         }
     }
