@@ -484,7 +484,7 @@ impl Engine {
         let (q, ctx) = (self.guide_quality(), self.guide_mount_context());
         self.event("guiding_start", json!({ "target": [pos.x, pos.y], "centred": center, "quality": q, "mount": ctx,
             "calibration": self.guide.calibration.map(|c| json!({ "primary_dir": [c.primary_dir.x, c.primary_dir.y], "secondary_dir": [c.secondary_dir.x, c.secondary_dir.y], "rate": c.rate })) }));
-        self.guide.state = GuideState::Guiding(Guider::new(pos, self.guide.calibration.unwrap(), self.effective_guide_params()));
+        self.guide.state = GuideState::Guiding(SolarGuider::boxed(pos, self.guide.calibration.unwrap(), self.effective_guide_params()));
         self.guide.centring = center;
         self.guide.held_since = None;
         self.guide.forced = false;

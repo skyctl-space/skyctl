@@ -284,7 +284,7 @@ impl Engine {
             self.event("mount_slew_finished", json!({}));
         }
         if old.tracking.is_some() && st.tracking.is_some() && old.tracking != st.tracking {
-            self.event("mount_tracking_changed", json!({ "tracking": st.tracking, "ours": self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing }));
+            self.event("mount_tracking_changed", json!({ "tracking": st.tracking, "ours": self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulse.running() }));
         }
         if old.at_home.is_some() && st.at_home.is_some() && old.at_home != st.at_home {
             self.event("mount_home_changed", json!({ "at_home": st.at_home }));

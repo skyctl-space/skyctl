@@ -19,7 +19,7 @@ pub(super) enum MotionOwner {
     Flip,
     Calibration,
     GuidePulse,
-    /// The settling time after a guide pulse (`guide.pulse_settle_until`).
+    /// The settling time after a guide pulse (`guide.pulse`).
     Settling,
     /// The 10 s after a stop of ours (`mnt.own_stop_until`).
     OwnStopWindow,
@@ -115,8 +115,8 @@ impl Engine {
             goto: self.goto.state.is_some(),
             flip: self.flip.state.is_some(),
             calibrating: matches!(self.guide.state, GuideState::Calibrating(_)),
-            pulsing: self.guide.pulsing,
-            settling: now < self.guide.pulse_settle_until,
+            pulsing: self.guide.pulse.running(),
+            settling: self.guide.pulse.settling(now),
             own_stop_window: self.mnt.own_stop_until.is_some_and(|u| now < u),
             stop_armed: self.pad.stop_watch.is_armed(),
             slewing: self.mnt.state.slewing == Some(true),
