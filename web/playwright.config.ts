@@ -1,3 +1,4 @@
+import { SKYVIEW_VERSION } from './e2e/skyview-version'
 import { defineConfig, devices } from '@playwright/test'
 
 // Runs against the real server binary with the simulated camera and mount (never touches hardware).
@@ -12,9 +13,10 @@ const securedPorts = { phone: Number(port) + 1, desktop: Number(port) + 2 }
 // the Remote access tests (remote.spec.ts) have servers of their own too: a password, and a stand-in `tailscale` first on the PATH (web/e2e/fixtures/fake-tailscale/)
 const remotePorts = { phone: Number(port) + 3, desktop: Number(port) + 4 }
 const remoteCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p ${dir}/ts/bin && FAKE_TS_STATE="$PWD/${dir}/ts" PATH="$PWD/${dir}/ts/bin:$PWD/e2e/fixtures/fake-tailscale/bin:$PATH" SKYCTL_REMOTE_BIND=off SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
+// the box serves the stand-in skyview component under the pinned version, as the package would
 // the deep-sky preview (deepsky.spec.ts) is switched on by a variable, so it has a server of its own
 const deepSkyPort = Number(port) + 5
-const serverCommand = (p: number, dir: string, reminder = true) => `rm -rf ${dir} && ${reminder ? '' : 'SKYCTL_TEST_NO_REMINDER=1 '}SKYCTL_SKYVIEW_DIR="$PWD/e2e/fixtures/skyview" SKYCTL_TEST_ROUTES=1 SKYCTL_POWER_OFF_DRY_RUN=1 SKYCTL_POWER_OFF_COUNTDOWN_S=4 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
+const serverCommand = (p: number, dir: string, reminder = true) => `rm -rf ${dir} && mkdir -p ${dir}/skyview && cp -R e2e/fixtures/skyview/stand-in ${dir}/skyview/${SKYVIEW_VERSION} && ${reminder ? '' : 'SKYCTL_TEST_NO_REMINDER=1 '}SKYCTL_SKYVIEW_DIR="$PWD/${dir}/skyview" SKYCTL_TEST_ROUTES=1 SKYCTL_POWER_OFF_DRY_RUN=1 SKYCTL_POWER_OFF_COUNTDOWN_S=4 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
 export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/global-setup.ts',

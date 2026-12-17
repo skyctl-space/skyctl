@@ -43,9 +43,10 @@ PY
 (cd "$T/rel" && for f in skyview-artifact.json "skyview-$V.tgz"; do echo "$(sha "$f")  $f"; done > SHA256SUMS)
 
 export SKYCTL_SKYVIEW_CACHE="$T/cache"
-# 1. the committed manifest: placeholders are refused with exit 3 (and nothing is fetched)
-expect "the committed manifest is refused while it holds placeholder pins" 3 scripts/fetch-skyview.sh
-grep -q '"released": false' vendor/skyview-manifest.json && ok "the committed manifest says released: false" || bad "the committed manifest is pinned: then this test must change with it"
+# 1. the committed manifest is pinned (real hashes, no placeholder), and a manifest with placeholders is refused with exit 3 (nothing is fetched)
+grep -q '"released": true' vendor/skyview-manifest.json && ! grep -q '"sha256": "UNPINNED"' vendor/skyview-manifest.json && ok "the committed manifest is pinned" || bad "the committed manifest holds placeholder pins"
+sed 's/"released": true/"released": false/' vendor/skyview-manifest.json > "$T/unpinned.json"
+SKYCTL_SKYVIEW_MANIFEST="$T/unpinned.json" expect "a manifest with placeholder pins is refused" 3 scripts/fetch-skyview.sh
 
 # 2. update-skyview-pin.sh writes a manifest from the release
 export SKYCTL_SKYVIEW_MANIFEST="$T/manifest.json"
