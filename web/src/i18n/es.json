@@ -3757,5 +3757,13 @@
   "sky.tonight.alt": "{alt}° de altura",
   "sky.tonight.hours": "{hours} h de oscuridad",
   "sky.tonight.moon_near": "La Luna está a {sep}° y sobre el horizonte: borra el objeto",
-  "sky.tonight.too_low": "Nunca sube lo bastante en la oscuridad esta noche"
+  "sky.tonight.too_low": "Nunca sube lo bastante en la oscuridad esta noche",
+  "aimtab.goto_speed_title": "Velocidad máxima del Go to",
+  "aimtab.goto_speed_own": "La velocidad propia de la placa",
+  "aimtab.goto_speed_x": "{x}x sidéreo",
+  "aimtab.goto_speed_none": "No disponible",
+  "aimtab.goto_speed_default": "predeterminada",
+  "aimtab.goto_speed_no": "Esta montura fija ella misma la velocidad de su Go to.",
+  "aimtab.goto_speed_classic": "El conjunto de comandos antiguo de esta placa no tiene un ajuste de velocidad del Go to que SkyCtl use: su Go to va a la velocidad fija de la placa.",
+  "aimtab.goto_speed_hint": "La velocidad máxima de la montura durante un Go to o un envío a casa, como múltiplo de la velocidad sidérea. Un Go to ya en marcha no cambia. Aún no probado en una montura real: tenga la mano en el interruptor para el primer Go to."
 }

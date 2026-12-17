@@ -22,6 +22,15 @@ Everything below was built and tested on the simulators; each item needs the rea
 - [ ] The mount's epoch: read `offset_arcmin` and `offset_arcmin_if_mount_is_j2000` from the `plate_solve` events of two or three solves; the small one is the mount's epoch
 - [ ] *Sync* after a solve changes the iOptron HAE69C's model (the next Go to to the Moon lands closer); *Sync and go to the Moon*
 
+## Sky-Watcher Go to top speed (issue #678; mock board only, NEVER run on a real mount)
+
+**The open question, first for Phil:** the advanced set's Go to (`:Xn04`) carries a 64-bit speed after the 32-bit target. SkyCtl used to send 0 (the board's own top: measured 7.5 degrees per second, about 1800x, on the Wave 150i). It now sends the setting (default 400x on mount type `45`, from 16x up to that cap) in the SAME unit as the velocity of `:Xn02` (steps per 1024 s in classic counts times the resolution factor), because that is how Green Swamp Server's `AxisSlewTo_Advanced` is documented to take it. Nothing in this repository proves it: no board has been sent a Go to speed. The classic set is unchanged (its `GOTO_PRESET_HIGH` speed was never measured, and nothing here supports a slower preset).
+
+- [ ] With a hand on the power switch, the mount at home with no tube (or the tube and counterweight clear of the pier), Aim tab > *Go to top speed* at 64x first: Go to a target 30 degrees away; record `:X?0003` at 1 s from `/api/debug/mount` (`mount.jsonl`) and compute degrees per second per axis. Expected 64x: 0.27 degrees per second per axis. If it runs much faster than the setting (the unit is wrong), cut the power at once and report the number; do not try a higher setting.
+- [ ] Then 400x (the default): expected 1.67 degrees per second; a Go to 90 degrees away; how long it takes to stop (the pad took about 1.3 s at 800x).
+- [ ] At 400x compare with the old behaviour (1800x): does the board accept a speed at all, and does a speed above the setting ever show?
+- [ ] Does Send home use the same speed (it does in the driver)?
+
 ## ZWO AM3 guide move that does not end (2026-12-15, PR #546)
 
 - [ ] Watch the journal for `guide_pulse_stuck` in a session: does the second stop series end the move (`ended_by`), and is the fourth digit after `GM` in `:GU#` really the guide flag?

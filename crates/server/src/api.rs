@@ -175,6 +175,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/site/handshake", post(crate::sitehandshake::handshake))
         .route("/api/site/handshake/check", post(crate::sitehandshake::check))
         .route("/api/mount/auto-site-time", put(|s, Json(b): Json<AutoSiteBody>| async move { run(s, Command::SetAutoSiteSync { enabled: b.enabled }).await }))
+        .route("/api/mount/goto-speed", put(|s, Json(b): Json<GotoSpeedBody>| async move { run(s, Command::SetGotoSpeed { x: b.x }).await }))
         .route("/api/mount/sync-site-time", post(|s| run(s, Command::SyncSiteTime)))
         .route("/api/tracking/start", post(tracking_start))
         .route("/api/tracking/stop", post(|s| run(s, Command::StopTracking)))
@@ -1301,6 +1302,9 @@ async fn tags_put(s: State<AppState>, Json(b): Json<TagBody>) -> Res {
 
 #[derive(Deserialize)]
 struct AutoSiteBody { enabled: bool }
+
+#[derive(Deserialize)]
+struct GotoSpeedBody { x: f64 }
 
 #[derive(Deserialize)]
 struct ProfileBody { id: String }

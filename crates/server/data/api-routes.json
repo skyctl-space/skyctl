@@ -470,6 +470,13 @@
   "description": "Mount: auto site time. Body: `{\"enabled\"}`: whether the Pi sends its site and time by itself once after connecting when they differ, or always to a mount that can take them but cannot report them (a Sky-Watcher board) (default on; `status.mount.auto_sync_site_time`)"
  },
  {
+  "method": "PUT",
+  "path": "/api/mount/goto-speed",
+  "tag": "settings",
+  "summary": "Sets the Go to top speed of a mount that has the setting (Sky-Watcher), as a multiple of sidereal.",
+  "description": "Mount: Go to top speed. Body: `{\"x\"}`, a multiple of sidereal (0 is the board's own top speed, allowed only where that is the board's default); refused above the board's cap (400 on a Wave 150i, 800 elsewhere) or below 16; kept for this model of mount and given to it again on connecting (`status.mount.goto_speed`: `x`, `default`, `max`, `applies`). Moves nothing, and a Go to already running is not changed. Sent as the speed argument of the advanced set's Go to; the classic set does not use it (`applies` false)"
+ },
+ {
   "method": "POST",
   "path": "/api/mount/sync-site-time",
   "tag": "session",
