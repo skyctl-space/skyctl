@@ -207,6 +207,7 @@ impl Engine {
         let mut retry = false;
         let mut gave_up = false;
         let dec_pier = self.mnt.mount.dec_guide_follows_pier();
+        self.forget_search_radius();
         if let Some(f) = self.flip.state.take() {
             let total = f.started.elapsed().as_secs_f64();
             let turned = f.turned.or(f.centre.map(|c| (c.1, "the picture")));
@@ -309,6 +310,16 @@ impl Engine {
         }
     }
 
+    /// A look of a search can show only a sliver of limb, whose free fit has any radius (341 or 430 px for a 298 px disc). Learned, it stays the radius to
+    /// expect once the search has found the target, and the whole disc is then taken for an occulted one and never fitted again. So what was learned during
+    /// a search is forgotten when it ends; the looks themselves go on using it.
+    pub(super) fn forget_search_radius(&mut self) {
+        let Some(before) = self.flip.radius_before_search.take() else { return };
+        self.sun.measured_radius = before;
+        self.sun.radius_samples.clear();
+        self.sun.radius_agree = 0;
+    }
+
     /// Follows a flip assist: slew, solar tracking back on, then centre the Sun at its pre-flip place.
     pub(super) fn step_flip(&mut self) {
         let dec_pier = self.mnt.mount.dec_guide_follows_pier();
@@ -379,6 +390,7 @@ impl Engine {
                         if f.searched.is_none() && since.elapsed() >= Duration::from_secs(FLIP_SEARCH_AFTER_S) {
                             let (steps, step_deg, reach_deg) = plan_inputs.unwrap_or_else(|| (Vec::new(), 0.0, 0.0));
                             let n = steps.len();
+                            self.flip.radius_before_search = Some(self.sun.measured_radius);
                             f.searched = Some(json!({ "looks": 0, "of": n, "found": null }));
                             f.search = Some(FlipSearch { steps, i: None, slewing: false, moved: false, since: Instant::now(), seen_since: None, state_errors: 0, started: Instant::now(), dark_since: None, giving_up: None, floor: None, look_max: 0.0, evidence: Vec::new(), sighted: false, step_deg, reach_deg });
                             f.phase = "searching";
@@ -522,6 +534,7 @@ impl Engine {
                                 f.phase = "settling";
                                 f.slew_done_at = Some(Instant::now() - Duration::from_secs(6)); // already settled
                                 self.event("flip_search_found", json!({ "look": i + 1, "of": n, "dra_deg": dra, "ddec_deg": ddec }));
+                                self.forget_search_radius();
                                 return;
                             }
                         } else {
