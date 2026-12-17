@@ -1,6 +1,6 @@
 # The sky: search and the object card
 
-**What it does in this version.** You look an object up by name or number and the card tells you what it is and when it is up. **Go to…** on the card sends the mount there, after a question that moves nothing and a confirmation you read first. The sky map comes in a later version.
+**What it does in this version.** You look an object up by name or number and the card tells you what it is and when it is up. **Go to…** on the card sends the mount there, after a question that moves nothing and a confirmation you read first. The sky map comes in a later version. Your lists and your own objects are in the sheet (below).
 
 ## Opening it and leaving it
 
@@ -25,6 +25,19 @@ If the box would refuse (no mount, the mount is parked, the clock is not set, th
 **Within 15 degrees of the Sun while it is up** the head says so ("M 33 is 11° from the Sun") and the red button stays asleep until you tick **A solar filter covers the telescope and the finder. Allow this one move.** The tick asks the box for a permission that is good for 60 seconds, counted down on the screen, for this one move, and never saved. When it ends the tick clears and the button greys; tick again to ask again.
 
 The button on the card is greyed, with its reason under it, when no mount is connected, the mount is parked, a recording is running, a Go to is already moving, no site is set, or the object is below the horizon (and when it rises). An object the box does not know (for example one of your own that does not exist yet) says so in words.
+
+## My lists and my own objects
+
+The sheet opens on two tabs: **Searched before** and **My lists**. A list is yours, ordered, and kept on the box (not on the capture drive), so every phone and computer that opens the box sees the same lists.
+
+- **Make a list:** **My lists**, **New list**, a name, **Create**. Rename or delete it with the pencil and the cross at the top of the list. Delete asks first, and then offers **Undo** for ten seconds that brings the same list back.
+- **Add an object:** open its card and tap **Add to list**, then choose a list or **New list**. The answer names the list (**M 33 added to Autumn galaxies**) and has **Undo**. An object is in a list once.
+- **Order and notes:** every row has **up** and **down** buttons (there is no dragging), a pencil for a short note, and a cross that takes it out of the list. The row itself opens the object's card.
+- **Your own objects:** **Add an object by coordinates** takes a name and a J2000 position. The right ascension is hours, minutes and seconds, or degrees if you switch (each box says its unit); the declination has a sign, degrees, arcminutes and arcseconds. The box reads the position back under the fields so you can check it, and it says in words what is out of range. An object of your own is marked **Your own object** on its card; when its name is the same as a catalogue object it says so, and a search lists the catalogue's first.
+- **Go to from a list:** a row only opens the object's card. Moving the mount is always the card's **Go to…**, with the same question and the same confirmation as anywhere else (the same component); nothing in a list moves the mount by itself.
+- **Changed elsewhere:** if another phone or computer saved the same list after you opened it, the sheet says **This list was changed elsewhere** and does not overwrite anything. **Load their version** drops your last change; **Keep mine** saves yours over theirs. Too many changes in a second say so and try again; a list that cannot be read is a quiet line, and the lists that can be read are shown.
+
+*Tried on the simulators only; not on a phone in the dark or with gloves.*
 
 ## While the mount moves
 
