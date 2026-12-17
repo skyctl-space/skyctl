@@ -4,6 +4,7 @@ import { closeCard, openCard, useCard } from '../pictureCard'
 import { ErrorLine, useAction } from './ui'
 import { PictureCard } from './PictureCard'
 import { GoToSun } from './AimTab'
+import { SkyEntry } from '../sky/SkyEntry'
 import { t as tx } from '../i18n'
 
 const hms = (h: number) => { const t = Math.round(h * 3600); return `${Math.floor(t / 3600)}h ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}m ${String(t % 60).padStart(2, '0')}s` }
@@ -12,7 +13,7 @@ const dist = (deg: number) => (deg < 1 ? `${(deg * 60).toFixed(1)}′` : `${deg.
 const pos = (ra: number, dec: number) => `${hms(ra)}   ${dms(dec)}`
 
 /** Angle between two equatorial positions, in degrees. */
-function separation(ra1: number, dec1: number, ra2: number, dec2: number) {
+export function separation(ra1: number, dec1: number, ra2: number, dec2: number) {
   const r = Math.PI / 180
   const a1 = ra1 * 15 * r, a2 = ra2 * 15 * r, d1 = dec1 * r, d2 = dec2 * r
   const c = Math.sin(d1) * Math.sin(d2) + Math.cos(d1) * Math.cos(d2) * Math.cos(a1 - a2)
@@ -63,8 +64,9 @@ export function GotoCard({ status, openMore }: { status: Status | null; openMore
           <>
             <GoToSun status={status} disabled={status.mount.park === 'parked' || status.mount.park === 'parking'} openMore={openMore && ((f) => { closeIt(); openMore(f) })} />
             <p className="hint-text" role="status">{tx('gotocard.where_it_is_going_how')}</p>
+            <SkyEntry />
           </>
-        ) : <p className="hint-text" role="status">{tx('gotocard.connect_the_mount_first_aim')}</p>
+        ) : <><p className="hint-text" role="status">{tx('gotocard.connect_the_mount_first_aim')}</p><SkyEntry /></>
       ) : (
         <>
           <dl className="goto-rows">

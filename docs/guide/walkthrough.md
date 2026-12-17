@@ -11,7 +11,7 @@ The **?** button in the header opens the guides: short tours that light up the c
 - **Many recordings and stacking**: Capture a video, Many recordings, Calibrated data
 - **Stars and plate solving**: Capture a video, Point and follow, Stars and plate solving
 - **An eclipse**: Capture a video, Point and follow, Hands-off, An eclipse
-- **Show me everything**: Capture a video, A sharper, cleaner picture, Point and follow, Hands-off, Many recordings, Calibrated data, Optics in depth, HDR and prominences, Moon and planets, Stars and plate solving, An eclipse
+- **Show me everything**: Capture a video, A sharper, cleaner picture, Point and follow, Hands-off, Many recordings, Calibrated data, Optics in depth, HDR and prominences, Moon and planets, Stars and plate solving, An eclipse, The sky
 
 ## 1. Capture a video
 
@@ -126,4 +126,10 @@ How the app handles an eclipse of the Sun, and the trace to keep for afterwards.
 1. **Eclipse mode.** In Auto the app fits the Moon across the Sun and draws it once three fits agree, and a chip on the picture says what it believes and why. Off never does; Force draws from the first fit (a filter, a partial Moon, a test). See eclipse mode.
 2. **Keep the trace.** When an eclipse becomes possible the app starts an eclipse trace by itself: what it saw and believed, once a second, with pictures. Keep it after the eclipse and send it if anything looked wrong. It needs the site and the clock to be right.
 3. **Rehearse.** Practise before the day: with the simulated solar camera open, a rehearsal plays a Moon across the simulated Sun through the real tracker and Moon model, at the pace of a real eclipse or faster. Try a shallow partial one: it is the hardest to see.
+
+## 12. The sky
+
+Find a star, a galaxy or a planet by name and see when it is up. Needs a mount (to see the row).
+
+1. **Search the sky.** This row opens the sky: a full-screen sheet with a search box. Type a name or a number (M 31, NGC 224, Vega, Jupiter), tap a result and the card says what it is, when it is highest and how far the Moon is. Going to an object from there comes in a later version; if the mount moves, the sheet keeps a big red Stop at the bottom. ‹ Camera at the top left always takes you back.
 
