@@ -36,3 +36,14 @@ The eclipse support computes the Sun from **VSOP87** (Bretagnon P., Francou G., 
 ## qrcode-generator (MIT)
 
 <https://github.com/kazuhikoarase/qrcode-generator> — Copyright (c) 2009 Kazuhiko Arase. Used in the web page (`web/src/access/QrCode.tsx`) to draw the pairing QR code in the browser: the address and its secret are never sent to a service. "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
+
+## Sky data (the pack in `/opt/skyctl/sky/pack`, ADR 0072)
+
+The code is MIT; the sky data keeps its own licences, one file each, with the licence texts beside the files (`/opt/skyctl/sky/pack/licenses/`, from skyview's pack, pinned by `vendor/sky-pack-manifest.json`). **The star files are for non-commercial use.**
+
+- Deep-sky objects: OpenNGC (<https://github.com/mattiaverga/OpenNGC>), CC BY-SA 4.0. The file `objects.svo` is a conversion of that data and stays CC BY-SA 4.0.
+- Stars: ESA, the Hipparcos Catalogue (1997) and the Tycho-2 Catalogue (Hog et al. 2000), CC BY-NC 3.0 IGO. "Credit: ESA".
+- Names of stars: the IAU Working Group on Star Names, CC BY 4.0.
+- Constellation figures: d3-celestial, BSD-3-Clause.
+
+The positions of the Sun, the Moon and the planets, and the sky maths (`crates/sky`), are SkyCtl's own and MIT.

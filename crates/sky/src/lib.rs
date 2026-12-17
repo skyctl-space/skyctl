@@ -5,14 +5,19 @@
 //! longitude in degrees EAST positive, time as Unix seconds UTC (leap seconds not counted), altitudes geometric (no refraction).
 
 pub mod apparent;
+pub mod catalogue;
 pub mod curve;
 pub mod events;
 pub mod horizon;
 pub mod nutation;
+pub mod pack;
+pub mod setup;
 pub mod separation;
 pub mod target;
+pub mod testpack;
 pub mod time;
 pub mod twilight;
+pub mod visibility;
 
 pub use apparent::{apparent_place, Epoch};
 pub use curve::altitude_curve;
