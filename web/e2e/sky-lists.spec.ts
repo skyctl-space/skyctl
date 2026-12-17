@@ -191,6 +191,9 @@ test.describe('Sky lists', () => {
     await expect(page.getByText('Degrees run from 0 up to 360.')).toBeVisible()
     await page.getByLabel('Right ascension in degrees').fill('49.5')
     await page.getByLabel('Declination degrees').fill('18')
+    // the unit has room of its own inside each box: it starts where the text ends
+    await page.setViewportSize({ width: 320, height: 640 })
+    expect(await page.locator('.sky-nbox input').evaluateAll((es) => es.filter((e) => e.getBoundingClientRect().right - parseFloat(getComputedStyle(e).paddingRight) > e.nextElementSibling!.getBoundingClientRect().left + 0.5).length)).toBe(0)
     await page.getByTestId('sky-obj-save').click()
     await expect.poll(async () => (await (await page.request.get('/api/sky/user-objects')).json()).objects.length).toBe(2)
   })
