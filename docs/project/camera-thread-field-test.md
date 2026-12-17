@@ -45,6 +45,13 @@ Done on the simulators (the field test is the other half):
 | A camera that hangs in `capture`: the engine heartbeat stays young, `MountStop` is answered, a camera call fails at once, `stalled_s` rises, the stall is told once, and when the camera returns the stall clears and pictures go on | holds (`a_hung_camera_stalls_the_camera_and_not_the_engine`) |
 | A camera stuck longer than a camera may stay silent (twice the exposure and ten seconds) | is failed like one that stopped answering, without waiting for the stuck thread (`a_camera_stuck_for_good_is_failed_like_one_that_stopped_answering`) |
 
+**Tests that do not run with the switch on** (the second CI run, `SKYCTL_CAMERA_THREAD=1`): the refusal matrix (`refusals_*`, 14 tests). Its goldens hold the answers of one ordering. The Sync row
+depends on how far the simulated sky (15 px a second) has drifted when it is asked, which depends on how long the earlier rows took, so it answers `ok`, "the Sun is N px from the middle" or "tracked
+across the meridian" by timing; and a command sent right after the first picture finds `last_frame` saved on one thread and not yet on the other (`no frame received yet`, the tests that already retry
+on that message are unaffected). This is the accepted ordering change of section 1 seen from the tests, not a recorded-frame difference; they run in the default mode, with their goldens untouched.
+`eclipse_tests::a_sync_on_the_middle_of_the_picture...` had the same assumption (the picture's size is known only from the first frame): it now waits for the first picture, in both modes.
+Found by running the suite once with the switch on (the others of that run that failed, `flip_search_*`, `calibration_return_*`, passed alone: load, issue #599).
+
 Not measured on a simulator (no meaning without a real USB camera and the real SDKs): frames per second within 3 percent, CPU, the effect of the extra thread hop at 100+ fps, vendor SDK thread
 affinity. Those are the field test.
 
