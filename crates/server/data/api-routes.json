@@ -1097,8 +1097,8 @@
   "path": "/sky/*rest",
   "tag": "read",
   "public": true,
-  "summary": "The skyview component's files (wasm, JS, font, licence texts), read-only, under /sky/skyview/<version>/<file>.",
-  "description": "Static files of the package (`/opt/skyctl/sky/skyview/<version>/`, pinned by sha256 in `vendor/skyview-manifest.json`): `skyview_wasm_bg.wasm` (`application/wasm`), `skyview_wasm.js`, `sky-view.js`, `sky-view.d.ts`, `DejaVuSansMono.ttf` and the licence texts. The version is in the path, so a file is served with `Cache-Control: public, max-age=31536000, immutable`; `X-Content-Type-Options: nosniff` and the page's Content-Security-Policy are on every answer. Nothing else is served under `/sky/`: any other path, an unknown version, a name with a dot at the front or a slash, a link or a folder is `404`. Not JSON."
+  "summary": "The map's files, read-only: /sky/skyview/<version>/<file> and /sky/pack/<pack_version>/<file>.",
+  "description": "Static files of the package (`/opt/skyctl/sky/skyview/<version>/`, pinned by sha256 in `vendor/skyview-manifest.json`): `skyview_wasm_bg.wasm` (`application/wasm`), `skyview_wasm.js`, `sky-view.js`, `sky-view.d.ts`, `DejaVuSansMono.ttf` and the licence texts. The version is in the path, so a file is served with `Cache-Control: public, max-age=31536000, immutable`; `X-Content-Type-Options: nosniff` and the page's Content-Security-Policy are on every answer. `/sky/pack/<pack_version>/<file>` (and `.../licenses/<file>`) is the data pack the box reads for its own sky routes, served to the map: only the version the pack's `manifest.json` names and only a file it lists (or the manifest) are answered, with the same caching and headers. Nothing else is served under `/sky/`: any other path, an unknown version, a name with a dot at the front or a slash, a link or a folder is `404`. Not JSON."
  },
  {
   "method": "GET",

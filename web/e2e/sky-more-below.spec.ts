@@ -23,7 +23,7 @@ test('the card says that it goes on below, until its end is reached', async ({ p
   await expect(card).not.toHaveAttribute('data-more', '')
   await card.evaluate((e) => { e.scrollTop = 0 })
   await expect(card).toHaveAttribute('data-more', '')
-  // a screen tall enough for all of it says nothing
-  await page.setViewportSize({ width: 390, height: 1600 })
+  // a screen tall enough for all of it says nothing (with the map over it the card has only half of the sheet, so this is very tall: Linux fonts run longer)
+  await page.setViewportSize({ width: 390, height: 2600 })
   await expect(card).not.toHaveAttribute('data-more', '')
 })

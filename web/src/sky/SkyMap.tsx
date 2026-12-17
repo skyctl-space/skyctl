@@ -1,0 +1,231 @@
+import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react'
+import type { Status } from '../api'
+import { t } from '../i18n'
+import { bodiesFrom, boxNow, centreAltAz, centreFor, Covered, LayerDef, lstDeg, julianDay, mountPoint, skyTheme, suggestion } from './mapLogic'
+import { loadSkyview, Located } from './skyviewAssets'
+
+/**
+ * The map in the Sky sheet (milestone I6): the wrapper around the pinned `<sky-view>` component. The component draws; this file hands it what the BOX says
+ * (its site and clock, the Sun, Moon and planets it computed, where the mount points) and reports a tap as a SUGGESTION: the sheet turns it into the same
+ * selection a search pick makes, and Go to still goes through the card and the server. The map never moves the mount. A call into the component that throws
+ * is caught here (a bad value never stops the sheet), and a map that cannot start leaves search, lists and Go to working.
+ */
+
+interface SkyViewEl extends HTMLElement {
+  ready: Promise<unknown>
+  theme: string
+  density?: number
+  dataSource: ((path: string) => Promise<ArrayBuffer>) | null
+  viewMode: 'horizon' | 'sky'
+  layers: Record<string, boolean>
+  layerDefs: LayerDef[]
+  bodies: unknown[]
+  readonly packInfo: PackInfo | null
+  setSite(latDeg: number, lstDeg: number): void
+  setEpochJd(jd: number): void
+  setView(raDeg: number, decDeg: number, fovDeg: number): void
+  setViewAltAz(altDeg: number, azDeg: number, fovDeg: number): void
+  getView(): { ra_deg: number; dec_deg: number; fov_deg: number }
+  selectHostId(id: string): boolean
+  hostPosition(id: string): [number, number] | null
+  precess(ra: number, dec: number, toDate?: boolean): [number, number]
+  getState(): { w: number; h: number; theme: string }
+}
+export interface PackInfo { notice: string; pack_version: string; sources: { id: string; name: string; spdx: string; attribution: string; url: string; non_commercial: boolean }[] }
+
+/** What the sheet may ask of the map. */
+export interface MapApi {
+  zoom(factor: number): void
+  recentre(): void
+  layerDefs(): LayerDef[]
+  packInfo(): PackInfo | null
+}
+
+export type MapState = 'loading' | 'ready' | 'failed'
+const MIN_FOV = 0.5, MAX_FOV = 180
+
+const safe = <T,>(f: () => T): T | undefined => { try { return f() } catch (e) { console.warn('sky map:', (e as Error)?.message ?? e); return undefined } }
+
+export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onSuggest, onState, onWidth }: {
+  status: Status | null
+  /** the app's theme (`data-theme`) */
+  theme: string
+  selectedId: string | null
+  covered: Covered
+  /** the person's layer changes (only what differs from the component's defaults) */
+  layers: Record<string, boolean>
+  apiRef: MutableRefObject<MapApi | null>
+  onSuggest: (id: string) => void
+  onState: (s: MapState) => void
+  onWidth?: (deg: number) => void
+}) {
+  const host = useRef<HTMLDivElement>(null)
+  const elRef = useRef<SkyViewEl | null>(null)
+  const [state, setState] = useState<MapState>('loading')
+  const [attempt, setAttempt] = useState(0)
+  const latest = useRef({ status, covered, selectedId, layers, onSuggest, onWidth })
+  latest.current = { status, covered, selectedId, layers, onSuggest, onWidth }
+  const clock = useRef<{ serverMs?: number; at: number }>({ at: 0 })
+  const placed = useRef(false)
+  const loc = useRef<Located | null>(null)
+  const set = useCallback((s: MapState) => { setState(s); onState(s) }, [onState])
+
+  // the box's clock: the last time it reported and when this page received it, never the phone's own clock
+  useEffect(() => { clock.current = { serverMs: status?.server_time_unix_ms, at: performance.now() } }, [status?.server_time_unix_ms])
+
+  const centreOn = useCallback((id: string | null) => {
+    const el = elRef.current
+    if (!el || !id) return
+    safe(() => {
+      el.selectHostId(id)
+      const pos = el.hostPosition(id)
+      if (!pos) return
+      const v = el.getView()
+      const fov = Math.min(Math.max(v.fov_deg, MIN_FOV), 30)
+      const width = el.getBoundingClientRect().width
+      const site = latest.current.status?.site, now = boxNow(clock.current.serverMs, clock.current.at, performance.now())
+      if (site && now != null) {
+        const [ra, dec] = el.precess(pos[0], pos[1], true)
+        const c = centreAltAz(ra, dec, site.latitude, lstDeg(now, site.longitude), latest.current.covered, width, fov)
+        el.setViewAltAz(c.alt, c.az, fov)
+      } else {
+        const c = centreFor(pos[0], pos[1], latest.current.covered, width, fov)
+        el.setView(c.ra, c.dec, fov)
+      }
+    })
+  }, [])
+
+  const home = useCallback(() => {
+    const el = elRef.current
+    const s = latest.current.status?.site
+    if (!el || !s) return
+    safe(() => el.setViewAltAz(45, s.latitude >= 0 ? 180 : 0, 90))
+  }, [])
+
+  // starts the component (once per attempt)
+  useEffect(() => {
+    let dead = false
+    const box = host.current
+    if (!box) return
+    set('loading')
+    const gl = document.createElement('canvas').getContext('webgl2')
+    if (!gl) { set('failed'); return }
+    ;(async () => {
+      const at = await loadSkyview()
+      if (dead) return
+      loc.current = at
+      const el = document.createElement('sky-view') as SkyViewEl
+      el.setAttribute('role', 'img')
+      el.setAttribute('aria-label', t('sky.map.label'))
+      el.setAttribute('list-label', t('sky.map.list'))
+      el.setAttribute('cardinals', [t('sky.map.n'), t('sky.map.e'), t('sky.map.s'), t('sky.map.w')].join(','))
+      el.dataSource = async (path) => {
+        if (/(^|\/)\.\.(\/|$)/.test(path) || path.startsWith('/')) throw new Error('bad path')
+        const r = await fetch(at.pack + path)
+        if (!r.ok) throw new Error(`pack ${r.status}`)
+        return r.arrayBuffer()
+      }
+      el.theme = skyTheme(document.documentElement.dataset.theme)
+      el.setAttribute('density', window.matchMedia('(max-width: 700px)').matches ? '1.3' : '1')
+      el.addEventListener('sky-tap', ((e: CustomEvent) => { const id = suggestion(e.detail); if (id) latest.current.onSuggest(id) }) as EventListener)
+      el.addEventListener('sky-view', ((e: CustomEvent) => { const f = Number(e.detail?.fov_deg); if (Number.isFinite(f)) latest.current.onWidth?.(f) }) as EventListener)
+      const packed = new Promise<void>((ok, no) => { el.addEventListener('sky-pack', () => ok(), { once: true }); el.addEventListener('sky-pack-error', () => no(new Error('pack')), { once: true }) })
+      el.setAttribute('pack-base', at.pack) // the box's own data, read through dataSource above (never a URL from data)
+      el.addEventListener('sky-error', ((e: CustomEvent) => console.warn('sky map frame:', e.detail?.message)) as EventListener)
+      box.replaceChildren(el)
+      elRef.current = el
+      await Promise.race([Promise.all([el.ready, packed]), new Promise((_, no) => window.setTimeout(() => no(new Error('timeout')), 20000))])
+      if (dead) return
+      safe(() => { el.layers = latest.current.layers })
+      placed.current = false
+      set('ready')
+    })().catch((e) => { console.warn('sky map did not start:', (e as Error)?.message ?? e); if (!dead) set('failed') })
+    return () => { dead = true; elRef.current = null; placed.current = false; box.replaceChildren() }
+  }, [attempt, set])
+
+  // the sheet's handle on the map
+  useEffect(() => {
+    apiRef.current = {
+      zoom: (f) => { const el = elRef.current; if (el) safe(() => { const v = el.getView(); el.setView(v.ra_deg, v.dec_deg, Math.min(MAX_FOV, Math.max(MIN_FOV, v.fov_deg * f))) }) },
+      recentre: () => { if (latest.current.selectedId) centreOn(latest.current.selectedId); else home() },
+      layerDefs: () => safe(() => elRef.current?.layerDefs ?? []) ?? [],
+      packInfo: () => safe(() => elRef.current?.packInfo ?? null) ?? null,
+    }
+    return () => { apiRef.current = null }
+  }, [apiRef, centreOn, home])
+
+  // the app's theme, and a change of it
+  useEffect(() => {
+    const apply = () => { const el = elRef.current; if (el) safe(() => { el.theme = skyTheme(document.documentElement.dataset.theme) }) }
+    apply()
+    const mo = new MutationObserver(apply)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => mo.disconnect()
+  }, [theme, state])
+
+  // site and time from the box, every second while the map is open
+  useEffect(() => {
+    if (state !== 'ready') return
+    const tick = () => {
+      const el = elRef.current, site = latest.current.status?.site
+      const now = boxNow(clock.current.serverMs, clock.current.at, performance.now())
+      if (!el || now == null) return
+      safe(() => {
+        el.setEpochJd(julianDay(now))
+        if (site) {
+          el.setSite(site.latitude, lstDeg(now, site.longitude))
+          if (el.viewMode !== 'horizon') el.viewMode = 'horizon'
+          if (!placed.current) { placed.current = true; if (latest.current.selectedId) centreOn(latest.current.selectedId); else home() }
+        } else if (!placed.current) placed.current = true
+      })
+    }
+    tick()
+    const id = window.setInterval(tick, 1000)
+    return () => window.clearInterval(id)
+  }, [state, centreOn, home])
+
+  // the Sun, Moon and planets the box computed
+  const bodiesKey = JSON.stringify([status?.sky_sun, status?.sky_targets])
+  useEffect(() => {
+    const el = elRef.current
+    if (state !== 'ready' || !el) return
+    safe(() => { el.bodies = bodiesFrom(latest.current.status, t('sky.map.sun')) })
+  }, [state, bodiesKey])
+
+  // the mount's crosshair (J2000 degrees; the mount reports of date)
+  const mp = mountPoint(status)
+  useEffect(() => {
+    const el = elRef.current
+    if (state !== 'ready' || !el) return
+    safe(() => {
+      if (!mp) { el.removeAttribute('mount'); return }
+      const [ra, dec] = el.precess(mp.ra, mp.dec, false)
+      el.setAttribute('mount', `${ra.toFixed(4)},${dec.toFixed(4)}`)
+    })
+  }, [state, mp?.ra, mp?.dec]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the selection: the same id the card shows
+  useEffect(() => { if (state === 'ready') centreOn(selectedId) }, [state, selectedId, centreOn])
+
+  // the panel changed height (a card opened, the handle was used): the selected object goes to the middle of what still shows
+  useEffect(() => { if (state === 'ready' && latest.current.selectedId) centreOn(latest.current.selectedId) }, [state, covered.top, covered.bottom, covered.right, centreOn])
+
+  // the person's layer changes
+  const layersKey = JSON.stringify(layers)
+  useEffect(() => { const el = elRef.current; if (state === 'ready' && el) safe(() => { el.layers = layers }) }, [state, layersKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="sky-map" data-testid="sky-map" data-state={state}>
+      <div className="sky-map-host" ref={host} />
+      {state === 'loading' && <div className="sky-map-note" role="status" data-testid="sky-map-loading"><i className="sky-map-bar" aria-hidden="true" /><span>{t('sky.map.loading')}</span></div>}
+      {state === 'failed' && (
+        <div className="sky-map-note needs" role="status" data-testid="sky-map-failed">
+          <b>{t('sky.map.failed_title')}</b><p>{t('sky.map.failed_text')}</p>
+          <div className="btnrow"><button type="button" onClick={() => setAttempt((n) => n + 1)}>{t('sky.map.retry')}</button></div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+

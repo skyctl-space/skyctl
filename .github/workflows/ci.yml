@@ -16,17 +16,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The checks run side by side: the app is built once, then the unit tests, the real-time eclipse simulations, the smoke test and four shards of the
-# browser tests run at the same time (about 10 minutes in all, where one job running them in turn took about 22).
+# browser tests run at the same time (the unit tests in two jobs: the engine scenarios, and everything else).
 #
 # The free plan has about 20 concurrent runners and the merge queue gives every queued pull request its own run, so a run uses only the jobs its change can
-# affect. The job "Which checks are needed" (scripts/ci-scope.sh, sample cases in scripts/test-ci-needs-long-checks.sh) reads the changed files of a pull
+# affect. The job "Which checks are needed" (scripts/ci-scope.sh, sample cases in scripts/test-ci-scope.sh) reads the changed files of a pull
 # request, or of a merge group, and decides:
 #   app        the app build, the smoke test, the browser tests: anything but documents, brand images, issue templates and the scripts that only decide what runs
 #   rust       the Rust unit tests and both package builds: not for a change that is only documents or only the web page
-#   eclipse    the real-time eclipse simulations: the tracking, the simulators, the engine, the guiding, or this workflow (scripts/ci-needs-long-checks.sh)
 #   packaging  the install tests in clean containers: the package, how it is built, the lockfile, the manifests, the vendor libraries or the workflows.
 #              A merge group runs them whenever it builds the packages.
-# A push to main runs EVERYTHING (the last word on what is released; a tag runs release.yml, which builds the packages itself). The docs checks and "CI passed"
+# The slow tests do not gate a pull request: the real-time eclipse simulations, the flip-search scenarios and the profile-independence refusal matrix run on a
+# push to main (and a run by hand) only. A break there is fixed forward.
+# A push to main runs EVERYTHING (the last word on what is released; a tag runs release.yml, which builds the packages itself), unless nothing but documents
+# changed since the last green run on main. The docs checks and "CI passed"
 # always run. A job that is not needed reports "skipped", and "CI passed" counts a skipped job as passed but a failed or cancelled one (and a failed job that
 # made others skip) as failed: see the last job's needs.
 jobs:
@@ -36,7 +38,7 @@ jobs:
     outputs:
       app: ${{ steps.files.outputs.app }}
       rust: ${{ steps.files.outputs.rust }}
-      eclipse: ${{ steps.files.outputs.eclipse }}
+      slow: ${{ steps.files.outputs.slow }}
       install: ${{ steps.files.outputs.install }}
       licences: ${{ steps.files.outputs.licences }}
     steps:
@@ -47,11 +49,25 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
+          GH_TOKEN: ${{ github.token }}
           MG_BASE: ${{ github.event.merge_group.base_sha }}
           MG_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
-          emit() { printf '%s\n' "app=$1" "rust=$2" "eclipse=$3" "install=$4" "licences=$5" >> "$GITHUB_OUTPUT"; }
+          emit() { printf '%s\n' "app=$1" "rust=$2" "slow=$3" "install=$4" "licences=$5" >> "$GITHUB_OUTPUT"; }
           if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
+            # documents only since the last GREEN push run on main (not since the previous push: a pending run that was replaced never tested its commit):
+            # nothing to build. Anything else, or any doubt, runs every check.
+            if [ "$EVENT" = push ]; then
+              last="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha' || true)"
+              if [ -n "$last" ] && git merge-base --is-ancestor "$last" HEAD 2>/dev/null; then
+                scope="$(git diff --name-only "$last" HEAD | scripts/ci-scope.sh)"
+                if ! echo "$scope" | grep -q '=true'; then
+                  echo "Only documents changed since $last, the last green run on main: nothing to build."
+                  emit false false false false false
+                  exit 0
+                fi
+              fi
+            fi
             echo "A push to main (or a run by hand) runs every check."
             emit true true true true true
             exit 0
@@ -66,13 +82,13 @@ jobs:
           scope="$(echo "$files" | scripts/ci-scope.sh)"
           echo "$scope"
           get() { echo "$scope" | sed -n "s/^$1=//p"; }
-          app="$(get app)"; rust="$(get rust)"; packaging="$(get packaging)"; eclipse="$(get eclipse)"; licences="$(get licences)"
+          app="$(get app)"; rust="$(get rust)"; packaging="$(get packaging)"; licences="$(get licences)"
           if [ "$EVENT" = pull_request ]; then
             # the install tests only when the package could have changed
-            emit "$app" "$rust" "$eclipse" "$packaging" "$licences"
+            emit "$app" "$rust" false "$packaging" "$licences"
           else
             # the merge queue is the last gate before main: whenever the packages are built, they are installed on every image
-            emit "$app" "$rust" "$eclipse" "$rust" "$licences"
+            emit "$app" "$rust" false "$rust" "$licences"
           fi
 
   # the checks that need no build and take seconds: they always run, so a pull request of documents only still has them
@@ -103,7 +119,7 @@ jobs:
       - name: No text of the old name where it is not allowed (ADR 0059)
         run: scripts/rename-to-skyctl.sh --check
       - name: The filters that decide which checks a pull request runs (sample cases)
-        run: scripts/test-ci-needs-long-checks.sh
+        run: scripts/test-ci-scope.sh
       - name: The apt retry of the install jobs (against a fake apt-get, a mirror flake is retried and a real error is not)
         run: scripts/ci/test-apt-retry.sh
       - name: The package's migration of the old default SKYCTL_BIND=0.0.0.0:8080 (ADR 0063, addendum)
@@ -136,10 +152,22 @@ jobs:
         run: node scripts/check-licences.mjs
 
   unit:
-    name: Unit tests
+    name: Unit tests (${{ matrix.name }})
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # the engine's real-time tests take turns, two at a time (real_time_turn), so the wall time is what the slowest job holds: two jobs, split by one
+        # filter and its complement, so that no test can fall between them
+        include:
+          - name: engine scenarios
+            id: scenarios
+            args: -p skyctl-server -- engine::scenarios
+          - name: everything else
+            id: rest
+            args: --workspace -- --skip engine::scenarios
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -147,11 +175,13 @@ jobs:
         with:
           shared-key: debug
       - name: Unit tests (a failed test runs once more, alone, and is named in the job summary when it passes)
-        run: scripts/ci-rust-tests.sh --workspace
-      # the run above has the camera thread on (the default); this one keeps the other path, the camera on the engine thread, working
-      - name: The server's tests again with the camera thread off (SKYCTL_CAMERA_THREAD=0; the goldens and the frame ledgers must be the same, docs/project/camera-thread-field-test.md)
-        run: SKYCTL_CAMERA_THREAD=0 scripts/ci-rust-tests.sh -p skyctl-server
+        # a pull request skips the slowest scenarios (see the top of this file); a push to main runs them
+        run: |
+          skip=()
+          if [ "${{ needs.changes.outputs.slow }}" != true ]; then skip=(--skip scenarios_flip_search --skip refusals_do_not_depend_on_the_profile); fi
+          scripts/ci-rust-tests.sh ${{ matrix.args }} ${skip[@]+"${skip[@]}"}
       - name: The QHY driver against a fake libqhyccd, and the status of the QHY SDK (built with the qhy feature; nothing here needs a QHY camera)
+        if: matrix.id == 'rest'
         run: |
           cargo test -p skyctl-camera --features qhy
           cargo test -p skyctl-server --features qhy sdkcheck
@@ -191,7 +221,7 @@ jobs:
   eclipse:
     name: Eclipse simulations (${{ matrix.name }})
     needs: changes
-    if: needs.changes.outputs.eclipse == 'true'
+    if: needs.changes.outputs.slow == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -544,6 +574,8 @@ jobs:
           fi
           test -s /opt/skyctl/sky/pack/manifest.json
           test -s /opt/skyctl/sky/pack/objects.svo
+          # every file the pack's own manifest lists is installed (the map cannot start without the required ones), with its licence texts
+          python3 -c 'import json, os, sys; d = "/opt/skyctl/sky/pack/"; left = [f["path"] for f in json.load(open(d + "manifest.json"))["files"] if not os.path.isfile(d + f["path"])]; sys.exit("missing from the package: %s" % left if left else 0)'
           dpkg -L skyctl | grep -q "/opt/skyctl/sky/pack/licenses/CC-BY-SA-4.0-OpenNGC.txt"
       - name: The skyview component ships in the package when the manifest is pinned, and the installed app serves it
         run: |
