@@ -21,6 +21,7 @@ skyctl-filterwheel = { path = "crates/filterwheel" }
 skyctl-rotator = { path = "crates/rotator" }
 skyctl-cover = { path = "crates/cover" }
 skyctl-tracking = { path = "crates/tracking" }
+skyctl-sky = { path = "crates/sky" }
 skyctl-capture = { path = "crates/capture" }
 skyctl-stack = { path = "crates/stack" }
 skyctl-ring = { path = "crates/ring" }

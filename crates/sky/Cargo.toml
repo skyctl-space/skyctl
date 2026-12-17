@@ -9,7 +9,11 @@ license.workspace = true
 [dependencies]
 # The Sun, the Moon and the planets are the existing ones (one model of where they are); see README.md "Dependencies".
 skyctl-tracking.workspace = true
-
-[dev-dependencies]
+# `text::clean_text` for every name read from a file (ADR 0070, rule T1)
+skyctl-core.workspace = true
+# the pack's files are checked against the manifest's sha256 before they are read (skyview's pack format, section 3); sha2 is already in the lock file
+sha2 = "0.10"
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
