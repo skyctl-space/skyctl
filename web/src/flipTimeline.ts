@@ -1,6 +1,7 @@
 import type { FlipSearch, Status } from './api'
 import { noun, profileOf } from './profile'
 import { t as tx } from './i18n'
+import { formatTime } from './timeofday'
 
 /**
  * The meridian flip as six milestones, so a person can see what is going on and what is next (the strip over the picture and the list in its card).
@@ -68,7 +69,7 @@ interface LastFlip { pre?: { unix?: number }; finished_unix?: number; total_s?: 
 const lastOf = (s: Status): LastFlip | null => (s.last_flip && typeof s.last_flip === 'object' ? (s.last_flip as LastFlip) : null)
 
 /** "14:05" in the person's own time. */
-export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+export const clock = (ms: number) => formatTime(new Date(ms))
 /** "0:42", "12:05". */
 export const mmss = (s: number) => { const t = Math.max(0, Math.round(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` }
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)

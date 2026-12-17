@@ -899,7 +899,7 @@
   "eclipsechecklist.good_to_about_a_minute": "Good to about 3 seconds if the clock and the site are right (the ephemeris, checked against NASA's published times for 2024 and 2027), not to the second: for the exact times use a published table for your exact spot.",
   "eclipsechecklist.greatest_eclipse": "Greatest eclipse",
   "eclipsechecklist.last_contact": "Last contact",
-  "eclipsechecklist.local_tz_d_d2_d3": "{local} ({tz}), {d}:{d2}:{d3} UTC",
+  "eclipsechecklist.local_tz_utc": "{local} ({tz}), {utc} UTC",
   "eclipsechecklist.looking": "Looking…",
   "eclipsechecklist.next_eclipse_at_your_site": "Next eclipse at your site",
   "eclipsechecklist.no_eclipse_of_the_sun": "No eclipse of the Sun above the horizon at your site in the next {searched_days} years.",

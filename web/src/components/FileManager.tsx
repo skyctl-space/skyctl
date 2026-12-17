@@ -4,6 +4,7 @@ import { ErrorLine } from './ui'
 import { Modal } from './Modal'
 import { useStorage } from './Storage'
 import { t as tx } from '../i18n'
+import { formatTime, serverTime } from '../timeofday'
 
 interface StackInfo { frames: number | null; kept: number | null; seconds: number | null; dark: boolean | null; flat: boolean | null; dark_note?: string | null; flat_note?: string | null; colour?: boolean; bayer?: string | null }
 /** How good a burst was (ADR 0050): the stacker's own ranking of its frames, summarised. `rel` is `top_mean` over the median of the folder's bursts of the same exposure and gain. */
@@ -71,7 +72,7 @@ const TYPE_LABEL: Record<string, string> = {
 }
 const size = (b: number) => (b > 1e12 ? tx('filemanager.b_tb', { b: (b / 1e12).toFixed(2) }) : b > 1e9 ? tx('filemanager.b_gb', { b: (b / 1e9).toFixed(2) }) : b > 1e6 ? tx('filemanager.b_mb', { b: (b / 1e6).toFixed(1) }) : b > 0 ? tx('filemanager.value_kb', { value: Math.max(1, Math.round(b / 1e3)) }) : tx('filemanager.0_kb'))
 /** The modified time in this device's own zone, with the zone named. */
-const when = (s: number | null) => (s ? new Date(s * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) : '')
+const when = (s: number | null) => (s ? formatTime(new Date(s * 1000), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) : '')
 /** Names since ADR 0031 are in the Pi's local time and carry no marker. Older ones, "seq_051747Z.ser", are in UTC (05:17:47 UTC) in a folder of
  * the UTC date; they are never renamed, so they are explained, and the time is also given in this device's own zone when the day is known (from the
  * file's path, `2026-11-29/...` or `stacks/2026-11-29/...`). */
@@ -79,8 +80,8 @@ const utcNote = (name: string, path = ''): string => {
   const m = /_(\d\d)(\d\d)(\d\d)Z/.exec(name)
   if (!m) return ''
   const day = /(?:^|\/)(\d{4})-(\d\d)-(\d\d)(?:\/|$)/.exec(path)
-  const local = day ? new Date(Date.UTC(+day[1], +day[2] - 1, +day[3], +m[1], +m[2], +m[3])).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' }) : ''
-  return `${local ? tx('filemanager.local_your_time', { local }) : ''}named in UTC: ${m[1]}:${m[2]}:${m[3]} UTC`
+  const local = day ? formatTime(new Date(Date.UTC(+day[1], +day[2] - 1, +day[3], +m[1], +m[2], +m[3])), { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' }) : ''
+  return `${local ? tx('filemanager.local_your_time', { local }) : ''}named in UTC: ${serverTime(`${m[1]}:${m[2]}:${m[3]}`)} UTC`
 }
 /** A folder that holds both old UTC names (`_160901Z`) and new local ones (`_100901`) cannot be ordered by its names: the time of day is not on one clock. */
 const mixedClocks = (names: string[]) => names.some((n) => /_\d{6}Z/.test(n)) && names.some((n) => /_\d{6}(?![\dZ])/.test(n))
@@ -414,7 +415,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
       {hours.length > 0 && !found && (
         <div className="fm-chips" role="group" aria-label={tx('filemanager.jump_to_an_hour')}>
           <span className="muted">{tx('filemanager.hour')}</span>
-          {hours.map(([h, n]) => <button type="button" key={h} className="small" aria-pressed={hour === h} onClick={() => setHour(hour === h ? null : h)}>{String(h).padStart(2, '0')}:00 · {n}</button>)}
+          {hours.map(([h, n]) => <button type="button" key={h} className="small" aria-pressed={hour === h} onClick={() => setHour(hour === h ? null : h)}>{serverTime(`${String(h).padStart(2, '0')}:00`)} · {n}</button>)}
         </div>
       )}
       <div className="fm-bar">
