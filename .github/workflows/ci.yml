@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, fd-field-day]
   pull_request:
   # a merge queue (planned after the move to the skyctl-space organization) tests the merge group with this workflow; pull requests are unchanged
   merge_group:
