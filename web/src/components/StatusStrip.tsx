@@ -114,6 +114,17 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
   const quick = !!status?.camera && status.capture.state === 'idle' && !status.capture.paused && !status.capture.stopping && !noQuick
   const [qerr, setQerr] = useState('')
   const quickCall = (path: string, body?: unknown) => { setQerr(''); api('POST', path, body).catch((e: Error) => setQerr(e.message)) }
+  // Still mode, Save (#675): the answer says which file; the button then rests until a new exposure exists
+  const [saveNote, setSaveNote] = useState<{ name: string; already: boolean } | null>(null)
+  const [pictureSaved, setPictureSaved] = useState(false)
+  useEffect(() => { if (!saveNote) return; const h = window.setTimeout(() => setSaveNote(null), 6000); return () => window.clearTimeout(h) }, [saveNote])
+  useEffect(() => { if (exposing || !longExpose) setPictureSaved(false) }, [exposing, longExpose])
+  const savePicture = () => {
+    setQerr('')
+    api<{ saved?: boolean; already_saved?: boolean; name?: string }>('POST', '/capture/last-exposure', { format: 'fits' })
+      .then((r) => { if ((r?.saved || r?.already_saved) && r.name) { setSaveNote({ name: r.name, already: !!r.already_saved }); setPictureSaved(true) } })
+      .catch((e: Error) => setQerr(e.message))
+  }
   const startQuick = () => { const r = savedRecipe(); const q = recordRequest(r, status!.camera!); quickCall(q.path, q.body) }
   const chips = chipsFor(status).filter((x) => !hide.includes(x.key))
   const notes = notesFor(status).filter((x) => !hide.includes(x.key))
@@ -155,9 +166,17 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
   return (
     <div className="strip">
       <span className="sr-only" role="status" aria-live="polite">{alerts}</span>
-      {(!!status?.camera || shownChips.length > 0) && (shownChips.length > 0 || showNotes) && (
+      {(!!status?.camera || shownChips.length > 0) && (shownChips.length > 0 || showNotes || !!saveNote) && (
         <div className="chips-wrap">
           <ul className="chips" aria-label={tx('statusstrip.warnings_and_notes')}>
+            {saveNote && (
+              <li className="chip-item">
+                <span className="chip ok save-chip" role="status" data-testid="save-chip">
+                  <ToneIcon tone="ok" />
+                  <span className="cl">{saveNote.already ? tx('statusstrip.already_saved_name', { name: saveNote.name }) : tx('statusstrip.saved_name', { name: saveNote.name })}</span>
+                </span>
+              </li>
+            )}
             {shownChips.map((x) => (
               <li key={x.key} className="chip-item">
                 <button type="button" className={tx('statusstrip.chip_tone_key', { tone: x.tone, key: x.key })} title={x.title} onClick={() => x.action === 'pointing' ? void api('POST', '/mount/pointing-offset', { learn: true }).catch((e) => reportError(e, tx('statusstrip.remembering_where_the_object_is'))) : x.settings ? openSettings(x.settings) : goto(x.tab)}>
@@ -202,7 +221,7 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
         <div className="quick" role="group" aria-label={tx('statusstrip.quick_capture')}>
           <ModeSwitch status={status} />
           {longExpose ? (
-            <button type="button" className="quick-rec" disabled={exposing || calibrating} title={tx('statusstrip.one_picture_at_the_current')} onClick={() => quickCall('/camera/expose')}>
+            <button type="button" className="quick-rec" disabled={exposing || calibrating} title={tx('statusstrip.one_picture_at_the_current')} onClick={() => { setPictureSaved(false); quickCall('/camera/expose') }}>
               <RecordGlyph fraction={expProgress ? expProgress.into / expProgress.total : null} />
               <span className="qr-text">
                 <span className="qr-main">{exposing ? tx('statusstrip.exposing') : tx('statusstrip.expose')} <span className="muted">{expSeconds != null ? (expSeconds >= 1e6 ? `${(expSeconds / 1e6).toFixed(expSeconds < 1e7 ? 1 : 0)} s` : tx('statusstrip.expseconds_ms', { expSeconds: (expSeconds / 1000).toFixed(0) })) : ''}</span></span>
@@ -219,7 +238,7 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
           </button>
           )}
           {mode === 'video' && <button type="button" onClick={() => quickCall('/capture/single', {})}>{tx('statusstrip.snap')}</button>}
-          {longExpose && <button type="button" disabled={exposing} title={tx('statusstrip.save_the_picture_of_the')} onClick={() => quickCall('/capture/last-exposure', { format: 'fits' })}>{tx('statusstrip.save')}</button>}
+          {longExpose && <button type="button" disabled={exposing || pictureSaved} title={tx('statusstrip.save_the_picture_of_the')} aria-describedby={pictureSaved ? 'save-why' : undefined} onClick={savePicture}>{tx('statusstrip.save')}{pictureSaved && <span className="qr-keep gate-why" id="save-why">{tx('statusstrip.this_picture_is_saved_expose')}</span>}</button>}
         </div>
       )}
       {c && <RecBar status={status!} onStop={onStop} />}

@@ -108,8 +108,8 @@ impl Engine {
     pub(super) fn pointing_ready(&self, force: bool, now: Instant) -> Result<Readiness, String> {
         if self.site_time.site.is_none() { return Err(crate::msg::keyed("error.set_your_site_first_more_site", &[])); }
         if !self.mnt.mount.connected() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
-        let moving = self.mnt.state.slewing == Some(true) || self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing
-            || now < self.guide.pulse_settle_until || now < self.pad.manual_slew_until || matches!(self.guide.state, GuideState::Calibrating(_));
+        let moving = self.mnt.state.slewing == Some(true) || self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulse.running()
+            || self.guide.pulse.settling(now) || now < self.pad.manual_slew_until || matches!(self.guide.state, GuideState::Calibrating(_));
         if moving { return Err(crate::msg::keyed("error.the_mount_is_moving_learn_it", &[])); }
         if self.out.status.mount.as_ref().is_some_and(|ms| ms.at_home == Some(true) || matches!(ms.park, Some(ParkState::Parked) | Some(ParkState::Parking))) {
             return Err(crate::msg::keyed("error.the_mount_is_at_home_or", &[]));

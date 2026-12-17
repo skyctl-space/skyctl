@@ -60,7 +60,8 @@
           "hdr",
           "planets",
           "stars",
-          "eclipse"
+          "eclipse",
+          "sky"
         ]
       }
     ]
@@ -582,6 +583,22 @@
           "text": "Practise before the day: with the simulated solar camera open, a rehearsal plays a Moon across the simulated Sun through the real tracker and Moon model, at the pace of a real eclipse or faster. Try a shallow partial one: it is the hardest to see.",
           "target": "[data-tour='more-eclipse']",
           "tab": "more"
+        }
+      ]
+    },
+    {
+      "id": "sky",
+      "title": "The sky",
+      "goal": "Find a star, a galaxy or a planet by name and see when it is up.",
+      "needs": "a mount (to see the row)",
+      "steps": [
+        {
+          "id": "open",
+          "title": "Search the sky",
+          "text": "This row opens the sky: a full-screen sheet with a search box. Type a name or a number (M 31, NGC 224, Vega, Jupiter), tap a result and the card says what it is, when it is highest and how far the Moon is. Go to… on the card first asks the box what it would do and tells you in words; only the red button under Cancel moves the mount, and while it moves the sheet stays open with a big red Stop at the bottom. ‹ Camera at the top left always takes you back.",
+          "target": "[data-tour='sky-open']",
+          "tab": "aim",
+          "needs": "the mount is connected"
         }
       ]
     }

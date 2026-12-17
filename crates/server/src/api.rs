@@ -39,17 +39,25 @@ pub const WS_PING_INTERVAL: Duration = Duration::from_secs(15);
 pub const WS_MISSED_PINGS: u32 = 3;
 
 /// What the server is started with that tests (and the e2e server) change. `Default` is production: no environment is read.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Options {
     pub ws_ping_interval: Duration,
     pub ws_missed_pings: u32,
     /// Serve the simulator-only routes ([`TEST_ROUTES`]); off in production, on with `SKYCTL_TEST_ROUTES=1`.
     pub test_routes: bool,
+    /// The sky's pool, pack and cache (`/api/sky/*`, `skyapi.rs`). The default has no folder to read a pack from: the sky answers "no sky data yet".
+    pub sky: std::sync::Arc<crate::skyapi::Sky>,
+}
+
+impl std::fmt::Debug for Options {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Options").field("ws_ping_interval", &self.ws_ping_interval).field("ws_missed_pings", &self.ws_missed_pings).field("test_routes", &self.test_routes).finish()
+    }
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default() }
     }
 }
 
@@ -158,7 +166,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/mount/search-home", post(|s, b| mount_motion(s, b, Command::MountSearchHome)))
         .route("/api/mount/goto-sun", post(goto_sun))
         .route("/api/debug/mount-query", get(mount_query))
-        .route("/api/mount/goto", post(goto_target))
+        .route("/api/mount/goto", post(crate::gotoapi::goto))
         .route("/api/mount/flip", post(mount_flip))
         .route("/api/site", put(site_put))
         .route("/api/box/time", get(crate::boxtime::get_time))
@@ -245,6 +253,18 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/optics", put(optics_put))
         .route("/api/optics/setups", get(setups_list))
         .route("/api/optics/sampling", get(optics_sampling))
+        .route("/api/sky/objects", get(crate::skyapi::objects))
+        .route("/api/sky/objects/:id", get(crate::skyapi::object))
+        .route("/api/sky/visibility", get(crate::skyapi::visibility))
+        .route("/api/sky/setup", get(crate::skyapi::setup))
+        .route("/api/sky/framing", get(crate::skyapi::framing))
+        .route("/api/sky/tonight", get(crate::skytonight::tonight))
+        .route("/api/sky/user-objects", get(crate::skystoreapi::objects_get).post(crate::skystoreapi::object_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
+        .route("/api/sky/user-objects/:uuid", put(crate::skystoreapi::object_put).delete(crate::skystoreapi::object_delete).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
+        .route("/api/sky/lists", get(crate::skystoreapi::lists_get).post(crate::skystoreapi::list_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
+        .route("/api/sky/lists/import", post(crate::skyimport::import).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
+        .route("/api/sky/lists/:uuid/export", get(crate::skyimport::export))
+        .route("/api/sky/lists/:uuid", get(crate::skystoreapi::list_get).put(crate::skystoreapi::list_put).delete(crate::skystoreapi::list_delete).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/power", put(power_put))
         .route("/api/optics/setups/:name", put(setup_put).delete(setup_delete))
         .route("/api/optics/setups/:name/apply", post(setup_apply))

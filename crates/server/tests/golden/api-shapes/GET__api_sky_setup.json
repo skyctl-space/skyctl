@@ -1,0 +1,26 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/sky/setup",
+  "route": "GET /api/sky/setup",
+  "shape": {
+    "angle": {
+      "angle_deg": "float",
+      "source": "string"
+    },
+    "field": "null",
+    "field_missing": [
+      "string"
+    ],
+    "limit_deg": "float",
+    "limit_source": "string",
+    "lst_hours": "null",
+    "pack": {
+      "state": "string"
+    },
+    "profile": "string",
+    "recording": "bool",
+    "site": "null",
+    "t": "int"
+  },
+  "status": 200
+}

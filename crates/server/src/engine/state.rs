@@ -1,7 +1,34 @@
 use super::*;
 
+/// How long after a sync the mount's position is read back (it takes the new model in about this time). Nothing talks to the mount before then.
+pub(super) const SYNC_READBACK_AFTER: Duration = Duration::from_millis(400);
+
+/// What a sync needs to finish: the read-back, the event, the notice and the reply (`Engine::finish_sync_readback`).
+pub(super) struct SyncReadback {
+    pub(super) due: Instant,
+    pub(super) target: String,
+    pub(super) name: String,
+    pub(super) ra: f64,
+    pub(super) dec: f64,
+    pub(super) before: Option<f64>,
+    pub(super) off_px: f64,
+    pub(super) off_centre: Option<f64>,
+    pub(super) unknown_side: bool,
+    pub(super) centred: bool,
+    /// The request that made the sync (`Engine::dispatch` numbers them), or none when the engine made it itself: only that request's reply is held for
+    /// the read-back, and a sync with no request just finishes at its due time.
+    pub(super) origin: Option<u64>,
+    pub(super) reply: Option<oneshot::Sender<Reply>>,
+    pub(super) request_id: Option<String>,
+}
+
 pub(super) struct MountUnit {
     pub(super) mount: Mounted,
+    /// A sync whose read-back is still to come.
+    pub(super) sync_readback: Option<SyncReadback>,
+    /// The request `dispatch` is running now, and the count of them.
+    pub(super) dispatching: Option<u64>,
+    pub(super) request_count: u64,
     /// The motion-intent record (intent.rs).
     pub(super) intent: super::intent::Intent,
     pub(super) tracking: bool,
@@ -163,6 +190,10 @@ pub(super) struct GotoUnit {
     pub(super) state: Option<GotoState>,
     /// The planet last gone to: what the planet profile's meridian flip follows.
     pub(super) planet_target: Option<skyctl_tracking::bodies::Body>,
+    /// The Sun guard's distance (None: off, a test build only) and the near-Sun tickets out now (memory only: never written, never in a status).
+    pub(super) guard_deg: Option<f64>,
+    pub(super) tickets: Vec<goto_point::Ticket>,
+    pub(super) ticket_life: Duration,
 }
 
 pub(super) struct FlipUnit {
@@ -298,6 +329,8 @@ pub(super) struct CameraUnit {
     /// Manual (long) exposure: the live loop waits for `Expose` instead of exposing all the time.
     pub(super) manual_exposure: bool,
     pub(super) expose_pending: bool,
+    /// The exposure `SaveLastExposure` wrote last (the frame's own monotonic time, the format, the file's path under the data folder): the same exposure is not written twice.
+    pub(super) saved_exposure: Option<(Instant, bool, String)>,
     /// When `last_frame` was taken: it is refreshed at most twice a second (a 5.7 MB copy), which is plenty for snapshots and flats.
     pub(super) last_frame_saved: Instant,
     /// Counts analyses, to run the Sun detector now and then while the tracker is on.
@@ -414,8 +447,7 @@ pub(super) struct GuideUnit {
     /// Guiding that was running when the target was lost: target spot and calibration, resumed when the limb is found again.
     pub(super) hold: Option<(Vec2, Calibration)>,
     /// A guide pulse is running (or just ended): the image moves on purpose, so the gate must follow the measurements.
-    pub(super) pulsing: bool,
-    pub(super) pulse_settle_until: Instant,
+    pub(super) pulse: super::guide::Pulse,
     /// Last trustworthy guide position: when, where, and the guider's applied motion then.
     pub(super) last_good: Option<(Instant, Vec2, Vec2)>,
     /// While the Sun cannot be seen: the guider is fed a dead-reckoned position so the framing holds.

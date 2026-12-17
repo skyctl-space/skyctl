@@ -1,0 +1,104 @@
+{
+ "_comment": "The sky data pack (skyview pack format 1) the box reads for search and visibility (docs/project/skyview-integration-plan-2026-12-16.md, milestone I1). Only the files the server needs now are pinned: the objects, the star names, the two star layers (the server keeps only the stars that have a name, for search), the named stars and every licence text; the pictures and the deeper star layers are pinned with the pages that draw them (I5, I6). scripts/fetch-sky-pack.sh downloads and verifies them into vendor/.cache/sky-pack/<pack_version>/ and prints that folder; the files are the ones skyview's CI built (skyctl-space/skyview, tools/pack, ADR 0008 of skyview). A change of this file is a pin bump: a pull request that names the skyview commit.",
+ "pack_version": "2026.12.1",
+ "generated": "2026-12-16",
+ "base_url": "https://skyctl.space/skyview/pack",
+ "repo": "skyctl-space/skyview",
+ "file_note": "The pack's own manifest.json is pinned too, so a pack whose manifest differs is refused.",
+ "files": [
+  {
+   "path": "manifest.json",
+   "role": "manifest",
+   "bytes": 11278,
+   "sha256": "6005b5e8c78a3bef0ca87969c5271023c524e9becf4e04dda4e7a4403c5683ec"
+  },
+  {
+   "path": "stars-L1.svs",
+   "role": "stars",
+   "bytes": 1941104,
+   "sha256": "25b650357e388a80c4563482a5d31634d2026cf8d9859a23b64b072750cc49e8",
+   "spdx": "CC-BY-NC-3.0-IGO",
+   "count": 121173
+  },
+  {
+   "path": "stars-L0.svs",
+   "role": "stars",
+   "bytes": 141552,
+   "sha256": "9263966b99dd0a979736cd42be0bbd297adf63260fb6df7e0b7cd1cb52d60443",
+   "spdx": "CC-BY-NC-3.0-IGO",
+   "count": 8809
+  },
+  {
+   "path": "stars-named.svs",
+   "role": "stars",
+   "bytes": 1392,
+   "sha256": "5861900ffc27165a6512f58ffa3725eab547cdd93e7ad7861390b1f016b8495d",
+   "spdx": "CC-BY-4.0",
+   "count": 49
+  },
+  {
+   "path": "names.svn",
+   "role": "names",
+   "bytes": 5855,
+   "sha256": "2676e42db5d06f4730d3d673c5215fc4fd73553f99437a3bd86bd2ca35cb4cba",
+   "spdx": "CC-BY-4.0",
+   "count": 449
+  },
+  {
+   "path": "objects.svo",
+   "role": "objects",
+   "bytes": 642042,
+   "sha256": "e173206c9f69eb790129c55297773fded2a905bec45cd5fcb4133988eaea7d70",
+   "spdx": "CC-BY-SA-4.0",
+   "count": 13371
+  },
+  {
+   "path": "licenses/LICENSE-DATA-sky-gaia.txt",
+   "role": "license",
+   "bytes": 2035,
+   "sha256": "15856a31547c3cf00869555424464aabaab7f47bcd899d6fedcf68a91f8fb31f",
+   "spdx": "CC-BY-SA-3.0-IGO",
+   "count": null
+  },
+  {
+   "path": "licenses/LICENSE-DATA-images-DSS2.txt",
+   "role": "license",
+   "bytes": 5489,
+   "sha256": "193c806fdbdacd80798401a8168aaa9151250f6ab44d88764b61fa4073102365",
+   "spdx": "CC-BY-NC-SA-4.0",
+   "count": null
+  },
+  {
+   "path": "licenses/CC-BY-SA-4.0-OpenNGC.txt",
+   "role": "license",
+   "bytes": 18375,
+   "sha256": "cde7883b9050a1104f4ac19a1572aafd6e5d7323b68351aaf51fbf4beba54966",
+   "spdx": "CC-BY-SA-4.0",
+   "count": null
+  },
+  {
+   "path": "licenses/BSD-3-Clause-d3-celestial.txt",
+   "role": "license",
+   "bytes": 1480,
+   "sha256": "a8c79239001ad4bea243d1796b85084e1fc39309c5c5a663930a1b46320254c6",
+   "spdx": "BSD-3-Clause",
+   "count": null
+  },
+  {
+   "path": "licenses/CC-BY-IAU-WGSN.txt",
+   "role": "license",
+   "bytes": 558,
+   "sha256": "2a50e6fde5c3d110ebe141880ab536a2eaa775f51e323277fee2670f21f812d9",
+   "spdx": "CC-BY-4.0",
+   "count": null
+  },
+  {
+   "path": "licenses/LICENSE-DATA-stars-ESA.txt",
+   "role": "license",
+   "bytes": 2885,
+   "sha256": "947777d699ecdcef7ddb907280147c01b60e7b75841ac5c7471138dc18c6fd2f",
+   "spdx": "CC-BY-NC-3.0-IGO",
+   "count": null
+  }
+ ]
+}

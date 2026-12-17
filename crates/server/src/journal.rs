@@ -29,6 +29,11 @@ thread_local! {
     static CURRENT_REQUEST: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
+/// The request the events of this thread are marked with now (to put it back after a nested change).
+pub fn current_request() -> Option<String> {
+    CURRENT_REQUEST.with(|c| c.borrow().clone())
+}
+
 /// Marks the events this thread appends from now on as caused by the request `id` (`None`: by nothing in particular).
 pub fn set_current_request(id: Option<String>) {
     CURRENT_REQUEST.with(|c| *c.borrow_mut() = id);

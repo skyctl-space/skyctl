@@ -1526,7 +1526,8 @@ async fn every_readable_route_answers_for_a_device_without_one_secret_of_the_acc
             let r = t.send("GET", &path, &[(who.0, who.1.as_str())], None).await;
             let want = if ri.tag == "security" { StatusCode::FORBIDDEN } else { r.status };
             assert_eq!(r.status, want, "GET {path} as a device");
-            assert!(r.status.as_u16() < 500, "GET {path}: {} {}", r.status, r.text);
+            // (a box with no sky pack answers the sky's catalogue routes 503 with its reason: that is an answer, not a failure)
+            assert!(r.status.as_u16() < 500 || (r.status == StatusCode::SERVICE_UNAVAILABLE && r.text.contains("error.sky.no_data")), "GET {path}: {} {}", r.status, r.text);
             for s in &secrets {
                 if s.len() == 6 {
                     assert!(!r.text.contains(&format!("\"{s}\"")), "GET {path} shows the pairing code");

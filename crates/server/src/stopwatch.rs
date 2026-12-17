@@ -189,6 +189,7 @@ pub mod test_support {
     use skyctl_core::{Axis, Mount, MountState, RadPerSec, Result, SlewSpeed, TrackingRate};
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
+    use std::time::Instant;
 
     /// What the mock mount does and what it was told.
     #[derive(Default)]
@@ -211,6 +212,9 @@ pub mod test_support {
         pub can_search_home: bool,
         /// The mock refuses every full stop (`stop`) with an error, and does not obey it.
         pub fail_stop: bool,
+        /// The mock can sync (off by default, the status says `can_sync` and goldens pin it), and every call that reaches it is logged with its time.
+        pub can_sync: bool,
+        pub calls: Vec<(&'static str, Instant)>,
     }
 
     pub struct Stubborn(pub Arc<Mutex<Script>>);
@@ -226,9 +230,19 @@ pub mod test_support {
         }
     }
 
+    impl Stubborn {
+        fn log(&self, what: &'static str) { self.0.lock().unwrap().calls.push((what, Instant::now())); }
+    }
+
     impl Mount for Stubborn {
         fn info(&self) -> String { "Mock HAE69C".into() }
+        fn can_sync(&self) -> bool { self.0.lock().unwrap().can_sync }
+        fn sync_equatorial(&mut self, _ra_hours: f64, _dec_deg: f64) -> Result<()> { self.log("sync_equatorial"); Ok(()) }
+        fn equatorial(&mut self) -> Result<Option<(f64, f64)>> { self.log("equatorial"); Ok(None) }
+        fn set_site_time(&mut self, _st: &skyctl_core::SiteTime) -> Result<()> { self.log("set_site_time"); Ok(()) }
+        fn pulse_watch(&mut self, _now: Instant) -> Vec<skyctl_core::MountNote> { self.log("pulse_watch"); Vec::new() }
         fn state(&mut self) -> Result<MountState> {
+            self.log("state");
             Ok(MountState { tracking: Some(true), slewing: Some(self.0.lock().unwrap().slewing), ..Default::default() })
         }
         fn set_tracking(&mut self, _enabled: bool) -> Result<()> { Ok(()) }

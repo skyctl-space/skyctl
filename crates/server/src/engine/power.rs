@@ -341,6 +341,7 @@ impl Engine {
         }
         self.stop_guiding_quietly();
         if self.mnt.mount.connected() { self.mnt.intent.begin("home", true); }
+        self.settle_sync_readback(); // home at the end of a recording: not into a sync's window
         match self.mnt.mount.port().map(|mut m| m.go_home().map_err(s)) {
             Some(Ok(())) => {
                 self.mnt.tracking = false; // the mount stops tracking to go home; the next poll confirms

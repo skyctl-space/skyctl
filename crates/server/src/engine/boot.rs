@@ -86,6 +86,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
             frame_wait: Instant::now(),
             manual_exposure: false,
             expose_pending: false,
+            saved_exposure: None,
             last_frame_saved: Instant::now(),
             analysis_n: 0,
             last_frame_work: Duration::ZERO,
@@ -148,6 +149,9 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         },
         mnt: MountUnit {
             mount: Mounted::default(),
+            sync_readback: None,
+            dispatching: None,
+            request_count: 0,
             intent,
             tracking: false,
             rate: TrackingRate::Solar,
@@ -224,6 +228,9 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         goto: GotoUnit {
             state: None,
             planet_target: crate::config::read(storage.config_file()).get("planet_target").and_then(|v| v.as_str()).and_then(skyctl_tracking::bodies::Body::from_id),
+            guard_deg: goto_point::default_guard(),
+            tickets: Vec::new(),
+            ticket_life: goto_point::default_ticket_life(),
         },
         flip: FlipUnit {
             state: None,
@@ -265,8 +272,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
             state: GuideState::Off,
             calibration: None,
             hold: None,
-            pulsing: false,
-            pulse_settle_until: Instant::now(),
+            pulse: guide::Pulse::new(),
             last_good: None,
             dead: None,
             drift_model: DriftModel::default(),

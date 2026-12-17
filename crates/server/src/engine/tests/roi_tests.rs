@@ -54,8 +54,23 @@ async fn manual_exposure_takes_one_picture_per_trigger_and_not_continuously() {
     assert_eq!(frames(&h), n + 1, "and then it stops again");
     // the picture of the last exposure can be saved, without exposing again
     let n_before = frames(&h);
-    h.call(Command::SaveLastExposure { format: None }).await.unwrap();
+    let first = h.call(Command::SaveLastExposure { format: None }).await.unwrap();
+    assert_eq!(first["saved"], true, "the answer says it saved: {first}");
+    let name = first["name"].as_str().unwrap().to_string();
+    assert!(name.starts_with("exposure") && name.ends_with(".fits"), "and names the file: {name}");
     assert_eq!(frames(&h), n_before, "saving does not expose");
+    // pressing Save again for the same exposure writes nothing and names the file that is there (#675)
+    let again = h.call(Command::SaveLastExposure { format: None }).await.unwrap();
+    assert_eq!(again["already_saved"], true, "{again}");
+    assert_eq!(again["name"].as_str(), Some(name.as_str()));
+    fn count(d: &std::path::Path) -> usize { std::fs::read_dir(d).map(|rd| rd.flatten().map(|e| { let p = e.path(); if p.is_dir() { count(&p) } else if p.extension().is_some_and(|x| x == "fits") && p.to_string_lossy().contains("exposure") { 1 } else { 0 } }).sum()).unwrap_or(0) }
+    assert_eq!(count(&dir), 1, "one file, not two");
+    // a new exposure can be saved again
+    h.call(Command::Expose).await.unwrap();
+    until(&h, 10.0, "the second exposure", |s| s.camera.as_ref().is_some_and(|c| c.frames > n_before && !c.exposing)).await;
+    let third = h.call(Command::SaveLastExposure { format: None }).await.unwrap();
+    assert_eq!(third["saved"], true, "{third}");
+    assert_ne!(third["name"].as_str(), Some(name.as_str()));
     let mut found = false;
     fn walk(d: &std::path::Path, found: &mut bool) { if let Ok(rd) = std::fs::read_dir(d) { for e in rd.flatten() { let p = e.path(); if p.is_dir() { walk(&p, found) } else if p.extension().is_some_and(|x| x == "fits") && p.to_string_lossy().contains("exposure") { *found = true } } } }
     walk(&dir, &mut found);
