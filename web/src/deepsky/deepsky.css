@@ -20,3 +20,10 @@
 .seq-area h3 { margin: 0 0 4px; font-size: var(--font-head); }
 .seq-area ul { margin: 0; padding-left: 1.2em; color: var(--muted); }
 .seq-area p { color: var(--muted); }
+/* Devices: one block per kind of equipment. */
+.ds-devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--gap); align-content: start; }
+.ds-device { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; border: 1px solid var(--line); border-radius: var(--radius-shell); padding: 6px var(--pad); min-width: 0; }
+.ds-device h3 { margin: 0; font-size: var(--font-head); }
+.ds-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px var(--gap); margin: 0; }
+.ds-facts dt { color: var(--muted); }
+.ds-facts dd { margin: 0; }
