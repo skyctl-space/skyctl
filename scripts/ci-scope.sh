@@ -19,7 +19,7 @@ files="$(cat)"
 # the files a Rust test or the build reads that look like documents: the API description (test `openapi`)
 lowrisk='^(docs/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-needs-long-checks|ci-scope|test-ci-needs-long-checks|local-playwright)\.sh$|scripts/(check-licences\.mjs|licences\.json)$)'
 webonly='^web/'
-packaging='^(packaging/|vendor/|scripts/(build-deb|test-skyctl-remote|fetch-vendor-sdks|update-vendor-sdks|fetch-sky-pack)\.sh$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|\.github/workflows/(ci|release)\.yml$)'
+packaging='^(packaging/|vendor/|scripts/(build-deb|test-skyctl-remote|fetch-vendor-sdks|update-vendor-sdks|fetch-sky-pack|fetch-skyview|update-skyview-pin|test-fetch-skyview)\.sh$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|\.github/workflows/(ci|release)\.yml$)'
 
 licencepat='^(Cargo\.(toml|lock)$|crates/[^/]+/Cargo\.toml$|web/package(-lock)?\.json$|vendor/|crates/[^/]+/data/|web/public/devices/|NOTICE\.md$|scripts/(check-licences\.mjs|licences\.json)$|\.github/workflows/ci\.yml$)'
 

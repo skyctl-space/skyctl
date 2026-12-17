@@ -213,6 +213,8 @@ pub(super) struct FlipUnit {
     pub(super) radius_before_search: Option<Option<f64>>,
     /// A test sets the frame level the search sees (a sighting or a cloud without relying on the simulated optics); None outside tests.
     pub(super) test_level: Option<f64>,
+    /// A test holds the search back from trusting the picture until a look has ended with a sighting; false outside tests.
+    pub(super) test_hold_until_sighted: bool,
     pub(super) auto: AutoFlip,
     /// Turn recordings over after a turned-over flip (issue #81; the saved setting `flip_rotation.rotate_recordings`, off by default).
     pub(super) rotate_recordings: bool,

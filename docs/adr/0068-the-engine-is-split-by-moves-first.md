@@ -59,3 +59,17 @@ The plan, the order of the pull requests and the risks are in `docs/project/` (t
   the unit tests are the other half of the proof.
 - A move changes no behaviour by construction; the seams that follow do not, and they rest on the goldens and on the Sun session that
   the owner runs on the Pi after each minor release.
+
+## Addendum, 2026-12-17: the camera thread is on by default
+
+The camera port (a seam of this record) has its second implementation, one thread per opened camera (PRs 26, 27a and 27b,
+[camera-thread-field-test.md](../project/camera-thread-field-test.md)). The owner decided to have it on by default now, to test it in use and fix
+forward. This replaces the plan's condition R4 (on by default only after a Sun session with bursts and lanes and the switch on), which was not met.
+
+- The camera is read on a thread of its own unless `SKYCTL_CAMERA_THREAD` is `0`, `false`, `off` or `no`. The engine stays the only one that
+  drives it, so [0004](0004-engine-actor-and-transport.md) holds for the mount and for every decision.
+- The path without the thread stays: CI runs the server's tests with the default and again with `SKYCTL_CAMERA_THREAD=0`.
+- The running path is written in the app's log (`camera path: ...`, at start and at each camera open), in every line of the session log
+  (`camera_thread`) and in the summary of the diagnostics file.
+- The field test ran on an Apollo-M Mini. On 2026-12-17 the ZWO ASI533MC Pro, a cooled camera, passed with the thread on: cooling, bursts, a two-lane recording with 0 dropped frames, cooler changes during a 10 s exposure, STOP, 5 reopens, and the cooler switched off and the power off at the end of a recording. Not field tested: QHY cameras.
+- Rollback: `Environment=SKYCTL_CAMERA_THREAD=0` and a restart; nothing is stored because of the thread.

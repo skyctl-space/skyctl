@@ -553,6 +553,8 @@ impl Engine {
             #[cfg(test)]
             Command::TestFlipLevel { level } => { self.flip.test_level = level; Ok(json!({})) }
             #[cfg(test)]
+            Command::TestFlipHoldUntilSighted => { self.flip.test_hold_until_sighted = true; Ok(json!({})) }
+            #[cfg(test)]
             Command::TestSliver { r, n } => {
                 let s = SunLocation { pos: skyctl_core::Vec2::new(0.0, 0.0), radius: r, partial: true, radius_from_optics: Some(false), fit_rms: None };
                 for _ in 0..n { self.learn_radius(Some(&s)); }
@@ -769,6 +771,7 @@ impl Engine {
             Ok((cam, init))
         })?;
         let Opened { info, controls, pixel_um, bayer, binning, binning_modes, choices } = opened;
+        log::info!("camera opened: {} ({}), {}", info.name, info.driver, boot::camera_path(self.cam.camera.threaded()));
         self.cam.pixel_um = pixel_um;
         self.cam.frame_wait = self.now();
         self.out.status.camera = Some(CameraStatus { driver: info.driver, id: info.id, name: info.name, controls, choices, bayer, binning, binning_modes, ..Default::default() });
@@ -955,6 +958,8 @@ impl Engine {
         let ctl = |id: &str| self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
         let rec = json!({
             "cam": { "fps": self.cam.fps_ema, "mean": frame.mean_fraction(), "sat": frame.saturated_fraction(), "w": frame.width, "h": frame.height, "exposure_us": ctl(CTRL_EXPOSURE_US), "gain": ctl("gain") },
+            // which path read the frame (true: the camera thread; false: the engine thread), so a bug report shows it
+            "camera_thread": self.cam.camera.threaded(),
             "sun": self.out.status.sun.as_ref().map(|s| json!({ "x": s.pos.x, "y": s.pos.y, "r": s.radius, "partial": s.partial, "fit_rms": s.fit_rms })),
             "track": self.out.status.tracking.as_ref().map(|t| json!({ "mode": t.mode, "x": t.x, "y": t.y, "lost": t.lost })),
             // the tracker's own position and radius (what the guider is fed), and where the guider wants it: kept while a recording runs

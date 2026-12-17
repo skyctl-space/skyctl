@@ -53,6 +53,8 @@ const PAIRS: [string, string, number, string][] = [
   ['--hist-g', '--plot-bg', 3, 'green histogram curve'],
   ['--hist-b', '--plot-bg', 3, 'blue histogram curve'],
   ['--hist-m', '--plot-bg', 3, 'mono histogram bars'],
+  ['--series-ra', '--plot-bg', 3, 'guide graph RA curve'],
+  ['--series-dec', '--plot-bg', 3, 'guide graph Dec curve'],
 ]
 
 for (const [theme, t] of [['night', night], ['day', day]] as const) {

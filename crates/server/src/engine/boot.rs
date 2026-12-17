@@ -31,9 +31,19 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
     spawn_with_camera_thread(storage, stretch, demand, sky, camera_thread_from_env())
 }
 
-/// `SKYCTL_CAMERA_THREAD=1` (or `true`, `on`): the camera runs on a thread of its own (PR 27a, `camera_thread.rs`). Off unless set.
+/// The camera runs on a thread of its own (PR 27a, `camera_thread.rs`) unless `SKYCTL_CAMERA_THREAD` is `0` (or `false`, `off`, `no`), which
+/// reads it on the engine thread, as before. Read once at start.
 pub fn camera_thread_from_env() -> bool {
-    std::env::var("SKYCTL_CAMERA_THREAD").is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "on" | "yes"))
+    camera_thread_setting(std::env::var("SKYCTL_CAMERA_THREAD").ok().as_deref())
+}
+
+pub(super) fn camera_thread_setting(value: Option<&str>) -> bool {
+    !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "off" | "no"))
+}
+
+/// Which path the camera runs on, as the log says it (`skyctl-diag` reads these words for its summary).
+pub(super) fn camera_path(threaded: bool) -> &'static str {
+    if threaded { "camera path: a thread of its own" } else { "camera path: the engine thread (SKYCTL_CAMERA_THREAD switches the camera thread off)" }
 }
 
 /// As `spawn_with_sky`, with the camera thread chosen by the caller instead of by the environment (the tests that run both ways).
@@ -46,6 +56,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
     };
     let journal = Arc::new(crate::journal::Journal::new(box_id, crate::journal::new_id("e_")));
     let (tx, rx) = mpsc::channel::<Input>();
+    log::info!("{}", camera_path(camera_thread));
     let alive = Arc::new(());
     let guide_params = load_guide_params(&storage);
     let sampler = if cfg!(test) { (Arc::new(Mutex::new(crate::power::Snapshot::default())), Arc::new(Mutex::new(None))) } else { crate::power::spawn() };
@@ -253,6 +264,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             sight_event: None,
             radius_before_search: None,
             test_level: None,
+            test_hold_until_sighted: false,
             auto: crate::config::read(storage.config_file()).get("auto_flip").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             rotate_recordings: crate::config::read(storage.config_file()).get("flip_rotation").and_then(|v| v.get("rotate_recordings")).and_then(|v| v.as_bool()).unwrap_or(false),
             rotate_live: crate::config::read(storage.config_file()).get("flip_rotation").and_then(|v| v.get("rotate_live")).and_then(|v| v.as_bool()).unwrap_or(false),
