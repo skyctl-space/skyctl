@@ -253,6 +253,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             sight_event: None,
             radius_before_search: None,
             test_level: None,
+            test_hold_until_sighted: false,
             auto: crate::config::read(storage.config_file()).get("auto_flip").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             rotate_recordings: crate::config::read(storage.config_file()).get("flip_rotation").and_then(|v| v.get("rotate_recordings")).and_then(|v| v.as_bool()).unwrap_or(false),
             rotate_live: crate::config::read(storage.config_file()).get("flip_rotation").and_then(|v| v.get("rotate_live")).and_then(|v| v.as_bool()).unwrap_or(false),

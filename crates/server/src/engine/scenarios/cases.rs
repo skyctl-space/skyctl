@@ -267,6 +267,7 @@ async fn scenarios_flip_search_finds_the_sun_in_the_dark() {
     s.until(60.0, "the search starts in the dark", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
     s.until(60.0, "the third look", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching" && f.detail.starts_with("step 3 of"))).await;
     s.checkpoint("searching");
+    s.ok(Command::TestFlipHoldUntilSighted).await; // the sighting comes before "found" at every speed of the machine
     s.sky.nudge(skyctl_core::Vec2::new(-1300.0, 0.0)); // the mount has come round to where the Sun is
     s.until(60.0, "the search leaves", |st| st.flip.as_ref().is_none_or(|f| f.phase != "searching")).await;
     s.until(120.0, "the flip is finished", |st| st.flip.is_none() && st.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
@@ -408,6 +409,7 @@ async fn scenarios_flip_search_dark_limit_does_not_cut_an_unsighted_search() {
     s.until(60.0, "the search starts in the dark", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
     s.until(90.0, "the fourth look, past the dark limit", |st| st.flip.as_ref().is_some_and(|f| f.phase == "searching" && f.detail.starts_with("step 4 of"))).await;
     assert!(s.h.journal.since(0, 2000).events.iter().all(|e| e["event"] != "flip_search_gave_up"), "the dark limit stopped a search that had not sighted the Sun");
+    s.ok(Command::TestFlipHoldUntilSighted).await; // the sighting comes before "found" at every speed of the machine
     s.sky.nudge(skyctl_core::Vec2::new(-1300.0, 0.0)); // the mount has come round to where the Sun is
     s.until(60.0, "the search leaves", |st| st.flip.as_ref().is_none_or(|f| f.phase != "searching")).await;
     s.until(120.0, "the flip is finished", |st| st.flip.is_none() && st.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;

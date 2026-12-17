@@ -310,7 +310,7 @@ impl Engine {
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
             | DeleteSetup { .. } | ApplySetup { .. } => false,
             #[cfg(test)]
-            TestFlipSearch { .. } | TestFlipLevel { .. } | TestSliver { .. } | TestMotion { .. } | TestIntent => false,
+            TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestSliver { .. } | TestMotion { .. } | TestIntent => false,
         }
     }
     /// The window after a sync in which nothing may talk to the mount (the read-back is parked and not yet due).

@@ -332,6 +332,7 @@ impl Engine {
         let plan_inputs = self.flip.state.as_ref().filter(|f| f.phase == "settling" && f.search.is_none()).map(|_| self.flip_search_plan());
         let test_level = self.flip.test_level;
         let level_now = test_level.unwrap_or(self.cam.last_mean);
+        let hold_until_sighted = self.flip.test_hold_until_sighted;
         let Some(f) = self.flip.state.as_mut() else { return };
         if f.last_check.elapsed() < Duration::from_secs(1) {
             return;
@@ -525,7 +526,7 @@ impl Engine {
                     Some(i) => {
                         // waiting at a step: found when the tracker holds the target for a moment, else on to the next step
                         fs.look_max = fs.look_max.max(level_now);
-                        if in_view {
+                        if in_view && (fs.sighted || !hold_until_sighted) {
                             let t = *fs.seen_since.get_or_insert_with(Instant::now);
                             if t.elapsed() >= Duration::from_secs(FLIP_SEARCH_CONFIRM_S) {
                                 let (dra, ddec) = fs.steps[i];
