@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, ReactNode } from 'react'
 import { api, reportError, Status } from '../api'
 import { t } from '../i18n'
 import { ErrorLine, ToneIcon } from '../components/ui'
@@ -11,6 +11,8 @@ import { FramingBlock } from './Framing'
 import { SkyHome } from './SkyLists'
 import { closeSky, selectSky, useSkyRoute } from './route'
 import { GotoFoot, Why } from './GotoFoot'
+import { MapApi, MapState, SkyMap } from './SkyMap'
+import { Covered, NOTHING } from './mapLogic'
 import { objectCard, ObjectAnswer, Problem, searchObjects, SkyObject, Visibility } from './skyApi'
 
 /**
@@ -204,6 +206,22 @@ function StopStrip({ status, connected, arrived, toCamera }: { status: Status; c
   return null
 }
 
+type Level = 'peek' | 'half' | 'full'
+const LEVELS: Level[] = ['peek', 'half', 'full']
+const readLevel = (): Level => { try { const v = localStorage.getItem('rf-sky-panel'); return LEVELS.includes(v as Level) ? (v as Level) : 'half' } catch { return 'half' } }
+const nextLevel = (l: Level): Level => { const n = LEVELS[(LEVELS.indexOf(l) + 1) % LEVELS.length]; try { localStorage.setItem('rf-sky-panel', n) } catch { /* kept for this visit only */ } return n }
+
+/** The app's theme (`data-theme`), followed as it changes. */
+function useAppTheme(): string {
+  const [v, setV] = useState(() => document.documentElement.dataset.theme ?? 'night')
+  useEffect(() => {
+    const mo = new MutationObserver(() => setV(document.documentElement.dataset.theme ?? 'night'))
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => mo.disconnect()
+  }, [])
+  return v
+}
+
 export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { status: Status | null; connected: boolean; toCamera: () => void; toAim: () => void; openGuides: () => void }) {
   const route = useSkyRoute()
   const [query, setQuery] = useState('')
@@ -212,8 +230,17 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
   const card = useCard(route.id)
   const input = useRef<HTMLInputElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
+  const sheet_ = sheet
   const [kb, setKb] = useState(0)
   const behind = route.behindSettings
+  const [mapState, setMapState] = useState<MapState>('loading')
+  const [covered, setCovered] = useState<Covered>(NOTHING)
+  const [fov, setFov] = useState<number | null>(null)
+  const [level, setLevel] = useState<Level>(readLevel)
+  const mapApi = useRef<MapApi | null>(null)
+  const mapWrap = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const appTheme = useAppTheme()
 
   // the move: what ended while the sheet was open says so, with a way back to the camera
   const [arrived, setArrived] = useState<{ name: string; stopped: boolean } | null>(null)
@@ -261,8 +288,30 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
   }, [behind, query, route.id])
 
   const recording = !!status && status.capture.state !== 'idle'
-  const pick = (id: string) => { setQuery(''); selectSky(id) }
   const typing = query.trim().length > 0
+  const mode: 'results' | 'card' | 'home' = typing ? 'results' : route.id ? 'card' : 'home'
+
+  // what the panel, the recording bar and the Stop strip cover of the map, so that "centre on" lands in the part that shows (the canvas is never resized)
+  const measure = useCallback(() => {
+    const wrap = mapWrap.current, p = panel.current, sheet = sheet_.current
+    if (!wrap || !p || !sheet) return
+    const m = wrap.getBoundingClientRect(), pr = p.getBoundingClientRect()
+    const strip = sheet.querySelector('.sky-strip')?.getBoundingClientRect()
+    const rec = sheet.querySelector('.settings-rec')?.getBoundingClientRect()
+    const column = pr.width < m.width * 0.8
+    const bottom = column ? (strip ? Math.max(0, m.bottom - strip.top) : 0) : Math.max(0, m.bottom - Math.min(pr.top, strip?.top ?? Infinity))
+    const right = column ? Math.max(0, m.right - pr.left) : 0
+    const top = rec ? Math.max(0, rec.bottom - m.top) : 0
+    setCovered((c) => (c.bottom === Math.round(bottom) && c.right === Math.round(right) && c.top === Math.round(top) ? c : { top: Math.round(top), bottom: Math.round(bottom), right: Math.round(right) }))
+  }, [])
+  useEffect(() => {
+    measure()
+    const ro = new ResizeObserver(measure)
+    for (const el of [mapWrap.current, panel.current, sheet_.current]) if (el) ro.observe(el)
+    window.addEventListener('resize', measure)
+    return () => { ro.disconnect(); window.removeEventListener('resize', measure) }
+  }, [measure, mode, level, !!status?.goto, recording])
+  const pick = (id: string) => { setQuery(''); selectSky(id) }
 
   let body: ReactNode
   if (typing) {
@@ -301,7 +350,6 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
             </>
           ) : <p className="hint-text sky-empty">{isSun(profileOf(status)) ? t('sky.hint_sun') : t('sky.hint')}</p>}
           {recording && <div className="needs sky-note" role="note" data-testid="sky-rec-note"><b>{t('sky.waits.title')}</b><p>{t('sky.waits.text')}</p></div>}
-          <p className="hint-text sky-maplater">{t('sky.map_later')}</p>
         </>
       } />
     )
@@ -319,7 +367,23 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
         <button type="button" className="sky-help" onClick={openGuides} aria-label={t('sky.guides')}>?</button>
       </header>
       {recording && status && <RecBar status={status} />}
-      <div className="sky-body" data-testid="sky-body">{body}</div>
+      <div className="sky-mapwrap" ref={mapWrap} data-hidden={typing ? '1' : undefined} style={{ ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: `${covered.right}px` }}>
+        <SkyMap status={status} theme={appTheme} selectedId={route.id} covered={covered} layers={{}} apiRef={mapApi} onSuggest={(id) => { setQuery(''); selectSky(id) }} onState={setMapState} onWidth={setFov} />
+        {mapState === 'ready' && !typing && (
+          <div className="sky-tools" data-testid="sky-tools">
+            <div className="sky-tools-right">
+              {fov != null && <span className="sky-width" data-testid="sky-width" aria-live="off">{t('sky.map.width', { deg: fov < 10 ? fov.toFixed(1) : String(Math.round(fov)) })}</span>}
+              <button type="button" className="sky-tool" onClick={() => mapApi.current?.zoom(1 / 1.6)} aria-label={t('sky.map.zoom_in')} data-testid="sky-zoom-in"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
+              <button type="button" className="sky-tool" onClick={() => mapApi.current?.zoom(1.6)} aria-label={t('sky.map.zoom_out')} data-testid="sky-zoom-out"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
+              <button type="button" className="sky-tool" onClick={() => mapApi.current?.recentre()} aria-label={t('sky.map.recentre')} data-testid="sky-recentre"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M8 1v3M8 12v3M1 8h3M12 8h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="sky-body sky-panel" data-testid="sky-body" ref={panel} data-mode={mode} data-h={level}>
+        {mode !== 'results' && <button type="button" className="sky-handle" onClick={() => setLevel(nextLevel)} aria-label={t('sky.panel.size')} data-testid="sky-handle"><i aria-hidden="true" /></button>}
+        {body}
+      </div>
       {status && <StopStrip status={status} connected={connected} arrived={arrived} toCamera={toCamera} />}
     </div>
   )
