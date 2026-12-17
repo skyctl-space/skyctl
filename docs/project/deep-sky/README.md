@@ -54,7 +54,7 @@ Other tracked decisions win over anything here that disagrees: the red theme is 
 | Remote seat | `Remote-Seat`, `Remote-Lost`, `Remote-Away` | tunnel names other than Tailscale |
 | First contact | `Mode-Choice`, `UI-Alone` | |
 | Red theme | the strict red rule above | `Red-Tablet`, `Red-Phone` (colours) |
-| Polar alignment (proposed, not reviewed) | `PA-Start`, `PA-Solving`, `PA-Adjust`, `PA-Done`, `PA-Failures`, `PA-Phone` | the polar alignment card in `SP-Homes` |
+| Polar alignment (proposed, not reviewed) | `PA-Start`, `PA-Solving`, `PA-Adjust`, `PA-Done`, `PA-Failures`, `PA-Phone`, `PA-Far` | the polar alignment card in `SP-Homes` |
 | Flows | `Workflows` | |
 
 ## Open: nobody has decided these
