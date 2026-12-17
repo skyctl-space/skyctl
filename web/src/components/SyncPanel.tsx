@@ -32,7 +32,6 @@ export function SyncPanel({ status, disabled }: { status: Status; disabled: bool
   const isSky = target === 'sun' ? sky : planet
   const name = target === '' ? t('syncpanel.the_object') : target === 'moon' ? t('syncpanel.the_moon') : planet?.name ?? t('syncpanel.the_sun')
   const alt = target === 'sun' ? sky?.altitude_deg : planet?.altitude_deg
-  const accuracy = target === 'sun' || target === 'moon' ? t('syncpanel.good_to_under_an_arcminute') : t('syncpanel.good_to_a_few_arcminutes')
   const point = m.pointing
   const off = isSky && point ? separationArcmin(point.ra_hours, point.dec_deg, isSky.ra_hours, isSky.dec_deg) : null
   // where the object is in the picture, against the optical axis (the middle of the sensor: a region of interest is not the axis)
@@ -61,18 +60,20 @@ export function SyncPanel({ status, disabled }: { status: Status; disabled: bool
   return (
     <div className="sync" data-tour="sync">
       <h3>{t('syncpanel.sync_the_mount_to_what')}</h3>
-      <p className="hint-text">{t('syncpanel.frame_the_object_in_the')}</p>
+      <p className="hint-text">{t('syncpanel.frame_the_object_short')}</p>
+      <details className="sync-more"><summary>{t('syncpanel.how_a_sync_works')}</summary><p className="hint-text">{t('syncpanel.frame_the_object_in_the')}</p></details>
       {target === 'moon' && <p className="hint-text">{t('syncpanel.the_moon_fills_the_picture')}</p>}
       <select className="goto-target" aria-label={t('syncpanel.sync_target')} value={target} onChange={(e) => { setPicked(e.target.value); setAsk(null) }}>
         {target === '' && <option value="" disabled>{t('syncpanel.choose_the_object')}</option>}
         <option value="sun">{sky ? label({ name: 'Sun', altitude_deg: sky.altitude_deg }) : t('syncpanel.sun')}</option>
         {bodies.map((b) => <option key={b.id} value={b.id}>{label(b)}</option>)}
       </select>
-      {centre && !centre.ok && !whyObject && <p className="hint-text" role="status">{t('syncpanel.name_is_px_px', { name, px: Math.round(centre.px) })}{centre.arcmin != null ? ` (${centre.arcmin.toFixed(1)}′)` : ''}{' '}{t('syncpanel.from_the_middle_of_the')}</p>}
-      {off != null && target !== '' && <p className="hint-text" role="status">{t('syncpanel.the_mount_says_it_points', { off: off < 100 ? off.toFixed(1) : (off / 60).toFixed(1), off2: off < 100 ? '′' : '°', name, name2: name, accuracy })}</p>}
+      {centre && !centre.ok && !whyObject && <p className="hint-text" role="status">{t('syncpanel.name_is_px_px', { name: name.charAt(0).toUpperCase() + name.slice(1), px: Math.round(centre.px) })}{centre.arcmin != null ? ` (${centre.arcmin.toFixed(1)}′)` : ''}{' '}{t('syncpanel.from_the_middle_of_the')}</p>}
+      {off != null && target !== '' && <p className="hint-text" role="status">{t('syncpanel.the_mount_says_it_points', { off: off < 100 ? off.toFixed(1) : (off / 60).toFixed(1), off2: off < 100 ? '′' : '°', name })}</p>}
       {!ask ? (
         <>
           <button type="button" className="wide" disabled={!!whyObject || busy} aria-describedby={whyObject ? 'why-sync' : undefined} onClick={() => setAsk('object')}>{t('syncpanel.sync_to_name', { name })}</button>
+          {whyObject && <p className="gate-why hint-text" id="why-sync" role="note">{whyObject}</p>}
           <button type="button" className="wide" disabled={!!whyCentre || busy} aria-describedby={whyCentre ? 'why-sync-centre' : undefined} onClick={() => setAsk('centre')}>{t('syncpanel.the_middle_of_the_picture_is')}</button>
           {whyCentre && target !== '' && <p className="gate-why hint-text" id="why-sync-centre" role="note">{whyCentre}</p>}
         </>
@@ -93,7 +94,6 @@ export function SyncPanel({ status, disabled }: { status: Status; disabled: bool
           </div>
         </div>
       )}
-      {whyObject && <p className="gate-why hint-text" id="why-sync" role="note">{whyObject}</p>}
       <ErrorLine error={err} />
     </div>
   )

@@ -28,7 +28,7 @@ export function FocusCard({ status }: { status: Status | null }) {
       <div className="btnrow tight">
         <button type="button" className="grow" disabled={!!off || (f?.position ?? 0) <= 0} aria-label={t('focuscard.move_number_steps_down', { number: n })} onClick={() => move(-n)}>− {n}</button>
         <button type="button" className="grow" disabled={!!off || (f != null && f.position >= f.max_step)} aria-label={t('focuscard.move_number_steps_up', { number: n })} onClick={() => move(n)}>+ {n}</button>
-        <button type="button" className="danger" disabled={!f?.moving} onClick={() => run(() => api('POST', '/focuser/halt'))}>{t('focuscard.stop')}</button>
+        <button type="button" className="danger" disabled={!f} onClick={() => run(() => api('POST', '/focuser/halt'))}>{t('focuscard.stop')}</button>
       </div>
       {off && <p className="gate-why hint-text" role="note">{off}</p>}
       <ErrorLine error={err} />

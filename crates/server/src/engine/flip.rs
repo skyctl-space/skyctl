@@ -91,6 +91,11 @@ pub(super) const FLIP_RETRY_S: u64 = 120;
 pub(super) const FLIP_ATTEMPTS: u32 = 3;
 
 impl Engine {
+    /// False for a mount known to be at home or parked ([`crate::calstore::side_can_be_judged`]); true when it does not say.
+    pub(super) fn mount_side_can_be_judged(&self) -> bool {
+        self.out.status.mount.as_ref().is_none_or(|m| crate::calstore::side_can_be_judged(m.at_home, matches!(m.park, Some(ParkState::Parked))))
+    }
+
     /// Unattended flip: shortly before the meridian record the pointing and the Sun's place, after it (or as soon as the
     /// mount stops tracking by itself) stop the capture, send the mount to the recorded position and re-centre.
     pub(super) fn step_auto_flip(&mut self) {
@@ -122,7 +127,9 @@ impl Engine {
         }
         // Switched on after the moment to flip, with no position recorded before it: the mount cannot be told which side of the pier it is on
         // (the same sky position reads the same either way), so a flip now could turn a mount that is already flipped back again.
-        if self.flip.auto_pre.is_none() && mins < -self.flip.auto.flip_min && !self.flip.auto_late && !self.flip.auto_done && !just_flipped {
+        // A mount at home or parked is not judged (ADR 0037): its hour angle says nothing about the side, so there is nothing to be late for. It is
+        // judged the moment it leaves, before anything below could record a position.
+        if self.flip.auto_pre.is_none() && mins < -self.flip.auto.flip_min && !self.flip.auto_late && !self.flip.auto_done && !just_flipped && self.mount_side_can_be_judged() {
             self.flip.auto_late = true;
             self.event("auto_flip_late", json!({ "minutes_to_meridian": mins, "flip_min": self.flip.auto.flip_min }));
             log::info!("auto flip: switched on {:.0} min after the meridian with nothing recorded: no flip this crossing", -mins);
