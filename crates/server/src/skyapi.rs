@@ -221,6 +221,11 @@ impl Sky {
         v
     }
 
+    /// The folder the pack is read from (the first of the places with a `manifest.json`), for the map's read-only route `/sky/pack/...` (`skyview.rs`).
+    pub fn pack_dir(&self) -> Option<&PathBuf> {
+        self.dirs.iter().find(|d| d.join("manifest.json").exists())
+    }
+
     /// Reads the pack on the pool now (at start-up, before any recording), so the first search does not wait for it. A full queue is no matter.
     pub fn preload(self: &Arc<Self>) {
         let me = self.clone();

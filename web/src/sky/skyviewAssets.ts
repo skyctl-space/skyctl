@@ -1,17 +1,29 @@
 /**
- * Where the pinned skyview artifact is served (milestone I5) and how it is loaded. One file knows the paths, so the contract with the box is in one place:
- * `/sky/skyview/artifact.json` names the code version and the pack version, the code is at `/sky/skyview/<version>/` and the data at `/sky/pack/<pack_version>/`.
- * Nothing is requested before the sheet's map asks (a lazy chunk, never at start-up) and nothing leaves the box: the CSP names no other host.
+ * Where the pinned skyview artifact and the data pack are served and how they are loaded. One file knows the paths, so the contract with the box is in one place:
+ * the component is at `/sky/skyview/<version>/` (milestone I5: the version is the pin in `vendor/skyview-manifest.json`, written into the build; `0.0.0` while the
+ * manifest holds placeholders, which is the folder the browser tests' fixture uses) and the data pack is at `/sky/pack/<pack_version>/`, the version the box's own
+ * sky routes report (`GET /api/sky/setup`, `pack.version`). Nothing is requested before the sheet's map asks (a lazy chunk, never at start-up) and nothing
+ * leaves the box: the CSP names no other host.
  */
+declare const __SKYVIEW_VERSION__: string
+export const SKYVIEW_VERSION: string = (typeof __SKYVIEW_VERSION__ === 'string' && __SKYVIEW_VERSION__) || '0.0.0'
+
 export interface Located { code: string; pack: string; version: string; packVersion: string }
 
+const plain = (v: unknown): v is string => typeof v === 'string' && /^[0-9A-Za-z._+-]{1,40}$/.test(v) && !v.startsWith('.')
+
+/** The data pack's version, from the box (the sky routes read the same pack). Throws when the box has no pack. */
+export async function packVersion(signal?: AbortSignal): Promise<string> {
+  const r = await fetch('/api/sky/setup', { signal, cache: 'no-cache' })
+  if (!r.ok) throw new Error(`setup ${r.status}`)
+  const j = await r.json() as { pack?: { state?: unknown; version?: unknown } }
+  if (j.pack?.state !== 'ready' || !plain(j.pack.version)) throw new Error('no sky data')
+  return j.pack.version
+}
+
 export async function locate(signal?: AbortSignal): Promise<Located> {
-  const r = await fetch('/sky/skyview/artifact.json', { signal, cache: 'no-cache' })
-  if (!r.ok) throw new Error(`artifact ${r.status}`)
-  const j = await r.json() as { version?: unknown; pack?: { pack_version?: unknown } }
-  const version = String(j.version ?? ''), packVersion = String(j.pack?.pack_version ?? '')
-  if (!/^[0-9A-Za-z._-]{1,40}$/.test(version) || !/^[0-9A-Za-z._-]{1,40}$/.test(packVersion)) throw new Error('artifact: bad version')
-  return { code: `/sky/skyview/${version}/`, pack: `/sky/pack/${packVersion}/`, version, packVersion }
+  const pv = await packVersion(signal)
+  return { code: `/sky/skyview/${SKYVIEW_VERSION}/`, pack: `/sky/pack/${pv}/`, version: SKYVIEW_VERSION, packVersion: pv }
 }
 
 let loading: Promise<Located> | null = null
@@ -19,7 +31,8 @@ let loading: Promise<Located> | null = null
 export function loadSkyview(): Promise<Located> {
   loading ??= (async () => {
     const at = await locate()
-    const mod = await import(/* @vite-ignore */ `${at.code}sky-view.js`) as { SkyViewElement: { wasmUrl: URL; fontUrl: URL } }
+    const mod = await import(/* @vite-ignore */ `${at.code}sky-view.js`) as { SkyViewElement?: { wasmUrl: URL; fontUrl: URL } }
+    if (!mod.SkyViewElement || !customElements.get('sky-view')) throw new Error('the skyview component did not define <sky-view>')
     mod.SkyViewElement.wasmUrl = new URL(`${at.code}skyview_wasm_bg.wasm`, window.location.href)
     mod.SkyViewElement.fontUrl = new URL(`${at.code}DejaVuSansMono.ttf`, window.location.href)
     return at

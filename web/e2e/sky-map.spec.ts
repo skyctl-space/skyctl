@@ -31,7 +31,7 @@ test.describe('the map in the Sky sheet', () => {
 
   test('a map that cannot start says so and leaves search and the card working', async ({ page }) => {
     await stubSky(page)
-    await page.route('**/sky/skyview/artifact.json', (r) => r.fulfill({ status: 404, body: '' }))
+    await page.route('**/api/sky/setup', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'no data', key: 'error.sky.no_data' }) }))
     await page.goto('/#sky')
     await expect(page.getByTestId('sky-map-failed')).toContainText('The sky map cannot be drawn')
     await page.getByTestId('sky-search').fill('m31')

@@ -48,6 +48,9 @@ fn not_found() -> Response {
 /// `GET /sky/*rest`: `skyview/<version>/<file>` is a file of the package, anything else is `404` (the page is not a fallback here).
 pub async fn serve(State(st): State<AppState>, Path(rest): Path<String>) -> Response {
     let parts: Vec<&str> = rest.split('/').collect();
+    if parts.first() == Some(&"pack") {
+        return serve_pack(&st, &parts[1..]).await;
+    }
     let [kind, version, file] = parts.as_slice() else { return not_found() };
     if *kind != "skyview" || !plain(version) || !plain(file) {
         return not_found();
@@ -66,6 +69,37 @@ pub async fn serve(State(st): State<AppState>, Path(rest): Path<String>) -> Resp
         return res;
     }
     not_found()
+}
+
+/// `/sky/pack/<pack_version>/<file>` (or `.../licenses/<file>`): the data pack the box reads for its own sky routes, served read-only to the map so the page
+/// loads the same files the server does. Only a file that the pack's own `manifest.json` lists is served (and the manifest itself), and only under the
+/// version that manifest names: any other version, file or shape is `404`. The version is in the path, so the answer may be kept for a year.
+async fn serve_pack(st: &AppState, parts: &[&str]) -> Response {
+    let (version, rel) = match parts {
+        [v, f] if plain(v) && plain(f) => (*v, f.to_string()),
+        [v, d, f] if plain(v) && *d == "licenses" && plain(f) => (*v, format!("licenses/{f}")),
+        _ => return not_found(),
+    };
+    let Some(dir) = st.opts.sky.pack_dir() else { return not_found() };
+    let Ok(manifest) = tokio::fs::read(dir.join("manifest.json")).await else { return not_found() };
+    let Ok(m) = serde_json::from_slice::<serde_json::Value>(&manifest) else { return not_found() };
+    if m["pack_version"].as_str() != Some(version) {
+        return not_found();
+    }
+    let listed = rel == "manifest.json" || m["files"].as_array().is_some_and(|fs| fs.iter().any(|f| f["path"].as_str() == Some(rel.as_str())));
+    if !listed {
+        return not_found();
+    }
+    let path = dir.join(&rel);
+    if !tokio::fs::symlink_metadata(&path).await.map(|md| md.is_file()).unwrap_or(false) {
+        return not_found();
+    }
+    let Ok(bytes) = tokio::fs::read(&path).await else { return not_found() };
+    let mut res = bytes.into_response();
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(if rel.ends_with(".json") { "application/json" } else if rel.starts_with("licenses/") { "text/plain; charset=utf-8" } else { "application/octet-stream" }));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+    res
 }
 
 #[cfg(test)]
@@ -180,6 +214,33 @@ mod route_tests {
         let res = r.app.clone().oneshot(Request::put("/sky/skyview/0.1.0/sky-view.js").body(Body::from("x")).unwrap()).await.unwrap();
         assert!(res.status() == StatusCode::METHOD_NOT_ALLOWED || res.status() == StatusCode::NOT_FOUND, "{}", res.status());
         let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_pack_is_served_to_the_map_only_as_its_manifest_lists_it() {
+        let dir = std::env::temp_dir().join(format!("skyctl-skypack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let pack = dir.join("pack");
+        std::fs::create_dir_all(pack.join("licenses")).unwrap();
+        std::fs::write(pack.join("manifest.json"), br#"{"pack_version":"2026.12.1","files":[{"path":"stars-L0.svs"},{"path":"licenses/L.txt"}]}"#).unwrap();
+        std::fs::write(pack.join("stars-L0.svs"), b"SVS").unwrap();
+        std::fs::write(pack.join("licenses").join("L.txt"), b"licence").unwrap();
+        std::fs::write(pack.join("unlisted.bin"), b"no").unwrap();
+        std::fs::create_dir_all(dir.join("web")).unwrap();
+        let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let opts = Options { sky: Arc::new(crate::skyapi::Sky::new(vec![pack])), ..Default::default() };
+        let app = router(AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.join("web"));
+        let (s, h, b) = get(&app, "/sky/pack/2026.12.1/stars-L0.svs").await;
+        assert_eq!((s, b), (StatusCode::OK, b"SVS".to_vec()));
+        assert_eq!(h[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
+        assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert_eq!(get(&app, "/sky/pack/2026.12.1/manifest.json").await.1[header::CONTENT_TYPE], "application/json");
+        assert_eq!(get(&app, "/sky/pack/2026.12.1/licenses/L.txt").await.0, StatusCode::OK);
+        for path in ["/sky/pack/2026.12.1/unlisted.bin", "/sky/pack/2099.1.1/stars-L0.svs", "/sky/pack/2026.12.1/../manifest.json", "/sky/pack/2026.12.1/licenses/../stars-L0.svs", "/sky/pack/2026.12.1/a/b/c", "/sky/pack/2026.12.1", "/sky/pack/", "/sky/pack/2026.12.1/nope.svs"] {
+            assert_eq!(get(&app, path).await.0, StatusCode::NOT_FOUND, "{path}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

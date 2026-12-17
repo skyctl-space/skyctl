@@ -2007,3 +2007,5 @@ fieldset.locked:disabled { opacity: .55; }
 :root[data-theme='red'] .sky-sheet > .sky-body.sky-panel { box-shadow: none; }
 :root[data-theme='red'] .sky-handle i { background: var(--fg); }
 .sky-sheet > * { grid-column: 1; }
+/* while the Stop strip shows, the panel ends above it with 12 px to spare: nothing tappable lies within 12 px of Stop (the strip is safety) */
+.sky-sheet:has(.sky-strip) > .sky-body.sky-panel { margin-bottom: 76px; max-height: calc(100% - 76px); }

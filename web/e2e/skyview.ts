@@ -13,13 +13,14 @@ const TYPES: Record<string, string> = { '.js': 'text/javascript', '.wasm': 'appl
 
 export async function serveArtifact(page: Page) {
   const dir = ARTIFACT_DIR!
-  await page.route('**/sky/skyview/artifact.json', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: '0.0.0-test', pack: { pack_version: '2026.12.1' } }) }))
-  const file = (root: string) => async (r: import('@playwright/test').Route) => {
-    const rel = decodeURIComponent(new URL(r.request().url()).pathname.split('/').slice(4).join('/'))
+  // the box under test has no sky pack (the simulators have none): its setup route says there is one, and the files come from the folder
+  await page.route('**/api/sky/setup', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ pack: { state: 'ready', version: '2026.12.1' } }) }))
+  const file = (root: string, depth: number) => async (r: import('@playwright/test').Route) => {
+    const rel = decodeURIComponent(new URL(r.request().url()).pathname.split('/').slice(depth).join('/'))
     const p = path.join(dir, root, rel)
     if (rel.includes('..') || !fs.existsSync(p)) return r.fulfill({ status: 404, body: '' })
     return r.fulfill({ contentType: TYPES[path.extname(p)] ?? 'application/octet-stream', body: fs.readFileSync(p), headers: { 'cache-control': 'no-store' } })
   }
-  await page.route('**/sky/skyview/0.0.0-test/**', file('v'))
-  await page.route('**/sky/pack/2026.12.1/**', file('pk'))
+  await page.route('**/sky/skyview/0.0.0/**', file('v', 4))
+  await page.route('**/sky/pack/2026.12.1/**', file('pk', 4))
 }
