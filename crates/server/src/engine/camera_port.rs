@@ -26,8 +26,8 @@ impl CameraPort {
 
     fn no_camera() -> CameraError { Error::Camera("no camera open".into()) }
 
-    /// Waits up to `timeout` for the next frame.
-    pub(super) fn capture(&mut self, timeout: Duration) -> Result<Frame, CameraError> {
+    /// Waits up to `timeout` for the next frame (read on the calling thread here; a camera thread answers the same call later).
+    pub(super) fn poll_frame(&mut self, timeout: Duration) -> Result<Frame, CameraError> {
         self.camera.as_mut().ok_or_else(Self::no_camera)?.capture(timeout)
     }
 

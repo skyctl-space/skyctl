@@ -59,6 +59,7 @@ mod guide;
 mod frame;
 mod camera;
 mod camera_port;
+mod inbox;
 mod focus;
 mod publish;
 mod cmd_devices;
@@ -188,57 +189,8 @@ impl Engine {
             }
             self.step_pad_lease(); // after the queue is drained: a renewal that waited for a busy turn must count
             self.check_intent();
-            if !self.cam.camera.is_open() {
-                match rx.recv_timeout(Duration::from_millis(100)) {
-                    Ok(r) => self.dispatch(r),
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => return self.shutdown(),
-                }
-                continue;
-            }
-            // Manual exposure: nothing is exposed until `Expose` (tracking, guiding, autofocus and recordings need frames and run as usual)
-            if self.cam.manual_exposure && !self.cam.expose_pending && matches!(self.capture.job, Job::Idle) && self.sun.tracker.is_none() && matches!(self.guide.state, GuideState::Off) && self.focus.autofocus.is_none() && self.eclipse.rehearsal.is_none() {
-                match rx.recv_timeout(Duration::from_millis(100)) {
-                    Ok(r) => self.dispatch(r),
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => return self.shutdown(),
-                }
-                continue;
-            }
-            // Wait for a frame in one-second slices, so commands (a mount STOP, a new exposure) are served within a second while a long exposure runs;
-            // the camera only counts as failed when no frame has come for twice the exposure and ten seconds. The slice must stay well above the time a
-            // frame takes to come over the cable: the Player One SDK answers "operation failed" when a wait ends in the middle of a transfer (seen with
-            // 250 ms on a USB 2 port, where a full frame takes about 200 ms), which is why it is not shorter.
-            if self.cam.sim_silent && self.out.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") {
-                match rx.recv_timeout(Duration::from_millis(50)) {
-                    Ok(r) => self.dispatch(r),
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => return self.shutdown(),
-                }
-                continue;
-            }
-            let wait = self.capture_wait();
-            match self.cam.camera.capture(wait) {
-                Err(Error::Timeout) if self.cam.frame_wait.elapsed() < Duration::from_secs_f64((self.exposure() / 1e6) * 2.0 + 10.0) => {}
-                Ok(mut frame) => {
-                    self.cam.frame_wait = self.now();
-                    self.cam.frame_since_open = true;
-                    self.cam.empty_opens = 0; // a camera that gives pictures between its drops is reconnected as long as it comes back
-                    let was_manual = self.cam.expose_pending;
-                    frame.bayer = self.cam.camera.bayer();
-                    if let Some(c) = self.out.status.camera.as_mut() {
-                        c.bayer = frame.bayer.map(|b| b.name());
-                    }
-                    self.on_frame(frame);
-                    if was_manual {
-                        // one picture per trigger: the camera stops exposing until the next one
-                        self.cam.expose_pending = false;
-                        self.cam.camera.halt_stream();
-                        self.publish();
-                    }
-                }
-                Err(e) => self.camera_failed(e),
-            }
+            let input = self.wait_input(&rx);
+            if !self.turn(input) { return self.shutdown(); }
         }
     }
 
