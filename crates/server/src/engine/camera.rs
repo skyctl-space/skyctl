@@ -16,6 +16,50 @@ pub(super) fn choices_of(cam: &dyn skyctl_core::Camera) -> Vec<skyctl_core::Choi
     vec![skyctl_core::ChoiceDesc { id: skyctl_core::camera::CHOICE_READ_MODE.into(), label: "Read mode".into(), options: modes.into_iter().map(|m| m.name).collect(), value: cam.read_mode() }]
 }
 
+/// What opening a camera reads from it for the engine (everything that was read from the box right after `open` before the camera could run on a thread).
+pub(super) struct Opened {
+    pub info: skyctl_core::CameraInfo,
+    pub controls: Vec<skyctl_core::ControlDesc>,
+    pub pixel_um: Option<f64>,
+    pub bayer: Option<&'static str>,
+    pub binning: u32,
+    pub binning_modes: Vec<u32>,
+    pub choices: Vec<skyctl_core::ChoiceDesc>,
+}
+
+/// Puts a camera that was just opened where it was left: the read mode the user chose for it, then the control values saved for it (`saved` is the
+/// settings file's `camera_controls`), and reads what the engine needs to show it. Runs wherever the camera was opened.
+pub(super) fn init_camera(cam: &mut Box<dyn Camera>, saved_all: &serde_json::Map<String, Value>) -> Result<Opened, String> {
+    let info = cam.info();
+    // The read mode the user chose for this camera comes first: it changes the frame size and the ranges of the controls read next. A refusal is a log line, not a failure.
+    if cam.read_modes().len() > 1 {
+        if let Some(i) = saved_all.get(&format!("{}/{}", info.driver, info.id)).and_then(|v| v.get(READ_MODE_KEY)).and_then(|v| v.as_u64()) {
+            if let Err(e) = cam.set_read_mode(i as usize) {
+                log::warn!("camera {}: the saved read mode {i} was not applied: {e}", info.name);
+            }
+        }
+    }
+    let mut controls = cam.controls().map_err(|e| e.to_string())?;
+    // Re-apply what was last set on this camera (exposure, gain, ...), so a reboot comes back as it was.
+    if let Some(saved) = saved_all.get(&format!("{}/{}", info.driver, info.id)).and_then(|v| v.as_object()) {
+        let mut ids: Vec<&String> = saved.keys().collect();
+        ids.sort_by_key(|k| k.as_str() != "high_bit_depth"); // the output format first: it can change the others' limits
+        for id in ids {
+            if let (Some(v), Some(c)) = (saved[id].as_f64(), controls.iter_mut().find(|c| &c.id == id)) {
+                let v = v.clamp(c.min, c.max);
+                if cam.set_control(id, v).is_ok() {
+                    c.value = v;
+                }
+            }
+        }
+    }
+    let pixel_um = cam.pixel_size_um();
+    let bayer = cam.bayer().map(|b| b.name());
+    let (binning, binning_modes) = (cam.binning(), cam.binning_modes());
+    let choices = choices_of(cam.as_ref());
+    Ok(Opened { info, controls, pixel_um, bayer, binning, binning_modes, choices })
+}
+
 impl Engine {
     /// Re-reads the region of interest from the camera into the status.
     pub(super) fn refresh_roi(&mut self) {
