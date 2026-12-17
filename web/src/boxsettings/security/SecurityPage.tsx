@@ -7,6 +7,7 @@ import { Disclosure, ErrorLine, Segmented, useAction } from '../../components/ui
 import { t } from '../../i18n'
 import type { Ctx, Nav } from '../registry'
 import { AddDevicePage } from './AddDevice'
+import { formatTime } from '../../timeofday'
 
 /** A device or a token as the box lists it (never a secret). */
 interface Entry { id: string; kind: string; label: string; role: string; created?: number | string; last_seen?: number | string; last_address?: string; current?: boolean }
@@ -16,7 +17,7 @@ interface AuditEvent { seq: number; t: string; event: string; actor?: { label?: 
 export function whenText(v: number | string | undefined): string {
   if (v == null) return ''
   const ms = typeof v === 'string' ? Date.parse(v) : v < 1e12 ? v * 1000 : v
-  return Number.isFinite(ms) ? new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''
+  return Number.isFinite(ms) ? formatTime(new Date(ms), { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''
 }
 
 /**

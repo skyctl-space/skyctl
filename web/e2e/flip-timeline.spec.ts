@@ -2,6 +2,7 @@ import { expect, Page, test } from '@playwright/test'
 import type { Status } from '../src/api'
 import { flipTimeline, newMemory, remember, stripLabel, searchText, framingMarker, DONE_SHOW_MS, MARKER_SHOW_MS, FlipMemory } from '../src/flipTimeline'
 import { resetSimulators, stopCapture } from './reset'
+import { formatTime } from '../src/timeofday'
 
 // The meridian flip as six milestones: a strip over the picture and, behind a tap on it, the list in a card. The derivation is plain TypeScript and is
 // tested without a browser; the screen is tested against the simulators, with the flip phases that the simulators do not reach by themselves
@@ -66,7 +67,7 @@ test.describe('the milestones of a flip, from the status', () => {
     const base = status().auto_flip as Record<string, unknown>
     const mount = status({ auto_flip: { ...base, clock: 'mount', mount_min: 6, sun_min: 3.2 }, flip_target: { ...status().flip_target, minutes_to_meridian: 3.2 } })
     const t = flipTimeline(mount, newMemory(), NOW)!
-    expect(t.steps[0].time).toBe(new Date(NOW + (6 - 5) * 60_000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })) // the mount's six minutes, not the Sun's 3.2
+    expect(t.steps[0].time).toBe(formatTime(new Date(NOW + (6 - 5) * 60_000))) // the mount's six minutes, not the Sun's 3.2
     expect(t.steps[1].note).toBe("The flip follows the mount's own meridian, which is 2.8 min away from the Sun's. The times here are the mount's.")
     const sun = flipTimeline(status({ auto_flip: { ...base, clock: 'sun', mount_min: 6, sun_min: 3.2 } }), newMemory(), NOW)!
     expect(sun.steps[1].note).toBe("The flip follows the Sun's meridian; the mount's own is 2.8 min away from it.")

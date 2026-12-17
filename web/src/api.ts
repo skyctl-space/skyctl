@@ -34,6 +34,8 @@ export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped'; m
 export interface FlipSearch { look: number; of: number; step_deg: number; radius_deg: number; radius_deg_now: number | null; offsets: [number, number][] }
 export interface FlipStatus { phase: string; elapsed_s: number; detail: string; auto?: boolean; guiding_was_on?: boolean; search?: FlipSearch | null }
 export interface Status {
+  /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */
+  deepsky?: boolean
   /** The software version (a local build adds its commit): shown in the corner of the status bar. */
   version?: string
   site?: { latitude: number; longitude: number } | null
