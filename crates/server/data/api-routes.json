@@ -445,8 +445,8 @@
   "method": "POST",
   "path": "/api/mount/goto",
   "tag": "moves",
-  "summary": "Slews the mount to a named target: sun, moon or a planet.",
-  "description": "Mount: goto. Body: `{\"target\":\"sun\"|\"moon\"|\"mercury\"|\"venus\"|\"mars\"|\"jupiter\"|\"saturn\"|\"uranus\"|\"neptune\",\"confirm\":true,\"allow_unsynced_clock\"?,\"allow_below_horizon\"?}`: like goto-sun for any target; tracks at the solar, lunar or sidereal rate on arrival. Planets and the Moon below the horizon need `allow_below_horizon`; the Sun never goes. `status.sky_targets` lists each one's altitude, azimuth, RA and Dec"
+  "summary": "Slews the mount to a named target, a catalogue object or a point; {\"check_only\":true} judges it and moves nothing.",
+  "description": "Mount: goto. Body: `{\"target\":\"sun\"|\"moon\"|\"mercury\"|\"venus\"|\"mars\"|\"jupiter\"|\"saturn\"|\"uranus\"|\"neptune\"` OR `\"object_id\":\"dso:...\"|\"star:...\"|\"body:...\"` OR `\"coords\":{\"ra_hours\",\"dec_deg\",\"epoch\":\"j2000\"}` (or flat `ra_hours`/`dec_deg`) with an optional `name`, `\"confirm\":true,\"allow_unsynced_clock\"?,\"allow_below_horizon\"?,\"check_only\"?,\"allow_near_sun\"?,\"near_sun_ticket\"?}`: like goto-sun for any target; tracks at the solar, lunar or sidereal rate on arrival. The SERVER resolves an id to coordinates and ignores any coordinate beside it (400 if they differ by more than an arcminute). Every target but the Sun is refused within 15 degrees of the Sun while it is up (`error.goto.near_the_sun`); the override `allow_near_sun` needs the one-use, 60 s `near_sun_ticket` that a `check_only` answer gave for the same target. `check_only: true` (no `confirm` needed) answers `{would, kind, reason_key, ra_hours, dec_deg, separation_sun_deg, alt_deg, below_limit, ends_tracking_on, turn_deg?, near_sun?}` and sends the mount nothing. Planets, the Moon and points below the horizon need `allow_below_horizon`; the Sun never goes. `status.goto` shows progress (`name` for a point); `status.sky_targets` lists each body's altitude, azimuth, RA and Dec"
  },
  {
   "method": "POST",

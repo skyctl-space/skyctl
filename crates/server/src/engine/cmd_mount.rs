@@ -149,6 +149,10 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_mount_goto(&mut self, target: String, allow_unsynced_clock: bool, allow_below_horizon: bool) -> Reply {
+        self.cmd_mount_goto_g(target, allow_unsynced_clock, allow_below_horizon, false)
+    }
+    /// `near_sun_ok`: a ticket for this very target was used (ADR 0070, R4); without it a planet or the Moon within 15 degrees of the Sun is refused.
+    pub(super) fn cmd_mount_goto_g(&mut self, target: String, allow_unsynced_clock: bool, allow_below_horizon: bool, near_sun_ok: bool) -> Reply {
         self.require_idle()?;
         self.require_not_parked()?;
         self.require_position_trusted()?;
@@ -174,6 +178,7 @@ impl Engine {
         if alt < -1.0 && (body.is_none() || !allow_below_horizon) {
             return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees", &[("name", crate::msg::term(id)), ("alt", format!("{:.0}", alt))]));
         }
+        self.body_sun_guard(id, near_sun_ok)?;
         self.stop_guiding_quietly();
         // the mount's own coordinates are off the sky's by what was learned for the side it will take (ADR 0047)
         let ((ra, dec), pointing_used) = self.with_pointing_offset((ra, dec), now);
@@ -193,7 +198,7 @@ impl Engine {
             self.goto.planet_target = Some(b); // the planet profile's flip follows this one
             let _ = crate::config::set(self.storage.config_file(), "planet_target", json!(b.id()));
         }
-        self.goto.state = Some(GotoState { started: self.now(), moved: false, last_check: self.now(), target: id, rate, body, attempt: 0, from, to: (ra, dec) });
+        self.goto.state = Some(GotoState { started: self.now(), moved: false, last_check: self.now(), target: id, rate, body, attempt: 0, from, to: (ra, dec), name: None });
         self.mnt.sync_ha_ref = Some(hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now, site.longitude), ra)); // the side the mount takes for this target
         self.event("goto", json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt, "pointing_offset": pointing_used }));
         Ok(json!({ "target": id, "ra_hours": ra, "dec_deg": dec, "altitude_deg": alt }))

@@ -71,7 +71,7 @@ export interface Status {
   /** The body the meridian flip follows, with its own meridian timing and the tracking rate restored after the turn. */
   flip_target?: { id: string; name: string; ra_hours: number; dec_deg: number; hour_angle_h: number; minutes_to_meridian: number; rate: 'solar' | 'lunar' | 'sidereal' } | null
   clock?: { ntp_synchronized: boolean | null }
-  goto?: { target: string; phase: string; ra_hours: number; dec_deg: number; from_ra_hours: number | null; from_dec_deg: number | null; distance_deg: number | null; attempt: number } | null
+  goto?: { target: string; phase: string; ra_hours: number; dec_deg: number; from_ra_hours: number | null; from_dec_deg: number | null; distance_deg: number | null; attempt: number; name?: string } | null
   /** Plate solving: the program and index files (what is installed, the user's longest focal length and storage limit, the background download). */
   solver?: {
     program: boolean
