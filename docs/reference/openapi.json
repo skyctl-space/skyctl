@@ -11510,6 +11510,148 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/sky/objects": {
+      "get": {
+        "description": "Query `q` (at most 64 characters; empty gives no objects), `limit` (1 to 200, default 20), `kind` (a group `dso`, `star`, `body` or `user`, or a kind word such as `galaxy`). A designation, a name, a misspelling (3 to 32 characters) and a part of a name all find an object; an exact designation of the catalogue ranks before any of a person's own objects (ADR 0070, R7), then the brighter first. `{q, limit, objects: [{id, name, names, kind, group, source, epoch, ra_hours, dec_deg, mag, size_arcmin, pa_deg, constellation, match, copies_catalogue}], pack}`; the id is `dso:<primary designation>`, `star:<Hipparcos number>` or `body:<Name>`, and `user:<uuid>` is reserved. Coordinates are J2000. No side effect. Worked out in the sky's own small pool: `429` with `Retry-After` when its queue is full, and while a recording runs only an answer already worked out is served (`503` `error.sky.waits_for_recording` otherwise). `503` `error.sky.no_data` when the box has no sky pack.",
+        "operationId": "get_api_sky_objects",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Search the sky catalogue: deep-sky objects, named stars, the Sun, the Moon and the planets, best match first.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/sky/objects/{id}": {
+      "get": {
+        "description": "`:id` is `dso:<designation>`, `star:<number>` or `body:<Name>` (URL-encode it); another designation that is exactly one object's (`dso:M 31`) finds it, and the answer's `object.id` is the one to keep; `user:<uuid>` is reserved (404 until the person's own objects exist). Query `t` (Unix seconds within 100 years of now, default now), `limit_deg` (0 to 89, default 30), `lat` and `lon` (both, east positive: for a place that is not the box's). `{object, visibility}`: `visibility` is the block of `GET /api/sky/visibility`, or null (with `visibility_reason: no_site`) when no site is set. The server resolves the object and its coordinates itself; a Go to by `object_id` is the engine's (ADR 0070). A body's coordinates are of date. No side effect; the same pool, cache and recording rule as the search.",
+        "operationId": "get_api_sky_objects_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "One object of the sky with its coordinates and tonight's visibility for the box's site.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/sky/setup": {
+      "get": {
+        "description": "`{t, site {lat_deg, lon_deg} | null, lst_hours, profile, limit_deg, limit_source, field {width_deg, height_deg, diagonal_deg, scale_arcsec_px, focal_mm, pixel_um, binning, frame_px} | null, field_missing [focal_length, pixel_size, camera], angle {source: rotator | solve | none, angle_deg}, recording, pack {state: ready | missing | damaged | loading, version?, objects?}}`. Read from the status; it does no sky maths, starts nothing and answers during a recording. The field is the sensor's frame (after binning) at the effective focal length.",
+        "operationId": "get_api_sky_setup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "What the sky is shown for: the site, the time, the field of view the optics give, the camera angle and its source, the profile.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/sky/visibility": {
+      "get": {
+        "description": "Query `ra_hours` (0 to 24) and `dec_deg` (-90 to 90), J2000, both required (rounded to 0.0001 hour and 0.001 degree), `limit_deg` (0 to 89, default 30), `t`, `lat` and `lon` as for an object. `{point, visibility}`; `visibility`: `site`, `t`, `limit_deg`, `now {alt_deg, az_deg, above_limit}`, `state` (`crosses`, `always_above`, `never_rises`), `rise`, `transit`, `set` (Unix seconds or null: the first of each in the 24 hours of `window`, which is the night in progress or the next one), `transit_alt_deg`, `sun {alt_deg, separation_deg, state, sunset, sunrise}`, `astronomical_night {state, start, end}` (`always_above` is a polar summer with no night dark enough), `dark_windows [{start, end}]`, `dark_seconds`, `moon {separation_deg}`, `curve [[unix, alt_deg]]` (25 points from sunset to sunrise). Altitudes are geometric (no refraction). `409` `error.sky.no_site` without a site or `lat` and `lon`. No side effect; the same pool, cache and recording rule as the search.",
+        "operationId": "get_api_sky_visibility",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Tonight's visibility of a point: altitude now, rise, transit and set at a limit, the dark window, the Sun's and the Moon's distance, an altitude curve.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/solve": {
       "post": {
         "description": "Plate solve: solves the current picture with astrometry.net's `solve-field` (the mount's position is the hint, the optical setup the scale) and says where the picture points and how far the mount is from it. The answer is `status.solve` (`phase` solving, solved or failed, `offset_arcmin`, `stars`, `rotation_deg`); the program and the index files must be installed (`status.solver.ready`, `status.solver.reason`). A picture needs several seconds of exposure to show enough stars. Logs a `plate_solve` event with the offset read both as of-date and as J2000, which tells the mount's epoch Optional body `{\"blind\": true}`: solve without the optical setup's scale (the focal length is unknown or wrong); it takes longer and only picture sizes the installed index files cover will solve. The measured scale then feeds `status.optics.suggested_effective_focal_mm`, the same suggestion the size of a disc gives (`status.optics.measured_source` says which).",

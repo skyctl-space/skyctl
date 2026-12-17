@@ -327,10 +327,17 @@ jobs:
         with:
           path: vendor/.cache
           key: vendor-sdks-${{ hashFiles('vendor/sdk-manifest.json') }}
+      - name: Sky data pack (cache keyed on the manifest)
+        uses: actions/cache@v4
+        with:
+          path: vendor/.cache/sky-pack
+          key: sky-pack-${{ hashFiles('vendor/sky-pack-manifest.json') }}
       - name: Build package
         env:
           # a pull request may build without the libraries while the vendor release does not exist yet; main and tags may not
           SKYCTL_VENDOR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # the same for the sky pack when its source cannot be reached (a pull request only; a pack that does not match its sha256 always fails)
+          SKYCTL_SKY_PACK_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh
       - name: The package carries ZWO's arm64 libraries and their licence
         run: |
@@ -382,10 +389,17 @@ jobs:
         with:
           path: vendor/.cache
           key: vendor-sdks-${{ hashFiles('vendor/sdk-manifest.json') }}
+      - name: Sky data pack (cache keyed on the manifest)
+        uses: actions/cache@v4
+        with:
+          path: vendor/.cache/sky-pack
+          key: sky-pack-${{ hashFiles('vendor/sky-pack-manifest.json') }}
       - name: Build package
         env:
           # a pull request may build without the libraries while the vendor release does not exist yet; main and tags may not
           SKYCTL_VENDOR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # the same for the sky pack when its source cannot be reached (a pull request only; a pack that does not match its sha256 always fails)
+          SKYCTL_SKY_PACK_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh --arch amd64
       - uses: actions/upload-artifact@v4
         with:
@@ -480,8 +494,23 @@ jobs:
         run: |
           /usr/bin/skyctl-memcg || true
           /usr/bin/skyctl-check || true
+      - name: The sky pack ships in the package and the installed app searches it
+        run: |
+          if [ -e /opt/skyctl/sky/pack/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
+            echo "::warning::package built WITHOUT the sky pack (pull request only: its source was not reachable); the sky checks are skipped"
+            exit 0
+          fi
+          test -s /opt/skyctl/sky/pack/manifest.json
+          test -s /opt/skyctl/sky/pack/objects.svo
+          dpkg -L skyctl | grep -q "/opt/skyctl/sky/pack/licenses/CC-BY-SA-4.0-OpenNGC.txt"
       - name: Smoke test on the simulators, with the installed binary
-        run: scripts/smoke.sh /opt/skyctl/skyctl-server ./data-smoke
+        run: |
+          scripts/smoke.sh /opt/skyctl/skyctl-server ./data-smoke | tee smoke.log
+          # the installed app found its pack and searched it (the smoke test asks the sky first)
+          if [ ! -e /opt/skyctl/sky/pack/NOT-BUNDLED.txt ]; then
+            grep -q "pack=ready" smoke.log
+            grep -q "first=dso:NGC 224" smoke.log
+          fi
       - name: Removing the package takes the polkit rules it wrote away (the four, the diagnostics, the host-name and the remote-access ones included)
         run: |
           # a container has no polkit, so the postinst wrote none: stand in for what it writes on a computer that has it
