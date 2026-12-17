@@ -542,6 +542,8 @@ jobs:
           fi
           test -s /opt/skyctl/sky/pack/manifest.json
           test -s /opt/skyctl/sky/pack/objects.svo
+          # every file the pack's own manifest lists is installed (the map cannot start without the required ones), with its licence texts
+          python3 -c 'import json, os, sys; d = "/opt/skyctl/sky/pack/"; left = [f["path"] for f in json.load(open(d + "manifest.json"))["files"] if not os.path.isfile(d + f["path"])]; sys.exit("missing from the package: %s" % left if left else 0)'
           dpkg -L skyctl | grep -q "/opt/skyctl/sky/pack/licenses/CC-BY-SA-4.0-OpenNGC.txt"
       - name: The skyview component ships in the package when the manifest is pinned, and the installed app serves it
         run: |
