@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/sky/lists/:uuid/export",
+  "route": "GET /api/sky/lists/:uuid/export",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 404
+}

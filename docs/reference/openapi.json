@@ -11592,6 +11592,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/sky/lists/import": {
+      "post": {
+        "description": "Body at most 1 MiB, `Content-Type: text/csv` (`415` otherwise, or `application/json`, our own export). Query `dry_run=true` returns what would be created and saves nothing; `create_objects=true` lets rows the catalogue does not know (with a position) become objects of the person's own (else they are listed in `skipped`); `ra_unit=hours|degrees` for a bare decimal right ascension; `name` for the list. It always makes a NEW list with new ids and never overwrites. CSV: the first row is the header (`name`, `id`/`catalogue entry`, `ra`, `dec`, `type`, `magnitude`, `note`, `size_arcmin`; other columns are dropped and counted; a column twice is refused); the unit of the right ascension comes from the header (`ra_deg`, `ra_hours`), a bare `ra` in sexagesimal text is hours, a bare decimal is ambiguous and is refused until `ra_unit` says (`ra_unit.needed` in the dry run, with the range). A row whose id or name is a catalogue designation takes the catalogue's own object; the coordinates in the file are ignored. Answer: `{dry_run, format, pack, rows, list, counts, errors: [{row, key, params, text}], skipped, duplicates, ra_unit, preview}` (a commit is `201` `{list, objects, report, dropped}` with the list's `ETag`). `400` with a key for a file that is not UTF-8, has a NUL byte, an open quote, a duplicate header or a newer version; `413` over 1 MiB or 5,000 rows; `429` when the pool is busy or over the write limit; `503` while a recording runs. It never moves the mount (R5).",
+        "operationId": "post_api_sky_lists_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Import a list from CSV or JSON as a new list (with a dry run).",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/sky/lists/{uuid}": {
       "delete": {
         "description": "The file and its backup are removed (there is no trash folder). `If-Match` is required. Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5).",
@@ -11724,6 +11768,49 @@
           "settings"
         ],
         "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/sky/lists/{uuid}/export": {
+      "get": {
+        "description": "Query `format=csv` (default) or `json`. CSV: `name,ra_deg,dec_deg,type,magnitude,note,id`, UTF-8 without a byte order mark, CRLF; a text cell that begins with `=`, `+`, `-`, `@`, a tab or a carriage return gets an apostrophe in front; numbers are plain. The positions of the catalogue's objects are filled in when the sky pack is there and no recording runs (else blank; the id column always says what the row is). JSON: `{format: \"skyctl-list\", version: 1, name, items: [{ref, note}], objects}` where `objects` are the person's own objects the items name; it is what the import reads. No site, time or mount position is in either. `Content-Disposition: attachment` with a file name made from the list's id, never its name. `404` for an unknown list, `400` for another format, `429` when the sky's pool is busy. No side effect; it never touches the mount.",
+        "operationId": "get_api_sky_lists_uuid_export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uuid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Export one list as CSV or JSON.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

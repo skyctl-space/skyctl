@@ -260,6 +260,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/sky/user-objects", get(crate::skystoreapi::objects_get).post(crate::skystoreapi::object_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/sky/user-objects/:uuid", put(crate::skystoreapi::object_put).delete(crate::skystoreapi::object_delete).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/sky/lists", get(crate::skystoreapi::lists_get).post(crate::skystoreapi::list_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
+        .route("/api/sky/lists/import", post(crate::skyimport::import).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
+        .route("/api/sky/lists/:uuid/export", get(crate::skyimport::export))
         .route("/api/sky/lists/:uuid", get(crate::skystoreapi::list_get).put(crate::skystoreapi::list_put).delete(crate::skystoreapi::list_delete).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/power", put(power_put))
         .route("/api/optics/setups/:name", put(setup_put).delete(setup_delete))
