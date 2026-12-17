@@ -6,6 +6,7 @@ import { RecBar } from '../boxsettings/SettingsShell'
 import { separation } from '../components/GotoCard'
 import { openSettings } from '../boxsettings/route'
 import { closeSky, selectSky, useSkyRoute } from './route'
+import { GotoFoot, Why } from './GotoFoot'
 import { objectCard, ObjectAnswer, Problem, searchObjects, SkyObject, Visibility } from './skyApi'
 
 /**
@@ -94,25 +95,27 @@ function useCard(id: string | null): Card | null {
 }
 
 /** A refusal of the sky routes in words that say what to do. */
-function ProblemNote({ p, tone = 'warn' }: { p: Problem; tone?: 'warn' | 'info' }) {
+function ProblemNote({ p, tone = 'warn', id }: { p: Problem; tone?: 'warn' | 'info'; id?: string | null }) {
   switch (p.kind) {
     case 'busy': return <div className="needs sky-note" role="status" data-testid="sky-busy"><b>{t('sky.busy.title')}</b><p>{t('sky.busy.text', { seconds: p.retryS })}</p></div>
     case 'recording': return <div className="needs sky-note" role="status" data-testid="sky-waits"><b>{t('sky.waits.title')}</b><p>{t('sky.waits.text')}</p></div>
     case 'no_data': return <div className="needs sky-note" role="status" data-testid="sky-nodata"><b>{p.damaged ? t('sky.damaged.title') : t('sky.no_data.title')}</b><p>{p.damaged ? t('sky.damaged.text') : t('sky.no_data.text')}</p></div>
     case 'no_site': return null
+    case 'not_found': return <div className="needs sky-note" role="status" data-testid="sky-notfound"><b>{t('sky.notfound.title')}</b><p>{id?.startsWith('user:') ? t('sky.notfound.user') : t('sky.notfound.text')}</p></div>
     case 'failed': return <div className={`sky-note ${tone}`}><ErrorLine error={p.message || t('sky.failed')} /></div>
     default: return null
   }
 }
 
-/** Why Go to is greyed, in the order a person can act on it; the last one is the plain truth of this version. */
-function goReason(status: Status | null, vis: Visibility | null | undefined, name: string, tz?: string): { key: string; text: ReactNode; fix?: 'aim' | 'site' } {
+/** Why Go to is greyed, in the order a person can act on it; none left means it can be asked. */
+function goReason(status: Status | null, vis: Visibility | null | undefined, name: string, tz?: string): Why | null {
   if (!status?.mount) return { key: 'nomount', text: t('sky.goto.nomount', { name }), fix: 'aim' }
   if (status.mount.park === 'parked' || status.mount.park === 'parking') return { key: 'parked', text: t('sky.goto.parked', { name }), fix: 'aim' }
   if (status.capture.state !== 'idle') return { key: 'rec', text: t('sky.goto.rec') }
+  if (status.goto) return { key: 'moving', text: t('sky.goto.moving') }
   if (!status.site) return { key: 'nosite', text: t('sky.goto.nosite', { name }), fix: 'site' }
   if (vis && vis.now.alt_deg < 0) return { key: 'below', text: vis.rise != null ? t('sky.goto.below_rises', { name, time: clock(vis.rise, tz) }) : t('sky.goto.below', { name }) }
-  return { key: 'later', text: t('sky.goto.later', { name }) }
+  return null
 }
 
 function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Status | null; close: () => void; toAim: () => void }) {
@@ -129,7 +132,6 @@ function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Stat
           : [t('sky.verdict.down')]
   }
   const reason = goReason(status, v, o.name, tz)
-  const why = `sky-why-${reason.key}`
   return (
     <section className="sky-card" aria-label={o.name} data-testid="sky-card">
       <header className="sky-card-head">
@@ -157,12 +159,7 @@ function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Stat
           <div className="btnrow"><button type="button" onClick={() => openSettings('site')}>{t('sky.nosite.open')}</button></div>
         </div>
       )}
-      <div className="sky-actions">
-        <button type="button" className="primary wide sky-go" data-tour="sky-card" data-testid="sky-goto" aria-disabled="true" aria-describedby={why} onClick={(e) => e.preventDefault()}>{t('sky.goto.button')}</button>
-        <p className="gate-why hint-text sky-why" id={why} role="note" data-testid="sky-goto-why">{reason.text}</p>
-        {reason.fix === 'aim' && <button type="button" onClick={toAim}>{t('sky.goto.open_aim')}</button>}
-        {reason.fix === 'site' && <button type="button" onClick={() => openSettings('site')}>{t('sky.nosite.open')}</button>}
-      </div>
+      <GotoFoot id={o.id} name={o.name} why={reason} status={status} vis={v} toAim={toAim} openSite={() => openSettings('site')} />
     </section>
   )
 }
@@ -171,7 +168,7 @@ function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Stat
 function StopStrip({ status, connected, arrived, toCamera }: { status: Status; connected: boolean; arrived: { name: string; stopped: boolean } | null; toCamera: () => void }) {
   const g = status.goto
   const bodies = status.sky_targets ?? []
-  const nameOf = (id: string) => (id === 'sun' ? t('gotocard.the_sun') : bodies.find((b) => b.id === id)?.name ?? id)
+  const nameOf = (id: string, own?: string) => (id === 'point' ? own || t('sky.move.point') : id === 'sun' ? t('gotocard.the_sun') : bodies.find((b) => b.id === id)?.name ?? id)
   const [err, setErr] = useState<string | null>(null)
   if (g) {
     const total = g.from_ra_hours != null && g.from_dec_deg != null ? separation(g.from_ra_hours, g.from_dec_deg, g.ra_hours, g.dec_deg) : null
@@ -180,8 +177,8 @@ function StopStrip({ status, connected, arrived, toCamera }: { status: Status; c
     return (
       <div className="sky-strip moving" data-testid="sky-strip" role="region" aria-label={t('sky.move.region')}>
         <div className="sky-strip-text" role="status">
-          <b>{t('sky.move.going', { name: nameOf(g.target) })}</b>
-          <span>{!connected ? t('sky.move.lost') : left != null ? t('sky.move.left', { deg: num(left, left < 10 ? 1 : 0) }) : t('sky.move.starting')}</span>
+          <b>{t('sky.move.going', { name: nameOf(g.target, g.name) })}</b>
+          <span>{!connected ? t('sky.move.lost') : left != null ? (g.attempt > 0 ? t('sky.move.left_step2', { deg: num(left, left < 10 ? 1 : 0) }) : t('sky.move.left', { deg: num(left, left < 10 ? 1 : 0) })) : t('sky.move.starting')}</span>
           {pct != null && <i className="sky-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label={t('sky.move.progress')}><b style={{ width: `${pct}%` }} /></i>}
         </div>
         <button type="button" className="danger stop sky-stop" data-testid="sky-stop" aria-disabled={!connected} onClick={() => { if (!connected) return; api('POST', '/mount/stop').catch((e) => { setErr((e as Error).message); reportError(e, t('gotocard.stop')) }) }}>{t('gotocard.stop')}</button>
@@ -213,14 +210,14 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
 
   // the move: what ended while the sheet was open says so, with a way back to the camera
   const [arrived, setArrived] = useState<{ name: string; stopped: boolean } | null>(null)
-  const last = useRef<{ id: string; left: number | null } | null>(null)
+  const last = useRef<{ id: string; left: number | null; name?: string } | null>(null)
   const g = status?.goto ?? null
   useEffect(() => {
-    if (g) { last.current = { id: g.target, left: g.distance_deg }; setArrived(null) }
+    if (g) { last.current = { id: g.target, left: g.distance_deg, name: g.name }; setArrived(null) }
     else if (last.current) {
-      const { id, left } = last.current
+      const { id, left, name } = last.current
       last.current = null
-      setArrived({ name: id === 'sun' ? t('gotocard.the_sun') : (status?.sky_targets ?? []).find((b) => b.id === id)?.name ?? id, stopped: left != null && left > 1 })
+      setArrived({ name: id === 'point' ? name || t('sky.move.point') : id === 'sun' ? t('gotocard.the_sun') : (status?.sky_targets ?? []).find((b) => b.id === id)?.name ?? id, stopped: left != null && left > 1 })
     }
   }, [g?.target, g?.distance_deg]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -282,7 +279,7 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
     } else body = <p className="hint-text sky-empty" role="status">{t('sky.searching')}</p>
   } else if (route.id) {
     body = !card || card.s === 'loading' ? <p className="hint-text sky-empty" role="status">{t('sky.loading')}</p>
-      : card.s === 'problem' ? <><ProblemNote p={card.problem} /><div className="btnrow"><button type="button" onClick={() => selectSky(null)}>{t('sky.back_to_search')}</button></div></>
+      : card.s === 'problem' ? <><ProblemNote p={card.problem} id={route.id} /><div className="btnrow"><button type="button" onClick={() => selectSky(null)}>{t('sky.back_to_search')}</button></div></>
         : <ObjectCard a={card.a} status={status} close={() => selectSky(null)} toAim={toAim} />
   } else {
     body = (

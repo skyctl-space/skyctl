@@ -230,7 +230,7 @@ export function timeoutFor(path: string): number {
 }
 
 /** A fresh random key for one state-changing request. `crypto.randomUUID` needs a secure page; plain http://<pi>.local is not one, `getRandomValues` is. */
-function newRequestKey(): string {
+export function newRequestKey(): string {
   const b = new Uint8Array(16)
   crypto.getRandomValues(b)
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')

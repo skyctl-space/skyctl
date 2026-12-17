@@ -1,4 +1,6 @@
 import { requestSignIn } from '../access/auth'
+import { newRequestKey } from '../api'
+import { tr } from '../i18n'
 
 /**
  * The sky's read routes (`/api/sky/*`, ADR 0072). Unlike `api()` this keeps the status and `Retry-After`, because the sheet answers each refusal in its own
@@ -37,6 +39,7 @@ export type Problem =
   | { kind: 'recording' }
   | { kind: 'no_data'; damaged: boolean }
   | { kind: 'no_site' }
+  | { kind: 'not_found' }
   | { kind: 'failed'; message: string }
   | { kind: 'aborted' }
 
@@ -57,6 +60,7 @@ async function get<T>(path: string, signal: AbortSignal): Promise<Result<T>> {
   if (r.status === 503 && j.key === 'error.sky.waits_for_recording') return { ok: false, problem: { kind: 'recording' } }
   if (r.status === 503 && (j.key === 'error.sky.no_data' || j.key === 'error.sky.data_damaged')) return { ok: false, problem: { kind: 'no_data', damaged: j.key === 'error.sky.data_damaged' } }
   if (j.key === 'error.sky.no_site') return { ok: false, problem: { kind: 'no_site' } }
+  if (r.status === 404 || j.key === 'error.sky.no_such_object') return { ok: false, problem: { kind: 'not_found' } }
   return { ok: false, problem: { kind: 'failed', message: j.error ?? r.statusText } }
 }
 
@@ -64,3 +68,45 @@ export const searchObjects = (q: string, signal: AbortSignal) =>
   get<{ objects: SkyObject[] }>(`/objects?q=${encodeURIComponent(q)}&limit=20`, signal)
 
 export const objectCard = (id: string, signal: AbortSignal) => get<ObjectAnswer>(`/objects/${encodeURIComponent(id)}`, signal)
+
+/**
+ * The Go to of the sky (`POST /api/mount/goto`, ADR 0070). The page names the object by its id and nothing else: the server resolves it. `check_only` answers what
+ * would happen and never moves; a refusal is `would: "refuse"` (a 200), not an error. The one-use ticket of a near-Sun override is held by the caller in memory only.
+ */
+export interface GotoCheck {
+  would: 'go' | 'refuse'
+  kind: 'ok' | 'user' | 'limit' | 'trackoff' | 'leave' | 'sun' | 'flip'
+  reason?: string
+  reason_key?: string
+  reason_params?: Record<string, string | number>
+  ra_hours: number
+  dec_deg: number
+  separation_sun_deg: number
+  alt_deg: number
+  below_limit?: boolean
+  ends_tracking_on?: boolean
+  turn_deg?: number
+  near_sun?: { ticket: string; expires_s: number; separation_deg: number }
+}
+
+export type GotoCall<T> = { ok: true; value: T } | { ok: false; message: string; notFound: boolean; ticketInvalid: boolean }
+
+export async function postGoto<T>(body: Record<string, unknown>): Promise<GotoCall<T>> {
+  const changes = body.confirm === true
+  const key = changes ? newRequestKey() : null
+  const send = () => fetch('/api/mount/goto', { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) }, body: JSON.stringify(body) })
+  let r: Response
+  try {
+    try { r = await send() } catch { r = await send() } // a network failure: once more, with the same key (a repeated key never moves twice, ADR 0057)
+  } catch {
+    return { ok: false, message: '', notFound: false, ticketInvalid: false }
+  }
+  const j = (await r.json().catch(() => ({}))) as { key?: string; error?: string; params?: Record<string, string | number> }
+  if (r.ok) return { ok: true, value: j as T }
+  if (r.status === 401) requestSignIn()
+  return { ok: false, message: tr(j.key, j.params, j.error ?? r.statusText), notFound: r.status === 404 || j.key === 'error.sky.no_such_object', ticketInvalid: j.key === 'error.goto.ticket_invalid' }
+}
+
+export const checkGoto = (objectId: string) => postGoto<GotoCheck>({ object_id: objectId, check_only: true })
+export const startGoto = (objectId: string, ticket?: string) =>
+  postGoto<unknown>({ object_id: objectId, confirm: true, ...(ticket ? { allow_near_sun: true, near_sun_ticket: ticket } : {}) })
