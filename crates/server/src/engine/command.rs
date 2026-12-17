@@ -124,6 +124,9 @@ pub enum Command {
     /// Test hook: the facts under the motion predicates now; with `age_moves` a Go to and a flip in progress are made to have started an hour ago.
     #[cfg(test)]
     TestMotion { age_moves: bool },
+    /// Test hook: the motion-intent record now and the kinds of move begun so far.
+    #[cfg(test)]
+    TestIntent,
     CalibrationLibrary,
     /// Debugging: save the latest frame and a note now; returns the path under the storage folder.
     DebugSnapshot,

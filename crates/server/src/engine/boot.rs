@@ -65,6 +65,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
     let flat: skyctl_capture::SharedFlat = Default::default();
     // masters are loaded when a camera opens: each camera has its own (see `load_calibration_for_camera`)
     // read before `storage` is moved into the engine (the group's literal comes after it)
+    let intent = intent::Intent::new(storage.config_file().parent().unwrap_or_else(|| std::path::Path::new("."))); // a record a previous process left is found here (intent.rs)
     let keep_cal_frames = crate::config::read(storage.config_file()).get("calibration_frames").and_then(|d| d.get("keep")).and_then(|v| v.as_bool()).unwrap_or(false);
     let engine = Engine {
         cam: CameraUnit {
@@ -147,6 +148,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         },
         mnt: MountUnit {
             mount: Mounted::default(),
+            intent,
             tracking: false,
             rate: TrackingRate::Solar,
             power_on_doubt: PowerOnDoubt::None,

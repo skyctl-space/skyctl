@@ -37,3 +37,12 @@ A new driver follows the rule: open a serial port through `rustflare_core::seria
 - No watchdog that restarts the engine or the process. A restart can end a recording; whether to do it is the owner's.
 - No abandoned-thread wrapper around the vendor calls (see above).
 - A read that gets a byte every few hundred milliseconds for ever is still bounded only per byte; no device does that, and the drivers' answers have a length limit.
+
+## Addendum (Proposed, 2026-12-17): a move of ours is written down before it starts
+
+"No watchdog that restarts the engine" above stays the rule for solar and attended use. If a restart is ever allowed (deep-sky mode, an unattended sequence: the owner's choice of 2026-12-14), the mount must be safe first, and ADR 0030 says to send nothing to a mount that moves with nothing of ours active, which a restart makes true of a move we started. So, as built in PR 28 (`engine/intent.rs`):
+
+- A move of ours is written to `motion-intent.json` in the box's own state folder BEFORE its command is sent, by a small writer thread (the engine never waits for the disk; a write that has not landed or failed is "unknown", said once as `motion_intent_write_failed`). A kill in the few milliseconds before the write lands is not covered.
+- The record is cleared when OUR STOP IS SENT (the stop's confirmation stays ADR 0030's separate mechanism), and, for a bounded move, when the mount has finished.
+- At the first mount a start-up takes over, a CONTINUOUS record (the pad) of the same mount means the move was ours: our stop is sent and confirmed inside ADR 0030's window (`motion_intent_recovered`). No record, or a record of another mount, changes nothing: "not ours, send nothing" stands.
+- BOUNDED moves (Go to, its second look, the flip and its search steps, Home, Search home) are written and cleared the same way, but a start-up that finds one only reports it (`motion_intent_bounded_found`). Watching it to its expected end and then stopping a mount that someone may have taken over meanwhile bends ADR 0030; it needs its own decision and a window, and is a later pull request.

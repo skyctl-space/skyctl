@@ -50,6 +50,7 @@ impl Engine {
             self.pad.axes[axis_no] = false;
             if !self.pad.axes.iter().any(|a| *a) {
                 self.pad.stop_watch.arm(sent, now);
+                self.mnt.intent.end(); // the last held axis was released: our stop was sent
             }
             self.pad.manual_slew_until = now + Duration::from_secs(3);
             r.map_err(s)?;
@@ -62,7 +63,11 @@ impl Engine {
             }
             // the window opens when the press is accepted (it used to open, for an hour, before the refusals)
             self.pad.manual_slew_until = now + Duration::from_secs(3600);
-            m.slew(axis, SlewSpeed::Specific(rate)).map_err(s)?;
+            self.mnt.intent.begin("pad", false); // written down (off-thread) before the move starts
+            if let Err(e) = m.slew(axis, SlewSpeed::Specific(rate)) {
+                if !self.pad.axes.iter().enumerate().any(|(i, a)| *a && i != axis_no) { self.mnt.intent.end(); }
+                return Err(s(e));
+            }
             self.pad.speed[axis_no] = speed;
             self.pad.lease[axis_no] = lease_ms.map(|l| (self.now() + Duration::from_millis(l), l));
         }
@@ -98,6 +103,7 @@ impl Engine {
         self.mnt.own_stop_until = Some(self.now() + Duration::from_secs(10)); // a mount whose stop also ends its tracking is not "stopped by itself"
         self.pad.axes = [false; 2];
         self.pad.lease = [None; 2];
+        self.mnt.intent.end(); // our stop was sent (whatever the mount answered): the record goes
         self.pad.manual_slew_until = self.now(); // a STOP ends the pad's window (and a Go home's, a search home's): nothing of ours moves it now
         self.pad.stop_watch.arm(sent, self.now()); // read the slewing flag shortly after and resend if the stop did not take (stopwatch.rs)
         r.map_err(|e| e.to_string())
@@ -117,7 +123,9 @@ impl Engine {
         }
         self.stop_guiding_quietly();
         self.pad.stop_watch.disarm();
-        self.mnt.mount.port().ok_or("no mount connected")?.go_home().map_err(s)?;
+        self.mnt.mount.port().ok_or("no mount connected")?;
+        self.mnt.intent.begin("home", true);
+        if let Err(e) = self.mnt.mount.port().ok_or("no mount connected")?.go_home() { self.mnt.intent.end(); return Err(s(e)); }
         self.event("home", json!({ "switched_on_at_home": switched_on_at_home }));
         self.mnt.tracking = false; // the mount stops tracking to go home; the next poll confirms
         self.pad.manual_slew_until = self.now() + Duration::from_secs(60); // going home takes about 30 s and the mount reports "not tracking" meanwhile
@@ -133,7 +141,8 @@ impl Engine {
         if !m.can_search_home() {
             return Err(crate::msg::keyed("error.this_mount_cannot_search_for_its", &[]));
         }
-        m.search_home().map_err(s)?;
+        self.mnt.intent.begin("search_home", true);
+        if let Err(e) = m.search_home() { self.mnt.intent.end(); return Err(s(e)); }
         self.mnt.tracking = false;
         self.pad.manual_slew_until = self.now() + Duration::from_secs(120); // the search moves both axes to their sensors and takes a while
         self.event("search_home", json!({}));
@@ -177,7 +186,8 @@ impl Engine {
         m.set_site_time(&st).map_err(s)?;
         self.site_time.sent = Some(st.unix_secs);
         let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
-        m.goto_equatorial(ra, dec).map_err(s)?;
+        self.mnt.intent.begin("goto", true);
+        if let Err(e) = m.goto_equatorial(ra, dec) { self.mnt.intent.end(); return Err(s(e)); }
         self.mnt.tracking = false; // the mount stops for the slew; tracking is switched on at arrival
         if let Some(b) = body.filter(|b| *b != skyctl_tracking::bodies::Body::Moon) {
             self.goto.planet_target = Some(b); // the planet profile's flip follows this one
@@ -334,7 +344,9 @@ impl Engine {
                 self.site_time.sent = Some(st.unix_secs);
             }
         }
-        self.mnt.mount.port().ok_or("no mount connected")?.goto_equatorial(target.0, target.1).map_err(s)?;
+        self.mnt.mount.port().ok_or("no mount connected")?;
+        self.mnt.intent.begin("flip", true);
+        if let Err(e) = self.mnt.mount.port().ok_or("no mount connected")?.goto_equatorial(target.0, target.1) { self.mnt.intent.end(); return Err(s(e)); }
         self.mnt.tracking = false;
         self.flip.last_flip = Some(json!({ "pre": pre, "started_unix": now_unix, "mount_hour_angle_h": mount_ha_h}));
         self.flip.state = Some(FlipState { started: self.now(), pre, moved: false, last_check: self.now(), slew_done_at: None, slew_s: None, phase: "slewing", centre: None, good_since: None, was_guiding, cal_gen: 0, rate,

@@ -466,11 +466,15 @@ pub(super) struct Scn {
 
 impl Scn {
     /// Starts an engine of its own (its own data folder) and takes its turn on the CPU (`real_time_turn`).
-    pub async fn start(name: &'static str) -> Scn {
+    pub async fn start(name: &'static str) -> Scn { Scn::start_with(name, |_| {}).await }
+
+    /// The same, with something put in the data folder before the engine starts (a motion-intent record a killed process left, say).
+    pub async fn start_with(name: &'static str, prepare: impl FnOnce(&Path)) -> Scn {
         let turn = crate::engine::real_time_turn().await;
         let dir = std::env::temp_dir().join(format!("skyctl-scenario-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        prepare(&dir);
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
         let camera = Arc::new(Ledger::default());
         CAMERA_LEDGERS.lock().unwrap().get_or_insert_with(HashMap::new).insert(storage.dir(), camera.clone());

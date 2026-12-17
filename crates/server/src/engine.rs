@@ -48,6 +48,7 @@ mod plan;
 mod flip;
 mod goto;
 mod pointing;
+mod intent;
 mod motion;
 mod mount_port;
 use mount_port::Mounted;
@@ -186,6 +187,7 @@ impl Engine {
                 }
             }
             self.step_pad_lease(); // after the queue is drained: a renewal that waited for a busy turn must count
+            self.check_intent();
             if !self.cam.camera.is_open() {
                 match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(r) => self.dispatch(r),
@@ -265,6 +267,8 @@ impl Engine {
         self.stop_guiding_quietly();
         self.capture.draining = None; // joins the writer: buffered frames are flushed before exit
         self.mnt.mount.detach(); // drivers stop motion on drop
+        self.mnt.intent.end(); // nothing of ours moves the mount any more: the record goes, and the writer is given time to remove the file
+        self.mnt.intent.flush();
     }
 
     fn dispatch(&mut self, r: Request) {
@@ -570,6 +574,11 @@ impl Engine {
             }
             #[cfg(test)]
             Command::TestFlipLevel { level } => { self.flip.test_level = level; Ok(json!({})) }
+            #[cfg(test)]
+            Command::TestIntent => {
+                self.mnt.intent.flush();
+                Ok(json!({ "log": self.mnt.intent.log.lock().unwrap().clone(), "set": self.mnt.intent.set.as_ref().map(|r| r.kind.clone()), "unknown": self.mnt.intent.unknown() }))
+            }
             #[cfg(test)]
             Command::TestMotion { age_moves } => {
                 if age_moves {
