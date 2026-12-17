@@ -11517,9 +11517,220 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/sky/lists": {
+      "get": {
+        "description": "`{lists: [{id, name, rev, count, next, created_utc, changed_utc}], limits, damaged}`. Memory only; no side effect. At most 200 lists.",
+        "operationId": "get_api_sky_lists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Your observation lists: id, name, revision, number of items.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body `{name, items?: [{ref, note?}], next?, id?}`: `ref` is `dso:<designation>`, `star:<number>`, `body:<Name>` or `user:<uuid>`; the order is kept, a ref may be there once, notes are 500 characters, at most 5,000 items and a file of 2 MiB. `201` with the list `{id, name, rev, created_utc, changed_utc, items, next, dropped}` and its `ETag`. A free `id` is kept (Undo). A list never moves the mount: a Go to is one `POST /api/mount/goto` per confirmation (R5). Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. A new list needs no `If-Match`; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5).",
+        "operationId": "post_api_sky_lists",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Make an observation list.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/sky/lists/{uuid}": {
+      "delete": {
+        "description": "The file and its backup are removed (there is no trash folder). `If-Match` is required. Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5).",
+        "operationId": "delete_api_sky_lists_uuid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uuid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Delete a list; the answer is the list, so Undo can post it back with its id.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "get": {
+        "description": "`{version, id, name, rev, created_utc, changed_utc, items: [{ref, note}], next}`. `404` `error.sky.no_such_item` for an id that is not a UUID or not there; no file is opened by a name.",
+        "operationId": "get_api_sky_lists_uuid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uuid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "One list, with its items in order and its revision (ETag).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "put": {
+        "description": "Body as for POST, plus `force: true` for \"save mine over theirs\" (then `If-Match` is not compared). Without `force`, `If-Match` is the revision read: `428` without, `409` `error.sky.stale` with `current` (the list as it is now) and its ETag when it is stale. Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5).",
+        "operationId": "put_api_sky_lists_uuid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uuid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Save a whole list (the name, the items in order, `next`).",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/sky/objects": {
       "get": {
-        "description": "Query `q` (at most 64 characters; empty gives no objects), `limit` (1 to 200, default 20), `kind` (a group `dso`, `star`, `body` or `user`, or a kind word such as `galaxy`). A designation, a name, a misspelling (3 to 32 characters) and a part of a name all find an object; an exact designation of the catalogue ranks before any of a person's own objects (ADR 0070, R7), then the brighter first. `{q, limit, objects: [{id, name, names, kind, group, source, epoch, ra_hours, dec_deg, mag, size_arcmin, pa_deg, constellation, match, copies_catalogue}], pack}`; the id is `dso:<primary designation>`, `star:<Hipparcos number>` or `body:<Name>`, and `user:<uuid>` is reserved. Coordinates are J2000. No side effect. Worked out in the sky's own small pool: `429` with `Retry-After` when its queue is full, and while a recording runs only an answer already worked out is served (`503` `error.sky.waits_for_recording` otherwise). `503` `error.sky.no_data` when the box has no sky pack.",
+        "description": "Query `q` (at most 64 characters; empty gives no objects), `limit` (1 to 200, default 20), `kind` (a group `dso`, `star`, `body` or `user`, or a kind word such as `galaxy`). A designation, a name, a misspelling (3 to 32 characters) and a part of a name all find an object; an exact designation of the catalogue ranks before any of a person's own objects (ADR 0070, R7), then the brighter first. `{q, limit, objects: [{id, name, names, kind, group, source, epoch, ra_hours, dec_deg, mag, size_arcmin, pa_deg, constellation, match, copies_catalogue}], pack}`; the id is `dso:<primary designation>`, `star:<Hipparcos number>` or `body:<Name>`, and `user:<uuid>` is a person's own object (`/api/sky/user-objects`), found by the same search. Coordinates are J2000. No side effect. Worked out in the sky's own small pool: `429` with `Retry-After` when its queue is full, and while a recording runs only an answer already worked out is served (`503` `error.sky.waits_for_recording` otherwise). `503` `error.sky.no_data` when the box has no sky pack.",
         "operationId": "get_api_sky_objects",
         "responses": {
           "200": {
@@ -11552,7 +11763,7 @@
     },
     "/api/sky/objects/{id}": {
       "get": {
-        "description": "`:id` is `dso:<designation>`, `star:<number>` or `body:<Name>` (URL-encode it); another designation that is exactly one object's (`dso:M 31`) finds it, and the answer's `object.id` is the one to keep; `user:<uuid>` is reserved (404 until the person's own objects exist). Query `t` (Unix seconds within 100 years of now, default now), `limit_deg` (0 to 89, default 30), `lat` and `lon` (both, east positive: for a place that is not the box's). `{object, visibility}`: `visibility` is the block of `GET /api/sky/visibility`, or null (with `visibility_reason: no_site`) when no site is set. The server resolves the object and its coordinates itself; a Go to by `object_id` is the engine's (ADR 0070). A body's coordinates are of date. No side effect; the same pool, cache and recording rule as the search.",
+        "description": "`:id` is `dso:<designation>`, `star:<number>` or `body:<Name>` (URL-encode it); another designation that is exactly one object's (`dso:M 31`) finds it, and the answer's `object.id` is the one to keep; `user:<uuid>` is one of the person's own objects (`/api/sky/user-objects`; 404 when it is not there; `object.copies_catalogue` marks one named like a catalogue object). Query `t` (Unix seconds within 100 years of now, default now), `limit_deg` (0 to 89, default 30), `lat` and `lon` (both, east positive: for a place that is not the box's). `{object, visibility}`: `visibility` is the block of `GET /api/sky/visibility`, or null (with `visibility_reason: no_site`) when no site is set. The server resolves the object and its coordinates itself; a Go to by `object_id` is the engine's (ADR 0070). A body's coordinates are of date. No side effect; the same pool, cache and recording rule as the search.",
         "operationId": "get_api_sky_objects_id",
         "parameters": [
           {
@@ -11622,6 +11833,176 @@
           "read"
         ],
         "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/sky/user-objects": {
+      "get": {
+        "description": "`{rev, objects: [{id: \"user:<uuid>\", name, ra_deg, dec_deg, epoch: \"j2000\", kind, size_arcmin, mag, note, origin: typed | import, created_utc}], limits, damaged}`. `ETag` is the revision, to send back as `If-Match`. Memory only: no side effect, no disk. At most 5,000 objects. `damaged` says a file was set aside or read from its backup at start. They are found by the search (`kind=user`, ranked after a catalogue designation, R7), by `GET /api/sky/objects/user:<uuid>` and by a Go to `object_id`.",
+        "operationId": "get_api_sky_user_objects",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The person's own sky objects, with one revision for the whole set (ETag).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body `{name, ra_deg (0 to <360), dec_deg (-90 to 90), epoch?: \"j2000\", kind?, size_arcmin?, mag?, note?, origin?, id?: \"user:<uuid>\"}` (an `id` that is free is kept: the page's Undo posts a deleted object back). `201` `{object, rev, dropped}` and the new `ETag`. 400 with a key for a name that is empty after cleaning, a position out of range or not finite, an unknown kind. 409 `error.sky.exists` for a taken id. Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5).",
+        "operationId": "post_api_sky_user_objects",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Add an object of your own (a name and a J2000 position).",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/sky/user-objects/{uuid}": {
+      "delete": {
+        "description": "`{object, rev}`. A list that names the object keeps its reference (the Go to for it then answers 404). Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5).",
+        "operationId": "delete_api_sky_user_objects_uuid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uuid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Remove one of your objects; the answer is the object, so Undo can post it back.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "put": {
+        "description": "`:uuid` is the object's UUID (or `user:<uuid>`); the body is as for POST (the id cannot change). `{object, rev, dropped}`. `404` `error.sky.no_such_item` for an id that is not a UUID or not there; nothing on disk is opened by a name. Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5).",
+        "operationId": "put_api_sky_user_objects_uuid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uuid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Replace one of your objects.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

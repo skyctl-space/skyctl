@@ -25,7 +25,7 @@ pub struct GotoBody {
     /// Planets, the Moon and points only: the Sun is never approached below the horizon.
     #[serde(default)]
     pub allow_below_horizon: bool,
-    /// `dso:`, `star:`, `body:` of the bundled catalogue (`user:` ids belong to the sky store). The server finds the position itself.
+    /// `dso:`, `star:`, `body:` of the bundled catalogue (`user:<uuid>` is a person's own object, read from the sky store). The server finds the position itself.
     pub object_id: Option<String>,
     /// A point, J2000: only for "Go to this point".
     pub coords: Option<Coords>,
@@ -63,7 +63,8 @@ fn valid_point(ra: f64, dec: f64) -> bool {
 
 /// What an id is: a position of the catalogue or a body.
 enum Found {
-    Point { ra: f64, dec: f64, name: String },
+    /// `own`: a person's object (words "your own coordinates", R6).
+    Point { ra: f64, dec: f64, name: String, own: bool },
     Body(String),
 }
 
@@ -72,9 +73,13 @@ async fn resolve_id(st: &AppState, id: &str) -> Result<Found, Response> {
     if id.chars().count() > 128 || !id.contains(':') || !["dso", "star", "body", "user"].contains(&scheme) {
         return Err(refuse(StatusCode::BAD_REQUEST, "error.sky.bad_id", &[]));
     }
-    // a person's own objects are the sky store's (milestone I7): until then no such id exists
+    // a person's own object: the server's own store, in memory, by a uuid it parsed (never a path); the position is the stored one (R1), and the Sun
+    // guard of the engine judges it like any other point (R2)
     if scheme == "user" {
-        return Err(refuse(StatusCode::NOT_FOUND, "error.sky.no_such_object", &[]));
+        return match st.opts.sky.store.user_object(id) {
+            Some(o) => Ok(Found::Point { ra: o.ra_deg / 15.0, dec: o.dec_deg, name: o.name, own: true }),
+            None => Err(refuse(StatusCode::NOT_FOUND, "error.sky.no_such_object", &[])),
+        };
     }
     let sky = st.opts.sky.clone();
     let id2 = id.to_string();
@@ -98,7 +103,7 @@ async fn resolve_id(st: &AppState, id: &str) -> Result<Found, Response> {
                 };
             }
             match (v["ra"].as_f64(), v["dec"].as_f64()) {
-                (Some(ra), Some(dec)) => Ok(Found::Point { ra, dec, name: v["name"].as_str().unwrap_or("").to_string() }),
+                (Some(ra), Some(dec)) => Ok(Found::Point { ra, dec, name: v["name"].as_str().unwrap_or("").to_string(), own: false }),
                 _ => Err(refuse(StatusCode::NOT_FOUND, "error.sky.no_such_object", &[])),
             }
         }
@@ -128,17 +133,19 @@ pub async fn goto(State(st): State<AppState>, body: Option<Json<GotoBody>>) -> R
     if point.is_some_and(|(ra, dec)| !valid_point(ra, dec)) {
         return refuse(StatusCode::BAD_REQUEST, "error.goto.bad_coords", &[]);
     }
+    let mut own_object: Option<String> = None;
     let what = match (&b.target, &b.object_id, point) {
         (t, None, None) => GotoWhat::Body(t.clone().unwrap_or_else(|| "sun".into())),
         (None, Some(id), p) => match resolve_id(&st, id).await {
             // R1: the server's own position; a coordinate beside the id is only compared, never used
-            Ok(Found::Point { ra, dec, name }) => {
+            Ok(Found::Point { ra, dec, name, own }) => {
+                own_object = own.then(|| name.clone());
                 if let Some((pra, pdec)) = p {
                     if skyctl_tracking::solar::angular_separation_deg(pra, pdec, ra, dec) * 60.0 > 1.0 {
                         return refuse(StatusCode::BAD_REQUEST, "error.goto.coords_differ", &[]);
                     }
                 }
-                GotoWhat::Point { ra_hours: ra, dec_deg: dec, name: clean_name(&name), user: false }
+                GotoWhat::Point { ra_hours: ra, dec_deg: dec, name: clean_name(&name), user: own }
             }
             Ok(Found::Body(t)) => GotoWhat::Body(t),
             Err(r) => return r,
@@ -148,7 +155,16 @@ pub async fn goto(State(st): State<AppState>, body: Option<Json<GotoBody>>) -> R
     };
     let req = GotoReq { what, check_only: b.check_only, allow_unsynced_clock: b.allow_unsynced_clock, allow_below_horizon: b.allow_below_horizon, allow_near_sun: b.allow_near_sun, ticket: b.near_sun_ticket };
     match st.engine.call(Command::MountGotoSky(Box::new(req))).await {
-        Ok(v) => Json(v).into_response(),
+        Ok(mut v) => {
+            // R6: the confirmation says it is the person's own object, and whether the name is a catalogue's too (the catalogue's outranks it in the search)
+            if let (Some(name), true) = (own_object, b.check_only) {
+                let n2 = name.clone();
+                let copies = st.opts.sky.run(format!("goto-copies|{name}"), Duration::from_secs(60), false, move |sky| Ok(json!(sky.catalogue().map(|c| c.has_name(&n2)).unwrap_or(false)))).await;
+                v["own_object"] = json!(true);
+                v["copies_catalogue"] = json!(copies.map(|c| c.as_bool().unwrap_or(false)).unwrap_or(false));
+            }
+            Json(v).into_response()
+        }
         Err(e) => (StatusCode::BAD_REQUEST, Json(error_body(&e))).into_response(),
     }
 }
@@ -165,6 +181,7 @@ mod tests {
         app: axum::Router,
         h: crate::engine::Handle,
         dir: std::path::PathBuf,
+        sky_store: Arc<crate::skystore::SkyStore>,
     }
 
     fn rig(name: &str) -> Rig {
@@ -174,10 +191,11 @@ mod tests {
         skyctl_sky::testpack::write_test_pack(&dir.join("pack")).unwrap();
         let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
         let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
-        let sky = Arc::new(crate::skyapi::Sky::with_pool(vec![dir.join("pack")], crate::skyapi::SkyPool::new(2, 8)));
+        let sky = Arc::new(crate::skyapi::Sky::with_pool(vec![dir.join("pack")], crate::skyapi::SkyPool::new(2, 8)).with_store(crate::skystore::SkyStore::memory().unlimited()));
+        let sky_store = sky.store.clone();
         let opts = crate::api::Options { sky, ..Default::default() };
         let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.clone());
-        Rig { app, h, dir }
+        Rig { app, h, dir, sky_store }
     }
 
     async fn post(app: &axum::Router, body: Value) -> (StatusCode, Value) {
@@ -208,6 +226,8 @@ mod tests {
         let (s, v) = post(&r.app, json!({ "object_id": "dso:Nope", "check_only": true })).await;
         assert_eq!((s, v["key"].clone()), (StatusCode::NOT_FOUND, json!("error.sky.no_such_object")));
         let (s, v) = post(&r.app, json!({ "object_id": "user:5b0c1111-2222-4333-8444-555566667777", "check_only": true })).await;
+        assert_eq!((s, v["key"].clone()), (StatusCode::NOT_FOUND, json!("error.sky.no_such_object")), "a user id that is not in the store");
+        let (s, v) = post(&r.app, json!({ "object_id": "user:../../etc/passwd", "check_only": true })).await;
         assert_eq!((s, v["key"].clone()), (StatusCode::NOT_FOUND, json!("error.sky.no_such_object")));
         let (s, v) = post(&r.app, json!({ "object_id": "xyz:1", "check_only": true })).await;
         assert_eq!((s, v["key"].clone()), (StatusCode::BAD_REQUEST, json!("error.sky.bad_id")));
@@ -246,5 +266,85 @@ mod tests {
         assert_eq!((v["would"].clone(), v["reason_key"].clone()), (json!("refuse"), json!("error.no_mount_connected")), "{v}");
         assert!(v["alt_deg"].is_number() && v["separation_sun_deg"].is_number() && v["ra_hours"].is_number());
         let _ = (Options::default(), std::fs::remove_dir_all(&r.dir));
+    }
+
+    /// A mount that fails the test on any move and counts what it was asked.
+    struct Tripwire {
+        moves: Arc<std::sync::atomic::AtomicUsize>,
+        inner: crate::stopwatch::test_support::Stubborn,
+    }
+
+    impl skyctl_core::Mount for Tripwire {
+        fn info(&self) -> String { self.inner.info() }
+        fn can_sync(&self) -> bool { false }
+        fn equatorial(&mut self) -> skyctl_core::Result<Option<(f64, f64)>> { self.inner.equatorial() }
+        fn set_site_time(&mut self, st: &skyctl_core::SiteTime) -> skyctl_core::Result<()> { self.inner.set_site_time(st) }
+        fn state(&mut self) -> skyctl_core::Result<skyctl_core::MountState> { self.inner.state() }
+        fn set_tracking(&mut self, _e: bool) -> skyctl_core::Result<()> { Ok(()) }
+        fn set_tracking_rate(&mut self, _r: skyctl_core::TrackingRate) -> skyctl_core::Result<()> { Ok(()) }
+        fn tracking_rate(&mut self) -> skyctl_core::Result<Option<skyctl_core::TrackingRate>> { Ok(None) }
+        fn guide(&mut self, _a: skyctl_core::RadPerSec, _b: skyctl_core::RadPerSec) -> skyctl_core::Result<()> { Ok(()) }
+        fn slew(&mut self, axis: skyctl_core::Axis, speed: skyctl_core::SlewSpeed) -> skyctl_core::Result<()> {
+            if !speed.is_zero() {
+                self.moves.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                return Err(skyctl_core::Error::Mount("a test mount that must not move".into()));
+            }
+            self.inner.slew(axis, speed)
+        }
+        fn goto_equatorial(&mut self, _ra: f64, _dec: f64) -> skyctl_core::Result<()> {
+            self.moves.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Err(skyctl_core::Error::Mount("a test mount that must not move".into()))
+        }
+        fn pulse_guide(&mut self, _a: i32, _b: i32, _r: skyctl_core::RadPerSec) -> skyctl_core::Result<()> { Err(skyctl_core::Error::Unsupported("pulse_guide".into())) }
+        fn slewing_speed_supported(&self, _s: skyctl_core::RadPerSec) -> bool { true }
+        fn stop(&mut self) -> skyctl_core::Result<()> { self.inner.stop() }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_user_id_is_resolved_from_the_store_and_a_check_never_moves_the_mount() {
+        crate::engine::goto_point::guard_for_test(15.0); // the engine below guards the Sun as a real box does
+        let r = rig("user");
+        let store = r.sky_store.clone();
+        let moves = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let driver = format!("tripwire-{}", std::process::id());
+        crate::stopwatch::test_support::put(&driver, Box::new(Tripwire { moves: moves.clone(), inner: crate::stopwatch::test_support::Stubborn(Default::default()) }));
+        // noon by the Sun at latitude 20: the Sun is up
+        let now = chrono::Utc::now().timestamp() as f64;
+        let lon = (((12.0 - now % 86400.0 / 3600.0) * 15.0 + 180.0).rem_euclid(360.0)) - 180.0;
+        r.h.call(Command::SetSite { latitude: 20.0, longitude: lon }).await.unwrap();
+        r.h.call(Command::ConnectMount { driver, device: None }).await.unwrap();
+        let (sra, sdec) = skyctl_tracking::solar::sun_equatorial(now);
+        let mk = |name: &str, ra_h: f64, dec: f64| {
+            let inp = crate::skystore::ObjectIn { name: Some(name.into()), ra_deg: Some((ra_h * 15.0).rem_euclid(360.0)), dec_deg: Some(dec), ..Default::default() };
+            let rev = store.objects_rev();
+            store.create_object(&inp, Some(rev)).unwrap().0
+        };
+        let near = mk("Near the Sun", sra, (sdec + 5.0).min(85.0));
+        let far = mk("M 31", sra + 12.0, 20.0);
+        // the stored position is the one used, whatever else the request says (R1): coordinates that differ are refused
+        let (s, v) = post(&r.app, json!({ "object_id": far.id, "coords": { "ra_hours": 3.0, "dec_deg": -50.0 }, "check_only": true })).await;
+        assert_eq!((s, v["key"].clone()), (StatusCode::BAD_REQUEST, json!("error.goto.coords_differ")), "{v}");
+        let (s, v) = post(&r.app, json!({ "object_id": far.id, "check_only": true })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert!((v["ra_hours"].as_f64().unwrap() - far.ra_deg / 15.0).abs() < 0.1, "the server's own number: {v}");
+        // the person's own object is said to be so, and a name that is a catalogue's is marked (R6)
+        assert_eq!((v["own_object"].clone(), v["copies_catalogue"].clone()), (json!(true), json!(true)), "{v}");
+        // the Sun guard covers it: refused with a one-use ticket, and nothing moved
+        let (s, v) = post(&r.app, json!({ "object_id": near.id, "check_only": true })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!(v["would"], "refuse", "{v}");
+        assert!(v["near_sun"]["ticket"].is_string() && v["copies_catalogue"] == json!(false), "{v}");
+        let (s, v) = post(&r.app, json!({ "object_id": near.id, "confirm": true })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "a real Go to near the Sun is refused without the ticket: {v}");
+        let (s, v) = post(&r.app, json!({ "object_id": near.id, "confirm": true, "allow_near_sun": true, "near_sun_ticket": "forged" })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+        // a deleted object is gone for the Go to too
+        let rev = store.objects_rev();
+        store.delete_object(&near.id, Some(rev)).unwrap();
+        let (s, _) = post(&r.app, json!({ "object_id": near.id, "check_only": true })).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+        assert_eq!(moves.load(std::sync::atomic::Ordering::SeqCst), 0, "nothing asked the mount to move");
+        assert!(r.h.status.borrow().goto.is_none());
+        let _ = std::fs::remove_dir_all(&r.dir);
     }
 }
