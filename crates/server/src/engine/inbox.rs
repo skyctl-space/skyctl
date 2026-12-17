@@ -19,15 +19,17 @@ pub(super) enum Input {
 }
 
 impl Engine {
+    /// Manual exposure with nothing running: nothing is exposed until `Expose` (tracking, guiding, autofocus and recordings need frames and run as usual).
+    fn still_idle(&self) -> bool {
+        self.cam.manual_exposure && !self.cam.expose_pending && matches!(self.capture.job, Job::Idle) && self.sun.tracker.is_none() && matches!(self.guide.state, GuideState::Off) && self.focus.autofocus.is_none() && self.eclipse.rehearsal.is_none()
+    }
+
     /// How long to wait for a command when no frame is wanted now (no camera, a manual exposure with nothing running, or the silent simulator).
     /// `None` when the camera is to be waited for.
     fn idle_wait(&self) -> Option<Duration> {
         let ms = Duration::from_millis;
         if !self.cam.camera.is_open() { return Some(ms(100)); }
-        // Manual exposure: nothing is exposed until `Expose` (tracking, guiding, autofocus and recordings need frames and run as usual)
-        if self.cam.manual_exposure && !self.cam.expose_pending && matches!(self.capture.job, Job::Idle) && self.sun.tracker.is_none() && matches!(self.guide.state, GuideState::Off) && self.focus.autofocus.is_none() && self.eclipse.rehearsal.is_none() {
-            return Some(ms(100));
-        }
+        if self.still_idle() { return Some(ms(100)); }
         if self.cam.sim_silent && self.out.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") { return Some(ms(50)); }
         None
     }
@@ -41,6 +43,12 @@ impl Engine {
     /// 250 ms on a USB 2 port, where a full frame takes about 200 ms), which is why it is not shorter.
     pub(super) fn wait_input(&mut self, rx: &Receiver<Input>) -> Input {
         if let Some(r) = self.cam.camera.take_stash() { return Input::Frame(r); }
+        if self.cam.camera.is_open() && self.still_idle() {
+            // Nothing is owed while nothing exposes: whatever starts next counts its wait from then, not from the last picture (#515)
+            self.cam.frame_wait = self.now();
+            // and no frame publishes the status: what ends meanwhile (a sequence's last writes) must still be told
+            if self.hk.last_publish.elapsed() >= Duration::from_millis(500) { self.publish(); }
+        }
         if let Some(t) = self.idle_wait() { let i = Self::wait_for(rx, t); return self.classify(i); }
         let wait = self.capture_wait();
         if !self.cam.camera.threaded() { return Input::Frame(self.cam.camera.poll_frame(wait)); }

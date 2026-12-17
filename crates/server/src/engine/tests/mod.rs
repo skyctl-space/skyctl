@@ -41,3 +41,5 @@ mod goto_speed_tests;
 mod publish_tests;
 
 mod camera_thread_tests;
+#[cfg(test)]
+mod still_mode_tests;
