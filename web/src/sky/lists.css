@@ -46,5 +46,3 @@
 .sky-seg { margin: .5rem 0 0; }
 .sky-damaged { margin: 0 0 .25rem; }
 .sky-lname { text-transform: none; letter-spacing: normal; }
-/* the Go to foot is sticky 76 px above the foot of the body: an open picker leaves that much room under it so the foot never lies over its last button */
-.sky-add.open { margin-bottom: 84px; }
