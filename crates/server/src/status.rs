@@ -1075,6 +1075,10 @@ pub struct Status {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_params: Option<serde_json::Map<String, serde_json::Value>>,
     pub seq: u64,
+    /// The deep-sky screen is switched on for review (`SKYCTL_DEEPSKY=1`). Absent otherwise, and not in the published schema while it is a preview. Set by the HTTP side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub deepsky: Option<bool>,
 }
 
 impl Default for Status {
@@ -1145,6 +1149,7 @@ impl Default for Status {
             error_key: None,
             error_params: None,
             seq: 0,
+            deepsky: None,
         }
     }
 }
