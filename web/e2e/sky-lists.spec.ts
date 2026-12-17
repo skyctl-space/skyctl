@@ -252,6 +252,28 @@ test.describe('Sky lists', () => {
     expect(posts).toEqual([])
   })
 
+  test('Go to from a list row is the card\'s own: the row opens the card, Go to asks (check_only, nothing moves) and Cancel leaves the mount alone', async ({ page }) => {
+    await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
+    const r = await page.request.post('/api/sky/user-objects', { data: { name: 'Field', ra_deg: 120, dec_deg: 20 }, headers: { 'If-Match': `"${(await (await page.request.get('/api/sky/user-objects')).json()).rev}"` } })
+    const uid = (await r.json()).object.id as string
+    const now = Math.floor(Date.now() / 1000)
+    await page.route(/\/api\/sky\/objects\/[^?]+/, (rt) => json(rt, 200, { ...card(uid, 'Field', { source: 'user' }), visibility: { now: { alt_deg: 58, az_deg: 225, above_limit: true }, state: 'crosses', limit_deg: 30, rise: now, transit: now + 3600, set: now + 9000, transit_alt_deg: 71, sun: { alt_deg: -30, separation_deg: 124 }, moon: { separation_deg: 95 } } }))
+    await makeList(page, 'Go', [uid])
+    const sent: Record<string, unknown>[] = []
+    page.on('request', (q) => { if (q.method() === 'POST' && /\/api\/mount\/goto/.test(q.url())) sent.push(q.postDataJSON()) })
+    await openLists(page)
+    await page.getByTestId('sky-list-row').click()
+    await expect(page.getByTestId('sky-item')).toContainText('Field')
+    await page.getByTestId('sky-item-open').click()
+    await expect(page.getByTestId('sky-card')).toBeVisible()
+    expect(sent).toEqual([])
+    await page.getByTestId('sky-goto').click()
+    await expect(page.getByTestId('sky-ask-head')).toBeVisible()
+    expect(sent).toEqual([{ object_id: uid, check_only: true }])
+    await page.getByTestId('sky-ask-cancel').click()
+    expect(sent).toHaveLength(1)
+  })
+
   test('a damaged store file is a discreet line, the rest is shown', async ({ page }) => {
     await makeList(page, 'Fine', [])
     await page.route(/\/api\/sky\/lists$/, async (r) => {

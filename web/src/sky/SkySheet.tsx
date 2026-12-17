@@ -162,8 +162,8 @@ function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Stat
           <div className="btnrow"><button type="button" onClick={() => openSettings('site')}>{t('sky.nosite.open')}</button></div>
         </div>
       )}
-      <GotoFoot id={o.id} name={o.name} why={reason} status={status} vis={v} toAim={toAim} openSite={() => openSettings('site')} />
       <AddToList id={o.id} name={o.name} />
+      <GotoFoot id={o.id} name={o.name} why={reason} status={status} vis={v} toAim={toAim} openSite={() => openSettings('site')} />
     </section>
   )
 }

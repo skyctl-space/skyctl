@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
 import { addToList, createList, ListSummary, listLists, removeFromList } from './listsApi'
 import { problemText, rememberName } from './listsText'
@@ -25,7 +25,11 @@ export function AddToList({ id, name }: { id: string; name: string }) {
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   const [busy, setBusy] = useState(false)
+  const picker = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<{ text: string; undo?: { list: string } ; bad?: boolean } | null>(null)
+
+  // the Go to foot is sticky at the bottom of the card: the picker is brought to the middle so it is never under it
+  useEffect(() => { if (open && lists) picker.current?.scrollIntoView({ block: 'center' }) }, [open, lists, creating])
 
   const load = async () => {
     const r = await listLists()
@@ -66,13 +70,13 @@ export function AddToList({ id, name }: { id: string; name: string }) {
   }
 
   return (
-    <div className="sky-add" data-testid="sky-add" data-tour="sky-add">
+    <div className={`sky-add${open ? ' open' : ''}`} data-testid="sky-add" data-tour="sky-add">
       <button type="button" className="wide" aria-expanded={open} onClick={toggle} data-testid="sky-add-button">{t('sky.add.button')}</button>
       <div className="sky-add-status" role="status" data-testid="sky-add-status">
         {status && <><span className={status.bad ? 'err' : ''}>{status.text}</span>{status.undo && <button type="button" className="small" onClick={() => { void undo() }} data-testid="sky-add-undo">{t('sky.lists.undo')}</button>}</>}
       </div>
       {open && (
-        <div className="sky-picker" role="group" aria-label={t('sky.add.pick')} data-testid="sky-picker">
+        <div className="sky-picker" ref={picker} role="group" aria-label={t('sky.add.pick')} data-testid="sky-picker">
           {lists == null ? <p className="hint-text">{t('sky.loading')}</p> : (
             <>
               <ul className="sky-results">
