@@ -1,8 +1,8 @@
 //! The camera thread against the frame ledger (PR 27a): the same recordings, with the camera on the engine thread and on a camera thread of its own,
 //! must give the same ledger. Every frame the camera delivered reaches the job, in order, with a fate; the counts that the rules fix are the same.
 //!
-//! These run in every environment, whatever `SKYCTL_CAMERA_THREAD` says: they choose the mode themselves. (The whole suite is also run with the
-//! variable set, in CI: every golden then has to be the same.)
+//! These run in every environment, whatever `SKYCTL_CAMERA_THREAD` says: they choose the mode themselves. (CI runs the whole suite twice, with the camera
+//! thread, the default, and with `SKYCTL_CAMERA_THREAD=0`: every golden has to be the same.)
 
 use super::harness::{check_golden, Scn};
 use super::ledger;

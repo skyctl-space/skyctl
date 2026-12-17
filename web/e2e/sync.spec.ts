@@ -29,7 +29,7 @@ test.describe('Sync the mount to what is in view', () => {
     await page.getByRole('tab', { name: /^Aim/ }).click()
     await expect(page.getByRole('heading', { name: 'Sync the mount to what is in view' })).toBeVisible()
     await expect(page.getByLabel('Sync target')).toHaveValue('sun')
-    await expect(page.getByText(/The mount says it points .* from the Sun/)).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText(/The mount points .* away from the Sun/)).toBeVisible({ timeout: 15_000 })
     const button = page.getByRole('button', { name: 'Sync to the Sun' })
     await expect(button).toBeEnabled({ timeout: 15_000 })
     await button.click()
@@ -49,9 +49,9 @@ test.describe('Sync the mount to what is in view', () => {
     await expect(sel).toHaveValue('')
     await expect(page.getByRole('button', { name: 'Sync to the object' })).toBeDisabled()
     await expect(page.getByText('Choose the object you centred.')).toBeVisible()
-    // the Moon is always in the list: choosing it is a choice, and the accuracy of a planet is said
+    // the Moon is always in the list: choosing it is a choice, and how far off the mount is gets said
     await sel.selectOption('moon')
-    await expect(page.getByText(/the position of the Moon is good to under an arcminute/)).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText(/The mount points .* away from the Moon/)).toBeVisible({ timeout: 15_000 })
   })
 
   test('the middle of the picture can be the Moon\'s centre: for the Moon only, greyed with its reason otherwise', async ({ page }) => {

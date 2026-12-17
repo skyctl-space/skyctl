@@ -19,7 +19,7 @@ CI (`.github/workflows/ci.yml`) starts only the jobs a change can affect (`scrip
 
 ## Rules that are easy to break
 
-- **One engine thread owns the hardware** (`crates/server/src/engine.rs`). Handlers send `Command`s; nothing else touches the camera or mount. Status goes out through the watch channel.
+- **One engine thread owns the hardware** (`crates/server/src/engine.rs`). Handlers send `Command`s; nothing else touches the mount. The open camera lives on a thread of its own that only the engine drives, through `CameraPort` (`engine/camera_port.rs`, `camera_thread.rs`; on by default, [ADR 0068 addendum](docs/adr/0068-the-engine-is-split-by-moves-first.md)), and `SKYCTL_CAMERA_THREAD=0` puts it back on the engine thread; both paths must keep working (CI runs the server's tests both ways). Status goes out through the watch channel.
 - **One model of where the Sun is** (`crates/server/src/sunmodel.rs`). The Sun outline, the tracking circle, the coronagraph mask and the guider all read it. Never feed a second estimator into the UI or the mask.
 - **Never act on a single measurement.** Shadows and cloud made the detector jump by hundreds of pixels; anything that moves the mount or places a mask goes through the model or the guider's gating.
 - **Names are local, metadata is UTC** ([ADR 0031](docs/adr/0031-name-files-in-local-time.md)): new day folders and file names use the Pi's local date and time with no `Z` (`layout::local_stamp`); old names ending in `Z` are UTC and never renamed; everything inside a file (SER/FITS times, `start_utc`, the log lines' `t`) stays UTC. Never parse a time out of a name on the server.

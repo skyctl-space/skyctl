@@ -146,8 +146,9 @@ jobs:
           shared-key: debug
       - name: Unit tests (a failed test runs once more, alone, and is named in the job summary when it passes)
         run: scripts/ci-rust-tests.sh --workspace
-      - name: The server's tests again with the camera on its own thread (SKYCTL_CAMERA_THREAD=1; the goldens and the frame ledgers must be the same, docs/project/camera-thread-field-test.md)
-        run: SKYCTL_CAMERA_THREAD=1 scripts/ci-rust-tests.sh -p skyctl-server
+      # the run above has the camera thread on (the default); this one keeps the other path, the camera on the engine thread, working
+      - name: The server's tests again with the camera thread off (SKYCTL_CAMERA_THREAD=0; the goldens and the frame ledgers must be the same, docs/project/camera-thread-field-test.md)
+        run: SKYCTL_CAMERA_THREAD=0 scripts/ci-rust-tests.sh -p skyctl-server
       - name: The QHY driver against a fake libqhyccd, and the status of the QHY SDK (built with the qhy feature; nothing here needs a QHY camera)
         run: |
           cargo test -p skyctl-camera --features qhy
@@ -172,6 +173,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Build web UI
         run: cd web && npm ci && npm run build
+      - name: Lint the web UI (the UI shell contract's rules, warnings only for now)
+        run: cd web && npm run lint
       - name: Build the server and the stacker
         run: cargo build --release -p skyctl-server -p skyctl-stack
       - uses: actions/upload-artifact@v4

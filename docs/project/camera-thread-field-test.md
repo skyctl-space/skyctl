@@ -1,15 +1,19 @@
 # The camera thread: spike C, and the field test (2026-12-16, results 2026-12-17)
 
-Status: **field test passed on 2026-12-17 on one camera** (section 6 says what was and was not tested); the owner approved the merge. It stays off by default (`SKYCTL_CAMERA_THREAD` unset). Plan: [stage-1-refactor-plan-2026-12-14.md](stage-1-refactor-plan-2026-12-14.md) sections 3.3, 5 (Track E: spike C, PRs 26, 27a, 27b) and 8.
+Status: **on by default** since 2026-12-17 (the owner's decision, to test it in use and fix forward; `SKYCTL_CAMERA_THREAD=0` switches it off; [ADR 0068 addendum](../adr/0068-the-engine-is-split-by-moves-first.md)). The field test passed on the Apollo-M Mini and the ASI533MC Pro (section 6). **Not field tested: QHY cameras.** Sections 2 to 5 are the record of how it was tried while it was off by default. Plan: [stage-1-refactor-plan-2026-12-14.md](stage-1-refactor-plan-2026-12-14.md) sections 3.3, 5 (Track E: spike C, PRs 26, 27a, 27b) and 8.
+
+**Which path is running:** the app's log says `camera path: a thread of its own` or `camera path: the engine thread` at start and at each camera open (`journalctl -u skyctl -b | grep "camera path"`); every line of the session log has `camera_thread` (true or false); the diagnostics file has the journal and repeats the newest `camera path` line in `summary.txt`.
+
+**CI:** the unit job runs the whole workspace's tests with the default (thread on) and then the server's tests again with `SKYCTL_CAMERA_THREAD=0`. The refusal matrix (`refusals_*`) always runs on the engine thread, in both runs (section 2). The browser tests and the smoke test run the default only.
 
 ## 1. What it is
 
 Three small pull requests, stacked (each is based on the one before):
 
-| PR | What | Behaviour with the switch off |
+| PR | What | Behaviour with the thread off (`=0`) |
 |---|---|---|
 | 26, the inbox | The engine's loop is `polls, drain the commands, wait_input, turn`. One `Input` (`Request`, `Frame`, `Tick`, `Closed`; `engine/inbox.rs`) replaces the three spelled-out waits of `run`. The camera is still read on the engine thread (`CameraPort::poll_frame`). | The same polls per turn and the same waits (100 ms with no camera, 100 ms in manual exposure with nothing running, 50 ms for the silent simulator, `capture_wait()` otherwise). |
-| 27a, the thread | `CameraPort`'s second implementation (`engine/camera_thread.rs`), chosen by `SKYCTL_CAMERA_THREAD=1`. One thread per opened camera: it opens the camera, captures, runs `housekeeping()`, runs the engine's calls between two captures and closes it. One channel carries commands and frames. | Nothing: no thread, no extra channel sender, the same calls on the same thread. The opening of a camera is the same code run through a closure (`init_camera`). |
+| 27a, the thread | `CameraPort`'s second implementation (`engine/camera_thread.rs`), the default (`SKYCTL_CAMERA_THREAD=0` chooses the first). One thread per opened camera: it opens the camera, captures, runs `housekeeping()`, runs the engine's calls between two captures and closes it. One channel carries commands and frames. | Nothing: no thread, no extra channel sender, the same calls on the same thread. The opening of a camera is the same code run through a closure (`init_camera`). |
 | 27b, the stall | `status.camera.stalled_s` (additive, absent unless stalled and never present without the switch), the events `camera_stalled` / `camera_unstalled`, the notice `notice.camera_stalled`, the hang tests. | No change to the status JSON (the key is skipped when absent). |
 
 **The hand-off is a strict rendezvous, not a queue.** The camera thread takes ONE frame per `go` token, posts it into the engine's inbox and does nothing until
@@ -44,10 +48,11 @@ Done on the simulators (the field test is the other half):
 | A camera that hangs in `capture`: the engine heartbeat stays young, `MountStop` is answered, a camera call fails at once, `stalled_s` rises, the stall is told once, and when the camera returns the stall clears and pictures go on | holds (`a_hung_camera_stalls_the_camera_and_not_the_engine`) |
 | A camera stuck longer than a camera may stay silent (twice the exposure and ten seconds) | is failed like one that stopped answering, without waiting for the stuck thread (`a_camera_stuck_for_good_is_failed_like_one_that_stopped_answering`) |
 
-**Tests that do not run with the switch on** (the second CI run, `SKYCTL_CAMERA_THREAD=1`): the refusal matrix (`refusals_*`, 14 tests). Its goldens hold the answers of one ordering. The Sync row
-depends on how far the simulated sky (15 px a second) has drifted when it is asked, which depends on how long the earlier rows took, so it answers `ok`, "the Sun is N px from the middle" or "tracked
+**Tests that keep the camera on the engine thread:** the refusal matrix (`refusals_*`, 14 tests). Its goldens hold the answers of one ordering. The Sync row
+depends on how far the simulated sky (15 px a second) has drifted when it is asked, which depends on how long the earlier rows took, so with the thread it answers `ok`, "the Sun is N px from the middle" or "tracked
 across the meridian" by timing; and a command sent right after the first picture finds `last_frame` saved on one thread and not yet on the other (`no frame received yet`, the tests that already retry
-on that message are unaffected). This is the accepted ordering change of section 1 seen from the tests, not a recorded-frame difference; they run in the default mode, with their goldens untouched.
+on that message are unaffected). This is the accepted ordering change of section 1 seen from the tests, not a recorded-frame difference. The matrix starts its engines with the thread off, whatever
+the environment says, with its goldens untouched; **with the thread on, nothing checks the whole refusal matrix.**
 `eclipse_tests::a_sync_on_the_middle_of_the_picture...` had the same assumption (the picture's size is known only from the first frame): it now waits for the first picture, in both modes.
 Found by running the suite once with the switch on (the others of that run that failed, `flip_search_*`, `calibration_return_*`, passed alone: load, issue #599).
 
@@ -57,20 +62,22 @@ affinity. Those are the field test.
 ## 3. The field test (owner present, one supervised day)
 
 Rules: a local build (`scripts/pi-deploy.sh user@host`, never while a recording runs); the session log on again after the restart; no mount command unsupervised; QHY and cooled cameras as the notes say (never run QHY's `install.sh`).
-Run every step **twice, switch off first (the baseline), then on**, on the same Pi, the same camera, the same drive and ports, the same hour of the day.
+Run every step **twice, switch off first (the baseline, `=0`), then on**, on the same Pi, the same camera, the same drive and ports, the same hour of the day.
 
-### 3.1 Switching it on and off
+### 3.1 Switching it off and on
+
+It is on unless switched off. For the baseline, or to go back:
 
 ```sh
 sudo systemctl edit skyctl
 #   [Service]
-#   Environment=SKYCTL_CAMERA_THREAD=1
+#   Environment=SKYCTL_CAMERA_THREAD=0
 sudo systemctl restart skyctl
-# check:   journalctl -u skyctl -b | grep -i "camera"        and   GET /api/status  -> camera.stalled_s is absent (it is absent unless stalled)
-# the thread is there:   ps -L -p $(pidof skyctl-server) -o tid,comm | grep -c camera      (one line while a camera is open)
+# check:   journalctl -u skyctl -b | grep "camera path"      (the engine thread, or a thread of its own)
+# the thread:   ps -L -p $(pidof skyctl-server) -o tid,comm | grep -c camera      (one line while a camera is open and the thread is on)
 ```
 
-Off again: delete the `Environment=` line (`sudo systemctl edit skyctl`, or `sudo systemctl revert skyctl`), `sudo systemctl restart skyctl`. The switch is read once at start. Nothing is stored on the
+On again: delete the `Environment=` line (`sudo systemctl edit skyctl`, or `sudo systemctl revert skyctl`) and restart. The switch is read once at start. Nothing is stored on the
 drive or in the settings file because of it, so there is nothing to clean up.
 
 ### 3.2 What to run, per camera
@@ -121,7 +128,7 @@ Also record the build (`status.version`, shown `(local <commit>)`), the camera, 
 
 **Fail (any one):** a lost, repeated or reordered recorded frame; a lane skip count different from the baseline; fps more than 3 percent lower; an `engine_stalled` event; a camera that does not reopen after the unplug without a restart; the cooler of a QHY camera drifting off its target; a crash, a panic or a `camera` thread left behind after close.
 
-A fail is not a disaster: switch it off (3.1), report the numbers, and the default behaviour is exactly the one that ran before.
+A fail is not a disaster: switch it off (3.1) and report the numbers; with `=0` the behaviour is exactly the one that ran before.
 
 ### 3.5 What stays untested until then
 
@@ -132,7 +139,7 @@ Thread affinity of any vendor SDK handle (opened on the camera thread, used only
 
 | Risk | Likelihood / impact | What limits it |
 |---|---|---|
-| A recorded frame is lost or reordered | medium / high | the rendezvous (never a frame ahead), the frame ledger tests in both modes, the byte-for-byte frame test, the switch (off by default), this field test before it is on |
+| A recorded frame is lost or reordered | medium / high | the rendezvous (never a frame ahead), the frame ledger tests in both modes, the byte-for-byte frame test, the switch (`SKYCTL_CAMERA_THREAD=0`), this field test |
 | The frame rate is lower on the Pi (an extra hop per frame) | medium / medium | measured in 3.3; the switch |
 | A control change lands one frame earlier in the engine (`last_exposure_change`) | certain / low | accepted in the plan; lane and wheel changes unaffected |
 | `call()` blocks the engine for up to a capture slice (250 to 500 ms) | certain / low | only camera calls, never a mount call; the snapshot answers the hot reads; a stalled camera fails calls at once |
@@ -145,6 +152,8 @@ Thread affinity of any vendor SDK handle (opened on the camera thread, used only
 golden and no API shape (the one additive key is skipped when absent). Nothing is written to a drive or to the settings file because of the switch.
 
 ## 5. After the field test
+
+(Written before the decision of 2026-12-17 to turn it on by default; the condition of plan decision R4 was not met.)
 
 If it passes: the owner says so, the three pull requests are merged in order (26 is behaviour-neutral on its own and can go first), and the switch stays off by default for one minor release (plan decision R4), on by default only after a Sun session with bursts and lanes and the switch on, **never in the release that removes the legacy names (0.27)**. If it fails: the numbers go in an issue, the switch stays off, the review's variants a and b (the per-frame burst logic inside the camera actor, or a settings generation on every frame) are the fallback (stage 2).
 
@@ -159,4 +168,6 @@ Apollo-M Mini on a Raspberry Pi 5, with `SKYCTL_CAMERA_THREAD=1`:
 | Camera cable unplugged in live view | recovered |
 | Camera cable unplugged during a recording | recovered |
 
-**Not tested:** lane recording, cooled cameras, QHY cameras. The rest of sections 3.2 and 3.3 has no reported result either. The switch stays off by default; section 5's condition for turning it on (a Sun session with bursts and lanes and the switch on) still holds.
+**Not tested:** lane recording, cooled cameras, QHY cameras. The rest of sections 3.2 and 3.3 has no reported result either. The owner turned it on by default the same day, without the Sun session with bursts and lanes of section 5, to test it in use and fix forward. Lane recording and cooled cameras were tested later that day (below); QHY cameras are still not field tested.
+
+On 2026-12-17 the ZWO ASI533MC Pro, a cooled camera, passed with the thread on: cooling, bursts, a two-lane recording with 0 dropped frames, cooler changes during a 10 s exposure, STOP, 5 reopens, and the cooler switched off and the power off at the end of a recording.

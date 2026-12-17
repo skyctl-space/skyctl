@@ -276,7 +276,7 @@ test.describe('P2c: failures say what to do', () => {
     await page.goto('/')
     await page.evaluate(() => localStorage.removeItem('rf.msgGone'))
     await page.reload()
-    await expect(page.locator('.sbar-btn')).toContainText('Switched on 4 min')
+    await expect(page.locator('.sbar-btn')).toContainText('No meridian flip this time')
     await expect(page.getByRole('button', { name: /^Meridian flip overlay/ })).toHaveCount(0) // no overlay card for it
     await page.locator('.sbar-dismiss').click()
     await expect(page.locator('.sbar-btn')).toContainText('Ready')

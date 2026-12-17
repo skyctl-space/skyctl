@@ -82,7 +82,7 @@ Every piece has a home. "0.1" is the first deep-sky release; "later" is drawn as
 | Automatic grading; session report; live stack | records; report; a live view mode | Review; Live view | later |
 | Multi-night scheduler | `scheduler` | Plan, Projects | later |
 | Framing assistant; flat wizard; calibration library with missing-darks check; solve and centre | exports to `target`; `flats`; solver | Frame; Calibration library | 0.1 |
-| Three-point polar alignment (and live) | not a node | Equipment, [Polar alignment](polar-alignment.md) (`PA-*`) | open |
+| Three-point polar alignment (and live) | not a node | Equipment, [Polar alignment](polar-alignment.md) (`PA-*`), built after aiming ([plan](plan.md) stage 3b) | not set |
 | Sub-exposure helper, exposure calculator | not a node | Inspector | later |
 | Focus offset and temperature fit; star tilt and aberration; flexure compensation | fits; analysis; guider option | Focus; Viewer; Guiding | later |
 | Session metadata and web history viewer; remote API and touch UI | frame records; the product itself | Review; everywhere | later; 0.1 |

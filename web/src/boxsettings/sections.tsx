@@ -76,7 +76,7 @@ export function registerSolarSections(): void {
     summary: (c) => {
       const pw = c.status?.power
       if (!pw) return { text: '' }
-      const text = pw.battery ? t('moretab.battery_percent_charging', { percent: Math.round(pw.battery.percent), charging: pw.battery.charging || pw.battery.on_ac ? t('moretab.mains') : '' }) : pw.pi?.undervoltage_now ? 'under-voltage' : pw.pi?.input_v != null ? `${pw.pi.input_v.toFixed(2)} V` : pw.awake_held ? t('moretab.keeping_awake') : ''
+      const text = pw.battery ? t('moretab.battery_percent_charging', { percent: Math.round(pw.battery.percent), charging: pw.battery.charging || pw.battery.on_ac ? t('moretab.mains') : '' }) : pw.pi?.undervoltage_now ? 'under-voltage' : pw.pi?.input_v != null ? t('settings.power_supply_v', { volts: pw.pi.input_v.toFixed(2) }) : pw.awake_held ? t('moretab.keeping_awake') : ''
       return { text, tone: pw.pi?.undervoltage_now ? 'warn' : undefined }
     },
     safeDuringRecording: 'partly', keywords: ['battery', 'supply', 'sleep', 'awake', 'lid', 'voltage'],
