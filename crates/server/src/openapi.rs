@@ -227,6 +227,21 @@ mod tests {
         assert!(router.len() > 100, "the parser found only {} routes", router.len());
     }
 
+    /// ADR 0070, rule R5: no route moves the mount from a list. A route that can move something (tag `moves`) takes no list, object store
+    /// or sky store in its path, and a route of the sky is never tagged `moves`; a Go to carries its target in the request, one press, one move.
+    #[test]
+    fn no_route_that_moves_takes_a_list() {
+        for r in routes() {
+            let p = r.path.to_ascii_lowercase();
+            if r.tag == "moves" {
+                assert!(!p.contains("list") && !p.contains("/sky/") && !p.contains("playlist") && !p.contains("queue"), "{} {} moves something and names a list or the sky store (ADR 0070, R5)", r.method, r.path);
+            }
+            if p.starts_with("/api/sky/") {
+                assert!(r.tag != "moves", "{} {} is a sky route tagged moves: a sky route never moves the mount, the Go to is POST /api/mount/goto (ADR 0070)", r.method, r.path);
+            }
+        }
+    }
+
     #[test]
     fn the_table_is_well_formed_and_dangerous_things_are_not_called_safe() {
         let known: Vec<&str> = TAGS.iter().map(|t| t.0).collect();
