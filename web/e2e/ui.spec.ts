@@ -109,11 +109,17 @@ test('Go to the Moon and planets: one target selector, a greyed-out button below
     const r = await post(page, '/mount/goto', { target: down.id, confirm: true })
     expect(await r.text()).toContain('below the horizon')
   }
-  const up = targets.find((t) => t.altitude_deg > 5) ?? down!
-  const r = await post(page, '/mount/goto', { target: up.id, confirm: true, allow_below_horizon: true })
+  // one the server would accept: a planet close to the Sun is refused while the Sun is up, which depends on the date and the hour
+  let up: (typeof targets)[number] | undefined
+  for (const t of [...targets].sort((a, b) => Number(b.altitude_deg > 5) - Number(a.altitude_deg > 5))) {
+    const v = await (await post(page, '/mount/goto', { target: t.id, confirm: true, allow_below_horizon: true, check_only: true })).json()
+    if (v.would === 'go') { up = t; break }
+  }
+  expect(up, 'no target that a Go to would accept').toBeTruthy()
+  const r = await post(page, '/mount/goto', { target: up!.id, confirm: true, allow_below_horizon: true })
   expect(r.ok()).toBe(true)
   await expect.poll(async () => (await status()).mount.tracking, { timeout: 20_000 }).toBe(true)
-  expect((await status()).mount.rate).toBe(up.id === 'moon' ? 'lunar' : 'sidereal')
+  expect((await status()).mount.rate).toBe(up!.id === 'moon' ? 'lunar' : 'sidereal')
   // the card closes by itself a few seconds after a Go to ends: the launcher opens it again
   await expect.poll(async () => (await status()).goto, { timeout: 20_000 }).toBeNull()
   await expect(page.getByTestId('goto-card')).toBeHidden({ timeout: 15_000 })
