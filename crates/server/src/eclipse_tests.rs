@@ -361,7 +361,7 @@ async fn eclipse_mode_off_shows_nothing_and_auto_starts_the_trace_with_key_frame
     // a made-up site, so there is an ephemeris to compare with (the real Moon is nowhere near the real Sun now)
     h.call(Command::SetSite { latitude: 0.0, longitude: 0.0 }).await.unwrap();
     h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
-    if goto { h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap(); } // a mock mount cannot say its rate
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
     wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
     assert_eq!(h.status.borrow().eclipse_settings.mode, "auto");
 
@@ -1332,7 +1332,7 @@ async fn sun_sync_ready(connect: Command, goto: bool) -> (Handle, SimSky, std::p
     h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
     h.call(Command::SetProfile { id: "sun_ha".into() }).await.unwrap();
     h.call(Command::SetOptics { focal_length_mm: Some(242.0), focal_multiplier: 1.0, pixel_size_um: None, binning: 1 }).await.unwrap();
-    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    if goto { h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap(); } // a mock mount cannot say its rate
     wait_for(&h, 15.0, "the Sun is found", |s| s.sun.is_some()).await;
     if goto {
         h.call(Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: false }).await.unwrap();
