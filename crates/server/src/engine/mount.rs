@@ -358,6 +358,14 @@ impl Engine {
         let _ = crate::config::set(self.storage.config_file(), "mount_rates", Value::Object(all));
     }
 
+    /// Gives a newly connected mount the Go to speed saved for its model (issue #678); a refused value (the cap changed) leaves the driver's default.
+    fn load_goto_speed(&mut self) {
+        let Some(key) = self.mount_rate_key() else { return };
+        let Some(x) = crate::config::read(self.storage.config_file()).get("mount_goto_speed").and_then(|v| v.get(&key)).and_then(|v| v.as_f64()) else { return };
+        let ok = self.mnt.mount.port().map(|mut m| m.set_goto_speed(x).is_ok()).unwrap_or(false);
+        self.event("mount_goto_speed_loaded", json!({ "x": x, "ok": ok }));
+    }
+
     pub(super) fn adopt_mount(&mut self, m: Box<dyn Mount>) {
         // a different kind of mount than the one that was lost: nothing to doubt; the same kind: the doubt stays until a sync or the owner's word
         if !m.position_starts_at_power_on() {
@@ -368,6 +376,7 @@ impl Engine {
         }
         self.mnt.mount.attach(m);
         self.mnt.intent.mount_info = self.mnt.mount.info();
+        self.load_goto_speed();
         self.recover_intent(); // a move of ours that a previous process left running is stopped before anything else is done with the mount
         // Connecting never changes the mount's tracking; read back what it is actually doing.
         self.mnt.tracking = false;

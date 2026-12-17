@@ -191,13 +191,16 @@ export function RegionPanel({ region }: { region: RegionApi }) {
       <div className="region-btns">
         <button type="button" onClick={region.centre}>{tx('regionpanel.centre')}</button>
         <button type="button" onClick={region.full}>{tx('regionpanel.full_frame')}</button>
-        <button type="button" onClick={region.cancel} disabled={region.busy}>{tx('regionpanel.cancel')}</button>
       </div>
       <div className="region-apply" data-pending={region.pending ? 'true' : 'false'}>
         {region.pending && <span className="region-pending" data-testid="region-pending">{tx('regionpanel.not_applied_yet')}</span>}
         <p className="region-result" data-testid="region-result" data-pending={region.pending ? 'true' : 'false'} role="status">{rich('regionpanel.will_read_w_h_at', { w: rect.w, h: rect.h, value: rect.x, y: rect.y, rect: dataNote(rect, sensor) })}</p>
         {region.err && <div className="err" role="alert">{region.err}</div>}
-        <button type="button" className="primary" onClick={region.apply} disabled={waiting || region.busy} aria-describedby={waiting ? 'region-help-wait' : undefined}>{tx('regionpanel.apply_region')}</button>
+        {/* Cancel has a place of its own: the left of the bottom bar, set apart from the box's buttons above and from Apply by a wide gap */}
+        <div className="region-foot">
+          <button type="button" className="region-cancel" data-testid="region-cancel" onClick={region.cancel} disabled={region.busy}>{tx('regionpanel.cancel')}</button>
+          <button type="button" className="primary" onClick={region.apply} disabled={waiting || region.busy} aria-describedby={waiting ? 'region-help-wait' : undefined}>{tx('regionpanel.apply_region')}</button>
+        </div>
         {waiting && <span id="region-help-wait" className="sr-only">{tx('regionpanel.waiting_for_the_whole_sensor')}</span>}
       </div>
     </div>

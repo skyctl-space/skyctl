@@ -111,6 +111,7 @@ fn request_for(method: &str, path: &str, dev: &Devices) -> (String, Option<Value
         "PUT /api/power-off-when-done" | "PUT /api/cooler-off-when-done" | "PUT /api/darks/applied" | "PUT /api/flats/applied" | "PUT /api/capture/direct-io" | "PUT /api/session-log"
             | "PUT /api/debug/lost-frames" | "PUT /api/coronagraph" | "PUT /api/mount/autoflip" | "PUT /api/focus" | "PUT /api/calibration/keep-frames" | "PUT /api/camera/manual-exposure"
             | "PUT /api/mount/auto-site-time" => j(r#"{"enabled":false}"#),
+        "PUT /api/mount/goto-speed" => j(r#"{"x":400.0}"#),
         "PUT /api/eclipse" => j(r#"{"mode":"auto"}"#),
         "POST /api/eclipse/rehearsal" => j(r#"{"action":"stop"}"#),
         "PUT /api/camera/control" => j(r#"{"id":"gain","value":50.0}"#),
