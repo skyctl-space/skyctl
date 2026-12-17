@@ -10,7 +10,7 @@ A registered placeholder says *Coming soon* on screen. **Status below is what is
 |---|---|---|---|---|---|---|---|---|---|
 | `ds.live_view` | Live view | Monitor (Frame, Review hidden) | main | main | Live screen | DN-B-Tiered-Main | 0.1 | on simulators | preview only (#714: long exposures), not yet in a registry; star statistics, chips |
 | `ds.run_state` | Run state | Monitor, Sequence | right | right | Glance card 1 | DN-B-Tiered-Main, SQ-Run, SQ-States | 0.1 | on simulators | preview only (#714: stop mount, run sentence); sequencer engine, pause/skip/abort routes, park |
-| `ds.guiding` | Guiding | Monitor (Equipment hidden) | right | right | Glance card 3 | GM-Main, GM-Expanded, GM-States, GM-Phone | 0.1 | 0.1; may ship as Coming soon | multistar guider with primary replacement, dither, deep-sky guiding status |
+| `ds.guiding` | Guiding | Monitor (Equipment hidden) | right | right | Glance card 3 | GM-Main, GM-Expanded, GM-States, GM-Phone | 0.1; may ship as *Coming soon* | not started | multistar guider with primary replacement, dither, deep-sky guiding status |
 | `ds.flip` | Meridian flip | Monitor, Sequence | right | right, strip | Glance card 2 | DN-B-Tiered-Main | 0.1 | not started | flip by coordinates without a disc; step status |
 | `ds.image_history` | Image history | Monitor, Review | main, under Live view | right, strip | not shown | DN-B-Tiered-Main, SP-Homes | 0.1 | not started | star detection (HFR), per-frame records |
 | `ds.focus` | Focus | Equipment (Monitor on desktop) | right, strip | right, strip | not shown | Shell-Desktop, SP-Homes | 0.1 | not started | autofocus on stars (today's sweep scores surface texture) |
