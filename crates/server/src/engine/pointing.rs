@@ -107,7 +107,7 @@ impl Engine {
     /// it is further out and `learn_pointing` has to correct for where it is; `d_frame` is its position minus the optical axis in picture pixels.
     pub(super) fn pointing_ready(&self, force: bool, now: Instant) -> Result<Readiness, String> {
         if self.site_time.site.is_none() { return Err(crate::msg::keyed("error.set_your_site_first_more_site", &[])); }
-        if !self.mnt.connected() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
+        if !self.mnt.mount.connected() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
         let moving = self.mnt.state.slewing == Some(true) || self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulsing
             || now < self.guide.pulse_settle_until || now < self.pad.manual_slew_until || matches!(self.guide.state, GuideState::Calibrating(_));
         if moving { return Err(crate::msg::keyed("error.the_mount_is_moving_learn_it", &[])); }

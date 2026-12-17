@@ -247,7 +247,7 @@ impl Engine {
         let bayer = frame.bayer.is_some();
         let simulated = self.simulated_camera();
         let now = unix_now();
-        let mount_date = self.mnt.equatorial_ok();
+        let mount_date = self.mnt.mount.equatorial_ok();
         let hint = mount_date.map(|(r, d)| platesolve::date_to_j2000(r, d, now));
         let (tx, rx) = std::sync::mpsc::channel();
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -355,7 +355,7 @@ impl Engine {
     /// Tells the mount where it really points (the solved centre of the picture), and with `goto` then sends it to that target. The user chose both.
     pub(super) fn cmd_solve_sync(&mut self, goto: Option<String>, allow_unsynced_clock: bool) -> Reply {
         self.require_not_parked()?;
-        let can = self.mnt.can_sync().ok_or("no mount connected")?;
+        let can = self.mnt.mount.can_sync().ok_or("no mount connected")?;
         if !can { return Err(crate::msg::keyed("error.this_mount_s_driver_cannot_sync", &[])); }
         if self.goto.state.is_some() || self.flip.state.is_some() || self.mnt.state.slewing == Some(true) || self.now() < self.pad.manual_slew_until {
             return Err(crate::msg::keyed("error.the_mount_is_moving_sync_when", &[]));
@@ -370,7 +370,7 @@ impl Engine {
         }
         let now = unix_now();
         // the mount has not been moved since the picture was taken
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+        let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         let before = m.equatorial().ok().flatten();
         if let (Some(b), Some(t)) = (before, then) {
             if sep_arcmin(b, t) > MOUNT_MOVED_ARCMIN { return Err(crate::msg::keyed("error.the_mount_has_moved_since_the", &[])); }
@@ -383,10 +383,10 @@ impl Engine {
             }
         }
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+        let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         m.set_site_time(&st).map_err(s)?;
         self.site_time.sent = Some(st.unix_secs);
-        let m = self.mnt.mount.as_mut().ok_or("no mount connected")?;
+        let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         let before_arcmin = before.map(|b| sep_arcmin(b, (ra, dec)));
         m.sync_equatorial(ra, dec).map_err(s)?;
         self.synced_after_doubt();
@@ -395,7 +395,7 @@ impl Engine {
         // a sync changes the mount's own model: what was learned about its offsets no longer holds (the same rule as a Sync to a target)
         self.forget_pointing_offsets("plate_solve_sync");
         std::thread::sleep(Duration::from_millis(400));
-        let after = self.mnt.equatorial_ok().map(|a| sep_arcmin(a, (ra, dec)));
+        let after = self.mnt.mount.equatorial_ok().map(|a| sep_arcmin(a, (ra, dec)));
         self.event("mount_sync", json!({ "source": "plate_solve", "before_arcmin": before_arcmin, "after_arcmin": after, "ra_hours": ra, "dec_deg": dec }));
         self.notice("info", format!("The mount is synced to the solved position{}.", before_arcmin.map_or(String::new(), |b| if b >= 120.0 { format!(" (it was {:.1} degrees off)", b / 60.0) } else { format!(" (it was {b:.1}′ off)") })));
         if let Some(st) = self.out.status.solve.as_mut() { st.synced = true; }

@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) struct MountUnit {
-    pub(super) mount: Option<Box<dyn Mount>>,
+    pub(super) mount: Mounted,
     pub(super) tracking: bool,
     /// The rate the mount tracks at (or will when tracking is switched on): the Sun's unless a Go to or the user chose another.
     pub(super) rate: TrackingRate,

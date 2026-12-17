@@ -46,8 +46,8 @@ impl Engine {
             }
             let axis = if axis_no == 0 { Axis::Primary } else { Axis::Secondary };
             let sent = self.now();
-            let error = match self.mnt.mount.as_mut() {
-                Some(m) => m.slew(axis, SlewSpeed::zero()).err().map(|e| e.to_string()),
+            let error = match self.mnt.mount.port() {
+                Some(mut m) => m.slew(axis, SlewSpeed::zero()).err().map(|e| e.to_string()),
                 None => Some("no mount connected".into()),
             };
             self.pad.manual_slew_until = self.now() + Duration::from_secs(3);
@@ -101,7 +101,7 @@ impl Engine {
     /// the stop), every 5 s while it slews and every 10 s at rest, and every 30 s only if a read takes longer than 150 ms, because the engine
     /// thread waits for the reply. (Every 30 s it showed a stale position: a 1 degree pad move looked like no move at all.)
     pub(super) fn pointing_every_ms(&self) -> u64 {
-        let ioptron = self.mnt.info().is_some_and(|i| i.to_lowercase().contains("ioptron"));
+        let ioptron = self.mnt.mount.info().is_some_and(|i| i.to_lowercase().contains("ioptron"));
         let pad = self.pad.axes.iter().any(|a| *a) || self.now() < self.pad.manual_slew_until;
         let slewing = self.mnt.state.slewing == Some(true);
         let slow_reply = self.mnt.pointing_read_ms.is_some_and(|ms| ms > 150);
@@ -117,7 +117,7 @@ impl Engine {
         // one failed read (a slow mount that answered late) keeps the last position, whose age grows; a driver that has none reports nothing
         let t = self.now();
         let moving_now = self.motion_owners(t).pointing_read_is_moving();
-        match self.mnt.equatorial() {
+        match self.mnt.mount.equatorial() {
             Some(Ok(p)) => { self.mnt.pointing = p.map(|p| (p, self.now())); self.mnt.pointing_read_moving = moving_now; }
             Some(Err(_)) => {}
             None => self.mnt.pointing = None,
@@ -134,11 +134,11 @@ impl Engine {
         self.maybe_learn_after_flip();
         self.maybe_restore_calibration();
         // a driver that confirms the end of its own pulses (ZWO) says what it found: `guide_pulse_stuck`, `mount_moving_not_ours`
-        let notes = self.mnt.mount.as_mut().map(|m| m.pulse_watch(Instant::now())).unwrap_or_default();
+        let notes = self.mnt.mount.port().map(|mut m| m.pulse_watch(Instant::now())).unwrap_or_default();
         for n in notes { self.event(n.kind, json!({ "ran_ms": n.ran_ms, "ended_by": n.ended_by })); }
         // while a stop of ours is being confirmed the mount is read at the shortest gap the HAE69C can take (stopwatch::MIN_GAP), not every 2 s
         let every = if self.pad.stop_watch.is_armed() { crate::stopwatch::MIN_GAP } else { Duration::from_secs(2) };
-        if !self.mnt.connected() || self.mnt.last_poll.elapsed() < every {
+        if !self.mnt.mount.connected() || self.mnt.last_poll.elapsed() < every {
             return;
         }
         self.mnt.last_poll = self.now();
@@ -147,7 +147,7 @@ impl Engine {
             self.maybe_auto_sync_site_time();
         }
         self.read_mount_pointing();
-        match self.mnt.state() {
+        match self.mnt.mount.state() {
             Some(Ok(st)) => {
                 self.mnt.poll_failures = 0;
                 if let Some(t) = st.tracking {
@@ -169,7 +169,7 @@ impl Engine {
                         let since = *self.mnt.tracking_off_since.get_or_insert(now);
                         if now.duration_since(since) >= Duration::from_secs(6) && !self.mnt.tracking_off_noticed {
                             self.mnt.tracking_off_noticed = true;
-                            let why = self.mnt.why_not_tracking();
+                            let why = self.mnt.mount.why_not_tracking();
                             if why.as_deref() == Some("it is tracking") {
                                 self.mnt.tracking_off_since = None; // the flag was a blip: the mount says it tracks
                             } else {
@@ -202,12 +202,12 @@ impl Engine {
                     // retrying the remembered device, instead of showing a mount that no longer answers.
                     log::warn!("lost contact with the mount: {e}");
                     // a mount that takes its position at power-on may have been switched off and on again: its zero and model are not trusted until synced (#600)
-                    let power_on = self.mnt.position_starts_at_power_on();
+                    let power_on = self.mnt.mount.position_starts_at_power_on();
                     if power_on { self.mnt.power_on_doubt = PowerOnDoubt::Position; }
                     self.event("mount_link_lost", json!({ "link": "usb_or_serial", "position_untrusted": power_on }));
                     self.mnt.link_was_lost = true;
                     self.stop_guiding_quietly();
-                    self.mnt.mount = None;
+                    self.mnt.mount.detach();
                     self.mnt.tracking = false;
                     self.mnt.state = MountState::default();
                     self.mnt.poll_failures = 0;
@@ -242,7 +242,7 @@ impl Engine {
             Verdict::Nothing => {}
             Verdict::Confirmed { latency_ms, retries } => self.event("mount_stop_confirmed", json!({ "latency_ms": latency_ms, "retries": retries })),
             Verdict::Retry { attempt, since_ms } => {
-                let reply = self.mnt.mount.as_mut().map(|m| m.stop_again().map_err(|e| e.to_string()));
+                let reply = self.mnt.mount.port().map(|mut m| m.stop_again().map_err(|e| e.to_string()));
                 let (reply, error) = match reply { Some(Ok(r)) => (Some(r), None), Some(Err(e)) => (None, Some(e)), None => (None, None) };
                 self.event("mount_stop_retry", json!({ "attempt": attempt, "since_stop_ms": since_ms, "reply": reply, "error": error }));
             }
@@ -257,7 +257,7 @@ impl Engine {
 
     /// A mount that comes back after a loss stays as it is (a power-cycled one is not tracking): say so, once, so a solve is not taken with trailed stars (#613).
     pub(super) fn say_tracking_is_off_after_reconnect(&mut self) {
-        if !self.mnt.tracking && self.mnt.connected() {
+        if !self.mnt.tracking && self.mnt.mount.connected() {
             self.notice_key("info", "notice.mount_back_tracking_off", &[]);
         }
     }
@@ -286,14 +286,14 @@ impl Engine {
     }
 
     pub(super) fn check_link(&mut self) {
-        let lost = self.mnt.link().is_some_and(|l| l.kind == "ble" && !l.up);
+        let lost = self.mnt.mount.link().is_some_and(|l| l.kind == "ble" && !l.up);
         if !lost {
             return;
         }
         log::warn!("Bluetooth link to the mount lost");
         self.event("mount_link_lost", json!({ "link": "ble" }));
         self.stop_guiding_quietly();
-        if let Some(m) = self.mnt.mount.as_mut() {
+        if let Some(mut m) = self.mnt.mount.port() {
             let _ = m.stop();
         }
         self.disconnect_mount();
@@ -328,7 +328,7 @@ impl Engine {
 
     /// The key the rate record of the connected mount goes under: its model, as the guiding calibration is keyed.
     pub(super) fn mount_rate_key(&self) -> Option<String> {
-        self.mnt.info().map(|i| crate::calstore::mount_model(&i))
+        self.mnt.mount.info().map(|i| crate::calstore::mount_model(&i))
     }
 
     /// The rate the app last set for this mount, and when, if the record is not older than a week.
@@ -360,18 +360,18 @@ impl Engine {
             self.event("mount_position_untrusted", json!({ "doubt": format!("{:?}", self.mnt.power_on_doubt) }));
             self.notice_key("warning", "notice.the_mount_came_back_but_it_may", &[]);
         }
-        self.mnt.mount = Some(m);
+        self.mnt.mount.attach(m);
         // Connecting never changes the mount's tracking; read back what it is actually doing.
         self.mnt.tracking = false;
         self.mnt.state = MountState::default();
-        if let Some(Ok(st)) = self.mnt.state() {
+        if let Some(Ok(st)) = self.mnt.mount.state() {
             self.mnt.tracking = st.tracking.unwrap_or(false);
             self.mnt.state = st;
         }
         // the rate the mount holds, not the engine's default (a reconnect used to show Solar while the mount was on the lunar rate, #216)
         self.mnt.rate_record = None;
         self.mnt.rate_source = RateSource::Set;
-        if let Some(Ok(Some(r))) = self.mnt.tracking_rate() {
+        if let Some(Ok(Some(r))) = self.mnt.mount.tracking_rate() {
             self.mnt.rate = r;
             self.mnt.rate_source = RateSource::Read;
         } else if let Some((r, at)) = self.recorded_mount_rate() {
@@ -380,7 +380,7 @@ impl Engine {
             self.mnt.rate = r;
             self.mnt.rate_source = RateSource::Record;
             self.mnt.rate_record = Some((r, at));
-            if let Some(m) = self.mnt.mount.as_mut() { m.adopt_tracking_rate(r); }
+            if let Some(mut m) = self.mnt.mount.port() { m.adopt_tracking_rate(r); }
             self.event("mount_rate_from_record", json!({ "rate": rate_word(r), "at": at }));
         } else if self.mnt.tracking {
             // found tracking (the service restarted under it), at a rate it cannot tell and the app never recorded: a rate shown would be a guess (#368, #585)
@@ -406,7 +406,7 @@ impl Engine {
 
     /// Sends the Pi's saved site and clock to the mount and reads them back. Moves nothing. `auto`: the engine did it by itself on connecting.
     pub(super) fn sync_site_time_now(&mut self, auto: bool) -> Result<(), String> {
-        if !self.mnt.connected() {
+        if !self.mnt.mount.connected() {
             return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
         let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude), or Use my location on the Aim tab")?;
@@ -417,7 +417,7 @@ impl Engine {
         let now = unix_now_f64();
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: local_offset_minutes() };
         let before = self.site_time.mount.map(|(m, ..)| m);
-        self.mnt.mount.as_mut().ok_or("no mount connected")?.set_site_time(&st).map_err(|e| e.to_string())?;
+        self.mnt.mount.port().ok_or("no mount connected")?.set_site_time(&st).map_err(|e| e.to_string())?;
         self.site_time.sent = Some(st.unix_secs);
         self.read_mount_site_time();
         self.event(if auto { "mount_site_time_auto_sync" } else { "mount_site_time_sync" }, json!({ "latitude": site.latitude, "longitude_east": site.longitude, "unix": st.unix_secs, "utc_offset_minutes": st.utc_offset_minutes,
@@ -431,14 +431,14 @@ impl Engine {
     /// every session; nothing is sent when the Pi's clock is not synchronised to a time server (it could be the wrong one), when no site is saved,
     /// or while the mount moves. These are set commands that move nothing.
     pub(super) fn maybe_auto_sync_site_time(&mut self) {
-        if self.site_time.auto_sync_done || !self.mnt.connected() {
+        if self.site_time.auto_sync_done || !self.mnt.mount.connected() {
             return;
         }
         if !self.site_time.auto_sync_pref {
             return;
         }
         let Some(site) = self.site_time.site else { return };
-        let can_set = self.mnt.can_set_site_time();
+        let can_set = self.mnt.mount.can_set_site_time();
         if self.site_time.mount_reports.is_none() || (self.site_time.mount.is_none() && !can_set) {
             return; // nothing read yet (try again at the next read), or nothing that could be sent
         }
@@ -459,7 +459,7 @@ impl Engine {
     pub(super) fn read_mount_site_time(&mut self) {
         self.site_time.last_read = Some(self.now());
         let before = unix_now_f64();
-        match self.mnt.read_site_time() {
+        match self.mnt.mount.read_site_time() {
             Some(Ok(Some(mst))) => {
                 let after = unix_now_f64();
                 self.site_time.mount = Some((mst, (before + after) / 2.0, after as i64));
@@ -479,7 +479,7 @@ impl Engine {
         self.mnt.position_synced_at = None;
         self.mnt.pending = None;
         self.stop_guiding_quietly();
-        self.mnt.mount = None;
+        self.mnt.mount.detach();
         self.mnt.tracking = false;
         self.mnt.state = MountState::default();
         self.guide.calibration = None;

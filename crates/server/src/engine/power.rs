@@ -95,7 +95,7 @@ impl Engine {
         }
         if self.power.off.is_none() { return; }
         let now = self.now();
-        let phase = if self.mnt.connected() {
+        let phase = if self.mnt.mount.connected() {
             if !home_done { self.home_after_capture(); }
             PowerOffPhase::WaitingMount
         } else {
@@ -129,7 +129,7 @@ impl Engine {
         match phase {
             PowerOffPhase::Armed => {}
             PowerOffPhase::WaitingMount => {
-                let home = !self.mnt.connected() || self.out.status.mount.as_ref().is_some_and(|m| m.at_home == Some(true) || matches!(m.park, Some(ParkState::Parked)));
+                let home = !self.mnt.mount.connected() || self.out.status.mount.as_ref().is_some_and(|m| m.at_home == Some(true) || matches!(m.park, Some(ParkState::Parked)));
                 if home {
                     if let Some(p) = self.power.off.as_mut() { p.phase = PowerOffPhase::WaitingStacker; p.since = now; }
                 } else if now.duration_since(since) > POWER_OFF_MOUNT_WAIT {
@@ -322,7 +322,7 @@ impl Engine {
 
     /// The recording finished by itself and the owner asked for the mount to go home afterwards: stop guiding and send it.
     pub(super) fn home_after_capture(&mut self) {
-        if !self.mnt.connected() {
+        if !self.mnt.mount.connected() {
             return;
         }
         if self.flip.state.is_some() || self.goto.state.is_some() {
@@ -340,7 +340,7 @@ impl Engine {
             return;
         }
         self.stop_guiding_quietly();
-        match self.mnt.mount.as_mut().map(|m| m.go_home().map_err(s)) {
+        match self.mnt.mount.port().map(|mut m| m.go_home().map_err(s)) {
             Some(Ok(())) => {
                 self.mnt.tracking = false; // the mount stops tracking to go home; the next poll confirms
                 // this slew is ours, like the one from the Home button: without it the stop watch took it for a motion of somebody else's
