@@ -21,3 +21,4 @@ playwright-report
 vendor/.cache/
 .e2e-remote-phone
 .e2e-remote-desktop
+.e2e-deepsky

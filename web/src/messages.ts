@@ -4,6 +4,7 @@ import { Saved, sizeText } from './saved'
 import { t as tx } from './i18n'
 import { listText, wordText } from './calline'
 import { profileOf } from './profile'
+import { formatTime } from './timeofday'
 
 /**
  * The status bar's messages: advice or a warning about the equipment or the plan, short enough to read at arm's length, with the long form behind a tap.
@@ -103,7 +104,7 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     ].filter(Boolean)
     const speed = (m?: number | null) => (m == null ? 'unknown' : m >= 5000 ? tx('messages.usb_3_5000_mbit_s') : tx('messages.value_mbit_s', { value: m }))
     out.push({ id: 'usb.trouble', sig: `${ut.camera_drops}|${ut.drive_losses}`, severity: 'warn', text: tx('messages.usb_trouble_parts_in_the', { parts: parts.join(', ') }),
-      detail: tx('messages.seen_at_value_last_what', { value: new Date(ut.last_at * 1000).toLocaleTimeString(), last_what: ut.last_what, drive_link_mbps: speed(ut.drive_link_mbps), camera_link_mbps: speed(ut.camera_link_mbps) }), action: { label: tx('messages.storage'), go: 'storage' } })
+      detail: tx('messages.seen_at_value_last_what', { value: formatTime(new Date(ut.last_at * 1000), { hour: 'numeric', minute: '2-digit', second: '2-digit' }), last_what: ut.last_what, drive_link_mbps: speed(ut.drive_link_mbps), camera_link_mbps: speed(ut.camera_link_mbps) }), action: { label: tx('messages.storage'), go: 'storage' } })
   }
   const busy = c.state !== 'idle'
   if (busy && c.buffer_capacity > 0 && c.buffer_queued / c.buffer_capacity >= 0.85) {

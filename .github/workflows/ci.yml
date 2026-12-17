@@ -92,6 +92,8 @@ jobs:
         run: |
           node web/scripts/check-html-sinks.mjs --self-test
           node web/scripts/check-html-sinks.mjs
+          node web/scripts/check-time-format.mjs --self-test
+          node web/scripts/check-time-format.mjs
       - name: The red night-vision theme's palette (contrast ratios of the contract, green and blue at most 0.55 of red)
         run: node web/scripts/check-theme-contrast.mjs
       - name: The location hop page keeps nothing and only returns to private addresses (hostile URLs)
@@ -144,6 +146,8 @@ jobs:
           shared-key: debug
       - name: Unit tests (a failed test runs once more, alone, and is named in the job summary when it passes)
         run: scripts/ci-rust-tests.sh --workspace
+      - name: The server's tests again with the camera on its own thread (SKYCTL_CAMERA_THREAD=1; the goldens and the frame ledgers must be the same, docs/project/camera-thread-field-test.md)
+        run: SKYCTL_CAMERA_THREAD=1 scripts/ci-rust-tests.sh -p skyctl-server
       - name: The QHY driver against a fake libqhyccd, and the status of the QHY SDK (built with the qhy feature; nothing here needs a QHY camera)
         run: |
           cargo test -p skyctl-camera --features qhy

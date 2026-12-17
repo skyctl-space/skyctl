@@ -244,7 +244,7 @@ function MountHeader({ status, parked }: { status: Status; parked: boolean }) {
         ))}
       </div>
       {unknown && <p className="hint-text" role="note">{t('aimtab.the_rate_is_not_known_choose')}</p>}
-      {m.rate_record_unix != null && <p className="hint-text" role="note">{t('aimtab.the_rate_name_rate_shown', { RATE_NAME: RATE_NAME[rate].toLowerCase() })}{' '}{new Date(m.rate_record_unix * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}{t('aimtab.this_mount_cannot_report_its')}</p>}
+      {m.rate_record_unix != null && <p className="hint-text" role="note">{t('aimtab.the_rate_name_rate_shown', { RATE_NAME: RATE_NAME[rate].toLowerCase() })}{' '}{formatTime(new Date(m.rate_record_unix * 1000), { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{t('aimtab.this_mount_cannot_report_its')}</p>}
       {wantRate && (unknown || wantRate !== rate) && !parked && (
         <div className="needs" role="note">
           {t('aimtab.tracking_is_rate_name_switch', { RATE_NAME: RATE_NAME[rate], RATE_FOR: RATE_FOR[wantRate] })}<div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('POST', '/mount/tracking', { enabled: true, rate: wantRate }))}>{m.tracking ? t('aimtab.switch_to_rate_name', { RATE_NAME: RATE_NAME[wantRate] }) : t('aimtab.switch_to_rate_name_and', { RATE_NAME: RATE_NAME[wantRate] })}</button></div>
@@ -537,6 +537,7 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
 import { MeridianFlip, flipSummary } from './MeridianFlip'
 import { SkyEntry } from '../sky/SkyEntry'
 import { t, rich } from '../i18n'
+import { formatTime } from '../timeofday'
 
 const RATE_NAME = { get solar() { return t('aimtab.solar') }, get lunar() { return t('aimtab.lunar') }, get sidereal() { return t('aimtab.star') } } as const
 const RATE_FOR = { get solar() { return t('aimtab.solar_sun') }, get lunar() { return t('aimtab.lunar_moon') }, get sidereal() { return t('aimtab.star_planets') } } as const

@@ -191,6 +191,9 @@ test.describe('Sky lists', () => {
     await expect(page.getByText('Degrees run from 0 up to 360.')).toBeVisible()
     await page.getByLabel('Right ascension in degrees').fill('49.5')
     await page.getByLabel('Declination degrees').fill('18')
+    // the unit has room of its own inside each box: it starts where the text ends
+    await page.setViewportSize({ width: 320, height: 640 })
+    expect(await page.locator('.sky-nbox input').evaluateAll((es) => es.filter((e) => e.getBoundingClientRect().right - parseFloat(getComputedStyle(e).paddingRight) > e.nextElementSibling!.getBoundingClientRect().left + 0.5).length)).toBe(0)
     await page.getByTestId('sky-obj-save').click()
     await expect.poll(async () => (await (await page.request.get('/api/sky/user-objects')).json()).objects.length).toBe(2)
   })
@@ -253,7 +256,9 @@ test.describe('Sky lists', () => {
   })
 
   test('Go to from a list row is the card\'s own: the row opens the card, Go to asks (check_only, nothing moves) and Cancel leaves the mount alone', async ({ page }) => {
-    await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
+    // the server checks the real sky: a longitude from the clock keeps the object (RA 120 degrees, Dec 20) near the meridian whatever the hour of the run
+    const gmst = (280.46061837 + 360.98564736629 * (Date.now() / 86400000 + 2440587.5 - 2451545)) % 360
+    await page.request.put('/api/site', { data: { latitude: 40, longitude: ((120 - gmst + 540) % 360) - 180 } })
     const r = await page.request.post('/api/sky/user-objects', { data: { name: 'Field', ra_deg: 120, dec_deg: 20 }, headers: { 'If-Match': `"${(await (await page.request.get('/api/sky/user-objects')).json()).rev}"` } })
     const uid = (await r.json()).object.id as string
     const now = Math.floor(Date.now() / 1000)

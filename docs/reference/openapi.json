@@ -529,6 +529,14 @@
               "null"
             ]
           },
+          "stalled_s": {
+            "description": "With the camera thread (`SKYCTL_CAMERA_THREAD=1`) only: the camera has not answered for this many seconds (it is stuck inside its driver). The rest of the app keeps working; absent while the camera answers, and always absent without the camera thread.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "temperature_c": {
             "format": "double",
             "type": [

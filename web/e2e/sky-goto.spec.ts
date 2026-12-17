@@ -138,6 +138,9 @@ test.describe('Sky sheet: Go to', () => {
     await page.getByTestId('sky-goto').click()
     await expect(page.getByTestId('sky-ask-head')).toHaveText('M 33 is 11° from the Sun')
     await expect(page.getByTestId('sky-ask-text')).toContainText('destroys the camera and blinds an eye')
+    // the heading says how near once: the server's refusal is not repeated under it, and nothing talks of tickets or check_only
+    await expect(page.getByTestId('sky-ask-reason')).toHaveCount(0)
+    await expect(page.getByTestId('sky-ask-text')).not.toContainText(/degrees from the Sun|from the Sun\.|check_only/)
     const btn = page.getByTestId('sky-ask-confirm')
     await expect(btn).toHaveText('Go to M 33, 11° from the Sun')
     await expect(btn).toHaveAttribute('data-armed', '0')
