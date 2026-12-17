@@ -29,6 +29,13 @@ async fn a_guiding_stop_in_mid_pulse_leaves_no_pulse_behind() {
     s.ok(Command::StopGuiding).await;
     s.until(10.0, "guiding is off", |st| st.guiding.state == "off").await;
     assert_eq!(facts(&s).await["pulsing"], false, "the pulse that was cut short is not still running");
+    // The picture settles for 1.5 s after the pulse, and a stop confirmation armed inside that window is void (`voids_stop_confirmation`: Settling,
+    // as it was before this test): wait for the window to end, on the condition, so that the rest is about the pulse and not about the clock.
+    let t1 = Instant::now();
+    while facts(&s).await["settling"] == true {
+        assert!(t1.elapsed().as_secs_f64() < 15.0 * crate::engine::test_slack(), "the settling window never ended");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     // the pad's dead-man lease still stops a pad that nobody renews
     let a = s.h.journal.head();
     press(&s, 400).await;
