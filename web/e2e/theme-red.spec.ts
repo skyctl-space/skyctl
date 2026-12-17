@@ -1,11 +1,16 @@
 import { expect, Page, test } from '@playwright/test'
-import { HUE_MAX, LUM_MAX, SAT_FLOOR, check } from '../scripts/check-theme-contrast.mjs'
+import fs from 'node:fs'
+import path from 'node:path'
+import { check } from '../scripts/check-theme-contrast.mjs'
 import { openSettings, resetSimulators } from './reset'
 
 /**
- * The red night-vision theme (UI shell contract, section O): the header button cycles day, night, red; the red theme sets the attribute, survives a
- * reload, colours the browser bar, and NOTHING on any screen has a blue, green or orange hue or is bright (the camera's own picture is the one exception:
- * it keeps its Display settings). The numbers are the contract's: green and blue at most HUE_MAX of red, luminance at most LUM_MAX, "black" below SAT_FLOOR.
+ * The red night-vision theme is STRICT RED (owner's decision of 2026-12-16): the header button cycles day, night, red; the red theme sets the attribute,
+ * survives a reload, colours the browser bar, and EVERY computed colour of every element on every main screen has green = blue = 0 (colour, background,
+ * borders, outline, fill, stroke, shadows, gradients, and the ::before and ::after of each element; a translucent colour is blended on black first).
+ * The exceptions are pictures that are not ours to colour: the camera's image, and the pairing QR code (a scanner needs black on white).
+ * Rank and state come from size, weight, position, outline and shape, not hue: no block is filled with the ink except STOP (and the bars that show a quantity).
+ * With SKYCTL_RED_SHOTS=1 the test also writes a small screenshot of each screen to docs/images/red-theme/ (the pull request shows them).
  */
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
 
@@ -18,59 +23,92 @@ test.beforeEach(async ({ page }) => {
   await put(page, '/ui', { key: 'ui.theme', value: 'night' })
 })
 
-/** Every element of the page (and of its open dialogs) whose computed colour is not red ink on black. The picture (img, canvas) is the camera's. */
+/** Where the screenshots go (only when asked for: SKYCTL_RED_SHOTS=1). */
+const SHOTS = path.resolve('..', 'docs', 'images', 'red-theme')
+
+/**
+ * Every element of the page (and of its open dialogs) with a computed colour that has green or blue in it, and every big block filled with the ink that is
+ * not STOP or a bar that shows a quantity. The picture (img, canvas) is the camera's.
+ */
 async function offenders(page: Page) {
-  return page.evaluate(({ HUE, LUM, SAT }) => {
+  return page.evaluate(() => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 1
     const cx = cv.getContext('2d', { willReadFrequently: true })!
-    const lin = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
-    /** rgba of any CSS colour (rgb, color(srgb), color-mix), premultiplied on black: a translucent white is a grey */
-    const rgba = (v: string): [number, number, number] | null => {
-      if (!v || v === 'none' || v === 'transparent') return null
-      cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = v
+    /** [r, g, b, a] (0..255, a 0..1) of one colour in a computed value: rgb(), rgba(), color(srgb ..); anything else through a canvas */
+    const parse = (v: string): [number, number, number, number] | null => {
+      const m = /^(?:rgba?|color)\(\s*(?:srgb\s+)?([^)]*)\)$/.exec(v.trim())
+      if (m) {
+        const n = m[1].split(/[\s,/]+/).filter(Boolean).map((x) => (x.endsWith('%') ? parseFloat(x) / 100 : parseFloat(x)))
+        if (n.length >= 3 && n.every((x) => !Number.isNaN(x))) {
+          const unit = v.trim().startsWith('color(') ? 255 : 1
+          return [n[0] * unit, n[1] * unit, n[2] * unit, n.length > 3 ? n[3] : 1]
+        }
+      }
+      cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; try { cx.fillStyle = v } catch { return null }
       cx.fillRect(0, 0, 1, 1)
       const d = cx.getImageData(0, 0, 1, 1).data
-      if (d[3] === 0) return null
-      const a = d[3] / 255
-      return [d[0] * a, d[1] * a, d[2] * a] // getImageData is un-premultiplied: this is the colour as seen on black
+      return [d[0], d[1], d[2], d[3] / 255]
     }
+    /** a problem with every colour inside a CSS value (a shadow or a gradient holds several), or null; a translucent colour is blended on black first */
     const why = (v: string): string | null => {
-      const c = rgba(v); if (!c) return null
-      const [r, g, b] = c
-      if (Math.max(r, g, b) < SAT) return null
-      const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-      if (g > r * HUE + 2 || b > r * HUE + 2) return `hue ${v}`
-      if (L > LUM) return `bright ${v} (${L.toFixed(2)})`
+      if (!v || v === 'none' || v === 'transparent' || v === 'normal' || v === 'auto' || v === 'currentcolor') return null
+      const found = v.match(/(?:rgba?|color)\([^)]*\)/g) ?? (/^[a-z]+$/i.test(v) ? [v] : [])
+      for (const f of found) {
+        const c = parse(f); if (!c || c[3] === 0) continue
+        const [r, g, b] = [c[0] * c[3], c[1] * c[3], c[2] * c[3]]
+        if (g > 0.5 || b > 0.5) return `${f} (rgb ${r.toFixed(0)}, ${g.toFixed(0)}, ${b.toFixed(0)})`
+      }
       return null
     }
     const out: string[] = []
+    const nameOf = (el: Element, pseudo = '') => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).join('.') : ''}${pseudo}`
+    const own = (el: Element) => !el.closest('.zoomed > img, .fm-thumb, .fm-cell img, .fm-peek img, canvas, [data-camera-image], .pair-qr .qr')
+    const check = (el: Element, cs: CSSStyleDeclaration, pseudo: string, hasText: boolean) => {
+      const label = nameOf(el, pseudo)
+      const props: [string, string][] = [['background-color', cs.backgroundColor], ['background-image', cs.backgroundImage], ['box-shadow', cs.boxShadow], ['text-shadow', cs.textShadow]]
+      if (hasText || el instanceof HTMLInputElement || el instanceof HTMLButtonElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || el instanceof SVGElement) props.push(['color', cs.color])
+      if (hasText) props.push(['text-decoration-color', cs.textDecorationLine === 'none' ? '' : cs.textDecorationColor])
+      for (const side of ['top', 'right', 'bottom', 'left']) {
+        const st = cs.getPropertyValue(`border-${side}-style`)
+        if (parseFloat(cs.getPropertyValue(`border-${side}-width`)) > 0 && st !== 'none' && st !== 'hidden') props.push([`border-${side}-color`, cs.getPropertyValue(`border-${side}-color`)])
+      }
+      if (parseFloat(cs.outlineWidth) > 0 && cs.outlineStyle !== 'none') props.push(['outline-color', cs.outlineColor])
+      if (el instanceof SVGElement) { props.push(['fill', cs.fill]); if (parseFloat(cs.strokeWidth) > 0) props.push(['stroke', cs.stroke]) }
+      if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) props.push(['caret-color', cs.caretColor], ['accent-color', cs.accentColor])
+      for (const [p, v] of props) { const w = why(v); if (w) out.push(`${label} ${p}: ${w}`) }
+    }
     for (const el of Array.from(document.querySelectorAll('body *'))) {
       const tag = el.tagName.toLowerCase()
-      if (tag === 'script' || tag === 'style' || tag === 'defs' || tag === 'mask') continue
-      if (el.closest('.zoomed > img, .fm-thumb, .fm-cell img, .fm-peek img, canvas, [data-camera-image]')) continue
+      if (tag === 'script' || tag === 'style' || tag === 'defs' || tag === 'mask' || tag === 'option' || tag === 'optgroup') continue
+      if (!own(el)) continue
       const r = el.getBoundingClientRect()
       if (r.width === 0 || r.height === 0) continue
       const cs = getComputedStyle(el)
       if (cs.visibility === 'hidden' || cs.display === 'none') continue
-      const label = `${tag}${el.className && typeof el.className === 'string' ? '.' + el.className.split(' ').join('.') : ''}`
-      const props: [string, string][] = [['color', cs.color], ['background-color', cs.backgroundColor]]
-      if (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none') props.push(['border-top-color', cs.borderTopColor])
-      if (parseFloat(cs.borderBottomWidth) > 0 && cs.borderBottomStyle !== 'none') props.push(['border-bottom-color', cs.borderBottomColor])
-      if (parseFloat(cs.outlineWidth) > 0 && cs.outlineStyle !== 'none') props.push(['outline-color', cs.outlineColor])
-      if (el instanceof SVGElement) { props.push(['fill', cs.fill]); if (parseFloat(cs.strokeWidth) > 0) props.push(['stroke', cs.stroke]) }
-      // text colour only matters where there is text; a box's `color` is inherited by its children
       const hasText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim() !== '')
-      for (const [p, v] of props) {
-        if (p === 'color' && !hasText && !(el instanceof SVGElement) && !(el instanceof HTMLInputElement) && !(el instanceof HTMLButtonElement)) continue
-        const w = why(v); if (w) out.push(`${label} ${p}: ${w}`)
+      check(el, cs, '', hasText)
+      for (const pseudo of ['::before', '::after'] as const) {
+        const ps = getComputedStyle(el, pseudo)
+        if (ps.content && ps.content !== 'none' && ps.content !== 'normal' && ps.display !== 'none') check(el, ps, pseudo, ps.content !== '""' && ps.content !== "''")
+      }
+      // a filled block: the ink as a background over an area of a thumb or more. STOP and the bars that show a quantity are the only ones.
+      const bg = parse(cs.backgroundColor)
+      if (bg && bg[3] > 0.5 && bg[0] >= 140 && r.width * r.height >= 28 * 28 && !el.closest('.pad-stop, .hstop, .recbar .danger, .fullrec, .settings-rec button, [data-stop], [role=progressbar], progress, meter')) {
+        out.push(`${nameOf(el)} is a filled block (${Math.round(r.width)} x ${Math.round(r.height)}), only STOP may be`)
       }
     }
     return Array.from(new Set(out))
-  }, { HUE: HUE_MAX, LUM: LUM_MAX, SAT: SAT_FLOOR })
+  })
 }
 
-async function expectRed(page: Page, where: string) {
-  await expect.poll(async () => (await offenders(page)).slice(0, 12), { message: `${where}: elements that are not red ink on black` }).toEqual([])
+async function expectRed(page: Page, where: string, shot?: string) {
+  await expect.poll(async () => (await offenders(page)).slice(0, 14), { message: `${where}: elements that are not strict red on black` }).toEqual([])
+  const vp = page.viewportSize()!
+  const keep = vp.width > 700 ? ['tab-camera', 'tab-aim', 'recording'] : ['tab-camera', 'tab-focus', 'tab-aim', 'tab-track', 'tab-record', 'tab-more', 'recording', 'settings-list', 'stop-question', 'tour']
+  if (shot && keep.includes(shot) && process.env.SKYCTL_RED_SHOTS) {
+    fs.mkdirSync(SHOTS, { recursive: true })
+    await page.screenshot({ path: path.join(SHOTS, `${vp.width > 700 ? 'desktop' : 'phone'}-${shot}.png`), scale: 'css' })
+  }
 }
 
 test('the header button cycles day, night, red; red sets the attribute, the browser bar colour and survives a reload', async ({ page }) => {
@@ -80,7 +118,7 @@ test('the header button cycles day, night, red; red sets the attribute, the brow
   await expect(html).toHaveAttribute('data-theme', 'night')
   await page.getByRole('button', { name: 'Switch to the red theme' }).click()
   await expect(html).toHaveAttribute('data-theme', 'red')
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#070101')
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#060000')
   await expect(page.locator('.top h1 span')).toBeVisible()
   // the button is still a 44 px target where it was (the fixed view, ADR 0022): the header does not grow
   const box = (await btn.boundingBox())!
@@ -89,7 +127,7 @@ test('the header button cycles day, night, red; red sets the attribute, the brow
   await expect.poll(async () => (await (await page.request.get('/api/ui')).json())['ui.theme']).toBe('red')
   await page.reload()
   await expect(html).toHaveAttribute('data-theme', 'red')
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#070101')
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#060000')
   // red -> day -> night
   await page.getByRole('button', { name: 'Switch to the daylight theme' }).click()
   await expect(html).toHaveAttribute('data-theme', 'day')
@@ -99,26 +137,101 @@ test('the header button cycles day, night, red; red sets the attribute, the brow
   await expect(page.getByRole('button', { name: 'Switch to the red theme' })).toBeVisible()
 })
 
-test('the red theme has no blue, green, orange or bright element on any main screen, the Settings sheet, a dialog or the guides', async ({ page }) => {
+async function goRed(page: Page) {
   await put(page, '/ui', { key: 'ui.theme', value: 'red' })
   await put(page, '/ui', { key: 'ui.tour_seen', value: true })
   await page.goto('/')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'red')
+}
+
+test('strict red on every tab, with every rail panel and the Tools group opened', async ({ page }) => {
+  test.setTimeout(120_000)
+  await goRed(page)
   for (const name of ['Camera', 'Focus', 'Aim', 'Track', 'Record', 'More']) {
     await page.getByRole('tab', { name: new RegExp('^' + name) }).click()
-    await expectRed(page, `the ${name} tab`)
+    await expectRed(page, `the ${name} tab`, `tab-${name.toLowerCase()}`)
   }
-  // the Settings sheet and one of its pages
+  // every button of the rail, one after the other (a panel opens on the picture, or beside it), then closed again
   await page.getByRole('tab', { name: /^Camera/ }).click()
-  await openSettings(page, 'storage')
-  await expectRed(page, 'Settings > Storage')
+  const tools = page.getByTestId('rail-tools')
+  if (await tools.count()) { await tools.click(); await expectRed(page, 'the rail with Tools open', 'rail-tools') }
+  const n = await page.locator('.rail .rail-btn').count()
+  for (let i = 0; i < n; i++) {
+    const b = page.locator('.rail .rail-btn').nth(i)
+    if (!(await b.isVisible()) || (await b.isDisabled())) continue
+    const id = (await b.getAttribute('data-testid')) ?? `rail-${i}`
+    await b.click()
+    await expectRed(page, `the rail button ${id} open`, id === 'rail-tools' ? undefined : undefined)
+  }
+})
+
+test('strict red in the Settings sheet (every section), the file manager, the guides menu and Hide controls', async ({ page }) => {
+  test.setTimeout(120_000)
+  await goRed(page)
+  await page.getByTestId('settings-gear').click()
+  await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible()
+  await expectRed(page, 'Settings: the list', 'settings-list')
+  const ids = (await page.locator('[data-testid^="settings-row-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace('settings-row-', ''))))
+  expect(ids.length).toBeGreaterThan(5)
+  for (const id of ids) {
+    await openSettings(page, id)
+    await expectRed(page, `Settings > ${id}`, id === 'storage' || id === 'security' ? `settings-${id}` : undefined)
+  }
   await page.getByRole('button', { name: 'Close Settings' }).click()
-  // the file manager (a modal)
   await page.locator('.top .hfiles').click()
   await expect(page.getByRole('dialog', { name: 'Files' })).toBeVisible()
-  await expectRed(page, 'the file manager')
+  await expectRed(page, 'the file manager', 'files')
   await page.keyboard.press('Escape')
-  // the guides menu
   await page.getByRole('button', { name: /^Guides/ }).click()
-  await expectRed(page, 'the guides menu')
+  await expectRed(page, 'the guides menu', 'guides')
+  await page.keyboard.press('Escape')
+})
+
+test('strict red with a recording running (the bar, Stop, the Settings bar) and with each profile', async ({ page }) => {
+  test.setTimeout(120_000)
+  await goRed(page)
+  for (const id of ['sun_white', 'moon', 'planet', 'other']) {
+    await put(page, '/profile', { id })
+    await page.reload()
+    for (const name of ['Camera', 'Track']) {
+      await page.getByRole('tab', { name: new RegExp('^' + name) }).click()
+      await expectRed(page, `${name} with the profile ${id}`, id === 'moon' ? `profile-moon-${name.toLowerCase()}` : undefined)
+    }
+  }
+  await put(page, '/profile', { id: 'sun_ha' })
+  await page.reload()
+  await expect.poll(async () => (await page.request.post('/api/capture/lanes', { data: { name: 'red1', cycles: 50, cycle_interval_s: 2, format: 'ser', lanes: [{ name: 'a', exposure_us: 1000, frames: 3 }, { name: 'b', exposure_us: 3000, frames: 3 }] } })).ok(), { timeout: 10_000 }).toBe(true)
+  await page.getByRole('tab', { name: /^Record/ }).click()
+  await expect(page.locator('.recbar')).toBeVisible()
+  await expectRed(page, 'the Record tab while recording', 'recording')
+  await page.getByTestId('settings-gear').click()
+  await expect(page.locator('.settings-rec')).toBeVisible()
+  await expectRed(page, 'Settings while recording', 'settings-recording')
+  await page.getByRole('button', { name: 'Close Settings' }).click()
+  await page.getByRole('button', { name: /^Hide controls/ }).click()
+  await expect(page.locator('.fullrec')).toBeVisible()
+  await expectRed(page, 'Hide controls while recording', 'hide-controls-recording')
+  await page.getByRole('button', { name: /^Show controls/ }).click()
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expectRed(page, 'the Stop question', 'stop-question')
+  await page.getByRole('button', { name: /Keep recording/ }).click()
+})
+
+test('strict red in the guided tour and the first-run wizard', async ({ page }) => {
+  test.setTimeout(120_000)
+  await goRed(page)
+  await page.getByRole('button', { name: /^Guides/ }).click()
+  await page.getByRole('dialog', { name: 'Guides' }).getByRole('button', { name: /Capture a video/ }).click()
+  await expect(page.locator('.tour-card')).toBeVisible()
+  await expectRed(page, 'the tour', 'tour')
+  await page.keyboard.press('Escape')
+  await page.request.post('/api/debug/sim-box-setup', { data: { step: 'name' } })
+  try {
+    await page.reload()
+    const wiz = page.getByRole('dialog', { name: 'Set up SkyCtl', exact: true })
+    await expect(wiz).toBeVisible()
+    await expectRed(page, 'the wizard welcome', 'wizard')
+    await page.getByRole('button', { name: 'Start setup' }).click()
+    await expectRed(page, 'the wizard name step')
+  } finally { await page.request.post('/api/debug/sim-box-setup', { data: { step: 'done' } }) }
 })

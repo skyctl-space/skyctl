@@ -1672,13 +1672,13 @@ fieldset.locked:disabled { opacity: .55; }
    ============================================================================================================== */
 :root[data-theme='red'] {
   color-scheme: dark;
-  --bg: #070101; --surface: #130504; --raised: #1f0a08; --line: #5a2019; --line-soft: #2b0f0c;
-  --fg: #ff8a73; --muted: #e0705b; --faint: #c25f4c;
-  --accent: #ff5a3c; --accent-ink: #070101; --accent-hover: #ff7a60;
-  --control-line: #b04a3a; --track: #a24234; --disabled-fg: #9c4a3c; --link: #ff8a73; /* links are underlined */
-  --ok: #ff8a73; --warn: #ff8a73; --bad: #ff8a73; --info: #ff8a73; --danger: #ff5a3c;
-  --series-ra: #ff8a73; --series-dec: #e0705b; /* Dec is DASHED: shape, not hue */
-  --plot-bg: #050101; --hist-m: #ff8a73; --hist-r: #ff8a73; --hist-g: #e0705b; --hist-b: #c25f4c; --mark-ink: #070101; --chip-bad-ink: #070101;
+  --bg: #060000; --surface: #0e0000; --raised: #160000; --line: #5c0000; --line-soft: #2a0000;
+  --fg: #ff0000; --muted: #e00000; --faint: #e00000;       /* two ink levels: text (#ff0000) and dim (#e00000) */
+  --accent: #ff0000; --accent-ink: #060000; --accent-hover: #ff0000;
+  --control-line: #c00000; --track: #c00000; --disabled-fg: #c00000; --link: #ff0000; /* links are underlined */
+  --ok: #ff0000; --warn: #ff0000; --bad: #ff0000; --info: #ff0000; --danger: #ff0000;
+  --series-ra: #ff0000; --series-dec: #e00000; /* Dec is DASHED: shape, not hue */
+  --plot-bg: #040000; --hist-m: #ff0000; --hist-r: #ff0000; --hist-g: #e00000; --hist-b: #c00000; --mark-ink: #060000; --chip-bad-ink: #060000;
   --focus: 0 0 0 3px var(--bg), 0 0 0 5px var(--fg);       /* a themed focus ring, not white */
   --scrim: rgba(0, 0, 0, .72);                              /* overlays dim to black, never to grey */
   scrollbar-color: var(--control-line) var(--bg);
@@ -1700,7 +1700,7 @@ fieldset.locked:disabled { opacity: .55; }
 :root[data-theme='red'] .fm-cellname, :root[data-theme='red'] .fm-cellq, :root[data-theme='red'] .fm-peek { color: var(--fg); }
 :root[data-theme='red'] .hud-lost { color: var(--fg); font-weight: 800; }
 :root[data-theme='red'] .hud-w, :root[data-theme='red'] .focus-hud, :root[data-theme='red'] .region-label, :root[data-theme='red'] .tools-toggle { border-color: var(--control-line); text-shadow: none; }
-:root[data-theme='red'] .hud-w, :root[data-theme='red'] .hud-menu, :root[data-theme='red'] .focus-hud { background: rgba(7, 1, 1, .86); }
+:root[data-theme='red'] .hud-w, :root[data-theme='red'] .hud-menu, :root[data-theme='red'] .focus-hud { background: rgba(6, 0, 0, .86); }
 /* the live picture's own overlays (grid, rings, the Sun outline, the targets): one ink, told apart by their dashes and shapes as they already are */
 :root[data-theme='red'] .zoomed svg [stroke]:not([stroke='none']) { stroke: var(--fg); }
 :root[data-theme='red'] .zoomed svg [fill]:not([fill='none']) { fill: var(--fg); }
@@ -1730,7 +1730,6 @@ fieldset.locked:disabled { opacity: .55; }
 :root[data-theme='red'] .settings-rec { color: var(--accent-ink); }
 :root[data-theme='red'] .settings-rec .tone-icon, :root[data-theme='red'] .fullrec .tone-icon { color: var(--accent-ink); }
 :root[data-theme='red'] .settings-rec button.small { background: var(--bg); color: var(--fg); border-color: var(--bg); }
-:root[data-theme='red'] .fullrec { color: var(--fg); }
 :root[data-theme='red'] .hist-clip b { border-color: var(--fg); }
 :root[data-theme='red'] .ready-row.ok .ready-dot { background: var(--ok); }
 :root[data-theme='red'] .af-failed b, :root[data-theme='red'] .cal-list .tag.warn { color: var(--warn); }
@@ -1743,7 +1742,7 @@ fieldset.locked:disabled { opacity: .55; }
 :root[data-theme='red'] .fm-row.hero, :root[data-theme='red'] .fm-burstlist li.pick { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 :root[data-theme='red'] .fm-cellq.dark, :root[data-theme='red'] .fm-cellq.dim, :root[data-theme='red'] .fm-cellq.soft, :root[data-theme='red'] .fm-cellq.noisy, :root[data-theme='red'] .fm-cellq.patchy { color: var(--accent-ink); background: var(--fg); }
 :root[data-theme='red'] .fm-cellq { background: var(--bg); border: 1px solid var(--control-line); }
-:root[data-theme='red'] .sticky-act { background: linear-gradient(to bottom, #07010100, var(--bg) .75rem); }
+:root[data-theme='red'] .sticky-act { background: linear-gradient(to bottom, #06000000, var(--bg) .75rem); }
 :root[data-theme='red'] .settings-back, :root[data-theme='red'] .modal-back { background: var(--scrim); }
 :root[data-theme='red'] .tour-block.dim { background: var(--scrim); }
 :root[data-theme='red'] .tour-hole { box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .72); }
@@ -1758,6 +1757,45 @@ fieldset.locked:disabled { opacity: .55; }
 :root[data-theme='red'] input:-webkit-autofill { -webkit-text-fill-color: var(--fg); box-shadow: 0 0 0 100px var(--bg) inset; caret-color: var(--fg); }
 :root[data-theme='red'] input[type=checkbox], :root[data-theme='red'] input[type=radio], :root[data-theme='red'] input[type=range] { background-color: transparent; }
 :root[data-theme='red'] ::selection { background: var(--accent); color: var(--accent-ink); }
+/* ---- Strict red (owner's decision of 2026-12-16): green = blue = 0 in every colour of the app. A pure red cannot be as bright as the old orange-red, so rank and
+   state are NOT told by brightness or hue: filled blocks become OUTLINES (a 2 px line and a bold word), a danger is a DOUBLE line, a greyed control is DASHED, a
+   selected choice has its tick, and the only filled control is STOP. State dots get a shape of their own. web/e2e/theme-red.spec.ts checks every computed colour. ---- */
+:root[data-theme='red'] .skip, :root[data-theme='red'] button.primary, :root[data-theme='red'] a.btn-link, :root[data-theme='red'] .quick-rec,
+:root[data-theme='red'] .fm-viewbar button[aria-pressed='true'], :root[data-theme='red'] .fm-bar button.fm-burstsbtn[aria-pressed='true'],
+:root[data-theme='red'] .tools-sheet button.tool-on, :root[data-theme='red'] .rail-btn.on, :root[data-theme='red'] .pad-btn.held {
+  background: var(--bg); color: var(--fg); border: 2px solid var(--fg); font-weight: 800;
+}
+:root[data-theme='red'] button.primary:hover:not(:disabled), :root[data-theme='red'] a.btn-link:hover { background: var(--raised); border-color: var(--fg); }
+:root[data-theme='red'] .quick-rec.warn { border-style: dashed; }
+:root[data-theme='red'] button.danger, :root[data-theme='red'] button.danger:hover:not(:disabled) { background: var(--bg); color: var(--fg); border: 4px double var(--fg); font-weight: 800; }
+:root[data-theme='red'] button:disabled.danger, :root[data-theme='red'] button.primary:disabled { background: var(--surface); color: var(--disabled-fg); border: 1.5px dashed var(--control-line); }
+:root[data-theme='red'] input:not([type=range]):not([type=checkbox]), :root[data-theme='red'] .hist svg, :root[data-theme='red'] .seg button { background: var(--bg); }
+:root[data-theme='red'] .seg { gap: 0; background: none; }
+:root[data-theme='red'] .seg button + button { border-left: 1.5px solid var(--control-line); }
+:root[data-theme='red'] .seg button.on, :root[data-theme='red'] .seg [aria-checked='true'] { background: var(--bg); color: var(--fg); box-shadow: inset 0 0 0 3px var(--fg); font-weight: 800; }
+:root[data-theme='red'] .seg button:disabled { background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--disabled-fg) 22%, transparent) 6px 8px), var(--surface); }
+:root[data-theme='red'] .sw-track { background: var(--bg); }
+:root[data-theme='red'] .sw-knob { background: var(--muted); }
+:root[data-theme='red'] .switch input:checked + .sw-text + .sw-track { background: var(--bg); border-color: var(--fg); box-shadow: inset 0 0 0 2px var(--fg); }
+:root[data-theme='red'] .switch input:checked + .sw-text + .sw-track .sw-knob { background: var(--fg); }
+:root[data-theme='red'] .lost-badge, :root[data-theme='red'] .chip.bad, :root[data-theme='red'] .region-pending { background: var(--bg); color: var(--fg); border: 2px solid var(--fg); }
+:root[data-theme='red'] .chip.bad i { background: var(--fg); }
+:root[data-theme='red'] .chip.warn { border-style: dashed; }
+:root[data-theme='red'] .fm-cellq.dark, :root[data-theme='red'] .fm-cellq.dim, :root[data-theme='red'] .fm-cellq.soft, :root[data-theme='red'] .fm-cellq.noisy, :root[data-theme='red'] .fm-cellq.patchy { background: var(--bg); color: var(--fg); border: 1px dashed var(--fg); }
+/* the state dots: the shape says what the colour used to */
+:root[data-theme='red'] .tdot { background: transparent; border: 2px solid var(--muted); }
+:root[data-theme='red'] .tdot.ok { background: var(--fg); border-color: var(--fg); }
+:root[data-theme='red'] .tdot.warn { background: var(--fg); border: 0; border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+:root[data-theme='red'] .tdot.bad, :root[data-theme='red'] .tdot.rec { background: var(--fg); border-color: var(--fg); border-radius: 1px; transform: rotate(45deg); }
+:root[data-theme='red'] .ready-dot { background: transparent; border: 2px solid var(--muted); }
+:root[data-theme='red'] .ready-row.ok .ready-dot { background: var(--fg); border-color: var(--fg); }
+/* STOP is the one filled control: the ink as the ground, the ground as the word */
+:root[data-theme='red'] .pad-stop, :root[data-theme='red'] .hstop, :root[data-theme='red'] .recbar .danger, :root[data-theme='red'] button.danger.stop,
+:root[data-theme='red'] .settings-rec button.small { background: var(--fg); color: var(--accent-ink); border: 2px solid var(--fg); font-weight: 800; }
+:root[data-theme='red'] .settings-rec { background: var(--bg); color: var(--fg); border-top: 4px double var(--fg); border-bottom: 4px double var(--fg); }
+:root[data-theme='red'] .settings-rec .tone-icon { color: var(--fg); }
+:root[data-theme='red'] .fullrec { background: var(--fg); color: var(--accent-ink); border-color: var(--fg); }
+:root[data-theme='red'] .fullrec .tone-icon { color: var(--accent-ink); }
 /* sign-in, pairing and the Security page (ADR 0064 to 0066): variables only, so every theme carries them */
 .pw-row { display: flex; gap: .5rem; align-items: stretch; }
 .pw-row input { flex: 1 1 auto; min-width: 0; }
