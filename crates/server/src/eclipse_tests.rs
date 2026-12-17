@@ -533,6 +533,8 @@ async fn a_sync_on_the_middle_of_the_picture_tells_the_mount_where_the_moons_cen
     let e = h.call(Command::MountSync { target: "moon".into(), allow_unsynced_clock: true, centred: true }).await.unwrap_err();
     assert!(e.contains("no camera"), "{e}");
     h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    // the frame's size is known only with the first picture: before it, "the middle of the picture" is the corner of the sensor (800 px off)
+    wait_for(&h, 30.0, "the first picture", |s| s.camera.as_ref().is_some_and(|c| c.width > 0)).await;
     // only the Moon: for the Sun and the planets the detector finds the disc
     let e = h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true, centred: true }).await.unwrap_err();
     assert!(e.contains("only be taken as the centre of the Moon"), "{e}");
