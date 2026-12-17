@@ -530,7 +530,7 @@ async fn a_sync_on_the_middle_of_the_picture_tells_the_mount_where_the_moons_cen
     h.call(Command::SetSite { latitude: 20.0, longitude: lon }).await.unwrap();
     h.call(Command::SetProfile { id: "moon".into() }).await.unwrap();
     // no camera open: there is no picture whose middle could be the Moon's centre
-    let e = h.call(sun_sync()).await.unwrap_err();
+    let e = h.call(Command::MountSync { target: "moon".into(), allow_unsynced_clock: true, centred: true }).await.unwrap_err();
     assert!(e.contains("no camera"), "{e}");
     h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
     // only the Moon: for the Sun and the planets the detector finds the disc
@@ -539,7 +539,7 @@ async fn a_sync_on_the_middle_of_the_picture_tells_the_mount_where_the_moons_cen
     // the mount thinks it points 9 arcminutes of right ascension off the Moon's centre: the sync puts it right and says how far off it was
     let (ra, dec) = skyctl_tracking::bodies::equatorial(skyctl_tracking::bodies::Body::Moon, now(), 20.0, lon);
     skyctl_mount::simulator::set_sim_pointing(&sky, ra + 0.01, dec);
-    let r = h.call(sun_sync()).await.unwrap();
+    let r = h.call(Command::MountSync { target: "moon".into(), allow_unsynced_clock: true, centred: true }).await.unwrap();
     let before = r["before_arcmin"].as_f64().unwrap();
     assert!((before - 9.0 * dec.to_radians().cos()).abs() < 2.0, "the model was {before} arcminutes off the Moon's centre");
     assert!(r["after_arcmin"].as_f64().unwrap() < 1.0, "synced: {r}");
