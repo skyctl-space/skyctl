@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/mount/goto-speed with a body of keys [\"x\"]",
+  "route": "PUT /api/mount/goto-speed",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

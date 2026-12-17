@@ -5,6 +5,7 @@ import { Saved } from '../saved'
 import { fmtTime, t, tr } from '../i18n'
 import { digestText, dismissMissed, isLost, useJournal, useStaleSeconds } from '../journal'
 import { digestMissed, limitDigest } from '../journalDigest'
+import { serverTime } from '../timeofday'
 
 type Entry = { key: string; tone: Severity; text: string; detail?: string; action?: Message['action']; at?: string; dismiss: (() => void) | null }
 const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
@@ -39,7 +40,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
   const entries: Entry[] = [
     ...away,
     ...(uiError ? [{ key: 'ui', tone: 'bad' as const, text: uiError, dismiss: clearUiError }] : []),
-    ...notices.map((n) => ({ key: `n${n.id}`, tone: (n.level === 'error' ? 'bad' : 'warn') as Severity, text: tr(n.key, n.params, n.text), at: n.at, dismiss: () => void ack(n.id) })),
+    ...notices.map((n) => ({ key: `n${n.id}`, tone: (n.level === 'error' ? 'bad' : 'warn') as Severity, text: tr(n.key, n.params, n.text), at: serverTime(n.at), dismiss: () => void ack(n.id) })),
     ...messages.filter((m) => !dismissed(m) && (onRecordTab || !m.recordOnly)).map((m) => ({ key: m.id, tone: m.severity, text: m.text, detail: m.detail, action: m.action, dismiss: m.fixed ? null : () => dismissMsg(m) })),
   ].sort((a, b) => RANK[a.tone] - RANK[b.tone])
   const first = entries[0]

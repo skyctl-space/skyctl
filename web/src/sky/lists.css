@@ -32,17 +32,23 @@
 .sky-add-status { min-height: 48px; display: flex; align-items: center; gap: .75rem; font-size: .95rem; }
 .sky-add-status button.small { flex: none; }
 .sky-picker { display: grid; gap: .5rem; padding: .5rem; border: 1.5px solid var(--control-line); border-radius: var(--radius); }
-.sky-form { display: grid; gap: .25rem; min-width: 0; }
+/* one rhythm: the same gap between the parts of the form; the fields' own margins would add to it and make one gap twice the others */
+.sky-form { display: grid; gap: .75rem; min-width: 0; }
+.sky-form .field, .sky-form .sky-h, .sky-form .btnrow { margin: 0; }
+.sky-form .sky-why:empty { display: none; }
+.sky-form .sky-why { margin: 0; }
+.sky-form .sky-echo { margin: 0; }
 .sky-lab { display: block; color: var(--muted); font-size: .9rem; font-weight: 600; margin-bottom: .3rem; }
 .sky-nboxes { display: flex; gap: .4rem; align-items: center; }
 .sky-nbox { position: relative; flex: 1 1 0; min-width: 0; }
 .sky-nbox.wide { flex: 1 1 auto; }
-.sky-nbox input { padding-right: 1.6rem; text-align: right; }
+/* room for the unit inside the box: more specific than the general input rule, which would otherwise take the padding back and put the unit on the digits */
+.sky-form .sky-nbox input[inputmode] { padding: 0 1.9rem 0 .4rem; text-align: right; }
 .sky-nbox span { position: absolute; right: .5rem; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .sky-nbox input[aria-invalid='true'], .sky-form input[aria-invalid='true'] { border-color: var(--bad); }
 .sky-sign { flex: none; width: var(--tap); min-width: var(--tap); padding: 0; font-size: 1.3rem; }
 .sky-ferr { margin: .25rem 0 0; }
 .sky-echo { min-height: 1.4em; }
-.sky-seg { margin: .5rem 0 0; }
+.sky-form .sky-seg { margin: .5rem 0 0; }
 .sky-damaged { margin: 0 0 .25rem; }
 .sky-lname { text-transform: none; letter-spacing: normal; }

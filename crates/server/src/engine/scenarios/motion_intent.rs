@@ -161,6 +161,7 @@ async fn a_start_after_a_kill_during_a_bounded_move_sends_nothing() {
     let since = s.h.journal.head();
     s.connect_sim_mount().await;
     assert!(has(&s, "motion_intent_bounded_found", since));
+    s.until(15.0, "the person is told that the rate was not set", |st| st.notices.iter().any(|n| n.key.as_deref() == Some("notice.goto_interrupted_rate_not_set"))).await;
     assert!(!s.mount.entries().iter().any(|e| e == "stop"), "{:?}", s.mount.entries());
     until_record(&s, "dealt with", None).await;
     s.discard();

@@ -151,6 +151,10 @@ pub struct MountStatus {
     pub power_on_doubt: Option<&'static str>,
     /// The manual slew speeds this mount offers (multiples of sidereal), from the driver: the UI builds its list from them.
     pub slew_speeds: Vec<f64>,
+    /// The Go to top speed setting of a mount that has one (Sky-Watcher, `PUT /api/mount/goto-speed`, issue #678): `x` in force (0 is the board's own),
+    /// the board's `default` and `max`, and whether the driver `applies` it on this board's command set. Absent for a mount that sets its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub goto_speed: Option<skyctl_core::GotoSpeed>,
     /// Whether the driver can search for the mechanical home position (`POST /api/mount/search-home`).
     pub can_search_home: bool,
     /// The driver can sync the mount's pointing model to a known object (the Aim tab's Sync).

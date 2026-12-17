@@ -97,6 +97,8 @@ pub enum Command {
     SyncSiteTime,
     /// Switches the automatic site and time sync on connecting on or off (saved in the settings file; on by default).
     SetAutoSiteSync { enabled: bool },
+    /// Sets the Go to top speed of the connected mount (a multiple of sidereal, `Mount::set_goto_speed`) and saves it for this model of mount.
+    SetGotoSpeed { x: f64 },
     /// Test hook, simulator only: what the simulated mount holds as its site and clock.
     /// Test hook, simulated camera only: the camera drops as if unplugged.
     SimCameraDrop,

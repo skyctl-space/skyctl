@@ -1,6 +1,7 @@
 import type { Status } from '../api'
 import { ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { t, rich } from '../i18n'
+import { formatTime } from '../timeofday'
 
 /** A small popover: open state, a ref for the box that holds button and sheet, closes on a tap outside and on Escape (focus returns to the button). */
 export function usePopover() {
@@ -172,7 +173,7 @@ export function afterText(status: Status | null | undefined): string {
 }
 
 export function endsText(seconds: number): string {
-  const when = new Date(Date.now() + seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const when = formatTime(new Date(Date.now() + seconds * 1000))
   const m = Math.round(seconds / 60)
   const left = seconds < 90 ? t('ui.in_value_s', { value: Math.max(1, Math.round(seconds)) }) : m < 90 ? t('ui.in_value_min', { value: m }) : t('ui.in_value_h_value2_min', { value: Math.floor(m / 60), value2: m % 60 })
   return t('ui.about_when_left', { when, left })

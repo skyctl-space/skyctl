@@ -244,7 +244,7 @@ function MountHeader({ status, parked }: { status: Status; parked: boolean }) {
         ))}
       </div>
       {unknown && <p className="hint-text" role="note">{t('aimtab.the_rate_is_not_known_choose')}</p>}
-      {m.rate_record_unix != null && <p className="hint-text" role="note">{t('aimtab.the_rate_name_rate_shown', { RATE_NAME: RATE_NAME[rate].toLowerCase() })}{' '}{new Date(m.rate_record_unix * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}{t('aimtab.this_mount_cannot_report_its')}</p>}
+      {m.rate_record_unix != null && <p className="hint-text" role="note">{t('aimtab.the_rate_name_rate_shown', { RATE_NAME: RATE_NAME[rate].toLowerCase() })}{' '}{formatTime(new Date(m.rate_record_unix * 1000), { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{t('aimtab.this_mount_cannot_report_its')}</p>}
       {wantRate && (unknown || wantRate !== rate) && !parked && (
         <div className="needs" role="note">
           {t('aimtab.tracking_is_rate_name_switch', { RATE_NAME: RATE_NAME[rate], RATE_FOR: RATE_FOR[wantRate] })}<div className="btnrow tight"><button type="button" className="grow" onClick={() => run(() => api('POST', '/mount/tracking', { enabled: true, rate: wantRate }))}>{m.tracking ? t('aimtab.switch_to_rate_name', { RATE_NAME: RATE_NAME[wantRate] }) : t('aimtab.switch_to_rate_name_and', { RATE_NAME: RATE_NAME[wantRate] })}</button></div>
@@ -319,6 +319,33 @@ function SearchHome({ disabled }: { disabled: boolean }) {
 /** One tap saves where this phone is as the site (the browser only shares its location on a secure page; the failure is said in the block that asked). */
 function saveMyLocation(run: (f: () => Promise<unknown>) => unknown) {
   void run(async () => { const p = await locate(); await api('PUT', '/site', p) })
+}
+
+/** The Go to top speed of a Sky-Watcher mount (issue #678). Always shown; greyed with its reason where it does not apply (ADR 0021). Nothing moves. */
+const GOTO_CHOICES = [16, 64, 128, 200, 400, 800]
+function GotoSpeed({ status }: { status: Status }) {
+  const { err, busy, run } = useAction()
+  const g = status.mount?.goto_speed
+  const word = (x: number) => (x === 0 ? t('aimtab.goto_speed_own') : t('aimtab.goto_speed_x', { x }))
+  const reason = !g ? t('aimtab.goto_speed_no') : !g.applies ? t('aimtab.goto_speed_classic') : status.capture.state !== 'idle' ? t('aimtab.not_while_recording') : null
+  const choices = g ? [...(g.default === 0 ? [0] : []), ...GOTO_CHOICES.filter((x) => x <= g.max), ...(GOTO_CHOICES.includes(g.x) || g.x === 0 ? [] : [g.x])].sort((a, b) => a - b) : []
+  return (
+    <Disclosure title={t('aimtab.goto_speed_title')} summary={g ? word(g.x) : t('aimtab.goto_speed_none')}>
+      <div className="mountclock">
+        <label className="field">
+          <span>{t('aimtab.goto_speed_title')}</span>
+          <select value={g?.x ?? ''} disabled={busy || !!reason} aria-describedby={reason ? 'why-gotospeed' : undefined}
+            onChange={(e) => run(() => api('PUT', '/mount/goto-speed', { x: Number(e.target.value) }))}>
+            {!g && <option value="">{t('aimtab.goto_speed_none')}</option>}
+            {choices.map((x) => <option key={x} value={x}>{word(x)}{x === g?.default ? ` (${t('aimtab.goto_speed_default')})` : ''}</option>)}
+          </select>
+        </label>
+        {reason && <div className="gate-why hint-text" id="why-gotospeed">{reason}</div>}
+        <p className="hint-text">{t('aimtab.goto_speed_hint')}</p>
+        <ErrorLine error={err} />
+      </div>
+    </Disclosure>
+  )
 }
 
 /** What the mount itself holds as its site and time, next to the Pi's, and a button that sends the Pi's (nothing moves). */
@@ -510,6 +537,7 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
 import { MeridianFlip, flipSummary } from './MeridianFlip'
 import { SkyEntry } from '../sky/SkyEntry'
 import { t, rich } from '../i18n'
+import { formatTime } from '../timeofday'
 
 const RATE_NAME = { get solar() { return t('aimtab.solar') }, get lunar() { return t('aimtab.lunar') }, get sidereal() { return t('aimtab.star') } } as const
 const RATE_FOR = { get solar() { return t('aimtab.solar_sun') }, get lunar() { return t('aimtab.lunar_moon') }, get sidereal() { return t('aimtab.star_planets') } } as const
@@ -531,6 +559,7 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
       <PointingOffset status={status} />
       <SyncPanel status={status} disabled={parked || !!status.goto} />
       <MountClock status={status} focus={focus} onOpen={onClockOpen} />
+      <GotoSpeed status={status} />
       <Disclosure tour="flip" title={t('aimtab.meridian_flip')} summary={flipSummary(status)}>
         <MeridianFlip status={status} />
       </Disclosure>

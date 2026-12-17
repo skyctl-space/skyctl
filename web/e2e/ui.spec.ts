@@ -109,11 +109,17 @@ test('Go to the Moon and planets: one target selector, a greyed-out button below
     const r = await post(page, '/mount/goto', { target: down.id, confirm: true })
     expect(await r.text()).toContain('below the horizon')
   }
-  const up = targets.find((t) => t.altitude_deg > 5) ?? down!
-  const r = await post(page, '/mount/goto', { target: up.id, confirm: true, allow_below_horizon: true })
+  // one the server would accept: a planet close to the Sun is refused while the Sun is up, which depends on the date and the hour
+  let up: (typeof targets)[number] | undefined
+  for (const t of [...targets].sort((a, b) => Number(b.altitude_deg > 5) - Number(a.altitude_deg > 5))) {
+    const v = await (await post(page, '/mount/goto', { target: t.id, confirm: true, allow_below_horizon: true, check_only: true })).json()
+    if (v.would === 'go') { up = t; break }
+  }
+  expect(up, 'no target that a Go to would accept').toBeTruthy()
+  const r = await post(page, '/mount/goto', { target: up!.id, confirm: true, allow_below_horizon: true })
   expect(r.ok()).toBe(true)
   await expect.poll(async () => (await status()).mount.tracking, { timeout: 20_000 }).toBe(true)
-  expect((await status()).mount.rate).toBe(up.id === 'moon' ? 'lunar' : 'sidereal')
+  expect((await status()).mount.rate).toBe(up!.id === 'moon' ? 'lunar' : 'sidereal')
   // the card closes by itself a few seconds after a Go to ends: the launcher opens it again
   await expect.poll(async () => (await status()).goto, { timeout: 20_000 }).toBeNull()
   await expect(page.getByTestId('goto-card')).toBeHidden({ timeout: 15_000 })
@@ -892,13 +898,13 @@ test('Files: a day with many items has hour chips, an old UTC name shows the loc
     // hour chips: three hours of twelve files; one hour shows only its files
     const hours = fm.getByRole('group', { name: 'Jump to an hour' })
     await expect(hours.getByRole('button')).toHaveCount(3)
-    await expect(hours.getByRole('button').first()).toHaveText(/^\d\d:00 · 12$/)
+    await expect(hours.getByRole('button').first()).toHaveText(/^\d\d:00(\s[AP]M)? · 12$/)
     await hours.getByRole('button').first().click()
     await expect(fm.locator('.fm-row')).toHaveCount(12)
     await hours.getByRole('button').first().click() // pressed again: all of them
     await expect(fm.locator('.fm-row')).toHaveCount(36)
     // the name is in UTC, and the line says what time that was here
-    await expect(fm.locator('.fm-sub', { hasText: 'named in UTC: 10:00:00 UTC' })).toContainText(/\d\d:00:00.* your time/)
+    await expect(fm.locator('.fm-sub', { hasText: /named in UTC: 10:00:00(\sAM)? UTC/ })).toContainText(/\d\d:00:00.* your time/)
     // a search across every folder, from the one we are in
     await fm.getByRole('searchbox', { name: 'Filter this folder by name' }).fill('saturn')
     await fm.getByRole('button', { name: 'Search all folders' }).click()

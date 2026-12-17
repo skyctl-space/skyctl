@@ -1868,6 +1868,37 @@
         ],
         "type": "object"
       },
+      "GotoSpeed": {
+        "description": "The Go to speed setting of a mount (a multiple of sidereal, 0 is the board's own top speed).",
+        "properties": {
+          "applies": {
+            "description": "Whether the driver sends the speed to the board at all (false: the board's command set has no such argument in use here).",
+            "type": "boolean"
+          },
+          "default": {
+            "description": "The driver's default for this board.",
+            "format": "double",
+            "type": "number"
+          },
+          "max": {
+            "description": "The cap: a Go to is never asked for more.",
+            "format": "double",
+            "type": "number"
+          },
+          "x": {
+            "description": "The speed in force now.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "applies",
+          "default",
+          "max",
+          "x"
+        ],
+        "type": "object"
+      },
       "GotoStatus": {
         "properties": {
           "attempt": {
@@ -2317,6 +2348,17 @@
           "can_sync": {
             "description": "The driver can sync the mount's pointing model to a known object (the Aim tab's Sync).",
             "type": "boolean"
+          },
+          "goto_speed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GotoSpeed"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Go to top speed setting of a mount that has one (Sky-Watcher, `PUT /api/mount/goto-speed`, issue #678): `x` in force (0 is the board's own), the board's `default` and `max`, and whether the driver `applies` it on this board's command set. Absent for a mount that sets its own."
           },
           "guide_pulses_stuck": {
             "description": "Guide pulses that did not end when told to (ZWO: the mount's guide flag stayed on after the stop; the journal has `guide_pulse_stuck` for each).",
@@ -9835,6 +9877,50 @@
           "moves"
         ],
         "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/mount/goto-speed": {
+      "put": {
+        "description": "Mount: Go to top speed. Body: `{\"x\"}`, a multiple of sidereal (0 is the board's own top speed, allowed only where that is the board's default); refused above the board's cap (400 on a Wave 150i, 800 elsewhere) or below 16; kept for this model of mount and given to it again on connecting (`status.mount.goto_speed`: `x`, `default`, `max`, `applies`). Moves nothing, and a Go to already running is not changed. Sent as the speed argument of the advanced set's Go to; the classic set does not use it (`applies` false)",
+        "operationId": "put_api_mount_goto_speed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sets the Go to top speed of a mount that has the setting (Sky-Watcher), as a multiple of sidereal.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }
