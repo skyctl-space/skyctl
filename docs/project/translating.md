@@ -153,6 +153,8 @@ Translated by machine (a model) in one pass over all of `en.json`, the tour, the
 | site (the observing place) | ubicación | "sitio" reads as a website |
 | clock | reloj | |
 | computer (the Pi, the PC) | "el equipo", "el Pi" | the Pi is masculine, as in the starter strings |
+| box (the SkyCtl computer: "this box", "the box's clock") | "equipo" ("este equipo", "el equipo"), never "caja" | the owner's decision (2026-12-17); masculine, so a participle, an adjective or a pronoun that follows is masculine too ("abierto", "controlarlo"). "Caja" stays only for a physical box or a screen box ("la línea de tres cajas"). French says "boîtier" |
+| Sky (the sky view, its tab) | Cielo (French: Ciel) | |
 | drive, SD card, storage | unidad, tarjeta SD, almacenamiento | the list above |
 | notice (a message in the status bar) | aviso | |
 | raw (data) | en bruto (*raw* once, in the glossary) | |

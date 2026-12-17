@@ -1,8 +1,8 @@
 import { expect, Page, Route, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 
-// The foot of the object card (Go to, and the question that replaces it) sticks above the foot of the sheet's scrolling area. That area reserves room for it,
-// so the last control of a long card can always be scrolled into view and is never under the foot: idle, asking, near the Sun, and with the STOP strip.
+// The foot of the object card (Go to, and the question that replaces it) lies below the card's own scrolling region, at the foot of the sheet's body (never over the card:
+// sky-foot-anchor.spec.ts), so the last control of a long card can always be scrolled into view and is never under the foot: idle, asking, near the Sun, and with the STOP strip.
 
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 const NOW = Math.floor(Date.now() / 1000)
@@ -29,7 +29,7 @@ async function openLongCard(page: Page, w: number, h: number) {
 
 /** Scroll the sheet's body to its end and say that the last control lies wholly above the foot and inside the body. */
 async function expectLastClear(page: Page) {
-  await page.getByTestId('sky-body').evaluate((e) => { e.scrollTop = e.scrollHeight })
+  await page.getByTestId('sky-card-scroll').evaluate((e) => { e.scrollTop = e.scrollHeight })
   const last = page.getByTestId('sky-pick-new')
   await expect.poll(async () => {
     const b = await last.boundingBox(), f = await page.getByTestId('sky-foot').boundingBox(), body = await page.getByTestId('sky-body').boundingBox()

@@ -576,6 +576,7 @@ impl Engine {
             Command::SetSite { latitude, longitude } => self.cmd_set_site(latitude, longitude),
             Command::SyncSiteTime => self.cmd_sync_site_time(),
             Command::SetAutoSiteSync { enabled } => self.cmd_set_auto_site_sync(enabled),
+            Command::SetGotoSpeed { x } => self.cmd_set_goto_speed(x),
             Command::SimPower { battery_percent, charging, on_ac, undervoltage, input_v, can_sleep, has_lid, clear } => self.cmd_sim_power(battery_percent, charging, on_ac, undervoltage, input_v, can_sleep, has_lid, clear),
             Command::SetPowerSettings { patch } => self.cmd_set_power_settings(patch),
             Command::SetSequenceResume { enabled, window_min } => self.cmd_set_sequence_resume(enabled, window_min),

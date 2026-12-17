@@ -3751,5 +3751,13 @@
   "sky.tonight.alt": "{alt}° high",
   "sky.tonight.hours": "{hours} h in the dark",
   "sky.tonight.moon_near": "The Moon is {sep}° away and up: it washes the object out",
-  "sky.tonight.too_low": "Never high enough in the dark tonight"
+  "sky.tonight.too_low": "Never high enough in the dark tonight",
+  "aimtab.goto_speed_title": "Go to top speed",
+  "aimtab.goto_speed_own": "The board's own speed",
+  "aimtab.goto_speed_x": "{x}x sidereal",
+  "aimtab.goto_speed_none": "Not available",
+  "aimtab.goto_speed_default": "default",
+  "aimtab.goto_speed_no": "This mount sets its own Go to speed.",
+  "aimtab.goto_speed_classic": "This board's older command set has no Go to speed setting that SkyCtl uses: its Go to runs at the board's own fixed speed.",
+  "aimtab.goto_speed_hint": "The fastest the mount turns during a Go to or Send home, as a multiple of the sidereal rate. A Go to already running is not changed. Not tried on a real mount yet: keep a hand on the power switch for the first Go to."
 }
