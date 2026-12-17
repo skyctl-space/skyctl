@@ -11,6 +11,7 @@ import { FramingBlock } from './Framing'
 import { SkyHome } from './SkyLists'
 import { closeSky, selectSky, useSkyRoute } from './route'
 import { GotoFoot, Why } from './GotoFoot'
+import { useMoreBelow } from './moreBelow'
 import { objectCard, ObjectAnswer, Problem, searchObjects, SkyObject, Visibility } from './skyApi'
 
 /**
@@ -123,6 +124,7 @@ function goReason(status: Status | null, vis: Visibility | null | undefined, nam
 }
 
 function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Status | null; close: () => void; toAim: () => void }) {
+  const scrollRef = useMoreBelow()
   const o = a.object, v = a.visibility
   const tz = status?.server_tz?.name
   const common = o.names.find((n) => n !== o.name) ?? ''
@@ -138,7 +140,7 @@ function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Stat
   const reason = goReason(status, v, o.name, tz)
   return (
     <section className="sky-card" aria-label={o.name} data-testid="sky-card">
-      <div className="sky-card-scroll" data-testid="sky-card-scroll">
+      <div className="sky-card-scroll" data-testid="sky-card-scroll" ref={scrollRef}>
       <header className="sky-card-head">
         <div>
           <h3>{o.name}</h3>
