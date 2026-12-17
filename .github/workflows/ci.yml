@@ -111,6 +111,8 @@ jobs:
         run: python3 scripts/test_skyctl_diag.py
       - name: The engine-split tools (check-move, move, where; a hand-made move passes, a hand-made edit fails)
         run: python3 scripts/test_refactor_tools.py
+      - name: The AM3 pulse probe (FIELD-DAY spike P: parsers, fake mount, confirmation, abort, redaction; no hardware)
+        run: python3 scripts/test_probe_zwo_pulse.py
 
   unit:
     name: Unit tests
