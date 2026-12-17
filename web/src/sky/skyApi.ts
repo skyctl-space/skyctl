@@ -17,6 +17,7 @@ export interface SkyObject {
   dec_deg: number | null
   mag: number | null
   size_arcmin: [number, number | null] | null
+  pa_deg?: number | null
   constellation: string | null
   copies_catalogue?: boolean
 }
@@ -112,6 +113,29 @@ export const checkGoto = (objectId: string) => postGoto<GotoCheck>({ object_id: 
 export const startGoto = (objectId: string, ticket?: string) =>
   postGoto<unknown>({ object_id: objectId, confirm: true, ...(ticket ? { allow_near_sun: true, near_sun_ticket: ticket } : {}) })
 
+/**
+ * What the active optics give for an object (`GET /api/sky/framing`, ADR 0071). The page sends the position and size it already has from the card: that works
+ * during a recording too. The verdict arrives as a key; `field` is null (with `field_missing`) while the optics are not known.
+ */
+export interface Framing {
+  field: { width_deg: number; height_deg: number; scale_arcsec_px: number; frame_px: [number, number] } | null
+  field_missing: string[]
+  sampling_arcsec_px: number | null
+  angle: { source: 'rotator' | 'solve' | 'given' | 'none'; angle_deg: number | null }
+  parity: 'normal' | 'mirrored'
+  percent_of_short_side: number | null
+  object_px: number | null
+  verdict: 'fits' | 'too_big' | 'too_small' | null
+  object_angle_in_frame_deg: number | null
+}
+
+export function framingOf(o: SkyObject, signal: AbortSignal) {
+  if (o.ra_hours == null || o.dec_deg == null) return Promise.resolve<Result<Framing>>({ ok: false, problem: { kind: 'not_found' } })
+  const q = new URLSearchParams({ ra_hours: String(o.ra_hours), dec_deg: String(o.dec_deg) })
+  if (o.size_arcmin) { q.set('major_arcmin', String(o.size_arcmin[0])); if (o.size_arcmin[1] != null) q.set('minor_arcmin', String(o.size_arcmin[1])) }
+  if (o.pa_deg != null) q.set('pa_deg', String(o.pa_deg))
+  return get<Framing>(`/framing?${q}`, signal)
+}
 /** One row of `GET /api/sky/tonight` (I4): the night for one object. `warning` is a key (`sky.tonight.too_low`, `sky.tonight.moon_near`) or null. */
 export interface TonightRow { id: string; name: string; kind: string; mag: number | null; best_time: number | null; max_alt_deg: number | null; hours_above: number | null; meets: boolean; moon_separation_deg: number | null; warning: string | null }
 export interface TonightAnswer { site: { lat_deg: number; lon_deg: number } | null; reason_key?: string; objects: TonightRow[]; total?: number }

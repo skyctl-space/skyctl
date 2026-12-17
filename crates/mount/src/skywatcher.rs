@@ -49,6 +49,9 @@ const DEC_SIGN: f64 = -1.0;
 const TRACK_DIR: char = '0';
 /// GSS: boards that answer `:e1` above this take the advanced command set.
 const ADVANCED_FROM: u32 = 0x03_2200;
+/// How far past level the counterweight shaft may end after a Go to (issue #677): the RA axis angle from home is at most 90 degrees plus this.
+/// Beyond it the other pose is taken (the mount flips); a few degrees keep a target near the meridian from flipping, as tracking runs on past it.
+const COUNTERWEIGHT_MARGIN_DEG: f64 = 5.0;
 /// Targets lower than this above the horizon are refused (the driver does not point a mount at the ground).
 const MIN_ALTITUDE_DEG: f64 = 5.0;
 const SIDEREAL_DAY_S: f64 = 86_164.090_65;
@@ -528,20 +531,26 @@ impl<P: Port> SkyWatcher<P> {
         Some(((lst - ha).rem_euclid(24.0), dec))
     }
 
-    /// The counts that point at a place in the sky, choosing of the two ways to reach it the one that turns the RA axis less from where it is.
-    fn counts_for(&self, ra_hours: f64, dec_deg: f64, now: (i64, i64)) -> Option<(i64, i64)> {
-        let ha = (self.lst_hours()? - ra_hours).rem_euclid(24.0);
+    /// The counts that point at a place in the sky. There are two ways to reach it (the telescope on the east side of the pier, or turned over the
+    /// pole on the other side, half a turn of the RA axis apart). The counterweight decides, not the length of the turn (issue #677): the RA axis
+    /// angle from home (count 0, the counterweight shaft pointing down) must stay within a quarter turn plus `COUNTERWEIGHT_MARGIN_DEG`, where the
+    /// shaft is level or a few degrees past it. Of the poses that qualify, the one that turns the RA axis less is taken (a turn between two such
+    /// angles never goes through the counterweight-up half). A Go to that no pose can satisfy is refused and nothing moves.
+    fn counts_for(&self, ra_hours: f64, dec_deg: f64, now: (i64, i64)) -> Result<(i64, i64)> {
+        let lst = self.lst_hours().ok_or_else(|| Error::Mount("no site or time to point from".into()))?;
+        let ha = (lst - ra_hours).rem_euclid(24.0);
         let theta2 = (self.dec0_deg - dec_deg).clamp(0.0, 180.0);
         let cands = [(ha, theta2), (ha + 12.0, -theta2)];
         let mut best: Option<(f64, i64, i64)> = None;
         for (h, t2) in cands {
             let a1 = wrap_deg((h - self.ha0_hours) * 15.0) * RA_SIGN;
+            if a1.abs() > 90.0 + COUNTERWEIGHT_MARGIN_DEG { continue; }
             let c1 = (a1 / self.deg_per_count(1)).round() as i64;
             let c2 = (t2 * DEC_SIGN / self.deg_per_count(2)).round() as i64;
             let turn = (c1 - now.0).abs() as f64 * self.deg_per_count(1);
             if best.map_or(true, |b| turn < b.0) { best = Some((turn, c1, c2)); }
         }
-        best.map(|(_, a, b)| (a, b))
+        best.map(|(_, a, b)| (a, b)).ok_or_else(|| Error::Mount("no pose of the mount keeps the counterweight down for this target: refused, nothing moved".into()))
     }
 }
 
@@ -623,7 +632,7 @@ impl<P: Port> Mount for SkyWatcher<P> {
             return Err(Error::Mount(format!("the target is at {alt:.0} degrees altitude: this driver refuses to point below {MIN_ALTITUDE_DEG:.0}")));
         }
         let now = (self.counts(1)?, self.counts(2)?);
-        let (t1, t2) = self.counts_for(ra_hours, dec_deg, now).ok_or_else(|| Error::Mount("no site or time to point from".into()))?;
+        let (t1, t2) = self.counts_for(ra_hours, dec_deg, now)?;
         self.tracking = false;
         for (ch, from, to) in [(1u8, now.0, t1), (2u8, now.1, t2)] {
             self.goto_axis(ch, from, to)?;
@@ -942,6 +951,63 @@ mod tests {
         assert!(w.contains(&format!(":H1{}\r", enc24(2_256_000))), "{w}");
         assert!(w.contains(&format!(":H2{}\r", enc24(752_000))), "{w}");
         assert!(!m.tracking);
+    }
+
+    #[test]
+    fn a_goto_keeps_the_counterweight_down_at_every_hour_angle_from_either_side() {
+        // issue #677: from the west (counterweight east) a target in the east at an hour angle of -3h took the 69 degree turn through the pole and
+        // ended counterweight-up. Home is count 0 with the shaft down: the RA axis angle a1 from home is the shaft's angle, level at +-90 degrees.
+        let deg: f64 = 360.0 / 9_024_000.0;
+        for start_deg in [-120.0f64, -60.0, 0.0, 60.0, 120.0] {
+            for h in -12..12 {
+                for ha in [h as f64, h as f64 + 0.5] {
+                    let c0 = (start_deg / deg).round() as i64;
+                    let mut m = mount(&format!("={}\r={}\r", enc_pos(c0), enc_pos(0)));
+                    site(&mut m);
+                    let lst = m.lst_hours().unwrap();
+                    let ra = (lst - ha).rem_euclid(24.0);
+                    // declination 20 at latitude 30 keeps the whole day above the 5 degree limit only part of the time: skip the ones the driver refuses
+                    if altitude_deg(30.0, ha.rem_euclid(24.0), 20.0) < MIN_ALTITUDE_DEG { continue; }
+                    let (c1, c2) = m.counts_for(ra, 20.0, (c0, 0)).unwrap();
+                    let a1 = c1 as f64 * deg;
+                    assert!(a1.abs() <= 90.0 + COUNTERWEIGHT_MARGIN_DEG + 0.01, "HA {ha} from {start_deg}: the shaft ends at {a1} degrees from down");
+                    // the far side of the pole carries the telescope's other side: the Dec count is on the side the pose says
+                    let flipped = ((c2 as f64 * DEC_SIGN) < 0.0) as u8;
+                    let (hh, _) = if flipped == 1 { (ha + 12.0, 0.0) } else { (ha, 0.0) };
+                    assert!((wrap_deg((hh - m.ha0_hours) * 15.0) - a1).abs() < 0.01, "HA {ha}: the Dec side and the RA angle disagree");
+                    // and the sky position of those counts is the target
+                    let (rr, dd) = m.sky_position(c1, c2).unwrap();
+                    assert!((dd - 20.0).abs() < 0.01 && (wrap_deg((rr - ra) * 15.0)).abs() < 0.01, "HA {ha}: {rr} {dd}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_reported_west_start_and_an_east_target_ends_on_the_normal_side_not_through_the_pole() {
+        // phil's case, in the model's units: RA axis -55 degrees from home (the telescope west of the pier is the flipped pose), a target at -3.3h
+        let deg: f64 = 360.0 / 9_024_000.0;
+        let c0 = (-55.2 / deg).round() as i64;
+        let mut m = mount(&format!("={}\r={}\r", enc_pos(c0), enc_pos(0)));
+        site(&mut m);
+        let lst = m.lst_hours().unwrap();
+        let (c1, c2) = m.counts_for((lst + 3.3).rem_euclid(24.0), 40.0, (c0, 0)).unwrap();
+        assert!(c2 <= 0, "the telescope is on the east side of the pier (Dec counts fall)");
+        assert!((c1 as f64 * deg - 40.5).abs() < 0.1, "{}", c1 as f64 * deg);
+    }
+
+    #[test]
+    fn a_goto_that_is_nearer_through_the_counterweight_up_half_still_goes_the_safe_way() {
+        // from a1 = +100 (shaft just past level) to a target whose safe pose is at a1 = -80: the turn is 180, the unsafe pose at +100 is a turn of 0
+        let deg: f64 = 360.0 / 9_024_000.0;
+        let c0 = (100.0 / deg).round() as i64;
+        let mut m = mount(&format!("={}\r={}\r", enc_pos(c0), enc_pos(0)));
+        site(&mut m);
+        let lst = m.lst_hours().unwrap();
+        // the normal pose at a1 = +100 is HA = -6 + 100/15 h; the target's HA is that one, so the flipped pose is a1 = -80
+        let ha = -6.0 + 100.0 / 15.0;
+        let (c1, _) = m.counts_for((lst - ha).rem_euclid(24.0), 40.0, (c0, 0)).unwrap();
+        assert!((c1 as f64 * deg + 80.0).abs() < 0.1, "{}", c1 as f64 * deg);
     }
 
     #[test]

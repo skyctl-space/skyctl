@@ -7,6 +7,7 @@ import { separation } from '../components/GotoCard'
 import { isSun, profileOf } from '../profile'
 import { openSettings } from '../boxsettings/route'
 import { AddToList, OwnMark } from './AddToList'
+import { FramingBlock } from './Framing'
 import { SkyHome } from './SkyLists'
 import { closeSky, selectSky, useSkyRoute } from './route'
 import { GotoFoot, Why } from './GotoFoot'
@@ -163,6 +164,7 @@ function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Stat
           <div className="btnrow"><button type="button" onClick={() => openSettings('site')}>{t('sky.nosite.open')}</button></div>
         </div>
       )}
+      <FramingBlock o={o} status={status} />
       <AddToList id={o.id} name={o.name} />
       <GotoFoot id={o.id} name={o.name} why={reason} status={status} vis={v} toAim={toAim} openSite={() => openSettings('site')} />
     </section>

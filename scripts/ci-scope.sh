@@ -8,6 +8,7 @@
 #              which a Rust test reads). A web-only change cannot change the Rust build; the web build and the browser tests still run.
 #   packaging  install the amd64 package in clean containers and run the install tests: the package, how it is built, the lockfile and the
 #              manifests, the vendor libraries, or the workflows
+#   licences   the licence check (scripts/check-licences.mjs): a lockfile or manifest, vendor/, bundled data (crates/*/data, web/public/devices), NOTICE.md or the check itself
 #   eclipse    the two real-time eclipse simulations (see scripts/ci-needs-long-checks.sh)
 #
 # The docs checks (guide pages, translations, the old name) and the job "CI passed" always run. A push to main runs everything, whatever this says.
@@ -16,11 +17,13 @@ here="$(cd "$(dirname "$0")" && pwd)"
 files="$(cat)"
 
 # the files a Rust test or the build reads that look like documents: the API description (test `openapi`)
-lowrisk='^(docs/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-needs-long-checks|ci-scope|test-ci-needs-long-checks|local-playwright)\.sh$)'
+lowrisk='^(docs/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-needs-long-checks|ci-scope|test-ci-needs-long-checks|local-playwright)\.sh$|scripts/(check-licences\.mjs|licences\.json)$)'
 webonly='^web/'
 packaging='^(packaging/|vendor/|scripts/(build-deb|test-skyctl-remote|fetch-vendor-sdks|update-vendor-sdks|fetch-sky-pack)\.sh$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|\.github/workflows/(ci|release)\.yml$)'
 
-app=false; rust=false; pack=false
+licencepat='^(Cargo\.(toml|lock)$|crates/[^/]+/Cargo\.toml$|web/package(-lock)?\.json$|vendor/|crates/[^/]+/data/|web/public/devices/|NOTICE\.md$|scripts/(check-licences\.mjs|licences\.json)$|\.github/workflows/ci\.yml$)'
+
+app=false; rust=false; pack=false; lic=false
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   if [ "$f" = docs/reference/openapi.json ] || ! printf '%s\n' "$f" | grep -Eq "$lowrisk"; then
@@ -28,10 +31,12 @@ while IFS= read -r f; do
     if ! printf '%s\n' "$f" | grep -Eq "$webonly" || printf '%s\n' "$f" | grep -Eq '^web/public/devices/'; then rust=true; fi
   fi
   if printf '%s\n' "$f" | grep -Eq "$packaging"; then pack=true; fi
+  if printf '%s\n' "$f" | grep -Eq "$licencepat"; then lic=true; fi
 done <<EOT
 $files
 EOT
 echo "app=$app"
 echo "rust=$rust"
 echo "packaging=$pack"
+echo "licences=$lic"
 echo "eclipse=$(printf '%s\n' "$files" | "$here/ci-needs-long-checks.sh")"
