@@ -293,7 +293,7 @@ impl Engine {
         use Command::*;
         match cmd {
             MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountPark | MountUnpark | MountSetParkPosition | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
-            | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. }
+            | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | FlipAnswer { .. } | ClearFlipJump | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. }
             | StartTracking { .. } | StopTracking | Calibrate | StartGuiding { .. } | StopGuiding | SetAutoFlip { .. } | CaptureStop | CloseCamera => true,
             ListCameras | ListFilterWheels | OpenFilterWheel { .. } | CloseFilterWheel | FilterWheelSelect { .. } | FilterWheelSettings { .. } | ListRotators
             | OpenRotator { .. } | CloseRotator | RotatorMove { .. } | RotatorHalt | RotatorSettings { .. } | RotatorSync { .. } | ListFlatCovers
@@ -311,7 +311,7 @@ impl Engine {
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
             | DeleteSetup { .. } | ApplySetup { .. } => false,
             #[cfg(test)]
-            TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestSliver { .. } | TestMotion { .. } | TestIntent => false,
+            TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestFlipFraming { .. } | TestSliver { .. } | TestMotion { .. } | TestIntent => false,
         }
     }
     /// The window after a sync in which nothing may talk to the mount (the read-back is parked and not yet due).
@@ -402,8 +402,23 @@ impl Engine {
         let base = skyctl_tracking::flip::carried_target((f("ra_hours"), f("dec_deg")), (f("sun_ra_hours"), f("sun_dec_deg")), target_now);
         let mount_ha_h = self.mount_meridian().map(|v| v.0);
         let (target, flip_offset) = self.flip_target_with_offset(base, target_now, now_unix);
+        // The flip jump (ADR 0079): when no offset of the new side is known, the recorded position plus what this mount jumped by the last time it
+        // flipped here. Never invented: with none known the flip aims where the mount was, and searches.
+        let from_side = mount_ha_h.map(crate::flipjump::side_before);
+        let mut jump_used = None;
+        let target = match (flip_offset, self.flip.jump, from_side) {
+            (None, Some(j), Some(side)) => {
+                let (jra, jdec) = j.from(side);
+                let aim = crate::pointing::apply(base, jra, jdec);
+                jump_used = Some(json!({ "dra_deg": jra, "ddec_deg": jdec, "n": j.n, "learned_unix": j.at, "from": side.word(), "aim_ra_hours": aim.0, "aim_dec_deg": aim.1 }));
+                aim
+            }
+            _ => target,
+        };
+        let pre_offset = { let (sra, sdec) = (f("sun_ra_hours"), f("sun_dec_deg")); (pre.get("sun_ra_hours").is_some() && pre.get("ra_hours").is_some()).then(|| crate::pointing::measure((f("ra_hours"), f("dec_deg")), (sra, sdec))) };
         self.mnt.sync_ha_ref = self.site_time.site.map(|st| hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude), target.0)); // the side the mount takes now
         if let Some(u) = flip_offset { self.event("flip_pointing_offset", json!({ "offset": u })); }
+        if let Some(j) = &jump_used { self.event("flip_jump_used", j.clone()); }
         let flags_before = self.mnt.mount.raw_flags();
         let auto = std::mem::take(&mut self.flip.is_auto);
         let was_guiding = matches!(self.guide.state, GuideState::Guiding(_));
@@ -415,12 +430,14 @@ impl Engine {
             }
         }
         self.mnt.mount.port().ok_or("no mount connected")?;
+        self.flip.help = None;
         self.mnt.intent.begin("flip", true);
         if let Err(e) = self.mnt.mount.port().ok_or("no mount connected")?.goto_equatorial(target.0, target.1) { self.mnt.intent.end(); return Err(s(e)); }
         self.mnt.tracking = false;
         self.flip.last_flip = Some(json!({ "pre": pre, "started_unix": now_unix, "mount_hour_angle_h": mount_ha_h}));
         self.flip.state = Some(FlipState { started: self.now(), pre, moved: false, last_check: self.now(), slew_done_at: None, slew_s: None, phase: "slewing", centre: None, good_since: None, was_guiding, cal_gen: 0, rate,
-            mount_ha_h, turned: None, cal_gen0: self.guide.cal_generation, not_in_view_since: None, flags_before, auto, sent: target, search: None, searched: None });
+            mount_ha_h, turned: None, cal_gen0: self.guide.cal_generation, not_in_view_since: None, flags_before, auto, sent: target, search: None, searched: None,
+            pre_offset, from_side, jump_used, centring_since: None, nudges: 0, nudge_off: false, nudge: None, nudge_err: None, hold_fixed: false });
         Ok(json!({ "target_ra_hours": target.0, "target_dec_deg": target.1 }))
     }
     pub(super) fn cmd_set_flip_rotation(&mut self, rotate_recordings: Option<bool>, rotate_live: Option<bool>) -> Reply {

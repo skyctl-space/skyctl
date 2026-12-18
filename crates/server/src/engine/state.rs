@@ -245,6 +245,57 @@ pub(super) struct FlipUnit {
     pub(super) last_auto_warn: Option<Instant>,
     /// A recording paused for the automatic flip: what it was, and where its numbering carries on (the name does not change).
     pub(super) resume_after_flip: Option<(ResumeSpec, ResumeStart)>,
+    /// The flip jump of this mount at this site (ADR 0079), loaded with the mount and written when a flip learns it.
+    pub(super) jump: Option<crate::flipjump::Jump>,
+    /// After a flip that turned the mount over and framed the target again: the offset the first side had (mount minus truth, degrees), the side the
+    /// mount was on, until when and since when (unix): the jump is learned once the target is steady at its framing.
+    pub(super) jump_learn: Option<JumpLearn>,
+    /// A flip that ended because the target was not in view for too long: guiding and the recording wait for it to come back (ADR 0079).
+    pub(super) afterwards: Option<Afterwards>,
+    /// The paused recording is paused FOR a flip that did not finish (so the status says so and Resume continues it), not by the person.
+    pub(super) paused_for_flip: bool,
+    /// The question to the owner after a framing that was not reached, and the answer waiting to be read (`resume` or `recentre`).
+    pub(super) ask: Option<FlipAsk>,
+    pub(super) answer: Option<String>,
+    /// How far off (pixels) the framing was when the flip went on at its best, for the notice and the record; read by `finish_flip`.
+    pub(super) framing_off_px: Option<f64>,
+    pub(super) jump_key: Option<String>,
+    /// How long the framing may take, how long the owner has to answer, and how close (pixels) it must get: `FLIP_CENTRING_LIMIT_S`, `FLIP_ASK_TIMEOUT_S`,
+    /// `FLIP_FRAMING_TOLERANCE_PX`; fields so that a test can shorten them.
+    pub(super) framing_limits: (Duration, Duration, f64),
+    /// How long the search waits for light after a flip that began in the dark (cloud) before it asks the person (`FLIP_CLOUD_PATIENCE_S`).
+    pub(super) cloud_patience: Duration,
+    /// What the flip needs from the person after it could not go on (`flip_help`), until they answer.
+    pub(super) help: Option<FlipHelp>,
+    /// The person asked to pause the search: read by the answer command, which ends the search at once.
+    pub(super) search_total_override: Option<Duration>,
+    /// Why the last search ended (`total`, `dark`, `paused`, `link`), read by `finish_flip` to name the reason it needs the person.
+    pub(super) stop_kind: Option<&'static str>,
+    /// The person aborted the automatic flip: it does not start again for this crossing.
+    pub(super) aborted: bool,
+}
+
+pub(super) struct JumpLearn {
+    pub(super) pre_offset: (f64, f64),
+    pub(super) from: crate::calstore::Side,
+    pub(super) until: Instant,
+    pub(super) steady_since: Option<Instant>,
+}
+
+/// The flip stopped and waits for the person (ADR 0079): why, since when, and the second the mount stops tracking if it did not turn over.
+pub(super) struct FlipHelp {
+    pub(super) reason: &'static str,
+    pub(super) since_unix: f64,
+    pub(super) deadline_unix: Option<f64>,
+    pub(super) turned: Option<bool>,
+}
+
+/// What waits after a flip that gave up on the target being in view: the framing to return to, and until when.
+pub(super) struct Afterwards {
+    pub(super) target: (f64, f64),
+    pub(super) until: Instant,
+    pub(super) steady_since: Option<Instant>,
+    pub(super) tolerance_px: f64,
 }
 
 pub(super) struct EclipseUnit {
@@ -481,6 +532,8 @@ pub(super) struct SunUnit {
     /// A slow average of the picture's brightness while it was normal: when the picture falls far below it (a shadow over the telescope, thick cloud)
     /// the limb fit finds edges in noise and the Sun model followed them (2026-11-26: 400 px off in seconds, then 300 px of wrong corrections).
     pub(super) bright_ref: f64,
+    /// The share of the frame the target's disc covered while `bright_ref` was learned (the same average).
+    pub(super) bright_cov: f64,
     /// Since when the tracker has been returning "held" (the fit jumped further than half a radius and was ignored)
     pub(super) held_since: Option<Instant>,
     /// The engine's own darkness decision of the last analysis (with its hysteresis)

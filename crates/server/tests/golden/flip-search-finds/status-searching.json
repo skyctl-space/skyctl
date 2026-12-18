@@ -126,8 +126,10 @@
   },
   "flip": {
     "auto": false,
+    "can_pause_search": true,
     "detail": "step 3 of 12",
     "elapsed_s": "float",
+    "error_px": null,
     "guiding_was_on": false,
     "phase": "searching",
     "search": {
@@ -137,8 +139,13 @@
       "radius_deg": "float",
       "radius_deg_now": "float",
       "step_deg": "float"
-    }
+    },
+    "target_px": null,
+    "waiting": null
   },
+  "flip_abortable": true,
+  "flip_ask": null,
+  "flip_help": null,
   "flip_target": {
     "dec_deg": "float",
     "hour_angle_h": "float",
@@ -192,6 +199,7 @@
     "can_search_home": false,
     "can_set_site_time": true,
     "can_sync": true,
+    "flip_jump": null,
     "park": "unparked",
     "park_info": {
       "kind": "box",

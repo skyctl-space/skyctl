@@ -84,3 +84,5 @@ The first automatic flip with a Sun larger than the frame (2026-12-15, [findings
 - **The status message and the clock.** `auto_flip.message` is never empty while an automatic flip is enabled and the crossing is within 15 minutes or past (past the mount's meridian and not yet recorded: *the Sun is past the meridian; the mount flips when it reaches its own (about N min)*). The sentences follow the mount's own hour angle, which decides the flip; `auto_flip.clock` is `mount` (or `sun` when the mount's position is not known) with `sun_min` and `mount_min`, and when the two differ by more than a minute the message says so.
 
 Simulator only. Not yet seen on a real mount: the sign of the prior, the 1.5 ratio on a real frame, and the learning with the Sun framed on its limb (the owner's next flip).
+
+Addendum 2026-12-18: [ADR 0079](0079-the-unattended-flip-aims-with-a-learned-jump-waits-for-the-target-and-resumes-the-recording.md) stores the jump between the sides, limits the search to the flip's side, centres by a Go to, and resumes guiding and the recording.

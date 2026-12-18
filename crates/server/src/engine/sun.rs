@@ -20,6 +20,23 @@ pub(super) fn hold_dark(was_dark: bool, sens: f64, sens_when_dark: f64) -> bool 
     was_dark && sens_when_dark > 0.0 && sens > 2.0 * sens_when_dark
 }
 
+/// The share (0 to 1) of a `w` x `h` frame that a disc of radius `r` at (`x`, `y`) covers, on a coarse grid; 1 when nothing is known (no model of the
+/// target yet), so the light test stays what it was.
+pub(super) fn disc_coverage(disc: Option<(f64, f64, f64)>, w: f64, h: f64) -> f64 {
+    let Some((x, y, r)) = disc.filter(|d| d.2 > 0.0 && w > 0.0 && h > 0.0) else { return 1.0 };
+    const NX: usize = 32;
+    const NY: usize = 24;
+    let mut n = 0usize;
+    for j in 0..NY {
+        let py = (j as f64 + 0.5) * h / NY as f64;
+        for i in 0..NX {
+            let px = (i as f64 + 0.5) * w / NX as f64;
+            if (px - x).powi(2) + (py - y).powi(2) <= r * r { n += 1; }
+        }
+    }
+    n as f64 / (NX * NY) as f64
+}
+
 pub(super) fn picture_is_dark(settled: bool, reference: f64, mean: f64, was_dark: bool) -> bool {
     picture_is_dark_at(settled, reference, mean, was_dark, Profile::SunHa.dark_shares())
 }
@@ -186,7 +203,18 @@ impl Engine {
                     self.feed_sun_model(None, now, dims); // the model goes on predicting while the picture is too dark to measure
                 }
                 let since = *self.sun.fail_since.get_or_insert(now);
-                let why = e.describe(self.noun());
+                // The target's edge as a thin arc at the picture's rim (its centre outside the frame, the flip's framing of a Sun larger than the picture):
+                // that is what is wrong, not a shadow or a cloud.
+                let arc_only = (!matches!(e, TrackError::Dark)).then(|| {
+                    let sn = self.out.status.sun?;
+                    let (w, h) = (frame.width as f64, frame.height as f64);
+                    let outside = (-sn.pos.x).max(sn.pos.x - w).max(-sn.pos.y).max(sn.pos.y - h);
+                    (outside > 0.0 && disc_coverage(Some((sn.pos.x, sn.pos.y, sn.radius)), w, h) < 0.15).then_some(outside)
+                }).flatten();
+                let why = match arc_only {
+                    Some(px) => crate::msg::render("tracking.lost_arc_only", &[("noun", self.noun_term()), ("px", format!("{px:.0}"))]),
+                    None => e.describe(self.noun()),
+                };
                 if !self.sun.fail_saved {
                     self.sun.fail_saved = true;
                     self.save_lost_frame(frame, &why); // keep the first bad frame even if it turns out to be a blink

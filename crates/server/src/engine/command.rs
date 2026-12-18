@@ -122,6 +122,10 @@ pub enum Command {
     /// Meridian flip assist. `record_only`: just remember the pointing and Sun position. `restore`: the flip was done by
     /// hand, GoTo the recorded pointing and re-centre. Otherwise: record, GoTo (the mount turns over if it decides to), re-centre.
     StartFlip { record_only: bool, restore: bool },
+    /// The answer to the question after a framing that was not reached: `resume` or `recentre` (ADR 0079).
+    FlipAnswer { answer: String, recording: Option<String> },
+    /// Forget the stored flip jump of this mount and site.
+    ClearFlipJump,
     /// Debugging: engine internals as JSON.
     DebugState,
     /// Test hook: shortens the limits of the flip's search for the target (seconds: whole search, dark without a break) and, when asked, makes the
@@ -135,6 +139,9 @@ pub enum Command {
     /// the look it returned in, or only after that look, depends on the speed of the machine, and with it the `flip_search_sighted` event.
     #[cfg(test)]
     TestFlipHoldUntilSighted,
+    /// Test only: how long the framing may take, how long the owner has to answer (seconds) and the tolerance (pixels).
+    #[cfg(test)]
+    TestFlipFraming { limit_s: f64, ask_s: f64, tolerance_px: f64, cloud_patience_s: f64 },
     /// Test hook: what a look that sees only a sliver of limb does: `n` free fits of radius `r` given to the radius learning.
     #[cfg(test)]
     TestSliver { r: f64, n: u32 },

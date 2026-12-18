@@ -242,6 +242,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/guiding/aggressiveness", put(guide_aggressiveness))
         .route("/api/coronagraph", put(coronagraph))
         .route("/api/mount/autoflip", put(mount_autoflip))
+        .route("/api/mount/flip/answer", put(mount_flip_answer))
+        .route("/api/mount/flip-jump", axum::routing::delete(mount_flip_jump_clear))
         .route("/api/mount/flip-rotation", put(mount_flip_rotation))
         .route("/api/colour", put(colour))
         .route("/api/profile", put(profile))
@@ -1707,6 +1709,17 @@ async fn mount_flip(s: State<AppState>, Json(b): Json<FlipBody>) -> Res {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "this moves the mount: send {\"confirm\": true}" }))).into_response();
     }
     run(s, Command::StartFlip { record_only: b.record_only, restore: b.restore }).await
+}
+
+/// Forgets the stored flip jump of this mount and site.
+async fn mount_flip_jump_clear(s: State<AppState>) -> Res { run(s, Command::ClearFlipJump).await }
+
+#[derive(Deserialize)]
+struct FlipAnswerBody { answer: String, #[serde(default)] recording: Option<String> }
+/// The answer to the question a flip asks when it could not bring the target back to its framing: `resume` goes on at the best framing now,
+/// `recentre` tries again (ADR 0079). Without an answer the flip goes on by itself after 60 s.
+async fn mount_flip_answer(s: State<AppState>, Json(b): Json<FlipAnswerBody>) -> Res {
+    run(s, Command::FlipAnswer { answer: b.answer, recording: b.recording }).await
 }
 
 #[derive(Deserialize)]

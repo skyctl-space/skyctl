@@ -126,6 +126,9 @@
     "name": null
   },
   "flip": null,
+  "flip_abortable": false,
+  "flip_ask": null,
+  "flip_help": null,
   "flip_rotation": {
     "active": false,
     "rotate_live": true,
@@ -184,16 +187,29 @@
     "ended_in": "settling",
     "flip_rotation": null,
     "framing": {
+      "achieved": [
+        "float",
+        "float"
+      ],
+      "asked": false,
+      "error_px": "float",
       "frame_h": "float",
       "frame_w": "float",
+      "target": [
+        "float",
+        "float"
+      ],
+      "tolerance_px": "float",
       "turned_over": true,
       "x": "float",
       "y": "float"
     },
     "image_turned_over": true,
+    "jump_used": null,
     "mount_flags_after": null,
     "mount_flags_before": null,
     "mount_hour_angle_h": "float",
+    "nudges": "int",
     "post_error_px": null,
     "pre": {
       "dec_deg": "float",
@@ -227,6 +243,7 @@
     "can_search_home": false,
     "can_set_site_time": true,
     "can_sync": true,
+    "flip_jump": null,
     "park": "unparked",
     "park_info": {
       "kind": "box",

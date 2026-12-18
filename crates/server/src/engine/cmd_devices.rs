@@ -332,6 +332,7 @@ impl Engine {
         self.eclipse.occluder.reset();
         self.out.status.occluder = None;
         self.sun.bright_ref = 0.0;
+        self.sun.bright_cov = 0.0;
         self.sun.good_level = None;
                 self.out.status.sun = None;
                 self.out.corona.lock().unwrap().sun = None;

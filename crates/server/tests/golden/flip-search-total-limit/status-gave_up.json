@@ -125,6 +125,18 @@
     "name": null
   },
   "flip": null,
+  "flip_abortable": false,
+  "flip_ask": null,
+  "flip_help": {
+    "actions": [
+      "resume",
+      "search_again",
+      "keep_waiting",
+      "abort"
+    ],
+    "reason": "search_failed",
+    "recording_paused": false
+  },
   "flip_rotation": {
     "active": true,
     "rotate_live": false,
@@ -187,16 +199,26 @@
       "turned_over_from": "assumed"
     },
     "framing": {
+      "achieved": null,
+      "asked": false,
+      "error_px": null,
       "frame_h": "float",
       "frame_w": "float",
+      "target": [
+        "float",
+        "float"
+      ],
+      "tolerance_px": "float",
       "turned_over": true,
       "x": "float",
       "y": "float"
     },
     "image_turned_over": null,
+    "jump_used": null,
     "mount_flags_after": null,
     "mount_flags_before": null,
     "mount_hour_angle_h": "float",
+    "nudges": "int",
     "post_error_px": null,
     "pre": {
       "dec_deg": "float",
@@ -232,6 +254,7 @@
     "can_search_home": false,
     "can_set_site_time": true,
     "can_sync": true,
+    "flip_jump": null,
     "park": "unparked",
     "park_info": {
       "kind": "box",
@@ -265,6 +288,17 @@
         "summary": "the mount turned over (assumed: it was past its meridian, and the picture could "
       },
       "text": "Meridian flip: the search for the Sun took longer than 6 seconds (1 of 12 looks)"
+    },
+    {
+      "acked": false,
+      "at": "<clock>",
+      "id": "int",
+      "key": "notice.flip_needs_you",
+      "level": "warning",
+      "params": {
+        "reason": "search_failed"
+      },
+      "text": "Meridian flip: it needs you (search_failed). The recording is paused and guiding"
     }
   ],
   "occluder": null,

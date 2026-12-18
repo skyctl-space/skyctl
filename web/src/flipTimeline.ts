@@ -62,6 +62,11 @@ export const newMemory = (): FlipMemory => ({ recording: false, guiding: false, 
 /** How long a flip that finished well stays on screen, and how long a page that has just loaded still shows one that failed. */
 export const DONE_SHOW_MS = 30_000
 export const FAILED_SHOW_MS = 30 * 60_000
+/** A flip that did not finish stays this long unless it needs the person (a recording paused for it, a question): it was stuck on the picture for
+ *  half an hour while guiding held and the recording ran again (2026-12-18). */
+export const FAILED_AUTOHIDE_MS = 2 * 60_000
+/** Guiding with an error under this (pixels) is the target held: a pill that says the flip did not finish goes away once it is, and the recording runs. */
+export const HELD_PX = 60
 /** The meridian is this close (minutes) before the timeline of an armed automatic flip is shown; never less than the minutes before it that the position is saved. */
 export const NEAR_MIN = 15
 
@@ -79,7 +84,7 @@ const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1)
 export function stepOfPhase(phase: string | null | undefined): number {
   switch (phase) {
     case 'settling': case 'searching': return 3
-    case 'centring': case 'recalibrating': case 're-centring': return 4
+    case 'centring': case 'recalibrating': case 're-centring': case 'nudging': return 4
     default: return 2 // slewing, and anything not known yet
   }
 }
@@ -102,6 +107,17 @@ export function remember(m: FlipMemory, s: Status | null, now: number, first: bo
   return m
 }
 
+/** The recording is paused for the flip (Resume continues it) or the flip asks something: the pill stays until the person has dealt with it. */
+export function needsPerson(s: Status): boolean {
+  return !!s.flip_ask || !!s.flip_help || s.capture.paused_reason === 'paused for the meridian flip'
+}
+
+/** Whatever started them, the target is held by guiding and the recording (if there was one) runs: the flip's own milestones do not matter any more. */
+export function flipSettled(s: Status, m: FlipMemory): boolean {
+  if (s.guiding?.state !== 'guiding' || (s.guiding.error_px ?? Infinity) > HELD_PX || needsPerson(s)) return false
+  return !m.recording || (s.capture.state !== 'idle' && !s.capture.paused)
+}
+
 /** The timeline to show now, or null when there is nothing to show (the strip is then absent, not greyed). */
 export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Timeline | null {
   if (!s) return null
@@ -121,7 +137,7 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
     ok = last.result.startsWith('done')
     const age = now - m.finishedAt
     if (ok) { if (age < DONE_SHOW_MS || (a?.resume_pending && m.recording)) view = 'done' }
-    else if (!m.fromLoad || age < FAILED_SHOW_MS) view = 'failed'
+    else if (!flipSettled(s, m) && (needsPerson(s) || age < FAILED_AUTOHIDE_MS) && (!m.fromLoad || age < FAILED_SHOW_MS)) view = 'failed'
   }
   if (!view && a?.enabled && ft && mins != null) {
     // past the meridian the flip is still to come (the server may say 'waiting' for a minute before 'recorded'): the overlay stays until it runs
@@ -187,6 +203,8 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
     else { words = tx('fliptimeline.turning_over'); head = tx('fliptimeline.head_turning') }
   } else if (view === 'done') { tone = 'ok'; const resuming = pending && record; words = resuming ? tx('fliptimeline.resuming_the_recording') : tx('fliptimeline.flip_done'); head = resuming ? tx('fliptimeline.head_resuming') : tx('fliptimeline.head_done') }
   else { tone = 'bad'; const stopped = !!last?.result?.startsWith('cancelled'); words = stopped ? tx('fliptimeline.flip_stopped') : tx('fliptimeline.flip_did_not_finish'); head = stopped ? tx('fliptimeline.head_stopped') : tx('fliptimeline.head_failed') }
+
+  if (view === 'running' && s.flip_ask) { tone = 'warn'; words = tx('fliptimeline.words_asks'); head = tx('fliptimeline.head_asks') }
 
   const raw = view === 'failed' ? last?.result ?? '' : ''
   const result = view === 'failed' ? (raw.startsWith('cancelled') ? tx('fliptimeline.you_stopped_the_flip_raw', { raw: raw.replace(/^cancelled:\s*/, '') }) : cap(raw.replace(/\s+/g, ' ').trim())) || null : null

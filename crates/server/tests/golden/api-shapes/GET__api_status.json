@@ -170,6 +170,9 @@
       "name": "null"
     },
     "flip": "null",
+    "flip_abortable": "bool",
+    "flip_ask": "null",
+    "flip_help": "null",
     "flip_rotation": {
       "active": "bool",
       "rotate_live": "bool",
@@ -239,6 +242,7 @@
       "can_search_home": "bool",
       "can_set_site_time": "bool",
       "can_sync": "bool",
+      "flip_jump": "null",
       "park": "string",
       "park_info": {
         "kind": "string",

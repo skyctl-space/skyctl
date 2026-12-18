@@ -1,8 +1,8 @@
 profile [info] guide=off capture=idle profile=sun_ha
 mount_rate_at_connect [info] guide=off capture=idle rate=solar source=set tracking=false
-flip_search_started [info] guide=off capture=idle looks=# sent=[..]
+flip_search_started [info] guide=off capture=idle looks=# sent=[..] skipped_other_side=#
 sun_measured_again [info] guide=off capture=idle estimate={r,since_measured_s,x,y} measurement={r,x,y}
 flip_search_sighted [info] guide=off capture=idle floor=# level=# look=# of=#
 flip_search_found [info] guide=off capture=idle ddec_deg=# dra_deg=# look=# of=#
-flip_done [info] guide=off capture=idle attempt=1 finished_unix=# mount_flags_after=null mount_flags_before=null mount_hour_angle_h=# pre={dec_deg,frame_h,frame_w,lst_hours,ra_hours,sun_dec_deg,sun_ra_hours,sun_radius,sun_x,sun_y,unix} search={found,looks,of} slew_s=# total_s=#
+flip_done [info] guide=off capture=idle attempt=1 finished_unix=# jump_used=null mount_flags_after=null mount_flags_before=null mount_hour_angle_h=# nudges=# pre={dec_deg,frame_h,frame_w,lst_hours,ra_hours,sun_dec_deg,sun_ra_hours,sun_radius,sun_x,sun_y,unix} search={found,looks,of} slew_s=# total_s=#
 notice [warn] guide=off capture=idle key=notice.meridian_flip_afterwards
