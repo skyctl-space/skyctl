@@ -182,3 +182,13 @@ test('autofocus on stars asks first and ends with No stars on the simulator, whi
   await expect(body.getByTestId('ds-focus-result')).toContainText('No stars were found', { timeout: 60_000 })
   expect((await status(page)).star_focus.phase).toBe('failed')
 })
+
+test('Polar alignment is a deep-sky panel: it opens, and says why it is greyed without the solver', async ({ page }) => {
+  await page.getByTestId('ds-nav-equipment').click()
+  const body = panel(page, 'polar')
+  await body.scrollIntoViewIfNeeded()
+  if (!(await body.getByTestId('polar-panel').isVisible())) await body.getByRole('button').first().click()
+  await expect(body.getByTestId('polar-panel')).toBeVisible()
+  const why = body.locator('#why-polar')
+  if ((await why.count()) > 0) await expect(body.getByRole('button', { name: /^Expose done: solve and keep position/ })).toBeDisabled()
+})

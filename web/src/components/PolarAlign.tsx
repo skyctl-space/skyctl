@@ -31,9 +31,9 @@ export function Advice({ e }: { e: PolarError }) {
  * error of the axis, turn the altitude and azimuth knobs and solve again to see it fall. The page only asks the server for arithmetic; the mount moves
  * only when the person presses a Go to and confirms it.
  */
-export function PolarAlign({ status }: { status: Status }) {
+export function PolarAlign({ status, startOpen = false }: { status: Status; startOpen?: boolean }) {
   const m = status.mount
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [kept, setKept] = useState<Fix[]>([])
   const [meas, setMeas] = useState<Measurement | null>(null)
