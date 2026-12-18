@@ -161,6 +161,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/camera/read-mode", put(camera_read_mode))
         .route("/api/night/plan", post(crate::night::start).get(crate::night::get))
         .route("/api/night/plan/stop", post(crate::night::stop))
+        .route("/api/night/recentre", post(crate::recentre::start).get(crate::recentre::get))
+        .route("/api/night/recentre/stop", post(crate::recentre::stop))
         .route("/api/solve", post(plate_solve))
         .route("/api/solve/cancel", post(solve_cancel))
         .route("/api/solve/sync", post(solve_sync))

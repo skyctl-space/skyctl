@@ -3310,6 +3310,83 @@
         ],
         "type": "object"
       },
+      "RecentreStatus": {
+        "description": "What the page reads (`status.recentre`).",
+        "properties": {
+          "ended_unix": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max_rounds": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "object_id": {
+            "type": "string"
+          },
+          "offsets_arcmin": {
+            "description": "The offset of each solve so far, arcminutes: how far the picture's centre was from where the mount said.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "phase": {
+            "description": "\"running\", \"done\" (centred), \"stopped\" (by you) or \"failed\".",
+            "type": "string"
+          },
+          "round": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "stage": {
+            "description": "What it is doing: \"goto\", \"exposing\", \"solving\" or \"syncing\" (while running).",
+            "type": "string"
+          },
+          "started_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "tolerance_arcmin": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "max_rounds",
+          "message",
+          "object_id",
+          "offsets_arcmin",
+          "phase",
+          "round",
+          "stage",
+          "started_unix",
+          "tolerance_arcmin"
+        ],
+        "type": "object"
+      },
       "RehearsalStatus": {
         "description": "A rehearsal: the simulated Moon crosses the simulated Sun at the pace of a real eclipse (or faster), through the real tracker, guider and Moon model.",
         "properties": {
@@ -4442,6 +4519,17 @@
               }
             ],
             "description": "The QHY SDK (libqhyccd) as the About block acknowledges it (ADR 0055): its version (the loaded library's, else the packaged one) and whether it is the bundled copy."
+          },
+          "recentre": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecentreStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The re-centre loop on a catalogue object (`POST /api/night/recentre`): where it is and the offsets it measured. Set by the HTTP side."
           },
           "rehearsal": {
             "anyOf": [
@@ -10829,6 +10917,125 @@
           }
         },
         "summary": "Ends the filter plan and the step it is in; the frames taken are kept.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/recentre": {
+      "get": {
+        "description": "The same object as `status.recentre`.",
+        "operationId": "get_api_night_recentre",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The re-centre loop as the status carries it (null before the first).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body `{object_id, confirm: true, tolerance_arcmin?, max_rounds?, exposure_s?, allow_unsynced_clock?}`. `object_id` is a `dso:`, `star:` or `user:` id (a body is refused). It MOVES the mount: `confirm` is required. The loop is what a person does by hand: the server's own Go to (so the Sun guard and the limits of ADR 0070 hold; the loop never carries a near-Sun override), a still exposure, a plate solve, and when the offset between the solved centre and where the mount points is above `tolerance_arcmin` (default 2, 0.2 to 60) it syncs the mount to the solution and goes to the object again, up to `max_rounds` solves (default 4, at most 8). The camera must be in Still mode; `exposure_s` sets the exposure first. Answers at once; the progress is `status.recentre` (`phase` running, done, stopped or failed; `stage` goto, exposing, solving or syncing; `round`; `offsets_arcmin`, one per solve). `409` while a loop, a plan or a recording runs. A sync changes the mount's own model: only use it with a solver that works (the plate solve is unverified on real stars, issue 225).",
+        "operationId": "post_api_night_recentre",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Go to a catalogue object, solve, sync and Go to again until the picture is centred.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/recentre/stop": {
+      "post": {
+        "description": "`409` when no loop runs. Does not undo a sync that was already made.",
+        "operationId": "post_api_night_recentre_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Ends the re-centre loop and stops the Go to or the solve it is waiting for.",
         "tags": [
           "session"
         ],

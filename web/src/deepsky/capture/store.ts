@@ -19,6 +19,11 @@ function lastObject(): string {
   try { const v = JSON.parse(localStorage.getItem('rf-sky-recents') ?? '[]'); return typeof v?.[0]?.name === 'string' ? v[0].name : '' } catch { return '' }
 }
 
+/** The last object looked at in the sky (id and name), for the actions that need the object itself and not a name for the files. */
+export function lastObjectOf(): { id: string; name: string } | null {
+  try { const v = JSON.parse(localStorage.getItem('rf-sky-recents') ?? '[]')?.[0]; return v && typeof v.id === 'string' && typeof v.name === 'string' ? { id: v.id, name: v.name } : null } catch { return null }
+}
+
 export function usePlan() {
   const [saved, setPlan] = useDeviceSetting<RunPlan>(KEY, FIRST)
   // a plan saved before the filter plan existed has neither field
