@@ -325,6 +325,7 @@ impl Engine {
             // another target: the radius learned for the last one does not apply
             self.sun.radius_samples.clear();
             self.sun.measured_radius = None;
+            self.sun.disc_radius = None;
             if self.sun.tracker.is_none() {
                 // and so does the model's estimate: it would refuse a target of another size (the gates are fractions of the radius)
                 self.sun.model.reset();

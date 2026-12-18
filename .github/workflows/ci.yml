@@ -250,7 +250,7 @@ jobs:
       - name: The engine tracks and guides a simulated eclipse (real time, a few minutes)
         # the engine tracks and guides a simulated Sun that a simulated Moon crosses, and the Moon through the Earth's shadow; the true positions are
         # known, so the test says how far the outline, the guider and the modeled Moon were from them (docs/project/tracking-algorithms.md)
-        run: cargo test --release -p skyctl-server -- --ignored --test-threads=1 ${{ matrix.tests }}
+        run: cargo test --release -p skyctl-server -- --ignored --test-threads=1 --show-output ${{ matrix.tests }}
 
   smoke:
     name: End-to-end smoke test on the simulators

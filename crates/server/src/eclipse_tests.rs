@@ -148,9 +148,26 @@ async fn eclipse_run() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// How close a run came to `assert_held`'s limits, printed pass or fail, so a failure can be read against the passing runs. The outline's error at the
+/// end of totality is the sum of two things: what it was when the guider began to dead reckon (the last fits of a thin crescent), and how far the true
+/// Sun and the carried one moved apart after that (the learned drift against the simulated mount's).
+fn margins(rows: &[Sample]) -> String {
+    let err = |r: &Sample| r.sun.map_or(f64::NAN, |s| dist((s.0, s.1), r.truth));
+    let worst = rows.iter().filter(|r| r.sun.is_some()).max_by(|a, b| err(a).total_cmp(&err(b)));
+    let mut s = worst.map_or("no outline".into(), |r| format!("worst outline error {:.1} px at {:.0} s (progress {:.2})", err(r), r.t, r.progress));
+    // the first stretch of dead reckoning (totality, or the beads)
+    let dead: Vec<&Sample> = rows.iter().skip_while(|r| !r.dead).take_while(|r| r.dead).collect();
+    if let (Some(a), Some(b)) = (dead.first(), dead.last()) {
+        s += &format!("; dead reckoning from {:.0} s to {:.0} s, error {:.1} -> {:.1} px, the Sun moved ({:.1}, {:.1})", a.t, b.t, err(a), err(b), b.truth.0 - a.truth.0, b.truth.1 - a.truth.1);
+        if let (Some(p), Some(q)) = (a.sun, b.sun) { s += &format!(", the outline ({:.1}, {:.1})", q.0 - p.0, q.1 - p.1); }
+    }
+    s
+}
+
 /// What an eclipse must not do to the picture the engine draws and the guider holds: the Sun stays where it is, the guider keeps guiding (on its
 /// learned drift while the Sun is hidden) and never swings, the Moon is drawn where it is, and after the last contact everything is as it was.
 fn assert_held(rows: &[Sample], what: &str) {
+    eprintln!("{what}: {}", margins(rows));
     let first_cover = rows.iter().position(|r| r.progress > 0.0).unwrap();
     for r in rows.iter().filter(|r| r.t > 0.0) {
         // the model's outline and the tracker's position against the true Sun

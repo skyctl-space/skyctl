@@ -324,6 +324,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             expected_radius: None,
             radius_samples: Default::default(),
             measured_radius: None,
+            disc_radius: None,
             radius_agree: 0,
             last_exposure_change: Instant::now(),
         },

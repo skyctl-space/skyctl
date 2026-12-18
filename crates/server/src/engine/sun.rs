@@ -116,6 +116,9 @@ impl Engine {
         let mode = t.mode();
         let anchor = mode == "anchor";
         let dims = (frame.width, frame.height);
+        // a pulse ends only when the guider is told the time: a frame the tracker cannot read must still tell it, or the mount runs on for as long as
+        // the tracker fails (2 s before it says lost, 3 s after an exposure change: 20 px in the simulated eclipse)
+        if res.is_err() && matches!(self.guide.state, GuideState::Guiding(_)) { self.step_guide(now, GuideInput::Tick); }
         match res {
             Err(_) if settling && !self.sun.lost => {
                 if !anchor && !dark { let d = detector.or_else(|| detect_target(profile, frame, hint, prev.as_ref())); self.feed_sun_model(d, now, dims); }
@@ -293,8 +296,9 @@ impl Engine {
         }
     }
 
-    /// The radius to expect: measured from the data if the optics' value turned out wrong, else the optics'.
+    /// The radius to expect: measured from the data if the optics' value turned out wrong, else the whole disc the tracker was started on (an eclipse
+    /// fit has only an arc, and cannot tell the radius itself), else the optics'.
     pub(super) fn radius_hint(&self) -> Option<f64> {
-        self.sun.measured_radius.or(self.sun.expected_radius)
+        self.sun.measured_radius.or(self.sun.disc_radius.filter(|_| self.sun.tracker.is_some())).or(self.sun.expected_radius)
     }
 }

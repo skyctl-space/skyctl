@@ -444,9 +444,14 @@ impl Engine {
     pub(super) fn cmd_start_tracking(&mut self, mode: String, x: Option<f64>, y: Option<f64>, radius: Option<f64>) -> Reply {
         self.require_not_flats()?;
         let f = self.cam.last_frame.as_ref().ok_or("no frame received yet")?;
+        // a whole Sun in the frame says its own size (within 5 percent of the optics'): the fits of an arc later on (an eclipse, a cut disc) use it
+        let disc = (mode == "limb" && radius.is_none() && self.profile.is_sun() && self.sun.measured_radius.is_none() && self.out.status.occluder.is_none())
+            .then(|| skyctl_tracking::whole_disc_radius(f))
+            .flatten()
+            .filter(|r| self.sun.expected_radius.is_some_and(|e| (r / e - 1.0).abs() <= 0.05));
         let t = match mode.as_str() {
             "sun_disc" => Tracker::sun_disc(f),
-            "limb" => Tracker::limb(f, radius.or(self.radius_hint())),
+            "limb" => Tracker::limb(f, radius.or(disc).or(self.sun.measured_radius).or(self.sun.expected_radius)),
             "planet" => Tracker::planet(f),
             "anchor" => Tracker::anchor(f, Vec2::new(x.ok_or("anchor needs x,y")?, y.ok_or("anchor needs x,y")?)),
             other => return Err(crate::msg::keyed("error.unknown_tracking_mode", &[("other", other.to_string())])),
@@ -455,6 +460,7 @@ impl Engine {
         self.stop_guiding_quietly();
         let p = t.position();
         self.sun.tracker = Some(t);
+        self.sun.disc_radius = disc;
         self.sun.model.reset();
         self.eclipse.occluder.reset();
         self.out.status.occluder = None; // the tracker's circle starts the model afresh

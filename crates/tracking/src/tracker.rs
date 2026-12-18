@@ -645,6 +645,14 @@ pub struct LimbFit {
     pub radius_from_optics: bool,
 }
 
+/// The radius of a disc that is wholly inside the frame, from a free fit of its limb. A whole circle fixes its own radius well, better than the
+/// optics do (a focal length is nominal: a percent or two of radius moves the centre of a fit to a thin crescent by several times that).
+pub fn whole_disc_radius(frame: &Frame) -> Option<f64> {
+    let f = fit_limb_auto(frame, None)?;
+    let inside = f.pos.x - f.radius > 0.0 && f.pos.y - f.radius > 0.0 && f.pos.x + f.radius < frame.width as f64 && f.pos.y + f.radius < frame.height as f64;
+    (inside && f.rms <= 0.01 * f.radius).then_some(f.radius)
+}
+
 /// Fits the limb. The radius expected from the optics is used only if it explains the data about as well as
 /// a free fit; otherwise the radius is measured from the data (the optics are probably off: a Barlow's real
 /// factor depends on its spacing, so a nominal 3x can be 3.35x). Measured on real H-alpha frames.
@@ -1301,6 +1309,13 @@ mod tests {
         // the tracker starts from the measured radius, not the wrong hint
         let t = Tracker::limb(&f, Some(360.0)).unwrap();
         assert!((t.position().radius.unwrap() - 400.0).abs() < 12.0);
+    }
+
+    #[test]
+    fn a_whole_disc_says_its_radius_and_a_cut_one_does_not() {
+        let r = whole_disc_radius(&disc_frame(320.0, 240.0, 150.0)).expect("a whole disc");
+        assert!((r - 150.0).abs() < 4.0, "radius {r}");
+        assert!(whole_disc_radius(&disc_frame(320.0, 640.0, 400.0)).is_none(), "cut by the frame");
     }
 
     #[test]

@@ -498,6 +498,8 @@ pub(super) struct SunUnit {
     pub(super) radius_samples: std::collections::VecDeque<f64>,
     /// Median of those, used as the radius hint once it is stable: it fixes the radius-centre degeneracy of short arcs.
     pub(super) measured_radius: Option<f64>,
+    /// The radius of the disc measured when the limb tracker was started on a whole disc (`whole_disc_radius`): it counts while a tracker runs.
+    pub(super) disc_radius: Option<f64>,
     /// consecutive partial-limb fits that agreed with the optics: a measured size is forgotten only after a run of them
     pub(super) radius_agree: u32,
     pub(super) last_exposure_change: Instant,
