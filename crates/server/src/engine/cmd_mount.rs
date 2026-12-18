@@ -247,13 +247,13 @@ impl Engine {
         let (mut ra, mut dec) = (ra, dec);
         let mut off_centre: Option<f64> = None; // degrees the sync was corrected by for an object off the axis
         if off_px > 0.08 * sw.min(sh) {
-            let refuse = format!("{name} is {:.0} px{} from the middle of the sensor (the optical axis): centre it first with the pad or Guiding, then sync", off_px, off_arcmin.map_or(String::new(), |a| format!(" ({a:.1}')")));
+            let refuse = format!("{name} is {:.0} px{} from the middle of the sensor (the optical axis): centre it first with the pad or Start guiding, then sync", off_px, off_arcmin.map_or(String::new(), |a| format!(" ({a:.1}')")));
             // a mount that reports its guide directions, with a calibration for THIS side of the pier (ADR 0047): the optical axis points at the object's
             // true position minus where the object is from the axis, and that is what the mount is told
             let can_correct = self.mnt.mount.guide_sky_signs().is_some() && self.guide.calibration.is_some();
             let side = self.pointing_side().filter(|side| can_correct && self.guide.cal_side == Some(*side)).ok_or(refuse)?;
             let d_frame = Vec2::new((p.x - sw / 2.0) / g.scale, (p.y - sh / 2.0) / g.scale);
-            let (e, n) = self.off_centre_correction(d_frame, off_px, side, "centre it first with the pad or Guiding, then sync")?;
+            let (e, n) = self.off_centre_correction(d_frame, off_px, side, "centre it first with the pad or Start guiding, then sync")?;
             (ra, dec) = crate::pointing::apply((ra, dec), -e, -n);
             off_centre = Some((e * e + n * n).sqrt());
         }
