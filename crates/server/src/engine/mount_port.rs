@@ -18,6 +18,7 @@ impl Mounted {
     pub(super) fn raw_flags(&self) -> Option<String> { self.h.as_ref().and_then(|m| m.raw_flags()) }
     pub(super) fn can_sync(&self) -> Option<bool> { self.h.as_ref().map(|m| m.can_sync()) }
     pub(super) fn can_set_site_time(&self) -> bool { self.h.as_ref().is_some_and(|m| m.can_set_site_time()) }
+    pub(super) fn native_park(&self) -> Option<skyctl_core::NativePark> { self.h.as_ref().and_then(|m| m.native_park()) }
     pub(super) fn guide_sky_signs(&self) -> Option<(f64, f64)> { self.h.as_ref().and_then(|m| m.guide_sky_signs()) }
     pub(super) fn dec_guide_follows_pier(&self) -> bool { self.h.as_ref().is_some_and(|m| m.dec_guide_follows_pier()) }
     pub(super) fn position_starts_at_power_on(&self) -> bool { self.h.as_ref().is_some_and(|m| m.position_starts_at_power_on()) }
@@ -56,6 +57,9 @@ impl MountPort<'_> {
     pub(super) fn stop(&mut self) -> Result<(), MountError> { self.m.stop() }
     pub(super) fn stop_again(&mut self) -> Result<String, MountError> { self.m.stop_again() }
     pub(super) fn go_home(&mut self) -> Result<(), MountError> { self.m.go_home() }
+    pub(super) fn park(&mut self) -> Result<(), MountError> { self.m.park() }
+    pub(super) fn unpark(&mut self) -> Result<(), MountError> { self.m.unpark() }
+    pub(super) fn set_park_position(&mut self) -> Result<(), MountError> { self.m.set_park_position() }
     pub(super) fn can_search_home(&self) -> bool { self.m.can_search_home() }
     pub(super) fn search_home(&mut self) -> Result<(), MountError> { self.m.search_home() }
     pub(super) fn set_goto_speed(&mut self, x: f64) -> Result<(), MountError> { self.m.set_goto_speed(x) }

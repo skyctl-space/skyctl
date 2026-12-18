@@ -86,6 +86,12 @@ pub enum Command {
     MountHome { switched_on_at_home: bool },
     /// Finds the mount's mechanical zero with its homing sensors (iOptron `:MSH#`) and makes it the new zero. Moves the mount.
     MountSearchHome,
+    /// Park (ADR 0074): the mount's own park, or a guarded Go to the box's park position and tracking off. Moves the mount.
+    MountPark,
+    /// Releases the parked state; nothing moves.
+    MountUnpark,
+    /// Where the mount points now becomes the park position; nothing moves.
+    MountSetParkPosition,
     /// Sync site and time, slew to the target's current position, then switch tracking on at the target's rate. Moves the mount.
     /// `target`: "sun" (the default) or a body id (moon, mercury, venus, mars, jupiter, saturn, uranus, neptune). Below the horizon only with `allow_below_horizon`.
     MountGoto { target: String, allow_unsynced_clock: bool, allow_below_horizon: bool },

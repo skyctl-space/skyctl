@@ -429,6 +429,27 @@
  },
  {
   "method": "POST",
+  "path": "/api/mount/park",
+  "tag": "moves",
+  "summary": "Parks the mount (needs confirm): it goes to its park position and stops tracking.",
+  "description": "Mount: park (ADR 0074; not Send home). Body: `{\"confirm\":true}`. A mount with its own park (`status.mount.park_info.kind` is `mount`, the ZWO mounts) is sent home and then told to park; any other mount (`box`) goes to the position set with `PUT /api/mount/park-position` and has its tracking switched off. Refused with a capture or another move running, when the position is in a forbidden zone of the optical setup or near the Sun, with `box` and no position set, or in altazimuth mode. `status.mount.park` goes `parking` then `parked` (back to `unparked` with `status.error` if it failed); `POST /api/mount/stop` gives it up. Already parked: `{\"already\":true}`"
+ },
+ {
+  "method": "POST",
+  "path": "/api/mount/unpark",
+  "tag": "moves",
+  "summary": "Releases the parked state (needs confirm); nothing moves, moves are accepted again.",
+  "description": "Mount: unpark. Body: `{\"confirm\":true}`. Nothing moves and tracking stays off. While a park runs it is refused (stop it first). A mount parked by itself that SkyCtl has no unpark command for is unparked with its own app or hand controller"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/mount/park-position",
+  "tag": "moves",
+  "summary": "Makes where the mount points now the park position (needs confirm).",
+  "description": "Mount: set the park position. Body: `{\"confirm\":true}`. Nothing moves. The mount's own park position where it has one (a ZWO mount keeps one and may refuse before it has been homed), and the box's record of it. Refused with no site, while parked or moving, or in a forbidden zone of the optical setup"
+ },
+ {
+  "method": "POST",
   "path": "/api/mount/goto-sun",
   "tag": "moves",
   "summary": "Slews the mount to the Sun (or the profile's target).",
@@ -797,6 +818,13 @@
   "tag": "settings",
   "summary": "Guiding: params",
   "description": "Guiding: params. Body: `{\"window_s\",\"deadband_px\",\"gain\",\"speed\",\"fast_speed\",\"fast_above_px\"}` (all required; window 2 to 60, dead band 0 to 30, gain 0.05 to 1, speeds 0.1 to 0.9, fast above 2 to 200; optional `pause_while_recording`: bool, default false, kept when left out: hold the routine corrections while frames are being captured, send them between bursts)"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/guiding/aggressiveness",
+  "tag": "settings",
+  "summary": "Guiding: one Aggressiveness setting",
+  "description": "Guiding: one Aggressiveness setting. Body: `{\"level\": 0..100}` (0 gentle, for wind and poor seeing; 100 firm). Sets the averaging window, dead band, gain and fast-correction threshold together by a fixed mapping (the Moon profile has its own, whose firm end is the Moon preset); the speeds and the pause switch are kept; a running guider uses the numbers at its next judgement. Answers with the numbers set."
  },
  {
   "method": "PUT",

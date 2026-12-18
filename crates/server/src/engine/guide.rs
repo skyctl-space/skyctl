@@ -74,6 +74,8 @@ pub(super) trait GuideAlgorithm {
     /// What the guider did by itself, for the journal (taken once).
     fn take_boosts(&mut self) -> Vec<skyctl_tracking::guiding::GuideBoost>;
     fn take_backoffs(&mut self) -> Vec<skyctl_tracking::guiding::GuideBackoff>;
+    /// New tuning while guiding; the next judgement uses it.
+    fn set_params(&mut self, params: GuideParams);
 }
 
 /// The solar guider behind the trait: every method is the call the engine made on `skyctl_tracking::Guider`.
@@ -99,6 +101,7 @@ impl GuideAlgorithm for SolarGuider {
     fn pulse_remaining(&self, now: Instant) -> Option<Duration> { self.0.pulse_remaining(now) }
     fn take_boosts(&mut self) -> Vec<skyctl_tracking::guiding::GuideBoost> { self.0.take_boosts() }
     fn take_backoffs(&mut self) -> Vec<skyctl_tracking::guiding::GuideBackoff> { self.0.take_backoffs() }
+    fn set_params(&mut self, params: GuideParams) { self.0.set_params(params) }
 }
 
 pub(super) enum GuideState {
@@ -111,13 +114,17 @@ pub(super) enum GuideState {
 pub(super) const PLANET_DEADBAND_ARCSEC: f64 = 1.5;
 
 impl Engine {
-    /// Starts a calibration; with only a short arc of the Sun's edge in view it says the result will be poorer (a warning, not a refusal).
+    /// Starts a calibration; with only a short arc of the Sun's or Moon's edge in view it says the result will be poorer (a warning, not a refusal).
     pub(super) fn begin_calibration(&mut self) {
         let short_arc = self.out.status.sun.as_ref().is_some_and(|s| s.partial && s.radius_from_optics == Some(true));
         let partial = self.out.status.sun.as_ref().is_some_and(|s| s.partial);
         self.event("calibration_started", json!({ "partial": partial, "short_arc": short_arc, "quality": self.guide_quality(), "mount": self.guide_mount_context() }));
         if short_arc {
-            self.notice_key("warning", "notice.calibrating_with_only_part_of_the", &[]);
+            if self.profile == Profile::Moon {
+                self.notice_key("warning", "notice.calibrating_with_only_part_of_the_moon", &[]);
+            } else {
+                self.notice_key("warning", "notice.calibrating_with_only_part_of_the", &[]);
+            }
         }
         self.guide.state = GuideState::Calibrating(self.new_calibrator());
         self.guide.cal_fed = self.now();
@@ -158,7 +165,9 @@ impl Engine {
         let min_dim = w.min(h);
         // a Sun (or Moon) disc is larger than the frame: the edge is not where the target is lost, and a partial disc has its centre only estimated
         let margin = if self.profile.is_sun() { 0.0 } else if self.profile == Profile::Planet { radius.map_or(0.08 * min_dim, |r| (r * 1.15).clamp(0.08 * min_dim, 0.3 * min_dim)) } else { 0.08 * min_dim };
-        Calibrator::for_field(CalField { width: w, height: h, radius, px_per_sec_1x, edge_margin: margin })
+        let mut c = Calibrator::for_field(CalField { width: w, height: h, radius, px_per_sec_1x, edge_margin: margin });
+        c.moon = self.profile == Profile::Moon;
+        c
     }
 
     /// Feeds the one Sun model with a measurement (or `None`) and publishes its estimate. A cloud, a shadow or an eclipse makes

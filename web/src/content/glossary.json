@@ -135,6 +135,16 @@
     "short": "Small corrections from the app that cancel the slow drift left after the mount tracks. It never chases the seeing."
   },
   {
+    "id": "aggressiveness",
+    "term": "Aggressiveness",
+    "short": "How hard the guider chases the measured position. Gentle averages longer and ignores small jumps (wind, seeing); firm corrects sooner and smaller errors."
+  },
+  {
+    "id": "axes-apart",
+    "term": "Axes apart",
+    "short": "The angle between the two mount directions in the picture; RA and Dec are at right angles, so about 90 is a good calibration. Green is 80 to 100, amber 65 to 80 or 100 to 115 (accepted, poorer), red outside (refused). The two axis speeds should also be about equal."
+  },
+  {
     "id": "dead-band",
     "term": "Dead band",
     "short": "A small error the guider ignores, so it does not chase the seeing."

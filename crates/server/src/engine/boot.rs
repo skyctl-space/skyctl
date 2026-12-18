@@ -247,6 +247,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             exposure_astrometry: None,
             measured_scale: None,
         },
+        park: Default::default(),
         goto: GotoUnit {
             state: None,
             last_point: None,

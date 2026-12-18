@@ -59,7 +59,7 @@ Calibrate, hold position, meridian flips and what happens when the target is los
 
 1. **Start tracking.** Pick what to follow (the whole disc, a partial disc or a feature) and press Start tracking. Calibrate and Hold position appear once it is running.
 2. **Calibrate.** The mount nudges the picture so the app learns which way each axis moves. Do it once per session and after a meridian flip.
-3. **Hold position.** Now the app corrects slow drift only. It averages out the seeing and does not chase it (hold position (guiding)).
+3. **Hold position.** Now the app corrects slow drift only. It averages out the seeing and does not chase it (hold position (guiding)). In wind, slide Aggressiveness towards Gentle.
 4. **Guiding settings.** The dead band and the strength of the pulses are here. The defaults suit most nights.
 5. **Meridian flip.** At the mount's limit the app can flip it, recalibrate and carry on. The meridian is where the target crosses from east to west.
 6. **When the target is lost.** Cloud or darkness is called lost within seconds, guiding pauses and the status bar says so. It resumes when the target returns.
