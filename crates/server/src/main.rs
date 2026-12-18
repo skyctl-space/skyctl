@@ -42,6 +42,7 @@ mod ratemeter;
 mod msg;
 mod preview;
 mod security;
+mod shutdown;
 mod seqplan;
 mod boxinfo;
 mod boxtime;
@@ -181,10 +182,8 @@ async fn run() -> std::io::Result<()> {
     opts.sky.preload();
     opts.skyview_dirs = skyview::default_dirs(&state_dir);
     let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts, access }, args.web_dir);
-    let shutdown = async {
-        let _ = tokio::signal::ctrl_c().await;
-        log::info!("shutting down");
-    };
+    // SIGTERM (systemctl stop and restart, apt) and Ctrl-C end the same way: the engine's shutdown() runs once the servers are down
+    let shutdown = shutdown::wait_then_log(shutdown::signal());
     let bound = listen::bind(args.bind.as_deref()).await?;
     if let Some(why) = &bound.fallback {
         log::warn!("{why}");
@@ -241,8 +240,27 @@ async fn run() -> std::io::Result<()> {
         servers.spawn(listen::serve(l, app.clone().layer(axum::middleware::from_fn(remote::mark_remote)), stop_rx.clone()));
     }
     drop(app);
-    while let Some(r) = servers.join_next().await {
-        r??;
+    // after the signal the servers get 5 s to finish their requests; a page that holds a status stream open would otherwise keep them
+    // (and the engine's shutdown() behind them) waiting until systemd gives up at TimeoutStopSec and kills the process
+    let mut stopped = stop_rx.clone();
+    let late = async move {
+        let _ = stopped.wait_for(|s| *s).await;
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    };
+    tokio::pin!(late);
+    loop {
+        tokio::select! {
+            r = servers.join_next() => match r {
+                Some(r) => r??,
+                None => break,
+            },
+            _ = &mut late => {
+                log::warn!("connections still open 5 s after the stop signal: closing them");
+                servers.abort_all();
+                while servers.join_next().await.is_some() {}
+                break;
+            }
+        }
     }
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
