@@ -800,6 +800,13 @@
  },
  {
   "method": "PUT",
+  "path": "/api/guiding/aggressiveness",
+  "tag": "settings",
+  "summary": "Guiding: one Aggressiveness setting",
+  "description": "Guiding: one Aggressiveness setting. Body: `{\"level\": 0..100}` (0 gentle, for wind and poor seeing; 100 firm). Sets the averaging window, dead band, gain and fast-correction threshold together by a fixed mapping (the Moon profile has its own, whose firm end is the Moon preset); the speeds and the pause switch are kept; a running guider uses the numbers at its next judgement. Answers with the numbers set."
+ },
+ {
+  "method": "PUT",
   "path": "/api/coronagraph",
   "tag": "settings",
   "summary": "Coronagraph: set",

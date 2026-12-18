@@ -391,6 +391,12 @@ impl Guider {
         Guider { target, cal, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, scatter_held: false, budget: None, boost: [1.0; 2], capped_run: [0; 2], capped_sign: [0.0; 2], free_run: [0; 2], boosts: vec![], divergences: VecDeque::new(), backoff_until: None, caution_left: 0, dec_boost_locked: false, backoffs: vec![], last_dir: [0.0; 2], reversal_seen: [false; 2], last_pulse: [None; 2], responses: [VecDeque::new(), VecDeque::new()] }
     }
 
+    /// New tuning while guiding (the Aggressiveness slider, the Save button): the next judgement uses it. The window, dead band, gain and
+    /// speeds are read from `params` at every judgement, so nothing else needs resetting; the samples already collected stay.
+    pub fn set_params(&mut self, params: GuideParams) {
+        self.params = params;
+    }
+
     /// The error kept growing after corrections, three judgements in a row: the guider should stop, the mount is not doing what the calibration says.
     pub fn diverged(&self) -> bool {
         self.diverged
@@ -2003,6 +2009,32 @@ mod tests {
             if t > 100.0 { let e = (w.pos - target).len(); sq += e * e; n += 1; worst = worst.max(e); }
         }
         MoonRun { rms: (sq / n as f64).sqrt(), worst, pulses, cloud_pulses, diverged }
+    }
+
+    /// The Aggressiveness setting on the same noisy anchor (the Sun-side numbers, no Moon preset): the gentle end damps the noise, the
+    /// firm end chases it. 900 s, seeded noise (run with `--nocapture`).
+    #[test]
+    fn gentle_damps_a_noisy_measurement_better_than_firm() {
+        use crate::aggressiveness::{Baseline, WIND_PRESET_LEVEL};
+        let at = |l: f64| GuideParams::default().with_aggressiveness(l, Baseline::Standard);
+        let (gentle, windy, firm) = (moon_run(Some(at(0.0)), 900.0), moon_run(Some(at(WIND_PRESET_LEVEL)), 900.0), moon_run(Some(at(100.0)), 900.0));
+        eprintln!("gentle : rms {:5.1} px  worst {:5.1} px  {} pulses", gentle.rms, gentle.worst, gentle.pulses);
+        eprintln!("windy  : rms {:5.1} px  worst {:5.1} px  {} pulses", windy.rms, windy.worst, windy.pulses);
+        eprintln!("firm   : rms {:5.1} px  worst {:5.1} px  {} pulses", firm.rms, firm.worst, firm.pulses);
+        assert!(gentle.pulses * 2 <= firm.pulses, "{} pulses gentle against {} firm", gentle.pulses, firm.pulses);
+        assert!(windy.pulses < firm.pulses);
+        assert!(gentle.rms < firm.rms && gentle.worst < firm.worst, "gentle {:.1}/{:.1} px, firm {:.1}/{:.1} px (rms/worst)", gentle.rms, gentle.worst, firm.rms, firm.worst);
+        assert!(!gentle.diverged);
+    }
+
+    /// Gentle still corrects a real drift: it is slower, not deaf (the Moon scenario with a real offset of 70 px and a drift of 0.08 px/s).
+    #[test]
+    fn gentle_still_corrects_a_real_offset() {
+        use crate::aggressiveness::Baseline;
+        let none = moon_run_in(None, 900.0, 0.08, Vec2::new(70.0, 0.0));
+        let gentle = moon_run_in(Some(GuideParams::default().with_aggressiveness(0.0, Baseline::Standard)), 900.0, 0.08, Vec2::new(70.0, 0.0));
+        eprintln!("none {:.1} gentle {:.1}", none.rms, gentle.rms);
+        assert!(gentle.rms < none.rms * 0.8, "gentle leaves {:.1} px, no guiding {:.1} px", gentle.rms, none.rms);
     }
 
     /// The owner's settings of that session (dead band 12 px, gain 0.5, speed 0.5, window 10 s, settle 8 s) on that scenario: the guider

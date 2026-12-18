@@ -74,6 +74,8 @@ pub(super) trait GuideAlgorithm {
     /// What the guider did by itself, for the journal (taken once).
     fn take_boosts(&mut self) -> Vec<skyctl_tracking::guiding::GuideBoost>;
     fn take_backoffs(&mut self) -> Vec<skyctl_tracking::guiding::GuideBackoff>;
+    /// New tuning while guiding; the next judgement uses it.
+    fn set_params(&mut self, params: GuideParams);
 }
 
 /// The solar guider behind the trait: every method is the call the engine made on `skyctl_tracking::Guider`.
@@ -99,6 +101,7 @@ impl GuideAlgorithm for SolarGuider {
     fn pulse_remaining(&self, now: Instant) -> Option<Duration> { self.0.pulse_remaining(now) }
     fn take_boosts(&mut self) -> Vec<skyctl_tracking::guiding::GuideBoost> { self.0.take_boosts() }
     fn take_backoffs(&mut self) -> Vec<skyctl_tracking::guiding::GuideBackoff> { self.0.take_backoffs() }
+    fn set_params(&mut self, params: GuideParams) { self.0.set_params(params) }
 }
 
 pub(super) enum GuideState {

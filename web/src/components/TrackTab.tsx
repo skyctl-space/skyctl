@@ -5,6 +5,7 @@ import { useHold } from '../hold'
 import { isSun, noun, profileOf, why } from '../profile'
 import { useSetting } from '../settings'
 import { GuideSettings } from './GuideSettings'
+import { Aggressiveness } from './Aggressiveness'
 import { t as tx, rich } from '../i18n'
 import { serverTime } from '../timeofday'
 
@@ -151,6 +152,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
               </div>
             )}
             {guiding && !!g?.pulses_forced && <div className="err" role="status" data-testid="pulse-forced">{tx('tracktab.a_correction_was_sent_during', { pulses_forced: g.pulses_forced, last_forced: serverTime(g.last_forced ?? '') })}</div>}
+            <Aggressiveness status={status} />
             {guiding ? (
               <button type="button" className="danger wide big" onClick={() => run(() => api('POST', '/guiding/stop'))}>{tx('tracktab.stop_guiding')}</button>
             ) : (

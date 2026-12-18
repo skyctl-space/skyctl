@@ -518,6 +518,9 @@ impl Engine {
         }
         self.guide.params = GuideParams { window: Duration::from_secs_f64(window_s), deadband_px, gain, speed, fast_speed, fast_above_px, ..self.guide.params };
         if let Some(p) = pause_while_recording { self.guide.pause_while_recording = p; }
+        // a running guider takes the new numbers at its next judgement (the profile's own tuning and the optics floors on top, as at its start)
+        let effective = self.effective_guide_params();
+        if let GuideState::Guiding(g) = &mut self.guide.state { g.set_params(effective); }
         self.event("guide_params_set", json!({ "pause_while_recording": self.guide.pause_while_recording }));
         crate::config::set(self.storage.config_file(), "guide", json!({ "window_s": window_s, "deadband_px": deadband_px, "gain": gain, "speed": speed, "fast_speed": fast_speed, "fast_above_px": fast_above_px, "pause_while_recording": self.guide.pause_while_recording }))?;
         Ok(json!({}))

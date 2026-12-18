@@ -10,6 +10,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Admin and device**
 :   The two roles on the box. An admin signs in with the password and can change the security settings. A device (a paired phone or tablet, or a token for a script) can do everything else but cannot change security. While the box has no password, everyone is an admin.
 
+**Aggressiveness**
+:   How hard the guider chases the measured position. Gentle averages longer and ignores small jumps (wind, seeing); firm corrects sooner and smaller errors.
+
 **Barlow**
 :   A lens that lengthens the focal length, for example 2x. The real factor grows with the distance behind it to the camera.
 

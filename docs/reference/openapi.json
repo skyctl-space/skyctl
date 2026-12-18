@@ -9298,6 +9298,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/guiding/aggressiveness": {
+      "put": {
+        "description": "Guiding: one Aggressiveness setting. Body: `{\"level\": 0..100}` (0 gentle, for wind and poor seeing; 100 firm). Sets the averaging window, dead band, gain and fast-correction threshold together by a fixed mapping (the Moon profile has its own, whose firm end is the Moon preset); the speeds and the pause switch are kept; a running guider uses the numbers at its next judgement. Answers with the numbers set.",
+        "operationId": "put_api_guiding_aggressiveness",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Guiding: one Aggressiveness setting",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/guiding/calibrate": {
       "post": {
         "description": "needs tracking + mount sky tracking",

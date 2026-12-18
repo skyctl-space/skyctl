@@ -135,6 +135,11 @@
     "short": "Small corrections from the app that cancel the slow drift left after the mount tracks. It never chases the seeing."
   },
   {
+    "id": "aggressiveness",
+    "term": "Aggressiveness",
+    "short": "How hard the guider chases the measured position. Gentle averages longer and ignores small jumps (wind, seeing); firm corrects sooner and smaller errors."
+  },
+  {
     "id": "dead-band",
     "term": "Dead band",
     "short": "A small error the guider ignores, so it does not chase the seeing."
