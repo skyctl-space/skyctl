@@ -233,6 +233,10 @@ pub fn canon_loose(p: &Path) -> PathBuf {
 impl Storage {
     /// Uses the saved choice in `config_file` if there is one, otherwise `default_dir`.
     pub fn load(config_file: PathBuf, default_dir: PathBuf) -> Storage {
+        // Tests only (compiled out of the real server): on macOS a path under /Volumes is read as a drive, and a drive's folder must exist, so a test whose
+        // TMPDIR is on an external disk made its data folder by hand or was refused ("storage not available: .../data does not exist").
+        #[cfg(all(test, not(target_os = "linux")))]
+        if default_dir.starts_with("/Volumes") { let _ = std::fs::create_dir_all(&default_dir); }
         let internal_dir = default_dir.clone();
         let saved = crate::config::read(&config_file).get("data_dir").and_then(|v| v.as_str()).map(PathBuf::from);
         let (dir, from_saved) = match saved {
