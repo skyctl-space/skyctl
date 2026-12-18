@@ -9,7 +9,7 @@
 #   scripts/local-ci.sh --list                # print the lanes this diff needs and stop
 #
 # Lanes: docs (the "Docs, translations and script checks" job: guide pages, i18n, HTML sinks, theme contrast, location hop, old name, script tests),
-#   fmt, clippy, rust (scripts/ci-rust-tests.sh --workspace, then the QHY tests, as the job "Unit tests"; the OpenAPI test is part of it),
+#   rust and scen (the two unit-test jobs of CI: everything else plus the QHY tests, and the engine scenarios; the OpenAPI test is in rust), fmt and clippy (--lint only),
 #   licences (scripts/check-licences.mjs, when the scope says so), web (npm ci, type-check, production build, lint), smoke (release server + stacker, scripts/smoke.sh), pw (the browser tests, in Colima, through
 #   scripts/local-playwright.sh), slow (the real-time eclipse simulations and the slow scenarios: CI runs them on pushes to main only, so only with --slow).
 # Not reproducible here: the arm64 and amd64 package builds and the install tests in Debian and Ubuntu containers (CI only; the amd64 containers are slow
@@ -19,12 +19,14 @@
 #   --base REF        diff against REF (default origin/main; the merge base, plus uncommitted and new files)
 #   --all             every lane, whatever the diff says (what a push to main does)
 #   --only LANE       run this lane (repeat for several); its prerequisites run too unless they passed in the last run
-#   --skip LANE       do not run this lane (repeat); fmt and clippy are not in CI: --skip fmt --skip clippy
+#   --skip LANE       do not run this lane (repeat)
 #   --rerun-failed    only the lanes that failed in the last run
 #   --jobs N          host lanes at a time (default 3); the browser tests run in Colima next to them
 #   --shards LIST     browser shards, comma separated (default 1,2,3,4)
 #   --slow            include the slow lane (what a push to main adds: the eclipse simulations, a few minutes)
 #   --watch-ci PR     show the checks of this pull request (gh pr checks) while the lanes run, to compare a CI failure with the local result
+#   --lint            include fmt and clippy (not in CI, and main is not clean under them today)
+#   --ci-risks        print which CI lanes could run less often, with what each catches (for the owner to decide), and stop
 #   --list            print the lanes and stop
 #   -h, --help
 #
@@ -45,6 +47,7 @@ STATE_DIR="${SKYCTL_LOCALCI_STATE_DIR:-$LOCAL/local-ci}"
 [ -z "${CARGO_HOME:-}" ] && [ -d "$LOCAL/cargo" ] && export CARGO_HOME="$LOCAL/cargo"
 [ -z "${RUSTUP_HOME:-}" ] && [ -d "$LOCAL/rustup" ] && export RUSTUP_HOME="$LOCAL/rustup"
 [ -d "${CARGO_HOME:-$HOME/.cargo}/bin" ] && PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+for z in "$LOCAL"/zig/*/; do [ -x "${z}zig" ] && ! command -v zig >/dev/null 2>&1 && PATH="${z%/}:$PATH"; done
 export PATH
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$LOCAL/target-localci}"
 export npm_config_cache="${npm_config_cache:-$LOCAL/npm-cache}"
@@ -54,7 +57,7 @@ export SKYCTL_PW_TARGET_DIR="${SKYCTL_PW_TARGET_DIR:-$CARGO_TARGET_DIR}"
 export COLIMA_HOME="${COLIMA_HOME:-$LOCAL/colima-home}"
 export CARGO_TERM_COLOR=never
 
-BASE=origin/main; ALL=0; ONLY=(); SKIP=(); RERUN=0; JOBS=3; SHARDS="1,2,3,4"; SLOW=0; WATCH=""; LISTONLY=0
+BASE=origin/main; ALL=0; ONLY=(); SKIP=(); RERUN=0; JOBS=3; SHARDS="1,2,3,4"; SLOW=0; LINT=0; RISKS=0; WATCH=""; LISTONLY=0
 FILES_FROM=""   # test hook: read the changed files from this file instead of git
 die() { printf 'local-ci: %s\n' "$*" >&2; exit 2; }
 while [ $# -gt 0 ]; do
@@ -67,6 +70,8 @@ while [ $# -gt 0 ]; do
     --jobs) JOBS="${2:?}"; shift ;;
     --shards) SHARDS="${2:?}"; shift ;;
     --slow) SLOW=1 ;;
+    --lint) LINT=1 ;;
+    --ci-risks) RISKS=1 ;;
     --watch-ci) WATCH="${2:?}"; shift ;;
     --list) LISTONLY=1 ;;
     --files-from) FILES_FROM="${2:?}"; shift ;;
@@ -77,7 +82,7 @@ while [ $# -gt 0 ]; do
 done
 case "$JOBS" in ''|*[!0-9]*|0) die "--jobs needs a number of 1 or more" ;; esac
 
-ALLLANES="docs licences fmt clippy rust web smoke pw slow"
+ALLLANES="docs licences fmt clippy rust scen web smoke pw slow"
 dep_of() { case "$1" in smoke|pw|slow) echo web ;; *) echo "" ;; esac; }
 in_list() { local x="$1"; shift; for i in "$@"; do [ "$i" = "$x" ] && return 0; done; return 1; }
 for l in ${ONLY[@]+"${ONLY[@]}"} ${SKIP[@]+"${SKIP[@]}"}; do in_list "$l" $ALLLANES || die "no lane named $l (lanes: $ALLLANES)"; done
@@ -87,7 +92,7 @@ if [ -n "$FILES_FROM" ]; then
   changed="$(cat "$FILES_FROM")"
 else
   mb="$(git merge-base "$BASE" HEAD 2>/dev/null)" || die "no $BASE: run  git fetch origin  first (or pass --base)"
-  changed="$( { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | sort -u)"
+  changed="$( { git diff --name-only "$mb"; git ls-files --others --exclude-standard | grep -v '__pycache__/'; } | sort -u)"
 fi
 scope="$(printf '%s\n' "$changed" | "$here/ci-scope.sh")"
 sget() { printf '%s\n' "$scope" | sed -n "s/^$1=//p"; }
@@ -107,7 +112,8 @@ elif [ "$RERUN" = 1 ]; then
   [ ${#wanted[@]} -gt 0 ] || { echo "local-ci: nothing failed in the last run."; exit 0; }
 else
   add docs
-  [ "$S_RUST" = true ] && { add fmt; add clippy; add rust; }
+  [ "$S_RUST" = true ] && { add rust; add scen; }
+  [ "$S_RUST" = true ] && [ "$LINT" = 1 ] && { add fmt; add clippy; }
   [ "$S_APP" = true ] && { add web; add smoke; add pw; }
   [ "$S_LIC" = true ] && add licences
   [ "$SLOW" = 1 ] && [ "$S_RUST" = true ] && add slow
@@ -133,6 +139,18 @@ if [ "$LISTONLY" = 1 ]; then
   [ "$S_PACK" = true ] && echo "note: the package builds and install tests are CI only"
   exit 0
 fi
+if [ "$RISKS" = 1 ]; then cat <<'RISKS'
+CI lanes that could run less often (proposals for the owner to decide; nothing here changes ci.yml):
+  slow (eclipse simulations, flip-search scenarios)  already main only.     Catches: tracking and guiding regressions over a simulated eclipse.
+  packages arm64 + amd64 build   could be main and tags only.               Catches: a Cargo, vendor or packaging change that breaks the .deb. A pull request that
+                                                                            touches none of those already skips them (ci-scope.sh `packaging`).
+  install tests (3 images)       could be main, tags and nightly.          Catches: postinst, polkit rules and a library that does not load on Debian 12 or Ubuntu.
+  browser tests, 4 shards        could be 2 shards on a pull request, 4 on main. Catches: UI regressions on phone and desktop; the shards are the longest jobs.
+  licences                       could be nightly.                         Catches: a dependency with a licence we may not ship; only a lockfile change can cause it.
+  quarantine                     could be nightly.                         Catches nothing that blocks; it only reports.
+  fmt, clippy                    not in CI; run here with --lint when the tree is clean.
+RISKS
+exit 0; fi
 [ -n "$ORDER" ] || { echo "local-ci: no lane to run."; exit 0; }
 
 # ---- the lanes ----
@@ -172,32 +190,54 @@ lane_clippy() { cargo clippy --workspace --all-targets -- -D warnings; }
 lane_rust() {
   export GITHUB_STEP_SUMMARY="$LOGS/rust.flaky"
   # CI's two unit jobs in one run; a pull request skips the slow scenarios
-  skip=(); [ "$SLOW" = 1 ] || skip=(--skip scenarios_flip_search --skip refusals_do_not_depend_on_the_profile)
-  scripts/ci-rust-tests.sh --workspace -- ${skip[@]+"${skip[@]}"} || return 1
+  # on macOS one stress test fails whatever the load (skyapi fifty_clients..., a recording answers 503 to more work than it expects; passes on Linux CI)
+  local mac=(); [ "$(uname -s)" = Darwin ] && { mac=(--skip fifty_clients_asking_the_sky); echo "== skipping fifty_clients_asking_the_sky_do_not_delay_the_engine_or_the_frames on macOS (fails here, passes on CI)"; }
+  scripts/ci-rust-tests.sh --workspace -- --skip engine::scenarios ${mac[@]+"${mac[@]}"} || return 1
   cargo test -p skyctl-camera --features qhy || return 1
   cargo test -p skyctl-server --features qhy sdkcheck || return 1
   cargo test -p skyctl-server --features qhy --test qhy_server
 }
+lane_scen() {
+  export GITHUB_STEP_SUMMARY="$LOGS/scen.flaky"
+  skip=(); [ "$SLOW" = 1 ] || skip=(--skip scenarios_flip_search --skip refusals_do_not_depend_on_the_profile)
+  scripts/ci-rust-tests.sh -p skyctl-server -- engine::scenarios ${skip[@]+"${skip[@]}"}
+}
 lane_web() { ( cd web && npm ci --no-audit --no-fund && npm run build && npm run lint ); }
 lane_smoke() {
   cargo build --release -p skyctl-server -p skyctl-stack || return 1
-  rm -rf "$LOCAL/data-smoke-localci"
-  scripts/smoke.sh "$CARGO_TARGET_DIR/release/skyctl-server" "$LOCAL/data-smoke-localci" | tee "$LOGS/smoke.out" || return 1
-  grep -q "capture=idle/saved" "$LOGS/smoke.out"
+  # not under .local: on a Mac the server refuses to make its data folder on a mounted volume (/Volumes/...); the data is small and removed after
+  local d; d="$(mktemp -d "${TMPDIR:-/tmp}/skyctl-smoke.XXXXXX")"
+  scripts/smoke.sh "$CARGO_TARGET_DIR/release/skyctl-server" "$d/data" | tee "$LOGS/smoke.out"
+  local ok=1; grep -q "capture=idle/saved" "$LOGS/smoke.out" && ok=0
+  rm -rf "$d"; return $ok
 }
 lane_pw() {
   if ! docker info >/dev/null 2>&1; then
     echo "== Colima is stopped: starting it (it is never stopped by this script)"
     colima start --cpu 4 --memory 8 || return 1
   fi
-  local args=() s
   if [ -n "$PW_SPECS" ]; then
-    # shellcheck disable=SC2206
-    args=($PW_SPECS)
-  else
-    for s in $(echo "$SHARDS" | tr ',' ' '); do args+=(--shard "$s"); done
+    # shellcheck disable=SC2086
+    scripts/local-playwright.sh $PW_SPECS; return $?
   fi
-  scripts/local-playwright.sh "${args[@]}"
+  # the shards side by side, one container each (the browser tests use one worker, so shards scale until the CPUs of the VM are used). The first one
+  # builds or finds the server and installs the node modules; the others start when it reaches the web build, so that they never race on either.
+  local s first="" pids="" rc=0 n=0
+  for s in $(echo "$SHARDS" | tr ',' ' '); do
+    scripts/local-playwright.sh --shard "$s" > "$LOGS/pw-shard-$s.log" 2>&1 &
+    pids="$pids $!"; n=$((n + 1))
+    if [ -z "$first" ]; then
+      first=1
+      while ! grep -q "building the web app" "$LOGS/pw-shard-$s.log" 2>/dev/null && kill -0 "${pids##* }" 2>/dev/null; do sleep 2; done
+    fi
+  done
+  while [ "$(ls "$LOGS"/pw-shard-*.log 2>/dev/null | wc -l)" -gt 0 ] && [ -n "$(for p in $pids; do kill -0 "$p" 2>/dev/null && echo $p; done)" ]; do
+    for f in "$LOGS"/pw-shard-*.log; do printf '%s: %s\n' "$(basename "$f" .log)" "$(tail -n 1 "$f" | cut -c1-100)"; done | tail -n 8
+    sleep 20
+  done
+  for p in $pids; do wait "$p" || rc=1; done
+  for f in "$LOGS"/pw-shard-*.log; do echo "=== $(basename "$f" .log)"; grep -E "failed specs|PASSED|FAILED|flaky|Flaky|passed|failed" "$f" | tail -n 6; done
+  return $rc
 }
 lane_slow() {
   cargo test --release -p skyctl-server -- --ignored --test-threads=1 eclipse_whole eclipse_rehearsal eclipse_beads || return 1
@@ -295,27 +335,30 @@ done
 [ -n "$WATCHPID" ] && { kill "$WATCHPID" 2>/dev/null; [ -f "$LOGS/ci.watch" ] && cat "$LOGS/ci.watch"; }
 
 # ---- the table, the state, the exit status ----
-failed_pw_specs=""
+failed_pw_specs=""; sumsecs=0; wall=$(( $(date +%s) - T0 ))
 if [ "$(status_of pw)" = fail ]; then
-  failed_pw_specs="$(sed -n 's/.*run only these again:  scripts\/local-playwright.sh //p' "$(lf pw log)" | tail -1)"
+  failed_pw_specs="$(sed -n 's/.*run only these again:  scripts\/local-playwright.sh //p' "$LOGS"/pw-shard-*.log | tr ' ' '\n' | sort -u | tr '\n' ' ')"
 fi
 rc=0
 echo
-printf '%-9s %-8s %s\n' LANE RESULT TIME
+printf '%-9s %-8s %-8s %7s %6s\n' LANE RESULT TIME SECONDS SHARE
 for l in $ORDER; do
   s="$(status_of "$l")"; res="$s"; t="-"
   [ -f "$(lf "$l" t1)" ] && t="$(fmt_t $(( $(cat "$(lf "$l" t1)") - $(cat "$(lf "$l" t0)") )))"
   if [ "$s" = pass ]; then
     case "$l" in
       rust) [ -s "$LOGS/rust.flaky" ] && res="flaky" ;;
-      pw) grep -qiE '[0-9]+ flaky|Flaky browser tests' "$(lf pw log)" 2>/dev/null && res="flaky" ;;
+      scen) [ -s "$LOGS/scen.flaky" ] && res="flaky" ;;
+      pw) grep -qiE '[0-9]+ flaky|Flaky browser tests' "$LOGS"/pw-shard-*.log 2>/dev/null && res="flaky" ;;
     esac
   fi
   [ "$s" = fail ] || [ "$s" = skipped ] && rc=1
   [ "$res" = flaky ] && echo "  ($l: a test needed its retry: a bug to fix, see the log)" >/dev/null
-  printf '%-9s %-8s %s\n' "$l" "$res" "$t"
+  secs=0; [ -f "$(lf "$l" t1)" ] && secs=$(( $(cat "$(lf "$l" t1)") - $(cat "$(lf "$l" t0)") ))
+  sumsecs=$((sumsecs + secs))
+  printf '%-9s %-8s %-8s %7s %5s%%\n' "$l" "$res" "$t" "$secs" "$(( secs * 100 / (wall > 0 ? wall : 1) ))"
 done
-echo "total     -        $(fmt_t $(( $(date +%s) - T0 )))"
+echo "total     -        $(fmt_t "$wall")  (wall clock; the lanes added up take $(fmt_t $sumsecs), the rest ran side by side)"
 [ "$S_PACK" = true ] && echo "not run here: the package builds and the install tests (CI only)."
 [ "$S_RUST" = true ] && ! in_list slow $ORDER && echo "not run here: the slow lane (CI runs it on pushes to main only; add --slow)."
 [ -n "$failed_pw_specs" ] && echo "browser tests failed in: $failed_pw_specs   (--rerun-failed runs only these)"

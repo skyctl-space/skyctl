@@ -16,12 +16,13 @@ check() { local want="$1"; shift; local got; got="$(lanes "$@")"; [ "$got" = "$w
 check "docs"                                   docs/guide/index.md --
 check "docs"                                   scripts/local-ci.sh --
 check "docs web smoke pw"                      web/src/App.tsx --
-check "docs licences fmt clippy rust web smoke pw" Cargo.lock --
-check "docs fmt clippy rust web smoke pw"      crates/server/src/api.rs --
-check "docs fmt clippy rust web smoke pw slow" crates/server/src/api.rs -- --slow
+check "docs licences rust scen web smoke pw" Cargo.lock --
+check "docs rust scen web smoke pw"           crates/server/src/api.rs --
+check "docs fmt clippy rust scen web smoke pw" crates/server/src/api.rs -- --lint
+check "docs rust scen web smoke pw slow"      crates/server/src/api.rs -- --slow
 check "rust"                                   crates/server/src/api.rs -- --only rust
-check "docs fmt clippy rust web smoke pw"      docs/guide/index.md -- --all --skip licences --skip slow
-check "docs fmt clippy rust web smoke pw"      crates/server/src/api.rs -- --skip licences
+check "docs rust scen web smoke pw"           docs/guide/index.md -- --all --skip licences
+check "docs rust scen web smoke pw"           crates/server/src/api.rs -- --skip licences
 check "docs web smoke pw"                      web/src/App.tsx -- --skip fmt
 
 # --rerun-failed reads the state file of the branch
