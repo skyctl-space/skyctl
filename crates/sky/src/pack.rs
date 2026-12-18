@@ -147,6 +147,8 @@ pub struct PackObject {
     pub type_code: u8,
     /// The IAU abbreviation of the constellation ("And"), `None` when unknown.
     pub constellation: Option<&'static str>,
+    /// The opacity class of a dark nebula of Lynds' catalogue, 1 (lightest) to 6 (darkest); `None` for anything else or when unknown.
+    pub opacity: Option<u8>,
     /// The identifiers and names, the primary first; each cleaned and at most 64 characters.
     pub names: Vec<String>,
 }
@@ -199,7 +201,14 @@ impl Pack {
         let Some(of0) = obj_files.first() else {
             return Err(PackError::Missing("the manifest lists no objects file".into()));
         };
-        let objects = parse_objects(&read(of0)?)?;
+        // every file with the role `objects` (the base pack has two: OpenNGC's, and the dark nebulae and emission regions), in the manifest's order
+        let mut objects = parse_objects(&read(of0)?)?;
+        for f in &obj_files[1..] {
+            objects.extend(parse_objects(&read(f)?)?);
+        }
+        if objects.len() > MAX_OBJECTS as usize {
+            return Err(PackError::Bad(format!("the object files hold {} objects", objects.len())));
+        }
         let mut star_names = HashMap::new();
         if let Some(nf) = of("names").first() {
             star_names = parse_names(&read(nf)?)?;
@@ -277,6 +286,8 @@ pub fn parse_objects(b: &[u8]) -> Result<Vec<PackObject>, PackError> {
         let (ty, con) = (r[16], r[17]);
         let off = le32(r, 18).ok_or_else(short)? as usize;
         let len = le16(r, 22).ok_or_else(short)? as usize;
+        // the first spare field of the record (format section 7): the opacity class of a dark nebula, 0 unknown
+        let opacity = le16(r, 24).ok_or_else(short)?;
         let Some(text) = off.checked_add(len).and_then(|end| strings.get(off..end)) else { continue };
         let text = String::from_utf8_lossy(text);
         let names: Vec<String> = text
@@ -298,6 +309,7 @@ pub fn parse_objects(b: &[u8]) -> Result<Vec<PackObject>, PackError> {
             pa_deg: (pa != 0xFFFF).then_some(pa),
             type_code: if ty <= 13 { ty } else { 0 },
             constellation: CONSTELLATIONS.get(con as usize).copied(),
+            opacity: (1..=6).contains(&opacity).then_some(opacity as u8),
             names,
         });
     }

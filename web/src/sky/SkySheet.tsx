@@ -142,7 +142,7 @@ function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Stat
   const tz = status?.server_tz?.name
   const common = o.names.find((n) => n !== o.name) ?? ''
   const size = sizeText(o)
-  const meta = [kindWord(o.kind), size, o.constellation, o.mag != null ? t('sky.card.mag', { mag: num(o.mag, 1) }) : null].filter((x): x is string => !!x)
+  const meta = [kindWord(o.kind), size, o.constellation, o.mag != null ? t('sky.card.mag', { mag: num(o.mag, 1) }) : null, o.opacity != null ? t('sky.card.opacity', { n: o.opacity }) : null].filter((x): x is string => !!x)
   let verdict: string[] = []
   if (v) {
     verdict = v.state === 'never_rises' ? [t('sky.verdict.never_rises')]

@@ -15,7 +15,11 @@
 //! `sky.tonight.moon_near`: the Moon is up and within 30 degrees of the object at its best time) or null.
 //!
 //! **The ranking** of the general list: whole half hours of darkness above the limit first (more is better), then the brighter, then the higher at its
-//! best, then the id. A list's items keep the list's order.
+//! best, then the larger, then the id. A list's items keep the list's order. An object with no magnitude (a dark cloud of Lynds' catalogue, an RCW emission
+//! region) comes after those that have one within its half-hour block and is ranked by its height and then its size, never by a brightness it does not
+//! have; a `max_mag` limit leaves such objects out (they have no magnitude to compare). **Once each:** an object that carries a Caldwell number another
+//! catalogue object has as its own designation (NGC 869 and NGC 884 are the Double Cluster, "C 14") is left out of the general list, the Caldwell object
+//! stands for them.
 //!
 //! **Never trust a list.** An item is a reference: `dso:`, `star:` and `body:` resolve through the catalogue (a reference that does not is marked
 //! `resolved: false`, never guessed), `user:` through the store's memory by a parsed UUID, and its stored position is the only position used.
@@ -328,6 +332,9 @@ fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask) -> Result<Value, SkyE
         if !wanted(o, &a.types) || a.max_mag.is_some_and(|m| o.mag.is_none_or(|v| v > m)) {
             continue;
         }
+        if o.source == Source::Catalogue && cat.caldwell_twin(o).is_some() {
+            continue;
+        }
         let (Some(target), Some(dec)) = (target_of(o), o.dec_deg) else { continue };
         if !reach(dec) {
             continue;
@@ -343,6 +350,7 @@ fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask) -> Result<Value, SkyE
             .total_cmp(&half_hours(&x.0))
             .then_with(|| x.1.mag.unwrap_or(99.0).total_cmp(&y.1.mag.unwrap_or(99.0)))
             .then_with(|| y.0.best.map_or(-99.0, |b| b.1).total_cmp(&x.0.best.map_or(-99.0, |b| b.1)))
+            .then_with(|| y.1.major_arcmin.unwrap_or(0.0).total_cmp(&x.1.major_arcmin.unwrap_or(0.0)))
             .then_with(|| x.1.id.cmp(&y.1.id))
     });
     let total = found.len();
@@ -722,6 +730,35 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&r.dir);
         let _ = std::fs::remove_dir_all(&r2.dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_double_cluster_is_listed_once_and_objects_with_no_magnitude_rank_by_height_then_size() {
+        let r = rig("nomag");
+        let q = "/api/sky/tonight?lat=0&lon=0&date=2026-01-15&min_alt_deg=20&min_hours=0.5&limit=200";
+        let (s, _, a) = get(&r.app, q).await;
+        assert_eq!(s, StatusCode::OK, "{a}");
+        let objs = a["objects"].as_array().unwrap();
+        let ids: Vec<&str> = objs.iter().map(|o| o["id"].as_str().unwrap()).collect();
+        assert!(ids.contains(&"dso:C 14"), "the Caldwell object stands for the cluster: {ids:?}");
+        assert!(!ids.contains(&"dso:NGC 869") && !ids.contains(&"dso:NGC 884"), "once, not three times: {ids:?}");
+        // the cards still open the two clusters (Tonight leaves them out of its list, nothing more)
+        let (s, _, c) = get(&r.app, "/api/sky/objects/dso:NGC%20869").await;
+        assert_eq!(s, StatusCode::OK, "{c}");
+        // an object with no magnitude comes after those with one in its block, and among themselves by height, then size
+        assert!(ids.contains(&"dso:LDN 1622") && ids.contains(&"dso:RCW 38"), "{ids:?}");
+        let key = |o: &Value| ((o["hours_above"].as_f64().unwrap() * 2.0).floor(), o["mag"].as_f64().unwrap_or(99.0));
+        for w in objs.windows(2) {
+            let (x, y) = (key(&w[0]), key(&w[1]));
+            assert!(x.0 > y.0 || (x.0 == y.0 && x.1 <= y.1), "ranked: {} then {}", w[0]["id"], w[1]["id"]);
+            if x == y && w[0]["mag"].is_null() {
+                assert!(w[0]["max_alt_deg"].as_f64() >= w[1]["max_alt_deg"].as_f64(), "no magnitude: higher first, {} then {}", w[0]["id"], w[1]["id"]);
+            }
+        }
+        // a magnitude limit leaves them out: they have none to compare
+        let (_, _, bright) = get(&r.app, &format!("{q}&max_mag=12")).await;
+        assert!(bright["objects"].as_array().unwrap().iter().all(|o| !o["mag"].is_null()), "{bright}");
+        let _ = std::fs::remove_dir_all(&r.dir);
     }
 
     fn make_list(sky: &Sky, items: &[&str]) -> String {

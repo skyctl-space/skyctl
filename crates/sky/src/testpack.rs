@@ -17,6 +17,19 @@ pub const OBJECTS: &[(&[&str], f64, f64, f64, u8, &str)] = &[
     (&["NGC 7000", "C 20", "North America Nebula"], 314.6833, 44.3167, 4.0, 7, "Cyg"),
     (&["NGC 6523", "M 8", "Lagoon Nebula"], 270.9208, -24.3867, 6.0, 7, "Sgr"),
     (&["IC 1396", "Elephant's Trunk Nebula"], 324.7, 57.5, 3.5, 5, "Cep"),
+    // the Double Cluster is Caldwell 14: OpenNGC has it as its own object and gives the two NGC clusters no number, the pack adds "C 14" to them
+    (&["C 14", "Double Cluster", "h & chi Persei"], 35.175, 57.1375, 3.7, 12, "Per"),
+    (&["NGC 869", "C 14"], 34.7417, 57.1333, 4.3, 4, "Per"),
+    (&["NGC 884", "C 14"], 35.5667, 57.1333, 4.4, 4, "Per"),
+];
+
+/// (names with the primary first, RA degrees, Dec degrees, size in arc-minutes (the circle's diameter), type code, opacity class): the second object file of
+/// the real pack (`objects-nebulae.svo`): Lynds' dark nebulae and the RCW emission regions have a size and no magnitude.
+pub const NEBULAE: &[(&[&str], f64, f64, f64, u8, u8)] = &[
+    (&["LDN 1622", "B 33x"], 88.62, 2.1, 23.6, 9, 6),
+    (&["LDN 1", "B 1"], 247.1, -16.0, 12.0, 9, 3),
+    (&["RCW 38", "Gum 22", "Gum 23", "NGC 9999"], 134.8, -47.5, 40.0, 7, 0),
+    (&["RCW 53", "NGC 3372"], 161.0, -59.7, 120.0, 7, 0),
 ];
 
 /// (Hipparcos number, proper name, Bayer name, RA degrees, Dec degrees, V magnitude)
@@ -31,6 +44,38 @@ fn ra_q(deg: f64) -> u32 {
 }
 fn dec_q(deg: f64) -> u32 {
     ((deg + 90.0) / 180.0 * 4_294_967_295.0).round() as u32
+}
+
+/// The second object file: no magnitude, a circle for a size, an opacity class where there is one.
+pub fn nebulae_file() -> Vec<u8> {
+    let mut strings = Vec::new();
+    let mut recs = Vec::new();
+    for (names, ra, dec, size, ty, opacity) in NEBULAE {
+        let text = names.join("\t");
+        let off = strings.len() as u32;
+        strings.extend_from_slice(text.as_bytes());
+        recs.extend_from_slice(&ra_q(*ra).to_le_bytes());
+        recs.extend_from_slice(&dec_q(*dec).to_le_bytes());
+        recs.extend_from_slice(&i16::MIN.to_le_bytes());
+        let tenths = ((size * 10.0).round() as u16).to_le_bytes();
+        recs.extend_from_slice(&tenths);
+        recs.extend_from_slice(&tenths);
+        recs.extend_from_slice(&0xFFFFu16.to_le_bytes());
+        recs.push(*ty);
+        recs.push(255);
+        recs.extend_from_slice(&off.to_le_bytes());
+        recs.extend_from_slice(&(text.len() as u16).to_le_bytes());
+        recs.extend_from_slice(&(*opacity as u16).to_le_bytes());
+        recs.extend_from_slice(&[0, 0]);
+    }
+    let mut out = b"SVOB".to_vec();
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&(NEBULAE.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(strings.len() as u32).to_le_bytes());
+    out.extend_from_slice(&recs);
+    out.extend_from_slice(&strings);
+    out
 }
 
 pub fn objects_file() -> Vec<u8> {
@@ -114,11 +159,12 @@ pub fn stars_file() -> Vec<u8> {
     out
 }
 
-/// Writes `manifest.json`, `objects.svo`, `names.svn` and `stars-L0.svs` into `dir` (created if missing).
+/// Writes `manifest.json`, `objects.svo`, `objects-nebulae.svo`, `names.svn` and `stars-L0.svs` into `dir` (created if missing).
 pub fn write_test_pack(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    let files: [(&str, &str, Vec<u8>, i64); 3] = [
+    let files: [(&str, &str, Vec<u8>, i64); 4] = [
         ("objects.svo", "objects", objects_file(), -1),
+        ("objects-nebulae.svo", "objects", nebulae_file(), -1),
         ("names.svn", "names", names_file(), -1),
         ("stars-L0.svs", "stars", stars_file(), 0),
     ];

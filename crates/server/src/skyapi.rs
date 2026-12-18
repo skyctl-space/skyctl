@@ -414,14 +414,19 @@ pub(crate) fn secs(v: f64) -> i64 {
 
 /// The object as the API shows it.
 fn object_json(o: &Object) -> Value {
-    json!({
+    let mut v = json!({
         "id": o.id, "name": o.name, "names": o.names, "kind": o.kind, "group": o.group(),
         "source": if o.source == skyctl_sky::catalogue::Source::User { "user" } else { "catalogue" },
         "epoch": o.ra_hours.map(|_| "j2000"),
         "ra_hours": o.ra_hours.map(|v| (v * 1e6).round() / 1e6), "dec_deg": o.dec_deg.map(|v| (v * 1e5).round() / 1e5),
         "mag": o.mag, "size_arcmin": match (o.major_arcmin, o.minor_arcmin) { (Some(a), b) => json!([a, b]), _ => Value::Null },
         "pa_deg": o.pa_deg, "constellation": o.constellation,
-    })
+    });
+    // a dark nebula of Lynds' catalogue has an opacity class (1 lightest to 6 darkest); the key is absent for every other object
+    if let (Some(q), Some(m)) = (o.opacity, v.as_object_mut()) {
+        m.insert("opacity".into(), q.into());
+    }
+    v
 }
 
 pub(crate) fn body_target(name: &str) -> Option<Target> {
@@ -887,6 +892,31 @@ mod tests {
             assert_eq!((s, v["key"].clone()), (StatusCode::BAD_REQUEST, json!(key)), "{uri} {v}");
         }
         assert_eq!(get(&r.app, &format!("/api/sky/objects?q={}", "a".repeat(64))).await.0, StatusCode::OK);
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn dark_nebulae_emission_regions_and_caldwell_numbers_are_found() {
+        let r = rig("nebulae");
+        let first = |q: &str| {
+            let app = r.app.clone();
+            let uri = format!("/api/sky/objects?q={}", q.replace(' ', "%20"));
+            async move { get(&app, &uri).await.2["objects"][0].clone() }
+        };
+        let l = first("LDN 1622").await;
+        assert_eq!((l["id"].clone(), l["kind"].clone(), l["mag"].clone(), l["opacity"].clone(), l["size_arcmin"].clone()), (json!("dso:LDN 1622"), json!("dark_nebula"), json!(null), json!(6), json!([23.6, 23.6])), "{l}");
+        let rcw = first("RCW 38").await;
+        assert_eq!((rcw["id"].clone(), rcw["kind"].clone(), rcw["mag"].clone()), (json!("dso:RCW 38"), json!("emission_nebula"), json!(null)), "{rcw}");
+        assert!(rcw.get("opacity").is_none(), "only a dark nebula has an opacity: {rcw}");
+        // the answer of any other object has no such key at all
+        assert!(first("m31").await.get("opacity").is_none());
+        for q in ["Caldwell 14", "C 14", "c14"] {
+            let (_, _, v) = get(&r.app, &format!("/api/sky/objects?q={}", q.replace(' ', "%20"))).await;
+            let ids: Vec<&str> = v["objects"].as_array().unwrap().iter().map(|o| o["id"].as_str().unwrap()).collect();
+            assert_eq!(ids, ["dso:C 14", "dso:NGC 869", "dso:NGC 884"], "{q}");
+        }
+        let (s, _, o) = get(&r.app, "/api/sky/objects/dso:LDN%201622").await;
+        assert_eq!((s, o["object"]["opacity"].clone()), (StatusCode::OK, json!(6)), "{o}");
         let _ = std::fs::remove_dir_all(&r.dir);
     }
 
