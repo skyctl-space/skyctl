@@ -578,6 +578,10 @@ pub async fn object(State(st): State<AppState>, Path(id): Path<String>, Query(q)
                 (Some(ra), Some(dec)) => Some(Target::fixed(ra, dec)),
                 _ => body_target(&obj.name),
             };
+            // a body's disc is the ephemeris's, for this time (and place, for the Moon); a catalogue object has its own size
+            if let Some(d) = target.and_then(|t| t.angular_diameter_arcsec(site, tt)) {
+                out["object"]["size_arcmin"] = json!([r3(d / 60.0), r3(d / 60.0)]);
+            }
             match (target, site) {
                 (Some(target), Some(site)) => {
                     out["visibility"] = visibility_json(target, site, tt, limit);
@@ -734,11 +738,16 @@ pub async fn framing(State(st): State<AppState>, Query(q): Query<HashMap<String,
         let (o, m) = optics_of(&s);
         (o, m, angle_of(&s))
     };
+    // a body by id is where the box's clock and site put it now (no site: it has no position to frame)
+    let body = id.as_deref().and_then(|i| i.strip_prefix("body:")).and_then(body_target);
+    let site = body.and_then(|_| Params(HashMap::new()).site(&st).ok());
+    let now = now_unix();
     // the object: by coordinates as given, by an id from the catalogue or the person's own objects on the sky's pool
     let obj: Result<Obj, SkyError> = match (id, coords) {
         (_, Some(c)) => Ok(c),
         (Some(id), None) => {
-            let key = format!("frameobj|{id}|u{}", if id.starts_with("user:") { sky.store.objects_rev() } else { 0 });
+            let when = body.map_or(String::new(), |_| format!("|{}|{}", (now / 60.0).floor(), site.map_or("-".to_string(), |s| format!("{:.2},{:.2}", s.lat_deg, s.lon_east_deg))));
+            let key = format!("frameobj|{id}|u{}{when}", if id.starts_with("user:") { sky.store.objects_rev() } else { 0 });
             let rec = recording(&st);
             sky.run(key, Duration::from_secs(300), rec, move |sky| {
                 let owned;
@@ -753,6 +762,11 @@ pub async fn framing(State(st): State<AppState>, Query(q): Query<HashMap<String,
                     held = sky.catalogue()?;
                     held.get(&id).ok_or(SkyError::NotFound)?
                 };
+                if let (Some(target), Some(site)) = (body, site) {
+                    let (ra, dec) = target.apparent(site, now);
+                    let d = target.angular_diameter_arcsec(Some(site), now).map(|d| d / 60.0);
+                    return Ok(json!([ra, dec, d, d, null]));
+                }
                 let (Some(ra), Some(dec)) = (o.ra_hours, o.dec_deg) else { return Err(bad("error.sky.framing_needs_position", &[])) };
                 Ok(json!([ra, dec, o.major_arcmin, o.minor_arcmin, o.pa_deg]))
             })
@@ -774,7 +788,7 @@ pub async fn framing(State(st): State<AppState>, Query(q): Query<HashMap<String,
     let angle_source = if angle_in.is_some() { "given" } else { setup_angle.word() };
     let judged = field.as_ref().and_then(|(_, f)| major.and_then(|m| fr::judge(m, f)));
     Json(json!({
-        "object": { "ra_hours": r6(ra), "dec_deg": r5(dec), "epoch": "j2000", "major_arcmin": major, "minor_arcmin": minor, "pa_deg": pa.map(|v| r3(v.rem_euclid(360.0))) },
+        "object": { "ra_hours": r6(ra), "dec_deg": r5(dec), "epoch": if body.is_some() { "date" } else { "j2000" }, "major_arcmin": major, "minor_arcmin": minor, "pa_deg": pa.map(|v| r3(v.rem_euclid(360.0))) },
         "field": field.as_ref().map(|(o, f)| json!({
             "width_deg": r3(f.width_deg), "height_deg": r3(f.height_deg), "diagonal_deg": r3(f.diagonal_deg), "scale_arcsec_px": (f.scale_arcsec_px * 1e4).round() / 1e4,
             "focal_mm": o.focal_mm, "pixel_um": o.pixel_um, "binning": o.binning, "frame_px": [o.width_px, o.height_px],
@@ -895,6 +909,11 @@ mod tests {
         assert_eq!((v["object"]["epoch"].clone(), v["object"]["ra_hours"].is_number()), (json!("date"), true));
         assert!(v["visibility"]["moon"]["separation_deg"].as_f64().unwrap() < 0.05);
         let (_, _, sun) = get(&r.app, &format!("/api/sky/objects/body%3ASun?{SITE}&{T}")).await;
+        // the discs come from the ephemeris: about half a degree
+        for (b, lo, hi) in [(&v, 29.0, 34.0), (&sun, 31.0, 33.0)] {
+            let d = b["object"]["size_arcmin"][0].as_f64().unwrap();
+            assert!((lo..hi).contains(&d) && b["object"]["size_arcmin"][1] == b["object"]["size_arcmin"][0], "{b}");
+        }
         assert!(sun["visibility"]["sun"]["separation_deg"].as_f64().unwrap() < 0.05);
         // a star
         assert_eq!(get(&r.app, &format!("/api/sky/objects/star%3A91262?{SITE}&{T}")).await.2["object"]["name"], "Vega");
@@ -995,6 +1014,19 @@ mod tests {
         let (s, _, v) = get(&r.app, &format!("/api/sky/framing?id={}", id.replace(' ', "%20"))).await;
         assert_eq!(s, StatusCode::OK, "{v}");
         assert!(v["object"]["ra_hours"].is_number(), "{v}");
+        // a body has no position without a site; with one it is framed with the ephemeris's size
+        assert_eq!(get(&r.app, "/api/sky/framing?id=body%3AMoon").await.0, StatusCode::BAD_REQUEST);
+        r.h.call(crate::engine::Command::SetSite { latitude: 51.5, longitude: 0.0 }).await.unwrap();
+        let t0 = Instant::now();
+        loop {
+            let (s, _, v) = get(&r.app, "/api/sky/framing?id=body%3AMoon").await;
+            if s == StatusCode::OK {
+                assert!((29.0..34.0).contains(&v["object"]["major_arcmin"].as_f64().unwrap()) && v["object"]["epoch"] == "date", "{v}");
+                break;
+            }
+            assert!(t0.elapsed().as_secs_f64() < 30.0 * crate::engine::test_slack(), "no frame: {v}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         // a camera and optics: the simulator's frame at 1000 mm
         r.h.call(crate::engine::Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
         r.h.call(crate::engine::Command::SetOptics { focal_length_mm: Some(1000.0), focal_multiplier: 1.0, pixel_size_um: Some(4.8), binning: 1 }).await.unwrap();
