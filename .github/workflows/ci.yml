@@ -124,6 +124,8 @@ jobs:
         run: scripts/ci/test-apt-retry.sh
       - name: The package's migration of the old default SKYCTL_BIND=0.0.0.0:8080 (ADR 0063, addendum)
         run: sh scripts/test-postinst-bind-migration.sh
+      - name: The first-install-only account switch and the polkit rules that follow the account (issue #511)
+        run: sh scripts/test-postinst-first-install.sh
       - name: The remote-access helper refuses every verb but its two and pins Tailscale's source to the supported systems (ADR 0069)
         run: sh scripts/test-skyctl-remote.sh
       - name: The skyview pin (the fetch script refuses placeholders, a changed file and a changed archive; the pin script writes a manifest from a release)
