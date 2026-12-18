@@ -127,12 +127,21 @@ function goReason(status: Status | null, vis: Visibility | null | undefined, nam
   return null
 }
 
+/** The size line of the card: arcseconds under one arcminute (the planets), and Saturn says that its rings are not in the number. */
+function sizeText(o: ObjectAnswer['object']): string | null {
+  if (!o.size_arcmin) return null
+  const [major, minor] = o.size_arcmin
+  if (o.id === 'body:Saturn') return t('sky.card.size_saturn', { size: num(major * 60, 1) })
+  if (major < 1) return t('sky.card.size_arcsec', { size: num(major * 60, 1) })
+  return minor != null && Math.abs(minor - major) > 0.05 ? t('sky.card.size_two', { major: num(major, 1), minor: num(minor, 1) }) : t('sky.card.size_one', { size: num(major, 1) })
+}
+
 function ObjectCard({ a, status, close, toAim }: { a: ObjectAnswer; status: Status | null; close: () => void; toAim: () => void }) {
   const scrollRef = useMoreBelow()
   const o = a.object, v = a.visibility
   const tz = status?.server_tz?.name
   const common = o.names.find((n) => n !== o.name) ?? ''
-  const size = o.size_arcmin ? (o.size_arcmin[1] != null && Math.abs(o.size_arcmin[1] - o.size_arcmin[0]) > 0.05 ? t('sky.card.size_two', { major: num(o.size_arcmin[0], 1), minor: num(o.size_arcmin[1], 1) }) : t('sky.card.size_one', { size: num(o.size_arcmin[0], 1) })) : null
+  const size = sizeText(o)
   const meta = [kindWord(o.kind), size, o.constellation, o.mag != null ? t('sky.card.mag', { mag: num(o.mag, 1) }) : null].filter((x): x is string => !!x)
   let verdict: string[] = []
   if (v) {

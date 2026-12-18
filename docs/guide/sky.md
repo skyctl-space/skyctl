@@ -14,7 +14,7 @@ Nothing found says so and what to try. When the box is working on other question
 
 ## The object card
 
-The card shows the name, what it is, its size and magnitude, and one line that says whether it is up now, how high and in which direction. Under it: when it is highest, when it sets (or rises) and how far the Moon is. Altitudes are **geometric**: the air bends light a little, so a real object looks slightly higher. Without a site set the card says so and offers **Open Site and clock**; Settings returns to the sheet with your object kept.
+The card shows the name, what it is, its size and magnitude, and one line that says whether it is up now, how high and in which direction. Under it: when it is highest, when it sets (or rises) and how far the Moon is. Altitudes are **geometric**: the air bends light a little, so a real object looks slightly higher. For the Sun, the Moon and the planets the size is that of the disc today, worked out from the distance (Saturn without its rings). Without a site set the card says so and offers **Open Site and clock**; Settings returns to the sheet with your object kept.
 
 ## Framing
 
