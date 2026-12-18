@@ -32,7 +32,7 @@ export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped'; m
 
 /** The search round the aim after a flip (while `flip.phase` is "searching"): the whole grid, the look the mount is at, and the numbers that make the grid. */
 export interface FlipSearch { look: number; of: number; step_deg: number; radius_deg: number; radius_deg_now: number | null; offsets: [number, number][] }
-export interface FlipStatus { phase: string; elapsed_s: number; detail: string; auto?: boolean; guiding_was_on?: boolean; search?: FlipSearch | null }
+export interface FlipStatus { can_pause_search?: boolean; phase: string; elapsed_s: number; detail: string; auto?: boolean; guiding_was_on?: boolean; search?: FlipSearch | null }
 /** The meridian flip of a night target as the plan reports it: its stages, in order, for the timeline. */
 export interface NightFlip { phase: 'armed' | 'not_armed' | 'running' | 'done' | 'failed'; stages: { at_unix: number; stage: string; message: string; message_key?: string; message_params?: Record<string, string> }[] }
 /** The dither so far: nudges made and skipped, where the mount was moved to from where the plan began (arcseconds of sky). */
@@ -99,6 +99,9 @@ export interface Status {
   solve?: { phase: 'solving' | 'solved' | 'failed' | 'cancelled'; message: string; message_key?: string; message_params?: Params; at_unix: number; seconds: number | null; limit_seconds?: number | null; stars: number | null; ra_hours: number | null; dec_deg: number | null; ra_j2000_hours: number | null; dec_j2000_deg: number | null; offset_arcmin: number | null; rotation_deg: number | null; scale_arcsec_px: number | null; synced: boolean; simulated: boolean } | null
   flip?: FlipStatus | null
   /** The flip asks the person what to do after a framing that was not reached (pixels off, across and down, and the seconds left before it goes on by itself). */
+  /** The flip stopped and waits for the person (ADR 0079): why, since when, the tracking deadline before the turn-over, and the answers PUT /api/mount/flip/answer takes. */
+  flip_help?: { reason: 'search_failed' | 'paused_by_user' | 'not_turned_over' | 'link_lost' | 'cloud_wait'; since_unix: number; deadline_unix: number | null; actions: string[]; recording_paused: boolean } | null
+  flip_abortable?: boolean
   flip_ask?: { px: number; dx: number; dy: number; tolerance_px: number; remaining_s: number } | null
   sun_held?: boolean
   auto_flip?: { enabled: boolean; record_min: number; flip_min: number; stage: 'off' | 'waiting' | 'recorded' | 'flipping' | 'done' | 'late'; message: string; resume_pending: boolean; /** which meridian the flip follows, and the minutes to each (the mount's own and the Sun's); absent from an older server */ clock?: 'mount' | 'sun'; mount_min?: number | null; sun_min?: number | null }

@@ -132,6 +132,9 @@ function FlipCard({ status, tl, ring, onClose, dismiss }: { status: Status; tl: 
           <p>{ring ? tx('fliptimeline.put_the_body_where_the', { body }) : tx('fliptimeline.put_the_body_back_as', { body })}</p>
         </div>
       )}
+      {status.flip_help && (
+        <div className="flast" role="alert" data-testid="flip-help"><p><b>{tx(`fliptimeline.help_${status.flip_help.reason}`)}</b></p></div>
+      )}
       {status.flip_ask && (
         <div className="flast" role="alert" data-testid="flip-ask">
           <p><b>{tx('fliptimeline.ask_text', { body, px: Math.round(status.flip_ask.px), dx: signed(status.flip_ask.dx), dy: signed(status.flip_ask.dy), tolerance: Math.round(status.flip_ask.tolerance_px) })}</b></p>

@@ -125,7 +125,18 @@
     "name": null
   },
   "flip": null,
+  "flip_abortable": false,
   "flip_ask": null,
+  "flip_help": {
+    "actions": [
+      "resume",
+      "search_again",
+      "keep_waiting",
+      "abort"
+    ],
+    "reason": "search_failed",
+    "recording_paused": false
+  },
   "flip_rotation": {
     "active": true,
     "rotate_live": false,
@@ -277,6 +288,17 @@
         "summary": "the mount turned over (assumed: it was past its meridian, and the picture could "
       },
       "text": "Meridian flip: the search for the Sun took longer than 6 seconds (1 of 12 looks)"
+    },
+    {
+      "acked": false,
+      "at": "<clock>",
+      "id": "int",
+      "key": "notice.flip_needs_you",
+      "level": "warning",
+      "params": {
+        "reason": "search_failed"
+      },
+      "text": "Meridian flip: it needs you (search_failed). The recording is paused and guiding"
     }
   ],
   "occluder": null,

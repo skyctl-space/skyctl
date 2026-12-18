@@ -123,7 +123,7 @@ pub enum Command {
     /// hand, GoTo the recorded pointing and re-centre. Otherwise: record, GoTo (the mount turns over if it decides to), re-centre.
     StartFlip { record_only: bool, restore: bool },
     /// The answer to the question after a framing that was not reached: `resume` or `recentre` (ADR 0079).
-    FlipAnswer { answer: String },
+    FlipAnswer { answer: String, recording: Option<String> },
     /// Forget the stored flip jump of this mount and site.
     ClearFlipJump,
     /// Debugging: engine internals as JSON.

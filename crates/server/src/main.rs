@@ -34,7 +34,7 @@ mod occluder;
 #[cfg(test)]
 mod eclipse_tests;
 #[cfg(test)]
-mod flip_unattended_tests;
+mod scenarios_flip_search_unattended_tests;
 mod browse;
 mod downloads;
 mod dayfolders;

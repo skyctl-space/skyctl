@@ -125,7 +125,9 @@
     "name": null
   },
   "flip": null,
+  "flip_abortable": false,
   "flip_ask": null,
+  "flip_help": null,
   "flip_target": {
     "dec_deg": "float",
     "hour_angle_h": "float",

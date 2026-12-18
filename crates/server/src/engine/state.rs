@@ -265,8 +265,14 @@ pub(super) struct FlipUnit {
     pub(super) framing_limits: (Duration, Duration, f64),
     /// How long the search waits for light after a flip that began in the dark (cloud) before it asks the person (`FLIP_CLOUD_PATIENCE_S`).
     pub(super) cloud_patience: Duration,
-    /// Tests of the dark search switch the cloud wait off (their picture is dark because the Sun is out of the frame).
-    pub(super) cloud_gate: bool,
+    /// What the flip needs from the person after it could not go on (`flip_help`), until they answer.
+    pub(super) help: Option<FlipHelp>,
+    /// The person asked to pause the search: read by the answer command, which ends the search at once.
+    pub(super) search_total_override: Option<Duration>,
+    /// Why the last search ended (`total`, `dark`, `paused`, `link`), read by `finish_flip` to name the reason it needs the person.
+    pub(super) stop_kind: Option<&'static str>,
+    /// The person aborted the automatic flip: it does not start again for this crossing.
+    pub(super) aborted: bool,
 }
 
 pub(super) struct JumpLearn {
@@ -274,6 +280,14 @@ pub(super) struct JumpLearn {
     pub(super) from: crate::calstore::Side,
     pub(super) until: Instant,
     pub(super) steady_since: Option<Instant>,
+}
+
+/// The flip stopped and waits for the person (ADR 0079): why, since when, and the second the mount stops tracking if it did not turn over.
+pub(super) struct FlipHelp {
+    pub(super) reason: &'static str,
+    pub(super) since_unix: f64,
+    pub(super) deadline_unix: Option<f64>,
+    pub(super) turned: Option<bool>,
 }
 
 /// What waits after a flip that gave up on the target being in view: the framing to return to, and until when.

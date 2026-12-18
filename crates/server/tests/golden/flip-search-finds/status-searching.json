@@ -126,6 +126,7 @@
   },
   "flip": {
     "auto": false,
+    "can_pause_search": true,
     "detail": "step 3 of 12",
     "elapsed_s": "float",
     "error_px": null,
@@ -142,7 +143,9 @@
     "target_px": null,
     "waiting": null
   },
+  "flip_abortable": true,
   "flip_ask": null,
+  "flip_help": null,
   "flip_target": {
     "dec_deg": "float",
     "hour_angle_h": "float",

@@ -737,6 +737,20 @@ pub struct FlipAskStatus {
     pub allowed: Vec<&'static str>,
 }
 
+/// What the flip needs from the person (ADR 0079). The recording stays paused, guiding is off, the framing is kept.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct FlipHelpStatus {
+    /// `search_failed`, `paused_by_user`, `not_turned_over`, `link_lost` or `cloud_wait` (the search ended because the picture stayed dark).
+    pub reason: &'static str,
+    pub since_unix: f64,
+    /// When the mount stops tracking by itself (about 19 minutes past its meridian); only before the turn-over, else null.
+    pub deadline_unix: Option<f64>,
+    /// The answers `PUT /api/mount/flip/answer` takes now: `resume`, `search_again`, `keep_waiting` (looks again with the cloud patience), `flip_again`, `abort`.
+    pub actions: Vec<&'static str>,
+    /// What an abort may do with the paused recording: `leave_paused` or `end` (the body's `recording`).
+    pub recording_paused: bool,
+}
+
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct FlipStatus {
     pub phase: &'static str,
@@ -752,6 +766,8 @@ pub struct FlipStatus {
     /// Where the target is to be framed (picture pixels) and how far it is now (pixels, None while it is not in view), once the flip knows.
     pub target_px: Option<[f64; 2]>,
     pub error_px: Option<f64>,
+    /// True while the search is looking: `pause_search` ends it at once and goes to `flip_help`.
+    pub can_pause_search: bool,
     /// Set while the flip waits for the target without searching or moving the mount: why (`target_out_of_view`: the tracker has not had it for a
     /// while; `cloud`: the picture was dark when the flip began, so the search waits for the light) and the Unix second at which the wait ends and the
     /// flip asks for the person.
@@ -1079,6 +1095,10 @@ pub struct Status {
     pub flip: Option<FlipStatus>,
     /// Set while the flip waits for the owner after a framing that was not reached (ADR 0079): how far off and which way, and the seconds left.
     pub flip_ask: Option<FlipAskStatus>,
+    /// The flip stopped and waits for the person (ADR 0079); null otherwise. Answers: `PUT /api/mount/flip/answer`.
+    pub flip_help: Option<FlipHelpStatus>,
+    /// A flip is running or armed, so `PUT /api/mount/flip/answer` `{answer: "abort"}` does something.
+    pub flip_abortable: bool,
     pub auto_flip: AutoFlipStatus,
     /// Turning the picture over after a meridian flip (issue #81), its options and whether it is in effect now.
     pub flip_rotation: FlipRotationStatus,
@@ -1196,6 +1216,8 @@ impl Default for Status {
             solve: None,
             flip: None,
             flip_ask: None,
+            flip_help: None,
+            flip_abortable: false,
             auto_flip: AutoFlipStatus { enabled: false, record_min: 5.0, flip_min: 1.0, stage: "off", message: String::new(), clock: "sun", sun_min: None, mount_min: None, resume_pending: false },
             flip_rotation: FlipRotationStatus { rotate_recordings: false, rotate_live: false, active: false, flip_unix: None, turned_over_from: None },
             last_flip: None,

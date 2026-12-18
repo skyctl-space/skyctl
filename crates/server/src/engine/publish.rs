@@ -125,6 +125,11 @@ impl Engine {
         self.out.status.last_flip = self.flip.last_flip.clone();
         self.refresh_flip_jump();
         self.out.status.flip_ask = self.flip.ask.as_ref().map(|a| crate::status::FlipAskStatus { px: a.px, dx: a.dx, dy: a.dy, tolerance_px: self.flip.framing_limits.2, remaining_s: (self.flip.framing_limits.1.as_secs_f64() - a.since.elapsed().as_secs_f64()).max(0.0), deadline_unix: chrono::Utc::now().timestamp() as f64 + (self.flip.framing_limits.1.as_secs_f64() - a.since.elapsed().as_secs_f64()).max(0.0), reason: "framing_not_reached", allowed: vec!["resume", "recentre"] });
+        self.out.status.flip_help = self.flip.help.as_ref().map(|h| crate::status::FlipHelpStatus {
+            reason: h.reason, since_unix: h.since_unix, deadline_unix: h.deadline_unix, recording_paused: self.plan.paused.is_some(),
+            actions: if h.turned == Some(false) { vec!["flip_again", "resume", "abort"] } else { vec!["resume", "search_again", "keep_waiting", "abort"] },
+        });
+        self.out.status.flip_abortable = self.flip.state.is_some() || self.flip.auto.enabled && !self.flip.auto_done;
         let flip_stage = if !self.flip.auto.enabled { "off" } else if self.flip.state.is_some() { "flipping" } else if self.flip.auto_late { "late" } else if self.flip.auto_done { "done" } else if self.flip.auto_pre.is_some() { "recorded" } else { "waiting" };
         // The flip is decided by the MOUNT's own hour angle (`step_auto_flip`), so the timeline and the sentences follow it when it is known; with a Sun
         // larger than the frame, framed by its limb, the two clocks differ by minutes (2026-12-15: 2.8), and when they differ by more than one minute the

@@ -844,8 +844,8 @@
   "method": "PUT",
   "path": "/api/mount/flip/answer",
   "tag": "moves",
-  "summary": "Mount: answer the flip's question about a framing that was not reached",
-  "description": "Mount: answer the flip's question. Body: `{\"answer\":\"resume\"}` goes on now (guiding and the recording) at the best framing, `{\"answer\":\"recentre\"}` tries to bring the target back to its framing again. Refused while `status.flip_ask` is null. Without an answer the flip goes on by itself when `status.flip_ask.remaining_s` reaches 0 (60 s), with a warning notice that says how many pixels off and which way"
+  "summary": "Mount: answer the flip (its framing question, or what it needs from you), pause the search, or abort the flip",
+  "description": "Mount: answer the flip's question. Body: `{\"answer\":\"resume\"}` goes on now (guiding and the recording) at the best framing, `{\"answer\":\"recentre\"}` tries to bring the target back to its framing again. Refused while `status.flip_ask` is null. Without an answer the flip goes on by itself when `status.flip_ask.remaining_s` reaches 0 (60 s), with a warning notice that says how many pixels off and which way Also, while `status.flip_help` is set: `resume`, `search_again`, `keep_waiting`, `flip_again`; `pause_search` while `status.flip.can_pause_search`; `abort` (optional `recording`: `leave_paused` or `end`) while `status.flip_abortable` or `status.flip_help` (ADR 0079)."
  },
  {
   "method": "DELETE",

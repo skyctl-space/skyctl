@@ -109,7 +109,7 @@ export function remember(m: FlipMemory, s: Status | null, now: number, first: bo
 
 /** The recording is paused for the flip (Resume continues it) or the flip asks something: the pill stays until the person has dealt with it. */
 export function needsPerson(s: Status): boolean {
-  return !!s.flip_ask || s.capture.paused_reason === 'paused for the meridian flip'
+  return !!s.flip_ask || !!s.flip_help || s.capture.paused_reason === 'paused for the meridian flip'
 }
 
 /** Whatever started them, the target is held by guiding and the recording (if there was one) runs: the flip's own milestones do not matter any more. */

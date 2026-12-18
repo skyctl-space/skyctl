@@ -82,7 +82,6 @@ impl Rig {
 /// The jump between the two sides is learned when the target is steady at its framing after a flip that turned the mount over, kept, and used by the
 /// next flip as `recorded position + jump`; the first flip, with none known, invented nothing.
 #[tokio::test]
-#[ignore = "slow (about a minute each, real time): run with --ignored when the flip changes"]
 async fn the_flip_jump_is_learned_after_a_flip_and_aims_the_next_one() {
     let r = start().await;
     r.up().await;
@@ -115,7 +114,6 @@ async fn the_flip_jump_is_learned_after_a_flip_and_aims_the_next_one() {
 
 /// The tracker flickering while the target is brought back (lost for 20 seconds, then found) does not end the flip: it waits and finishes.
 #[tokio::test]
-#[ignore = "slow (about a minute each, real time): run with --ignored when the flip changes"]
 async fn a_flip_waits_for_the_target_to_come_back_while_it_centres() {
     let r = start().await;
     r.up().await;
@@ -139,7 +137,6 @@ async fn a_flip_waits_for_the_target_to_come_back_while_it_centres() {
 /// A framing error too large for guide pulses is corrected by a Go to by the amount the picture shows, then the guider finishes it: the target ends
 /// within the tolerance, and that is recorded (target, achieved, error).
 #[tokio::test]
-#[ignore = "slow (about a minute each, real time): run with --ignored when the flip changes"]
 async fn a_large_framing_error_is_corrected_by_a_go_to_and_recorded() {
     let r = start().await;
     r.up().await;
@@ -164,7 +161,6 @@ async fn a_large_framing_error_is_corrected_by_a_go_to_and_recorded() {
 
 /// A framing that is not reached asks the owner (numbers, 60 s) and goes on by itself at the best framing with a warning that says how far off.
 #[tokio::test]
-#[ignore = "slow (about a minute each, real time): run with --ignored when the flip changes"]
 async fn a_framing_that_is_not_reached_asks_and_then_goes_on_by_itself() {
     let r = start().await;
     r.up().await;
@@ -190,7 +186,6 @@ async fn a_framing_that_is_not_reached_asks_and_then_goes_on_by_itself() {
 
 /// The answer `resume` goes on at once, without the timeout.
 #[tokio::test]
-#[ignore = "slow (about a minute each, real time): run with --ignored when the flip changes"]
 async fn the_answer_resume_goes_on_at_once() {
     let r = start().await;
     r.up().await;
@@ -200,35 +195,73 @@ async fn the_answer_resume_goes_on_at_once() {
     r.until(15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
     r.sky.nudge(Vec2::new(-400.0, -200.0));
     r.until(60.0, "the flip asks", |s| s.flip_ask.is_some()).await;
-    assert!(r.h.call(Command::FlipAnswer { answer: "later".into() }).await.is_err());
-    r.h.call(Command::FlipAnswer { answer: "resume".into() }).await.unwrap();
+    assert!(r.h.call(Command::FlipAnswer { answer: "later".into(), recording: None }).await.is_err());
+    r.h.call(Command::FlipAnswer { answer: "resume".into(), recording: None }).await.unwrap();
     let l = r.finished(30.0).await;
     assert!(l["result"].as_str().unwrap().starts_with("done, but"), "{l}");
     assert_eq!(r.events(since, "flip_answered")[0]["detail"]["answer"], json!("resume"));
-    assert!(r.h.call(Command::FlipAnswer { answer: "resume".into() }).await.is_err(), "nothing is asked any more");
+    assert!(r.h.call(Command::FlipAnswer { answer: "resume".into(), recording: None }).await.is_err(), "nothing is asked any more");
 }
 
-/// The picture was dark when the flip began (cloud): the flip still goes on the clock, but its search does not move the mount about in the dark; after
-/// the patience it stops waiting and says so, and the recording stays paused for the person.
+impl Rig {
+    /// The Sun far outside the frame, a position recorded before, then a flip: the search has to look for it.
+    async fn flip_with_the_sun_gone(&self) -> u64 {
+        let since = self.h.journal.head();
+        self.h.call(Command::StartFlip { record_only: true, restore: false }).await.unwrap();
+        self.sky.nudge(Vec2::new(1300.0, 0.0));
+        self.h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
+        since
+    }
+    async fn answer(&self, a: &str, recording: Option<&str>) -> Result<Value, String> {
+        self.h.call(Command::FlipAnswer { answer: a.into(), recording: recording.map(String::from) }).await.map_err(|e| e.to_string())
+    }
+}
+
+/// The person pauses the search at any time: the mount stops, the flip needs them (`paused_by_user`), they search again, then abort the flip while
+/// it runs: every move stops and the flip does not start again.
 #[tokio::test]
-#[ignore = "slow (about a minute each, real time): run with --ignored when the flip changes"]
-async fn a_flip_that_begins_in_cloud_does_not_search_and_gives_up_waiting_after_the_patience() {
+async fn the_search_can_be_paused_searched_again_and_the_flip_aborted() {
     let r = start().await;
     r.up().await;
-    let since = r.h.journal.head();
-    r.h.call(Command::TestFlipSearch { total_s: None, dark_s: None, settle_light_reference: true }).await.unwrap();
-    r.h.call(Command::TestFlipFraming { limit_s: 360.0, ask_s: 60.0, tolerance_px: 30.0, cloud_patience_s: 4.0 }).await.unwrap();
-    r.sky.nudge(Vec2::new(1300.0, 0.0)); // the picture goes dark (here: the Sun is out of the frame, which the light test cannot tell from cloud)
-    let t0 = Instant::now();
-    loop {
-        let v = r.h.call(Command::TestFlipSearch { total_s: None, dark_s: None, settle_light_reference: false }).await.unwrap();
-        if v["dark"] == json!(true) { break; }
-        assert!(t0.elapsed().as_secs_f64() < 30.0 * crate::engine::test_slack(), "the empty picture is judged dark");
-        tokio::time::sleep(Duration::from_millis(100)).await;
+    let since = r.flip_with_the_sun_gone().await;
+    r.until(60.0, "the search looks", |s| s.flip.as_ref().is_some_and(|f| f.phase == "searching" && f.can_pause_search)).await;
+    assert!(r.h.status.borrow().flip_abortable);
+    r.answer("pause_search", None).await.unwrap();
+    r.until(20.0, "the flip needs the person", |s| s.flip.is_none() && s.flip_help.is_some()).await;
+    {
+        let s = r.h.status.borrow();
+        let h = s.flip_help.as_ref().unwrap();
+        assert_eq!(h.reason, "paused_by_user");
+        assert!(h.actions.contains(&"search_again") && h.actions.contains(&"keep_waiting") && h.actions.contains(&"abort"), "{:?}", h.actions);
+        assert_eq!(s.guiding.state, "off");
     }
-    r.h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
-    let l = r.finished(120.0).await;
-    assert!(l["result"].as_str().unwrap().contains("dark when the flip began"), "{l}");
-    assert!(r.events(since, "flip_search_started").is_empty(), "no search in the dark: the mount was not moved about");
-    assert!(!r.events(since, "flip_cloud_gave_up").is_empty());
+    assert!(!r.events(since, "flip_needs_you").is_empty());
+    assert!(r.answer("flip_again", None).await.is_err(), "the mount turned over: flip_again is not offered");
+    r.answer("search_again", None).await.unwrap();
+    r.until(20.0, "the flip runs again", |s| s.flip.is_some() && s.flip_help.is_none()).await;
+    r.answer("abort", Some("leave_paused")).await.unwrap();
+    r.until(20.0, "the flip is aborted", |s| s.flip.is_none() && s.flip_help.is_none()).await;
+    assert!(!r.events(since, "flip_aborted").is_empty());
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(r.h.status.borrow().flip.is_none(), "an aborted flip does not start again");
+    assert!(r.answer("abort", None).await.is_err(), "nothing is left to abort");
+}
+
+/// A search that ends without the target goes to needs-you with `search_failed`; Keep waiting looks again with the cloud patience as the new limit.
+#[tokio::test]
+async fn a_search_that_fails_asks_and_keep_waiting_looks_again() {
+    let r = start().await;
+    r.up().await;
+    r.h.call(Command::TestFlipSearch { total_s: Some(3.0), dark_s: None, settle_light_reference: true }).await.unwrap();
+    r.h.call(Command::TestFlipFraming { limit_s: 360.0, ask_s: 60.0, tolerance_px: 30.0, cloud_patience_s: 600.0 }).await.unwrap();
+    let since = r.flip_with_the_sun_gone().await;
+    r.until(90.0, "the search failed and the flip needs the person", |s| s.flip.is_none() && s.flip_help.as_ref().is_some_and(|h| h.reason == "search_failed" || h.reason == "cloud_wait")).await;
+    r.answer("keep_waiting", None).await.unwrap();
+    r.until(20.0, "it looks again", |s| s.flip.is_some() && s.flip_help.is_none()).await;
+    r.until(60.0, "the search has the long patience: it is still looking after the short limit", |s| s.flip.as_ref().is_some_and(|f| f.phase == "searching")).await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(r.h.status.borrow().flip.is_some(), "3 s was the first limit; the long patience applies now");
+    assert!(!r.events(since, "flip_answered").is_empty());
+    r.answer("abort", Some("end")).await.unwrap();
+    r.until(20.0, "aborted", |s| s.flip.is_none()).await;
 }

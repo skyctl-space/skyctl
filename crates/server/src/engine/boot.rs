@@ -290,7 +290,10 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             framing_off_px: None,
             jump_key: None,
             cloud_patience: Duration::from_secs(FLIP_CLOUD_PATIENCE_S),
-            cloud_gate: true,
+            help: None,
+            search_total_override: None,
+            stop_kind: None,
+            aborted: false,
             framing_limits: (Duration::from_secs(FLIP_CENTRING_LIMIT_S), Duration::from_secs(FLIP_ASK_TIMEOUT_S), FLIP_FRAMING_TOLERANCE_PX),
         },
         guide: GuideUnit {

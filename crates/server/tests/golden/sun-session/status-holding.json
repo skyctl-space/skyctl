@@ -126,7 +126,9 @@
     "name": null
   },
   "flip": null,
+  "flip_abortable": false,
   "flip_ask": null,
+  "flip_help": null,
   "flip_rotation": {
     "active": false,
     "rotate_live": false,
@@ -269,7 +271,7 @@
   "solve": null,
   "sun": {
     "fit_rms": null,
-    "partial": true,
+    "partial": false,
     "pos": {
       "x": "float",
       "y": "float"

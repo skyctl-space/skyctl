@@ -152,6 +152,7 @@ test.describe('the milestones of a flip, from the status', () => {
     // two minutes later it is gone, but not while a recording is paused for the flip or the flip asks something
     expect(flipTimeline(status({ last_flip: bad }), m, NOW + FAILED_AUTOHIDE_MS + 1000)?.view).not.toBe('failed')
     expect(flipTimeline(status({ last_flip: bad, capture: { state: 'idle', paused: true, paused_reason: 'paused for the meridian flip' } }), m, NOW + 3600_000)?.view).toBe('failed')
+    expect(flipTimeline(status({ last_flip: bad, flip_help: { reason: 'search_failed', since_unix: NOW / 1000, deadline_unix: null, actions: ['resume', 'abort'], recording_paused: true } }), m, NOW + 3600_000)?.view).toBe('failed')
     expect(flipTimeline(status({ last_flip: bad, flip_ask: { px: 80, dx: 60, dy: -50, tolerance_px: 30, remaining_s: 40 } }), m, NOW + 3600_000)?.view).toBe('failed')
   })
 

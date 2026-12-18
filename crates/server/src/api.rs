@@ -1715,11 +1715,11 @@ async fn mount_flip(s: State<AppState>, Json(b): Json<FlipBody>) -> Res {
 async fn mount_flip_jump_clear(s: State<AppState>) -> Res { run(s, Command::ClearFlipJump).await }
 
 #[derive(Deserialize)]
-struct FlipAnswerBody { answer: String }
+struct FlipAnswerBody { answer: String, #[serde(default)] recording: Option<String> }
 /// The answer to the question a flip asks when it could not bring the target back to its framing: `resume` goes on at the best framing now,
 /// `recentre` tries again (ADR 0079). Without an answer the flip goes on by itself after 60 s.
 async fn mount_flip_answer(s: State<AppState>, Json(b): Json<FlipAnswerBody>) -> Res {
-    run(s, Command::FlipAnswer { answer: b.answer }).await
+    run(s, Command::FlipAnswer { answer: b.answer, recording: b.recording }).await
 }
 
 #[derive(Deserialize)]

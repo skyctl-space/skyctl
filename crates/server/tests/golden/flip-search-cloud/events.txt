@@ -4,4 +4,6 @@ flip_search_started [info] guide=off capture=idle looks=# sent=[..] skipped_othe
 flip_search_sighted [info] guide=off capture=idle floor=# level=# look=# of=#
 flip_search_gave_up [warn] guide=off capture=idle elapsed_s=# looks=# of=# why=dark
 flip_done [info] guide=off capture=idle attempt=1 finished_unix=# jump_used=null mount_flags_after=null mount_flags_before=null mount_hour_angle_h=# nudges=# pre={dec_deg,frame_h,frame_w,lst_hours,ra_hours,sun_dec_deg,sun_ra_hours,sun_radius,sun_x,sun_y,unix} search={found,looks,of,sighted} slew_s=# total_s=#
+flip_needs_you [info] guide=off capture=idle deadline_unix=null reason=cloud_wait
+notice [warn] guide=off capture=idle key=notice.flip_needs_you
 notice [warn] guide=off capture=idle key=notice.meridian_flip_afterwards
