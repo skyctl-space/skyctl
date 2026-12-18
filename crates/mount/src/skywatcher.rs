@@ -67,14 +67,10 @@ fn top_speed(version: &str) -> f64 {
     let code = version.get(4..6).and_then(|c| u8::from_str_radix(c, 16).ok());
     if code == Some(WAVE_150I_TYPE) { 400.0 } else { 800.0 }
 }
-/// The Go to top speed (a multiple of sidereal) a board is given unless the person sets another: 400x on the Wave 150i, the pad's own cap, where
-/// the board's own Go to speed measured 7.5 degrees per second (about 1800x, issue #678); 0 elsewhere, the board's own, as before this setting.
-fn goto_default(version: &str) -> f64 {
-    let code = version.get(4..6).and_then(|c| u8::from_str_radix(c, 16).ok());
-    if code == Some(WAVE_150I_TYPE) { 400.0 } else { 0.0 }
-}
-/// The lowest Go to speed that can be set (a slower one would take minutes to cross the sky).
-const GOTO_SPEED_MIN: f64 = 16.0;
+/// The speed argument of the advanced set's Go to (`:Xn04`) is ALWAYS 0, the board's own, exactly as 0.27.0 sent it. 0.28 added a setting that
+/// sent a speed there (0.29.0: 400x on a Wave 150i) and Home ran away on a real Wave 150i (issue #678, 2026-12-18): the board did not read the
+/// last field as a speed in the unit assumed. Nothing may send another value until the format is confirmed on a real board.
+const ADV_GOTO_SPEED_FIELD: i64 = 0;
 /// Go to moves shorter than this many counts run in the low speed Go to mode (INDI's EQMod `lowspeedmargin`).
 const LOW_SPEED_MARGIN: u64 = 20_000;
 /// The timer presets of a Go to: the fastest the boards take in high speed mode (INDI's `minperiods`, 6 for the Sky-Watcher boards) and INDI's
@@ -105,10 +101,6 @@ pub struct SkyWatcher<P: Port> {
     model: String,
     /// The fastest pad speed offered for this board ([`top_speed`]).
     top: f64,
-    /// The Go to top speed on the advanced set, as a multiple of sidereal (0: the board's own, sent as speed 0); the default is [`goto_default`].
-    goto_x: f64,
-    /// The default of this board.
-    goto_default: f64,
     /// Counts per revolution of each axis.
     cpr: [f64; 2],
     /// The timer's input clock (counts per second).
@@ -336,8 +328,7 @@ impl<P: Port> SkyWatcher<P> {
         }
         let adv = if takes_advanced(&v) { Some(Self::line_up(&mut port, cpr)?) } else { None };
         let top = top_speed(&v);
-        let goto_default = goto_default(&v);
-        let mut m = SkyWatcher { port, device: device.into(), model, top, goto_x: goto_default, goto_default, cpr, timer_hz, ratio, ha0_hours: HOME_HA_HOURS, dec0_deg: 90.0, site: None, clock: None, tracking: false, rate: TrackingRate::Sidereal, guide_ra: 0.0, guide_dec: false, pad: [false; 2], adv };
+        let mut m = SkyWatcher { port, device: device.into(), model, top, cpr, timer_hz, ratio, ha0_hours: HOME_HA_HOURS, dec0_deg: 90.0, site: None, clock: None, tracking: false, rate: TrackingRate::Sidereal, guide_ra: 0.0, guide_dec: false, pad: [false; 2], adv };
         for ch in [1u8, 2] {
             let s = m.status(ch)?;
             if !s.initialised {
@@ -481,15 +472,8 @@ impl<P: Port> SkyWatcher<P> {
         Ok(())
     }
 
-    /// The speed argument of `:Xn04`: the Go to top speed in the unit of the velocity of `:Xn02` (what GSS's `AxisSlewTo_Advanced` takes, assumed
-    /// and NOT yet checked on a board: issue #678), or 0, the board's own, when the setting is 0.
-    fn adv_goto_speed(&self, ch: u8) -> i64 {
-        if self.goto_x <= 0.0 { return 0; }
-        self.adv_velocity(ch, self.goto_x * 360.0 / SIDEREAL_DAY_S).max(1)
-    }
-
-    /// Moves an axis from `from` to `to` counts in Go to mode. Advanced set: an absolute target (`:Xn04`, GSS `AxisSlewTo_Advanced`, with the Go to
-    /// speed setting as its speed argument, 0: the board's own Go to speed, then at rest). Classic set, the way INDI's EQMod does it (`Skywatcher::SlewTo`): a move of more than
+    /// Moves an axis from `from` to `to` counts in Go to mode. Advanced set: an absolute target (`:Xn04`, GSS `AxisSlewTo_Advanced`, speed 0: the
+    /// board's own Go to speed, then at rest, never anything else: see [`ADV_GOTO_SPEED_FIELD`]). Classic set, the way INDI's EQMod does it (`Skywatcher::SlewTo`): a move of more than
     /// `LOW_SPEED_MARGIN` counts runs in high speed Go to (`:G0`) at the fastest timer preset, a shorter one in low speed Go to (`:G2`) at a slow
     /// preset; the speed preset is always sent (`:I`), as the board otherwise keeps the last one, which after tracking is the sidereal rate; the
     /// brake point is a tenth of the move, at most 3200 counts at high speed and 200 at low speed.
@@ -498,8 +482,7 @@ impl<P: Port> SkyWatcher<P> {
             let i = ch as usize - 1;
             if to == from { return Ok(()); }
             let target = (to + a.shift[i]) * a.factor[i];
-            let speed = self.adv_goto_speed(ch);
-            talk(&mut self.port, 'X', ch, &format!("04{}{}", hex32(target), hex64(speed)))?;
+            talk(&mut self.port, 'X', ch, &format!("04{}{}", hex32(target), hex64(ADV_GOTO_SPEED_FIELD)))?;
             return Ok(());
         }
         self.stop_axis(ch)?;
@@ -573,20 +556,15 @@ impl<P: Port> Mount for SkyWatcher<P> {
 
     fn slew_speeds(&self) -> Vec<f64> { self.speeds() }
 
-    /// The classic set has no Go to speed argument in use here (its Go to runs at the fixed timer preset [`GOTO_PRESET_HIGH`], whose speed has not
-    /// been measured): the setting is shown, greyed, and changes nothing there.
+    /// The Go to top speed setting is switched off (issue #678): a Go to always runs at the board's own speed (`:Xn04` with speed 0 on the advanced
+    /// set, the fixed timer preset on the classic one), whatever was saved. Reported as not applying, so the page greys it with its reason.
     fn goto_speed(&self) -> Option<GotoSpeed> {
-        Some(GotoSpeed { x: self.goto_x, default: self.goto_default, max: self.top, applies: self.adv.is_some() })
+        Some(GotoSpeed { x: 0.0, default: 0.0, max: 0.0, applies: false })
     }
 
-    /// 0 (the board's own) only where that is the board's default; otherwise from [`GOTO_SPEED_MIN`] up to the pad's cap for the board.
+    /// Refused for any value: nothing is sent to a board from this setting until the format of the speed field is confirmed on a real one.
     fn set_goto_speed(&mut self, x: f64) -> Result<()> {
-        let zero_ok = self.goto_default == 0.0;
-        if !x.is_finite() || x < 0.0 || x > self.top || (x == 0.0 && !zero_ok) || (x != 0.0 && x < GOTO_SPEED_MIN) {
-            return Err(Error::Invalid(format!("a Go to speed of {x}x is not allowed on this board: {}{} to {} times sidereal", if zero_ok { "0 (the board's own), or " } else { "" }, GOTO_SPEED_MIN, self.top)));
-        }
-        self.goto_x = x;
-        Ok(())
+        Err(Error::Invalid(format!("a Go to speed of {x}x is not available: the Go to runs at the board's own speed (issue #678)")))
     }
 
     /// No absolute encoders: the position the board was switched on at is count 0, which `go_home` goes to (issue #600).
@@ -1190,50 +1168,63 @@ mod tests {
         m.port.written.clear();
         m.port.replies = "=\r".bytes().collect();
         m.goto_axis(1, 5_000, 20_000).unwrap();
-        // the speed argument is the setting's default on this board, 400x, in the unit of `:Xn02` (a tracking speed times 400)
-        let v400 = (400.0 * 360.0 / SIDEREAL_DAY_S * 1024.0 * 3_878_400.0 / 360.0_f64).round() as i64 * 4;
-        assert_eq!(m.port.written, format!(":X104{}{}\r", hex32((20_000 + 123_456) * 4), hex64(v400)));
+        // the speed field is 0, the board's own, exactly what 0.27.0 sent (issue #678): never a speed
+        assert_eq!(m.port.written, format!(":X104{}0000000000000000\r", hex32((20_000 + 123_456) * 4)));
         // no move, nothing sent
         m.port.written.clear();
         m.goto_axis(2, 7, 7).unwrap();
         assert_eq!(m.port.written, "");
     }
 
+    /// The board of the 2026-12-18 report (a Wave 150i, firmware 3.66, advanced set) with the shift 0 its advanced counts had.
+    fn wave_no_shift() -> SkyWatcher<Mock> {
+        let (a1, a2) = (3_878_400i64, 3_525_120i64);
+        let r = format!("=034245\r={}\r={}\r={}\r=01\r=01\r={}\r={}\r={}\r={}\r={}\r={}\r=00000040\r=00000040\r",
+            enc24(a1 as u32), enc24(a2 as u32), enc24(14_000_000), hex32(a1 * 4), enc_pos(1_000), hex32(1_000 * 4), hex32(a2 * 4), enc_pos(-2_000), hex32(-2_000 * 4));
+        SkyWatcher::new(Mock { written: String::new(), replies: r.bytes().collect() }, "mock").unwrap()
+    }
+
+    /// Issue #678, 2026-12-18: 0.29.0 sent `:X104000000000000000004654B74` for Home on a Wave 150i, which ran away (+199 degrees). Home and a Go to
+    /// send EXACTLY what 0.27.0 sent, whatever was saved or set: these strings must never change until a real board has confirmed a speed format.
     #[test]
-    fn the_go_to_speed_defaults_to_the_pad_cap_on_a_wave_is_bounded_and_zero_is_the_boards_own() {
-        let mut m = wave("");
-        let g = m.goto_speed().unwrap();
-        assert_eq!((g.x, g.default, g.max, g.applies), (400.0, 400.0, 400.0, true));
-        // above the cap, below the floor, zero and rubbish are refused and change nothing
-        for bad in [401.0, 800.0, 1800.0, 15.0, 0.0, -5.0, f64::NAN, f64::INFINITY] {
-            assert!(m.set_goto_speed(bad).is_err(), "{bad} was accepted");
-        }
-        assert_eq!(m.goto_speed().unwrap().x, 400.0);
-        // 64x: the argument of both axes follows its own counts per revolution
-        m.set_goto_speed(64.0).unwrap();
+    fn home_and_go_to_on_a_wave_send_exactly_what_0_27_0_sent_and_never_a_speed() {
+        let mut m = wave_no_shift();
+        assert_eq!(m.adv, Some(Advanced { factor: [4, 4], shift: [0, 0] }));
+        // Home from 0.35 degrees away in RA (counts -15016), Dec at 0: only RA moves
+        m.port.written.clear();
+        m.port.replies = format!("={}\r={}\r=\r", hex32(-15_016 * 4), hex32(0)).bytes().collect();
+        m.go_home().unwrap();
+        assert_eq!(m.port.written, ":X10003\r:X20003\r:X104000000000000000000000000\r");
+        // a Go to, both axes: the target and then sixteen zeros, in both
         m.port.written.clear();
         m.port.replies = "=\r=\r".bytes().collect();
-        m.goto_axis(1, 0, 10_000).unwrap();
-        m.goto_axis(2, 0, 10_000).unwrap();
-        let v = |cpr: f64| (64.0 * 360.0 / SIDEREAL_DAY_S * 1024.0 * cpr / 360.0_f64).round() as i64 * 4;
-        assert_eq!(m.port.written, format!(":X104{}{}\r:X204{}{}\r", hex32((10_000 + 123_456) * 4), hex64(v(3_878_400.0)), hex32((10_000 - 77) * 4), hex64(v(3_525_120.0))));
-        assert!(v(3_878_400.0) < (400.0 * 360.0 / SIDEREAL_DAY_S * 1024.0 * 3_878_400.0 / 360.0_f64).round() as i64 * 4);
+        m.goto_axis(1, 0, 20_000).unwrap();
+        m.goto_axis(2, 0, -5_000).unwrap();
+        assert_eq!(m.port.written, format!(":X104{}0000000000000000\r:X204{}0000000000000000\r", hex32(20_000 * 4), hex32(-5_000 * 4)));
+        // no speed field of any other value, whatever the setting is asked to be
+        for x in [16.0, 64.0, 400.0, 800.0, 1800.0, 0.0] {
+            assert!(m.set_goto_speed(x).is_err(), "{x} was accepted");
+        }
+        m.port.written.clear();
+        m.port.replies = "=\r".bytes().collect();
+        m.goto_axis(1, 0, 123_456).unwrap();
+        let line = m.port.written.trim_end().to_string();
+        assert!(line.starts_with(":X104") && line.len() == 5 + 8 + 16 && line.ends_with("0000000000000000"), "{line}");
+        // the setting is reported as not applying (the page greys it with its reason)
+        let g = m.goto_speed().unwrap();
+        assert_eq!((g.x, g.applies), (0.0, false));
     }
 
     #[test]
-    fn another_advanced_board_keeps_the_boards_own_go_to_speed_unless_set() {
-        // the same board with another mount type code: default 0, sent as speed 0, up to 800x
+    fn another_advanced_board_sends_the_same_zero_speed_field() {
         let r = wave_replies().replacen("=034245", "=034246", 1);
         let mut m = SkyWatcher::new(Mock { written: String::new(), replies: r.bytes().collect() }, "mock").unwrap();
-        let g = m.goto_speed().unwrap();
-        assert_eq!((g.x, g.default, g.max), (0.0, 0.0, 800.0));
         m.port.written.clear();
         m.port.replies = "=\r".bytes().collect();
         m.goto_axis(1, 0, 10_000).unwrap();
-        assert_eq!(m.port.written, format!(":X104{}{}\r", hex32((10_000 + 123_456) * 4), hex64(0)));
-        assert!(m.set_goto_speed(801.0).is_err());
-        m.set_goto_speed(0.0).unwrap();
-        m.set_goto_speed(800.0).unwrap();
+        assert_eq!(m.port.written, format!(":X104{}0000000000000000\r", hex32((10_000 + 123_456) * 4)));
+        assert!(m.set_goto_speed(800.0).is_err());
+        assert!(!m.goto_speed().unwrap().applies);
     }
 
     #[test]

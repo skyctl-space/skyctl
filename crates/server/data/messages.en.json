@@ -448,6 +448,7 @@
   "error.goto.coords_differ": "the coordinates sent differ from the object's own by more than one arcminute: the server uses its own, send the id alone",
   "error.goto.bad_coords": "ra_hours must be 0 to 24 and dec_deg -90 to 90, in J2000",
   "error.goto.needs_confirm": "this moves the mount: send {\"confirm\": true}",
+  "error.goto_speed_is_not_available": "a Go to speed of {x}x is not available: it is not verified on a real mount (it made Home run away on a Wave 150i in 0.29.0), so a Go to runs at the board's own speed",
   "error.sky.import_content_type": "send the file as text/csv or application/json",
   "error.sky.import_not_utf8": "the file is not UTF-8 text",
   "error.sky.import_nul": "the file has a NUL byte: it is not a text list",
