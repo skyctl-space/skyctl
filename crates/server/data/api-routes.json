@@ -572,7 +572,7 @@
   "path": "/api/capture/sequence",
   "tag": "session",
   "summary": "Capture: sequence",
-  "description": "Capture: sequence. Body: `{\"name\"?,\"frames\"?,\"seconds\"?,\"format\"?,\"filter\"?}` (`format`: `ser` or `png`; at least one limit; `filter`: a filter of the open wheel, turned to and read back before the first frame)"
+  "description": "Capture: sequence. Body: `{\"name\"?,\"frames\"?,\"seconds\"?,\"format\"?,\"filter\"?}` (`format`: `ser` (the default), `fits` (a folder with one FITS file per frame) or `png`; at least one limit; `filter`: a filter of the open wheel, turned to and read back before the first frame)"
  },
  {
   "method": "POST",
@@ -1258,15 +1258,15 @@
   "method": "GET",
   "path": "/api/preview",
   "tag": "read",
-  "summary": "The preview settings (stretch, zoom).",
-  "description": "The preview settings (stretch, zoom)."
+  "summary": "The preview's stretch",
+  "description": "The preview's stretch, `{\"stretch\",\"faint\"}`. Display only: recordings stay raw."
  },
  {
   "method": "PUT",
   "path": "/api/preview",
   "tag": "settings",
-  "summary": "Sets the preview settings.",
-  "description": "Sets the preview settings."
+  "summary": "Sets the preview's stretch",
+  "description": "Sets the preview's stretch for everyone watching. Body: `{\"stretch\",\"faint\"?}` (`faint`: the faint-object stretch, on top of `stretch`; left out means off). Display only: recordings stay raw."
  },
  {
   "method": "GET",

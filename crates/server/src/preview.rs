@@ -131,10 +131,85 @@ fn stretch_range_to(frame: &Frame, skip_zero: bool, hi_q: f64) -> (f64, f64) {
     if hi - lo < full / 256.0 { (lo, lo + full / 256.0) } else { (lo, hi) }
 }
 
+/// The faint-object stretch of the live view (deep sky), on top of the auto-stretch. Display only, one setting for everyone watching like the
+/// stretch itself; kept here and not beside the engine's `stretch` flag so the engine does not have to carry it. One server per process.
+static FAINT: AtomicBool = AtomicBool::new(false);
+pub fn set_faint(on: bool) {
+    FAINT.store(on, Ordering::Relaxed);
+}
+pub fn faint() -> bool {
+    FAINT.load(Ordering::Relaxed)
+}
+
+/// Where the sky background lands, as a share of white.
+const FAINT_SKY: f64 = 0.25;
+
+/// The midtones transfer function: 0 stays 0, 1 stays 1, `m` becomes one half.
+fn mtf(m: f64, x: f64) -> f64 {
+    if x <= 0.0 { 0.0 } else if x >= 1.0 { 1.0 } else { ((m - 1.0) * x) / ((2.0 * m - 1.0) * x - m) }
+}
+
+/// A screen stretch for faint objects (the one astronomy tools use): black just under the sky (its median less 2.8 times its noise), then a
+/// curve that puts the sky at a quarter of white, so what is a little above the sky shows and the stars still do not clip flat. The same curve
+/// for the three colours (the white balance stays what it was). Returns a table from a frame value to a screen value.
+fn faint_lut(frame: &Frame, skip_zero: bool, gains: [f64; 3]) -> Vec<u8> {
+    let full = frame.format.full_scale();
+    let top = full as usize;
+    let mut hist = vec![0u32; top + 1];
+    let mut n = 0u64;
+    let mut add = |v: f64| {
+        if skip_zero && v <= 0.0 {
+            return;
+        }
+        hist[(v.max(0.0) as usize).min(top)] += 1;
+        n += 1;
+    };
+    match frame.bayer {
+        // whole 2x2 blocks, so that each colour counts with its own gain
+        Some(p) => {
+            let blk = p.block();
+            for y in (0..frame.height.saturating_sub(1)).step_by(8) {
+                for x in (0..frame.width.saturating_sub(1)).step_by(8) {
+                    for (k, c) in blk.iter().enumerate() {
+                        add(frame.pixel(x + (k as u32 & 1), y + (k as u32 >> 1)) as f64 * gains[*c]);
+                    }
+                }
+            }
+        }
+        None => {
+            for y in (0..frame.height).step_by(4) {
+                for x in (0..frame.width).step_by(4) {
+                    add(frame.pixel(x, y) as f64);
+                }
+            }
+        }
+    }
+    let middle = |h: &[u32]| {
+        let mut acc = 0u64;
+        for (i, c) in h.iter().enumerate() {
+            acc += *c as u64;
+            if acc * 2 >= n {
+                return i;
+            }
+        }
+        h.len() - 1
+    };
+    let median = middle(&hist);
+    let mut dev = vec![0u32; top + 1];
+    for (i, c) in hist.iter().enumerate() {
+        dev[i.abs_diff(median)] += *c;
+    }
+    let noise = 1.4826 * middle(&dev) as f64;
+    let black = (median as f64 - 2.8 * noise).max(0.0).min(full - 1.0);
+    let sky = ((median as f64 - black) / (full - black)).clamp(1e-5, 0.5);
+    let m = mtf(FAINT_SKY, sky);
+    (0..=top).map(|v| (mtf(m, (v as f64 - black) / (full - black)) * 255.0).round() as u8).collect()
+}
+
 /// Colour preview of a raw Bayer frame: each 2x2 block becomes one RGB pixel (the two greens averaged), so there is no
 /// interpolation, no colour fringes and the cost is one pass over the pixels. The picture has half the sensor resolution
 /// (further reduced to fit the preview width); recordings keep the full raw mosaic.
-fn encode_bayer(frame: &Frame, pattern: skyctl_core::BayerPattern, stretch: bool, masked: bool, gains: [f64; 3], hi_q: f64) -> Option<Vec<u8>> {
+fn encode_bayer(frame: &Frame, pattern: skyctl_core::BayerPattern, stretch: bool, masked: bool, gains: [f64; 3], hi_q: f64, lut: Option<&[u8]>) -> Option<Vec<u8>> {
     let (bw, bh) = (frame.width as usize / 2, frame.height as usize / 2);
     let f = bw.div_ceil(MAX_WIDTH as usize).max(1);
     let (w, h) = (bw / f, bh / f);
@@ -144,7 +219,7 @@ fn encode_bayer(frame: &Frame, pattern: skyctl_core::BayerPattern, stretch: bool
     let sixteen = frame.format == PixelFormat::Mono16;
     let stride = frame.width as usize;
     let at = |x: usize, y: usize| -> i64 { if sixteen { let i = (y * stride + x) * 2; u16::from_le_bytes([frame.data[i], frame.data[i + 1]]) as i64 } else { frame.data[y * stride + x] as i64 } };
-    let map = |v: i64| -> u8 { if stretch { (((v - lo_i).max(0) * mul) >> 16).min(255) as u8 } else if sixteen { (v >> 8) as u8 } else { v as u8 } };
+    let map = |v: i64| -> u8 { if let Some(l) = lut { l[(v.max(0) as usize).min(l.len() - 1)] } else if stretch { (((v - lo_i).max(0) * mul) >> 16).min(255) as u8 } else if sixteen { (v >> 8) as u8 } else { v as u8 } };
     let blk = pattern.block();
     let mut rgb = Vec::with_capacity(w * h * 3);
     for by in 0..h {
@@ -178,9 +253,16 @@ pub fn encode_with(frame: &Frame, stretch: bool, masked: bool, gains: [f64; 3]) 
 
 /// `peak`: auto-stretch to the brightest part of the frame (a small bright target) instead of the 99.8th percentile.
 pub fn encode_peak(frame: &Frame, stretch: bool, masked: bool, gains: [f64; 3], peak: bool) -> Option<Vec<u8>> {
+    encode_tone(frame, stretch, masked, gains, peak, false)
+}
+
+/// The same, with the faint-object stretch in place of the auto-stretch when both are on.
+pub fn encode_tone(frame: &Frame, stretch: bool, masked: bool, gains: [f64; 3], peak: bool, faint: bool) -> Option<Vec<u8>> {
+    let lut = (stretch && faint).then(|| faint_lut(frame, masked, gains));
+    let lut = lut.as_deref();
     let hi_q = if peak { PEAK_QUANTILE } else { 0.998 };
     if let Some(p) = frame.bayer {
-        return encode_bayer(frame, p, stretch, masked, gains, hi_q);
+        return encode_bayer(frame, p, stretch, masked, gains, hi_q, lut);
     }
     let f = frame.width.div_ceil(MAX_WIDTH).max(1) as usize;
     let (w, h) = (frame.width as usize / f, frame.height as usize / f);
@@ -194,7 +276,9 @@ pub fn encode_peak(frame: &Frame, stretch: bool, masked: bool, gains: [f64; 3], 
         PixelFormat::Mono16 => {
             for y in 0..h {
                 let row = &frame.data[y * f * stride * 2..(y * f + 1) * stride * 2];
-                if stretch {
+                if let Some(l) = lut {
+                    gray.extend((0..w).map(|x| l[u16::from_le_bytes([row[x * f * 2], row[x * f * 2 + 1]]) as usize]));
+                } else if stretch {
                     gray.extend((0..w).map(|x| {
                         let v = u16::from_le_bytes([row[x * f * 2], row[x * f * 2 + 1]]) as i64;
                         (((v - lo_i).max(0) * mul) >> 16).min(255) as u8
@@ -208,7 +292,9 @@ pub fn encode_peak(frame: &Frame, stretch: bool, masked: bool, gains: [f64; 3], 
         PixelFormat::Mono8 => {
             for y in 0..h {
                 let row = &frame.data[y * f * stride..(y * f + 1) * stride];
-                if stretch {
+                if let Some(l) = lut {
+                    gray.extend((0..w).map(|x| l[row[x * f] as usize]));
+                } else if stretch {
                     gray.extend((0..w).map(|x| (((row[x * f] as i64 - lo_i).max(0) * mul) >> 16).min(255) as u8));
                 } else {
                     gray.extend((0..w).map(|x| row[x * f]));
@@ -231,7 +317,7 @@ pub fn spawn(tx: JpegTx, stretch: Arc<AtomicBool>, peak_stretch: Arc<AtomicBool>
             // draws it again at once, instead of waiting for the next exposure. Video frames arrive faster than this and are not kept.
             let mut last: Option<Frame> = None;
             let mut last_at = std::time::Instant::now() - std::time::Duration::from_secs(60);
-            let mut shown: Option<(bool, bool, &'static str, f64, f64)> = None;
+            let mut shown: Option<(bool, bool, bool, &'static str, f64, f64)> = None;
             loop {
                 let (mut frame, smooth) = match frx.recv_timeout(std::time::Duration::from_millis(250)) {
                     Ok(f) => {
@@ -241,7 +327,7 @@ pub fn spawn(tx: JpegTx, stretch: Arc<AtomicBool>, peak_stretch: Arc<AtomicBool>
                         (f, !slow)
                     }
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                        let now_set = { let c = colour.lock().unwrap(); (stretch.load(Ordering::Relaxed), peak_stretch.load(Ordering::Relaxed), c.mode, c.r, c.b) };
+                        let now_set = { let c = colour.lock().unwrap(); (stretch.load(Ordering::Relaxed), faint(), peak_stretch.load(Ordering::Relaxed), c.mode, c.r, c.b) };
                         if shown == Some(now_set) { continue; }
                         match last.clone() { Some(f) => (f, false), None => continue }
                     }
@@ -287,10 +373,11 @@ pub fn spawn(tx: JpegTx, stretch: Arc<AtomicBool>, peak_stretch: Arc<AtomicBool>
                     }
                 };
                 let pk = peak_stretch.load(Ordering::Relaxed);
-                if let Some(jpg) = encode_peak(&frame, st, mask.is_some(), gains, pk) {
+                let ft = faint();
+                if let Some(jpg) = encode_tone(&frame, st, mask.is_some(), gains, pk, ft) {
                     tx.send_replace(Some(Arc::new(jpg)));
                 }
-                shown = { let c = colour.lock().unwrap(); Some((st, pk, c.mode, c.r, c.b)) };
+                shown = { let c = colour.lock().unwrap(); Some((st, ft, pk, c.mode, c.r, c.b)) };
             }
         })
         .expect("spawn preview thread");
@@ -317,6 +404,28 @@ mod tests {
         let (_, hi_peak) = stretch_range_to(&f, false, PEAK_QUANTILE);
         assert!(hi_std < 5000.0, "the 99.8th percentile is the sky beside the planet, so the planet saturates: {hi_std}");
         assert!(hi_peak >= 39000.0, "the peak stretch puts white at the planet: {hi_peak}");
+    }
+
+    #[test]
+    fn the_faint_stretch_puts_the_sky_at_a_quarter_and_lifts_a_faint_object() {
+        // 16-bit: a noisy sky around 1000, a nebula 120 ADU above it, one saturated star
+        let (w, h) = (128u32, 128u32);
+        let mut d = Vec::new();
+        for y in 0..h { for x in 0..w {
+            let noise = ((x * 7 + y * 13) % 41) as u16;
+            let neb = if (48..80).contains(&x) && (48..80).contains(&y) { 120 } else { 0 };
+            let v: u16 = if (x, y) == (10, 10) { 65535 } else { 980 + noise + neb };
+            d.extend_from_slice(&v.to_le_bytes());
+        } }
+        let f = Frame::new(w, h, PixelFormat::Mono16, d);
+        let l = faint_lut(&f, false, [1.0; 3]);
+        assert!((60..=68).contains(&l[1000]), "the sky at a quarter of white: {}", l[1000]);
+        assert!(l[1120] > l[1000] + 60, "120 ADU above the sky is plain to see: {} and {}", l[1120], l[1000]);
+        assert!(l[900] == 0 && l[65535] == 255);
+        assert!(l.windows(2).all(|p| p[0] <= p[1]), "never turns round");
+        assert_ne!(encode_tone(&f, true, false, [1.0; 3], false, true), encode_tone(&f, true, false, [1.0; 3], false, false));
+        // without the stretch there is no faint stretch either: the picture is the raw one
+        assert_eq!(encode_tone(&f, false, false, [1.0; 3], false, true), encode_tone(&f, false, false, [1.0; 3], false, false));
     }
 
     #[test]

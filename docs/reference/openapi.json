@@ -6854,7 +6854,7 @@
     },
     "/api/capture/sequence": {
       "post": {
-        "description": "Capture: sequence. Body: `{\"name\"?,\"frames\"?,\"seconds\"?,\"format\"?,\"filter\"?}` (`format`: `ser` or `png`; at least one limit; `filter`: a filter of the open wheel, turned to and read back before the first frame)",
+        "description": "Capture: sequence. Body: `{\"name\"?,\"frames\"?,\"seconds\"?,\"format\"?,\"filter\"?}` (`format`: `ser` (the default), `fits` (a folder with one FITS file per frame) or `png`; at least one limit; `filter`: a filter of the open wheel, turned to and read back before the first frame)",
         "operationId": "post_api_capture_sequence",
         "requestBody": {
           "content": {
@@ -10815,7 +10815,7 @@
     },
     "/api/preview": {
       "get": {
-        "description": "The preview settings (stretch, zoom).",
+        "description": "The preview's stretch, `{\"stretch\",\"faint\"}`. Display only: recordings stay raw.",
         "operationId": "get_api_preview",
         "responses": {
           "200": {
@@ -10837,7 +10837,7 @@
             "description": "Refused: the reason is in `error`."
           }
         },
-        "summary": "The preview settings (stretch, zoom).",
+        "summary": "The preview's stretch",
         "tags": [
           "read"
         ],
@@ -10846,7 +10846,7 @@
         "x-skyctl-role": "device"
       },
       "put": {
-        "description": "Sets the preview settings.",
+        "description": "Sets the preview's stretch for everyone watching. Body: `{\"stretch\",\"faint\"?}` (`faint`: the faint-object stretch, on top of `stretch`; left out means off). Display only: recordings stay raw.",
         "operationId": "put_api_preview",
         "requestBody": {
           "content": {
@@ -10879,7 +10879,7 @@
             "description": "Refused: the reason is in `error`."
           }
         },
-        "summary": "Sets the preview settings.",
+        "summary": "Sets the preview's stretch",
         "tags": [
           "settings"
         ],

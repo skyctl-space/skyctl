@@ -6,7 +6,8 @@ No calendar estimates: none has been measured. Panel status lives in [panels.md]
 
 * **Design:** written and merged (this folder); the polar alignment screens approved.
 * **Code:** a preview behind `SKYCTL_DEEPSKY=1` is on `main` (`web/src/deepsky/`, #714), with further preview screens and shell lint rules in open pull requests (#717, #725). The shell of [shell.md](shell.md) (stage 1, `web/src/shell/`) is being built and is not on `main`.
-* **Stage 2 in part:** target name in folders and FITS headers, and sequences from Still mode, are merged.
+* **Stage 2 built on the simulators:** target name in folders and FITS headers, sequences from Still mode, longer exposure presets (to 600 s), the faint-object screen stretch, FITS per frame, and the Live view, Target form and Run state panels that drive them. Left: the plate solve on real stars (below).
+* **Known gaps of stage 2:** `DATE-OBS` in a FITS frame is when the frame was read out, not when its exposure began (off by the exposure time); stacking does not care, photometry would. No dithering (no guider), no disk space estimate before Start.
 * **Hardware:** nothing of deep sky is verified on real hardware.
 
 ## Stages
@@ -26,6 +27,17 @@ No calendar estimates: none has been measured. Panel status lives in [panels.md]
 | Later | fleet, joined scopes, scheduler, live stack, roof, uploads | | |
 
 The order 2 to 5 (unguided first, guiding later) is the owner's, and so is polar alignment right after stage 3, before focus (2026-12-17). Which stages the first release contains is not defined here; each panel's release is in [panels.md](panels.md). The first release may ship unguided, with guiding shown as *Coming soon* (2026-12-17). The order after that is a proposal.
+
+## Plate solve on real stars: the check ([#225](https://github.com/skyctl-space/skyctl/issues/225))
+
+On a clear night, with the owner:
+
+1. Mount polar aligned and tracking at the sidereal rate, camera focused on stars, index files for the focal length downloaded (Settings, plate solving).
+2. Solar screen, Still mode: Expose 5 s (up to 30 s if few stars show), then Plate solve. Note whether it solves and how long it takes, at every focal length in use (and 2800 mm if available).
+3. In the log event `plate_solve`, compare `offset_arcmin` with `offset_arcmin_if_mount_is_j2000`: the smaller one tells which epoch the mount reports (AM3, HAE69C).
+4. Sync and go to: the next Go to should land closer. Note the offset before and after.
+5. Save the solved exposure as FITS and open it in Siril or PixInsight: the annotated stars must lie on the stars (a factor of two off means the Bayer 2x2 scaling is wrong).
+6. Then a short run from the Target form (10 x 60 s, FITS per frame): stars round in the corners and the centre, `OBJECT`, `EXPTIME`, `GAIN`, `FILTER` in the headers.
 
 ## Working in parallel
 
