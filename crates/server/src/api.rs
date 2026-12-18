@@ -53,6 +53,8 @@ pub struct Options {
     pub colour_dirs: Vec<PathBuf>,
     /// The runners of the deep-sky night that sit beside the engine (`night.rs`): the filter plan.
     pub night: std::sync::Arc<crate::night::Night>,
+    /// Downloads give way to the capture (`downloads.rs`): how many at once and how fast while a capture runs.
+    pub downloads: std::sync::Arc<crate::downloads::DownloadGovernor>,
 }
 
 impl std::fmt::Debug for Options {
@@ -63,7 +65,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), night: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), night: Default::default(), downloads: Default::default() }
     }
 }
 
@@ -74,6 +76,7 @@ impl Options {
         if let Some(ms) = std::env::var("SKYCTL_WS_PING_MS").ok().and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms > 0) {
             o.ws_ping_interval = Duration::from_millis(ms);
         }
+        o.downloads = std::sync::Arc::new(crate::downloads::DownloadGovernor::from_env());
         o.test_routes = std::env::var("SKYCTL_TEST_ROUTES").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
         o
     }
@@ -378,6 +381,7 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
     crate::boxinfo::stamp(&mut s, st.storage.config_file(), st.engine.journal.box_id());
     stamp_access(&mut s, &st.access);
     crate::night::stamp(&mut s, &st.opts.night);
+    crate::downloads::stamp(&mut s, &st.opts.downloads);
     Json(serde_json::to_value(s).unwrap_or_default())
 }
 
@@ -391,7 +395,8 @@ async fn ws(State(st): State<AppState>, axum::Extension(who): axum::Extension<cr
     let (every, missed) = (st.opts.ws_ping_interval, st.opts.ws_missed_pings);
     let access = st.access.clone();
     let night = st.opts.night.clone();
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, night, who, every, missed))
+    let downloads = st.opts.downloads.clone();
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, night, downloads, who, every, missed))
 }
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
@@ -407,7 +412,7 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": page.events, "gap": gap }))
 }
 
-async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, downloads: std::sync::Arc<crate::downloads::DownloadGovernor>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
     // keep-alive: a ping every `ping_every`; a client that has said nothing for `missed_pings` intervals is gone (a dead link that never closed)
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -429,6 +434,7 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
             crate::boxinfo::stamp(&mut now, &config_file, engine.journal.box_id());
             stamp_access(&mut now, &access);
             crate::night::stamp(&mut now, &night);
+            crate::downloads::stamp(&mut now, &downloads);
             was_stalled = now.engine_stalled_s.is_some();
             let txt = serde_json::to_string(&now).unwrap_or_default();
             if sock.send(Message::Text(txt)).await.is_err() {
@@ -1007,8 +1013,14 @@ async fn download(State(st): State<AppState>, axum::extract::Path(path): axum::e
         Ok(u) => u,
         Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
+    // a download waits for its turn and gives way to a capture (downloads.rs)
+    let ticket = st.opts.downloads.admit().await;
     match ServeDir::new(st.storage.dir()).oneshot(axum::http::Request::from_parts(parts, body)).await {
-        Ok(r) => r.into_response(),
+        Ok(r) => {
+            let (head, body) = r.into_parts();
+            let rx = st.engine.status.clone();
+            axum::response::Response::from_parts(head, st.opts.downloads.pace(ticket, Body::new(body), move || crate::downloads::capture_busy(&rx.borrow())))
+        }
         Err(e) => match e {},
     }
 }
@@ -2296,6 +2308,82 @@ mod preview_stretch_tests {
         let cfg = crate::config::read(storage.config_file());
         assert_eq!(cfg.get("preview_stretch"), Some(&json!(true)));
         assert!(cfg.get("faint").is_none() && cfg.get("preview_faint").is_none(), "the faint-object stretch is not kept");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod download_yield_tests {
+    use super::*;
+    use futures_util::StreamExt;
+
+    async fn until(h: &crate::engine::Handle, what: &str, f: impl Fn(&crate::status::Status) -> bool) {
+        let t0 = std::time::Instant::now();
+        while t0.elapsed().as_secs_f64() < 30.0 * crate::engine::test_slack() {
+            if f(&h.status.borrow()) { return; }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("{what}");
+    }
+
+    fn get(path: &str, range: Option<&str>) -> axum::http::Request<Body> {
+        let mut b = axum::http::Request::get(path);
+        if let Some(r) = range { b = b.header(header::RANGE, r); }
+        b.body(Body::empty()).unwrap()
+    }
+
+    /// Reads the first chunk, says what the governor shows, then reads the rest.
+    async fn read(app: &Router, gov: &crate::downloads::DownloadGovernor, path: &str, range: Option<&str>) -> (StatusCode, Vec<u8>, Option<crate::downloads::DownloadsStatus>) {
+        let r = app.clone().oneshot(get(path, range)).await.unwrap();
+        let code = r.status();
+        let mut s = r.into_body().into_data_stream();
+        let mut out = s.next().await.unwrap().unwrap().to_vec();
+        let mid = gov.status();
+        while let Some(c) = s.next().await { out.extend_from_slice(&c.unwrap()); }
+        (code, out, mid)
+    }
+
+    #[tokio::test]
+    async fn a_download_while_the_simulator_records_is_slowed_and_whole_and_at_full_speed_when_idle() {
+        let _turn = crate::engine::real_time_turn().await;
+        let dir = std::env::temp_dir().join(format!("rf-dl-yield-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        // 600 kB of recognisable bytes; while recording 2 MB/s is allowed, so the download takes about 0.3 s
+        let bytes: Vec<u8> = (0..600_000u32).map(|i| (i % 251) as u8).collect();
+        let name = "day1/file.bin";
+        std::fs::create_dir_all(storage.dir().join("day1")).unwrap();
+        std::fs::write(storage.dir().join(name), &bytes).unwrap();
+        let gov = std::sync::Arc::new(crate::downloads::DownloadGovernor::new(2, 2_000_000, 0));
+        let opts = Options { downloads: gov.clone(), ..Default::default() };
+        let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.clone());
+        let path = format!("/files/{name}");
+
+        // idle: whole, and not slowed
+        let (code, got, mid) = read(&app, &gov, &path, None).await;
+        assert_eq!((code, got == bytes), (StatusCode::OK, true));
+        assert!(mid.as_ref().is_some_and(|m| !m.throttled), "idle: {mid:?}");
+        assert_eq!(gov.status(), None);
+
+        // recording: slowed, whole, a range and a resume still work
+        h.call(crate::engine::Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+        until(&h, "a frame", |s| s.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+        h.call(crate::engine::Command::CaptureBursts { name: Some("dl".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }).await.unwrap();
+        until(&h, "a recording", |s| s.capture.state != "idle").await;
+        let t0 = std::time::Instant::now();
+        let (code, got, mid) = read(&app, &gov, &path, None).await;
+        assert_eq!((code, got == bytes), (StatusCode::OK, true), "the bytes are the file's");
+        assert!(mid.as_ref().is_some_and(|m| m.throttled && m.active == 1), "recording: {mid:?}");
+        assert!(t0.elapsed().as_secs_f64() >= 0.25, "600 kB at 2 MB/s is not instant: {:?}", t0.elapsed());
+        let (code, got, _) = read(&app, &gov, &path, Some("bytes=1000-1999")).await;
+        assert_eq!((code, got), (StatusCode::PARTIAL_CONTENT, bytes[1000..2000].to_vec()));
+        let (code, got, _) = read(&app, &gov, &path, Some("bytes=599000-")).await;
+        assert_eq!((code, got), (StatusCode::PARTIAL_CONTENT, bytes[599_000..].to_vec()), "a resume");
+        // the status carries it
+        h.call(crate::engine::Command::CaptureStop).await.unwrap();
+        until(&h, "idle", |s| s.capture.state == "idle" && s.capture.stopping.is_none()).await;
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

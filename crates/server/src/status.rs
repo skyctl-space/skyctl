@@ -1092,6 +1092,9 @@ pub struct Status {
     /// The re-centre loop on a catalogue object (`POST /api/night/recentre`): where it is and the offsets it measured. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recentre: Option<crate::recentre::RecentreStatus>,
+    /// Downloads from the file manager that run or wait, and whether a capture slows them (`downloads.rs`). Absent when none. Set by the HTTP side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub downloads: Option<crate::downloads::DownloadsStatus>,
     /// The autofocus on stars (`POST /api/night/autofocus`): the half-flux radius at each position of the sweep, and where it went. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub star_focus: Option<crate::starfocus::StarFocusStatus>,
@@ -1181,6 +1184,7 @@ impl Default for Status {
             filter_plan: None,
             recentre: None,
             star_focus: None,
+            downloads: None,
             camera_gave_up: None,
             camera_sdk: vec![],
             toupcam_sdk: crate::sdkcheck::toupcam_info(),

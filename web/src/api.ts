@@ -146,6 +146,8 @@ export interface Status {
   recentre?: { phase: 'running' | 'done' | 'stopped' | 'failed'; stage: '' | 'goto' | 'exposing' | 'syncing'; message: string; message_key?: string; message_params?: Record<string, string>; object_id: string; round: number; max_rounds: number; tolerance_arcmin: number; offsets_arcmin: number[]; started_unix: number; ended_unix: number | null } | null
   /** The autofocus on stars: the half-flux radius at each position of the sweep, and where it went. */
   star_focus?: { phase: 'running' | 'done' | 'stopped' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; points: [number, number, number][]; planned: number; pass: number; passes: number; best: number | null; best_hfr_px: number | null; started_unix: number; ended_unix: number | null } | null
+  /** Downloads from the file manager that run or wait; `throttled`: a capture slows them (absent when none). */
+  downloads?: { active: number; waiting: number; throttled: boolean }
   filter_plan?: { phase: 'running' | 'done' | 'stopped' | 'ended' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; steps_total: number; round: number; rounds: number; filter: string | null; frames_done: number; frames_total: number; started_unix: number; ended_unix: number | null; ends_at_unix?: number | null; flip?: NightFlip | null; dither?: NightDither | null } | null
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null
