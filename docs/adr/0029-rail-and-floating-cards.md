@@ -1,5 +1,7 @@
 # 29. A rail beside the picture and cards that float on a stage
 
+Amended by [ADR 0078](0078-tabs-lead-with-operational-controls-what-the-record-tab-and-the-status-bar-say-during-a-recording.md) (2026-12-18): the tabs lead with the operational controls of their step, and a fixed vitals strip lies on the picture; the rail, the cards and the rest of this decision stand.
+
 Date: 2026-12-04. Status: accepted for trial (simulator and browser tests pass; not yet tried by the owner on a phone or with a real mount or focuser). Replaces the placement parts of [ADR 0028](0028-controls-on-the-picture.md); the proposal is [proposal-side-rail.md](../project/proposal-side-rail.md).
 
 ## Context
