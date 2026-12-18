@@ -345,6 +345,15 @@ The commands are from ZWO's protocol V2.1 and INDIGO's `mount_asi`; none has bee
 
 - [ ] Save the site, sync or confirm the pointing, move to a safe place, `PUT /api/mount/park-position`; move away; `POST /api/mount/park` (both `{"confirm":true}`). Pass: the mount arrives where the position was set (measure the difference), tracking really stops (watch for 10 minutes), `status.mount.park` is `parked`, moves are refused, still parked after a service restart. Then STOP in the middle of a second park. On a Sky-Watcher note that a power cycle moves its zero: the box park is only as good as that.
 
+### 12. A plan with several filters (`/api/night/plan`; simulators only)
+
+Run on the simulated camera and wheel (a plan of two filters, a stop, a filter the wheel does not have). Not run on a real wheel.
+
+- [ ] With a real wheel and camera: a plan of three filters, 3 frames each, 2 rounds: the wheel turns before each step, each step has its own folder named `<name>_<filter>`, the FITS `FILTER` card of every frame is the filter of its step, and `status.filter_plan.frames_done` ends at 18.
+- [ ] Stop in the middle of a step: the buffer is written, the frames are kept, `phase` is `stopped`.
+- [ ] A wheel that does not arrive (unplug it between two steps): the plan ends `failed` with the engine's reason and nothing keeps taking frames.
+- [ ] A restart of the server in the middle of a plan: the engine resumes the cut step (ADR 0032), the steps after it are NOT started (the plan is forgotten): write down what the screen shows.
+
 ## Measurements wanted for 1.0 (field day; [#90](https://github.com/skyctl-space/skyctl/issues/90), [#227](https://github.com/skyctl-space/skyctl/issues/227))
 
 - [ ] **The stacker while the camera streams ([#90](https://github.com/skyctl-space/skyctl/issues/90)).** On a Pi 5, stack the same 100-frame burst twice: once with the camera closed and once with it open and streaming at full rate. Use `scripts/analysis/stack_telemetry.py` for both and keep the output. Earlier numbers (a 1944x1472 burst): about 5 s closed against 7.2 to 7.9 s streaming, with the stacker pinned to cores 2 and 3 and the recorder to cores 0 and 1. Try the ideas in the issue one at a time: memory-bandwidth contention (compare with a smaller frame), the camera and the drive both interrupting core 0 (move one to another core and read `/proc/interrupts` before and after), and the stacker's cache use. Pass: the cause is named with a number (the time of each run, the cores' load, the interrupts' split) and a change that brings the streaming run close to the closed one, or a written reason that it cannot. Fail: a change made without the telemetry to show it helped.
