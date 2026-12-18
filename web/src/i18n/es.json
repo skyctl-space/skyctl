@@ -2296,6 +2296,8 @@
   "slewpad.arrowup": "ArrowUp",
   "slewpad.east": "Este",
   "slewpad.hold_a_direction_to_move": "Mantén pulsada una dirección para mover, suelta para parar.",
+  "slewpad.keys_hint": "Las flechas del teclado también mueven la montura mientras este panel esté abierto.",
+  "slewpad.key_move_chip": "Moviendo la montura con las flechas del teclado",
   "slewpad.name_hold_to_move": "{name}: mantén pulsado para mover",
   "slewpad.north": "Norte",
   "slewpad.seconds_sidereal": "{seconds}× sideral",
