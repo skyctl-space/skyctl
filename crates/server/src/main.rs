@@ -64,6 +64,8 @@ mod skystoreapi;
 mod skytonight;
 mod gotoapi;
 mod night;
+mod starhfr;
+mod starfocus;
 mod recentre;
 mod stopwatch;
 #[cfg(test)]

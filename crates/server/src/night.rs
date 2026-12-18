@@ -92,6 +92,9 @@ pub struct Night {
     /// The re-centre loop (`recentre.rs`): what the status shows, and its Stop.
     pub(crate) recentre: Mutex<Option<crate::recentre::RecentreStatus>>,
     pub(crate) recentre_stop: AtomicBool,
+    /// The autofocus on stars (`starfocus.rs`).
+    pub(crate) focus: Mutex<Option<crate::starfocus::StarFocusStatus>>,
+    pub(crate) focus_stop: AtomicBool,
 }
 
 impl Night {
@@ -110,6 +113,7 @@ impl Night {
 pub fn stamp(s: &mut crate::status::Status, n: &Night) {
     s.filter_plan = n.plan_status();
     s.recentre = n.recentre.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    s.star_focus = n.focus.lock().unwrap_or_else(|e| e.into_inner()).clone();
 }
 
 fn unix_now() -> f64 {

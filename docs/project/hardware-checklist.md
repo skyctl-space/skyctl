@@ -371,7 +371,18 @@ Run on the simulated mount and camera, with a simulated sky that points a little
 - [ ] *Park* after the end on the AM3 and the HAE69C (ADR 0074): tracking is off afterwards.
 - [ ] A mount that stops answering for some seconds in the middle of a run does not end it (the reading is simply missing).
 
-### 15. Polar alignment from plate solves (2026-12-17)
+### 15. Autofocus on stars (`/api/night/autofocus`; simulators only, no star in the simulated sky)
+
+The HFR arithmetic is tested on synthetic Gaussian star fields; nothing here has seen a real star.
+
+- [ ] On a star field a little out of focus: the table's HFR falls and rises again across the sweep; the focuser ends where the smallest stars are, and a picture taken there is visibly sharper. Write down the exposure, the span and the number of stars the median was taken from.
+- [ ] The HFR in pixels against what a person sees (or what another program such as the one used for the stack says) on the same picture: the number should be within 10 to 15 percent.
+- [ ] A focuser with backlash (EAF): approaching every position from below gives the same minimum twice in a row (two runs from different starts).
+- [ ] A colour camera: the picture is binned 2x2 before it is measured; the HFR printed is in sensor pixels.
+- [ ] The failure cases say what to do: a lens cap on (no stars), a span too small (smallest at an end; the focuser is put back where it started).
+- [ ] Stop in the middle: the focuser halts where it is and the status says stopped.
+
+### 16. Polar alignment from plate solves (2026-12-17)
 
 - [ ] On a clear night, with a field that solves (no multiplier, about 26 arcminutes at 1500 mm): Aim tab, Polar alignment. Do the four positions (each *Go there* moves the mount in right ascension only; check it stays on the same declination and does not go past the meridian), then read the error. Pass: the solves keep their star counts, the measurement says an error of the size you expect from a rough alignment, and the signs are right: turn the altitude knob the way the row says and the *Solve again* number falls. Deliberately mis-set the altitude knob by about half a degree first to check the sign on a real mount. Then measure again after the adjustment and compare with a drift measurement (PHD2 or the Sun drift): they should agree within a few arcminutes. Simulators and synthetic geometry only so far (`polar.rs` tests).
 

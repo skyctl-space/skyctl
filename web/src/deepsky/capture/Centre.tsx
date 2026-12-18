@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Status } from '../../api'
 import { ErrorLine, useAction } from '../../components/ui'
+import { Term } from '../../components/Term'
 import { t, tr } from '../../i18n'
 import { lastObjectOf } from './store'
 
@@ -38,6 +39,7 @@ export function Centre({ status, idle, still }: { status: Status | null; idle: b
       ) : (
         <button type="button" data-testid="ds-centre-ask" disabled={!!why || busy} aria-describedby={why ? 'ds-centre-why' : undefined} onClick={() => setAsking(true)}>{t('deepsky.centre_button', { name: obj?.name ?? '' })}</button>
       )}
+      <p className="ds-facts"><Term id="recentre" /></p>
       {r && !running && <p className="hint-text" role="status" data-testid="ds-centre-result">{tr(r.message_key, r.message_params, r.message)}{r.offsets_arcmin.length > 0 ? ` (${r.offsets_arcmin.map((o) => o.toFixed(1)).join(', ')} \u2032)` : ''}</p>}
       {why && !running && <p className="hint-text" id="ds-centre-why" data-why="">{why}</p>}
       <ErrorLine error={err} />
