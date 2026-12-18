@@ -2084,3 +2084,18 @@ fieldset.locked:disabled { opacity: .55; }
 .focuser-temp { margin: 0 0 .4rem; }
 .focuser-zero-ask { margin-top: .5rem; padding: .5rem .6rem; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); }
 .focuser-zero-ask .hint-text { margin: 0; }
+
+/* the Record tab while a recording runs: "This recording" (B4) */
+.now .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.now .rs { font-size: .85rem; text-align: right; }
+.now .cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.now .cell { display: grid; gap: .05rem; padding: .4rem .5rem; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); min-width: 0; }
+.now .cell > span { font-size: .75rem; color: var(--muted); }
+.now .cell > b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.now .cell > small { font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
+.now .cell.ok { border-color: var(--ok, var(--line)); }
+.now .cell.bad { border-color: var(--bad, var(--warn, var(--line))); }
+.now .cell.bad > b { color: var(--bad, var(--warn, inherit)); }
+.now .file { margin: .4rem 0 0; font-size: .85rem; overflow-wrap: anywhere; }
+h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
+@media (max-width: 480px) { .now .cells { gap: .3rem; } .now .cell { padding: .3rem .4rem; } }

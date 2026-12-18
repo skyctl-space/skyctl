@@ -109,34 +109,80 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
   const open = (id: SheetId) => () => setSheet(id)
   void lanesPerCycle
 
+  const rows = (
+    <ul className="rec-rows" aria-label={tx('recordtab.recording_setup')}>
+      <Row title={tx('recordtab.what_to_record')} value={`${kindName}${nm ? ` · ${nm}` : ''}${filterText ? ` · ${filterText}` : ''}`} tour="row-what" onClick={open('what')} />
+      <Row title={tx('recordtab.how_much_and_how_often')} value={`${perBurst} · ${howOften}`} tour="row-amount" onClick={open('amount')} />
+      <Row title={tx('calline.row_title')} value={rowValue(calLine.steps)} tour="row-calibration" onClick={openCalibration} />
+      <Row title={tx('recordtab.after_each_burst')} value={afterName} tour="after-burst" onClick={open('after')} />
+      <Row title={tx('recordtab.saving_to')} value={drive ? (drive.available ? `${drive.label} · ${drive.free != null ? tx('recordtab.free_gb_free', { free: (drive.free / 1e9).toFixed(drive.free >= 1e10 ? 0 : 1) }) : ''}` : tx('recordtab.label_not_available', { label: drive.label })) : '…'} tag={drive?.link_mbps != null && drive.link_mbps >= 5000 ? tx('recordtab.usb_3') : drive?.link_mbps != null ? tx('recordtab.usb_2') : undefined} onClick={open('saving')} />
+      <Row title={tx('recordtab.advanced')} value={`${format === 'ser' ? 'SER' : format.toUpperCase()} · ${onFull === 'wait' ? tx('recordtab.never_lose_frames_2') : tx('recordtab.keep_camera_speed_2')}${home ? tx('recordtab.mount_goes_home') : ''}${status.power_off ? tx('recordtab.pi_powers_off') : ''}`} onClick={open('advanced')} />
+      <Row title={tx('recordtab.single_frame_prominence_pair')} value={tx('recordtab.stills')} onClick={open('stills')} />
+    </ul>
+  )
+
+  // while a recording runs (or is paused): what the strip does not say, then the switches that still work, then the locked plan
+  const lastResume = c.last_resume as ({ after: string; gap_s: number; burst: number } | null | undefined)
+  const flipGap = lastResume && lastResume.after === 'flip' ? lastResume : null // the flip-resume sentence waits for the server to send it
+  const pausedForFlip = !!c.paused && c.paused_reason === 'paused for the meridian flip'
+  const bufPct = c.buffer_capacity > 0 ? Math.round((100 * c.buffer_queued) / c.buffer_capacity) : 0
+  const keepsUp = !(driveMBs > 0 && needMBs > driveMBs)
+  const idleWrite = !!c.paused || driveMBs <= 0
+  const shownFile = c.file ?? c.last_file
+  const burstsLeft = burstBytes > 0 && drive?.free != null ? Math.floor(drive.free / burstBytes) : null
+  const dur = (sec: number) => (sec >= 60 ? tx('recordtab.dur_min_s', { m: Math.floor(sec / 60), s: Math.round(sec % 60) }) : tx('recordtab.dur_s', { s: Math.round(sec) }))
+  const headRight = c.paused
+    ? tx('recordtab.this_recording_paused', { reason: c.paused_reason ?? '' })
+    : flipGap ? tx('recordtab.this_recording_flip_gap', { burst: flipGap.burst, gap: dur(flipGap.gap_s) })
+      : c.burst != null ? tx('recordtab.this_recording_burst', { burst: c.burst }) : ''
+  const cell = (id: string, label: string, value: string, sub: string, ok: boolean | null) => (
+    <div className={`cell ${ok === true ? 'ok' : ok === false ? 'bad' : ''}`} data-cell={id}><span>{label}</span><b>{value}</b><small>{sub}</small></div>
+  )
+  const thisRecording = (
+    <section className="now sec" aria-label={tx('recordtab.this_recording')} data-testid="this-recording">
+      <div className="sec-head"><h2>{pausedForFlip ? tx('recordtab.this_recording_paused_flip') : tx('recordtab.this_recording')}</h2><span className="muted rs">{headRight}</span></div>
+      <div className="cells">
+        {cell('write', tx('recordtab.cell_writing'), idleWrite ? tx('recordtab.cell_idle') : tx('recordtab.mb_s', { v: driveMBs.toFixed(0) }), keepsUp ? tx('recordtab.cell_drive_keeps_up') : tx('recordtab.cell_drive_too_slow'), keepsUp)}
+        {cell('make', tx('recordtab.cell_camera_makes'), needMBs ? tx('recordtab.mb_s', { v: needMBs.toFixed(0) }) : '—', cam.fps ? tx('recordtab.cell_fps', { fps: cam.fps.toFixed(0) }) : '', null)}
+        {cell('buffer', tx('recordtab.cell_buffer'), `${bufPct} %`, tx('recordtab.cell_buffer_frames', { q: c.buffer_queued, cap: c.buffer_capacity }), bufPct < 60)}
+        {cell('dropped', tx('recordtab.cell_dropped'), String(c.dropped ?? 0), tx('recordtab.cell_dropped_frames'), (c.dropped ?? 0) === 0)}
+        {cell('free', tx('recordtab.cell_free'), drive?.free != null ? `${(drive.free / 1e9).toFixed(0)} GB` : '—', burstsLeft != null ? tx('recordtab.cell_bursts_left', { n: burstsLeft }) : '', null)}
+        {cell('burst', tx('recordtab.cell_each_burst'), nFrames > 0 ? gb(burstBytes) : '—', burstSecs ? tx('recordtab.cell_burst_secs', { s: burstSecs.toFixed(1) }) : '', null)}
+      </div>
+      {shownFile && <p className="file"><span className="muted">{tx('recordtab.cell_file')}</span> <code>{shownFile}</code></p>}
+    </section>
+  )
+
   return (
     <>
       <PlanSignal slowDriveSecs={fullSpeedLimit ? fullSpeedLimit.secs : null} />
-      {busy && <div className="locked-line" role="status">{tx('recordtab.locked_while_recording_these_settings')}</div>}
-      <fieldset className="locked" disabled={busy}>
-      <Section title={tx('recordtab.record')} error={err}>
-        {nFrames > 0 && (
-          <div className="rec-summary plan">
-            <div><span className="muted">{tx('recordtab.start_will_record')}</span> <b>{perBurst}, {howOften}</b></div>
-            <div className="hint-text">
-              {planSecs > 0 ? <>{rich('recordtab.ends_plansecs_if_started_now', { planSecs: endsText(planSecs) })}{' '}</> : null}{lanesMode ? tx('recordtab.largest_lane') : tx('recordtab.each_burst')}: {gb(burstBytes)}{burstSecs ? tx('recordtab.burstsecs_s_at_fps_fps', { burstSecs: burstSecs.toFixed(1), fps: cam.fps.toFixed(0) }) : ''}
-              {problem && <> <span className="plan-warn">{problem}</span></>}
-            </div>
-          </div>
-        )}
-        <ul className="rec-rows" aria-label={tx('recordtab.recording_setup')}>
-          <Row title={tx('recordtab.what_to_record')} value={`${kindName}${nm ? ` · ${nm}` : ''}${filterText ? ` · ${filterText}` : ''}`} tour="row-what" onClick={open('what')} />
-          <Row title={tx('recordtab.how_much_and_how_often')} value={`${perBurst} · ${howOften}`} tour="row-amount" onClick={open('amount')} />
-          <Row title={tx('calline.row_title')} value={rowValue(calLine.steps)} tour="row-calibration" onClick={openCalibration} />
-          <Row title={tx('recordtab.after_each_burst')} value={afterName} tour="after-burst" onClick={open('after')} />
-          <Row title={tx('recordtab.saving_to')} value={drive ? (drive.available ? `${drive.label} · ${drive.free != null ? tx('recordtab.free_gb_free', { free: (drive.free / 1e9).toFixed(drive.free >= 1e10 ? 0 : 1) }) : ''}` : tx('recordtab.label_not_available', { label: drive.label })) : '…'} tag={drive?.link_mbps != null && drive.link_mbps >= 5000 ? tx('recordtab.usb_3') : drive?.link_mbps != null ? tx('recordtab.usb_2') : undefined} onClick={open('saving')} />
-          <Row title={tx('recordtab.advanced')} value={`${format === 'ser' ? 'SER' : format.toUpperCase()} · ${onFull === 'wait' ? tx('recordtab.never_lose_frames_2') : tx('recordtab.keep_camera_speed_2')}${home ? tx('recordtab.mount_goes_home') : ''}${status.power_off ? tx('recordtab.pi_powers_off') : ''}`} onClick={open('advanced')} />
-          <Row title={tx('recordtab.single_frame_prominence_pair')} value={tx('recordtab.stills')} onClick={open('stills')} />
-        </ul>
-        <PowerOffControl status={status} home={home} setHome={setHome} />
-      </Section>
-      </fieldset>
-      <FileManagerButton status={status} onOpen={openFiles} />
+      {busy ? (
+        <>
+          {thisRecording}
+          <PowerOffControl status={status} home={home} setHome={setHome} running />
+          <FileManagerButton status={status} onOpen={openFiles} />
+          <h3 className="grp">{tx('recordtab.plan_next')}</h3>
+          <div className="locked-line" role="status">{tx('recordtab.locked_while_recording_these_settings')}</div>
+          <fieldset className="locked" disabled>{rows}</fieldset>
+        </>
+      ) : (
+        <>
+          <Section title={tx('recordtab.record')} error={err}>
+            {nFrames > 0 && (
+              <div className="rec-summary plan">
+                <div><span className="muted">{tx('recordtab.start_will_record')}</span> <b>{perBurst}, {howOften}</b></div>
+                <div className="hint-text">
+                  {planSecs > 0 ? <>{rich('recordtab.ends_plansecs_if_started_now', { planSecs: endsText(planSecs) })}{' '}</> : null}{lanesMode ? tx('recordtab.largest_lane') : tx('recordtab.each_burst')}: {gb(burstBytes)}{burstSecs ? tx('recordtab.burstsecs_s_at_fps_fps', { burstSecs: burstSecs.toFixed(1), fps: cam.fps.toFixed(0) }) : ''}
+                  {problem && <> <span className="plan-warn">{problem}</span></>}
+                </div>
+              </div>
+            )}
+            {rows}
+            <PowerOffControl status={status} home={home} setHome={setHome} />
+          </Section>
+          <FileManagerButton status={status} onOpen={openFiles} />
+        </>
+      )}
       {sheet === 'what' && (
         <Sheet title={tx('recordtab.what_to_record')} onClose={() => setSheet(null)}>
           <Segmented label={tx('recordtab.what_to_record')} value={kind} onChange={setKind} options={[{ id: 'plain', label: tx('recordtab.sequence') }, { id: 'prominence', label: tx('recordtab.prominence'), off: why(profileOf(status), 'prominence') }, { id: 'hdr', label: tx('recordtab.hdr_lanes'), off: why(profileOf(status), 'lanes') }]} />
