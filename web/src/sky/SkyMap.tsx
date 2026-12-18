@@ -2,7 +2,7 @@ import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'reac
 import type { Status } from '../api'
 import { t } from '../i18n'
 import { BodyLook, bodiesFrom, boxNow, centreAltAz, centreFor, Covered, LayerDef, lstDeg, julianDay, mountPoint, skyTheme, suggestion } from './mapLogic'
-import { loadSkyview, Located } from './skyviewAssets'
+import { colourTiles, loadSkyview, Located, tilePath } from './skyviewAssets'
 
 /**
  * The map in the Sky sheet (milestone I6): the wrapper around the pinned `<sky-view>` component. The component draws; this file hands it what the BOX says
@@ -21,6 +21,7 @@ interface SkyViewEl extends HTMLElement {
   layerDefs: LayerDef[]
   bodies: unknown[]
   readonly packInfo: PackInfo | null
+  addSurvey(def: { id: number; order_min: number; order_max: number; tile_w: number }, source: (order: number, npix: number) => Promise<Blob | null>): void
   setSite(latDeg: number, lstDeg: number): void
   setEpochJd(jd: number): void
   setView(raDeg: number, decDeg: number, fovDeg: number): void
@@ -137,6 +138,14 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
       await Promise.race([Promise.all([el.ready, packed]), new Promise((_, no) => window.setTimeout(() => no(new Error('timeout')), 20000))])
       if (dead) return
       safe(() => { el.layers = latest.current.layers })
+      // the DSS2 colour tiles the package carries (read from the box, never from the internet); a box without them keeps the pack's own all-sky picture
+      void colourTiles(at).then((c) => {
+        if (!c || dead) return
+        safe(() => el.addSurvey({ id: 1, order_min: c.order_min, order_max: c.order_max, tile_w: c.tile_w }, async (order, npix) => {
+          const r = await fetch(c.base + tilePath(order, npix)).catch(() => null)
+          return r && r.ok ? r.blob() : null
+        }))
+      }).catch(() => { /* no colour tiles: the map is the same without them */ })
       placed.current = false
       set('ready')
     })().catch((e) => { console.warn('sky map did not start:', (e as Error)?.message ?? e); if (!dead) set('failed') })

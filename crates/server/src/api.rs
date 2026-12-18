@@ -49,6 +49,8 @@ pub struct Options {
     pub sky: std::sync::Arc<crate::skyapi::Sky>,
     /// Where the skyview component's version folders are (`/sky/skyview/<version>/<file>`, `skyview.rs`). The default has none: every such path is a 404.
     pub skyview_dirs: Vec<PathBuf>,
+    /// Where the DSS2 colour tiles' version folders are looked for (`/sky/colour/<version>/...`), see `skyview::colour_dirs`.
+    pub colour_dirs: Vec<PathBuf>,
     /// The runners of the deep-sky night that sit beside the engine (`night.rs`): the filter plan.
     pub night: std::sync::Arc<crate::night::Night>,
 }
@@ -61,7 +63,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), night: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), night: Default::default() }
     }
 }
 
