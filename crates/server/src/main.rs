@@ -151,16 +151,18 @@ async fn run() -> std::io::Result<()> {
     let demand = std::sync::Arc::new(preview::Demand::default());
     let (handle, engine_thread) = engine::spawn(storage.clone(), stretch.clone(), demand.clone());
     stack_api::spawn_watchdog(storage.config_file().parent().map(|p| p.to_path_buf()).unwrap_or_default());
+    // it holds a handle to the engine: the engine stops (and runs shutdown()) only when every handle is gone, so it is ended before the join below
+    let mut stall_watch = None;
     {
         // a frozen engine is written to the log even when nobody has the page open
         let h = handle.clone();
-        tokio::spawn(async move {
+        stall_watch = Some(tokio::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 let mut s = status::Status::default();
                 h.mark_stall(&mut s);
             }
-        });
+        }));
     }
     // who may call what (ADRs 0064 to 0067): its files live next to the settings (/var/lib/skyctl in the package), 0600
     let state_dir = access_cli::state_dir(args.state_dir.as_deref(), storage.config_file());
@@ -263,6 +265,7 @@ async fn run() -> std::io::Result<()> {
         }
     }
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
+    if let Some(w) = stall_watch { w.abort(); let _ = w.await; }
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
     Ok(())
 }
