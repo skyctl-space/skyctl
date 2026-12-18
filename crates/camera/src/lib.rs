@@ -3,6 +3,7 @@
 
 pub mod simulator;
 mod sdkguard;
+pub mod stamped;
 #[cfg(feature = "playerone")]
 pub mod playerone;
 #[cfg(feature = "asi")]
@@ -49,5 +50,6 @@ pub fn drivers(sky: SimSky) -> Vec<Box<dyn CameraDriver>> {
     #[cfg(feature = "qhy")]
     v.push(Box::new(qhy::QhyDriver));
     v.push(Box::new(simulator::SimulatorDriver::new(sky)));
-    v
+    // every camera stamps the START of its exposure (see `stamped`)
+    v.into_iter().map(|d| Box::new(stamped::StartStampedDriver(d)) as Box<dyn CameraDriver>).collect()
 }

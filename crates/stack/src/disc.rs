@@ -229,7 +229,7 @@ mod tests {
                 data[y * w + x] = v as f32;
             }
         }
-        let report = Report { frames: 10, kept: 3, score: vec![], kept_frames: vec![0, 1, 2], shifts: vec![(0, 0.0, 0.0), (1, 4.0, -3.0), (2, -5.0, 2.0)], shift_rms_px: 0.0, refine_change_px: 0.0, clipped_fraction: 0.0, signal: 0.0, signal_global: 0.0, aps: 0, local_shift_rms_px: 0.0, multipoint_seconds: 0.0, phases: vec![], first_timestamp: None, rank_seconds: 0.0, stack_seconds: 0.0, flat_applied: false, dark_applied: false, flat_dark_applied: false, kept_brightness_rel: 0.0, quilt: None, quilt_raw: None, border: None, grid: None, bayer: None, seeing: None };
+        let report = Report { frames: 10, kept: 3, score: vec![], kept_frames: vec![0, 1, 2], shifts: vec![(0, 0.0, 0.0), (1, 4.0, -3.0), (2, -5.0, 2.0)], shift_rms_px: 0.0, refine_change_px: 0.0, clipped_fraction: 0.0, signal: 0.0, signal_global: 0.0, aps: 0, local_shift_rms_px: 0.0, multipoint_seconds: 0.0, phases: vec![], first_timestamp: None, last_timestamp: None, stamps_are_exposure_start: true, rank_seconds: 0.0, stack_seconds: 0.0, flat_applied: false, dark_applied: false, flat_dark_applied: false, kept_brightness_rel: 0.0, quilt: None, quilt_raw: None, border: None, grid: None, bayer: None, seeing: None };
         Stacked { width: w, height: h, data, report, disc: None, measure: None, colour: None }
     }
 

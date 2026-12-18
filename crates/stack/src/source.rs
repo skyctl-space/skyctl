@@ -13,6 +13,11 @@ pub trait FrameSource: Sync {
     fn is_mosaic(&self) -> bool { self.bayer().is_some() }
     /// Capture time of the first frame, seconds since the Unix epoch, if known.
     fn first_timestamp(&self) -> Option<f64> { None }
+    /// The same for the last frame.
+    fn last_timestamp(&self) -> Option<f64> { None }
+    /// Whether the time stamps are the START of each frame's exposure (a live burst, a recording SkyCtl wrote with the fix) or, as in older
+    /// recordings, the moment the frame arrived, one exposure and a readout later.
+    fn stamps_are_exposure_start(&self) -> bool { true }
     /// Frame `i` as 16-bit values. A source whose memory can be overwritten (the ring) returns an error rather than a torn frame.
     fn read_frame(&self, i: usize) -> Result<Cow<'_, [u16]>, String>;
     /// What this source is, for messages ("burst.ser", "ring frames 120 to 219").
@@ -36,6 +41,7 @@ impl FrameSource for MemFrames {
     fn height(&self) -> usize { self.height }
     fn frames(&self) -> usize { self.frames.len() }
     fn first_timestamp(&self) -> Option<f64> { self.first_timestamp }
+    fn last_timestamp(&self) -> Option<f64> { self.first_timestamp }
     fn bayer(&self) -> Option<crate::colour::Bayer> { self.bayer }
     fn read_frame(&self, i: usize) -> Result<Cow<'_, [u16]>, String> {
         self.frames.get(i).map(|f| Cow::Borrowed(&f[..])).ok_or_else(|| format!("frame {i} is past the end ({} frames)", self.frames.len()))
@@ -75,6 +81,7 @@ impl FrameSource for RingFrames {
     fn frames(&self) -> usize { self.count }
     fn bayer(&self) -> Option<crate::colour::Bayer> { crate::colour::Bayer::from_id(self.consumer.ring().geometry().format) }
     fn first_timestamp(&self) -> Option<f64> { self.consumer.frame_at(self.first_seq).map(|f| f.ts_ns as f64 / 1e9) }
+    fn last_timestamp(&self) -> Option<f64> { self.count.checked_sub(1).and_then(|i| self.consumer.frame_at(self.first_seq + i as u64)).map(|f| f.ts_ns as f64 / 1e9) }
     fn read_frame(&self, i: usize) -> Result<Cow<'_, [u16]>, String> {
         if i >= self.count {
             return Err(format!("frame {i} is past the end ({} frames)", self.count));
