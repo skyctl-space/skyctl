@@ -12,7 +12,8 @@ import { SkyHome } from './SkyLists'
 import { closeSky, selectSky, useSkyRoute } from './route'
 import { GotoFoot, Why } from './GotoFoot'
 import { MapApi, MapState, SkyMap } from './SkyMap'
-import { Covered, NOTHING } from './mapLogic'
+import { Covered, layerChanges, NOTHING, readLayerChoice } from './mapLogic'
+import { LayersSheet } from './Layers'
 import { useMoreBelow } from './moreBelow'
 import { objectCard, ObjectAnswer, Problem, searchObjects, SkyObject, Visibility } from './skyApi'
 import { formatTime } from '../timeofday'
@@ -243,6 +244,15 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
   const [fov, setFov] = useState<number | null>(null)
   const [level, setLevel] = useState<Level>(readLevel)
   const mapApi = useRef<MapApi | null>(null)
+  const [layersOpen, setLayersOpen] = useState(false)
+  const layerKey = `rf-sky-layers-${profileOf(status)}`
+  const [choice, setChoice] = useState<Record<string, boolean>>(() => { try { return readLayerChoice(localStorage.getItem(layerKey)) } catch { return {} } })
+  const changeLayer = (id: string, on: boolean) => {
+    const next = { ...choice, [id]: on }
+    setChoice(next)
+    // only what differs from the component's own defaults is kept on this phone, per profile
+    try { const kept = layerChanges(mapApi.current?.layerDefs() ?? [], next); if (Object.keys(kept).length) localStorage.setItem(layerKey, JSON.stringify(kept)); else localStorage.removeItem(layerKey) } catch { /* kept for this visit only */ }
+  }
   const mapWrap = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const appTheme = useAppTheme()
@@ -294,7 +304,7 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
 
   const recording = !!status && status.capture.state !== 'idle'
   const typing = query.trim().length > 0
-  const mode: 'results' | 'card' | 'home' = typing ? 'results' : route.id ? 'card' : 'home'
+  const mode: 'results' | 'card' | 'home' | 'layers' = typing ? 'results' : layersOpen ? 'layers' : route.id ? 'card' : 'home'
 
   // what the panel, the recording bar and the Stop strip cover of the map, so that "centre on" lands in the part that shows (the canvas is never resized)
   const measure = useCallback(() => {
@@ -373,21 +383,29 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
       </header>
       {recording && status && <RecBar status={status} />}
       <div className="sky-mapwrap" ref={mapWrap} data-hidden={typing ? '1' : undefined} style={{ ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: `${covered.right}px` }}>
-        <SkyMap status={status} theme={appTheme} selectedId={route.id} covered={covered} layers={{}} apiRef={mapApi} onSuggest={(id) => { setQuery(''); selectSky(id) }} onState={setMapState} onWidth={setFov} />
-        {mapState === 'ready' && !typing && (
+        <SkyMap status={status} theme={appTheme} selectedId={route.id} covered={covered} layers={choice} apiRef={mapApi} onSuggest={(id) => { setQuery(''); selectSky(id) }} onState={setMapState} onWidth={setFov} />
+        {!typing && (
           <div className="sky-tools" data-testid="sky-tools">
+            <div className="sky-tools-left">
+              <button type="button" className="sky-layers-btn" onClick={() => setLayersOpen((v) => !v)} aria-expanded={layersOpen} data-tour="sky-layers" data-testid="sky-layers-open">
+                <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 3l7 3.5-7 3.5-7-3.5zM3 10l7 3.5 7-3.5M3 13.5L10 17l7-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" /></svg>
+                <span>{t('sky.layers.button')}</span>
+              </button>
+            </div>
+            {mapState === 'ready' && (
             <div className="sky-tools-right">
               {fov != null && <span className="sky-width" data-testid="sky-width" aria-live="off">{t('sky.map.width', { deg: fov < 10 ? fov.toFixed(1) : String(Math.round(fov)) })}</span>}
               <button type="button" className="sky-tool" onClick={() => mapApi.current?.zoom(1 / 1.6)} aria-label={t('sky.map.zoom_in')} data-testid="sky-zoom-in"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
               <button type="button" className="sky-tool" onClick={() => mapApi.current?.zoom(1.6)} aria-label={t('sky.map.zoom_out')} data-testid="sky-zoom-out"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
               <button type="button" className="sky-tool" onClick={() => mapApi.current?.recentre()} aria-label={t('sky.map.recentre')} data-testid="sky-recentre"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M8 1v3M8 12v3M1 8h3M12 8h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>
             </div>
+            )}
           </div>
         )}
       </div>
-      <div className="sky-body sky-panel" data-testid="sky-body" ref={panel} data-mode={mode} data-h={level}>
+      <div className="sky-body sky-panel" data-testid="sky-body" data-tour="sky-panel" ref={panel} data-mode={mode} data-h={level}>
         {mode !== 'results' && <button type="button" className="sky-handle" onClick={() => setLevel(nextLevel)} aria-label={t('sky.panel.size')} data-testid="sky-handle"><i aria-hidden="true" /></button>}
-        {body}
+        {mode === 'layers' ? <LayersSheet defs={mapApi.current?.layerDefs() ?? []} state={choice} onChange={changeLayer} onClose={() => setLayersOpen(false)} /> : body}
       </div>
       {status && <StopStrip status={status} connected={connected} arrived={arrived} toCamera={toCamera} />}
     </div>

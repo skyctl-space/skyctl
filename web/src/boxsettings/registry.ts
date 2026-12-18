@@ -7,7 +7,7 @@ import type { StorageData } from '../components/Storage'
  * and the deep links and names no section. The solar UI registers its own (`sections.tsx`); a deep-sky UI registers its own later, replaces a shared
  * one by registering the same `id`, or hides one with `when`.
  */
-export type IconName = 'box' | 'lock' | 'remote' | 'globe' | 'pin' | 'drive' | 'power' | 'sliders' | 'help'
+export type IconName = 'box' | 'lock' | 'remote' | 'globe' | 'pin' | 'drive' | 'power' | 'sliders' | 'help' | 'sky'
 export type Role = 'device' | 'admin'
 
 /** What the pages and the list read: what a section needs and nothing of the app shell. */

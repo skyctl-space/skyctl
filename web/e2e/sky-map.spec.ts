@@ -21,6 +21,8 @@ const mapState = (page: Page) => page.getByTestId('sky-map').getAttribute('data-
 const el = (page: Page) => page.locator('sky-view')
 
 test.describe('the map in the Sky sheet', () => {
+  test.setTimeout(120_000) // the map loads the pack and compiles wasm: slow on a busy machine
+
   test.beforeEach(async ({ page }) => {
     await resetSimulators(page)
     await put(page, '/site', { latitude: 40, longitude: -105 })
@@ -46,7 +48,7 @@ test.describe('the map in the Sky sheet', () => {
     await serveArtifact(page)
     await stubSky(page)
     await page.goto('/#sky')
-    await expect.poll(() => mapState(page)).toBe('ready')
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
     const st = await el(page).evaluate((e: any) => e.getState()) // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(st.w).toBeGreaterThan(200)
     expect(st.theme).toBe('default')
@@ -67,10 +69,10 @@ test.describe('the map in the Sky sheet', () => {
     await stubSky(page)
     await put(page, '/ui', { key: 'ui.theme', value: 'red' })
     await page.goto('/#sky')
-    await expect.poll(() => mapState(page)).toBe('ready')
-    await expect.poll(() => el(page).evaluate((e: any) => e.getState().theme)).toBe('night') // eslint-disable-line @typescript-eslint/no-explicit-any
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
+    await expect.poll(() => el(page).evaluate((e: any) => e.getState().theme), { timeout: 30_000 }).toBe('night') // eslint-disable-line @typescript-eslint/no-explicit-any
     await page.evaluate(() => { document.documentElement.dataset.theme = 'day' })
-    await expect.poll(() => el(page).evaluate((e: any) => e.getState().theme)).toBe('light') // eslint-disable-line @typescript-eslint/no-explicit-any
+    await expect.poll(() => el(page).evaluate((e: any) => e.getState().theme), { timeout: 30_000 }).toBe('light') // eslint-disable-line @typescript-eslint/no-explicit-any
     await put(page, '/ui', { key: 'ui.theme', value: 'night' })
   })
 
@@ -80,7 +82,7 @@ test.describe('the map in the Sky sheet', () => {
     await stubSky(page)
     const sent = posts(page)
     await page.goto('/#sky')
-    await expect.poll(() => mapState(page)).toBe('ready')
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
     // bring the object to a known place under the finger, then tap it there
     const at = await el(page).evaluate((e: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
       const p = e.hostPosition('dso:NGC 224'); e.setView(p[0], p[1] - 6, 20)
@@ -102,14 +104,77 @@ test.describe('the map in the Sky sheet', () => {
     await serveArtifact(page)
     await stubSky(page)
     await page.goto('/#sky')
-    await expect.poll(() => mapState(page)).toBe('ready')
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
     await page.getByTestId('sky-search').fill('m31')
     await page.getByTestId('sky-result').click()
     await expect(page.getByTestId('sky-card')).toBeVisible()
-    await expect.poll(() => el(page).evaluate((e: any) => e.getState().selection !== null)).toBe(true) // eslint-disable-line @typescript-eslint/no-explicit-any
+    await expect.poll(() => el(page).evaluate((e: any) => e.getState().selection !== null), { timeout: 30_000 }).toBe(true) // eslint-disable-line @typescript-eslint/no-explicit-any
     const map = (await page.getByTestId('sky-map').boundingBox())!, panel = (await page.getByTestId('sky-body').boundingBox())!
     const portrait = panel.width > map.width * 0.8
     // the component keeps the ground level, so this holds at any hour only because the shift is made in altitude and azimuth
     if (portrait) await expect.poll(async () => { const at = await el(page).evaluate((e: any) => e.getState().selection); return at ? at[1] + map.y : Infinity }).toBeLessThan(panel.y) // eslint-disable-line @typescript-eslint/no-explicit-any
+  })
+
+  test('Layers: switches reach the component, are 44 px, persist after a reload, and a layer that draws nothing is greyed with its reason', async ({ page }) => {
+    needArtifact()
+    await serveArtifact(page)
+    await stubSky(page)
+    await page.goto('/#sky')
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
+    await page.getByTestId('sky-layers-open').click()
+    const sw = page.getByTestId('sky-layer-constellation_lines')
+    await expect(sw).toHaveAttribute('role', 'switch')
+    await expect(sw).toBeChecked()
+    const row = await sw.locator('xpath=ancestor::label').boundingBox()
+    expect(row!.height).toBeGreaterThanOrEqual(44)
+    await sw.locator('xpath=ancestor::label').click()
+    await expect(sw).not.toBeChecked()
+    await expect.poll(() => el(page).evaluate((e: any) => e.layers.constellation_lines), { timeout: 30_000 }).toBe(false) // eslint-disable-line @typescript-eslint/no-explicit-any
+    // a layer the component marks as not drawing yet is greyed and says why
+    const later = page.locator('[data-testid^=sky-layer-]:disabled').first()
+    if (await later.count()) await expect(page.getByText('Not in this version yet').first()).toBeVisible()
+    await page.getByTestId('sky-layers-close').click()
+    await page.reload()
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
+    await expect.poll(() => el(page).evaluate((e: any) => e.layers.constellation_lines), { timeout: 30_000 }).toBe(false) // eslint-disable-line @typescript-eslint/no-explicit-any
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('rf-sky-layers-')).forEach((k) => localStorage.removeItem(k)))
+  })
+
+  test('Layers opens without a map too, and says there is nothing to switch', async ({ page }) => {
+    await stubSky(page)
+    await page.route('**/api/sky/setup', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'no data', key: 'error.sky.no_data' }) }))
+    await page.goto('/#sky')
+    await page.getByTestId('sky-layers-open').click()
+    await expect(page.getByTestId('sky-layers-none')).toBeVisible()
+    await page.getByTestId('sky-layers-close').click()
+    await expect(page.getByTestId('sky-layers')).toHaveCount(0)
+  })
+
+  test('Settings > Sky: the section is there, opens at #settings/sky, links to Site and clock, and shows the credits as text', async ({ page }) => {
+    needArtifact()
+    await serveArtifact(page)
+    await page.goto('/#settings/sky')
+    await expect(page.getByTestId('sky-settings')).toBeVisible()
+    await expect(page.getByTestId('sky-credits')).toContainText('Gaia')
+    await expect(page.getByTestId('sky-credits')).toContainText('CC-BY-SA-3.0-IGO')
+    await expect(page.getByTestId('sky-credits')).toContainText('non-commercial')
+    await page.getByTestId('sky-settings-site').click()
+    await expect(page).toHaveURL(/#settings\/site/)
+  })
+
+  test('Settings > Sky without sky data says so', async ({ page }) => {
+    await page.route('**/api/sky/setup', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }))
+    await page.goto('/#settings/sky')
+    await expect(page.getByTestId('sky-credits-none')).toBeVisible()
+  })
+
+  test('the ? in the sheet starts the tour level The sky, which opens the sheet by itself', async ({ page }) => {
+    await page.request.put('/api/ui', { data: { key: 'ui.tour_seen', value: true } })
+    await page.goto('/#sky')
+    await page.getByRole('button', { name: /Guides: a short tour of the sky/ }).click()
+    await expect(page.locator('.tour-head')).toContainText('The sky')
+    await expect(page.getByTestId('sky-sheet')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.tour')).toHaveCount(0)
   })
 })

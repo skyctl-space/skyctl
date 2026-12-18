@@ -6,6 +6,7 @@ import { BoxPage } from './BoxPage'
 import { AdvancedPage, HelpPage, LanguagePage, SiteSettings } from './pages'
 import { SecurityPage } from './security/SecurityPage'
 import { startRemoteSection } from './remote/section'
+import { SkyPage } from '../sky/SkySettings'
 
 /**
  * The sections of the solar UI (ADR 0056), in the order of the list. The pages are the components that More used to hold, unchanged; a
@@ -50,6 +51,12 @@ export function registerSolarSections(): void {
     },
     safeDuringRecording: 'partly', keywords: ['latitude', 'longitude', 'place', 'clock', 'time'],
     render: (c) => <SiteSettings status={c.status} />,
+  })
+  registerSection({
+    id: 'sky', title: () => t('settings.sky'), icon: 'sky', group: 'place', order: 15, scope: 'box',
+    summary: () => ({ text: t('settings.sky_summary') }),
+    safeDuringRecording: true, keywords: ['sky', 'stars', 'map', 'credits', 'licence', 'license', 'pictures', 'data'],
+    render: (c) => <SkyPage c={c} />,
   })
   registerSection({
     id: 'storage', title: () => t('moretab.storage'), icon: 'drive', group: 'place', order: 20, scope: 'box',

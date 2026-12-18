@@ -1977,7 +1977,7 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-map { position: absolute; inset: 0; }
 .sky-map-host { position: absolute; inset: 0; }
 .sky-map-host sky-view { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; display: block; }
-.sky-map-note { position: absolute; left: .75rem; right: .75rem; top: .75rem; z-index: 2; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem .75rem; }
+.sky-map-note { position: absolute; left: .75rem; right: .75rem; top: 4rem; z-index: 2; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem .75rem; }
 .sky-map-note p { margin: .25rem 0 0; }
 .sky-map-bar { display: block; height: 4px; margin-bottom: .35rem; background: var(--line-soft); border-radius: 2px; overflow: hidden; position: relative; }
 .sky-map-bar::after { content: ''; position: absolute; inset: 0 70% 0 0; background: var(--fg); animation: sky-load 1.1s ease-in-out infinite alternate; }
@@ -2008,6 +2008,17 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-sheet > * { grid-column: 1; }
 /* while the Stop strip shows, the panel ends above it with 12 px to spare: nothing tappable lies within 12 px of Stop (the strip is safety) */
 .sky-sheet:has(.sky-strip) > .sky-body.sky-panel { margin-bottom: 76px; max-height: calc(100% - 76px); }
+
+.sky-tools-left { position: absolute; left: .5rem; top: .5rem; }
+.sky-layers-btn { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 .85rem; background: var(--surface); font-weight: 700; }
+.sky-panel[data-mode='layers'] { height: min(100%, max(60%, 460px)); }
+.sky-layers { display: grid; gap: .25rem; }
+.sky-layers-head { display: flex; align-items: center; justify-content: space-between; }
+.sky-layers-head h3 { margin: 0; font-size: 1.25rem; }
+.sky-layers-group .sky-h { margin-top: .75rem; }
+.sky-layer .switch { min-height: 48px; }
+.sky-credits { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .6rem; }
+.sky-credits li { display: grid; gap: .1rem; }
 
 /* a summary says its value in full: up to three lines, not cut at the first (UI review 2026-12-17) */
 .disc .disc-sum, .settings-row-sum { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }

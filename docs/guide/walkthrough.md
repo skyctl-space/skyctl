@@ -129,7 +129,12 @@ How the app handles an eclipse of the Sun, and the trace to keep for afterwards.
 
 ## 12. The sky
 
-Find a star, a galaxy or a planet by name and see when it is up. Needs a mount (to see the row).
+Find a star, a galaxy or a planet, see it on the map and when it is up. Needs a mount (to see the row).
 
 1. **Search the sky.** This row opens the sky: a full-screen sheet with a search box. Type a name or a number (M 31, NGC 224, Vega, Jupiter), tap a result and the card says what it is, when it is highest and how far the Moon is. Go to… on the card first asks the box what it would do and tells you in words; only the red button under Cancel moves the mount, and while it moves the sheet stays open with a big red Stop at the bottom. ‹ Camera at the top left always takes you back.
+2. **Back to the camera.** The button at the top left always takes you back to the picture, also while the mount moves. Nothing you do on the sky moves the mount by itself.
+3. **Find an object.** Type a name or a number here. Results drop from this box over the map; tap one and the map shows it and the card opens. Tapping an object on the map does exactly the same: it selects it and moves nothing.
+4. **The panel and the card.** The panel under the map holds the solar system, your lists and, for the object you picked, its card: what it is, when it is up and how far the Moon is. Go to… asks the box what it would do and says it in words; only the red button under Cancel moves the mount. The handle at the top makes the panel taller or shorter; the map keeps its size.
+5. **Stop is always at the bottom.** While the mount moves for a Go to, a red strip with Stop lies over the bottom of the sheet. Nothing on the map or in the panel can cover it, and the panel ends above it.
+6. **Layers.** Layers switches what the map draws: stars and names, galaxies, the Sun, Moon and planets, the lines, the horizon and where the mount points. The choice is kept on this phone, for each profile.
 
