@@ -342,7 +342,7 @@
   {
     "id": "night-ends",
     "term": "A night that ends by itself",
-    "short": "The run stops on its own at the end of astronomical twilight, or when the target sinks below the altitude you set, and can then send the mount home or park it. A limit that is already met when you press Start is refused, because the run would end at once."
+    "short": "The run stops on its own at the end of astronomical twilight, when the target sinks below the altitude you set, or at a clock time you choose, and can then switch the cooler off and send the mount home or park it. A limit that is already met when you press Start is refused, because the run would end at once."
   },
   {
     "id": "hfr",
@@ -353,5 +353,15 @@
     "id": "planet-helper",
     "term": "Planet settings helper",
     "short": "Works out a region around the planet, the longest exposure that keeps the frame rate, a gain that puts the disc at a good level without clipping it, and how long a recording may last before the planet's turning blurs it, and says why for each. It only proposes: nothing changes until you press a button, and the measurement puts the exposure and gain back when it ends."
+  },
+  {
+    "id": "night-flip",
+    "term": "Meridian flip of a night target",
+    "short": "Past its meridian a German equatorial mount has to turn over. The plan pauses between frames at the minutes you set, goes to the same target again (the mount turns over), waits for it to settle, centres it with a solve and carries on. If the mount was already past that point when the plan started, no flip is made, because which side of the pier it is on cannot be told."
+  },
+  {
+    "id": "dither",
+    "term": "Dither",
+    "short": "A small move of the mount between frames, to a new place within a few arcseconds of where the plan began, so that hot pixels and noise do not fall on the same pixels in every frame. It waits for the mount to settle and never moves during a frame; the same seed gives the same moves."
   }
 ]

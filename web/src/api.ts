@@ -33,6 +33,11 @@ export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped'; m
 /** The search round the aim after a flip (while `flip.phase` is "searching"): the whole grid, the look the mount is at, and the numbers that make the grid. */
 export interface FlipSearch { look: number; of: number; step_deg: number; radius_deg: number; radius_deg_now: number | null; offsets: [number, number][] }
 export interface FlipStatus { phase: string; elapsed_s: number; detail: string; auto?: boolean; guiding_was_on?: boolean; search?: FlipSearch | null }
+/** The meridian flip of a night target as the plan reports it: its stages, in order, for the timeline. */
+export interface NightFlip { phase: 'armed' | 'not_armed' | 'running' | 'done' | 'failed'; stages: { at_unix: number; stage: string; message: string; message_key?: string; message_params?: Record<string, string> }[] }
+/** The dither so far: nudges made and skipped, where the mount was moved to from where the plan began (arcseconds of sky). */
+export interface NightDither { count: number; skipped: number; offset_ra_arcsec: number; offset_dec_arcsec: number; message: string; message_key?: string; message_params?: Record<string, string> }
+
 export interface Status {
   /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */
   deepsky?: boolean
@@ -137,7 +142,7 @@ export interface Status {
   recentre?: { phase: 'running' | 'done' | 'stopped' | 'failed'; stage: '' | 'goto' | 'exposing' | 'syncing'; message: string; message_key?: string; message_params?: Record<string, string>; object_id: string; round: number; max_rounds: number; tolerance_arcmin: number; offsets_arcmin: number[]; started_unix: number; ended_unix: number | null } | null
   /** The autofocus on stars: the half-flux radius at each position of the sweep, and where it went. */
   star_focus?: { phase: 'running' | 'done' | 'stopped' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; points: [number, number, number][]; planned: number; best: number | null; best_hfr_px: number | null; started_unix: number; ended_unix: number | null } | null
-  filter_plan?: { phase: 'running' | 'done' | 'stopped' | 'ended' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; steps_total: number; round: number; rounds: number; filter: string | null; frames_done: number; frames_total: number; started_unix: number; ended_unix: number | null } | null
+  filter_plan?: { phase: 'running' | 'done' | 'stopped' | 'ended' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; steps_total: number; round: number; rounds: number; filter: string | null; frames_done: number; frames_total: number; started_unix: number; ended_unix: number | null; ends_at_unix?: number | null; flip?: NightFlip | null; dither?: NightDither | null } | null
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null
   /** Seconds since the engine last turned, when over 5: a device call is not returning and every value here is old. Absent or null while healthy (ADR 0052). */

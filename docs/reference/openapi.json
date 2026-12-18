@@ -1191,6 +1191,55 @@
         ],
         "type": "object"
       },
+      "DitherLog": {
+        "description": "The dither so far (`status.filter_plan.dither`).",
+        "properties": {
+          "count": {
+            "description": "Nudges made, and nudges that were skipped (guiding on, a Go to running, no tracking, a refused move).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "offset_dec_arcsec": {
+            "format": "double",
+            "type": "number"
+          },
+          "offset_ra_arcsec": {
+            "description": "Where the mount has been moved to from where the plan started, arcseconds of sky (right ascension, declination), as commanded.",
+            "format": "double",
+            "type": "number"
+          },
+          "skipped": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "message",
+          "offset_dec_arcsec",
+          "offset_ra_arcsec",
+          "skipped"
+        ],
+        "type": "object"
+      },
       "DownloadState": {
         "properties": {
           "bytes_done": {
@@ -1620,6 +1669,41 @@
           "offsets",
           "radius_deg",
           "step_deg"
+        ],
+        "type": "object"
+      },
+      "FlipStage": {
+        "description": "One stage of the night's meridian flip, for the timeline.",
+        "properties": {
+          "at_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "stage": {
+            "description": "`pausing`, `going`, `settling`, `centring`, `not_centred`, `resuming` or `done`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_unix",
+          "message",
+          "stage"
         ],
         "type": "object"
       },
@@ -2564,6 +2648,26 @@
         ],
         "type": "object"
       },
+      "NightFlip": {
+        "description": "The night's meridian flip (`status.filter_plan.flip`).",
+        "properties": {
+          "phase": {
+            "description": "`armed` (waiting for the meridian), `not_armed` (the mount was already past the flip point when the plan started: nothing is done), `running`, `done` or `failed`.",
+            "type": "string"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/FlipStage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "phase",
+          "stages"
+        ],
+        "type": "object"
+      },
       "Notice": {
         "description": "Something the user should know about that stays on screen until they dismiss it: a fallback, a lost frame, a failed stack.",
         "properties": {
@@ -3033,7 +3137,25 @@
       "PlanStatus2": {
         "description": "What the page reads (`status.filter_plan`).",
         "properties": {
+          "dither": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DitherLog"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ended_unix": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ends_at_unix": {
+            "description": "When the plan ends by the clock, if it was given one.",
             "format": "double",
             "type": [
               "number",
@@ -3044,6 +3166,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "flip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NightFlip"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "frames_done": {

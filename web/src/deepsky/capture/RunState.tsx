@@ -43,6 +43,13 @@ export function RunState({ c }: { c: PanelCtx }) {
     <div className="runstate" data-testid="ds-run">
       <p className="ds-run-text" role="status">{sentence}</p>
       {status?.filter_plan && !fp && status.filter_plan.phase !== 'stopped' && <p className="hint-text" role="status" data-testid="ds-plan-end">{tr(status.filter_plan.message_key, status.filter_plan.message_params, status.filter_plan.message)}</p>}
+      {status?.filter_plan?.flip && status.filter_plan.flip.stages.length > 0 && (
+        <ol className="hint-text" data-testid="ds-flip-timeline" aria-label={t('deepsky.flip_timeline')}>
+          {status.filter_plan.flip.stages.map((x, i) => <li key={i}>{tr(x.message_key, x.message_params, x.message)}</li>)}
+        </ol>
+      )}
+      {status?.filter_plan?.flip?.phase === 'not_armed' && <p className="hint-text" role="status" data-testid="ds-flip-not-armed">{t('deepsky.flip_not_armed')}</p>}
+      {status?.filter_plan?.dither && <p className="hint-text" role="status" data-testid="ds-dither-state">{tr(status.filter_plan.dither.message_key, status.filter_plan.dither.message_params, status.filter_plan.dither.message)}</p>}
       {!c.phone && !running && !paused && (
         <>
           <p className="hint-text">{exp ? t('deepsky.total', { frames: plan.frames, each: span(exp.value / 1e6), total: span((plan.frames * exp.value) / 1e6) }) : null}</p>
