@@ -28,11 +28,15 @@ test('the logs workspace shows what happened, the security log and the diagnosti
   // either the file can be made (after the question) or the box says why not
   const d = panel(page, 'diagnostics')
   const make = d.getByRole('button', { name: 'Make the diagnostic file' })
-  await expect(make.or(d.locator('.hint-text')).first()).toBeVisible()
-  if (await make.isVisible()) {
+  // the button is drawn before the box has answered, so ask the box which of the two the panel will settle on
+  const { available, reason } = await (await page.request.get('/api/diag')).json() as { available: boolean; reason?: string }
+  if (available) {
     await make.click()
     await expect(d.getByRole('alertdialog')).toBeVisible()
     await d.getByRole('button', { name: 'Cancel' }).click()
+  } else {
+    if (reason) await expect(d.getByText(reason)).toBeVisible()
+    await expect(make).toHaveCount(0)
   }
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
 })
