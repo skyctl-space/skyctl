@@ -88,6 +88,8 @@ assets = [
   ["target/release/sky-pack/**/*", "opt/skyctl/sky/pack/", "644"],
   # the skyview component (wasm, JS, font, licences), staged as <version>/ by scripts/build-deb.sh from vendor/skyview-manifest.json; served read-only at /sky/skyview/<version>/
   ["target/release/skyview/**/*", "opt/skyctl/sky/skyview/", "644"],
+  # the DSS2 colour tiles (an 86 MB archive, unpacked), staged as <version>/ by scripts/build-deb.sh from vendor/sky-colour-manifest.json; served read-only at /sky/colour/<version>/
+  ["target/release/sky-colour/**/*", "opt/skyctl/sky/colour/", "644"],
   ["../../packaging/skyctl.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-stack.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-reset.service", "lib/systemd/system/", "644"],
