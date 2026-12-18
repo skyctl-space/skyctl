@@ -46,11 +46,6 @@ const MAX_PULSE_CHUNK_MS: u32 = 3000;
 /// A timed pulse of ours that is running (`Mount::pulse_guide`): when the chunk in the mount ends, and what is left to send per axis (signed ms).
 struct TimedPulse { end: Instant, left: [i32; 2], started: Instant }
 
-/// The setting of PR 22c: real-length guide pulses for the solar guider (`guide_for`). Off unless `SKYCTL_ZWO_REAL_LENGTH_PULSES` is `1`.
-fn real_length_pulses_from_env() -> bool {
-    std::env::var("SKYCTL_ZWO_REAL_LENGTH_PULSES").is_ok_and(|v| v.trim() == "1")
-}
-
 /// Guide pulse length requested from the mount; the engine re-issues commands, so this is a safety bound.
 const GUIDE_PULSE_MS: &str = "3000";
 
@@ -103,9 +98,6 @@ pub struct Zwo<P: Read + Write + Send> {
     pulse_open: bool,
     /// A timed pulse (`pulse_guide`) in the mount; its end and its next chunk are handled in `pulse_watch`.
     timed: Option<TimedPulse>,
-    /// PR 22c (FIELD-DAY, only if spike P passes; R8 must hold): `guide_for` sends the pulse with its real length, so the mount ends it by itself.
-    /// Default OFF for one release (`SKYCTL_ZWO_REAL_LENGTH_PULSES=1` switches it on); off, `guide_for` is `guide` as it always was.
-    real_length_pulses: bool,
     watch: Option<PulseWatch>,
     stuck: u32,
     notes: Vec<MountNote>,
@@ -160,7 +152,7 @@ impl<P: Read + Write + Send> Zwo<P> {
             Err(_) => false,
         };
         Ok(Zwo { port, model, device: device.into(), tracking, link_kind, link_alive, place_unreadable: false, last_flags: None,
-            last_move_cmd: None, last_stop_cmd: None, pulse_open: false, timed: None, real_length_pulses: real_length_pulses_from_env(), watch: None, stuck: 0, notes: Vec::new(), active_polls: 0, runaway_tries: 0, last_not_ours: None, own_slew: None })
+            last_move_cmd: None, last_stop_cmd: None, pulse_open: false, timed: None, watch: None, stuck: 0, notes: Vec::new(), active_polls: 0, runaway_tries: 0, last_not_ours: None, own_slew: None })
     }
 
     fn cmd(&mut self, c: &str) -> Result<()> {
@@ -546,11 +538,9 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
         Ok(())
     }
 
-    /// PR 22c, FIELD-DAY: only if spike P passes and R8 holds, and only with the setting on (default off, one release). The solar guider's pulse
-    /// is then `:Mg<e|w|n|s><ms>#` with the real length (`pulse_guide`), so the mount ends it by itself even if the engine stalls before its stop
-    /// (the stop `guide(0, 0)` that the guider sends afterwards is kept as the safety net). Off: exactly `guide`, as before.
+    /// PR 22c (spike P passed): the solar guider's pulse is always `:Mg<e|w|n|s><ms>#` with the real length (`pulse_guide`), so the mount ends it by itself even if the engine stalls before its stop
+    /// (the stop `guide(0, 0)` that the guider sends afterwards is kept as the safety net).
     fn guide_for(&mut self, a1: RadPerSec, a2: RadPerSec, duration: Duration) -> Result<()> {
-        if !self.real_length_pulses { return self.guide(a1, a2); }
         let ms = (duration.as_millis() as i32).clamp(1, 9999);
         let signed = |a: RadPerSec| if a.0 > 0.0 { ms } else if a.0 < 0.0 { -ms } else { 0 };
         let rate = RadPerSec(a1.0.abs().max(a2.0.abs()));
@@ -903,20 +893,9 @@ mod tests {
     }
 
     #[test]
-    fn guide_for_is_the_open_ended_guide_unless_the_setting_is_on() {
+    fn guide_for_sends_the_real_length_and_a_stop_ends_it() {
         let mut m = mount("1");
         m.set_tracking(true).unwrap();
-        m.real_length_pulses = false;
-        m.port.written.clear();
-        m.guide_for(RadPerSec(0.5 * SIDEREAL_RATE.0), RadPerSec(0.0), Duration::from_millis(150)).unwrap();
-        assert!(m.port.written.contains(":Mge3000#") && !m.port.written.contains(":Mge0150#"), "{}", m.port.written);
-    }
-
-    #[test]
-    fn guide_for_with_the_setting_on_sends_the_real_length_and_a_stop_ends_it() {
-        let mut m = mount("1");
-        m.set_tracking(true).unwrap();
-        m.real_length_pulses = true;
         m.port.written.clear();
         m.guide_for(RadPerSec(-0.5 * SIDEREAL_RATE.0), RadPerSec(0.5 * SIDEREAL_RATE.0), Duration::from_millis(150)).unwrap();
         assert_eq!(m.port.written, ":Rg0.5#:Mgw0150#:Mgn0150#", "rate once, the real length per axis, no 3 s command");
@@ -932,7 +911,6 @@ mod tests {
         assert_eq!(m.port.written, ":Rg0.5#:Mge3000#");
         // not tracking: refused as for guide
         let mut m = mount("");
-        m.real_length_pulses = true;
         assert!(m.guide_for(RadPerSec(0.5 * SIDEREAL_RATE.0), RadPerSec(0.0), Duration::from_millis(100)).is_err());
     }
 
