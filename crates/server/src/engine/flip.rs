@@ -536,7 +536,7 @@ impl Engine {
                             self.event("flip_search_started", json!({ "looks": n, "sent": sent, "skipped_other_side": skipped }));
                         } else if since.elapsed() >= Duration::from_secs(FLIP_NOT_IN_VIEW_S) && (f.searched.is_some() || self.sun.dark_now) {
                             f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
-                            self.finish_flip(format!("the {} is not in view after the flip: put it back in its framing by hand, then press Hold position (the recording was not resumed)", noun), None);
+                            self.finish_flip(format!("the {} is not in view after the flip: put it back in its framing by hand, then press Start guiding (the recording was not resumed)", noun), None);
                         }
                     } else if let Some(sun) = self.out.status.sun.as_ref() {
                         f.not_in_view_since = None;
@@ -695,7 +695,7 @@ impl Engine {
                         self.mnt.intent.begin("flip_search", true); // a move of the search, written down before it is sent (intent.rs)
                         if let Err(e) = m.goto_equatorial(ra, dec) {
                             f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
-                            return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
+                            return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Start guiding (the recording was not resumed)"), None);
                         }
                         self.mnt.tracking = false;
                         fs.i = Some(0);
@@ -708,7 +708,7 @@ impl Engine {
                             fs.state_errors += 1;
                             if fs.state_errors > 10 {
                                 f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
-                                return self.finish_flip(format!("the mount stopped answering during the search for the {noun}; put it back in its framing by hand, then press Hold position"), None);
+                                return self.finish_flip(format!("the mount stopped answering during the search for the {noun}; put it back in its framing by hand, then press Start guiding"), None);
                             }
                         }
                         Ok(st) => {
@@ -778,7 +778,7 @@ impl Engine {
                                 self.mnt.intent.begin("flip_search", true); // a move of the search, written down before it is sent (intent.rs)
                                 if let Err(e) = m.goto_equatorial(ra, dec) {
                                     f.turned = Some((skyctl_tracking::flip::expect_turn_over(f.mount_ha_h.unwrap_or(0.0)), "assumed"));
-                                    return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Hold position (the recording was not resumed)"), None);
+                                    return self.finish_flip(format!("the search for the {noun} could not move the mount: {e}; put it back in its framing by hand, then press Start guiding (the recording was not resumed)"), None);
                                 }
                                 self.mnt.tracking = false;
                                 fs.i = Some(i + 1);
