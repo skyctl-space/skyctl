@@ -7,6 +7,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **8-bit and 16-bit**
 :   How many brightness steps a pixel can record: 8-bit has 256, 16-bit has 65,536. 16-bit keeps faint detail for stacking and sharpening, at twice the file size.
 
+**A night that ends by itself**
+:   The run stops on its own at the end of astronomical twilight, or when the target sinks below the altitude you set, and can then send the mount home or park it. A limit that is already met when you press Start is refused, because the run would end at once.
+
 **Admin and device**
 :   The two roles on the box. An admin signs in with the password and can change the security settings. A device (a paired phone or tablet, or a token for a script) can do everything else but cannot change security. While the box has no password, everyone is an admin.
 
@@ -30,6 +33,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Catalog**
 :   A file in each recording folder that lists the recordings and which dark and flat belong to each.
+
+**Centre on an object**
+:   Goes to the object, takes a picture, solves it to learn where the telescope really points, corrects the mount's position and goes again until the object is within a small tolerance. It moves the mount, so it asks first, and it needs plate solving to work.
 
 **Clipping**
 :   When the brightest pixels reach the sensor's maximum they turn pure white and their detail is lost. The histogram touching the right edge shows it.
@@ -61,6 +67,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Exposure**
 :   How long the sensor collects light for each frame. Longer is brighter but slower. For the Sun and planets it is usually a few milliseconds.
 
+**Filter plan**
+:   Several filters in turn: each row is one filter with its own number of frames and, if you like, its own exposure. Rounds repeats the whole list, so a changing sky or a drifting focus is shared by every filter instead of falling on the last one.
+
 **Filter wheel**
 :   A motorised wheel of filters in front of the camera. A recording or each HDR lane can name its filter: the wheel turns to it before the first frame, and a flat is taken, and used, per filter.
 
@@ -90,6 +99,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **HDR lanes**
 :   Cycling through several exposures in one session so the bright and the faint parts are each well exposed.
+
+**HFR and autofocus on stars**
+:   HFR is the half-flux radius of the stars: smaller is sharper. Autofocus moves the focuser through a short sweep, measures the stars at each position and goes to the smallest. It needs stars in the picture: with none it stops and says so, and puts the focuser back.
 
 **High conversion gain (HCG)**
 :   Above a certain gain setting some sensors switch to a mode with lower read noise. The gain slider marks the point.

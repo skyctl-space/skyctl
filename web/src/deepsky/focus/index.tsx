@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, type Status } from '../../api'
 import { InlineConfirm } from '../../components/InlineConfirm'
 import { ErrorLine, useAction } from '../../components/ui'
+import { Term } from '../../components/Term'
 import { t, tr } from '../../i18n'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
 
@@ -60,6 +61,7 @@ function FocusBody({ c }: { c: PanelCtx }) {
           {!running && <p className={run.phase === 'failed' ? 'solve-fail' : 'hint-text'} role={run.phase === 'failed' ? 'alert' : 'status'} data-testid="ds-focus-result">{tr(run.message_key, run.message_params, run.message)}</p>}
         </>
       )}
+      <p className="ds-facts"><Term id="hfr" /></p>
       <p className="hint-text">{t('deepsky.focus_note')}</p>
       <ErrorLine error={act.err} />
     </div>
