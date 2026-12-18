@@ -20,6 +20,9 @@ test.describe('the Focus tab', () => {
   test('with no focuser the focus assist is there and the focuser section says so', async ({ page }) => {
     await open(page)
     await expect(page.getByRole('switch', { name: 'Show the score' })).toBeVisible()
+    // one closed row says there is none; opening it lists what was found
+    await expect(page.getByText('none connected')).toBeVisible()
+    await page.getByText('Focuser', { exact: true }).click()
     await expect(page.getByText('No focuser is connected.')).toBeVisible()
     // the focusers found are listed like the cameras: a list, Rescan and one button to connect
     await page.getByRole('button', { name: 'Rescan' }).click()
@@ -30,7 +33,7 @@ test.describe('the Focus tab', () => {
     const bye = page.getByRole('button', { name: 'Disconnect', exact: true })
     await expect(bye).toBeVisible()
     await bye.click()
-    await expect(page.getByText('No focuser is connected.')).toBeVisible()
+    await expect(page.getByText('none connected')).toBeVisible()
   })
 
   test('small moves, a position to go to, stop, and the beep setting', async ({ page }) => {
@@ -47,12 +50,26 @@ test.describe('the Focus tab', () => {
     // beyond the maximum is not offered
     await page.getByLabel('Go to position').fill('9000')
     await expect(page.getByRole('button', { name: 'Go', exact: true })).toBeDisabled()
+    // the pad's stop names its object
+    await expect(page.getByRole('button', { name: 'Stop focuser' })).toBeVisible()
     // the beep setting
     await page.getByText('Focuser settings').click()
     const beep = page.getByRole('switch', { name: 'Beep when it moves' })
     await expect(beep).not.toBeChecked()
     await beep.click()
     await expect.poll(async () => (await status(page)).focuser?.beep).toBe(true)
+    // zero is asked inline, not in a popup: Cancel leaves the position, Set as zero takes it
+    let popup = false
+    page.on('dialog', (d) => { popup = true; void d.dismiss() })
+    await page.getByRole('button', { name: /^Set the present position as zero/ }).click()
+    const ask = page.getByRole('group', { name: 'Set the present position as zero' })
+    await expect(ask).toBeVisible()
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await expect(ask).toBeHidden()
+    await page.getByRole('button', { name: /^Set the present position as zero/ }).click()
+    await ask.getByRole('button', { name: 'Set as zero' }).click()
+    await expect.poll(async () => (await status(page)).focuser?.position).toBe(0)
+    expect(popup).toBe(false)
   })
 
   test('the position is remembered for the optical setup, and never applied by itself', async ({ page }) => {

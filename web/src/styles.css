@@ -2079,3 +2079,8 @@ fieldset.locked:disabled { opacity: .55; }
 .pcard-left .hint-text.pad-keys, .solve-card.compact .hint-text.pad-keys { display: block; font-size: .8rem; margin: .25rem 0 0; }
 .ph-note { color: var(--muted); font-size: .85rem; line-height: 1.4; margin: .25rem 0; }
 .ph-measuring { display: flex; gap: .5rem; align-items: center; } .ph-grow { flex: 1; min-width: 0; } .ph-measuring .ph-line { margin: 0 0 .2rem; }
+
+/* Focus tab (B5): the temperature beside the position, the inline "set as zero" question */
+.focuser-temp { margin: 0 0 .4rem; }
+.focuser-zero-ask { margin-top: .5rem; padding: .5rem .6rem; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); }
+.focuser-zero-ask .hint-text { margin: 0; }
