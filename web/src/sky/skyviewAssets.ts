@@ -31,10 +31,11 @@ let loading: Promise<Located> | null = null
 export function loadSkyview(): Promise<Located> {
   loading ??= (async () => {
     const at = await locate()
-    const mod = await import(/* @vite-ignore */ `${at.code}sky-view.js`) as { SkyViewElement?: { wasmUrl: URL; fontUrl: URL } }
+    const mod = await import(/* @vite-ignore */ `${at.code}sky-view.js`) as { SkyViewElement?: { wasmUrl: URL; fontUrl: URL; bodiesUrl?: URL } }
     if (!mod.SkyViewElement || !customElements.get('sky-view')) throw new Error('the skyview component did not define <sky-view>')
     mod.SkyViewElement.wasmUrl = new URL(`${at.code}skyview_wasm_bg.wasm`, window.location.href)
     mod.SkyViewElement.fontUrl = new URL(`${at.code}DejaVuSansMono.ttf`, window.location.href)
+    mod.SkyViewElement.bodiesUrl = new URL(`${at.code}bodies.webp`, window.location.href) // the pictures of the Moon and the planets
     return at
   })().catch((e) => { loading = null; throw e })
   return loading
