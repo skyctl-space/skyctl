@@ -2,13 +2,13 @@
  "_comment": "The sky data pack (skyview pack format 1) the box reads for search and visibility (docs/project/skyview-integration-plan-2026-12-16.md, milestone I1). Every file the pack's own manifest.json lists is pinned (scripts/fetch-sky-pack.sh refuses a pack that lists one more): the server reads the objects, the star names, the two star layers (only the stars that have a name, for search) and the named stars; the map (I6) also loads the constellation lines (it cannot start without them) and, after its first frame, the all-sky pictures (tiles-sky-*.svt). The star files and the DSS2 picture file are for non-commercial use. scripts/fetch-sky-pack.sh downloads and verifies them into vendor/.cache/sky-pack/<pack_version>/ and prints that folder; the files are the ones skyview's CI built (skyctl-space/skyview, tools/pack, ADR 0008 of skyview). They come from one archive, an asset of a skyview release (base_url + archive), never from a website. A change of this file is a pin bump: a pull request that names the skyview commit.",
  "pack_version": "2026.12.1",
  "generated": "2026-12-16",
- "release": "v0.1.0-beta.2",
- "base_url": "https://github.com/skyctl-space/skyview/releases/download/v0.1.0-beta.2",
+ "release": "v0.1.0-beta.3",
+ "base_url": "https://github.com/skyctl-space/skyview/releases/download/v0.1.0-beta.3",
  "archive": {
-  "path": "skyview-pack-0.1.0-beta.2.tgz",
-  "top_dir": "skyview-pack-0.1.0-beta.2",
-  "bytes": 9760567,
-  "sha256": "399b4e4fafbe9d5245fadecf4760fc4ec3bc725b24cef19ba9f3c881e383d562"
+  "path": "skyview-pack-0.1.0-beta.3.tgz",
+  "top_dir": "skyview-pack-0.1.0-beta.3",
+  "bytes": 9761336,
+  "sha256": "58b751407715d983131832355f37657a88a40f79ea4e0369b4bcdb431629093b"
  },
  "repo": "skyctl-space/skyview",
  "file_note": "The pack's own manifest.json is pinned too, so a pack whose manifest differs is refused.",
