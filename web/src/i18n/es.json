@@ -2316,6 +2316,7 @@
   "solveoverlay.scale_arcsec_px_per_pixel": " · {scale_arcsec_px}″ por píxel",
   "solveoverlay.set_your_site_first_more": "Indica primero tu ubicación (Ajustes, Ubicación y reloj).",
   "solveoverlay.simulated": " (simulado)",
+  "solveoverlay.small_field": "La imagen mide solo {field} arcmin de ancho: una resolución rara vez funciona por debajo de unos 10 arcmin porque caben muy pocas estrellas. Quita el multiplicador (Barlow) o haz una exposición *still* más larga y vuelve a resolver.",
   "solveoverlay.solve": "Resolver",
   "solveoverlay.solve_again": "Resolver de nuevo",
   "solveoverlay.solve_without_the_focal_length": "Resolver sin la distancia focal (es desconocida o incorrecta): más lento, y las estrellas dan la escala",

@@ -67,6 +67,7 @@ export function SolveOverlay({ status }: { status: Status | null }) {
           )}
           <label className="switch-line"><input type="checkbox" checked={blind} onChange={(e) => setBlind(e.target.checked)} /> <span>{tx('solveoverlay.solve_without_the_focal_length')}</span></label>
           {solving && solve?.message && <p className="hint-text" role="status" data-testid="solve-doing">{tr(solve.message_key, solve.message_params, solve.message)}</p>}
+          {!solving && sv?.field_arcmin != null && sv.field_arcmin < 10 && <p className="hint-text" id="solve-small-field" role="note" data-testid="solve-small-field">{tx('solveoverlay.small_field', { field: sv.field_arcmin.toFixed(1) })}</p>}
           {solveWhy && !solving && <p className="gate-why hint-text" id="why-solve" role="note">{solveWhy}</p>}
           {solve?.phase === 'cancelled' && !solving && <p className="hint-text" role="status">{tx('solveoverlay.cancelled')}</p>}
           {solve?.phase === 'failed' && <p className="solve-fail" role="alert">{tr(solve.message_key, solve.message_params, solve.message)}</p>}
