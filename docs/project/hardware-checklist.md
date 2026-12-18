@@ -371,6 +371,17 @@ Run on the simulated mount and camera, with a simulated sky that points a little
 - [ ] *Park* after the end on the AM3 and the HAE69C (ADR 0074): tracking is off afterwards.
 - [ ] A mount that stops answering for some seconds in the middle of a run does not end it (the reading is simply missing).
 
+### 15. Autofocus on stars (`/api/night/autofocus`; simulators only, no star in the simulated sky)
+
+The HFR arithmetic is tested on synthetic Gaussian star fields; nothing here has seen a real star.
+
+- [ ] On a star field a little out of focus: the table's HFR falls and rises again across the sweep; the focuser ends where the smallest stars are, and a picture taken there is visibly sharper. Write down the exposure, the span and the number of stars the median was taken from.
+- [ ] The HFR in pixels against what a person sees (or what another program such as the one used for the stack says) on the same picture: the number should be within 10 to 15 percent.
+- [ ] A focuser with backlash (EAF): approaching every position from below gives the same minimum twice in a row (two runs from different starts).
+- [ ] A colour camera: the picture is binned 2x2 before it is measured; the HFR printed is in sensor pixels.
+- [ ] The failure cases say what to do: a lens cap on (no stars), a span too small (smallest at an end; the focuser is put back where it started).
+- [ ] Stop in the middle: the focuser halts where it is and the status says stopped.
+
 ## Measurements wanted for 1.0 (field day; [#90](https://github.com/skyctl-space/skyctl/issues/90), [#227](https://github.com/skyctl-space/skyctl/issues/227))
 
 - [ ] **The stacker while the camera streams ([#90](https://github.com/skyctl-space/skyctl/issues/90)).** On a Pi 5, stack the same 100-frame burst twice: once with the camera closed and once with it open and streaming at full rate. Use `scripts/analysis/stack_telemetry.py` for both and keep the output. Earlier numbers (a 1944x1472 burst): about 5 s closed against 7.2 to 7.9 s streaming, with the stacker pinned to cores 2 and 3 and the recorder to cores 0 and 1. Try the ideas in the issue one at a time: memory-bandwidth contention (compare with a smaller frame), the camera and the drive both interrupting core 0 (move one to another core and read `/proc/interrupts` before and after), and the stacker's cache use. Pass: the cause is named with a number (the time of each run, the cores' load, the interrupts' split) and a change that brings the streaming run close to the closed one, or a written reason that it cannot. Fail: a change made without the telemetry to show it helped.
