@@ -482,5 +482,17 @@
   "error.night.plan_needs_altitude": "ending when the target is low needs a mount that reads its position, and your site",
   "error.night.plan_limit_met": "the plan would end at once: the Sun is already above its limit or the mount already points below the altitude limit",
   "night.plan_dawn": "The plan ended at dawn: the Sun is at {sun} degrees",
-  "night.plan_low": "The plan ended: the target sank to {alt} degrees"
+  "night.plan_low": "The plan ended: the target sank to {alt} degrees",
+  "error.night.focus_numbers": "the sweep has 5 to 15 positions (an odd number) over 50 to 200000 steps, an exposure above 0 and at most 3600 seconds",
+  "error.night.focus_no_focuser": "open a focuser first (Camera tab)",
+  "error.night.focus_running": "a focus run is already going: stop it first",
+  "error.night.focus_not_running": "no focus run is going",
+  "night.focus_starting": "Moving the focuser to the start of the sweep",
+  "night.focus_stopped": "The focus run was stopped",
+  "night.focus_done": "Focused: the focuser is at {pos}, where the stars measure {hfr} pixels (half-flux radius)",
+  "night.focus_at_an_end": "The smallest stars are at an end of the sweep, so the focus is outside it: start nearer the focus or widen the span. The focuser was put back where it started",
+  "night.focus_flat": "The curve of the stars' size does not bend: check the exposure (too faint or too bright) and the sky. The focuser was put back where it started",
+  "night.focus_too_few": "Too few positions were measured to find a minimum",
+  "night.focus_no_file": "The picture could not be read back",
+  "night.focus_no_stars": "No stars were found in the picture: expose longer, check the cover and the sky, or the stars are too far out of focus"
 }

@@ -1566,5 +1566,26 @@
   "tag": "session",
   "summary": "Ends the re-centre loop and stops the Go to or the solve it is waiting for.",
   "description": "`409` when no loop runs. Does not undo a sync that was already made."
+ },
+ {
+  "method": "POST",
+  "path": "/api/night/autofocus",
+  "tag": "moves",
+  "summary": "Autofocus on stars: sweep the focuser, measure the stars' half-flux radius, go to the minimum.",
+  "description": "Body (all optional) `{span?, points?, exposure_s?}`: `span` focuser steps for the whole sweep (default a tenth of the range, at least 200; 50 to 200000), `points` an odd number from 5 to 15 (default 7), `exposure_s` of each picture. Needs an open focuser and the camera in Still mode. It MOVES the focuser: below the sweep first, then up through the positions (each one approached from below), a still exposure and the half-flux radius of the stars at each ((`starhfr.rs`): median of the isolated, unclipped stars of the picture), then to the minimum of a parabola through the lowest point and its neighbours, again from below. The picture of each position is saved as a FITS file (`exposure_...`) on the capture drive: a dozen small files, the record of the run. Answers at once; the progress is `status.star_focus` (`phase` running, done, stopped or failed; `points` as `[position, hfr_px, stars]`; `best`, `best_hfr_px`). Fails, with the focuser put back where it started, when no stars are found or when the smallest stars are at an end of the sweep. `409` while a recording runs. The engine's own autofocus (`POST /api/focuser/autofocus`) scores surface texture for the Sun and the Moon and means nothing on stars."
+ },
+ {
+  "method": "GET",
+  "path": "/api/night/autofocus",
+  "tag": "read",
+  "summary": "The autofocus on stars as the status carries it (null before the first).",
+  "description": "The same object as `status.star_focus`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/night/autofocus/stop",
+  "tag": "session",
+  "summary": "Ends the autofocus on stars and halts the focuser where it is.",
+  "description": "`409` when none runs."
  }
 ]
