@@ -379,6 +379,8 @@ async fn api_shapes_every_route_has_its_shape() {
     let mut files: Vec<(String, String)> = Vec::new();
     for (method, path) in walk_order() {
         let (uri, body) = request_for(&method, &path, &dev);
+        // the snapshot answers 400 "no frame received yet" until the engine holds a frame: on a slow runner that was not yet so
+        if path == "/api/debug/snapshot" { s.first_picture().await }
         // a stream that never ends: only its headers are read
         let headers_only = path == "/stream.mjpg" || path == "/api/ws";
         let (code, ct, v) = send(&app, &method, &uri, body.as_ref(), headers_only).await;

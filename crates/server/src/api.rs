@@ -49,6 +49,8 @@ pub struct Options {
     pub sky: std::sync::Arc<crate::skyapi::Sky>,
     /// Where the skyview component's version folders are (`/sky/skyview/<version>/<file>`, `skyview.rs`). The default has none: every such path is a 404.
     pub skyview_dirs: Vec<PathBuf>,
+    /// The runners of the deep-sky night that sit beside the engine (`night.rs`): the filter plan.
+    pub night: std::sync::Arc<crate::night::Night>,
 }
 
 impl std::fmt::Debug for Options {
@@ -59,7 +61,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), night: Default::default() }
     }
 }
 
@@ -157,6 +159,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/mount/pointing-offset", post(pointing_offset))
         .route("/api/camera/binning", put(camera_binning))
         .route("/api/camera/read-mode", put(camera_read_mode))
+        .route("/api/night/plan", post(crate::night::start).get(crate::night::get))
+        .route("/api/night/plan/stop", post(crate::night::stop))
         .route("/api/solve", post(plate_solve))
         .route("/api/solve/cancel", post(solve_cancel))
         .route("/api/solve/sync", post(solve_sync))
@@ -357,6 +361,7 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
     let mut s = st.engine.status_now();
     crate::boxinfo::stamp(&mut s, st.storage.config_file(), st.engine.journal.box_id());
     stamp_access(&mut s, &st.access);
+    crate::night::stamp(&mut s, &st.opts.night);
     Json(serde_json::to_value(s).unwrap_or_default())
 }
 
@@ -369,7 +374,8 @@ fn stamp_access(s: &mut crate::status::Status, access: &crate::access_http::Acce
 async fn ws(State(st): State<AppState>, axum::Extension(who): axum::Extension<crate::access_http::Principal>, up: WebSocketUpgrade) -> Res {
     let (every, missed) = (st.opts.ws_ping_interval, st.opts.ws_missed_pings);
     let access = st.access.clone();
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, who, every, missed))
+    let night = st.opts.night.clone();
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, night, who, every, missed))
 }
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
@@ -385,7 +391,7 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": page.events, "gap": gap }))
 }
 
-async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
     // keep-alive: a ping every `ping_every`; a client that has said nothing for `missed_pings` intervals is gone (a dead link that never closed)
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -406,6 +412,7 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
             engine.mark_stall(&mut now);
             crate::boxinfo::stamp(&mut now, &config_file, engine.journal.box_id());
             stamp_access(&mut now, &access);
+            crate::night::stamp(&mut now, &night);
             was_stalled = now.engine_stalled_s.is_some();
             let txt = serde_json::to_string(&now).unwrap_or_default();
             if sock.send(Message::Text(txt)).await.is_err() {
@@ -1489,6 +1496,8 @@ async fn preview_get(State(st): State<AppState>) -> Json<Value> {
 async fn preview_put(State(st): State<AppState>, Json(b): Json<PreviewSettings>) -> Json<Value> {
     crate::preview::set_faint(b.faint);
     st.stretch.store(b.stretch, std::sync::atomic::Ordering::Relaxed);
+    // kept across a restart (the picture would otherwise come back unstretched); the faint-object stretch is not: the solar screen's switch never leaves it behind
+    let _ = crate::config::set(st.storage.config_file(), "preview_stretch", json!(b.stretch));
     Json(json!({ "stretch": b.stretch, "faint": b.faint }))
 }
 
@@ -2243,6 +2252,26 @@ mod calibration_plan_tests {
         assert_eq!(v["key"], "error.the_calibration_plan_waits_for_the_recording");
         h.call(crate::engine::Command::CaptureStop).await.unwrap();
         until(&h, "idle", |s| s.capture.state == "idle" && s.capture.stopping.is_none()).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod preview_stretch_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_auto_stretch_is_kept_in_the_settings_for_the_next_start() {
+        let dir = std::env::temp_dir().join(format!("rf-preview-stretch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (engine, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let st = AppState { engine, storage: storage.clone(), stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() };
+        preview_put(State(st.clone()), Json(PreviewSettings { stretch: true, faint: true })).await;
+        let cfg = crate::config::read(storage.config_file());
+        assert_eq!(cfg.get("preview_stretch"), Some(&json!(true)));
+        assert!(cfg.get("faint").is_none() && cfg.get("preview_faint").is_none(), "the faint-object stretch is not kept");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

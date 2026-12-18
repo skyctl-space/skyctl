@@ -7,7 +7,7 @@ import { openSky } from '../../sky/route'
 import type { PanelCtx } from '../../shell/types'
 import { ExposureSelect } from './Exposure'
 import { NumberField } from './NumberField'
-import { exposureOf, span, usePlan, useStart } from './store'
+import { exposureOf, span, usePlan, useStart, type ExtraStep } from './store'
 
 /** One target by hand: its name, the exposure, how many frames, which files, and Start. The sequencer (dusk to dawn, filters, triggers) is not built. */
 export function TargetForm({ c }: { c: PanelCtx }) {
@@ -21,7 +21,10 @@ export function TargetForm({ c }: { c: PanelCtx }) {
   const exp = exposureOf(status)
   const gain = cam?.controls.find((x) => x.id === 'gain')
   const seconds = exp ? exp.value / 1e6 : 0
+  const allFrames = (plan.frames + plan.extra.reduce((a, x) => a + x.frames, 0)) * plan.rounds
+  const allSeconds = (plan.frames * seconds + plan.extra.reduce((a, x) => a + x.frames * (x.seconds ?? seconds), 0)) * plan.rounds
   const parked = m?.park === 'parked' || m?.park === 'parking'
+  const setStep = (i: number, p: Partial<ExtraStep>) => set({ extra: plan.extra.map((x, j) => (j === i ? { ...x, ...p } : x)) })
   const setControl = (id: string, value: number) => void run(() => api('PUT', '/camera/control', { id, value }))
   return (
     <div className="tform" data-testid="ds-target-form">
@@ -57,14 +60,29 @@ export function TargetForm({ c }: { c: PanelCtx }) {
             <NumberField label={t('deepsky.frames')} value={plan.frames} min={1} max={9999} disabled={!idle} onSet={(v) => set({ frames: Math.round(v) })} />
             <FilterPick status={status} label={t('deepsky.filter')} value={plan.filter} onChange={(filter) => set({ filter })} />
           </div>
+          <div className="tform-steps" data-testid="ds-steps">
+            {plan.extra.map((x, i) => (
+              <div className="tform-grid" key={i} data-testid="ds-step">
+                <FilterPick status={status} label={t('deepsky.step_filter', { n: i + 2 })} value={x.filter} onChange={(filter) => setStep(i, { filter })} />
+                <NumberField label={t('deepsky.step_frames', { n: i + 2 })} value={x.frames} min={1} max={9999} disabled={!idle} onSet={(v) => setStep(i, { frames: Math.round(v) })} />
+                <NumberField label={t('deepsky.step_seconds', { n: i + 2 })} value={x.seconds ?? Math.round(seconds * 1000) / 1000} min={exp.min / 1e6} max={exp.max / 1e6} disabled={!idle} onSet={(v) => setStep(i, { seconds: v })} />
+                <button type="button" disabled={!idle} aria-label={t('deepsky.step_remove', { n: i + 2 })} onClick={() => set({ extra: plan.extra.filter((_, j) => j !== i) })}>{t('deepsky.step_remove_short')}</button>
+              </div>
+            ))}
+            <div className="btnrow">
+              <button type="button" data-testid="ds-add-step" disabled={!idle || plan.extra.length >= 11} onClick={() => set({ extra: [...plan.extra, { filter: '', frames: plan.frames, seconds: null }] })}>{t('deepsky.step_add')}</button>
+            </div>
+            {plan.extra.length > 0 && <NumberField label={t('deepsky.rounds')} value={plan.rounds} min={1} max={100} disabled={!idle} onSet={(v) => set({ rounds: Math.round(v) })} />}
+            <p className="hint-text">{t(plan.extra.length > 0 ? 'deepsky.steps_note' : 'deepsky.steps_note_one')}</p>
+          </div>
           <Segmented label={t('deepsky.files')} value={plan.format} options={[{ id: 'fits', label: t('deepsky.files_fits') }, { id: 'ser', label: t('deepsky.files_ser') }]} onChange={(format) => set({ format })} disabled={!idle} />
           <p className="hint-text">{t(plan.format === 'fits' ? 'deepsky.files_fits_note' : 'deepsky.files_ser_note')}</p>
-          <p className="ds-facts" data-testid="ds-total">{t('deepsky.total', { frames: plan.frames, each: span(seconds), total: span(plan.frames * seconds) })}</p>
+          <p className="ds-facts" data-testid="ds-total">{t('deepsky.total', { frames: allFrames, each: span(seconds), total: span(allSeconds) })}</p>
           <p className="hint-text">{t('deepsky.unguided_note')}</p>
         </>
       )}
       <ErrorLine error={err || startErr} />
-      <button type="button" className="primary" data-testid="ds-form-start" disabled={!!why || starting} aria-describedby={why ? 'ds-form-why' : undefined} onClick={() => void start()}>{t('deepsky.start', { count: plan.frames })}</button>
+      <button type="button" className="primary" data-testid="ds-form-start" disabled={!!why || starting} aria-describedby={why ? 'ds-form-why' : undefined} onClick={() => void start()}>{t('deepsky.start', { count: allFrames })}</button>
       {why && <p className="hint-text" id="ds-form-why" data-why="">{why}</p>}
     </div>
   )

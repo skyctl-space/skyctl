@@ -457,5 +457,17 @@
   "error.sky.import_row_unknown_user": "this is not one of your own objects",
   "error.sky.import_row_cell_too_long": "a cell is too long",
   "error.sky.import_row_needs_create": "the catalogue does not know this name: import with create_objects=true to make it an object of your own",
-  "error.sky.import_row_needs_ra_unit": "the right ascension is a plain number: say if it is in hours or degrees"
+  "error.sky.import_row_needs_ra_unit": "the right ascension is a plain number: say if it is in hours or degrees",
+  "error.night.plan_steps": "a plan has 1 to {max} steps",
+  "error.night.plan_rounds": "rounds are 1 to {max}",
+  "error.night.plan_frames": "each step takes 1 to {max} frames",
+  "error.night.plan_exposure": "an exposure is above 0 and at most {max} seconds, a gain 0 or more",
+  "error.night.plan_format": "unknown format: use fits, ser or png",
+  "error.night.plan_running": "a plan is already running: stop it first",
+  "error.night.plan_not_running": "no plan is running",
+  "night.plan_starting": "Starting the plan",
+  "night.plan_step": "Step {step} of {steps}: {filter}, {frames} frames",
+  "night.plan_stopped": "The plan was stopped",
+  "night.plan_did_not_start": "The step did not start: the recording was refused or ended at once",
+  "night.plan_done": "The plan is done: {frames} frames"
 }

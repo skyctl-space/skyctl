@@ -132,6 +132,8 @@ export interface Status {
   access?: { mode: 'open' | 'password'; reminder: boolean; /** the box's password file could not be read: it refuses every sign-in and only a reset code recovers it */ locked?: boolean; /** many wrong tries from many addresses: sign-in is paced for everyone who is not signed in yet */ throttled?: boolean; /** the old SKYCTL_PASSWORD line is still in /etc/default/skyctl */ env_password_left?: boolean }
   /** A pairing code that is waiting, for the live "Phone connected" on the Add a device page (ADR 0065). */
   pairing?: { id: string; state: 'waiting' | 'used' | 'expired' | 'burned' } | null
+  /** The filter plan of a night (several filters in turn): the step it is in and how far it is. */
+  filter_plan?: { phase: 'running' | 'done' | 'stopped' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; steps_total: number; round: number; rounds: number; filter: string | null; frames_done: number; frames_total: number; started_unix: number; ended_unix: number | null } | null
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null
   /** Seconds since the engine last turned, when over 5: a device call is not returning and every value here is old. Absent or null while healthy (ADR 0052). */

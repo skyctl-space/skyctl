@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/night/plan",
+  "route": "GET /api/night/plan",
+  "shape": "null",
+  "status": 200
+}
