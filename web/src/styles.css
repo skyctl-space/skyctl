@@ -2183,3 +2183,21 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .recbar.flip-ask { border-color: var(--fg); border-width: 3px; }
 .flipaim .you .btnrow.wrap { flex-direction: column; align-items: stretch; margin-top: .5rem; } .flipaim .you .btnrow.wrap button { min-height: 44px; }
 @media (min-width: 900px) { .fpill { left: 8px; right: auto; margin: 0; } } /* clear of the Mount position widget at the top right */
+
+
+/* Aim tab (UI revamp B2, ADR 0078): the pointing offset block, the Where it points row and the Setup group */
+.offset-block { margin: .6rem 0; padding: .6rem .7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.offset-block .ob-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.offset-block .ob-tag { display: inline-flex; align-items: center; gap: .3rem; font-size: .85rem; color: var(--muted); white-space: nowrap; }
+.offset-block .ob-tag.ok .tone-icon { color: var(--ok); } .offset-block .ob-tag.warn .tone-icon { color: var(--warn); } .offset-block .ob-tag.info .tone-icon { color: var(--info); }
+.offset-block .ob-nums { margin: .3rem 0 .1rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+.offset-block .mut, .where-grid dt { color: var(--muted); font-weight: 400; }
+.offset-block .btnrow { margin: .5rem 0 .3rem; }
+.offset-block .ob-sides { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem .75rem; margin: .5rem 0 .3rem; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.offset-block .ob-sides dt { color: var(--muted); } .offset-block .ob-sides dd { margin: 0; overflow-wrap: anywhere; }
+.offset-block .ob-jrow { display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: .85rem; }
+.offset-block .ob-jrow button { flex: none; min-height: var(--tap); min-width: 4.5rem; }
+.where-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem .9rem; margin: .2rem 0 .3rem; font-variant-numeric: tabular-nums; }
+.where-grid dd { margin: 0; font-weight: 600; }
+:root[data-theme='red'] .offset-block { border-color: var(--control-line, var(--line)); }
+:root[data-theme='red'] .offset-block .ob-tag.warn { text-decoration: underline dotted; }

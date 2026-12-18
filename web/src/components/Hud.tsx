@@ -7,7 +7,6 @@ import { clipText, HistPlot } from './Histogram'
 import { clipping, profileOf } from '../profile'
 import { useSetting } from '../settings'
 import { useHold } from '../hold'
-import { azDeg, dms, hms, meridianText, spanText } from './MountPosition'
 import { t as tx, rich } from '../i18n'
 
 /**
@@ -19,9 +18,9 @@ import { t as tx, rich } from '../i18n'
  * size or the screen shape: left = fx * (W - w), top = fy * (H - h). Widgets only react to their own pointer events and
  * stop them there, so dragging one never pans the image and a drag on the picture never moves one.
  */
-export type HudId = 'guide' | 'hist' | 'mask' | 'focus' | 'flipbar' | 'mount'
+export type HudId = 'guide' | 'hist' | 'mask' | 'focus' | 'flipbar'
 /** The ids a saved layout may name; any other (Recording, Status, Still exposure, Buffer: removed in ADR 0078) is dropped. */
-const KNOWN: HudId[] = ['guide', 'hist', 'mask', 'focus', 'flipbar', 'mount']
+const KNOWN: HudId[] = ['guide', 'hist', 'mask', 'focus', 'flipbar']
 interface W { on: boolean; fx: number; fy: number; min: boolean }
 type Layout = Record<HudId, W>
 
@@ -30,7 +29,6 @@ export const HUD_ITEMS: { id: HudId; label: string; short: string; when: string 
   { id: 'hist', get label() { return tx('hud.histogram') }, get short() { return tx('hud.histogram') }, when: '' },
   { id: 'mask', get label() { return tx('hud.prominence_mask_size') }, get short() { return tx('hud.mask_size_2') }, get when() { return tx('hud.shows_with_the_prominence_view') } },
   { id: 'focus', get label() { return tx('hud.focus_score') }, get short() { return tx('hud.focus_score') }, get when() { return tx('hud.shows_with_focus_assist') } },
-  { id: 'mount', get label() { return tx('hud.mount_position_and_meridian') }, get short() { return tx('hud.mount_position') }, get when() { return tx('hud.shows_while_a_mount_reports') } },
 ]
 
 /** Corners and edges, so nothing sits over the middle of the picture by default. Phones start with none. */
@@ -45,8 +43,6 @@ const defaults = (on: boolean): Layout => ({
   // the one Meridian flip overlay (the dots, then the steps in a card): low in the middle on wide screens, under the fps chip on phones (the picture is the only
   // place it can be; it stays inside the picture, so it never covers the Sun's controls or the Start strip)
   flipbar: { on: true, fx: 0.5, fy: on ? 0.85 : 0.2, min: true }, // wide: clear of the vitals strip along the bottom edge
-  // wide screens: top right (the guiding graph is top left, the status strip top middle). Phones: bottom left, as the one-line meridian countdown (tap for the rest): the top row is the status strip's, and the recording and buffer widgets that would use the bottom are off on phones
-  mount: { on: true, fx: on ? 1 : 0, fy: on ? 0 : 1, min: !on },
 })
 
 const small = () => typeof matchMedia === 'function' && matchMedia(tx('hud.max_width_699px_max_height')).matches
@@ -249,23 +245,6 @@ export function HudLayer({ status, api }: { status: Status | null; api: HudApi; 
  <span className="cl">{tx('hud.histogram')}</span>
         <HistPlot className="hud-hist" bins={cam.histogram} rgb={cam.histogram_rgb} saturatedRgb={cam.saturated_rgb} clipped={clipped} planet={status?.profile === 'planet'} hidden />
         <div className={clipped ? 'bad-text' : 'ok'}>{clipped ? tx('hud.clipping_clipword', { clipWord }) : tx('hud.no_clipping')}</div>
-      </Widget>,
-    )
-  }
-  const hidden = typeof document !== 'undefined' && !!document.querySelector('.app[data-full]') // Hide controls: no status bar, so show it
-  const pt = status.mount?.pointing
-  if ((w('mount').on || hidden) && pt) {
-    const mer = meridianText(status)
-    const m = pt.minutes_to_meridian
-    out.push(
-      <Widget key="mount" id="mount" label={tx('hud.mount_position')} w={w('mount')} api={api}
-        mini={m != null ? <span className={mer?.tone === 'warn' ? 'bad-text' : ''}>{tx('hud.meridian')}{' '}<b className="cv">{m < 0 ? '\u2212' : ''}{Math.abs(m) >= 90 ? `${(Math.abs(m) / 60).toFixed(1)} h` : tx('hud.value_min', { value: Math.round(Math.abs(m)) })}</b></span> : <span>{tx('hud.ra')}{' '}<b className="cv">{hms(pt.ra_hours)}</b></span>}>
-        <dl className="hud-grid">
-          <dt>{tx('hud.ra')}</dt><dd><b>{hms(pt.ra_hours)}</b></dd>
-          <dt>{tx('hud.dec')}</dt><dd><b>{dms(pt.dec_deg)}</b></dd>
-          {pt.altitude_deg != null && pt.azimuth_deg != null && <><dt>{tx('hud.alt_az')}</dt><dd><b>{pt.altitude_deg.toFixed(0)}°</b> / <b>{azDeg(pt.azimuth_deg)}°</b></dd></>}
-          {m != null && <><dt>{tx('hud.meridian')}</dt><dd className={mer?.tone === 'warn' ? 'bad-text' : ''}>{m >= 0 ? tx('hud.in') : tx('hud.passed')}<b>{spanText(m)}</b></dd></>}
-        </dl>
       </Widget>,
     )
   }

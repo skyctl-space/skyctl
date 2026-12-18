@@ -69,7 +69,7 @@ export function chipsFor(status: Status | null): ChipSpec[] {
     const trace = status.eclipse_settings?.trace_running ? tx('statusstrip.a_debug_trace_is_being') : status.eclipse_settings?.trace === false ? tx('statusstrip.the_debug_trace_is_off') : ''
     chips.push({ key: 'eclipse', tone: ec.warning ? 'warn' : 'info', label, tab: 'more', title: [what, how, ec.warning ?? '', trace].filter(Boolean).join(' ') })
   }
-  if (status.mount?.pointing_prompt) chips.push({ key: 'pointing', tone: 'info', label: tx('statusstrip.frame_the_status_then_tap', { status: noun(profileOf(status)) }), tab: 'aim', action: 'pointing', title: tx('statusstrip.frame_the_status_in_the', { status: noun(profileOf(status)) }) })
+  if (status.mount?.pointing_prompt) chips.push({ key: 'pointing', tone: 'info', label: tx('statusstrip.frame_the_status_then_tap', { status: noun(profileOf(status)).replace(/^./, (c) => c.toUpperCase()) }), tab: 'aim', action: 'pointing', title: tx('statusstrip.frame_the_status_in_the', { status: noun(profileOf(status)) }) })
   if (g.state === 'calibrating') chips.push({ key: 'trk', tone: 'warn', label: tx('statusstrip.calibrating'), tab: 'track', title: tx('statusstrip.the_mount_is_moving_the') })
   return chips
 }

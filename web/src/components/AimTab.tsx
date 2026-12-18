@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { api, Status, reportError } from '../api'
 import { Disclosure, ErrorLine, Section, Switch, ToneIcon, useAction } from './ui'
 import { useSetting } from '../settings'
@@ -10,7 +10,7 @@ import { isSun, noun, profileForTarget, profileOf, PROFILES } from '../profile'
 import { Term } from './Term'
 import { locate, SiteChoices } from './SiteHelp'
 import { SyncPanel } from './SyncPanel'
-import { azDeg } from './MountPosition'
+import { azDeg, dms, hms, meridianText } from './MountPosition'
 import { mountClockSummary, placeText, sendReason, spanWords, timeText } from '../mountclock'
 
 type Port = { path: string; label: string; driver?: string; model?: string }
@@ -217,7 +217,8 @@ const shortInfo = (s: string) => s.replace(/ on \/dev\/\S+/, '')
  * the same status field; nothing else on the tab says "tracking" again.
  */
 /** `ask`: a change of tracking is confirmed in place first (the deep-sky screen: the route moves the mount). */
-export function MountHeader({ status, parked, ask }: { status: Status; parked: boolean; ask?: boolean }) {
+/** `aim`: the Aim tab's own form (ADR 0078): the name and the link are in the Setup group's datasheet row and the rate is its own Setup row, so only the tracking switch, a state line when something is off and the rate advice stay up here. */
+export function MountHeader({ status, parked, ask, aim }: { status: Status; parked: boolean; ask?: boolean; aim?: boolean }) {
   const { err, run } = useAction()
   const [pending, setPending] = useState<{ enabled?: boolean; rate?: 'solar' | 'lunar' | 'sidereal' } | null>(null)
   const track = (body: { enabled?: boolean; rate?: 'solar' | 'lunar' | 'sidereal' }) => (ask ? setPending(body) : void run(() => api('POST', '/mount/tracking', body)))
@@ -227,7 +228,7 @@ export function MountHeader({ status, parked, ask }: { status: Status; parked: b
   // found tracking at a rate the mount cannot tell and the app never recorded: no rate is shown, none is pressed (issues #368, #585)
   const unknown = m.rate_source === 'unknown'
   const tags: { t: string; tone?: 'ok' | 'warn' | 'info' }[] = [
-    ...(m.link ? [{ t: m.link === 'ble' ? t('aimtab.bluetooth') : 'USB', tone: m.link_up === false ? ('warn' as const) : undefined }] : []),
+    ...(m.link && !aim ? [{ t: m.link === 'ble' ? t('aimtab.bluetooth') : 'USB', tone: m.link_up === false ? ('warn' as const) : undefined }] : []),
     ...(m.link_up === false ? [{ t: t('aimtab.link_lost'), tone: 'warn' as const }] : []),
     ...(m.slewing ? [{ t: t('aimtab.slewing_2'), tone: 'info' as const }] : []),
     ...(m.at_home ? [{ t: t('aimtab.at_home') }] : []),
@@ -236,20 +237,17 @@ export function MountHeader({ status, parked, ask }: { status: Status; parked: b
   ]
   return (
     <Section error={err}>
-      <div className="mount-head" data-tour="mount-head">
-        <div className="mh-name"><b>{shortInfo(m.info)}</b></div>
-        <ul className="mh-state" aria-label={t('aimtab.mount_state')}>
-          {tags.map((x) => <li key={x.t}>{x.tone && x.tone !== 'info' && <ToneIcon tone={x.tone} size={12} />}{x.t}</li>)}
-        </ul>
-      </div>
-      <Switch label={unknown ? t('aimtab.tracking_rate_unknown') : t('aimtab.rate_name_tracking', { RATE_NAME: RATE_NAME[rate] })} checked={m.tracking} disabled={parked} onChange={(on) => track({ enabled: on })} />
-      <div className="seg" role="group" aria-label={t('aimtab.tracking_rate')}>
-        {(['solar', 'lunar', 'sidereal'] as const).map((r) => (
-          <button key={r} type="button" className={!unknown && rate === r ? 'on' : ''} aria-pressed={!unknown && rate === r} disabled={parked} onClick={() => track({ rate: r })}>{RATE_NAME[r]}</button>
-        ))}
-      </div>
-      {unknown && <p className="hint-text" role="note">{t('aimtab.the_rate_is_not_known_choose')}</p>}
-      {m.rate_record_unix != null && <p className="hint-text" role="note">{t('aimtab.the_rate_name_rate_shown', { RATE_NAME: RATE_NAME[rate].toLowerCase() })}{' '}{formatTime(new Date(m.rate_record_unix * 1000), { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{t('aimtab.this_mount_cannot_report_its')}</p>}
+      {(!aim || tags.length > 0) && (
+        <div className="mount-head" data-tour="mount-head">
+          {!aim && <div className="mh-name"><b>{shortInfo(m.info)}</b></div>}
+          <ul className="mh-state" aria-label={t('aimtab.mount_state')}>
+            {tags.map((x) => <li key={x.t}>{x.tone && x.tone !== 'info' && <ToneIcon tone={x.tone} size={12} />}{x.t}</li>)}
+          </ul>
+        </div>
+      )}
+      <Switch label={unknown ? t('aimtab.tracking_rate_unknown') : t('aimtab.rate_name_tracking', { RATE_NAME: RATE_NAME[rate] })} checked={m.tracking} disabled={parked} onChange={(on) => track({ enabled: on })}
+        hint={aim && m.pointing_offset ? t('aimtab.side_of_the_pier', { side: sideWord(m.pointing_offset.side) }) : undefined} />
+      {!aim && <RatePicker status={status} parked={parked} track={track} />}
       {wantRate && (unknown || wantRate !== rate) && !parked && (
         <div className="needs" role="note">
           {t('aimtab.tracking_is_rate_name_switch', { RATE_NAME: RATE_NAME[rate], RATE_FOR: RATE_FOR[wantRate] })}<div className="btnrow tight"><button type="button" className="grow" onClick={() => track({ enabled: true, rate: wantRate })}>{m.tracking ? t('aimtab.switch_to_rate_name', { RATE_NAME: RATE_NAME[wantRate] }) : t('aimtab.switch_to_rate_name_and', { RATE_NAME: RATE_NAME[wantRate] })}</button></div>
@@ -261,6 +259,60 @@ export function MountHeader({ status, parked, ask }: { status: Status; parked: b
           onConfirm={() => { const body = pending; setPending(null); void run(() => api('POST', '/mount/tracking', body)) }} />
       )}
     </Section>
+  )
+}
+
+const sideWord = (s: string) => (s === 'east' ? t('aimtab.side_east') : t('aimtab.side_west'))
+
+/** The Solar, Lunar, Star buttons and what is known about the rate (a rate the mount cannot tell, SkyCtl's own record of it). */
+function RatePicker({ status, parked, track }: { status: Status; parked: boolean; track: (b: { enabled?: boolean; rate?: 'solar' | 'lunar' | 'sidereal' }) => void }) {
+  const m = status.mount!
+  const rate = m.rate ?? 'solar'
+  const unknown = m.rate_source === 'unknown'
+  return (
+    <>
+      <div className="seg" role="group" aria-label={t('aimtab.tracking_rate')}>
+        {(['solar', 'lunar', 'sidereal'] as const).map((r) => (
+          <button key={r} type="button" className={!unknown && rate === r ? 'on' : ''} aria-pressed={!unknown && rate === r} disabled={parked} onClick={() => track({ rate: r })}>{RATE_NAME[r]}</button>
+        ))}
+      </div>
+      {unknown && <p className="hint-text" role="note">{t('aimtab.the_rate_is_not_known_choose')}</p>}
+      {m.rate_record_unix != null && <p className="hint-text" role="note">{t('aimtab.the_rate_name_rate_shown', { RATE_NAME: RATE_NAME[rate].toLowerCase() })}{' '}{formatTime(new Date(m.rate_record_unix * 1000), { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{t('aimtab.this_mount_cannot_report_its')}</p>}
+    </>
+  )
+}
+
+/** The tracking rate as a row of the Aim tab's Setup group (decision 8): the choice is here, the advice when it does not fit the profile stays under the tracking switch. */
+function TrackingRateRow({ status, parked }: { status: Status; parked: boolean }) {
+  const { err, run } = useAction()
+  const m = status.mount!
+  const rate = m.rate ?? 'solar'
+  const unknown = m.rate_source === 'unknown'
+  return (
+    <Disclosure tour="rate" title={t('aimtab.tracking_rate')} summary={unknown ? t('aimtab.rate_not_known') : RATE_NAME[rate]}>
+      <RatePicker status={status} parked={parked} track={(body) => void run(() => api('POST', '/mount/tracking', body))} />
+      <ErrorLine error={err} />
+    </Disclosure>
+  )
+}
+
+/** Where the mount says it points (decision 19: the Mount position widget is gone; the numbers are a row here). */
+function WherePoints({ status }: { status: Status }) {
+  const p = status.mount?.pointing
+  const mer = meridianText(status)
+  const hm = (h: number) => hms(h).replace(/ \d\ds$/, '')
+  const summary = p ? t('aimtab.where_summary', { ra: hm(p.ra_hours), dec: dms(p.dec_deg) }) : t('aimtab.where_not_reported')
+  return (
+    <Disclosure tour="where" title={t('aimtab.where_it_points')} summary={summary}>
+      {p ? (
+        <dl className="where-grid">
+          <dt>{t('aimtab.where_ra')}</dt><dd>{hms(p.ra_hours)}</dd>
+          <dt>{t('aimtab.where_dec')}</dt><dd>{dms(p.dec_deg)}</dd>
+          {p.altitude_deg != null && p.azimuth_deg != null && <><dt>{t('aimtab.where_alt_az')}</dt><dd>{p.altitude_deg.toFixed(0)}° / {azDeg(p.azimuth_deg)}°</dd></>}
+        </dl>
+      ) : <p className="hint-text">{t('aimtab.where_not_reported_why')}</p>}
+      {p && (mer ? <p className={mer.tone === 'warn' ? 'hint-text bad-text' : 'hint-text'}>{mer.text}</p> : <p className="hint-text">{t('mountposition.set_your_site_more_to')}</p>)}
+    </Disclosure>
   )
 }
 
@@ -412,7 +464,12 @@ function MountClock({ status, focus, onOpen }: { status: Status; focus?: { id: s
 }
 
 /** The mount's pointing offset (ADR 0047): what Go to and the flip add to their target so the object lands in the picture. One row; the details open under it. */
-export function PointingOffset({ status }: { status: Status }) {
+type OffsetOf = { dra_deg: number; ddec_deg: number; age_s: number }
+/** What the server adds to the mount's status once the unattended flip has learned the jump (ADR 0079); until then absent, and the block says so. `pointing_offsets` (both sides) is read when the server sends it. */
+type MountExtras = { pointing_offsets?: { east?: OffsetOf | null; west?: OffsetOf | null } | null }
+
+/** `block`: the Aim tab's form (decision 4): always open, the side and the age in its head, both sides and the flip jump under the buttons. Without it, the one closed row of the deep-sky Mount panel. */
+export function PointingOffset({ status, block }: { status: Status; block?: boolean }) {
   const { err, busy, run } = useAction()
   const [said, setSaid] = useState<string | null>(null)
   const o = status.mount?.pointing_offset
@@ -421,6 +478,43 @@ export function PointingOffset({ status }: { status: Status }) {
   const nums = o ? `${deg(o.dra_deg)}, ${deg(o.ddec_deg)}` : ''
   // the age is the part that gives way on a very narrow phone (it is in the open row too), so the summary stays one line
   const summary = !o ? t('aimtab.not_learned_yet') : <>{o.old ? t('aimtab.old') : ''}{nums}<span className="sum-age">{' '}{t('aimtab.age_s_ago', { age_s: age(o.age_s) })}</span></>
+  const learnNow = (
+    <button type="button" className="grow" disabled={busy} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>{t('aimtab.learn_now')}</button>
+  )
+  const forget = <button type="button" className="grow" disabled={busy || !o} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>{t('aimtab.forget')}</button>
+  if (block) {
+    const ex = status.mount as NonNullable<Status['mount']> & MountExtras
+    const jump = ex.flip_jump ?? null
+    const word = noun(profileOf(status))
+    const other = o ? (o.side === 'east' ? 'west' : 'east') : null
+    const tag = !o ? t('aimtab.not_learned_yet') : o.derived ? t('aimtab.tag_other_side') : o.old ? t('aimtab.tag_side_old', { side: sideWord(o.side) }) : t('aimtab.tag_side_age', { side: sideWord(o.side), age: age(o.age_s) })
+    const tone = !o ? 'info' : o.derived || o.old ? 'warn' : 'ok'
+    const rows: { side: 'east' | 'west'; v: OffsetOf | null }[] = (['east', 'west'] as const).map((sd) => ({ side: sd, v: ex.pointing_offsets?.[sd] ?? (ex.pointing_offsets == null && o && !o.derived && o.side === sd ? o : null) }))
+    const show = ex.pointing_offsets != null ? rows : rows.filter((r) => r.v)
+    const jumpTime = jump ? formatTime(new Date(Date.now() - jump.age_s * 1000), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''
+    return (
+      <section className="offset-block" data-tour="pointing" aria-label={t('aimtab.pointing_offset')}>
+        <div className="ob-head">
+          <b>{t('aimtab.pointing_offset')}</b>
+          <span className={`ob-tag ${tone}`}><ToneIcon tone={tone} size={11} />{tag}</span>
+        </div>
+        <p className="ob-nums">{o ? <>{t('aimtab.offset_across_up', { dra: deg(o.dra_deg), ddec: deg(o.ddec_deg) })}{o.derived && other && <span className="mut">{' · '}{t('aimtab.from_the_side', { side: sideWord(other) })}</span>}</> : <span className="mut">{t('aimtab.no_offset_yet')}</span>}</p>
+        {(!o || o.derived || o.old) && <p className="hint-text">{t('aimtab.frame_then_learn', { word })}</p>}
+        <div className="btnrow tight">{learnNow}{forget}</div>
+        {said && <div className="hint-text" role="status">{said}</div>}
+        <dl className="ob-sides">
+          {show.map((r) => <Fragment key={r.side}><dt>{r.side === 'east' ? t('aimtab.east_side') : t('aimtab.west_side')}</dt><dd>{r.v ? <>{deg(r.v.dra_deg)} · {deg(r.v.ddec_deg)} <span className="mut">· {t('aimtab.age_s_ago', { age_s: age(r.v.age_s) }).replace(/^· /, '')}</span></> : <span className="mut">{t('aimtab.side_not_learned')}</span>}</dd></Fragment>)}
+          <dt>{t('aimtab.flip_jump')}</dt>
+          <dd>{jump ? <>{t('aimtab.jump_values', { ra: deg(jump.dra_deg), dec: deg(jump.ddec_deg) })} <span className="mut">· {t('aimtab.jump_learned', { when: jumpTime })}</span></> : <span className="mut" id="why-jump">{t('aimtab.jump_none')}</span>}</dd>
+        </dl>
+        <div className="ob-jrow">
+          <span className="mut">{t('aimtab.jump_explained')}</span>
+          <button type="button" className="sm" disabled={busy || !jump} aria-describedby={!jump ? 'why-jump' : undefined} onClick={() => run(() => api('DELETE', '/mount/flip-jump'))}>{t('aimtab.jump_clear')}</button>
+        </div>
+        <ErrorLine error={err} />
+      </section>
+    )
+  }
   return (
     <Disclosure tour="pointing" title={t('aimtab.pointing_offset')} summary={summary}>
       <div className="pointing-note">
@@ -440,10 +534,7 @@ export function PointingOffset({ status }: { status: Status }) {
             </p>
           )
         })()}
-        <div className="btnrow tight">
-          <button type="button" className="grow" disabled={busy} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>{t('aimtab.remember_where_it_is_now')}</button>
-          <button type="button" className="grow" disabled={busy || !o} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>{t('aimtab.forget_it')}</button>
-        </div>
+        <div className="btnrow tight">{learnNow}{forget}</div>
         {said && <div className="hint-text" role="status">{said}</div>}
         <div className="hint-text">{t('aimtab.frame_the_object_as_you')}</div>
         <ErrorLine error={err} />
@@ -558,7 +649,6 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
       {!g && reason && <div className="gate-why hint-text" id="why-goto-launch" role="note">{reason}</div>}
       {!g && !reason && alt != null && <div className="hint-text">{name[0].toUpperCase() + name.slice(1)} {below ? t('aimtab.is_below_the_horizon') : t('aimtab.is_alt_up', { alt: alt.toFixed(0) })}</div>}
       <FrameReadout status={status} />
-      {!g && <SkyEntry />}
       <ErrorLine error={err} />
     </div>
   )
@@ -574,7 +664,7 @@ const RATE_NAME = { get solar() { return t('aimtab.solar') }, get lunar() { retu
 const RATE_FOR = { get solar() { return t('aimtab.solar_sun') }, get lunar() { return t('aimtab.lunar_moon') }, get sidereal() { return t('aimtab.star_planets') } } as const
 
 /** Step 2: connect the mount, switch on solar tracking, slew the region of interest into view. */
-export function AimTab({ status, next, openMore, focus, onClockOpen }: { status: Status | null; next: () => void; openMore?: (focus: string) => void; focus?: { id: string; nonce: number } | null; onClockOpen?: (open: boolean) => void }) {
+export function AimTab({ status, openMore, focus, onClockOpen }: { status: Status | null; /** kept so the shell can still pass it: the Next buttons are gone (decision 24) */ next?: () => void; openMore?: (focus: string) => void; focus?: { id: string; nonce: number } | null; onClockOpen?: (open: boolean) => void }) {
   const { err, run } = useAction()
   const m = status?.mount
   const sheet = useDatasheet('mount', status, m ? shortInfo(m.info) : null)
@@ -589,25 +679,28 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
     <>
       {parked && <div className="warn" role="alert">{m.park === 'parking' ? t('aimtab.the_mount_is_parking_motion') : t('aimtab.parked_on_the_mount_motion')}</div>}
       {parked && <Unpark />}
-      <MountHeader status={status} parked={parked} />
+      <MountHeader status={status} parked={parked} aim />
       <SiteNeeds status={status} openMore={openMore} />
       <GoToLauncher status={status} parked={parked} />
-      <PointingOffset status={status} />
-      <SyncPanel status={status} disabled={parked || !!status.goto} />
-      <MountClock status={status} focus={focus} onOpen={onClockOpen} />
-      <GotoSpeed status={status} />
+      <PointingOffset status={status} block />
       <Disclosure tour="flip" title={t('aimtab.meridian_flip')} summary={flipSummary(status)}>
         <MeridianFlip status={status} />
       </Disclosure>
-      {m && <Disclosure title={t('aimtab.home')} summary={t('aimtab.send_home_search_home')}>
-        <SendHome status={status} disabled={homeOff} reason={parked ? t('aimtab.the_mount_is_parked') : status.capture.state !== 'idle' ? t('aimtab.not_while_recording') : null} />
-      </Disclosure>}
+      <SyncPanel status={status} disabled={parked || !!status.goto} />
+      {!status.goto && <SkyEntry />}
+      <WherePoints status={status} />
       <Framing status={status} />
+      <h3 className="grp" data-tour="setup-group">{t('aimtab.setup')}</h3>
+      <TrackingRateRow status={status} parked={parked} />
+      <MountClock status={status} focus={focus} onOpen={onClockOpen} />
+      <GotoSpeed status={status} />
+      <Disclosure title={t('aimtab.home')} summary={t('aimtab.send_home_search_home')}>
+        <SendHome status={status} disabled={homeOff} reason={parked ? t('aimtab.the_mount_is_parked') : status.capture.state !== 'idle' ? t('aimtab.not_while_recording') : null} />
+      </Disclosure>
       <DeviceCard kind="mount" data={sheet} />
       <ErrorLine error={err} />
       <div className="btnrow end">
         <button type="button" className="quiet" onClick={() => run(() => api('POST', '/mount/disconnect'))}>{t('aimtab.disconnect_mount')}</button>
-        <button type="button" className="primary" onClick={next}>{t('aimtab.next_track')}</button>
       </div>
     </>
   )

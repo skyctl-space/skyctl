@@ -386,17 +386,18 @@ test('the tags in folder names are listed, can be renamed, and a bad one is refu
   }
 })
 
-test('the mount position overlay on the picture says where the mount points and how long until the meridian', async ({ page }) => {
+test('Where it points (Aim) says where the mount points and how long until the meridian; the Mount position widget is gone', async ({ page }) => {
   await put(page, '/site', { latitude: 29.4, longitude: -96.5 })
   await page.goto('/')
-  const w = page.getByRole('button', { name: /^Mount position overlay/ })
-  await expect(w).toBeVisible({ timeout: 15_000 })
-  await expect(w).toContainText(/Meridian\s*(in |passed )?\u2212?\d/)
-  if ((await w.getAttribute('class'))?.includes('min')) { await w.focus(); await page.keyboard.press('Enter') } // a phone starts with the one-line countdown; the keyboard, since the picture is small in a test browser and other things sit over it
-  await expect(w).toContainText(/RA\s*\d\dh \d\dm \d\ds/)
-  await expect(w).toContainText(/Dec\s*[+−]\d+° \d\d′/)
-  await expect(w).toContainText(/Alt \/ Az\s*-?\d+°\s*\/\s*\d+°/)
-  await expect(w).toContainText(/Meridian\s*(in|passed) \d/)
+  await page.getByRole('tab', { name: /^Aim/ }).click()
+  const row = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: 'Where it points' }) })
+  await expect(row.locator('.disc-sum')).toContainText(/RA \d+h \d\dm · Dec [+−]\d+° \d\d′/, { timeout: 15_000 })
+  await row.locator('summary').click()
+  await expect(row).toContainText(/RA\s*\d\dh \d\dm \d\ds/)
+  await expect(row).toContainText(/Dec\s*[+−]\d+° \d\d′/)
+  await expect(row).toContainText(/Alt \/ Az\s*-?\d+°\s*\/\s*\d+°/)
+  await expect(row).toContainText(/Meridian in|Past the meridian/)
+  await expect(page.getByRole('button', { name: /^Mount position overlay/ })).toHaveCount(0)
 })
 
 test('quick Rec and Snap are on the Camera tab and use the saved recipe', async ({ page }) => {
@@ -651,6 +652,7 @@ test('tracking rate: a Go to leaves the rate of its target on, and switching tra
   await page.goto('/')
   await page.getByRole('tab', { name: /^Aim/ }).click()
   await expect(page.getByText('Star tracking')).toBeVisible()
+  await page.locator('details.disc', { has: page.locator('.disc-title', { hasText: 'Tracking rate' }) }).locator('summary').click() // the rate is a row of the Setup group
   await page.getByRole('group', { name: 'Tracking rate' }).getByRole('button', { name: 'Lunar' }).click()
   await expect.poll(async () => (await status()).mount.rate).toBe('lunar')
   await post(page, '/mount/tracking', { enabled: false })

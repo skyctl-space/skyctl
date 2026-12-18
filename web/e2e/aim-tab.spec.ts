@@ -44,7 +44,7 @@ test.describe('Aim tab', () => {
       await page.goto('/')
       await tab(page, 'Aim')
       const box = (await panel(page).boundingBox())!
-      for (const el of [page.locator('.mount-head'), page.getByRole('switch', { name: /tracking$/ }), page.getByRole('group', { name: 'Tracking rate' }), page.getByTestId('goto-launch-btn')]) {
+      for (const el of [page.getByRole('switch', { name: /tracking$/ }), page.getByTestId('goto-launch-btn'), page.locator('.offset-block .btnrow')]) {
         const b = (await el.boundingBox())!
         expect(b.y, `${w}`).toBeGreaterThanOrEqual(box.y - 1)
         expect(b.y + b.height, `${w}`).toBeLessThanOrEqual(box.y + box.height + 1)
@@ -99,24 +99,50 @@ test.describe('Aim tab', () => {
     await expect(page.locator('details.disc', { has: page.locator('.disc-title', { hasText: 'Meridian flip' }) }).locator('.disc-sum').first()).toContainText('needs your site')
   })
 
-  test('the pointing offset is one row: closed it says not learned yet or the numbers, open it has both buttons side by side', async ({ page }) => {
+  test('the pointing offset is an open block: Learn now and Forget side by side, the side and the age in its head, the flip jump with Clear', async ({ page }) => {
     await page.goto('/')
     await tab(page, 'Aim')
-    const row = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: 'Pointing offset' }) })
-    await expect(row.locator('.disc-sum')).toHaveText('not learned yet')
-    await patchStatus(page, (s) => { s.mount.pointing_offset = { side: 'east', dra_deg: 0.48, ddec_deg: -0.96, age_s: 28800, derived: false, old: false } })
+    const block = page.locator('.offset-block')
+    await expect(block).toContainText('not learned yet')
+    await expect(block).toContainText('Frame the Sun as you like, then tap Learn now.')
+    await expect(block.getByRole('button', { name: 'Forget' })).toBeDisabled()
+    let state: 'east' | 'derived' = 'east' // one patch for the whole test: a second route would not replace the first
+    await patchStatus(page, (st) => {
+      if (state === 'east') st.mount.pointing_offset = { side: 'east', dra_deg: 0.48, ddec_deg: -0.96, age_s: 28800, derived: false, old: false }
+      else { st.mount.pointing_offset = { side: 'west', dra_deg: 0.48, ddec_deg: -0.96, age_s: 28800, derived: true, old: true }; st.mount.flip_jump = { dra_deg: -0.6, ddec_deg: 1.32, n: 1, age_s: 90000, } }
+    })
     await page.reload()
     await tab(page, 'Aim')
-    await expect(row.locator('.disc-sum')).toContainText('+0.48°, −0.96°')
-    await expect(row.locator('.disc-sum')).toContainText('8 h ago')
-    await row.locator('summary').click()
-    const remember = row.getByRole('button', { name: 'Remember where it is now' })
-    const forget = row.getByRole('button', { name: 'Forget it' })
-    const [a, b] = [(await remember.boundingBox())!, (await forget.boundingBox())!]
+    await expect(block.locator('.ob-tag')).toHaveText('east side · 8 h ago')
+    await expect(block.locator('.ob-nums')).toHaveText('+0.48° across · −0.96° up')
+    await expect(block.locator('.ob-sides')).toContainText('East side')
+    const [a, b] = [(await block.getByRole('button', { name: 'Learn now' }).boundingBox())!, (await block.getByRole('button', { name: 'Forget' }).boundingBox())!]
     expect(Math.abs(a.y - b.y)).toBeLessThan(4) // side by side
     expect(a.height).toBeGreaterThanOrEqual(43.5)
     expect(b.height).toBeGreaterThanOrEqual(43.5)
-    await expect(row).toContainText('Frame the object as you like first')
+    // no flip jump known: said, and Clear is greyed
+    await expect(block.locator('.ob-sides')).toContainText('none yet: the next flip will search')
+    await expect(block.getByRole('button', { name: 'Clear' })).toBeDisabled()
+    // an offset worked out from the other side, and a learned flip jump
+    state = 'derived'
+    await page.reload()
+    await tab(page, 'Aim')
+    await expect(block.locator('.ob-tag')).toHaveText('other side · old')
+    await expect(block.locator('.ob-nums')).toContainText('from the east side')
+    await expect(block.locator('.ob-sides')).toContainText('RA −0.60°, Dec +1.32°')
+    await expect(block.getByRole('button', { name: 'Clear' })).toBeEnabled()
+  })
+
+  test('Where it points and Tracking rate are rows (the rate in the Setup group), and there is no Next button', async ({ page }) => {
+    await page.goto('/')
+    await tab(page, 'Aim')
+    await expect(page.locator('details.disc', { has: page.locator('.disc-title', { hasText: 'Where it points' }) })).toBeVisible()
+    await expect(page.locator('h3.grp', { hasText: 'Setup' })).toBeVisible()
+    const rate = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: 'Tracking rate' }) })
+    await expect(rate.locator('.disc-sum')).toHaveText('Solar')
+    await rate.locator('summary').click()
+    await expect(rate.getByRole('group', { name: 'Tracking rate' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Next/ })).toHaveCount(0)
   })
 
   test('the Moon profile advice to switch to Lunar sits right under the tracking switch and the rate buttons, above the Go to button', async ({ page }) => {
@@ -125,7 +151,7 @@ test.describe('Aim tab', () => {
     await tab(page, 'Aim')
     const advice = page.locator('.needs', { hasText: 'Switch to Lunar' })
     await expect(advice).toBeVisible()
-    const [r, a, g] = [(await page.getByRole('group', { name: 'Tracking rate' }).boundingBox())!, (await advice.boundingBox())!, (await page.getByTestId('goto-launch-btn').boundingBox())!]
+    const [r, a, g] = [(await page.getByRole('switch', { name: /tracking$/ }).boundingBox())!, (await advice.boundingBox())!, (await page.getByTestId('goto-launch-btn').boundingBox())!]
     expect(a.y).toBeGreaterThanOrEqual(r.y + r.height - 1)
     expect(a.y + a.height).toBeLessThanOrEqual(g.y + 1)
     await expect(page.getByTestId('goto-launch-btn')).toHaveText(/^Go to the Moon/)

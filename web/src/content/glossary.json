@@ -162,7 +162,7 @@
   {
     "id": "pointing-offset",
     "term": "Pointing offset",
-    "short": "How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier."
+    "short": "How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier. It is learned by itself, or when you frame the object and tap Learn now."
   },
   {
     "id": "meridian",

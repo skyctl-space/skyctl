@@ -262,9 +262,10 @@
         },
         {
           "id": "where",
-          "title": "Where is it pointing?",
-          "text": "This overlay on the picture shows the mount's own coordinates, with altitude and azimuth once your site is saved, and the time until it crosses the [[meridian]]: that is when the flip comes. Tap it to open or minimise, drag it anywhere.",
-          "target": "[aria-label^='Mount position overlay']",
+          "title": "Where it points",
+          "text": "On the Aim tab, the row Where it points shows the mount's own coordinates, with altitude and azimuth once your site is saved, and the time until it crosses the [[meridian]]: that is when the flip comes. Tap it to open it.",
+          "target": "[data-tour='where']",
+          "tab": "aim",
           "needs": "a mount is connected and reports its position"
         },
         {
