@@ -21,6 +21,9 @@ import { FilterWheelCard } from './FilterWheelCard'
 import { PlanetHelperCard } from './PlanetHelperCard'
 import { FlatCoverCard } from './FlatCoverCard'
 import { Rail } from './Rail'
+import { Vitals } from './Vitals'
+import type { StorageInfo } from '../api'
+import type { TabId } from './StatusStrip'
 import { Stage } from './Stage'
 import { t as tx, rich } from '../i18n'
 
@@ -31,7 +34,7 @@ function WidgetsCard({ hud }: { hud: ReturnType<typeof useHudLayout> }) {
   return <PictureCard id="widgets" title={tx('liveview.widgets')} label={tx('liveview.overlay_widgets')} testId="widgets-card" home="right" onClose={closeIt}><WidgetsPanel api={hud} onClose={closeIt} /></PictureCard>
 }
 
-export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick, onPicked, region, openMore }: { openMore?: (focus: string) => void; status: Status | null; display: Display; setDisplay: (p: Partial<Display>) => void; resetDisplay: () => void; anchorPick: boolean; onPicked: () => void; region: RegionApi }) {
+export function LiveView({ storage, goto, status, display, setDisplay, resetDisplay, anchorPick, onPicked, region, openMore }: { storage?: StorageInfo | null; goto?: (t: TabId) => void; openMore?: (focus: string) => void; status: Status | null; display: Display; setDisplay: (p: Partial<Display>) => void; resetDisplay: () => void; anchorPick: boolean; onPicked: () => void; region: RegionApi }) {
   const [stretch, setStretch] = useStretch()
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -196,6 +199,7 @@ export function LiveView({ status, display, setDisplay, resetDisplay, anchorPick
           <span>{cam.exposing ? tx('liveview.the_picture_appears_here_when') : tx('liveview.the_camera_rests_until_you')}</span>
         </div>
       )}
+      {!selecting && status && goto && <Vitals status={status} storage={storage} goto={goto} />}
       {anchorPick && <div className="hint" role="status">{tx('liveview.tap_a_feature_sunspot_filament')}</div>}
     </div>
     </div>

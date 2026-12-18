@@ -1,6 +1,6 @@
 import { KeyboardEvent, PointerEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { place } from '../hudPlace'
-import { Snow, ToneIcon, drainOf } from './ui'
+import { ToneIcon } from './ui'
 import { api as callApi, Status, reportError } from '../api'
 import { FocusBody } from './FocusAssist'
 import { clipText, HistPlot } from './Histogram'
@@ -8,9 +8,7 @@ import { clipping, profileOf } from '../profile'
 import { useSetting } from '../settings'
 import { useHold } from '../hold'
 import { azDeg, dms, hms, meridianText, spanText } from './MountPosition'
-import { ExposureBar, useExposureProgress } from './LongExposure'
-import { t as tx, rich, fmtNumber } from '../i18n'
-import { darkView, darkDeltaText } from '../calline'
+import { t as tx, rich } from '../i18n'
 import { FlipOverlay } from './FlipTimeline'
 
 /**
@@ -22,30 +20,24 @@ import { FlipOverlay } from './FlipTimeline'
  * size or the screen shape: left = fx * (W - w), top = fy * (H - h). Widgets only react to their own pointer events and
  * stop them there, so dragging one never pans the image and a drag on the picture never moves one.
  */
-export type HudId = 'rec' | 'buffer' | 'guide' | 'hist' | 'strip' | 'mask' | 'focus' | 'flipbar' | 'mount' | 'exposure'
+export type HudId = 'guide' | 'hist' | 'mask' | 'focus' | 'flipbar' | 'mount'
+/** The ids a saved layout may name; any other (Recording, Status, Still exposure, Buffer: removed in ADR 0078) is dropped. */
+const KNOWN: HudId[] = ['guide', 'hist', 'mask', 'focus', 'flipbar', 'mount']
 interface W { on: boolean; fx: number; fy: number; min: boolean }
 type Layout = Record<HudId, W>
 
 export const HUD_ITEMS: { id: HudId; label: string; short: string; when: string }[] = [
-  { id: 'rec', get label() { return tx('hud.recording') }, get short() { return tx('hud.recording') }, get when() { return tx('hud.shows_while_recording') } },
-  { id: 'buffer', get label() { return tx('hud.ram_buffer_and_storage') }, get short() { return tx('hud.buffer') }, get when() { return tx('hud.shows_while_recording') } },
   { id: 'guide', get label() { return tx('hud.guiding_error') }, get short() { return tx('hud.guiding') }, get when() { return tx('hud.shows_while_tracking') } },
   { id: 'hist', get label() { return tx('hud.histogram') }, get short() { return tx('hud.histogram') }, when: '' },
-  { id: 'strip', get label() { return tx('hud.status_fps_storage_exposure_mount') }, get short() { return tx('hud.status') }, when: '' },
   { id: 'mask', get label() { return tx('hud.prominence_mask_size') }, get short() { return tx('hud.mask_size_2') }, get when() { return tx('hud.shows_with_the_prominence_view') } },
   { id: 'focus', get label() { return tx('hud.focus_score') }, get short() { return tx('hud.focus_score') }, get when() { return tx('hud.shows_with_focus_assist') } },
-  { id: 'flipbar', get label() { return tx('hud.meridian_flip') }, get short() { return tx('hud.meridian_flip') }, get when() { return tx('hud.shows_when_a_flip_is') } },
   { id: 'mount', get label() { return tx('hud.mount_position_and_meridian') }, get short() { return tx('hud.mount_position') }, get when() { return tx('hud.shows_while_a_mount_reports') } },
-  { id: 'exposure', get label() { return tx('hud.still_exposure_progress') }, get short() { return tx('hud.exposure') }, get when() { return tx('hud.shows_in_still_mode') } },
 ]
 
 /** Corners and edges, so nothing sits over the middle of the picture by default. Phones start with none. */
 const defaults = (on: boolean): Layout => ({
   guide: { on, fx: 0, fy: 0, min: false },
-  rec: { on, fx: 0, fy: 1, min: false },
-  buffer: { on, fx: 1, fy: 0.9, min: false },
   hist: { on: false, fx: 0, fy: 0.3, min: false },
-  strip: { on: true, fx: 0.5, fy: 0, min: !on },
   // each in its own place: the mask slider over the (masked) disc, the focus score under the top-left widget
   // wide: over the disc, which the mask blacks out anyway. Phones: right-hand column, the focus score in the left-hand one,
   // so the two can never overlap whatever height the picture has
@@ -53,10 +45,9 @@ const defaults = (on: boolean): Layout => ({
   focus: { on: true, fx: 0, fy: on ? 0.22 : 0.3, min: !on }, // phones: a one-line score, tap for the graph
   // the one Meridian flip overlay (the dots, then the steps in a card): low in the middle on wide screens, under the fps chip on phones (the picture is the only
   // place it can be; it stays inside the picture, so it never covers the Sun's controls or the Start strip)
-  flipbar: { on: true, fx: 0.5, fy: on ? 0.93 : 0.2, min: true },
+  flipbar: { on: true, fx: 0.5, fy: on ? 0.85 : 0.2, min: true }, // wide: clear of the vitals strip along the bottom edge
   // wide screens: top right (the guiding graph is top left, the status strip top middle). Phones: bottom left, as the one-line meridian countdown (tap for the rest): the top row is the status strip's, and the recording and buffer widgets that would use the bottom are off on phones
   mount: { on: true, fx: on ? 1 : 0, fy: on ? 0 : 1, min: !on },
-  exposure: { on: true, fx: 0.5, fy: 0.8, min: false },
 })
 
 const small = () => typeof matchMedia === 'function' && matchMedia(tx('hud.max_width_699px_max_height')).matches
@@ -76,8 +67,9 @@ export function useHudLayout(): HudApi {
   const [layout, setLayout] = useSetting<Layout>(phone ? 'hud.layout.phone' : 'hud.layout.wide', defaults(!phone))
   const [opacity, setOpacity] = useSetting<number>('hud.opacity', 0.8)
   const def = defaults(!phone)
-  const get = (id: HudId): W => ({ ...def[id], ...layout[id] })
-  const patch = (id: HudId, p: Partial<W>) => setLayout({ ...layout, [id]: { ...get(id), ...p } })
+  const get = (id: HudId): W => ({ ...def[id], ...layout[id], ...(id === 'flipbar' ? { on: true } : {}) }) // the flip pill is not a widget: no saved layout switches it off
+  const clean = (l: Layout): Layout => Object.fromEntries(Object.entries(l).filter(([k]) => (KNOWN as string[]).includes(k))) as Layout
+  const patch = (id: HudId, p: Partial<W>) => setLayout(clean({ ...layout, [id]: { ...get(id), ...p } }))
   return { get, toggle: (id) => patch(id, { on: !get(id).on }), move: (id, fx, fy) => patch(id, { fx, fy }), setMin: (id, min) => patch(id, { min }), reset: () => { setLayout(defaults(!phone)); setOpacity(0.8) }, opacity, setOpacity }
 }
 
@@ -98,7 +90,7 @@ function useClearPlaces() {
     all.sort((a, b) => Number(b.dataset.hud === lastMoved) - Number(a.dataset.hud === lastMoved))
     const boxes = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((x) => x.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
       .map((r) => ({ x: r.left - L.left, y: r.top - L.top, w: r.width, h: r.height }))
-    const fixed = boxes('.chips-wrap .chip-item, .live-tools, .hud-layer > .hud-w[data-drag]')
+    const fixed = boxes('.chips-wrap .chip-item, .live-tools, .vitals, .hud-layer > .hud-w[data-drag]')
     const wanted = all.map((x) => {
       const w = x.offsetWidth, h = x.offsetHeight
       return { x: parseFloat(x.style.getPropertyValue('--fx')) * Math.max(0, L.width - w), y: parseFloat(x.style.getPropertyValue('--fy')) * Math.max(0, L.height - h), w, h }
@@ -217,48 +209,19 @@ function Spark({ v }: { v: number[] }) {
   )
 }
 
-const expo = (us: number) => (us >= 1e6 ? `${(us / 1e6).toFixed(2)} s` : us >= 1000 ? tx('hud.us_ms', { us: (us / 1000).toFixed(2) }) : `${Math.round(us)} µs`)
-
-export function HudLayer({ status, api, previewFps }: { status: Status | null; api: HudApi; previewFps?: number }) {
+export function HudLayer({ status, api }: { status: Status | null; api: HudApi; previewFps?: number }) {
   const errHist = useErrorHistory(status)
   const hold = useHold(status)
-  const expProgress = useExposureProgress(status)
   const layer = useClearPlaces()
   const cam = status?.camera
   const c = status?.capture
   if (!status || !cam || !c) return null
   const g = status.guiding
   const t = status.tracking
-  const recording = c.state !== 'idle'
   const tracking = !!t || g.state !== 'off'
   const out: ReactNode[] = []
   const w = (id: HudId) => api.get(id)
 
-  if (w('rec').on && recording) {
-    out.push(
-      <Widget key="rec" id="rec" label={tx('hud.recording')} w={w('rec')} api={api}
-        mini={<span><span className="rec-dot" aria-hidden="true" />{' '}{tx('hud.rec')}{' '}<b className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</b></span>}>
-        <div><span className="rec-dot" aria-hidden="true" /> <b>{c.state === 'flushing' ? tx('hud.saving') : c.state === 'flats' ? tx('hud.flats') : tx('hud.recording')}</b> <span className="muted">{c.state}</span></div>
-        <div><b className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</b> <span className="cl">{tx('hud.frames')}</span></div>
-        {(c.burst != null || c.next_in_s != null) && <div className="muted">{c.burst != null && `burst ${c.burst}${c.bursts_total ? `/${c.bursts_total}` : ''}`}{c.next_in_s != null && tx('hud.next_in_next_in_s', { next_in_s: c.next_in_s.toFixed(0) })}</div>}
-        {c.file && <div className="hud-file">{c.file}</div>}
-      </Widget>,
-    )
-  }
-  if (w('buffer').on && recording && c.state !== 'flats') {
-    const pct = c.buffer_capacity ? Math.round((c.buffer_queued / c.buffer_capacity) * 100) : 0
-    const drain = drainOf(status)
-    out.push(
-      <Widget key="buffer" id="buffer" label={tx('hud.ram_buffer')} w={w('buffer')} api={api}
-        mini={<span>{tx('hud.buffer')}{' '}<b className="cv">{pct}%</b></span>}>
-        <div>{rich('hud.buffer_2')}{' '}{drain?.kind === 'writing' ? <span className="warn-text">{tx('hud.flushing')}</span> : drain?.kind === 'stacking' ? <span className="warn-text">{tx('hud.stacking_from_memory')}{drain.left ? `, ${drain.left}` : ''}</span> : drain?.kind === 'finishing' ? <span className="warn-text">{tx('hud.finishing_the_files')}</span> : null}</div>
-        <progress max={c.buffer_capacity || 1} value={c.buffer_queued} className="buf" aria-label={tx('hud.ram_buffer_in_use')} />
-        <div className="muted">{tx('hud.buffer_queued_buffer_capacity_frames', { buffer_queued: c.buffer_queued, buffer_capacity: c.buffer_capacity })}</div>
-        {(c.dropped ?? 0) > 0 && <div className="bad-text">{rich('hud.dropped_dropped', { dropped: c.dropped })}</div>}
-        {(c.state !== 'flushing' || c.buffer_queued > 0) && <div><b className="cv">{c.disk_mb_s.toFixed(0)}</b> <span className="cl">{tx('hud.mb_s_to_storage')}</span></div>}
-      </Widget>,
-    )
-  }
   if (w('guide').on && tracking) {
     const lost = !!t?.lost
     const holdWord = hold.ok ? tx('hud.holding') : hold.state === 'off_target' ? tx('hud.off_target') : hold.state === 'dead_reckoning' ? tx('hud.dead_reckoning') : hold.state === 'paused' ? tx('hud.paused') : tx('hud.lost_2')
@@ -288,30 +251,6 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
       </Widget>,
     )
   }
-  if (w('strip').on) {
-    const e = cam.controls.find((x) => x.id === 'exposure_us'), gn = cam.controls.find((x) => x.id === 'gain')
-    const m = status.mount
-    const mountText = !m ? null : m.slewing ? 'slewing' : m.park === 'parked' ? 'parked' : m.tracking ? 'tracking' : m.at_home ? tx('hud.at_home') : 'stopped'
-    const flats = status.flats?.applied
-    const dv = darkView(status)
-    const shown = previewFps ? Math.min(previewFps, cam.fps) : cam.fps
-    out.push(
-      <Widget key="strip" id="strip" label={tx('hud.status')} w={w('strip')} api={api}
-        mini={<span><b className="cv">{cam.fps.toFixed(0)}</b> fps{recording && <> · <b className="cv">{c.disk_mb_s.toFixed(0)}</b>{' '}{tx('hud.mb_s')}</>}</span>}>
-        <dl className="hud-grid">
-          <dt>{tx('hud.camera')}</dt><dd><b className="cv">{cam.fps.toFixed(1)}</b> fps</dd>
-          <dt>{tx('hud.screen')}</dt><dd><b className="cv">{shown.toFixed(0)}</b> fps</dd>
-          <dt>{tx('hud.storage')}</dt><dd>{recording ? <><b className="cv">{c.disk_mb_s.toFixed(0)}</b>{' '}{tx('hud.mb_s')}</> : <span className="muted">{tx('hud.idle')}</span>}</dd>
-          {e && <><dt>{tx('hud.exposure')}</dt><dd><b>{expo(e.value)}</b></dd></>}
-          {gn && <><dt>{tx('hud.gain')}</dt><dd><b>{Math.round(gn.value)}</b></dd></>}
-          {cam.temperature_c != null && <><dt>{tx('hud.sensor')}</dt><dd>{cam.cooler?.on && <Snow />}<b>{cam.temperature_c.toFixed(1)}</b> °C</dd></>}
-          {mountText && <><dt>{tx('hud.mount')}</dt><dd><b>{mountText}</b></dd></>}
-          <dt>{tx('hud.flat')}</dt><dd className={flats ? 'ok' : 'muted'}><button type="button" className="hud-link" aria-label={tx('hud.flat_opens_flats_and_darks')} onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'flat' }))}>{flats ? tx('hud.cal_applied') : tx('hud.cal_none')}</button></dd>
-          <dt>{tx('hud.dark')}</dt><dd className={dv.tone === 'muted' ? 'muted' : dv.tone === 'ok' ? 'ok' : 'warn-text'}><button type="button" className="hud-link" aria-label={tx('hud.dark_opens_flats_and_darks')} title={dv.temp ? tx('hud.dark_temp_expected', { then: fmtNumber(Math.round(dv.temp.then)), now: fmtNumber(Math.round(dv.temp.now)) }) : undefined} data-dark-view={dv.temp ? 'temperature' : dv.word} onClick={() => window.dispatchEvent(new CustomEvent('rf:calibration', { detail: 'dark' }))}>{dv.temp ? tx('hud.dark_applied_temp', { difference: darkDeltaText(dv.temp.delta) }) : dv.word === 'applied' ? tx('hud.cal_applied') : dv.word === 'none' ? tx('hud.cal_none') : tx('hud.cal_differs')}</button></dd>
-        </dl>
-      </Widget>,
-    )
-  }
   const hidden = typeof document !== 'undefined' && !!document.querySelector('.app[data-full]') // Hide controls: no status bar, so show it
   const pt = status.mount?.pointing
   if ((w('mount').on || hidden) && pt) {
@@ -330,14 +269,6 @@ export function HudLayer({ status, api, previewFps }: { status: Status | null; a
     )
   }
   if (w('flipbar').on) out.push(<FlipOverlay key="flipbar" status={status} w={w('flipbar')} api={api} />)
-  if (w('exposure').on && expProgress) {
-    out.push(
-      <Widget key="exposure" id="exposure" label={tx('hud.long_exposure_progress')} w={w('exposure')} api={api}
-        mini={<span>{tx('hud.exposing')}{' '}<b className="cv">{expProgress.into.toFixed(0)}</b>/{expProgress.total.toFixed(0)} s</span>}>
-        <ExposureBar p={expProgress} />
-      </Widget>,
-    )
-  }
   const corona = status.coronagraph
   if (w('mask').on && corona?.enabled) {
     const pct = Math.round(corona.scale * 100)

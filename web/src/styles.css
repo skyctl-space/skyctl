@@ -2099,3 +2099,47 @@ fieldset.locked:disabled { opacity: .55; }
 .now .file { margin: .4rem 0 0; font-size: .85rem; overflow-wrap: anywhere; }
 h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 @media (max-width: 480px) { .now .cells { gap: .3rem; } .now .cell { padding: .3rem .4rem; } }
+/* ADR 0078, PR A (the shell). The strip under the picture has one height in every state; the vitals strip lies along the bottom edge of the picture. */
+.strip > .recbar { box-sizing: border-box; margin-top: .3rem; height: 44px; min-height: 44px; flex-wrap: nowrap; gap: 8px; padding: 0 3px 0 4px; position: relative; overflow: visible; }
+.strip > .recbar.confirm { padding-left: 10px; border-width: 3px; }
+.strip > .recbar .t2 { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; text-align: left; background: none; border: 0; padding: 0; min-height: 0; font-weight: 400; color: inherit; }
+.recbar .t2 b { max-width: 100%; font-size: .92rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recbar .t2 b .num { font-size: 1.05rem; font-weight: 800; }
+.recbar .t2 small { max-width: 100%; font-size: .78rem; line-height: 1.2; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recbar .t2-tap { cursor: pointer; }
+.recbar .t2-tap small::after { content: ' ›'; }
+.strip > .recbar button:not(.rec-stop):not(.t2) { flex: none; min-height: 40px; padding: 0 .75rem; font-size: .9rem; }
+.strip > .recbar .rec-stop { width: 44px; height: 44px; min-height: 44px; }
+.strip > .recbar .rec-stop .rec-glyph { width: 38px; height: 38px; }
+.strip > .recbar.confirm .quick-rec, .strip > .recbar.confirm .danger { min-width: 4.5rem; min-height: 40px; flex: none; }
+.recbar .rec-prog { position: absolute; left: 10px; right: 10px; bottom: 0; width: auto; height: 3px; max-width: none; }
+.recbar .rec-why { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 12; padding: .6rem .75rem; background: var(--raised); border: 1.5px solid var(--warn); border-radius: 8px; font-size: .9rem; line-height: 1.35; }
+.recbar.stopping .rec-stop { pointer-events: none; }
+
+.vitals { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--surface); border-top: 1px solid var(--line); }
+.vitals .vt { position: relative; min-height: 44px; min-width: 0; padding: 3px 2px 4px; border: 0; border-radius: 0; background: none; color: var(--fg); display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 4px; row-gap: 0; font-weight: 400; }
+.vitals .vt + .vt { border-left: 1px solid var(--line-soft); }
+.vitals .vl { font-size: 12px; color: var(--muted); line-height: 1.2; white-space: nowrap; }
+.vitals .vt b { grid-column: 1 / -1; font-size: 14.5px; font-weight: 800; line-height: 1.15; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.vitals .vt.warn b { color: var(--warn); } .vitals .vt.bad b { color: var(--bad); } .vitals .vt.off b { color: var(--faint); font-weight: 600; }
+.vitals .vt.bad { box-shadow: inset 0 0 0 2px var(--bad); } .vitals .vt.warn { box-shadow: inset 0 0 0 1.5px var(--warn); }
+.vitals .vt.na { opacity: .6; cursor: help; }
+.vitals .tone-icon { color: currentColor; }
+.vitals .vt.ok .tone-icon { color: var(--ok); } .vitals .vt.warn .tone-icon { color: var(--warn); } .vitals .vt.bad .tone-icon { color: var(--bad); } .vitals .vt.info .tone-icon { color: var(--info); } .vitals .vt.off .tone-icon { color: var(--faint); }
+.vitals-why { position: absolute; left: 6px; right: 6px; bottom: calc(100% + 6px); grid-column: 1 / -1; padding: .45rem .65rem; background: var(--raised); border: 1.5px solid var(--line); border-radius: 8px; font-size: .88rem; line-height: 1.3; }
+@media (min-width: 700px) and (min-height: 521px) {
+  .vitals .vt { display: flex; gap: 6px; min-height: 36px; justify-content: center; align-items: center; }
+  .vitals .vl { font-size: 13px; }
+  .vitals .vt b { grid-column: auto; font-size: 15px; width: auto; }
+}
+:root[data-theme='red'] .vitals { background: var(--bg); }
+:root[data-theme='red'] .vitals .vl { color: var(--muted); }
+:root[data-theme='red'] .vitals .vt b, :root[data-theme='red'] .vitals .tone-icon { color: var(--fg); }
+:root[data-theme='red'] .vitals .vt.warn { box-shadow: inset 0 0 0 1.5px var(--fg); }
+:root[data-theme='red'] .vitals .vt.bad { box-shadow: inset 0 0 0 1px var(--fg), inset 0 0 0 3px var(--bg), inset 0 0 0 4px var(--fg); }
+:root[data-theme='red'] .vitals .vt.na { border-bottom: 2px dashed var(--control-line); }
+:root[data-theme='red'] .recbar .rec-why, :root[data-theme='red'] .vitals-why { border-color: var(--fg); }
+.tone-icon.t-paused { color: var(--warn); }
+@media (min-width: 700px) and (min-height: 521px) { .live .hud[data-testid='size-label'] { bottom: calc(36px + .3rem); } }
+.recbar .t2 { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; text-align: left; }
+.settings-rec .recbar.confirm, .ds-run .recbar.confirm { flex-wrap: nowrap; }

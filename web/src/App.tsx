@@ -155,10 +155,10 @@ export function App() {
       }
       return null
     }
-    if (id === 'record') return status && status.capture.state !== 'idle' ? { tone: 'rec', reason: tx('app.tone_reason_recording') } : null
+    if (id === 'record') return status && status.capture.paused ? { tone: 'paused', reason: tx('app.tone_reason_paused') } : status && status.capture.state !== 'idle' ? { tone: 'rec', reason: tx('app.tone_reason_recording') } : null
     return null
   }
-  const toneText: Record<string, string> = { ok: tx('app.tone_ready'), warn: tx('app.needs_attention'), bad: tx('app.tone_problem'), rec: tx('app.tone_recording') }
+  const toneText: Record<string, string> = { ok: tx('app.tone_ready'), warn: tx('app.needs_attention'), bad: tx('app.tone_problem'), rec: tx('app.tone_recording'), paused: tx('app.tone_paused') }
 
   const onKey = (e: KeyboardEvent) => {
     const i = TABS.findIndex((x) => x.id === tab)
@@ -202,7 +202,7 @@ export function App() {
       </header>
       <section className="view" aria-label={tx('app.live_view')} data-tour="picture">
         <div className="live-slot">
-          <LiveView status={status} display={display} setDisplay={setDisplay} resetDisplay={resetDisplay} anchorPick={anchorPick} onPicked={() => setAnchorPick(false)} region={region} openMore={openMore} />
+          <LiveView storage={storage?.current ?? null} goto={goto} status={status} display={display} setDisplay={setDisplay} resetDisplay={resetDisplay} anchorPick={anchorPick} onPicked={() => setAnchorPick(false)} region={region} openMore={openMore} />
         </div>
         <StatusStrip status={status} storage={storage?.current ?? null} goto={goto} onStop={stopCapture} clockOpen={clockOpen && tab === 'aim'} hide={tab === 'aim' ? ['sun'] : []} />
       </section>

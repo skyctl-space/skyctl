@@ -8,7 +8,7 @@ import { clockNote, clockShort, sendReason } from '../mountclock'
 import { RecordGlyph } from './RecordButton'
 import { ModeSwitch, useExposureProgress } from './LongExposure'
 import { useExposureMode } from '../exposureMode'
-import { t as tx, rich } from '../i18n'
+import { t as tx } from '../i18n'
 import { openSettings } from '../boxsettings/route'
 
 export type TabId = 'camera' | 'focus' | 'aim' | 'track' | 'record' | 'more'
@@ -263,19 +263,15 @@ export function useAskTimeout(asking: unknown, back: () => void) {
 }
 
 /** The inline question before a stop: Keep recording is the default focus. Nothing already recorded is lost. (Ending a PAUSED recording asks nothing: it loses nothing and the bar's button ends it at once.) Used by the bar and by Hide controls. */
-export function StopAsk({ status, onKeep, onConfirm }: { status: Status; onKeep: () => void; onConfirm: () => void }) {
-  const c = status.capture
-  const after = afterText(status)
-  const left = c.bursts_total && c.burst != null ? c.bursts_total - c.burst : 0
-  const sub = `${tx('statusstrip.everything_recorded_so_far_saved')}${left > 0 ? ` ${tx('statusstrip.bursts_to_come_not_taken', { count: left })}` : ''}`
+export function StopAsk({ onKeep, onConfirm }: { status?: Status; onKeep: () => void; onConfirm: () => void }) {
   const title = tx('statusstrip.stop_recording')
   return (
     <div className="recbar confirm" role="alertdialog" aria-label={title}>
-      <div className="rec-text">
+      <span className="t2">
         <b>{title}</b>
-        <span className="muted rec-sub">{sub}{after || c.home_when_done ? tx('statusstrip.a_stop_does_not_do') : ''}</span>
-      </div>
-      <button type="button" className="quick-rec" autoFocus onClick={onKeep}>{tx('statusstrip.keep_recording')}</button>
+        <small>{tx('statusstrip.stop_ask_sub')}</small>
+      </span>
+      <button type="button" className="quick-rec" autoFocus aria-label={tx('statusstrip.keep_recording')} onClick={onKeep}>{tx('statusstrip.keep')}</button>
       <button type="button" className="danger" onClick={onConfirm}>{tx('statusstrip.stop')}</button>
     </div>
   )
@@ -290,7 +286,7 @@ export function FullRecStop({ status, onStop }: { status: Status; onStop: () => 
   const [asking, setAsking] = useState(false)
   useAskTimeout(asking, () => setAsking(false))
   useEffect(() => { if (c.state === 'idle') setAsking(false) }, [c.state])
-  if (asking) return <div className="fullrec-ask"><StopAsk status={status} onKeep={() => setAsking(false)} onConfirm={() => { setAsking(false); onStop() }} /></div>
+  if (asking) return <div className="fullrec-ask"><StopAsk onKeep={() => setAsking(false)} onConfirm={() => { setAsking(false); onStop() }} /></div>
   return (
     <button type="button" className="fullrec" onClick={() => (stopAsks(status) ? setAsking(true) : onStop())}><ToneIcon tone="rec" size={12} /> {c.state === 'flushing' ? tx('statusstrip.saving') : tx('statusstrip.recording')}{c.total ? ` ${c.done}/${c.total}` : ` ${c.done}`}{' '}{tx('statusstrip.stop_2')}</button>
   )
@@ -311,25 +307,17 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   const after = afterText(status)
   const burstText = c.burst != null ? (c.bursts_total ? tx('statusstrip.burst_of_total', { burst: c.burst, total: c.bursts_total }) : tx('statusstrip.burst_n', { burst: c.burst })) : ''
 
-  if (asking) return <StopAsk status={status} onKeep={() => setAsking(false)} onConfirm={() => { setAsking(false); onStop() }} />
+  if (asking) return <StopAsk onKeep={() => setAsking(false)} onConfirm={() => { setAsking(false); onStop() }} />
   const rp = c.resume_pending
   if (rp && !running && !stopping && c.state !== 'flushing') {
     return (
       <div className="recbar paused" role="status">
-        <div className="rec-text"><b>{resumeText(rp)}</b> <span className="muted rec-sub">{rp.after === 'camera_drop' ? tx('statusstrip.the_camera_dropped') : tx('statusstrip.the_app_restarted')}{' '}{tx('statusstrip.burst_burst', { burst: rp.burst })}{rp.bursts_total ? tx('statusstrip.of_bursts_total', { bursts_total: rp.bursts_total }) : ''}{tx('statusstrip.same_name')}</span></div>
+        <span className="t2"><b>{resumeText(rp)}</b><small>{rp.after === 'camera_drop' ? tx('statusstrip.the_camera_dropped') : tx('statusstrip.the_app_restarted')}{' '}{tx('statusstrip.burst_burst', { burst: rp.burst })}{rp.bursts_total ? tx('statusstrip.of_bursts_total', { bursts_total: rp.bursts_total }) : ''}{tx('statusstrip.same_name')}</small></span>
         <button type="button" onClick={() => api('POST', '/capture/resume-pending/cancel').catch((e) => reportError(e, tx('statusstrip.cancel')))}>{tx('statusstrip.cancel')}</button>
       </div>
     )
   }
-  if (!running && !stopping && c.state !== 'flushing' && c.paused) {
-    return (
-      <div className="recbar paused" role="status">
-        <div className="rec-text">{rich('statusstrip.recording_paused')}{' '}<span className="muted rec-sub">{c.paused_reason ?? ''}{c.paused_reason === 'paused by you' ? tx('statusstrip.resume_carries_on_with_the') : tx('statusstrip.starts_again_by_itself_when')}</span></div>
-        {c.paused_reason === 'paused by you' && <button type="button" className="quick-rec" onClick={() => api('POST', '/capture/resume').catch((e) => reportError(e, tx('statusstrip.resume')))}>{tx('statusstrip.resume')}</button>}
-        <button type="button" onClick={onStop}>{tx('statusstrip.end_recording')}</button>
-      </div>
-    )
-  }
+  if (!running && !stopping && c.state !== 'flushing' && c.paused) return <PausedBar status={status} onStop={onStop} />
   if (!running && !stopping && c.state !== 'flushing') return null
   const drain = drainOf(status)
   if (drain) {
@@ -351,10 +339,7 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
     return (
       <div className="recbar stopping" role="status">
         <span className="rec-stop" aria-hidden="true"><RecordGlyph stop fraction={null} pulse /></span>
-        <div className="rec-text">
-          <b>{line}</b>
-          <span className="muted rec-sub">{sub}</span>
-        </div>
+        <span className="t2"><b>{line}</b><small>{sub}</small></span>
       </div>
     )
   }
@@ -363,15 +348,36 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   return (
     <div className="recbar">
       <button type="button" className="rec-stop" aria-label={tx('statusstrip.stop')} onClick={() => (confirms ? setAsking(true) : onStop())}><RecordGlyph stop fraction={fraction} pulse /></button>
-      <div className="rec-text">
-        <b>{c.state === 'flats' ? tx('statusstrip.flats') : tx('statusstrip.recording')}</b>
-        <span className="cv">{c.done}{c.total != null ? `/${c.total}` : ''}</span><span className="cl">{tx('statusstrip.frames')}</span>
-        <span className="muted rec-sub">
+      <span className="t2">
+        <b>{c.state === 'flats' ? tx('statusstrip.flats') : tx('statusstrip.recording')} <span className="num">{c.done}{c.total != null ? `/${c.total}` : ''}</span></b>
+        <small>
           {burstText}{c.resumes ? tx('statusstrip.resumed_resumes_this_hour', { resumes: c.resumes }) : ''}{c.next_in_s != null ? tx('statusstrip.next_in_next_in_s', { next_in_s: c.next_in_s.toFixed(0) }) : ''}{c.eta_s != null && c.eta_s > 0 ? tx('statusstrip.ends_eta_s', { eta_s: endsText(c.eta_s) }) : ''}{stackingNote(status)}{after}
-        </span>
-        {c.total != null && <progress max={c.total} value={c.done} aria-label={tx('statusstrip.frames_captured')} />}
-      </div>
+        </small>
+      </span>
+      {c.total != null && <progress className="rec-prog" max={c.total} value={c.done} aria-label={tx('statusstrip.frames_captured')} />}
       {['sequence', 'bursts'].includes(c.state) && <button type="button" onClick={pause}>{tx('statusstrip.pause')}</button>}
+    </div>
+  )
+}
+
+/** A recording that is paused (by you, or for the meridian flip): the strip keeps its height; why it is paused is behind a tap on the text (ADR 0078, section 3). */
+function PausedBar({ status, onStop }: { status: Status; onStop: () => void }) {
+  const c = status.capture
+  const [why, setWhy] = useState(false)
+  const byYou = c.paused_reason === 'paused by you'
+  const forFlip = c.paused_reason === 'paused for the meridian flip'
+  const burst = c.burst != null ? (c.bursts_total ? `${c.burst}/${c.bursts_total}` : String(c.burst)) : ''
+  const title = forFlip ? tx('statusstrip.paused_flip_title') : burst ? tx('statusstrip.paused_burst', { burst }) : tx('statusstrip.paused')
+  const sub = forFlip ? (burst ? tx('statusstrip.paused_flip_sub', { burst }) : tx('statusstrip.paused_flip_sub_nb')) : byYou ? tx('statusstrip.paused_by_you_sub') : (c.paused_reason ?? '')
+  const reason = forFlip ? tx('statusstrip.paused_flip_why') : byYou ? tx('statusstrip.paused_by_you_why') : (c.paused_reason ?? '')
+  return (
+    <div className="recbar paused" role="status">
+      <button type="button" className="t2 t2-tap" aria-expanded={why} aria-label={tx('statusstrip.paused_why_button', { title })} onClick={() => setWhy(!why)}>
+        <b>{title}</b><small>{sub}</small>
+      </button>
+      {why && <div className="rec-why" role="note">{reason}</div>}
+      {byYou && <button type="button" className="quick-rec" onClick={() => api('POST', '/capture/resume').catch((e) => reportError(e, tx('statusstrip.resume')))}>{tx('statusstrip.resume')}</button>}
+      <button type="button" aria-label={tx('statusstrip.end_recording')} onClick={onStop}>{tx('statusstrip.end')}</button>
     </div>
   )
 }

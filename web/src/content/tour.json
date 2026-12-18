@@ -190,10 +190,18 @@
           "needs": "a camera is open"
         },
         {
+          "id": "vitals",
+          "title": "The vitals strip",
+          "text": "Five readouts lie along the bottom of the picture on every tab: Guide (the guiding error), Buffer, Drops, Free (space on the drive) and Flip (minutes to the meridian flip). A cell that is not well changes its mark and its word; tap it to open the tab that fixes it. A cell that does not apply is grey, and a tap says why.",
+          "target": "[data-testid='vitals']",
+          "tab": "camera",
+          "needs": "a camera is open"
+        },
+        {
           "id": "usb",
           "title": "USB speed",
-          "text": "If the frame rate in the Status overlay is far lower than expected, the camera may be on a slow link. A note appears in the status bar; use a blue [[usb3|USB 3]] port and the camera's own cable.",
-          "target": "[aria-label^='Status overlay']",
+          "text": "If the camera is on a slow link, a note appears here, in the status bar: use a blue [[usb3|USB 3]] port and the camera's own cable.",
+          "target": ".sbar",
           "tab": "camera",
           "needs": "a camera is open"
         },

@@ -110,7 +110,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, d
   )
 }
 
-export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'off' | 'rec'
+export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'off' | 'rec' | 'paused'
 /** A state mark that differs in shape as well as colour: check in a circle (ok), triangle (warn), diamond (bad), ring (info, off), dot (recording). */
 export function ToneIcon({ tone, size = 14 }: { tone: Tone; size?: number }) {
   return (
@@ -121,6 +121,7 @@ export function ToneIcon({ tone, size = 14 }: { tone: Tone; size?: number }) {
       {tone === 'info' && <><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M8 7.2v4M8 4.9v.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></>}
       {tone === 'off' && <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.8" />}
       {tone === 'rec' && <circle cx="8" cy="8" r="6" fill="currentColor" />}
+      {tone === 'paused' && <path d="M4.5 2.5v11M11.5 2.5v11" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />}
     </svg>
   )
 }
