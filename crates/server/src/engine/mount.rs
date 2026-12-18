@@ -153,7 +153,8 @@ impl Engine {
         }
         self.read_mount_pointing();
         match self.mnt.mount.state() {
-            Some(Ok(st)) => {
+            Some(Ok(mut st)) => {
+                self.overlay_park(&mut st);
                 self.mnt.poll_failures = 0;
                 if let Some(t) = st.tracking {
                     // A move we made ourselves (the slew pad, a Go to, a flip, going home, guiding pulses, calibration) makes the AM3 report
@@ -386,12 +387,14 @@ impl Engine {
         }
         self.mnt.mount.attach(m);
         self.mnt.intent.mount_info = self.mnt.mount.info();
+        self.load_park_record();
         self.load_goto_speed();
         self.recover_intent(); // a move of ours that a previous process left running is stopped before anything else is done with the mount
         // Connecting never changes the mount's tracking; read back what it is actually doing.
         self.mnt.tracking = false;
         self.mnt.state = MountState::default();
-        if let Some(Ok(st)) = self.mnt.mount.state() {
+        if let Some(Ok(mut st)) = self.mnt.mount.state() {
+            self.overlay_park(&mut st);
             self.mnt.tracking = st.tracking.unwrap_or(false);
             self.mnt.state = st;
         }
@@ -506,6 +509,7 @@ impl Engine {
         self.mnt.position_synced_at = None;
         self.mnt.pending = None;
         self.stop_guiding_quietly();
+        self.park.op = None;
         self.mnt.mount.detach();
         self.mnt.tracking = false;
         self.mnt.state = MountState::default();

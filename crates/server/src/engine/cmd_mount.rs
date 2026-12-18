@@ -85,6 +85,7 @@ impl Engine {
     }
     pub(super) fn cmd_mount_stop(&mut self) -> Reply {
         self.goto.state = None; // STOP also cancels a GoTo
+        self.cancel_park();
         self.cancel_flip("stopped");
         // what a camera drop would put back by itself (tracking, guiding) is cancelled too, as by Stop guiding: guiding must not start again on its own
         // when the camera comes back, on a mount that was just stopped
@@ -291,7 +292,7 @@ impl Engine {
     pub(super) fn touches_mount(cmd: &Command) -> bool {
         use Command::*;
         match cmd {
-            MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
+            MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountPark | MountUnpark | MountSetParkPosition | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
             | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. }
             | StartTracking { .. } | StopTracking | Calibrate | StartGuiding { .. } | StopGuiding | SetAutoFlip { .. } | CaptureStop | CloseCamera => true,
             ListCameras | ListFilterWheels | OpenFilterWheel { .. } | CloseFilterWheel | FilterWheelSelect { .. } | FilterWheelSettings { .. } | ListRotators

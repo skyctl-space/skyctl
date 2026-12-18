@@ -20,7 +20,7 @@ Our own design, authoritative over NINA (NINA is where the requirements came fro
 
 * After a restart or power cut: carry on by itself **only if nothing has to move**; otherwise wait for *Resume* (no countdown). The interrupted frame is not counted.
 * All guide stars lost: **keep exposing**, tag frames unguided; no pause, skip or park for this. Unsafe, flip and mount limits still apply. (This replaces "finish the frame, wait, skip" in older text.)
-* The end of a night chooses **Park** or **Send home**; a mount with no park of its own uses the position the box keeps ([#718](https://github.com/skyctl-space/skyctl/issues/718)).
+* The end of a night chooses **Park** or **Send home**; a mount with no park of its own uses the position the box keeps ([#718](https://github.com/skyctl-space/skyctl/issues/718)). The commands exist ([ADR 0074](../../adr/0074-park-and-home-are-separate-and-the-box-parks-a-mount-without-a-park.md)); the `park`, `unpark` and `home` instructions use them, and the sequencer itself is not built. A `park` step: stop guiding and end the capture (a park is refused while one runs), send park, wait until `status.mount.park` is `parked`; `unparked` with `status.error` means it failed (on error: notify, and still warm the camera). Then `warm_camera` or cooler off, cover, power off. `unpark` moves nothing and comes before the first slew.
 * Editing a running sequence applies **at once, with undo**; no draft or *Apply*. The running step is never changed.
 * **Pause** finishes the current frame and keeps guiding.
 * The first release may ship unguided; guiding then says *Coming soon*.

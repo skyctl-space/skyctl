@@ -112,6 +112,24 @@ pub struct PointingOffsetStatus {
     pub old: bool,
 }
 
+/// Where the park position is: hour angle (hours, east negative) and declination (degrees).
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct ParkPosition {
+    pub ha_hours: f64,
+    pub dec_deg: f64,
+}
+
+/// Park on the connected mount.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct ParkStatus {
+    /// `mount`: the mount parks itself. `box`: the box keeps the position, goes there and switches tracking off (and remembers it is parked).
+    pub kind: &'static str,
+    /// Why park cannot be used now: `alt_az` (the mount is in altazimuth mode). None: it can.
+    pub unavailable: Option<&'static str>,
+    /// The park position the box knows: what was set here. None with `kind: "mount"` means the mount's own, unknown to the box; with `"box"`, none is set.
+    pub position: Option<ParkPosition>,
+}
+
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct MountStatus {
     /// Whether the Pi sends its site and time by itself when it connects to a mount whose clock or place is off (setting `auto_sync_site_time`).
@@ -137,6 +155,8 @@ pub struct MountStatus {
     pub slewing: Option<bool>,
     pub at_home: Option<bool>,
     pub park: Option<skyctl_core::ParkState>,
+    /// What park is on this mount (ADR 0074): whose it is, the position the box knows and why it cannot park, if it cannot.
+    pub park_info: ParkStatus,
     pub alt_az: Option<bool>,
     /// `usb` or `ble`, and whether that link is alive (a Bluetooth link can drop; the engine then drops the mount).
     pub link: Option<&'static str>,

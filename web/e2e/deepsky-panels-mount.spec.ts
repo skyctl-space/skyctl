@@ -22,7 +22,7 @@ const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
 const open = async (page: Page, id: string) => { await page.getByTestId(`pc-ds.${id}`).click(); await expect(panel(page, id)).not.toHaveClass(/strip/) }
 
-test('the mount panel asks before it changes tracking, and park is greyed with its reason', async ({ page }) => {
+test('the mount panel asks before it changes tracking', async ({ page }) => {
   await page.request.post('/api/mount/connect', { data: { driver: 'simulator' } })
   await open(page, 'mount')
   const p = panel(page, 'mount')
@@ -34,10 +34,27 @@ test('the mount panel asks before it changes tracking, and park is greyed with i
   expect((await status(page)).mount.tracking).toBe(was)
   await ask.getByRole('button', { name: 'Change tracking' }).click()
   await expect.poll(async () => (await status(page)).mount.tracking).toBe(!was)
-  await expect(p.getByRole('button', { name: 'Park', exact: true })).toBeDisabled()
-  await expect(p.getByText(/park position of its own/)).toBeVisible()
   await expect(p.getByTestId('ds-mount-stop')).toBeEnabled()
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+})
+
+test('the mount panel sets a park position, parks after the question and unparks', async ({ page }) => {
+  await page.request.post('/api/mount/connect', { data: { driver: 'simulator' } })
+  await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
+  await open(page, 'mount')
+  const p = panel(page, 'mount')
+  await p.getByTestId('ds-set-park').click()
+  await p.getByRole('alertdialog').getByRole('button', { name: 'Set park position' }).click()
+  await expect(p.getByText(/Park position: hour angle/)).toBeVisible()
+  await p.getByTestId('ds-park').click()
+  expect((await status(page)).mount.park).toBe('unparked') // asking moves nothing
+  await p.getByRole('alertdialog').getByRole('button', { name: 'Park', exact: true }).click()
+  await expect.poll(async () => (await status(page)).mount.park, { timeout: 30_000 }).toBe('parked')
+  await expect(p.getByTestId('ds-park')).toBeDisabled()
+  await expect(p.getByTestId('ds-set-park')).toBeDisabled()
+  expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+  await p.getByTestId('ds-unpark').click()
+  await expect.poll(async () => (await status(page)).mount.park).toBe('unparked')
 })
 
 test('the rotator panel connects a rotator and turns it only after the question', async ({ page }) => {

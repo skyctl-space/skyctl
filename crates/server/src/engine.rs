@@ -67,6 +67,8 @@ mod focus;
 mod publish;
 mod cmd_devices;
 mod cmd_mount;
+mod park;
+use park::ParkUnit;
 mod cmd_capture;
 mod cmd_eclipse;
 mod cmd_debug;
@@ -124,6 +126,7 @@ pub struct Engine {
     solve: SolveUnit,
     guide: GuideUnit,
     goto: GotoUnit,
+    park: ParkUnit,
     flip: FlipUnit,
     sun: SunUnit,
     cal: CalLibrary,
@@ -169,6 +172,7 @@ impl Engine {
             self.step_rehearsal();
             self.step_power_off();
             self.step_goto();
+            self.step_park();
             self.step_solve();
             self.step_solver_data();
             self.step_flip();
@@ -531,6 +535,9 @@ impl Engine {
             Command::MountStop => self.stop_now(),
             Command::MountHome { switched_on_at_home } => self.cmd_mount_home(switched_on_at_home),
             Command::MountSearchHome => self.cmd_mount_search_home(),
+            Command::MountPark => self.cmd_mount_park(),
+            Command::MountUnpark => self.cmd_mount_unpark(),
+            Command::MountSetParkPosition => self.cmd_mount_set_park_position(),
             Command::SetFlatApplied { enabled } => self.cmd_set_flat_applied(enabled),
             Command::SetGuideParams { window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording } => self.cmd_set_guide_params(window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording),
             Command::RefreshCatalog { path } => self.cmd_refresh_catalog(path),
