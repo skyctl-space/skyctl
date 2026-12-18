@@ -3,6 +3,7 @@
   "request": "PUT /api/preview with a body of keys [\"stretch\"]",
   "route": "PUT /api/preview",
   "shape": {
+    "faint": "bool",
     "stretch": "bool"
   },
   "status": 200
