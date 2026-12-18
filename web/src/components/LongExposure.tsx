@@ -99,6 +99,7 @@ export function ModeSwitch({ status }: { status: Status | null }) {
     // The user's last press is the last word (#474): a push still on its way when the user presses the other button must not be the one that
     // stays on the server, so when a push is answered and the page wants something else by now, that is sent at once, until the server has it.
     const send = (v: boolean) => {
+      pushedFor.current = camId
       sent.current = v
       inflight.current = true
       // a refusal (the camera busy while the page reloads) is not a change of mind: the mode stays what the user chose, and the server is asked again
@@ -117,13 +118,15 @@ export function ModeSwitch({ status }: { status: Status | null }) {
     }
     send(want)
   }, [want, have, idle, camId, retry]) // eslint-disable-line react-hooks/exhaustive-deps
-  // each mode keeps its own exposure and stretch for this camera: a change made while in the mode is remembered, and when the mode and the server agree
-  // (a camera just opened, a page just loaded) the mode's own setting is put back once
+  // each mode keeps its own exposure and stretch for this camera: a change made while in the mode is remembered. The page puts a mode's setting on the
+  // box only when it has just changed the box's mode itself (a press, or its push after a camera was opened); a page that loads while the box already
+  // is in its mode follows the box and never sends what it remembers (it reset the exposure of a running box to an old value, 2026-12-17)
   const camKey = cameraKey(status?.camera)
   const inSync = have === want
   const put = useRef<string | null>(null)
   const justPut = useRef(false)
   const pressed = useRef<string | null>(null)
+  const pushedFor = useRef<string | null>(null) // the camera whose box mode this page changed (its push): only then is a remembered setting put back
   useEffect(() => {
     if (!camKey || !exp || !inSync || !idle) return
     const k = `${camKey}|${mode}`
@@ -135,8 +138,10 @@ export function ModeSwitch({ status }: { status: Status | null }) {
     // in between (by the user or through the API, #474)
     const pressedNow = pressed.current === k
     pressed.current = null
+    const pushedNow = pushedFor.current === camKey
+    pushedFor.current = null
     if (s && pressedNow) return
-    if (s) applySetting(s, { exposureUs: exp.value, stretch })
+    if (s && pushedNow) applySetting(s, { exposureUs: exp.value, stretch })
     else remember(camKey, mode, { exposureUs: exp.value, stretch })
   }, [camKey, mode, inSync, idle]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
