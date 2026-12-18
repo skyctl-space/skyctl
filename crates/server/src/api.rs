@@ -1489,6 +1489,8 @@ async fn preview_get(State(st): State<AppState>) -> Json<Value> {
 async fn preview_put(State(st): State<AppState>, Json(b): Json<PreviewSettings>) -> Json<Value> {
     crate::preview::set_faint(b.faint);
     st.stretch.store(b.stretch, std::sync::atomic::Ordering::Relaxed);
+    // kept across a restart (the picture would otherwise come back unstretched); the faint-object stretch is not: the solar screen's switch never leaves it behind
+    let _ = crate::config::set(st.storage.config_file(), "preview_stretch", json!(b.stretch));
     Json(json!({ "stretch": b.stretch, "faint": b.faint }))
 }
 
@@ -2243,6 +2245,26 @@ mod calibration_plan_tests {
         assert_eq!(v["key"], "error.the_calibration_plan_waits_for_the_recording");
         h.call(crate::engine::Command::CaptureStop).await.unwrap();
         until(&h, "idle", |s| s.capture.state == "idle" && s.capture.stopping.is_none()).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod preview_stretch_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_auto_stretch_is_kept_in_the_settings_for_the_next_start() {
+        let dir = std::env::temp_dir().join(format!("rf-preview-stretch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (engine, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let st = AppState { engine, storage: storage.clone(), stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() };
+        preview_put(State(st.clone()), Json(PreviewSettings { stretch: true, faint: true })).await;
+        let cfg = crate::config::read(storage.config_file());
+        assert_eq!(cfg.get("preview_stretch"), Some(&json!(true)));
+        assert!(cfg.get("faint").is_none() && cfg.get("preview_faint").is_none(), "the faint-object stretch is not kept");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
