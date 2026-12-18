@@ -2,6 +2,7 @@ import { api } from '../../api'
 import { ModeSwitch } from '../../components/LongExposure'
 import { FilterPick } from '../../components/FilterPick'
 import { ErrorLine, Field, Segmented, Switch, useAction } from '../../components/ui'
+import { Term } from '../../components/Term'
 import { t } from '../../i18n'
 import { openSky } from '../../sky/route'
 import type { PanelCtx } from '../../shell/types'
@@ -73,11 +74,13 @@ export function TargetForm({ c }: { c: PanelCtx }) {
             ))}
             <div className="btnrow">
               <button type="button" data-testid="ds-add-step" disabled={!idle || plan.extra.length >= 11} onClick={() => set({ extra: [...plan.extra, { filter: '', frames: plan.frames, seconds: null }] })}>{t('deepsky.step_add')}</button>
+              <span className="ds-facts" data-testid="ds-plan-term"><Term id="filter-plan" /></span>
             </div>
             {plan.extra.length > 0 && <NumberField label={t('deepsky.rounds')} value={plan.rounds} min={1} max={100} disabled={!idle} onSet={(v) => set({ rounds: Math.round(v) })} />}
             <p className="hint-text">{t(plan.extra.length > 0 ? 'deepsky.steps_note' : 'deepsky.steps_note_one')}</p>
           </div>
           <div className="tform-night" data-testid="ds-night-ends">
+            <p className="ds-facts"><Term id="night-ends" /></p>
             <Switch label={t('deepsky.end_dawn')} hint={status?.sky_sun ? t('deepsky.end_dawn_hint') : t('deepsky.end_dawn_no_site')} checked={plan.endDawn && !!status?.sky_sun} disabled={!idle || !status?.sky_sun} onChange={(endDawn) => set({ endDawn })} />
             <Switch label={t('deepsky.end_low')} hint={m?.pointing?.altitude_deg != null ? t('deepsky.end_low_hint') : t('deepsky.end_low_no_mount')} checked={plan.minAlt !== null && m?.pointing?.altitude_deg != null} disabled={!idle || m?.pointing?.altitude_deg == null} onChange={(on) => set({ minAlt: on ? 30 : null })} />
             {plan.minAlt !== null && m?.pointing?.altitude_deg != null && <NumberField label={t('deepsky.end_low_deg')} value={plan.minAlt} min={0} max={80} disabled={!idle} onSet={(v) => set({ minAlt: Math.round(v) })} />}

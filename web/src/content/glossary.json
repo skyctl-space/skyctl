@@ -328,5 +328,25 @@
     "id": "tailscale",
     "term": "Tailscale and tailnet",
     "short": "Tailscale links your own devices into a private network, your tailnet, over the internet. With it on, the box has a secure address that only the devices of your tailnet (and machines you share it with) can open. Settings, Remote access sets it up."
+  },
+  {
+    "id": "filter-plan",
+    "term": "Filter plan",
+    "short": "Several filters in turn: each row is one filter with its own number of frames and, if you like, its own exposure. Rounds repeats the whole list, so a changing sky or a drifting focus is shared by every filter instead of falling on the last one."
+  },
+  {
+    "id": "recentre",
+    "term": "Centre on an object",
+    "short": "Goes to the object, takes a picture, solves it to learn where the telescope really points, corrects the mount's position and goes again until the object is within a small tolerance. It moves the mount, so it asks first, and it needs plate solving to work."
+  },
+  {
+    "id": "night-ends",
+    "term": "A night that ends by itself",
+    "short": "The run stops on its own at the end of astronomical twilight, or when the target sinks below the altitude you set, and can then send the mount home or park it. A limit that is already met when you press Start is refused, because the run would end at once."
+  },
+  {
+    "id": "hfr",
+    "term": "HFR and autofocus on stars",
+    "short": "HFR is the half-flux radius of the stars: smaller is sharper. Autofocus moves the focuser through a short sweep, measures the stars at each position and goes to the smallest. It needs stars in the picture: with none it stops and says so, and puts the focuser back."
   }
 ]
