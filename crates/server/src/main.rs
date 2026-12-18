@@ -43,6 +43,7 @@ mod ratemeter;
 mod msg;
 mod preview;
 mod security;
+mod shutdown;
 mod seqplan;
 mod boxinfo;
 mod boxtime;
@@ -63,6 +64,7 @@ mod skystoreapi;
 mod skytonight;
 mod gotoapi;
 mod night;
+mod recentre;
 mod stopwatch;
 #[cfg(test)]
 mod padlease_tests;
@@ -152,16 +154,18 @@ async fn run() -> std::io::Result<()> {
     let demand = std::sync::Arc::new(preview::Demand::default());
     let (handle, engine_thread) = engine::spawn(storage.clone(), stretch.clone(), demand.clone());
     stack_api::spawn_watchdog(storage.config_file().parent().map(|p| p.to_path_buf()).unwrap_or_default());
+    // it holds a handle to the engine: the engine stops (and runs shutdown()) only when every handle is gone, so it is ended before the join below
+    let mut stall_watch = None;
     {
         // a frozen engine is written to the log even when nobody has the page open
         let h = handle.clone();
-        tokio::spawn(async move {
+        stall_watch = Some(tokio::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 let mut s = status::Status::default();
                 h.mark_stall(&mut s);
             }
-        });
+        }));
     }
     // who may call what (ADRs 0064 to 0067): its files live next to the settings (/var/lib/skyctl in the package), 0600
     let state_dir = access_cli::state_dir(args.state_dir.as_deref(), storage.config_file());
@@ -182,11 +186,10 @@ async fn run() -> std::io::Result<()> {
     opts.sky = std::sync::Arc::new(skyapi::Sky::new(skyapi::Sky::default_dirs(&state_dir)).with_store(skystore::SkyStore::open(&state_dir.join("sky"))));
     opts.sky.preload();
     opts.skyview_dirs = skyview::default_dirs(&state_dir);
+    opts.colour_dirs = skyview::colour_dirs(&state_dir);
     let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts, access }, args.web_dir);
-    let shutdown = async {
-        let _ = tokio::signal::ctrl_c().await;
-        log::info!("shutting down");
-    };
+    // SIGTERM (systemctl stop and restart, apt) and Ctrl-C end the same way: the engine's shutdown() runs once the servers are down
+    let shutdown = shutdown::wait_then_log(shutdown::signal());
     let bound = listen::bind(args.bind.as_deref()).await?;
     if let Some(why) = &bound.fallback {
         log::warn!("{why}");
@@ -243,10 +246,30 @@ async fn run() -> std::io::Result<()> {
         servers.spawn(listen::serve(l, app.clone().layer(axum::middleware::from_fn(remote::mark_remote)), stop_rx.clone()));
     }
     drop(app);
-    while let Some(r) = servers.join_next().await {
-        r??;
+    // after the signal the servers get 5 s to finish their requests; a page that holds a status stream open would otherwise keep them
+    // (and the engine's shutdown() behind them) waiting until systemd gives up at TimeoutStopSec and kills the process
+    let mut stopped = stop_rx.clone();
+    let late = async move {
+        let _ = stopped.wait_for(|s| *s).await;
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    };
+    tokio::pin!(late);
+    loop {
+        tokio::select! {
+            r = servers.join_next() => match r {
+                Some(r) => r??,
+                None => break,
+            },
+            _ = &mut late => {
+                log::warn!("connections still open 5 s after the stop signal: closing them");
+                servers.abort_all();
+                while servers.join_next().await.is_some() {}
+                break;
+            }
+        }
     }
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
+    if let Some(w) = stall_watch { w.abort(); let _ = w.await; }
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
     Ok(())
 }

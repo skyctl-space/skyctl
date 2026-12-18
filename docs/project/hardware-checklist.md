@@ -354,7 +354,24 @@ Run on the simulated camera and wheel (a plan of two filters, a stop, a filter t
 - [ ] A wheel that does not arrive (unplug it between two steps): the plan ends `failed` with the engine's reason and nothing keeps taking frames.
 - [ ] A restart of the server in the middle of a plan: the engine resumes the cut step (ADR 0032), the steps after it are NOT started (the plan is forgotten): write down what the screen shows.
 
-### 13. Polar alignment from plate solves (2026-12-17)
+### 13. Re-centre on an object (`/api/night/recentre`; simulators only)
+
+Run on the simulated mount and camera, with a simulated sky that points a little off for the first picture. Not run on a real mount or on real stars; it depends on a plate solve that has not been verified on a star field (#225).
+
+- [ ] On a clear night, Still mode, a bright deep-sky object: press *Centre on ...*; write down the list of offsets (`status.recentre.offsets_arcmin`) and how many solves it needed. Expect the first (the Go to's own miss) to be the largest.
+- [ ] After the loop, the mount's position is the object's (`status.mount.pointing`) and the object is in the middle of the next exposure.
+- [ ] The sync is the right one: on the AM3 and the HAE69C a sync changes the mount's model (the pointing offsets are forgotten, ADR of #612); does a second Go to to another object land closer, or further?
+- [ ] A sync across the meridian: the engine refuses it when the mount tracked across since its last Go to; write down what the loop says.
+- [ ] Stop in the middle of a Go to: the mount stops (HAE69C stop confirmation applies) and `phase` is `stopped`.
+
+### 14. A night that ends by itself (`end_when_sun_above_deg`, `end_when_below_deg`, `then`; simulators only)
+
+- [ ] A real night with *End at dawn*: the run ends when the Sun is 12 degrees below the horizon on the way up, within a minute of the time an almanac gives; the last file is complete and the mount goes where *When it ends by itself* says.
+- [ ] *End when the target is low* with the target going down behind trees or the horizon: the altitude the mount reports matches what the sky app says, within a degree.
+- [ ] *Park* after the end on the AM3 and the HAE69C (ADR 0074): tracking is off afterwards.
+- [ ] A mount that stops answering for some seconds in the middle of a run does not end it (the reading is simply missing).
+
+### 15. Polar alignment from plate solves (2026-12-17)
 
 - [ ] On a clear night, with a field that solves (no multiplier, about 26 arcminutes at 1500 mm): Aim tab, Polar alignment. Do the four positions (each *Go there* moves the mount in right ascension only; check it stays on the same declination and does not go past the meridian), then read the error. Pass: the solves keep their star counts, the measurement says an error of the size you expect from a rough alignment, and the signs are right: turn the altitude knob the way the row says and the *Solve again* number falls. Deliberately mis-set the altitude knob by about half a degree first to check the sign on a real mount. Then measure again after the adjustment and compare with a drift measurement (PHD2 or the Sun drift): they should agree within a few arcminutes. Simulators and synthetic geometry only so far (`polar.rs` tests).
 

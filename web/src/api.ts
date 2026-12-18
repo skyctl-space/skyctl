@@ -133,7 +133,9 @@ export interface Status {
   /** A pairing code that is waiting, for the live "Phone connected" on the Add a device page (ADR 0065). */
   pairing?: { id: string; state: 'waiting' | 'used' | 'expired' | 'burned' } | null
   /** The filter plan of a night (several filters in turn): the step it is in and how far it is. */
-  filter_plan?: { phase: 'running' | 'done' | 'stopped' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; steps_total: number; round: number; rounds: number; filter: string | null; frames_done: number; frames_total: number; started_unix: number; ended_unix: number | null } | null
+  /** The re-centre loop on a catalogue object: Go to, solve, sync, Go to again until the picture is centred. */
+  recentre?: { phase: 'running' | 'done' | 'stopped' | 'failed'; stage: '' | 'goto' | 'exposing' | 'syncing'; message: string; message_key?: string; message_params?: Record<string, string>; object_id: string; round: number; max_rounds: number; tolerance_arcmin: number; offsets_arcmin: number[]; started_unix: number; ended_unix: number | null } | null
+  filter_plan?: { phase: 'running' | 'done' | 'stopped' | 'ended' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; steps_total: number; round: number; rounds: number; filter: string | null; frames_done: number; frames_total: number; started_unix: number; ended_unix: number | null } | null
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null
   /** Seconds since the engine last turned, when over 5: a device call is not returning and every value here is old. Absent or null while healthy (ADR 0052). */
