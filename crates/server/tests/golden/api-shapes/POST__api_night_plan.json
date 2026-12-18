@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "POST /api/night/plan with a body of keys []",
+  "route": "POST /api/night/plan",
+  "shape": "string",
+  "status": 422
+}

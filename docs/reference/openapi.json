@@ -2973,6 +2973,92 @@
         ],
         "type": "object"
       },
+      "PlanStatus2": {
+        "description": "What the page reads (`status.filter_plan`).",
+        "properties": {
+          "ended_unix": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "filter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frames_done": {
+            "description": "Frames of the whole plan: taken, and in all.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "frames_total": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "phase": {
+            "description": "\"running\", \"done\", \"stopped\" (by you) or \"failed\".",
+            "type": "string"
+          },
+          "round": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "rounds": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "started_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "step": {
+            "description": "The step being taken (1 to `steps_total`) and how many there are (steps times rounds).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "steps_total": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "frames_done",
+          "frames_total",
+          "message",
+          "phase",
+          "round",
+          "rounds",
+          "started_unix",
+          "step",
+          "steps_total"
+        ],
+        "type": "object"
+      },
       "PointingOffsetStatus": {
         "properties": {
           "age_s": {
@@ -4171,6 +4257,17 @@
             "format": "uint64",
             "minimum": 0.0,
             "type": "integer"
+          },
+          "filter_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanStatus2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The filter plan of the night (`POST /api/night/plan`): the step it is in and how far it is. Set by the HTTP side."
           },
           "filter_wheel": {
             "anyOf": [
@@ -10617,6 +10714,125 @@
           "moves"
         ],
         "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/plan": {
+      "get": {
+        "description": "The same object as `status.filter_plan`.",
+        "operationId": "get_api_night_plan",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The filter plan as the status carries it (null before the first).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body `{name?, steps: [{filter?, frames, exposure_s?, gain?}], rounds?, format?, on_full?, home_when_done?}` (at most 12 steps, 100 rounds, 100000 frames a step, an exposure up to 3600 s). The steps are taken one after the other through the engine's own sequence command (the wheel is read back before the first frame; the format is `fits` unless said), `rounds` times (L R G B, L R G B: a cloud then costs every filter a little). A folder per step is named `<name>_<filter>`. Answers at once with `{steps_total, frames_total, rounds}`; the progress is `status.filter_plan` (`phase` running, done, stopped or failed; `step`, `filter`, `frames_done`, `frames_total`). `409` while a plan or a recording runs. A restart of the server forgets the plan: the engine resumes the step that was cut off and the next ones are not started.",
+        "operationId": "post_api_night_plan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Starts a plan: several filters in turn, N frames each, one folder per step.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/plan/stop": {
+      "post": {
+        "description": "`409` when no plan runs. The step in progress is stopped like a recording (`POST /api/capture/stop`): the buffer is written out first.",
+        "operationId": "post_api_night_plan_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Ends the filter plan and the step it is in; the frames taken are kept.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

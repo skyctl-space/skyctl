@@ -17,25 +17,27 @@ export function RunState({ c }: { c: PanelCtx }) {
   const progress = useExposureProgress(status)
   const [asking, setAsking] = useState<'abort' | 'pause' | null>(null)
   useAskTimeout(asking, () => setAsking(null))
-  const running = !!cap && cap.state !== 'idle'
+  const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
+  const running = (!!cap && cap.state !== 'idle') || !!fp
   // a paused run is idle on the box, which keeps what is left of it
   const paused = !!cap?.paused
   useEffect(() => { if (!running) setAsking(null) }, [running])
   const exp = exposureOf(status)
   // the phone's Glance card carries Stop motion and Pause run; the others are on its Run screen (contract C.3)
   const all = !c.phone || c.screen === 'run'
-  const stop = () => { setAsking(null); void act.run(() => api('POST', '/capture/stop')) }
+  const stop = () => { setAsking(null); void act.run(() => api('POST', fp ? '/night/plan/stop' : '/capture/stop')) }
   const pause = () => { setAsking(null); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
   // pausing cuts the exposure that is running off: it asks when that is worth asking about (contract A.4)
   const spoils = !paused && !!exp && exp.value >= 10e6
   const soon = (key: string, minor = false) => <button key={key} type="button" className={minor ? 'rescue minor' : 'rescue'} disabled aria-describedby="rescue-why">{t(key)}</button>
 
   let sentence = t('deepsky.idle')
-  if (cap && (running || paused)) {
+  if (fp) sentence = t('deepsky.plan_running', { step: fp.step, steps: fp.steps_total, filter: fp.filter ?? t('deepsky.plan_no_filter'), done: fp.frames_done, total: fp.frames_total })
+  else if (cap && (running || paused)) {
     const done = cap.total ? t('deepsky.run_frames', { done: cap.done, total: cap.total }) : t('deepsky.run_count', { done: cap.done })
     sentence = paused ? t('deepsky.run_paused', { frames: done }) : cap.eta_s != null ? t('deepsky.run_recording_ends', { frames: done, ends: endsText(cap.eta_s) }) : t('deepsky.run_recording', { frames: done })
   } else if (progress) sentence = progress.into >= progress.total ? t('longexposure.waiting_for_the_picture') : t('longexposure.exposing_into_of_total', { into: progress.into.toFixed(0), total: span(progress.total) })
-  const pausable = paused || (!!cap && cap.state === 'sequence' && !cap.stopping)
+  const pausable = !fp && (paused || (!!cap && cap.state === 'sequence' && !cap.stopping))
 
   return (
     <div className="runstate" data-testid="ds-run">

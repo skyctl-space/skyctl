@@ -31,6 +31,25 @@ Then check that `systemctl is-active skyctl` says `active` and that the page sho
 
 If the service restarts while a real camera is tracking (an update, a crash, a reboot of the Pi), the tracker and then guiding start again by themselves once the camera and the mount are back and the target is found, within 15 minutes of the restart; a notice says so. The Sun is held where it was (the middle of the frame, or the place you held). Pressing **Stop tracking** or **Stop guiding** first means nothing is resumed. A sequence (bursts, lanes) that was recording is started again too ([Record](record.md#a-sequence-that-carries-on-by-itself)); tracking and guiding are not started by that, they come back only as described here. (Tracking and guiding: not for the simulated camera.)
 
+## What a restart keeps and what it forgets
+
+A restart of the service (an update, `systemctl restart`, a crash, a reboot) keeps what is in the settings file and the drive, and forgets what only lived in the running program.
+
+**Kept:** the site, the optical setups and the current optics (focal length, multiplier, pixel size, the binning typed in the setup), the profile, the camera's controls (gain and the others, as of their last change), the guiding calibration (for its pier side), the mount's park and pointing offsets, the cooler's target (comes back by itself for 15 minutes, see [Camera](camera.md)), the tracking mode and guiding (come back by themselves for 15 minutes when the camera and the mount are back), a recording sequence that was running, the calibration masters, the preview's **auto-stretch** switch and the power settings.
+
+**Forgotten, set it again after a restart:**
+
+| What | After a restart |
+| --- | --- |
+| Tracking on an **anchor** (a place you held, not a Sun or Moon disc or a planet) | not resumed: it needs a place; hold it again |
+| The camera's **binning and region (ROI)** | back to the full frame, unbinned (the binning typed into the optical setup is kept) |
+| **Still (long exposure) mode** | back to Video; the page sends its own mode again when it loads, and the box then takes that mode (the exposure it reports is never overwritten by a page that loads) |
+| The **session log** | off: turn it on again in More |
+| **Power off when done** (armed for one recording) | disarmed |
+| The faint-object stretch | off |
+
+Settings that a page keeps in its own browser (the exposure of each mode, the last screen) are not on the box: another phone starts from the box's values.
+
 ## With the signed apt repository
 
 With the repository, the Pi installs and upgrades SkyCtl with plain `apt`, and every package is checked against the project's signature. Set it up once on each Pi:
