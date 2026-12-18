@@ -5,17 +5,22 @@ import { getSetting, loadSettings } from './settings'
 import { applyTheme, type Theme } from './theme'
 import { initLanguage } from './i18n'
 import './styles.css'
-import { wantsDeepSky } from './deepsky/flag'
+import { useEntry } from './entry'
 
-// the deep-sky preview is a chunk of its own: the solar screen does not load it
+// the deep-sky screen is a chunk of its own: a solar box does not load it
 const DeepSkyApp = lazy(() => import('./deepsky/DeepSkyApp').then((m) => ({ default: m.DeepSkyApp })))
+
+/** The screen of the box's mode. */
+function Root() {
+  return useEntry() === 'deepsky' ? <Suspense fallback={null}><DeepSkyApp /></Suspense> : <App />
+}
 
 // Saved preferences are loaded first so the UI starts with them (no flash of defaults).
 Promise.all([loadSettings(), initLanguage()]).finally(() => {
   applyTheme(getSetting<Theme>('ui.theme', 'night')) // before the first paint: no flash of another theme
   createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-      {wantsDeepSky() ? <Suspense fallback={null}><DeepSkyApp /></Suspense> : <App />}
+      <Root />
     </React.StrictMode>,
   )
 })

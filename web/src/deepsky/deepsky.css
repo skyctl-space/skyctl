@@ -1,56 +1,22 @@
-/* The deep-sky screen (preview, `?ui=deepsky`). A fixed screen like the solar one: the page never scrolls, only the column of panels does. Colours are the tokens only. */
-.ds { height: 100vh; height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: 'top' 'main' 'nav' 'sbar'; overflow: clip; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-.ds > .top .hright button { min-height: var(--tap); }
-.ds > .top .gearbtn, .ds > .top .themebtn { min-width: var(--tap); padding: 0; }
-.ds-rail { display: none; }
-.ds-main { grid-area: main; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.ds-bottom { grid-area: nav; position: relative; display: flex; background: var(--surface); border-top: 1px solid var(--line); }
-.ds-nav-item { flex: 1 1 0; min-width: 0; min-height: 56px; padding: 0 .1rem; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: .8rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ds-nav-item.on { color: var(--fg); background: var(--raised); box-shadow: inset 0 4px 0 var(--accent); }
-.ds-more { position: absolute; bottom: 100%; right: 0; z-index: 5; display: flex; flex-direction: column; min-width: 12rem; background: var(--surface); border: 1.5px solid var(--control-line); border-radius: var(--radius) 0 0 0; }
-.ds-more .ds-nav-item { flex: none; text-align: left; padding: 0 1rem; }
-
-.ds-monitor { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 2fr) minmax(0, 3fr); grid-template-areas: 'run' 'picture' 'side'; }
-.ds-run { grid-area: run; display: flex; align-items: center; gap: .5rem; min-height: 52px; padding: .25rem .75rem; border-bottom: 1px solid var(--line-soft); }
-.ds-run-text { flex: 1; min-width: 0; font-weight: 700; line-height: 1.3; }
-.ds-run-text svg { display: inline-block; vertical-align: -.15em; margin-right: .15rem; }
-.ds-stop { flex: none; }
-.ds .mode-seg { display: flex; width: 100%; }
-.ds .mode-seg button { flex: 1; min-height: var(--tap); }
-.ds-chip { position: absolute; top: .5rem; left: .5rem; right: .5rem; width: fit-content; max-width: calc(100% - 1rem); padding: .3rem .6rem; border: 1.5px solid var(--control-line); border-radius: var(--radius); background: var(--surface); font-size: .85rem; }
-.ds-picture { position: relative; grid-area: picture; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #000; }
-.ds-picture img { width: 100%; height: 100%; object-fit: contain; }
-.ds-empty { max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: .5rem; align-items: center; padding: .75rem; text-align: center; }
-.ds-empty p { margin: 0; }
-.ds-side { grid-area: side; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-.ds-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .75rem 1rem; }
-.ds-actions { flex: none; padding: .5rem 1rem; border-top: 1px solid var(--line-soft); background: var(--surface); }
-.ds-actions .wide { width: 100%; }
-.ds-actions p { margin: .25rem 0 0; }
-.ds-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin: .5rem 0; }
-.ds-presets button { padding: 0 .25rem; }
-.ds-presets button.on { border-color: var(--accent); border-width: 2px; font-weight: 800; }
-.ds-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .5rem; align-items: start; }
-.ds-facts { margin: .25rem 0 .5rem; font-variant-numeric: tabular-nums; }
-.ds-todo { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem; max-width: 40rem; }
-
-/* a short phone: the panels get more of the height than the picture */
-@media (max-height: 700px) and (max-width: 899px) { .ds-monitor { grid-template-rows: auto minmax(0, 1fr) minmax(0, 2fr); } }
-
-/* a tablet or a desktop: the rail of workspaces at the left, the picture in the middle, the panels at the right */
-@media (min-width: 900px) {
-  .ds { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: 'top top' 'rail main' 'sbar sbar'; }
-  .ds > .top { grid-area: top; }
-  .ds-bottom { display: none; }
-  .ds-rail { grid-area: rail; display: flex; flex-direction: column; width: 7.5rem; overflow-y: auto; background: var(--surface); border-right: 1px solid var(--line); }
-  .ds-rail .ds-nav-item { flex: none; font-size: .9rem; }
-  .ds-rail .ds-nav-item.on { box-shadow: inset 4px 0 0 var(--accent); }
-  .ds-monitor { grid-template-columns: minmax(0, 1fr) 24rem; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'run side' 'picture side'; }
-  .ds-side { border-top: 0; border-left: 1px solid var(--line); }
-}
-/* a phone on its side: the picture beside the panels */
-@media (max-height: 520px) and (max-width: 899px) {
-  .ds-monitor { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'run run' 'picture side'; }
-  .ds-nav-item { min-height: 44px; }
-}
-@media (max-width: 340px) { .ds > .top h1 { display: none; } }
+/* What the deep-sky panels' own bodies need; the frame and the slots are the shell's (../shell/shell.css). */
+.soon p { margin: 0 0 6px; }
+.soon-tag { flex: none; align-self: flex-start; margin: 0; display: inline-block; font-size: var(--font-small); font-weight: 700; padding: 2px 10px; border: 1px dashed var(--control-line); border-radius: 999px; }
+.pf-body > .ds-picture { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
+.phone-screen .ds-picture { flex: none; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #000; }
+.ds-run-text { font-weight: 700; }
+.rescue-grid { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-ctl); }
+.ds .rescue { min-height: var(--rescue-h); }
+.ds .rescue.minor { min-height: var(--ctl); }
+.ds button.stop { border: 2px solid var(--bad); color: var(--bad); font-weight: 800; }
+.layouts { display: flex; flex-direction: column; gap: .75rem; }
+.kit { flex: 1; min-height: 0; overflow-y: auto; padding: var(--gap); display: flex; flex-direction: column; gap: var(--gap); }
+.kit .pf { flex: none; max-width: 36rem; min-height: 0; }
+/* Guiding: the guide picture, the numbers, the graph. The places only; nothing is drawn in them yet. */
+.guide-places { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 3fr) auto minmax(0, 2fr); gap: var(--gap); }
+.guide-places span { display: flex; align-items: center; justify-content: center; min-height: 0; overflow: hidden; padding: 2px 6px; text-align: center; font-size: var(--font-small); color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius-shell); }
+.ws-right > .pf[data-panel='ds.guiding']:not(.strip) { flex-grow: 3; }
+.phone-screen .guide-places { flex: none; grid-template-rows: 8rem auto 5rem; }
+.seq-area { flex: none; border: 1px dashed var(--line); border-radius: var(--radius-shell); padding: 6px var(--pad); }
+.seq-area h3 { margin: 0 0 4px; font-size: var(--font-head); }
+.seq-area ul { margin: 0; padding-left: 1.2em; color: var(--muted); }
+.seq-area p { color: var(--muted); }

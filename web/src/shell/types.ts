@@ -1,0 +1,71 @@
+/**
+ * The panel registry contract (UI shell contract, section C.1): a required core of nine fields and optional extensions. This folder is the shell: it names no
+ * panel and imports nothing from an app (`src/deepsky`); it moves to `web/packages/shell` with the kit and the client (stages S1 and S2).
+ */
+import type { ReactNode } from 'react'
+import type { Status } from '../api'
+
+export type Role = 'observer' | 'controller' | 'admin'
+export type BoxMode = 'solar' | 'deepsky'
+export type SizeClass = 'phone' | 'tablet' | 'laptop' | 'desktop'
+export type Orientation = 'landscape' | 'portrait'
+export type WorkspaceId = 'plan' | 'frame' | 'sequence' | 'monitor' | 'review' | 'equipment' | 'logs'
+/** `fleet` is not a workspace: it is the screen above them (`#fleet`), where fleet-level panels live. */
+export type PlaceId = WorkspaceId | 'fleet'
+export type Region = 'main' | 'right' | 'float' | 'left' | 'bottom'
+export type Density = 'fine' | 'touch' | 'gloves'
+export type Destination = 'glance' | 'live' | 'run' | 'alerts' | 'scopes' | 'more'
+export type MsgKey = string
+export interface Msg { key: MsgKey; params?: Record<string, string | number> }
+export type RouteTag = 'read' | 'debug' | 'session' | 'settings' | 'moves' | 'destructive' | 'test'
+export type Confirm = 'none' | 'inline' | 'hold' | 'typed' | 'lease'
+
+export interface Size { w: number; h: number }
+/** `collapsed`: it starts as a strip (the cap of open panels and the frames' "three panels plus strips"). */
+export interface Dock { region: Region; stack?: string; basis?: number; grow?: number; collapsed?: boolean }
+export type PerClass<T> = Partial<Record<SizeClass | '*', T>>
+export interface Placement { workspace: PlaceId; defaultDock: PerClass<Dock | 'hidden'>; order: number; small?: boolean }
+
+export interface DataNeeds { status?: string[]; glance?: string[]; boxes?: 'focused' | 'each' }
+export interface ActionSpec { id: string; route: string; tag: RouteTag; confirm: Confirm; rescue?: boolean; minRole?: Role }
+
+export interface PanelCtx {
+  status: Status | null
+  size: SizeClass; orientation: Orientation; region: Region
+  role: Role
+  link: { state: 'live' | 'lost' }
+  density: Density
+  /** a phone shows status and the rescue actions, nothing else that acts */
+  phone: boolean
+  /** the phone's destination the panel is drawn on */
+  screen?: Destination
+}
+export type PanelState =
+  | { kind: 'ready' }
+  | { kind: 'empty'; text: Msg; next?: { label: Msg; go: () => void } }
+  | { kind: 'grey'; reason: Msg }
+  | { kind: 'busy'; what: Msg; step?: Msg; progress?: number }
+export type PhoneForm =
+  | { kind: 'glance'; order: number }
+  | { kind: 'screen'; destination: 'live' | 'run' | 'alerts' | 'scopes' | 'more'; readOnly: boolean }
+  | { kind: 'none'; why: string }
+
+export interface PanelCore {
+  id: string
+  title: MsgKey
+  icon: string
+  workspaces: Placement[]
+  minRole: Role
+  data: DataNeeds
+  actions: ActionSpec[]
+  phone: PhoneForm
+  state: (c: PanelCtx) => PanelState
+  render: (c: PanelCtx) => ReactNode
+}
+export interface PanelExtensions {
+  minSize?: PerClass<Size>
+  canHide?: boolean
+  canUndock?: boolean
+  summary?: (c: { status: Status | null }) => { text: Msg; tone?: 'ok' | 'warn' | 'bad' }
+}
+export type PanelSpec = PanelCore & PanelExtensions

@@ -2025,3 +2025,12 @@ fieldset.locked:disabled { opacity: .55; }
 /* the tab panel goes on below its edge (moreBelow.ts): the same fade and arrow as a sky card */
 .panel[data-more]:not(.choosing)::after { content: '\25BE'; content: '\25BE' / ''; position: sticky; bottom: calc(-1 * var(--panel-pb, 1.5rem)); z-index: 5; display: block; height: 28px; margin-top: -28px; text-align: center; font-size: 1.3rem; line-height: 40px; color: var(--fg); pointer-events: none; background: linear-gradient(to bottom, transparent, var(--bg) 80%); }
 .sync-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--muted); font-size: .85rem; text-decoration: underline; }
+
+/* ---------- shell tokens (UI shell contract, B.2 and B.6): nothing in the solar screen reads them ---------- */
+:root { --z-workspace: 0; --z-chip: 5; --z-float: 20; --z-chrome: 30; --z-popover: 40; --z-sheet: 50; --z-dialog: 60; --z-tour: 90; --sat: env(safe-area-inset-top, 0px); --sar: env(safe-area-inset-right, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); }
+
+/* the first-run choice of what the box images: two cards, one chosen */
+.mode-cards { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.mode-card { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; text-align: left; padding: 14px; white-space: normal; }
+.mode-card span { color: var(--muted); font-weight: 500; font-size: .9rem; }
+.mode-card.on { border-color: var(--accent); background: var(--raised); box-shadow: inset 0 0 0 1px var(--accent); }
