@@ -4410,7 +4410,7 @@
   "deepsky.stretch_faint": "Faible",
   "deepsky.histogram": "Histogramme",
   "deepsky.resume_run": "Reprendre",
-  "deepsky.pause_ask": "Mettre en pause maintenant ? L’image en cours de pose est perdue.",
+  "deepsky.pause_ask": "Mettre en pause maintenant ? L’image en cours de pose est perdue.",
   "deepsky.why_paused": "Une série est en pause. Reprenez-la ou abandonnez-la d’abord.",
   "deepsky.files": "Fichiers",
   "deepsky.files_fits": "Un FITS par image",
