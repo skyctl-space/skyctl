@@ -3,94 +3,21 @@
   "request": "GET /api/helper/planet",
   "route": "GET /api/helper/planet",
   "shape": {
-    "applies": "bool",
-    "apply": {
-      "exposure_us": "null",
-      "gain": "null",
-      "region": "null"
-    },
-    "blocked": "null",
-    "disc": {
-      "diameter_arcsec": "null",
-      "diameter_px": "float",
-      "radius_px": "float",
-      "x": "float",
-      "y": "float"
-    },
-    "frame_rate": "null",
-    "length": {
-      "bytes": "int",
-      "detail_arcsec": "null",
-      "disk_s": "float",
-      "fps": "float",
-      "frame_bytes": "int",
-      "frames": "int",
-      "limit": "string",
-      "longest_s": "float",
-      "measured_fps": "bool",
-      "motion_arcsec_per_min": "null",
-      "ram_s": "null",
-      "reasons": [
-        {
-          "key": "string",
-          "params": {
-            "fps?": "string",
-            "rate?": "string",
-            "recommended?": "string",
-            "seconds?": "string"
-          },
-          "text": "string"
-        }
-      ],
-      "recommended_s": "float",
-      "stacks_from_memory": "bool"
-    },
-    "length_note": "null",
-    "level": "null",
-    "now": {
-      "exposure_us": "float",
-      "fps": "float",
-      "gain": "float",
-      "height": "int",
-      "width": "int"
-    },
-    "planet": {
-      "id": "string",
-      "name": "string",
-      "radius_arcsec": "float"
-    },
-    "recording": "bool",
-    "region": {
-      "disc_px": "float",
-      "frame_height": "int",
-      "frame_width": "int",
-      "reasons": [
-        {
-          "key": "string",
-          "params": {
-            "disc_px?": "string",
-            "height?": "string",
-            "width?": "string"
-          },
-          "text": "string"
-        }
-      ],
-      "roi": {
-        "height": "int",
-        "width": "int",
-        "x": "int",
-        "y": "int"
-      },
-      "same_as_now": "bool",
-      "whole_sensor": "bool"
-    },
-    "target_level": "float",
-    "test": {
-      "done": "null",
-      "of": "null",
-      "running": "bool",
-      "step": "null"
-    }
+    "applies": "(host)",
+    "apply": "(host)",
+    "blocked": "(host)",
+    "disc": "(host)",
+    "frame_rate": "(host)",
+    "length": "(host)",
+    "length_note": "(host)",
+    "level": "(host)",
+    "now": "(host)",
+    "planet": "(host)",
+    "recording": "(host)",
+    "region": "(host)",
+    "target_level": "(host)",
+    "test": "(host)"
   },
-  "status": 200
+  "status": "2xx",
+  "top_level_only": "the length proposal reads the machine: the RAM buffer ceiling, the free space on the drive and the measured frame rate"
 }
