@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/night/recentre",
+  "route": "GET /api/night/recentre",
+  "shape": "null",
+  "status": 200
+}

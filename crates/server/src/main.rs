@@ -62,6 +62,7 @@ mod skystoreapi;
 mod skytonight;
 mod gotoapi;
 mod night;
+mod recentre;
 mod stopwatch;
 #[cfg(test)]
 mod padlease_tests;

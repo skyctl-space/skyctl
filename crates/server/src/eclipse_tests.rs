@@ -847,7 +847,7 @@ async fn a_go_to_that_lands_right_or_is_nonsense_is_not_sent_again_and_the_sun_i
 }
 
 /// The simulated solver's sky and scale (`platesolve::set_sim_sky`, `set_sim_scale`) are process-global: the tests that set them take this lock.
-static SOLVE_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static SOLVE_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// A plate solve measures the picture's scale, and that is the same suggestion the size of a disc gives: the effective focal length (and so the
 /// Barlow or reducer factor) the picture implies, kept per sensor pixel so a change of binning does not spoil it. A blind solve works without the scale.

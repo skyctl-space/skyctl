@@ -5,6 +5,7 @@ import { ErrorLine, Field, Segmented, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 import { openSky } from '../../sky/route'
 import type { PanelCtx } from '../../shell/types'
+import { Centre } from './Centre'
 import { ExposureSelect } from './Exposure'
 import { NumberField } from './NumberField'
 import { exposureOf, span, usePlan, useStart, type ExtraStep } from './store'
@@ -35,6 +36,7 @@ export function TargetForm({ c }: { c: PanelCtx }) {
         <button type="button" onClick={() => openSky()}>{t('deepsky.find_target')}</button>
         {plan.name !== null && recent && plan.name !== recent && <button type="button" disabled={!idle} onClick={() => set({ name: null })}>{t('deepsky.use_name', { name: recent })}</button>}
       </div>
+      <Centre status={status} idle={idle} still={still} />
       {!m && <p className="hint-text" role="note">{t('deepsky.no_mount')}</p>}
       {parked && <p className="hint-text" role="note">{t('deepsky.parked')}</p>}
       {m && !parked && !m.tracking && (
