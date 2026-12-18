@@ -27,7 +27,7 @@ pub const MAX_FRAMES: u32 = 100_000;
 pub const MAX_EXPOSURE_S: f64 = 3600.0;
 
 /// How a runner looks at the engine: every this often.
-const POLL: Duration = Duration::from_millis(250);
+pub(crate) const POLL: Duration = Duration::from_millis(250);
 
 /// One step of a plan: `frames` frames through `filter` (the wheel's slot name; none: whatever is in the beam), at `exposure_s` when given.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -38,6 +38,9 @@ pub struct PlanStep {
     pub exposure_s: Option<f64>,
     /// The camera's gain. Left out: as it is.
     pub gain: Option<f64>,
+    /// Switched off: the step stays in the plan (and in its numbering) but is skipped, and the run state lists it in `skipped`. Default false.
+    #[serde(default)]
+    pub disabled: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -79,6 +82,19 @@ pub struct PlanRequest {
     pub allow_unsynced_clock: bool,
     /// Dither between frames: a small move of the mount between the groups of frames, never during a frame. Left out: none.
     pub dither: Option<DitherRequest>,
+    /// Loop for a time: after the last step another round starts while this many seconds (60 to 172800) since the plan started have not passed; the round in
+    /// progress is always finished. Instead of `rounds` (not both); the mount goes where `then` says, `home_when_done` is refused. Left out: `rounds`.
+    pub loop_for_s: Option<f64>,
+    /// Autofocus on stars after every N frames (between frames, never during one). Needs a focuser; left out: none.
+    pub autofocus: Option<crate::nightnodes::AutofocusTrigger>,
+    /// Bring the camera back after a download failure or a drop, and carry on with the frames that are left. Left out: the plan fails as before.
+    pub reconnect_camera: Option<crate::nightnodes::ReconnectRequest>,
+    /// Nodes before the first frame, one after the other (cover open, panel light). Needs the flat cover connected.
+    #[serde(default)]
+    pub start_nodes: Vec<crate::nightnodes::NodeAction>,
+    /// Nodes after the plan is done or ended by itself (like `then`; never after Stop or a failure), before `then`.
+    #[serde(default)]
+    pub end_nodes: Vec<crate::nightnodes::NodeAction>,
 }
 
 /// A dither: after every `every_frames` frames the mount is nudged to a new place within `arcsec` of where the plan started.
@@ -159,13 +175,16 @@ pub struct PlanStatus {
     pub flip: Option<NightFlip>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dither: Option<DitherLog>,
+    /// What the sequencer nodes report (all empty for a plan that uses none).
+    #[serde(flatten)]
+    pub nodes: crate::nightnodes::PlanNodes,
 }
 
 /// The runner's shared state: what the status shows, and the Stop.
 #[derive(Default)]
 pub struct Night {
-    plan: Mutex<Option<PlanStatus>>,
-    stop: AtomicBool,
+    pub(crate) plan: Mutex<Option<PlanStatus>>,
+    pub(crate) stop: AtomicBool,
     /// The re-centre loop (`recentre.rs`): what the status shows, and its Stop.
     pub(crate) recentre: Mutex<Option<crate::recentre::RecentreStatus>>,
     pub(crate) recentre_stop: AtomicBool,
@@ -178,7 +197,7 @@ impl Night {
     pub fn plan_status(&self) -> Option<PlanStatus> {
         self.plan.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
-    fn set(&self, f: impl FnOnce(&mut PlanStatus)) {
+    pub(crate) fn set(&self, f: impl FnOnce(&mut PlanStatus)) {
         if let Some(p) = self.plan.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { f(p) }
     }
     fn running(&self) -> bool {
@@ -193,11 +212,11 @@ pub fn stamp(s: &mut crate::status::Status, n: &Night) {
     s.star_focus = n.focus.lock().unwrap_or_else(|e| e.into_inner()).clone();
 }
 
-fn unix_now() -> f64 {
+pub(crate) fn unix_now() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
-fn say(key: &str, params: &[(&str, String)]) -> (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>) {
+pub(crate) fn say(key: &str, params: &[(&str, String)]) -> (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>) {
     (crate::msg::keyed(key, params), Some(key.to_string()), Some(crate::msg::params_object(params)))
 }
 
@@ -285,7 +304,9 @@ fn sky_now(st: &crate::status::Status) -> (Option<f64>, Option<f64>) {
 /// What is done when a plan ends by itself: the cooler off when asked, then the mount where `then` says. (Powering the Pi off stays the engine's own rule
 /// for a recording that finishes: it is armed in More > Power and acts when the last recording ends by itself; a plan that ends early at dawn, low or
 /// by the clock does not trigger it, so the hardware checklist says to use the cooler and Home here and the power-off switch for the last frames.)
-async fn after(engine: &Handle, req: &PlanRequest) {
+async fn after(engine: &Handle, night: &Night, req: &PlanRequest) {
+    // the end nodes first (a cover that closes), then the mount; one that fails is said and the rest still run
+    if let Err(m) = crate::nightnodes::run_nodes(engine, night, &req.end_nodes, "end").await { let _ = m; }
     if req.cooler_off && engine.status_now().camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on) {
         let _ = engine.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(false), target_c: None, fan: None, heater: None } }).await;
     }
@@ -322,7 +343,7 @@ pub fn check(req: &PlanRequest) -> Result<Flat, String> {
             return Err(crate::msg::keyed("error.night.plan_exposure", &[("max", MAX_EXPOSURE_S.to_string())]));
         }
         let filter = s.filter.as_deref().map(|f| clean_text(f, TextLimit::NAME)).filter(|f| !f.is_empty());
-        steps.push(PlanStep { filter, frames: s.frames, exposure_s: s.exposure_s, gain: s.gain });
+        steps.push(PlanStep { filter, frames: s.frames, exposure_s: s.exposure_s, gain: s.gain, disabled: s.disabled });
     }
     if !matches!(req.format.as_deref(), None | Some("fits") | Some("ser") | Some("png")) {
         return Err(crate::msg::keyed("error.night.plan_format", &[]));
@@ -350,6 +371,7 @@ pub fn check(req: &PlanRequest) -> Result<Flat, String> {
             return Err(crate::msg::keyed("error.night.plan_dither_numbers", &[]));
         }
     }
+    crate::nightnodes::check(req)?;
     let name = req.name.as_deref().map(|n| clean_text(n, TextLimit::NAME)).filter(|n| !n.is_empty()).unwrap_or_default();
     let per_round = steps.len();
     let list = (0..rounds).flat_map(|_| steps.clone()).collect();
@@ -372,14 +394,14 @@ async fn wait(stop: &AtomicBool, d: Duration) -> bool {
     stop.load(Ordering::Relaxed)
 }
 
-type Say = (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>);
+pub(crate) type Say = (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>);
 
-fn plain(e: String) -> Say {
+pub(crate) fn plain(e: String) -> Say {
     let key = crate::msg::lookup(&e);
     (e, key.as_ref().map(|k| k.0.clone()), key.map(|k| k.1))
 }
 
-async fn wait_idle(engine: &Handle) {
+pub(crate) async fn wait_idle(engine: &Handle) {
     let t = Instant::now();
     while engine.status_now().capture.state != "idle" && t.elapsed() < Duration::from_secs(60) { tokio::time::sleep(POLL).await; }
 }
@@ -435,6 +457,10 @@ async fn take(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Flat, st
             return Took::Flip(done_here);
         }
         let c = &st.capture;
+        // a camera that went away (the engine closed it and aborted the recording): said to the plan, which brings it back when it was asked to
+        if req.reconnect_camera.is_some() && crate::nightnodes::camera_gone(&st) {
+            return Took::Failed(done_here, say("night.reconnect_camera_gone", &[]));
+        }
         if c.state != "idle" {
             saw_active = true;
             done_here = c.done.min(frames);
@@ -600,10 +626,9 @@ async fn dither_once(cx: &Ctx<'_>, d: &mut Dither, skipped_total: &mut u32, coun
 
 /// Runs the plan to its end. Ends in `done`, `stopped`, `ended` or `failed`; never panics the server. `reach` is the box's Go to and re-centre (needed by the flip).
 pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat, reach: Option<Reach>) {
-    let total: u32 = flat.list.iter().map(|s| s.frames).sum();
+    let total: u32 = flat.list.iter().filter(|s| !s.disabled).map(|s| s.frames).sum();
     let steps_total = flat.list.len() as u32;
     let mut before = 0u32;
-    let last_index = flat.list.len() - 1;
     let cx = Ctx { engine: &engine, night: &night, req: &req, reach: reach.as_ref() };
     // the flip is armed only when the mount is before the flip point when the plan starts: past it, which side of the pier the mount is on cannot be told
     // (the same sky position reads the same either way, ADR 0037), and a flip now could turn a mount that is already turned back again
@@ -617,8 +642,30 @@ pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat
     let mut dither = req.dither.as_ref().map(|d| Dither::new(d.seed.unwrap_or(1), d.arcsec.unwrap_or(10.0)));
     let every = req.dither.as_ref().and_then(|d| d.every_frames).unwrap_or(1);
     let (mut nudges, mut skipped) = (0u32, 0u32);
-    for (i, step) in flat.list.iter().enumerate() {
+    let started = unix_now();
+    let loop_end = req.loop_for_s.map(|s| started + s);
+    let last_enabled = flat.list.iter().rposition(|s| !s.disabled).unwrap_or(0);
+    let round_frames: u32 = flat.list.iter().filter(|s| !s.disabled).map(|s| s.frames).sum();
+    night.set(|p| p.nodes.loop_ends_at_unix = loop_end);
+    // the nodes before the first frame (cover open, panel light)
+    if let Err(m) = crate::nightnodes::run_nodes(&engine, &night, &req.start_nodes, "start").await {
+        let phase = if night.stop.load(Ordering::Relaxed) { "stopped" } else { "failed" };
+        return end(&night, phase, 0, m);
+    }
+    let (mut since_focus, mut drops_in_a_row) = (0u32, 0u32);
+    let mut pass = 0usize;
+    loop {
+    for (i0, step) in flat.list.iter().enumerate() {
+        let i = pass * flat.list.len() + i0;
         if night.stop.load(Ordering::Relaxed) { return end(&night, "stopped", before, say("night.plan_stopped", &[])); }
+        if step.disabled {
+            night.set(|p| {
+                if !p.nodes.skipped.contains(&(i as u32 + 1)) { p.nodes.skipped.push(i as u32 + 1); }
+                let (m, k, par) = say("night.plan_step_skipped", &[("step", (i + 1).to_string()), ("steps", steps_total.to_string())]);
+                (p.message, p.message_key, p.message_params) = (m, k, par);
+            });
+            continue;
+        }
         let (sun, alt) = sky_now(&engine.status_now());
         if let Some(why) = must_end(&req, sun, alt, unix_now()) { return early(&engine, &night, &req, before, why).await; }
         let round = (i / flat.per_round) as u32 + 1;
@@ -629,17 +676,18 @@ pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat
             let (m, k, par) = say("night.plan_step", &[("step", (i + 1).to_string()), ("steps", steps_total.to_string()), ("filter", step.filter.clone().unwrap_or_default()), ("frames", step.frames.to_string())]);
             (p.message, p.message_key, p.message_params) = (m, k, par);
         });
-        if let Some(e) = step.exposure_s {
-            if let Err(e) = engine.call(Command::SetControl { id: skyctl_core::camera::CTRL_EXPOSURE_US.into(), value: (e * 1e6).round() }).await {
-                return end(&night, "failed", before, plain(e));
+        let apply_controls = || async {
+            if let Some(e) = step.exposure_s {
+                engine.call(Command::SetControl { id: skyctl_core::camera::CTRL_EXPOSURE_US.into(), value: (e * 1e6).round() }).await?;
             }
-        }
-        if let Some(g) = step.gain {
-            if let Err(e) = engine.call(Command::SetControl { id: "gain".into(), value: g }).await {
-                return end(&night, "failed", before, plain(e));
+            if let Some(g) = step.gain {
+                engine.call(Command::SetControl { id: "gain".into(), value: g }).await?;
             }
-        }
+            Ok::<(), String>(())
+        };
+        if let Err(e) = apply_controls().await { return end(&night, "failed", before, plain(e)); }
         let mut left = step.frames;
+        let mut since_nudge = 0u32;
         while left > 0 {
             // a flip that is already due is done before a frame is started that it would cut in two
             if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&engine.status_now())) {
@@ -649,32 +697,105 @@ pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat
                     Err(m) => { flip_phase(&night, "failed"); return end(&night, "failed", before, m); }
                 }
             }
-            let chunk = if dither.is_some() { every.min(left) } else { left };
-            let final_chunk = i == last_index && chunk == left;
+            // the autofocus trigger: between frames only, never after the last one (this point is the top of a stretch that still has frames to take)
+            if let (Some(a), Some(r)) = (req.autofocus.as_ref(), reach.as_ref()) {
+                if since_focus >= a.every_frames {
+                    since_focus = 0;
+                    if let Some(f) = step.filter.as_deref() {
+                        if let Err(m) = crate::nightnodes::select_filter(&engine, &night, f).await {
+                            let phase = if night.stop.load(Ordering::Relaxed) { "stopped" } else { "failed" };
+                            return end(&night, phase, before, m);
+                        }
+                    }
+                    let exposure_before = crate::nightnodes::snapshot(&engine.status_now()).exposure_us;
+                    let r = crate::nightnodes::autofocus(&r.st, &night, a).await;
+                    if a.exposure_s.is_some() {
+                        // the sweep's own exposure must not leak into the frames
+                        if let Some(us) = exposure_before { let _ = engine.call(Command::SetControl { id: skyctl_core::camera::CTRL_EXPOSURE_US.into(), value: us }).await; }
+                    }
+                    if matches!(r, crate::nightnodes::Focused::Stopped) || night.stop.load(Ordering::Relaxed) {
+                        return end(&night, "stopped", before, say("night.plan_stopped", &[]));
+                    }
+                }
+            }
+            let mut chunk = if dither.is_some() { every.saturating_sub(since_nudge).max(1).min(left) } else { left };
+            if let Some(a) = req.autofocus.as_ref() { chunk = chunk.min(a.every_frames.saturating_sub(since_focus).max(1)); }
+            let final_chunk = !req.loop_for_s.is_some() && i0 == last_enabled && chunk == left;
+            let snap = req.reconnect_camera.as_ref().map(|_| crate::nightnodes::snapshot(&engine.status_now()));
             match take(&engine, &night, &req, &flat, step, chunk, req.home_when_done && final_chunk, flip_armed).await {
                 Took::Done(n) => {
                     left -= n.min(left);
                     before += n;
+                    drops_in_a_row = 0;
+                    since_focus += n;
+                    since_nudge += n;
                     night.set(|p| p.frames_done = before);
                     // a nudge between groups of frames, never after the last one
                     if let Some(d) = dither.as_mut() {
-                        if i != last_index || left > 0 { dither_once(&cx, d, &mut skipped, &mut nudges).await; }
+                        if since_nudge >= every || left == 0 {
+                            since_nudge = 0;
+                            if i0 != last_enabled || left > 0 || req.loop_for_s.is_some() { dither_once(&cx, d, &mut skipped, &mut nudges).await; }
+                        }
                     }
                 }
                 Took::Flip(n) => {
                     left -= n.min(left);
                     before += n;
+                    since_focus += n;
+                    since_nudge = 0;
                     night.set(|p| p.frames_done = before);
                     // the loop's top does the flip (it is due), and the rest of the step goes on after it
                 }
                 Took::Ended(why, n) => return early(&engine, &night, &req, before + n, why).await,
                 Took::Stopped(n) => return end(&night, "stopped", before + n, say("night.plan_stopped", &[])),
-                Took::Failed(n, m) => return end(&night, "failed", before + n, m),
+                Took::Failed(n, m) => {
+                    // a camera that went away: bring it back and take the frames that are left (nothing is sent to the mount)
+                    let drop = req.reconnect_camera.is_some() && !night.stop.load(Ordering::Relaxed) && {
+                        let mut gone = crate::nightnodes::camera_gone(&engine.status_now());
+                        if !gone { tokio::time::sleep(Duration::from_secs(2)).await; gone = crate::nightnodes::camera_gone(&engine.status_now()); }
+                        gone
+                    };
+                    let (Some(rc), Some(snap), true) = (req.reconnect_camera.as_ref(), snap.as_ref(), drop) else { return end(&night, "failed", before + n, m) };
+                    drops_in_a_row += 1;
+                    if drops_in_a_row > rc.attempts.unwrap_or(3) {
+                        let g = say("night.reconnect_gave_up", &[("attempts", rc.attempts.unwrap_or(3).to_string())]);
+                        crate::nightnodes::reconnect_failed(&night, &g);
+                        return end(&night, "failed", before + n, g);
+                    }
+                    left -= n.min(left);
+                    before += n;
+                    since_focus += n;
+                    night.set(|p| p.frames_done = before);
+                    if let Err(g) = crate::nightnodes::recover(&engine, &night, snap, rc, drops_in_a_row).await {
+                        if night.stop.load(Ordering::Relaxed) { return end(&night, "stopped", before, g); }
+                        crate::nightnodes::reconnect_failed(&night, &g);
+                        let f = say("night.reconnect_failed", &[("why", g.0)]);
+                        return end(&night, "failed", before, f);
+                    }
+                    if let Err(e) = apply_controls().await { return end(&night, "failed", before, plain(e)); }
+                }
             }
         }
     }
+    pass += 1;
+    // a loop for a time: another round while the time has not passed (the round in progress was finished)
+    match loop_end {
+        Some(t) if unix_now() < t => {
+            let (round, minutes) = (pass as u32 + 1, ((t - unix_now()) / 60.0).ceil());
+            night.set(|p| {
+                p.rounds = round;
+                p.steps_total = (flat.list.len() * (pass + 1)) as u32;
+                p.frames_total = round_frames * round;
+                let (m, k, par) = say("night.plan_loop_again", &[("round", round.to_string()), ("minutes", format!("{minutes:.0}"))]);
+                (p.message, p.message_key, p.message_params) = (m, k, par);
+            });
+        }
+        _ => break,
+    }
+    }
+    let total = if req.loop_for_s.is_some() { before } else { total };
     end(&night, "done", total, say("night.plan_done", &[("frames", total.to_string())]));
-    after(&engine, &req).await;
+    after(&engine, &night, &req).await;
 }
 
 /// The plan ends by itself because of its own limit (dawn, the target too low or the chosen time): what was taken is kept, and the mount goes where `then` says.
@@ -685,7 +806,7 @@ async fn early(engine: &Handle, night: &Night, req: &PlanRequest, frames: u32, w
         EndWhy::Time => say("night.plan_time", &[]),
     };
     end(night, "ended", frames, m);
-    after(engine, req).await;
+    after(engine, night, req).await;
 }
 
 fn end(night: &Night, phase: &'static str, frames_done: u32, msg: (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>)) {
@@ -736,10 +857,13 @@ pub async fn start(State(st): State<AppState>, Json(req): Json<PlanRequest>) -> 
             return refuse(StatusCode::BAD_REQUEST, crate::msg::keyed("error.night.plan_dither_profile", &[]));
         }
     }
-    let frames_total: u32 = flat.list.iter().map(|s| s.frames).sum();
+    if let Err(e) = crate::nightnodes::refuse_for(&req, &now_status) {
+        return refuse(StatusCode::BAD_REQUEST, e);
+    }
+    let frames_total: u32 = flat.list.iter().filter(|s| !s.disabled).map(|s| s.frames).sum();
     let (message, message_key, message_params) = say("night.plan_starting", &[]);
     night.stop.store(false, Ordering::Relaxed);
-    *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: flat.list.len() as u32, round: 1, rounds: flat.rounds, filter: None, frames_done: 0, frames_total, started_unix: unix_now(), ended_unix: None, ends_at_unix: req.end_at_unix, flip: None, dither: None });
+    *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: flat.list.len() as u32, round: 1, rounds: flat.rounds, filter: None, frames_done: 0, frames_total, started_unix: unix_now(), ended_unix: None, ends_at_unix: req.end_at_unix, flip: None, dither: None, nodes: Default::default() });
     let out = json!({ "steps_total": flat.list.len(), "frames_total": frames_total, "rounds": flat.rounds });
     tokio::spawn(run(st.engine.clone(), night, req, flat, Some(Reach { st: st.clone() })));
     Json(out).into_response()
@@ -754,6 +878,8 @@ pub async fn stop(State(st): State<AppState>) -> Response {
     night.stop.store(true, Ordering::Relaxed);
     // a re-centre the plan started after a flip ends with it
     night.recentre_stop.store(true, Ordering::Relaxed);
+    // an autofocus the plan started between frames ends with it
+    night.focus_stop.store(true, Ordering::Relaxed);
     Json(json!({})).into_response()
 }
 
@@ -767,10 +893,10 @@ mod tests {
     use super::*;
 
     fn req(steps: Vec<PlanStep>) -> PlanRequest {
-        PlanRequest { name: Some("M 31".into()), steps, rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None }
+        PlanRequest { name: Some("M 31".into()), steps, rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![] }
     }
     fn step(f: Option<&str>, n: u32) -> PlanStep {
-        PlanStep { filter: f.map(String::from), frames: n, exposure_s: Some(30.0), gain: None }
+        PlanStep { filter: f.map(String::from), frames: n, exposure_s: Some(30.0), gain: None, disabled: false }
     }
 
     #[test]
@@ -853,7 +979,7 @@ mod tests {
     }
 
     fn begin(n: &Night, flat: &Flat) {
-        *n.plan.lock().unwrap() = Some(PlanStatus { phase: "running", message: String::new(), message_key: None, message_params: None, step: 0, steps_total: flat.list.len() as u32, round: 1, rounds: flat.rounds, filter: None, frames_done: 0, frames_total: 0, started_unix: 0.0, ended_unix: None, ends_at_unix: None, flip: None, dither: None });
+        *n.plan.lock().unwrap() = Some(PlanStatus { phase: "running", message: String::new(), message_key: None, message_params: None, step: 0, steps_total: flat.list.len() as u32, round: 1, rounds: flat.rounds, filter: None, frames_done: 0, frames_total: 0, started_unix: 0.0, ended_unix: None, ends_at_unix: None, flip: None, dither: None, nodes: Default::default() });
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1247,6 +1373,172 @@ mod tests {
         assert_eq!(last["phase"], "done", "{last}");
         let stages: Vec<String> = last["flip"]["stages"].as_array().unwrap().iter().map(|x| x["stage"].as_str().unwrap().to_string()).collect();
         assert_eq!(stages, ["pausing", "going", "settling", "centring", "resuming"], "{last}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ---- the first sequencer nodes (nightnodes.rs): every one is off unless the plan asks for it
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_switched_off_step_is_skipped_and_listed_and_the_others_are_taken() {
+        let (h, dir) = engine("disabled");
+        ready(&h).await;
+        let mut off = step(Some("Ha"), 4);
+        off.disabled = true;
+        let mut r = req(vec![step(Some("L"), 2), off, step(Some("OIII"), 1)]);
+        r.name = Some("M31".into());
+        let flat = check(&r).unwrap();
+        let n = Arc::new(Night::default());
+        begin(&n, &flat);
+        tokio::spawn(run(h.clone(), n.clone(), r, flat, None));
+        assert!(phase_is(&n, "done", 120).await, "{:?}", n.plan_status());
+        let p = n.plan_status().unwrap();
+        assert_eq!(p.frames_done, 3, "{p:?}");
+        assert_eq!(p.nodes.skipped, [2]);
+        let f = folders(&dir).join(" ");
+        assert!(f.contains("M31_L") && f.contains("M31_OIII") && !f.contains("M31_Ha"), "folders: {f}");
+        // a plan with nothing switched on is refused with its reason
+        let mut all = req(vec![step(None, 1)]);
+        all.steps[0].disabled = true;
+        assert!(check(&all).unwrap_err().contains("switched off"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_loop_for_a_time_repeats_the_rounds_until_the_time_has_passed_and_finishes_the_round() {
+        let (h, dir) = engine("loop");
+        ready(&h).await;
+        let mut r = req(vec![step(Some("L"), 1)]);
+        r.steps[0].exposure_s = Some(1.0);
+        r.loop_for_s = Some(60.0);
+        let flat = check(&r).unwrap();
+        assert_eq!(flat.rounds, 1);
+        r.loop_for_s = Some(14.0); // the test's own span: the route's smallest is 60 s
+        let n = Arc::new(Night::default());
+        begin(&n, &flat);
+        tokio::spawn(run(h.clone(), n.clone(), r, flat, None));
+        assert!(phase_is(&n, "done", 180).await, "{:?}", n.plan_status());
+        let p = n.plan_status().unwrap();
+        assert!(p.rounds >= 2, "more than one round: {p:?}");
+        assert_eq!(p.frames_done, p.rounds, "one frame a round, the round in progress was finished: {p:?}");
+        assert_eq!(p.frames_done, p.frames_total, "{p:?}");
+        assert!(p.nodes.loop_ends_at_unix.is_some());
+        // the two ways of looping are not mixed
+        let mut both = req(vec![step(None, 1)]);
+        both.rounds = Some(2);
+        both.loop_for_s = Some(120.0);
+        assert!(check(&both).unwrap_err().contains("not both"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_camera_that_drops_is_brought_back_with_its_cooler_and_the_frames_that_are_left_are_taken() {
+        let (h, dir) = engine("reconnect");
+        ready(&h).await;
+        h.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(true), target_c: Some(-10.0), fan: None, heater: None } }).await.unwrap();
+        let mut r = req(vec![step(Some("L"), 12)]);
+        r.steps[0].exposure_s = Some(1.0);
+        r.reconnect_camera = Some(crate::nightnodes::ReconnectRequest { attempts: Some(2), wait_s: Some(60.0) });
+        let flat = check(&r).unwrap();
+        let n = Arc::new(Night::default());
+        begin(&n, &flat);
+        tokio::spawn(run(h.clone(), n.clone(), r, flat, None));
+        let t0 = Instant::now();
+        while h.status_now().capture.done < 2 { assert!(t0.elapsed().as_secs() < 60, "no frames"); tokio::time::sleep(Duration::from_millis(100)).await; }
+        h.call(Command::SimCameraDrop).await.unwrap();
+        assert!(phase_is(&n, "done", 180).await, "{:?}", n.plan_status());
+        let p = n.plan_status().unwrap();
+        assert_eq!(p.nodes.reconnect.as_ref().map(|l| l.count), Some(1), "{p:?}");
+        assert!(p.frames_done >= 10 && p.frames_done <= 12, "the frames that were left were taken: {p:?}");
+        let c = h.status_now().camera.unwrap();
+        assert!(c.cooler.on && c.cooler.target_c == Some(-10.0), "the cooler setpoint is back: on {} target {:?}", c.cooler.on, c.cooler.target_c);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn without_the_option_a_camera_drop_fails_the_plan_as_it_did() {
+        let (h, dir) = engine("noreconnect");
+        ready(&h).await;
+        let mut r = req(vec![step(Some("L"), 30)]);
+        r.steps[0].exposure_s = Some(1.0);
+        let flat = check(&r).unwrap();
+        let n = Arc::new(Night::default());
+        begin(&n, &flat);
+        tokio::spawn(run(h.clone(), n.clone(), r, flat, None));
+        let t0 = Instant::now();
+        while h.status_now().capture.done < 2 { assert!(t0.elapsed().as_secs() < 60, "no frames"); tokio::time::sleep(Duration::from_millis(100)).await; }
+        h.call(Command::SimCameraDrop).await.unwrap();
+        // as before the option: the plan is not brought back to life (it ends one way or the other), and the engine's own resume is its own
+        let t1 = Instant::now();
+        while n.plan_status().is_some_and(|p| p.phase == "running") { assert!(t1.elapsed().as_secs() < 90, "{:?}", n.plan_status()); tokio::time::sleep(Duration::from_millis(100)).await; }
+        assert!(n.plan_status().unwrap().nodes.reconnect.is_none());
+        let _ = h.call(Command::CancelSequenceResume).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_cover_and_the_panel_light_are_nodes_before_and_after_the_frames() {
+        let (app, h, dir) = rig("nodes").await;
+        // refused with the reason while no cover is connected
+        let body = json!({ "steps": [{ "frames": 2, "exposure_s": 1.0 }], "start_nodes": [{ "node": "cover_open" }] });
+        let (s, v) = call(&app, "POST", "/api/night/plan", body.clone()).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+        assert!(v["error"].as_str().unwrap().contains("flat cover"), "{v}");
+        h.call(Command::OpenFlatCover { driver: "simulator".into(), id: "0".into() }).await.unwrap();
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "steps": [{ "frames": 1 }], "start_nodes": [{ "node": "panel_light", "on": true, "brightness": 99999 }] })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "steps": [{ "frames": 2, "exposure_s": 1.0 }], "start_nodes": [{ "node": "cover_open" }], "end_nodes": [{ "node": "cover_close" }] })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let t0 = Instant::now();
+        let mut open_while_taking = false;
+        let last = loop {
+            let v = plan_state(&app).await;
+            if h.status_now().capture.state != "idle" && h.status_now().flat_cover.is_some_and(|c| c.cap == skyctl_core::CapState::Open) { open_while_taking = true }
+            if v["phase"] != "running" { break v }
+            assert!(t0.elapsed().as_secs() < 240, "still running: {v}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        };
+        assert_eq!(last["phase"], "done", "{last}");
+        let t2 = Instant::now();
+        let last = loop {
+            let v = plan_state(&app).await;
+            if v["actions"].as_array().is_some_and(|a| a.len() == 2) { break v }
+            assert!(t2.elapsed().as_secs() < 60, "the end node never ran: {v}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        };
+        assert!(open_while_taking, "the cover was open while frames were taken");
+        let nodes: Vec<String> = last["actions"].as_array().unwrap().iter().map(|a| format!("{}:{}:{}", a["when"].as_str().unwrap(), a["node"].as_str().unwrap(), a["phase"].as_str().unwrap())).collect();
+        assert_eq!(nodes, ["start:cover_open:done", "end:cover_close:done"], "{last}");
+        let t1 = Instant::now();
+        while h.status_now().flat_cover.is_some_and(|c| c.cap != skyctl_core::CapState::Closed) { assert!(t1.elapsed().as_secs() < 30, "the cover is not closed"); tokio::time::sleep(Duration::from_millis(100)).await; }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The autofocus trigger between frames, on the simulated star field (the simulated focuser is one process-wide value: run it alone).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[ignore = "the simulated focuser's position is one process-wide value that every focuser test writes: run it alone (cargo test -p skyctl-server the_plan_refocuses -- --ignored)"]
+    async fn the_plan_refocuses_after_every_n_frames_and_never_while_a_frame_exposes() {
+        let _turn = crate::engine::real_time_turn().await;
+        let (app, h, dir) = rig("autofocus").await;
+        h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+        h.call(Command::SetControl { id: "sim_scene".into(), value: 4.0 }).await.unwrap();
+        h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "steps": [{ "frames": 4, "exposure_s": 0.2 }], "autofocus": { "every_frames": 2, "exposure_s": 0.2, "span": 800, "points": 5, "then_finer": false } })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let t0 = Instant::now();
+        let last = loop {
+            let v = plan_state(&app).await;
+            assert!(!(v["phase"] == "running" && h.status_now().capture.state != "idle" && h.status_now().star_focus.is_some_and(|f| f.phase == "running")), "a sweep ran during a recording");
+            if v["phase"] != "running" { break v }
+            assert!(t0.elapsed().as_secs() < 400, "still running: {v}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        };
+        assert_eq!(last["phase"], "done", "{last}");
+        assert_eq!(last["frames_done"], 4, "{last}");
+        assert_eq!(last["autofocus"]["count"], 1, "after frame 2, and not after the last: {last}");
+        // refused with the reason: no focuser on the Sun profile
+        h.call(Command::SetProfile { id: "sun_white".into() }).await.unwrap();
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "steps": [{ "frames": 2 }], "autofocus": { "every_frames": 1 } })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
