@@ -449,6 +449,7 @@
   "error.goto.coords_differ": "the coordinates sent differ from the object's own by more than one arcminute: the server uses its own, send the id alone",
   "error.goto.bad_coords": "ra_hours must be 0 to 24 and dec_deg -90 to 90, in J2000",
   "error.goto.needs_confirm": "this moves the mount: send {\"confirm\": true}",
+  "error.goto_speed_is_not_available": "a Go to speed of {x}x is not available: it is not verified on a real mount (it made Home run away on a Wave 150i in 0.29.0), so a Go to runs at the board's own speed",
   "error.sky.import_content_type": "send the file as text/csv or application/json",
   "error.sky.import_not_utf8": "the file is not UTF-8 text",
   "error.sky.import_nul": "the file has a NUL byte: it is not a text list",
@@ -546,5 +547,13 @@
   "helper.region.whole_sensor": "The disc is large for this sensor, so the whole sensor is kept.",
   "helper.rate.link_limited": "The camera cannot reach the rate its exposure allows: it tops out at {max_fps} fps even at {exposure_ms} ms, so the link or the camera is the limit. A smaller region may help: {width} x {height} px should give about {est_fps} fps.",
   "helper.rate.link_limited_small": "The camera cannot reach the rate its exposure allows: it tops out at {max_fps} fps even at {exposure_ms} ms, so the link or the camera is the limit (a USB 3 port may help).",
-  "helper.error.stopped_by_you": "Stopped: the exposure and gain are back as they were."
+  "helper.error.stopped_by_you": "Stopped: the exposure and gain are back as they were.",
+  "files.day_busy_recording": "The day folder {day} cannot be deleted now: a recording or a recording plan is running or still being written",
+  "files.day_busy_target": "The day folder {day} cannot be deleted now: it is the folder being recorded to",
+  "files.day_busy_plan": "The day folder {day} cannot be deleted now: a filter plan is running",
+  "files.day_busy_stacker": "The day folder {day} cannot be deleted now: the stacker is working on recordings",
+  "files.day_not_a_day": "{name} is not a day folder: only folders named like 2026-12-10 can be deleted whole",
+  "files.day_missing": "The day folder {name} is not on the drive",
+  "files.day_has_link": "The day folder {name} holds a link (a shortcut to somewhere else) and is left as it is",
+  "files.day_confirm": "Deleting is permanent: send {\"confirm\": true}"
 }

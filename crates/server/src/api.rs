@@ -190,7 +190,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/site/handshake", post(crate::sitehandshake::handshake))
         .route("/api/site/handshake/check", post(crate::sitehandshake::check))
         .route("/api/mount/auto-site-time", put(|s, Json(b): Json<AutoSiteBody>| async move { run(s, Command::SetAutoSiteSync { enabled: b.enabled }).await }))
-        .route("/api/mount/goto-speed", put(|s, Json(b): Json<GotoSpeedBody>| async move { run(s, Command::SetGotoSpeed { x: b.x }).await }))
+        .route("/api/mount/goto-speed", put(goto_speed_put))
         .route("/api/mount/sync-site-time", post(|s| run(s, Command::SyncSiteTime)))
         .route("/api/tracking/start", post(tracking_start))
         .route("/api/tracking/stop", post(|s| run(s, Command::StopTracking)))
@@ -267,6 +267,9 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/files/search", get(crate::browse::files_search))
         .route("/api/files/archive", get(crate::browse::files_archive).post(crate::browse::files_archive_prepare))
         .route("/api/files/delete", post(file_delete))
+        .route("/api/files/day-summary", get(crate::dayfolders::day_summary))
+        .route("/api/files/delete-day", post(crate::dayfolders::delete_day_route))
+        .route("/api/files/remove-empty", post(crate::dayfolders::remove_empty))
         .route("/api/optics", put(optics_put))
         .route("/api/optics/setups", get(setups_list))
         .route("/api/optics/sampling", get(optics_sampling))
@@ -1353,6 +1356,14 @@ struct AutoSiteBody { enabled: bool }
 
 #[derive(Deserialize)]
 struct GotoSpeedBody { x: f64 }
+
+/// The Go to top speed is switched off (issue #678, a Home that ran away on a real Wave 150i in 0.29.0): any value but 0 is refused here, before the
+/// engine, with a keyed error; 0 (the board's own speed, what is always sent) changes nothing. The engine and the setting file are never reached.
+async fn goto_speed_put(State(_st): State<AppState>, Json(b): Json<GotoSpeedBody>) -> Res {
+    if b.x == 0.0 { return Json(json!({})).into_response(); }
+    let e = crate::msg::keyed("error.goto_speed_is_not_available", &[("x", b.x.to_string())]);
+    (StatusCode::BAD_REQUEST, Json(error_body(&e))).into_response()
+}
 
 #[derive(Deserialize)]
 struct ProfileBody { id: String }

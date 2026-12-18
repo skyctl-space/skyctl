@@ -33,6 +33,7 @@ mod occluder;
 #[cfg(test)]
 mod eclipse_tests;
 mod browse;
+mod dayfolders;
 mod diag;
 mod diag_api;
 mod files;

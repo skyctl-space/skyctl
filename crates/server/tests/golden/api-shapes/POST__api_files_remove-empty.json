@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/files/remove-empty with a body of keys []",
+  "route": "POST /api/files/remove-empty",
+  "shape": {
+    "error": "string",
+    "error_key": "string",
+    "error_params": {}
+  },
+  "status": 400
+}

@@ -193,6 +193,7 @@ fn list(root: &Path, rel: &str) -> Result<Value, String> {
         .collect();
     let names: Vec<&str> = raw.iter().map(|(n, ..)| n.as_str()).collect();
     let mut entries = vec![];
+    let mut empty_days = 0usize;
     let mut budget = WALK_CAP;
     let folder_stacks: Vec<String> = if rel.starts_with("stacks/") { names.iter().filter(|n| n.ends_with(".fits")).map(|n| format!("{rel}/{n}")).collect() } else { vec![] };
     let quality = stack_quality(&links, &folder_stacks);
@@ -208,6 +209,11 @@ fn list(root: &Path, rel: &str) -> Result<Value, String> {
         let rpath = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
         let is_dir = md.is_dir();
         let kind = classify(&rpath, name, is_dir, depth);
+        // a dated folder that holds no file is not shown (issue #513); "Remove empty folders" deletes it
+        if depth == 0 && kind == "day" && is_dir && crate::dayfolders::is_day_name(name) && crate::dayfolders::holds_no_file(path) {
+            empty_days += 1;
+            continue;
+        }
         let (size, files, capped) = if is_dir { walk(path, &mut budget) } else { (md.len(), 1, false) };
         let mut e = json!({ "name": name, "path": rpath, "dir": is_dir, "type": kind, "size": size, "files": files, "capped": capped, "modified": mtime(md) });
         if let Some(l) = links.by_source.get(&rpath) {
@@ -224,7 +230,7 @@ fn list(root: &Path, rel: &str) -> Result<Value, String> {
         }
         entries.push(e);
     }
-    Ok(json!({ "path": rel, "entries": entries }))
+    Ok(json!({ "path": rel, "entries": entries, "empty_days": empty_days }))
 }
 
 const SEARCH_MAX: usize = 200;
@@ -780,6 +786,25 @@ mod tests {
             assert_eq!(std::fs::read(x.join("day/sub/b.bin")).unwrap(), vec![9u8; 512]);
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn empty_dated_folders_are_not_listed_and_counted_but_nothing_else_is_hidden() {
+        let root = tmp("emptydays");
+        std::fs::create_dir_all(root.join("2026-12-01/t_cam")).unwrap();
+        std::fs::create_dir_all(root.join("2026-12-02")).unwrap();
+        std::fs::create_dir_all(root.join("2026-12-03")).unwrap();
+        std::fs::write(root.join("2026-12-03/a.ser"), b"x").unwrap();
+        std::fs::create_dir_all(root.join("stacks")).unwrap();
+        std::fs::create_dir_all(root.join("logs")).unwrap();
+        std::fs::create_dir_all(root.join("calibration")).unwrap();
+        let v = list(&root, "").unwrap();
+        let names: Vec<&str> = v["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
+        assert_eq!(v["empty_days"], 2);
+        for n in ["2026-12-03", "stacks", "logs", "calibration"] {
+            assert!(names.contains(&n), "{n} in {names:?}");
+        }
+        assert!(!names.contains(&"2026-12-01") && !names.contains(&"2026-12-02"), "{names:?}");
     }
 
     #[test]

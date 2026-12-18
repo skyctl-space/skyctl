@@ -3,7 +3,11 @@
   "request": "PUT /api/mount/goto-speed with a body of keys [\"x\"]",
   "route": "PUT /api/mount/goto-speed",
   "shape": {
-    "error": "string"
+    "error": "string",
+    "key": "string",
+    "params": {
+      "x": "string"
+    }
   },
   "status": 400
 }

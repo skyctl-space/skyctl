@@ -494,8 +494,8 @@
   "method": "PUT",
   "path": "/api/mount/goto-speed",
   "tag": "settings",
-  "summary": "Sets the Go to top speed of a mount that has the setting (Sky-Watcher), as a multiple of sidereal.",
-  "description": "Mount: Go to top speed. Body: `{\"x\"}`, a multiple of sidereal (0 is the board's own top speed, allowed only where that is the board's default); refused above the board's cap (400 on a Wave 150i, 800 elsewhere) or below 16; kept for this model of mount and given to it again on connecting (`status.mount.goto_speed`: `x`, `default`, `max`, `applies`). Moves nothing, and a Go to already running is not changed. Sent as the speed argument of the advanced set's Go to; the classic set does not use it (`applies` false)"
+  "summary": "Go to top speed (Sky-Watcher): switched off, any value but 0 is refused.",
+  "description": "Mount: Go to top speed. SWITCHED OFF (issue #678: it made Home run away on a real Wave 150i in 0.29.0). Body: `{\"x\"}`; any value but 0 is refused with a keyed error (`error.goto_speed_is_not_available`) and nothing is sent or saved; 0 changes nothing. A Go to always runs at the board's own speed (the advanced set's `:Xn04` is sent with speed field 0, exactly as 0.27.0 sent it). `status.mount.goto_speed` is `{x: 0, default: 0, max: 0, applies: false}`; a value saved by 0.29.0 in the settings file is kept and ignored"
  },
  {
   "method": "POST",
@@ -1069,7 +1069,7 @@
   "path": "/api/files/list",
   "tag": "read",
   "summary": "One folder of the drive (\"\" is the top): {path, entries:[{name, path, dir, type, size, files, capped, modified, stack?, from?, seeing?}]}",
-  "description": "one folder of the drive (`\"\"` is the top): `{path, entries:[{name, path, dir, type, size, files, capped, modified, stack?, from?, seeing?}]}`. `type` is `day`, `stacks`, `logs`, `hdr`, `prominence`, `lane`, `folder`, `recording`, `stack`, `fits`, `image`, `notes` or `file`. For a folder `size` and `files` are totals below it (`capped` when counting stopped early). `stack` (on a recording) and `from` (on a stack) link the two from `stacks/manifest.json`. `seeing` (on a recording whose frames the stacker has looked at, ADR 0050) is `{version, frames, top_percent, top_mean, median, good_frames, jitter_px?, exposure_us?, gain?, rel?}`: how good the burst was (`top_mean`, higher is better; `rel` is it over the median of the folder's bursts of the same exposure and gain, once three are measured). Notes files, `.ready` markers and the thumbnail cache are not listed"
+  "description": "one folder of the drive (`\"\"` is the top): `{path, entries:[{name, path, dir, type, size, files, capped, modified, stack?, from?, seeing?}], empty_days}` (`empty_days`: the dated folders of the top that hold no file; they are left out of the list, #513). `type` is `day`, `stacks`, `logs`, `hdr`, `prominence`, `lane`, `folder`, `recording`, `stack`, `fits`, `image`, `notes` or `file`. For a folder `size` and `files` are totals below it (`capped` when counting stopped early). `stack` (on a recording) and `from` (on a stack) link the two from `stacks/manifest.json`. `seeing` (on a recording whose frames the stacker has looked at, ADR 0050) is `{version, frames, top_percent, top_mean, median, good_frames, jitter_px?, exposure_us?, gain?, rel?}`: how good the burst was (`top_mean`, higher is better; `rel` is it over the median of the folder's bursts of the same exposure and gain, once three are measured). Notes files, `.ready` markers and the thumbnail cache are not listed"
  },
  {
   "method": "GET",
@@ -1098,6 +1098,27 @@
   "tag": "destructive",
   "summary": "Files: delete",
   "description": "Files: delete. Body: `{\"path\",\"confirm\":true}`: deletes one file or folder (below a day folder) and its notes file; refused while recording, and for `stacks/manifest.json`"
+ },
+ {
+  "method": "GET",
+  "path": "/api/files/day-summary",
+  "tag": "read",
+  "summary": "What deleting a day folder would remove: files, size, recordings, recordings not stacked yet",
+  "description": "`?path=YYYY-MM-DD`: `{name, files, size, recordings, unstacked, masters, is_today}` for the confirmation of deleting a whole day folder. `unstacked` counts raw recordings (`.ser`, not darks or flats) that no manifest line of the stacker names as a source with its stack still on the drive. 400 for anything that is not a plain day folder; 409 (keyed error) while a recording, a plan, a filter plan or the stacker may be using it"
+ },
+ {
+  "method": "POST",
+  "path": "/api/files/delete-day",
+  "tag": "destructive",
+  "summary": "Files: delete a whole day folder, permanently",
+  "description": "Body `{\"path\":\"YYYY-MM-DD\",\"confirm\":true}`: deletes the day folder and everything in it (no trash). Only a real dated folder directly under the capture folder qualifies (never `stacks`, `logs`, `calibration`, a link, or a folder with a link inside); 409 while a recording, a plan, a filter plan, the stacker or an after-burst job may be using it. Answers `{deleted, files, freed}`"
+ },
+ {
+  "method": "POST",
+  "path": "/api/files/remove-empty",
+  "tag": "destructive",
+  "summary": "Files: remove the day folders that hold no file",
+  "description": "Body `{\"confirm\":true}`: removes the dated day folders that hold nothing but empty folders (never one with a file, never `stacks`, `logs` or `calibration`); refused (409) while recording. Answers `{removed, names}`"
  },
  {
   "method": "PUT",

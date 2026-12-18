@@ -3,6 +3,7 @@
   "request": "GET /api/files/list",
   "route": "GET /api/files/list",
   "shape": {
+    "empty_days": "int",
     "entries": [],
     "path": "string"
   },
