@@ -29,6 +29,8 @@ Then check that `systemctl is-active skyctl` says `active` and that the page sho
 
 ## Tracking and guiding after an update or a restart
 
+Stopping or restarting the service (`systemctl stop` or `restart`, and every package update) ends SkyCtl cleanly: it puts the last camera settings and the cooler's target on file, writes the frames still buffered in RAM to the drive, and stops and lets go of the mount. The flush of a long burst can take a while: systemd waits up to 3 minutes (`TimeoutStopSec=180`) and then kills the process, and the frames not yet written are lost. Wait for a recording to finish before updating (the deploy script refuses during one). A power cut, a crash or a kill skips all of this.
+
 If the service restarts while a real camera is tracking (an update, a crash, a reboot of the Pi), the tracker and then guiding start again by themselves once the camera and the mount are back and the target is found, within 15 minutes of the restart; a notice says so. The Sun is held where it was (the middle of the frame, or the place you held). Pressing **Stop tracking** or **Stop guiding** first means nothing is resumed. A sequence (bursts, lanes) that was recording is started again too ([Record](record.md#a-sequence-that-carries-on-by-itself)); tracking and guiding are not started by that, they come back only as described here. (Tracking and guiding: not for the simulated camera.)
 
 ## What a restart keeps and what it forgets
