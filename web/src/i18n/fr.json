@@ -2321,7 +2321,7 @@
   "solveoverlay.scale_arcsec_px_per_pixel": " · {scale_arcsec_px}″ par pixel",
   "solveoverlay.set_your_site_first_more": "Indiquez d'abord votre lieu (Réglages, Lieu et horloge).",
   "solveoverlay.simulated": " (simulé)",
-  "solveoverlay.small_field": "L’image ne fait que {field} arcmin de large : une résolution fonctionne rarement sous environ 10 arcmin car très peu d’étoiles y tiennent. Retirez le multiplicateur (Barlow) ou faites une pose *still* plus longue, puis résolvez à nouveau.",
+  "solveoverlay.small_field": "L’image ne fait que {field} arcmin de large : une résolution fonctionne rarement sous environ 10 arcmin car très peu d’étoiles y tiennent. Retirez le multiplicateur (Barlow) ou faites une pose *still* plus longue, puis résolvez à nouveau.",
   "solveoverlay.solve": "Résoudre",
   "solveoverlay.solve_again": "Résoudre à nouveau",
   "solveoverlay.solve_without_the_focal_length": "Résoudre sans la focale (inconnue ou fausse) : plus lent, et les étoiles donnent l'échelle",
