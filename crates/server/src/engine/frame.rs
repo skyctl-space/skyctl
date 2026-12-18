@@ -174,6 +174,7 @@ impl Engine {
             // doubled the work of the engine thread.
             let tracker_on = self.sun.tracker.as_ref().is_some_and(|t| t.mode() != "anchor");
             self.cam.analysis_n = self.cam.analysis_n.wrapping_add(1);
+            self.observe_guide_cadence();
             let need_detect = analyse && self.profile != Profile::Other && (!tracker_on || self.cam.analysis_n % 20 == 0);
             let hint = self.radius_hint();
             let t_loc = self.now();

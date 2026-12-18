@@ -388,6 +388,8 @@ pub(super) struct AfterBurstUnit {
     pub(super) s_per_frame: f64,
     pub(super) stacked: u32,
     pub(super) last_note: Option<String>,
+    /// Whether guiding frames are on time while a burst is flushed or stacked (guidecadence.rs).
+    pub(super) cadence: crate::guidecadence::GuideCadence,
 }
 
 pub(super) struct Housekeeping {

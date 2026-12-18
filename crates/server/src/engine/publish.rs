@@ -276,8 +276,23 @@ impl Engine {
         }
     }
 
+    /// One analysed frame arrived: are guiding frames late while a burst is flushed or stacked? Counts, asks the stacker to yield, logs one event per spell.
+    pub(super) fn observe_guide_cadence(&mut self) {
+        let busy = !self.after.jobs.is_empty() || self.capture.draining.is_some();
+        for a in self.after.cadence.observe(self.now(), busy) { self.apply_cadence(a); }
+    }
+
+    fn apply_cadence(&mut self, a: crate::guidecadence::Action) {
+        use crate::guidecadence::Action;
+        match a {
+            Action::Yield(p) => { self.capture.bridge.send_yield(p); }
+            Action::Event(v) => self.event("guide_frames_late_during_stack", v),
+        }
+    }
+
     /// Status fragment: the after-burst work and the stacker.
     fn publish_after_burst(&mut self) {
+        if self.after.cadence.stalled(self.now()) { for a in self.after.cadence.idle() { self.apply_cadence(a); } }
         self.out.status.after_burst = AfterBurstStatus {
             mode: self.after.state.mode.id().into(),
             stack_keep_percent: self.after.state.stack_keep_percent,
@@ -289,6 +304,10 @@ impl Engine {
             last: self.after.last_note.clone(),
             stack_s_per_frame: self.after.s_per_frame,
             stack_left_s: self.stack_left_s(),
+            stacker_yielding: self.after.cadence.yielding(),
+            guide_late_frames: self.after.cadence.late_total,
+            guide_worst_gap_s: (self.after.cadence.late_total > 0).then_some(self.after.cadence.worst_gap_s),
+            guiding_priority: crate::threadprio::current(),
             stack_frames: if self.after.jobs.is_empty() { None } else { Some(self.after.jobs.values().map(|j| j.count).sum()) },
         };
         if matches!(self.capture.job, Job::Idle) && self.capture.draining.is_some() && self.capture.close_when_stacked {

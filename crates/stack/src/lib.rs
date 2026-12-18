@@ -11,6 +11,7 @@ pub mod master;
 pub mod measure;
 pub mod multipoint;
 pub mod output;
+pub mod priority;
 pub mod quilt;
 pub mod ser;
 pub mod seeing;
