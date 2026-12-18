@@ -1923,9 +1923,9 @@ test('More is rows only: no What is set card, this session first, then Setup, an
   await expect(page.getByTestId('more-box-hint')).toContainText('in Settings')
   const heads = page.locator('h2.more-group')
   await expect(heads).toHaveText(['This session', 'Setup'])
-  const d = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: /^Optical setup$/ }) })
-  await d.locator('summary').click()
-  await expect(d).toHaveJSProperty('open', true)
+  const sum = page.locator('details.disc > summary', { has: page.locator('.disc-title', { hasText: /^Optical setup$/ }) })
+  await sum.click()
+  await expect(sum.locator('xpath=..')).toHaveJSProperty('open', true)
 })
 
 test('the Set up N of 5 strip and pill are gone on every tab, on a phone and at 320 px, and nothing is stored for them', async ({ page }) => {
