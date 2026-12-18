@@ -230,6 +230,11 @@
     "can_set_site_time": true,
     "can_sync": true,
     "park": "unparked",
+    "park_info": {
+      "kind": "box",
+      "position": null,
+      "unavailable": null
+    },
     "pointing": {
       "altitude_deg": "float",
       "azimuth_deg": "float",

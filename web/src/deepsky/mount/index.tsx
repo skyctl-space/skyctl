@@ -25,7 +25,7 @@ function Park({ status, recording }: { status: Status; recording: boolean }) {
   const where = info?.position
     ? t('deepsky.mount.park_at', { ha: info.position.ha_hours.toFixed(2), dec: info.position.dec_deg.toFixed(1) })
     : info?.kind === 'mount' ? t('deepsky.mount.park_mounts_own') : null
-  const send = (path: string, method = 'POST') => { setAsk(null); void act.run(() => api(method, path, { confirm: true })) }
+  const send = (path: string, method: 'POST' | 'PUT' = 'POST') => { setAsk(null); void act.run(() => api(method, path, { confirm: true })) }
   return (
     <>
       <div className="rescue-grid">
