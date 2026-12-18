@@ -3,11 +3,6 @@
   "after_burst": {
     "guide_late_frames": "int",
     "guide_worst_gap_s": null,
-    "guiding_priority": {
-      "camera_nice": null,
-      "engine_nice": null,
-      "note": null
-    },
     "last": null,
     "margin": "float",
     "mode": "",
