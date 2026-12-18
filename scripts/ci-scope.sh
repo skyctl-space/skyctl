@@ -10,6 +10,10 @@
 #              manifests, the vendor libraries, or the workflows
 #   licences   the licence check (scripts/check-licences.mjs): a lockfile or manifest, vendor/, bundled data (crates/*/data, web/public/devices), NOTICE.md or the check itself
 #
+# Since 2026-12-18 a pull request does not build the packages, run the install tests or the licence check, whatever this says (they run on main, tags and nightly;
+# the workflow's job "Which checks are needed" decides); `rust`, `app`, `packaging` and `licences` here are still what each lane would need, and `packaging` and
+# `licences` still tell a push to main whether only documents changed.
+#
 # The docs checks (guide pages, translations, the old name) and the job "CI passed" always run. A push to main runs everything unless this says nothing at all
 # is needed for what changed since the last green run.
 set -eu

@@ -3,7 +3,12 @@ name: CI
 on:
   push:
     branches: [main]
+    # a tag runs every check too (the release workflow builds the packages; this one installs them on every image)
+    tags: ["v*"]
   pull_request:
+  # the nightly run of main: every check, among them the ones a pull request does not run (see the top of this file)
+  schedule:
+    - cron: "17 3 * * *"
   # a merge queue (planned after the move to the skyctl-space organization) tests the merge group with this workflow; pull requests are unchanged
   merge_group:
 
@@ -12,7 +17,7 @@ env:
 
 # a newer push to the same pull request replaces the run in progress (main is never cancelled)
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The checks run side by side: the app is built once, then the unit tests, the real-time eclipse simulations, the smoke test and four shards of the
@@ -31,6 +36,11 @@ concurrency:
 # changed since the last green run on main. The docs checks and "CI passed"
 # always run. A job that is not needed reports "skipped", and "CI passed" counts a skipped job as passed but a failed or cancelled one (and a failed job that
 # made others skip) as failed: see the last job's needs.
+#
+# The owner's decision of 2026-12-18 (CI waits too long): a pull request does NOT run the package builds (arm64, amd64), the install tests in the Debian and
+# Ubuntu containers, the licence check, or half of the browser tests (shards 3 and 4 of 4; the specs that the pull request changes run in full, job
+# "Browser tests of the specs this pull request changes"). They run on a push to main, on a tag and nightly (schedule); the quarantined tests run on a push to
+# main and nightly. A break there is fixed forward; the nightly run opens an issue when it fails (job "nightly-report"). The merge queue behaves like a pull request.
 jobs:
   changes:
     name: Which checks are needed
@@ -41,6 +51,9 @@ jobs:
       slow: ${{ steps.files.outputs.slow }}
       install: ${{ steps.files.outputs.install }}
       licences: ${{ steps.files.outputs.licences }}
+      packages: ${{ steps.files.outputs.packages }}
+      shards: ${{ steps.files.outputs.shards }}
+      specs: ${{ steps.files.outputs.specs }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,23 +66,24 @@ jobs:
           MG_BASE: ${{ github.event.merge_group.base_sha }}
           MG_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
-          emit() { printf '%s\n' "app=$1" "rust=$2" "slow=$3" "install=$4" "licences=$5" >> "$GITHUB_OUTPUT"; }
+          # emit app rust slow install licences packages shards specs (specs: the changed browser spec files, a pull request only)
+          emit() { printf '%s\n' "app=$1" "rust=$2" "slow=$3" "install=$4" "licences=$5" "packages=$6" "shards=$7" "specs=$8" >> "$GITHUB_OUTPUT"; }
           if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
             # documents only since the last GREEN push run on main (not since the previous push: a pending run that was replaced never tested its commit):
             # nothing to build. Anything else, or any doubt, runs every check.
-            if [ "$EVENT" = push ]; then
+            if [ "$EVENT" = push ] && [ "${GITHUB_REF_TYPE:-}" != tag ]; then
               last="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha' || true)"
               if [ -n "$last" ] && git merge-base --is-ancestor "$last" HEAD 2>/dev/null; then
                 scope="$(git diff --name-only "$last" HEAD | scripts/ci-scope.sh)"
                 if ! echo "$scope" | grep -q '=true'; then
                   echo "Only documents changed since $last, the last green run on main: nothing to build."
-                  emit false false false false false
+                  emit false false false false false false '[1,2,3,4]' ''
                   exit 0
                 fi
               fi
             fi
-            echo "A push to main (or a run by hand) runs every check."
-            emit true true true true true
+            echo "A push to main, a tag, the nightly run (or a run by hand) runs every check."
+            emit true true true true true true '[1,2,3,4]' ''
             exit 0
           fi
           if [ "$EVENT" = pull_request ]; then
@@ -83,13 +97,11 @@ jobs:
           echo "$scope"
           get() { echo "$scope" | sed -n "s/^$1=//p"; }
           app="$(get app)"; rust="$(get rust)"; packaging="$(get packaging)"; licences="$(get licences)"
-          if [ "$EVENT" = pull_request ]; then
-            # the install tests only when the package could have changed
-            emit "$app" "$rust" false "$packaging" "$licences"
-          else
-            # the merge queue is the last gate before main: whenever the packages are built, they are installed on every image
-            emit "$app" "$rust" false "$rust" "$licences"
-          fi
+          # a pull request (and a merge group) builds no package, installs none, runs no licence check and runs two of the four browser shards: main, a tag
+          # and the nightly run do (owner's decision 2026-12-18). The spec files it changes run in full in their own job.
+          specs=""
+          for f in $(echo "$files" | grep -E '^web/e2e/[^/]+\.spec\.ts$' || true); do [ -f "$f" ] && specs="$specs ${f#web/}"; done
+          emit "$app" "$rust" false false false false '[1,2]' "${specs# }"
 
   # the checks that need no build and take seconds: they always run, so a pull request of documents only still has them
   docs:
@@ -140,6 +152,7 @@ jobs:
   licences:
     name: Licences (Rust and npm dependencies, bundled data)
     needs: changes
+    # not on a pull request (see the top of this file): a push to main, a tag and the nightly run
     if: needs.changes.outputs.licences == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -271,12 +284,13 @@ jobs:
 
   browser:
     name: Browser tests, part ${{ matrix.shard }} of 4
-    needs: build
+    needs: [changes, build]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        # a pull request runs parts 1 and 2 (the first half of the spec files, in the order Playwright splits them); main, a tag and the nightly run all four
+        shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -304,13 +318,45 @@ jobs:
           name: playwright-traces-${{ matrix.shard }}
           path: web/test-results
 
+  # a pull request runs two of the four shards, so the spec files it changes run here whatever shard they are in (the web/src files that a spec of the other
+  # half covers are NOT mapped: main catches that)
+  browser-changed:
+    name: Browser tests of the specs this pull request changes
+    needs: [changes, build]
+    if: needs.changes.outputs.specs != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: Browser tests (Playwright, simulators)
+        env:
+          SPECS: ${{ needs.changes.outputs.specs }}
+        run: |
+          chmod +x target/release/skyctl-server target/release/skyctl-stack
+          cd web
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test $SPECS --grep-invert @quarantine
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces-changed
+          path: web/test-results
+
   # Tests known to be flaky are tagged @quarantine (Playwright) or #[ignore = "quarantined: ..."] (Rust): they leave the gate and run here, where a
   # failure is reported and never blocks. Fix one and take its tag off. The list and the reasons: docs/project/test-quarantine.md.
   quarantine:
     name: Quarantined tests (not blocking)
     needs: build
-    # a pull request does not spend a runner on tests that never block it: main runs them on every push
-    if: github.event_name == 'push'
+    # a pull request does not spend a runner on tests that never block it: main runs them on every push, and the nightly run too
+    if: github.event_name == 'push' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
@@ -349,7 +395,7 @@ jobs:
     if: always()
     # every job but the quarantine is listed, "changes" and "build" too: a job that failed makes the jobs that need it "skipped", so a green "CI passed" must
     # also see the failure itself.
-    needs: [changes, docs, licences, unit, build, eclipse, smoke, browser, package-arm64, package-amd64, install-amd64]
+    needs: [changes, docs, licences, unit, build, eclipse, smoke, browser, browser-changed, package-arm64, package-amd64, install-amd64]
     runs-on: ubuntu-latest
     steps:
       # skipped is not a failure: a check nothing in the change can affect is not run (see the top of this file); failure and cancelled are
@@ -360,7 +406,7 @@ jobs:
 
   package-arm64:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.packages == 'true'
     name: Build Raspberry Pi package (arm64 .deb)
     runs-on: ubuntu-latest
     steps:
@@ -436,7 +482,7 @@ jobs:
 
   package-amd64:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.packages == 'true'
     name: Build Linux computer package (amd64 .deb)
     runs-on: ubuntu-latest
     steps:
@@ -629,3 +675,25 @@ jobs:
           ls /etc/polkit-1/rules.d
           test -z "$(ls /etc/polkit-1/rules.d | grep skyctl)"
 
+  # the nightly run has nobody waiting for it: when it fails, an issue says so (one open issue at a time), with the link to the run
+  nightly-report:
+    name: Nightly run failed
+    needs: [ci]
+    if: always() && github.event_name == 'schedule' && needs.ci.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue unless one is open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open="$(gh issue list --repo "$GITHUB_REPOSITORY" --label nightly-ci --state open --json number --jq 'length' || echo 0)"
+          if [ "$open" = 0 ]; then
+            gh label create nightly-ci --repo "$GITHUB_REPOSITORY" --color B60205 --description "the nightly CI run failed" 2>/dev/null || true
+            gh issue create --repo "$GITHUB_REPOSITORY" --label nightly-ci --title "The nightly CI run failed" \
+              --body "The nightly run of main failed: $RUN_URL. It runs what a pull request skips (the package builds, the install tests on Debian 12 and Ubuntu 22.04 and 24.04, the licence check, all four browser shards, the quarantined tests). Find the red job, fix forward, close this issue."
+          else
+            echo "An issue about the nightly run is already open."
+          fi
