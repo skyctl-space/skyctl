@@ -6,6 +6,7 @@ import { cover, devices, optics } from './devices'
 import { audit, diagnostics, journal, mountLog } from './logs'
 import { focus } from './focus'
 import { mount, rotator } from './mount'
+import { polar } from './polar'
 import { library, storage, viewer } from './review'
 import { GuidingSoon, SequenceSoon, Soon, StepSoon } from './Soon'
 
@@ -43,7 +44,7 @@ export function registerDeepSkyPanels() {
   panel('devices', 'equipment', [{ workspace: 'equipment', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 90, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'more', readOnly: true }, devices)
   panel('optics', 'live', [{ workspace: 'equipment', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, optics)
   panel('calibration', 'review', [{ workspace: 'equipment', order: 40, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' })
-  panel('polar', 'plan', [{ workspace: 'equipment', order: 20, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
+  panel('polar', 'plan', [{ workspace: 'equipment', order: 20, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, polar)
   panel('topology', 'scopes', [{ workspace: 'equipment', order: 90, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'monitor', order: 99, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('guide_log', 'monitor', [{ workspace: 'logs', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'screen', destination: 'more', readOnly: true })
   panel('mount_log', 'logs', [{ workspace: 'logs', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, mountLog)

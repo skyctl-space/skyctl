@@ -31,9 +31,9 @@ export function Advice({ e }: { e: PolarError }) {
  * error of the axis, turn the altitude and azimuth knobs and solve again to see it fall. The page only asks the server for arithmetic; the mount moves
  * only when the person presses a Go to and confirms it.
  */
-export function PolarAlign({ status }: { status: Status }) {
+export function PolarAlign({ status, bare = false }: { status: Status; bare?: boolean }) {
   const m = status.mount
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(bare)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [kept, setKept] = useState<Fix[]>([])
   const [meas, setMeas] = useState<Measurement | null>(null)
@@ -79,8 +79,7 @@ export function PolarAlign({ status }: { status: Status }) {
   const summary = live ? t('polaralign.summary_error', { arcmin: live.total_arcmin.toFixed(1) }) : meas ? t('polaralign.summary_error', { arcmin: meas.error.total_arcmin.toFixed(1) }) : kept.length ? t('polaralign.summary_kept', { kept: kept.length, total }) : t('polaralign.summary_idle')
   const shown = live ?? meas?.error ?? null
 
-  return (
-    <Disclosure title={t('polaralign.title')} summary={summary} open={open} onToggle={setOpen}>
+  const body = (
       <div data-testid="polar-panel">
         <p className="hint-text">{t('polaralign.how')}</p>
         {plan?.warnings.map((w) => <p key={w.key} className="warn" role="note">{tr(w.key, w.params, w.text)}</p>)}
@@ -123,6 +122,6 @@ export function PolarAlign({ status }: { status: Status }) {
         {solve?.phase === 'failed' && !waiting && kept.length > 0 && !meas && <p className="solve-fail" role="alert">{tr(solve.message_key, solve.message_params, solve.message)}</p>}
         <ErrorLine error={err} />
       </div>
-    </Disclosure>
   )
+  return bare ? body : <Disclosure title={t('polaralign.title')} summary={summary} open={open} onToggle={setOpen}>{body}</Disclosure>
 }

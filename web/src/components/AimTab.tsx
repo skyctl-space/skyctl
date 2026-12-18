@@ -8,7 +8,6 @@ import { InlineConfirm } from './InlineConfirm'
 import { useDatasheet } from '../datasheet'
 import { isSun, noun, profileForTarget, profileOf, PROFILES } from '../profile'
 import { Term } from './Term'
-import { PolarAlign } from './PolarAlign'
 import { locate, SiteChoices } from './SiteHelp'
 import { SyncPanel } from './SyncPanel'
 import { azDeg } from './MountPosition'
@@ -571,7 +570,7 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
   const sheet = useDatasheet('mount', status, m ? shortInfo(m.info) : null)
   if (!status) return <MountConnect />
   // no mount: the connect form first, then the controls that need one, greyed with their reason (ADR 0021)
-  if (!m) return <><MountConnect /><PolarAlign status={status} /></>
+  if (!m) return <MountConnect />
   const parked = m.park === 'parked' || m.park === 'parking'
   const homeOff = parked || status.capture.state !== 'idle'
   return (
@@ -582,7 +581,6 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
       <SiteNeeds status={status} openMore={openMore} />
       <GoToLauncher status={status} parked={parked} />
       <PointingOffset status={status} />
-      {m && <PolarAlign status={status} />}
       <SyncPanel status={status} disabled={parked || !!status.goto} />
       <MountClock status={status} focus={focus} onOpen={onClockOpen} />
       <GotoSpeed status={status} />
