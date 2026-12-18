@@ -238,7 +238,7 @@ test.describe('Long exposure', () => {
     expect((await frames()).frames, 'nothing is exposed until asked').toBe(f0)
     await expect(page.getByRole('button', { name: 'Snap', exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: /^Expose/ }).click()
-    await expect(page.getByTestId('exposure-progress')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByRole('button', { name: /^Exposing/ })).toBeVisible({ timeout: 10_000 }) // the Expose button says it (the Still exposure widget was removed, ADR 0078)
     await expect.poll(async () => (await frames()).frames, { timeout: 15_000 }).toBe(f0 + 1)
     await expect(page.getByTestId('still-hint')).toHaveCount(0) // the picture is there now
     await expect(page.getByRole('radiogroup', { name: 'Long exposure time' })).toBeVisible()
