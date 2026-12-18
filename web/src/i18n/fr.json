@@ -4692,5 +4692,6 @@
   "platesolvesettings.shorter_than_the_setup": "La focale la plus longue ci-dessous est plus courte que celle-ci : les fichiers d’index du petit champ de {effective} mm ne seraient pas prévus.",
   "platesolvesettings.use_effective": "Utiliser {effective} mm",
   "srv.flip.status_past_meridian_now": "{noun_The} a passé le méridien ; la monture se retourne quand elle atteint le sien, maintenant.",
-  "planethelper.stop_why": "Arrêter et remettre les réglages"
+  "planethelper.stop_why": "Arrêter et remettre les réglages",
+  "filemanager.downloads_are_slowed_while_recording": "Les téléchargements sont ralentis pendant l'enregistrement."
 }

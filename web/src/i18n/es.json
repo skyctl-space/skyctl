@@ -4692,5 +4692,6 @@
   "platesolvesettings.shorter_than_the_setup": "La distancia focal más larga de abajo es menor que esta: no se planificarían los archivos de índice para el campo pequeño de {effective} mm.",
   "platesolvesettings.use_effective": "Usar {effective} mm",
   "srv.flip.status_past_meridian_now": "{noun_The} ya pasó el meridiano; la montura gira cuando llegue al suyo, ahora.",
-  "planethelper.stop_why": "Parar y devolver los ajustes"
+  "planethelper.stop_why": "Parar y devolver los ajustes",
+  "filemanager.downloads_are_slowed_while_recording": "Las descargas se ralentizan mientras se graba."
 }

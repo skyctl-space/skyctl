@@ -580,11 +580,16 @@ pub async fn files_archive(State(st): State<AppState>, Query(q): Query<ListQuery
             }
         }
     });
+    // the tar waits for its turn and gives way to a capture (downloads.rs)
+    let ticket = st.opts.downloads.admit().await;
+    let rx = st.engine.status.clone();
+    let stream = Body::from_stream(stream);
+    let stream = st.opts.downloads.pace(ticket, stream, move || crate::downloads::capture_busy(&rx.borrow()));
     Response::builder()
         .header(header::CONTENT_TYPE, "application/x-tar")
         .header(header::CONTENT_LENGTH, length)
         .header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{top}.tar\""))
-        .body(Body::from_stream(stream))
+        .body(stream)
         .unwrap()
 }
 

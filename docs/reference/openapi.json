@@ -1297,6 +1297,33 @@
         ],
         "type": "object"
       },
+      "DownloadsStatus": {
+        "description": "What the status says: present only while a download runs or waits.",
+        "properties": {
+          "active": {
+            "description": "Downloads sending now.",
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "throttled": {
+            "description": "They are slowed because a capture is running or still being written.",
+            "type": "boolean"
+          },
+          "waiting": {
+            "description": "Downloads waiting for a free place.",
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active",
+          "throttled",
+          "waiting"
+        ],
+        "type": "object"
+      },
       "EclipseSettings": {
         "description": "How eclipses are handled: `auto` (the Moon is fitted when the Sun is in view and drawn once three fits agree), `off` (never), `force` (any profile but the planets, drawn from the first fit). `trace`: start a session log with key frames by itself when an eclipse is possible, for the post-mortem.",
         "properties": {
@@ -4554,6 +4581,17 @@
           },
           "darks": {
             "$ref": "#/components/schemas/DarksStatus"
+          },
+          "downloads": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DownloadsStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Downloads from the file manager that run or wait, and whether a capture slows them (`downloads.rs`). Absent when none. Set by the HTTP side."
           },
           "eclipse": {
             "anyOf": [

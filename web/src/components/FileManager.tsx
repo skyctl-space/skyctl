@@ -468,6 +468,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         {dark.length > 0 && <button type="button" onClick={() => setSel(new Set(dark.map((f) => f.path)))}>{tx('filemanager.select_dark_length', { length: dark.length })}</button>}
         {cwd !== '' && total > 0 && <a className="btn" href={`/api/files/archive?path=${encodeURIComponent(cwd)}`} download>{tx('filemanager.download_this_folder_total', { total: size(total) })}</a>}
         {cwd !== '' && entries.some((e) => e.name === 'catalog.json') && <button type="button" disabled={busy} title={tx('filemanager.copies_the_darks_and_flats')} onClick={() => exportCal()}>{tx('filemanager.export_with_calibration')}</button>}
+        {status?.downloads?.throttled && <div className="hint-text fm-slowed" role="status">{tx('filemanager.downloads_are_slowed_while_recording')}</div>}
         {note && <div className="hint-text" role="status">{note}</div>}
       </div>
 

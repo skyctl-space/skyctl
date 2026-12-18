@@ -4565,5 +4565,6 @@
   "srv.files.day_confirm": "Deleting is permanent: send {\"confirm\": true}",
   "filemanager.delete_day_today_warn": "This is today's folder: the next recording would go here, and what is in it may be from this session. Make sure you mean it.",
   "filemanager.delete_day_today_go_one": "Delete today's folder: {count} file ({size})",
-  "filemanager.delete_day_today_go_other": "Delete today's folder: {count} files ({size})"
+  "filemanager.delete_day_today_go_other": "Delete today's folder: {count} files ({size})",
+  "filemanager.downloads_are_slowed_while_recording": "Downloads are slowed while recording."
 }
