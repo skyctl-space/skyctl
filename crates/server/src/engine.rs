@@ -585,6 +585,7 @@ impl Engine {
             }
             Command::CalibrationLibrary => Ok(self.calibration_library()),
             Command::DebugSnapshot => self.cmd_debug_snapshot(),
+            Command::LastFrame(tx) => self.cmd_last_frame(tx),
             Command::SetKeepCalibrationFrames { enabled } => self.cmd_set_keep_calibration_frames(enabled),
             Command::SetLostFrames { enabled } => self.cmd_set_lost_frames(enabled),
             Command::SetRoi { fraction, region } => self.cmd_set_roi(fraction, region),

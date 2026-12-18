@@ -6,6 +6,13 @@ impl Engine {
         let path = self.save_frame_note(&frame, "debug", "snapshot requested").ok_or("could not write the snapshot (storage?)")?;
         Ok(json!({ "png": format!("/files/{path}.png"), "note": format!("/files/{path}.json") }))
     }
+    pub(super) fn cmd_last_frame(&mut self, tx: std::sync::mpsc::Sender<Frame>) -> Reply {
+        let frame = self.cam.last_frame.clone().ok_or_else(|| crate::msg::keyed("error.starsize_no_picture", &[]))?;
+        let bayer = frame.bayer.is_some();
+        let seq = frame.seq;
+        tx.send(frame).map_err(|_| "the caller went away".to_string())?;
+        Ok(json!({ "bayer": bayer, "seq": seq }))
+    }
     pub(super) fn cmd_sim_power(&mut self, battery_percent: Option<f64>, charging: bool, on_ac: bool, undervoltage: bool, input_v: Option<f64>, can_sleep: bool, has_lid: bool, clear: bool) -> Reply {
         if self.out.status.camera.as_ref().map(|c| c.driver.as_str()) != Some("simulator") {
             return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[]));

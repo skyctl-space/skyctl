@@ -10,6 +10,12 @@ const W: u32 = 1280;
 const H: u32 = 960;
 const DISC_RADIUS: f64 = 300.0;
 const CTRL_SCENE: &str = "sim_scene";
+/// Scene 4: a star field (no Sun, no Moon). Every star is a Gaussian whose width follows the simulated focus: sigma = hypot(STAR_SIGMA, STAR_BLUR * blur)
+/// where `blur` is the defocus in pixels (the simulated focuser adds 1/40 px per step away from [`skyctl_core::sim::SIM_BEST_FOCUS`]), so the half-flux
+/// radius (1.2533 sigma) is a known V-shaped curve of the focuser's position: the sweep can be tested end to end.
+const STAR_SIGMA: f64 = 1.8;
+const STAR_BLUR: f64 = 0.45;
+const STAR_COUNT: usize = 70;
 const CTRL_ZOOM: &str = "sim_zoom";
 const CTRL_DEFOCUS: &str = "sim_defocus";
 const CTRL_PHASE: &str = "sim_phase";
@@ -182,7 +188,7 @@ impl Camera for SimCamera {
             c(CTRL_GAIN, "Gain", 0.0, 400.0, 1.0, self.gain, None, false),
             c(CTRL_OFFSET, "Offset", 0.0, 100.0, 1.0, self.offset, None, false),
             c(CTRL_HIGH_BIT_DEPTH, "16-bit output", 0.0, 1.0, 1.0, self.high_bit as u8 as f64, None, false),
-            c(CTRL_SCENE, "Sim scene (0 sun, 1 flat, 2 Moon, 3 planet)", 0.0, 3.0, 1.0, self.scene as f64, None, false),
+            c(CTRL_SCENE, "Sim scene (0 sun, 1 flat, 2 Moon, 3 planet, 4 stars)", 0.0, 4.0, 1.0, self.scene as f64, None, false),
             c(CTRL_ZOOM, "Sim disc size (×300 px)", 0.5, 4.0, 0.1, self.zoom, None, false),
             c(CTRL_DEFOCUS, "Sim defocus (px)", 0.0, 30.0, 0.5, self.defocus, None, false),
             c(CTRL_PHASE, "Sim Moon phase (0 new, 0.5 full)", 0.0, 1.0, 0.05, self.phase, None, false),
@@ -204,8 +210,8 @@ impl Camera for SimCamera {
             CTRL_OFFSET => self.offset = value.clamp(0.0, 100.0),
             CTRL_HIGH_BIT_DEPTH => self.high_bit = value >= 0.5,
             CTRL_SCENE => {
-                let scene = value.round().clamp(0.0, 3.0) as u8;
-                if scene >= 2 && scene != self.scene { self.sky.recentre(); } // the Moon and the planet start in the middle of the frame
+                let scene = value.round().clamp(0.0, 4.0) as u8;
+                if (scene == 2 || scene == 3) && scene != self.scene { self.sky.recentre(); } // the Moon and the planet start in the middle of the frame
                 self.scene = scene;
             }
             CTRL_PHASE => self.phase = value.clamp(0.0, 1.0),
@@ -248,9 +254,12 @@ impl Camera for SimCamera {
 
         // the simulated focuser (when one is open) blurs the picture away from its best position
         let defocus = (self.defocus + skyctl_core::sim::sim_focus_blur()).min(30.0);
+        let stars = (self.scene == 4).then(|| star_field(off.x, off.y, defocus, level));
         for y in 0..H {
             for x in 0..W {
-                let signal = if self.scene >= 2 {
+                let signal = if let Some(st) = &stars {
+                    st[y as usize * W as usize + x as usize] as f64
+                } else if self.scene >= 2 {
                     let (dx, dy) = (x as f64 - cx, y as f64 - cy);
                     if self.scene == 2 {
                         let m = moon_signal(dx, dy, radius, self.phase, level);
@@ -807,6 +816,41 @@ mod sun_on_open_tests {
 }
 
 /// Averages `bin` x `bin` blocks (the simulated sensor's binning). The size must divide by `bin`; a one-shot-colour mosaic comes out as a mono picture.
+/// The star field of scene 4 as brightness (0 to 1) per pixel: [`STAR_COUNT`] fixed stars (the same every time, so a picture can be compared with the
+/// last), moved by the mount's offset, Gaussian, none brighter than 0.7 so none clips; the sky between them is faint.
+fn star_field(ox: f64, oy: f64, defocus: f64, level: f64) -> Vec<f32> {
+    let mut out = vec![0.02f32 * level.min(1.0) as f32; W as usize * H as usize];
+    let sigma = (STAR_SIGMA * STAR_SIGMA + (STAR_BLUR * defocus).powi(2)).sqrt();
+    let reach = (4.5 * sigma).ceil() as i64;
+    let mut seed = 0x2545F4914F6CDD1Du64;
+    let mut next = move || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed >> 11) as f64 / (1u64 << 53) as f64 };
+    let scale = level.min(1.0);
+    for _ in 0..STAR_COUNT {
+        let (sx, sy, a) = (60.0 + next() * (W as f64 - 120.0) + ox, 60.0 + next() * (H as f64 - 120.0) + oy, 0.15 + 0.55 * next());
+        // a defocused star spreads its light: the peak falls with the area, so the total stays the same
+        let peak = (a * (STAR_SIGMA * STAR_SIGMA / (sigma * sigma)) * scale) as f32;
+        for y in (sy as i64 - reach).max(0)..(sy as i64 + reach + 1).min(H as i64) {
+            for x in (sx as i64 - reach).max(0)..(sx as i64 + reach + 1).min(W as i64) {
+                let d2 = (x as f64 - sx).powi(2) + (y as f64 - sy).powi(2);
+                out[y as usize * W as usize + x as usize] += peak * (-d2 / (2.0 * sigma * sigma)).exp() as f32;
+            }
+        }
+    }
+    out
+}
+
+/// A frame of scene 4 at a known defocus in pixels, independent of any simulated focuser (for tests of what measures stars).
+pub fn star_field_frame(defocus_px: f64) -> Frame {
+    let f = star_field(0.0, 0.0, defocus_px, 1.0);
+    let mut seed = 0x9E3779B97F4A7C15u64;
+    let data: Vec<u8> = f.iter().flat_map(|v| {
+        seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
+        let n = ((seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5) * 0.014;
+        (((*v as f64 + 0.01 + n).clamp(0.0, 1.0)) * 65535.0).round() as u16
+    }.to_le_bytes()).collect();
+    Frame::new(W, H, PixelFormat::Mono16, data)
+}
+
 fn binned(f: Frame, bin: u32) -> Frame {
     if bin <= 1 { return f; }
     let (w, h, bpp) = ((f.width / bin) as usize, (f.height / bin) as usize, f.format.bytes_per_pixel());

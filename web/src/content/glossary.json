@@ -347,7 +347,7 @@
   {
     "id": "hfr",
     "term": "HFR and autofocus on stars",
-    "short": "HFR is the half-flux radius of the stars: smaller is sharper. Autofocus moves the focuser through a short sweep, measures the stars at each position and goes to the smallest. It needs stars in the picture: with none it stops and says so, and puts the focuser back."
+    "short": "HFR is the half-flux radius of the stars: smaller is sharper (FWHM, the full width at half maximum, is the other number stars are judged by). The Focus tab shows both as the median of the stars it can trust, with their count, on the Other profile. Autofocus moves the focuser through a short sweep, measures the stars at each position and goes to the smallest, then by default sweeps again, narrower, around it. It needs stars in the picture: with none it stops and says so, and puts the focuser back."
   },
   {
     "id": "planet-helper",

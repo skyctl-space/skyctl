@@ -1,0 +1,15 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/focus/star-size",
+  "route": "GET /api/focus/star-size",
+  "shape": {
+    "clipped": "int",
+    "measured": "bool",
+    "message": "string",
+    "message_key": "string",
+    "picture_seq": "int",
+    "reason": "string",
+    "stars": "int"
+  },
+  "status": 200
+}

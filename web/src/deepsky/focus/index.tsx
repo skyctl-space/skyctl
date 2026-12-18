@@ -1,28 +1,11 @@
 import { useState } from 'react'
-import { api, type Status } from '../../api'
+import { api } from '../../api'
 import { InlineConfirm } from '../../components/InlineConfirm'
 import { ErrorLine, useAction } from '../../components/ui'
 import { Term } from '../../components/Term'
 import { t, tr } from '../../i18n'
+import { StarCurve } from '../../components/StarCurve'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
-
-type Sweep = NonNullable<Status['star_focus']>
-
-/** The size of the stars against the focuser position: a curve that comes down to a minimum. No axis text: the table beside it has the numbers. */
-function Curve({ points, best }: { points: Sweep['points']; best: number | null }) {
-  if (points.length < 2) return null
-  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1])
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-  const px = (x: number) => 6 + (x1 > x0 ? ((x - x0) / (x1 - x0)) * 188 : 94)
-  const py = (y: number) => 54 - (y1 > y0 ? ((y - y0) / (y1 - y0)) * 48 : 24)
-  return (
-    <svg className="vcurve" viewBox="0 0 200 60" role="img" aria-label={t('deepsky.focus_curve')} data-testid="ds-focus-curve">
-      <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={points.map((p) => `${px(p[0])},${py(p[1])}`).join(' ')} />
-      {points.map((p) => <circle key={p[0]} cx={px(p[0])} cy={py(p[1])} r="2.5" fill="currentColor" />)}
-      {best !== null && <line x1={px(best)} x2={px(best)} y1="2" y2="58" stroke="currentColor" strokeDasharray="3 3" />}
-    </svg>
-  )
-}
 
 function FocusBody({ c }: { c: PanelCtx }) {
   const status = c.status
@@ -51,7 +34,7 @@ function FocusBody({ c }: { c: PanelCtx }) {
       {why && !running && <p className="hint-text" id="ds-focus-why" data-why="">{why}</p>}
       {run && (
         <>
-          <Curve points={run.points} best={run.best} />
+          <StarCurve points={run.points} best={run.best} />
           {run.points.length > 0 && (
             <table className="focus-points" data-testid="ds-focus-points">
               <thead><tr><th>{t('deepsky.focus_col_position')}</th><th>{t('deepsky.focus_col_hfr')}</th><th>{t('deepsky.focus_col_stars')}</th></tr></thead>

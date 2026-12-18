@@ -403,7 +403,7 @@ Run on the simulated mount and camera, with a simulated sky that points a little
 - [ ] A dither with guiding on is skipped with its reason (it does not stop guiding).
 - [ ] *End at a time* ends the run within a few seconds of the time you chose; *Switch the cooler off when it ends by itself* really switches a cooled camera off at that end (warm-up is the camera's own).
 
-### 15. Autofocus on stars (`/api/night/autofocus`; simulators only, no star in the simulated sky)
+### 15. Autofocus on stars (`/api/night/autofocus`; simulators only; the simulated sky has a star field since scene 4, no real star yet)
 
 The HFR arithmetic is tested on synthetic Gaussian star fields; nothing here has seen a real star.
 
@@ -413,6 +413,9 @@ The HFR arithmetic is tested on synthetic Gaussian star fields; nothing here has
 - [ ] A colour camera: the picture is binned 2x2 before it is measured; the HFR printed is in sensor pixels.
 - [ ] The failure cases say what to do: a lens cap on (no stars), a span too small (smallest at an end; the focuser is put back where it started).
 - [ ] Stop in the middle: the focuser halts where it is and the status says stopped.
+
+- [ ] (PR ds3) The Focus tab's *Star size* on a real star field: the HFR and FWHM against another program's numbers on the same picture (within 10 to 15 percent), with a hot-pixel-rich sensor, a saturated bright star in the field, and with the lens cap on (no number, the message says so). FWHM is read from a half-pixel radial profile: check it on stars under 3 px wide (short focal lengths), where it is least sampled.
+- [ ] (PR ds3) *Then a finer pass* on real stars: the second sweep (a quarter of the first span) starts and ends from below, ends at the same or a slightly better minimum than the first, never leaves the focuser's range near either end, and a cloud passing during it leaves the first result with the message. Check the exposure and the 1 s settle per point suit the seeing; the sweep waits on a new still after each move (no stream is assumed).
 
 ### 16. Guiding while a burst flushes and is stacked (2026-12-17, Moon session)
 
