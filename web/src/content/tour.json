@@ -246,13 +246,6 @@
           "needs": "a camera is open"
         },
         {
-          "id": "ready",
-          "title": "What is set",
-          "text": "More starts with a short read-out: the optical setup and the calibration, each with its state. It only reports; tap a line to open it.",
-          "target": "[data-tour='more-ready']",
-          "tab": "more"
-        },
-        {
           "id": "optics",
           "title": "Telescope",
           "text": "Enter the focal length and any [[barlow]] or [[reducer]], so the app knows how large the target should look.",

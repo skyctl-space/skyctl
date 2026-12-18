@@ -569,16 +569,12 @@ test.describe('P3c: one name for each thing', () => {
     await expect(page.locator('.sbar button:disabled')).toHaveCount(0)
   })
 
-  test('the Auto-Lock note is shown once and remembered', async ({ page }) => {
+  test('More has no Auto-Lock note: the tip is in Settings, Help', async ({ page }) => {
     await page.goto('/')
     await tab(page, 'More')
-    await expect(page.getByText(/set the phone's Auto-Lock to Never/)).toBeVisible()
-    await page.getByRole('region', { name: 'What is set' }).getByRole('button', { name: 'Got it' }).click()
-    await expect(page.getByText(/set the phone's Auto-Lock to Never/)).toHaveCount(0)
-    await expect.poll(async () => (await (await page.request.get('/api/ui')).json())['ui.autolock_seen']).toBe(true)
-    await page.reload()
-    await tab(page, 'More')
-    await expect(page.getByText(/set the phone's Auto-Lock to Never/)).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'This session' })).toBeVisible()
+    await expect(page.getByText(/Auto-Lock/)).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'What is set' })).toHaveCount(0)
   })
 
   test('the readout is a neutral fact: how far the Sun is from the middle, never a fault, never an instruction to move', async ({ page }) => {

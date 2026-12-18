@@ -1393,15 +1393,6 @@ button.hud-link { background: none; border: 0; padding: 0; min-height: 0; font: 
 .cal-dl dt { color: var(--muted); }
 .cal-dl dd { margin: 0; overflow-wrap: anywhere; }
 .cal-notes { margin: .15rem 0 0; padding-left: 1.1rem; color: var(--muted); }
-.ready-card { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: .5rem .75rem; margin-bottom: .5rem; }
-.ready-h { font-size: 1rem; margin: .1rem 0 .25rem; display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; }
-.ready-list { list-style: none; margin: 0; padding: 0; }
-button.ready-row { display: grid; grid-template-columns: .7rem 7.5rem 1fr; gap: .5rem; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; padding: .35rem 0; min-height: var(--tap); color: var(--fg); font-weight: 400; }
-.ready-list li:first-child button.ready-row { border-top: 0; }
-.ready-label { font-weight: 650; }
-.ready-state { overflow-wrap: anywhere; color: var(--muted); }
-.ready-dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--muted); align-self: center; }
-.ready-row.ok .ready-dot { background: #62e38f; }
 .more-group { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .9rem 0 .25rem; font-weight: 650; }
 
 /* Record tab: setup only. Locked while a recording runs (one line says why); the live state is on the bar. */
@@ -1430,8 +1421,6 @@ fieldset.locked:disabled { opacity: .55; }
 .sbar-detail { font-weight: 400; opacity: .92; }
 .sbar-msg-actions { display: flex; gap: 1rem; }
 .sbar-msg-actions .link { min-height: 44px; }
-.ready-note { border-top: 1px solid var(--line-soft); margin-top: .25rem; padding-top: .35rem; color: var(--muted); }
-.ready-note button.quiet { min-height: 32px; }
 
 /* Record tab, summary first: one card that says what Start will do, then one row per decision (each opens a sheet with only its fields). */
 .rec-summary { margin: 0 0 .6rem; padding: .6rem .8rem; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: .2rem; }
@@ -1659,8 +1648,6 @@ fieldset.locked:disabled { opacity: .55; }
 }
 :root[data-theme='day'] .settings-back { background: var(--bg); }
 @media (min-width: 700px) and (min-height: 521px), (min-width: 951px) { :root[data-theme='day'] .settings-back { background: rgba(0, 0, 0, .45); } }
-.more-note { margin: .75rem 0; padding: .75rem; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--surface); }
-.more-note p { margin: 0 0 .5rem; }
 
 /* =======================================================================================================   Red night-vision theme (data-theme='red'): to keep dark-adapted eyes. The palette is the contract's one red palette (section O of the UI shell
    contract): ONE red ink on near-black, green and blue at most 0.55 of red in every colour, so no orange, green or blue, and no white. State
@@ -1729,7 +1716,6 @@ fieldset.locked:disabled { opacity: .55; }
 :root[data-theme='red'] .settings-rec .tone-icon, :root[data-theme='red'] .fullrec .tone-icon { color: var(--accent-ink); }
 :root[data-theme='red'] .settings-rec button.small { background: var(--bg); color: var(--fg); border-color: var(--bg); }
 :root[data-theme='red'] .hist-clip b { border-color: var(--fg); }
-:root[data-theme='red'] .ready-row.ok .ready-dot { background: var(--ok); }
 :root[data-theme='red'] .af-failed b, :root[data-theme='red'] .cal-list .tag.warn { color: var(--warn); }
 :root[data-theme='red'] .sw-track { background: var(--raised); }
 :root[data-theme='red'] progress.buf { accent-color: var(--fg); }
@@ -1785,8 +1771,6 @@ fieldset.locked:disabled { opacity: .55; }
 :root[data-theme='red'] .tdot.ok { background: var(--fg); border-color: var(--fg); }
 :root[data-theme='red'] .tdot.warn { background: var(--fg); border: 0; border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 :root[data-theme='red'] .tdot.bad, :root[data-theme='red'] .tdot.rec { background: var(--fg); border-color: var(--fg); border-radius: 1px; transform: rotate(45deg); }
-:root[data-theme='red'] .ready-dot { background: transparent; border: 2px solid var(--muted); }
-:root[data-theme='red'] .ready-row.ok .ready-dot { background: var(--fg); border-color: var(--fg); }
 /* STOP is the one filled control: the ink as the ground, the ground as the word */
 :root[data-theme='red'] .pad-stop, :root[data-theme='red'] .hstop, :root[data-theme='red'] .recbar .danger, :root[data-theme='red'] button.danger.stop,
 :root[data-theme='red'] .settings-rec button.small { background: var(--fg); color: var(--accent-ink); border: 2px solid var(--fg); font-weight: 800; }
@@ -2155,3 +2139,5 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .trk-line span { color: var(--muted); font-size: .9rem; text-align: right; }
 .trk-line.ok span { color: var(--ok); } .trk-line.warn span { color: var(--warn); }
 .steps .step-head { align-items: baseline; }
+/* More: the closing hint that points at Settings */
+.more-box-hint { margin: .9rem 0 .25rem; }

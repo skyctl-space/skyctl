@@ -7,7 +7,7 @@ The **live view** is on top with its overlays. The six **tabs** are at the botto
 3. [Aim](aim.md): connect the mount, Go to Sun, meridian flip.
 4. [Track](track.md): follow the Sun and correct drift.
 5. [Record](record.md): single frames, sequences, bursts, files.
-6. [More](more.md): the *What is set* card, optical setup, stacking, plate solving, eclipse and sequences.
+6. [More](more.md): this session (eclipse, sequences), then Setup: optical setup, stacking, plate solving, eclipse and sequences.
 
 The box-level items (site and clock, storage, power, language, advanced settings, help and records) are in [Settings](settings.md), behind the gear in the header.
 
