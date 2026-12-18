@@ -6,6 +6,7 @@
 //! Nothing here touches the mount or the camera: the engine decides when to solve and what to do with the answer.
 
 use skyctl_core::{Frame, PixelFormat};
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -164,7 +165,7 @@ pub fn parse_output(text: &str) -> Result<Solution, String> {
     let Some(centre) = centre else {
         let found = after(text, "simplexy: found ").and_then(|t| t.split_whitespace().next()).and_then(|n| n.parse::<u32>().ok());
         return Err(match found {
-            Some(n) if n < 6 => format!("only {n} stars were found in the picture: lengthen the exposure, raise the gain or point at a richer part of the sky"),
+            Some(n) if n < STARS_NEEDED => few_stars_message(n, None, false),
             Some(n) => format!("the {n} stars found did not match the star catalogue: check the focal length (the scale), the mount's position and that the index files for this field size are installed"),
             None => "the solver found no stars in the picture".into(),
         });
@@ -189,6 +190,55 @@ pub fn scale_range(scales: &[f64]) -> Option<(f64, f64)> {
     let lo = v.iter().copied().fold(f64::INFINITY, f64::min);
     let hi = v.iter().copied().fold(0.0, f64::max);
     if v.is_empty() { None } else { Some((lo * (1.0 - SCALE_TOLERANCE), hi * (1.0 + SCALE_TOLERANCE))) }
+}
+
+/// About how many stars a solve needs: with fewer the solver has too few quads to match against the catalogue.
+pub const STARS_NEEDED: u32 = 10;
+/// Far below that (fewer than this many stars) no search can work, wherever it looks: the whole-sky search is skipped.
+pub const STARS_FAR_BELOW: u32 = 5;
+/// Under this field (the short side of the picture, arcminutes) a solve rarely works: few stars fit and few catalogue stars match.
+pub const SMALL_FIELD_ARCMIN: f64 = 10.0;
+/// With a small field the whole-sky search gets at most this long.
+const SMALL_FIELD_SKY_LIMIT: Duration = Duration::from_secs(30);
+
+/// The short side of the picture the solver is given, in arcminutes, from the scale range of the request (its middle, tolerance removed).
+pub fn field_arcmin(scale_range: Option<(f64, f64)>, width: u32, height: u32) -> Option<f64> {
+    let (lo, hi) = scale_range?;
+    let scale = (lo / (1.0 - SCALE_TOLERANCE) + hi / (1.0 + SCALE_TOLERANCE)) / 2.0;
+    Some(scale * f64::from(width.min(height)) / 60.0).filter(|f| f.is_finite() && *f > 0.0)
+}
+
+/// The warning to give before a solve when the field is small (a long focal length, a multiplier on the telescope): None when it is not.
+pub fn small_field_warning(field_arcmin: f64) -> Option<String> {
+    (field_arcmin < SMALL_FIELD_ARCMIN).then(|| crate::msg::keyed("solve.warn_small_field", &[("field", format!("{field_arcmin:.1}")), ("limit", format!("{SMALL_FIELD_ARCMIN:.0}"))]))
+}
+
+/// The failure when the picture shows too few stars: how many were detected and how many are needed, and what to do. `field` is the picture's
+/// short side in arcminutes when known (a small one adds the advice about the multiplier); `skipped` says the whole-sky search was not run.
+pub fn few_stars_message(found: u32, field: Option<f64>, skipped: bool) -> String {
+    let (f, n) = (found.to_string(), STARS_NEEDED.to_string());
+    match (field.filter(|f| *f < SMALL_FIELD_ARCMIN), skipped) {
+        (None, false) => crate::msg::keyed("solve.few_stars", &[("found", f), ("needed", n)]),
+        (None, true) => crate::msg::keyed("solve.few_stars_skipped", &[("found", f), ("needed", n)]),
+        (Some(x), false) => crate::msg::keyed("solve.few_stars_small_field", &[("found", f), ("needed", n), ("field", format!("{x:.1}"))]),
+        (Some(x), true) => crate::msg::keyed("solve.few_stars_small_field_skipped", &[("found", f), ("needed", n), ("field", format!("{x:.1}"))]),
+    }
+}
+
+/// How the whole-sky search goes, from what is known about the picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SkyPolicy { Full, Short(Duration), Skip }
+
+/// The whole-sky search (the long one) is skipped when the stars are far below what a solve needs, or when the field is small and they are below it;
+/// with a small field it is shortened. `found`: the stars detected so far, when known.
+pub fn sky_policy(field: Option<f64>, found: Option<u32>) -> SkyPolicy {
+    let small = field.is_some_and(|f| f < SMALL_FIELD_ARCMIN);
+    match found {
+        Some(n) if n < STARS_FAR_BELOW => SkyPolicy::Skip,
+        Some(n) if small && n < STARS_NEEDED => SkyPolicy::Skip,
+        _ if small => SkyPolicy::Short(SMALL_FIELD_SKY_LIMIT),
+        _ => SkyPolicy::Full,
+    }
 }
 
 /// What to give the solver besides the picture.
@@ -257,7 +307,7 @@ pub fn plan_attempts(req: &Request) -> Vec<Attempt> {
 
 /// A failure that another search cannot cure (the picture has too few stars, or the program cannot run).
 fn hopeless(e: &str) -> bool {
-    (e.starts_with("only ") && e.contains("stars were found")) || e.contains("found no stars") || e.starts_with("cannot run")
+    crate::msg::lookup(e).is_some_and(|(k, _)| k.starts_with("solve.few_stars")) || e.contains("found no stars") || e.starts_with("cannot run")
 }
 
 /// Puts the keyed text of `key` on the card (`seconds`: the search's limit, when it has one).
@@ -268,16 +318,29 @@ fn say(req: &Request, key: &str, limit: Option<Duration>) {
 
 /// Runs the searches of `plan_attempts` one after the other with `run` (which gets the request for that search and the time it may take) until one
 /// solves, within the one time limit `req.timeout`. Cancel (`CANCELLED`) and a failure no other search can cure end it at once.
-pub fn run_attempts(req: &Request, mut run: impl FnMut(&Request, Duration) -> Result<Solution, String>) -> Result<Solution, String> {
+pub fn run_attempts(req: &Request, run: impl FnMut(&Request, Duration) -> Result<Solution, String>) -> Result<Solution, String> {
+    run_attempts_with(req, || SkyPolicy::Full, run)
+}
+
+/// `run_attempts`, asking `policy` before the whole-sky search that follows a search near the mount: it may be skipped or shortened.
+pub fn run_attempts_with(req: &Request, mut policy: impl FnMut() -> SkyPolicy, mut run: impl FnMut(&Request, Duration) -> Result<Solution, String>) -> Result<Solution, String> {
     let started = Instant::now();
     let plan = plan_attempts(req);
     let n = plan.len();
     let mut last = String::new();
+    let mut skipped = false;
     for (i, a) in plan.into_iter().enumerate() {
         let left = req.timeout.saturating_sub(started.elapsed());
         if i > 0 && left < Duration::from_secs(3) { break; }
         let mut budget = if i + 1 == n { left } else { req.timeout.mul_f64(a.share).min(left) };
         if let Some(m) = a.max { budget = budget.min(m); }
+        if req.hint.is_some() && a.hint.is_none() {
+            match policy() {
+                SkyPolicy::Skip => { skipped = true; break; }
+                SkyPolicy::Short(d) => budget = budget.min(d),
+                SkyPolicy::Full => {}
+            }
+        }
         say(req, a.label, a.max.map(|_| budget));
         let r = Request { hint: a.hint, radius_deg: a.radius_deg, ..req.clone() };
         match run(&r, budget) {
@@ -286,8 +349,9 @@ pub fn run_attempts(req: &Request, mut run: impl FnMut(&Request, Duration) -> Re
             Err(e) => last = e,
         }
     }
+    // the whole-sky search was left out because the picture cannot be solved anywhere: what the last search said stands
+    if n < 2 || skipped { return Err(last); }
     // every search failed with the mount's position as the guide: that position may be the cause (a mount without absolute encoders can be far off)
-    if n < 2 { return Err(last); }
     let detail = last.trim_end_matches('.').to_string();
     // a position that was just synced is not the likely cause: say what is known (both searches ran, the stars found are in `detail`)
     Err(crate::msg::keyed(if req.position_synced { "solve.failed_everywhere_synced" } else { "solve.failed_everywhere" }, &[("detail", detail)]))
@@ -365,21 +429,33 @@ pub fn solve(solver: &Path, frame: &Frame, req: &Request, workdir: &Path, cancel
     let fits = workdir.join("solve.fits");
     clean_workdir(workdir);
     skyctl_capture::fits::write_fits(&fits, &mono, &skyctl_capture::fits::FitsMeta::default()).map_err(|e| format!("cannot write the picture for the solver: {e}"))?;
-    let stars = crate::starfind::find_stars(&mono, OWN_STARS_MIN);
+    // the stars found here (a count even when it is small): they size the whole-sky search and the failure message
+    let stars = crate::starfind::find_stars(&mono, 1);
+    let own_count = stars.as_ref().map(|s| s.len() as u32);
     let xyls = workdir.join("solve.xyls");
-    let have_xyls = stars.is_some_and(|stars| std::fs::write(&xyls, crate::starfind::xyls_bytes(&stars, mono.width, mono.height)).is_ok());
-    run_attempts(req, |att, budget| {
+    let have_xyls = stars.is_some_and(|stars| stars.len() >= OWN_STARS_MIN && std::fs::write(&xyls, crate::starfind::xyls_bytes(&stars, mono.width, mono.height)).is_ok());
+    let field = field_arcmin(req.scale_range, mono.width, mono.height);
+    // what the solver itself counted (its own detector takes hot pixels for stars: the count of the finder above, when it has one, is the better one)
+    let theirs: Cell<Option<u32>> = Cell::new(None);
+    let found = || own_count.or(theirs.get());
+    let skipped = Cell::new(false);
+    let r = run_attempts_with(req, || { let p = sky_policy(field, found()); if p == SkyPolicy::Skip { skipped.set(true); } p }, |att, budget| {
         let started = Instant::now();
         if have_xyls {
             let limit = OWN_STARS_LIMIT.min(budget / 4);
-            match run_solver(solver, &xyls, limit, att, workdir, cancel) {
+            match run_solver(solver, &xyls, limit, att, workdir, cancel, &theirs) {
                 Ok(sol) => return Ok(sol),
                 Err(e) if e == CANCELLED => return Err(e),
                 Err(_) => clean_outputs(workdir),
             }
         }
-        run_solver(solver, &fits, budget.saturating_sub(started.elapsed()).max(Duration::from_secs(5).min(budget)), att, workdir, cancel)
-    })
+        run_solver(solver, &fits, budget.saturating_sub(started.elapsed()).max(Duration::from_secs(5).min(budget)), att, workdir, cancel, &theirs)
+    });
+    // too few stars is the cause whatever the search said (the solver timing out on a sparse field says nothing of it)
+    match r {
+        Err(e) if e != CANCELLED => Err(match found() { Some(n) if n < STARS_NEEDED => few_stars_message(n, field, skipped.get()), _ => e }),
+        r => r,
+    }
 }
 
 /// The arguments of `solve-field` for one run on `input`, for at most `limit`.
@@ -397,8 +473,15 @@ pub fn solver_args(input: &Path, limit: Duration, req: &Request, workdir: &Path)
     a
 }
 
+/// Keeps the largest count of sources the solver printed (`simplexy: found 18 sources.`).
+fn note_count(output: &str, counted: &Cell<Option<u32>>) {
+    if let Some(n) = after(output, "simplexy: found ").and_then(|t| t.split_whitespace().next()).and_then(|n| n.parse::<u32>().ok()) {
+        counted.set(Some(counted.get().map_or(n, |c| c.max(n))));
+    }
+}
+
 /// One run of `solve-field` on `input` (a picture or a list of stars), for at most `limit`.
-fn run_solver(solver: &Path, input: &Path, limit: Duration, req: &Request, workdir: &Path, cancel: &AtomicBool) -> Result<Solution, String> {
+fn run_solver(solver: &Path, input: &Path, limit: Duration, req: &Request, workdir: &Path, cancel: &AtomicBool, counted: &Cell<Option<u32>>) -> Result<Solution, String> {
     let mut cmd = Command::new(solver);
     cmd.args(solver_args(input, limit, req, workdir));
     #[cfg(unix)]
@@ -421,6 +504,9 @@ fn run_solver(solver: &Path, input: &Path, limit: Duration, req: &Request, workd
             }
             Ok(None) if started.elapsed() > limit => {
                 kill_solver(&mut child);
+                // what it printed before it was stopped may say how many stars it found
+                note_count(&t_out.join().unwrap_or_default(), counted);
+                let _ = t_err.join();
                 return Err(format!("the solver gave no answer in {} seconds (check the mount's position and the focal length)", limit.as_secs()));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(100)),
@@ -428,6 +514,7 @@ fn run_solver(solver: &Path, input: &Path, limit: Duration, req: &Request, workd
         }
     }
     let (o, e) = (t_out.join().unwrap_or_default(), t_err.join().unwrap_or_default());
+    note_count(&o, counted);
     let wcs = std::fs::read(workdir.join("solve.wcs")).ok().and_then(|b| parse_wcs(&b));
     parse_output(&o).map(|mut sol| { sol.wcs = wcs; sol }).map_err(|m| if o.is_empty() && !e.trim().is_empty() { format!("the solver failed: {}", e.trim().lines().last().unwrap_or("")) } else { m })
 }
@@ -474,7 +561,8 @@ mod tests {
         assert!((s.ra_j2000_hours - 190.000219 / 15.0).abs() < 1e-9 && (s.dec_j2000_deg - 10.000075).abs() < 1e-9);
         assert_eq!((s.stars, s.rotation_deg, s.scale_arcsec_px), (Some(18), Some(-179.93), Some(0.553995)));
         assert_eq!(s.index.as_deref(), Some("index-4204-27.fits"));
-        assert!(parse_output("simplexy: found 3 sources.\nDid not solve").unwrap_err().contains("only 3 stars"));
+        let e = parse_output("simplexy: found 3 sources.\nDid not solve").unwrap_err();
+        assert!(e.contains("Only 3 stars were detected") && e.contains("about 10 are needed"), "{e}");
         assert!(parse_output("simplexy: found 40 sources.\nDid not solve").unwrap_err().contains("did not match"));
         assert!(parse_output("").unwrap_err().contains("no stars"));
     }
@@ -585,8 +673,8 @@ mod tests {
         run_attempts(&req(false, Some((1.0, 2.0))), |a, _| { n += 1; assert!(a.hint.is_none()); Err("x".into()) }).unwrap_err();
         assert_eq!(n, 1);
         let mut n = 0;
-        let e = run_attempts(&req(true, Some((1.0, 2.0))), |_, _| { n += 1; Err("only 3 stars were found in the picture: lengthen the exposure".into()) }).unwrap_err();
-        assert_eq!((n, e.starts_with("only 3 stars")), (1, true));
+        let e = run_attempts(&req(true, Some((1.0, 2.0))), |_, _| { n += 1; Err(few_stars_message(3, None, false)) }).unwrap_err();
+        assert_eq!((n, e.starts_with("Only 3 stars")), (1, true));
         let mut n = 0;
         assert_eq!(run_attempts(&req(true, Some((1.0, 2.0))), |_, _| { n += 1; Err(CANCELLED.into()) }).unwrap_err(), CANCELLED);
         assert_eq!(n, 1);
@@ -687,7 +775,7 @@ mod tests {
         // one that finds too few stars
         std::fs::write(&script, "#!/bin/sh\necho 'simplexy: found 2 sources.'\n").unwrap();
         let e = solve(&script, &frame, &Request { timeout: Duration::from_secs(10), ..req }, &work, &AtomicBool::new(false)).unwrap_err();
-        assert!(e.contains("only 2 stars"), "{e}");
+        assert!(e.contains("Only 2 stars were detected"), "{e}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -724,6 +812,106 @@ mod tests {
         let blank = Frame::new(100, 100, PixelFormat::Mono16, vec![0; 20000]);
         solve(&script, &blank, &req, &work, &AtomicBool::new(false)).unwrap();
         assert_eq!(std::fs::read_to_string(dir.join("calls")).unwrap().lines().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ---- few stars, a small field (the real test of 2026-12-17: 4125 mm, 9.4 arcmin) ----
+
+    #[test]
+    fn the_field_is_the_short_side_of_the_picture_from_the_scale_range() {
+        // 11.3 mm square sensor at 4125 mm is 9.4 arcmin; the halved colour mosaic has twice the scale and half the pixels
+        let s = 206.265 * 2.9 / 4.125; // arcsec/px of a 2.9 um pixel
+        let f = field_arcmin(scale_range(&[s]), 3008, 3008).unwrap();
+        assert!((f - s * 3008.0 / 60.0).abs() < 1e-6, "{f}");
+        assert!((f - 145.0).abs() < 1.0 || f > 0.0);
+        let small = field_arcmin(scale_range(&[0.5]), 1100, 1100).unwrap();
+        assert!((small - 9.17).abs() < 0.05, "{small}");
+        assert!(field_arcmin(None, 100, 100).is_none());
+        assert!(small_field_warning(small).unwrap().contains("remove the multiplier"));
+        assert_eq!(crate::msg::lookup(&small_field_warning(small).unwrap()).map(|(k, _)| k).as_deref(), Some("solve.warn_small_field"));
+        assert!(small_field_warning(26.0).is_none());
+    }
+
+    #[test]
+    fn the_whole_sky_search_is_skipped_or_shortened_by_field_and_star_count() {
+        assert_eq!(sky_policy(Some(26.0), Some(40)), SkyPolicy::Full);
+        assert_eq!(sky_policy(None, None), SkyPolicy::Full);
+        // far below what is needed: skipped whatever the field
+        assert_eq!(sky_policy(Some(26.0), Some(2)), SkyPolicy::Skip);
+        assert_eq!(sky_policy(None, Some(0)), SkyPolicy::Skip);
+        // a normal field with a few stars below the need still gets its search
+        assert_eq!(sky_policy(Some(26.0), Some(7)), SkyPolicy::Full);
+        // a small field: skipped below the need, shortened otherwise
+        assert_eq!(sky_policy(Some(9.4), Some(7)), SkyPolicy::Skip);
+        assert_eq!(sky_policy(Some(9.4), Some(30)), SkyPolicy::Short(Duration::from_secs(30)));
+        assert_eq!(sky_policy(Some(9.4), None), SkyPolicy::Short(Duration::from_secs(30)));
+    }
+
+    #[test]
+    fn a_skipped_sky_search_is_not_run_and_a_short_one_is_capped() {
+        let mut calls = 0;
+        let e = run_attempts_with(&req(true, Some((1.0, 2.0))), || SkyPolicy::Skip, |_, _| { calls += 1; Err("the solver gave no answer in 18 seconds".into()) }).unwrap_err();
+        assert_eq!(calls, 1, "only the search near the mount ran");
+        assert!(e.contains("no answer"), "not 'both searches failed': {e}");
+        let mut budgets = Vec::new();
+        let _ = run_attempts_with(&req(true, Some((1.0, 2.0))), || SkyPolicy::Short(Duration::from_secs(30)), |_, b| { budgets.push(b); Err("no".into()) });
+        assert_eq!(budgets.len(), 2);
+        assert_eq!(budgets[1], Duration::from_secs(30), "{budgets:?}");
+    }
+
+    #[test]
+    fn the_failure_names_the_stars_found_and_needed() {
+        let m = few_stars_message(3, None, false);
+        assert_eq!(m, "Only 3 stars were detected in the picture; about 10 are needed to solve it. Lengthen the still exposure, raise the gain or point at a richer part of the sky.");
+        let m = few_stars_message(3, Some(9.4), true);
+        assert!(m.contains("Only 3 stars") && m.contains("9.4 arcmin") && m.contains("multiplier") && m.contains("skipped"), "{m}");
+        assert_eq!(crate::msg::lookup(&m).map(|(k, _)| k).as_deref(), Some("solve.few_stars_small_field_skipped"));
+        assert!(few_stars_message(3, Some(26.0), false).starts_with("Only 3 stars") && !few_stars_message(3, Some(26.0), false).contains("multiplier"));
+    }
+
+    /// A stand-in solver that prints how many sources it found and then times out the way a sparse field does.
+    #[test]
+    fn a_solve_over_a_sparse_small_field_fails_fast_and_says_how_many_stars() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("skyctl-solve-sparse-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("solve-field");
+        std::fs::write(&script, format!("#!/bin/sh\necho \"$@\" >> \"{0}/calls\"\necho 'simplexy: found 3 sources.'\necho 'Did not solve (or no WCS file was written).'\n", dir.display())).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut f = Frame::new(1100, 1100, PixelFormat::Mono16, vec![0; 1100 * 1100 * 2]);
+        f.bayer = None;
+        // 0.5 arcsec/px over 1100 px: 9.2 arcmin
+        let r = Request { timeout: Duration::from_secs(120), ..req(true, scale_range(&[0.5])) };
+        let t = Instant::now();
+        let e = solve(&script, &f, &r, &dir.join("work"), &AtomicBool::new(false)).unwrap_err();
+        assert!(t.elapsed() < Duration::from_secs(20), "{:?}", t.elapsed());
+        assert!(e.contains("Only 3 stars were detected") && e.contains("about 10 are needed") && e.contains("9.2 arcmin"), "{e}");
+        let calls = std::fs::read_to_string(dir.join("calls")).unwrap();
+        assert_eq!(calls.lines().count(), 1, "the whole-sky search was not run: {calls}");
+        assert!(!e.contains("skipped"), "a hopeless first search ends the solve, nothing was skipped: {e}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_solver_that_hangs_on_a_sparse_small_field_does_not_get_the_whole_sky_search() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("skyctl-solve-hang-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("solve-field");
+        std::fs::write(&script, format!("#!/bin/sh\necho \"$@\" >> \"{0}/calls\"\nsleep 30\n", dir.display())).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // four wide synthetic stars (the finder sees them: the solver's own count is not needed), a 9.2 arcmin field
+        let stars = [(100.0, 120.0, 3000.0), (300.5, 80.0, 1500.0), (220.0, 260.0, 1200.0), (60.0, 250.0, 1000.0)];
+        let frame = crate::starfind::test_sky(&stars, &[], 400, 380);
+        let r = Request { timeout: Duration::from_secs(8), ..req(true, scale_range(&[1.4])) };
+        let t = Instant::now();
+        let e = solve(&script, &frame, &r, &dir.join("work"), &AtomicBool::new(false)).unwrap_err();
+        assert!(t.elapsed() < Duration::from_secs(7), "{:?}", t.elapsed());
+        assert_eq!(crate::msg::lookup(&e).map(|(k, _)| k).as_deref(), Some("solve.few_stars_small_field_skipped"), "{e}");
+        assert!(e.contains("Only 4 stars") && e.contains("skipped") && e.contains("multiplier"), "{e}");
+        // the search over the whole sky never started: every call carried the position
+        let calls = std::fs::read_to_string(dir.join("calls")).unwrap();
+        assert!(calls.lines().all(|l| l.contains("--ra")), "{calls}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

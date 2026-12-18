@@ -4227,6 +4227,83 @@
         ],
         "type": "object"
       },
+      "StarFocusStatus": {
+        "properties": {
+          "best": {
+            "description": "Where it went, and the radius the curve says is there (pixels).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "best_hfr_px": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ended_unix": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "phase": {
+            "description": "\"running\", \"done\", \"stopped\" or \"failed\".",
+            "type": "string"
+          },
+          "planned": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "points": {
+            "description": "One per position measured: `[position, hfr in pixels, stars]`.",
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "started_unix": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "phase",
+          "planned",
+          "points",
+          "started_unix"
+        ],
+        "type": "object"
+      },
       "StartupStatus": {
         "properties": {
           "camera": {
@@ -4694,6 +4771,17 @@
           },
           "solver": {
             "$ref": "#/components/schemas/SolverStatus"
+          },
+          "star_focus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StarFocusStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The autofocus on stars (`POST /api/night/autofocus`): the half-flux radius at each position of the sweep, and where it went. Set by the HTTP side."
           },
           "startup": {
             "$ref": "#/components/schemas/StartupStatus"
@@ -10859,6 +10947,125 @@
           "moves"
         ],
         "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/autofocus": {
+      "get": {
+        "description": "The same object as `status.star_focus`.",
+        "operationId": "get_api_night_autofocus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The autofocus on stars as the status carries it (null before the first).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body (all optional) `{span?, points?, exposure_s?}`: `span` focuser steps for the whole sweep (default a tenth of the range, at least 200; 50 to 200000), `points` an odd number from 5 to 15 (default 7), `exposure_s` of each picture. Needs an open focuser and the camera in Still mode. It MOVES the focuser: below the sweep first, then up through the positions (each one approached from below), a still exposure and the half-flux radius of the stars at each ((`starhfr.rs`): median of the isolated, unclipped stars of the picture), then to the minimum of a parabola through the lowest point and its neighbours, again from below. The picture of each position is saved as a FITS file (`exposure_...`) on the capture drive: a dozen small files, the record of the run. Answers at once; the progress is `status.star_focus` (`phase` running, done, stopped or failed; `points` as `[position, hfr_px, stars]`; `best`, `best_hfr_px`). Fails, with the focuser put back where it started, when no stars are found or when the smallest stars are at an end of the sweep. `409` while a recording runs. The engine's own autofocus (`POST /api/focuser/autofocus`) scores surface texture for the Sun and the Moon and means nothing on stars.",
+        "operationId": "post_api_night_autofocus",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Autofocus on stars: sweep the focuser, measure the stars' half-flux radius, go to the minimum.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/autofocus/stop": {
+      "post": {
+        "description": "`409` when none runs.",
+        "operationId": "post_api_night_autofocus_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Ends the autofocus on stars and halts the focuser where it is.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

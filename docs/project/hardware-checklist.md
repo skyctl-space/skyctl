@@ -371,7 +371,18 @@ Run on the simulated mount and camera, with a simulated sky that points a little
 - [ ] *Park* after the end on the AM3 and the HAE69C (ADR 0074): tracking is off afterwards.
 - [ ] A mount that stops answering for some seconds in the middle of a run does not end it (the reading is simply missing).
 
-### 15. Guiding while a burst flushes and is stacked (2026-12-17, Moon session)
+### 15. Autofocus on stars (`/api/night/autofocus`; simulators only, no star in the simulated sky)
+
+The HFR arithmetic is tested on synthetic Gaussian star fields; nothing here has seen a real star.
+
+- [ ] On a star field a little out of focus: the table's HFR falls and rises again across the sweep; the focuser ends where the smallest stars are, and a picture taken there is visibly sharper. Write down the exposure, the span and the number of stars the median was taken from.
+- [ ] The HFR in pixels against what a person sees (or what another program such as the one used for the stack says) on the same picture: the number should be within 10 to 15 percent.
+- [ ] A focuser with backlash (EAF): approaching every position from below gives the same minimum twice in a row (two runs from different starts).
+- [ ] A colour camera: the picture is binned 2x2 before it is measured; the HFR printed is in sensor pixels.
+- [ ] The failure cases say what to do: a lens cap on (no stars), a span too small (smallest at an end; the focuser is put back where it started).
+- [ ] Stop in the middle: the focuser halts where it is and the status says stopped.
+
+### 16. Guiding while a burst flushes and is stacked (2026-12-17, Moon session)
 
 - [ ] **The guide error during a flush and a stack, with the guiding threads raised.** Install the build. First `cat /proc/$(pgrep -x skyctl-server)/task/*/comm` with `ps -L -o tid,ni,comm -p $(pgrep -x skyctl-server)` to see the `engine` and `camera` threads at nice -10 (and `GET /api/status`: `after_burst.guiding_priority` has `engine_nice` and `camera_nice` -10, `note` null; the unit's `LimitNICE=30` is what allows it). Then repeat the session that showed it: Moon, guiding on, record a 300-frame raw 3008x3008 colour burst at about 20 fps with the after-burst mode that stacks (the best 10 percent), and write down the guiding error (`guiding.error_px`, the session log) before the burst (it was about 90 px), while it flushes and stacks (it was 247 px, a flush of about 110 s and a stack of 136 s), and after. Read `after_burst.guide_late_frames`, `guide_worst_gap_s` and `stacker_yielding`, and `GET /api/debug/events` for `guide_frames_late_during_stack`. Pass: the error during the flush and the stack stays close to the one before it, `guide_late_frames` is 0 or the yield (a slower stack, `stack_left_s` longer) brings it to a stop within seconds. Fail: the error still rises with no late frames counted (then the cause is not the frame cadence: look at the pulses and the seeing), or the stack takes over about three times as long (lower `YIELD_PERCENT`). Also write down the frames dropped in the recording and the camera's `frame_gap` events: raising the camera thread must not have starved the writer. Compare the drive's scheduler (`cat /sys/block/sd*/queue/scheduler`): the stacker's idle I/O class is only honoured by `bfq`.
 
