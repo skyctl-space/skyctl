@@ -1151,6 +1151,27 @@
  },
  {
   "method": "GET",
+  "path": "/api/polar/plan",
+  "tag": "read",
+  "summary": "Polar alignment: the four positions of the right-ascension axis to solve at, or why it cannot be done from here.",
+  "description": "`{ok, refusal {key, params, text} | null, warnings [{key, params, text}], steps [{ra_hours, dec_deg, ra_j2000_hours, dec_j2000_deg, altitude_deg, hour_angle_deg}], step_deg, min_field_arcmin, small_field_arcmin}`. (`steps`: four positions.) The first step is where the mount is; the next three are 20 degrees of right ascension apart toward the east at the same declination (the declination axis never moves). Read from the status (the site, the mount's position, the picture's field `status.solver.field_arcmin`); refused (`ok: false`) without a site or a mount, with a field under 6 arcminutes (under 10 it only warns), at a declination over 70 degrees, when a position would be lower than 25 degrees, more than 5 degrees past the meridian or more than 100 degrees east. It is arithmetic: it moves nothing. The Go to between positions is `POST /api/mount/goto` with `coords` (the Sun guard and the confirmation apply)."
+ },
+ {
+  "method": "POST",
+  "path": "/api/polar/measure",
+  "tag": "read",
+  "summary": "Polar alignment: the axis error from three or more solved pictures taken at different positions of the right-ascension axis.",
+  "description": "Body `{points: [{ra_j2000_hours, dec_j2000_deg, at_unix}], refraction?: true}`: the solved centres (J2000, from `status.solve`) and the time each picture was taken, in the order they were taken. `{error {axis_alt_deg, axis_az_deg, target_alt_deg, target_az_deg, total_arcmin, move_alt_arcmin, move_az_arcmin}, fit_rms_arcmin, circle_radius_deg, spread_deg, points, reference, refraction}`: `move_alt_arcmin` is how far to RAISE the axis (negative: lower), `move_az_arcmin` how far to move it toward the EAST (negative: west). 422 with a key: `polar.error.need_three`, `too_little_turn` (under 15 degrees between the first and the furthest picture), `too_near_the_pole` (circle under 10 degrees), `scatter` (the points are more than 3 arcminutes off a circle: a solve was wrong), `bad_point`; 409 `polar.error.no_site`. Arithmetic only: no side effect, nothing is stored."
+ },
+ {
+  "method": "POST",
+  "path": "/api/polar/adjust",
+  "tag": "read",
+  "summary": "Polar alignment: the error left after the knobs were turned, from one new solved picture.",
+  "description": "Body `{axis_alt_deg, axis_az_deg, reference: {ra_j2000_hours, dec_j2000_deg, at_unix}, point: {...}, tracking?: true, refraction?: true}`: the axis and last point of `POST /api/polar/measure`, and a new solved picture. `{error: (as measure), turned_az_arcmin, turned_alt_arcmin}`: how far the whole mount turned about the vertical (azimuth knob) and about the east-west line (altitude knob) since the measurement. `tracking` says whether the mount tracked at the sidereal rate meanwhile. 422 `polar.error.cannot_tell_the_knobs` for a picture on the vertical or on the east-west line. Arithmetic only: no side effect."
+ },
+ {
+  "method": "GET",
   "path": "/api/sky/setup",
   "tag": "read",
   "summary": "What the sky is shown for: the site, the time, the field of view the optics give, the camera angle and its source, the profile.",

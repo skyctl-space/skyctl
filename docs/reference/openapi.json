@@ -10959,6 +10959,127 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/polar/adjust": {
+      "post": {
+        "description": "Body `{axis_alt_deg, axis_az_deg, reference: {ra_j2000_hours, dec_j2000_deg, at_unix}, point: {...}, tracking?: true, refraction?: true}`: the axis and last point of `POST /api/polar/measure`, and a new solved picture. `{error: (as measure), turned_az_arcmin, turned_alt_arcmin}`: how far the whole mount turned about the vertical (azimuth knob) and about the east-west line (altitude knob) since the measurement. `tracking` says whether the mount tracked at the sidereal rate meanwhile. 422 `polar.error.cannot_tell_the_knobs` for a picture on the vertical or on the east-west line. Arithmetic only: no side effect.",
+        "operationId": "post_api_polar_adjust",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: the error left after the knobs were turned, from one new solved picture.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/polar/measure": {
+      "post": {
+        "description": "Body `{points: [{ra_j2000_hours, dec_j2000_deg, at_unix}], refraction?: true}`: the solved centres (J2000, from `status.solve`) and the time each picture was taken, in the order they were taken. `{error {axis_alt_deg, axis_az_deg, target_alt_deg, target_az_deg, total_arcmin, move_alt_arcmin, move_az_arcmin}, fit_rms_arcmin, circle_radius_deg, spread_deg, points, reference, refraction}`: `move_alt_arcmin` is how far to RAISE the axis (negative: lower), `move_az_arcmin` how far to move it toward the EAST (negative: west). 422 with a key: `polar.error.need_three`, `too_little_turn` (under 15 degrees between the first and the furthest picture), `too_near_the_pole` (circle under 10 degrees), `scatter` (the points are more than 3 arcminutes off a circle: a solve was wrong), `bad_point`; 409 `polar.error.no_site`. Arithmetic only: no side effect, nothing is stored.",
+        "operationId": "post_api_polar_measure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: the axis error from three or more solved pictures taken at different positions of the right-ascension axis.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/polar/plan": {
+      "get": {
+        "description": "`{ok, refusal {key, params, text} | null, warnings [{key, params, text}], steps [{ra_hours, dec_deg, ra_j2000_hours, dec_j2000_deg, altitude_deg, hour_angle_deg}], step_deg, min_field_arcmin, small_field_arcmin}`. (`steps`: four positions.) The first step is where the mount is; the next three are 20 degrees of right ascension apart toward the east at the same declination (the declination axis never moves). Read from the status (the site, the mount's position, the picture's field `status.solver.field_arcmin`); refused (`ok: false`) without a site or a mount, with a field under 6 arcminutes (under 10 it only warns), at a declination over 70 degrees, when a position would be lower than 25 degrees, more than 5 degrees past the meridian or more than 100 degrees east. It is arithmetic: it moves nothing. The Go to between positions is `POST /api/mount/goto` with `coords` (the Sun guard and the confirmation apply).",
+        "operationId": "get_api_polar_plan",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: the four positions of the right-ascension axis to solve at, or why it cannot be done from here.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/power": {
       "put": {
         "description": "Sets the power choices; the fields sent are merged into the settings in force: keep_awake (recording: while a recording, tracking or guiding is busy; always; never), low_battery_stop (bool), low_battery_percent (1 to 50, default 5), low_battery_poweroff (bool, also power the computer off after the stop), undervoltage_stop_s (0 = never; seconds of continuous under-voltage on a Raspberry Pi before a recording is stopped and flushed). What the machine reports is status.power: the battery, a Raspberry Pi's supply (input voltage, under-voltage now and since boot), whether it can sleep, whether the awake lock is held.",

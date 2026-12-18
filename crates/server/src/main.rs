@@ -7,6 +7,7 @@ mod access_tests;
 mod api;
 mod openapi;
 mod platesolve;
+mod polar;
 mod power;
 mod remote;
 mod sdkcheck;

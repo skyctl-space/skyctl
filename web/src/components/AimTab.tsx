@@ -8,6 +8,7 @@ import { InlineConfirm } from './InlineConfirm'
 import { useDatasheet } from '../datasheet'
 import { isSun, noun, profileForTarget, profileOf, PROFILES } from '../profile'
 import { Term } from './Term'
+import { PolarAlign } from './PolarAlign'
 import { locate, SiteChoices } from './SiteHelp'
 import { SyncPanel } from './SyncPanel'
 import { azDeg } from './MountPosition'
@@ -580,6 +581,7 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
       <SiteNeeds status={status} openMore={openMore} />
       <GoToLauncher status={status} parked={parked} />
       <PointingOffset status={status} />
+      {m && <PolarAlign status={status} />}
       <SyncPanel status={status} disabled={parked || !!status.goto} />
       <MountClock status={status} focus={focus} onOpen={onClockOpen} />
       <GotoSpeed status={status} />
