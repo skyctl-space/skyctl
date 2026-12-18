@@ -45,7 +45,13 @@ Stop the day at any red result that moves the mount in a way nobody ordered: pow
 
 ## Spike P with the probe (step 7)
 
-**Which mount (checked against main, 2026-12-18).** The probe and the setting were written for the AM3, the only ZWO mount whose protocol was ever checked (firmware 1.8.8, over USB and Bluetooth). An AM5 (or AM5N) answers `:GVP#` as `AM5`; the app's driver (`crates/mount/src/zwo.rs`) accepts it and treats it like the AM3, and the probe's commands are the same, but **nobody has run the probe or the real-length setting on an AM5**: whether an AM5 keeps the same 3-second cap, the same guide flag (the digit after `GM`) and the same pulse timing is unknown. The probe prints the model in its first step and says so if it is not an AM3. On an AM5 the numbers are the first ever taken: valid as data, not as a check of old data, and a pass there is a pass for that mount only. If the mount is an AM5, say so in every note that comes back.
+**Today's mount is the ZWO AM3** (the owner, 2026-12-18), so the probe and the setting apply as written.
+
+**Already proven on a real AM3** (the roadmap): USB serial connect, solar tracking, automatic calibration and guiding ran.
+
+**Never run on a real mount:** the stuck guide pulse seen 2026-12-15 (a 0.4 s pulse that ran 14 s, issue #539) and the driver's pulse-end confirmation that answers it (read at +0.4 s, resend the stops, `guide_pulse_stuck`); real-length `:Mg` pulses (PR 22c, #664, switched off by default); whether `:Q#` also stops tracking; Bluetooth and Wi-Fi in the probe script.
+
+**For a different mount (not today).** The probe and the setting were written for the AM3, the only ZWO mount whose protocol was ever checked (firmware 1.8.8, over USB and Bluetooth). An AM5 (or AM5N) answers `:GVP#` as `AM5`; the app's driver (`crates/mount/src/zwo.rs`) accepts it and treats it like the AM3, and the probe's commands are the same, but **nobody has run the probe or the real-length setting on an AM5**: whether an AM5 keeps the same 3-second cap, the same guide flag (the digit after `GM`) and the same pulse timing is unknown. The probe prints the model in its first step and says so if it is not an AM3. On an AM5 the numbers are the first ever taken: valid as data, not as a check of old data, and a pass there is a pass for that mount only. If the mount is an AM5, say so in every note that comes back.
 
 **Which links.** Three exist in the probe; the app has two.
 
