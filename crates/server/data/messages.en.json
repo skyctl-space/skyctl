@@ -517,5 +517,13 @@
   "night.focus_flat": "The curve of the stars' size does not bend: check the exposure (too faint or too bright) and the sky. The focuser was put back where it started",
   "night.focus_too_few": "Too few positions were measured to find a minimum",
   "night.focus_no_file": "The picture could not be read back",
-  "night.focus_no_stars": "No stars were found in the picture: expose longer, check the cover and the sky, or the stars are too far out of focus"
+  "night.focus_no_stars": "No stars were found in the picture: expose longer, check the cover and the sky, or the stars are too far out of focus",
+  "files.day_busy_recording": "The day folder {day} cannot be deleted now: a recording or a recording plan is running or still being written",
+  "files.day_busy_target": "The day folder {day} cannot be deleted now: it is the folder being recorded to",
+  "files.day_busy_plan": "The day folder {day} cannot be deleted now: a filter plan is running",
+  "files.day_busy_stacker": "The day folder {day} cannot be deleted now: the stacker is working on recordings",
+  "files.day_not_a_day": "{name} is not a day folder: only folders named like 2026-12-10 can be deleted whole",
+  "files.day_missing": "The day folder {name} is not on the drive",
+  "files.day_has_link": "The day folder {name} holds a link (a shortcut to somewhere else) and is left as it is",
+  "files.day_confirm": "Deleting is permanent: send {\"confirm\": true}"
 }

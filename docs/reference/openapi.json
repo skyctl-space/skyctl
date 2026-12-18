@@ -8652,6 +8652,39 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/files/day-summary": {
+      "get": {
+        "description": "`?path=YYYY-MM-DD`: `{name, files, size, recordings, unstacked, masters, is_today}` for the confirmation of deleting a whole day folder. `unstacked` counts raw recordings (`.ser`, not darks or flats) that no manifest line of the stacker names as a source with its stack still on the drive. 400 for anything that is not a plain day folder; 409 (keyed error) while a recording, a plan, a filter plan or the stacker may be using it",
+        "operationId": "get_api_files_day_summary",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "What deleting a day folder would remove: files, size, recordings, recordings not stacked yet",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/files/delete": {
       "post": {
         "description": "Files: delete. Body: `{\"path\",\"confirm\":true}`: deletes one file or folder (below a day folder) and its notes file; refused while recording, and for `stacks/manifest.json`",
@@ -8696,9 +8729,53 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/files/delete-day": {
+      "post": {
+        "description": "Body `{\"path\":\"YYYY-MM-DD\",\"confirm\":true}`: deletes the day folder and everything in it (no trash). Only a real dated folder directly under the capture folder qualifies (never `stacks`, `logs`, `calibration`, a link, or a folder with a link inside); 409 while a recording, a plan, a filter plan, the stacker or an after-burst job may be using it. Answers `{deleted, files, freed}`",
+        "operationId": "post_api_files_delete_day",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Files: delete a whole day folder, permanently",
+        "tags": [
+          "destructive"
+        ],
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/files/list": {
       "get": {
-        "description": "one folder of the drive (`\"\"` is the top): `{path, entries:[{name, path, dir, type, size, files, capped, modified, stack?, from?, seeing?}]}`. `type` is `day`, `stacks`, `logs`, `hdr`, `prominence`, `lane`, `folder`, `recording`, `stack`, `fits`, `image`, `notes` or `file`. For a folder `size` and `files` are totals below it (`capped` when counting stopped early). `stack` (on a recording) and `from` (on a stack) link the two from `stacks/manifest.json`. `seeing` (on a recording whose frames the stacker has looked at, ADR 0050) is `{version, frames, top_percent, top_mean, median, good_frames, jitter_px?, exposure_us?, gain?, rel?}`: how good the burst was (`top_mean`, higher is better; `rel` is it over the median of the folder's bursts of the same exposure and gain, once three are measured). Notes files, `.ready` markers and the thumbnail cache are not listed",
+        "description": "one folder of the drive (`\"\"` is the top): `{path, entries:[{name, path, dir, type, size, files, capped, modified, stack?, from?, seeing?}], empty_days}` (`empty_days`: the dated folders of the top that hold no file; they are left out of the list, #513). `type` is `day`, `stacks`, `logs`, `hdr`, `prominence`, `lane`, `folder`, `recording`, `stack`, `fits`, `image`, `notes` or `file`. For a folder `size` and `files` are totals below it (`capped` when counting stopped early). `stack` (on a recording) and `from` (on a stack) link the two from `stacks/manifest.json`. `seeing` (on a recording whose frames the stacker has looked at, ADR 0050) is `{version, frames, top_percent, top_mean, median, good_frames, jitter_px?, exposure_us?, gain?, rel?}`: how good the burst was (`top_mean`, higher is better; `rel` is it over the median of the folder's bursts of the same exposure and gain, once three are measured). Notes files, `.ready` markers and the thumbnail cache are not listed",
         "operationId": "get_api_files_list",
         "responses": {
           "200": {
@@ -8725,6 +8802,50 @@
           "read"
         ],
         "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/files/remove-empty": {
+      "post": {
+        "description": "Body `{\"confirm\":true}`: removes the dated day folders that hold nothing but empty folders (never one with a file, never `stacks`, `logs` or `calibration`); refused (409) while recording. Answers `{removed, names}`",
+        "operationId": "post_api_files_remove_empty",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Files: remove the day folders that hold no file",
+        "tags": [
+          "destructive"
+        ],
+        "x-safety": "destructive",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

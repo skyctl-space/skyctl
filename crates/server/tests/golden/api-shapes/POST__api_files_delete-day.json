@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "POST /api/files/delete-day with a body of keys []",
+  "route": "POST /api/files/delete-day",
+  "shape": "string",
+  "status": 422
+}

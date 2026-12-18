@@ -31,6 +31,16 @@ Everything below was built and tested on the simulators; each item needs the rea
 - [ ] **The first real trial of any Go to speed, only after the format is confirmed:** with a hand on the power switch, the mount at a safe position (a few degrees from home, the counterweight shaft down), the tube removed or at least the counterweight-down half clear of everything; a Go to a target 5 degrees away at a LOW speed first; watch `/api/debug/mount` for the `:Xn04` sent and the counts after 1 s, 2 s and at the stop. Cut the power at the first sign that the mount does not stop at the target. Do not try a higher speed after a surprise.
 - [ ] A Go to and Send home on 0.27.0-equivalent behaviour (speed field 0) on a real Wave 150i with the same precautions: the line sent is `:X104` + the target + sixteen zeros, and the mount stops at the target.
 
+## Delete a day folder (issue #513)
+
+Built and tested on simulators and temporary folders only.
+
+- [ ] On a real exFAT drive (and, if there is one, an ext4 and a FAT32 stick): Files > top > a day folder with a few recordings > **Delete folder…** shows the right number of files and size (compare with the drive's own count) and the right number of recordings not stacked yet (stack one, the count drops by one); **Keep** deletes nothing; **Delete N files** removes the folder and the free space on the drive grows by about the size shown
+- [ ] Today's folder (the Pi's local date; also just after midnight, when the date changes): the confirmation shows the extra warning and the button names today's folder; yesterday's shows neither
+- [ ] While a recording runs (and while the stacker works after a burst): the same button says why not, and nothing is removed; after Stop and the stacker idle it works
+- [ ] A day folder emptied by hand (or a drive with leftover empty dated folders) is not listed; **Remove N empty folders** removes them; a folder with only a `.thumbs` or a stray file stays listed
+- [ ] After a drive was pulled without ejecting (read-only): the deletion fails with an error and the folder is not half-gone silently
+
 ## ZWO AM3 guide move that does not end (2026-12-15, PR #546)
 
 - [ ] Watch the journal for `guide_pulse_stuck` in a session: does the second stop series end the move (`ended_by`), and is the fourth digit after `GM` in `:GU#` really the guide flag?
