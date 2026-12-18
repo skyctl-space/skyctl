@@ -451,6 +451,7 @@ impl Engine {
             .filter(|r| self.sun.expected_radius.is_some_and(|e| (r / e - 1.0).abs() <= 0.05));
         let t = match mode.as_str() {
             "sun_disc" => Tracker::sun_disc(f),
+            "limb" if self.profile == Profile::Moon => Tracker::limb_near(f, radius.or(self.moon_measured_radius()).or(self.sun.expected_radius), self.sun.expected_radius, super::sun::MOON_RADIUS_TOLERANCE),
             "limb" => Tracker::limb(f, radius.or(disc).or(self.sun.measured_radius).or(self.sun.expected_radius)),
             "planet" => Tracker::planet(f),
             "anchor" => Tracker::anchor(f, Vec2::new(x.ok_or("anchor needs x,y")?, y.ok_or("anchor needs x,y")?)),

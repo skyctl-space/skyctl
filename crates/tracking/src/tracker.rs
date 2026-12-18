@@ -417,6 +417,17 @@ impl Tracker {
         Ok(Tracker { state: State::Limb { pos: fit.pos, radius: fit.radius } })
     }
 
+    /// Like `limb`, for the Moon: a short arc fitted with a free radius can drift far (6607 px where the optics said 4950, 2026-12-17, and the
+    /// centre with it). When the fitted radius is more than `max_dev` (a fraction) away from the optics' radius, the radius is the optics' and
+    /// only the centre is fitted.
+    pub fn limb_near(frame: &Frame, known_radius: Option<f64>, optics_radius: Option<f64>, max_dev: f64) -> Result<Tracker, TrackError> {
+        let t = Tracker::limb(frame, known_radius)?;
+        let (Some(opt), State::Limb { pos, radius }) = (optics_radius.filter(|r| *r > 0.0), &t.state) else { return Ok(t) };
+        if (*radius / opt - 1.0).abs() <= max_dev { return Ok(t); }
+        let (c, _) = fit_limb(frame, Some(*pos), Some(opt)).ok_or(TrackError::NoLimb)?;
+        Ok(Tracker { state: State::Limb { pos: c, radius: opt } })
+    }
+
     /// Tracks a planet: the centroid of the brightest small blob on a dark sky (see `locate_planet`). For a disc a few tens of
     /// pixels across, which has no limb worth fitting.
     pub fn planet(frame: &Frame) -> Result<Tracker, TrackError> {
@@ -1068,6 +1079,18 @@ mod tests {
             }
         }
         Frame::new(w, h, PixelFormat::Mono8, d)
+    }
+
+    #[test]
+    fn a_moon_limb_arc_is_held_to_the_optics_radius_when_the_free_fit_drifts() {
+        // a short arc of a big disc (r 2000, centre off the left of the frame); the optics say 1800: the free fit's radius is not trusted
+        let f = disc_frame(-1500.0, 240.0, 2000.0);
+        let t = Tracker::limb_near(&f, None, Some(1800.0), 0.05).unwrap();
+        assert_eq!(t.position().radius, Some(1800.0));
+        // within 5 percent the fit stands
+        let free = Tracker::limb(&f, None).unwrap().position().radius.unwrap();
+        let t = Tracker::limb_near(&f, None, Some(free * 1.02), 0.05).unwrap();
+        assert_eq!(t.position().radius, Some(free), "free fit {free}");
     }
 
     /// A planet: a limb-darkened disc of radius `r` with soft edge, a 3 px moon nearby and noise, on a 16-bit sky.
