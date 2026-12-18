@@ -225,6 +225,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/calibration/plan", put(calibration_plan))
         .route("/api/calibration/masters", post(calibration_masters))
         .route("/api/guiding/params", put(guide_params))
+        .route("/api/guiding/aggressiveness", put(guide_aggressiveness))
         .route("/api/coronagraph", put(coronagraph))
         .route("/api/mount/autoflip", put(mount_autoflip))
         .route("/api/mount/flip-rotation", put(mount_flip_rotation))
@@ -1086,6 +1087,27 @@ async fn datasheet(State(st): State<AppState>, axum::extract::Path(kind): axum::
 struct GuideParamsBody { window_s: f64, deadband_px: f64, gain: f64, speed: f64, fast_speed: f64, fast_above_px: f64, pause_while_recording: Option<bool> }
 async fn guide_params(s: State<AppState>, Json(b): Json<GuideParamsBody>) -> Res {
     run(s, Command::SetGuideParams { window_s: b.window_s, deadband_px: b.deadband_px, gain: b.gain, speed: b.speed, fast_speed: b.fast_speed, fast_above_px: b.fast_above_px, pause_while_recording: b.pause_while_recording }).await
+}
+
+/// The Aggressiveness slider (0 gentle ... 100 firm): the window, dead band, gain and fast threshold from one number, by the mapping in
+/// `skyctl_tracking::aggressiveness` (the Moon profile has its own, whose firm end is the Moon's preset). The speeds and the pause switch are kept.
+/// A running guider takes the numbers at its next judgement. Answers with what was set.
+#[derive(Deserialize)]
+struct AggressivenessBody { level: f64 }
+async fn guide_aggressiveness(s: State<AppState>, Json(b): Json<AggressivenessBody>) -> Res {
+    use skyctl_tracking::aggressiveness::{tuning, Baseline};
+    if !(0.0..=100.0).contains(&b.level) {
+        return (StatusCode::BAD_REQUEST, Json(error_body("level must be between 0 and 100"))).into_response();
+    }
+    let st = s.engine.status.borrow().clone();
+    let baseline = if st.profile == "moon" { Baseline::Moon } else { Baseline::Standard };
+    let t = tuning(b.level, baseline);
+    let cur = &st.guide_params;
+    let res = s.engine.call(Command::SetGuideParams { window_s: t.window_s, deadband_px: t.deadband_px, gain: t.gain, speed: cur.speed, fast_speed: cur.fast_speed, fast_above_px: t.fast_above_px, pause_while_recording: None }).await;
+    match res {
+        Ok(_) => Json(json!({ "level": b.level, "baseline": if baseline == Baseline::Moon { "moon" } else { "standard" }, "window_s": t.window_s, "deadband_px": t.deadband_px, "gain": t.gain, "fast_above_px": t.fast_above_px })).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(error_body(&e))).into_response(),
+    }
 }
 
 #[derive(Deserialize)]

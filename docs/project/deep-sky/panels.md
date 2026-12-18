@@ -69,3 +69,7 @@ A registered placeholder says *Coming soon* on screen. **Status below is what is
 | Remote seat states (stills, lost, while you were away) | the shell | `Remote-Seat`, `Remote-Lost`, `Remote-Away` | not set | not started |
 | Workspace toolbars (Plan, Sequence) | the shell | `WS-Plan`, `SQ-Edit` | 0.1 | coming soon |
 | Status bar, top bar, rail, bottom bar | the shell | `DN-B-Tiered-Main`, `Shell-Phone` | 0.1 | on simulators (no run sentence, latency or drag docking) |
+
+## Hook: the Aggressiveness setting for the deep-sky Guiding panel (2026-12-17)
+
+`ds.guiding` is still *Coming soon*, so it has no control for this yet. The solar and planetary Track tab has one slider, **Aggressiveness** (gentle to firm), over the guider's window, dead band, gain and fast threshold: `PUT /api/guiding/aggressiveness` with `{"level": 0..100}`, one mapping in `crates/tracking/src/aggressiveness.rs` ([track guide](../../guide/track.md#aggressiveness)). The multistar guider will have its own numbers (its aggression, its minimum move, its star-selection noise); when it exists, give it a `Baseline` in that file and the same route, and put the same slider (component `web/src/components/Aggressiveness.tsx`) in the panel, greyed with its reason where the algorithm has no such numbers. Ask the owner before drawing it into the panel's mockups.

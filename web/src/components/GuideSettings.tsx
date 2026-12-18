@@ -18,7 +18,7 @@ function Num({ label, hint, value, min, max, step, unit, onChange }: { label: st
   )
 }
 
-/** Guiding tuning. The defaults correct slow drift only; seeing is averaged away, not chased. Applies the next time guiding starts. */
+/** Guiding tuning. The defaults correct slow drift only; seeing is averaged away, not chased. Applies at once, also while guiding. */
 export function GuideSettings({ status }: { status: Status | null }) {
   const cur = status?.guide_params
   const [p, setP] = useState<P | null>(cur ?? null)

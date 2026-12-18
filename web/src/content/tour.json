@@ -300,7 +300,7 @@
         {
           "id": "hold",
           "title": "Hold position",
-          "text": "Now the app corrects slow drift only. It averages out the [[seeing]] and does not chase it ([[guiding]]).",
+          "text": "Now the app corrects slow drift only. It averages out the [[seeing]] and does not chase it ([[guiding]]). In wind, slide [[aggressiveness|Aggressiveness]] towards Gentle.",
           "target": "[data-tour='hold']",
           "tab": "track",
           "needs": "tracking is running"
