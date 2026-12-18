@@ -36,6 +36,7 @@ fn mime(name: &str) -> &'static str {
         "wasm" => "application/wasm",
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "ttf" => "font/ttf",
+        "webp" => "image/webp",
         // `sky-view.d.ts`, the licence texts (LICENSE has no extension) and the notices are text
         _ => "text/plain; charset=utf-8",
     }
@@ -97,7 +98,7 @@ async fn serve_pack(st: &AppState, parts: &[&str]) -> Response {
     let Ok(bytes) = tokio::fs::read(&path).await else { return not_found() };
     let mut res = bytes.into_response();
     let h = res.headers_mut();
-    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(if rel.ends_with(".json") { "application/json" } else if rel.starts_with("licenses/") { "text/plain; charset=utf-8" } else { "application/octet-stream" }));
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(if rel.ends_with(".json") { "application/json" } else if rel.ends_with(".webp") { "image/webp" } else if rel.starts_with("licenses/") { "text/plain; charset=utf-8" } else { "application/octet-stream" }));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
     res
 }
@@ -122,6 +123,7 @@ mod tests {
         assert_eq!(mime("sky-view.js"), "text/javascript; charset=utf-8");
         assert_eq!(mime("skyview_wasm.js"), "text/javascript; charset=utf-8");
         assert_eq!(mime("DejaVuSansMono.ttf"), "font/ttf");
+        assert_eq!(mime("moon.webp"), "image/webp");
         assert_eq!(mime("LICENSE"), "text/plain; charset=utf-8");
         assert_eq!(mime("sky-view.d.ts"), "text/plain; charset=utf-8");
     }
