@@ -3017,7 +3017,7 @@
             ]
           },
           "phase": {
-            "description": "\"running\", \"done\", \"stopped\" (by you) or \"failed\".",
+            "description": "\"running\", \"done\", \"stopped\" (by you), \"ended\" (by its own limit: dawn or the target too low) or \"failed\".",
             "type": "string"
           },
           "round": {
@@ -3307,6 +3307,83 @@
         "required": [
           "bundled",
           "loaded"
+        ],
+        "type": "object"
+      },
+      "RecentreStatus": {
+        "description": "What the page reads (`status.recentre`).",
+        "properties": {
+          "ended_unix": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max_rounds": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "object_id": {
+            "type": "string"
+          },
+          "offsets_arcmin": {
+            "description": "The offset of each solve so far, arcminutes: how far the picture's centre was from where the mount said.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "phase": {
+            "description": "\"running\", \"done\" (centred), \"stopped\" (by you) or \"failed\".",
+            "type": "string"
+          },
+          "round": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "stage": {
+            "description": "What it is doing: \"goto\", \"exposing\", \"solving\" or \"syncing\" (while running).",
+            "type": "string"
+          },
+          "started_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "tolerance_arcmin": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "max_rounds",
+          "message",
+          "object_id",
+          "offsets_arcmin",
+          "phase",
+          "round",
+          "stage",
+          "started_unix",
+          "tolerance_arcmin"
         ],
         "type": "object"
       },
@@ -4442,6 +4519,17 @@
               }
             ],
             "description": "The QHY SDK (libqhyccd) as the About block acknowledges it (ADR 0055): its version (the loaded library's, else the packaged one) and whether it is the bundled copy."
+          },
+          "recentre": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecentreStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The re-centre loop on a catalogue object (`POST /api/night/recentre`): where it is and the offsets it measured. Set by the HTTP side."
           },
           "rehearsal": {
             "anyOf": [
@@ -10751,7 +10839,7 @@
         "x-skyctl-role": "device"
       },
       "post": {
-        "description": "Body `{name?, steps: [{filter?, frames, exposure_s?, gain?}], rounds?, format?, on_full?, home_when_done?}` (at most 12 steps, 100 rounds, 100000 frames a step, an exposure up to 3600 s). The steps are taken one after the other through the engine's own sequence command (the wheel is read back before the first frame; the format is `fits` unless said), `rounds` times (L R G B, L R G B: a cloud then costs every filter a little). A folder per step is named `<name>_<filter>`. Answers at once with `{steps_total, frames_total, rounds}`; the progress is `status.filter_plan` (`phase` running, done, stopped or failed; `step`, `filter`, `frames_done`, `frames_total`). `409` while a plan or a recording runs. A restart of the server forgets the plan: the engine resumes the step that was cut off and the next ones are not started.",
+        "description": "Body `{name?, steps: [{filter?, frames, exposure_s?, gain?}], rounds?, format?, on_full?, home_when_done?}` (at most 12 steps, 100 rounds, 100000 frames a step, an exposure up to 3600 s). The steps are taken one after the other through the engine's own sequence command (the wheel is read back before the first frame; the format is `fits` unless said), `rounds` times (L R G B, L R G B: a cloud then costs every filter a little). A folder per step is named `<name>_<filter>`. Answers at once with `{steps_total, frames_total, rounds}`; the progress is `status.filter_plan` (`phase` running, done, stopped or failed; `step`, `filter`, `frames_done`, `frames_total`). The night's own limits: `end_when_sun_above_deg` (-30 to 0; -12 ends at the end of astronomical twilight; needs the site), `end_when_below_deg` (0 to 80, read from the mount's position; needs the site and a mount that reads) end the plan by itself (`phase` `ended`, the frames taken are kept, the step is stopped like a recording) and `then` (`none`, `home`, `park`) says where the mount goes after the plan is done or ended; never after Stop or a failure. A plan whose limit is already met is refused at the start. `409` while a plan or a recording runs. A restart of the server forgets the plan: the engine resumes the step that was cut off and the next ones are not started.",
         "operationId": "post_api_night_plan",
         "requestBody": {
           "content": {
@@ -10829,6 +10917,125 @@
           }
         },
         "summary": "Ends the filter plan and the step it is in; the frames taken are kept.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/recentre": {
+      "get": {
+        "description": "The same object as `status.recentre`.",
+        "operationId": "get_api_night_recentre",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The re-centre loop as the status carries it (null before the first).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body `{object_id, confirm: true, tolerance_arcmin?, max_rounds?, exposure_s?, allow_unsynced_clock?}`. `object_id` is a `dso:`, `star:` or `user:` id (a body is refused). It MOVES the mount: `confirm` is required. The loop is what a person does by hand: the server's own Go to (so the Sun guard and the limits of ADR 0070 hold; the loop never carries a near-Sun override), a still exposure, a plate solve, and when the offset between the solved centre and where the mount points is above `tolerance_arcmin` (default 2, 0.2 to 60) it syncs the mount to the solution and goes to the object again, up to `max_rounds` solves (default 4, at most 8). The camera must be in Still mode; `exposure_s` sets the exposure first. Answers at once; the progress is `status.recentre` (`phase` running, done, stopped or failed; `stage` goto, exposing, solving or syncing; `round`; `offsets_arcmin`, one per solve). `409` while a loop, a plan or a recording runs. A sync changes the mount's own model: only use it with a solver that works (the plate solve is unverified on real stars, issue 225).",
+        "operationId": "post_api_night_recentre",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Go to a catalogue object, solve, sync and Go to again until the picture is centred.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/recentre/stop": {
+      "post": {
+        "description": "`409` when no loop runs. Does not undo a sync that was already made.",
+        "operationId": "post_api_night_recentre_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Ends the re-centre loop and stops the Go to or the solve it is waiting for.",
         "tags": [
           "session"
         ],
@@ -13874,7 +14081,7 @@
     },
     "/sky/{rest}": {
       "get": {
-        "description": "Static files of the package (`/opt/skyctl/sky/skyview/<version>/`, pinned by sha256 in `vendor/skyview-manifest.json`): `skyview_wasm_bg.wasm` (`application/wasm`), `skyview_wasm.js`, `sky-view.js`, `sky-view.d.ts`, `DejaVuSansMono.ttf` and the licence texts. The version is in the path, so a file is served with `Cache-Control: public, max-age=31536000, immutable`; `X-Content-Type-Options: nosniff` and the page's Content-Security-Policy are on every answer. `/sky/pack/<pack_version>/<file>` (and `.../licenses/<file>`) is the data pack the box reads for its own sky routes, served to the map: only the version the pack's `manifest.json` names and only a file it lists (or the manifest) are answered, with the same caching and headers. Nothing else is served under `/sky/`: any other path, an unknown version, a name with a dot at the front or a slash, a link or a folder is `404`. Not JSON.",
+        "description": "Static files of the package (`/opt/skyctl/sky/skyview/<version>/`, pinned by sha256 in `vendor/skyview-manifest.json`): `skyview_wasm_bg.wasm` (`application/wasm`), `skyview_wasm.js`, `sky-view.js`, `sky-view.d.ts`, `DejaVuSansMono.ttf` and the licence texts. The version is in the path, so a file is served with `Cache-Control: public, max-age=31536000, immutable`; `X-Content-Type-Options: nosniff` and the page's Content-Security-Policy are on every answer. `/sky/pack/<pack_version>/<file>` (and `.../licenses/<file>`) is the data pack the box reads for its own sky routes, served to the map: only the version the pack's `manifest.json` names and only a file it lists (or the manifest) are answered, with the same caching and headers. `/sky/colour/<version>/Norder<n>/Dir<n>/Npix<n>.webp` (`image/webp`), `manifest.json`, `properties` and the data licence are the DSS2 colour tiles of the package (`/opt/skyctl/sky/colour/<version>/`, pinned by sha256 in `vendor/sky-colour-manifest.json`; a package built without them answers `404`; the box never downloads a tile). Nothing else is served under `/sky/`: any other path, an unknown version, a name with a dot at the front or a slash, a link or a folder is `404`. Not JSON.",
         "operationId": "get_sky_rest",
         "parameters": [
           {
@@ -13906,7 +14113,7 @@
             "description": "Refused: the reason is in `error`."
           }
         },
-        "summary": "The map's files, read-only: /sky/skyview/<version>/<file> and /sky/pack/<pack_version>/<file>.",
+        "summary": "The map's files, read-only: /sky/skyview/<version>/<file>, /sky/pack/<pack_version>/<file> and /sky/colour/<version>/<tile>.",
         "tags": [
           "read"
         ],

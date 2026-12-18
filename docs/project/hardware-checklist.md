@@ -354,6 +354,23 @@ Run on the simulated camera and wheel (a plan of two filters, a stop, a filter t
 - [ ] A wheel that does not arrive (unplug it between two steps): the plan ends `failed` with the engine's reason and nothing keeps taking frames.
 - [ ] A restart of the server in the middle of a plan: the engine resumes the cut step (ADR 0032), the steps after it are NOT started (the plan is forgotten): write down what the screen shows.
 
+### 13. Re-centre on an object (`/api/night/recentre`; simulators only)
+
+Run on the simulated mount and camera, with a simulated sky that points a little off for the first picture. Not run on a real mount or on real stars; it depends on a plate solve that has not been verified on a star field (#225).
+
+- [ ] On a clear night, Still mode, a bright deep-sky object: press *Centre on ...*; write down the list of offsets (`status.recentre.offsets_arcmin`) and how many solves it needed. Expect the first (the Go to's own miss) to be the largest.
+- [ ] After the loop, the mount's position is the object's (`status.mount.pointing`) and the object is in the middle of the next exposure.
+- [ ] The sync is the right one: on the AM3 and the HAE69C a sync changes the mount's model (the pointing offsets are forgotten, ADR of #612); does a second Go to to another object land closer, or further?
+- [ ] A sync across the meridian: the engine refuses it when the mount tracked across since its last Go to; write down what the loop says.
+- [ ] Stop in the middle of a Go to: the mount stops (HAE69C stop confirmation applies) and `phase` is `stopped`.
+
+### 14. A night that ends by itself (`end_when_sun_above_deg`, `end_when_below_deg`, `then`; simulators only)
+
+- [ ] A real night with *End at dawn*: the run ends when the Sun is 12 degrees below the horizon on the way up, within a minute of the time an almanac gives; the last file is complete and the mount goes where *When it ends by itself* says.
+- [ ] *End when the target is low* with the target going down behind trees or the horizon: the altitude the mount reports matches what the sky app says, within a degree.
+- [ ] *Park* after the end on the AM3 and the HAE69C (ADR 0074): tracking is off afterwards.
+- [ ] A mount that stops answering for some seconds in the middle of a run does not end it (the reading is simply missing).
+
 ## Measurements wanted for 1.0 (field day; [#90](https://github.com/skyctl-space/skyctl/issues/90), [#227](https://github.com/skyctl-space/skyctl/issues/227))
 
 - [ ] **The stacker while the camera streams ([#90](https://github.com/skyctl-space/skyctl/issues/90)).** On a Pi 5, stack the same 100-frame burst twice: once with the camera closed and once with it open and streaming at full rate. Use `scripts/analysis/stack_telemetry.py` for both and keep the output. Earlier numbers (a 1944x1472 burst): about 5 s closed against 7.2 to 7.9 s streaming, with the stacker pinned to cores 2 and 3 and the recorder to cores 0 and 1. Try the ideas in the issue one at a time: memory-bandwidth contention (compare with a smaller frame), the camera and the drive both interrupting core 0 (move one to another core and read `/proc/interrupts` before and after), and the stacker's cache use. Pass: the cause is named with a number (the time of each run, the cores' load, the interrupts' split) and a change that brings the streaming run close to the closed one, or a written reason that it cannot. Fail: a change made without the telemetry to show it helped.

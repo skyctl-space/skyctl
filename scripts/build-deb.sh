@@ -133,6 +133,32 @@ else
   exit 1
 fi
 
+# The DSS2 colour tiles of the map (an 86 MB archive: the package grows by about that much): pinned by sha256 in vendor/sky-colour-manifest.json, fetched and
+# verified by scripts/fetch-sky-colour.sh, staged as <version>/ (it ends up in /opt/skyctl/sky/colour/<version>/, served read-only at /sky/colour/<version>/).
+# A box without them draws the pack's own all-sky picture. Exit 3 (release not reachable) is tolerated only with SKYCTL_SKY_COLOUR_OPTIONAL (CI sets it
+# for pull requests), and SKYCTL_SKY_COLOUR=0 leaves them out on purpose (a small local build).
+COLOUR_STAGE="${CARGO_TARGET_DIR:-target}/$TARGET/release/sky-colour"
+rm -rf "$COLOUR_STAGE"; mkdir -p "$COLOUR_STAGE"
+if [ "${SKYCTL_SKY_COLOUR:-1}" = 0 ]; then
+  echo "This package was built without the colour tiles (SKYCTL_SKY_COLOUR=0)." > "$COLOUR_STAGE/NOT-BUNDLED.txt"
+else
+  set +e
+  COLOUR_DIR=$(scripts/fetch-sky-colour.sh)
+  COLOUR_FETCH=$?
+  set -e
+  if [ "$COLOUR_FETCH" = 0 ]; then
+    COLOUR_VERSION=$(basename "$COLOUR_DIR")
+    mkdir -p "$COLOUR_STAGE/$COLOUR_VERSION"
+    (cd "$COLOUR_DIR" && tar -cf - --exclude=.pinned .) | (cd "$COLOUR_STAGE/$COLOUR_VERSION" && tar -xf -)
+  elif [ "$COLOUR_FETCH" = 3 ] && [ -n "${SKYCTL_SKY_COLOUR_OPTIONAL:-}" ]; then
+    echo "WARNING: building WITHOUT the colour tiles (SKYCTL_SKY_COLOUR_OPTIONAL)" >&2
+    echo "This package was built without the colour tiles (their release could not be reached)." > "$COLOUR_STAGE/NOT-BUNDLED.txt"
+  else
+    echo "the colour tiles could not be fetched or verified (exit $COLOUR_FETCH): see scripts/fetch-sky-colour.sh" >&2
+    exit 1
+  fi
+fi
+
 mkdir -p dist
 # A local build without --version must sort ABOVE the released version it is based on (dpkg: 0.2.6 < 0.2.6+dev...
 # < 0.2.7), so it can be installed over it (a plain `apt install ./x.deb`) and the next release still upgrades it.

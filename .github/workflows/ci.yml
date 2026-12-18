@@ -395,6 +395,11 @@ jobs:
         with:
           path: vendor/.cache/skyview
           key: skyview-${{ hashFiles('vendor/skyview-manifest.json') }}
+      - name: Sky colour tiles (cache keyed on the manifest)
+        uses: actions/cache@v4
+        with:
+          path: vendor/.cache/sky-colour
+          key: sky-colour-${{ hashFiles('vendor/sky-colour-manifest.json') }}
       - name: Build package
         env:
           # a pull request may build without the libraries while the vendor release does not exist yet; main and tags may not
@@ -403,6 +408,8 @@ jobs:
           SKYCTL_SKY_PACK_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
           # the same for the skyview component when its release cannot be reached (exit 3); main and tags need it
           SKYCTL_SKYVIEW_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # and the colour tiles (an 86 MB asset)
+          SKYCTL_SKY_COLOUR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh
       - name: The package carries ZWO's arm64 libraries and their licence
         run: |
@@ -464,6 +471,11 @@ jobs:
         with:
           path: vendor/.cache/skyview
           key: skyview-${{ hashFiles('vendor/skyview-manifest.json') }}
+      - name: Sky colour tiles (cache keyed on the manifest)
+        uses: actions/cache@v4
+        with:
+          path: vendor/.cache/sky-colour
+          key: sky-colour-${{ hashFiles('vendor/sky-colour-manifest.json') }}
       - name: Build package
         env:
           # a pull request may build without the libraries while the vendor release does not exist yet; main and tags may not
@@ -472,6 +484,8 @@ jobs:
           SKYCTL_SKY_PACK_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
           # the same for the skyview component when its release cannot be reached (exit 3); main and tags need it
           SKYCTL_SKYVIEW_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # and the colour tiles (an 86 MB asset)
+          SKYCTL_SKY_COLOUR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh --arch amd64
       - uses: actions/upload-artifact@v4
         with:

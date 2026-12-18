@@ -26,6 +26,55 @@ pub fn default_dirs(state_dir: &std::path::Path) -> Vec<PathBuf> {
     v
 }
 
+/// The folders a colour tile version's folder is looked for in: `SKYCTL_SKY_COLOUR_DIR` (a local build, tests), the package's folder, then `sky/colour` in the state folder.
+pub fn colour_dirs(state_dir: &std::path::Path) -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    if let Some(d) = std::env::var_os("SKYCTL_SKY_COLOUR_DIR").filter(|d| !d.is_empty()) {
+        v.push(PathBuf::from(d));
+    }
+    v.push(PathBuf::from("/opt/skyctl/sky/colour"));
+    v.push(state_dir.join("sky").join("colour"));
+    v
+}
+
+/// `n` is `<prefix><digits>` with at most `max` digits (no sign, no leading zero unless it is `0`).
+fn numbered(n: &str, prefix: &str, max: usize) -> bool {
+    n.strip_prefix(prefix).is_some_and(|d| !d.is_empty() && d.len() <= max && d.bytes().all(|b| b.is_ascii_digit()) && (d == "0" || !d.starts_with('0')))
+}
+
+/// What the colour folder holds that a person's browser may ask for: the tiles `Norder<n>/Dir<n>/Npix<n>.webp` (HiPS layout), the folder's `manifest.json`
+/// and `properties`, and its data licence. Anything else is `404` (the unpacked archive is checked as a whole by sha256 when the package is built).
+fn colour_path(parts: &[&str]) -> Option<(String, &'static str)> {
+    match parts {
+        ["manifest.json"] => Some(("manifest.json".into(), "application/json")),
+        ["properties"] => Some(("properties".into(), "text/plain; charset=utf-8")),
+        ["LICENSE-DATA-sky-DSS2-colour.txt"] => Some(("LICENSE-DATA-sky-DSS2-colour.txt".into(), "text/plain; charset=utf-8")),
+        [o, d, f] if numbered(o, "Norder", 2) && numbered(d, "Dir", 8) && f.strip_suffix(".webp").is_some_and(|n| numbered(n, "Npix", 9)) => Some((format!("{o}/{d}/{f}"), "image/webp")),
+        _ => None,
+    }
+}
+
+async fn serve_colour(st: &AppState, parts: &[&str]) -> Response {
+    let Some((version, rest)) = parts.split_first() else { return not_found() };
+    if !plain(version) {
+        return not_found();
+    }
+    let Some((rel, ctype)) = colour_path(rest) else { return not_found() };
+    for dir in &st.opts.colour_dirs {
+        let path = dir.join(version).join(&rel);
+        if !tokio::fs::symlink_metadata(&path).await.map(|m| m.is_file()).unwrap_or(false) {
+            continue;
+        }
+        let Ok(bytes) = tokio::fs::read(&path).await else { continue };
+        let mut res = bytes.into_response();
+        let h = res.headers_mut();
+        h.insert(header::CONTENT_TYPE, HeaderValue::from_static(ctype));
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+        return res;
+    }
+    not_found()
+}
+
 /// A name the route accepts: letters, digits and `. _ + -`, no leading dot (so never `.` or `..`), at most 100 characters.
 fn plain(name: &str) -> bool {
     !name.is_empty() && name.len() <= 100 && !name.starts_with('.') && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'+' | b'-'))
@@ -51,6 +100,9 @@ pub async fn serve(State(st): State<AppState>, Path(rest): Path<String>) -> Resp
     let parts: Vec<&str> = rest.split('/').collect();
     if parts.first() == Some(&"pack") {
         return serve_pack(&st, &parts[1..]).await;
+    }
+    if parts.first() == Some(&"colour") {
+        return serve_colour(&st, &parts[1..]).await;
     }
     let [kind, version, file] = parts.as_slice() else { return not_found() };
     if *kind != "skyview" || !plain(version) || !plain(file) {
@@ -240,6 +292,35 @@ mod route_tests {
         assert_eq!(get(&app, "/sky/pack/2026.12.1/manifest.json").await.1[header::CONTENT_TYPE], "application/json");
         assert_eq!(get(&app, "/sky/pack/2026.12.1/licenses/L.txt").await.0, StatusCode::OK);
         for path in ["/sky/pack/2026.12.1/unlisted.bin", "/sky/pack/2099.1.1/stars-L0.svs", "/sky/pack/2026.12.1/../manifest.json", "/sky/pack/2026.12.1/licenses/../stars-L0.svs", "/sky/pack/2026.12.1/a/b/c", "/sky/pack/2026.12.1", "/sky/pack/", "/sky/pack/2026.12.1/nope.svs"] {
+            assert_eq!(get(&app, path).await.0, StatusCode::NOT_FOUND, "{path}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn colour_tiles_are_served_by_their_layout_only() {
+        let dir = std::env::temp_dir().join(format!("skyctl-colour-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let col = dir.join("col").join("0.1.0");
+        std::fs::create_dir_all(col.join("Norder3").join("Dir0")).unwrap();
+        std::fs::write(col.join("Norder3").join("Dir0").join("Npix7.webp"), b"RIFFwebp").unwrap();
+        std::fs::write(col.join("manifest.json"), b"{}").unwrap();
+        std::fs::write(col.join("Norder3").join("Dir0").join("notes.txt"), b"no").unwrap();
+        std::fs::write(col.join(".pinned"), b"hash").unwrap();
+        std::fs::write(dir.join("secret.txt"), b"not for the web").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.join("secret.txt"), col.join("Norder3").join("Dir0").join("Npix8.webp")).unwrap();
+        std::fs::create_dir_all(dir.join("web")).unwrap();
+        let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let opts = Options { colour_dirs: vec![dir.join("missing"), dir.join("col")], ..Default::default() };
+        let app = router(AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.join("web"));
+        let (s, h, b) = get(&app, "/sky/colour/0.1.0/Norder3/Dir0/Npix7.webp").await;
+        assert_eq!((s, h[header::CONTENT_TYPE].to_str().unwrap(), b), (StatusCode::OK, "image/webp", b"RIFFwebp".to_vec()));
+        assert_eq!(h[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
+        assert_eq!(get(&app, "/sky/colour/0.1.0/manifest.json").await.1[header::CONTENT_TYPE], "application/json");
+        for path in ["/sky/colour/0.1.0/Norder3/Dir0/Npix9.webp", "/sky/colour/0.9.9/Norder3/Dir0/Npix7.webp", "/sky/colour/0.1.0/Norder3/Dir0/notes.txt", "/sky/colour/0.1.0/.pinned",
+            "/sky/colour/0.1.0/Norder3/Dir0/Npix8.webp", "/sky/colour/0.1.0/Norder03/Dir0/Npix7.webp", "/sky/colour/0.1.0/Norder3/Dir0/../../../secret.txt", "/sky/colour/0.1.0/Norder3/Dir0", "/sky/colour/0.1.0", "/sky/colour/", "/sky/colour"] {
             assert_eq!(get(&app, path).await.0, StatusCode::NOT_FOUND, "{path}");
         }
         let _ = std::fs::remove_dir_all(&dir);
