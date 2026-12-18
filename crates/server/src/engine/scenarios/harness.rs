@@ -494,6 +494,10 @@ impl Scn {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         prepare(&dir);
+        // On macOS a path under /Volumes is a drive (`read_mounts`), and a drive's folder must exist: with TMPDIR on an external disk the data folder is
+        // made here (tests only; the server's own checks are unchanged). An internal temp folder stays as it was.
+        #[cfg(not(target_os = "linux"))]
+        if dir.starts_with("/Volumes") { let _ = std::fs::create_dir_all(dir.join("data")); }
         let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
         let camera = Arc::new(Ledger::default());
         CAMERA_LEDGERS.lock().unwrap().get_or_insert_with(HashMap::new).insert(storage.dir(), camera.clone());
