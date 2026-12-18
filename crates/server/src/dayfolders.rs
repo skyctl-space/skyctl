@@ -255,6 +255,12 @@ fn bad(code: StatusCode, e: String) -> Response {
     (code, Json(v)).into_response()
 }
 
+/// The answer of `day-summary`. `is_today`: the folder is the Pi's local date today (ADR 0031), where the next recording goes; it is deletable like any
+/// other (when nothing uses it) but the page warns more strongly. `today` is passed in so that a test never reads the clock.
+pub fn summary_json(name: &str, s: &Summary, today: &str) -> Value {
+    json!({ "name": name, "files": s.files, "size": s.bytes, "recordings": s.recordings, "unstacked": s.unstacked, "masters": s.masters, "is_today": name == today })
+}
+
 #[derive(Deserialize)]
 pub struct DayQuery {
     #[serde(default)]
@@ -280,7 +286,7 @@ pub async fn day_summary(State(st): State<AppState>, Query(q): Query<DayQuery>) 
             if s.links > 0 {
                 return bad(StatusCode::BAD_REQUEST, crate::msg::keyed("files.day_has_link", &[("name", q.path)]));
             }
-            Json(json!({ "name": q.path, "files": s.files, "size": s.bytes, "recordings": s.recordings, "unstacked": s.unstacked, "masters": s.masters })).into_response()
+            Json(summary_json(&q.path, &s, &crate::layout::local_stamp_now().0)).into_response()
         }
         Err(e) => bad(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
@@ -452,6 +458,20 @@ mod tests {
         assert_eq!(key(&InUse { stacking: true, ..Default::default() }), "files.day_busy_stacker");
         // another day's file is not this day's
         assert!(InUse { writing: vec!["2026-12-11/a.ser".into(), "2026-12-100/a.ser".into()], ..Default::default() }.refusal("2026-12-10").is_none());
+    }
+
+    #[test]
+    fn todays_folder_says_so_in_its_summary_and_is_still_deletable_when_idle() {
+        let root = tmp("today");
+        put(&root.join("2026-12-18/a.ser"), 10);
+        put(&root.join("2026-12-17/b.ser"), 10);
+        let s = summarize(&root, "2026-12-18");
+        assert_eq!(summary_json("2026-12-18", &s, "2026-12-18")["is_today"], true);
+        assert_eq!(summary_json("2026-12-17", &summarize(&root, "2026-12-17"), "2026-12-18")["is_today"], false);
+        // nothing is using it: no refusal, and the folder goes
+        assert!(InUse::default().refusal("2026-12-18").is_none());
+        assert_eq!(delete_day(&root, "2026-12-18").unwrap().0, 1);
+        assert!(!root.join("2026-12-18").exists());
     }
 
     #[test]

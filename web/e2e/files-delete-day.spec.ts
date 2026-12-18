@@ -99,3 +99,16 @@ test('stacks, logs and the calibration folder have no delete control; empty fold
   expect(JSON.parse(posts[0])).toEqual({ confirm: true })
   await expect(fm.getByRole('button', { name: /empty folder/ })).toHaveCount(0)
 })
+
+test("today's folder gets an extra warning and a button that names it, and goes like any other", async ({ page }) => {
+  const posts: string[] = []
+  await page.route('**/api/files/day-summary?**', (route) => route.fulfill({ json: { name: '2026-12-10', files: 3, size: 1_200_000_000, recordings: 2, unstacked: 1, masters: 0, is_today: true } }))
+  await page.route('**/api/files/delete-day', (route) => { posts.push(route.request().postData() ?? ''); return route.fulfill({ json: { deleted: '2026-12-10', files: 3, freed: 1_000_000_000 } }) })
+  const fm = await open(page, () => top(['2026-12-10']))
+  await fm.getByRole('button', { name: 'Delete the whole folder 2026-12-10' }).click()
+  const ask = fm.getByRole('alertdialog')
+  await expect(ask.getByTestId('day-today')).toContainText("This is today's folder")
+  await expect(ask.getByTestId('day-unstacked')).toBeVisible()
+  await ask.getByRole('button', { name: "Delete today's folder: 3 files (1.20 GB)" }).click()
+  await expect.poll(() => posts.length).toBe(1)
+})

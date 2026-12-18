@@ -4600,5 +4600,8 @@
   "srv.files.day_not_a_day": "{name} n’est pas un dossier de jour : seuls les dossiers nommés comme 2026-12-10 peuvent être supprimés en entier",
   "srv.files.day_missing": "Le dossier {name} n’est pas sur le disque",
   "srv.files.day_has_link": "Le dossier {name} contient un lien (un raccourci vers un autre endroit) et reste tel quel",
-  "srv.files.day_confirm": "La suppression est définitive : envoyez {\"confirm\": true}"
+  "srv.files.day_confirm": "La suppression est définitive : envoyez {\"confirm\": true}",
+  "filemanager.delete_day_today_warn": "C’est le dossier d’aujourd’hui : le prochain enregistrement irait ici, et son contenu peut venir de cette session. Assurez-vous de votre choix.",
+  "filemanager.delete_day_today_go_one": "Supprimer le dossier d’aujourd’hui : {count} fichier ({size})",
+  "filemanager.delete_day_today_go_other": "Supprimer le dossier d’aujourd’hui : {count} fichiers ({size})"
 }

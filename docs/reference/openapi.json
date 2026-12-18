@@ -8654,7 +8654,7 @@
     },
     "/api/files/day-summary": {
       "get": {
-        "description": "`?path=YYYY-MM-DD`: `{name, files, size, recordings, unstacked, masters}` for the confirmation of deleting a whole day folder. `unstacked` counts raw recordings (`.ser`, not darks or flats) that no manifest line of the stacker names as a source with its stack still on the drive. 400 for anything that is not a plain day folder; 409 (keyed error) while a recording, a plan, a filter plan or the stacker may be using it",
+        "description": "`?path=YYYY-MM-DD`: `{name, files, size, recordings, unstacked, masters, is_today}` for the confirmation of deleting a whole day folder. `unstacked` counts raw recordings (`.ser`, not darks or flats) that no manifest line of the stacker names as a source with its stack still on the drive. 400 for anything that is not a plain day folder; 409 (keyed error) while a recording, a plan, a filter plan or the stacker may be using it",
         "operationId": "get_api_files_day_summary",
         "responses": {
           "200": {

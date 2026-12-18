@@ -37,6 +37,7 @@ Everything below was built and tested on the simulators; each item needs the rea
 Built and tested on simulators and temporary folders only.
 
 - [ ] On a real exFAT drive (and, if there is one, an ext4 and a FAT32 stick): Files > top > a day folder with a few recordings > **Delete folder…** shows the right number of files and size (compare with the drive's own count) and the right number of recordings not stacked yet (stack one, the count drops by one); **Keep** deletes nothing; **Delete N files** removes the folder and the free space on the drive grows by about the size shown
+- [ ] Today's folder (the Pi's local date; also just after midnight, when the date changes): the confirmation shows the extra warning and the button names today's folder; yesterday's shows neither
 - [ ] While a recording runs (and while the stacker works after a burst): the same button says why not, and nothing is removed; after Stop and the stacker idle it works
 - [ ] A day folder emptied by hand (or a drive with leftover empty dated folders) is not listed; **Remove N empty folders** removes them; a folder with only a `.thumbs` or a stray file stays listed
 - [ ] After a drive was pulled without ejecting (read-only): the deletion fails with an error and the folder is not half-gone silently

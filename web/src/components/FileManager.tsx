@@ -60,7 +60,7 @@ function tagChips(entries: { name: string; dir: boolean }[]) {
 
 interface Listing { path: string; entries: Entry[]; /** dated folders of the top that hold no file: not listed (#513) */ empty_days?: number }
 /** What deleting a whole day folder would remove (`GET /api/files/day-summary`). */
-interface DaySummary { name: string; files: number; size: number; recordings: number; unstacked: number; masters: number }
+interface DaySummary { name: string; files: number; size: number; recordings: number; unstacked: number; masters: number; /** the folder is the Pi's local date today */ is_today?: boolean }
 interface Stats {
   width: number; height: number; depth: number; frames: number; frames_present: number; complete: boolean
   fps: number | null; duration_s: number | null; mean_min: number; mean_avg: number; mean_max: number
@@ -573,11 +573,12 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
           <div className="confirm" role="alertdialog" aria-label={tx('filemanager.delete_day_confirm', { name: dayDel.name })}>
             <p className="fm-names">{dayDel.name}</p>
             <p>{tx('filemanager.delete_day_summary', { name: dayDel.name, count: dayDel.files, size: size(dayDel.size) })}</p>
+            {dayDel.is_today && <p className="warn fm-today" data-testid="day-today">{tx('filemanager.delete_day_today_warn')}</p>}
             {dayDel.unstacked > 0 && <p className="warn" data-testid="day-unstacked">{tx('filemanager.delete_day_unstacked', { count: dayDel.unstacked })}</p>}
             {dayDel.masters > 0 && <p className="warn">{tx('filemanager.delete_day_masters', { count: dayDel.masters })}</p>}
             <div className="btnrow tight">
               <button type="button" className="grow" onClick={() => setDayDel(null)}>{tx('filemanager.keep')}</button>
-              <button type="button" className="danger grow" disabled={dayBusy} onClick={delDay}>{tx('filemanager.delete_day_go', { count: dayDel.files, size: size(dayDel.size) })}</button>
+              <button type="button" className="danger grow" disabled={dayBusy} onClick={delDay}>{tx(dayDel.is_today ? 'filemanager.delete_day_today_go' : 'filemanager.delete_day_go', { count: dayDel.files, size: size(dayDel.size) })}</button>
             </div>
           </div>
         )}

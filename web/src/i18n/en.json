@@ -4404,5 +4404,8 @@
   "srv.files.day_not_a_day": "{name} is not a day folder: only folders named like 2026-12-10 can be deleted whole",
   "srv.files.day_missing": "The day folder {name} is not on the drive",
   "srv.files.day_has_link": "The day folder {name} holds a link (a shortcut to somewhere else) and is left as it is",
-  "srv.files.day_confirm": "Deleting is permanent: send {\"confirm\": true}"
+  "srv.files.day_confirm": "Deleting is permanent: send {\"confirm\": true}",
+  "filemanager.delete_day_today_warn": "This is today's folder: the next recording would go here, and what is in it may be from this session. Make sure you mean it.",
+  "filemanager.delete_day_today_go_one": "Delete today's folder: {count} file ({size})",
+  "filemanager.delete_day_today_go_other": "Delete today's folder: {count} files ({size})"
 }

@@ -125,6 +125,7 @@ input:focus-visible, select:focus-visible { box-shadow: var(--focus); }
 .empty { color: var(--muted); border: 2px dashed var(--line); border-radius: var(--radius); padding: 1.25rem; text-align: center; }
 .err { color: var(--bad); font-weight: 600; margin: .4rem 0; }
 .warn { color: var(--warn); font-weight: 600; margin: .6rem 0; font-size: .95rem; }
+.warn.fm-today { border: 1px solid var(--warn); border-radius: 6px; padding: .45rem .6rem; }
 h3, .subhead { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 1.25rem 0 .25rem; }
 
 .sec { margin-bottom: 1.25rem; }

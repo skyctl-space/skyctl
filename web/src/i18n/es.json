@@ -4600,5 +4600,8 @@
   "srv.files.day_not_a_day": "{name} no es una carpeta de día: solo se pueden eliminar enteras las carpetas con nombre como 2026-12-10",
   "srv.files.day_missing": "La carpeta {name} no está en la unidad",
   "srv.files.day_has_link": "La carpeta {name} contiene un enlace (un acceso directo a otro lugar) y se deja como está",
-  "srv.files.day_confirm": "Eliminar es permanente: envíe {\"confirm\": true}"
+  "srv.files.day_confirm": "Eliminar es permanente: envíe {\"confirm\": true}",
+  "filemanager.delete_day_today_warn": "Esta es la carpeta de hoy: la próxima grabación iría aquí y lo que contiene puede ser de esta sesión. Asegúrese de que es lo que quiere.",
+  "filemanager.delete_day_today_go_one": "Eliminar la carpeta de hoy: {count} archivo ({size})",
+  "filemanager.delete_day_today_go_other": "Eliminar la carpeta de hoy: {count} archivos ({size})"
 }
