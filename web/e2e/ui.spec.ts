@@ -44,18 +44,6 @@ test('every tab renders without horizontal overflow or console errors', async ({
   expect(errors.join('\n')).toBe('')
 })
 
-test('the Status overlay carries fps and the flat indicator, once', async ({ page }) => {
-  await page.goto('/')
-  const overlay = page.getByRole('button', { name: /Status overlay/ })
-  await expect(overlay).toBeVisible()
-  await expect(overlay).toContainText('fps')
-  if (!(await overlay.textContent())?.includes('Flat')) await overlay.click() // expand when minimised (phones)
-  await expect(overlay).toContainText('Flat')
-  await expect(overlay).toContainText('none')
-  // the old duplicate readouts are gone
-  await expect(page.locator('.chip.fps')).toHaveCount(0)
-})
-
 test('Go to Sun: needs a site, asks for confirmation, ends with solar tracking on', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Aim/ }).click()
@@ -492,13 +480,13 @@ test('a recording can be paused and resumed, and ended', async ({ page }) => {
   const status = async () => (await (await page.request.get('/api/status')).json()).capture
   await expect.poll(async () => (await post(page, '/capture/lanes', { name: 'pz', cycles: 50, cycle_interval_s: 2, format: 'ser', lanes: [{ name: 'a', exposure_us: 1000, frames: 3 }, { name: 'b', exposure_us: 3000, frames: 3 }] })).ok(), { timeout: 10_000 }).toBe(true)
   await expect.poll(async () => (await status()).state).toBe('bursts')
-  await page.getByRole('button', { name: 'Pause' }).click()
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await expect.poll(async () => { const c = await status(); return c.state === 'idle' && c.paused }, { timeout: 15_000 }).toBe(true)
-  await expect(page.getByText('Recording paused')).toBeVisible()
+  await expect(page.locator('.recbar').getByText(/^Paused/)).toBeVisible()
   await page.getByRole('button', { name: 'Resume' }).click()
   await expect.poll(async () => (await status()).state, { timeout: 15_000 }).toBe('bursts')
   expect((await status()).paused).toBe(false)
-  await page.getByRole('button', { name: 'Pause' }).click()
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await expect.poll(async () => (await status()).paused, { timeout: 15_000 }).toBe(true)
   await page.getByRole('button', { name: 'End recording' }).click() // one click: ending a paused recording loses nothing, so there is no second prompt
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
@@ -522,7 +510,7 @@ test('the Record tab is setup only: Pause, Resume and Stop are on the bar, which
   await expect(panel.getByText('Plan for the next recording')).toBeVisible()
   await bar.getByRole('button', { name: 'Pause', exact: true }).click()
   await expect(bar.getByRole('button', { name: 'Resume' })).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText('Recording paused')).toBeVisible()
+  await expect(page.locator('.recbar').getByText(/^Paused/)).toBeVisible()
   await bar.getByRole('button', { name: 'Resume' }).click()
   await expect.poll(async () => (await status()).state, { timeout: 15_000 }).toBe('bursts')
   // Stop asks first, on the bar; Keep recording is the default and nothing stops

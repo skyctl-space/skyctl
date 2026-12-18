@@ -7,6 +7,17 @@ import { digestText, dismissMissed, isLost, useJournal, useStaleSeconds } from '
 import { digestMissed, limitDigest } from '../journalDigest'
 import { serverTime } from '../timeofday'
 
+/** The idle text of the bar (ADR 0078, section 4): the one sentence for the session, no countdown and nothing the strip or the vitals already say. A warning replaces it. */
+function sessionText(status: Status | null): string {
+  const c = status?.capture
+  if (!status || !c) return t('statusbar.ready')
+  if (c.state === 'flushing') return t('statusbar.session_saving')
+  if (c.paused && c.paused_reason === 'paused for the meridian flip') return t('statusbar.session_paused_flip')
+  if (c.paused) return t('statusbar.session_paused')
+  if (c.state !== 'idle') return t('statusbar.session_recording')
+  return status.camera ? t('statusbar.session_ready') : t('statusbar.session_no_camera')
+}
+
 type Entry = { key: string; tone: Severity; text: string; detail?: string; action?: Message['action']; at?: string; dismiss: (() => void) | null }
 const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
 
@@ -58,7 +69,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
           {count > 1 && <b className="sbar-count" aria-hidden="true">{count}</b>}
           <svg className="sbar-chev" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path d="M3 10.5l5-5 5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
-      ) : <span className="sbar-btn"><span className="sbar-idle">{t('statusbar.ready')}</span></span>}
+      ) : <span className="sbar-btn"><span className="sbar-idle">{sessionText(status)}</span></span>}
       {status?.version && <span className="sbar-ver" title={t('statusbar.skyctl_version')}>v{status.version}</span>}
       {first?.action && <button type="button" className="sbar-dismiss sbar-action" onClick={act(first.action)}>{first.action.label}</button>}
       {first?.dismiss && <button type="button" className="sbar-dismiss" title={t('statusbar.hide_this_message_it_comes')} onClick={done(first.dismiss)}>{t('statusbar.dismiss')}</button>}

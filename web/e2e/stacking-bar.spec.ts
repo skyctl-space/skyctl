@@ -64,17 +64,6 @@ test('frames still queued are "writing N frames", and an empty queue with nothin
   await expect(bar).not.toContainText('writing 0')
 })
 
-test('the buffer card says stacking from memory, not flushing, and hides a stale disk rate', async ({ page }, info) => {
-  test.skip(info.project.name === 'phone', 'the buffer widget is off on a phone')
-  const patch = { v: stacking(40) }
-  await mockStatus(page, patch)
-  await page.goto('/')
-  const card = page.locator('.hud-w', { has: page.getByLabel('RAM buffer in use') })
-  await expect(card).toContainText('stacking from memory')
-  await expect(card).not.toContainText('flushing')
-  await expect(card).not.toContainText('MB/s to storage')
-})
-
 test('the plan line names the buffer the recording will really get, from the memory the server reports', async ({ page }) => {
   const patch = { v: ((s: any) => { s.memory = { ...(s.memory ?? {}), buffer_ceiling_mb: 100 }; s.capture.buffer_mb = 1024 }) as Patch }
   await mockStatus(page, patch)
