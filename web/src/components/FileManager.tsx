@@ -450,7 +450,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
           onPointerUp={() => { drag.current = null }}
           onPointerCancel={() => { drag.current = null }}
           onDoubleClick={() => setW(240)}
-          onKeyDown={(e) => { if (e.key === 'ArrowLeft') { e.preventDefault(); setW(treeW - 20) } else if (e.key === 'ArrowRight') { e.preventDefault(); setW(treeW + 20) } else if (e.key === 'Home') { e.preventDefault(); setW(240) } }}
+          onKeyDown={(e) => { if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); setW(treeW - 20) } else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); setW(treeW + 20) } else if (e.key === 'Home') { e.preventDefault(); setW(240) } }}
         />
         <div className="fm-list" ref={listRef}>
           {found && (
@@ -568,8 +568,9 @@ function Peek({ items, index, setIndex }: { items: Entry[]; index: number; setIn
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); setIndex(null) }
-      else if (e.key === 'ArrowLeft') setIndex(Math.max(0, index - 1))
-      else if (e.key === 'ArrowRight') setIndex(Math.min(items.length - 1, index + 1))
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); setIndex(Math.max(0, index - 1)) } // the viewer owns these keys: nothing behind it (the slew pad, issue #767) may see them
+      else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); setIndex(Math.min(items.length - 1, index + 1)) }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation() }
     }
     document.addEventListener('keydown', key, true)
     return () => document.removeEventListener('keydown', key, true)

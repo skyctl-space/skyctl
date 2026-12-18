@@ -569,7 +569,9 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
   const { err, run } = useAction()
   const m = status?.mount
   const sheet = useDatasheet('mount', status, m ? shortInfo(m.info) : null)
-  if (!status || !m) return <MountConnect />
+  if (!status) return <MountConnect />
+  // no mount: the connect form first, then the controls that need one, greyed with their reason (ADR 0021)
+  if (!m) return <><MountConnect /><PolarAlign status={status} /></>
   const parked = m.park === 'parked' || m.park === 'parking'
   const homeOff = parked || status.capture.state !== 'idle'
   return (

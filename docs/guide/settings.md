@@ -25,7 +25,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 Everything the [first-run setup](first-run.md) asked, and a little more.
 
 - **Name**: the name shows on every phone and in the header. Type a new one (1 to 40 characters) and press *Save*; *Discard what you typed* puts the old one back. Renaming works during a recording.
-- **Mode**: *Solar and planetary*. *Deep sky* is listed but greyed, with its reason (*Not supported yet*). You choose the mode once.
+- **Mode**: *Solar and planetary*. *Deep sky* is listed but greyed, with its reason (*Not supported yet*). *Deep sky* is available when the box offers it; you can change the mode later here, and a change is refused while a recording runs.
 - **How to reach this box**: by name (`http://<name>.local/`), by address, and the box number. If the name does not open on a phone (some Android phones and some networks do not resolve `.local`), use the address. *Network name* changes the name phones find the box at; the page then reloads at the new name. It is greyed while a recording runs, with its reason.
 - **Time zone and clock**: the zone the box names its files in and whether the clock is synchronised to a time server. When this phone is in another zone, *Use this phone's time zone* sets the box's (greyed while a recording runs); when the clock is not synchronised and differs from the phone's by more than 2 seconds, *Set it from this phone* sets it.
 - **This box**: the box number (the same on every phone, it never changes) and the version.

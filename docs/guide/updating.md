@@ -13,6 +13,10 @@ sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb      # installs or 
 
 There is no update command on the computer: it only changes when you install a package (or run `apt upgrade` with the repository below).
 
+## Which account the service runs as
+
+The first time you install SkyCtl with `sudo apt install` from a normal login, the service is set to run as that login (so the drives the desktop mounts for you are writable). **Only then**: an update, a reinstall or `apt upgrade` never changes the account again, so a choice made with `sudo skyctl-user skyctl` (the dedicated account) or `sudo skyctl-user <login>` stays. `skyctl-user` also rewrites the polkit rules that let the recorder start the stacker, power the computer off, collect diagnostics, rename the computer and use the remote-access helper, so they always name the account that runs the service.
+
 ## Coming from RustFlare 0.24 or older <!-- rustflare-legacy -->
 
 <!-- rustflare-legacy:begin -->

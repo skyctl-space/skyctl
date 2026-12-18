@@ -207,7 +207,9 @@ test('connected, HTTPS off: the DNS page, the public name and a neutral name; th
   const off = pg.getByTestId('remote-https-off')
   await expect(off).toContainText('Turn on HTTPS certificates on the DNS page of your Tailscale account')
   await expect(off).toContainText('public certificate logs')
-  await expect(off).toContainText('neutral name')
+  // the exact name that will be published, and that the Name field is only a label
+  await expect(off.getByTestId('remote-https-published')).toContainText(NAME)
+  await expect(off.getByTestId('remote-https-label')).toContainText('only a label')
   await expect(pg.getByTestId('remote-serve')).toHaveCount(0)
   await shot(page, '8-https-off')
   // the same box with its HTTPS certificates on and a key that does not expire
@@ -217,6 +219,38 @@ test('connected, HTTPS off: the DNS page, the public name and a neutral name; th
   await expect(pg.getByTestId('remote-key-expiry')).toHaveCount(0)
   await expect(pg).toContainText('The box\'s key does not expire.')
   await shot(page, '9-connected')
+})
+
+test('connected, HTTPS off, the host name cannot be renamed here: the other ways are listed instead of the Settings button', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('status.json', statusJson({ state: 'Running', https: false }))
+  await adminPage(page)
+  // the box says the rename is not offered (a chosen host name); the stand-in server's own answer is overridden
+  await page.route('**/api/remote', async (route) => {
+    const r = await route.fetch()
+    const body = await r.json()
+    await route.fulfill({ response: r, json: { ...body, host_rename: false } })
+  })
+  const pg = await openRemote(page, 'https-off')
+  const off = pg.getByTestId('remote-https-off')
+  await expect(off.getByTestId('remote-https-cannot-rename')).toContainText('cannot rename this computer')
+  await expect(off).toContainText('Edit machine name')
+  await expect(off).toContainText('hostnamectl')
+  await expect(off.getByTestId('remote-https-published')).toContainText(NAME)
+  await expect(off.getByRole('button', { name: 'Change the network name' })).toHaveCount(0)
+  await expect(off.getByTestId('remote-https-console')).toHaveAttribute('href', /login\.tailscale\.com\/admin\/machines/)
+  // the box says it can rename: the old advice and its button
+  await page.unroute('**/api/remote')
+  await page.route('**/api/remote', async (route) => {
+    const r = await route.fetch()
+    const body = await r.json()
+    await route.fulfill({ response: r, json: { ...body, host_rename: true } })
+  })
+  await off.getByRole('button', { name: 'Check again' }).click()
+  await expect(off.getByRole('button', { name: 'Change the network name' })).toBeVisible()
+  await expect(off.getByTestId('remote-https-cannot-rename')).toHaveCount(0)
+  await page.unroute('**/api/remote')
+  f.put('status.json', statusJson({ state: 'Running', https: true }))
 })
 
 test('Turn on remote access serves the address with its QR code; Turn off undoes it; a funnel is a warning', async ({ page }, info) => {

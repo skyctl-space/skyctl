@@ -44,6 +44,14 @@ pub fn may_offer(current: &str, mdns_held: Option<&str>) -> bool {
     }
 }
 
+/// Whether Settings, Box can rename this computer now (what the Remote access page's advice depends on, #734): the same rule as the rename itself.
+pub fn offered_now() -> bool {
+    match crate::boxinfo::hostname() {
+        Some(h) => may_offer(&h, crate::announce::mdns_name().as_deref()),
+        None => false,
+    }
+}
+
 /// The host name, as systemd-hostnamed has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Names {

@@ -1292,6 +1292,9 @@ button.rec-stop { cursor: pointer; }
 .rail-note { position: absolute; left: calc(100% + .4rem); top: 0; width: 13rem; z-index: 9; padding: .5rem .6rem; background: var(--surface); border: 1.5px solid var(--control-line); border-radius: var(--radius); font-size: .85rem; box-shadow: 0 8px 24px #0009; }
 .stage { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
 .stage > * { pointer-events: auto; }
+.pad-keys kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 .3em; margin: 0 .1em; border: 1.5px solid var(--line); border-radius: 4px; background: var(--surface); }
+.pad-keys kbd.held { border-color: var(--warn); color: var(--warn); font-weight: 700; }
+.stage > .pad-key-chip { position: absolute; top: .6rem; left: 50%; transform: translateX(-50%); z-index: 9; background: var(--surface); }
 .solve-stop { min-height: 40px; padding: 0 .7rem; flex: none; }
 /* a card floats over the whole page (ADR 0046): a fixed layer in front of the stage and the panels, behind the dialogs and the tour. PictureCard sets left, top,
    --card-max-h (the room it has) and --card-max-w. The 40 px strip at its left edge holds Close and the title and is the drag handle; the content scrolls inside. */
@@ -2057,3 +2060,5 @@ fieldset.locked:disabled { opacity: .55; }
 .cal-q { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; font-weight: 650; }
 .cal-q.ok { color: var(--ok); } .cal-q.warn { color: var(--warn); } .cal-q.bad { color: var(--bad); }
 .cal-q .cal-q-speeds { flex-basis: 100%; font-weight: 400; color: var(--muted); }
+/* the pad says its keys work, also on a short screen (issue #767) */
+.pcard-left .hint-text.pad-keys, .solve-card.compact .hint-text.pad-keys { display: block; font-size: .8rem; margin: .25rem 0 0; }

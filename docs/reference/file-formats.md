@@ -82,7 +82,7 @@ FITS images from `skyctl-stack` (mono, or colour with three planes, below): 32-b
 | `ALIGNED`, `SIGCLIP` | phase-correlation alignment on; sigma clip (0 = off) |
 | `FLATCORR`, `DARKCORR` | a master flat / dark was applied (T or F) |
 | `ORIGFILE` | the source recording's file name |
-| `DATE-OBS` | UTC of the first frame |
+| `DATE-OBS`, `DATE-END` | UTC: the start of the first frame's exposure, and the end of the last frame's exposure. For a recording made before the stamps were fixed the stacker moves the first stamp back by the exposure (the comment of the card says so); see [What time a file carries](../guide/record.md#what-time-a-file-carries) |
 | `EXPTIME`, `GAIN` | seconds per frame and camera gain, from the notes file |
 | `DISCX`, `DISCY`, `DISCR` | prominence lane: the Sun's disc centre and radius **in this stack**, in pixels counted from 0 (x to the right, y counted from the **top** of the picture as the app shows it) |
 | `DISCHOW` | `'fitted'` (a circle fitted to the disc's edge in the stack) or `'recorded'` (the recorder's positions, when the edge could not be found) |
