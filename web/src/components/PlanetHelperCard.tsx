@@ -95,7 +95,9 @@ export function PlanetHelperCard({ status }: { status: Status | null }) {
   const apply = () => act.run(async () => {
     const t0 = tested
     if (!t0?.apply) return
-    const before = { roi: roiOf(status), exposure_us: control(status, 'exposure_us'), gain: control(status, 'gain') }
+    // what the camera has NOW, asked again (the status the page holds may still show a test value a moment after a measurement)
+    const fresh = await api<Status>('GET', '/status')
+    const before = { roi: roiOf(fresh), exposure_us: control(fresh, 'exposure_us'), gain: control(fresh, 'gain') }
     if (t0.apply.region) await api('PUT', '/camera/roi', t0.apply.region)
     if (t0.apply.exposure_us != null) await api('PUT', '/camera/control', { id: 'exposure_us', value: t0.apply.exposure_us })
     if (t0.apply.gain != null) await api('PUT', '/camera/control', { id: 'gain', value: t0.apply.gain })
@@ -150,15 +152,16 @@ export function PlanetHelperCard({ status }: { status: Status | null }) {
   return (
     <PictureCard id="planethelper" home="left" title={t('planethelper.title')} testId="planet-helper-card" onClose={closeIt}>
       <div data-testid="planet-helper" data-state={stateName} className="ph">
-        {stateName === 'first' && <p className="hint-text">{t('planethelper.intro')}</p>}
+        {stateName === 'first' && <p className="ph-note">{t('planethelper.intro')}</p>}
         {off && <div className="gate-why hint-text" id={whyId} role="note">{off}</div>}
 
         {measuring && (
-          <div role="status" data-testid="planet-helper-measuring">
-            <progress className="ph-bar" max={1} value={progress} aria-label={t('planethelper.measuring')} />
-            <p className="ph-line">{tip?.step === 'level' ? t('planethelper.progress_level', { done: (tip.done ?? 0) + 1, of: tip.of ?? 0 }) : t('planethelper.progress_rate', { done: (tip?.done ?? 0) + 1, of: tip?.of ?? 0 })}</p>
-            <p className="hint-text">{t('planethelper.measuring_note')}</p>
-            <div className="btnrow"><button type="button" className="grow" onClick={() => api('POST', '/helper/planet/stop', {}).catch(() => {})}>{t('planethelper.stop')}</button></div>
+          <div role="status" data-testid="planet-helper-measuring" className="ph-measuring">
+            <div className="ph-grow">
+              <p className="ph-line">{tip?.step === 'level' ? t('planethelper.progress_level', { done: (tip.done ?? 0) + 1, of: tip.of ?? 0 }) : t('planethelper.progress_rate', { done: (tip?.done ?? 0) + 1, of: tip?.of ?? 0 })}</p>
+              <progress className="ph-bar" max={1} value={progress} aria-label={t('planethelper.measuring')} />
+            </div>
+            <button type="button" title={t('planethelper.stop_why')} aria-label={t('planethelper.stop_why')} onClick={() => api('POST', '/helper/planet/stop', {}).catch(() => {})}>{t('planethelper.stop')}</button>
           </div>
         )}
 
@@ -166,10 +169,6 @@ export function PlanetHelperCard({ status }: { status: Status | null }) {
           <div className="ph-fail" role="alert" data-testid="planet-helper-noplanet">{t('planethelper.fail_noplanet')}</div>
         )}
         {failure && failure.key === 'other' && !measuring && <div className="ph-fail" role="alert">{failure.text}</div>}
-
-        {stateName === 'first' && !measuring && (
-          <ul className="ph-list">{[t('planethelper.region'), t('planethelper.rate_h'), t('planethelper.exposure_h'), t('planethelper.length_h')].map((x) => <li key={x}>{x}</li>)}</ul>
-        )}
 
         {stateName === 'result' && (
           <div data-testid="planet-helper-result">
@@ -179,10 +178,10 @@ export function PlanetHelperCard({ status }: { status: Status | null }) {
             {rows.map((r) => (
               <div className="ph-step" key={r.title} data-testid="planet-helper-step">
                 <ToneIcon tone={r.ok ? 'ok' : 'warn'} size={16} />
-                <div><div className="ph-t">{r.title}</div><div className="ph-v">{r.value}</div>{r.why.filter((_, i) => !(linkLimited && r.title === t('planethelper.rate_h') && i === 0)).map((w, i) => <p key={i} className="hint-text ph-r">{w}</p>)}</div>
+                <div><div className="ph-t">{r.title}</div><div className="ph-v">{r.value}</div>{r.why.filter((_, i) => !(linkLimited && r.title === t('planethelper.rate_h') && i === 0)).map((w, i) => <p key={i} className="ph-note ph-r">{w}</p>)}</div>
               </div>
             ))}
-            {tested?.apply && <p className="hint-text">{t('planethelper.apply_sets', { region: tested.apply.region ? t('planethelper.region_value', { width: tested.region?.frame_width ?? 0, height: tested.region?.frame_height ?? 0 }) : t('planethelper.region_unchanged'), exposure_ms: tested.apply.exposure_us != null ? ms(tested.apply.exposure_us) : '-', gain: tested.apply.gain != null ? Math.round(tested.apply.gain) : '-' })}</p>}
+            {tested?.apply && <p className="ph-note">{t('planethelper.apply_sets', { region: tested.apply.region ? t('planethelper.region_value', { width: tested.region?.frame_width ?? 0, height: tested.region?.frame_height ?? 0 }) : t('planethelper.region_unchanged'), exposure_ms: tested.apply.exposure_us != null ? ms(tested.apply.exposure_us) : '-', gain: tested.apply.gain != null ? Math.round(tested.apply.gain) : '-' })}</p>}
           </div>
         )}
 
@@ -194,7 +193,7 @@ export function PlanetHelperCard({ status }: { status: Status | null }) {
               <tr><td>{t('planethelper.exposure_name')}</td><td>{ms(applied.before.exposure_us)} ms</td><td>{ms(applied.after.exposure_us)} ms</td></tr>
               <tr><td>{t('planethelper.gain_name')}</td><td>{Math.round(applied.before.gain)}</td><td>{Math.round(applied.after.gain)}</td></tr>
             </tbody></table>
-            <p className="hint-text">{t('planethelper.applied_not_changed', { length: tested?.length ? span(tested.length.recommended_s) : '-' })}</p>
+            <p className="ph-note">{t('planethelper.applied_not_changed', { length: tested?.length ? span(tested.length.recommended_s) : '-' })}</p>
           </div>
         )}
 
@@ -210,9 +209,7 @@ export function PlanetHelperCard({ status }: { status: Status | null }) {
             )}
           </div>
         )}
-        {stateName === 'first' && <p className="hint-text">{t('planethelper.measure_hint')}</p>}
         <ErrorLine error={act.err} />
-        <p className="hint-text">{t('planethelper.seeing_later')}</p>
       </div>
     </PictureCard>
   )

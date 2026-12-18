@@ -1292,6 +1292,9 @@ button.rec-stop { cursor: pointer; }
 .rail-note { position: absolute; left: calc(100% + .4rem); top: 0; width: 13rem; z-index: 9; padding: .5rem .6rem; background: var(--surface); border: 1.5px solid var(--control-line); border-radius: var(--radius); font-size: .85rem; box-shadow: 0 8px 24px #0009; }
 .stage { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
 .stage > * { pointer-events: auto; }
+.pad-keys kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 .3em; margin: 0 .1em; border: 1.5px solid var(--line); border-radius: 4px; background: var(--surface); }
+.pad-keys kbd.held { border-color: var(--warn); color: var(--warn); font-weight: 700; }
+.stage > .pad-key-chip { position: absolute; top: .6rem; left: 50%; transform: translateX(-50%); z-index: 9; background: var(--surface); }
 .solve-stop { min-height: 40px; padding: 0 .7rem; flex: none; }
 /* a card floats over the whole page (ADR 0046): a fixed layer in front of the stage and the panels, behind the dialogs and the tour. PictureCard sets left, top,
    --card-max-h (the room it has) and --card-max-w. The 40 px strip at its left edge holds Close and the title and is the drag handle; the content scrolls inside. */
@@ -1657,8 +1660,7 @@ fieldset.locked:disabled { opacity: .55; }
 .more-note { margin: .75rem 0; padding: .75rem; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--surface); }
 .more-note p { margin: 0 0 .5rem; }
 
-/* ==============================================================================================================
-   Red night-vision theme (data-theme='red'): to keep dark-adapted eyes. The palette is the contract's one red palette (section O of the UI shell
+/* =======================================================================================================   Red night-vision theme (data-theme='red'): to keep dark-adapted eyes. The palette is the contract's one red palette (section O of the UI shell
    contract): ONE red ink on near-black, green and blue at most 0.55 of red in every colour, so no orange, green or blue, and no white. State
    (ok, warn, bad, info) is the same ink: the word, the shape (ToneIcon), the weight, the border style and the position say which it is, never hue.
    The picture itself is the camera's image and keeps its Display settings (its 'red' colour map is a choice there); everything drawn around and over it is red.
@@ -2071,3 +2073,7 @@ fieldset.locked:disabled { opacity: .55; }
 .ph-table { width: 100%; border-collapse: collapse; font-size: .9rem; } .ph-table th, .ph-table td { padding: .25rem .2rem; text-align: left; border-bottom: 1px solid var(--line); } .ph-table th { color: var(--muted); font-weight: 600; }
 .ph kbd { border: 1px solid var(--control-line); border-radius: 4px; padding: 0 .3rem; margin-left: .35rem; font: inherit; font-size: .8rem; }
 .ph-entry .btnrow { align-items: center; }
+/* the pad says its keys work, also on a short screen (issue #767) */
+.pcard-left .hint-text.pad-keys, .solve-card.compact .hint-text.pad-keys { display: block; font-size: .8rem; margin: .25rem 0 0; }
+.ph-note { color: var(--muted); font-size: .85rem; line-height: 1.4; margin: .25rem 0; }
+.ph-measuring { display: flex; gap: .5rem; align-items: center; } .ph-grow { flex: 1; min-width: 0; } .ph-measuring .ph-line { margin: 0 0 .2rem; }

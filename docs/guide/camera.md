@@ -173,7 +173,7 @@ If a device stops answering in the middle of a command (a USB serial adapter on 
 
 **The QHY Q-Focuser** (a USB serial device) is offered as *QHY Q-Focuser (...)* in the same list, and a **QHY CFW3 filter wheel in its USB mode** as *QHY CFW3 in USB mode (...)* in the Filter wheel list (switch the wheel to USB mode first; plugged into the camera's 4-pin cable it is driven through the camera instead, see [QHY cameras](#qhy-cameras-supported-untested)). **Both are supported but untested**: nobody on the project has either, and their serial speed (9600 is assumed) and USB ids are not known; if yours is not listed or does not answer, open an issue and see [Hardware](../reference/hardware.md#focusers) for the settings that name the port and the speed. The Q-Focuser has no backlash or beep setting.
 
-The **Focus** tab also holds the electronic focuser when one is connected (it is found by itself when plugged in; otherwise choose it in the *Focuser* list and press *Connect focuser*, the same as a camera, and *Rescan* looks again).
+The **Focus** tab also holds the electronic focuser when one is connected (it is found by itself when plugged in; otherwise choose it in the *Available focusers* list and press *Connect focuser*, the same as a camera, and *Rescan* looks again).
 
 - The position is shown as *N of maximum*. The **−** and **+** buttons move by the chosen step (10, 50, 200 or 1000 steps); *Go to position* goes to a number; **Stop** halts a move.
 - **Save position for this setup** remembers where the focuser was in focus with the active optical setup (More, Optical setup). **Go to N** returns there when you press it. A setup is never moved to its position by itself.

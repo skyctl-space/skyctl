@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub enum PixelFormat {
@@ -71,6 +71,10 @@ pub struct Frame {
     pub height: u32,
     pub format: PixelFormat,
     pub data: Vec<u8>,
+    /// The wall-clock time (UTC) this frame's exposure STARTED, as well as it is known: what `DATE-OBS` and the SER time stamps carry. A driver
+    /// that builds a frame sets it to the moment the SDK handed the frame over (`Frame::new`, the END of exposure, readout and transfer); the
+    /// camera layer (`skyctl_camera`, `StartStamped`) then moves it back by the exposure. Two things can change a frame's meaning after that: a
+    /// rewritten exposure in the middle of a stream, and the readout and transfer time, which no SDK reports (see "What time a file carries" in docs/guide/record.md).
     pub captured_at: SystemTime,
     /// Set for raw frames of a one-shot-colour sensor: `data` is then the undemosaiced mosaic.
     pub bayer: Option<BayerPattern>,
@@ -128,6 +132,17 @@ impl Frame {
     pub fn new(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Frame {
         assert_eq!(data.len(), width as usize * height as usize * format.bytes_per_pixel());
         Frame { width, height, format, data, captured_at: SystemTime::now(), bayer: None, seq: 0, meta: None, source: SourceId::Main, t_mono: Instant::now() }
+    }
+
+    /// Moves `captured_at` from the moment the frame arrived back to the start of its exposure: `exposure_us` earlier, and `delay_us` more for a
+    /// readout and transfer time the driver knows (none does today, so callers pass 0). Called once, by the camera layer. Never goes before 1970.
+    pub fn arrival_to_exposure_start(&mut self, exposure_us: f64, delay_us: f64) {
+        let back = (exposure_us.max(0.0) + delay_us.max(0.0)).min(1e15);
+        let d = Duration::from_secs_f64(back / 1e6);
+        self.captured_at = match self.captured_at.duration_since(SystemTime::UNIX_EPOCH) {
+            Ok(since) if since > d => self.captured_at - d,
+            _ => SystemTime::UNIX_EPOCH,
+        };
     }
 
     #[inline]

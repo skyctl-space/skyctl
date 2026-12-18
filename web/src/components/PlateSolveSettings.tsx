@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, useAction } from './ui'
 import { t, rich } from '../i18n'
+import { Term } from './Term'
 
 const gb = (b: number) => (b >= 1e9 ? t('platesolvesettings.b_gb', { b: (b / 1e9).toFixed(1) }) : t('platesolvesettings.b_mb', { b: Math.round(b / 1e6) }))
 const band = (s: number) => `${s}`
@@ -14,6 +15,9 @@ export function PlateSolveSettings({ status }: { status: Status | null }) {
   const [st, setSt] = useState('')
   useEffect(() => { if (sv) { setFl(String(sv.settings.max_focal_length_mm)); setSt(String(sv.settings.max_storage_gb)) } }, [sv?.settings.max_focal_length_mm, sv?.settings.max_storage_gb]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!sv) return null
+  const optics = status?.optics
+  // the active optical setup's focal length with its Barlow or reducer factor: what this telescope really needs, against the limit the person set for the downloads
+  const eff = optics?.effective_focal_mm ?? (optics?.focal_length_mm ? optics.focal_length_mm * optics.focal_multiplier : null)
   const d = sv.download
   const dirty = parseFloat(fl) !== sv.settings.max_focal_length_mm || parseFloat(st) !== sv.settings.max_storage_gb
   const valid = parseFloat(fl) >= 100 && parseFloat(st) >= 0.1
@@ -24,6 +28,13 @@ export function PlateSolveSettings({ status }: { status: Status | null }) {
   return (
     <div className="solver-settings">
       <p className="hint-text">{rich('platesolvesettings.plate_solving_finds_where_the')}</p>
+      <p className="hint-text">{rich('platesolvesettings.index_help')}{' '}<Term id="plate-solving" />{' · '}<Term id="index-files" />{' · '}<Term id="focal-length" /></p>
+      {eff != null && (
+        <p className="hint-text" data-testid="solver-active-optics">
+          {rich(optics?.setup?.active ? 'platesolvesettings.active_optics_named' : 'platesolvesettings.active_optics', { setup: optics?.setup?.active ?? '', effective: Math.round(eff), focal: optics?.focal_length_mm ?? '', multiplier: optics?.focal_multiplier ?? 1 })}
+          {sv.settings.max_focal_length_mm < eff - 1 && <>{' '}{t('platesolvesettings.shorter_than_the_setup', { effective: Math.round(eff) })}{' '}<button type="button" className="small" onClick={() => setFl(String(Math.round(eff)))}>{t('platesolvesettings.use_effective', { effective: Math.round(eff) })}</button></>}
+        </p>
+      )}
       {!sv.program && <p className="gate-why hint-text" role="note">{rich('platesolvesettings.the_solver_is_not_installed')}</p>}
       <div className="solver-fields">
         <label><span>{t('platesolvesettings.longest_focal_length_mm')}</span><input type="number" inputMode="decimal" min={100} max={20000} step={100} value={fl} onChange={(e) => setFl(e.target.value)} aria-label={t('platesolvesettings.longest_focal_length_for_plate')} /></label>

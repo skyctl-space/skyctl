@@ -3,6 +3,7 @@
   "request": "GET /api/remote",
   "route": "GET /api/remote",
   "shape": {
+    "host_rename": "(host)",
     "identities": "(host)",
     "listener": "(host)",
     "password_set": "(host)",

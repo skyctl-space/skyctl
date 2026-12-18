@@ -22,6 +22,8 @@ export interface RemoteInfo {
   identities: Record<string, IdentityRole>
   listener: { bind: string | null; bound: boolean }
   password_set: boolean
+  /** Settings, Box may rename this computer (a stock host name or a conflict only); absent on an older server: assume it may */
+  host_rename?: boolean
 }
 
 export type Action = 'install' | 'login' | 'serve' | 'unserve' | 'logout'

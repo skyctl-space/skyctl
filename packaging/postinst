@@ -36,96 +36,29 @@ configure)
         getent group "$g" >/dev/null && adduser --quiet skyctl "$g" || true
     done
     install -d -o skyctl -g skyctl -m 0755 /var/lib/skyctl /var/lib/skyctl/captures
-    # First install via `sudo apt install`: run as the person installing, so USB drives that the desktop
-    # auto-mounts for that login are writable. Not applied again on upgrades or unattended updates.
-    if [ ! -e /etc/systemd/system/skyctl.service.d/user.conf ] && [ -n "${SUDO_USER:-}" ] \
-       && [ "$SUDO_USER" != root ] && [ "$(id -u "$SUDO_USER" 2>/dev/null || echo 0)" -ge 1000 ]; then
-        /usr/bin/skyctl-user --no-restart "$SUDO_USER" || true
+    # First install via `sudo apt install`: run as the person installing, so USB drives that the desktop auto-mounts for that login are writable.
+    # ONLY a real first install (dpkg gives $2, the version configured before, empty then): an upgrade, a reinstall or an unattended update keeps
+    # the account the owner chose, also the dedicated one after `sudo skyctl-user skyctl` (issue #511). scripts/test-postinst-first-install.sh
+    # extracts this function and tests it.
+    # first-install:begin
+    first_install_user() { # $1 = the version configured before ($2 of dpkg), $2 = the drop-in file, $3 = the person who ran sudo
+        [ -z "$1" ] && [ ! -e "$2" ] && [ -n "$3" ] && [ "$3" != root ] && [ "$(id -u "$3" 2>/dev/null || echo 0)" -ge 1000 ] && echo "$3"
+        return 0
+    }
+    # first-install:end
+    FIRST_USER=$(first_install_user "${2:-}" /etc/systemd/system/skyctl.service.d/user.conf "${SUDO_USER:-}")
+    if [ -n "$FIRST_USER" ]; then
+        /usr/bin/skyctl-user --no-restart "$FIRST_USER" || true
     fi
     # the stacker runs as the same account as the recorder (it reads and writes the same folders)
     if [ -r /etc/systemd/system/skyctl.service.d/user.conf ]; then
         install -d /etc/systemd/system/skyctl-stack.service.d
         cp /etc/systemd/system/skyctl.service.d/user.conf /etc/systemd/system/skyctl-stack.service.d/user.conf
     fi
-    # lets the recorder start the stacker service again if it stopped (and only that, only "start"): the rule names the account the
-    # recorder really runs as, which `skyctl-user` may have changed
     systemctl daemon-reload >/dev/null 2>&1 || true # (the copied drop-ins must be known before the account is asked)
-    RUN_USER=$(systemctl show -p User --value skyctl.service 2>/dev/null || true) # (no systemctl: a container; `set -e` would end the install)
-    [ -n "$RUN_USER" ] || RUN_USER=skyctl
-    if [ -d /etc/polkit-1/rules.d ]; then
-        cat > /etc/polkit-1/rules.d/50-skyctl-stack.rules <<RULE
-// Lets the recorder (account "$RUN_USER") start the stacker service again if it stopped, and nothing else.
-polkit.addRule(function (action, subject) {
-    if (action.id == "org.freedesktop.systemd1.manage-units" &&
-        action.lookup("unit") == "skyctl-stack.service" &&
-        action.lookup("verb") == "start" &&
-        subject.user == "$RUN_USER") {
-        return polkit.Result.YES;
-    }
-});
-RULE
-        chmod 644 /etc/polkit-1/rules.d/50-skyctl-stack.rules
-        # lets the recorder power the Pi off, for a recording that finished by itself with the owner's "Power off the Pi" switched on, and nothing else:
-        # not a reboot, not any other unit. The app only shows the switch when this file is there.
-        cat > /etc/polkit-1/rules.d/50-skyctl-poweroff.rules <<RULE
-// Lets the recorder (account "$RUN_USER") power the Pi off (the owner asks for it in the Record tab), and nothing else: no reboot, no other action.
-polkit.addRule(function (action, subject) {
-    if ((action.id == "org.freedesktop.login1.power-off" ||
-         action.id == "org.freedesktop.login1.power-off-multiple-sessions") &&
-        subject.user == "$RUN_USER") {
-        return polkit.Result.YES;
-    }
-});
-RULE
-        chmod 644 /etc/polkit-1/rules.d/50-skyctl-poweroff.rules
-        # lets the recorder start the two diagnostic collections behind the app's Send diagnostics button (they run as root and read the kernel
-        # log, the USB devices and the journal), and nothing else
-        cat > /etc/polkit-1/rules.d/50-skyctl-diag.rules <<RULE
-// Lets the recorder (account "$RUN_USER") start the diagnostic collection units, and nothing else.
-polkit.addRule(function (action, subject) {
-    if (action.id == "org.freedesktop.systemd1.manage-units" &&
-        (action.lookup("unit") == "skyctl-diag-collect.service" || action.lookup("unit") == "skyctl-diag-collect-quick.service") &&
-        action.lookup("verb") == "start" &&
-        subject.user == "$RUN_USER") {
-        return polkit.Result.YES;
-    }
-});
-RULE
-        chmod 644 /etc/polkit-1/rules.d/50-skyctl-diag.rules
-        # lets the recorder rename the computer on the network (PUT /api/box/hostname, only when the person taps "use this name too"): the two
-        # actions of systemd-hostnamed that set a host name, and nothing else (ADR 0063). Written to a temporary file and moved into place, so a
-        # half-written rule is never read by polkit; the same content every time, so running the postinst twice changes nothing.
-        HOSTNAME_RULE=$(mktemp /etc/polkit-1/rules.d/.50-skyctl-hostname.XXXXXX)
-        cat > "$HOSTNAME_RULE" <<RULE
-// Lets the recorder (account "$RUN_USER") set the computer's host name (the person asks for it in the first-run setup), and nothing else.
-polkit.addRule(function (action, subject) {
-    if ((action.id == "org.freedesktop.hostname1.set-static-hostname" ||
-         action.id == "org.freedesktop.hostname1.set-hostname") &&
-        subject.user == "$RUN_USER") {
-        return polkit.Result.YES;
-    }
-});
-RULE
-        chmod 644 "$HOSTNAME_RULE"
-        mv -f "$HOSTNAME_RULE" /etc/polkit-1/rules.d/50-skyctl-hostname.rules
-        # lets the recorder start the two instances of the remote-access helper (install Tailscale from its own signed apt source; let this account run
-        # `serve` and `logout`), only "start", and nothing else (ADR 0069). The helper runs as root and takes only those three verbs.
-        # Written to a temporary file and moved into place, like the host-name rule.
-        REMOTE_RULE=$(mktemp /etc/polkit-1/rules.d/.50-skyctl-remote.XXXXXX)
-        cat > "$REMOTE_RULE" <<RULE
-// Lets the recorder (account "$RUN_USER") start the remote-access helper's three instances (install Tailscale, sign in with the operator permission, let this account drive it), and nothing else.
-polkit.addRule(function (action, subject) {
-    if (action.id == "org.freedesktop.systemd1.manage-units" &&
-        (action.lookup("unit") == "skyctl-remote@tailscale-install.service" || action.lookup("unit") == "skyctl-remote@tailscale-operator.service" || action.lookup("unit") == "skyctl-remote@tailscale-signin.service") &&
-        action.lookup("verb") == "start" &&
-        subject.user == "$RUN_USER") {
-        return polkit.Result.YES;
-    }
-});
-RULE
-        chmod 644 "$REMOTE_RULE"
-        mv -f "$REMOTE_RULE" /etc/polkit-1/rules.d/50-skyctl-remote.rules
-    fi
+    # the polkit rules name the account the recorder really runs as, which `skyctl-user` may have changed: written by `skyctl-user` (the same code
+    # writes them when the account changes, issue #511)
+    /usr/bin/skyctl-user --write-rules || true
     # Which cores the stacker may use is a per-machine choice, written once and never overwritten (an administrator's edit stays; an upgrade keeps it).
     # A Raspberry Pi with four or more cores confines the stacker to cores 2 and 3 (the USB and SD-card interrupts are served by core 0 and the recorder
     # keeps 0 and 1); any other machine, whatever its architecture, has no pinning. The model is read from the device tree, not the package's architecture.
