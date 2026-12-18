@@ -369,7 +369,7 @@ mod tests {
         for ok in ["2026-12-10", "2024-02-29", "2026-01-31"] {
             assert!(is_day_name(ok), "{ok}");
         }
-        for no in ["stacks", "logs", "calibration", "2026-12-10Z", "2026-13-01", "2026-12-00", "2026-12-1", "../2026-12-10", "2026-12-10/x", "", "2026_12_10", "２０２６-12-10", "rustflare", "skyctl"] {
+        for no in ["stacks", "logs", "calibration", "2026-12-10Z", "2026-13-01", "2026-12-00", "2026-12-1", "../2026-12-10", "2026-12-10/x", "", "2026_12_10", "２０２６-12-10", "rustflare", "skyctl"] { // rustflare-legacy: the drive folder of an old box is not a day folder
             assert!(!is_day_name(no), "{no}");
         }
     }
