@@ -55,10 +55,10 @@ expect "$(tailscale_apt_line debian bookworm amd64)" \
 # 4. the unit and the polkit rule name exactly the three instances
 unit="$here/../packaging/skyctl-remote@.service"
 grep -q '^ExecStart=/usr/lib/skyctl/skyctl-remote %i$' "$unit" || { echo "FAIL: the unit does not pass its instance name to the helper"; fail=1; }
-grep -q 'skyctl-remote@tailscale-install.service' "$here/../packaging/postinst" && grep -q 'skyctl-remote@tailscale-operator.service' "$here/../packaging/postinst" \
-    && grep -q 'skyctl-remote@tailscale-signin.service' "$here/../packaging/postinst" \
+grep -q 'skyctl-remote@tailscale-install.service' "$here/../packaging/skyctl-user" && grep -q 'skyctl-remote@tailscale-operator.service' "$here/../packaging/skyctl-user" \
+    && grep -q 'skyctl-remote@tailscale-signin.service' "$here/../packaging/skyctl-user" \
     || { echo "FAIL: the polkit rule does not name the three instances"; fail=1; }
-[ "$(grep -c 'skyctl-remote@' "$here/../packaging/postinst")" = 1 ] || { echo "FAIL: the polkit rule names another instance"; fail=1; }
+[ "$(grep -c 'skyctl-remote@' "$here/../packaging/skyctl-user")" = 1 ] || { echo "FAIL: the polkit rule names another instance"; fail=1; }
 
 [ "$fail" = 0 ] && echo "ok: the remote-access helper takes three verbs and refuses the rest; its apt source is pinned"
 exit $fail
