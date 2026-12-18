@@ -3,7 +3,7 @@ import { api } from '../../api'
 import { StopAsk, stopAsks, useAskTimeout } from '../../components/StatusStrip'
 import { useExposureProgress } from '../../components/LongExposure'
 import { endsText, ErrorLine, useAction } from '../../components/ui'
-import { t } from '../../i18n'
+import { t, tr } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
 import { exposureOf, span, usePlan, useStart } from './store'
 
@@ -42,6 +42,7 @@ export function RunState({ c }: { c: PanelCtx }) {
   return (
     <div className="runstate" data-testid="ds-run">
       <p className="ds-run-text" role="status">{sentence}</p>
+      {status?.filter_plan && !fp && status.filter_plan.phase !== 'stopped' && <p className="hint-text" role="status" data-testid="ds-plan-end">{tr(status.filter_plan.message_key, status.filter_plan.message_params, status.filter_plan.message)}</p>}
       {!c.phone && !running && !paused && (
         <>
           <p className="hint-text">{exp ? t('deepsky.total', { frames: plan.frames, each: span(exp.value / 1e6), total: span((plan.frames * exp.value) / 1e6) }) : null}</p>
