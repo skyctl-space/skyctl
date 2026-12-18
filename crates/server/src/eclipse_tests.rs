@@ -1256,7 +1256,7 @@ async fn assert_gave_up(h: &Handle, dir: &std::path::Path, why: &str, words: &st
     wait_for(h, 120.0, "the flip is finished", |s| s.flip.is_none() && s.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
     let l = h.status.borrow().last_flip.clone().unwrap();
     let result = l["result"].as_str().unwrap();
-    assert!(result.contains(words) && result.contains("the search stopped") && result.contains("press Guiding"), "{l}");
+    assert!(result.contains(words) && result.contains("the search stopped") && result.contains("press Start guiding"), "{l}");
     assert!(l["search"]["found"].is_null(), "{l}");
     let ev = named_events(dir, "flip_search_gave_up");
     assert!(ev.last().is_some_and(|e| e["why"] == why), "the event says why ({why}): {ev:?}");
