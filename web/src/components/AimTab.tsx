@@ -350,7 +350,7 @@ function GotoSpeed({ status }: { status: Status }) {
   const { err, busy, run } = useAction()
   const g = status.mount?.goto_speed
   const word = (x: number) => (x === 0 ? t('aimtab.goto_speed_own') : t('aimtab.goto_speed_x', { x }))
-  const reason = !g ? t('aimtab.goto_speed_no') : !g.applies ? t('aimtab.goto_speed_classic') : status.capture.state !== 'idle' ? t('aimtab.not_while_recording') : null
+  const reason = !g ? t('aimtab.goto_speed_no') : !g.applies ? t('aimtab.goto_speed_unverified') : status.capture.state !== 'idle' ? t('aimtab.not_while_recording') : null
   const choices = g ? [...(g.default === 0 ? [0] : []), ...GOTO_CHOICES.filter((x) => x <= g.max), ...(GOTO_CHOICES.includes(g.x) || g.x === 0 ? [] : [g.x])].sort((a, b) => a - b) : []
   return (
     <Disclosure title={t('aimtab.goto_speed_title')} summary={g ? word(g.x) : t('aimtab.goto_speed_none')}>
@@ -364,7 +364,6 @@ function GotoSpeed({ status }: { status: Status }) {
           </select>
         </label>
         {reason && <div className="gate-why hint-text" id="why-gotospeed">{reason}</div>}
-        <p className="hint-text">{t('aimtab.goto_speed_hint')}</p>
         <ErrorLine error={err} />
       </div>
     </Disclosure>

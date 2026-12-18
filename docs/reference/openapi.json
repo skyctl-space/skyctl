@@ -10315,7 +10315,7 @@
     },
     "/api/mount/goto-speed": {
       "put": {
-        "description": "Mount: Go to top speed. Body: `{\"x\"}`, a multiple of sidereal (0 is the board's own top speed, allowed only where that is the board's default); refused above the board's cap (400 on a Wave 150i, 800 elsewhere) or below 16; kept for this model of mount and given to it again on connecting (`status.mount.goto_speed`: `x`, `default`, `max`, `applies`). Moves nothing, and a Go to already running is not changed. Sent as the speed argument of the advanced set's Go to; the classic set does not use it (`applies` false)",
+        "description": "Mount: Go to top speed. SWITCHED OFF (issue #678: it made Home run away on a real Wave 150i in 0.29.0). Body: `{\"x\"}`; any value but 0 is refused with a keyed error (`error.goto_speed_is_not_available`) and nothing is sent or saved; 0 changes nothing. A Go to always runs at the board's own speed (the advanced set's `:Xn04` is sent with speed field 0, exactly as 0.27.0 sent it). `status.mount.goto_speed` is `{x: 0, default: 0, max: 0, applies: false}`; a value saved by 0.29.0 in the settings file is kept and ignored",
         "operationId": "put_api_mount_goto_speed",
         "requestBody": {
           "content": {
@@ -10348,7 +10348,7 @@
             "description": "Refused: the reason is in `error`."
           }
         },
-        "summary": "Sets the Go to top speed of a mount that has the setting (Sky-Watcher), as a multiple of sidereal.",
+        "summary": "Go to top speed (Sky-Watcher): switched off, any value but 0 is refused.",
         "tags": [
           "settings"
         ],

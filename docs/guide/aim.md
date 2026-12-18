@@ -81,16 +81,11 @@ The **Home** row (closed, with *Send home, Search home* as its summary) holds th
 
 ## Go to top speed (Sky-Watcher)
 
-Open **Go to top speed** on the Aim tab to see and set how fast a Sky-Watcher mount turns during a Go to or Send home, as a
-multiple of the sidereal rate (400x is the speed the hand pad's fastest button gives). On a Wave 150i the board's own Go to speed
-is far faster than the pad (measured about 1800x, 7.5 degrees per second), so SkyCtl asks for 400x unless you choose another
-speed; other Sky-Watcher boards keep the board's own speed until you set one. The setting never goes above the board's cap, is
-kept for this model of mount, and a Go to already running is not changed. On a mount that sets its own Go to speed, and on a
-board with the older command set, the control is greyed and says why. Nothing moves when you change it.
-
-!!! warning "Not tried on a real mount yet"
-    The speed is passed to the board in a place whose unit has been taken from the documented protocol, not measured. Keep a
-    hand on the power switch for the first Go to after changing it.
+**Go to top speed** on the Aim tab is greyed, with its reason written under it: *Not verified on a real mount: it made Home run
+away on a Wave 150i in 0.29.0. Go to runs at the board's own speed for now.* Nothing is sent to the mount from it, and a value
+saved by 0.29.0 is ignored (it stays in the settings file). A Go to and Send home on a Sky-Watcher run at the board's own speed, as
+they did in 0.27.0 (on a Wave 150i that is fast: about 7.5 degrees per second). Until the setting is back, keep a hand on the
+power switch for a Go to or Send home on a Wave, with the tube clear of the pier.
 
 ## The mount's pointing offset
 
