@@ -7,8 +7,8 @@
  "archive": {
   "path": "skyview-pack-0.1.0-beta.4.tgz",
   "top_dir": "skyview-pack-0.1.0-beta.4",
-  "bytes": 9785202,
-  "sha256": "09ec4aedf9ef6d12630296c28d29bd0ddaefd4759816c45d8bcba8b5a0fec455"
+  "bytes": 9796772,
+  "sha256": "ffe5f3ac899018c1034cc50e2772f066627a8ef6d9df66458a3d4c7a50d7cea0"
  },
  "repo": "skyctl-space/skyview",
  "file_note": "The pack's own manifest.json is pinned too, so a pack whose manifest differs is refused.",
@@ -155,6 +155,5 @@
    "spdx": "CC-BY-NC-3.0-IGO",
    "count": null
   }
- ],
- "_unpublished": "PROVISIONAL, NOT PUBLISHED: the release v0.1.0-beta.4 of skyctl-space/skyview does not exist, so base_url does not work yet (the fetch script exits 3 and a pull request builds without the pack; main and tags must not merge this before the asset exists). Every file below is from a full local build of skyview's branch ldn-rcw-caldwell (with the tiles, built twice with identical bytes; the tile, star, name, line and licence files are byte for byte the ones pinned for v0.1.0-beta.3). The archive is the deterministic tar.gz of that build (sorted names, root owner, fixed times, gzip mtime 0). The archive's sha256 holds only if THIS file is what gets published; a release built by skyview's CI will have another tar and gzip, so after publishing compare skyview-pack-0.1.0-beta.4.tgz with these two values and, if they differ, re-pin archive.bytes, archive.sha256 and manifest.json from the release (the per-file pins stay). Delete this key then."
+ ]
 }
