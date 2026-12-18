@@ -23,7 +23,7 @@ test.describe('the Focus tab', () => {
     await expect(page.getByText('No focuser is connected.')).toBeVisible()
     // the focusers found are listed like the cameras: a list, Rescan and one button to connect
     await page.getByRole('button', { name: 'Rescan' }).click()
-    await page.getByLabel('Focuser', { exact: true }).selectOption({ label: 'Simulated focuser [simulator]' })
+    await page.getByLabel('Available focusers', { exact: true }).selectOption({ label: 'Simulated focuser [simulator]' })
     await page.getByRole('button', { name: 'Connect focuser' }).click()
     await expect(page.getByRole('group', { name: 'Focuser position' })).toContainText('4000 of 8000')
     // the way out is where the other devices have it: a quiet Disconnect in the open, not inside the collapsed settings

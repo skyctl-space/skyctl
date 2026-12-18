@@ -9,7 +9,7 @@ The version must be 0.20.0 or newer (the corner of the status bar shows it); on 
 No terminal needed. With everything plugged in the way it fails (the camera or mount connected, and **switched on**):
 
 1. Open **Settings** (the gear at the top right), then **Help and records**, and find **Send diagnostics**.
-2. Leave **Also test the cameras** on if nothing is recording. The app stops for about a minute and starts again by itself (the page reconnects); it is stopped only so the test can have the cameras to itself. The test lists every camera, opens each one, reads its settings and takes ten short frames, in a separate program, so a camera that crashes the test cannot hurt anything and tells us exactly where it stopped. While a recording runs the switch is off and the file is made without it.
+2. Leave **Also test the cameras (a camera in use is interrupted)** on if nothing is recording. The app stops for about a minute and starts again by itself (the page reconnects); it is stopped only so the test can have the cameras to itself. The test lists every camera, opens each one, reads its settings and takes ten short frames, in a separate program, so a camera that crashes the test cannot hurt anything and tells us exactly where it stopped. While a recording runs the switch is off and the file is made without it.
 3. Press **Make the diagnostic file**. A line says what it is doing.
 4. When it is done, press **Download** and **email that file to us**, with what you expected ("the ASI2600MC and the ASI120 are plugged in") and what you saw ("only the ASI120 is listed").
 

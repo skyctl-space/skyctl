@@ -163,14 +163,19 @@ impl Engine {
             ("recorded", None) => format!("Meridian flip: position recorded; waiting for the mount's own meridian{}.", if resume || matches!(self.capture.job, Job::Capture(_)) { "; the recording pauses and resumes by itself" } else { "" }),
             ("waiting", Some(m)) if m <= 15.0 && m > 0.0 => format!("Meridian flip in {m:.0} min (automatic; the position is recorded {:.0} min before).{clock_note}", self.flip.auto.record_min),
             // past the meridian and not yet recorded or started: never empty (2026-12-15: the panel vanished for 40 s right before the flip)
-            ("waiting", Some(m)) if m <= 0.0 => format!("{}{clock_note}", crate::msg::render("flip.status_past_meridian", &[("noun", self.noun_term()), ("minutes", format!("{:.0}", (m + self.flip.auto.flip_min).max(0.0).ceil()))])),
+            ("waiting", Some(m)) if m <= 0.0 => {
+                // "about 0 min" is never printed: when the mount's own meridian is here the flip is due now
+                let left = (m + self.flip.auto.flip_min).max(0.0).ceil();
+                let key = if left < 1.0 { "flip.status_past_meridian_now" } else { "flip.status_past_meridian" };
+                format!("{}{clock_note}", crate::msg::render(key, &[("noun", self.noun_term()), ("minutes", format!("{left:.0}"))]))
+            }
             ("waiting", None) => "Meridian flip: waiting for the mount's position.".to_string(),
             ("done", _) => "Meridian flip done.".to_string(),
             ("late", None) => "Switched on after the meridian with no position recorded before it, so there is no flip this time. It acts at the next crossing.".to_string(),
             _ => String::new(),
         };
         // at home or parked there is no side of the pier to be past or late for (ADR 0037): no sentence, so no warning
-        let message = if matches!(flip_stage, "late" | "waiting") && mins.is_some_and(|m| m <= 0.0) && !self.mount_side_can_be_judged() { String::new() } else { message };
+        let message = if matches!(flip_stage, "late" | "waiting") && mins.is_some_and(|m| m <= 0.0) && (self.out.status.mount.is_none() || !self.mount_side_can_be_judged()) { String::new() } else { message };
         self.out.status.auto_flip = AutoFlipStatus {
             enabled: self.flip.auto.enabled, record_min: self.flip.auto.record_min, flip_min: self.flip.auto.flip_min,
             stage: flip_stage, message, clock: if self.flip.auto.enabled && mount_min.is_some() { "mount" } else { "sun" }, sun_min: if self.flip.auto.enabled { sun_min } else { None }, mount_min: if self.flip.auto.enabled { mount_min } else { None }, resume_pending: resume,

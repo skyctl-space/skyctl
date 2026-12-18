@@ -29,6 +29,17 @@ test.describe('Aim tab', () => {
     await put(page, '/profile', { id: 'sun_ha' })
   })
 
+  test('with no mount connected the Aim tab keeps the Polar alignment row, greyed with its reason, and no meridian message shows', async ({ page }) => {
+    await patchStatus(page, (s) => { s.mount = null; s.auto_flip = { ...(s.auto_flip ?? {}), enabled: true, stage: 'waiting', message: 'The planet is past the meridian; the mount flips when it reaches its own (about 0 min).' } })
+    await page.goto('/')
+    await tab(page, 'Aim')
+    await expect(panel(page).getByText('Connect the mount').first()).toBeVisible()
+    await panel(page).getByText('Polar alignment').first().click()
+    await expect(page.getByRole('button', { name: /^Expose done: solve and keep position/ })).toBeDisabled()
+    await expect(page.locator('#why-polar')).toContainText('Connect the mount first')
+    await expect(page.getByText('past the meridian')).toHaveCount(0)
+  })
+
   test('the first screen shows the mount, tracking and the Go to button, on every phone size and on a tablet', async ({ page }) => {
     for (const [w, h] of [[390, 844], [412, 915], [1180, 820]]) {
       await page.setViewportSize({ width: w, height: h })
