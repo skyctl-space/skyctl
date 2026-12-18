@@ -36,7 +36,7 @@ fn the_test_pack_loads_with_its_objects_names_and_named_stars() {
     write_test_pack(&d).unwrap();
     let p = Pack::load_dir(&d).unwrap();
     assert_eq!(p.manifest.pack_version, "test.1");
-    assert_eq!(p.objects.len(), 9);
+    assert_eq!(p.objects.len(), 9 + 3 + 4, "the first object file, then the second");
     assert_eq!(p.objects[0].names, ["NGC 224", "M 31", "Andromeda Galaxy"]);
     assert_eq!(p.objects[0].constellation, Some("And"));
     assert!((p.objects[0].ra_deg - 10.6847).abs() < 1e-6 && (p.objects[0].dec_deg - 41.2687).abs() < 1e-6);
@@ -156,6 +156,47 @@ fn a_designation_a_name_and_a_star_find_their_object() {
     assert_eq!(c.get("dso:M 31").unwrap().id, "dso:NGC 224");
     assert_eq!(c.get("dso:m31").unwrap().id, "dso:NGC 224");
     assert!(c.get("dso:M 99").is_none() && c.get("user:x").is_none() && c.get("star:1").is_none() && c.get("M 31").is_none());
+}
+
+#[test]
+fn lynds_and_rcw_objects_are_found_and_carry_a_size_and_no_magnitude() {
+    let c = catalogue();
+    for q in ["LDN 1622", "ldn1622", "LDN 01622"] {
+        let h = &c.search(q, None, 5, &[])[0];
+        assert_eq!(h.object.id, "dso:LDN 1622", "{q}");
+        assert_eq!((h.object.kind, h.object.mag, h.object.opacity), ("dark_nebula", None, Some(6)));
+        assert_eq!(h.object.major_arcmin, Some(23.6));
+    }
+    let r = &c.search("RCW 38", None, 5, &[])[0];
+    assert_eq!((r.object.id.as_str(), r.object.kind, r.object.mag, r.object.opacity), ("dso:RCW 38", "emission_nebula", None, None));
+    assert_eq!(r.object.major_arcmin, Some(40.0));
+    // an RCW region also answers to the Gum number it carries, and a prefix finds the numbers that follow
+    assert_eq!(c.search("Gum 22", None, 5, &[])[0].object.id, "dso:RCW 38");
+    assert_eq!(c.search("rcw 5", None, 5, &[])[0].object.id, "dso:RCW 53");
+    // the filter by kind works for the new kinds
+    assert_eq!(ids(&c.search("ldn", Some("dark_nebula"), 10, &[])), ["dso:LDN 1", "dso:LDN 1622"].map(String::from));
+}
+
+#[test]
+fn caldwell_numbers_find_the_object_and_the_double_cluster_is_one_thing() {
+    let c = catalogue();
+    for q in ["C 14", "c14", "Caldwell 14", "caldwell14", "CALDWELL 014"] {
+        let h = c.search(q, None, 5, &[]);
+        assert_eq!(h[0].object.id, "dso:C 14", "{q}: the object whose own designation it is comes first");
+        // NGC 869 and 884 carry it as a cross-reference, so a search for the Caldwell number finds them too
+        assert_eq!(ids(&h), ["dso:C 14", "dso:NGC 869", "dso:NGC 884"].map(String::from), "{q}");
+    }
+    assert_eq!(c.search("NGC 869", None, 5, &[])[0].object.id, "dso:NGC 869");
+    assert_eq!(c.search("Caldwell 20", None, 5, &[])[0].object.id, "dso:NGC 7000");
+    assert_eq!(c.get("dso:Caldwell 14").unwrap().id, "dso:C 14", "a name three objects carry is the one whose primary it is");
+    assert_eq!(c.get("dso:NGC 869").unwrap().id, "dso:NGC 869");
+    // the twin rule: the clusters point at the Caldwell object, which points at nothing; an RCW region's NGC number is no twin
+    let by = |id: &str| c.get(id).unwrap().clone();
+    assert_eq!(c.caldwell_twin(&by("dso:NGC 869")).unwrap().id, "dso:C 14");
+    assert_eq!(c.caldwell_twin(&by("dso:NGC 884")).unwrap().id, "dso:C 14");
+    assert!(c.caldwell_twin(&by("dso:C 14")).is_none());
+    assert!(c.caldwell_twin(&by("dso:NGC 7000")).is_none(), "C 20 is NGC 7000's own number and no object has it as a primary");
+    assert!(c.caldwell_twin(&by("dso:RCW 53")).is_none());
 }
 
 #[test]
@@ -297,7 +338,14 @@ fn the_sha256_is_the_standard_one() {
 /// Against the real pack, when it is in the cache (`scripts/fetch-sky-pack.sh`): the numbers of skyview's manifest, and the well-known objects.
 #[test]
 fn the_real_pack_when_it_is_there() {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor/.cache/sky-pack/2026.12.1");
+    // SKYCTL_TEST_SKY_PACK points at a local build of the pack (a folder as skyview's packer writes it) that is not pinned yet
+    let dir = std::env::var_os("SKYCTL_TEST_SKY_PACK")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor");
+            let pinned: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("sky-pack-manifest.json")).unwrap()).unwrap();
+            root.join(".cache/sky-pack").join(pinned["pack_version"].as_str().unwrap())
+        });
     if !dir.join("manifest.json").exists() {
         eprintln!("the real pack is not in vendor/.cache: skipped");
         return;
@@ -321,4 +369,30 @@ fn the_real_pack_when_it_is_there() {
     assert!((vega.object.ra_hours.unwrap() - 18.6156).abs() < 0.01 && (vega.object.dec_deg.unwrap() - 38.78).abs() < 0.05);
     assert_eq!(c.search("sirius", None, 1, &[])[0].object.id, "star:32349");
     assert_eq!(c.search("polaris", None, 1, &[])[0].object.id, "star:11767");
+    // Lynds, RCW and Caldwell, when the pack has the file of the dark nebulae and emission regions
+    if pack.manifest.files.iter().any(|f| f.path == "objects-nebulae.svo") {
+        let ldn = pack.objects.iter().filter(|o| o.names[0].starts_with("LDN ")).count();
+        let rcw = pack.objects.iter().filter(|o| o.names[0].starts_with("RCW ")).count();
+        assert_eq!((ldn, rcw), (1787, 181));
+        let l = &c.search("LDN 1622", None, 3, &[])[0];
+        assert_eq!((l.object.id.as_str(), l.object.kind, l.tier, l.object.mag), ("dso:LDN 1622", "dark_nebula", 0, None));
+        assert_eq!(l.object.opacity, Some(6));
+        // B1950 05h52.0m +02d00' is J2000 05h54.6m +02d00'
+        assert!((l.object.ra_hours.unwrap() - (5.0 + 54.6 / 60.0)).abs() < 0.02 && (l.object.dec_deg.unwrap() - 2.0).abs() < 0.1, "{l:?}");
+        let r = &c.search("RCW 38", None, 3, &[])[0];
+        assert_eq!((r.object.id.as_str(), r.object.kind, r.object.mag), ("dso:RCW 38", "emission_nebula", None));
+        assert_eq!(r.object.major_arcmin, Some(40.0));
+        // RCW 38 is in Vela, near 08h59m -47d30'
+        assert!((r.object.ra_hours.unwrap() - 8.98).abs() < 0.05 && (r.object.dec_deg.unwrap() + 47.5).abs() < 0.3, "{r:?}");
+        // the Horsehead stays B 33 (Lynds' cross-reference never takes a name another object has); the 109 Caldwell numbers all find something
+        assert_eq!(c.search("B 33", None, 1, &[])[0].object.id, "dso:B 33");
+        for n in 1..=109 {
+            assert_eq!(c.search(&format!("C {n}"), None, 1, &[])[0].tier, 0, "C {n}");
+            assert_eq!(c.search(&format!("Caldwell {n}"), None, 1, &[])[0].tier, 0, "Caldwell {n}");
+        }
+        let c14: Vec<String> = c.search("Caldwell 14", None, 5, &[]).iter().map(|h| h.object.id.clone()).collect();
+        assert_eq!(c14, ["dso:C 14", "dso:NGC 869", "dso:NGC 884"].map(String::from));
+        assert_eq!(c.search("C 14", None, 1, &[])[0].object.name, "C 14");
+        assert!(c.caldwell_twin(c.get("dso:NGC 884").unwrap()).is_some());
+    }
 }

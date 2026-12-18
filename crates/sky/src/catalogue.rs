@@ -57,6 +57,8 @@ pub struct Object {
     pub minor_arcmin: Option<f64>,
     pub pa_deg: Option<u16>,
     pub constellation: Option<&'static str>,
+    /// A dark nebula's opacity class, 1 (lightest) to 6 (darkest), from Lynds' catalogue; `None` for any other object.
+    pub opacity: Option<u8>,
     pub source: Source,
 }
 
@@ -76,11 +78,13 @@ impl Object {
 pub const BODIES: [&str; 9] = ["Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"];
 
 /// The comparison form of a name: lower case, letters and digits only, "messier" read as "m", the leading zeros of a catalogue number dropped
-/// ("NGC 0224", "ngc224" and "NGC  224" are one key; "Messier 31", "M31" and "m 31" are one key).
+/// ("NGC 0224", "ngc224" and "NGC  224" are one key; "Messier 31", "M31" and "m 31" are one key; "Caldwell 14", "C14" and "c 14" are one key).
 pub fn key(s: &str) -> String {
     let mut k: String = s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect();
     if let Some(rest) = k.strip_prefix("messier") {
         k = format!("m{rest}");
+    } else if let Some(rest) = k.strip_prefix("caldwell").filter(|r| r.starts_with(|c: char| c.is_ascii_digit())) {
+        k = format!("c{rest}");
     }
     // letters, then zeros, then digits: drop the zeros
     let letters = k.chars().take_while(|c| c.is_alphabetic()).count();
@@ -202,6 +206,7 @@ impl Catalogue {
                 minor_arcmin: None,
                 pa_deg: None,
                 constellation: None,
+                opacity: None,
                 source: Source::Catalogue,
             });
         }
@@ -218,6 +223,7 @@ impl Catalogue {
                 minor_arcmin: None,
                 pa_deg: None,
                 constellation: None,
+                opacity: None,
                 source: Source::Catalogue,
             });
         }
@@ -260,9 +266,29 @@ impl Catalogue {
         }
         let name = id.strip_prefix("dso:")?;
         let k = key(name);
-        let mut found = self.by_key.get(&k)?.iter().filter(|&&i| self.entries[i].obj.id.starts_with("dso:"));
-        let first = *found.next()?;
-        found.next().is_none().then(|| &self.entries[first].obj)
+        let found: Vec<usize> = self.by_key.get(&k)?.iter().copied().filter(|&i| self.entries[i].obj.id.starts_with("dso:")).collect();
+        if let [one] = found[..] {
+            return Some(&self.entries[one].obj);
+        }
+        // several carry the name: the one whose PRIMARY designation it is wins when it is only one ("dso:caldwell 14" is the Double Cluster,
+        // not NGC 869 that lists it as a cross-reference); otherwise it is ambiguous and nothing is guessed
+        let mut own = found.iter().copied().filter(|&i| self.entries[i].keys.first() == Some(&k));
+        let first = own.next()?;
+        own.next().is_none().then(|| &self.entries[first].obj)
+    }
+
+    /// The Caldwell object that `o` is a cross-reference of, when `o` carries a Caldwell number ("C 14") that another catalogue object has as its
+    /// primary designation: NGC 869 and NGC 884 are the Double Cluster, which is "C 14" itself. A list that must name each thing once (Tonight)
+    /// keeps the Caldwell object and drops these. Only Caldwell numbers do this: the NGC or IC number an emission region carries is no identity.
+    pub fn caldwell_twin(&self, o: &Object) -> Option<&Object> {
+        let primary = o.names.first()?;
+        if primary.starts_with("C ") {
+            return None;
+        }
+        o.names.iter().skip(1).filter(|n| n.starts_with("C ") && n[2..].bytes().all(|b| b.is_ascii_digit()) && n.len() > 2).find_map(|n| {
+            let i = *self.by_id.get(&format!("dso:{n}"))?;
+            Some(&self.entries[i].obj)
+        })
     }
 
     /// Whether a name or designation is the catalogue's (a person's object that copies it is marked, rule R6).
@@ -313,9 +339,13 @@ impl Catalogue {
                 }
             }
         }
+        // among equal matches the object whose PRIMARY designation is the query comes first: "C 14" is the Double Cluster, then NGC 869 and 884,
+        // which only carry it as a cross-reference
+        let primary = |o: &Object| o.names.first().is_some_and(|n| key(n) == qk);
         hits.sort_by(|(ta, a), (tb, b)| {
             ta.cmp(tb)
                 .then((a.object.source == Source::User).cmp(&(b.object.source == Source::User)))
+                .then(primary(&b.object).cmp(&primary(&a.object)))
                 .then(a.object.mag.unwrap_or(99.0).partial_cmp(&b.object.mag.unwrap_or(99.0)).unwrap_or(std::cmp::Ordering::Equal))
                 .then(a.object.id.cmp(&b.object.id))
         });
@@ -355,6 +385,7 @@ fn dso(o: &PackObject) -> Object {
         minor_arcmin: o.minor_arcmin,
         pa_deg: o.pa_deg,
         constellation: o.constellation,
+        opacity: o.opacity,
         source: Source::Catalogue,
     }
 }
@@ -373,6 +404,7 @@ pub fn user_object(id: String, name: String, ra_hours: f64, dec_deg: f64, kind: 
         minor_arcmin: None,
         pa_deg: None,
         constellation: None,
+        opacity: None,
         source: Source::User,
     }
 }

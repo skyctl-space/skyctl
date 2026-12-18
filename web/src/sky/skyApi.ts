@@ -18,6 +18,8 @@ export interface SkyObject {
   mag: number | null
   size_arcmin: [number, number | null] | null
   pa_deg?: number | null
+  /** a dark nebula of Lynds' catalogue, 1 (lightest) to 6 (darkest); absent for any other object */
+  opacity?: number
   constellation: string | null
   copies_catalogue?: boolean
 }

@@ -42,6 +42,7 @@ The eclipse support computes the Sun from **VSOP87** (Bretagnon P., Francou G., 
 The code is MIT; the sky data keeps its own licences, one file each, with the licence texts beside the files (`/opt/skyctl/sky/pack/licenses/`, from skyview's pack, pinned by `vendor/sky-pack-manifest.json`). **The star files are for non-commercial use.**
 
 - Deep-sky objects: OpenNGC (<https://github.com/mattiaverga/OpenNGC>), CC BY-SA 4.0. The file `objects.svo` is a conversion of that data and stays CC BY-SA 4.0.
+- Dark nebulae and emission regions (`objects-nebulae.svo`, its own file): Lynds B.T. 1962, ApJS 7, 1 (Lynds' Catalogue of Dark Nebulae, LDN) and Rodgers A.W., Campbell C.T., Whiteoak J.B. 1960, MNRAS 121, 103 (RCW). The tables were obtained from the CDS VizieR catalogues VII/7A and VII/216 (fetched from the CfA mirror) and converted by skyview (B1950 moved to J2000, the LDN area given as the diameter of the circle of that area). **Their terms are not confirmed**: the CDS ReadMes state no licence; the owner decided on 2026-12-18 to bundle them with this credit ([ADR 0076](docs/adr/0076-bundle-the-lynds-and-rcw-catalogues-with-unconfirmed-terms-and-a-removal-path.md)); review before any commercial use.
 - Stars: ESA, the Hipparcos Catalogue (1997) and the Tycho-2 Catalogue (Hog et al. 2000), CC BY-NC 3.0 IGO. "Credit: ESA".
 - Names of stars: the IAU Working Group on Star Names, CC BY 4.0.
 - Constellation figures: d3-celestial, BSD-3-Clause.
