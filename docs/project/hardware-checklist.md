@@ -194,6 +194,12 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 | Send home | `:MH#` goes to the zero position; `state` then reports at home |
 | Meridian | Past the meridian: a new Go to flips (the mount's `:GMT#` setting decides) |
 
+## What time a file carries (DATE-OBS is the start of the exposure)
+
+| Check | How |
+|---|---|
+| A frame's DATE-OBS against the mount log and the guide log, on a real camera | Take a 2 s single frame (FITS) and a short SER burst with the real camera while the mount moves (a Go to or a guide pulse; `GET /api/debug/mount` has the command times in UTC). The frame's `DATE-OBS` must be about 2 s BEFORE the moment the frame appeared (the event log), and a SER frame stamp (`skyctl-stack` reads them; or a SER viewer) must precede the pulse's effect by the exposure. Write down, per camera model, the gap that is left (readout and transfer, not corrected: the code assumes 0) at a full frame and at a small region, and with a long exposure (10 s) the stamp of the first frame after changing the exposure. A phone photo of a running clock held in front of the telescope is enough for a first look; compare with the stamp to 0.1 s |
+
 ## Still to check with light and sky (0.8.0)
 
 | Check | How |
@@ -401,6 +407,10 @@ The HFR arithmetic is tested on synthetic Gaussian star fields; nothing here has
 ### 17. Polar alignment from plate solves (2026-12-17)
 
 - [ ] On a clear night, with a field that solves (no multiplier, about 26 arcminutes at 1500 mm): Aim tab, Polar alignment. Do the four positions (each *Go there* moves the mount in right ascension only; check it stays on the same declination and does not go past the meridian), then read the error. Pass: the solves keep their star counts, the measurement says an error of the size you expect from a rough alignment, and the signs are right: turn the altitude knob the way the row says and the *Solve again* number falls. Deliberately mis-set the altitude knob by about half a degree first to check the sign on a real mount. Then measure again after the adjustment and compare with a drift measurement (PHD2 or the Sun drift): they should agree within a few arcminutes. Simulators and synthetic geometry only so far (`polar.rs` tests).
+
+### 18. Remote access: the name that goes into the certificate (#734)
+
+On a box with Tailscale signed in and HTTPS certificates still off in the tailnet: the "HTTPS is off" block shows `<machine name>.<tailnet>.ts.net` exactly as `tailscale status` shows it for the machine. With a host name you chose (not `raspberrypi`), it says SkyCtl cannot rename it and lists the Tailscale admin console (Machines, Edit machine name) and `hostnamectl`; with a stock host name, it offers Settings, Box, Network name. Change the machine name in the admin console and press Check again: the shown name follows. Turn HTTPS on and confirm the certificate is for that name. Tested on simulators and a stand-in `tailscale` only.
 
 ## Measurements wanted for 1.0 (field day; [#90](https://github.com/skyctl-space/skyctl/issues/90), [#227](https://github.com/skyctl-space/skyctl/issues/227))
 

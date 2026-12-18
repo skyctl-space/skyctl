@@ -94,6 +94,23 @@ The buffer size (default 1 GB) is set in Settings > Advanced. The plan line name
 
 **The drive.** The *Saving to* line shows the drive, its free space and a one-word tag (*USB 3* or *USB 2*, the drive's link speed). The advice itself is in the status bar, short: *USB trouble: the camera dropped 2 times in the last hour* (only when it was seen; tap it for what was seen and what to try), *Drive is FAT32: files split at 4 GB*, *Saving to the SD card: short bursts only* (on a computer that does not boot from an SD card: *Saving to the internal storage: a reserve stays free*), *Drive not available*. Start's second line turns amber with the same reason.
 
+## What time a file carries
+
+Every time written **inside** a file is UTC (the names of folders and files are in local time, [ADR 0031](../adr/0031-name-files-in-local-time.md)) and means **the start of the exposure**: `DATE-OBS` of a FITS frame, each frame's stamp in a SER file's trailer, `DATE-OBS` of a stack. The camera layer takes the moment the camera's software hands the frame over (the end of exposure, readout and transfer) and moves it back by the exposure the camera was set to. Nothing reads a timestamp from a camera's own software: none documents what its time means.
+
+| What | Before this change | Now |
+|---|---|---|
+| SER frame stamps (every camera), single FITS frames, FITS sequences, flat and dark frames | the moment the frame arrived: the **end** of exposure, readout and transfer (the FITS comment wrongly said "start of readout") | the start of the exposure: arrival minus the exposure |
+| SER header, Telescope field | `SkyCtl` | `SkyCtl (stamps: exposure start)`: how the stacker tells new files from old; older files are never rewritten |
+| Stack `DATE-OBS` | the first frame's stamp, so the end of its exposure | the start of the first frame's exposure (an older recording: its stamp minus the exposure from the notes file, said in the card's comment; exposure unknown: the stamp as it is, said too) |
+| Stack `DATE-END` | not written | the end of the last frame's exposure |
+| Stack `EXPTIME` | exposure of ONE frame | unchanged: one frame, not the sum |
+| Flat and dark masters | `DATE` is when the master was written (not an observation time); no `DATE-OBS` | unchanged |
+| Notes file `written_utc` | when the notes were written, at the END of the recording | unchanged. The catalog's `start_utc` of a recording is this value, so it is the end of the recording, not its start (the name is misleading; the order of recordings is right) |
+| Log lines `t` | when the line was written | unchanged |
+
+What is not corrected: the **readout and transfer time** of the camera (no software reports it; a few milliseconds for a small region, up to about 100 ms for a full frame of a large sensor over USB), a clock that is wrong (the Pi's own clock: with no network it is only as good as its last sync, and the HAE69C and similar mounts have their own), and the first frames after you change the exposure in the middle of a stream (the camera may still deliver one exposed with the old value). The lane recordings change the exposure every few seconds; the same note applies to the frame after each change. For timing to better than 0.1 s (an occultation, a satellite), check your own setup: the [hardware checklist](../project/hardware-checklist.md) has the comparison with the mount log.
+
 ## One Start button
 
 ## Power off the Pi when the recording finishes

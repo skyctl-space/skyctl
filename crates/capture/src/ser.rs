@@ -20,6 +20,10 @@ const CHECKPOINT_FRAMES: usize = 50;
 /// 100 ns ticks between 0001-01-01 and 1970-01-01.
 const EPOCH_TICKS: u64 = 621_355_968_000_000_000;
 
+/// What SkyCtl writes in the header's Telescope field since the time stamps became the START of each exposure (older files say just
+/// `SkyCtl`, and their stamps are the end of the frame). The stacker reads it (`skyctl_stack::ser`); keep the words `exposure start`.
+pub const TELESCOPE_START_STAMPS: &str = "SkyCtl (stamps: exposure start)";
+
 fn ticks(t: SystemTime) -> u64 {
     let d = t.duration_since(UNIX_EPOCH).unwrap_or_default();
     EPOCH_TICKS + d.as_secs() * 10_000_000 + d.subsec_nanos() as u64 / 100

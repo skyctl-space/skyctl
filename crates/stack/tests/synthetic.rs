@@ -796,3 +796,33 @@ fn a_burst_of_even_light_has_no_step_at_the_outline_of_the_tiles_and_no_seams() 
     assert!(border < 0.015 && grid < 0.006, "border {border}, grid {grid}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The time stamps of a recording: new SkyCtl files say in the Telescope field that they are exposure starts, older ones (just "SkyCtl") do not,
+/// and the stacker reads the first and the last stamp of both (a fake clock: the frames carry fixed times).
+#[test]
+fn the_stacker_tells_start_stamps_from_older_end_stamps() {
+    use skyctl_capture::SerWriter;
+    use skyctl_core::{Frame, PixelFormat};
+    use skyctl_stack::source::FrameSource;
+    let dir = std::env::temp_dir().join(format!("skyctl-stamps-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, telescope: &str| {
+        let p = dir.join(name);
+        let mut w = SerWriter::create(&p, 4, 2, PixelFormat::Mono16, "cam", telescope).unwrap();
+        for i in 0..3u64 {
+            let mut f = Frame::new(4, 2, PixelFormat::Mono16, vec![0; 16]);
+            f.captured_at = std::time::UNIX_EPOCH + std::time::Duration::from_millis(1_800_000_000_000 + i * 500);
+            w.write_frame(&f).unwrap();
+        }
+        w.finalize().unwrap();
+        skyctl_stack::ser::Ser::open(&p).unwrap()
+    };
+    let new = write("new.ser", skyctl_capture::ser::TELESCOPE_START_STAMPS);
+    let old = write("old.ser", "SkyCtl");
+    assert!(new.stamps_are_exposure_start && !old.stamps_are_exposure_start);
+    for s in [&new, &old] {
+        assert_eq!(s.first_timestamp(), Some(1_800_000_000.0));
+        assert_eq!(s.last_timestamp(), Some(1_800_000_001.0));
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
