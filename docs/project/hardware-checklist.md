@@ -4,8 +4,9 @@ Everything below was built and tested on the simulators; each item needs the rea
 
 ## Controls on the picture ([ADR 0028](../adr/0028-controls-on-the-picture.md))
 
-- [ ] **Slew** pad on a real mount (HAE69C, AM3, OnStep): hold N, S, E, W on a phone, release stops each move; closing the pad while held stops it; STOP; the speed list is the mount's; the arrow keys on a computer
+- [ ] **Slew** pad on a real mount (HAE69C, AM3, OnStep): hold N, S, E, W on a phone, release stops each move; closing the pad while held stops it; STOP; the speed list is the mount's; the arrow keys on a computer (only with the pad open; see the next item)
 - [ ] **Go to card**: a real Go to shows From, Now, To and Left shrinking (the iOptron reads its position every 30 s, so it updates that slowly); STOP cancels; Close keeps the rail icon with its distance; *Off by* at the end is believable
+- [ ] **Arrow keys never move the mount unseen (issue #767)**, real mount, supervised, hand on the power switch: with the pad CLOSED press the arrow keys on every tab, in the Files picture viewer (more than one stack in a folder, press left and right several times) and in the guided tour: the mount does not move and `GET /api/debug/mount` shows no slew command. Then open the pad and hold an arrow key: the mount moves, the chip *Moving the mount with the arrow keys* shows, a key up stops it; hold a key and switch to another window or tab, or close the pad: it stops at once; hold a key and unplug the network: it stops within about a second.
 - [ ] **Rail and cards** on a phone and a computer: the rail's icons (Slew, Solve, Go to, Focus, Zoom, Stretch, Tools) are all reachable (the rail scrolls, an arrow says so), a card drags anywhere on the stage and never over the panel, Go to and Focus grey out with a reason until the mount and the EAF are connected, the EAF card moves a real EAF in and out
 - [ ] **Record control**: the ring fills during a sequence (and is still while nothing records); Stop on the ring stops it; the mode switch and Snap behave on a phone held in sunlight
 

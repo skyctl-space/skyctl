@@ -2301,6 +2301,8 @@
   "slewpad.arrowup": "ArrowUp",
   "slewpad.east": "Est",
   "slewpad.hold_a_direction_to_move": "Maintenez une direction pour bouger, relâchez pour arrêter.",
+  "slewpad.keys_hint": "Les flèches du clavier déplacent aussi la monture tant que ce pavé est ouvert.",
+  "slewpad.key_move_chip": "Déplacement de la monture avec les flèches du clavier",
   "slewpad.name_hold_to_move": "{name} : maintenir pour bouger",
   "slewpad.north": "Nord",
   "slewpad.seconds_sidereal": "{seconds}× sidéral",

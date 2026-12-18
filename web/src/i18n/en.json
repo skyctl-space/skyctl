@@ -2893,6 +2893,8 @@
   "slewpad.arrowup": "ArrowUp",
   "slewpad.east": "East",
   "slewpad.hold_a_direction_to_move": "Hold a direction to move, release to stop.",
+  "slewpad.keys_hint": "The arrow keys also move the mount while this pad is open.",
+  "slewpad.key_move_chip": "Moving the mount with the arrow keys",
   "slewpad.name_hold_to_move": "{name}: hold to move",
   "slewpad.north": "North",
   "slewpad.seconds_sidereal": "{seconds}× sidereal",
