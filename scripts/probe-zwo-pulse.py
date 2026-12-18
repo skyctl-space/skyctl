@@ -7,7 +7,6 @@ numbers are the first ones ever taken, so read them as new data, not as a check 
 
     python3 scripts/probe-zwo-pulse.py --dry-run                    (a built-in fake mount: try it first, anywhere, moves nothing)
     python3 scripts/probe-zwo-pulse.py /dev/ttyACM0                 (USB serial, 9600 baud; macOS: /dev/cu.usbmodem...)
-    python3 scripts/probe-zwo-pulse.py tcp://192.168.x.y:4030       (the mount's Wi-Fi, ZWO text protocol over TCP; untested, and SkyCtl itself has NO Wi-Fi driver)
     python3 scripts/probe-zwo-pulse.py ble://<mount's name>         (Bluetooth, the name the mount advertises, AM3_... or AM5_...; needs `pip install bleak`; untested, see docs/project/zwo-ble-protocol.md)
 
 THIS MOVES THE MOUNT. Run it only with the owner present, the mount tracking, the telescope clear of the pier and cables, a hand on the power switch.
@@ -34,7 +33,6 @@ import math
 import os
 import re
 import select
-import socket
 import sys
 import time
 
@@ -207,28 +205,6 @@ class SerialTransport(Transport):
             r, _, _ = select.select([self.fd], [], [], 0.05)
             if r:
                 out += os.read(self.fd, 256)
-        return out.decode("latin-1")
-
-
-class TcpTransport(Transport):
-    name = "tcp"
-
-    def __init__(self, hostport):
-        host, _, port = hostport.partition(":")
-        self.sock = socket.create_connection((host, int(port or 4030)), timeout=3)
-        self.sock.settimeout(1.5)
-
-    def ask(self, cmd, segments=0):
-        self.sock.sendall(cmd.encode())
-        out = b""
-        while segments and out.count(b"#") < segments:
-            try:
-                chunk = self.sock.recv(256)
-            except socket.timeout:
-                break
-            if not chunk:
-                break
-            out += chunk
         return out.decode("latin-1")
 
 
@@ -538,7 +514,7 @@ def write_outputs(rows, folder, stamp, note):
 
 def main(argv=None, transport=None, confirm=None):
     ap = argparse.ArgumentParser(description="Spike P: real length and displacement of ZWO AM3 (AM5 untested) guide pulses. Moves the mount; see the top of the file.")
-    ap.add_argument("target", nargs="?", help="/dev/ttyACM0, COM3, tcp://host:4030 or ble://<name the mount advertises> (not needed with --dry-run)")
+    ap.add_argument("target", nargs="?", help="/dev/ttyACM0, COM3 or ble://<name the mount advertises> (not needed with --dry-run)")
     ap.add_argument("--dry-run", action="store_true", help="talk to a built-in fake mount; moves nothing")
     ap.add_argument("--fake-rounds-up-to", type=int, default=0, help="(dry run) the fake mount rounds a pulse up to this many ms")
     ap.add_argument("--auto-confirm-fake", action="store_true", help="(dry run only) answer the prompts with y, for the tests")
@@ -560,8 +536,6 @@ def main(argv=None, transport=None, confirm=None):
             transport = FakeMount(rounds_up_to=a.fake_rounds_up_to)
         elif not a.target:
             ap.error("give the mount's port, or --dry-run")
-        elif a.target.startswith("tcp://"):
-            transport = TcpTransport(a.target[6:])
         elif a.target.startswith("ble://"):
             transport = BleTransport(a.target[6:])
         else:

@@ -49,17 +49,16 @@ Stop the day at any red result that moves the mount in a way nobody ordered: pow
 
 **Already proven on a real AM3** (the roadmap): USB serial connect, solar tracking, automatic calibration and guiding ran.
 
-**Never run on a real mount:** the stuck guide pulse seen 2026-12-15 (a 0.4 s pulse that ran 14 s, issue #539) and the driver's pulse-end confirmation that answers it (read at +0.4 s, resend the stops, `guide_pulse_stuck`); real-length `:Mg` pulses (PR 22c, #664, switched off by default); whether `:Q#` also stops tracking; Bluetooth and Wi-Fi in the probe script.
+**Never run on a real mount:** the stuck guide pulse seen 2026-12-15 (a 0.4 s pulse that ran 14 s, issue #539) and the driver's pulse-end confirmation that answers it (read at +0.4 s, resend the stops, `guide_pulse_stuck`); real-length `:Mg` pulses (PR 22c, #664, switched off by default); whether `:Q#` also stops tracking; Bluetooth in the probe script.
 
 **For a different mount (not today).** The probe and the setting were written for the AM3, the only ZWO mount whose protocol was ever checked (firmware 1.8.8, over USB and Bluetooth). An AM5 (or AM5N) answers `:GVP#` as `AM5`; the app's driver (`crates/mount/src/zwo.rs`) accepts it and treats it like the AM3, and the probe's commands are the same, but **nobody has run the probe or the real-length setting on an AM5**: whether an AM5 keeps the same 3-second cap, the same guide flag (the digit after `GM`) and the same pulse timing is unknown. The probe prints the model in its first step and says so if it is not an AM3. On an AM5 the numbers are the first ever taken: valid as data, not as a check of old data, and a pass there is a pass for that mount only. If the mount is an AM5, say so in every note that comes back.
 
-**Which links.** Three exist in the probe; the app has two.
+**Which links.** USB serial and Bluetooth, the two the app supports (SkyCtl has no Wi-Fi driver, so the probe has none either).
 
 | Link | Probe | The SkyCtl app | Note |
 |---|---|---|---|
 | USB serial (the mount's USB cable to the computer or the Pi; `/dev/ttyACM0` on Linux, `/dev/cu.usbmodem...` on a Mac) | yes | yes | The one that matters most: the app uses it on the Pi. |
 | Bluetooth (`ble://<name the mount advertises>`, `AM3_...` or `AM5_...`; needs `pip install bleak`) | yes, never run on a real mount | yes | The mount accepts one Bluetooth client: close the phone app and stop the service. |
-| Wi-Fi, TCP port 4030 (`tcp://<mount address>:4030`) | yes, never run on a real mount, and the port is from ZWO's published protocol, unchecked | **no** (SkyCtl has no Wi-Fi driver) | Optional. A result here proves nothing for the app: skip it unless USB and Bluetooth are done. |
 
 **What the owner plugs in and does, in order.** The probe needs no camera and no picture: it reads the mount's own position. With an H-alpha telescope on the Sun there is no risk to the camera and none from the probe (it moves the mount by arcseconds at most, with the telescope's own filter in place); a telescope without a solar filter must be capped or pointed away from the Sun.
 
