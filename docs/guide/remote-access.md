@@ -37,6 +37,13 @@ Nothing is cached on the phone and the page does not work without the box: if th
 
 On a device that is not an Admin, the Remote access page says that it is for the Admin and shows nothing else; the box refuses its calls as well.
 
+## What the page shows, top to bottom
+
+1. **Remote access** (status): connected or not, the one next step, and once it is on, the remote address with *Copy link*, *Share* (where the browser has a share sheet) and its QR code. A Tailscale key that ends within 14 days is a red warning here; further off it is a calm note under *Details*.
+2. **Invite a friend**: three steps, a button to Tailscale's Machines page, and *Copy invitation*.
+3. **Who gets in without a password**: the list of Tailscale logins, each with a role (*Device* by default; *Admin* shows a warning, because it lets the person change the password and remove devices). *What the roles mean* opens the explanation.
+4. **Details** (closed): the name on your Tailscale network, its addresses, the account that signed the box in, the key expiry, *Turn off remote access* and *Sign out of Tailscale*.
+
 ## Letting a friend control your telescope
 
 Do not add a friend to your tailnet: they would see all your devices. **Share the machine** instead; they see only the box.

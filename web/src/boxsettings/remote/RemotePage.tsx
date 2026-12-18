@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { copyText } from '../../clipboard'
 import { QrCode } from '../../access/QrCode'
 import { Disclosure, ErrorLine } from '../../components/ui'
-import { rich, t } from '../../i18n'
+import { t } from '../../i18n'
 import type { Ctx, Nav } from '../registry'
 import { roleName, whenText } from '../security/SecurityPage'
 import { getRemote, putIdentities, tailscaleAction, type Action, type ActionResult, type IdentityRole, type RemoteInfo } from './api'
@@ -33,30 +33,50 @@ function CopyLine({ text, label, copyLabel }: { text: string; label: string; cop
   )
 }
 
+const CONSOLE_URL = 'https://login.tailscale.com/admin/machines'
+/** A key that ends within this many days is a warning; further off it is a calm note. */
+const KEY_SOON_DAYS = 14
+
+/** The phone's share sheet, where the browser has one (a secure page only): the address goes to whatever app the person picks. */
+function ShareButton({ address }: { address: string }) {
+  if (typeof navigator.share !== 'function') return null
+  // a share sheet closed without a choice rejects: nothing to say
+  return <button type="button" className="small" onClick={() => { void navigator.share({ url: address }).catch(() => {}) }}>{t('remote.share_address')}</button>
+}
+
 /**
- * What the owner sends to a friend, by their own means (SkyCtl sends nothing): the link through the phone's share sheet where the browser has one, or a
- * short message with the address and the friend's steps. The message never carries a password or a pairing code.
+ * "Invite a friend": SkyCtl sends nothing, so this is what the owner sends: the Tailscale sharing link (made in Tailscale's console, the box holds no
+ * Tailscale API key) and a short message with the address and the friend's steps. The message never carries a password or a pairing code.
  */
-function Invite({ address }: { address: string }) {
+function InviteCard({ address }: { address: string | null }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
-  const message = t('remote.invitation', { address })
+  const message = address ? t('remote.invitation', { address }) : ''
   const copy = async (host: HTMLElement) => setState((await copyText(message, host)) ? 'copied' : 'failed')
   return (
-    <>
-      <div className="btnrow" data-testid="remote-invite">
-        {typeof navigator.share === 'function' && (
-          // a share sheet that is closed without a choice rejects: nothing to say
-          <button type="button" className="grow" onClick={() => { void navigator.share({ url: address }).catch(() => {}) }}>{t('remote.share_address')}</button>
-        )}
-        <button type="button" className="grow" onClick={(e) => void copy(e.currentTarget.parentElement ?? document.body)}>{state === 'copied' ? t('remote.invite_copied') : t('remote.copy_invite')}</button>
-      </div>
+    <section aria-labelledby="rem-share" data-testid="remote-share">
+      <h2 className="subhead" id="rem-share">{t('remote.share_title')}</h2>
+      <p className="hint-text">{t('remote.share_note')}</p>
+      <ol className="remote-steps">
+        <li>{t('remote.share_step_1')}</li>
+        <li>{t('remote.share_step_2')}</li>
+        <li>{t('remote.share_step_3')}</li>
+      </ol>
+      <a className="btn-link" href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" data-testid="remote-share-link">{t('remote.share_open_console')}</a>
+      {address
+        ? (
+          <div className="btnrow" data-testid="remote-invite">
+            <button type="button" className="wide" onClick={(e) => void copy(e.currentTarget.parentElement ?? document.body)}>{state === 'copied' ? t('remote.invite_copied') : t('remote.copy_invite')}</button>
+          </div>
+        )
+        : <p className="hint-text gate-why" role="note">{t('remote.share_serve_first')}</p>}
       {state === 'failed' && (
         <>
           <p className="hint-text" role="status">{t('remote.copy_failed')}</p>
           <textarea readOnly autoFocus className="token-text" rows={8} aria-label={t('remote.invitation_label')} value={message} onFocus={(e) => e.currentTarget.select()} />
         </>
       )}
-    </>
+      <p className="hint-text" data-testid="remote-nothing-sent">{t('remote.nothing_sent')}</p>
+    </section>
   )
 }
 
@@ -148,6 +168,7 @@ export function RemotePage({ c, nav }: { c: Ctx; nav: Nav }) {
   const recording = c.recording
   const shownState = !info.password_set ? 'needs-password' : ts.state === 'running' ? (ts.serving ? 'serving' : ts.https ? 'connected' : 'https-off') : ts.state === 'not_installed' ? 'not-installed' : ts.state === 'unknown' ? 'trouble' : 'signed-out'
   const address = ts.dns_name ? `https://${ts.dns_name}` : null
+  const keySoon = !!ts.key_expiry && Date.parse(ts.key_expiry) - Date.now() < KEY_SOON_DAYS * 86_400_000
 
   return (
     <div data-testid="remote-page" data-state={shownState}>
@@ -231,14 +252,11 @@ export function RemotePage({ c, nav }: { c: Ctx; nav: Nav }) {
       {info.password_set && ts.state === 'running' && (
         <section aria-labelledby="rem-conn" data-testid="remote-connected">
           <h2 className="subhead" id="rem-conn">{t('remote.connected_title')}</h2>
-          <dl className="settings-facts">
-            {ts.dns_name && <div><dt>{t('remote.tailnet_name')}</dt><dd data-testid="remote-name">{ts.dns_name}</dd></div>}
-            {ts.ips.length > 0 && <div><dt>{t('remote.addresses')}</dt><dd data-testid="remote-ips">{ts.ips.join(', ')}</dd></div>}
-            {ts.login && <div><dt>{t('remote.signed_in_as')}</dt><dd>{ts.login}</dd></div>}
-          </dl>
-          {ts.key_expiry
-            ? <p className="field-err" role="note" data-testid="remote-key-expiry">{t('remote.key_expires', { when: whenText(ts.key_expiry) })} {t('remote.key_disable')}</p>
-            : <p className="hint-text">{t('remote.key_no_expiry')}</p>}
+          {keySoon && (
+            <p className="field-err" role="note" data-testid="remote-key-expiry">
+              {t('remote.key_expires_soon', { when: whenText(ts.key_expiry ?? '') })} <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer">{t('remote.admin_console')}</a>
+            </p>
+          )}
 
           {!ts.https && (
             <div className="needs" data-testid="remote-https-off">
@@ -264,10 +282,8 @@ export function RemotePage({ c, nav }: { c: Ctx; nav: Nav }) {
               {ts.serving && <p><b>{t('remote.serving_title')}</b></p>}
               <p className="hint-text">{t('remote.serving_address')}</p>
               <CopyLine text={address} label={t('remote.serving_address_label')} copyLabel={t('remote.copy_link')} />
-              <Invite address={address} />
+              <div className="btnrow"><ShareButton address={address} /></div>
               <QrBlock text={address} label={t('remote.serving_qr_label')} id="remote-serving" />
-              <p className="hint-text">{t('remote.serving_how')}</p>
-              {ts.serving && <button type="button" className="wide" data-testid="remote-unserve" disabled={!admin || busy === 'unserve'} onClick={() => void run('unserve')}>{t('remote.unserve')}</button>}
             </div>
           )}
           {fail && !fail.install && fail.message && <p className="field-err" role="alert" data-testid="remote-action-failed">{fail.message}</p>}
@@ -282,39 +298,47 @@ export function RemotePage({ c, nav }: { c: Ctx; nav: Nav }) {
       )}
 
       {info.password_set && ts.state !== 'not_installed' && (
-        <Identities info={info} admin={admin} onSaved={load} />
+        <InviteCard address={ts.https && ts.serving !== false ? address : null} />
       )}
 
       {info.password_set && ts.state !== 'not_installed' && (
-        <section aria-labelledby="rem-share" data-testid="remote-share">
-          <h2 className="subhead" id="rem-share">{t('remote.share_title')}</h2>
-          <p>{t('remote.rules_text')}</p>
-          <p>{rich('remote.share_why')}</p>
-          <ol className="remote-steps">
-            <li>{t('remote.share_step_1')}</li>
-            <li>{t('remote.share_step_2')}</li>
-            <li>{t('remote.share_step_3')}</li>
-            <li>{t('remote.share_step_4')}</li>
-          </ol>
-          <p className="hint-text"><a href={t('remote.share_docs_url')} target="_blank" rel="noopener noreferrer" data-testid="remote-share-link">{t('remote.share_docs_url')}</a></p>
-        </section>
+        <Identities info={info} admin={admin} onSaved={load} />
       )}
 
       {info.password_set && ts.state !== 'not_installed' && ts.state !== 'needs_login' && (
-        <section aria-labelledby="rem-out">
-          <h2 className="subhead" id="rem-out">{t('remote.logout_title')}</h2>
-          <p className="hint-text">{t('remote.logout_what')}</p>
-          {!askOut
-            ? <button type="button" className="wide" data-testid="remote-logout" disabled={!admin || busy === 'logout'} onClick={() => setAskOut(true)}>{t('remote.logout')}</button>
-            : (
-              <div className="confirm" role="alertdialog" aria-label={t('remote.logout')} data-testid="remote-logout-confirm">
-                <p>{t('remote.logout_confirm')}</p>
-                <div className="btnrow tight">
-                  <button type="button" className="grow" onClick={() => setAskOut(false)}>{t('access.cancel')}</button>
-                  <button type="button" className="danger grow" disabled={busy === 'logout'} onClick={() => void run('logout')}>{t('remote.logout')}</button>
-                </div>
-              </div>
-            )}
+        <section data-testid="remote-details-section">
+          <Disclosure title={t('remote.details_title')}>
+            <div data-testid="remote-details">
+              {ts.state === 'running' && (
+                <>
+                  <dl className="settings-facts">
+                    {ts.dns_name && <div><dt>{t('remote.tailnet_name')}</dt><dd data-testid="remote-name">{ts.dns_name}</dd></div>}
+                    {ts.ips.length > 0 && <div><dt>{t('remote.addresses')}</dt><dd data-testid="remote-ips">{ts.ips.join(', ')}</dd></div>}
+                    {ts.login && <div><dt>{t('remote.signed_in_as')}</dt><dd>{ts.login}</dd></div>}
+                  </dl>
+                  {!keySoon && ts.key_expiry && <p className="hint-text" data-testid="remote-key-expiry">{t('remote.key_expires', { when: whenText(ts.key_expiry) })} <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer">{t('remote.admin_console')}</a></p>}
+                  {!ts.key_expiry && <p className="hint-text">{t('remote.key_no_expiry')}</p>}
+                </>
+              )}
+              <p className="hint-text">{t('remote.rules_text')}</p>
+              {ts.serving && (
+                <button type="button" className="wide" data-testid="remote-unserve" disabled={!admin || busy === 'unserve'} onClick={() => void run('unserve')}>{t('remote.unserve')}</button>
+              )}
+              <h3 className="subhead" id="rem-out">{t('remote.logout_title')}</h3>
+              <p className="hint-text">{t('remote.logout_what')}</p>
+              {!askOut
+                ? <button type="button" className="wide" data-testid="remote-logout" disabled={!admin || busy === 'logout'} onClick={() => setAskOut(true)}>{t('remote.logout')}</button>
+                : (
+                  <div className="confirm" role="alertdialog" aria-label={t('remote.logout')} data-testid="remote-logout-confirm">
+                    <p>{t('remote.logout_confirm')}</p>
+                    <div className="btnrow tight">
+                      <button type="button" className="grow" onClick={() => setAskOut(false)}>{t('access.cancel')}</button>
+                      <button type="button" className="danger grow" disabled={busy === 'logout'} onClick={() => void run('logout')}>{t('remote.logout')}</button>
+                    </div>
+                  </div>
+                )}
+            </div>
+          </Disclosure>
         </section>
       )}
       {why && <p className="hint-text gate-why" id="rem-why" role="note">{why}</p>}
@@ -352,41 +376,44 @@ function Identities({ info, admin, onSaved }: { info: RemoteInfo; admin: boolean
     <section aria-labelledby="rem-ids" data-testid="remote-identities">
       <h2 className="subhead" id="rem-ids">{t('remote.logins_title')}</h2>
       <p className="hint-text">{t('remote.logins_hint')}</p>
-      <p role="note" data-testid="remote-nothing-sent">{t('remote.nothing_sent')}</p>
       <fieldset className="settings-fieldset" disabled={!admin}>
         {rows.length === 0 && <p className="hint-text" data-testid="remote-logins-none">{t('remote.logins_none')}</p>}
+        {rows.length === 0 && owner && (
+          <button type="button" className="wide" data-testid="remote-offer-owner" onClick={() => change([...rows, [owner, 'admin']])}>{t('remote.login_offer_owner', { login: owner })}</button>
+        )}
         <ul className="dev-list">
           {rows.map(([l, r], i) => (
-            <li key={l} className="dev-row" data-testid="remote-login-row">
-              <div className="dev-main"><strong>{l}</strong></div>
+            <li key={l} className="dev-row login-row" data-testid="remote-login-row">
+              <strong className="login-name">{l}</strong>
               <select aria-label={t('remote.login_role_of', { login: l })} value={r} onChange={(e) => { const v = e.target.value as IdentityRole; change(rows.map((y, j) => (j === i ? [y[0], v] : y))) }}>
                 <option value="device">{roleName('device')}</option>
                 <option value="admin">{roleName('admin')}</option>
               </select>
               <button type="button" className="small" onClick={() => change(rows.filter((_, j) => j !== i))}>{t('remote.login_remove')}</button>
+              {r === 'admin' && l.toLowerCase() !== (owner ?? '').toLowerCase() && <p className="hint-text login-warn" role="note">{t('remote.admin_warning')}</p>}
             </li>
           ))}
         </ul>
-        {owner && !rows.some(([l]) => l.toLowerCase() === owner.toLowerCase()) && (
-          <button type="button" className="wide" data-testid="remote-offer-owner" onClick={() => change([...rows, [owner, 'admin']])}>{t('remote.login_offer_owner', { login: owner })}</button>
-        )}
-        <div className="field">
-          <label htmlFor="rem-login-in">{t('remote.login_add_label')}</label>
-          <input id="rem-login-in" type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="name@example.com" value={login} onChange={(e) => setLogin(e.target.value)} />
+        <div className="login-add">
+          <div className="field login-add-login">
+            <label htmlFor="rem-login-in">{t('remote.login_add_label')}</label>
+            <input id="rem-login-in" type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="name@example.com" value={login} onChange={(e) => setLogin(e.target.value)} />
+          </div>
+          <label className="field" htmlFor="rem-role-in">
+            <span>{t('remote.login_add_role')}</span>
+            <select id="rem-role-in" value={role} onChange={(e) => setRole(e.target.value as IdentityRole)}>
+              <option value="device">{roleName('device')}</option>
+              <option value="admin">{roleName('admin')}</option>
+            </select>
+          </label>
         </div>
-        <label className="field" htmlFor="rem-role-in">
-          <span>{t('remote.login_add_role')}</span>
-          <select id="rem-role-in" value={role} onChange={(e) => setRole(e.target.value as IdentityRole)}>
-            <option value="device">{roleName('device')}</option>
-            <option value="admin">{roleName('admin')}</option>
-          </select>
-        </label>
+        {role === 'admin' && <p className="hint-text" role="note">{t('remote.admin_warning')}</p>}
         <button type="button" className="wide" data-testid="remote-login-add" disabled={!valid || busy} aria-describedby={!valid && login ? 'rem-add-why' : undefined} onClick={() => { change([...rows, [login.trim(), role]]); setLogin('') }}>{t('remote.login_add')}</button>
         {login && !valid && <p className="hint-text gate-why" id="rem-add-why" role="note">{t('remote.login_add_why')}</p>}
-        <dl className="settings-facts roles">
-          <div><dt>{roleName('admin')}</dt><dd>{t('access.role_admin_text')}</dd></div>
-          <div><dt>{roleName('device')}</dt><dd>{t('access.role_device_text')}</dd></div>
-        </dl>
+        <Disclosure title={t('remote.roles_title')}>
+          <p><b>{roleName('device')}.</b> {t('access.role_device_text')}</p>
+          <p><b>{roleName('admin')}.</b> {t('access.role_admin_text')}</p>
+        </Disclosure>
         {dirty && <button type="button" className="primary wide" data-testid="remote-logins-save" disabled={busy} onClick={() => void save()}>{t('remote.logins_save')}</button>}
       </fieldset>
       {done && !dirty && <p className="hint-text" role="status" data-testid="remote-logins-saved">{t('remote.logins_saved')}</p>}
