@@ -18,6 +18,7 @@ async function toPlanet(page: Page) {
 async function openCard(page: Page) {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Camera/ }).click()
+  await page.locator('.profile-pick > summary').click()
   await page.getByTestId('planet-helper-button').click()
   const card = page.getByTestId('planet-helper-card')
   await expect(card).toBeVisible()
