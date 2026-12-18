@@ -995,7 +995,7 @@
   "focuscard.moving": "· moviéndose",
   "focuscard.no_focuser_is_connected_focus": "No hay ningún enfocador conectado (pestaña Enfoque).",
   "focuscard.position_of_max_step": "<b>{position}</b> of {max_step}",
-  "focuscard.stop": "Detener",
+  "focuscard.stop": "Detener el enfocador",
   "focuscard.the_focuser_does_not_move": "El enfocador no se mueve mientras se graba.",
   "focuscard.the_focuser_is_being_turned": "El enfocador se está girando con su mando manual.",
   "focuscard.to_target": " a {target}",
@@ -1045,7 +1045,7 @@
   "focuserpanel.set_the_present_position_as": "Fijar la posición actual como cero…",
   "focuserpanel.start_autofocus": "Iniciar enfoque automático",
   "focuserpanel.step": "Paso",
-  "focuserpanel.stop": "Detener",
+  "focuserpanel.stop": "Detener el enfocador",
   "focuserpanel.stop_autofocus": "Detener enfoque automático",
   "focuserpanel.swaps_which_way_moves": "Intercambia el sentido en que mueve el +.",
   "focuserpanel.the_focuser_does_not_move": "El enfocador no se mueve mientras se graba: estropearía los fotogramas que se están tomando. Detén primero la grabación.",
@@ -4693,5 +4693,10 @@
   "platesolvesettings.use_effective": "Usar {effective} mm",
   "srv.flip.status_past_meridian_now": "{noun_The} ya pasó el meridiano; la montura gira cuando llegue al suyo, ahora.",
   "planethelper.stop_why": "Parar y devolver los ajustes",
-  "filemanager.downloads_are_slowed_while_recording": "Las descargas se ralentizan mientras se graba."
+  "filemanager.downloads_are_slowed_while_recording": "Las descargas se ralentizan mientras se graba.",
+  "focustab.autofocus_and_position": "Enfoque automático y posición guardada",
+  "focuserpanel.temp_at_focuser": "{temp} °C en el enfocador",
+  "focuserpanel.set_zero_yes": "Fijar como cero",
+  "focuserpanel.set_zero_cancel": "Cancelar",
+  "focuserpanel.set_zero_ask_label": "Fijar la posición actual como cero"
 }

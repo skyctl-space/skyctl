@@ -995,7 +995,7 @@
   "focuscard.moving": "· en mouvement",
   "focuscard.no_focuser_is_connected_focus": "Aucun focuseur n'est connecté (onglet Focus).",
   "focuscard.position_of_max_step": "<b>{position}</b> sur {max_step}",
-  "focuscard.stop": "Arrêter",
+  "focuscard.stop": "Arrêter le focuseur",
   "focuscard.the_focuser_does_not_move": "Le focuseur ne bouge pas pendant un enregistrement.",
   "focuscard.the_focuser_is_being_turned": "Le focuseur est actionné avec sa raquette.",
   "focuscard.to_target": " vers {target}",
@@ -1045,7 +1045,7 @@
   "focuserpanel.set_the_present_position_as": "Définir la position actuelle comme zéro…",
   "focuserpanel.start_autofocus": "Lancer la mise au point automatique",
   "focuserpanel.step": "Pas",
-  "focuserpanel.stop": "Arrêter",
+  "focuserpanel.stop": "Arrêter le focuseur",
   "focuserpanel.stop_autofocus": "Arrêter la mise au point automatique",
   "focuserpanel.swaps_which_way_moves": "Échange le sens dans lequel + déplace.",
   "focuserpanel.the_focuser_does_not_move": "Le focuseur ne bouge pas pendant un enregistrement : cela abîmerait les images en cours. Arrêtez d'abord l'enregistrement.",
@@ -4693,5 +4693,10 @@
   "platesolvesettings.use_effective": "Utiliser {effective} mm",
   "srv.flip.status_past_meridian_now": "{noun_The} a passé le méridien ; la monture se retourne quand elle atteint le sien, maintenant.",
   "planethelper.stop_why": "Arrêter et remettre les réglages",
-  "filemanager.downloads_are_slowed_while_recording": "Les téléchargements sont ralentis pendant l'enregistrement."
+  "filemanager.downloads_are_slowed_while_recording": "Les téléchargements sont ralentis pendant l'enregistrement.",
+  "focustab.autofocus_and_position": "Mise au point automatique et position enregistrée",
+  "focuserpanel.temp_at_focuser": "{temp} °C au focuseur",
+  "focuserpanel.set_zero_yes": "Définir comme zéro",
+  "focuserpanel.set_zero_cancel": "Annuler",
+  "focuserpanel.set_zero_ask_label": "Définir la position actuelle comme zéro"
 }

@@ -1710,7 +1710,7 @@
   "focuscard.moving": "· moving",
   "focuscard.no_focuser_is_connected_focus": "No focuser is connected (Focus tab).",
   "focuscard.position_of_max_step": "<b>{position}</b> of {max_step}",
-  "focuscard.stop": "Stop",
+  "focuscard.stop": "Stop focuser",
   "focuscard.the_focuser_does_not_move": "The focuser does not move while a recording runs.",
   "focuscard.the_focuser_is_being_turned": "The focuser is being turned with its hand controller.",
   "focuscard.to_target": " to {target}",
@@ -1765,7 +1765,7 @@
   "focuserpanel.start_autofocus": "Start autofocus",
   "focuserpanel.start_autofocus_on_stars": "Start autofocus on stars",
   "focuserpanel.step": "Step",
-  "focuserpanel.stop": "Stop",
+  "focuserpanel.stop": "Stop focuser",
   "focuserpanel.stop_autofocus": "Stop autofocus",
   "focuserpanel.swaps_which_way_moves": "Swaps which way + moves.",
   "focuserpanel.the_focuser_does_not_move": "The focuser does not move while a recording runs: it would spoil the frames being taken. Stop the recording first.",
@@ -4566,5 +4566,10 @@
   "filemanager.delete_day_today_warn": "This is today's folder: the next recording would go here, and what is in it may be from this session. Make sure you mean it.",
   "filemanager.delete_day_today_go_one": "Delete today's folder: {count} file ({size})",
   "filemanager.delete_day_today_go_other": "Delete today's folder: {count} files ({size})",
-  "filemanager.downloads_are_slowed_while_recording": "Downloads are slowed while recording."
+  "filemanager.downloads_are_slowed_while_recording": "Downloads are slowed while recording.",
+  "focustab.autofocus_and_position": "Autofocus and saved position",
+  "focuserpanel.temp_at_focuser": "{temp} °C at the focuser",
+  "focuserpanel.set_zero_yes": "Set as zero",
+  "focuserpanel.set_zero_cancel": "Cancel",
+  "focuserpanel.set_zero_ask_label": "Set the present position as zero"
 }
