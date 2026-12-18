@@ -97,7 +97,7 @@ pub fn encode(frame: &Frame, meta: &FitsMeta) -> Vec<u8> {
         cards.push(card("BZERO", "32768", "unsigned 16-bit offset"));
         cards.push(card("BSCALE", "1", ""));
     }
-    cards.push(card("DATE-OBS", &format!("'{}'", iso8601(frame.captured_at)), "UTC, start of frame readout (approx.)"));
+    cards.push(card("DATE-OBS", &format!("'{}'", iso8601(frame.captured_at)), "UTC, start of the exposure"));
     if let Some(b) = frame.bayer {
         cards.push(text_card("BAYERPAT", b.name()));
         cards.push(card("XBAYROFF", "0", ""));

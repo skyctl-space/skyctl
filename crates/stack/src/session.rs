@@ -312,6 +312,8 @@ impl crate::source::FrameSource for Concat {
     fn frames(&self) -> usize { self.total }
     fn bayer(&self) -> Option<crate::colour::Bayer> { crate::source::FrameSource::bayer(&self.parts[0]) }
     fn first_timestamp(&self) -> Option<f64> { crate::source::FrameSource::first_timestamp(&self.parts[0]) }
+    fn last_timestamp(&self) -> Option<f64> { self.parts.last().and_then(|p| crate::source::FrameSource::last_timestamp(p)) }
+    fn stamps_are_exposure_start(&self) -> bool { self.parts.iter().all(|p| crate::source::FrameSource::stamps_are_exposure_start(p)) }
     fn read_frame(&self, i: usize) -> Result<std::borrow::Cow<'_, [u16]>, String> {
         if i >= self.total {
             return Err(format!("frame {i} is past the end ({} frames)", self.total));

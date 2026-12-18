@@ -184,6 +184,12 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 | Send home | `:MH#` goes to the zero position; `state` then reports at home |
 | Meridian | Past the meridian: a new Go to flips (the mount's `:GMT#` setting decides) |
 
+## What time a file carries (DATE-OBS is the start of the exposure)
+
+| Check | How |
+|---|---|
+| A frame's DATE-OBS against the mount log and the guide log, on a real camera | Take a 2 s single frame (FITS) and a short SER burst with the real camera while the mount moves (a Go to or a guide pulse; `GET /api/debug/mount` has the command times in UTC). The frame's `DATE-OBS` must be about 2 s BEFORE the moment the frame appeared (the event log), and a SER frame stamp (`skyctl-stack` reads them; or a SER viewer) must precede the pulse's effect by the exposure. Write down, per camera model, the gap that is left (readout and transfer, not corrected: the code assumes 0) at a full frame and at a small region, and with a long exposure (10 s) the stamp of the first frame after changing the exposure. A phone photo of a running clock held in front of the telescope is enough for a first look; compare with the stamp to 0.1 s |
+
 ## Still to check with light and sky (0.8.0)
 
 | Check | How |

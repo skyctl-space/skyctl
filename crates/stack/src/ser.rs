@@ -30,6 +30,9 @@ pub struct Ser {
     pub depth: u32,
     pub color_id: u32,
     pub instrument: String,
+    /// The header's Telescope field says the time stamps are the START of each exposure (written by SkyCtl from the release that fixed it). Older
+    /// files, and files of other programs, do not: their stamps are when the frame arrived.
+    pub stamps_are_exposure_start: bool,
     frame_bytes: u64,
     stamp_offset: Vec<u64>,
 }
@@ -72,10 +75,12 @@ impl Ser {
     pub fn open(path: &Path) -> Result<Ser, SerError> {
         let mut parts = Vec::new();
         let mut geom: Option<(usize, usize, u32, u32, String)> = None;
+        let mut start_marked = true;
         for p in part_paths(path) {
             let (file, h) = read_header(&p)?;
             let (color, w, ht, depth, declared) = (u32_at(&h, 18), u32_at(&h, 26) as usize, u32_at(&h, 30) as usize, u32_at(&h, 34), u32_at(&h, 38) as usize);
             let g = (w, ht, depth, color, String::from_utf8_lossy(&h[82..122]).trim_matches(|c: char| c == '\0' || c == ' ').to_string());
+            start_marked &= String::from_utf8_lossy(&h[122..162]).contains("exposure start");
             match &geom {
                 None => geom = Some(g),
                 Some(first) if (first.0, first.1, first.2) != (g.0, g.1, g.2) => return Err(SerError(format!("{}: size differs from the first part", p.display()))),
@@ -102,7 +107,7 @@ impl Ser {
         for p in &parts {
             stamp_offset.push(HEADER_LEN + p.frames as u64 * frame_bytes);
         }
-        Ok(Ser { first_path: path.to_path_buf(), parts, width, height, depth, color_id, instrument, frame_bytes, stamp_offset })
+        Ok(Ser { first_path: path.to_path_buf(), parts, width, height, depth, color_id, instrument, stamps_are_exposure_start: start_marked, frame_bytes, stamp_offset })
     }
 
     /// Every part holds all the frames its header declares and the timestamp trailer after them: the writer has finished the file.
@@ -173,6 +178,8 @@ impl crate::source::FrameSource for Ser {
     fn frames(&self) -> usize { Ser::frames(self) }
     fn bayer(&self) -> Option<crate::colour::Bayer> { crate::colour::Bayer::from_id(self.color_id) }
     fn first_timestamp(&self) -> Option<f64> { self.timestamp(0) }
+    fn last_timestamp(&self) -> Option<f64> { Ser::frames(self).checked_sub(1).and_then(|i| self.timestamp(i)) }
+    fn stamps_are_exposure_start(&self) -> bool { self.stamps_are_exposure_start }
     fn read_frame(&self, i: usize) -> Result<std::borrow::Cow<'_, [u16]>, String> { Ser::read_frame(self, i).map(std::borrow::Cow::Owned).map_err(|e| e.to_string()) }
     fn describe(&self) -> String { self.first_path.display().to_string() }
     fn release(&self) { drop_page_cache(&self.first_path); }

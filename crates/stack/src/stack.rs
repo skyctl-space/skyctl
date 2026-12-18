@@ -103,6 +103,9 @@ pub struct Report {
     /// Seconds spent in each phase of the pipeline, in order.
     pub phases: Vec<(String, f64)>,
     pub first_timestamp: Option<f64>,
+    /// The last frame's time stamp, and whether the stamps are exposure starts (see `FrameSource::stamps_are_exposure_start`).
+    pub last_timestamp: Option<f64>,
+    pub stamps_are_exposure_start: bool,
     pub rank_seconds: f64,
     pub stack_seconds: f64,
     pub flat_applied: bool,
@@ -413,7 +416,7 @@ pub fn stack_frames(src: &dyn FrameSource, opts: &Options, cal: &Calibration) ->
         crate::seeing::summarise(&detail, if opts.align { Some(&px) } else { None })
     };
     if opts.rank_only {
-        let report = Report { frames: n, kept: kept_n, score, kept_frames: kept, rank_seconds, phases: phase_log.into_inner(), first_timestamp: src.first_timestamp(), bayer: bayer.map(|b| b.name().to_string()), seeing, ..Report::default() };
+        let report = Report { frames: n, kept: kept_n, score, kept_frames: kept, rank_seconds, phases: phase_log.into_inner(), first_timestamp: src.first_timestamp(), last_timestamp: src.last_timestamp(), stamps_are_exposure_start: src.stamps_are_exposure_start(), bayer: bayer.map(|b| b.name().to_string()), seeing, ..Report::default() };
         return Ok(Stacked { width: w, height: h, data: Vec::new(), colour: None, report, disc: None, measure: None });
     }
 
@@ -802,7 +805,7 @@ pub fn stack_frames(src: &dyn FrameSource, opts: &Options, cal: &Calibration) ->
         local_shift_rms_px: mp_rms,
         multipoint_seconds: mp_seconds,
         phases: phase_log.into_inner(),
-        first_timestamp: src.first_timestamp(),
+        first_timestamp: src.first_timestamp(), last_timestamp: src.last_timestamp(), stamps_are_exposure_start: src.stamps_are_exposure_start(),
         rank_seconds,
         stack_seconds: t1.elapsed().as_secs_f64(),
         flat_applied: cal.flat.is_some(),
