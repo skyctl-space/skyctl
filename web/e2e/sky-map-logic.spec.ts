@@ -72,6 +72,9 @@ test('the bodies are the box\'s: the Sun first, the Moon and planets after, bad 
   expect(b.map((x) => [x.kind, x.name])).toEqual([['sun', 'Sun'], ['moon', 'Moon'], ['planet', 'Mars']])
   expect(b[0].ra_deg).toBe(90)
   expect(new Set(b.map((x) => x.id)).size).toBe(3)
+  expect(b.map((x) => x.image)).toEqual([undefined, 'moon', 'mars'])
+  const l = bodiesFrom({ sky_sun: undefined, sky_targets: [{ id: 'moon', name: 'Moon', altitude_deg: 1, azimuth_deg: 1, ra_hours: 12, dec_deg: -5 }] }, 'Sun', { moon: { phase: 0.4, limb_deg: 70 } })
+  expect([l[0].phase, l[0].limb_deg]).toEqual([0.4, 70])
   expect(bodiesFrom(null, 'Sun')).toEqual([])
 })
 
