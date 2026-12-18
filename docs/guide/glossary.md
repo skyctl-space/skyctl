@@ -145,6 +145,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Pixel size**
 :   The size of one sensor pixel in micrometres. With the focal length it gives the image scale.
 
+**Planet settings helper**
+:   Works out a region around the planet, the longest exposure that keeps the frame rate, a gain that puts the disc at a good level without clipping it, and how long a recording may last before the planet's turning blurs it, and says why for each. It only proposes: nothing changes until you press a button, and the measurement puts the exposure and gain back when it ends.
+
 **Plate solving**
 :   Finding where the telescope points by recognising the stars in a picture. SkyCtl then says how far the mount is from that, and you can sync the mount to the real position.
 

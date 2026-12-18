@@ -46,6 +46,7 @@ const HOST: &[(&str, &str)] = &[
     ("GET /api/diag", "the diagnostic collector's unit (installed with the package)"),
     ("GET /api/diag/download", "the diagnostic file (made by the collector)"),
     ("GET /api/debug/logs", "the log files on the drive and the internal log folder"),
+    ("GET /api/helper/planet", "the length proposal reads the machine: the RAM buffer ceiling, the free space on the drive and the measured frame rate"),
     ("GET /api/debug/state", "the engine's internal state: memory, host and sizes"),
     ("POST /api/site/handshake", "the machine's addresses and host name"),
     ("PUT /api/box/hostname", "renames the machine (answers 400 to the invalid name sent, before the host name is touched)"),

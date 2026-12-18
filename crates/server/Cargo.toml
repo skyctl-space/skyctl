@@ -33,6 +33,7 @@ skyctl-filterwheel.workspace = true
 skyctl-rotator.workspace = true
 skyctl-cover.workspace = true
 skyctl-tracking.workspace = true
+png = "0.17"
 skyctl-sky.workspace = true
 skyctl-capture.workspace = true
 skyctl-stack.workspace = true

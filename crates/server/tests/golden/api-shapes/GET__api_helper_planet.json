@@ -1,0 +1,23 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/helper/planet",
+  "route": "GET /api/helper/planet",
+  "shape": {
+    "applies": "(host)",
+    "apply": "(host)",
+    "blocked": "(host)",
+    "disc": "(host)",
+    "frame_rate": "(host)",
+    "length": "(host)",
+    "length_note": "(host)",
+    "level": "(host)",
+    "now": "(host)",
+    "planet": "(host)",
+    "recording": "(host)",
+    "region": "(host)",
+    "target_level": "(host)",
+    "test": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "the length proposal reads the machine: the RAM buffer ceiling, the free space on the drive and the measured frame rate"
+}

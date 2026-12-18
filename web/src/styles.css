@@ -876,6 +876,7 @@ button.quiet:disabled { background: none; border-color: transparent; }
 /* ---------- compact profile picker, what-is-this, first-session strip ---------- */
 .profile-pick { margin: .75rem 0 .5rem; }
 .profile-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
+.profile-row:has(.ph-open) { grid-template-columns: minmax(0, 1fr) auto auto; }
 .profile-row select { font-weight: 650; }
 .profile-short { margin: .15rem 0 .1rem; color: var(--muted); font-size: .88rem; }
 .profile-what { margin: .15rem 0 0; font-size: .88rem; }
@@ -1661,8 +1662,7 @@ fieldset.locked:disabled { opacity: .55; }
 .more-note { margin: .75rem 0; padding: .75rem; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--surface); }
 .more-note p { margin: 0 0 .5rem; }
 
-/* ==============================================================================================================
-   Red night-vision theme (data-theme='red'): to keep dark-adapted eyes. The palette is the contract's one red palette (section O of the UI shell
+/* =======================================================================================================   Red night-vision theme (data-theme='red'): to keep dark-adapted eyes. The palette is the contract's one red palette (section O of the UI shell
    contract): ONE red ink on near-black, green and blue at most 0.55 of red in every colour, so no orange, green or blue, and no white. State
    (ok, warn, bad, info) is the same ink: the word, the shape (ToneIcon), the weight, the border style and the position say which it is, never hue.
    The picture itself is the camera's image and keeps its Display settings (its 'red' colour map is a choice there); everything drawn around and over it is red.
@@ -2061,5 +2061,21 @@ fieldset.locked:disabled { opacity: .55; }
 .cal-q { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; font-weight: 650; }
 .cal-q.ok { color: var(--ok); } .cal-q.warn { color: var(--warn); } .cal-q.bad { color: var(--bad); }
 .cal-q .cal-q-speeds { flex-basis: 100%; font-weight: 400; color: var(--muted); }
+
+/* the planet helper card (issue #680) */
+.ph { min-width: 14rem; max-width: 22rem; }
+.ph-line { margin: .25rem 0; font-weight: 600; }
+.ph-bar { width: 100%; height: .6rem; }
+.ph-list { margin: .3rem 0; padding-left: 1.2rem; color: var(--muted); }
+.ph-fail { border: 1px dashed var(--control-line); border-radius: 8px; padding: .4rem .6rem; margin: .4rem 0; font-size: .9rem; }
+.ph-step { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: .5rem; padding: .45rem 0; border-bottom: 1px solid var(--line); align-items: start; }
+.ph-step svg { margin-top: .2rem; }
+.ph-t { font-weight: 700; } .ph-v { font-size: 1.05rem; font-weight: 700; }
+.ph .ph-r { margin: .15rem 0 0; }
+.ph-table { width: 100%; border-collapse: collapse; font-size: .9rem; } .ph-table th, .ph-table td { padding: .25rem .2rem; text-align: left; border-bottom: 1px solid var(--line); } .ph-table th { color: var(--muted); font-weight: 600; }
+.ph kbd { border: 1px solid var(--control-line); border-radius: 4px; padding: 0 .3rem; margin-left: .35rem; font: inherit; font-size: .8rem; }
+.ph-entry .btnrow { align-items: center; }
 /* the pad says its keys work, also on a short screen (issue #767) */
 .pcard-left .hint-text.pad-keys, .solve-card.compact .hint-text.pad-keys { display: block; font-size: .8rem; margin: .25rem 0 0; }
+.ph-note { color: var(--muted); font-size: .85rem; line-height: 1.4; margin: .25rem 0; }
+.ph-measuring { display: flex; gap: .5rem; align-items: center; } .ph-grow { flex: 1; min-width: 0; } .ph-measuring .ph-line { margin: 0 0 .2rem; }

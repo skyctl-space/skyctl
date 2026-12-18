@@ -10060,6 +10060,127 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/helper/planet": {
+      "get": {
+        "description": "`{applies, blocked {key, params, text} | null, recording, disc {x, y, radius_px, diameter_px, diameter_arcsec}, planet {id, name, radius_arcsec}, now {exposure_us, gain, fps, width, height}, region {roi {x, y, width, height}, frame_width, frame_height, disc_px, whole_sensor, same_as_now, reasons [{key, params, text}]}, frame_rate, level, length {recommended_s, longest_s, limit, frames, bytes, fps, motion_arcsec_per_min, detail_arcsec, ram_s, disk_s, stacks_from_memory, reasons}, apply, target_level}`. `applies` is true on the Planet profile; the route answers on every profile (the page greys the helper elsewhere). `region`: the disc the planet locator finds (`status.sun`) four diameters wide and three high, rounded UP to the camera's steps (`status.roi.limits`), in sensor pixels as `PUT /api/camera/roi` takes it. `length`: how long a recording may be before the planet's rotation moves a detail at the centre of the disc by half (`recommended_s`) or four fifths (`longest_s`) of the finest detail the telescope shows (Dawes limit from the active setup's aperture, never finer than two pixels), capped by the RAM buffer (`status.memory.buffer_ceiling_mb`, half of it when the recording is stacked from memory) and the free drive space, and at 600 s; `limit` says which (`rotation`, `ram`, `disk`, `default`). Uses the frame rate shown now; after `POST /api/helper/planet/test` the measured one. `frame_rate`, `level` and `apply` are null here. No side effect: nothing is set, nothing is started.",
+        "operationId": "get_api_helper_planet",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Recommended settings for a planet: the region around the disc and the longest useful recording, with the reasons. Arithmetic from the status; sets nothing.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/helper/planet/stop": {
+      "post": {
+        "description": "No body. `{stopping: true}` when a measurement runs (it ends at its next check, within a second or two, and the test answers 409 `helper.error.stopped_by_you` after putting the exposure and gain back), `{stopping: false}` when none runs. `GET /api/helper/planet` carries `test {running, step: rate|level, done, of}` for a progress bar.",
+        "operationId": "post_api_helper_planet_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Stops a running planet measurement; the exposure and gain are put back.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/helper/planet/test": {
+      "post": {
+        "description": "Body (all optional): `{steps: [\"rate\", \"level\"], target_percent: 70}`. It CHANGES the camera's exposure (and gain) by turns for about 20 to 40 seconds and puts both back at the end, whatever happens, so the tag is `session` (it changes the camera's settings for a moment and starts nothing that lasts); it refuses (409 with a key) while a recording or a calibration runs, in Still mode, without a camera, or while another test runs, and stops at once if a recording starts. `rate`: tries 1, 2, 4, 7, 10, 15, 25 and 40 ms (those the camera allows), reads the frame rate after it settles, and stops at the first clear fall. `level`: at the longest exposure that kept the rate it reads the level on the disc (the 99.5th percentile of the pixels inside 85 percent of the disc's radius, found by the planet locator in each test frame, not the frame's maximum) and moves the gain until the level is within 5 points of the target with at most 0.05 percent of the disc saturated (at most 6 frames); only when the gain is at its end is the exposure moved. The test frames are the engine's debug snapshots, read back and deleted at once. Answers the same document as `GET /api/helper/planet` with `frame_rate {samples [{exposure_us, fps}], exposure_us, max_fps, fps_at_knee, fell, reasons}`, `level {exposure_us, gain, level, saturated, target, on_target, end, measures, reasons}`, the length at the measured frame rate, `apply {region, exposure_us, gain}` (what the page's buttons send) and `restored`. 422 `helper.error.no_disc` when no planet disc is found in a test frame. It never starts a recording and never applies what it proposes.",
+        "operationId": "post_api_helper_planet_test",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Planet settings, measured: test frames find the exposure that keeps the frame rate and the gain for a disc level. Puts both back.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/mount/auto-site-time": {
       "put": {
         "description": "Mount: auto site time. Body: `{\"enabled\"}`: whether the Pi sends its site and time by itself once after connecting when they differ, or always to a mount that can take them but cannot report them (a Sky-Watcher board) (default on; `status.mount.auto_sync_site_time`)",
