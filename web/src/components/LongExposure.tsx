@@ -5,7 +5,8 @@ import { useStretch } from '../stretch'
 import { ErrorLine, Segmented, useAction } from './ui'
 import { t as tx, rich } from '../i18n'
 
-const PRESETS = [2, 5, 10, 20, 30, 60]
+/** The presets of the long exposure; only those the camera can do are offered (an ASI goes to 2000 s, other makes less). */
+const PRESETS = [2, 5, 10, 20, 30, 60, 120, 180, 300, 600]
 const label = (s: number) => (s >= 1 ? `${Number.isInteger(s) ? s : s.toFixed(1)} s` : tx('longexposure.seconds_ms', { seconds: Math.round(s * 1000) }))
 
 /** Video or long exposure: the presets of the long one, and what it is for. */
@@ -16,13 +17,14 @@ export function LongExposure({ status }: { status: Status | null }) {
   const exp = cam?.controls.find((c) => c.id === 'exposure_us')
   if (!cam || !exp) return null
   const seconds = exp.value / 1e6
+  const presets = PRESETS.filter((p) => p * 1e6 <= exp.max)
   const setExposure = (s: number) => run(() => api('PUT', '/camera/control', { id: 'exposure_us', value: Math.min(exp.max, Math.max(exp.min, s * 1e6)) }))
   return (
     <div className="longexp">
       {mode === 'long' ? (
         <>
-          <Segmented<string> label={tx('longexposure.long_exposure_time')} value={PRESETS.includes(Math.round(seconds * 10) / 10) ? String(Math.round(seconds * 10) / 10) : ''} onChange={(v) => void setExposure(parseFloat(v))}
-            options={PRESETS.map((p) => ({ id: String(p), label: label(p) }))} />
+          <Segmented<string> label={tx('longexposure.long_exposure_time')} value={presets.includes(Math.round(seconds * 10) / 10) ? String(Math.round(seconds * 10) / 10) : ''} onChange={(v) => void setExposure(parseFloat(v))}
+            options={presets.map((p) => ({ id: String(p), label: label(p) }))} />
           <p className="hint-text">{rich('longexposure.press_expose_the_record_button', { seconds: label(seconds) })}</p>
         </>
       ) : (

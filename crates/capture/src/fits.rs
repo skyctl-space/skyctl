@@ -34,6 +34,13 @@ pub struct FitsMeta {
     pub pixel_size_um: Option<f64>,
     /// Effective focal length (with the Barlow or reducer) in millimetres: `FOCALLEN`.
     pub focal_length_mm: Option<f64>,
+    /// Where the mount points when the frame (or burst) started, from the mount's own reading (RA in hours, Dec in degrees, in the mount's epoch):
+    /// `RA`, `DEC` (degrees), `OBJCTRA`, `OBJCTDEC` (sexagesimal). The site's coordinates are never written.
+    pub pointing: Option<(f64, f64)>,
+    /// The focuser's position in steps: `FOCUSPOS`.
+    pub focus_pos: Option<f64>,
+    /// The focuser's temperature sensor in degrees Celsius: `FOCUSTEM`.
+    pub focus_temp_c: Option<f64>,
     /// Extra free-text history cards (e.g. "flat applied: no").
     pub comments: Vec<String>,
     /// Where the picture points, from a plate solve of this very picture: the standard WCS cards (a tangent projection on the J2000 sky).
@@ -63,6 +70,19 @@ fn card(key: &str, value: &str, comment: &str) -> String {
 fn text_card(key: &str, text: &str) -> String {
     let t: String = text.chars().filter(|c| c.is_ascii() && *c != '\'').take(60).collect();
     card(key, &format!("'{t:<8}'"), "")
+}
+
+/// `HH MM SS.ss` (hours) or `+DD MM SS.s` (degrees, with a sign), the form `OBJCTRA` and `OBJCTDEC` take.
+fn sexagesimal(v: f64, signed: bool) -> String {
+    let neg = v < 0.0;
+    let a = v.abs();
+    let d = a.floor();
+    let m = ((a - d) * 60.0).floor();
+    let sec = ((a - d) * 60.0 - m) * 60.0;
+    let (mut d, mut m, mut sec) = (d as i32, m as i32, if signed { (sec * 10.0).round() / 10.0 } else { (sec * 100.0).round() / 100.0 });
+    if sec >= 60.0 { sec -= 60.0; m += 1; }
+    if m >= 60 { m -= 60; d += 1; }
+    if signed { format!("{}{d:02} {m:02} {sec:04.1}", if neg { '-' } else { '+' }) } else { format!("{d:02} {m:02} {sec:05.2}") }
 }
 
 /// ISO 8601 UTC timestamp (to milliseconds) for a `SystemTime`, without any date library.
@@ -142,6 +162,18 @@ pub fn encode(frame: &Frame, meta: &FitsMeta) -> Vec<u8> {
     }
     if let Some(f) = meta.focal_length_mm {
         cards.push(card("FOCALLEN", &format!("{f:.1}"), "effective focal length, mm"));
+    }
+    if let Some((ra_h, dec)) = meta.pointing {
+        cards.push(card("RA", &format!("{:.6}", ra_h * 15.0), "mount RA, degrees"));
+        cards.push(card("DEC", &format!("{dec:.6}"), "mount Dec, degrees"));
+        cards.push(text_card("OBJCTRA", &sexagesimal(ra_h, false)));
+        cards.push(text_card("OBJCTDEC", &sexagesimal(dec, true)));
+    }
+    if let Some(p) = meta.focus_pos {
+        cards.push(card("FOCUSPOS", &format!("{p:.0}"), "focuser position, steps"));
+    }
+    if let Some(t) = meta.focus_temp_c {
+        cards.push(card("FOCUSTEM", &format!("{t:.1}"), "focuser temperature, Celsius"));
     }
     if let Some(t) = meta.sensor_temp_c {
         cards.push(card("CCD-TEMP", &format!("{t:.1}"), "sensor temperature, Celsius"));
@@ -298,5 +330,18 @@ mod tests {
         let h = String::from_utf8_lossy(&encode(&f, &meta)).to_string();
         for k in ["WCSAXES", "CTYPE1  = 'RA---TAN'", "CTYPE2  = 'DEC--TAN'", "CRVAL1", "CRPIX2", "CD1_1", "CD2_2", "EQUINOX", "RADESYS"] { assert!(h.contains(k), "{k}"); }
         assert!(h.contains("190.00000000") && h.contains("-1.0000000000e-4"));
+    }
+}
+
+#[cfg(test)]
+mod pointing_tests {
+    use super::sexagesimal;
+
+    #[test]
+    fn right_ascension_and_declination_in_the_form_stacking_tools_read() {
+        assert_eq!(sexagesimal(0.7123, false), "00 42 44.28");
+        assert_eq!(sexagesimal(41.2687, true), "+41 16 07.3");
+        assert_eq!(sexagesimal(-5.5, true), "-05 30 00.0");
+        assert_eq!(sexagesimal(23.99999999, false), "24 00 00.00");
     }
 }
