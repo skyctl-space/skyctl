@@ -131,13 +131,13 @@
   },
   {
     "id": "guiding",
-    "term": "Hold position (guiding)",
+    "term": "Guiding",
     "short": "Small corrections from the app that cancel the slow drift left after the mount tracks. It never chases the seeing."
   },
   {
     "id": "aggressiveness",
     "term": "Aggressiveness",
-    "short": "How hard the guider chases the measured position. Gentle averages longer and ignores small jumps (wind, seeing); firm corrects sooner and smaller errors."
+    "short": "How hard the guider chases the measured position (in Guiding settings, on every profile, the Sun included). Gentle averages longer and ignores small jumps (wind, seeing); firm corrects sooner and smaller errors."
   },
   {
     "id": "axes-apart",

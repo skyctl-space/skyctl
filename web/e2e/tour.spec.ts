@@ -18,7 +18,7 @@ const openGuides = async (page: Page) => {
 }
 
 // steps whose control only exists in some states of the simulators: the tour then leaves its caption in the middle
-// Calibrate, Hold position and the guiding settings appear once tracking runs
+// Calibrate, Guiding and the guiding settings appear once tracking runs
 const BEFORE: Record<string, (page: Page) => Promise<unknown>> = { calibrate: (page) => page.request.post('/api/tracking/start', { data: { mode: 'limb' } }), solve: (page) => page.request.put('/api/profile', { data: { id: 'moon' } }) }
 const MAY_BE_MISSING: Record<string, string> = { connect: 'the Connect button is not there once the mount is connected' }
 

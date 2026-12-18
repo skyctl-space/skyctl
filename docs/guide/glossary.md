@@ -14,7 +14,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   The two roles on the box. An admin signs in with the password and can change the security settings. A device (a paired phone or tablet, or a token for a script) can do everything else but cannot change security. While the box has no password, everyone is an admin.
 
 **Aggressiveness**
-:   How hard the guider chases the measured position. Gentle averages longer and ignores small jumps (wind, seeing); firm corrects sooner and smaller errors.
+:   How hard the guider chases the measured position (in Guiding settings, on every profile, the Sun included). Gentle averages longer and ignores small jumps (wind, seeing); firm corrects sooner and smaller errors.
 
 **Axes apart**
 :   The angle between the two mount directions in the picture; RA and Dec are at right angles, so about 90 is a good calibration. Green is 80 to 100, amber 65 to 80 or 100 to 115 (accepted, poorer), red outside (refused). The two axis speeds should also be about equal.
@@ -97,6 +97,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Go to**
 :   Telling the mount to slew to where a target is now. It needs the correct time and your place.
 
+**Guiding**
+:   Small corrections from the app that cancel the slow drift left after the mount tracks. It never chases the seeing.
+
 **H-alpha**
 :   A narrow red light from hydrogen. A telescope that passes only that shows the Sun's chromosphere: filaments, plage and prominences.
 
@@ -111,9 +114,6 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Histogram**
 :   A chart of how many pixels sit at each brightness: dark on the left, bright on the right.
-
-**Hold position (guiding)**
-:   Small corrections from the app that cancel the slow drift left after the mount tracks. It never chases the seeing.
 
 **Image scale**
 :   How much sky each pixel covers, in arcseconds. It follows from the focal length, any Barlow and the pixel size.

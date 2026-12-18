@@ -286,13 +286,13 @@
     {
       "id": "handsoff",
       "title": "Hands-off",
-      "goal": "Calibrate, hold position, meridian flips and what happens when the target is lost.",
+      "goal": "Calibrate, guiding, meridian flips and what happens when the target is lost.",
       "needs": "level 3",
       "steps": [
         {
           "id": "start-tracking",
           "title": "Start tracking",
-          "text": "Pick what to follow (the whole disc, a partial disc or a feature) and press Start tracking. Calibrate and Hold position appear once it is running.",
+          "text": "Pick what to follow (the whole disc, a partial disc or a feature) and press Start tracking. Calibrate and Guiding appear once it is running.",
           "target": "[aria-label='Tracking target']",
           "tab": "track",
           "needs": "a mount is connected"
@@ -307,8 +307,8 @@
         },
         {
           "id": "hold",
-          "title": "Hold position",
-          "text": "Now the app corrects slow drift only. It averages out the [[seeing]] and does not chase it ([[guiding]]). In wind, slide [[aggressiveness|Aggressiveness]] towards Gentle.",
+          "title": "Guiding",
+          "text": "Press Start guiding and the app corrects slow drift only. It averages out the [[seeing]] and does not chase it ([[guiding]]). In wind, slide [[aggressiveness|Aggressiveness]] towards Gentle.",
           "target": "[data-tour='hold']",
           "tab": "track",
           "needs": "tracking is running"

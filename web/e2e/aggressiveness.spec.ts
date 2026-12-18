@@ -1,16 +1,23 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 
-// The Aggressiveness slider (Track tab, Hold position step): one number from gentle to firm sets the guiding window, dead band, gain and fast
+// The Aggressiveness slider (Track tab, first control of Guiding settings): one number from gentle to firm sets the guiding window, dead band, gain and fast
 // threshold through PUT /api/guiding/aggressiveness (the mapping is in crates/tracking/src/aggressiveness.rs and is unit-tested there). It is
 // remembered per profile, explains itself when it is greyed, and the older five-number route keeps working.
 
 type Gp = { window_s: number; deadband_px: number; gain: number; speed: number; fast_speed: number; fast_above_px: number }
 const params = async (page: Page) => ((await (await page.request.get('/api/status')).json()) as { guide_params: Gp }).guide_params
 
+/** Aggressiveness is the first control of Guiding settings, a closed row. */
+async function openGuidingSettings(page: Page) {
+  const row = page.locator("[data-tour='guiding-settings']")
+  if (!(await row.evaluate((e) => (e as HTMLDetailsElement).open))) await row.locator(':scope > summary').click()
+}
+
 async function openTrack(page: Page) {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Track/ }).click()
+  await openGuidingSettings(page)
   return page.getByTestId('aggressiveness')
 }
 
@@ -59,6 +66,7 @@ test.describe('Aggressiveness', () => {
     await expect.poll(async () => ((await (await page.request.get('/api/ui')).json()) as Record<string, { level: number } | null>)['guiding.aggressiveness.sun_ha']?.level).toBe(15)
     await page.reload()
     await page.getByRole('tab', { name: /^Track/ }).click()
+    await openGuidingSettings(page)
     await expect(page.getByTestId('aggressiveness').getByRole('slider')).toHaveValue('15')
     await expect(page.getByTestId('aggr-zone')).toHaveText('Gentle')
   })

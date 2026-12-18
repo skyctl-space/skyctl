@@ -28,6 +28,17 @@ export function aggressivenessOff(status: Status | null): string | null {
 
 const zone = (level: number, prof: ProfileId) => (prof === 'moon' ? (level >= 90 ? 'aggr.zone_standard' : level <= 30 ? 'aggr.zone_gentle' : 'aggr.zone_balanced') : level <= 30 ? 'aggr.zone_gentle' : level >= 70 ? 'aggr.zone_firm' : 'aggr.zone_balanced')
 
+/** The closed Guiding settings row's words: the level in words, then the averaging window and the dead band ("Balanced · 10 s · 3 px"), or null before the guider's numbers are known. */
+export function useGuidingSummary(status: Status | null): string | null {
+  const prof = profileOf(status)
+  const [mem] = useSetting<Remembered>(`guiding.aggressiveness.${prof}`, null)
+  const gp = status?.guide_params
+  if (!gp) return null
+  const nums: Numbers = { window_s: gp.window_s, deadband_px: gp.deadband_px, gain: gp.gain, fast_above_px: gp.fast_above_px }
+  const word = !same(nums, mem?.nums ?? DEFAULT_NUMS) ? t('aggr.custom') : t(zone(mem?.level ?? defaultLevel(prof), prof))
+  return t('tracktab.guiding_settings_summary', { level: word, window_s: gp.window_s, deadband_px: gp.deadband_px })
+}
+
 /** One slider, gentle to firm, for how hard the guider chases the position. It takes effect at once, also while guiding, and is remembered per profile. */
 export function Aggressiveness({ status }: { status: Status | null }) {
   const prof = profileOf(status)

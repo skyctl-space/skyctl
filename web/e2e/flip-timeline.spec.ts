@@ -385,7 +385,7 @@ test.describe('the flip timeline on the screen', () => {
       s.flip = null
       s.flip_target = { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: 0.2, minutes_to_meridian: -12, rate: 'solar' }
       s.auto_flip = { enabled: true, record_min: 5, flip_min: 1, stage: 'done', message: '', resume_pending: false }
-      s.last_flip = { result: 'the Sun was not found within 1.8 degrees of where the flip aimed (90 looks); the mount was sent back to the aim: put it back in its framing by hand, then press Hold position', ended_in: 'searching', finished_unix: Date.now() / 1000 - 20, total_s: 310, pre: { unix: Date.now() / 1000 - 900 } }
+      s.last_flip = { result: 'the Sun was not found within 1.8 degrees of where the flip aimed (90 looks); the mount was sent back to the aim: put it back in its framing by hand, then press Start guiding', ended_in: 'searching', finished_unix: Date.now() / 1000 - 20, total_s: 310, pre: { unix: Date.now() / 1000 - 900 } }
       if (s.mount) s.mount.pointing_prompt = 'x'
     } })
     await page.goto('/')
@@ -401,7 +401,7 @@ test.describe('the flip timeline on the screen', () => {
     await expect(card.locator('li.failed')).toContainText('Find the Sun')
     await expect(card.locator('li.failed > .fbody > .sr-only')).toContainText('Did not finish')
     await expect(card.getByRole('note')).toContainText('The Sun was not found within 1.8 degrees')
-    await expect(card.getByRole('note')).toContainText('Put the Sun back as it was framed before the flip with the slew pad, then press Hold position.')
+    await expect(card.getByRole('note')).toContainText('Put the Sun back as it was framed before the flip with the slew pad, then press Start guiding.')
     await expect(card.getByRole('button', { name: 'STOP' })).toHaveCount(0)
     await card.getByRole('button', { name: 'Hide this timeline' }).click()
     await expect(strip).toHaveCount(0)
@@ -422,7 +422,7 @@ test.describe('the flip timeline on the screen', () => {
     await expect(ring).toBeAttached({ timeout: 10_000 })
     await expect(ring).toHaveAttribute('aria-hidden', 'true')
     await page.getByTestId('flip-strip').click()
-    await expect(page.getByTestId('flip-card').getByRole('note')).toContainText('Put the Sun where the ring is, then press Hold position.')
+    await expect(page.getByTestId('flip-card').getByRole('note')).toContainText('Put the Sun where the ring is, then press Start guiding.')
     await page.getByTestId('flip-card').getByRole('button', { name: 'Hide this timeline' }).click()
     await expect(ring).toHaveCount(0)
   })

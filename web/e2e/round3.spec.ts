@@ -204,16 +204,16 @@ test.describe('P2c: failures say what to do', () => {
     await tab(page, 'Track')
     // at first it is just the number beside the steady mark: no warning for a moment of error
     const hold = page.locator('[data-tour="hold"]')
-    await expect(hold).toContainText('Holding')
+    await expect(hold).toContainText('Guiding')
     await expect(hold).toContainText('165.4')
-    await expect(page.getByRole('alert').filter({ hasText: 'Off target' })).toHaveCount(0)
+    await expect(page.getByRole('alert').filter({ hasText: /do not bring/ })).toHaveCount(0)
     await page.evaluate(() => { (window as any).__skew = 31_000 }) // eslint-disable-line @typescript-eslint/no-explicit-any
-    await expect(page.getByRole('alert').filter({ hasText: 'Off target by 165 px' })).toContainText('recalibrate')
+    await expect(page.getByRole('alert').filter({ hasText: /do not bring/ })).toContainText('recalibrate')
     await expect(page.getByRole('tab', { name: /^Track/ })).toHaveAttribute('title', /needs attention, off target by 165 px/)
     await expect(page.getByRole('tab', { name: /^Track/ }).locator('.tone-icon.t-ok')).toHaveCount(0)
   })
 
-  test('holding is one steady green check whatever the error, relative to the size of the target', async ({ page }) => {
+  test('guiding is one steady green check whatever the error, relative to the size of the target', async ({ page }) => {
     // Saturn: a planet 40 px in radius sits at 9 to 17 px of error all the time
     const err = { v: 9 }
     await page.routeWebSocket(/\/api\/ws/, (ws) => {
@@ -223,16 +223,16 @@ test.describe('P2c: failures say what to do', () => {
     })
     await page.goto('/')
     const trackTab = page.getByRole('tab', { name: /^Track/ })
-    await expect(trackTab).toHaveAttribute('title', /ready, holding the target/)
+    await expect(trackTab).toHaveAttribute('title', /ready, guiding on target/)
     await tab(page, 'Track')
     const hold = page.locator('[data-tour="hold"]')
     for (const e of [9, 17, 12, 4]) {
       err.v = e
       await expect(hold).toContainText(`${e}.`, { timeout: 10_000 })
-      await expect(hold).toContainText('Holding')
+      await expect(hold).toContainText('Guiding')
       await expect(hold).not.toContainText(/Locked|Settling|Off target/)
       await expect(hold.locator('.tone-icon.t-ok').first()).toBeVisible()
-      await expect(trackTab).toHaveAttribute('title', /ready, holding the target/)
+      await expect(trackTab).toHaveAttribute('title', /ready, guiding on target/)
     }
   })
 

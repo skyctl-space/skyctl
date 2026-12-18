@@ -141,7 +141,7 @@ Translated by machine (a model) in one pass over all of `en.json`, the tour, the
 | home (the mount's zero), send home, search home | inicio, "Enviar a inicio", "Buscar inicio" | |
 | meridian, meridian flip | meridiano, giro de meridiano | established word; changed from the proposal in the list above (kept in English). "Flip" alone is "giro" |
 | pier, pier side | pilar, lado del pilar | |
-| tracking, guiding, hold position | seguimiento, guiado, Mantener posición | the list above; "Hold position" is a button |
+| tracking, guiding, hold position | seguimiento, guiado, Guiado | the list above; "Guiding" is the guiding state; the button is "Start guiding" (Iniciar el guiado, Démarrer le guidage) |
 | calibrate, recalibrate | calibrar, volver a calibrar | |
 | dead band | banda muerta | |
 | backlash | holgura | the mechanical word for slack in a gear train |
@@ -222,7 +222,7 @@ A string changed after the review is listed in the pull request that changes it,
 | Sync | Synchroniser | |
 | slew | pointer / pointage | Slew pad = Raquette de pointage; the Aim tab is **Visée** (Pointage was too long for the tab bar) |
 | tracking | suivi | |
-| guiding | guidage | "Maintenir la position" for *Hold position* |
+| guiding | guidage | the button is "Démarrer le guidage" for *Start guiding* |
 | home, Send home, Search home | origine, Renvoyer à l'origine, Chercher l'origine | *Search home* makes a new zero: "Chercher", not "Renvoyer" |
 | park, parked | parquer, parquée | |
 | pier side | côté de la pile | |
@@ -238,9 +238,9 @@ A string changed after the review is listed in the pull request that changes it,
 | Snap (a single frame) | Image | "Capturer" squeezed the Start button at 320 px |
 | RA / Dec / Alt / Az | AD / Déc / Haut. / Az. | |
 
-**The 15 words that took a decision:** exposition vs pose; clipping (saturation); meridian flip (retournement au méridien); burst (rafale); lane (voie); limb (limbe); focuseur; stack/stacker kept; *Hold position* (Maintenir la position); Home (origine); Park (parquer); *Still* (Photo); *Slew* (pointer); *Go to* (Aller à); *Profile* (Profil; the capital P of the English UI becomes plain Profil).
+**The 15 words that took a decision:** exposition vs pose; clipping (saturation); meridian flip (retournement au méridien); burst (rafale); lane (voie); limb (limbe); focuseur; stack/stacker kept; *Guiding* (Guidage); Home (origine); Park (parquer); *Still* (Photo); *Slew* (pointer); *Go to* (Aller à); *Profile* (Profil; the capital P of the English UI becomes plain Profil).
 
-**Known limits of this translation (to look at when reading it).** (1) Stage 1 left some sentences built from pieces in the code and some English words typed in the code (`on` / `off`, `none`, a few state words): they show in English inside a French sentence; the ones found were made keys (`aimtab.rate_adj_*`, `tracktab.state_*`, `aimtab.outside`), the others are listed by `node web/scripts/i18n-extract.mjs --audit`. (2) A sentence made of several keys (the Aim tab's profile offer, the Track tab's "Hold position needs..." line) is translated so the pieces read in order, but its word order is the English one. (3) Parameters that are free text from the server (`{why}`, `{e}`, `{reason}`) stay English. (4) Nobody has read it: the word choices above are the first thing to review.
+**Known limits of this translation (to look at when reading it).** (1) Stage 1 left some sentences built from pieces in the code and some English words typed in the code (`on` / `off`, `none`, a few state words): they show in English inside a French sentence; the ones found were made keys (`aimtab.rate_adj_*`, `tracktab.state_*`, `aimtab.outside`), the others are listed by `node web/scripts/i18n-extract.mjs --audit`. (2) A sentence made of several keys (the Aim tab's profile offer, the Track tab's "Guiding needs..." line) is translated so the pieces read in order, but its word order is the English one. (3) Parameters that are free text from the server (`{why}`, `{e}`, `{reason}`) stay English. (4) Nobody has read it: the word choices above are the first thing to review.
 <!-- END French (fr) -->
 
 ## Not translated, on purpose

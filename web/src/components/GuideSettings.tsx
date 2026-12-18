@@ -4,6 +4,7 @@ import { api, Status } from '../api'
 import { ErrorLine, useAction } from './ui'
 import { profileOf, why } from '../profile'
 import { t } from '../i18n'
+import { Aggressiveness } from './Aggressiveness'
 
 type P = NonNullable<Status['guide_params']>
 
@@ -29,6 +30,7 @@ export function GuideSettings({ status }: { status: Status | null }) {
   const set = (k: keyof P) => (v: number) => setP({ ...p, [k]: v })
   return (
     <div>
+      <Aggressiveness status={status} />
       <Num label={t('guidesettings.averaging_window')} hint={t('guidesettings.seeing_is_averaged_over_this')} value={p.window_s} min={2} max={60} step={1} unit=" s" onChange={set('window_s')} />
       <Num label={t('guidesettings.dead_band')} hint={t('guidesettings.averaged_offsets_smaller_than_this')} value={p.deadband_px} min={0} max={30} step={0.5} unit=" px" onChange={set('deadband_px')} />
       <Num label={t('guidesettings.correction_per_pulse')} hint={t('guidesettings.fraction_of_the_error_corrected')} value={Math.round(p.gain * 100)} min={5} max={100} step={5} unit=" %" onChange={(v) => set('gain')(v / 100)} />

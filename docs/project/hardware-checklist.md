@@ -88,7 +88,7 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 | #57 | USB mount recovery | With the mount on USB: `echo 1-2 \| sudo tee /sys/bus/usb/drivers/usb/unbind` then `bind`; the banner clears and tracking state is read back within ~10 s |
 | #289 | Flat darks | Real flats on the dim diffuser (seconds), cap on, then *Take flat darks (cap on)...* in Camera > Flats and darks: the exposure goes to the flat's own and comes back, 20 frames, a `dark_..._flatdark` master in `calibration/<camera>/darks/` whose note has `details.flat_for`; the flat row says *Flat dark: matches*; the live view flattens without the glow; stack a recording: FITS `FLATDARK = T` and the fixed pattern that moved with the Sun is gone. Simulator only so far |
 | #68 | Flats | Diffuser on, Record > Flats > *Start flats...*: exposure converges to ~50 %, master flat written, the live view evens out, overlay shows *Flat: applied*; restart the service, it is remembered |
-| #59 | Guider on a real sky | Calibrate, *Hold position* for 20+ minutes; no oscillation, few pulses per minute; try the Track > *Guiding settings* |
+| #59 | Guider on a real sky | Calibrate, *Start guiding* for 20+ minutes; no oscillation, few pulses per minute; try the Track > *Guiding settings* |
 | #3 | Tracking on real H-alpha | limb tracker finds the partial disc; radius matches Optics |
 
 | new | USB trouble message | Camera on one blue port, drive on the other: no USB message at all. Pull the capture drive during a recording (or replug the camera): the bar says *USB trouble: ...* with the link speeds, `lsusb -t` shows the buses, and `usb_trouble` is in `GET /api/debug/events`. Simulator only so far (camera drop hook) |
@@ -194,7 +194,7 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 | Mount time and place (#104) | Aim > *Mount time and place* shows the mount's site and clock (the HAE69C's clock was seen unset, 2017-01-01) and the chip says it differs. **With someone at the mount**, press *Send site and time to the mount* (set commands, no motion): the block reads "matches", the hand controller shows the Pi's place and UTC time, and the clock keeps ticking (look again after a minute). On an AM3: the clock is read from `:GAST#` (the mount's local time), the place shows "not reported" |
 | Go to Sun | Slews to the Sun, then tracks by itself; `:RT2#` (solar) is selected first |
 | Pad | N, S, E, W move the image the way the buttons say (if not, the RA and Dec signs in `ioptron.rs` `slew` are swapped) |
-| Guide | Calibrate and Hold position: pulses of 2.5 s, rate `:RGrrdd#`, no runaway |
+| Guide | Calibrate and Start guiding: pulses of 2.5 s, rate `:RGrrdd#`, no runaway |
 | Send home | `:MH#` goes to the zero position; `state` then reports at home |
 | Meridian | Past the meridian: a new Go to flips (the mount's `:GMT#` setting decides) |
 
@@ -212,7 +212,7 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 | Moon profile | Go to Moon: lunar rate, the Moon outline radius against the real disc, automatic flip names the Moon |
 | Planet profile | a planet in a small ROI: the planet locator marks it, peak-based stretch, Planet centroid tracking holds it with the slew pad nudging |
 | Cooler | switch on at -10 C, power and temperature move, switch off ramps about 4 C a minute, snowflake shows while on (not yet tried: the cooler has only been off) |
-| iOptron guiding | Calibrate and Hold position on the HAE69C (guide pulses `:ZS` `:ZQ` `:ZE` `:ZC` are not yet tried), Go to Sun after the time sync |
+| iOptron guiding | Calibrate and Start guiding on the HAE69C (guide pulses `:ZS` `:ZQ` `:ZE` `:ZC` are not yet tried), Go to Sun after the time sync |
 | Go to on the HAE69C | Go to Sun, then a meridian pass: the mount's own meridian setting decides |
 | EAF focuser | Focus tab: connect, move by 10 to 1000 steps, Go to, Stop; the beep switch; Save position for this setup and Go to it; it refuses to move during a recording; autofocus on the Sun and on a planet (nine points, peak found, arrives from below; compare with focusing by eye and with the score graph); power the camera off and on again: the EAF and the camera come back by themselves (built 2026-11-29, simulators only) |
 | Guider watchdog | provoke it on purpose only with the mount's owner watching: after a flip without recalibrating, guiding should stop within a minute with the message "the error kept growing after the corrections" (simulator tested only). Also: calibrate before the meridian, flip, restart the app on the Pi (not the mount): the notice should say the calibration "was turned over"; the AM3 flag digit that is the pier side is still unknown, so the side is read from the hour angle (issue #304) |
