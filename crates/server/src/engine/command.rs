@@ -86,6 +86,12 @@ pub enum Command {
     MountHome { switched_on_at_home: bool },
     /// Finds the mount's mechanical zero with its homing sensors (iOptron `:MSH#`) and makes it the new zero. Moves the mount.
     MountSearchHome,
+    /// Park (ADR 0074): the mount's own park, or a guarded Go to the box's park position and tracking off. Moves the mount.
+    MountPark,
+    /// Releases the parked state; nothing moves.
+    MountUnpark,
+    /// Where the mount points now becomes the park position; nothing moves.
+    MountSetParkPosition,
     /// Sync site and time, slew to the target's current position, then switch tracking on at the target's rate. Moves the mount.
     /// `target`: "sun" (the default) or a body id (moon, mercury, venus, mars, jupiter, saturn, uranus, neptune). Below the horizon only with `allow_below_horizon`.
     MountGoto { target: String, allow_unsynced_clock: bool, allow_below_horizon: bool },
@@ -97,6 +103,8 @@ pub enum Command {
     SyncSiteTime,
     /// Switches the automatic site and time sync on connecting on or off (saved in the settings file; on by default).
     SetAutoSiteSync { enabled: bool },
+    /// Sets the Go to top speed of the connected mount (a multiple of sidereal, `Mount::set_goto_speed`) and saves it for this model of mount.
+    SetGotoSpeed { x: f64 },
     /// Test hook, simulator only: what the simulated mount holds as its site and clock.
     /// Test hook, simulated camera only: the camera drops as if unplugged.
     SimCameraDrop,
@@ -123,6 +131,13 @@ pub enum Command {
     /// Sets the frame level the flip's search sees (None: the camera's own).
     #[cfg(test)]
     TestFlipLevel { level: Option<f64> },
+    /// The flip's search does not take the target as found before a look has ended with a sighting. Whether the tracker holds a returned target within
+    /// the look it returned in, or only after that look, depends on the speed of the machine, and with it the `flip_search_sighted` event.
+    #[cfg(test)]
+    TestFlipHoldUntilSighted,
+    /// Test hook: what a look that sees only a sliver of limb does: `n` free fits of radius `r` given to the radius learning.
+    #[cfg(test)]
+    TestSliver { r: f64, n: u32 },
     /// Test hook: the facts under the motion predicates now; with `age_moves` a Go to and a flip in progress are made to have started an hour ago.
     #[cfg(test)]
     TestMotion { age_moves: bool },
@@ -229,7 +244,9 @@ pub(super) struct Request {
 /// Cloneable handle used by the HTTP layer.
 #[derive(Clone)]
 pub struct Handle {
-    pub(super) tx: mpsc::Sender<Request>,
+    pub(super) tx: mpsc::Sender<Input>,
+    /// Alive as long as any handle is: a threaded camera keeps the inbox open, so the engine asks this to know when to stop.
+    pub(super) _alive: Arc<()>,
     pub status: watch::Receiver<Status>,
     pub preview: watch::Receiver<Option<Arc<Vec<u8>>>>,
     /// The engine's last turn: read without the engine thread, so it still works when the engine sleeps in a device call.
@@ -261,7 +278,7 @@ impl Handle {
     pub async fn call(&self, cmd: Command) -> Reply {
         let (reply, rx) = oneshot::channel();
         let request_id = crate::idempotency::REQUEST_ID.try_with(|id| id.clone()).ok();
-        self.tx.send(Request { cmd, request_id, reply }).map_err(|_| "engine stopped".to_string())?;
+        self.tx.send(Input::Request(Request { cmd, request_id, reply })).map_err(|_| "engine stopped".to_string())?;
         rx.await.map_err(|_| "engine stopped".to_string())?
     }
 }

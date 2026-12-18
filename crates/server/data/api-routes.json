@@ -47,7 +47,7 @@
   "path": "/api/box",
   "tag": "settings",
   "summary": "Names the box, sets its mode, moves the first-run setup forward.",
-  "description": "Body: `{name?, mode?, setup?: {step}}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar`; `deepsky` is a 400 with the key `error.box.mode_not_supported_yet`; a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`."
+  "description": "Body: `{name?, mode?, setup?: {step}}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar` or `deepsky` (`deepsky` while the box offers it, else a 400 with the key `error.box.mode_not_supported_yet`); a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`."
  },
  {
   "method": "GET",
@@ -429,6 +429,27 @@
  },
  {
   "method": "POST",
+  "path": "/api/mount/park",
+  "tag": "moves",
+  "summary": "Parks the mount (needs confirm): it goes to its park position and stops tracking.",
+  "description": "Mount: park (ADR 0074; not Send home). Body: `{\"confirm\":true}`. A mount with its own park (`status.mount.park_info.kind` is `mount`, the ZWO mounts) is sent home and then told to park; any other mount (`box`) goes to the position set with `PUT /api/mount/park-position` and has its tracking switched off. Refused with a capture or another move running, when the position is in a forbidden zone of the optical setup or near the Sun, with `box` and no position set, or in altazimuth mode. `status.mount.park` goes `parking` then `parked` (back to `unparked` with `status.error` if it failed); `POST /api/mount/stop` gives it up. Already parked: `{\"already\":true}`"
+ },
+ {
+  "method": "POST",
+  "path": "/api/mount/unpark",
+  "tag": "moves",
+  "summary": "Releases the parked state (needs confirm); nothing moves, moves are accepted again.",
+  "description": "Mount: unpark. Body: `{\"confirm\":true}`. Nothing moves and tracking stays off. While a park runs it is refused (stop it first). A mount parked by itself that SkyCtl has no unpark command for is unparked with its own app or hand controller"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/mount/park-position",
+  "tag": "moves",
+  "summary": "Makes where the mount points now the park position (needs confirm).",
+  "description": "Mount: set the park position. Body: `{\"confirm\":true}`. Nothing moves. The mount's own park position where it has one (a ZWO mount keeps one and may refuse before it has been homed), and the box's record of it. Refused with no site, while parked or moving, or in a forbidden zone of the optical setup"
+ },
+ {
+  "method": "POST",
   "path": "/api/mount/goto-sun",
   "tag": "moves",
   "summary": "Slews the mount to the Sun (or the profile's target).",
@@ -468,6 +489,13 @@
   "tag": "settings",
   "summary": "Sets whether the site and time are sent to the mount automatically after connecting.",
   "description": "Mount: auto site time. Body: `{\"enabled\"}`: whether the Pi sends its site and time by itself once after connecting when they differ, or always to a mount that can take them but cannot report them (a Sky-Watcher board) (default on; `status.mount.auto_sync_site_time`)"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/mount/goto-speed",
+  "tag": "settings",
+  "summary": "Sets the Go to top speed of a mount that has the setting (Sky-Watcher), as a multiple of sidereal.",
+  "description": "Mount: Go to top speed. Body: `{\"x\"}`, a multiple of sidereal (0 is the board's own top speed, allowed only where that is the board's default); refused above the board's cap (400 on a Wave 150i, 800 elsewhere) or below 16; kept for this model of mount and given to it again on connecting (`status.mount.goto_speed`: `x`, `default`, `max`, `applies`). Moves nothing, and a Go to already running is not changed. Sent as the speed argument of the advanced set's Go to; the classic set does not use it (`applies` false)"
  },
  {
   "method": "POST",
@@ -565,7 +593,7 @@
   "path": "/api/capture/sequence",
   "tag": "session",
   "summary": "Capture: sequence",
-  "description": "Capture: sequence. Body: `{\"name\"?,\"frames\"?,\"seconds\"?,\"format\"?,\"filter\"?}` (`format`: `ser` or `png`; at least one limit; `filter`: a filter of the open wheel, turned to and read back before the first frame)"
+  "description": "Capture: sequence. Body: `{\"name\"?,\"frames\"?,\"seconds\"?,\"format\"?,\"filter\"?}` (`format`: `ser` (the default), `fits` (a folder with one FITS file per frame) or `png`; at least one limit; `filter`: a filter of the open wheel, turned to and read back before the first frame)"
  },
  {
   "method": "POST",
@@ -790,6 +818,13 @@
   "tag": "settings",
   "summary": "Guiding: params",
   "description": "Guiding: params. Body: `{\"window_s\",\"deadband_px\",\"gain\",\"speed\",\"fast_speed\",\"fast_above_px\"}` (all required; window 2 to 60, dead band 0 to 30, gain 0.05 to 1, speeds 0.1 to 0.9, fast above 2 to 200; optional `pause_while_recording`: bool, default false, kept when left out: hold the routine corrections while frames are being captured, send them between bursts)"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/guiding/aggressiveness",
+  "tag": "settings",
+  "summary": "Guiding: one Aggressiveness setting",
+  "description": "Guiding: one Aggressiveness setting. Body: `{\"level\": 0..100}` (0 gentle, for wind and poor seeing; 100 firm). Sets the averaging window, dead band, gain and fast-correction threshold together by a fixed mapping (the Moon profile has its own, whose firm end is the Moon preset); the speeds and the pause switch are kept; a running guider uses the numbers at its next judgement. Answers with the numbers set."
  },
  {
   "method": "PUT",
@@ -1087,6 +1122,14 @@
  },
  {
   "method": "GET",
+  "path": "/sky/*rest",
+  "tag": "read",
+  "public": true,
+  "summary": "The map's files, read-only: /sky/skyview/<version>/<file>, /sky/pack/<pack_version>/<file> and /sky/colour/<version>/<tile>.",
+  "description": "Static files of the package (`/opt/skyctl/sky/skyview/<version>/`, pinned by sha256 in `vendor/skyview-manifest.json`): `skyview_wasm_bg.wasm` (`application/wasm`), `skyview_wasm.js`, `sky-view.js`, `sky-view.d.ts`, `DejaVuSansMono.ttf` and the licence texts. The version is in the path, so a file is served with `Cache-Control: public, max-age=31536000, immutable`; `X-Content-Type-Options: nosniff` and the page's Content-Security-Policy are on every answer. `/sky/pack/<pack_version>/<file>` (and `.../licenses/<file>`) is the data pack the box reads for its own sky routes, served to the map: only the version the pack's `manifest.json` names and only a file it lists (or the manifest) are answered, with the same caching and headers. `/sky/colour/<version>/Norder<n>/Dir<n>/Npix<n>.webp` (`image/webp`), `manifest.json`, `properties` and the data licence are the DSS2 colour tiles of the package (`/opt/skyctl/sky/colour/<version>/`, pinned by sha256 in `vendor/sky-colour-manifest.json`; a package built without them answers `404`; the box never downloads a tile). Nothing else is served under `/sky/`: any other path, an unknown version, a name with a dot at the front or a slash, a link or a folder is `404`. Not JSON."
+ },
+ {
+  "method": "GET",
   "path": "/api/sky/objects",
   "tag": "read",
   "summary": "Search the sky catalogue: deep-sky objects, named stars, the Sun, the Moon and the planets, best match first.",
@@ -1105,6 +1148,27 @@
   "tag": "read",
   "summary": "Tonight's visibility of a point: altitude now, rise, transit and set at a limit, the dark window, the Sun's and the Moon's distance, an altitude curve.",
   "description": "Query `ra_hours` (0 to 24) and `dec_deg` (-90 to 90), J2000, both required (rounded to 0.0001 hour and 0.001 degree), `limit_deg` (0 to 89, default 30), `t`, `lat` and `lon` as for an object. `{point, visibility}`; `visibility`: `site`, `t`, `limit_deg`, `now {alt_deg, az_deg, above_limit}`, `state` (`crosses`, `always_above`, `never_rises`), `rise`, `transit`, `set` (Unix seconds or null: the first of each in the 24 hours of `window`, which is the night in progress or the next one), `transit_alt_deg`, `sun {alt_deg, separation_deg, state, sunset, sunrise}`, `astronomical_night {state, start, end}` (`always_above` is a polar summer with no night dark enough), `dark_windows [{start, end}]`, `dark_seconds`, `moon {separation_deg}`, `curve [[unix, alt_deg]]` (25 points from sunset to sunrise). Altitudes are geometric (no refraction). `409` `error.sky.no_site` without a site or `lat` and `lon`. No side effect; the same pool, cache and recording rule as the search."
+ },
+ {
+  "method": "GET",
+  "path": "/api/polar/plan",
+  "tag": "read",
+  "summary": "Polar alignment: the four positions of the right-ascension axis to solve at, or why it cannot be done from here.",
+  "description": "`{ok, refusal {key, params, text} | null, warnings [{key, params, text}], steps [{ra_hours, dec_deg, ra_j2000_hours, dec_j2000_deg, altitude_deg, hour_angle_deg}], step_deg, min_field_arcmin, small_field_arcmin}`. (`steps`: four positions.) The first step is where the mount is; the next three are 20 degrees of right ascension apart toward the east at the same declination (the declination axis never moves). Read from the status (the site, the mount's position, the picture's field `status.solver.field_arcmin`); refused (`ok: false`) without a site or a mount, with a field under 6 arcminutes (under 10 it only warns), at a declination over 70 degrees, when a position would be lower than 25 degrees, more than 5 degrees past the meridian or more than 100 degrees east. It is arithmetic: it moves nothing. The Go to between positions is `POST /api/mount/goto` with `coords` (the Sun guard and the confirmation apply)."
+ },
+ {
+  "method": "POST",
+  "path": "/api/polar/measure",
+  "tag": "read",
+  "summary": "Polar alignment: the axis error from three or more solved pictures taken at different positions of the right-ascension axis.",
+  "description": "Body `{points: [{ra_j2000_hours, dec_j2000_deg, at_unix}], refraction?: true}`: the solved centres (J2000, from `status.solve`) and the time each picture was taken, in the order they were taken. `{error {axis_alt_deg, axis_az_deg, target_alt_deg, target_az_deg, total_arcmin, move_alt_arcmin, move_az_arcmin}, fit_rms_arcmin, circle_radius_deg, spread_deg, points, reference, refraction}`: `move_alt_arcmin` is how far to RAISE the axis (negative: lower), `move_az_arcmin` how far to move it toward the EAST (negative: west). 422 with a key: `polar.error.need_three`, `too_little_turn` (under 15 degrees between the first and the furthest picture), `too_near_the_pole` (circle under 10 degrees), `scatter` (the points are more than 3 arcminutes off a circle: a solve was wrong), `bad_point`; 409 `polar.error.no_site`. Arithmetic only: no side effect, nothing is stored."
+ },
+ {
+  "method": "POST",
+  "path": "/api/polar/adjust",
+  "tag": "read",
+  "summary": "Polar alignment: the error left after the knobs were turned, from one new solved picture.",
+  "description": "Body `{axis_alt_deg, axis_az_deg, reference: {ra_j2000_hours, dec_j2000_deg, at_unix}, point: {...}, tracking?: true, refraction?: true}`: the axis and last point of `POST /api/polar/measure`, and a new solved picture. `{error: (as measure), turned_az_arcmin, turned_alt_arcmin}`: how far the whole mount turned about the vertical (azimuth knob) and about the east-west line (altitude knob) since the measurement. `tracking` says whether the mount tracked at the sidereal rate meanwhile. 422 `polar.error.cannot_tell_the_knobs` for a picture on the vertical or on the east-west line. Arithmetic only: no side effect."
  },
  {
   "method": "GET",
@@ -1243,15 +1307,15 @@
   "method": "GET",
   "path": "/api/preview",
   "tag": "read",
-  "summary": "The preview settings (stretch, zoom).",
-  "description": "The preview settings (stretch, zoom)."
+  "summary": "The preview's stretch",
+  "description": "The preview's stretch, `{\"stretch\",\"faint\"}`. Display only: recordings stay raw."
  },
  {
   "method": "PUT",
   "path": "/api/preview",
   "tag": "settings",
-  "summary": "Sets the preview settings.",
-  "description": "Sets the preview settings."
+  "summary": "Sets the preview's stretch",
+  "description": "Sets the preview's stretch for everyone watching. Body: `{\"stretch\",\"faint\"?}` (`faint`: the faint-object stretch, on top of `stretch`; left out means off). Display only: recordings stay raw."
  },
  {
   "method": "GET",
@@ -1481,5 +1545,68 @@
   "tag": "settings",
   "summary": "Import a list from CSV or JSON as a new list (with a dry run).",
   "description": "Body at most 1 MiB, `Content-Type: text/csv` (`415` otherwise, or `application/json`, our own export). Query `dry_run=true` returns what would be created and saves nothing; `create_objects=true` lets rows the catalogue does not know (with a position) become objects of the person's own (else they are listed in `skipped`); `ra_unit=hours|degrees` for a bare decimal right ascension; `name` for the list. It always makes a NEW list with new ids and never overwrites. CSV: the first row is the header (`name`, `id`/`catalogue entry`, `ra`, `dec`, `type`, `magnitude`, `note`, `size_arcmin`; other columns are dropped and counted; a column twice is refused); the unit of the right ascension comes from the header (`ra_deg`, `ra_hours`), a bare `ra` in sexagesimal text is hours, a bare decimal is ambiguous and is refused until `ra_unit` says (`ra_unit.needed` in the dry run, with the range). A row whose id or name is a catalogue designation takes the catalogue's own object; the coordinates in the file are ignored. Answer: `{dry_run, format, pack, rows, list, counts, errors: [{row, key, params, text}], skipped, duplicates, ra_unit, preview}` (a commit is `201` `{list, objects, report, dropped}` with the list's `ETag`). `400` with a key for a file that is not UTF-8, has a NUL byte, an open quote, a duplicate header or a newer version; `413` over 1 MiB or 5,000 rows; `429` when the pool is busy or over the write limit; `503` while a recording runs. It never moves the mount (R5)."
+ },
+ {
+  "method": "POST",
+  "path": "/api/night/plan",
+  "tag": "session",
+  "summary": "Starts a plan: several filters in turn, N frames each, one folder per step.",
+  "description": "Body `{name?, steps: [{filter?, frames, exposure_s?, gain?}], rounds?, format?, on_full?, home_when_done?}` (at most 12 steps, 100 rounds, 100000 frames a step, an exposure up to 3600 s). The steps are taken one after the other through the engine's own sequence command (the wheel is read back before the first frame; the format is `fits` unless said), `rounds` times (L R G B, L R G B: a cloud then costs every filter a little). A folder per step is named `<name>_<filter>`. Answers at once with `{steps_total, frames_total, rounds}`; the progress is `status.filter_plan` (`phase` running, done, stopped or failed; `step`, `filter`, `frames_done`, `frames_total`). The night's own limits: `end_when_sun_above_deg` (-30 to 0; -12 ends at the end of astronomical twilight; needs the site), `end_when_below_deg` (0 to 80, read from the mount's position; needs the site and a mount that reads) end the plan by itself (`phase` `ended`, the frames taken are kept, the step is stopped like a recording) and `then` (`none`, `home`, `park`) says where the mount goes after the plan is done or ended; never after Stop or a failure. A plan whose limit is already met is refused at the start. `409` while a plan or a recording runs. A restart of the server forgets the plan: the engine resumes the step that was cut off and the next ones are not started."
+ },
+ {
+  "method": "GET",
+  "path": "/api/night/plan",
+  "tag": "read",
+  "summary": "The filter plan as the status carries it (null before the first).",
+  "description": "The same object as `status.filter_plan`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/night/plan/stop",
+  "tag": "session",
+  "summary": "Ends the filter plan and the step it is in; the frames taken are kept.",
+  "description": "`409` when no plan runs. The step in progress is stopped like a recording (`POST /api/capture/stop`): the buffer is written out first."
+ },
+ {
+  "method": "POST",
+  "path": "/api/night/recentre",
+  "tag": "moves",
+  "summary": "Go to a catalogue object, solve, sync and Go to again until the picture is centred.",
+  "description": "Body `{object_id, confirm: true, tolerance_arcmin?, max_rounds?, exposure_s?, allow_unsynced_clock?}`. `object_id` is a `dso:`, `star:` or `user:` id (a body is refused). It MOVES the mount: `confirm` is required. The loop is what a person does by hand: the server's own Go to (so the Sun guard and the limits of ADR 0070 hold; the loop never carries a near-Sun override), a still exposure, a plate solve, and when the offset between the solved centre and where the mount points is above `tolerance_arcmin` (default 2, 0.2 to 60) it syncs the mount to the solution and goes to the object again, up to `max_rounds` solves (default 4, at most 8). The camera must be in Still mode; `exposure_s` sets the exposure first. Answers at once; the progress is `status.recentre` (`phase` running, done, stopped or failed; `stage` goto, exposing, solving or syncing; `round`; `offsets_arcmin`, one per solve). `409` while a loop, a plan or a recording runs. A sync changes the mount's own model: only use it with a solver that works (the plate solve is unverified on real stars, issue 225)."
+ },
+ {
+  "method": "GET",
+  "path": "/api/night/recentre",
+  "tag": "read",
+  "summary": "The re-centre loop as the status carries it (null before the first).",
+  "description": "The same object as `status.recentre`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/night/recentre/stop",
+  "tag": "session",
+  "summary": "Ends the re-centre loop and stops the Go to or the solve it is waiting for.",
+  "description": "`409` when no loop runs. Does not undo a sync that was already made."
+ },
+ {
+  "method": "POST",
+  "path": "/api/night/autofocus",
+  "tag": "moves",
+  "summary": "Autofocus on stars: sweep the focuser, measure the stars' half-flux radius, go to the minimum.",
+  "description": "Body (all optional) `{span?, points?, exposure_s?}`: `span` focuser steps for the whole sweep (default a tenth of the range, at least 200; 50 to 200000), `points` an odd number from 5 to 15 (default 7), `exposure_s` of each picture. Needs an open focuser and the camera in Still mode. It MOVES the focuser: below the sweep first, then up through the positions (each one approached from below), a still exposure and the half-flux radius of the stars at each ((`starhfr.rs`): median of the isolated, unclipped stars of the picture), then to the minimum of a parabola through the lowest point and its neighbours, again from below. The picture of each position is saved as a FITS file (`exposure_...`) on the capture drive: a dozen small files, the record of the run. Answers at once; the progress is `status.star_focus` (`phase` running, done, stopped or failed; `points` as `[position, hfr_px, stars]`; `best`, `best_hfr_px`). Fails, with the focuser put back where it started, when no stars are found or when the smallest stars are at an end of the sweep. `409` while a recording runs. The engine's own autofocus (`POST /api/focuser/autofocus`) scores surface texture for the Sun and the Moon and means nothing on stars."
+ },
+ {
+  "method": "GET",
+  "path": "/api/night/autofocus",
+  "tag": "read",
+  "summary": "The autofocus on stars as the status carries it (null before the first).",
+  "description": "The same object as `status.star_focus`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/night/autofocus/stop",
+  "tag": "session",
+  "summary": "Ends the autofocus on stars and halts the focuser where it is.",
+  "description": "`409` when none runs."
  }
 ]

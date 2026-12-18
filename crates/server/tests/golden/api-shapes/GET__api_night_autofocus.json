@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/night/autofocus",
+  "route": "GET /api/night/autofocus",
+  "shape": "null",
+  "status": 200
+}

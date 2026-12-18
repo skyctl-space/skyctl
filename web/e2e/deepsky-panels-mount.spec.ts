@@ -1,0 +1,73 @@
+import { expect, Page, test } from '@playwright/test'
+import { resetSimulators } from './reset'
+import { overflowing } from './overflow'
+
+// The Mount and Rotator panels of the Deep sky screen, on the simulators. A phone has neither (panels.md).
+test.beforeEach(async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the panel is not on a phone')
+  await page.goto('/')
+  await resetSimulators(page)
+  await page.request.put('/api/box', { data: { mode: 'deepsky' } })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/frame')
+  await expect(page.getByTestId('deepsky')).toBeVisible()
+})
+test.afterEach(async ({ page }, info) => {
+  if (info.project.name.includes('phone')) return
+  await page.request.post('/api/rotator/close')
+  await page.request.put('/api/box', { data: { mode: 'solar' } })
+})
+
+const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
+const status = async (page: Page) => (await page.request.get('/api/status')).json()
+const open = async (page: Page, id: string) => { await page.getByTestId(`pc-ds.${id}`).click(); await expect(panel(page, id)).not.toHaveClass(/strip/) }
+
+test('the mount panel asks before it changes tracking', async ({ page }) => {
+  await page.request.post('/api/mount/connect', { data: { driver: 'simulator' } })
+  await open(page, 'mount')
+  const p = panel(page, 'mount')
+  await expect(p.getByRole('switch')).toBeVisible()
+  const was = (await status(page)).mount.tracking as boolean
+  await p.getByRole('switch').click()
+  const ask = p.getByRole('alertdialog')
+  await expect(ask).toBeVisible()
+  expect((await status(page)).mount.tracking).toBe(was)
+  await ask.getByRole('button', { name: 'Change tracking' }).click()
+  await expect.poll(async () => (await status(page)).mount.tracking).toBe(!was)
+  await expect(p.getByTestId('ds-mount-stop')).toBeEnabled()
+  expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+})
+
+test('the mount panel sets a park position, parks after the question and unparks', async ({ page }) => {
+  await page.request.post('/api/mount/connect', { data: { driver: 'simulator' } })
+  await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
+  await open(page, 'mount')
+  const p = panel(page, 'mount')
+  await p.getByTestId('ds-set-park').click()
+  await p.getByRole('alertdialog').getByRole('button', { name: 'Set park position' }).click()
+  await expect(p.getByText(/Park position: hour angle/)).toBeVisible()
+  await p.getByTestId('ds-park').click()
+  expect((await status(page)).mount.park).toBe('unparked') // asking moves nothing
+  await p.getByRole('alertdialog').getByRole('button', { name: 'Park', exact: true }).click()
+  await expect.poll(async () => (await status(page)).mount.park, { timeout: 30_000 }).toBe('parked')
+  await expect(p.getByTestId('ds-park')).toBeDisabled()
+  await expect(p.getByTestId('ds-set-park')).toBeDisabled()
+  expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+  await p.getByTestId('ds-unpark').click()
+  await expect.poll(async () => (await status(page)).mount.park).toBe('unparked')
+})
+
+test('the rotator panel connects a rotator and turns it only after the question', async ({ page }) => {
+  await open(page, 'rotator')
+  const p = panel(page, 'rotator')
+  await p.getByRole('button', { name: 'Connect rotator' }).click()
+  await expect(p.getByTestId('rotator-angle')).toBeVisible()
+  const before = (await status(page)).rotator.angle_deg as number
+  await p.getByRole('button', { name: /Turn by 10 degrees/ }).click()
+  const ask = p.getByRole('alertdialog')
+  await expect(ask).toBeVisible()
+  await ask.getByRole('button', { name: 'Turn', exact: true }).click()
+  await expect.poll(async () => (await status(page)).rotator.angle_deg).not.toBe(before)
+  await p.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(p.getByRole('button', { name: 'Connect rotator' })).toBeVisible()
+})

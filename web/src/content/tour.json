@@ -269,7 +269,7 @@
         {
           "id": "pad",
           "title": "Nudge",
-          "text": "The Slew icon in the rail at the left of the picture opens the slew pad on any tab; drag the card by the strip at its left edge, anywhere on the screen. Hold a direction to move the mount, release to stop. STOP is always on the pad, and the arrow keys work too.",
+          "text": "The Slew icon in the rail at the left of the picture opens the slew pad on any tab; drag the card by the strip at its left edge, anywhere on the screen. Hold a direction to move the mount, release to stop. STOP is always on the pad, and the arrow keys work too while the pad is open.",
           "target": "[data-tour='slew']",
           "needs": "a mount is connected"
         }
@@ -300,7 +300,7 @@
         {
           "id": "hold",
           "title": "Hold position",
-          "text": "Now the app corrects slow drift only. It averages out the [[seeing]] and does not chase it ([[guiding]]).",
+          "text": "Now the app corrects slow drift only. It averages out the [[seeing]] and does not chase it ([[guiding]]). In wind, slide [[aggressiveness|Aggressiveness]] towards Gentle.",
           "target": "[data-tour='hold']",
           "tab": "track",
           "needs": "tracking is running"
@@ -589,7 +589,7 @@
     {
       "id": "sky",
       "title": "The sky",
-      "goal": "Find a star, a galaxy or a planet by name and see when it is up.",
+      "goal": "Find a star, a galaxy or a planet, see it on the map and when it is up.",
       "needs": "a mount (to see the row)",
       "steps": [
         {
@@ -599,6 +599,41 @@
           "target": "[data-tour='sky-open']",
           "tab": "aim",
           "needs": "the mount is connected"
+        },
+        {
+          "id": "back",
+          "title": "Back to the camera",
+          "text": "The button at the top left always takes you back to the picture, also while the mount moves. Nothing you do on the sky moves the mount by itself.",
+          "target": "[data-tour='sky-back']",
+          "sky": true
+        },
+        {
+          "id": "search",
+          "title": "Find an object",
+          "text": "Type a name or a number here. Results drop from this box over the map; tap one and the map shows it and the card opens. Tapping an object on the map does exactly the same: it selects it and moves nothing.",
+          "target": "[data-tour='sky-search']",
+          "sky": true
+        },
+        {
+          "id": "card",
+          "title": "The panel and the card",
+          "text": "The panel under the map holds the solar system, your lists and, for the object you picked, its card: what it is, when it is up and how far the Moon is. Go to… asks the box what it would do and says it in words; only the red button under Cancel moves the mount. The handle at the top makes the panel taller or shorter; the map keeps its size.",
+          "target": "[data-tour='sky-panel']",
+          "sky": true
+        },
+        {
+          "id": "stop",
+          "title": "Stop is always at the bottom",
+          "text": "While the mount moves for a Go to, a red strip with Stop lies over the bottom of the sheet. Nothing on the map or in the panel can cover it, and the panel ends above it.",
+          "target": "[data-tour='sky-panel']",
+          "sky": true
+        },
+        {
+          "id": "layers",
+          "title": "Layers",
+          "text": "Layers switches what the map draws: stars and names, galaxies, the Sun, Moon and planets, the lines, the horizon and where the mount points. The choice is kept on this phone, for each profile.",
+          "target": "[data-tour='sky-layers']",
+          "sky": true
         }
       ]
     }

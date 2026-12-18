@@ -1,6 +1,8 @@
 {
   "access": null,
   "after_burst": {
+    "guide_late_frames": "int",
+    "guide_worst_gap_s": null,
     "last": null,
     "margin": "float",
     "mode": "",
@@ -11,6 +13,7 @@
     "stack_s_per_frame": "float",
     "stacked": "int",
     "stacker_connected": false,
+    "stacker_yielding": false,
     "stacking": "int"
   },
   "auto_flip": {

@@ -1,4 +1,4 @@
-import { expect, test, Page } from '@playwright/test'
+import { expect, test, Locator, Page } from '@playwright/test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { openSettings } from './reset'
@@ -12,6 +12,10 @@ import { openSettings } from './reset'
  * would start again from the first test on a server that already has a password). REMOTE_SHOTS=<dir> saves a screenshot of each state.
  */
 test.describe.configure({ mode: 'serial', retries: 0 })
+
+/** A name that is not this computer's own, so the page on it is a plain `http://` page like the box on a home network (127.0.0.1 counts as secure). */
+const PLAIN_HOST = 'plain.skyctl.test'
+test.use({ launchOptions: { args: [`--host-resolver-rules=MAP ${PLAIN_HOST} 127.0.0.1`] } })
 
 const PASSWORD = 'correct horse battery'
 const OWNER = 'owner@example.test'
@@ -59,7 +63,17 @@ async function shot(page: Page, name: string) {
   const out = process.env.REMOTE_SHOTS
   if (!out) return
   mkdirSync(out, { recursive: true })
+  // REMOTE_TALL=<px>: a tall window, so the whole page is in the picture
+  const size = page.viewportSize()
+  if (process.env.REMOTE_TALL && size) await page.setViewportSize({ width: size.width, height: Number(process.env.REMOTE_TALL) })
   await page.screenshot({ path: path.join(out, `${test.info().project.name.replace('remote-', '')}-${name}.png`) })
+  if (process.env.REMOTE_TALL && size) await page.setViewportSize(size)
+}
+/** The Details disclosure (the tailnet facts, Turn off, Sign out): opened, and the box inside it. */
+async function openDetails(pg: Locator) {
+  const d = pg.getByTestId('remote-details-section').locator('details')
+  if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').click()
+  return pg.getByTestId('remote-details')
 }
 /** The QR code of a block: the night themes keep it behind a button. */
 async function seeQr(page: Page, id: string) {
@@ -182,11 +196,16 @@ test('connected, HTTPS off: the DNS page, the public name and a neutral name; th
   f.put('status.json', statusJson({ state: 'Running', https: false, expiry: '2027-06-30T12:00:00Z' }))
   await adminPage(page)
   const pg = await openRemote(page, 'https-off')
-  await expect(pg.getByTestId('remote-name')).toHaveText(NAME)
-  await expect(pg.getByTestId('remote-ips')).toContainText('100.64.0.5')
-  await expect(pg.getByTestId('remote-key-expiry')).toContainText('Disable key expiry in the Tailscale admin console.')
+  const facts = await openDetails(pg)
+  await expect(facts.getByTestId('remote-name')).toHaveText(NAME)
+  await expect(facts.getByTestId('remote-ips')).toContainText('100.64.0.5')
+  // months ahead: a calm note in Details with a link to the admin console, not a red warning
+  await expect(facts.getByTestId('remote-key-expiry')).toContainText('disable key expiry for the box in the Tailscale admin console')
+  await expect(facts.getByTestId('remote-key-expiry')).not.toHaveClass(/field-err/)
+  await expect(pg.getByTestId('remote-connected').getByTestId('remote-key-expiry')).toHaveCount(0)
+  await expect(pg).not.toContainText('tailnet')
   const off = pg.getByTestId('remote-https-off')
-  await expect(off).toContainText('Turn on HTTPS certificates in your tailnet\'s DNS page')
+  await expect(off).toContainText('Turn on HTTPS certificates on the DNS page of your Tailscale account')
   await expect(off).toContainText('public certificate logs')
   await expect(off).toContainText('neutral name')
   await expect(pg.getByTestId('remote-serve')).toHaveCount(0)
@@ -224,9 +243,58 @@ test('Turn on remote access serves the address with its QR code; Turn off undoes
   await page.goto('/')
   const quiet = await openRemote(page, 'serving')
   await expect(quiet.getByTestId('remote-funnel')).toHaveCount(0)
-  await quiet.getByTestId('remote-unserve').click()
+  await (await openDetails(quiet)).getByTestId('remote-unserve').click()
   await expect(remotePage(page)).toHaveAttribute('data-state', 'connected', { timeout: 15_000 })
   expect(f.calls()).toContain('serve --https=443 off')
+})
+
+test('on a plain http page the link and an invitation are copied, and the page says that nothing is sent', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('status.json', statusJson({ state: 'Running', https: true }))
+  const origin = new URL(info.project.use.baseURL!)
+  origin.hostname = PLAIN_HOST
+  await page.goto(origin.href)
+  expect(await page.evaluate(() => [window.isSecureContext, !!navigator.clipboard, typeof navigator.share])).toEqual([false, false, 'undefined'])
+  expect((await call(page, 'POST', '/auth/login', { password: PASSWORD, remember: true, label: 'plain' })).status).toBe(200)
+  await page.goto(origin.href)
+  const pg = await openRemote(page, 'connected')
+  await pg.getByTestId('remote-serve').click()
+  const on = pg.getByTestId('remote-serving')
+  await expect(on).toBeVisible({ timeout: 15_000 })
+  await expect(on.getByRole('button', { name: 'Share' })).toHaveCount(0)
+  const invite = pg.getByTestId('remote-share')
+  await expect(invite.getByTestId('remote-nothing-sent')).toContainText('SkyCtl sends no email or message')
+  // what reached the clipboard is read back by pasting it
+  const pasted = async () => {
+    await page.evaluate(() => {
+      const box = document.createElement('textarea')
+      box.id = 'paste-here'
+      document.querySelector('[data-testid="remote-page"]')!.appendChild(box)
+    })
+    const box = page.locator('#paste-here')
+    await box.press('ControlOrMeta+v')
+    const text = await box.inputValue()
+    await box.evaluate((e) => e.remove())
+    return text
+  }
+  await on.getByRole('button', { name: 'Copy link' }).click()
+  await expect(on.getByRole('button', { name: 'Copied' })).toBeVisible()
+  expect(await pasted()).toBe(`https://${NAME}`)
+  await invite.getByRole('button', { name: 'Copy invitation' }).click()
+  await expect(invite.getByRole('button', { name: 'Invitation copied' })).toBeVisible()
+  const message = await pasted()
+  expect(message).toContain(`Open https://${NAME}`)
+  expect(message).not.toContain(PASSWORD)
+  await shot(page, '10b-plain-http')
+  // a browser that refuses: the text is selected and the page says so
+  await page.evaluate(() => { document.execCommand = () => false })
+  await on.getByRole('button', { name: 'Copied' }).click()
+  await expect(on).toContainText('The text is selected: copy it by hand.')
+  expect(await on.getByLabel('Remote address').evaluate((e: HTMLInputElement) => e.value.slice(e.selectionStart!, e.selectionEnd!))).toBe(`https://${NAME}`)
+  await invite.getByRole('button', { name: 'Invitation copied' }).click()
+  await expect(invite.getByLabel('Invitation message')).toHaveValue(message)
+  await (await openDetails(pg)).getByTestId('remote-unserve').click()
+  await expect(remotePage(page)).toHaveAttribute('data-state', 'connected', { timeout: 15_000 })
 })
 
 test('the logins: the one that signed the box in is offered as Admin; two roles; saved on the box; sharing with a friend is explained', async ({ page }, info) => {
@@ -258,10 +326,20 @@ test('the logins: the one that signed the box in is offered as Admin; two roles;
   await shot(page, '12-logins')
   // sharing the machine with a friend, in plain words, with Tailscale's own documentation
   const share = pg.getByTestId('remote-share')
-  await expect(share).toContainText('share this machine')
-  await expect(share).toContainText('Send your friend the link')
+  await expect(share).toContainText('Invite a friend')
+  await expect(share).toContainText('Share the machine')
+  await expect(share).toContainText('Send your friend that link')
   await expect(share).toContainText('Settings, Security, Add a device')
-  await expect(share.getByTestId('remote-share-link')).toHaveAttribute('href', 'https://tailscale.com/kb/1084/sharing')
+  await expect(share).toContainText('SkyCtl sends no email or message')
+  await expect(share.getByTestId('remote-share-link')).toHaveAttribute('href', 'https://login.tailscale.com/admin/machines')
+  // not served yet: the invitation needs the address
+  await expect(share).toContainText('Turn on remote access first')
+  await expect(share.getByRole('button', { name: 'Copy invitation' })).toHaveCount(0)
+  // the Admin role for somebody else is warned about; the list says nothing is sent
+  await expect(logins).toContainText('SkyCtl sends no email or message')
+  await logins.locator('#rem-role-in').selectOption('admin')
+  await expect(logins).toContainText('Admin lets this person change the password')
+  await logins.locator('#rem-role-in').selectOption('device')
   await share.scrollIntoViewIfNeeded()
   await shot(page, '13-sharing')
   // and removed again
@@ -329,13 +407,26 @@ test('a login added through the form, a role change and a removal are written at
   await expect.poll(held).toEqual({ 'alice@example.test': 'admin' })
 })
 
+test('a key that ends within two weeks is a red warning on top of the page, with a link to the admin console', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('status.json', statusJson({ state: 'Running', https: true, expiry: new Date(Date.now() + 5 * 86_400_000).toISOString() }))
+  await adminPage(page)
+  const pg = await openRemote(page, 'connected')
+  const warn = pg.getByTestId('remote-connected').getByTestId('remote-key-expiry')
+  await expect(warn).toHaveClass(/field-err/)
+  await expect(warn).toContainText('expires on')
+  await expect(warn.getByRole('link', { name: 'Open the Tailscale admin console' })).toHaveAttribute('href', 'https://login.tailscale.com/admin/machines')
+  await shot(page, '9b-key-soon')
+  f.put('status.json', statusJson({ state: 'Running', https: true }))
+})
+
 test('Sign out of Tailscale asks first, and leaves the box signed out', async ({ page }, info) => {
   const f = fake(info.project.name)
   f.put('status.json', statusJson({ state: 'Running', https: true }))
   await adminPage(page)
   const pg = await openRemote(page, 'connected')
-  await pg.getByTestId('remote-logout').click()
-  await expect(pg.getByTestId('remote-logout-confirm')).toContainText('The box leaves your tailnet')
+  await (await openDetails(pg)).getByTestId('remote-logout').click()
+  await expect(pg.getByTestId('remote-logout-confirm')).toContainText('The box leaves your Tailscale network')
   await pg.getByTestId('remote-logout-confirm').getByRole('button', { name: 'Cancel' }).click()
   await expect(pg.getByTestId('remote-logout-confirm')).toHaveCount(0)
   await pg.getByTestId('remote-logout').click()

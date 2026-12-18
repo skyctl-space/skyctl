@@ -47,6 +47,12 @@ pub struct Options {
     pub test_routes: bool,
     /// The sky's pool, pack and cache (`/api/sky/*`, `skyapi.rs`). The default has no folder to read a pack from: the sky answers "no sky data yet".
     pub sky: std::sync::Arc<crate::skyapi::Sky>,
+    /// Where the skyview component's version folders are (`/sky/skyview/<version>/<file>`, `skyview.rs`). The default has none: every such path is a 404.
+    pub skyview_dirs: Vec<PathBuf>,
+    /// Where the DSS2 colour tiles' version folders are looked for (`/sky/colour/<version>/...`), see `skyview::colour_dirs`.
+    pub colour_dirs: Vec<PathBuf>,
+    /// The runners of the deep-sky night that sit beside the engine (`night.rs`): the filter plan.
+    pub night: std::sync::Arc<crate::night::Night>,
 }
 
 impl std::fmt::Debug for Options {
@@ -57,7 +63,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), night: Default::default() }
     }
 }
 
@@ -155,6 +161,12 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/mount/pointing-offset", post(pointing_offset))
         .route("/api/camera/binning", put(camera_binning))
         .route("/api/camera/read-mode", put(camera_read_mode))
+        .route("/api/night/plan", post(crate::night::start).get(crate::night::get))
+        .route("/api/night/plan/stop", post(crate::night::stop))
+        .route("/api/night/recentre", post(crate::recentre::start).get(crate::recentre::get))
+        .route("/api/night/recentre/stop", post(crate::recentre::stop))
+        .route("/api/night/autofocus", post(crate::starfocus::start).get(crate::starfocus::get))
+        .route("/api/night/autofocus/stop", post(crate::starfocus::stop))
         .route("/api/solve", post(plate_solve))
         .route("/api/solve/cancel", post(solve_cancel))
         .route("/api/solve/sync", post(solve_sync))
@@ -164,6 +176,9 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/mount/stop", post(|s| run(s, Command::MountStop)))
         .route("/api/mount/home", post(mount_home))
         .route("/api/mount/search-home", post(|s, b| mount_motion(s, b, Command::MountSearchHome)))
+        .route("/api/mount/park", post(|s, b| mount_motion(s, b, Command::MountPark)))
+        .route("/api/mount/unpark", post(|s, b| mount_motion(s, b, Command::MountUnpark)))
+        .route("/api/mount/park-position", put(|s, b| mount_motion(s, b, Command::MountSetParkPosition)))
         .route("/api/mount/goto-sun", post(goto_sun))
         .route("/api/debug/mount-query", get(mount_query))
         .route("/api/mount/goto", post(crate::gotoapi::goto))
@@ -175,6 +190,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/site/handshake", post(crate::sitehandshake::handshake))
         .route("/api/site/handshake/check", post(crate::sitehandshake::check))
         .route("/api/mount/auto-site-time", put(|s, Json(b): Json<AutoSiteBody>| async move { run(s, Command::SetAutoSiteSync { enabled: b.enabled }).await }))
+        .route("/api/mount/goto-speed", put(|s, Json(b): Json<GotoSpeedBody>| async move { run(s, Command::SetGotoSpeed { x: b.x }).await }))
         .route("/api/mount/sync-site-time", post(|s| run(s, Command::SyncSiteTime)))
         .route("/api/tracking/start", post(tracking_start))
         .route("/api/tracking/stop", post(|s| run(s, Command::StopTracking)))
@@ -219,6 +235,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/calibration/plan", put(calibration_plan))
         .route("/api/calibration/masters", post(calibration_masters))
         .route("/api/guiding/params", put(guide_params))
+        .route("/api/guiding/aggressiveness", put(guide_aggressiveness))
         .route("/api/coronagraph", put(coronagraph))
         .route("/api/mount/autoflip", put(mount_autoflip))
         .route("/api/mount/flip-rotation", put(mount_flip_rotation))
@@ -253,10 +270,14 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/optics", put(optics_put))
         .route("/api/optics/setups", get(setups_list))
         .route("/api/optics/sampling", get(optics_sampling))
+        .route("/sky/*rest", get(crate::skyview::serve))
         .route("/api/sky/objects", get(crate::skyapi::objects))
         .route("/api/sky/objects/:id", get(crate::skyapi::object))
         .route("/api/sky/visibility", get(crate::skyapi::visibility))
         .route("/api/sky/setup", get(crate::skyapi::setup))
+        .route("/api/polar/plan", get(crate::polar::plan_route))
+        .route("/api/polar/measure", post(crate::polar::measure_route))
+        .route("/api/polar/adjust", post(crate::polar::adjust_route))
         .route("/api/sky/framing", get(crate::skyapi::framing))
         .route("/api/sky/tonight", get(crate::skytonight::tonight))
         .route("/api/sky/user-objects", get(crate::skystoreapi::objects_get).post(crate::skystoreapi::object_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
@@ -310,7 +331,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
 /// request headers are dropped and no validator is sent, so the page is always read again; hashed files keep their normal caching.
 async fn no_stale_pages(mut req: axum::extract::Request, next: axum::middleware::Next) -> Response {
     let path = req.uri().path();
-    let page = !(path.starts_with("/api/") || path.starts_with("/files/") || path.starts_with("/assets/"));
+    let page = !(path.starts_with("/api/") || path.starts_with("/files/") || path.starts_with("/assets/") || path.starts_with("/sky/"));
     if page {
         req.headers_mut().remove(header::IF_MODIFIED_SINCE);
         req.headers_mut().remove(header::IF_NONE_MATCH);
@@ -349,6 +370,7 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
     let mut s = st.engine.status_now();
     crate::boxinfo::stamp(&mut s, st.storage.config_file(), st.engine.journal.box_id());
     stamp_access(&mut s, &st.access);
+    crate::night::stamp(&mut s, &st.opts.night);
     Json(serde_json::to_value(s).unwrap_or_default())
 }
 
@@ -361,7 +383,8 @@ fn stamp_access(s: &mut crate::status::Status, access: &crate::access_http::Acce
 async fn ws(State(st): State<AppState>, axum::Extension(who): axum::Extension<crate::access_http::Principal>, up: WebSocketUpgrade) -> Res {
     let (every, missed) = (st.opts.ws_ping_interval, st.opts.ws_missed_pings);
     let access = st.access.clone();
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, who, every, missed))
+    let night = st.opts.night.clone();
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, night, who, every, missed))
 }
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
@@ -377,7 +400,7 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": page.events, "gap": gap }))
 }
 
-async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
     // keep-alive: a ping every `ping_every`; a client that has said nothing for `missed_pings` intervals is gone (a dead link that never closed)
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -398,6 +421,7 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
             engine.mark_stall(&mut now);
             crate::boxinfo::stamp(&mut now, &config_file, engine.journal.box_id());
             stamp_access(&mut now, &access);
+            crate::night::stamp(&mut now, &night);
             was_stalled = now.engine_stalled_s.is_some();
             let txt = serde_json::to_string(&now).unwrap_or_default();
             if sock.send(Message::Text(txt)).await.is_err() {
@@ -1081,6 +1105,27 @@ async fn guide_params(s: State<AppState>, Json(b): Json<GuideParamsBody>) -> Res
     run(s, Command::SetGuideParams { window_s: b.window_s, deadband_px: b.deadband_px, gain: b.gain, speed: b.speed, fast_speed: b.fast_speed, fast_above_px: b.fast_above_px, pause_while_recording: b.pause_while_recording }).await
 }
 
+/// The Aggressiveness slider (0 gentle ... 100 firm): the window, dead band, gain and fast threshold from one number, by the mapping in
+/// `skyctl_tracking::aggressiveness` (the Moon profile has its own, whose firm end is the Moon's preset). The speeds and the pause switch are kept.
+/// A running guider takes the numbers at its next judgement. Answers with what was set.
+#[derive(Deserialize)]
+struct AggressivenessBody { level: f64 }
+async fn guide_aggressiveness(s: State<AppState>, Json(b): Json<AggressivenessBody>) -> Res {
+    use skyctl_tracking::aggressiveness::{tuning, Baseline};
+    if !(0.0..=100.0).contains(&b.level) {
+        return (StatusCode::BAD_REQUEST, Json(error_body("level must be between 0 and 100"))).into_response();
+    }
+    let st = s.engine.status.borrow().clone();
+    let baseline = if st.profile == "moon" { Baseline::Moon } else { Baseline::Standard };
+    let t = tuning(b.level, baseline);
+    let cur = &st.guide_params;
+    let res = s.engine.call(Command::SetGuideParams { window_s: t.window_s, deadband_px: t.deadband_px, gain: t.gain, speed: cur.speed, fast_speed: cur.fast_speed, fast_above_px: t.fast_above_px, pause_while_recording: None }).await;
+    match res {
+        Ok(_) => Json(json!({ "level": b.level, "baseline": if baseline == Baseline::Moon { "moon" } else { "standard" }, "window_s": t.window_s, "deadband_px": t.deadband_px, "gain": t.gain, "fast_above_px": t.fast_above_px })).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(error_body(&e))).into_response(),
+    }
+}
+
 #[derive(Deserialize)]
 struct DarksBody { name: Option<String>, frames: Option<u32> }
 async fn capture_darks(s: State<AppState>, Json(b): Json<DarksBody>) -> Res {
@@ -1304,6 +1349,9 @@ async fn tags_put(s: State<AppState>, Json(b): Json<TagBody>) -> Res {
 struct AutoSiteBody { enabled: bool }
 
 #[derive(Deserialize)]
+struct GotoSpeedBody { x: f64 }
+
+#[derive(Deserialize)]
 struct ProfileBody { id: String }
 /// What is being imaged (`sun_white`, `sun_ha`, `moon`, `planet`, `other`). The API accepts any profile with any setting: the profile adapts the UI and the FITS headers, it does not refuse anything.
 async fn profile(s: State<AppState>, Json(b): Json<ProfileBody>) -> Res {
@@ -1445,13 +1493,21 @@ async fn setup_delete(s: State<AppState>, axum::extract::Path(name): axum::extra
 async fn setup_apply(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Res { run_setup(s, Command::ApplySetup { name }).await }
 
 #[derive(Deserialize)]
-struct PreviewSettings { stretch: bool }
+struct PreviewSettings {
+    stretch: bool,
+    /// The faint-object stretch on top of `stretch`; left out means off, so the solar screen's switch never leaves it behind.
+    #[serde(default)]
+    faint: bool,
+}
 async fn preview_get(State(st): State<AppState>) -> Json<Value> {
-    Json(json!({ "stretch": st.stretch.load(std::sync::atomic::Ordering::Relaxed) }))
+    Json(json!({ "stretch": st.stretch.load(std::sync::atomic::Ordering::Relaxed), "faint": crate::preview::faint() }))
 }
 async fn preview_put(State(st): State<AppState>, Json(b): Json<PreviewSettings>) -> Json<Value> {
+    crate::preview::set_faint(b.faint);
     st.stretch.store(b.stretch, std::sync::atomic::Ordering::Relaxed);
-    Json(json!({ "stretch": b.stretch }))
+    // kept across a restart (the picture would otherwise come back unstretched); the faint-object stretch is not: the solar screen's switch never leaves it behind
+    let _ = crate::config::set(st.storage.config_file(), "preview_stretch", json!(b.stretch));
+    Json(json!({ "stretch": b.stretch, "faint": b.faint }))
 }
 
 /// Serial devices that could be a mount: stable `/dev/serial/by-id/*` names when available.
@@ -2205,6 +2261,26 @@ mod calibration_plan_tests {
         assert_eq!(v["key"], "error.the_calibration_plan_waits_for_the_recording");
         h.call(crate::engine::Command::CaptureStop).await.unwrap();
         until(&h, "idle", |s| s.capture.state == "idle" && s.capture.stopping.is_none()).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod preview_stretch_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_auto_stretch_is_kept_in_the_settings_for_the_next_start() {
+        let dir = std::env::temp_dir().join(format!("rf-preview-stretch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (engine, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let st = AppState { engine, storage: storage.clone(), stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() };
+        preview_put(State(st.clone()), Json(PreviewSettings { stretch: true, faint: true })).await;
+        let cfg = crate::config::read(storage.config_file());
+        assert_eq!(cfg.get("preview_stretch"), Some(&json!(true)));
+        assert!(cfg.get("faint").is_none() && cfg.get("preview_faint").is_none(), "the faint-object stretch is not kept");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

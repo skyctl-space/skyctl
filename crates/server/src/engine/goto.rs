@@ -61,6 +61,7 @@ impl Engine {
             let r = m.set_tracking_rate(rate).and_then(|_| m.set_tracking(true));
             match r {
                 Ok(()) => {
+                    self.mnt.last_pointing_read = None; // where it arrived, at once: a picture taken now is named by it
                     self.mnt.tracking = true;
                     self.mnt.rate = rate;
                     self.mnt.rate_source = RateSource::Set;

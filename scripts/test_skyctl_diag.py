@@ -222,6 +222,16 @@ class Bundle(unittest.TestCase):
                 self.assertTrue(any(n.endswith("/" + want) for n in names), want)
 
 
+class CameraPath(unittest.TestCase):
+    def test_the_summary_line_is_the_newest_the_app_logged(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.assertEqual(d.camera_path_line(root), "")
+            os.makedirs(os.path.join(root, "journal"))
+            with open(os.path.join(root, "journal", "app-journal.txt"), "w") as f:
+                f.write("x camera path: the engine thread\ny camera opened: A (b), camera path: a thread of its own\nz\n")
+            self.assertEqual(d.camera_path_line(root), "camera path: a thread of its own")
+
+
 class ApiReach(unittest.TestCase):
     """The collector finds the app at the service's own address and signs in when there is a password."""
 

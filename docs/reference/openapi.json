@@ -41,6 +41,28 @@
       "AfterBurstStatus": {
         "description": "What happens after each burst (docs/guide/recording-modes.md), and whether the stacker is there to do it.",
         "properties": {
+          "guide_late_frames": {
+            "description": "Guiding frames that arrived late (over three times the usual gap, and over a second) while a burst was flushed or stacked, since the program started.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "guide_worst_gap_s": {
+            "description": "The longest such gap, seconds; null when none was late.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "guiding_priority": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuidingPriority"
+              }
+            ],
+            "description": "The engine and camera threads' priority (raised for guiding) and why a raise was refused."
+          },
           "last": {
             "type": [
               "string",
@@ -93,6 +115,10 @@
           "stacker_connected": {
             "type": "boolean"
           },
+          "stacker_yielding": {
+            "description": "The stacker was asked to give way (guiding frames were late while a burst was flushed or stacked); it lifts by itself.",
+            "type": "boolean"
+          },
           "stacking": {
             "description": "Bursts handed to the stacker that have no answer yet.",
             "format": "uint",
@@ -101,6 +127,8 @@
           }
         },
         "required": [
+          "guide_late_frames",
+          "guiding_priority",
           "margin",
           "mode",
           "raw_keep_percent",
@@ -108,6 +136,7 @@
           "stack_s_per_frame",
           "stacked",
           "stacker_connected",
+          "stacker_yielding",
           "stacking"
         ],
         "type": "object"
@@ -281,7 +310,7 @@
             "type": "string"
           },
           "mode": {
-            "description": "What kind of imaging the box is for (`solar`).",
+            "description": "What kind of imaging the box is for, and so which screen it opens (`solar`, `deepsky`).",
             "type": "string"
           },
           "name": {
@@ -526,6 +555,14 @@
             "minItems": 3,
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "stalled_s": {
+            "description": "With the camera thread (the default; `SKYCTL_CAMERA_THREAD=0` switches it off) only: the camera has not answered for this many seconds (it is stuck inside its driver). The rest of the app keeps working; absent while the camera answers, and always absent without the camera thread.",
+            "format": "double",
+            "type": [
+              "number",
               "null"
             ]
           },
@@ -1860,6 +1897,37 @@
         ],
         "type": "object"
       },
+      "GotoSpeed": {
+        "description": "The Go to speed setting of a mount (a multiple of sidereal, 0 is the board's own top speed).",
+        "properties": {
+          "applies": {
+            "description": "Whether the driver sends the speed to the board at all (false: the board's command set has no such argument in use here).",
+            "type": "boolean"
+          },
+          "default": {
+            "description": "The driver's default for this board.",
+            "format": "double",
+            "type": "number"
+          },
+          "max": {
+            "description": "The cap: a Go to is never asked for more.",
+            "format": "double",
+            "type": "number"
+          },
+          "x": {
+            "description": "The speed in force now.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "applies",
+          "default",
+          "max",
+          "x"
+        ],
+        "type": "object"
+      },
       "GotoStatus": {
         "properties": {
           "attempt": {
@@ -1963,6 +2031,34 @@
           "speed",
           "window_s"
         ],
+        "type": "object"
+      },
+      "GuidingPriority": {
+        "description": "What each raise gave, for the status and the diagnostics.",
+        "properties": {
+          "camera_nice": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "engine_nice": {
+            "description": "The nice value the engine thread runs at, and the camera thread (the latest one started); `None` before they have started or off Linux.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "Why a raise did not go through (the first reason seen), `None` when all went through.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "GuidingStatus": {
@@ -2310,6 +2406,17 @@
             "description": "The driver can sync the mount's pointing model to a known object (the Aim tab's Sync).",
             "type": "boolean"
           },
+          "goto_speed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GotoSpeed"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Go to top speed setting of a mount that has one (Sky-Watcher, `PUT /api/mount/goto-speed`, issue #678): `x` in force (0 is the board's own), the board's `default` and `max`, and whether the driver `applies` it on this board's command set. Absent for a mount that sets its own."
+          },
           "guide_pulses_stuck": {
             "description": "Guide pulses that did not end when told to (ZWO: the mount's guide flag stayed on after the stop; the journal has `guide_pulse_stuck` for each).",
             "format": "uint32",
@@ -2338,6 +2445,14 @@
                 "type": "null"
               }
             ]
+          },
+          "park_info": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ParkStatus"
+              }
+            ],
+            "description": "What park is on this mount (ADR 0074): whose it is, the position the box knows and why it cannot park, if it cannot."
           },
           "pointing": {
             "anyOf": [
@@ -2441,6 +2556,7 @@
           "guide_pulses_stuck",
           "info",
           "link_up",
+          "park_info",
           "rate",
           "rate_source",
           "slew_speeds",
@@ -2671,14 +2787,63 @@
         ],
         "type": "object"
       },
+      "ParkPosition": {
+        "description": "Where the park position is: hour angle (hours, east negative) and declination (degrees).",
+        "properties": {
+          "dec_deg": {
+            "format": "double",
+            "type": "number"
+          },
+          "ha_hours": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "dec_deg",
+          "ha_hours"
+        ],
+        "type": "object"
+      },
       "ParkState": {
-        "description": "Park state as reported by the mount itself. Read-only information: SkyCtl does not park or unpark (on ZWO mounts that is a different thing from going home); it only knows that a parked mount refuses to move.",
+        "description": "Park state: as the mount reports it, or, for a mount with no park of its own, as the box keeps it (`status.mount.park_info.kind`). Park is not Home (ADR 0074): a parked mount does not track and refuses moves until it is unparked.",
         "enum": [
           "unparked",
           "parking",
           "parked"
         ],
         "type": "string"
+      },
+      "ParkStatus": {
+        "description": "Park on the connected mount.",
+        "properties": {
+          "kind": {
+            "description": "`mount`: the mount parks itself. `box`: the box keeps the position, goes there and switches tracking off (and remembers it is parked).",
+            "type": "string"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParkPosition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The park position the box knows: what was set here. None with `kind: \"mount\"` means the mount's own, unknown to the box; with `\"box\"`, none is set."
+          },
+          "unavailable": {
+            "description": "Why park cannot be used now: `alt_az` (the mount is in altazimuth mode). None: it can.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
       },
       "PerfStatus": {
         "description": "Where the engine thread spends its time (smoothed milliseconds per occurrence), for performance work.",
@@ -2862,6 +3027,92 @@
         "required": [
           "burst",
           "kind"
+        ],
+        "type": "object"
+      },
+      "PlanStatus2": {
+        "description": "What the page reads (`status.filter_plan`).",
+        "properties": {
+          "ended_unix": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "filter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frames_done": {
+            "description": "Frames of the whole plan: taken, and in all.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "frames_total": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "phase": {
+            "description": "\"running\", \"done\", \"stopped\" (by you), \"ended\" (by its own limit: dawn or the target too low) or \"failed\".",
+            "type": "string"
+          },
+          "round": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "rounds": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "started_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "step": {
+            "description": "The step being taken (1 to `steps_total`) and how many there are (steps times rounds).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "steps_total": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "frames_done",
+          "frames_total",
+          "message",
+          "phase",
+          "round",
+          "rounds",
+          "started_unix",
+          "step",
+          "steps_total"
         ],
         "type": "object"
       },
@@ -3113,6 +3364,83 @@
         "required": [
           "bundled",
           "loaded"
+        ],
+        "type": "object"
+      },
+      "RecentreStatus": {
+        "description": "What the page reads (`status.recentre`).",
+        "properties": {
+          "ended_unix": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max_rounds": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "object_id": {
+            "type": "string"
+          },
+          "offsets_arcmin": {
+            "description": "The offset of each solve so far, arcminutes: how far the picture's centre was from where the mount said.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "phase": {
+            "description": "\"running\", \"done\" (centred), \"stopped\" (by you) or \"failed\".",
+            "type": "string"
+          },
+          "round": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "stage": {
+            "description": "What it is doing: \"goto\", \"exposing\", \"solving\" or \"syncing\" (while running).",
+            "type": "string"
+          },
+          "started_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "tolerance_arcmin": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "max_rounds",
+          "message",
+          "object_id",
+          "offsets_arcmin",
+          "phase",
+          "round",
+          "stage",
+          "started_unix",
+          "tolerance_arcmin"
         ],
         "type": "object"
       },
@@ -3899,6 +4227,83 @@
         ],
         "type": "object"
       },
+      "StarFocusStatus": {
+        "properties": {
+          "best": {
+            "description": "Where it went, and the radius the curve says is there (pixels).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "best_hfr_px": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ended_unix": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "phase": {
+            "description": "\"running\", \"done\", \"stopped\" or \"failed\".",
+            "type": "string"
+          },
+          "planned": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "points": {
+            "description": "One per position measured: `[position, hfr in pixels, stars]`.",
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "started_unix": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "phase",
+          "planned",
+          "points",
+          "started_unix"
+        ],
+        "type": "object"
+      },
       "StartupStatus": {
         "properties": {
           "camera": {
@@ -4063,6 +4468,17 @@
             "format": "uint64",
             "minimum": 0.0,
             "type": "integer"
+          },
+          "filter_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanStatus2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The filter plan of the night (`POST /api/night/plan`): the step it is in and how far it is. Set by the HTTP side."
           },
           "filter_wheel": {
             "anyOf": [
@@ -4238,6 +4654,17 @@
             ],
             "description": "The QHY SDK (libqhyccd) as the About block acknowledges it (ADR 0055): its version (the loaded library's, else the packaged one) and whether it is the bundled copy."
           },
+          "recentre": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecentreStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The re-centre loop on a catalogue object (`POST /api/night/recentre`): where it is and the offsets it measured. Set by the HTTP side."
+          },
           "rehearsal": {
             "anyOf": [
               {
@@ -4344,6 +4771,17 @@
           },
           "solver": {
             "$ref": "#/components/schemas/SolverStatus"
+          },
+          "star_focus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StarFocusStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The autofocus on stars (`POST /api/night/autofocus`): the half-flux radius at each position of the sweep, and where it went. Set by the HTTP side."
           },
           "startup": {
             "$ref": "#/components/schemas/StartupStatus"
@@ -5385,7 +5823,7 @@
         "x-skyctl-role": "device"
       },
       "put": {
-        "description": "Body: `{name?, mode?, setup?: {step}}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar`; `deepsky` is a 400 with the key `error.box.mode_not_supported_yet`; a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`.",
+        "description": "Body: `{name?, mode?, setup?: {step}}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar` or `deepsky` (`deepsky` while the box offers it, else a 400 with the key `error.box.mode_not_supported_yet`); a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`.",
         "operationId": "put_api_box",
         "requestBody": {
           "content": {
@@ -6804,7 +7242,7 @@
     },
     "/api/capture/sequence": {
       "post": {
-        "description": "Capture: sequence. Body: `{\"name\"?,\"frames\"?,\"seconds\"?,\"format\"?,\"filter\"?}` (`format`: `ser` or `png`; at least one limit; `filter`: a filter of the open wheel, turned to and read back before the first frame)",
+        "description": "Capture: sequence. Body: `{\"name\"?,\"frames\"?,\"seconds\"?,\"format\"?,\"filter\"?}` (`format`: `ser` (the default), `fits` (a folder with one FITS file per frame) or `png`; at least one limit; `filter`: a filter of the open wheel, turned to and read back before the first frame)",
         "operationId": "post_api_capture_sequence",
         "requestBody": {
           "content": {
@@ -9248,6 +9686,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/guiding/aggressiveness": {
+      "put": {
+        "description": "Guiding: one Aggressiveness setting. Body: `{\"level\": 0..100}` (0 gentle, for wind and poor seeing; 100 firm). Sets the averaging window, dead band, gain and fast-correction threshold together by a fixed mapping (the Moon profile has its own, whose firm end is the Moon preset); the speeds and the pause switch are kept; a running guider uses the numbers at its next judgement. Answers with the numbers set.",
+        "operationId": "put_api_guiding_aggressiveness",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Guiding: one Aggressiveness setting",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/guiding/calibrate": {
       "post": {
         "description": "needs tracking + mount sky tracking",
@@ -9831,6 +10313,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/mount/goto-speed": {
+      "put": {
+        "description": "Mount: Go to top speed. Body: `{\"x\"}`, a multiple of sidereal (0 is the board's own top speed, allowed only where that is the board's default); refused above the board's cap (400 on a Wave 150i, 800 elsewhere) or below 16; kept for this model of mount and given to it again on connecting (`status.mount.goto_speed`: `x`, `default`, `max`, `applies`). Moves nothing, and a Go to already running is not changed. Sent as the speed argument of the advanced set's Go to; the classic set does not use it (`applies` false)",
+        "operationId": "put_api_mount_goto_speed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sets the Go to top speed of a mount that has the setting (Sky-Watcher), as a multiple of sidereal.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/mount/goto-sun": {
       "post": {
         "description": "Mount: goto sun. Body: `{\"confirm\":true,\"allow_unsynced_clock\"?}`: sends site and time to the mount, slews to the Sun, then switches solar tracking on; refused without a site, below the horizon, with a capture running, or (unless overridden) when the Pi's clock is not NTP-synchronised. `status.goto` shows progress",
@@ -9911,6 +10437,94 @@
           }
         },
         "summary": "Sends the mount to its home position (needs confirm).",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/mount/park": {
+      "post": {
+        "description": "Mount: park (ADR 0074; not Send home). Body: `{\"confirm\":true}`. A mount with its own park (`status.mount.park_info.kind` is `mount`, the ZWO mounts) is sent home and then told to park; any other mount (`box`) goes to the position set with `PUT /api/mount/park-position` and has its tracking switched off. Refused with a capture or another move running, when the position is in a forbidden zone of the optical setup or near the Sun, with `box` and no position set, or in altazimuth mode. `status.mount.park` goes `parking` then `parked` (back to `unparked` with `status.error` if it failed); `POST /api/mount/stop` gives it up. Already parked: `{\"already\":true}`",
+        "operationId": "post_api_mount_park",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Parks the mount (needs confirm): it goes to its park position and stops tracking.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/mount/park-position": {
+      "put": {
+        "description": "Mount: set the park position. Body: `{\"confirm\":true}`. Nothing moves. The mount's own park position where it has one (a ZWO mount keeps one and may refuse before it has been homed), and the box's record of it. Refused with no site, while parked or moving, or in a forbidden zone of the optical setup",
+        "operationId": "put_api_mount_park_position",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Makes where the mount points now the park position (needs confirm).",
         "tags": [
           "moves"
         ],
@@ -10293,6 +10907,407 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/mount/unpark": {
+      "post": {
+        "description": "Mount: unpark. Body: `{\"confirm\":true}`. Nothing moves and tracking stays off. While a park runs it is refused (stop it first). A mount parked by itself that SkyCtl has no unpark command for is unparked with its own app or hand controller",
+        "operationId": "post_api_mount_unpark",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Releases the parked state (needs confirm); nothing moves, moves are accepted again.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/autofocus": {
+      "get": {
+        "description": "The same object as `status.star_focus`.",
+        "operationId": "get_api_night_autofocus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The autofocus on stars as the status carries it (null before the first).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body (all optional) `{span?, points?, exposure_s?}`: `span` focuser steps for the whole sweep (default a tenth of the range, at least 200; 50 to 200000), `points` an odd number from 5 to 15 (default 7), `exposure_s` of each picture. Needs an open focuser and the camera in Still mode. It MOVES the focuser: below the sweep first, then up through the positions (each one approached from below), a still exposure and the half-flux radius of the stars at each ((`starhfr.rs`): median of the isolated, unclipped stars of the picture), then to the minimum of a parabola through the lowest point and its neighbours, again from below. The picture of each position is saved as a FITS file (`exposure_...`) on the capture drive: a dozen small files, the record of the run. Answers at once; the progress is `status.star_focus` (`phase` running, done, stopped or failed; `points` as `[position, hfr_px, stars]`; `best`, `best_hfr_px`). Fails, with the focuser put back where it started, when no stars are found or when the smallest stars are at an end of the sweep. `409` while a recording runs. The engine's own autofocus (`POST /api/focuser/autofocus`) scores surface texture for the Sun and the Moon and means nothing on stars.",
+        "operationId": "post_api_night_autofocus",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Autofocus on stars: sweep the focuser, measure the stars' half-flux radius, go to the minimum.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/autofocus/stop": {
+      "post": {
+        "description": "`409` when none runs.",
+        "operationId": "post_api_night_autofocus_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Ends the autofocus on stars and halts the focuser where it is.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/plan": {
+      "get": {
+        "description": "The same object as `status.filter_plan`.",
+        "operationId": "get_api_night_plan",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The filter plan as the status carries it (null before the first).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body `{name?, steps: [{filter?, frames, exposure_s?, gain?}], rounds?, format?, on_full?, home_when_done?}` (at most 12 steps, 100 rounds, 100000 frames a step, an exposure up to 3600 s). The steps are taken one after the other through the engine's own sequence command (the wheel is read back before the first frame; the format is `fits` unless said), `rounds` times (L R G B, L R G B: a cloud then costs every filter a little). A folder per step is named `<name>_<filter>`. Answers at once with `{steps_total, frames_total, rounds}`; the progress is `status.filter_plan` (`phase` running, done, stopped or failed; `step`, `filter`, `frames_done`, `frames_total`). The night's own limits: `end_when_sun_above_deg` (-30 to 0; -12 ends at the end of astronomical twilight; needs the site), `end_when_below_deg` (0 to 80, read from the mount's position; needs the site and a mount that reads) end the plan by itself (`phase` `ended`, the frames taken are kept, the step is stopped like a recording) and `then` (`none`, `home`, `park`) says where the mount goes after the plan is done or ended; never after Stop or a failure. A plan whose limit is already met is refused at the start. `409` while a plan or a recording runs. A restart of the server forgets the plan: the engine resumes the step that was cut off and the next ones are not started.",
+        "operationId": "post_api_night_plan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Starts a plan: several filters in turn, N frames each, one folder per step.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/plan/stop": {
+      "post": {
+        "description": "`409` when no plan runs. The step in progress is stopped like a recording (`POST /api/capture/stop`): the buffer is written out first.",
+        "operationId": "post_api_night_plan_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Ends the filter plan and the step it is in; the frames taken are kept.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/recentre": {
+      "get": {
+        "description": "The same object as `status.recentre`.",
+        "operationId": "get_api_night_recentre",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The re-centre loop as the status carries it (null before the first).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body `{object_id, confirm: true, tolerance_arcmin?, max_rounds?, exposure_s?, allow_unsynced_clock?}`. `object_id` is a `dso:`, `star:` or `user:` id (a body is refused). It MOVES the mount: `confirm` is required. The loop is what a person does by hand: the server's own Go to (so the Sun guard and the limits of ADR 0070 hold; the loop never carries a near-Sun override), a still exposure, a plate solve, and when the offset between the solved centre and where the mount points is above `tolerance_arcmin` (default 2, 0.2 to 60) it syncs the mount to the solution and goes to the object again, up to `max_rounds` solves (default 4, at most 8). The camera must be in Still mode; `exposure_s` sets the exposure first. Answers at once; the progress is `status.recentre` (`phase` running, done, stopped or failed; `stage` goto, exposing, solving or syncing; `round`; `offsets_arcmin`, one per solve). `409` while a loop, a plan or a recording runs. A sync changes the mount's own model: only use it with a solver that works (the plate solve is unverified on real stars, issue 225).",
+        "operationId": "post_api_night_recentre",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Go to a catalogue object, solve, sync and Go to again until the picture is centred.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/night/recentre/stop": {
+      "post": {
+        "description": "`409` when no loop runs. Does not undo a sync that was already made.",
+        "operationId": "post_api_night_recentre_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Ends the re-centre loop and stops the Go to or the solve it is waiting for.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/notices/ack": {
       "post": {
         "description": "Notices: ack. Body: `{\"id\"?}`: dismiss one notice, or all. `status.notices` lists what the user must know about (`level` error or warning, `text`, `at`, `acked`): frames lost, a recording stopped early, a stack that fell back to video",
@@ -10631,6 +11646,127 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/polar/adjust": {
+      "post": {
+        "description": "Body `{axis_alt_deg, axis_az_deg, reference: {ra_j2000_hours, dec_j2000_deg, at_unix}, point: {...}, tracking?: true, refraction?: true}`: the axis and last point of `POST /api/polar/measure`, and a new solved picture. `{error: (as measure), turned_az_arcmin, turned_alt_arcmin}`: how far the whole mount turned about the vertical (azimuth knob) and about the east-west line (altitude knob) since the measurement. `tracking` says whether the mount tracked at the sidereal rate meanwhile. 422 `polar.error.cannot_tell_the_knobs` for a picture on the vertical or on the east-west line. Arithmetic only: no side effect.",
+        "operationId": "post_api_polar_adjust",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: the error left after the knobs were turned, from one new solved picture.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/polar/measure": {
+      "post": {
+        "description": "Body `{points: [{ra_j2000_hours, dec_j2000_deg, at_unix}], refraction?: true}`: the solved centres (J2000, from `status.solve`) and the time each picture was taken, in the order they were taken. `{error {axis_alt_deg, axis_az_deg, target_alt_deg, target_az_deg, total_arcmin, move_alt_arcmin, move_az_arcmin}, fit_rms_arcmin, circle_radius_deg, spread_deg, points, reference, refraction}`: `move_alt_arcmin` is how far to RAISE the axis (negative: lower), `move_az_arcmin` how far to move it toward the EAST (negative: west). 422 with a key: `polar.error.need_three`, `too_little_turn` (under 15 degrees between the first and the furthest picture), `too_near_the_pole` (circle under 10 degrees), `scatter` (the points are more than 3 arcminutes off a circle: a solve was wrong), `bad_point`; 409 `polar.error.no_site`. Arithmetic only: no side effect, nothing is stored.",
+        "operationId": "post_api_polar_measure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: the axis error from three or more solved pictures taken at different positions of the right-ascension axis.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/polar/plan": {
+      "get": {
+        "description": "`{ok, refusal {key, params, text} | null, warnings [{key, params, text}], steps [{ra_hours, dec_deg, ra_j2000_hours, dec_j2000_deg, altitude_deg, hour_angle_deg}], step_deg, min_field_arcmin, small_field_arcmin}`. (`steps`: four positions.) The first step is where the mount is; the next three are 20 degrees of right ascension apart toward the east at the same declination (the declination axis never moves). Read from the status (the site, the mount's position, the picture's field `status.solver.field_arcmin`); refused (`ok: false`) without a site or a mount, with a field under 6 arcminutes (under 10 it only warns), at a declination over 70 degrees, when a position would be lower than 25 degrees, more than 5 degrees past the meridian or more than 100 degrees east. It is arithmetic: it moves nothing. The Go to between positions is `POST /api/mount/goto` with `coords` (the Sun guard and the confirmation apply).",
+        "operationId": "get_api_polar_plan",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: the four positions of the right-ascension axis to solve at, or why it cannot be done from here.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/power": {
       "put": {
         "description": "Sets the power choices; the fields sent are merged into the settings in force: keep_awake (recording: while a recording, tracking or guiding is busy; always; never), low_battery_stop (bool), low_battery_percent (1 to 50, default 5), low_battery_poweroff (bool, also power the computer off after the stop), undervoltage_stop_s (0 = never; seconds of continuous under-voltage on a Raspberry Pi before a recording is stopped and flushed). What the machine reports is status.power: the battery, a Raspberry Pi's supply (input voltage, under-voltage now and since boot), whether it can sleep, whether the awake lock is held.",
@@ -10721,7 +11857,7 @@
     },
     "/api/preview": {
       "get": {
-        "description": "The preview settings (stretch, zoom).",
+        "description": "The preview's stretch, `{\"stretch\",\"faint\"}`. Display only: recordings stay raw.",
         "operationId": "get_api_preview",
         "responses": {
           "200": {
@@ -10743,7 +11879,7 @@
             "description": "Refused: the reason is in `error`."
           }
         },
-        "summary": "The preview settings (stretch, zoom).",
+        "summary": "The preview's stretch",
         "tags": [
           "read"
         ],
@@ -10752,7 +11888,7 @@
         "x-skyctl-role": "device"
       },
       "put": {
-        "description": "Sets the preview settings.",
+        "description": "Sets the preview's stretch for everyone watching. Body: `{\"stretch\",\"faint\"?}` (`faint`: the faint-object stretch, on top of `stretch`; left out means off). Display only: recordings stay raw.",
         "operationId": "put_api_preview",
         "requestBody": {
           "content": {
@@ -10785,7 +11921,7 @@
             "description": "Refused: the reason is in `error`."
           }
         },
-        "summary": "Sets the preview settings.",
+        "summary": "Sets the preview's stretch",
         "tags": [
           "settings"
         ],
@@ -13325,6 +14461,49 @@
         ],
         "x-safety": "read",
         "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/sky/{rest}": {
+      "get": {
+        "description": "Static files of the package (`/opt/skyctl/sky/skyview/<version>/`, pinned by sha256 in `vendor/skyview-manifest.json`): `skyview_wasm_bg.wasm` (`application/wasm`), `skyview_wasm.js`, `sky-view.js`, `sky-view.d.ts`, `DejaVuSansMono.ttf` and the licence texts. The version is in the path, so a file is served with `Cache-Control: public, max-age=31536000, immutable`; `X-Content-Type-Options: nosniff` and the page's Content-Security-Policy are on every answer. `/sky/pack/<pack_version>/<file>` (and `.../licenses/<file>`) is the data pack the box reads for its own sky routes, served to the map: only the version the pack's `manifest.json` names and only a file it lists (or the manifest) are answered, with the same caching and headers. `/sky/colour/<version>/Norder<n>/Dir<n>/Npix<n>.webp` (`image/webp`), `manifest.json`, `properties` and the data licence are the DSS2 colour tiles of the package (`/opt/skyctl/sky/colour/<version>/`, pinned by sha256 in `vendor/sky-colour-manifest.json`; a package built without them answers `404`; the box never downloads a tile). Nothing else is served under `/sky/`: any other path, an unknown version, a name with a dot at the front or a slash, a link or a folder is `404`. Not JSON.",
+        "operationId": "get_sky_rest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rest",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The map's files, read-only: /sky/skyview/<version>/<file>, /sky/pack/<pack_version>/<file> and /sky/colour/<version>/<tile>.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": true,
         "x-skyctl-role": "device"
       }
     },

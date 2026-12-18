@@ -33,6 +33,10 @@ skyctl-access = { path = "crates/access" }
 opt-level = 3
 lto = "thin"
 
+# the guider's long simulations (hours of simulated time) took 160 s of CI unoptimised
+[profile.dev.package.skyctl-tracking]
+opt-level = 3
+
 # argon2id at 19 MiB is slow without optimisation: the unit tests sign in often
 [profile.dev.package.argon2]
 opt-level = 3

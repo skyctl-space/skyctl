@@ -417,6 +417,17 @@ impl Tracker {
         Ok(Tracker { state: State::Limb { pos: fit.pos, radius: fit.radius } })
     }
 
+    /// Like `limb`, for the Moon: a short arc fitted with a free radius can drift far (6607 px where the optics said 4950, 2026-12-17, and the
+    /// centre with it). When the fitted radius is more than `max_dev` (a fraction) away from the optics' radius, the radius is the optics' and
+    /// only the centre is fitted.
+    pub fn limb_near(frame: &Frame, known_radius: Option<f64>, optics_radius: Option<f64>, max_dev: f64) -> Result<Tracker, TrackError> {
+        let t = Tracker::limb(frame, known_radius)?;
+        let (Some(opt), State::Limb { pos, radius }) = (optics_radius.filter(|r| *r > 0.0), &t.state) else { return Ok(t) };
+        if (*radius / opt - 1.0).abs() <= max_dev { return Ok(t); }
+        let (c, _) = fit_limb(frame, Some(*pos), Some(opt)).ok_or(TrackError::NoLimb)?;
+        Ok(Tracker { state: State::Limb { pos: c, radius: opt } })
+    }
+
     /// Tracks a planet: the centroid of the brightest small blob on a dark sky (see `locate_planet`). For a disc a few tens of
     /// pixels across, which has no limb worth fitting.
     pub fn planet(frame: &Frame) -> Result<Tracker, TrackError> {
@@ -643,6 +654,14 @@ pub struct LimbFit {
     pub rms: f64,
     /// The radius is the one expected from the optics (it fits the data about as well as a free fit).
     pub radius_from_optics: bool,
+}
+
+/// The radius of a disc that is wholly inside the frame, from a free fit of its limb. A whole circle fixes its own radius well, better than the
+/// optics do (a focal length is nominal: a percent or two of radius moves the centre of a fit to a thin crescent by several times that).
+pub fn whole_disc_radius(frame: &Frame) -> Option<f64> {
+    let f = fit_limb_auto(frame, None)?;
+    let inside = f.pos.x - f.radius > 0.0 && f.pos.y - f.radius > 0.0 && f.pos.x + f.radius < frame.width as f64 && f.pos.y + f.radius < frame.height as f64;
+    (inside && f.rms <= 0.01 * f.radius).then_some(f.radius)
 }
 
 /// Fits the limb. The radius expected from the optics is used only if it explains the data about as well as
@@ -1062,6 +1081,18 @@ mod tests {
         Frame::new(w, h, PixelFormat::Mono8, d)
     }
 
+    #[test]
+    fn a_moon_limb_arc_is_held_to_the_optics_radius_when_the_free_fit_drifts() {
+        // a short arc of a big disc (r 2000, centre off the left of the frame); the optics say 1800: the free fit's radius is not trusted
+        let f = disc_frame(-1500.0, 240.0, 2000.0);
+        let t = Tracker::limb_near(&f, None, Some(1800.0), 0.05).unwrap();
+        assert_eq!(t.position().radius, Some(1800.0));
+        // within 5 percent the fit stands
+        let free = Tracker::limb(&f, None).unwrap().position().radius.unwrap();
+        let t = Tracker::limb_near(&f, None, Some(free * 1.02), 0.05).unwrap();
+        assert_eq!(t.position().radius, Some(free), "free fit {free}");
+    }
+
     /// A planet: a limb-darkened disc of radius `r` with soft edge, a 3 px moon nearby and noise, on a 16-bit sky.
     fn planet_frame(cx: f64, cy: f64, r: f64, seed: u32) -> Frame {
         let (w, h) = (1280u32, 960u32);
@@ -1301,6 +1332,13 @@ mod tests {
         // the tracker starts from the measured radius, not the wrong hint
         let t = Tracker::limb(&f, Some(360.0)).unwrap();
         assert!((t.position().radius.unwrap() - 400.0).abs() < 12.0);
+    }
+
+    #[test]
+    fn a_whole_disc_says_its_radius_and_a_cut_one_does_not() {
+        let r = whole_disc_radius(&disc_frame(320.0, 240.0, 150.0)).expect("a whole disc");
+        assert!((r - 150.0).abs() < 4.0, "radius {r}");
+        assert!(whole_disc_radius(&disc_frame(320.0, 640.0, 400.0)).is_none(), "cut by the frame");
     }
 
     #[test]

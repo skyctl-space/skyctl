@@ -1,0 +1,63 @@
+/* What the deep-sky panels' own bodies need; the frame and the slots are the shell's (../shell/shell.css). */
+.soon p { margin: 0 0 6px; }
+.soon-tag { flex: none; align-self: flex-start; margin: 0; display: inline-block; font-size: var(--font-small); font-weight: 700; padding: 2px 10px; border: 1px dashed var(--control-line); border-radius: 999px; }
+.pf-body > .ds-picture { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
+.phone-screen .ds-picture { flex: none; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #000; }
+.ds-run-text { font-weight: 700; }
+.rescue-grid { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-ctl); }
+.ds .rescue { min-height: var(--rescue-h); }
+.ds .rescue.minor { min-height: var(--ctl); }
+.ds button.stop { border: 2px solid var(--bad); color: var(--bad); font-weight: 800; }
+.layouts { display: flex; flex-direction: column; gap: .75rem; }
+.kit { flex: 1; min-height: 0; overflow-y: auto; padding: var(--gap); display: flex; flex-direction: column; gap: var(--gap); }
+.kit .pf { flex: none; max-width: 36rem; min-height: 0; }
+/* Guiding: the guide picture, the numbers, the graph. The places only; nothing is drawn in them yet. */
+.guide-places { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 3fr) auto minmax(0, 2fr); gap: var(--gap); }
+.guide-places span { display: flex; align-items: center; justify-content: center; min-height: 0; overflow: hidden; padding: 2px 6px; text-align: center; font-size: var(--font-small); color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius-shell); }
+.ws-right > .pf[data-panel='ds.guiding']:not(.strip) { flex-grow: 3; }
+.phone-screen .guide-places { flex: none; grid-template-rows: 8rem auto 5rem; }
+.seq-area { flex: none; border: 1px dashed var(--line); border-radius: var(--radius-shell); padding: 6px var(--pad); }
+.seq-area h3 { margin: 0 0 4px; font-size: var(--font-head); }
+.seq-area ul { margin: 0; padding-left: 1.2em; color: var(--muted); }
+.seq-area p { color: var(--muted); }
+/* Live view: the picture takes what the tools under it leave. */
+.lv-stage { position: relative; flex: 1; min-height: 0; display: flex; background: #000; }
+.lv-stage .ds-picture { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+.lv-over { position: absolute; inset: var(--gap); display: flex; flex-direction: column; justify-content: space-between; gap: var(--gap); min-height: 0; overflow: hidden; pointer-events: none; }
+.lv-top { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap); }
+.lv-chip { padding: 2px 10px; border-radius: 999px; background: var(--surface); font-size: var(--font-small); }
+.lv-hist { flex: 0 1 auto; min-height: 0; overflow: hidden; width: min(22rem, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-shell); padding: 4px var(--pad); }
+.lv-tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-ctl); }
+.lv-tools .seg, .lv-tools .mode-seg { margin: 0; }
+.lv-tools .seg button, .lv-tools .mode-seg button { min-height: var(--ctl); padding: 0 .6rem; }
+.lv-tools select { width: auto; }
+/* Target form and Run state */
+.tform, .runstate { flex: none; display: flex; flex-direction: column; gap: var(--gap-ctl); }
+.tform .field, .tform .seg { margin: 0; }
+.tform .mode-seg { align-self: flex-start; }
+.tform-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--gap-ctl); align-items: start; }
+.tform-needs { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-ctl); border: 1px solid var(--line); border-radius: var(--radius-shell); padding: var(--gap) var(--pad); }
+/* Devices: one block per kind of equipment. */
+.ds-devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--gap); align-content: start; }
+.ds-device { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; border: 1px solid var(--line); border-radius: var(--radius-shell); padding: 6px var(--pad); min-width: 0; }
+.ds-device h3 { margin: 0; font-size: var(--font-head); }
+.ds-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px var(--gap); margin: 0; }
+.ds-facts dt { color: var(--muted); }
+.ds-facts dd { margin: 0; }
+/* Review: the list of files and the stored frame. */
+.ds-row { display: flex; gap: var(--gap); align-items: center; }
+.ds-row input, .ds-path { flex: 1; min-width: 0; }
+.ds-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ds .pf .ds-files button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 0; text-align: left; overflow: hidden; }
+.ds-files button span { font-size: var(--font-small); color: var(--muted); }
+.ds-files button[aria-current] { border-color: var(--accent); }
+.ds-stored { flex: none; max-width: 100%; object-fit: contain; background: #000; }
+/* Logs: one line per event or command. */
+.ds-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.ds-detail { display: block; }
+
+/* Autofocus on stars: the curve of the stars' size and the table of the sweep */
+.focus-star .vcurve { width: 100%; max-width: 360px; height: 60px; color: var(--accent, currentColor); }
+.focus-star .focus-points { width: 100%; font-variant-numeric: tabular-nums; border-collapse: collapse; }
+.focus-star .focus-points th, .focus-star .focus-points td { text-align: right; padding: 2px 6px; }

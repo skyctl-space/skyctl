@@ -40,6 +40,7 @@ pub fn run(state_dir: &Path, log: &(dyn Fn(&str) + Sync)) {
                 tlog.event("serve_connected", json!({}));
                 let why = connection(state_dir, sock, &tlog, &mut cals, log);
                 CONNECTED.store(false, Ordering::Relaxed);
+                crate::priority::set_yield(0);
                 log(&format!("recorder connection ended: {why}"));
                 tlog.event("serve_disconnected", json!({ "why": why }));
             }
@@ -84,6 +85,7 @@ fn connection(state_dir: &Path, sock: UnixStream, tlog: &Log, cals: &mut Option<
                     }
                 }
             }
+            "yield" => crate::priority::set_yield(v["percent"].as_u64().unwrap_or(0).min(90) as u32),
             "release" => {
                 // the recording this ring belonged to is over: give its shared memory back now, not when the next recording sends another
                 rings.remove(&v["ring"].as_u64().unwrap_or(0));

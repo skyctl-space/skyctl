@@ -7,7 +7,9 @@
 //! * A missing `box` key is a new box (step `name`, mode `solar`, the default name) unless the settings file has any other key besides
 //!   `box_id`: then it is an existing box, and [`migrate`] (run once at start, before the engine) writes it as `done`, so it never sees the wizard.
 //! * The step moves only forward, or to `done`. `password` and `phone` are reserved for the security slice and are not reachable yet.
-//! * `mode` is `solar` today; `deepsky` is a known mode that is not built and is answered with the key `error.box.mode_not_supported_yet`.
+//! * `mode` is `solar` or `deepsky`. Deep sky is offered only while [`deepsky_offered`] says so (the one place that reads `SKYCTL_DEEPSKY`); otherwise asking
+//!   for it is answered with `error.box.mode_not_supported_yet`, and a box that already is a deep-sky box keeps that stored, works as a solar box, and says so
+//!   (`status.box.unavailable_mode`).
 
 use crate::api::{error_body, AppState};
 use axum::extract::State;
@@ -27,9 +29,9 @@ pub const KEY: &str = "box";
 pub const API_VERSION: u32 = 1;
 /// A name is 1 to this many characters.
 pub const NAME_MAX: usize = 40;
-/// The modes the box can be in today.
+/// The modes that are always offered.
 pub const MODES: [&str; 1] = ["solar"];
-/// The mode the later slices will add; known, and refused with its own key.
+/// The deep-sky mode: offered while [`deepsky_offered`] is true.
 pub const MODE_DEEPSKY: &str = "deepsky";
 /// The setup steps in order. `password` and `phone` are reserved for the security slice.
 pub const STEPS: [&str; 6] = ["name", "mode", "location", "password", "phone", "done"];
@@ -42,8 +44,12 @@ pub struct BoxStatus {
     pub id: String,
     /// The name people read (the page title, the header, Settings > Box).
     pub name: String,
-    /// What kind of imaging the box is for (`solar`).
+    /// What kind of imaging the box is for, and so which screen it opens (`solar`, `deepsky`).
     pub mode: String,
+    /// The stored mode, when this box cannot offer it: `mode` is then `solar`. Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub unavailable_mode: Option<String>,
 }
 
 #[derive(Clone, Serialize, PartialEq, Debug, schemars::JsonSchema)]
@@ -130,9 +136,9 @@ pub fn validate_name(raw: &str) -> Result<String, Refusal> {
     Ok(name.to_string())
 }
 
-/// The mode to store, or the refusal (`deepsky` is known and not built; anything else is unknown).
-pub fn validate_mode(mode: &str) -> Result<String, Refusal> {
-    if MODES.contains(&mode) {
+/// The mode to store, or the refusal (`deepsky` while it is not offered; anything else is unknown).
+pub fn validate_mode(mode: &str, offered: bool) -> Result<String, Refusal> {
+    if MODES.contains(&mode) || (offered && mode == MODE_DEEPSKY) {
         Ok(mode.to_string())
     } else if mode == MODE_DEEPSKY {
         Err(refuse(400, "error.box.mode_not_supported_yet"))
@@ -191,7 +197,8 @@ static LOCK: Mutex<()> = Mutex::new(());
 /// The `box` settings of a file; a missing or unreadable key is the defaults of a new box.
 pub fn load(file: &Path) -> BoxSettings {
     let mut b: BoxSettings = crate::config::read(file).get(KEY).and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
-    if !MODES.contains(&b.mode.as_str()) {
+    // a stored deep-sky mode is kept even while it is not offered: see [`effective_mode`]
+    if !MODES.contains(&b.mode.as_str()) && b.mode != MODE_DEEPSKY {
         b.mode = default_mode();
     }
     if !STEPS.contains(&b.setup.step.as_str()) {
@@ -230,15 +237,24 @@ pub fn migrate(file: &Path) -> bool {
     }
 }
 
+/// The mode the box works as, and the stored one it cannot offer.
+pub fn effective_mode(stored: &str, offered: bool) -> (String, Option<String>) {
+    if stored == MODE_DEEPSKY && !offered { (default_mode(), Some(stored.to_string())) } else { (stored.to_string(), None) }
+}
+
 /// Validates an update against what is stored and writes it, all or nothing. `recording`: a recording is running (a mode change is refused).
 pub fn apply(file: &Path, u: &Update, recording: bool) -> Result<BoxSettings, Refusal> {
+    apply_offering(file, u, recording, deepsky_offered())
+}
+
+fn apply_offering(file: &Path, u: &Update, recording: bool, offered: bool) -> Result<BoxSettings, Refusal> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut b = load(file);
     if let Some(n) = &u.name {
         b.name = Some(validate_name(n)?);
     }
     if let Some(m) = &u.mode {
-        let m = validate_mode(m)?;
+        let m = validate_mode(m, offered)?;
         if m != b.mode {
             if recording {
                 return Err(refuse(409, "error.box.mode_change_while_recording"));
@@ -298,11 +314,23 @@ pub fn effective_name(b: &BoxSettings, box_id: &str) -> String {
     b.name.clone().unwrap_or_else(|| default_name(hostname().as_deref(), box_id))
 }
 
+/// `SKYCTL_DEEPSKY=1` switches the deep-sky screen on for review. Any other value, or none, leaves it off.
+fn deepsky_flag(value: Option<&str>) -> bool { value == Some("1") }
+
+/// Whether Deep sky is a mode this box offers. The only reader of `SKYCTL_DEEPSKY`, which holds the mode back until it ships: shipping it is `true` here.
+pub fn deepsky_offered() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| deepsky_flag(std::env::var("SKYCTL_DEEPSKY").ok().as_deref()))
+}
+
 /// Puts `box` and `setup` on a status (the HTTP side completes the status, as it does `server_tz`; the engine does not know them).
 pub fn stamp(s: &mut crate::status::Status, file: &Path, box_id: &str) {
     let b = load_cached(file);
-    s.box_info = Some(BoxStatus { id: box_id.to_string(), name: effective_name(&b, box_id), mode: b.mode });
+    let offered = deepsky_offered();
+    let (mode, unavailable_mode) = effective_mode(&b.mode, offered);
+    s.box_info = Some(BoxStatus { id: box_id.to_string(), name: effective_name(&b, box_id), mode, unavailable_mode });
     s.setup = Some(SetupStatus { step: b.setup.step });
+    s.deepsky = offered.then_some(true);
 }
 
 static PORTS: OnceLock<Vec<u16>> = OnceLock::new();
@@ -330,7 +358,7 @@ fn full(st: &AppState, b: &BoxSettings) -> Value {
     json!({
         "box_id": id,
         "name": effective_name(b, id),
-        "mode": b.mode,
+        "mode": effective_mode(&b.mode, deepsky_offered()).0,
         "setup": { "step": b.setup.step, "done_at": b.setup.done_at },
         "hostname": host,
         "addresses": addresses,
@@ -348,7 +376,7 @@ pub async fn hello(State(st): State<AppState>) -> Response {
         "name": effective_name(&b, id),
         "version": crate::status::build_version(),
         "api": API_VERSION,
-        "mode": b.mode,
+        "mode": effective_mode(&b.mode, deepsky_offered()).0,
         "setup": b.setup.step,
         "auth": st.access.auth_word(),
         "ports": ports(),
@@ -386,6 +414,10 @@ pub async fn sim_box_setup(State(st): State<AppState>, Json(b): Json<Value>) -> 
     let file = st.storage.config_file();
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut s = load(file);
+    // the stored mode as given, offered or not: how a test makes a deep-sky box on a server that does not offer the mode
+    if let Some(m) = b.get("mode").and_then(Value::as_str) {
+        s.mode = m.to_string();
+    }
     s.setup = SetupSettings { step: step.clone(), done_at: if step == "done" { Some(now_rfc3339()) } else { None } };
     if step != "done" {
         s.name = None;
@@ -400,6 +432,16 @@ pub async fn sim_box_setup(State(st): State<AppState>, Json(b): Json<Value>) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_deep_sky_flag_is_off_and_absent_from_the_status_unless_it_is_1() {
+        for v in [None, Some(""), Some("0"), Some("true")] {
+            assert!(!super::deepsky_flag(v), "{v:?}");
+        }
+        assert!(super::deepsky_flag(Some("1")));
+        let off = serde_json::to_value(crate::status::Status::default()).unwrap();
+        assert!(!off.as_object().unwrap().contains_key("deepsky"), "with the flag off the status is as before");
+    }
+
     use super::*;
 
     fn dir(name: &str) -> PathBuf {
@@ -433,11 +475,28 @@ mod tests {
     }
 
     #[test]
-    fn solar_is_the_one_mode_and_deepsky_is_not_built_yet() {
-        assert_eq!(validate_mode("solar").unwrap(), "solar");
-        let d = validate_mode("deepsky").unwrap_err();
+    fn deep_sky_is_a_mode_only_while_it_is_offered() {
+        for offered in [false, true] {
+            assert_eq!(validate_mode("solar", offered).unwrap(), "solar");
+            assert_eq!(validate_mode("lunar", offered).unwrap_err().key, "error.box.mode_unknown");
+        }
+        let d = validate_mode("deepsky", false).unwrap_err();
         assert_eq!((d.status, d.key), (400, "error.box.mode_not_supported_yet"));
-        assert_eq!(validate_mode("lunar").unwrap_err().key, "error.box.mode_unknown");
+        assert_eq!(validate_mode("deepsky", true).unwrap(), "deepsky");
+    }
+
+    #[test]
+    fn a_deep_sky_box_keeps_its_mode_while_it_is_not_offered_and_works_as_solar() {
+        let file = dir("deepsky-kept").join("cfg.json");
+        assert_eq!(apply_offering(&file, &upd(None, Some("deepsky"), None), false, true).unwrap().mode, "deepsky");
+        // started without the variable: stored as before, shown as solar with the reason; a rename does not lose it
+        apply_offering(&file, &upd(Some("roof"), None, None), false, false).unwrap();
+        assert_eq!(load(&file).mode, "deepsky");
+        assert_eq!(effective_mode("deepsky", false), ("solar".to_string(), Some("deepsky".to_string())));
+        assert_eq!(effective_mode("deepsky", true), ("deepsky".to_string(), None));
+        // keeping solar is the person's own change; a recording refuses it like any mode change
+        assert_eq!(apply_offering(&file, &upd(None, Some("solar"), None), true, false).unwrap_err().status, 409);
+        assert_eq!(apply_offering(&file, &upd(None, Some("solar"), None), false, false).unwrap().mode, "solar");
     }
 
     #[test]
@@ -536,7 +595,7 @@ mod tests {
     fn a_corrupt_stored_value_falls_back_to_the_defaults() {
         let d = dir("corrupt");
         let f = d.join("cfg.json");
-        std::fs::write(&f, r#"{"box":{"mode":"deepsky","setup":{"step":"nowhere"}}}"#).unwrap();
+        std::fs::write(&f, r#"{"box":{"mode":"lunar","setup":{"step":"nowhere"}}}"#).unwrap();
         let b = load(&f);
         assert_eq!((b.mode.as_str(), b.setup.step.as_str()), ("solar", "name"));
         std::fs::write(&f, r#"{"box":"a string"}"#).unwrap();

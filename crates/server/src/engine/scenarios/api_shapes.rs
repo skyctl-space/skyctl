@@ -111,6 +111,7 @@ fn request_for(method: &str, path: &str, dev: &Devices) -> (String, Option<Value
         "PUT /api/power-off-when-done" | "PUT /api/cooler-off-when-done" | "PUT /api/darks/applied" | "PUT /api/flats/applied" | "PUT /api/capture/direct-io" | "PUT /api/session-log"
             | "PUT /api/debug/lost-frames" | "PUT /api/coronagraph" | "PUT /api/mount/autoflip" | "PUT /api/focus" | "PUT /api/calibration/keep-frames" | "PUT /api/camera/manual-exposure"
             | "PUT /api/mount/auto-site-time" => j(r#"{"enabled":false}"#),
+        "PUT /api/mount/goto-speed" => j(r#"{"x":400.0}"#),
         "PUT /api/eclipse" => j(r#"{"mode":"auto"}"#),
         "POST /api/eclipse/rehearsal" => j(r#"{"action":"stop"}"#),
         "PUT /api/camera/control" => j(r#"{"id":"gain","value":50.0}"#),
@@ -141,6 +142,7 @@ fn request_for(method: &str, path: &str, dev: &Devices) -> (String, Option<Value
         "PUT /api/storage/reserve" => j(r#"{"gb":1.0}"#),
         "POST /api/storage/eject" => j(r#"{"mount_point":"/probe-no-such-drive"}"#),
         "PUT /api/guiding/params" => j(r#"{"window_s":5.0,"deadband_px":2.0,"gain":0.5,"speed":0.5,"fast_speed":2.0,"fast_above_px":10.0}"#),
+        "PUT /api/guiding/aggressiveness" => j(r#"{"level":50}"#),
         "PUT /api/colour" => j(r#"{"mode":"auto"}"#),
         "PUT /api/profile" => j(r#"{"id":"sun_ha"}"#),
         "PUT /api/calibration/plan" => j(r#"{"kind":"flat","choice":"auto"}"#),
@@ -377,6 +379,8 @@ async fn api_shapes_every_route_has_its_shape() {
     let mut files: Vec<(String, String)> = Vec::new();
     for (method, path) in walk_order() {
         let (uri, body) = request_for(&method, &path, &dev);
+        // the snapshot answers 400 "no frame received yet" until the engine holds a frame: on a slow runner that was not yet so
+        if path == "/api/debug/snapshot" { s.first_picture().await }
         // a stream that never ends: only its headers are read
         let headers_only = path == "/stream.mjpg" || path == "/api/ws";
         let (code, ct, v) = send(&app, &method, &uri, body.as_ref(), headers_only).await;

@@ -153,7 +153,8 @@ impl Engine {
         }
         self.read_mount_pointing();
         match self.mnt.mount.state() {
-            Some(Ok(st)) => {
+            Some(Ok(mut st)) => {
+                self.overlay_park(&mut st);
                 self.mnt.poll_failures = 0;
                 if let Some(t) = st.tracking {
                     // A move we made ourselves (the slew pad, a Go to, a flip, going home, guiding pulses, calibration) makes the AM3 report
@@ -170,6 +171,9 @@ impl Engine {
                         self.mnt.tracking = t;
                         self.mnt.tracking_off_since = None;
                         self.mnt.tracking_off_noticed = false;
+                        if t && self.drop_tracking_off_notice() {
+                            self.publish();
+                        }
                     } else {
                         let since = *self.mnt.tracking_off_since.get_or_insert(now);
                         if now.duration_since(since) >= Duration::from_secs(6) && !self.mnt.tracking_off_noticed {
@@ -268,6 +272,13 @@ impl Engine {
         }
     }
 
+    /// Tracking is seen on again: the "tracking is off" notice of a reconnect is not true any more and leaves the screen (it stays in the log).
+    fn drop_tracking_off_notice(&mut self) -> bool {
+        let before = self.out.status.notices.len();
+        self.out.status.notices.retain(|n| n.key.as_deref() != Some("notice.mount_back_tracking_off"));
+        before != self.out.status.notices.len()
+    }
+
     /// The mount is back: the "lost contact, reconnecting" message was true a moment ago and is not any more.
     pub(super) fn clear_lost_mount_message(&mut self) {
         if self.out.status.error.as_deref().is_some_and(|e| e.starts_with("lost contact with the mount")) {
@@ -358,6 +369,14 @@ impl Engine {
         let _ = crate::config::set(self.storage.config_file(), "mount_rates", Value::Object(all));
     }
 
+    /// Gives a newly connected mount the Go to speed saved for its model (issue #678); a refused value (the cap changed) leaves the driver's default.
+    fn load_goto_speed(&mut self) {
+        let Some(key) = self.mount_rate_key() else { return };
+        let Some(x) = crate::config::read(self.storage.config_file()).get("mount_goto_speed").and_then(|v| v.get(&key)).and_then(|v| v.as_f64()) else { return };
+        let ok = self.mnt.mount.port().map(|mut m| m.set_goto_speed(x).is_ok()).unwrap_or(false);
+        self.event("mount_goto_speed_loaded", json!({ "x": x, "ok": ok }));
+    }
+
     pub(super) fn adopt_mount(&mut self, m: Box<dyn Mount>) {
         // a different kind of mount than the one that was lost: nothing to doubt; the same kind: the doubt stays until a sync or the owner's word
         if !m.position_starts_at_power_on() {
@@ -368,11 +387,14 @@ impl Engine {
         }
         self.mnt.mount.attach(m);
         self.mnt.intent.mount_info = self.mnt.mount.info();
+        self.load_park_record();
+        self.load_goto_speed();
         self.recover_intent(); // a move of ours that a previous process left running is stopped before anything else is done with the mount
         // Connecting never changes the mount's tracking; read back what it is actually doing.
         self.mnt.tracking = false;
         self.mnt.state = MountState::default();
-        if let Some(Ok(st)) = self.mnt.mount.state() {
+        if let Some(Ok(mut st)) = self.mnt.mount.state() {
+            self.overlay_park(&mut st);
             self.mnt.tracking = st.tracking.unwrap_or(false);
             self.mnt.state = st;
         }
@@ -487,6 +509,7 @@ impl Engine {
         self.mnt.position_synced_at = None;
         self.mnt.pending = None;
         self.stop_guiding_quietly();
+        self.park.op = None;
         self.mnt.mount.detach();
         self.mnt.tracking = false;
         self.mnt.state = MountState::default();

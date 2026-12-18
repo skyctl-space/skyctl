@@ -46,7 +46,8 @@ impl Engine {
     /// Status fragment: what the engine knows of the exposure and the picture.
     fn publish_camera_flags(&mut self) {
         let (manual, exposing, ready) = (self.cam.manual_exposure, self.cam.expose_pending, self.cam.last_frame.is_some());
-        if let Some(c) = self.out.status.camera.as_mut() { c.manual_exposure = manual; c.exposing = exposing; c.picture_ready = ready; }
+        let stalled = self.cam.camera.stalled_s();
+        if let Some(c) = self.out.status.camera.as_mut() { c.manual_exposure = manual; c.exposing = exposing; c.picture_ready = ready; c.stalled_s = stalled; }
     }
 
     /// Status fragment: darks and flats, and whether they match the camera now.
@@ -168,6 +169,8 @@ impl Engine {
             ("late", None) => "Switched on after the meridian with no position recorded before it, so there is no flip this time. It acts at the next crossing.".to_string(),
             _ => String::new(),
         };
+        // at home or parked there is no side of the pier to be past or late for (ADR 0037): no sentence, so no warning
+        let message = if matches!(flip_stage, "late" | "waiting") && mins.is_some_and(|m| m <= 0.0) && !self.mount_side_can_be_judged() { String::new() } else { message };
         self.out.status.auto_flip = AutoFlipStatus {
             enabled: self.flip.auto.enabled, record_min: self.flip.auto.record_min, flip_min: self.flip.auto.flip_min,
             stage: flip_stage, message, clock: if self.flip.auto.enabled && mount_min.is_some() { "mount" } else { "sun" }, sun_min: if self.flip.auto.enabled { sun_min } else { None }, mount_min: if self.flip.auto.enabled { mount_min } else { None }, resume_pending: resume,
@@ -273,8 +276,23 @@ impl Engine {
         }
     }
 
+    /// One analysed frame arrived: are guiding frames late while a burst is flushed or stacked? Counts, asks the stacker to yield, logs one event per spell.
+    pub(super) fn observe_guide_cadence(&mut self) {
+        let busy = !self.after.jobs.is_empty() || self.capture.draining.is_some();
+        for a in self.after.cadence.observe(self.now(), busy) { self.apply_cadence(a); }
+    }
+
+    fn apply_cadence(&mut self, a: crate::guidecadence::Action) {
+        use crate::guidecadence::Action;
+        match a {
+            Action::Yield(p) => { self.capture.bridge.send_yield(p); }
+            Action::Event(v) => self.event("guide_frames_late_during_stack", v),
+        }
+    }
+
     /// Status fragment: the after-burst work and the stacker.
     fn publish_after_burst(&mut self) {
+        if self.after.cadence.stalled(self.now()) { for a in self.after.cadence.idle() { self.apply_cadence(a); } }
         self.out.status.after_burst = AfterBurstStatus {
             mode: self.after.state.mode.id().into(),
             stack_keep_percent: self.after.state.stack_keep_percent,
@@ -286,6 +304,10 @@ impl Engine {
             last: self.after.last_note.clone(),
             stack_s_per_frame: self.after.s_per_frame,
             stack_left_s: self.stack_left_s(),
+            stacker_yielding: self.after.cadence.yielding(),
+            guide_late_frames: self.after.cadence.late_total,
+            guide_worst_gap_s: (self.after.cadence.late_total > 0).then_some(self.after.cadence.worst_gap_s),
+            guiding_priority: crate::threadprio::current(),
             stack_frames: if self.after.jobs.is_empty() { None } else { Some(self.after.jobs.values().map(|j| j.count).sum()) },
         };
         if matches!(self.capture.job, Job::Idle) && self.capture.draining.is_some() && self.capture.close_when_stacked {
@@ -296,7 +318,7 @@ impl Engine {
     /// Status fragment: the mount.
     fn publish_mount(&mut self) {
         let ms = self.mnt.state;
-        self.out.status.mount = self.mnt.mount.reader().map(|m| MountStatus { auto_sync_site_time: self.site_time.auto_sync_pref, info: m.info(), tracking: self.mnt.tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), guide_pulses_stuck: m.pulses_stuck(), power_on_doubt: match self.mnt.power_on_doubt { PowerOnDoubt::None => None, PowerOnDoubt::Position => Some("position"), PowerOnDoubt::HomeOnly => Some("home") }, rate: self.mnt.rate, rate_source: self.mnt.rate_source.word(), rate_record_unix: self.mnt.rate_record.map(|(_, at)| at), pointing_offset: self.pointing_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time.sent, site_time: self.site_time.mount.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site_time.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mnt.pointing.map(|((ra, dec), at)| {
+        self.out.status.mount = self.mnt.mount.reader().map(|m| MountStatus { auto_sync_site_time: self.site_time.auto_sync_pref, info: m.info(), tracking: self.mnt.tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, park_info: self.park_status(), alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), guide_pulses_stuck: m.pulses_stuck(), power_on_doubt: match self.mnt.power_on_doubt { PowerOnDoubt::None => None, PowerOnDoubt::Position => Some("position"), PowerOnDoubt::HomeOnly => Some("home") }, rate: self.mnt.rate, rate_source: self.mnt.rate_source.word(), rate_record_unix: self.mnt.rate_record.map(|(_, at)| at), pointing_offset: self.pointing_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), goto_speed: m.goto_speed(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time.sent, site_time: self.site_time.mount.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site_time.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mnt.pointing.map(|((ra, dec), at)| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let sky = self.site_time.site.map(|s| {
                 let (alt, az) = skyctl_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Reads changed file names (one per line, as `git diff --name-only` prints them) on stdin and prints which parts of CI a change needs, as `key=true|false`
-# lines for $GITHUB_OUTPUT. Used by the job "Which checks are needed" in .github/workflows/ci.yml; scripts/test-ci-needs-long-checks.sh holds the sample cases.
+# lines for $GITHUB_OUTPUT. Used by the job "Which checks are needed" in .github/workflows/ci.yml; scripts/test-ci-scope.sh holds the sample cases.
 #
 #   app        build the app and run the smoke test and the browser tests: anything but a low-risk file (documents, brand images, issue templates, the
 #              scripts that only decide what CI runs)
@@ -9,17 +9,16 @@
 #   packaging  install the amd64 package in clean containers and run the install tests: the package, how it is built, the lockfile and the
 #              manifests, the vendor libraries, or the workflows
 #   licences   the licence check (scripts/check-licences.mjs): a lockfile or manifest, vendor/, bundled data (crates/*/data, web/public/devices), NOTICE.md or the check itself
-#   eclipse    the two real-time eclipse simulations (see scripts/ci-needs-long-checks.sh)
 #
-# The docs checks (guide pages, translations, the old name) and the job "CI passed" always run. A push to main runs everything, whatever this says.
+# The docs checks (guide pages, translations, the old name) and the job "CI passed" always run. A push to main runs everything unless this says nothing at all
+# is needed for what changed since the last green run.
 set -eu
-here="$(cd "$(dirname "$0")" && pwd)"
 files="$(cat)"
 
 # the files a Rust test or the build reads that look like documents: the API description (test `openapi`)
-lowrisk='^(docs/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-needs-long-checks|ci-scope|test-ci-needs-long-checks|local-playwright)\.sh$|scripts/(check-licences\.mjs|licences\.json)$)'
+lowrisk='^(docs/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-scope|test-ci-scope|local-playwright)\.sh$|scripts/(check-licences\.mjs|licences\.json)$)'
 webonly='^web/'
-packaging='^(packaging/|vendor/|scripts/(build-deb|test-skyctl-remote|fetch-vendor-sdks|update-vendor-sdks|fetch-sky-pack)\.sh$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|\.github/workflows/(ci|release)\.yml$)'
+packaging='^(packaging/|vendor/|scripts/(build-deb|test-skyctl-remote|fetch-vendor-sdks|update-vendor-sdks|fetch-sky-pack|fetch-skyview|update-skyview-pin|test-fetch-skyview)\.sh$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|\.github/workflows/(ci|release)\.yml$)'
 
 licencepat='^(Cargo\.(toml|lock)$|crates/[^/]+/Cargo\.toml$|web/package(-lock)?\.json$|vendor/|crates/[^/]+/data/|web/public/devices/|NOTICE\.md$|scripts/(check-licences\.mjs|licences\.json)$|\.github/workflows/ci\.yml$)'
 
@@ -39,4 +38,3 @@ echo "app=$app"
 echo "rust=$rust"
 echo "packaging=$pack"
 echo "licences=$lic"
-echo "eclipse=$(printf '%s\n' "$files" | "$here/ci-needs-long-checks.sh")"

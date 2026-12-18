@@ -188,6 +188,8 @@ pub(super) struct PowerUnit {
 
 pub(super) struct GotoUnit {
     pub(super) state: Option<GotoState>,
+    /// The name and the coordinates (the mount's frame: hours, degrees) of the last Go to to a named point, for the FITS `OBJECT`. Memory only.
+    pub(super) last_point: Option<(String, f64, f64)>,
     /// The planet last gone to: what the planet profile's meridian flip follows.
     pub(super) planet_target: Option<skyctl_tracking::bodies::Body>,
     /// The Sun guard's distance (None: off, a test build only) and the near-Sun tickets out now (memory only: never written, never in a status).
@@ -207,8 +209,12 @@ pub(super) struct FlipUnit {
     pub(super) learn_since: Option<Instant>,
     /// The event of the first sighting in a flip's search, written at the next step (the step holds the flip).
     pub(super) sight_event: Option<Value>,
+    /// The learned disc radius (see `SunState::measured_radius`) as it was when a search began: what the search's looks teach is forgotten when it ends.
+    pub(super) radius_before_search: Option<Option<f64>>,
     /// A test sets the frame level the search sees (a sighting or a cloud without relying on the simulated optics); None outside tests.
     pub(super) test_level: Option<f64>,
+    /// A test holds the search back from trusting the picture until a look has ended with a sighting; false outside tests.
+    pub(super) test_hold_until_sighted: bool,
     pub(super) auto: AutoFlip,
     /// Turn recordings over after a turned-over flip (issue #81; the saved setting `flip_rotation.rotate_recordings`, off by default).
     pub(super) rotate_recordings: bool,
@@ -307,7 +313,7 @@ pub(super) struct CalLibrary {
 }
 
 pub(super) struct CameraUnit {
-    pub(super) drivers: Vec<Box<dyn CameraDriver>>,
+    pub(super) drivers: Vec<Arc<dyn CameraDriver>>,
     pub(super) camera: CameraPort,
     pub(super) sky: SimSky,
     /// Control values to re-apply when each camera is opened, keyed `driver/id`; written back lazily.
@@ -382,6 +388,8 @@ pub(super) struct AfterBurstUnit {
     pub(super) s_per_frame: f64,
     pub(super) stacked: u32,
     pub(super) last_note: Option<String>,
+    /// Whether guiding frames are on time while a burst is flushed or stacked (guidecadence.rs).
+    pub(super) cadence: crate::guidecadence::GuideCadence,
 }
 
 pub(super) struct Housekeeping {
@@ -492,6 +500,8 @@ pub(super) struct SunUnit {
     pub(super) radius_samples: std::collections::VecDeque<f64>,
     /// Median of those, used as the radius hint once it is stable: it fixes the radius-centre degeneracy of short arcs.
     pub(super) measured_radius: Option<f64>,
+    /// The radius of the disc measured when the limb tracker was started on a whole disc (`whole_disc_radius`): it counts while a tracker runs.
+    pub(super) disc_radius: Option<f64>,
     /// consecutive partial-limb fits that agreed with the optics: a measured size is forgotten only after a run of them
     pub(super) radius_agree: u32,
     pub(super) last_exposure_change: Instant,

@@ -286,7 +286,12 @@ impl Engine {
         self.event("plate_solve", with_context(json!({ "started": true, "simulated": simulated, "mount_date": mount_date }), &context, None));
         self.publish();
         // allowed in Video mode (the API refuses nothing for the screen's sake), but the answer says what to expect
-        if self.cam.manual_exposure { Ok(json!({})) } else { Ok(json!({ "warning": "Video mode: the picture is a short exposure that rarely shows enough stars to solve. Use Still and Expose first." })) }
+        // a field under about 10 arcminutes rarely solves (the multiplier is the usual cause): said before the answer comes
+        let small = self.picture_field_arcmin().and_then(platesolve::small_field_warning);
+        let mut reply = json!({});
+        if !self.cam.manual_exposure { reply["warning"] = json!("Video mode: the picture is a short exposure that rarely shows enough stars to solve. Use Still and Expose first."); }
+        if let Some(w) = small { reply["field_warning"] = json!(w); }
+        Ok(reply)
     }
 
     pub(super) fn step_solve(&mut self) {

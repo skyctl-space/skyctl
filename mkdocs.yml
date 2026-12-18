@@ -46,6 +46,7 @@ nav:
   - Developer and project:
       - Architecture: project/architecture.md
       - Development guide: project/development.md
+      - Deep-sky UI design: project/deep-sky/README.md
       - Test quarantine: project/test-quarantine.md
       - Decisions (ADRs):
           - adr/README.md

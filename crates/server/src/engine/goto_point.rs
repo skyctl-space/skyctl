@@ -154,6 +154,31 @@ impl Engine {
         Ok(())
     }
 
+    /// The forbidden positions of the active optical setup (issue #430), for a slew to `(ra, dec)` (of date, hours and degrees) now.
+    /// The target and the straight-line way from where the mount was last seen; no mount is read. No setup, or none with limits: nothing is forbidden.
+    pub(super) fn limits_guard(&mut self, ra: f64, dec: f64, now: f64) -> Result<(), String> {
+        let Some(site) = self.site_time.site else { return Ok(()) };
+        let Some(setup) = self.cam.setups.active_setup() else { return Ok(()) };
+        let Some(limits) = setup.limits else { return Ok(()) };
+        let name = setup.name.clone();
+        let lst = skyctl_tracking::solar::local_sidereal_hours(now, site.longitude);
+        let from = match self.mnt.pointing {
+            Some(((pra, pdec), at)) if at.elapsed() < Duration::from_secs(10) => Some((hour_angle_wrapped(lst, pra), pdec)),
+            _ => None,
+        };
+        let to = (hour_angle_wrapped(lst, ra), dec);
+        crate::mountlimits::check_slew(&limits, from, to, site.latitude).map_err(|v| {
+            let key = match (v.what, v.at_target) {
+                ("altitude", true) => "error.goto.limit_target_altitude",
+                ("altitude", false) => "error.goto.limit_path_altitude",
+                (_, true) => "error.goto.limit_target_hour_angle",
+                (_, false) => "error.goto.limit_path_hour_angle",
+            };
+            let f = |x: f64| format!("{:.1}", x);
+            crate::msg::keyed(key, &[("setup", name.clone()), ("value", f(v.value)), ("from", f(v.limit_from)), ("to", f(v.limit_to))])
+        })
+    }
+
     pub(super) fn cmd_goto_sky(&mut self, req: GotoReq) -> Reply {
         if req.check_only { return Ok(self.goto_check(&req)); }
         // the real request is judged again in full, whatever a check said
@@ -193,6 +218,7 @@ impl Engine {
         if j.alt < -1.0 && !req.allow_below_horizon {
             return Err(crate::msg::keyed("error.goto.point_below_the_horizon", &[("alt", format!("{:.0}", j.alt))]));
         }
+        self.limits_guard(j.ra, j.dec, j.now)?;
         self.stop_guiding_quietly();
         let ((ra, dec), pointing_used) = self.with_pointing_offset((j.ra, j.dec), j.now);
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: j.now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
@@ -207,6 +233,7 @@ impl Engine {
         self.mnt.intent.begin("goto", true);
         if let Err(e) = m.goto_equatorial(ra, dec) { self.mnt.intent.end(); return Err(e.to_string()); }
         self.mnt.tracking = false; // the mount stops for the slew; tracking is switched on at arrival
+        self.goto.last_point = name.clone().map(|n| (n, ra, dec));
         self.goto.state = Some(GotoState { started: self.now(), moved: false, last_check: self.now(), target: "point", rate: j.rate, body: None, attempt: 0, from, to: (ra, dec), name: name.clone() });
         self.mnt.sync_ha_ref = Some(hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(j.now, site.longitude), ra));
         self.event("goto", json!({ "target": "point", "name": name, "ra_hours": ra, "dec_deg": dec, "altitude_deg": j.alt, "separation_sun_deg": j.sun_sep, "pointing_offset": pointing_used, "near_sun_ticket_used": near_sun_ok }));
@@ -256,6 +283,10 @@ impl Engine {
             } else {
                 crate::msg::keyed("error.is_below_the_horizon_altitude_degrees", &[("name", crate::msg::term(j.id)), ("alt", format!("{:.0}", j.alt))])
             };
+            refuse(&mut out, "limit", &e);
+            return out;
+        }
+        if let Err(e) = self.limits_guard(j.ra, j.dec, j.now) {
             refuse(&mut out, "limit", &e);
             return out;
         }

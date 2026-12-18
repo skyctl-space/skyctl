@@ -6,9 +6,9 @@ import { requestSignIn, setBoxLocked } from './access/auth'
 export interface Control { id: string; label: string; min: number; max: number; step: number; value: number; unit: string | null; log: boolean }
 export interface Cooler { available: boolean; on: boolean; target_c: number | null; target_min_c: number | null; target_max_c: number | null; power_pct: number | null; temp_c: number | null; fan: boolean | null; heater: boolean | null }
 export interface Choice { id: string; label: string; options: string[]; value: number }
-export interface CameraStatus { driver: string; id: string; name: string; controls: Control[]; choices?: Choice[]; temperature_c: number | null; cooler?: Cooler; width: number; height: number; bits: number; binning?: number; binning_modes?: number[]; frames?: number; manual_exposure?: boolean; exposing?: boolean; picture_ready?: boolean; bayer?: string | null; fps: number; mean: number; saturated: number; peak?: number; histogram: number[]; histogram_rgb?: number[][]; saturated_rgb?: number[]; usb?: { speed_mbps: number; slow: boolean } }
+export interface CameraStatus { driver: string; id: string; name: string; controls: Control[]; choices?: Choice[]; temperature_c: number | null; cooler?: Cooler; width: number; height: number; bits: number; binning?: number; binning_modes?: number[]; frames?: number; manual_exposure?: boolean; exposing?: boolean; picture_ready?: boolean; bayer?: string | null; fps: number; mean: number; saturated: number; peak?: number; histogram: number[]; histogram_rgb?: number[][]; saturated_rgb?: number[]; usb?: { speed_mbps: number; slow: boolean }; /** with the camera thread only: the camera has not answered for this many seconds (stuck inside its driver); absent while it answers */ stalled_s?: number }
 export interface Tracking { mode: string; x: number; y: number; radius: number | null; lost: boolean }
-export interface Calibration { primary_dir: { x: number; y: number }; secondary_dir: { x: number; y: number } }
+export interface Calibration { primary_dir: { x: number; y: number }; secondary_dir: { x: number; y: number }; /** image pixels a second at 1x guide rate, per axis */ rate?: number[] }
 export interface Optics { focal_length_mm: number | null; focal_multiplier: number; effective_focal_mm: number | null; pixel_size_override_um: number | null; pixel_size_um: number | null; pixel_size_source: 'camera' | 'manual' | null; binning: number; scale_arcsec_per_px: number | null; solar_radius_arcsec: number; expected_radius_px: number | null
   /** Measured from the limb; all null/absent until a partial or whole disc has been measured. */
   /** Apparent radius of what the profile images, arcseconds (the Sun's, the Moon's, a planet's globe). */
@@ -34,6 +34,8 @@ export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped'; m
 export interface FlipSearch { look: number; of: number; step_deg: number; radius_deg: number; radius_deg_now: number | null; offsets: [number, number][] }
 export interface FlipStatus { phase: string; elapsed_s: number; detail: string; auto?: boolean; guiding_was_on?: boolean; search?: FlipSearch | null }
 export interface Status {
+  /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */
+  deepsky?: boolean
   /** The software version (a local build adds its commit): shown in the corner of the status bar. */
   version?: string
   site?: { latitude: number; longitude: number } | null
@@ -114,7 +116,7 @@ export interface Status {
   /** What is being imaged: sun_white, sun_ha, moon, planet or other (engine-owned, see profile.ts). */
   profile?: string
   /** What the mount itself reports (read back every ~2 s); everything but info and tracking may be null. */
-  mount: { info: string; slew_speeds?: number[]; auto_sync_site_time?: boolean; can_search_home?: boolean; can_sync?: boolean; can_set_site_time?: boolean; site_time_sent_unix?: number | null; tracking: boolean; rate?: 'solar' | 'lunar' | 'sidereal'; rate_record_unix?: number | null; rate_source?: 'read' | 'set' | 'record' | 'unknown'; pointing_offset?: { side: 'east' | 'west'; dra_deg: number; ddec_deg: number; age_s: number; derived: boolean; old: boolean } | null; pointing_prompt?: string | null; slewing?: boolean | null; at_home?: boolean | null; park?: 'unparked' | 'parking' | 'parked' | null; alt_az?: boolean | null; link?: 'usb' | 'ble' | null; link_up?: boolean; guide_pulses_stuck?: number; power_on_doubt?: 'position' | 'home'; site_time?: MountSiteTime | null; pointing?: { ra_hours: number; dec_deg: number; altitude_deg: number | null; azimuth_deg: number | null; hour_angle_h: number | null; minutes_to_meridian: number | null; age_s: number } | null } | null
+  mount: { info: string; slew_speeds?: number[]; goto_speed?: { x: number; default: number; max: number; applies: boolean }; auto_sync_site_time?: boolean; can_search_home?: boolean; can_sync?: boolean; can_set_site_time?: boolean; site_time_sent_unix?: number | null; tracking: boolean; rate?: 'solar' | 'lunar' | 'sidereal'; rate_record_unix?: number | null; rate_source?: 'read' | 'set' | 'record' | 'unknown'; pointing_offset?: { side: 'east' | 'west'; dra_deg: number; ddec_deg: number; age_s: number; derived: boolean; old: boolean } | null; pointing_prompt?: string | null; slewing?: boolean | null; at_home?: boolean | null; park?: 'unparked' | 'parking' | 'parked' | null; park_info?: { kind: 'mount' | 'box'; unavailable: 'alt_az' | null; position: { ha_hours: number; dec_deg: number } | null }; alt_az?: boolean | null; link?: 'usb' | 'ble' | null; link_up?: boolean; guide_pulses_stuck?: number; power_on_doubt?: 'position' | 'home'; site_time?: MountSiteTime | null; pointing?: { ra_hours: number; dec_deg: number; altitude_deg: number | null; azimuth_deg: number | null; hour_angle_h: number | null; minutes_to_meridian: number | null; age_s: number } | null } | null
   tracking: Tracking | null
   guiding: { state: 'off' | 'calibrating' | 'guiding'; calibration: Calibration | null; calibration_from?: string | null; calibration_refused?: string | null; target: [number, number] | null; error_px: number | null; held?: boolean; dead_reckoning?: boolean; pulses_capturing?: number; pulses_between?: number; pulses_held?: number; pulses_forced?: number; correction_held?: boolean; last_forced?: string | null }
   capture: {
@@ -130,6 +132,12 @@ export interface Status {
   access?: { mode: 'open' | 'password'; reminder: boolean; /** the box's password file could not be read: it refuses every sign-in and only a reset code recovers it */ locked?: boolean; /** many wrong tries from many addresses: sign-in is paced for everyone who is not signed in yet */ throttled?: boolean; /** the old SKYCTL_PASSWORD line is still in /etc/default/skyctl */ env_password_left?: boolean }
   /** A pairing code that is waiting, for the live "Phone connected" on the Add a device page (ADR 0065). */
   pairing?: { id: string; state: 'waiting' | 'used' | 'expired' | 'burned' } | null
+  /** The filter plan of a night (several filters in turn): the step it is in and how far it is. */
+  /** The re-centre loop on a catalogue object: Go to, solve, sync, Go to again until the picture is centred. */
+  recentre?: { phase: 'running' | 'done' | 'stopped' | 'failed'; stage: '' | 'goto' | 'exposing' | 'syncing'; message: string; message_key?: string; message_params?: Record<string, string>; object_id: string; round: number; max_rounds: number; tolerance_arcmin: number; offsets_arcmin: number[]; started_unix: number; ended_unix: number | null } | null
+  /** The autofocus on stars: the half-flux radius at each position of the sweep, and where it went. */
+  star_focus?: { phase: 'running' | 'done' | 'stopped' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; points: [number, number, number][]; planned: number; best: number | null; best_hfr_px: number | null; started_unix: number; ended_unix: number | null } | null
+  filter_plan?: { phase: 'running' | 'done' | 'stopped' | 'ended' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; steps_total: number; round: number; rounds: number; filter: string | null; frames_done: number; frames_total: number; started_unix: number; ended_unix: number | null } | null
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null
   /** Seconds since the engine last turned, when over 5: a device call is not returning and every value here is old. Absent or null while healthy (ADR 0052). */
@@ -141,7 +149,7 @@ export interface Status {
   /** The box's own time zone (file and folder names are in its local time, ADR 0031): null where the system does not name it. */
   server_tz?: { name: string; utc_offset_s: number } | null
   /** The box's id, name and mode (ADR 0060, 0061); set from the settings by the HTTP side. */
-  box?: { id: string; name: string; mode: string } | null
+  box?: { id: string; name: string; mode: string; unavailable_mode?: string } | null
   /** Where the first-run setup stands: the next step to show (`name`, `mode`, `location`, `done`). */
   setup?: { step: string } | null
   /** The camera opened but gave no picture several times in a row, so the app stopped reconnecting it; absent until then, cleared by opening the camera again by hand. */
@@ -315,6 +323,8 @@ export function useStatus(): { status: Status | null; connected: boolean } {
     return () => {
       closed = true
       window.clearTimeout(timer)
+      // a socket we close ourselves (the box's mode changed the screen) says nothing: its late close would mark the next one's connection lost
+      if (ws) { ws.onopen = null; ws.onmessage = null; ws.onclose = null }
       ws?.close()
     }
   }, [])

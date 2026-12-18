@@ -1,6 +1,7 @@
 import type { FlipSearch, Status } from './api'
 import { noun, profileOf } from './profile'
 import { t as tx } from './i18n'
+import { formatTime } from './timeofday'
 
 /**
  * The meridian flip as six milestones, so a person can see what is going on and what is next (the strip over the picture and the list in its card).
@@ -68,7 +69,7 @@ interface LastFlip { pre?: { unix?: number }; finished_unix?: number; total_s?: 
 const lastOf = (s: Status): LastFlip | null => (s.last_flip && typeof s.last_flip === 'object' ? (s.last_flip as LastFlip) : null)
 
 /** "14:05" in the person's own time. */
-export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+export const clock = (ms: number) => formatTime(new Date(ms))
 /** "0:42", "12:05". */
 export const mmss = (s: number) => { const t = Math.max(0, Math.round(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` }
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
@@ -124,7 +125,9 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
   }
   if (!view && a?.enabled && ft && mins != null) {
     // past the meridian the flip is still to come (the server may say 'waiting' for a minute before 'recorded'): the overlay stays until it runs
-    if (a.stage === 'recorded' || a.stage === 'flipping' || (a.stage === 'waiting' && mins <= Math.max(NEAR_MIN, a.record_min + 1) && mins > -NEAR_MIN)) view = 'armed'
+    // a mount at home or parked is past nothing (ADR 0037): no "starts any moment" over a mount that stands still
+    const stands = mins <= 0 && (s.mount?.at_home === true || s.mount?.park === 'parked')
+    if (a.stage === 'recorded' || a.stage === 'flipping' || (a.stage === 'waiting' && !stands && mins <= Math.max(NEAR_MIN, a.record_min + 1) && mins > -NEAR_MIN)) view = 'armed'
   }
   if (!view) return null
 

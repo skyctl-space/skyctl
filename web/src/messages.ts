@@ -4,13 +4,14 @@ import { Saved, sizeText } from './saved'
 import { t as tx } from './i18n'
 import { listText, wordText } from './calline'
 import { profileOf } from './profile'
+import { formatTime } from './timeofday'
 
 /**
  * The status bar's messages: advice or a warning about the equipment or the plan, short enough to read at arm's length, with the long form behind a tap.
  * A chip on the picture is about what you are looking at; a message is about the setup. See docs/project/proposal-record-tab.md.
  */
 export type Severity = 'bad' | 'warn' | 'info'
-export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security'
+export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security' | 'box'
 export interface Message {
   /** Stable and readable (`drive.usb3`), never derived from the wording. */
   id: string
@@ -61,6 +62,8 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const stalled = status.engine_stalled_s
   if (stalled != null) out.push({ id: 'engine.stalled', sig: 'stalled', severity: 'bad', fixed: true, text: tx('messages.the_engine_has_not_answered', { stalled: Math.round(stalled) }),
     detail: tx('messages.a_device_call_is_not') })
+  // set to a mode this box does not offer: it works as a solar box and says why
+  if (status.box?.unavailable_mode) out.push({ id: 'box.mode_unavailable', sig: status.box.unavailable_mode, severity: 'warn', text: tx('messages.mode_unavailable'), detail: tx('messages.mode_unavailable_detail'), action: { label: tx('messages.change'), go: 'box' } })
   // a box with no password: advice, so it can be dismissed; the chip on the picture is what stays
   if (status.access?.mode === 'open' && status.access.reminder !== false) out.push({ id: 'security.no_password', sig: 'open', severity: 'warn', text: tx('access.msg_open'), detail: tx('access.msg_open_detail'), action: { label: tx('access.msg_open_action'), go: 'security' } })
   // sign-in is being throttled (many wrong tries from many places): a signed-in device is not held, and is told why a person at the door is
@@ -82,7 +85,7 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   else if (lost) out.push({ id: 'target', sig: held ? 'lost_held' : 'lost', severity: 'bad', text: held ? tx('messages.target_lost_guiding_is_paused') : tx('messages.target_lost_slew_it_back') })
   else if (held) out.push({ id: 'target', sig: 'held', severity: 'warn', text: tx('messages.guiding_is_paused_until_the') })
   else if (status.sun_held) out.push({ id: 'sun.held', sig: 'held', severity: 'warn', text: tx(who === 'sun' ? 'messages.target_hidden_or_unclear_cloud_sun' : who === 'moon' ? 'messages.target_hidden_or_unclear_cloud_moon' : who === 'planet' ? 'messages.target_hidden_or_unclear_cloud_planet' : 'messages.target_hidden_or_unclear_cloud_other') })
-  if (status.auto_flip?.message && status.auto_flip.stage !== 'off') out.push({ id: 'flip.plan', sig: status.auto_flip.stage, severity: 'warn', text: status.auto_flip.message }) // the stage, not the text: the text counts seconds and minutes, and a dismissal must hold
+  if (status.auto_flip?.message && status.auto_flip.stage !== 'off') out.push({ id: 'flip.plan', sig: status.auto_flip.stage, severity: 'warn', ...(status.auto_flip.stage === 'late' ? { text: tx('messages.flip_late'), detail: status.auto_flip.message } : { text: status.auto_flip.message }) }) // the stage, not the text: the text counts seconds and minutes, and a dismissal must hold
 
   if (saved) out.push({ id: 'recording.saved', sig: saved.file, severity: saved.early ? 'warn' : 'info', text: tx(saved.size != null ? (saved.early ? 'messages.saved_size_early' : 'messages.saved_size') : (saved.early ? 'messages.saved_early' : 'messages.saved'), { name: saved.name, size: saved.size != null ? sizeText(saved.size) : '' }), action: { label: tx('messages.open_in_files'), go: 'files', path: saved.dir } })
   if (storage) {
@@ -103,7 +106,7 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     ].filter(Boolean)
     const speed = (m?: number | null) => (m == null ? 'unknown' : m >= 5000 ? tx('messages.usb_3_5000_mbit_s') : tx('messages.value_mbit_s', { value: m }))
     out.push({ id: 'usb.trouble', sig: `${ut.camera_drops}|${ut.drive_losses}`, severity: 'warn', text: tx('messages.usb_trouble_parts_in_the', { parts: parts.join(', ') }),
-      detail: tx('messages.seen_at_value_last_what', { value: new Date(ut.last_at * 1000).toLocaleTimeString(), last_what: ut.last_what, drive_link_mbps: speed(ut.drive_link_mbps), camera_link_mbps: speed(ut.camera_link_mbps) }), action: { label: tx('messages.storage'), go: 'storage' } })
+      detail: tx('messages.seen_at_value_last_what', { value: formatTime(new Date(ut.last_at * 1000), { hour: 'numeric', minute: '2-digit', second: '2-digit' }), last_what: ut.last_what, drive_link_mbps: speed(ut.drive_link_mbps), camera_link_mbps: speed(ut.camera_link_mbps) }), action: { label: tx('messages.storage'), go: 'storage' } })
   }
   const busy = c.state !== 'idle'
   if (busy && c.buffer_capacity > 0 && c.buffer_queued / c.buffer_capacity >= 0.85) {

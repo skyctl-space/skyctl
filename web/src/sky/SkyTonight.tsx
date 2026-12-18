@@ -3,6 +3,7 @@ import { t } from '../i18n'
 import { openSettings } from '../boxsettings/route'
 import { selectSky } from './route'
 import { Problem, tonightRoute, TonightAnswer } from './skyApi'
+import { formatTime } from '../timeofday'
 
 /**
  * Tonight for the deep-sky profile (milestone I10, route I4): the objects up long enough in the dark, ranked by the server. A row opens the card and
@@ -25,7 +26,7 @@ export function TonightList({ tz }: { tz?: string }) {
   }, [again])
   const retry = useCallback(() => setAgain((n) => n + 1), [])
   const at = (unix: number) => {
-    const f = (zone?: string) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', timeZone: zone }).format(new Date(unix * 1000))
+    const f = (zone?: string) => formatTime(new Date(unix * 1000), { hour: '2-digit', minute: '2-digit', timeZone: zone })
     try { return f(tz) } catch { return f() }
   }
 

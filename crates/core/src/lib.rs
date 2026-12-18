@@ -26,4 +26,4 @@ pub use frame::{BayerPattern, ChannelStats, Frame, FrameMeta, FrameStats, PixelF
 pub use geom::{Mat2, Vec2};
 pub use text::{clean_text, TextLimit};
 pub use rotator::{Rotator, RotatorDriver, RotatorInfo, RotatorState};
-pub use mount::{pulse_speeds, Axis, LinkInfo, Mount, MountNote, MountSiteTime, MountState, ParkState, RadPerSec, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
+pub use mount::{pulse_speeds, GotoSpeed, Axis, LinkInfo, Mount, MountNote, MountSiteTime, NativePark, MountState, ParkState, RadPerSec, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};

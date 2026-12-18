@@ -1,0 +1,16 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/polar/plan",
+  "route": "GET /api/polar/plan",
+  "shape": {
+    "ok": "bool",
+    "refusal": {
+      "key": "string",
+      "params": {},
+      "text": "string"
+    },
+    "steps": [],
+    "warnings": []
+  },
+  "status": 200
+}

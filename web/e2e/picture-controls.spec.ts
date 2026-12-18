@@ -316,6 +316,26 @@ test.describe('Controls on the picture', () => {
     await page.request.put('/api/preview', { data: { stretch: false } })
   })
 
+  test('a page that loads does not send its remembered exposure to the box', async ({ page }) => {
+    test.setTimeout(60_000)
+    const exposure = async () => ((await (await page.request.get('/api/status')).json()) as { camera: { controls: { id: string; value: number }[] } }).camera.controls.find((c) => c.id === 'exposure_us')!.value
+    await page.request.put('/api/camera/manual-exposure', { data: { enabled: false } })
+    await page.request.put('/api/camera/control', { data: { id: 'exposure_us', value: 3000 } })
+    await expect.poll(exposure).toBe(3000)
+    // an old exposure in this browser's memory (what the page used to put back when it loaded)
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seededMemory')) return
+      sessionStorage.setItem('seededMemory', '1')
+      localStorage.setItem('rf.exposureMode', 'video')
+      localStorage.setItem('rf.exposureMemory', JSON.stringify({ 'simulator:sim0': { video: { exposureUs: 7800, stretch: false } } }))
+    })
+    await page.goto('/')
+    // the page has finished its start when it follows the box: its memory now holds what the box reports, not the old value
+    await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('rf.exposureMemory') ?? '{}') as Record<string, Record<string, { exposureUs: number }>>)['simulator:sim0']?.video?.exposureUs ?? null)).toBe(3000)
+    expect(await exposure()).toBe(3000)
+    await page.request.put('/api/camera/control', { data: { id: 'exposure_us', value: 2000 } }) // the next test starts from a quick camera
+  })
+
   test('a refused switch to Still on load keeps Still (issue 247) and tries again', async ({ page }) => {
     test.setTimeout(60_000)
     const manual = async () => ((await (await page.request.get('/api/status')).json()) as { camera: { manual_exposure: boolean } }).camera.manual_exposure

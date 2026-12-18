@@ -28,7 +28,10 @@ export function BoxPage({ c }: { c: Ctx }) {
   const zone = useAction()
   const clock = useAction()
   const whyRec = useId()
+  const whySave = useId()
   const loaded = useAction()
+  const change = useAction()
+  const [pending, setPending] = useState<string | null>(null)
 
   const reload = useCallback(() => loaded.run(async () => {
     const b = await api<BoxInfo>('GET', '/box')
@@ -61,26 +64,48 @@ export function BoxPage({ c }: { c: Ctx }) {
   const empty = name.trim() === ''
   const hostName = hostFromName(host)
 
+  const mode = status?.box?.mode ?? box?.mode ?? 'solar'
+  const offered = !!status?.deepsky
+  const unavailable = status?.box?.unavailable_mode
+  const saveMode = (m: string) => change.run(async () => { setBox(await api<BoxInfo>('PUT', '/box', { mode: m })); setPending(null) })
+
   return (
     <div data-testid="box-page">
       <Field label={t('settings.box_name')} hint={t('setup.name_count', { count: name.length })}>
         {(id) => <input id={id} value={name} maxLength={NAME_MAX} autoComplete="off" data-testid="box-name" onChange={(e) => { setName(e.target.value); setDirty(true); setSaved(false) }} />}
       </Field>
       {empty && <p className="hint-text gate-why" role="note">{t('setup.name_empty')}</p>}
+      {!empty && !dirty && !saved && <p className="hint-text gate-why" id={whySave} role="note">{t('settings.box_name_unchanged')}</p>}
       <div className="btnrow tight">
-        <button type="button" className="grow" data-testid="box-name-save" disabled={rename.busy || empty || !dirty} onClick={saveName}>{t('moretab.save')}</button>
+        <button type="button" className="grow" data-testid="box-name-save" disabled={rename.busy || empty || !dirty} aria-describedby={!empty && !dirty && !saved ? whySave : undefined} onClick={saveName}>{t('moretab.save')}</button>
         {dirty && <button type="button" data-testid="box-name-discard" onClick={() => { setName(box?.name ?? status?.box?.name ?? ''); setDirty(false) }}>{t('settings.box_discard')}</button>}
       </div>
       {saved && !dirty && <p className="hint-text" role="status" data-testid="box-name-saved">{t('moretab.saved')}</p>}
       <ErrorLine error={rename.err} />
 
       <h2 className="subhead">{t('settings.box_mode')}</h2>
-      <Segmented value={status?.box?.mode ?? box?.mode ?? 'solar'} onChange={() => { /* one mode today: nothing to change */ }} label={t('settings.box_mode')}
+      <Segmented value={mode} onChange={(m) => setPending(m === mode ? null : m)} label={t('settings.box_mode')}
         options={[
-          { id: 'solar', label: t('settings.mode_solar') },
-          { id: 'deepsky', label: t('setup.mode_deepsky'), off: t('setup.mode_deepsky_off') },
+          { id: 'solar', label: t('settings.mode_solar'), off: offered && recording ? t('settings.box_recording') : undefined },
+          { id: 'deepsky', label: t('setup.mode_deepsky'), off: !offered ? t('setup.mode_deepsky_off') : recording ? t('settings.box_recording') : undefined },
         ]} />
-      <p className="hint-text">{t('settings.box_mode_hint')}</p>
+      {pending && (
+        <div className="confirm" role="alertdialog" aria-label={t('settings.box_mode')}>
+          <p>{t(pending === 'deepsky' ? 'settings.box_mode_to_deepsky' : 'settings.box_mode_to_solar')}</p>
+          <div className="btnrow end">
+            <button type="button" onClick={() => setPending(null)}>{t('shell.cancel')}</button>
+            <button type="button" className="primary" data-testid="box-mode-change" disabled={change.busy || recording} onClick={() => saveMode(pending)}>{t('settings.box_mode_change')}</button>
+          </div>
+        </div>
+      )}
+      <ErrorLine error={change.err} />
+      {unavailable && (
+        <>
+          <p className="hint-text gate-why" role="note">{t('messages.mode_unavailable_detail')}</p>
+          <button type="button" data-testid="box-mode-keep-solar" disabled={change.busy || recording} onClick={() => saveMode('solar')}>{t('settings.box_mode_keep_solar')}</button>
+        </>
+      )}
+      <p className="hint-text">{t(offered ? 'settings.box_mode_hint_offered' : 'settings.box_mode_hint')}</p>
 
       <h2 className="subhead">{t('settings.box_reach')}</h2>
       <Reach addresses={box?.addresses ?? []} boxId={undefined} />

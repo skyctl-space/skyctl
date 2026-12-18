@@ -88,7 +88,7 @@ export function FramingBlock({ o, status }: { o: SkyObject; status: Status | nul
         <dl className="sky-facts" data-testid="sky-framing-facts">
           <dt>{t('sky.framing.field')}</dt><dd>{t('sky.framing.field_value', { w: f1(fld.width_deg, 2), h: f1(fld.height_deg, 2) })}</dd>
           <dt>{t('sky.framing.sampling')}</dt><dd>{t('sky.framing.sampling_value', { scale: f1(fld.scale_arcsec_px, 2) })}</dd>
-          {f.percent_of_short_side != null && f.object_px != null && <><dt>{t('sky.framing.size')}</dt><dd>{t('sky.framing.size_value', { pct: f1(f.percent_of_short_side, 0), px: f.object_px })}</dd></>}
+          {f.percent_of_short_side != null && f.object_px != null && <><dt>{t('sky.framing.size')}</dt><dd>{t('sky.framing.size_value', { pct: f1(f.percent_of_short_side, f.percent_of_short_side < 10 ? 1 : 0), px: f.object_px })}</dd></>}
         </dl>
         {f.verdict ? <p className="fr-verdict" data-testid="sky-framing-verdict" data-verdict={f.verdict}>{t(`sky.framing.${f.verdict}`)}</p> : <p className="hint-text">{t('sky.framing.unknown_size')}</p>}
         <p className="hint-text">{f.angle.angle_deg != null ? t('sky.framing.angle', { angle: f1(f.angle.angle_deg, 1) }) : t('sky.framing.angle_none')}</p>

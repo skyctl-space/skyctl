@@ -51,7 +51,7 @@ Connect a mount, send it the time and place, go to the target and keep it in vie
 5. **Telescope.** Enter the focal length and any barlow or reducer, so the app knows how large the target should look.
 6. **Go to.** Press the big Go to button: the card that opens lists the Sun, the Moon and the planets. The mount slews to your pick and starts tracking; the card floats over the picture so you can watch it move. Frame the object as you like afterwards.
 7. **Where is it pointing?.** This overlay on the picture shows the mount's own coordinates, with altitude and azimuth once your site is saved, and the time until it crosses the meridian: that is when the flip comes. Tap it to open or minimise, drag it anywhere.
-8. **Nudge.** The Slew icon in the rail at the left of the picture opens the slew pad on any tab; drag the card by the strip at its left edge, anywhere on the screen. Hold a direction to move the mount, release to stop. STOP is always on the pad, and the arrow keys work too.
+8. **Nudge.** The Slew icon in the rail at the left of the picture opens the slew pad on any tab; drag the card by the strip at its left edge, anywhere on the screen. Hold a direction to move the mount, release to stop. STOP is always on the pad, and the arrow keys work too while the pad is open.
 
 ## 4. Hands-off
 
@@ -59,7 +59,7 @@ Calibrate, hold position, meridian flips and what happens when the target is los
 
 1. **Start tracking.** Pick what to follow (the whole disc, a partial disc or a feature) and press Start tracking. Calibrate and Hold position appear once it is running.
 2. **Calibrate.** The mount nudges the picture so the app learns which way each axis moves. Do it once per session and after a meridian flip.
-3. **Hold position.** Now the app corrects slow drift only. It averages out the seeing and does not chase it (hold position (guiding)).
+3. **Hold position.** Now the app corrects slow drift only. It averages out the seeing and does not chase it (hold position (guiding)). In wind, slide Aggressiveness towards Gentle.
 4. **Guiding settings.** The dead band and the strength of the pulses are here. The defaults suit most nights.
 5. **Meridian flip.** At the mount's limit the app can flip it, recalibrate and carry on. The meridian is where the target crosses from east to west.
 6. **When the target is lost.** Cloud or darkness is called lost within seconds, guiding pauses and the status bar says so. It resumes when the target returns.
@@ -129,7 +129,12 @@ How the app handles an eclipse of the Sun, and the trace to keep for afterwards.
 
 ## 12. The sky
 
-Find a star, a galaxy or a planet by name and see when it is up. Needs a mount (to see the row).
+Find a star, a galaxy or a planet, see it on the map and when it is up. Needs a mount (to see the row).
 
 1. **Search the sky.** This row opens the sky: a full-screen sheet with a search box. Type a name or a number (M 31, NGC 224, Vega, Jupiter), tap a result and the card says what it is, when it is highest and how far the Moon is. Go to… on the card first asks the box what it would do and tells you in words; only the red button under Cancel moves the mount, and while it moves the sheet stays open with a big red Stop at the bottom. ‹ Camera at the top left always takes you back.
+2. **Back to the camera.** The button at the top left always takes you back to the picture, also while the mount moves. Nothing you do on the sky moves the mount by itself.
+3. **Find an object.** Type a name or a number here. Results drop from this box over the map; tap one and the map shows it and the card opens. Tapping an object on the map does exactly the same: it selects it and moves nothing.
+4. **The panel and the card.** The panel under the map holds the solar system, your lists and, for the object you picked, its card: what it is, when it is up and how far the Moon is. Go to… asks the box what it would do and says it in words; only the red button under Cancel moves the mount. The handle at the top makes the panel taller or shorter; the map keeps its size.
+5. **Stop is always at the bottom.** While the mount moves for a Go to, a red strip with Stop lies over the bottom of the sheet. Nothing on the map or in the panel can cover it, and the panel ends above it.
+6. **Layers.** Layers switches what the map draws: stars and names, galaxies, the Sun, Moon and planets, the lines, the horizon and where the mount points. The choice is kept on this phone, for each profile.
 

@@ -1,6 +1,8 @@
 {
   "access": null,
   "after_burst": {
+    "guide_late_frames": "int",
+    "guide_worst_gap_s": null,
     "last": null,
     "margin": "float",
     "mode": "video",
@@ -11,6 +13,7 @@
     "stack_s_per_frame": "float",
     "stacked": "int",
     "stacker_connected": false,
+    "stacker_yielding": false,
     "stacking": "int"
   },
   "auto_flip": {
@@ -225,6 +228,11 @@
     "can_set_site_time": true,
     "can_sync": true,
     "park": "unparked",
+    "park_info": {
+      "kind": "box",
+      "position": null,
+      "unavailable": null
+    },
     "pointing": {
       "altitude_deg": "float",
       "azimuth_deg": "float",

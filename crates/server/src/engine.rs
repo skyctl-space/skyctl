@@ -38,6 +38,7 @@ mod boot;
 mod state;
 use state::*;
 use camera_port::CameraPort;
+use inbox::Input;
 mod cooler_restore;
 mod afterburst;
 mod events;
@@ -60,10 +61,14 @@ mod guide;
 mod frame;
 mod camera;
 mod camera_port;
+mod camera_thread;
+mod inbox;
 mod focus;
 mod publish;
 mod cmd_devices;
 mod cmd_mount;
+mod park;
+use park::ParkUnit;
 mod cmd_capture;
 mod cmd_eclipse;
 mod cmd_debug;
@@ -121,6 +126,7 @@ pub struct Engine {
     solve: SolveUnit,
     guide: GuideUnit,
     goto: GotoUnit,
+    park: ParkUnit,
     flip: FlipUnit,
     sun: SunUnit,
     cal: CalLibrary,
@@ -143,7 +149,7 @@ fn sanitize(name: &str) -> String {
 
 
 impl Engine {
-    fn run(mut self, rx: Receiver<Request>) {
+    fn run(mut self, rx: Receiver<Input>) {
         // saved settings (site, flat, guiding) are in the status from the first request, not only after the first event
         self.load_solver_settings();
         self.sweep_calibration_orphans();
@@ -166,6 +172,7 @@ impl Engine {
             self.step_rehearsal();
             self.step_power_off();
             self.step_goto();
+            self.step_park();
             self.step_solve();
             self.step_solver_data();
             self.step_flip();
@@ -183,64 +190,21 @@ impl Engine {
             }
             loop {
                 match rx.try_recv() {
-                    Ok(r) => self.dispatch(r),
+                    Ok(i) => match self.classify(i) {
+                        Input::Request(r) => self.dispatch(r),
+                        // a frame of the camera thread came while the commands were drained: the wait that follows hands it out first
+                        Input::Frame(f) => { self.cam.camera.stash(f); break }
+                        Input::Closed => return self.shutdown(),
+                        Input::Tick | Input::CameraFrame { .. } => {}
+                    },
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => return self.shutdown(),
                 }
             }
             self.step_pad_lease(); // after the queue is drained: a renewal that waited for a busy turn must count
             self.check_intent();
-            if !self.cam.camera.is_open() {
-                match rx.recv_timeout(Duration::from_millis(100)) {
-                    Ok(r) => self.dispatch(r),
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => return self.shutdown(),
-                }
-                continue;
-            }
-            // Manual exposure: nothing is exposed until `Expose` (tracking, guiding, autofocus and recordings need frames and run as usual)
-            if self.cam.manual_exposure && !self.cam.expose_pending && matches!(self.capture.job, Job::Idle) && self.sun.tracker.is_none() && matches!(self.guide.state, GuideState::Off) && self.focus.autofocus.is_none() && self.eclipse.rehearsal.is_none() {
-                match rx.recv_timeout(Duration::from_millis(100)) {
-                    Ok(r) => self.dispatch(r),
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => return self.shutdown(),
-                }
-                continue;
-            }
-            // Wait for a frame in one-second slices, so commands (a mount STOP, a new exposure) are served within a second while a long exposure runs;
-            // the camera only counts as failed when no frame has come for twice the exposure and ten seconds. The slice must stay well above the time a
-            // frame takes to come over the cable: the Player One SDK answers "operation failed" when a wait ends in the middle of a transfer (seen with
-            // 250 ms on a USB 2 port, where a full frame takes about 200 ms), which is why it is not shorter.
-            if self.cam.sim_silent && self.out.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") {
-                match rx.recv_timeout(Duration::from_millis(50)) {
-                    Ok(r) => self.dispatch(r),
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => return self.shutdown(),
-                }
-                continue;
-            }
-            let wait = self.capture_wait();
-            match self.cam.camera.capture(wait) {
-                Err(Error::Timeout) if self.cam.frame_wait.elapsed() < Duration::from_secs_f64((self.exposure() / 1e6) * 2.0 + 10.0) => {}
-                Ok(mut frame) => {
-                    self.cam.frame_wait = self.now();
-                    self.cam.frame_since_open = true;
-                    self.cam.empty_opens = 0; // a camera that gives pictures between its drops is reconnected as long as it comes back
-                    let was_manual = self.cam.expose_pending;
-                    frame.bayer = self.cam.camera.bayer();
-                    if let Some(c) = self.out.status.camera.as_mut() {
-                        c.bayer = frame.bayer.map(|b| b.name());
-                    }
-                    self.on_frame(frame);
-                    if was_manual {
-                        // one picture per trigger: the camera stops exposing until the next one
-                        self.cam.expose_pending = false;
-                        self.cam.camera.halt_stream();
-                        self.publish();
-                    }
-                }
-                Err(e) => self.camera_failed(e),
-            }
+            let input = self.wait_input(&rx);
+            if !self.turn(input) { return self.shutdown(); }
         }
     }
 
@@ -571,6 +535,9 @@ impl Engine {
             Command::MountStop => self.stop_now(),
             Command::MountHome { switched_on_at_home } => self.cmd_mount_home(switched_on_at_home),
             Command::MountSearchHome => self.cmd_mount_search_home(),
+            Command::MountPark => self.cmd_mount_park(),
+            Command::MountUnpark => self.cmd_mount_unpark(),
+            Command::MountSetParkPosition => self.cmd_mount_set_park_position(),
             Command::SetFlatApplied { enabled } => self.cmd_set_flat_applied(enabled),
             Command::SetGuideParams { window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording } => self.cmd_set_guide_params(window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording),
             Command::RefreshCatalog { path } => self.cmd_refresh_catalog(path),
@@ -592,6 +559,14 @@ impl Engine {
             }
             #[cfg(test)]
             Command::TestFlipLevel { level } => { self.flip.test_level = level; Ok(json!({})) }
+            #[cfg(test)]
+            Command::TestFlipHoldUntilSighted => { self.flip.test_hold_until_sighted = true; Ok(json!({})) }
+            #[cfg(test)]
+            Command::TestSliver { r, n } => {
+                let s = SunLocation { pos: skyctl_core::Vec2::new(0.0, 0.0), radius: r, partial: true, radius_from_optics: Some(false), fit_rms: None };
+                for _ in 0..n { self.learn_radius(Some(&s)); }
+                Ok(json!({}))
+            }
             #[cfg(test)]
             Command::TestIntent => {
                 self.mnt.intent.flush();
@@ -624,6 +599,7 @@ impl Engine {
             Command::SetSite { latitude, longitude } => self.cmd_set_site(latitude, longitude),
             Command::SyncSiteTime => self.cmd_sync_site_time(),
             Command::SetAutoSiteSync { enabled } => self.cmd_set_auto_site_sync(enabled),
+            Command::SetGotoSpeed { x } => self.cmd_set_goto_speed(x),
             Command::SimPower { battery_percent, charging, on_ac, undervoltage, input_v, can_sleep, has_lid, clear } => self.cmd_sim_power(battery_percent, charging, on_ac, undervoltage, input_v, can_sleep, has_lid, clear),
             Command::SetPowerSettings { patch } => self.cmd_set_power_settings(patch),
             Command::SetSequenceResume { enabled, window_min } => self.cmd_set_sequence_resume(enabled, window_min),
@@ -788,39 +764,23 @@ impl Engine {
 
     fn open_camera(&mut self, driver: &str, id: &str) -> Result<(), String> {
         self.close_camera();
-        let d = self.cam.drivers.iter().find(|d| d.name() == driver).ok_or(format!("unknown driver {driver}"))?;
-        #[cfg(not(test))]
-        let mut cam = d.open(id).map_err(s)?;
-        #[cfg(test)]
-        let mut cam = match scenarios::camera_hook(&self.storage.dir(), &self.cam.sky, id) { Some(c) => c, None => d.open(id).map_err(s)? }; // the scenario harness: a ledger of what the camera was told
-        let info = cam.info();
-        // The read mode the user chose for this camera comes first: it changes the frame size and the ranges of the controls read next. A refusal is a log line, not a failure.
-        if cam.read_modes().len() > 1 {
-            if let Some(i) = self.cam.controls.get(&format!("{}/{}", info.driver, info.id)).and_then(|v| v.get(READ_MODE_KEY)).and_then(|v| v.as_u64()) {
-                if let Err(e) = cam.set_read_mode(i as usize) {
-                    log::warn!("camera {}: the saved read mode {i} was not applied: {e}", info.name);
-                }
-            }
-        }
-        let mut controls = cam.controls().map_err(s)?;
-        // Re-apply what was last set on this camera (exposure, gain, ...), so a reboot comes back as it was.
-        if let Some(saved) = self.cam.controls.get(&format!("{}/{}", info.driver, info.id)).and_then(|v| v.as_object()) {
-            let mut ids: Vec<&String> = saved.keys().collect();
-            ids.sort_by_key(|k| k.as_str() != "high_bit_depth"); // the output format first: it can change the others' limits
-            for id in ids {
-                if let (Some(v), Some(c)) = (saved[id].as_f64(), controls.iter_mut().find(|c| &c.id == id)) {
-                    let v = v.clamp(c.min, c.max);
-                    if cam.set_control(id, v).is_ok() {
-                        c.value = v;
-                    }
-                }
-            }
-        }
-        self.cam.pixel_um = cam.pixel_size_um();
+        let d = self.cam.drivers.iter().find(|d| d.name() == driver).ok_or(format!("unknown driver {driver}"))?.clone();
+        // What opening needs, owned: it runs on the camera thread when there is one (a vendor library then sees one thread for the whole life of a handle).
+        let (id, saved, dir, sky) = (id.to_string(), self.cam.controls.clone(), self.storage.dir(), self.cam.sky.clone());
+        let opened = self.cam.camera.open_with(move || {
+            #[cfg(not(test))]
+            let _ = (&dir, &sky);
+            #[cfg(not(test))]
+            let mut cam = d.open(&id).map_err(s)?;
+            #[cfg(test)]
+            let mut cam = match scenarios::camera_hook(&dir, &sky, &id) { Some(c) => c, None => d.open(&id).map_err(s)? }; // the scenario harness: a ledger of what the camera was told
+            let init = init_camera(&mut cam, &saved)?;
+            Ok((cam, init))
+        })?;
+        let Opened { info, controls, pixel_um, bayer, binning, binning_modes, choices } = opened;
+        log::info!("camera opened: {} ({}), {}", info.name, info.driver, boot::camera_path(self.cam.camera.threaded()));
+        self.cam.pixel_um = pixel_um;
         self.cam.frame_wait = self.now();
-        let bayer = cam.bayer().map(|b| b.name());
-        let (binning, binning_modes) = (cam.binning(), cam.binning_modes());
-        let choices = choices_of(cam.as_ref());
         self.out.status.camera = Some(CameraStatus { driver: info.driver, id: info.id, name: info.name, controls, choices, bayer, binning, binning_modes, ..Default::default() });
         self.load_calibration_for_camera();
         let usb = crate::storage::camera_usb_speed(&self.out.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_default());
@@ -831,7 +791,6 @@ impl Engine {
         self.cam.manual_exposure = false;
         self.cam.expose_pending = false;
         self.solve.measured_scale = None; // another camera, another pixel: what a plate solve measured is not carried over
-        self.cam.camera.open(cam);
         self.refresh_roi();
         self.refresh_cooler();
         self.restore_cooler_after_restart();
@@ -1006,6 +965,8 @@ impl Engine {
         let ctl = |id: &str| self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == id)).map(|c| c.value);
         let rec = json!({
             "cam": { "fps": self.cam.fps_ema, "mean": frame.mean_fraction(), "sat": frame.saturated_fraction(), "w": frame.width, "h": frame.height, "exposure_us": ctl(CTRL_EXPOSURE_US), "gain": ctl("gain") },
+            // which path read the frame (true: the camera thread; false: the engine thread), so a bug report shows it
+            "camera_thread": self.cam.camera.threaded(),
             "sun": self.out.status.sun.as_ref().map(|s| json!({ "x": s.pos.x, "y": s.pos.y, "r": s.radius, "partial": s.partial, "fit_rms": s.fit_rms })),
             "track": self.out.status.tracking.as_ref().map(|t| json!({ "mode": t.mode, "x": t.x, "y": t.y, "lost": t.lost })),
             // the tracker's own position and radius (what the guider is fed), and where the guider wants it: kept while a recording runs
@@ -1146,6 +1107,7 @@ impl Engine {
         self.cam.optics = o;
         self.sun.radius_samples.clear();
         self.sun.measured_radius = None;
+        self.sun.disc_radius = None;
         crate::config::set(self.storage.config_file(), "optics", serde_json::to_value(&self.cam.optics).unwrap_or_default())?;
         Ok(())
     }

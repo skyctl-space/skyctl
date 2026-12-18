@@ -135,10 +135,24 @@ static CAMERA_LEDGERS: Mutex<Option<HashMap<PathBuf, Arc<Ledger>>>> = Mutex::new
 
 /// Called by `Engine::open_camera` (test builds only): the simulated camera `id` wrapped in a recorder when the scenario of this data folder asked for one.
 pub(crate) fn camera_hook(dir: &Path, sky: &SimSky, id: &str) -> Option<Box<dyn Camera>> {
-    let ledger = CAMERA_LEDGERS.lock().unwrap().as_ref()?.get(dir)?.clone();
+    let ledger = CAMERA_LEDGERS.lock().unwrap().as_ref().and_then(|m| m.get(dir).cloned());
+    let wrap = CAMERA_WRAPS.lock().unwrap().as_ref().and_then(|m| m.get(dir).cloned());
+    if ledger.is_none() && wrap.is_none() { return None }
     let inner = skyctl_camera::simulator::SimulatorDriver::new(sky.clone()).open(id).ok()?;
-    ledger.push(format!("open {id}"));
-    Some(Box::new(RecCamera { inner, ledger }))
+    let cam: Box<dyn Camera> = match ledger {
+        Some(ledger) => { ledger.push(format!("open {id}")); Box::new(RecCamera { inner, ledger }) }
+        None => inner,
+    };
+    Some(match wrap { Some(w) => w(cam), None => cam })
+}
+
+/// How a test wraps the simulated camera of the engine whose data folder is `dir` (a camera that hangs, a counter), applied by `camera_hook`.
+type CameraWrap = Arc<dyn Fn(Box<dyn Camera>) -> Box<dyn Camera> + Send + Sync>;
+static CAMERA_WRAPS: Mutex<Option<HashMap<PathBuf, CameraWrap>>> = Mutex::new(None);
+
+/// The simulated camera this engine opens is wrapped by `wrap` (a test that needs a camera that misbehaves).
+pub(crate) fn wrap_camera(dir: PathBuf, wrap: impl Fn(Box<dyn Camera>) -> Box<dyn Camera> + Send + Sync + 'static) {
+    CAMERA_WRAPS.lock().unwrap().get_or_insert_with(HashMap::new).insert(dir, Arc::new(wrap));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -343,7 +357,7 @@ const HOST_NESTED: &[(&str, &str)] = &[
     ("camera", "usb"), ("capture", "ram_available_mb"), ("capture", "buffer_mb"), ("capture", "buffer_capacity"), ("capture", "buffer_queued"),
     ("capture", "disk_mb_s"), ("capture", "drive_link_mbps"), ("capture", "drive_mb_s"), ("capture", "direct_io"), ("capture", "dropped"),
     ("optics", "measured_radius_px"), ("optics", "measured_scale_arcsec_px"), ("optics", "measured_source"), ("optics", "suggested_effective_focal_mm"), ("optics", "suggested_multiplier"), ("optics", "setup"),
-    ("mount", "site_time"), ("mount", "slewing"), ("mount", "info"), ("mount", "link"), ("mount", "link_up"),
+    ("after_burst", "guiding_priority"), ("mount", "site_time"), ("mount", "slewing"), ("mount", "info"), ("mount", "link"), ("mount", "link_up"),
 ];
 
 pub(super) fn host_free(v: &mut Value) {
@@ -468,8 +482,13 @@ impl Scn {
     /// Starts an engine of its own (its own data folder) and takes its turn on the CPU (`real_time_turn`).
     pub async fn start(name: &'static str) -> Scn { Scn::start_with(name, |_| {}).await }
 
+    /// As `start`, with the camera on its own thread or on the engine thread, whatever the environment says.
+    pub async fn start_in_mode(name: &'static str, camera_thread: bool) -> Scn { Scn::start_with_mode(name, |_| {}, camera_thread).await }
+
     /// The same, with something put in the data folder before the engine starts (a motion-intent record a killed process left, say).
-    pub async fn start_with(name: &'static str, prepare: impl FnOnce(&Path)) -> Scn {
+    pub async fn start_with(name: &'static str, prepare: impl FnOnce(&Path)) -> Scn { Scn::start_with_mode(name, prepare, camera_thread_from_env()).await }
+
+    pub async fn start_with_mode(name: &'static str, prepare: impl FnOnce(&Path), camera_thread: bool) -> Scn {
         let turn = crate::engine::real_time_turn().await;
         let dir = std::env::temp_dir().join(format!("skyctl-scenario-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -481,7 +500,7 @@ impl Scn {
         let frames = Arc::new(FrameLedger::default());
         ledger::register(storage.dir(), frames.clone());
         let sky = SimSky::new();
-        let (h, _jh) = spawn_with_sky(storage.clone(), Arc::new(AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky.clone());
+        let (h, _jh) = spawn_with_camera_thread(storage.clone(), Arc::new(AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky.clone(), camera_thread);
         Scn { name, h, sky, dir, storage, mount: Arc::new(Ledger::default()), camera, switches: Arc::new(MountSwitches::default()), checkpoints: Vec::new(), scrub_flip_outcome: false, drop_status: Vec::new(), frames, frames_only: false, _turn: turn }
     }
 
@@ -508,6 +527,12 @@ impl Scn {
         let driver = format!("scenario-mount-{}", self.name); // no process id: the status shows this name
         crate::stopwatch::test_support::put(&driver, Box::new(RecMount { inner, ledger: self.mount.clone(), switches: self.switches.clone() }));
         self.ok(Command::ConnectMount { driver, device: None }).await;
+    }
+
+    /// Puts a simulated mount where the engine's auto-reconnect finds it again (same driver name as `connect_sim_mount`), without connecting it.
+    pub fn offer_sim_mount_again(&self) {
+        let inner: Box<dyn Mount> = Box::new(skyctl_mount::simulator::SimMount::new(self.sky.clone()));
+        crate::stopwatch::test_support::put(&format!("scenario-mount-{}", self.name), Box::new(RecMount { inner, ledger: self.mount.clone(), switches: self.switches.clone() }));
     }
 
     /// Waits for the first picture of the camera (its size is known when it opens, before any picture exists).

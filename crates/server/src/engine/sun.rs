@@ -40,6 +40,9 @@ pub(super) fn picture_is_dark_at(settled: bool, reference: f64, mean: f64, was_d
 
 /// The smallest believable step of the one model of where the target is, in pixels: nothing for the Sun and the Moon (their gates
 /// scale with a radius of hundreds of pixels), a floor for a planet a few tens of pixels across that the seeing moves by several.
+/// How far the Moon's radius may be from the optics' (a fraction), as for the Sun eclipse's disc (#736).
+pub(super) const MOON_RADIUS_TOLERANCE: f64 = 0.05;
+
 pub(super) fn detect_target(profile: Profile, frame: &Frame, hint: Option<f64>, prev: Option<&SunLocation>) -> Option<SunLocation> {
     match profile {
         Profile::Other => None,
@@ -116,6 +119,9 @@ impl Engine {
         let mode = t.mode();
         let anchor = mode == "anchor";
         let dims = (frame.width, frame.height);
+        // a pulse ends only when the guider is told the time: a frame the tracker cannot read must still tell it, or the mount runs on for as long as
+        // the tracker fails (2 s before it says lost, 3 s after an exposure change: 20 px in the simulated eclipse)
+        if res.is_err() && matches!(self.guide.state, GuideState::Guiding(_)) { self.step_guide(now, GuideInput::Tick); }
         match res {
             Err(_) if settling && !self.sun.lost => {
                 if !anchor && !dark { let d = detector.or_else(|| detect_target(profile, frame, hint, prev.as_ref())); self.feed_sun_model(d, now, dims); }
@@ -268,6 +274,8 @@ impl Engine {
         // is across the Sun
         if self.out.status.occluder.is_some() { self.sun.radius_samples.clear(); return; }
         match sun {
+            // the Moon's free fit of a short arc can drift far from the optics (6607 px against 4950, 2026-12-17): not learned
+            Some(s) if s.partial && s.radius_from_optics == Some(false) && self.profile == Profile::Moon && !self.moon_radius_plausible(s.radius) => {}
             Some(s) if s.partial && s.radius_from_optics == Some(false) => {
                 self.sun.radius_agree = 0;
                 self.sun.radius_samples.push_back(s.radius);
@@ -293,8 +301,20 @@ impl Engine {
         }
     }
 
-    /// The radius to expect: measured from the data if the optics' value turned out wrong, else the optics'.
+    /// The radius to expect: measured from the data if the optics' value turned out wrong, else the whole disc the tracker was started on (an eclipse
+    /// fit has only an arc, and cannot tell the radius itself), else the optics'.
     pub(super) fn radius_hint(&self) -> Option<f64> {
-        self.sun.measured_radius.or(self.sun.expected_radius)
+        let measured = if self.profile == Profile::Moon { self.moon_measured_radius() } else { self.sun.measured_radius };
+        measured.or(self.sun.disc_radius.filter(|_| self.sun.tracker.is_some())).or(self.sun.expected_radius)
+    }
+
+    /// A radius the Moon may have: within `MOON_RADIUS_TOLERANCE` of the optics' (any, when the optics give none).
+    pub(super) fn moon_radius_plausible(&self, r: f64) -> bool {
+        self.sun.expected_radius.map_or(true, |e| (r / e - 1.0).abs() <= MOON_RADIUS_TOLERANCE)
+    }
+
+    /// The radius measured from the data, for the Moon only when it is near the optics' radius.
+    pub(super) fn moon_measured_radius(&self) -> Option<f64> {
+        self.sun.measured_radius.filter(|r| self.moon_radius_plausible(*r))
     }
 }

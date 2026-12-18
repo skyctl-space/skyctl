@@ -9,6 +9,7 @@ const P: Record<IconName, JSX.Element> = {
   drive: <><rect x="3" y="8" width="14" height="7" rx="2" /><path d="M3 11.5h14M14 13.2h.01" /></>,
   power: <><path d="M10 3v6" /><path d="M5.6 6a6 6 0 1 0 8.8 0" /></>,
   sliders: <><path d="M4 6h12M4 10h12M4 14h12" /><circle cx="7" cy="6" r="1.6" fill="var(--bg)" /><circle cx="13" cy="10" r="1.6" fill="var(--bg)" /><circle cx="8" cy="14" r="1.6" fill="var(--bg)" /></>,
+  sky: <><circle cx="10" cy="10" r="7" /><path d="M10 5.2l1.1 2.9 3 .2-2.3 1.9.8 3-2.6-1.7-2.6 1.7.8-3-2.3-1.9 3-.2z" /></>,
   help: <><circle cx="10" cy="10" r="7" /><path d="M8 8a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.5M10 14h.01" /></>,
 }
 

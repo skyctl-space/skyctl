@@ -1,0 +1,23 @@
+import { useSyncExternalStore } from 'react'
+import type { PanelSpec, PlaceId } from './types'
+
+/** The panel registry: the only way a panel gets into the shell. A second registration with the same id replaces the first (as Settings sections do). */
+const panels = new Map<string, PanelSpec>()
+const toolbars = new Map<PlaceId, string[]>()
+const listeners = new Set<() => void>()
+let version = 0
+const bump = () => { version++; listeners.forEach((f) => f()) }
+
+export function registerPanel(p: PanelSpec): void { panels.set(p.id, p); bump() }
+/** The 44 px row at the top of a workspace (C.10 item 6): the items are message keys; a placeholder toolbar has no behaviour yet. */
+export function registerToolbar(workspace: PlaceId, items: string[]): void { toolbars.set(workspace, items); bump() }
+export const toolbarFor = (w: PlaceId): string[] => toolbars.get(w) ?? []
+export const panelById = (id: string): PanelSpec | undefined => panels.get(id)
+export const allPanels = (): PanelSpec[] => [...panels.values()]
+export function panelsIn(workspace: PlaceId): PanelSpec[] {
+  const at = (p: PanelSpec) => p.workspaces.find((w) => w.workspace === workspace)
+  return allPanels().filter(at).sort((a, b) => at(a)!.order - at(b)!.order)
+}
+export function useRegistry(): number {
+  return useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f) } }, () => version)
+}
