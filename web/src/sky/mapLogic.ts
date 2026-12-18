@@ -64,16 +64,25 @@ export function suggestion(pick: { host_id?: string | null } | null | undefined)
 }
 
 const SIZE: Record<string, number> = { sun: 0.53, moon: 0.52 }
-export interface MapBody { id: number; name: string; kind: 'sun' | 'moon' | 'planet'; ra_deg: number; dec_deg: number; size_deg: number }
+/** What the component draws a body's picture with: its picture, the lit fraction and the bright limb's angle. */
+export interface BodyLook { image?: string; phase?: number; limb_deg?: number }
+const PICTURES = ['moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune']
+export interface MapBody { id: number; name: string; kind: 'sun' | 'moon' | 'planet'; ra_deg: number; dec_deg: number; size_deg: number; image?: string; phase?: number; limb_deg?: number }
 /** The Sun, Moon and planets the box computed (`status.sky_sun`, `status.sky_targets`): the one model, the browser computes none of them. */
-export function bodiesFrom(status: Pick<Status, 'sky_sun' | 'sky_targets'> | null | undefined, sunName: string): MapBody[] {
+export function bodiesFrom(status: Pick<Status, 'sky_sun' | 'sky_targets'> | null | undefined, sunName: string, looks?: Record<string, BodyLook>): MapBody[] {
   const out: MapBody[] = []
   let n = 1
   const s = status?.sky_sun
   if (s && Number.isFinite(s.ra_hours) && Number.isFinite(s.dec_deg)) out.push({ id: n++, name: sunName, kind: 'sun', ra_deg: s.ra_hours * 15, dec_deg: s.dec_deg, size_deg: SIZE.sun })
   for (const b of status?.sky_targets ?? []) {
     if (!Number.isFinite(b.ra_hours) || !Number.isFinite(b.dec_deg)) continue
-    out.push({ id: n++, name: b.name, kind: b.id === 'moon' ? 'moon' : 'planet', ra_deg: b.ra_hours * 15, dec_deg: b.dec_deg, size_deg: SIZE[b.id] ?? 0.006 })
+    // the position and the size are the box's; the picture is named by the body's id, the phase and limb angle come from the component's own tables (`looks`)
+    const look = looks?.[b.id]
+    const body: MapBody = { id: n++, name: b.name, kind: b.id === 'moon' ? 'moon' : 'planet', ra_deg: b.ra_hours * 15, dec_deg: b.dec_deg, size_deg: SIZE[b.id] ?? 0.006 }
+    if (PICTURES.includes(b.id)) body.image = b.id
+    if (look && Number.isFinite(look.phase)) body.phase = look.phase
+    if (look && Number.isFinite(look.limb_deg)) body.limb_deg = look.limb_deg
+    out.push(body)
   }
   return out.slice(0, 100)
 }

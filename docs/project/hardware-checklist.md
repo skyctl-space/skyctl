@@ -345,7 +345,16 @@ The commands are from ZWO's protocol V2.1 and INDIGO's `mount_asi`; none has bee
 
 - [ ] Save the site, sync or confirm the pointing, move to a safe place, `PUT /api/mount/park-position`; move away; `POST /api/mount/park` (both `{"confirm":true}`). Pass: the mount arrives where the position was set (measure the difference), tracking really stops (watch for 10 minutes), `status.mount.park` is `parked`, moves are refused, still parked after a service restart. Then STOP in the middle of a second park. On a Sky-Watcher note that a power cycle moves its zero: the box park is only as good as that.
 
-### 12. Polar alignment from plate solves (2026-12-17)
+### 12. A plan with several filters (`/api/night/plan`; simulators only)
+
+Run on the simulated camera and wheel (a plan of two filters, a stop, a filter the wheel does not have). Not run on a real wheel.
+
+- [ ] With a real wheel and camera: a plan of three filters, 3 frames each, 2 rounds: the wheel turns before each step, each step has its own folder named `<name>_<filter>`, the FITS `FILTER` card of every frame is the filter of its step, and `status.filter_plan.frames_done` ends at 18.
+- [ ] Stop in the middle of a step: the buffer is written, the frames are kept, `phase` is `stopped`.
+- [ ] A wheel that does not arrive (unplug it between two steps): the plan ends `failed` with the engine's reason and nothing keeps taking frames.
+- [ ] A restart of the server in the middle of a plan: the engine resumes the cut step (ADR 0032), the steps after it are NOT started (the plan is forgotten): write down what the screen shows.
+
+### 13. Polar alignment from plate solves (2026-12-17)
 
 - [ ] On a clear night, with a field that solves (no multiplier, about 26 arcminutes at 1500 mm): Aim tab, Polar alignment. Do the four positions (each *Go there* moves the mount in right ascension only; check it stays on the same declination and does not go past the meridian), then read the error. Pass: the solves keep their star counts, the measurement says an error of the size you expect from a rough alignment, and the signs are right: turn the altitude knob the way the row says and the *Solve again* number falls. Deliberately mis-set the altitude knob by about half a degree first to check the sign on a real mount. Then measure again after the adjustment and compare with a drift measurement (PHD2 or the Sun drift): they should agree within a few arcminutes. Simulators and synthetic geometry only so far (`polar.rs` tests).
 

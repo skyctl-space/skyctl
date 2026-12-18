@@ -359,6 +359,8 @@ Read-only except the snapshot and the switch. See [Debugging and logs](debugging
 
 `home_when_done` (boolean, default false) can be added to `/api/capture/sequence`, `/bursts` and `/lanes`: when the recording finishes by itself the mount is sent home (guiding stops first). `status.capture.eta_s` is the estimated seconds until the running recording ends (null when it runs until stopped).
 
+**A plan with several filters** (`POST /api/night/plan`, simulators only so far): `{"name"?, "steps": [{"filter"?, "frames", "exposure_s"?, "gain"?}], "rounds"?, "format"?, "on_full"?, "home_when_done"?}`, at most 12 steps, 100 rounds, 100000 frames a step, an exposure up to 3600 s; `format` is `fits` unless said. The server sends the engine its own sequence command once per step (so every rule above holds: the wheel is read back before the first frame, one folder per step named `<name>_<filter>`), `rounds` times over (L R G B, L R G B: a cloud then costs every filter a little). It answers at once with `{steps_total, frames_total, rounds}`; the progress is `status.filter_plan` (`phase` `running`, `done`, `stopped` or `failed`, `message` with its key, `step`, `steps_total`, `round`, `filter`, `frames_done`, `frames_total`) and `GET /api/night/plan` returns the same object. `409` while a plan or a recording runs. `POST /api/night/plan/stop` ends the plan and the step it is in (the frames already taken are kept). A restart of the server forgets the plan: the engine resumes the step that was cut off ([ADR 0032](../adr/0032-persistent-sequences.md)) and the steps after it are not started.
+
 ## Stacking
 
 The stacker (`skyctl-stack`, see [Stacking](../guide/stacking.md)) is a separate program; these endpoints read its files and edit its settings.
