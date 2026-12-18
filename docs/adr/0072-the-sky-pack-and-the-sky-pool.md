@@ -24,6 +24,8 @@ each in its own file with its licence text.
    bump: a pull request that names the skyview commit, as for the SDK libraries. At first only what the server reads was pinned; with the map (I6) every file the
    pack's own manifest lists is pinned (the constellation lines, which the map cannot start without, and the all-sky pictures; about 15 MB in all), and
    the fetch script refuses a pack that lists a file the manifest does not. The star files and the DSS2 picture file are for non-commercial use (NOTICE.md).
+   The files are fetched from the pack archive of a skyview release (`release`, `base_url` and `archive` in the manifest, the archive pinned too), not from the
+   demo site: a deploy of the site must not be able to break this package's build (2026-12-17).
 2. **The package carries it.** `scripts/build-deb.sh` stages the folder and the `.deb` installs it in `/opt/skyctl/sky/pack/` with the licence texts. A pull
    request may build without it when its source cannot be reached (`SKYCTL_SKY_PACK_OPTIONAL`, set by CI for pull requests only, and the package then holds a
    `NOT-BUNDLED.txt`); main and tags must have it. The install test in clean containers checks that the installed app finds M 31.
