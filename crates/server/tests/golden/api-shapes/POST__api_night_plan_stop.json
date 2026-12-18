@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/night/plan/stop with a body of keys []",
+  "route": "POST /api/night/plan/stop",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 409
+}

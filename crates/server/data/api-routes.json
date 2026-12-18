@@ -1524,5 +1524,26 @@
   "tag": "settings",
   "summary": "Import a list from CSV or JSON as a new list (with a dry run).",
   "description": "Body at most 1 MiB, `Content-Type: text/csv` (`415` otherwise, or `application/json`, our own export). Query `dry_run=true` returns what would be created and saves nothing; `create_objects=true` lets rows the catalogue does not know (with a position) become objects of the person's own (else they are listed in `skipped`); `ra_unit=hours|degrees` for a bare decimal right ascension; `name` for the list. It always makes a NEW list with new ids and never overwrites. CSV: the first row is the header (`name`, `id`/`catalogue entry`, `ra`, `dec`, `type`, `magnitude`, `note`, `size_arcmin`; other columns are dropped and counted; a column twice is refused); the unit of the right ascension comes from the header (`ra_deg`, `ra_hours`), a bare `ra` in sexagesimal text is hours, a bare decimal is ambiguous and is refused until `ra_unit` says (`ra_unit.needed` in the dry run, with the range). A row whose id or name is a catalogue designation takes the catalogue's own object; the coordinates in the file are ignored. Answer: `{dry_run, format, pack, rows, list, counts, errors: [{row, key, params, text}], skipped, duplicates, ra_unit, preview}` (a commit is `201` `{list, objects, report, dropped}` with the list's `ETag`). `400` with a key for a file that is not UTF-8, has a NUL byte, an open quote, a duplicate header or a newer version; `413` over 1 MiB or 5,000 rows; `429` when the pool is busy or over the write limit; `503` while a recording runs. It never moves the mount (R5)."
+ },
+ {
+  "method": "POST",
+  "path": "/api/night/plan",
+  "tag": "session",
+  "summary": "Starts a plan: several filters in turn, N frames each, one folder per step.",
+  "description": "Body `{name?, steps: [{filter?, frames, exposure_s?, gain?}], rounds?, format?, on_full?, home_when_done?}` (at most 12 steps, 100 rounds, 100000 frames a step, an exposure up to 3600 s). The steps are taken one after the other through the engine's own sequence command (the wheel is read back before the first frame; the format is `fits` unless said), `rounds` times (L R G B, L R G B: a cloud then costs every filter a little). A folder per step is named `<name>_<filter>`. Answers at once with `{steps_total, frames_total, rounds}`; the progress is `status.filter_plan` (`phase` running, done, stopped or failed; `step`, `filter`, `frames_done`, `frames_total`). `409` while a plan or a recording runs. A restart of the server forgets the plan: the engine resumes the step that was cut off and the next ones are not started."
+ },
+ {
+  "method": "GET",
+  "path": "/api/night/plan",
+  "tag": "read",
+  "summary": "The filter plan as the status carries it (null before the first).",
+  "description": "The same object as `status.filter_plan`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/night/plan/stop",
+  "tag": "session",
+  "summary": "Ends the filter plan and the step it is in; the frames taken are kept.",
+  "description": "`409` when no plan runs. The step in progress is stopped like a recording (`POST /api/capture/stop`): the buffer is written out first."
  }
 ]

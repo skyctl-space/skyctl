@@ -31,6 +31,8 @@ With a [filter wheel](camera.md#filter-wheel-and-flat-cover) connected, the **Wh
 
 The filter is in the FITS `FILTER` card, in the notes beside each file and in the file name after the time (`seq_100901_Ha.ser`, `lane-corona1/corona1_Ha_c001.ser`); a stack's name carries it too. A sequence that is resumed after a camera drop or a restart turns the wheel back to its filter first.
 
+On the deep-sky screen (`SKYCTL_DEEPSKY=1`), the Target form's **Add a filter** takes several filters in turn: the first is the Filter and Frames fields, each added filter has its own frames and seconds, and *Rounds* repeats the whole list (L R G B, L R G B), so a cloud costs every filter a little instead of the last one everything. Each step is its own folder, `<name>_<filter>`. Abort in Run state ends the plan and the step it is in; the frames already taken are kept. Not run on a real wheel yet.
+
 For both lane kinds your exposure and gain are restored at the end, and the frames right after each exposure change are discarded. The file manager shows these sessions as their own kinds, with a per-lane list and a filter.
 
 **Stills** (below the form; *Snap* is the button): a single frame as PNG, and the prominence pair, a disc PNG, a long-exposure PNG and a composite for a quick look. Judge the exposure first with the [Prominence view](screen.md#prominence-view). For data you will process, use the + Prominence recording instead.
