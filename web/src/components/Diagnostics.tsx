@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, Switch, useAction } from './ui'
+import { InlineConfirm } from './InlineConfirm'
 import { t, rich } from '../i18n'
 
 type Diag = {
@@ -17,7 +18,9 @@ const kb = (b: number) => (b >= 1e6 ? t('diagnostics.b_mb', { b: (b / 1e6).toFix
 const madeAt = (n: string) => n.replace(/^skyctl-diag-/, '').replace(/\.tgz$/, '').replace('_', ' ').replace(/(\d\d)(\d\d)(\d\d)$/, '$1:$2')
 
 /** One button that makes the file we ask for when something does not work, and one that downloads it: no terminal needed. */
-export function Diagnostics({ status }: { status: Status | null }) {
+/** `ask`: making the file is confirmed in place first (the deep-sky screen: the route is tagged as one that moves). */
+export function Diagnostics({ status, ask }: { status: Status | null; ask?: boolean }) {
+  const [pending, setPending] = useState(false)
   const [d, setD] = useState<Diag | null>(null)
   const [cameraTest, setCameraTest] = useState(true)
   const [waiting, setWaiting] = useState(false) // the app is stopped for the camera test and comes back by itself
@@ -59,7 +62,9 @@ export function Diagnostics({ status }: { status: Status | null }) {
       <Switch label={t('diagnostics.also_test_the_cameras')} checked={cameraTest && !recording} disabled={recording || running} onChange={setCameraTest}
         hint={t('diagnostics.the_app_stops_for_about')} />
       {recording && <p className="hint-text">{t('diagnostics.a_recording_is_running_so')}</p>}
-      <button type="button" className="primary wide" disabled={busy || running} onClick={make}>{running ? t('diagnostics.making_the_file') : t('diagnostics.make_the_diagnostic_file')}</button>
+      {pending ? (
+        <InlineConfirm label={t('confirm.diag_label')} action={t('confirm.diag_do')} text={t('confirm.diag_text')} onCancel={() => setPending(false)} onConfirm={() => { setPending(false); void make() }} />
+      ) : <button type="button" className="primary wide" disabled={busy || running} onClick={() => (ask ? setPending(true) : void make())}>{running ? t('diagnostics.making_the_file') : t('diagnostics.make_the_diagnostic_file')}</button>}
       {running && <p className="hint-text" role="status">{waiting ? t('diagnostics.the_app_is_restarting_after') : (p?.step ? t('diagnostics.working_step', { step: p.step }) : t('diagnostics.starting'))}</p>}
       {p?.state === 'failed' && !running && <p className="hint-text" role="alert">{t('diagnostics.failed_try_again', { reason: p.error ?? t('diagnostics.unknown_reason') })}</p>}
       {d?.file && !running && (

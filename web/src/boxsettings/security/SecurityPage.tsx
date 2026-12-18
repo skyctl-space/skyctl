@@ -250,7 +250,7 @@ function Tokens({ admin, open }: { admin: boolean; open: boolean }) {
 }
 
 /** The security log: who signed in, who failed, who changed what (the last 50 records, newest first). */
-function AuditLog({ admin }: { admin: boolean }) {
+export function AuditLog({ admin }: { admin: boolean }) {
   const [open, setOpen] = useState(false)
   const [events, setEvents] = useState<AuditEvent[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
