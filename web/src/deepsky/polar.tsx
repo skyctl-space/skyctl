@@ -12,5 +12,5 @@ export const polar: Partial<PanelSpec> = {
     { id: 'goto', route: 'POST /api/mount/goto', tag: 'moves', confirm: 'inline' },
   ],
   summary: (c) => ({ text: { key: !c.status?.mount ? 'polaralign.connect_the_mount' : !c.status.camera ? 'polaralign.open_the_camera' : !c.status.solver?.ready ? 'polaralign.solver_not_ready' : 'polaralign.summary_idle' } }),
-  render: (c) => c.status ? <PolarAlign status={c.status} startOpen /> : null,
+  render: (c) => c.status ? <PolarAlign status={c.status} bare /> : null,
 }

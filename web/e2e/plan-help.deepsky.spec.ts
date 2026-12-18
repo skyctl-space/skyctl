@@ -183,12 +183,17 @@ test('autofocus on stars asks first and ends with No stars on the simulator, whi
   expect((await status(page)).star_focus.phase).toBe('failed')
 })
 
-test('Polar alignment is a deep-sky panel: it opens, and says why it is greyed without the solver', async ({ page }) => {
+test('Polar alignment is a deep-sky panel: it opens and says why it is greyed without a mount', async ({ page }) => {
+  await page.routeWebSocket(/\/api\/ws/, (ws) => {
+    const server = ws.connectToServer()
+    server.onMessage((m) => { try { const s = JSON.parse(String(m)); s.mount = null; ws.send(JSON.stringify(s)) } catch { ws.send(m) } })
+    ws.onMessage((m) => server.send(m))
+  })
+  await page.goto('/')
   await page.getByTestId('ds-nav-equipment').click()
   const body = panel(page, 'polar')
   await body.scrollIntoViewIfNeeded()
   if (!(await body.getByTestId('polar-panel').isVisible())) await body.getByRole('button').first().click()
-  await expect(body.getByTestId('polar-panel')).toBeVisible()
-  const why = body.locator('#why-polar')
-  if ((await why.count()) > 0) await expect(body.getByRole('button', { name: /^Expose done: solve and keep position/ })).toBeDisabled()
+  await expect(body.locator('#why-polar')).toContainText('Connect the mount first')
+  await expect(body.getByRole('button', { name: /^Expose done: solve and keep position/ })).toBeDisabled()
 })
