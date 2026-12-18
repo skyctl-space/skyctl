@@ -12,6 +12,7 @@ cargo build --release -p skyctl-server
 cd web && npm ci && npm run build                 # type-check + production build
 PLAYWRIGHT_BROWSERS_PATH=<dir> npx playwright test   # about 120 test definitions, each run on a phone and a desktop viewport (about 320 runs), against the simulators (needs the release server built above)
 scripts/smoke.sh ./target/release/skyctl-server ./data-smoke
+scripts/local-ci.sh                                # everything CI would run for this branch, in parallel on this machine (docs: development.md, "Run all of CI before you push"); push when it is green
 scripts/sim/<scenario>.sh                         # multi-step scenarios on the simulators, see scripts/sim/README.md
 ```
 

@@ -92,6 +92,24 @@ Disk and load: the script refuses to start when the VM has less than 6 GB free (
 
 It is not CI: the container is arm64 (CI is amd64) and its fonts and browser build differ, so a pixel or text-width test can fail only here (or only in CI); a failure that shows in both is real, and CI stays the gate.
 
+### Run all of CI before you push
+
+`scripts/local-ci.sh` runs on the Mac what CI would start for the branch, side by side, so that a pull request goes to CI only when everything is already green and a failure is iterated on here, not by respinning CI for minutes. It reads the diff against `origin/main` (the merge base, plus uncommitted and new files) through `scripts/ci-scope.sh`, exactly as the job *Which checks are needed* does, and runs only those lanes: a documents-only change runs the docs checks only.
+
+```sh
+scripts/local-ci.sh                          # the lanes this diff needs, three host lanes at a time, the browser tests in Colima beside them
+scripts/local-ci.sh --list                   # only say which lanes
+scripts/local-ci.sh --only rust              # one lane (repeat --only); --skip fmt --skip clippy leaves a lane out
+scripts/local-ci.sh --rerun-failed           # only what failed last time; the browser tests: only the failed spec files
+scripts/local-ci.sh --shards 1,3 --watch-ci 812   # two browser shards, and the checks of pull request 812 shown while it runs
+```
+
+Lanes: `docs` (the docs job: guide pages, translations, HTML sinks, time format, theme contrast, the old name, the script tests), `licences`, `rust` and `scen` (CI's two unit-test jobs: everything else plus the QHY tests, and the engine scenarios; a pull request skips the slow scenarios as CI does), `web` (`npm ci`, type-check, build, lint), `smoke`, `pw` (the browser shards, each in its own container through `scripts/local-playwright.sh`, side by side), and `slow` (only with `--slow`: what a push to main adds, the eclipse simulations). `--lint` adds `fmt` and `clippy`, which CI does not run and main does not pass today. `smoke` and `pw` wait for `web`. Each lane writes its own log (`<main checkout>/.local/local-ci/logs/<time>/<lane>.log`, a `pw-shard-N.log` each), the terminal shows one line when a lane starts or ends (and the last line of every running lane every 20 seconds), and the end is a table of pass, fail or flaky with the time of each lane in seconds and its share of the wall clock (where the time goes), and the exit status. A lane that passed only on a retry shows as `flaky`: fix it, as in the rules above. The state of the last run (which lanes failed, which spec files) is kept per branch for `--rerun-failed`. `scripts/local-ci.sh --ci-risks` prints which CI lanes could run less often (only on main, or nightly) and what each one catches: a list for the owner to decide, nothing in `ci.yml` follows from it.
+
+Timing on an Apple-silicon Mac with 10 cores and a 4-CPU Colima (2026-12-18, a cold build the first time): docs 50 s, web 25 s, smoke 1.5 min, rust 6 to 9 min, scen 9 to 10 min, the browser shards about 15 minutes for two side by side (about 14 minutes each when run alone, in turn), so a full run of a change that touches Rust and the web is about 25 to 30 minutes with all four shards, and a web-only one about 20. Do not expect it to beat a free CI; it is for iterating on one lane (`--only`, `--rerun-failed`) while the rest finish, and for not spending CI runs on what a local run would have caught.
+
+Everything it writes (the cargo target, the npm cache, the browser-test caches and reports, the logs) goes under `<main checkout>/.local` (`SKYCTL_LOCAL_DIR`), and `CARGO_TARGET_DIR` is honoured. If Colima is stopped it is started (`COLIMA_HOME` defaults to `.local/colima-home`); it is never stopped. Not reproducible here: the arm64 and amd64 package builds and the install tests in the Debian and Ubuntu containers, and the merge queue; the script says so when the diff needs them. On macOS the test `skyapi::tests::fifty_clients_asking_the_sky_do_not_delay_the_engine_or_the_frames` fails (a recording answers 503 to more requests than it expects) and passes on Linux CI, so the `rust` lane skips it there and says so. `scripts/test-local-ci.sh` holds its sample cases.
+
 ### Moving code out of the engine (the split of `engine.rs`, ADR 0068)
 
 The split is done by moves first (no line of code changes), then by seams. Three tools, all in `scripts/`, tested by `python3 scripts/test_refactor_tools.py` (a step of the docs checks in CI):

@@ -87,16 +87,17 @@ say "VM disk free: ${FREE:-unknown} GB"
 if [ -z "$SERVER" ]; then
   key="$( { git ls-tree -r HEAD -- crates Cargo.toml Cargo.lock docs web/public/devices; git diff HEAD -- crates Cargo.toml Cargo.lock docs web/public/devices; } | shasum -a 256 | cut -c1-16)"
   SERVER="$CACHE/server/$key/skyctl-server"
-  if [ -x "$SERVER" ]; then
+  if [ -x "$SERVER" ] && [ -x "$(dirname "$SERVER")/skyctl-stack" ]; then
     say "server: cached build $key"
   else
     [ "$NOBUILD" = 0 ] || die "no cached server for this tree ($key) and --no-build: pass --server PATH"
     TARGET=aarch64-unknown-linux-gnu
     TDIR="${SKYCTL_PW_TARGET_DIR:-${CARGO_TARGET_DIR:-$ROOT/target}}"
     say "server: building for linux arm64 (cargo zigbuild; target dir $TDIR)"
-    CARGO_TARGET_DIR="$TDIR" nice -n 10 cargo zigbuild --release -p skyctl-server --target "$TARGET.2.35"
+    CARGO_TARGET_DIR="$TDIR" nice -n 10 cargo zigbuild --release -p skyctl-server -p skyctl-stack --target "$TARGET.2.35"
     mkdir -p "$(dirname "$SERVER")"
     cp "$TDIR/$TARGET/release/skyctl-server" "$SERVER"
+    cp "$TDIR/$TARGET/release/skyctl-stack" "$(dirname "$SERVER")/skyctl-stack" # the stacker, which the stacking specs run
     # keep the three newest builds
     ls -1t "$CACHE/server" | tail -n +4 | while read -r old; do rm -rf "${CACHE:?}/server/$old"; done
   fi
@@ -144,6 +145,7 @@ tar -xf /in.tar -C /work/repo
 mkdir -p /work/repo/target/release
 mv /work/repo/.skyctl-pw/skyctl-server /work/repo/target/release/skyctl-server
 chmod +x /work/repo/target/release/skyctl-server
+[ -f /work/repo/.skyctl-pw/skyctl-stack ] && mv /work/repo/.skyctl-pw/skyctl-stack /work/repo/target/release/skyctl-stack && chmod +x /work/repo/target/release/skyctl-stack
 if [ ! -f /nm/.ok ]; then
   echo "== npm ci (first run for this package-lock.json; cached afterwards)"
   rm -rf /nm/pkg; mkdir -p /nm/pkg
@@ -184,6 +186,7 @@ INNER
 mkdir -p "$WORK/stage/.skyctl-pw"
 mv "$WORK/stage/inner.sh" "$WORK/stage/.skyctl-pw/inner.sh"
 cp "$SERVER" "$WORK/stage/.skyctl-pw/skyctl-server"
+[ -x "$(dirname "$SERVER")/skyctl-stack" ] && cp "$(dirname "$SERVER")/skyctl-stack" "$WORK/stage/.skyctl-pw/skyctl-stack"
 export COPYFILE_DISABLE=1 # no macOS extended attributes in the tar (the container would warn about each)
 tar --no-xattrs -cf "$WORK/in.tar" -C "$ROOT" -T "$WORK/files.lst"
 tar --no-xattrs -rf "$WORK/in.tar" -C "$WORK/stage" .skyctl-pw
