@@ -49,14 +49,34 @@ pub enum TrackingRate {
     Lunar,
 }
 
-/// Park state as reported by the mount itself. Read-only information: SkyCtl does not park or unpark (on ZWO
-/// mounts that is a different thing from going home); it only knows that a parked mount refuses to move.
+/// Park state: as the mount reports it, or, for a mount with no park of its own, as the box keeps it (`status.mount.park_info.kind`). Park is not
+/// Home (ADR 0074): a parked mount does not track and refuses moves until it is unparked.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ParkState {
     Unparked,
     Parking,
     Parked,
+}
+
+/// A mount's own park (`Mount::native_park`). A mount without one is parked by the box (a Go to the position it keeps, then tracking off).
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct NativePark {
+    /// The park is to be started from the home position: the engine sends Home first and `park` once the mount is there.
+    pub starts_from_home: bool,
+}
+
+/// The Go to speed setting of a mount (a multiple of sidereal, 0 is the board's own top speed).
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct GotoSpeed {
+    /// The speed in force now.
+    pub x: f64,
+    /// The driver's default for this board.
+    pub default: f64,
+    /// The cap: a Go to is never asked for more.
+    pub max: f64,
+    /// Whether the driver sends the speed to the board at all (false: the board's command set has no such argument in use here).
+    pub applies: bool,
 }
 
 /// What the mount itself says it is doing. Fields are `None` when the driver cannot tell. The mount can be
@@ -166,9 +186,22 @@ pub trait Mount: Send {
     /// Moves to the home (zero) position. Moves the mount.
     fn go_home(&mut self) -> Result<()> { Err(crate::Error::Unsupported("go home".into())) }
 
+    /// The mount's own park, if it has one. `None`: the box keeps the park position and parks by a Go to (ADR 0074).
+    fn native_park(&self) -> Option<NativePark> { None }
+    /// Moves to the mount's own park position, after which the mount reports itself parked (`state().park`). Moves the mount.
+    fn park(&mut self) -> Result<()> { Err(crate::Error::Unsupported("park".into())) }
+    /// Releases the mount's own parked state. Moves nothing.
+    fn unpark(&mut self) -> Result<()> { Err(crate::Error::Unsupported("unpark".into())) }
+    /// Makes where the mount points now its own park position. Moves nothing.
+    fn set_park_position(&mut self) -> Result<()> { Err(crate::Error::Unsupported("set park position".into())) }
+
     /// The manual slew speeds this mount offers, as multiples of the sidereal rate in ascending order; the UI builds its speed list from this
     /// (mounts differ: a speed one mount has another has not). Empty: the driver does not say.
     fn slew_speeds(&self) -> Vec<f64> { Vec::new() }
+    /// The Go to speed setting of this mount, when it has one (Sky-Watcher): see [`GotoSpeed`]. `None`: the mount sets its own Go to speed.
+    fn goto_speed(&self) -> Option<GotoSpeed> { None }
+    /// Sets the Go to top speed, as a multiple of sidereal (0: the board's own, where the driver allows it). Refused above the driver's cap.
+    fn set_goto_speed(&mut self, _x: f64) -> Result<()> { Err(crate::Error::Unsupported("go to speed".into())) }
     /// Whether `search_home` exists on this mount.
     fn can_search_home(&self) -> bool { false }
     /// Finds the mechanical zero (home) position with the mount's homing sensors and makes it the new zero. Moves the mount, and is not the same

@@ -39,6 +39,8 @@ The page has three things and nothing else:
 
 When the optics in use match no saved setup the dropdown shows **Custom (not saved)** first. If you change the optics or the profile after applying a setup, the dropdown shows *name (modified)* with a small **Revert** link that goes back to the saved values. Nothing is overwritten by itself.
 
+**Forbidden positions (limits).** A train can hit its mount or catch a cable in some positions, and each train does it differently, so a setup can carry limits: the lowest altitude the telescope may point at, and the range of hour angle it may reach (east of the meridian is negative). There is no screen for them yet: they are set through the API (`PUT /api/optics/setups/<name>` with a `limits` object, see the [API reference](../reference/api.md)). A Go to, of the Sun, a planet, a catalogue object or a point, that would end outside them, or whose straight-line way from where the mount is would pass outside them, is refused with the setup's name and the number, and the check before the Go to says the same without moving anything. The slew pad, tracking and guiding are not limited yet, and there is no way past a limit for one Go to: change the setup's limits first.
+
 **The Optical setups dialog** (a full-screen sheet on a phone, a centred panel on a computer; Escape or the close button leaves it and puts you back on Manage...; in the New or Edit form, Escape does nothing while you have typed something, and says so, so that a slip of the key does not lose it: use Save, or Cancel to drop the changes) lists the saved setups with their values and profile and marks the one in use. Each row has:
 
 - **Edit**, which opens the one form below.

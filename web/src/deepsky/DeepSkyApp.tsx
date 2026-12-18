@@ -1,0 +1,91 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useStatus } from '../api'
+import { useSetting } from '../settings'
+import { applyTheme, nextTheme, type Theme } from '../theme'
+import { useStorage } from '../components/Storage'
+import { useSaved } from '../saved'
+import { StatusBar } from '../components/StatusBar'
+import { SettingsShell } from '../boxsettings/SettingsShell'
+import { closeSettings, openSettings } from '../boxsettings/route'
+import { AccessLayer } from '../access/AccessLayer'
+import { closeSky, useSkyRoute } from '../sky/route'
+import { FileManagerScreen } from '../components/FileManager'
+import { DarksFlatsSheet } from '../components/DarksFlats'
+import { useLanguage, t } from '../i18n'
+import { Shell } from '../shell/Shell'
+import { Kit } from '../shell/Kit'
+import { loadDeviceSettings, useDeviceSetting } from '../shell/device'
+import { LAYOUT_KEY, useLayout } from '../shell/layout'
+import { goTo, parseRoute, useHash, type Route } from '../shell/route'
+import { useRegistry } from '../shell/registry'
+import { useScreen } from '../shell/sizeClass'
+import type { PanelCtx, WorkspaceId } from '../shell/types'
+import { useFollowBoxMode } from '../entry'
+import { Wizard } from '../setup/Wizard'
+import { useWizardOpen } from '../setup/state'
+import { registerDeepSkyPanels } from './panels'
+import { GLOVES_KEY, registerDeepSkySettings } from './settings'
+import './deepsky.css'
+
+const SkySheet = lazy(() => import('../sky/SkySheet').then((m) => ({ default: m.SkySheet })))
+
+registerDeepSkyPanels()
+registerDeepSkySettings()
+const loaded = loadDeviceSettings([LAYOUT_KEY, GLOVES_KEY, 'workspace'])
+
+export function DeepSkyApp() {
+  useLanguage()
+  useRegistry()
+  const [ready, setReady] = useState(false)
+  useEffect(() => { void loaded.then(() => setReady(true)) }, [])
+  const { status, connected } = useStatus()
+  const { data: storage } = useStorage()
+  const [saved] = useSaved(status)
+  const [filesOpen, setFilesOpen] = useState(false)
+  const [calOpen, setCalOpen] = useState(false)
+  const [theme, setTheme] = useSetting<Theme>('ui.theme', 'night')
+  useEffect(() => { applyTheme(theme) }, [theme])
+  const [gloves] = useDeviceSetting(GLOVES_KEY, false)
+  const screen = useScreen(gloves)
+  const layout = useLayout(screen.size, screen.orientation)
+  const [lastWs, setLastWs] = useDeviceSetting<WorkspaceId>('workspace', 'monitor')
+  const sky = useSkyRoute()
+  // Settings and the sky are overlays: the route underneath stays
+  const route = parseRoute(useHash())
+  const last = useRef<Route | null>(null)
+  if (route) last.current = route
+  const at: Route = route ?? last.current ?? { at: 'workspace', ws: lastWs }
+  const ws = at.at === 'workspace' ? at.ws : lastWs
+  const atWs = at.at === 'workspace' ? at.ws : null
+  useEffect(() => { if (ready && atWs && atWs !== lastWs) setLastWs(atWs) }, [ready, atWs, lastWs, setLastWs])
+  const wizardOpen = useWizardOpen(status)
+  useFollowBoxMode(status, wizardOpen)
+  if (!ready) return null
+
+  const ctx: Omit<PanelCtx, 'region'> = {
+    status, size: screen.size, orientation: screen.orientation, density: screen.density, phone: screen.size === 'phone',
+    // the box decides what a request may do; the roles of added boxes arrive with pairing
+    role: 'controller', link: { state: connected ? 'live' : 'lost' },
+  }
+  const openFiles = () => { closeSettings(); setFilesOpen(true) }
+  return (
+    <Shell
+      status={status} connected={connected} ctx={ctx} layout={layout} route={at} ws={ws}
+      logo={theme === 'red' ? '/logo-mark-red.svg' : '/logo-mark.svg'}
+      themeLabel={theme === 'day' ? t('app.switch_to_the_night_theme') : theme === 'night' ? t('app.switch_to_the_red_theme') : t('app.switch_to_the_daylight_theme')}
+      onTheme={() => setTheme(nextTheme(theme))}
+      onSettings={(id) => openSettings(id)}
+      kit={<Kit ctx={ctx} panel={at.at === 'kit' ? at.panel : null} />}
+      statusBar={<StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false}
+        onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else if (a.go === 'security' || a.go === 'storage') openSettings(a.go); else openSettings('box') }} />}
+      overlays={<>
+        <AccessLayer status={status} />
+        <Wizard status={status} onTour={() => { /* the guided tour is the solar screen's */ }} onCamera={() => goTo('#/equipment')} />
+        {sky.open && <Suspense fallback={null}><SkySheet status={status} connected={connected} toCamera={() => { closeSky(); goTo('#/monitor') }} toAim={() => { closeSky(); goTo('#/equipment') }} openGuides={() => closeSky()} /></Suspense>}
+        <SettingsShell mode="deepsky" status={status} storage={storage} openFiles={openFiles} />
+        {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
+        {calOpen && <DarksFlatsSheet status={status} onClose={() => setCalOpen(false)} />}
+      </>}
+    />
+  )
+}

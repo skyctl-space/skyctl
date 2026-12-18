@@ -19,7 +19,7 @@ test.describe('the Focus tab', () => {
 
   test('with no focuser the focus assist is there and the focuser section says so', async ({ page }) => {
     await open(page)
-    await expect(page.getByRole('switch', { name: 'Focus assist' })).toBeVisible()
+    await expect(page.getByRole('switch', { name: 'Show the score' })).toBeVisible()
     await expect(page.getByText('No focuser is connected.')).toBeVisible()
     // the focusers found are listed like the cameras: a list, Rescan and one button to connect
     await page.getByRole('button', { name: 'Rescan' }).click()

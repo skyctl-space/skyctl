@@ -47,6 +47,10 @@ pub struct CameraStatus {
     pub saturated_rgb: Option<[f64; 3]>,
     /// How the camera is attached (USB cameras on Linux): the link speed and whether it is slower than the camera can do.
     pub usb: Option<UsbLinkStatus>,
+    /// With the camera thread (the default; `SKYCTL_CAMERA_THREAD=0` switches it off) only: the camera has not answered for this many seconds (it is stuck inside its driver). The rest of
+    /// the app keeps working; absent while the camera answers, and always absent without the camera thread.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stalled_s: Option<f64>,
 }
 
 /// The engine stopped reconnecting a camera that opened but never gave a picture (issue #329). Present until the camera is opened again by hand.
@@ -108,6 +112,24 @@ pub struct PointingOffsetStatus {
     pub old: bool,
 }
 
+/// Where the park position is: hour angle (hours, east negative) and declination (degrees).
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct ParkPosition {
+    pub ha_hours: f64,
+    pub dec_deg: f64,
+}
+
+/// Park on the connected mount.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct ParkStatus {
+    /// `mount`: the mount parks itself. `box`: the box keeps the position, goes there and switches tracking off (and remembers it is parked).
+    pub kind: &'static str,
+    /// Why park cannot be used now: `alt_az` (the mount is in altazimuth mode). None: it can.
+    pub unavailable: Option<&'static str>,
+    /// The park position the box knows: what was set here. None with `kind: "mount"` means the mount's own, unknown to the box; with `"box"`, none is set.
+    pub position: Option<ParkPosition>,
+}
+
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct MountStatus {
     /// Whether the Pi sends its site and time by itself when it connects to a mount whose clock or place is off (setting `auto_sync_site_time`).
@@ -133,6 +155,8 @@ pub struct MountStatus {
     pub slewing: Option<bool>,
     pub at_home: Option<bool>,
     pub park: Option<skyctl_core::ParkState>,
+    /// What park is on this mount (ADR 0074): whose it is, the position the box knows and why it cannot park, if it cannot.
+    pub park_info: ParkStatus,
     pub alt_az: Option<bool>,
     /// `usb` or `ble`, and whether that link is alive (a Bluetooth link can drop; the engine then drops the mount).
     pub link: Option<&'static str>,
@@ -147,6 +171,10 @@ pub struct MountStatus {
     pub power_on_doubt: Option<&'static str>,
     /// The manual slew speeds this mount offers (multiples of sidereal), from the driver: the UI builds its list from them.
     pub slew_speeds: Vec<f64>,
+    /// The Go to top speed setting of a mount that has one (Sky-Watcher, `PUT /api/mount/goto-speed`, issue #678): `x` in force (0 is the board's own),
+    /// the board's `default` and `max`, and whether the driver `applies` it on this board's command set. Absent for a mount that sets its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub goto_speed: Option<skyctl_core::GotoSpeed>,
     /// Whether the driver can search for the mechanical home position (`POST /api/mount/search-home`).
     pub can_search_home: bool,
     /// The driver can sync the mount's pointing model to a known object (the Aim tab's Sync).
@@ -216,6 +244,14 @@ pub struct AfterBurstStatus {
     pub stack_left_s: Option<f64>,
     /// How many frames of the bursts being stacked are not yet done (the sum of their frames); null when nothing is being stacked.
     pub stack_frames: Option<usize>,
+    /// The stacker was asked to give way (guiding frames were late while a burst was flushed or stacked); it lifts by itself.
+    pub stacker_yielding: bool,
+    /// Guiding frames that arrived late (over three times the usual gap, and over a second) while a burst was flushed or stacked, since the program started.
+    pub guide_late_frames: u32,
+    /// The longest such gap, seconds; null when none was late.
+    pub guide_worst_gap_s: Option<f64>,
+    /// The engine and camera threads' priority (raised for guiding) and why a raise was refused.
+    pub guiding_priority: crate::threadprio::GuidingPriority,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -1050,6 +1086,15 @@ pub struct Status {
     pub access: Option<crate::access_http::AccessStatus>,
     /// The newest pairing grant an admin made, while it waits or just ended (`waiting`, `used`, `expired`, `burned`): the page shows "Phone connected". Never the code or the secret. Set by the HTTP side.
     pub pairing: Option<crate::access_http::PairingStatus>,
+    /// The filter plan of the night (`POST /api/night/plan`): the step it is in and how far it is. Set by the HTTP side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub filter_plan: Option<crate::night::PlanStatus>,
+    /// The re-centre loop on a catalogue object (`POST /api/night/recentre`): where it is and the offsets it measured. Set by the HTTP side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recentre: Option<crate::recentre::RecentreStatus>,
+    /// The autofocus on stars (`POST /api/night/autofocus`): the half-flux radius at each position of the sweep, and where it went. Set by the HTTP side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub star_focus: Option<crate::starfocus::StarFocusStatus>,
     /// Set when the camera opened but gave no picture several times in a row and the app stopped reconnecting it (issue #329); cleared by opening the camera by hand.
     pub camera_gave_up: Option<CameraGaveUpStatus>,
     /// Cameras that are plugged in but cannot be used because the maker's library is not installed (or would not load), with what to do about it: said in the status bar instead of a camera that is silently not listed.
@@ -1067,6 +1112,10 @@ pub struct Status {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_params: Option<serde_json::Map<String, serde_json::Value>>,
     pub seq: u64,
+    /// Deep sky is a mode this box offers. Absent otherwise. Set by the HTTP side; not in the published schema until the mode ships.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub deepsky: Option<bool>,
 }
 
 impl Default for Status {
@@ -1129,6 +1178,9 @@ impl Default for Status {
             setup: None,
             access: None,
             pairing: None,
+            filter_plan: None,
+            recentre: None,
+            star_focus: None,
             camera_gave_up: None,
             camera_sdk: vec![],
             toupcam_sdk: crate::sdkcheck::toupcam_info(),
@@ -1137,6 +1189,7 @@ impl Default for Status {
             error_key: None,
             error_params: None,
             seq: 0,
+            deepsky: None,
         }
     }
 }

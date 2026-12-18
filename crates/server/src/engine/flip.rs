@@ -91,6 +91,11 @@ pub(super) const FLIP_RETRY_S: u64 = 120;
 pub(super) const FLIP_ATTEMPTS: u32 = 3;
 
 impl Engine {
+    /// False for a mount known to be at home or parked ([`crate::calstore::side_can_be_judged`]); true when it does not say.
+    pub(super) fn mount_side_can_be_judged(&self) -> bool {
+        self.out.status.mount.as_ref().is_none_or(|m| crate::calstore::side_can_be_judged(m.at_home, matches!(m.park, Some(ParkState::Parked))))
+    }
+
     /// Unattended flip: shortly before the meridian record the pointing and the Sun's place, after it (or as soon as the
     /// mount stops tracking by itself) stop the capture, send the mount to the recorded position and re-centre.
     pub(super) fn step_auto_flip(&mut self) {
@@ -122,7 +127,9 @@ impl Engine {
         }
         // Switched on after the moment to flip, with no position recorded before it: the mount cannot be told which side of the pier it is on
         // (the same sky position reads the same either way), so a flip now could turn a mount that is already flipped back again.
-        if self.flip.auto_pre.is_none() && mins < -self.flip.auto.flip_min && !self.flip.auto_late && !self.flip.auto_done && !just_flipped {
+        // A mount at home or parked is not judged (ADR 0037): its hour angle says nothing about the side, so there is nothing to be late for. It is
+        // judged the moment it leaves, before anything below could record a position.
+        if self.flip.auto_pre.is_none() && mins < -self.flip.auto.flip_min && !self.flip.auto_late && !self.flip.auto_done && !just_flipped && self.mount_side_can_be_judged() {
             self.flip.auto_late = true;
             self.event("auto_flip_late", json!({ "minutes_to_meridian": mins, "flip_min": self.flip.auto.flip_min }));
             log::info!("auto flip: switched on {:.0} min after the meridian with nothing recorded: no flip this crossing", -mins);
@@ -207,6 +214,7 @@ impl Engine {
         let mut retry = false;
         let mut gave_up = false;
         let dec_pier = self.mnt.mount.dec_guide_follows_pier();
+        self.forget_search_radius();
         if let Some(f) = self.flip.state.take() {
             let total = f.started.elapsed().as_secs_f64();
             let turned = f.turned.or(f.centre.map(|c| (c.1, "the picture")));
@@ -309,6 +317,16 @@ impl Engine {
         }
     }
 
+    /// A look of a search can show only a sliver of limb, whose free fit has any radius (341 or 430 px for a 298 px disc). Learned, it stays the radius to
+    /// expect once the search has found the target, and the whole disc is then taken for an occulted one and never fitted again. So what was learned during
+    /// a search is forgotten when it ends; the looks themselves go on using it.
+    pub(super) fn forget_search_radius(&mut self) {
+        let Some(before) = self.flip.radius_before_search.take() else { return };
+        self.sun.measured_radius = before;
+        self.sun.radius_samples.clear();
+        self.sun.radius_agree = 0;
+    }
+
     /// Follows a flip assist: slew, solar tracking back on, then centre the Sun at its pre-flip place.
     pub(super) fn step_flip(&mut self) {
         let dec_pier = self.mnt.mount.dec_guide_follows_pier();
@@ -321,6 +339,7 @@ impl Engine {
         let plan_inputs = self.flip.state.as_ref().filter(|f| f.phase == "settling" && f.search.is_none()).map(|_| self.flip_search_plan());
         let test_level = self.flip.test_level;
         let level_now = test_level.unwrap_or(self.cam.last_mean);
+        let hold_until_sighted = self.flip.test_hold_until_sighted;
         let Some(f) = self.flip.state.as_mut() else { return };
         if f.last_check.elapsed() < Duration::from_secs(1) {
             return;
@@ -379,6 +398,7 @@ impl Engine {
                         if f.searched.is_none() && since.elapsed() >= Duration::from_secs(FLIP_SEARCH_AFTER_S) {
                             let (steps, step_deg, reach_deg) = plan_inputs.unwrap_or_else(|| (Vec::new(), 0.0, 0.0));
                             let n = steps.len();
+                            self.flip.radius_before_search = Some(self.sun.measured_radius);
                             f.searched = Some(json!({ "looks": 0, "of": n, "found": null }));
                             f.search = Some(FlipSearch { steps, i: None, slewing: false, moved: false, since: Instant::now(), seen_since: None, state_errors: 0, started: Instant::now(), dark_since: None, giving_up: None, floor: None, look_max: 0.0, evidence: Vec::new(), sighted: false, step_deg, reach_deg });
                             f.phase = "searching";
@@ -513,7 +533,7 @@ impl Engine {
                     Some(i) => {
                         // waiting at a step: found when the tracker holds the target for a moment, else on to the next step
                         fs.look_max = fs.look_max.max(level_now);
-                        if in_view {
+                        if in_view && (fs.sighted || !hold_until_sighted) {
                             let t = *fs.seen_since.get_or_insert_with(Instant::now);
                             if t.elapsed() >= Duration::from_secs(FLIP_SEARCH_CONFIRM_S) {
                                 let (dra, ddec) = fs.steps[i];
@@ -522,6 +542,7 @@ impl Engine {
                                 f.phase = "settling";
                                 f.slew_done_at = Some(Instant::now() - Duration::from_secs(6)); // already settled
                                 self.event("flip_search_found", json!({ "look": i + 1, "of": n, "dra_deg": dra, "ddec_deg": ddec }));
+                                self.forget_search_radius();
                                 return;
                             }
                         } else {

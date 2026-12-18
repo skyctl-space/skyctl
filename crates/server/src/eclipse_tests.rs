@@ -148,9 +148,26 @@ async fn eclipse_run() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// How close a run came to `assert_held`'s limits, printed pass or fail, so a failure can be read against the passing runs. The outline's error at the
+/// end of totality is the sum of two things: what it was when the guider began to dead reckon (the last fits of a thin crescent), and how far the true
+/// Sun and the carried one moved apart after that (the learned drift against the simulated mount's).
+fn margins(rows: &[Sample]) -> String {
+    let err = |r: &Sample| r.sun.map_or(f64::NAN, |s| dist((s.0, s.1), r.truth));
+    let worst = rows.iter().filter(|r| r.sun.is_some()).max_by(|a, b| err(a).total_cmp(&err(b)));
+    let mut s = worst.map_or("no outline".into(), |r| format!("worst outline error {:.1} px at {:.0} s (progress {:.2})", err(r), r.t, r.progress));
+    // the first stretch of dead reckoning (totality, or the beads)
+    let dead: Vec<&Sample> = rows.iter().skip_while(|r| !r.dead).take_while(|r| r.dead).collect();
+    if let (Some(a), Some(b)) = (dead.first(), dead.last()) {
+        s += &format!("; dead reckoning from {:.0} s to {:.0} s, error {:.1} -> {:.1} px, the Sun moved ({:.1}, {:.1})", a.t, b.t, err(a), err(b), b.truth.0 - a.truth.0, b.truth.1 - a.truth.1);
+        if let (Some(p), Some(q)) = (a.sun, b.sun) { s += &format!(", the outline ({:.1}, {:.1})", q.0 - p.0, q.1 - p.1); }
+    }
+    s
+}
+
 /// What an eclipse must not do to the picture the engine draws and the guider holds: the Sun stays where it is, the guider keeps guiding (on its
 /// learned drift while the Sun is hidden) and never swings, the Moon is drawn where it is, and after the last contact everything is as it was.
 fn assert_held(rows: &[Sample], what: &str) {
+    eprintln!("{what}: {}", margins(rows));
     let first_cover = rows.iter().position(|r| r.progress > 0.0).unwrap();
     for r in rows.iter().filter(|r| r.t > 0.0) {
         // the model's outline and the tracker's position against the true Sun
@@ -533,6 +550,8 @@ async fn a_sync_on_the_middle_of_the_picture_tells_the_mount_where_the_moons_cen
     let e = h.call(Command::MountSync { target: "moon".into(), allow_unsynced_clock: true, centred: true }).await.unwrap_err();
     assert!(e.contains("no camera"), "{e}");
     h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    // the size of the picture is known from the first frame on (a command is served after the frame in hand on one thread, and at once on the camera thread)
+    wait_for(&h, 15.0, "the first picture", |st| st.camera.as_ref().is_some_and(|c| c.width > 0 && c.picture_ready)).await;
     // only the Moon: for the Sun and the planets the detector finds the disc
     let e = h.call(Command::MountSync { target: "sun".into(), allow_unsynced_clock: true, centred: true }).await.unwrap_err();
     assert!(e.contains("only be taken as the centre of the Moon"), "{e}");
@@ -828,7 +847,7 @@ async fn a_go_to_that_lands_right_or_is_nonsense_is_not_sent_again_and_the_sun_i
 }
 
 /// The simulated solver's sky and scale (`platesolve::set_sim_sky`, `set_sim_scale`) are process-global: the tests that set them take this lock.
-static SOLVE_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static SOLVE_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// A plate solve measures the picture's scale, and that is the same suggestion the size of a disc gives: the effective focal length (and so the
 /// Barlow or reducer factor) the picture implies, kept per sensor pixel so a change of binning does not spoil it. A blind solve works without the scale.

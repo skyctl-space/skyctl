@@ -85,6 +85,7 @@ impl Engine {
     }
     pub(super) fn cmd_mount_stop(&mut self) -> Reply {
         self.goto.state = None; // STOP also cancels a GoTo
+        self.cancel_park();
         self.cancel_flip("stopped");
         // what a camera drop would put back by itself (tracking, guiding) is cancelled too, as by Stop guiding: guiding must not start again on its own
         // when the camera comes back, on a mount that was just stopped
@@ -159,6 +160,7 @@ impl Engine {
         if !self.mnt.mount.connected() {
             return Err(crate::msg::keyed("error.no_mount_connected", &[]));
         }
+        self.goto.last_point = None; // a body is named by the profile, not by the point gone to before
         let body = if target == "sun" { None } else { Some(skyctl_tracking::bodies::Body::from_id(&target).ok_or(format!("unknown target {target}"))?) };
         let (_, id, rate) = match body {
             None => ("the Sun", "sun", TrackingRate::Solar),
@@ -179,6 +181,7 @@ impl Engine {
             return Err(crate::msg::keyed("error.is_below_the_horizon_altitude_degrees", &[("name", crate::msg::term(id)), ("alt", format!("{:.0}", alt))]));
         }
         self.body_sun_guard(id, near_sun_ok)?;
+        self.limits_guard(ra, dec, now)?;
         self.stop_guiding_quietly();
         // the mount's own coordinates are off the sky's by what was learned for the side it will take (ADR 0047)
         let ((ra, dec), pointing_used) = self.with_pointing_offset((ra, dec), now);
@@ -289,7 +292,7 @@ impl Engine {
     pub(super) fn touches_mount(cmd: &Command) -> bool {
         use Command::*;
         match cmd {
-            MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
+            MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountPark | MountUnpark | MountSetParkPosition | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
             | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. }
             | StartTracking { .. } | StopTracking | Calibrate | StartGuiding { .. } | StopGuiding | SetAutoFlip { .. } | CaptureStop | CloseCamera => true,
             ListCameras | ListFilterWheels | OpenFilterWheel { .. } | CloseFilterWheel | FilterWheelSelect { .. } | FilterWheelSettings { .. } | ListRotators
@@ -298,7 +301,7 @@ impl Engine {
             | FocuserMove { .. } | FocuserHalt | FocuserSavePosition | AutofocusStart { .. } | AutofocusStop | SetEclipse { .. } | EclipseNext { .. }
             | PlateSolve { .. } | SolveCancel | SimSolveScale { .. } | SimSolveDelay { .. } | SolverSettings { .. } | SolverDownload { .. } | SetPowerOff { .. }
             | SetCoolerOffWhenDone { .. } | EclipseRehearsal { .. } | FocuserSettings { .. } | OpenCamera { .. } | SetControl { .. } | SetCooler { .. }
-            | SetSite { .. } | SetAutoSiteSync { .. } | SimCameraDrop | SimCameraSilent { .. } | SetSequenceResume { .. } | CancelSequenceResume
+            | SetSite { .. } | SetAutoSiteSync { .. } | SetGotoSpeed { .. } | SimCameraDrop | SimCameraSilent { .. } | SetSequenceResume { .. } | CancelSequenceResume
             | SimPower { .. } | SetPowerSettings { .. } | DebugState
             | CalibrationLibrary | DebugSnapshot | SetLostFrames { .. } | SetKeepCalibrationFrames { .. } | SetFlipRotation { .. } | SetRoi { .. }
             | SetBinning { .. } | SetReadMode { .. } | SetManualExposure { .. } | Expose | SaveLastExposure { .. } | SetSessionLog { .. } | CaptureProminence { .. }
@@ -308,7 +311,7 @@ impl Engine {
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
             | DeleteSetup { .. } | ApplySetup { .. } => false,
             #[cfg(test)]
-            TestFlipSearch { .. } | TestFlipLevel { .. } | TestMotion { .. } | TestIntent => false,
+            TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestSliver { .. } | TestMotion { .. } | TestIntent => false,
         }
     }
     /// The window after a sync in which nothing may talk to the mount (the read-back is parked and not yet due).
@@ -442,9 +445,15 @@ impl Engine {
     pub(super) fn cmd_start_tracking(&mut self, mode: String, x: Option<f64>, y: Option<f64>, radius: Option<f64>) -> Reply {
         self.require_not_flats()?;
         let f = self.cam.last_frame.as_ref().ok_or("no frame received yet")?;
+        // a whole Sun in the frame says its own size (within 5 percent of the optics'): the fits of an arc later on (an eclipse, a cut disc) use it
+        let disc = (mode == "limb" && radius.is_none() && self.profile.is_sun() && self.sun.measured_radius.is_none() && self.out.status.occluder.is_none())
+            .then(|| skyctl_tracking::whole_disc_radius(f))
+            .flatten()
+            .filter(|r| self.sun.expected_radius.is_some_and(|e| (r / e - 1.0).abs() <= 0.05));
         let t = match mode.as_str() {
             "sun_disc" => Tracker::sun_disc(f),
-            "limb" => Tracker::limb(f, radius.or(self.radius_hint())),
+            "limb" if self.profile == Profile::Moon => Tracker::limb_near(f, radius.or(self.moon_measured_radius()).or(self.sun.expected_radius), self.sun.expected_radius, super::sun::MOON_RADIUS_TOLERANCE),
+            "limb" => Tracker::limb(f, radius.or(disc).or(self.sun.measured_radius).or(self.sun.expected_radius)),
             "planet" => Tracker::planet(f),
             "anchor" => Tracker::anchor(f, Vec2::new(x.ok_or("anchor needs x,y")?, y.ok_or("anchor needs x,y")?)),
             other => return Err(crate::msg::keyed("error.unknown_tracking_mode", &[("other", other.to_string())])),
@@ -453,6 +462,7 @@ impl Engine {
         self.stop_guiding_quietly();
         let p = t.position();
         self.sun.tracker = Some(t);
+        self.sun.disc_radius = disc;
         self.sun.model.reset();
         self.eclipse.occluder.reset();
         self.out.status.occluder = None; // the tracker's circle starts the model afresh
@@ -510,6 +520,9 @@ impl Engine {
         }
         self.guide.params = GuideParams { window: Duration::from_secs_f64(window_s), deadband_px, gain, speed, fast_speed, fast_above_px, ..self.guide.params };
         if let Some(p) = pause_while_recording { self.guide.pause_while_recording = p; }
+        // a running guider takes the new numbers at its next judgement (the profile's own tuning and the optics floors on top, as at its start)
+        let effective = self.effective_guide_params();
+        if let GuideState::Guiding(g) = &mut self.guide.state { g.set_params(effective); }
         self.event("guide_params_set", json!({ "pause_while_recording": self.guide.pause_while_recording }));
         crate::config::set(self.storage.config_file(), "guide", json!({ "window_s": window_s, "deadband_px": deadband_px, "gain": gain, "speed": speed, "fast_speed": fast_speed, "fast_above_px": fast_above_px, "pause_while_recording": self.guide.pause_while_recording }))?;
         Ok(json!({}))
@@ -544,6 +557,21 @@ impl Engine {
         self.sync_site_time_now(false)?;
         self.publish();
         Ok(json!({ "site_time": self.out.status.mount.as_ref().and_then(|m| m.site_time.clone()) }))
+    }
+    /// The Go to top speed of the open mount (issue #678): the driver judges it (a refusal is the answer), it is kept for this model of mount and
+    /// taken again when the mount connects. A Go to already running is not changed.
+    pub(super) fn cmd_set_goto_speed(&mut self, x: f64) -> Reply {
+        let key = self.mount_rate_key().ok_or_else(|| crate::msg::keyed("error.no_mount_connected", &[]))?;
+        {
+            let mut m = self.mnt.mount.port().ok_or_else(|| crate::msg::keyed("error.no_mount_connected", &[]))?;
+            m.set_goto_speed(x).map_err(|e| e.to_string())?;
+        }
+        let mut all = crate::config::read(self.storage.config_file()).get("mount_goto_speed").and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        all.insert(key, json!(x));
+        crate::config::set(self.storage.config_file(), "mount_goto_speed", serde_json::Value::Object(all))?;
+        self.event("mount_goto_speed", json!({ "x": x }));
+        self.publish();
+        Ok(json!({}))
     }
     pub(super) fn cmd_set_auto_site_sync(&mut self, enabled: bool) -> Reply {
         crate::config::set(self.storage.config_file(), "auto_sync_site_time", json!(enabled))?;

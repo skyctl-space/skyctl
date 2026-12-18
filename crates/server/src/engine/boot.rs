@@ -28,6 +28,26 @@ pub fn spawn(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::AtomicBool>,
 
 /// As `spawn`, with the simulated sky given: a test that holds a clone of it can read where the simulated Sun really is.
 pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::AtomicBool>, demand: Arc<preview::Demand>, sky: SimSky) -> (Handle, std::thread::JoinHandle<()>) {
+    spawn_with_camera_thread(storage, stretch, demand, sky, camera_thread_from_env())
+}
+
+/// The camera runs on a thread of its own (PR 27a, `camera_thread.rs`) unless `SKYCTL_CAMERA_THREAD` is `0` (or `false`, `off`, `no`), which
+/// reads it on the engine thread, as before. Read once at start.
+pub fn camera_thread_from_env() -> bool {
+    camera_thread_setting(std::env::var("SKYCTL_CAMERA_THREAD").ok().as_deref())
+}
+
+pub(super) fn camera_thread_setting(value: Option<&str>) -> bool {
+    !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "off" | "no"))
+}
+
+/// Which path the camera runs on, as the log says it (`skyctl-diag` reads these words for its summary).
+pub(super) fn camera_path(threaded: bool) -> &'static str {
+    if threaded { "camera path: a thread of its own" } else { "camera path: the engine thread (SKYCTL_CAMERA_THREAD switches the camera thread off)" }
+}
+
+/// As `spawn_with_sky`, with the camera thread chosen by the caller instead of by the environment (the tests that run both ways).
+pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::AtomicBool>, demand: Arc<preview::Demand>, sky: SimSky, camera_thread: bool) -> (Handle, std::thread::JoinHandle<()>) {
     let heartbeat = Arc::new(crate::heartbeat::Heartbeat::default());
     // the box's id is made once and kept in the settings file (ADR 0054); it is random, never a serial number or the host name
     let box_id = match crate::config::read(storage.config_file()).get("box_id").and_then(|v| v.as_str()) {
@@ -35,7 +55,9 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
         _ => { let id = crate::journal::new_id("b_"); let _ = crate::config::set(storage.config_file(), "box_id", json!(id)); id }
     };
     let journal = Arc::new(crate::journal::Journal::new(box_id, crate::journal::new_id("e_")));
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = mpsc::channel::<Input>();
+    log::info!("{}", camera_path(camera_thread));
+    let alive = Arc::new(());
     let guide_params = load_guide_params(&storage);
     let sampler = if cfg!(test) { (Arc::new(Mutex::new(crate::power::Snapshot::default())), Arc::new(Mutex::new(None))) } else { crate::power::spawn() };
     let mut first_status = Status::default();
@@ -69,8 +91,8 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
     let keep_cal_frames = crate::config::read(storage.config_file()).get("calibration_frames").and_then(|d| d.get("keep")).and_then(|v| v.as_bool()).unwrap_or(false);
     let engine = Engine {
         cam: CameraUnit {
-            drivers: cams::drivers(sky.clone()),
-            camera: CameraPort::closed(),
+            drivers: cams::drivers(sky.clone()).into_iter().map(Arc::from).collect(),
+            camera: if camera_thread { CameraPort::closed_threaded(tx.clone(), Arc::downgrade(&alive)) } else { CameraPort::closed() },
             sky,
             controls: crate::config::read(storage.config_file()).get("camera_controls").and_then(|v| v.as_object().cloned()).unwrap_or_default(),
             controls_dirty: None,
@@ -225,8 +247,10 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
             exposure_astrometry: None,
             measured_scale: None,
         },
+        park: Default::default(),
         goto: GotoUnit {
             state: None,
+            last_point: None,
             planet_target: crate::config::read(storage.config_file()).get("planet_target").and_then(|v| v.as_str()).and_then(skyctl_tracking::bodies::Body::from_id),
             guard_deg: goto_point::default_guard(),
             tickets: Vec::new(),
@@ -239,7 +263,9 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
             learn: None,
             learn_since: None,
             sight_event: None,
+            radius_before_search: None,
             test_level: None,
+            test_hold_until_sighted: false,
             auto: crate::config::read(storage.config_file()).get("auto_flip").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             rotate_recordings: crate::config::read(storage.config_file()).get("flip_rotation").and_then(|v| v.get("rotate_recordings")).and_then(|v| v.as_bool()).unwrap_or(false),
             rotate_live: crate::config::read(storage.config_file()).get("flip_rotation").and_then(|v| v.get("rotate_live")).and_then(|v| v.as_bool()).unwrap_or(false),
@@ -299,6 +325,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
             expected_radius: None,
             radius_samples: Default::default(),
             measured_radius: None,
+            disc_radius: None,
             radius_agree: 0,
             last_exposure_change: Instant::now(),
         },
@@ -365,6 +392,7 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
             s_per_frame: 0.06,
             stacked: 0,
             last_note: None,
+            cadence: Default::default(),
         },
         storage,
         profile,
@@ -388,8 +416,8 @@ pub fn spawn_with_sky(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::Ato
             no_library_noted: false,
         },
     };
-    let jh = std::thread::Builder::new().name("engine".into()).spawn(move || engine.run(rx)).expect("spawn engine");
-    (Handle { tx, status: status_rx, preview: jpeg_rx, heartbeat, journal }, jh)
+    let jh = std::thread::Builder::new().name("engine".into()).spawn(move || { crate::threadprio::raise_guiding_thread(crate::threadprio::Which::Engine); engine.run(rx) }).expect("spawn engine");
+    (Handle { tx, _alive: alive, status: status_rx, preview: jpeg_rx, heartbeat, journal }, jh)
 }
 
 pub(super) fn skyctl_config_optics(storage: &Storage) -> OpticsSettings {

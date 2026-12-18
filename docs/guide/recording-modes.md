@@ -5,6 +5,8 @@ Raw video is the product, but a night of 4 GB bursts fills a drive quickly, and 
 !!! note "Status"
     Built, tested on the simulators, and run on a Pi 5 with a real camera on a dark scene: all four modes, 16 bursts of 100 frames every 30 s in stack-only mode with no dropped frame and no gap, and a stacker killed in the middle of a recording. Not yet run on the Sun, where a real disc takes longer to stack than the noise a camera sees indoors: see the [hardware checklist](../project/hardware-checklist.md). Until you have compared the stacks with your own, keep the video (mode 1 or 2) for anything you cannot repeat, such as an eclipse.
 
+**While a burst is being saved or stacked, guiding comes first.** The program raises the priority of the part that measures the picture and guides, and of the camera reader. If guiding frames still arrive late during a stack, the stacker is asked to slow down for a few seconds (the stack takes a little longer) and a note is written in the event log (`guide_frames_late_during_stack`).
+
 ## The four modes
 
 | Mode | On disk after a burst | Use it when |

@@ -109,11 +109,17 @@ test('Go to the Moon and planets: one target selector, a greyed-out button below
     const r = await post(page, '/mount/goto', { target: down.id, confirm: true })
     expect(await r.text()).toContain('below the horizon')
   }
-  const up = targets.find((t) => t.altitude_deg > 5) ?? down!
-  const r = await post(page, '/mount/goto', { target: up.id, confirm: true, allow_below_horizon: true })
+  // one the server would accept: a planet close to the Sun is refused while the Sun is up, which depends on the date and the hour
+  let up: (typeof targets)[number] | undefined
+  for (const t of [...targets].sort((a, b) => Number(b.altitude_deg > 5) - Number(a.altitude_deg > 5))) {
+    const v = await (await post(page, '/mount/goto', { target: t.id, confirm: true, allow_below_horizon: true, check_only: true })).json()
+    if (v.would === 'go') { up = t; break }
+  }
+  expect(up, 'no target that a Go to would accept').toBeTruthy()
+  const r = await post(page, '/mount/goto', { target: up!.id, confirm: true, allow_below_horizon: true })
   expect(r.ok()).toBe(true)
   await expect.poll(async () => (await status()).mount.tracking, { timeout: 20_000 }).toBe(true)
-  expect((await status()).mount.rate).toBe(up.id === 'moon' ? 'lunar' : 'sidereal')
+  expect((await status()).mount.rate).toBe(up!.id === 'moon' ? 'lunar' : 'sidereal')
   // the card closes by itself a few seconds after a Go to ends: the launcher opens it again
   await expect.poll(async () => (await status()).goto, { timeout: 20_000 }).toBeNull()
   await expect(page.getByTestId('goto-card')).toBeHidden({ timeout: 15_000 })
@@ -198,6 +204,7 @@ test('Prominence view toggles from the live view tools', async ({ page }) => {
   const btn = page.getByRole('navigation', { name: 'Picture panels and tools' }).getByRole('button', { name: 'Prominence' })
   await tool(page, btn)
   if ((await btn.getAttribute('aria-disabled')) === 'true') test.skip(true, 'the simulator scene has no Sun in view')
+  await expect(btn).toHaveAttribute('aria-pressed', 'false') // the tap toggles what the screen shows: it must show "off" first
   await btn.click()
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).coronagraph.enabled).toBe(true)
   await tool(page, btn) // on a phone the Tools menu closed after the tap
@@ -266,7 +273,7 @@ test('the prominence recording with the coronagraph masks the disc in its lane o
 test('focus assist scores the image, falls when defocused and keeps a best marker', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Focus/ }).click()
-  await page.getByRole('switch', { name: 'Focus assist' }).check()
+  await page.getByRole('switch', { name: 'Show the score' }).check()
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).focus.history.length, { timeout: 15_000 }).toBeGreaterThan(1)
   const sharp = (await (await page.request.get('/api/status')).json()).focus.lucky
   await page.request.put('/api/camera/control', { data: { id: 'sim_defocus', value: 12 } })
@@ -274,7 +281,7 @@ test('focus assist scores the image, falls when defocused and keeps a best marke
   await expect(page.locator('.focus-score').getByText(/best \d/)).toBeVisible()
   await expect(page.getByRole('img', { name: /Focus score history/ })).toBeVisible()
   await page.request.put('/api/camera/control', { data: { id: 'sim_defocus', value: 0 } })
-  await page.getByRole('switch', { name: 'Focus assist' }).uncheck()
+  await page.getByRole('switch', { name: 'Show the score' }).uncheck()
 })
 
 test('focus assist on a planet scores the planet and falls when it is defocused', async ({ page }) => {
@@ -892,13 +899,13 @@ test('Files: a day with many items has hour chips, an old UTC name shows the loc
     // hour chips: three hours of twelve files; one hour shows only its files
     const hours = fm.getByRole('group', { name: 'Jump to an hour' })
     await expect(hours.getByRole('button')).toHaveCount(3)
-    await expect(hours.getByRole('button').first()).toHaveText(/^\d\d:00 · 12$/)
+    await expect(hours.getByRole('button').first()).toHaveText(/^\d\d:00(\s[AP]M)? · 12$/)
     await hours.getByRole('button').first().click()
     await expect(fm.locator('.fm-row')).toHaveCount(12)
     await hours.getByRole('button').first().click() // pressed again: all of them
     await expect(fm.locator('.fm-row')).toHaveCount(36)
     // the name is in UTC, and the line says what time that was here
-    await expect(fm.locator('.fm-sub', { hasText: 'named in UTC: 10:00:00 UTC' })).toContainText(/\d\d:00:00.* your time/)
+    await expect(fm.locator('.fm-sub', { hasText: /named in UTC: 10:00:00(\sAM)? UTC/ })).toContainText(/\d\d:00:00.* your time/)
     // a search across every folder, from the one we are in
     await fm.getByRole('searchbox', { name: 'Filter this folder by name' }).fill('saturn')
     await fm.getByRole('button', { name: 'Search all folders' }).click()

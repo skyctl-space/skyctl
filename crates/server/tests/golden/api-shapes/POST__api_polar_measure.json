@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "POST /api/polar/measure with a body of keys []",
+  "route": "POST /api/polar/measure",
+  "shape": "string",
+  "status": 422
+}

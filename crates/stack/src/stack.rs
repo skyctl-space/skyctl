@@ -167,13 +167,17 @@ fn run_parallel<T: Send>(n: usize, threads: usize, work: impl Fn(usize) -> T + S
     let out = Mutex::new((0..n).map(|_| None).collect::<Vec<Option<T>>>());
     std::thread::scope(|s| {
         for _ in 0..threads.max(1).min(n.max(1)) {
-            s.spawn(|| loop {
+            s.spawn(|| {
+                let mut pace = crate::priority::Pacer::new();
+                loop {
+                pace.tick(); // the recorder may have asked the stacker to give way (guiding frames were late)
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 if i >= n {
                     break;
                 }
                 let r = work(i);
                 out.lock().unwrap()[i] = Some(r);
+                }
             });
         }
     });
@@ -586,7 +590,9 @@ pub fn stack_frames(src: &dyn FrameSource, opts: &Options, cal: &Calibration) ->
             for _ in 0..th.max(1).min(kept_n) {
                 s.spawn(|| {
                     let (mut even, mut odd, mut ne, mut no) = (vec![0f32; w * h], vec![0f32; w * h], 0, 0);
+                    let mut pace = crate::priority::Pacer::new();
                     loop {
+                        pace.tick();
                         let k = next.fetch_add(1, Ordering::Relaxed);
                         if k >= kept_n {
                             break;
@@ -634,7 +640,9 @@ pub fn stack_frames(src: &dyn FrameSource, opts: &Options, cal: &Calibration) ->
                 for _ in 0..th.max(1).min(reg_n) {
                     sc.spawn(|| {
                         let mut st = [(vec![0f32; w * h], vec![0f32; w * h]), (vec![0f32; w * h], vec![0f32; w * h])];
+                        let mut pace = crate::priority::Pacer::new();
                         loop {
+                            pace.tick();
                             let k = next.fetch_add(1, Ordering::Relaxed);
                             if k >= reg_n {
                                 break;
@@ -708,7 +716,9 @@ pub fn stack_frames(src: &dyn FrameSource, opts: &Options, cal: &Calibration) ->
                         s.spawn(|| {
                             let (mut a, mut c) = (vec![0f32; w * h], vec![0f32; w * h]);
                             let mut sh = vec![0f32; w * h];
+                            let mut pace = crate::priority::Pacer::new();
                             loop {
+                                pace.tick();
                                 let k = next.fetch_add(1, Ordering::Relaxed);
                                 if k >= kept_n {
                                     break;

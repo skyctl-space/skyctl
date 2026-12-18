@@ -275,7 +275,11 @@ fn outcome(code: u16, v: &Value) -> String {
 
 /// Runs every command in `want`, with the profile `profile`; the lines are `command: outcome`.
 async fn matrix(name: &'static str, want: &St, profile: &str) -> Vec<String> {
-    let s = Scn::start(name).await;
+    // Always with the camera on the engine thread, whatever the environment says: the goldens hold the answers of ONE ordering, a command served after
+    // the frame in hand (the Sun has drifted 15 px a second by the Sync row: how far depends on how long the rows before took, so the row answers `ok`,
+    // "the Sun is N px from the middle" or "tracked across the meridian" by timing), and a command right after the first picture finds `last_frame`
+    // saved. With the camera thread a command is served at once, which is the point of it. (docs/project/camera-thread-field-test.md.)
+    let s = Scn::start_in_mode(name, false).await;
     let app: Router = app_for(&s);
     let mut round = 0;
     ensure(&s, want, profile, round).await;

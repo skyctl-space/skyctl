@@ -112,7 +112,7 @@ impl Engine {
         MotionFacts {
             pad_window: now < self.pad.manual_slew_until,
             pad_held: self.pad.axes.iter().any(|a| *a),
-            goto: self.goto.state.is_some(),
+            goto: self.goto.state.is_some() || self.park.op.is_some(),
             flip: self.flip.state.is_some(),
             calibrating: matches!(self.guide.state, GuideState::Calibrating(_)),
             pulsing: self.guide.pulse.running(),

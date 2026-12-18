@@ -5,7 +5,11 @@ import { useHold } from '../hold'
 import { isSun, noun, profileOf, why } from '../profile'
 import { useSetting } from '../settings'
 import { GuideSettings } from './GuideSettings'
+import { Aggressiveness } from './Aggressiveness'
+import { Term } from './Term'
+import { calQuality } from '../calquality'
 import { t as tx, rich } from '../i18n'
+import { serverTime } from '../timeofday'
 
 type Mode = 'limb' | 'anchor' | 'sun_disc' | 'planet'
 const MODES: { id: Mode; label: string; help: string }[] = [
@@ -133,9 +137,20 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
             {calFailed && <div className="err" role="alert">{calibrationFailed()}</div>}
             {calibrating && <div className="hint-text" role="status">{tx('tracktab.the_mount_is_moving_each')}</div>}
             {calWhy && <div className="gate-why hint-text" id="why-cal">{calWhy}</div>}
-            {g?.calibration_from && <div className="hint-text" role="note">{tx('tracktab.this_calibration_is_from_calibration', { calibration_from: g.calibration_from })}</div>}
-            {!calibrated && g?.calibration_refused && <div className="hint-text" role="note">{tx('tracktab.calibrate_before_guiding_other_side', { calibration_refused: g.calibration_refused })}</div>}
+            {g?.calibration_from && <div className="hint-text" role="note">{tx('tracktab.this_calibration_is_from_calibration', { calibration_from: serverTime(g.calibration_from) })}</div>}
+            {!calibrated && g?.calibration_refused && <div className="hint-text" role="note">{tx('tracktab.calibrate_before_guiding_other_side', { calibration_refused: serverTime(g.calibration_refused) })}</div>}
             <div className="hint-text">{calibrated ? tx('tracktab.calibrated_mount_directions_ra_moves', { primary_dir: angle(g!.calibration!.primary_dir), secondary_dir: angle(g!.calibration!.secondary_dir) }) : tx('tracktab.teaches_skyctl_which_way_each')}</div>
+            {calibrated && (() => {
+              const q = calQuality(g!.calibration!)
+              return (
+                <div className={`hint-text cal-q ${q.tone}`} data-testid="cal-quality" data-tone={q.tone}>
+                  <ToneIcon tone={q.tone} size={13} />
+                  <span>{tx(`tracktab.cal_apart_${q.tone}`, { apart: q.apart.toFixed(1) })}</span>
+                  <Term id="axes-apart"><></></Term>
+                  {q.speedsUneven && q.ratio != null && <div className="cal-q-speeds" data-testid="cal-speeds">{tx('tracktab.cal_speeds_uneven', { ra: g!.calibration!.rate![0].toFixed(0), dec: g!.calibration!.rate![1].toFixed(0) })}</div>}
+                </div>
+              )
+            })()}
           </Step>
           <Step tour="hold" done={guiding && hold.ok} warn={guiding && hold.warn} bad={guiding && hold.bad} title={tx('tracktab.hold_position')} state={guiding ? <><ToneIcon tone={hold.ok ? 'ok' : hold.bad ? 'bad' : 'warn'} size={12} /> {hold.ok ? tx('tracktab.holding') : hold.state === 'off_target' ? tx('tracktab.off_target') : hold.state === 'dead_reckoning' ? tx('tracktab.dead_reckoning') : hold.state === 'paused' ? tx('tracktab.paused') : tx('tracktab.target_lost')} · <b className="bignum">{g?.error_px?.toFixed(1) ?? '–'}</b> px</> : tx('tracktab.not_holding')}>
             {guiding && hold.state === 'off_target' && (
@@ -149,7 +164,8 @@ export function TrackTab({ status, anchorPick, setAnchorPick, next, toCamera }: 
                 {g.correction_held && tx('tracktab.a_correction_is_waiting_for')}
               </div>
             )}
-            {guiding && !!g?.pulses_forced && <div className="err" role="status" data-testid="pulse-forced">{tx('tracktab.a_correction_was_sent_during', { pulses_forced: g.pulses_forced, last_forced: g.last_forced })}</div>}
+            {guiding && !!g?.pulses_forced && <div className="err" role="status" data-testid="pulse-forced">{tx('tracktab.a_correction_was_sent_during', { pulses_forced: g.pulses_forced, last_forced: serverTime(g.last_forced ?? '') })}</div>}
+            <Aggressiveness status={status} />
             {guiding ? (
               <button type="button" className="danger wide big" onClick={() => run(() => api('POST', '/guiding/stop'))}>{tx('tracktab.stop_guiding')}</button>
             ) : (

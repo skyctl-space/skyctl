@@ -1,4 +1,4 @@
-# The sky: search and the object card
+# The sky: the map, search and the object card
 
 **What it does in this version.** You look an object up by name or number and the card tells you what it is and when it is up. **Go to…** on the card sends the mount there, after a question that moves nothing and a confirmation you read first. The sky map comes in a later version. Your lists and your own objects are in the sheet (below).
 
@@ -14,7 +14,7 @@ Nothing found says so and what to try. When the box is working on other question
 
 ## The object card
 
-The card shows the name, what it is, its size and magnitude, and one line that says whether it is up now, how high and in which direction. Under it: when it is highest, when it sets (or rises) and how far the Moon is. Altitudes are **geometric**: the air bends light a little, so a real object looks slightly higher. Without a site set the card says so and offers **Open Site and clock**; Settings returns to the sheet with your object kept.
+The card shows the name, what it is, its size and magnitude, and one line that says whether it is up now, how high and in which direction. Under it: when it is highest, when it sets (or rises) and how far the Moon is. Altitudes are **geometric**: the air bends light a little, so a real object looks slightly higher. For the Sun, the Moon and the planets the size is that of the disc today, worked out from the distance (Saturn without its rings). Without a site set the card says so and offers **Open Site and clock**; Settings returns to the sheet with your object kept.
 
 ## Framing
 
@@ -29,6 +29,20 @@ If the box would refuse (no mount, the mount is parked, the clock is not set, th
 **Within 15 degrees of the Sun while it is up** the head says so ("M 33 is 11° from the Sun") and the red button stays asleep until you tick **A solar filter covers the telescope and the finder. Allow this one move.** The tick asks the box for a permission that is good for 60 seconds, counted down on the screen, for this one move, and never saved. When it ends the tick clears and the button greys; tick again to ask again.
 
 The button on the card is greyed, with its reason under it, when no mount is connected, the mount is parked, a recording is running, a Go to is already moving, no site is set, or the object is below the horizon (and when it rises). An object the box does not know (for example one of your own that does not exist yet) says so in words.
+
+## The map
+
+Under the search box the sky is drawn as a map, from the place and the clock the box has (Settings, Site and clock): what is above you now, with the Sun, Moon and planets the box computed, and a cross where the mount points. Drag to move the view, pinch or use **+** and **-** to zoom, and **Centre the view** to come back. The map never changes size: the panel with the lists and the object card lies over its lower part (or beside it on a phone held sideways), and when you pick an object the map puts it in the part that shows. The handle at the top of the panel makes it taller or shorter.
+
+**Tapping an object on the map only selects it**: it opens the same card as picking it in the search, and nothing moves. Moving the mount is always the card's **Go to…** and its question. The red **Stop** strip that shows while the mount moves lies over everything, the map and the panel included.
+
+**Layers** (top left of the map) switches what is drawn: stars and their names, galaxies, clusters and nebulae, the Sun, Moon and planets, the constellation lines, the meridian, the equator, the grids, the horizon, where the mount points, the camera's field, your list and your own objects. A layer that draws nothing in this version is greyed and says so. The choice is kept on this phone, for each profile.
+
+The map follows the app's theme; in the **red** theme it is the map's own strict red. If the map cannot start (no WebGL on the phone, or the sky data is not installed on the box) the sheet says so and the search, the card and Go to keep working; **Try again** asks again.
+
+**Settings, Sky** has a row that opens Site and clock, and the credits of the sky data (the stars from ESA's Hipparcos and Tycho-2 catalogues, the objects from OpenNGC, the pictures from the Digitized Sky Survey and ESA's Gaia) with their licences, as the data pack lists them. The code of the map is MIT; the star and picture files are for non-commercial use.
+
+*Tried on the simulators only, with a locally built copy of the map; not on a phone.*
 
 ## My lists and my own objects
 

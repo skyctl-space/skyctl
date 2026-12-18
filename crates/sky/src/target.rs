@@ -56,6 +56,22 @@ impl Target {
         horizon::alt_az(ra, dec, unix, site)
     }
 
+    /// The apparent diameter of the disc in arcseconds at `unix`, from the ephemeris distance and the body's radius; `None` for a star or a deep-sky
+    /// object. Saturn is the globe alone, without its rings. With a `site` the Moon is as the observer there sees it (up to 1.7 % larger than from the
+    /// Earth's centre); without one it is geocentric.
+    pub fn angular_diameter_arcsec(&self, site: Option<Site>, unix: f64) -> Option<f64> {
+        /// The Sun's semidiameter at 1 AU (the almanac's value), arcseconds.
+        const SUN_ARCSEC_AT_1_AU: f64 = 959.63;
+        const AU_KM: f64 = 149_597_870.7;
+        let radius = match (*self, site) {
+            (Target::Fixed { .. }, _) => return None,
+            (Target::Sun, _) => SUN_ARCSEC_AT_1_AU * AU_KM / skyctl_tracking::ephemeris::sun_distance_km(unix),
+            (Target::Body(Body::Moon), Some(s)) => bodies::moon_radius_arcsec_topocentric(unix, s.lat_deg, s.lon_east_deg),
+            (Target::Body(b), _) => bodies::angular_radius_arcsec(b, unix),
+        };
+        Some(2.0 * radius)
+    }
+
     /// True for an object whose place does not change within a day (rise, transit and set have a closed form).
     pub fn is_fixed(&self) -> bool {
         matches!(self, Target::Fixed { .. })

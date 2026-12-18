@@ -3,16 +3,112 @@
 #   skyctl-user              show the current account
 #   skyctl-user pi           run as "pi" (needed to write to USB drives auto-mounted for that login)
 #   skyctl-user skyctl    back to the dedicated service account
+#   skyctl-user --write-rules   (package scripts) write the polkit rules for the account that runs the service now
 # Options: --no-restart (used by the package scripts).
+# The polkit rules (stack, power off, diagnostics, host name, remote access) name the account the recorder runs as: they are written again here
+# whenever the account changes, and by the package's postinst on every install and upgrade (issue #511).
+# SKYCTL_ROOT is a prefix for the tests only.
 set -eu
-DROPIN_DIR=/etc/systemd/system/skyctl.service.d
+ROOT="${SKYCTL_ROOT:-}"
+DROPIN_DIR=$ROOT/etc/systemd/system/skyctl.service.d
 DROPIN="$DROPIN_DIR/user.conf"
 # the stacker runs as the same account, or it cannot read the drive
-STACK_DIR=/etc/systemd/system/skyctl-stack.service.d
+STACK_DIR=$ROOT/etc/systemd/system/skyctl-stack.service.d
 STACK_DROPIN="$STACK_DIR/user.conf"
+# Writes the polkit rules for the account the service runs as (the postinst calls this, and so does a change of account). Run as root.
+# SKYCTL_ROOT is a prefix for tests only; a computer without polkit (no rules.d folder) gets no rules.
+# rules:begin
+write_polkit_rules() {
+    RUN_USER="$1"
+    RULES_DIR="${SKYCTL_ROOT:-}/etc/polkit-1/rules.d"
+    [ -d "$RULES_DIR" ] || return 0
+        cat > $RULES_DIR/50-skyctl-stack.rules <<RULE
+// Lets the recorder (account "$RUN_USER") start the stacker service again if it stopped, and nothing else.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "skyctl-stack.service" &&
+        action.lookup("verb") == "start" &&
+        subject.user == "$RUN_USER") {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 $RULES_DIR/50-skyctl-stack.rules
+        # lets the recorder power the Pi off, for a recording that finished by itself with the owner's "Power off the Pi" switched on, and nothing else:
+        # not a reboot, not any other unit. The app only shows the switch when this file is there.
+        cat > $RULES_DIR/50-skyctl-poweroff.rules <<RULE
+// Lets the recorder (account "$RUN_USER") power the Pi off (the owner asks for it in the Record tab), and nothing else: no reboot, no other action.
+polkit.addRule(function (action, subject) {
+    if ((action.id == "org.freedesktop.login1.power-off" ||
+         action.id == "org.freedesktop.login1.power-off-multiple-sessions") &&
+        subject.user == "$RUN_USER") {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 $RULES_DIR/50-skyctl-poweroff.rules
+        # lets the recorder start the two diagnostic collections behind the app's Send diagnostics button (they run as root and read the kernel
+        # log, the USB devices and the journal), and nothing else
+        cat > $RULES_DIR/50-skyctl-diag.rules <<RULE
+// Lets the recorder (account "$RUN_USER") start the diagnostic collection units, and nothing else.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        (action.lookup("unit") == "skyctl-diag-collect.service" || action.lookup("unit") == "skyctl-diag-collect-quick.service") &&
+        action.lookup("verb") == "start" &&
+        subject.user == "$RUN_USER") {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 $RULES_DIR/50-skyctl-diag.rules
+        # lets the recorder rename the computer on the network (PUT /api/box/hostname, only when the person taps "use this name too"): the two
+        # actions of systemd-hostnamed that set a host name, and nothing else (ADR 0063). Written to a temporary file and moved into place, so a
+        # half-written rule is never read by polkit; the same content every time, so running the postinst twice changes nothing.
+        HOSTNAME_RULE=$(mktemp $RULES_DIR/.50-skyctl-hostname.XXXXXX)
+        cat > "$HOSTNAME_RULE" <<RULE
+// Lets the recorder (account "$RUN_USER") set the computer's host name (the person asks for it in the first-run setup), and nothing else.
+polkit.addRule(function (action, subject) {
+    if ((action.id == "org.freedesktop.hostname1.set-static-hostname" ||
+         action.id == "org.freedesktop.hostname1.set-hostname") &&
+        subject.user == "$RUN_USER") {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 "$HOSTNAME_RULE"
+        mv -f "$HOSTNAME_RULE" $RULES_DIR/50-skyctl-hostname.rules
+        # lets the recorder start the two instances of the remote-access helper (install Tailscale from its own signed apt source; let this account run
+        # `serve` and `logout`), only "start", and nothing else (ADR 0069). The helper runs as root and takes only those three verbs.
+        # Written to a temporary file and moved into place, like the host-name rule.
+        REMOTE_RULE=$(mktemp $RULES_DIR/.50-skyctl-remote.XXXXXX)
+        cat > "$REMOTE_RULE" <<RULE
+// Lets the recorder (account "$RUN_USER") start the remote-access helper's three instances (install Tailscale, sign in with the operator permission, let this account drive it), and nothing else.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        (action.lookup("unit") == "skyctl-remote@tailscale-install.service" || action.lookup("unit") == "skyctl-remote@tailscale-operator.service" || action.lookup("unit") == "skyctl-remote@tailscale-signin.service") &&
+        action.lookup("verb") == "start" &&
+        subject.user == "$RUN_USER") {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 "$REMOTE_RULE"
+        mv -f "$REMOTE_RULE" $RULES_DIR/50-skyctl-remote.rules
+}
+# rules:end
 RESTART=1
+WRITE_RULES=0
 [ "${1:-}" = "--no-restart" ] && { RESTART=0; shift; }
+[ "${1:-}" = "--write-rules" ] && { WRITE_RULES=1; shift; }
 
+if [ "$WRITE_RULES" = 1 ]; then
+    [ "$(id -u)" = 0 ] || { echo "run as root: sudo skyctl-user --write-rules" >&2; exit 1; }
+    RUN_USER=$(systemctl show -p User --value skyctl.service 2>/dev/null || true) # (no systemctl: a container)
+    [ -n "$RUN_USER" ] || { [ -r "$DROPIN" ] && RUN_USER=$(sed -n 's/^User=//p' "$DROPIN" | head -1); } || true
+    [ -n "$RUN_USER" ] || RUN_USER=skyctl
+    write_polkit_rules "$RUN_USER"
+    exit 0
+fi
 if [ $# -eq 0 ]; then
     if [ -r "$DROPIN" ]; then sed -n 's/^User=//p' "$DROPIN"; else echo skyctl; fi
     exit 0
@@ -32,8 +128,9 @@ else
         getent group "$g" >/dev/null && usermod -aG "$g" "$USER_NAME" || true
     done
 fi
-mkdir -p /var/lib/skyctl
-chown -R "$USER_NAME:$(id -gn "$USER_NAME")" /var/lib/skyctl
+write_polkit_rules "$USER_NAME"
+mkdir -p "$ROOT/var/lib/skyctl"
+chown -R "$USER_NAME:$(id -gn "$USER_NAME")" "$ROOT/var/lib/skyctl"
 systemctl daemon-reload
 if [ "$RESTART" = 1 ]; then
     systemctl restart skyctl.service || true

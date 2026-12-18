@@ -7,8 +7,9 @@ import type { TabId } from './StatusStrip'
 import { marked, t as tx } from '../i18n'
 import { LanguageButtons } from '../i18n/LanguageSwitch'
 import { closeSettings, openSettings, parseHash } from '../boxsettings/route'
+import { closeSky, openSky, parseSkyHash } from '../sky/route'
 
-export interface TourStep { id: string; title: string; text: string; target?: string; tab?: string; /** a step inside Settings: the section to open on entering (the dialog is closed again when the step is left, and at the end of the tour) */ settings?: string; /** what has to be true for the control to be on the screen */ needs?: string }
+export interface TourStep { id: string; title: string; text: string; target?: string; tab?: string; /** a step inside Settings: the section to open on entering (the dialog is closed again when the step is left, and at the end of the tour) */ settings?: string; /** a step inside the Sky sheet: the sheet is opened on entering (and closed again when the step is left and at the end of the tour) */ sky?: boolean; /** what has to be true for the control to be on the screen */ needs?: string }
 export interface TourLevel { id: string; title: string; goal: string; needs: string; steps: TourStep[] }
 export interface TourChoice { id: string; label: string; levels: string[] }
 const localLevel = (l: TourLevel): TourLevel => ({
@@ -87,6 +88,10 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
   const settingsByTour = useRef(false)
   const closeTourSettings = () => { if (settingsByTour.current) { settingsByTour.current = false; closeSettings() } }
   useEffect(() => closeTourSettings, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // a step inside the Sky sheet opens it, and the tour closes it again when the step is left (the sheet was not open before the tour: it is not left open after it)
+  const skyByTour = useRef(false)
+  const closeTourSky = () => { if (skyByTour.current) { skyByTour.current = false; closeSky() } }
+  useEffect(() => closeTourSky, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // a step on another tab switches to it, then waits for the control to appear
   useEffect(() => {
@@ -96,6 +101,9 @@ export function Tour({ levels, setTab, onLevelDone, onClose }: { levels: TourLev
       if (!settingsByTour.current && open) { /* Settings was open before the tour: leave it as it is */ }
       else { openSettings(cur.step.settings, null, { replace: open }); settingsByTour.current = true }
     } else closeTourSettings()
+    if (cur.step.sky) {
+      if (!skyByTour.current && !parseSkyHash(window.location.hash)) { openSky(); skyByTour.current = true }
+    } else closeTourSky()
     if (cur.step.tab) setTab(cur.step.tab as TabId)
     setRect(null)
     setMissing(false)

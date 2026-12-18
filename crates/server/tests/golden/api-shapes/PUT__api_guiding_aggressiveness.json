@@ -1,0 +1,14 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/guiding/aggressiveness with a body of keys [\"level\"]",
+  "route": "PUT /api/guiding/aggressiveness",
+  "shape": {
+    "baseline": "string",
+    "deadband_px": "float",
+    "fast_above_px": "float",
+    "gain": "float",
+    "level": "float",
+    "window_s": "float"
+  },
+  "status": 200
+}

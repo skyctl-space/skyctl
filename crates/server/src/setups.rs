@@ -43,6 +43,9 @@ pub struct OpticalSetup {
     pub dark_exposure_us: Option<f64>,
     #[serde(default)]
     pub dark_gain: Option<f64>,
+    /// Positions this train must not reach (issue #430): a lowest altitude and an allowed hour angle. A Go to that ends or passes there is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<crate::mountlimits::MountLimits>,
 }
 fn one() -> u32 { 1 }
 fn one_f() -> f64 { 1.0 }
@@ -116,6 +119,7 @@ impl OpticalSetup {
         }
         self.flat = blank_to_none(self.flat);
         self.dark = blank_to_none(self.dark);
+        if let Some(l) = self.limits { self.limits = l.validate()?; }
         Ok(self)
     }
 
@@ -204,11 +208,12 @@ impl Setups {
         m.insert("flat".into(), json!(cur.flat));
         // updating a setup keeps the focus position it had
         m.insert("focuser_position".into(), json!(self.list.iter().find(|x| x.name == name).and_then(|x| x.focuser_position)));
+        m.insert("limits".into(), json!(self.list.iter().find(|x| x.name == name).and_then(|x| x.limits)));
         m.insert("dark".into(), json!(cur.dark));
         m.insert("dark_exposure_us".into(), json!(cur.dark_exposure_us));
         m.insert("dark_gain".into(), json!(cur.dark_gain));
         for (k, v) in &obj {
-            if matches!(k.as_str(), "profile" | "focal_length_mm" | "focal_multiplier" | "pixel_size_um" | "binning" | "aperture_mm" | "notes" | "flat" | "dark" | "dark_exposure_us" | "dark_gain" | "focuser_position") {
+            if matches!(k.as_str(), "profile" | "focal_length_mm" | "focal_multiplier" | "pixel_size_um" | "binning" | "aperture_mm" | "notes" | "flat" | "dark" | "dark_exposure_us" | "dark_gain" | "focuser_position" | "limits") {
                 m.insert(k.clone(), v.clone());
             }
         }

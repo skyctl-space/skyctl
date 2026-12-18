@@ -159,6 +159,10 @@ impl Engine {
         }
         if rec.bounded {
             self.event("motion_intent_bounded_found", json!({ "kind": rec.kind, "since_unix": rec.since_unix }));
+            // a Go to sets the tracking rate on arrival, and the process that would have done it is gone: the mount keeps the rate it had
+            if matches!(rec.kind.as_str(), "goto" | "goto_second_look") {
+                self.notice_key("warning", "notice.goto_interrupted_rate_not_set", &[]);
+            }
         } else {
             let r = self.send_our_stop();
             self.event("motion_intent_recovered", json!({ "kind": rec.kind, "since_unix": rec.since_unix, "stop_error": r.err() }));

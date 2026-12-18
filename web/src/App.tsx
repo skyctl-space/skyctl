@@ -1,4 +1,5 @@
-import { KeyboardEvent, lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { KeyboardEvent, lazy, Suspense, useEffect, useRef, useState, useCallback } from 'react'
+import { useMoreBelow } from './sky/moreBelow'
 import { api, useStatus, reportError, isCalibrationFailure, Status } from './api'
 import { useDisplay } from './display'
 import { useSetting } from './settings'
@@ -33,16 +34,18 @@ import { GearIcon } from './boxsettings/icons'
 import { Wizard } from './setup/Wizard'
 import { useWizardOpen } from './setup/state'
 import { useLanguage } from './i18n'
-import { FirstRun, GuidesMenu, Tour, TourLevel } from './components/Tour'
+import { FirstRun, GuidesMenu, levelsFor, Tour, TourLevel } from './components/Tour'
 import { t as tx } from './i18n'
 import { AccessLayer } from './access/AccessLayer'
 import { closeSky, useSkyRoute } from './sky/route'
+import { useFollowBoxMode } from './entry'
 
 // the sky is a lazy chunk: nothing of it is requested before the sheet is first opened (the solar screen pays for the entry row only)
 const SkySheet = lazy(() => import('./sky/SkySheet').then((m) => ({ default: m.SkySheet })))
 
 // the sections of Settings (a deep-sky UI registers its own the same way)
 registerSolarSections()
+// the way into the deep-sky preview: a section that shows only while the box has it switched on
 
 // the labels are read when drawn (getters), so a change of language shows at once
 const TABS: { id: TabId; label: string }[] = [
@@ -96,6 +99,7 @@ export function App() {
   useEffect(() => { if (!tourSeen && status && guide === 'none' && !tour) setGuide('first') }, [status !== null]) // eslint-disable-line react-hooks/exhaustive-deps
   const markSeen = () => { setTourSeen(true); api('PUT', '/ui', { key: 'ui.tour_seen', value: true }).catch(() => {}) } // at once: the usual save waits a moment
   const wizardOpen = useWizardOpen(status) // the first-run wizard comes before the tour's question
+  useFollowBoxMode(status, wizardOpen)
   const startTour = (levels: TourLevel[]) => { markSeen(); setGuide('none'); setFull(false); setTour(levels) }
   const finishLevel = (id: string) => setTourDone(tourDone.includes(id) ? tourDone : [...tourDone, id])
   /** the Aim tab's Mount time and place section is open: the notes sheet then leaves the sending to it */
@@ -103,7 +107,9 @@ export function App() {
   const [theme, setTheme] = useSetting<Theme>('ui.theme', 'night')
   useEffect(() => { applyTheme(theme) }, [theme])
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
-  const panelRef = useRef<HTMLElement>(null)
+  const panelRef = useRef<HTMLElement | null>(null)
+  const moreBelow = useMoreBelow()
+  const panelBoth = useCallback((el: HTMLElement | null) => { panelRef.current = el; moreBelow(el) }, [moreBelow])
   useEffect(() => { panelRef.current?.scrollTo(0, 0) }, [tab])
   const cam = status?.camera
   const [saved] = useSaved(status)
@@ -196,7 +202,7 @@ export function App() {
       </header>
       <section className="view" aria-label={tx('app.live_view')} data-tour="picture">
         <div className="live-slot">
-          <LiveView full={full} status={status} display={display} setDisplay={setDisplay} resetDisplay={resetDisplay} anchorPick={anchorPick} onPicked={() => setAnchorPick(false)} region={region} openMore={openMore} />
+          <LiveView status={status} display={display} setDisplay={setDisplay} resetDisplay={resetDisplay} anchorPick={anchorPick} onPicked={() => setAnchorPick(false)} region={region} openMore={openMore} />
         </div>
         <StatusStrip status={status} storage={storage?.current ?? null} goto={goto} onStop={stopCapture} clockOpen={clockOpen && tab === 'aim'} hide={tab === 'aim' ? ['sun'] : []} />
       </section>
@@ -229,7 +235,7 @@ export function App() {
         })}
       </nav>
 
-      <main ref={panelRef} className={`panel${region.active ? ' choosing' : ''}`} id="panel" role="tabpanel" aria-label={region.active ? tx('app.choose_the_region') : TABS.find((x) => x.id === tab)?.label} tabIndex={-1}>
+      <main ref={panelBoth} className={`panel${region.active ? ' choosing' : ''}`} id="panel" role="tabpanel" aria-label={region.active ? tx('app.choose_the_region') : TABS.find((x) => x.id === tab)?.label} tabIndex={-1}>
         {region.active && <RegionPanel region={region} />}
         {!region.active && <RegionDone region={region} />}
         {!region.active && tab === 'camera' && <CameraTab status={status} region={region} next={() => goto('aim')} openOptics={() => setOpticsOpen(true)} openCalibration={() => setCalOpen('flat')} />}
@@ -239,7 +245,7 @@ export function App() {
         {!region.active && tab === 'record' && <RecordTab status={status} goto={(_t, f) => openMore(f)} openFiles={openFiles} toCamera={() => setTab('camera')} openCalibration={() => setCalOpen('flat')} />}
         {!region.active && tab === 'more' && <MoreTab status={status} focus={focus} openFiles={openFiles} openOptics={() => setOpticsOpen(true)} opticsOpen={opticsOpen} />}
       </main>
-      <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={tab === 'record'} onAction={(a) => { if (a.go === 'files') openFiles(a.path ?? ''); else if (a.go === 'camera') setTab('camera'); else if (a.go === 'calibration') setCalOpen('flat'); else openMore(a.go) }} />
+      <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={tab === 'record'} onAction={(a) => { if (a.go === 'files') openFiles(a.path ?? ''); else if (a.go === 'camera') setTab('camera'); else if (a.go === 'calibration') setCalOpen('flat'); else if (a.go === 'box') openSettings('box'); else openMore(a.go) }} />
       {full && status && status.capture.state !== 'idle' && (
         <FullRecStop status={status} onStop={() => api('POST', '/capture/stop').catch((e) => reportError(e, tx('app.stop')))} />
       )}
@@ -249,7 +255,7 @@ export function App() {
       {tour && <Tour levels={tour} setTab={setTab} onLevelDone={finishLevel} onClose={() => setTour(null)} />}
       <Wizard status={status} onTour={() => setGuide('first')} onCamera={() => { markSeen(); setGuide('none'); setTab('camera') }} />
       <AccessLayer status={status} />
-      {sky.open && <Suspense fallback={null}><SkySheet status={status} connected={connected} toCamera={() => { closeSky(); setTab('camera') }} toAim={() => { closeSky(); setTab('aim') }} openGuides={() => setGuide('menu')} /></Suspense>}
+      {sky.open && <Suspense fallback={null}><SkySheet status={status} connected={connected} toCamera={() => { closeSky(); setTab('camera') }} toAim={() => { closeSky(); setTab('aim') }} openGuides={() => startTour(levelsFor(['sky']))} /></Suspense>}
       <SettingsShell mode="solar" status={status} storage={storage} openFiles={openFiles} />
       {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
       {calOpen && <DarksFlatsSheet status={status} onClose={() => setCalOpen(null)} />}

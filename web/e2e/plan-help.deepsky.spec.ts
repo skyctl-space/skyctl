@@ -1,0 +1,143 @@
+import { expect, Page, test } from '@playwright/test'
+import { resetSimulators, stopCapture } from './reset'
+
+// The Deep sky controls of the night's plan (a filter plan with Rounds, Centre on an object, a night that ends by itself, autofocus on stars) and the
+// help a first-time user finds beside them: a glossary term with a small i. The guided tour belongs to the solar screen, so the help here is the glossary.
+// Runs on the deep-sky server against the simulators (see playwright.config.ts).
+const status = async (page: Page) => (await page.request.get('/api/status')).json()
+const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
+
+test.beforeEach(async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the sequence and its panels are not on a phone')
+  await page.goto('/')
+  await resetSimulators(page)
+  await page.request.put('/api/box', { data: { mode: 'deepsky' } })
+  await page.goto('/')
+  await expect(page.getByTestId('deepsky')).toBeVisible()
+})
+test.afterEach(async ({ page }) => {
+  await page.request.post('/api/night/plan/stop', { data: {} })
+  await page.request.post('/api/night/autofocus/stop', { data: {} })
+  await page.request.post('/api/night/recentre/stop', { data: {} })
+  await stopCapture(page)
+  await page.request.post('/api/focuser/close')
+  await page.request.put('/api/camera/manual-exposure', { data: { enabled: false } })
+  await page.request.put('/api/camera/control', { data: { id: 'exposure_us', value: 2000 } })
+  await page.request.put('/api/box', { data: { mode: 'solar' } })
+})
+
+const still = async (page: Page) => {
+  await page.getByTestId('ds-nav-monitor').click()
+  await panel(page, 'live_view').getByRole('radio', { name: 'Still' }).click()
+  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
+  await panel(page, 'live_view').getByLabel('Long exposure time').selectOption('1')
+  await expect.poll(async () => (await status(page)).camera.controls.find((c: { id: string }) => c.id === 'exposure_us').value).toBe(1_000_000)
+}
+const sequence = async (page: Page) => {
+  await page.getByTestId('ds-nav-sequence').click()
+  return panel(page, 'target_form')
+}
+/** The small i beside a glossary word opens its one sentence. */
+const readsTerm = async (page: Page, scope: ReturnType<typeof panel>, term: string, text: RegExp) => {
+  await scope.getByRole('button', { name: `What is ${term}?` }).click()
+  await expect(page.getByRole('dialog', { name: term })).toContainText(text)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: term })).toHaveCount(0)
+}
+
+test('Add a filter makes a row and Rounds, the total counts them, and the plan runs', async ({ page }) => {
+  await still(page)
+  const form = await sequence(page)
+  await expect(form.getByLabel('Rounds')).toHaveCount(0)
+  await readsTerm(page, form, 'Filter plan', /Several filters in turn/)
+  await form.getByLabel('Frames', { exact: true }).fill('1')
+  await form.getByLabel('Frames', { exact: true }).press('Enter')
+  await form.getByTestId('ds-add-step').click()
+  await expect(form.getByTestId('ds-step')).toHaveCount(1)
+  await expect(form.getByTestId('ds-total')).toContainText('2 ×')
+  await form.getByLabel('Rounds').fill('2')
+  await form.getByLabel('Rounds').press('Enter')
+  await expect(form.getByTestId('ds-total')).toContainText('4 ×')
+  await form.getByLabel('Name of the files').fill('Plan help')
+  const sent = page.waitForRequest((r) => r.url().endsWith('/api/night/plan') && r.method() === 'POST')
+  await form.getByTestId('ds-form-start').click()
+  const body = (await sent).postDataJSON()
+  expect(body.rounds).toBe(2)
+  expect(body.steps).toHaveLength(2)
+  await expect.poll(async () => (await status(page)).filter_plan?.phase, { timeout: 60_000 }).toMatch(/done|ended/)
+  expect((await status(page)).filter_plan.frames_done).toBe(4)
+  await form.getByRole('button', { name: 'Remove filter 2' }).click()
+  await expect(form.getByTestId('ds-step')).toHaveCount(0)
+})
+
+test('the end-by-itself switches say what they need, and a limit that is already met is refused', async ({ page }) => {
+  await still(page)
+  const planBefore = (await status(page)).filter_plan ?? null
+  await page.request.post('/api/mount/disconnect')
+  const form = await sequence(page)
+  await readsTerm(page, form, 'A night that ends by itself', /already met/)
+  // without a mount that reads its position the low-target switch is greyed with its reason under it
+  const low = form.getByRole('switch', { name: 'End when the target is low' })
+  await expect(low).toBeDisabled()
+  await expect(form.getByText('Needs a mount that reads its position, and your site.')).toBeVisible()
+  // with the site and the simulated mount it can be switched on; the simulator points far below 80 degrees
+  await page.request.put('/api/site', { data: { latitude: 60, longitude: 10 } })
+  await page.request.post('/api/mount/connect', { data: { driver: 'simulator' } })
+  await expect(low).toBeEnabled({ timeout: 30_000 })
+  await low.click()
+  await form.getByLabel('Lowest altitude (degrees)').fill('80')
+  await form.getByLabel('Lowest altitude (degrees)').press('Enter')
+  await form.getByLabel('Name of the files').fill('Limit met')
+  await form.getByTestId('ds-form-start').click()
+  await expect(form.getByRole('alert')).toContainText('the plan would end at once')
+  expect((await status(page)).capture.state).toBe('idle')
+  expect((await status(page)).filter_plan ?? null).toEqual(planBefore)
+})
+
+test('Centre on an object asks before it moves the mount, and cancelling moves nothing', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('rf-sky-recents', JSON.stringify([{ id: 'dso:m31', name: 'M 31' }])))
+  await page.goto('/')
+  await still(page)
+  const form = await sequence(page)
+  await readsTerm(page, form, 'Centre on an object', /it asks first/)
+  const centre = form.getByTestId('ds-centre-ask')
+  await expect(centre).toHaveText('Centre on M 31')
+  await expect(centre).toBeEnabled()
+  const before = await status(page)
+  await centre.click()
+  const ask = form.getByRole('alertdialog')
+  await expect(ask).toContainText('This moves the mount')
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await expect(ask).toHaveCount(0)
+  await expect(centre).toBeVisible()
+  expect((await status(page)).recentre ?? null).toEqual(before.recentre ?? null)
+})
+
+test('Centre on an object says why it is greyed when the camera is not in Still mode', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('rf-sky-recents', JSON.stringify([{ id: 'dso:m31', name: 'M 31' }])))
+  await page.goto('/')
+  const form = await sequence(page)
+  await expect(form.getByTestId('ds-centre-ask')).toBeDisabled()
+  await expect(form.getByText('Switch to Still (long exposure) first: the loop takes its pictures one by one.')).toBeVisible()
+})
+
+test('autofocus on stars asks first and ends with No stars on the simulator, which has none', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.request.post('/api/focuser/open', { data: { driver: 'simulator', id: 'sim_eaf' } })
+  await still(page)
+  await page.getByTestId('ds-nav-equipment').click()
+  const body = panel(page, 'focus')
+  await body.scrollIntoViewIfNeeded()
+  if (!(await body.getByTestId('ds-focus').isVisible())) await body.getByRole('button').first().click()
+  await readsTerm(page, body, 'HFR and autofocus on stars', /needs stars/i)
+  const start = body.getByTestId('ds-focus-start')
+  await expect(start).toBeEnabled()
+  await start.click()
+  await expect(body.getByText('This moves the focuser through a sweep')).toBeVisible()
+  await body.getByRole('button', { name: 'Cancel' }).click()
+  expect((await status(page)).star_focus ?? null).toBeNull()
+  await start.click()
+  await body.getByRole('button', { name: 'Autofocus on stars', exact: true }).last().click()
+  await expect(body.getByTestId('ds-focus-result')).toContainText('No stars were found', { timeout: 60_000 })
+  expect((await status(page)).star_focus.phase).toBe('failed')
+})

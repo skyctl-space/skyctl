@@ -1,6 +1,7 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Status } from '../api'
 import { t, tr } from '../i18n'
+import { useMoreBelow } from './moreBelow'
 import { checkGoto, GotoCheck, startGoto, Visibility } from './skyApi'
 
 /**
@@ -54,6 +55,7 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: 
   const cancel = useRef<HTMLButtonElement>(null)
   const closeBtn = useRef<HTMLButtonElement>(null)
   const touched = useRef(Date.now())
+  const askRef = useMoreBelow()
   const ask = phase.s === 'ask' || phase.s === 'sending' ? phase.a : null
   const sunKind = !!ask && ask.would === 'refuse' && ask.kind === 'sun' && !!ask.near_sun
 
@@ -174,14 +176,12 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: 
     const facts = sunDown == null ? t('sky.ask.facts_nosun', { alt, sep }) : alt < (vis?.limit_deg ?? -999) ? t('sky.ask.facts_low', { alt, limit: Math.round(vis!.limit_deg), sep }) : sunDown ? t('sky.ask.facts_sun_down', { alt, sep }) : t('sky.ask.facts_sun_up', { alt, sep })
     return (
       <div className="sky-foot asking" data-testid="sky-foot" role="alertdialog" aria-labelledby={labelled} aria-describedby="sky-ask-text" onPointerDown={touch} onKeyDown={touch} onScrollCapture={touch} onFocus={touch}>
-        <div className="sky-ask-body" onScroll={touch} tabIndex={-1}>
+        <div className="sky-ask-body" onScroll={touch} tabIndex={-1} ref={askRef}>
           <b id={labelled} className={sunKind ? 'sky-ask-head bad' : 'sky-ask-head'} data-testid="sky-ask-head">{head}</b>
           <div id="sky-ask-text" data-testid="sky-ask-text">
+            {/* near the Sun the heading already says how near and the warning says why: the server's refusal would only say both again */}
             {sunKind ? (
-              <>
-                <p className="sky-ask-danger" data-testid="sky-ask-reason">{reasonText}</p>
-                <p>{t('sky.ask.sun_danger')}</p>
-              </>
+              <p className="sky-ask-danger" data-testid="sky-ask-danger">{t('sky.ask.sun_danger')}</p>
             ) : refuse ? (
               <>
                 <p data-testid="sky-ask-reason" role="alert">{reasonText}</p>
@@ -198,7 +198,7 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: 
               </>
             )}
             {sunKind && <p>{t('sky.ask.turn', { name: nm, deg: turn ?? 0, ra: co.ra, dec: co.dec })}</p>}
-            {sunKind && a.near_sun && <p data-testid="sky-ask-facts">{t('sky.ask.facts_near', { alt, sep })}</p>}
+            {sunKind && a.near_sun && <p data-testid="sky-ask-facts">{t('sky.ask.facts_near', { alt })}</p>}
           </div>
         </div>
         {sunKind && (

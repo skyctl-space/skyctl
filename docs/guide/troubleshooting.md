@@ -43,6 +43,8 @@ Set your site (Settings > Site and clock), check that the Sun is above the horiz
 
 On purpose: SkyCtl never switches the mount's tracking on by itself. Use Go to Sun (or Go to a planet or the Moon) or tick the tracking switch on the Aim tab; it keeps the rate you last used (solar, lunar or star).
 
+If SkyCtl restarted while a Go to was running, it sends the mount nothing: the move finishes by itself, and the tracking rate for the new target is **not** set (the mount keeps the rate it had). A warning says so. Check the rate on the Aim tab, or do the Go to again.
+
 ## Focuser
 
 ### The focuser is not found, or does not come back after a power loss

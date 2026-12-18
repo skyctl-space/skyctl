@@ -4,6 +4,7 @@ import tourData from '../content/tour.json' with { type: 'json' }
 import glossaryData from '../content/glossary.json' with { type: 'json' }
 import { contentEntries } from './contentKeys.mjs'
 import { detectLanguage as detect, formatNumber, interpolate as fill, Lang, Params, resolve, termResolver } from './core'
+import { formatTime, serverTime } from '../timeofday'
 
 /**
  * The translation layer (ADR 0053): a key to a string, named `{params}`, plurals by `Intl.PluralRules`, English as the source and the
@@ -98,9 +99,9 @@ export function fmtNumber(n: number, opts?: Intl.NumberFormatOptions): string {
   return formatNumber(lang, n, opts)
 }
 
-/** A clock time in the language's habit. */
-export function fmtTime(d: Date, opts: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }): string {
-  return d.toLocaleTimeString(lang === 'qps' ? 'en' : lang, opts)
+/** A clock time in the language's words and the browser's 12 or 24 hour clock. */
+export function fmtTime(d: Date, opts?: Intl.DateTimeFormatOptions): string {
+  return formatTime(d, opts, lang === 'qps' ? 'en' : lang)
 }
 
 export function fmtDate(d: Date, opts: Intl.DateTimeFormatOptions = { dateStyle: 'medium' }): string {
@@ -122,6 +123,12 @@ export function t(key: string, params?: Params): string {
  * server sent (the fallback, and what an older page or a script reads). The server's keys are under `srv.` in the resource files.
  */
 export function tr(key: string | null | undefined, params: Params | null | undefined, text: string): string {
+  // a time the server wrote into a message ("the calibration from 2026-12-12 21:04") follows the browser's clock too
+  if (typeof params?.when === 'string') {
+    const when = serverTime(params.when)
+    text = text.replace(params.when, when)
+    params = { ...params, when }
+  }
   if (key && lang !== 'en') {
     const r = lookup(`srv.${key}`, params ?? undefined)
     if (r && (r.own || lang === 'qps')) return interpolate(r.text, params ?? undefined)

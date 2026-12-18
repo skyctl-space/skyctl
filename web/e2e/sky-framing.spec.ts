@@ -16,9 +16,9 @@ const withField = {
 }
 const noField = { field: null, field_missing: ['focal_length'], sampling_arcsec_px: null, angle: { source: 'none', angle_deg: null }, parity: 'normal', percent_of_short_side: null, object_px: null, verdict: null, object_angle_in_frame_deg: null }
 
-async function openCard(page: Page, framing: unknown) {
-  await page.route(/\/api\/sky\/objects\?/, (r) => json(r, 200, { q: 'm31', limit: 20, objects: [m31], pack: { state: 'ready' } }))
-  await page.route(/\/api\/sky\/objects\/[^?]+/, (r) => json(r, 200, { object: m31, visibility: vis }))
+async function openCard(page: Page, framing: unknown, object: typeof m31 | object = m31) {
+  await page.route(/\/api\/sky\/objects\?/, (r) => json(r, 200, { q: 'm31', limit: 20, objects: [object], pack: { state: 'ready' } }))
+  await page.route(/\/api\/sky\/objects\/[^?]+/, (r) => json(r, 200, { object, visibility: vis }))
   await page.route(/\/api\/sky\/framing\?/, (r) => json(r, 200, framing))
   await page.goto('/#sky')
   await page.getByTestId('sky-search').fill('m31')
@@ -42,6 +42,13 @@ test.describe('Sky framing', () => {
     await expect(page.getByTestId('sky-framing-object')).toHaveCount(1)
     const over = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && document.documentElement.scrollHeight <= window.innerHeight)
     expect(over).toBe(true)
+  })
+
+  test('a planet is sized in arcseconds, and Saturn says the rings are not counted', async ({ page }) => {
+    const saturn = { ...m31, id: 'body:Saturn', name: 'Saturn', names: ['Saturn'], kind: 'body', group: 'body', epoch: 'date', mag: null, size_arcmin: [0.303, 0.303], pa_deg: null, constellation: null }
+    await openCard(page, { ...withField, percent_of_short_side: 0.7, object_px: 18, verdict: 'too_small' }, saturn)
+    await expect(page.getByTestId('sky-meta')).toContainText('18.2″ wide, the disc without the rings')
+    await expect(page.getByTestId('sky-framing-facts')).toContainText('0.7 % of the short side')
   })
 
   test('without optics the block stays, greyed, and says what is missing', async ({ page }) => {

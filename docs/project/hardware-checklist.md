@@ -4,8 +4,9 @@ Everything below was built and tested on the simulators; each item needs the rea
 
 ## Controls on the picture ([ADR 0028](../adr/0028-controls-on-the-picture.md))
 
-- [ ] **Slew** pad on a real mount (HAE69C, AM3, OnStep): hold N, S, E, W on a phone, release stops each move; closing the pad while held stops it; STOP; the speed list is the mount's; the arrow keys on a computer
+- [ ] **Slew** pad on a real mount (HAE69C, AM3, OnStep): hold N, S, E, W on a phone, release stops each move; closing the pad while held stops it; STOP; the speed list is the mount's; the arrow keys on a computer (only with the pad open; see the next item)
 - [ ] **Go to card**: a real Go to shows From, Now, To and Left shrinking (the iOptron reads its position every 30 s, so it updates that slowly); STOP cancels; Close keeps the rail icon with its distance; *Off by* at the end is believable
+- [ ] **Arrow keys never move the mount unseen (issue #767)**, real mount, supervised, hand on the power switch: with the pad CLOSED press the arrow keys on every tab, in the Files picture viewer (more than one stack in a folder, press left and right several times) and in the guided tour: the mount does not move and `GET /api/debug/mount` shows no slew command. Then open the pad and hold an arrow key: the mount moves, the chip *Moving the mount with the arrow keys* shows, a key up stops it; hold a key and switch to another window or tab, or close the pad: it stops at once; hold a key and unplug the network: it stops within about a second.
 - [ ] **Rail and cards** on a phone and a computer: the rail's icons (Slew, Solve, Go to, Focus, Zoom, Stretch, Tools) are all reachable (the rail scrolls, an arrow says so), a card drags anywhere on the stage and never over the panel, Go to and Focus grey out with a reason until the mount and the EAF are connected, the EAF card moves a real EAF in and out
 - [ ] **Record control**: the ring fills during a sequence (and is still while nothing records); Stop on the ring stops it; the mode switch and Snap behave on a phone held in sunlight
 
@@ -21,6 +22,15 @@ Everything below was built and tested on the simulators; each item needs the rea
 - [ ] The same at 6000 mm on a Milky Way field, and on a sparse field (expected to fail: note the star count)
 - [ ] The mount's epoch: read `offset_arcmin` and `offset_arcmin_if_mount_is_j2000` from the `plate_solve` events of two or three solves; the small one is the mount's epoch
 - [ ] *Sync* after a solve changes the iOptron HAE69C's model (the next Go to to the Moon lands closer); *Sync and go to the Moon*
+
+## Sky-Watcher Go to top speed (issue #678; mock board only, NEVER run on a real mount)
+
+**The open question, first for Phil:** the advanced set's Go to (`:Xn04`) carries a 64-bit speed after the 32-bit target. SkyCtl used to send 0 (the board's own top: measured 7.5 degrees per second, about 1800x, on the Wave 150i). It now sends the setting (default 400x on mount type `45`, from 16x up to that cap) in the SAME unit as the velocity of `:Xn02` (steps per 1024 s in classic counts times the resolution factor), because that is how Green Swamp Server's `AxisSlewTo_Advanced` is documented to take it. Nothing in this repository proves it: no board has been sent a Go to speed. The classic set is unchanged (its `GOTO_PRESET_HIGH` speed was never measured, and nothing here supports a slower preset).
+
+- [ ] With a hand on the power switch, the mount at home with no tube (or the tube and counterweight clear of the pier), Aim tab > *Go to top speed* at 64x first: Go to a target 30 degrees away; record `:X?0003` at 1 s from `/api/debug/mount` (`mount.jsonl`) and compute degrees per second per axis. Expected 64x: 0.27 degrees per second per axis. If it runs much faster than the setting (the unit is wrong), cut the power at once and report the number; do not try a higher setting.
+- [ ] Then 400x (the default): expected 1.67 degrees per second; a Go to 90 degrees away; how long it takes to stop (the pad took about 1.3 s at 800x).
+- [ ] At 400x compare with the old behaviour (1800x): does the board accept a speed at all, and does a speed above the setting ever show?
+- [ ] Does Send home use the same speed (it does in the driver)?
 
 ## ZWO AM3 guide move that does not end (2026-12-15, PR #546)
 
@@ -219,6 +229,7 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 | Pad lease (issue #446) | On a real mount: hold a pad button with the page open, then pull the network (or switch the phone to flight mode): the axis must stop within about 1 s and the notice "The pad's button was held but the page stopped answering" and the event `pad_lease_expired` appear; with the network up, hold for 30 s: no expiry. **Simulators and mock mounts only** |
 | Mount sync on the middle of the picture (#218) | A Moon larger than the field (long focal length): Go to the Moon, put the middle of the Moon in the middle of the picture by eye, Aim > *The middle of the picture is the Moon's centre*: the notice says how far the model was off, the mount's reading afterwards matches the Moon (`after_arcmin` under about 1) and the next Go to to the Moon lands closer (built 2026-12-16, simulators only; the same sync commands as the object sync) |
 | Mount sync | iOptron HAE69C on the Sun or Moon: Go to, centre by hand, the Aim tab's Sync shows how far the model is off and the mount's reading afterwards matches the object (`after_arcmin` under about 1); refusals after a meridian crossing and while slewing; on a planet it is a rough correction (built 2026-11-30, mock-port and simulators only; `:CM#` from iOptron's command language v3.10, not yet tried on the mount) |
+| Upgrade keeps the service account (issue #511, built 2026-12-18, tested with fake commands only) | On a Pi installed from a normal login: `sudo skyctl-user skyctl`, then `sudo apt install ./skyctl_*.deb` of the next version from that login: `skyctl-user` still says `skyctl`, `systemctl show -p User --value skyctl` says `skyctl`, and `grep subject.user /etc/polkit-1/rules.d/50-skyctl-*.rules` names `skyctl` in all five files (the recorder can start the stacker, *Send diagnostics* works, `sudo -u skyctl pkcheck --action-id org.freedesktop.login1.power-off --process $$` says authorized). Then `sudo skyctl-user <your-login>` and look again: the five rules name the login. A first install on a clean Pi from a normal login still picks that login |
 | Power off when done | on the Pi after installing: `sudo -u skyctl pkcheck --action-id org.freedesktop.login1.power-off --process $$` says authorized (the polkit rule works without powering anything off); then a short recording with the switch on powers the Pi off after the mount is home and the stacking is done, with the cooler off (built 2026-11-30, simulators and a dry run only). **Run on the real Pi 5 (version 0.25.0, local build), 2026-12-15, with an uncooled camera:** the status said `power_off_available` (the polkit rule is installed); a first short recording with nothing armed ended by itself; a second one (2 bursts of 30 frames, "home when done" on, the switch armed) ended, the mount went home by itself (`waiting_mount`, then home), the stacking finished, the status bar said the Pi powers off in 60 s, the countdown ran to 1 and the Pi stopped answering. **Still to check:** that the Pi was really off (the owner switches it on again by hand); the same with a cooled camera (the warm-up path); a stopped or failed recording must NOT power off. One thing seen: the engine's own go-home move after the recording raised a `mount_moving_not_ours` event (`ran_ms` 0), a false alarm that should not fire for a move the engine started itself |
 | Eclipse times | More, Eclipse: the next eclipse at the real site, its contact times against a published table for the exact spot (about a minute is expected), the checklist's own checks (site, mount clock, Sun profile, tracking, trace) with the real mount and camera |
 | Eclipse | More, Eclipse: mode Auto/Off/Force, the chip on a real partial eclipse (possible, covered, the ephemeris numbers, the warning when the clock or site is wrong), the debug trace starts by itself and the key frames and session log are in `logs/<day>` afterwards (built 2026-11-30, simulators only; the 2027-02-06 eclipse, if visible, is the first real test) |
@@ -263,7 +274,7 @@ The QHY600 is 61.7 MP (9600 x 6422, 123 MB per 16-bit frame), the QHY461 and QHY
 
 ## The seam and the sky of 2026-12-16 and 17: what only a real device can show
 
-All of this merged on 2026-12-16 and 17 and was tested on the simulators and mock mounts only. Each item says what to do, what to look at, what a pass and a fail look like, and where it came from. The camera thread (flag on) and the ZWO real-length pulses are in the field-day runbook (it is not on `main` yet; check it when it lands) and are not repeated here. Events are read in More, Debug, events (`GET /api/debug/events`); the mount's own log is `GET /api/debug/mount`.
+All of this merged on 2026-12-16 and 17 and was tested on the simulators and mock mounts only. Each item says what to do, what to look at, what a pass and a fail look like, and where it came from. The camera thread (on by default since 2026-12-17, `SKYCTL_CAMERA_THREAD=0` switches it off; only QHY cameras are not field tested, [camera-thread-field-test.md](camera-thread-field-test.md)) and the ZWO real-length pulses are in the field-day runbook (it is not on `main` yet; check it when it lands) and are not repeated here. Events are read in More, Debug, events (`GET /api/debug/events`); the mount's own log is `GET /api/debug/mount`.
 
 ### 1. The motion-intent record (PR 28, [#666](https://github.com/skyctl-space/skyctl/pull/666), [ADR 0052](../adr/0052-no-device-call-may-block-the-engine-without-a-deadline.md))
 
@@ -311,6 +322,75 @@ Do this by day with the mount's motors safe (no solar filter question: nothing h
 - [ ] **Corruption recovery.** With the service stopped, truncate `user-objects.json` and one list file (do this on a copy of the folder, never your only copy); start. Pass: the page opens, the damaged file is read from its `.bak` (log: `its .bak was read`) or set aside (`cannot be read ... set aside`), the response's `damaged` field names it, and the other lists are untouched. Fail: the sky sheet does not open, or a good list is lost with a bad one.
 - [ ] **Import and export with a spreadsheet.** Export a list as CSV and open it in Excel and in LibreOffice: UTF-8 names with accents are right, the CRLF rows are right, a note that starts with `=`, `+`, `-` or `@` shows as text with an apostrophe and runs no formula, the columns are `name,ra_deg,dec_deg,type,magnitude,note,id`. Edit it in each program, save as CSV (each program writes its own separators and may add a byte order mark or semicolons), and import it: first the dry run (`dry_run=true`: counts, skipped rows with row numbers, the right-ascension unit question for a bare decimal), then the commit as a NEW list. Pass: a list from Excel's "CSV UTF-8" and from LibreOffice both import (or are refused with a reason a person can follow), nothing overwrites a list, a formula cell never runs. Say which program's file was refused.
 - [ ] **`/api/sky/tonight` and the framing on a Pi with the full pack.** With the pack installed on a Pi (the Pi 5 and, if you have one, a Pi 4), time `GET /api/sky/tonight` cold and cached, with a list (`?list=<uuid>`) of 100 and of 1,000 items, and the sheet's search and framing while the camera streams and while a recording runs (it answers `503 error.sky.waits_for_recording` for what is not cached, and a recording must not drop a frame, see the recorder items above). Pass: a cold answer within a few seconds, a cached one at once, `429 Retry-After` rather than a stall when the queue is full, the engine's frame rate and the status's update rate unchanged while the sky works (compare `/api/debug/state` before and during), memory within the service's limit. Write the numbers here for a Pi 5 with 4 GB. Fail: dropped frames, a late Stop, or a stall of the status while the sky's pool is busy.
+
+### 9. Forbidden positions of an optical setup ([#430](https://github.com/skyctl-space/skyctl/issues/430))
+
+- [ ] **Limits against a real train.** Save a setup with `limits` (`PUT /api/optics/setups/<name>` with `{"limits": {"min_altitude_deg": ..., "ha_min_hours": ..., "ha_max_hours": ...}}`) on a mount whose train can hit it (a Wave 150i with the Newtonian, say). With the telescope parked by hand where it is safe, send `check_only` Go to's to a target just inside and just outside each limit. Pass: the refusal names the setup and the number, `check_only` leaves the mount log empty, and a Go to inside the limits runs. Then look at where the REAL slew goes: the server judges a straight line in hour angle and declination by the shorter way round, which a controller may not follow (it may turn an axis first, or the long way). Watch an unforbidden Go to between two allowed places and write down whether the telescope's real path ever left the limits. Fail: a real path through a forbidden place that the check passed (then the model needs the controller's own order of axes). Not covered: the slew pad, tracking past a limit and the guider's corrections are not limited yet.
+
+### 10. Park on the ZWO AM5 and AM3 ([#718](https://github.com/skyctl-space/skyctl/issues/718), [ADR 0074](../adr/0074-park-and-home-are-separate-and-the-box-parks-a-mount-without-a-park.md))
+
+The commands are from ZWO's protocol V2.1 and INDIGO's `mount_asi`; none has been sent to a real mount by us. Do this by day with no Sun in the way (or caps on), no capture running, someone at the mount with the power lead in reach, the mount in equatorial mode. Note the firmware (`:GV#`, shown by ASIAIR or the ZWO app; INDIGO says park needs 1.1.9 and a custom position 1.3.0). Keep `GET /api/debug/mount` after each step.
+
+- [ ] **Set the position.** Switch on, **Send home**, wait. Move with the pad to a clearly different, safe place. `curl -X PUT -H 'Content-Type: application/json' -d '{"confirm":true}' http://<box>:8080/api/mount/park-position`. Pass: 200, the trace shows `:Sp01#` answered `1`, nothing moves. Write the reply if it is anything else.
+- [ ] **Set it a second time, elsewhere.** The same call from another place. Pass: `1`, and the next park goes to the NEW place. If it answers `2` or `3`, the mount keeps only the first one: write that down (we have no command to delete it).
+- [ ] **Never homed.** Power cycle, do not home, set the position. Pass: refused with "has not been homed" (error 5) and nothing moves.
+- [ ] **Park from away.** Move elsewhere with tracking on. `POST /api/mount/park` with `{"confirm":true}`. Pass: tracking off, the mount goes home, then to the set position, stops; `:Gps#` reads `1` then `2`; `status.mount.park` ends `parked`. Write the path it took on each leg and whether `:hP#` needs the Home before it at all.
+- [ ] **Park from home**, and **park when already parked**. Pass: no extra move; the second answers `{"already":true}`.
+- [ ] **A parked mount refuses moves**: the pad, a Go to and tracking are refused by SkyCtl; in the ZWO app see what the mount itself refuses.
+- [ ] **Unpark.** Pass: `:Spu#` answers `1`, nothing moves, `:Gps#` reads `0`, the pad works.
+- [ ] **Parked across a power cycle.** Park, power off, on, connect. Write whether `:Gps#` still says `2`.
+- [ ] **STOP during a park**, once in each leg. Pass: the mount stops at once and STAYS stopped (no later `:hP#` in the trace), the screen says not parked. Write what `:Gps#` says then; if it stays `1`, check that Unpark clears it.
+- [ ] **Parked by the ZWO app**: park there, then see SkyCtl's screen say parked, and Unpark from SkyCtl works.
+- [ ] **Over Bluetooth**: repeat park and unpark (the one-character replies arrive as notifications).
+
+### 11. The box's park on a mount without one (iOptron, OnStep, Sky-Watcher; [#718](https://github.com/skyctl-space/skyctl/issues/718))
+
+- [ ] Save the site, sync or confirm the pointing, move to a safe place, `PUT /api/mount/park-position`; move away; `POST /api/mount/park` (both `{"confirm":true}`). Pass: the mount arrives where the position was set (measure the difference), tracking really stops (watch for 10 minutes), `status.mount.park` is `parked`, moves are refused, still parked after a service restart. Then STOP in the middle of a second park. On a Sky-Watcher note that a power cycle moves its zero: the box park is only as good as that.
+
+### 12. A plan with several filters (`/api/night/plan`; simulators only)
+
+Run on the simulated camera and wheel (a plan of two filters, a stop, a filter the wheel does not have). Not run on a real wheel.
+
+- [ ] With a real wheel and camera: a plan of three filters, 3 frames each, 2 rounds: the wheel turns before each step, each step has its own folder named `<name>_<filter>`, the FITS `FILTER` card of every frame is the filter of its step, and `status.filter_plan.frames_done` ends at 18.
+- [ ] Stop in the middle of a step: the buffer is written, the frames are kept, `phase` is `stopped`.
+- [ ] A wheel that does not arrive (unplug it between two steps): the plan ends `failed` with the engine's reason and nothing keeps taking frames.
+- [ ] A restart of the server in the middle of a plan: the engine resumes the cut step (ADR 0032), the steps after it are NOT started (the plan is forgotten): write down what the screen shows.
+
+### 13. Re-centre on an object (`/api/night/recentre`; simulators only)
+
+Run on the simulated mount and camera, with a simulated sky that points a little off for the first picture. Not run on a real mount or on real stars; it depends on a plate solve that has not been verified on a star field (#225).
+
+- [ ] On a clear night, Still mode, a bright deep-sky object: press *Centre on ...*; write down the list of offsets (`status.recentre.offsets_arcmin`) and how many solves it needed. Expect the first (the Go to's own miss) to be the largest.
+- [ ] After the loop, the mount's position is the object's (`status.mount.pointing`) and the object is in the middle of the next exposure.
+- [ ] The sync is the right one: on the AM3 and the HAE69C a sync changes the mount's model (the pointing offsets are forgotten, ADR of #612); does a second Go to to another object land closer, or further?
+- [ ] A sync across the meridian: the engine refuses it when the mount tracked across since its last Go to; write down what the loop says.
+- [ ] Stop in the middle of a Go to: the mount stops (HAE69C stop confirmation applies) and `phase` is `stopped`.
+
+### 14. A night that ends by itself (`end_when_sun_above_deg`, `end_when_below_deg`, `then`; simulators only)
+
+- [ ] A real night with *End at dawn*: the run ends when the Sun is 12 degrees below the horizon on the way up, within a minute of the time an almanac gives; the last file is complete and the mount goes where *When it ends by itself* says.
+- [ ] *End when the target is low* with the target going down behind trees or the horizon: the altitude the mount reports matches what the sky app says, within a degree.
+- [ ] *Park* after the end on the AM3 and the HAE69C (ADR 0074): tracking is off afterwards.
+- [ ] A mount that stops answering for some seconds in the middle of a run does not end it (the reading is simply missing).
+
+### 15. Autofocus on stars (`/api/night/autofocus`; simulators only, no star in the simulated sky)
+
+The HFR arithmetic is tested on synthetic Gaussian star fields; nothing here has seen a real star.
+
+- [ ] On a star field a little out of focus: the table's HFR falls and rises again across the sweep; the focuser ends where the smallest stars are, and a picture taken there is visibly sharper. Write down the exposure, the span and the number of stars the median was taken from.
+- [ ] The HFR in pixels against what a person sees (or what another program such as the one used for the stack says) on the same picture: the number should be within 10 to 15 percent.
+- [ ] A focuser with backlash (EAF): approaching every position from below gives the same minimum twice in a row (two runs from different starts).
+- [ ] A colour camera: the picture is binned 2x2 before it is measured; the HFR printed is in sensor pixels.
+- [ ] The failure cases say what to do: a lens cap on (no stars), a span too small (smallest at an end; the focuser is put back where it started).
+- [ ] Stop in the middle: the focuser halts where it is and the status says stopped.
+
+### 16. Guiding while a burst flushes and is stacked (2026-12-17, Moon session)
+
+- [ ] **The guide error during a flush and a stack, with the guiding threads raised.** Install the build. First `cat /proc/$(pgrep -x skyctl-server)/task/*/comm` with `ps -L -o tid,ni,comm -p $(pgrep -x skyctl-server)` to see the `engine` and `camera` threads at nice -10 (and `GET /api/status`: `after_burst.guiding_priority` has `engine_nice` and `camera_nice` -10, `note` null; the unit's `LimitNICE=30` is what allows it). Then repeat the session that showed it: Moon, guiding on, record a 300-frame raw 3008x3008 colour burst at about 20 fps with the after-burst mode that stacks (the best 10 percent), and write down the guiding error (`guiding.error_px`, the session log) before the burst (it was about 90 px), while it flushes and stacks (it was 247 px, a flush of about 110 s and a stack of 136 s), and after. Read `after_burst.guide_late_frames`, `guide_worst_gap_s` and `stacker_yielding`, and `GET /api/debug/events` for `guide_frames_late_during_stack`. Pass: the error during the flush and the stack stays close to the one before it, `guide_late_frames` is 0 or the yield (a slower stack, `stack_left_s` longer) brings it to a stop within seconds. Fail: the error still rises with no late frames counted (then the cause is not the frame cadence: look at the pulses and the seeing), or the stack takes over about three times as long (lower `YIELD_PERCENT`). Also write down the frames dropped in the recording and the camera's `frame_gap` events: raising the camera thread must not have starved the writer. Compare the drive's scheduler (`cat /sys/block/sd*/queue/scheduler`): the stacker's idle I/O class is only honoured by `bfq`.
+
+### 17. Polar alignment from plate solves (2026-12-17)
+
+- [ ] On a clear night, with a field that solves (no multiplier, about 26 arcminutes at 1500 mm): Aim tab, Polar alignment. Do the four positions (each *Go there* moves the mount in right ascension only; check it stays on the same declination and does not go past the meridian), then read the error. Pass: the solves keep their star counts, the measurement says an error of the size you expect from a rough alignment, and the signs are right: turn the altitude knob the way the row says and the *Solve again* number falls. Deliberately mis-set the altitude knob by about half a degree first to check the sign on a real mount. Then measure again after the adjustment and compare with a drift measurement (PHD2 or the Sun drift): they should agree within a few arcminutes. Simulators and synthetic geometry only so far (`polar.rs` tests).
 
 ## Measurements wanted for 1.0 (field day; [#90](https://github.com/skyctl-space/skyctl/issues/90), [#227](https://github.com/skyctl-space/skyctl/issues/227))
 
