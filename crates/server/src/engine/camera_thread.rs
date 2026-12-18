@@ -116,6 +116,7 @@ impl ThreadCam {
         let beat = Arc::new(Beat { start: Instant::now(), last_ms: AtomicI64::new(0) });
         let (inbox, thread_beat) = (mode.inbox.clone(), beat.clone());
         std::thread::Builder::new().name("camera".into()).spawn(move || {
+            crate::threadprio::raise_guiding_thread(crate::threadprio::Which::Camera);
             let (cam, r) = match make() {
                 Ok(x) => x,
                 Err(e) => { let _ = ready_tx.send(Err(e)); let _ = done_tx.send(()); return }

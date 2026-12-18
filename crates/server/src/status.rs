@@ -244,6 +244,14 @@ pub struct AfterBurstStatus {
     pub stack_left_s: Option<f64>,
     /// How many frames of the bursts being stacked are not yet done (the sum of their frames); null when nothing is being stacked.
     pub stack_frames: Option<usize>,
+    /// The stacker was asked to give way (guiding frames were late while a burst was flushed or stacked); it lifts by itself.
+    pub stacker_yielding: bool,
+    /// Guiding frames that arrived late (over three times the usual gap, and over a second) while a burst was flushed or stacked, since the program started.
+    pub guide_late_frames: u32,
+    /// The longest such gap, seconds; null when none was late.
+    pub guide_worst_gap_s: Option<f64>,
+    /// The engine and camera threads' priority (raised for guiding) and why a raise was refused.
+    pub guiding_priority: crate::threadprio::GuidingPriority,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
