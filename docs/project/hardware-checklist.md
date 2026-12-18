@@ -345,7 +345,16 @@ The commands are from ZWO's protocol V2.1 and INDIGO's `mount_asi`; none has bee
 
 - [ ] Save the site, sync or confirm the pointing, move to a safe place, `PUT /api/mount/park-position`; move away; `POST /api/mount/park` (both `{"confirm":true}`). Pass: the mount arrives where the position was set (measure the difference), tracking really stops (watch for 10 minutes), `status.mount.park` is `parked`, moves are refused, still parked after a service restart. Then STOP in the middle of a second park. On a Sky-Watcher note that a power cycle moves its zero: the box park is only as good as that.
 
-### 12. Guiding while a burst flushes and is stacked (2026-12-17, Moon session)
+### 12. A plan with several filters (`/api/night/plan`; simulators only)
+
+Run on the simulated camera and wheel (a plan of two filters, a stop, a filter the wheel does not have). Not run on a real wheel.
+
+- [ ] With a real wheel and camera: a plan of three filters, 3 frames each, 2 rounds: the wheel turns before each step, each step has its own folder named `<name>_<filter>`, the FITS `FILTER` card of every frame is the filter of its step, and `status.filter_plan.frames_done` ends at 18.
+- [ ] Stop in the middle of a step: the buffer is written, the frames are kept, `phase` is `stopped`.
+- [ ] A wheel that does not arrive (unplug it between two steps): the plan ends `failed` with the engine's reason and nothing keeps taking frames.
+- [ ] A restart of the server in the middle of a plan: the engine resumes the cut step (ADR 0032), the steps after it are NOT started (the plan is forgotten): write down what the screen shows.
+
+### 13. Guiding while a burst flushes and is stacked (2026-12-17, Moon session)
 
 - [ ] **The guide error during a flush and a stack, with the guiding threads raised.** Install the build. First `cat /proc/$(pgrep -x skyctl-server)/task/*/comm` with `ps -L -o tid,ni,comm -p $(pgrep -x skyctl-server)` to see the `engine` and `camera` threads at nice -10 (and `GET /api/status`: `after_burst.guiding_priority` has `engine_nice` and `camera_nice` -10, `note` null; the unit's `LimitNICE=30` is what allows it). Then repeat the session that showed it: Moon, guiding on, record a 300-frame raw 3008x3008 colour burst at about 20 fps with the after-burst mode that stacks (the best 10 percent), and write down the guiding error (`guiding.error_px`, the session log) before the burst (it was about 90 px), while it flushes and stacks (it was 247 px, a flush of about 110 s and a stack of 136 s), and after. Read `after_burst.guide_late_frames`, `guide_worst_gap_s` and `stacker_yielding`, and `GET /api/debug/events` for `guide_frames_late_during_stack`. Pass: the error during the flush and the stack stays close to the one before it, `guide_late_frames` is 0 or the yield (a slower stack, `stack_left_s` longer) brings it to a stop within seconds. Fail: the error still rises with no late frames counted (then the cause is not the frame cadence: look at the pulses and the seeing), or the stack takes over about three times as long (lower `YIELD_PERCENT`). Also write down the frames dropped in the recording and the camera's `frame_gap` events: raising the camera thread must not have starved the writer. Compare the drive's scheduler (`cat /sys/block/sd*/queue/scheduler`): the stacker's idle I/O class is only honoured by `bfq`.
 

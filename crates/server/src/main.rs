@@ -61,6 +61,7 @@ mod skyimport;
 mod skystoreapi;
 mod skytonight;
 mod gotoapi;
+mod night;
 mod stopwatch;
 #[cfg(test)]
 mod padlease_tests;
@@ -148,7 +149,7 @@ async fn run() -> std::io::Result<()> {
     // an existing box never sees the first-run setup (ADR 0060): decided before the engine writes anything of its own
     boxinfo::migrate(storage.config_file());
     log::info!("captures go to {}", storage.dir().display());
-    let stretch = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stretch = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(config::read(storage.config_file()).get("preview_stretch").and_then(|v| v.as_bool()).unwrap_or(false)));
     let demand = std::sync::Arc::new(preview::Demand::default());
     let (handle, engine_thread) = engine::spawn(storage.clone(), stretch.clone(), demand.clone());
     stack_api::spawn_watchdog(storage.config_file().parent().map(|p| p.to_path_buf()).unwrap_or_default());

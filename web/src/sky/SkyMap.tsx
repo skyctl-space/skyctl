@@ -1,7 +1,7 @@
 import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react'
 import type { Status } from '../api'
 import { t } from '../i18n'
-import { bodiesFrom, boxNow, centreAltAz, centreFor, Covered, LayerDef, lstDeg, julianDay, mountPoint, skyTheme, suggestion } from './mapLogic'
+import { BodyLook, bodiesFrom, boxNow, centreAltAz, centreFor, Covered, LayerDef, lstDeg, julianDay, mountPoint, skyTheme, suggestion } from './mapLogic'
 import { loadSkyview, Located } from './skyviewAssets'
 
 /**
@@ -189,7 +189,17 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
   useEffect(() => {
     const el = elRef.current
     if (state !== 'ready' || !el) return
-    safe(() => { el.bodies = bodiesFrom(latest.current.status, t('sky.map.sun')) })
+    safe(() => {
+      // the pictures' phase and bright-limb angle: the component's own tables for the box's clock; positions stay the box's
+      const now = boxNow(clock.current.serverMs, clock.current.at, performance.now())
+      const site = latest.current.status?.site
+      const looks: Record<string, BodyLook> = {}
+      if (now != null) {
+        const cls = el.constructor as unknown as { bodiesAt?: (ms: number, place?: { lat_deg: number; lon_deg: number } | null) => { name: string; image?: string; phase?: number; limb_deg?: number }[] }
+        for (const b of safe(() => cls.bodiesAt?.(now, site ? { lat_deg: site.latitude, lon_deg: site.longitude } : null)) ?? []) if (b.image) looks[b.image] = { phase: b.phase, limb_deg: b.limb_deg }
+      }
+      el.bodies = bodiesFrom(latest.current.status, t('sky.map.sun'), looks)
+    })
   }, [state, bodiesKey])
 
   // the mount's crosshair (J2000 degrees; the mount reports of date)

@@ -1086,6 +1086,9 @@ pub struct Status {
     pub access: Option<crate::access_http::AccessStatus>,
     /// The newest pairing grant an admin made, while it waits or just ended (`waiting`, `used`, `expired`, `burned`): the page shows "Phone connected". Never the code or the secret. Set by the HTTP side.
     pub pairing: Option<crate::access_http::PairingStatus>,
+    /// The filter plan of the night (`POST /api/night/plan`): the step it is in and how far it is. Set by the HTTP side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub filter_plan: Option<crate::night::PlanStatus>,
     /// Set when the camera opened but gave no picture several times in a row and the app stopped reconnecting it (issue #329); cleared by opening the camera by hand.
     pub camera_gave_up: Option<CameraGaveUpStatus>,
     /// Cameras that are plugged in but cannot be used because the maker's library is not installed (or would not load), with what to do about it: said in the status bar instead of a camera that is silently not listed.
@@ -1169,6 +1172,7 @@ impl Default for Status {
             setup: None,
             access: None,
             pairing: None,
+            filter_plan: None,
             camera_gave_up: None,
             camera_sdk: vec![],
             toupcam_sdk: crate::sdkcheck::toupcam_info(),
