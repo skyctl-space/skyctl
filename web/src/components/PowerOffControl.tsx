@@ -8,7 +8,7 @@ import { t } from '../i18n'
  * the mount home first, waits for the mount and the stacking, then counts down 60 s and can be cancelled. Never after a stop or a failure.
  * The mount going home is the first of them and sits here with the others (it used to be inside Advanced): one place for what happens at the end.
  */
-export function PowerOffControl({ status, home, setHome }: { status: Status | null; home: boolean; setHome: (on: boolean) => void }) {
+export function PowerOffControl({ status, home, setHome, running }: { status: Status | null; home: boolean; setHome: (on: boolean) => void; /** a recording is running: the mount switch shows what it started with and cannot change */ running?: boolean }) {
   const { err, run } = useAction()
   const po = status?.power_off
   const available = !!status?.power_off_available
@@ -17,9 +17,9 @@ export function PowerOffControl({ status, home, setHome }: { status: Status | nu
   const why = !available ? t('poweroffcontrol.powering_the_pi_off_needs') : null
   return (
     <div className="poweroff" role="group" aria-label={t('poweroffcontrol.when_the_recording_finishes_by')}>
-      <h3 className="sr-only">{t('poweroffcontrol.when_the_recording_finishes_by')}</h3>
-      <Switch label={t('poweroffcontrol.send_the_mount_home')} checked={home || !!po} disabled={!status?.mount || !!po} onChange={setHome}
-        hint={!status?.mount ? t('poweroffcontrol.connect_the_mount_first_aim') : po ? t('poweroffcontrol.the_pi_powers_off_after') : t('poweroffcontrol.guiding_stops_and_the_mount')} />
+      <h3 className={running ? 'grp' : 'sr-only'}>{t('poweroffcontrol.when_the_recording_finishes_by')}</h3>
+      <Switch label={t('poweroffcontrol.send_the_mount_home')} checked={running ? !!status?.capture.home_when_done || !!po : home || !!po} disabled={!status?.mount || !!po || !!running} onChange={setHome}
+        hint={running ? t('poweroffcontrol.fixed_when_started') : !status?.mount ? t('poweroffcontrol.connect_the_mount_first_aim') : po ? t('poweroffcontrol.the_pi_powers_off_after') : t('poweroffcontrol.guiding_stops_and_the_mount')} />
       {hasCooler && (
         <Switch label={t('poweroffcontrol.switch_the_camera_s_cooler')} checked={!!status?.cooler_off_when_done}
           onChange={(on) => run(() => api('PUT', '/cooler-off-when-done', { enabled: on }))}
