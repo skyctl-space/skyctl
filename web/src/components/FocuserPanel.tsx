@@ -43,7 +43,7 @@ export function FocuserPanel({ status }: { status: Status | null }) {
       <div>
         <p className="hint-text">{t('focuserpanel.no_focuser_is_connected_a')}</p>
         <div className="field">
-          <label htmlFor="foc-pick">{t('focuserpanel.focuser')}</label>
+          <label htmlFor="foc-pick">{t('focuserpanel.available_focusers')}</label>
           <select id="foc-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
             {list.length === 0 && <option value="">{t('focuserpanel.no_focusers_found')}</option>}
             {list.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}

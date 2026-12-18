@@ -20,6 +20,7 @@ import { RotatorPanel } from './RotatorPanel'
 import { FlatCoverPanel } from './FlatCoverPanel'
 import { CameraCatalog, useDatasheet } from '../datasheet'
 import { regionLabel } from '../region'
+import { reconnectingText } from '../startupText'
 import { t, rich, controlLabel } from '../i18n'
 
 const fmt = (c: Control, v: number) => {
@@ -244,7 +245,7 @@ export function CameraTab({ status, region, next, openOptics, openCalibration }:
           <button type="button" onClick={refresh}>{t('cameratab.rescan')}</button>
           <button type="button" className="primary grow" disabled={!sel || busy} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/camera/open', { driver, id })) }}>{t('cameratab.open_camera')}</button>
         </div>
-        {status?.startup.retrying && <p className="hint-text">{t('cameratab.reconnecting_camera_mount_mount_tracking', { camera: status.startup.camera ?? '', mount: status.startup.mount ?? '' })}</p>}
+        {status && reconnectingText(status) && <p className="hint-text">{reconnectingText(status)}</p>}
       </Section>
       {devices}
       </>

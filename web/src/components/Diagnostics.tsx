@@ -59,7 +59,7 @@ export function Diagnostics({ status, ask }: { status: Status | null; ask?: bool
     <div className="diag">
       <p className="hint-text">
         {rich('diagnostics.if_a_camera_or_a')}</p>
-      <Switch label={t('diagnostics.also_test_the_cameras')} checked={cameraTest && !recording} disabled={recording || running} onChange={setCameraTest}
+      <Switch label={t('diagnostics.also_test_the_cameras_interrupts')} checked={cameraTest && !recording} disabled={recording || running} onChange={setCameraTest}
         hint={t('diagnostics.the_app_stops_for_about')} />
       {recording && <p className="hint-text">{t('diagnostics.a_recording_is_running_so')}</p>}
       {pending ? (

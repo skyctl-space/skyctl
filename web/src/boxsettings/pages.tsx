@@ -7,6 +7,7 @@ import { SessionLog } from '../components/SessionLog'
 import { Diagnostics } from '../components/Diagnostics'
 import { About } from '../components/About'
 import { t } from '../i18n'
+import { reconnectingText } from '../startupText'
 import { LanguageSetting } from '../i18n/LanguageSwitch'
 import type { Ctx } from './registry'
 
@@ -77,7 +78,7 @@ export function Startup({ status }: { status: Status | null }) {
   return (
     <div>
       <Switch label={t('moretab.reconnect_camera_and_mount_at')} checked={status?.startup.enabled ?? true} onChange={(on) => run(() => api('PUT', '/startup', { enabled: on }))} hint={t('moretab.mount_tracking_is_never_switched')} />
-      {status?.startup.retrying && <div className="hint-text">{t('moretab.reconnecting_camera_mount', { camera: status.startup.camera ?? '', mount: status.startup.mount ?? '' })}</div>}
+      {status && reconnectingText(status) && <div className="hint-text">{reconnectingText(status)}</div>}
       <ErrorLine error={err} />
     </div>
   )
