@@ -1916,20 +1916,16 @@ test('the automatic site and time sync on connecting is a saved setting, on by d
   await expect.poll(flag).toBe(true)
 })
 
-test('More starts with a neutral read-out of what is set: optical setup and calibration only, a tap opens the section', async ({ page }) => {
+test('More is rows only: no What is set card, this session first, then Setup, and a line that points at Settings', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^More/ }).click()
-  const card = page.getByRole('region', { name: 'What is set' })
-  for (const l of ['Optical setup', 'Calibration']) await expect(card.getByText(l, { exact: true })).toBeVisible()
-  // Site and Storage live in Settings, not on the card; and the card never warns
-  for (const l of ['Site and clock', 'Storage']) await expect(card.getByText(l, { exact: true })).toHaveCount(0)
-  await expect(card.getByRole('button', { name: /^Site/ })).toHaveCount(0)
-  await expect(card.getByRole('button', { name: /^Storage/ })).toHaveCount(0)
-  await expect(card.locator('.ready-row.warn')).toHaveCount(0)
-  await expect(card).not.toContainText(/to look at|all set/)
-  await card.getByRole('button', { name: /^Optical setup:/ }).click()
-  const d = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: /^Optical setup$/ }) })
-  await expect(d).toHaveJSProperty('open', true)
+  await expect(page.getByRole('region', { name: 'What is set' })).toHaveCount(0)
+  await expect(page.getByTestId('more-box-hint')).toContainText('in Settings')
+  const heads = page.locator('h2.more-group')
+  await expect(heads).toHaveText(['This session', 'Setup'])
+  const sum = page.locator('details.disc > summary', { has: page.locator('.disc-title', { hasText: /^Optical setup$/ }) })
+  await sum.click()
+  await expect(sum.locator('xpath=..')).toHaveJSProperty('open', true)
 })
 
 test('the Set up N of 5 strip and pill are gone on every tab, on a phone and at 320 px, and nothing is stored for them', async ({ page }) => {
@@ -1967,10 +1963,10 @@ test('the Record tab opens with what Start will record and one row per decision,
   await doneSheet(page)
 })
 
-test('More has two groups and no row for what moved to Settings; Advanced is a Settings page; Display is a card on the picture', async ({ page }) => {
+test('More has two groups (This session, Setup) and no row for what moved to Settings; Advanced is a Settings page; Display is a card on the picture', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^More/ }).click()
-  for (const g of ['Before you start (set once)', 'This session']) await expect(page.getByRole('heading', { name: g })).toBeVisible()
+  for (const g of ['Setup', 'This session']) await expect(page.getByRole('heading', { name: g })).toBeVisible()
   for (const g of ['Computer', 'Help and records']) await expect(page.getByRole('heading', { name: g })).toHaveCount(0)
   const titles = page.locator('details.disc > summary .disc-title')
   await expect(titles.filter({ hasText: /^Display$/ })).toHaveCount(0)

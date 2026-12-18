@@ -3,13 +3,9 @@
 ![More tab](../img/manual/more.png)
 
 !!! note "Screenshot"
-    The picture is from 2026-11-21. The tab now starts with a *What is set* card, then has two groups, each a line that opens. *Before you start (set once)*: Optical setup, Stacking, Plate solving. *This session*: Eclipse and Sequences. The site and clock, storage, power, language, advanced settings and help and records moved to [Settings](settings.md) (the gear in the header). The picture's display settings are the Display card on the picture. The text below is current.
+    The picture is from 2026-11-21 and is older than the tab. The tab is rows only, each a line that opens: *This session* first (Eclipse and Sequences), then *Setup* (Optical setup, Stacking, Plate solving), then one line that says the site and clock, storage, power, language, help and the version are in [Settings](settings.md) (the gear in the header). The picture's display settings are the Display card on the picture. The text below is current.
 
-What you set for an imaging session and leave alone. The section you opened last stays open. Switches and choices apply as soon as you touch them; fields with numbers (plate solving) have a **Save** button and say *Saved* when it worked. The phone's Auto-Lock hint is one line in the Ready card until you tap *Got it*, and stays in [Settings, Help and records](settings.md#help-and-records). For some versions after the move, a note at the foot of the tab says where things went (*Some settings moved to Settings*) until you tap *Got it*.
-
-## What is set
-
-The tab starts with a short, neutral card: *Optical setup* and *Calibration*, each with its state in words (the setup in use or the focal length, whether the library's dark and flat match the camera). It only reports; tap a line to open it. The site, the clock and the storage are in [Settings](settings.md).
+What you set for an imaging session and leave alone. The section you opened last stays open. Switches and choices apply as soon as you touch them; fields with numbers (plate solving) have a **Save** button and say *Saved* when it worked. The tab holds session settings only (box-level settings are in [Settings](settings.md)); the phone's Auto-Lock tip is in [Settings, Help and records](settings.md#help-and-records).
 
 ## Optical setup
 

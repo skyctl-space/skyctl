@@ -45,8 +45,8 @@ test.describe('Spanish', () => {
     await page.keyboard.press('Escape')
     // the whole page is translated now: a text that used to fall back to English is in Spanish
     await page.getByRole('tab', { name: /^Más/ }).click()
-    await expect(page.getByText('Antes de empezar (se hace una vez)')).toBeVisible()
-    await expect(page.getByText('Before you start (set once)')).toHaveCount(0)
+    await expect(page.getByText('Preparación', { exact: true })).toBeVisible()
+    await expect(page.getByText('Setup', { exact: true })).toHaveCount(0)
     // overridable: choose English in Settings, the page changes at once and keeps the choice after a reload
     await page.goto('/#settings/language')
     await page.getByTestId('lang-pick').selectOption('en')

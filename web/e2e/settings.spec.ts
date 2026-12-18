@@ -216,20 +216,11 @@ test('a section that needs attention puts the one dot on the gear and changes it
   await expect(page.getByRole('button', { name: 'Settings. Security needs attention.' })).toBeVisible()
 })
 
-test('the one-time note in More says where things moved and is remembered', async ({ page }) => {
-  await put(page, '/ui', { key: 'ui.settings_note_seen', value: false })
+test('More has no row and no note for what moved to Settings', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^More/ }).click()
-  const note = page.getByTestId('settings-moved-note')
-  await expect(note).toContainText('Some settings moved to Settings')
-  await note.getByRole('button', { name: 'Open Settings' }).click()
-  await expect(dialog(page)).toBeVisible()
-  await page.keyboard.press('Escape')
-  await note.getByRole('button', { name: 'Got it' }).click()
-  await expect(note).toHaveCount(0)
-  await expect.poll(async () => (await (await page.request.get('/api/ui')).json())['ui.settings_note_seen']).toBe(true)
-  // More has no row for what moved
-  for (const t of ['Site and clock', 'Storage', 'Advanced', 'Guides and glossary', 'Send diagnostics', 'Help and records']) await expect(page.locator('details.disc > summary .disc-title', { hasText: new RegExp(`^${t}$`) })).toHaveCount(0)
+  await expect(page.getByTestId('settings-moved-note')).toHaveCount(0)
+  for (const t of ['Site and clock', 'Storage', 'Advanced', 'Guides and glossary', 'Send diagnostics', 'Help and records', 'Settings', 'About']) await expect(page.locator('details.disc > summary .disc-title', { hasText: new RegExp(`^${t}$`) })).toHaveCount(0)
 })
 
 for (const [w, h] of [[320, 568], [390, 844], [1180, 800]] as const) {
