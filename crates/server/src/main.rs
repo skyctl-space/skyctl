@@ -66,6 +66,8 @@ mod stopwatch;
 mod padlease_tests;
 mod stack_api;
 mod stack_best;
+mod guidecadence;
+mod threadprio;
 mod stackbridge;
 mod status;
 mod storage;

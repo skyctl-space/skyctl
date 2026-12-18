@@ -12,6 +12,13 @@
       "throttled": "bool"
     },
     "after_burst": {
+      "guide_late_frames": "int",
+      "guide_worst_gap_s": "null",
+      "guiding_priority": {
+        "camera_nice": "null",
+        "engine_nice": "null",
+        "note": "string"
+      },
       "last": "null",
       "margin": "float",
       "mode": "string",
@@ -22,6 +29,7 @@
       "stack_s_per_frame": "float",
       "stacked": "int",
       "stacker_connected": "bool",
+      "stacker_yielding": "bool",
       "stacking": "int"
     },
     "auto_flip": {

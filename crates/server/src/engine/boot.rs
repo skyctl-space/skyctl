@@ -391,6 +391,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             s_per_frame: 0.06,
             stacked: 0,
             last_note: None,
+            cadence: Default::default(),
         },
         storage,
         profile,
@@ -414,7 +415,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             no_library_noted: false,
         },
     };
-    let jh = std::thread::Builder::new().name("engine".into()).spawn(move || engine.run(rx)).expect("spawn engine");
+    let jh = std::thread::Builder::new().name("engine".into()).spawn(move || { crate::threadprio::raise_guiding_thread(crate::threadprio::Which::Engine); engine.run(rx) }).expect("spawn engine");
     (Handle { tx, _alive: alive, status: status_rx, preview: jpeg_rx, heartbeat, journal }, jh)
 }
 

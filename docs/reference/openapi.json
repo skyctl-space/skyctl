@@ -41,6 +41,28 @@
       "AfterBurstStatus": {
         "description": "What happens after each burst (docs/guide/recording-modes.md), and whether the stacker is there to do it.",
         "properties": {
+          "guide_late_frames": {
+            "description": "Guiding frames that arrived late (over three times the usual gap, and over a second) while a burst was flushed or stacked, since the program started.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "guide_worst_gap_s": {
+            "description": "The longest such gap, seconds; null when none was late.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "guiding_priority": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuidingPriority"
+              }
+            ],
+            "description": "The engine and camera threads' priority (raised for guiding) and why a raise was refused."
+          },
           "last": {
             "type": [
               "string",
@@ -93,6 +115,10 @@
           "stacker_connected": {
             "type": "boolean"
           },
+          "stacker_yielding": {
+            "description": "The stacker was asked to give way (guiding frames were late while a burst was flushed or stacked); it lifts by itself.",
+            "type": "boolean"
+          },
           "stacking": {
             "description": "Bursts handed to the stacker that have no answer yet.",
             "format": "uint",
@@ -101,6 +127,8 @@
           }
         },
         "required": [
+          "guide_late_frames",
+          "guiding_priority",
           "margin",
           "mode",
           "raw_keep_percent",
@@ -108,6 +136,7 @@
           "stack_s_per_frame",
           "stacked",
           "stacker_connected",
+          "stacker_yielding",
           "stacking"
         ],
         "type": "object"
@@ -2002,6 +2031,34 @@
           "speed",
           "window_s"
         ],
+        "type": "object"
+      },
+      "GuidingPriority": {
+        "description": "What each raise gave, for the status and the diagnostics.",
+        "properties": {
+          "camera_nice": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "engine_nice": {
+            "description": "The nice value the engine thread runs at, and the camera thread (the latest one started); `None` before they have started or off Linux.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "Why a raise did not go through (the first reason seen), `None` when all went through.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "GuidingStatus": {

@@ -91,6 +91,8 @@ impl Bridge {
     pub fn release_ring(&self, ring_no: u64) -> bool { self.send(&serde_json::json!({ "t": "release", "ring": ring_no }), None) }
     /// The connected stacker's process id.
     pub fn pid(&self) -> Option<u32> { Some(self.shared.pid.load(Ordering::Relaxed)).filter(|p| *p != 0 && self.connected()) }
+    /// Asks the stacker to give way for guiding (percent of each work item's time it sleeps; 0 lifts it).
+    pub fn send_yield(&self, percent: u32) -> bool { self.send(&serde_json::json!({ "t": "yield", "percent": percent }), None) }
     pub fn send_burst(&self, msg: &Value) -> bool { self.send(msg, None) }
 
     pub fn drain(&self) -> Vec<Event> { std::mem::take(&mut *self.shared.events.lock().unwrap()) }
