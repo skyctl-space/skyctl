@@ -16,7 +16,7 @@ set -eu
 files="$(cat)"
 
 # the files a Rust test or the build reads that look like documents: the API description (test `openapi`)
-lowrisk='^(docs/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-scope|test-ci-scope|local-playwright)\.sh$|scripts/(check-licences\.mjs|licences\.json)$)'
+lowrisk='^(docs/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-scope|test-ci-scope|local-playwright|local-ci|test-local-ci)\.sh$|scripts/(check-licences\.mjs|licences\.json)$)'
 webonly='^web/'
 packaging='^(packaging/|vendor/|scripts/(build-deb|test-skyctl-remote|fetch-vendor-sdks|update-vendor-sdks|fetch-sky-pack|fetch-skyview|update-skyview-pin|test-fetch-skyview)\.sh$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|\.github/workflows/(ci|release)\.yml$)'
 

@@ -92,6 +92,22 @@ Disk and load: the script refuses to start when the VM has less than 6 GB free (
 
 It is not CI: the container is arm64 (CI is amd64) and its fonts and browser build differ, so a pixel or text-width test can fail only here (or only in CI); a failure that shows in both is real, and CI stays the gate.
 
+### Run all of CI before you push
+
+`scripts/local-ci.sh` runs on the Mac what CI would start for the branch, side by side, so that a pull request goes to CI only when everything is already green and a failure is iterated on here, not by respinning CI for minutes. It reads the diff against `origin/main` (the merge base, plus uncommitted and new files) through `scripts/ci-scope.sh`, exactly as the job *Which checks are needed* does, and runs only those lanes: a documents-only change runs the docs checks only.
+
+```sh
+scripts/local-ci.sh                          # the lanes this diff needs, three host lanes at a time, the browser tests in Colima beside them
+scripts/local-ci.sh --list                   # only say which lanes
+scripts/local-ci.sh --only rust              # one lane (repeat --only); --skip fmt --skip clippy leaves a lane out
+scripts/local-ci.sh --rerun-failed           # only what failed last time; the browser tests: only the failed spec files
+scripts/local-ci.sh --shards 1,3 --watch-ci 812   # two browser shards, and the checks of pull request 812 shown while it runs
+```
+
+Lanes: `docs` (the docs job: guide pages, translations, HTML sinks, time format, theme contrast, the old name, the script tests), `licences`, `fmt` and `clippy` (not in CI; a clean tree is cheap to keep), `rust` (`ci-rust-tests.sh`, then the QHY tests; a pull request skips the slow scenarios as CI does), `web` (`npm ci`, type-check, build, lint), `smoke`, `pw` (the browser shards through `scripts/local-playwright.sh`), and `slow` (only with `--slow`: what a push to main adds, the eclipse simulations). `smoke` and `pw` wait for `web`. Each lane writes its own log (`<main checkout>/.local/local-ci/logs/<time>/<lane>.log`), the terminal shows one line when a lane starts or ends (and the last line of every running lane every 20 seconds), and the end is a table of pass, fail or flaky with the time and the exit status. A lane that passed only on a retry shows as `flaky`: fix it, as in the rules above. The state of the last run (which lanes failed, which spec files) is kept per branch for `--rerun-failed`.
+
+Everything it writes (the cargo target, the npm cache, the browser-test caches and reports, the logs) goes under `<main checkout>/.local` (`SKYCTL_LOCAL_DIR`), and `CARGO_TARGET_DIR` is honoured. If Colima is stopped it is started (`COLIMA_HOME` defaults to `.local/colima-home`); it is never stopped. Not reproducible here: the arm64 and amd64 package builds and the install tests in the Debian and Ubuntu containers, and the merge queue; the script says so when the diff needs them. `scripts/test-local-ci.sh` holds its sample cases.
+
 ### Moving code out of the engine (the split of `engine.rs`, ADR 0068)
 
 The split is done by moves first (no line of code changes), then by seams. Three tools, all in `scripts/`, tested by `python3 scripts/test_refactor_tools.py` (a step of the docs checks in CI):
