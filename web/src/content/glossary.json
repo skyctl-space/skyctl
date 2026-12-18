@@ -348,5 +348,10 @@
     "id": "hfr",
     "term": "HFR and autofocus on stars",
     "short": "HFR is the half-flux radius of the stars: smaller is sharper. Autofocus moves the focuser through a short sweep, measures the stars at each position and goes to the smallest. It needs stars in the picture: with none it stops and says so, and puts the focuser back."
+  },
+  {
+    "id": "planet-helper",
+    "term": "Planet settings helper",
+    "short": "Works out a region around the planet, the longest exposure that keeps the frame rate, a gain that puts the disc at a good level without clipping it, and how long a recording may last before the planet's turning blurs it, and says why for each. It only proposes: nothing changes until you press a button, and the measurement puts the exposure and gain back when it ends."
   }
 ]

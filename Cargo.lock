@@ -1829,6 +1829,7 @@ dependencies = [
  "jpeg-encoder",
  "libc",
  "log",
+ "png",
  "schemars",
  "serde",
  "serde_json",

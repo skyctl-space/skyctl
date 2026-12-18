@@ -67,6 +67,8 @@ mod night;
 mod starhfr;
 mod starfocus;
 mod recentre;
+mod recommend;
+mod recommend_api;
 mod stopwatch;
 #[cfg(test)]
 mod padlease_tests;

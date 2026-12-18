@@ -10,6 +10,7 @@ import { calibrationLine } from './CalibrationModal'
 import { darkView } from '../calline'
 import { Histogram } from './Histogram'
 import { DeviceCard } from './DeviceCard'
+import { PlanetHelperButton } from './PlanetHelperCard'
 import { RoiControl } from './RoiControl'
 import { LongExposure } from './LongExposure'
 import { RegionApi } from './RegionPanel'
@@ -257,6 +258,7 @@ export function CameraTab({ status, region, next, openOptics, openCalibration }:
     <>
       <h2 className="sr-only">{t('cameratab.what_are_you_imaging')}</h2>
       <ProfilePicker status={status} />
+      <PlanetHelperButton status={status} />
       <Section error={err}>
         {status?.optics?.setup?.active && <button type="button" className="setup-line quiet" aria-label={t('cameratab.optical_setup_in_use_active', { active: status.optics.setup.active })} onClick={openOptics}>{t('cameratab.in_use_active', { active: status.optics.setup.active })}{status.optics.setup.modified ? t('cameratab.modified') : ''}{status.optics.scale_arcsec_per_px ? t('cameratab.scale_arcsec_per_px_px', { scale_arcsec_per_px: status.optics.scale_arcsec_per_px.toFixed(2) }) : ''}</button>}
         {cam.histogram.length > 0 && <div data-tour="histogram"><Histogram bins={cam.histogram} saturated={cam.saturated} rgb={cam.histogram_rgb} saturatedRgb={cam.saturated_rgb} planetClip={profileOf(status) === 'planet' ? clipping(cam, 'planet') : null} /></div>}
