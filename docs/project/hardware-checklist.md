@@ -10,6 +10,11 @@ Everything below was built and tested on the simulators; each item needs the rea
 - [ ] **Rail and cards** on a phone and a computer: the rail's icons (Slew, Solve, Go to, Focus, Zoom, Stretch, Tools) are all reachable (the rail scrolls, an arrow says so), a card drags anywhere on the stage and never over the panel, Go to and Focus grey out with a reason until the mount and the EAF are connected, the EAF card moves a real EAF in and out
 - [ ] **Record control**: the ring fills during a sequence (and is still while nothing records); Stop on the ring stops it; the mode switch and Snap behave on a phone held in sunlight
 
+## A night by hand (Still mode, Go to a catalogue object, FITS sequence)
+
+- [ ] Profile Other, Still mode, *Go to* a catalogue object, then a FITS sequence of a few frames at 10 to 60 s: the day folder is named for the object (`M-31_<camera>_<setup>`), and a frame's header (open it in Siril, PixInsight or `fitsheader`) has `OBJECT`, `IMAGETYP`, `OFFSET`, `XBINNING`, `XPIXSZ`, `FOCALLEN`, `RA`, `DEC`, `OBJCTRA`, `OBJCTDEC` (the mount's own epoch: compare with the object), and with a focuser `FOCUSPOS` and `FOCUSTEM`. The stacking tool sorts the frames as Lights.
+- [ ] The Still presets of 2, 3, 5 and 10 minutes: the camera takes them (an ASI to 2000 s; say which other makes refuse), the progress bar and Expose behave over minutes, and a sequence from Still mode runs.
+
 ## Binning
 
 - [ ] Player One Apollo-M MINI and ZWO ASI533MC: *Camera, Frame size, Binning* 2×2 (and the others the camera lists): the picture halves, the scale in the optical setup doubles, a region still means sensor pixels, a ZWO colour camera keeps its colour and shows no pattern at any binning (2×2, 3×3, 4×4), a Player One colour camera: say which it does, back to *None* restores everything

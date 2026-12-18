@@ -165,12 +165,17 @@ impl Engine {
 
     /// The FITS `OBJECT`: the name of the last Go to to a named point while the mount still points there, else what the profile says is imaged.
     fn fits_object(&self) -> Option<String> {
+        self.goto_name().or_else(|| crate::status::profile_object(self.profile.as_str()))
+    }
+
+    /// The name of the last Go to to a named point, while the mount still points there (a read less than a minute old, within a degree).
+    pub(super) fn goto_name(&self) -> Option<String> {
         if let (Some((name, ra, dec)), Some(((mra, mdec), at))) = (&self.goto.last_point, self.mnt.pointing) {
             if at.elapsed() < Duration::from_secs(60) && skyctl_tracking::solar::angular_separation_deg(*ra, *dec, mra, mdec) < GOTO_NAME_RADIUS_DEG {
                 return Some(name.clone());
             }
         }
-        crate::status::profile_object(self.profile.as_str())
+        None
     }
 
     /// The FITS cards that describe the camera and the optics of a picture taken now (no site, no serial number).
@@ -182,6 +187,9 @@ impl Engine {
             binning: Some(optics.binning.max(1)),
             pixel_size_um: optics.pixel_size_um,
             focal_length_mm: optics.effective_focal_mm,
+            pointing: self.mnt.pointing.filter(|(_, at)| at.elapsed() < Duration::from_secs(60)).map(|(p, _)| p),
+            focus_pos: self.focus.focuser.as_ref().map(|f| f.state.position as f64),
+            focus_temp_c: self.focus.focuser.as_ref().and_then(|f| f.state.temperature_c),
             ..Default::default()
         }
     }

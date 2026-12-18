@@ -14,6 +14,7 @@ mod goto_guard;
 mod harness;
 mod ledger;
 mod motion_intent;
+mod night_by_hand;
 mod mount_stop;
 mod pointing_reset;
 mod refusals;
