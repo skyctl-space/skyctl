@@ -22,8 +22,8 @@ A registered placeholder says *Coming soon* on screen. **Status below is what is
 | `ds.tonight` | Tonight timeline | Plan, Sequence | right, strip | right | More, read only | WS-Plan, SQ-Form | 0.1 | coming soon | dusk, dawn, Moon, flip over the night; placed targets |
 | `ds.framing_numbers` | Field and mosaic | Frame | right | right | not shown | DN-B-Tiered-Frame | 0.1 | coming soon | plan store, go-there and framing-check routes |
 | `ds.last_solve` | Last solve | Frame | right | right | not shown | DN-B-Tiered-Frame | 0.1 | coming soon | solve exists; re-centre loop on coordinates |
-| `ds.mount` | Mount | Frame (Monitor hidden) | right, strip | right, strip | not shown | DN-B-Tiered-Frame | 0.1 | coming soon | park, set park position, parked state (#718) |
-| `ds.rotator` | Rotator | Frame | right, strip | right, strip | not shown | DN-B-Tiered-Frame | 0.1 | coming soon | rotator routes exist (ADR 0045); solve and rotate |
+| `ds.mount` | Mount | Frame (Monitor hidden) | right, strip | right, strip | not shown | DN-B-Tiered-Frame | 0.1 | on simulators | connect, position, tracking (asks first), Stop motion, hold-to-move pad, sync (Sun, Moon, planets), pointing offset, Send and Search home, Go to through the sky; not built: park, unpark, set park position, parked state of the box (#718), pier side; the connect form and the sync list are the solar screen's own |
+| `ds.rotator` | Rotator | Frame | right, strip | right, strip | not shown | DN-B-Tiered-Frame | 0.1 | on simulators | connect, dial, steps and sky angle (each turn asks first), Halt, direction, set sky angle (ADR 0045); not built: solve and rotate |
 | `ds.sequence_tree` | Sequence tree | Sequence | main | main | not shown | SQ-Run, SQ-Edit, SQ-End | 0.1 | coming soon | sequence document, engine, validation |
 | `ds.target_form` | Target form | Sequence (stacked with the tree) | main | main | not shown | SQ-Form | 0.1 | coming soon | form-to-document generator, estimates |
 | `ds.inspector` | Inspector | Sequence | right | right | not shown | SQ-Run, SQ-Edit, SQ-End | 0.1 | coming soon | sequence document |

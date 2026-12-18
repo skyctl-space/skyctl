@@ -30,10 +30,10 @@ export default defineConfig({
     // the tests match English text: the browser says it speaks English (the page's language setting then follows it), whatever the machine's own language is
     locale: 'en-US' },
   projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /security\.spec|remote\.spec|deepsky\.spec/ },
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /security\.spec|remote\.spec|deepsky\.spec/ },
-    { name: 'deepsky-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky\.spec/ },
-    { name: 'deepsky-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky\.spec/ },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /security\.spec|remote\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /security\.spec|remote\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'deepsky-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'deepsky-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
     { name: 'secured-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${securedPorts.phone}` }, testMatch: /security\.spec/ },
     { name: 'secured-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${securedPorts.desktop}` }, testMatch: /security\.spec/ },
     { name: 'remote-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${remotePorts.phone}` }, testMatch: /remote\.spec/ },
