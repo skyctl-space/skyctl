@@ -287,7 +287,7 @@ pub struct TailscaleView {
 
 // ---------------------------------------------------------------------------------------------------------------------------------- routes
 
-/// `GET /api/remote`: `{tailscale, identities, listener, password_set}`.
+/// `GET /api/remote`: `{tailscale, identities, listener, password_set, host_rename}`.
 pub async fn get(State(st): State<AppState>) -> Response {
     let acc = &st.access;
     let view = acc.remote.view().await;
@@ -298,6 +298,8 @@ pub async fn get(State(st): State<AppState>) -> Response {
         "identities": identities,
         "listener": { "bind": bind.map(|a| a.to_string()), "bound": bind.is_some() },
         "password_set": !acc.store.is_open(),
+        // may Settings, Box rename this computer's host name (a stock name or a conflict only)? The "HTTPS is off" advice depends on it (#734)
+        "host_rename": crate::hostname::offered_now(),
     }))
     .into_response())
 }

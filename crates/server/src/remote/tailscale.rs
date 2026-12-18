@@ -184,6 +184,13 @@ impl Tailnet {
         Tailnet { state, dns_name: None, ips: vec![], https: false, cert_domains: vec![], key_expiry: None, login: None, auth_url: None }
     }
 
+    /// The name a certificate is issued for, and so the one that goes into the public certificate logs: Tailscale's own name for the machine
+    /// (`<machine name>.<tailnet>.ts.net`). It comes from `Self.DNSName`, never from the box's Name field, which is only a label (#734).
+    #[allow(dead_code)] // the page reads `dns_name` from the status; this names the rule and is pinned by a test
+    pub fn published_name(&self) -> Option<&str> {
+        self.dns_name.as_deref()
+    }
+
     /// Every name the box answers to on the tailnet: its MagicDNS name and the names of its certificates (lower case, no final dot).
     pub fn host_names(&self) -> Vec<String> {
         let mut v: Vec<String> = self.dns_name.iter().cloned().chain(self.cert_domains.iter().cloned()).collect();
@@ -342,6 +349,16 @@ pub mod tests {
     pub const SERVE_ON: &str = r#"{"TCP":{"443":{"HTTPS":true}},"Web":{"skyctl-ab12.tail-example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8081"}}}}}"#;
     pub const SERVE_FUNNEL: &str = r#"{"TCP":{"443":{"HTTPS":true}},"Web":{"skyctl-ab12.tail-example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8081"}}}},"AllowFunnel":{"skyctl-ab12.tail-example.ts.net:443":true}}"#;
     pub const SERVE_OTHER: &str = r#"{"TCP":{"443":{"HTTPS":true}},"Web":{"skyctl-ab12.tail-example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:9999"}}}}}"#;
+
+    #[test]
+    fn the_published_name_is_tailscales_machine_name_not_the_boxs_label() {
+        // the label the person typed in SkyCtl never reaches `tailscale status`; the certificate carries what Tailscale calls the machine
+        let t = parse_status(NO_CERTS).unwrap();
+        assert_eq!(t.published_name(), Some("skyctl-ab12.tail-example.ts.net"), "lower case, no final dot");
+        let shouty = NO_CERTS.replace("skyctl-ab12.tail-example", "Garden-Scope.Tail-Example");
+        assert_eq!(parse_status(&shouty).unwrap().published_name(), Some("garden-scope.tail-example.ts.net"));
+        assert_eq!(parse_status(NEEDS_LOGIN).unwrap().published_name(), None, "no name before the sign-in");
+    }
 
     #[test]
     fn a_running_node_is_read() {
