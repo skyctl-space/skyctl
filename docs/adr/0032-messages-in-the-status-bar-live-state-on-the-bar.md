@@ -1,5 +1,7 @@
 # 32. Messages live in the status bar, live state on the recording bar
 
+Amended by [ADR 0078](0078-tabs-lead-with-operational-controls-what-the-record-tab-and-the-status-bar-say-during-a-recording.md) (2026-12-18): the bar is 58 px in every state, the Record tab leads with *This recording* (only what the bar and the vitals do not say; the plan is locked with its reason) and the status bar says one session sentence with no countdowns; the rest of this decision stands.
+
 Date: 2026-12-08. Status: accepted (browser tests on the simulators only; not yet judged in sunlight on a tablet). Amends [ADR 0022](0022-fixed-view-and-overlay-chips.md).
 
 ## Context
