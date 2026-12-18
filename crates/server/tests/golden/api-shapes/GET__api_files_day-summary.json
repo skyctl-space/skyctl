@@ -1,0 +1,13 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/files/day-summary",
+  "route": "GET /api/files/day-summary",
+  "shape": {
+    "error": "string",
+    "error_key": "string",
+    "error_params": {
+      "name": "string"
+    }
+  },
+  "status": 400
+}

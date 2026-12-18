@@ -58,7 +58,9 @@ function tagChips(entries: { name: string; dir: boolean }[]) {
   return groups.filter((g) => g.values.length > 1)
 }
 
-interface Listing { path: string; entries: Entry[] }
+interface Listing { path: string; entries: Entry[]; /** dated folders of the top that hold no file: not listed (#513) */ empty_days?: number }
+/** What deleting a whole day folder would remove (`GET /api/files/day-summary`). */
+interface DaySummary { name: string; files: number; size: number; recordings: number; unstacked: number; masters: number }
 interface Stats {
   width: number; height: number; depth: number; frames: number; frames_present: number; complete: boolean
   fps: number | null; duration_s: number | null; mean_min: number; mean_avg: number; mean_max: number
@@ -172,6 +174,8 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
   const [limit, setLimit] = useState(120)
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('rf-fm-view') === 'list' ? 'list' : 'grid'))
   const [rs, setRs] = useState<Entry | null>(null)
+  const [dayDel, setDayDel] = useState<DaySummary | null>(null) // the summary of the day folder being asked about: the second step is its Delete button
+  const [dayBusy, setDayBusy] = useState(false)
   const [rsMsg, setRsMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -201,7 +205,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
   const closeRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
-  const go = (p: string) => { setHour(null); setFound(null); setLimit(120); setPeek(null); setCwd(p); setSel(new Set()); setAsk(false); setErr(null); setQ(''); sessionStorage.setItem('rf-fm-cwd', p); listRef.current?.scrollTo(0, 0) }
+  const go = (p: string) => { setHour(null); setFound(null); setLimit(120); setPeek(null); setCwd(p); setSel(new Set()); setAsk(false); setDayDel(null); setErr(null); setQ(''); sessionStorage.setItem('rf-fm-cwd', p); listRef.current?.scrollTo(0, 0) }
 
 
   // a remembered folder that no longer exists (deleted, other drive): say so, and go back to the top
@@ -342,6 +346,31 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
     load()
   }
 
+  // Delete a whole day folder (#513): step one reads what is in it (the server refuses here while anything uses it), step two is the button after the summary.
+  const askDay = async (name: string) => {
+    setErr(null); setNote(null); setAsk(false); setDayBusy(true)
+    try { setDayDel(await api<DaySummary>('GET', `/files/day-summary?path=${encodeURIComponent(name)}`)) }
+    catch (e) { setDayDel(null); setErr(e instanceof Error ? e.message : String(e)) }
+    finally { setDayBusy(false) }
+  }
+  const delDay = async () => {
+    if (!dayDel) return
+    setErr(null); setDayBusy(true)
+    try {
+      const r = await api<{ freed: number }>('POST', '/files/delete-day', { path: dayDel.name, confirm: true })
+      setNote(tx('filemanager.day_deleted', { name: dayDel.name, size: size(r.freed) }))
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    setDayDel(null); setDayBusy(false); load()
+  }
+  const removeEmpty = async () => {
+    setErr(null); setNote(null); setDayBusy(true)
+    try {
+      const r = await api<{ removed: number }>('POST', '/files/remove-empty', { confirm: true })
+      setNote(tx('filemanager.empty_removed', { count: r.removed }))
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    setDayBusy(false); load()
+  }
+
   const row = (f: Entry, inSearch = false) => {
     const st = stats[f.path]
     const s = okStat(f.path)
@@ -375,6 +404,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
           {f.from && <div className="muted fm-sub">{tx('filemanager.from')}{' '}<button type="button" className="linklike" onClick={() => go(parentOf(f.from!.source))}>{f.from.source.split('/').pop()}</button></div>}
         </div>
         <div className="fm-actions">
+          {cwd === '' && !inSearch && f.type === 'day' && /^\d{4}-\d\d-\d\d$/.test(f.name) && <button type="button" className="small danger" disabled={dayBusy} aria-label={tx('filemanager.delete_day_label', { name: f.name })} onClick={() => askDay(f.name)}>{tx('filemanager.delete_day')}</button>}
           {f.path.startsWith('stacks/') && f.files > 0 && !busy && <button type="button" className="small" onClick={() => { setRs(f); setErr(null) }}>{tx('filemanager.re_stack')}</button>}
           {f.type === 'recording' && <button type="button" className="small" onClick={() => check(f.path)}>{st ? tx('filemanager.re_check') : tx('filemanager.check')}</button>}
           {f.dir
@@ -535,6 +565,19 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
                 catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
                 setRs(null)
               }}>{tx('filemanager.re_stack')}</button>
+            </div>
+          </div>
+        )}
+        {cwd === '' && (data?.empty_days ?? 0) > 0 && !dayDel && <button type="button" className="wide" disabled={dayBusy || busy} title={tx('filemanager.remove_empty_hint')} onClick={removeEmpty}>{tx('filemanager.remove_empty', { count: data?.empty_days ?? 0 })}</button>}
+        {dayDel && (
+          <div className="confirm" role="alertdialog" aria-label={tx('filemanager.delete_day_confirm', { name: dayDel.name })}>
+            <p className="fm-names">{dayDel.name}</p>
+            <p>{tx('filemanager.delete_day_summary', { name: dayDel.name, count: dayDel.files, size: size(dayDel.size) })}</p>
+            {dayDel.unstacked > 0 && <p className="warn" data-testid="day-unstacked">{tx('filemanager.delete_day_unstacked', { count: dayDel.unstacked })}</p>}
+            {dayDel.masters > 0 && <p className="warn">{tx('filemanager.delete_day_masters', { count: dayDel.masters })}</p>}
+            <div className="btnrow tight">
+              <button type="button" className="grow" onClick={() => setDayDel(null)}>{tx('filemanager.keep')}</button>
+              <button type="button" className="danger grow" disabled={dayBusy} onClick={delDay}>{tx('filemanager.delete_day_go', { count: dayDel.files, size: size(dayDel.size) })}</button>
             </div>
           </div>
         )}
