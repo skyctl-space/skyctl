@@ -142,6 +142,7 @@ fn request_for(method: &str, path: &str, dev: &Devices) -> (String, Option<Value
         "PUT /api/storage/reserve" => j(r#"{"gb":1.0}"#),
         "POST /api/storage/eject" => j(r#"{"mount_point":"/probe-no-such-drive"}"#),
         "PUT /api/guiding/params" => j(r#"{"window_s":5.0,"deadband_px":2.0,"gain":0.5,"speed":0.5,"fast_speed":2.0,"fast_above_px":10.0}"#),
+        "PUT /api/guiding/aggressiveness" => j(r#"{"level":50}"#),
         "PUT /api/colour" => j(r#"{"mode":"auto"}"#),
         "PUT /api/profile" => j(r#"{"id":"sun_ha"}"#),
         "PUT /api/calibration/plan" => j(r#"{"kind":"flat","choice":"auto"}"#),

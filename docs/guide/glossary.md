@@ -13,6 +13,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Aggressiveness**
 :   How hard the guider chases the measured position. Gentle averages longer and ignores small jumps (wind, seeing); firm corrects sooner and smaller errors.
 
+**Axes apart**
+:   The angle between the two mount directions in the picture; RA and Dec are at right angles, so about 90 is a good calibration. Green is 80 to 100, amber 65 to 80 or 100 to 115 (accepted, poorer), red outside (refused). The two axis speeds should also be about equal.
+
 **Barlow**
 :   A lens that lengthens the focal length, for example 2x. The real factor grows with the distance behind it to the camera.
 

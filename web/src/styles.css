@@ -2052,3 +2052,8 @@ fieldset.locked:disabled { opacity: .55; }
 .aggr-nums summary { cursor: pointer; color: var(--muted); font-size: .88rem; min-height: 32px; }
 .aggr-nums dl { display: grid; grid-template-columns: 1fr auto; gap: .15rem .8rem; margin: .3rem 0; font-size: .9rem; }
 .aggr-nums dt { color: var(--muted); } .aggr-nums dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+
+/* the calibration's quality line: a tone icon and a word, never the colour alone */
+.cal-q { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; font-weight: 650; }
+.cal-q.ok { color: var(--ok); } .cal-q.warn { color: var(--warn); } .cal-q.bad { color: var(--bad); }
+.cal-q .cal-q-speeds { flex-basis: 100%; font-weight: 400; color: var(--muted); }
