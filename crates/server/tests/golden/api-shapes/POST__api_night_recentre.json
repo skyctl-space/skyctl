@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "POST /api/night/recentre with a body of keys []",
+  "route": "POST /api/night/recentre",
+  "shape": "string",
+  "status": 422
+}

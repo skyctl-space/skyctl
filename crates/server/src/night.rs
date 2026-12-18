@@ -53,12 +53,18 @@ pub struct PlanRequest {
     /// Send the mount home after the last frame.
     #[serde(default)]
     pub home_when_done: bool,
+    /// End the plan when the Sun is higher than this many degrees (dawn): -12 is the end of astronomical-to-nautical twilight, -6 civil. Needs the site.
+    pub end_when_sun_above_deg: Option<f64>,
+    /// End the plan when the mount points lower than this many degrees above the horizon (the target sank into the trees or the haze). Needs a mount that reads its position and the site.
+    pub end_when_below_deg: Option<f64>,
+    /// What to do with the mount after the plan ends by itself (done, dawn or low): `none` (default), `home` or `park`. Never after Stop or a failure.
+    pub then: Option<String>,
 }
 
 /// What the page reads (`status.filter_plan`).
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct PlanStatus {
-    /// "running", "done", "stopped" (by you) or "failed".
+    /// "running", "done", "stopped" (by you), "ended" (by its own limit: dawn or the target too low) or "failed".
     pub phase: &'static str,
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -83,6 +89,9 @@ pub struct PlanStatus {
 pub struct Night {
     plan: Mutex<Option<PlanStatus>>,
     stop: AtomicBool,
+    /// The re-centre loop (`recentre.rs`): what the status shows, and its Stop.
+    pub(crate) recentre: Mutex<Option<crate::recentre::RecentreStatus>>,
+    pub(crate) recentre_stop: AtomicBool,
 }
 
 impl Night {
@@ -100,6 +109,7 @@ impl Night {
 /// Puts what the runners say into a status (the HTTP side's, like the access state).
 pub fn stamp(s: &mut crate::status::Status, n: &Night) {
     s.filter_plan = n.plan_status();
+    s.recentre = n.recentre.lock().unwrap_or_else(|e| e.into_inner()).clone();
 }
 
 fn unix_now() -> f64 {
@@ -108,6 +118,38 @@ fn unix_now() -> f64 {
 
 fn say(key: &str, params: &[(&str, String)]) -> (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>) {
     (crate::msg::keyed(key, params), Some(key.to_string()), Some(crate::msg::params_object(params)))
+}
+
+/// Why a plan must end now, when it must: dawn or a target too low.
+#[derive(Debug, PartialEq)]
+pub enum EndWhy {
+    Dawn { sun_deg: f64 },
+    Low { alt_deg: f64 },
+}
+
+/// The night's own limits against the sky as the status says it. A reading that is missing never ends a plan (the start refuses a plan whose limits
+/// cannot be read; a mount that stops answering for a moment must not end a night).
+pub fn must_end(req: &PlanRequest, sun_alt: Option<f64>, target_alt: Option<f64>) -> Option<EndWhy> {
+    if let (Some(limit), Some(sun)) = (req.end_when_sun_above_deg, sun_alt) {
+        if sun > limit { return Some(EndWhy::Dawn { sun_deg: sun }); }
+    }
+    if let (Some(limit), Some(alt)) = (req.end_when_below_deg, target_alt) {
+        if alt < limit { return Some(EndWhy::Low { alt_deg: alt }); }
+    }
+    None
+}
+
+fn sky_now(st: &crate::status::Status) -> (Option<f64>, Option<f64>) {
+    (st.sky_sun.as_ref().map(|s| s.altitude_deg), st.mount.as_ref().and_then(|m| m.pointing.as_ref()).and_then(|p| p.altitude_deg))
+}
+
+/// What the mount is sent to when a plan ends by itself.
+async fn after(engine: &Handle, then: Option<&str>) {
+    let _ = match then {
+        Some("home") => engine.call(Command::MountHome { switched_on_at_home: false }).await,
+        Some("park") => engine.call(Command::MountPark).await,
+        _ => return,
+    };
 }
 
 /// The plan as it will run: checked, cleaned and flattened (rounds times steps).
@@ -141,6 +183,12 @@ pub fn check(req: &PlanRequest) -> Result<Flat, String> {
     if !matches!(req.format.as_deref(), None | Some("fits") | Some("ser") | Some("png")) {
         return Err(crate::msg::keyed("error.night.plan_format", &[]));
     }
+    if req.end_when_sun_above_deg.is_some_and(|d| !(-30.0..=0.0).contains(&d)) || req.end_when_below_deg.is_some_and(|d| !(0.0..=80.0).contains(&d)) {
+        return Err(crate::msg::keyed("error.night.plan_limits", &[]));
+    }
+    if !matches!(req.then.as_deref(), None | Some("none") | Some("home") | Some("park")) {
+        return Err(crate::msg::keyed("error.night.plan_then", &[]));
+    }
     let name = req.name.as_deref().map(|n| clean_text(n, TextLimit::NAME)).filter(|n| !n.is_empty()).unwrap_or_default();
     let per_round = steps.len();
     let list = (0..rounds).flat_map(|_| steps.clone()).collect();
@@ -171,6 +219,8 @@ pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat
     let last_index = flat.list.len() - 1;
     for (i, step) in flat.list.iter().enumerate() {
         if night.stop.load(Ordering::Relaxed) { return end(&night, "stopped", before, say("night.plan_stopped", &[])); }
+        let (sun, alt) = sky_now(&engine.status_now());
+        if let Some(why) = must_end(&req, sun, alt) { return early(&engine, &night, &req, before, why).await; }
         let round = (i / flat.per_round) as u32 + 1;
         night.set(|p| {
             p.step = i as u32 + 1;
@@ -217,6 +267,13 @@ pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat
                 return end(&night, "stopped", before + done_here, say("night.plan_stopped", &[]));
             }
             let st = engine.status_now();
+            let (sun, alt) = sky_now(&st);
+            if let Some(why) = must_end(&req, sun, alt) {
+                let _ = engine.call(Command::CaptureStop).await;
+                let t = Instant::now();
+                while engine.status_now().capture.state != "idle" && t.elapsed() < Duration::from_secs(60) { tokio::time::sleep(POLL).await; }
+                return early(&engine, &night, &req, before + done_here, why).await;
+            }
             let c = &st.capture;
             if c.state != "idle" {
                 saw_active = true;
@@ -245,6 +302,17 @@ pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat
         night.set(|p| p.frames_done = before);
     }
     end(&night, "done", total, say("night.plan_done", &[("frames", total.to_string())]));
+    after(&engine, req.then.as_deref()).await;
+}
+
+/// The plan ends by itself because of its own limit (dawn, or the target too low): what was taken is kept, and the mount goes where `then` says.
+async fn early(engine: &Handle, night: &Night, req: &PlanRequest, frames: u32, why: EndWhy) {
+    let m = match why {
+        EndWhy::Dawn { sun_deg } => say("night.plan_dawn", &[("sun", format!("{sun_deg:.1}"))]),
+        EndWhy::Low { alt_deg } => say("night.plan_low", &[("alt", format!("{alt_deg:.1}"))]),
+    };
+    end(night, "ended", frames, m);
+    after(engine, req.then.as_deref()).await;
 }
 
 fn end(night: &Night, phase: &'static str, frames_done: u32, msg: (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>)) {
@@ -272,6 +340,16 @@ pub async fn start(State(st): State<AppState>, Json(req): Json<PlanRequest>) -> 
     }
     if st.engine.status_now().capture.state != "idle" {
         return refuse(StatusCode::CONFLICT, crate::msg::keyed("error.a_recording_is_running", &[]));
+    }
+    let (sun, alt) = sky_now(&st.engine.status_now());
+    if req.end_when_sun_above_deg.is_some() && sun.is_none() {
+        return refuse(StatusCode::BAD_REQUEST, crate::msg::keyed("error.night.plan_needs_site", &[]));
+    }
+    if req.end_when_below_deg.is_some() && alt.is_none() {
+        return refuse(StatusCode::BAD_REQUEST, crate::msg::keyed("error.night.plan_needs_altitude", &[]));
+    }
+    if must_end(&req, sun, alt).is_some() {
+        return refuse(StatusCode::BAD_REQUEST, crate::msg::keyed("error.night.plan_limit_met", &[]));
     }
     let frames_total: u32 = flat.list.iter().map(|s| s.frames).sum();
     let (message, message_key, message_params) = say("night.plan_starting", &[]);
@@ -302,7 +380,7 @@ mod tests {
     use super::*;
 
     fn req(steps: Vec<PlanStep>) -> PlanRequest {
-        PlanRequest { name: Some("M 31".into()), steps, rounds: None, format: None, on_full: None, home_when_done: false }
+        PlanRequest { name: Some("M 31".into()), steps, rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None }
     }
     fn step(f: Option<&str>, n: u32) -> PlanStep {
         PlanStep { filter: f.map(String::from), frames: n, exposure_s: Some(30.0), gain: None }
@@ -436,5 +514,45 @@ mod tests {
         tokio::spawn(run(h.clone(), n.clone(), r, flat));
         assert!(phase_is(&n, "failed", 30).await);
         assert!(n.plan_status().unwrap().message.contains("UVIR"));
+    }
+
+    #[test]
+    fn the_limits_end_a_plan_only_when_they_are_read_and_crossed() {
+        let mut r = req(vec![step(None, 1)]);
+        r.end_when_sun_above_deg = Some(-12.0);
+        r.end_when_below_deg = Some(30.0);
+        assert_eq!(must_end(&r, Some(-20.0), Some(45.0)), None);
+        assert_eq!(must_end(&r, Some(-11.0), Some(45.0)), Some(EndWhy::Dawn { sun_deg: -11.0 }));
+        assert_eq!(must_end(&r, Some(-20.0), Some(29.0)), Some(EndWhy::Low { alt_deg: 29.0 }));
+        // a reading that is missing does not end the night
+        assert_eq!(must_end(&r, None, None), None);
+        // no limit, no end
+        assert_eq!(must_end(&req(vec![step(None, 1)]), Some(10.0), Some(-5.0)), None);
+        r.end_when_sun_above_deg = Some(5.0);
+        assert!(check(&r).is_err());
+        r.end_when_sun_above_deg = Some(-12.0);
+        r.then = Some("explode".into());
+        assert!(check(&r).is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_target_that_is_too_low_ends_the_plan_and_the_frames_taken_are_kept() {
+        let (h, dir) = engine("low");
+        ready(&h).await;
+        h.call(Command::SetSite { latitude: 60.0, longitude: 10.0 }).await.unwrap();
+        h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+        let t0 = Instant::now();
+        while h.status_now().mount.and_then(|m| m.pointing).and_then(|p| p.altitude_deg).is_none() { assert!(t0.elapsed().as_secs() < 30, "the mount's altitude is never read"); tokio::time::sleep(Duration::from_millis(100)).await; }
+        let mut r = req(vec![step(Some("L"), 100_000)]);
+        r.end_when_below_deg = Some(80.0); // the simulated mount at home points near the pole of a latitude-60 site: below 80
+        r.then = Some("home".into());
+        let flat = check(&r).unwrap();
+        let n = Arc::new(Night::default());
+        begin(&n, &flat);
+        tokio::spawn(run(h.clone(), n.clone(), r, flat));
+        assert!(phase_is(&n, "ended", 90).await, "{:?}", n.plan_status());
+        assert!(n.plan_status().unwrap().message.contains("sank"), "{:?}", n.plan_status());
+        assert_eq!(h.status_now().capture.state, "idle");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

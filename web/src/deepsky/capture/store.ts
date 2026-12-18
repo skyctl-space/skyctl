@@ -9,9 +9,9 @@ import { loadDeviceSettings, useDeviceSetting } from '../../shell/device'
 
 /** A further filter of the run: taken after the first one (the Filter field and the Frames field above), each its own folder. `seconds` empty: the exposure as it is. */
 export interface ExtraStep { filter: string; frames: number; seconds: number | null }
-export interface RunPlan { name: string | null; frames: number; format: 'fits' | 'ser'; filter: string; extra: ExtraStep[]; rounds: number }
+export interface RunPlan { name: string | null; frames: number; format: 'fits' | 'ser'; filter: string; extra: ExtraStep[]; rounds: number; endDawn: boolean; minAlt: number | null; then: 'none' | 'home' | 'park' }
 const KEY = 'capture-plan'
-const FIRST: RunPlan = { name: null, frames: 30, format: 'fits', filter: '', extra: [], rounds: 1 }
+const FIRST: RunPlan = { name: null, frames: 30, format: 'fits', filter: '', extra: [], rounds: 1, endDawn: false, minAlt: null, then: 'none' }
 void loadDeviceSettings([KEY])
 
 /** The name of the object last looked at in the sky (its card remembers it), as a first name for the files. */
@@ -19,10 +19,15 @@ function lastObject(): string {
   try { const v = JSON.parse(localStorage.getItem('rf-sky-recents') ?? '[]'); return typeof v?.[0]?.name === 'string' ? v[0].name : '' } catch { return '' }
 }
 
+/** The last object looked at in the sky (id and name), for the actions that need the object itself and not a name for the files. */
+export function lastObjectOf(): { id: string; name: string } | null {
+  try { const v = JSON.parse(localStorage.getItem('rf-sky-recents') ?? '[]')?.[0]; return v && typeof v.id === 'string' && typeof v.name === 'string' ? { id: v.id, name: v.name } : null } catch { return null }
+}
+
 export function usePlan() {
   const [saved, setPlan] = useDeviceSetting<RunPlan>(KEY, FIRST)
   // a plan saved before the filter plan existed has neither field
-  const plan: RunPlan = { ...FIRST, ...saved, extra: saved.extra ?? [], rounds: saved.rounds ?? 1 }
+  const plan: RunPlan = { ...FIRST, ...saved, extra: saved.extra ?? [], rounds: saved.rounds ?? 1, endDawn: saved.endDawn ?? false, minAlt: saved.minAlt ?? null, then: saved.then ?? 'none' }
   const [recent, setRecent] = useState(lastObject)
   // the sky sheet writes the recent objects in this page: read them again when it closes (the hash changes)
   useEffect(() => {
@@ -55,8 +60,10 @@ export function useStart(status: Status | null) {
   const still = mode === 'long' && !!status?.camera?.manual_exposure
   const nm = name.trim() || undefined
   // one filter: the sequence as it always was; several: the plan, which takes them in turn (the first is the Filter and Frames fields)
-  const start = () => run(() => plan.extra.length === 0
+  // one filter and no limit: the sequence as it always was; several filters or a limit of the night: the plan, which takes them in turn (the first is the Filter and Frames fields)
+  const night = plan.extra.length > 0 || plan.endDawn || plan.minAlt !== null || plan.then !== 'none'
+  const start = () => run(() => !night
     ? api('POST', '/capture/sequence', { name: nm, frames: plan.frames, format: plan.format, filter: plan.filter || undefined })
-    : api('POST', '/night/plan', { name: nm, format: plan.format, rounds: plan.rounds, steps: [{ filter: plan.filter || undefined, frames: plan.frames }, ...plan.extra.map((x) => ({ filter: x.filter || undefined, frames: x.frames, exposure_s: x.seconds ?? undefined }))] }))
+    : api('POST', '/night/plan', { name: nm, format: plan.format, rounds: plan.rounds, steps: [{ filter: plan.filter || undefined, frames: plan.frames }, ...plan.extra.map((x) => ({ filter: x.filter || undefined, frames: x.frames, exposure_s: x.seconds ?? undefined }))], end_when_sun_above_deg: plan.endDawn ? -12 : undefined, end_when_below_deg: plan.minAlt ?? undefined, then: plan.then === 'none' ? undefined : plan.then }))
   return { why: blocked(status, still), still, start, err, busy }
 }

@@ -28,8 +28,9 @@ WorkingDirectory=/var/lib/skyctl
 ExecStart=/opt/skyctl/skyctl-server --web-dir /opt/skyctl/web
 Restart=on-failure
 RestartSec=3
-# Sending SIGTERM lets the server stop the mount before exiting.
-# Stopping flushes any frames still buffered in RAM to disk first, which can take a while.
+# systemd stops the service with SIGTERM; the server handles it like Ctrl-C:
+# it puts the camera controls and the cooler record on file, flushes any frames still buffered in RAM to disk, stops and detaches the mount.
+# The flush can take a while; if it is not done in TimeoutStopSec, systemd kills the process (SIGKILL) and what was still in RAM is lost.
 TimeoutStopSec=180
 
 [Install]

@@ -354,7 +354,24 @@ Run on the simulated camera and wheel (a plan of two filters, a stop, a filter t
 - [ ] A wheel that does not arrive (unplug it between two steps): the plan ends `failed` with the engine's reason and nothing keeps taking frames.
 - [ ] A restart of the server in the middle of a plan: the engine resumes the cut step (ADR 0032), the steps after it are NOT started (the plan is forgotten): write down what the screen shows.
 
-### 13. Guiding while a burst flushes and is stacked (2026-12-17, Moon session)
+### 13. Re-centre on an object (`/api/night/recentre`; simulators only)
+
+Run on the simulated mount and camera, with a simulated sky that points a little off for the first picture. Not run on a real mount or on real stars; it depends on a plate solve that has not been verified on a star field (#225).
+
+- [ ] On a clear night, Still mode, a bright deep-sky object: press *Centre on ...*; write down the list of offsets (`status.recentre.offsets_arcmin`) and how many solves it needed. Expect the first (the Go to's own miss) to be the largest.
+- [ ] After the loop, the mount's position is the object's (`status.mount.pointing`) and the object is in the middle of the next exposure.
+- [ ] The sync is the right one: on the AM3 and the HAE69C a sync changes the mount's model (the pointing offsets are forgotten, ADR of #612); does a second Go to to another object land closer, or further?
+- [ ] A sync across the meridian: the engine refuses it when the mount tracked across since its last Go to; write down what the loop says.
+- [ ] Stop in the middle of a Go to: the mount stops (HAE69C stop confirmation applies) and `phase` is `stopped`.
+
+### 14. A night that ends by itself (`end_when_sun_above_deg`, `end_when_below_deg`, `then`; simulators only)
+
+- [ ] A real night with *End at dawn*: the run ends when the Sun is 12 degrees below the horizon on the way up, within a minute of the time an almanac gives; the last file is complete and the mount goes where *When it ends by itself* says.
+- [ ] *End when the target is low* with the target going down behind trees or the horizon: the altitude the mount reports matches what the sky app says, within a degree.
+- [ ] *Park* after the end on the AM3 and the HAE69C (ADR 0074): tracking is off afterwards.
+- [ ] A mount that stops answering for some seconds in the middle of a run does not end it (the reading is simply missing).
+
+### 15. Guiding while a burst flushes and is stacked (2026-12-17, Moon session)
 
 - [ ] **The guide error during a flush and a stack, with the guiding threads raised.** Install the build. First `cat /proc/$(pgrep -x skyctl-server)/task/*/comm` with `ps -L -o tid,ni,comm -p $(pgrep -x skyctl-server)` to see the `engine` and `camera` threads at nice -10 (and `GET /api/status`: `after_burst.guiding_priority` has `engine_nice` and `camera_nice` -10, `note` null; the unit's `LimitNICE=30` is what allows it). Then repeat the session that showed it: Moon, guiding on, record a 300-frame raw 3008x3008 colour burst at about 20 fps with the after-burst mode that stacks (the best 10 percent), and write down the guiding error (`guiding.error_px`, the session log) before the burst (it was about 90 px), while it flushes and stacks (it was 247 px, a flush of about 110 s and a stack of 136 s), and after. Read `after_burst.guide_late_frames`, `guide_worst_gap_s` and `stacker_yielding`, and `GET /api/debug/events` for `guide_frames_late_during_stack`. Pass: the error during the flush and the stack stays close to the one before it, `guide_late_frames` is 0 or the yield (a slower stack, `stack_left_s` longer) brings it to a stop within seconds. Fail: the error still rises with no late frames counted (then the cause is not the frame cadence: look at the pulses and the seeing), or the stack takes over about three times as long (lower `YIELD_PERCENT`). Also write down the frames dropped in the recording and the camera's `frame_gap` events: raising the camera thread must not have starved the writer. Compare the drive's scheduler (`cat /sys/block/sd*/queue/scheduler`): the stacker's idle I/O class is only honoured by `bfq`.
 
