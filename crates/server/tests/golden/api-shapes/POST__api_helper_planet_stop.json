@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/helper/planet/stop with a body of keys []",
+  "route": "POST /api/helper/planet/stop",
+  "shape": {
+    "stopping": "bool"
+  },
+  "status": 200
+}

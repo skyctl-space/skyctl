@@ -876,6 +876,7 @@ button.quiet:disabled { background: none; border-color: transparent; }
 /* ---------- compact profile picker, what-is-this, first-session strip ---------- */
 .profile-pick { margin: .75rem 0 .5rem; }
 .profile-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
+.profile-row:has(.ph-open) { grid-template-columns: minmax(0, 1fr) auto auto; }
 .profile-row select { font-weight: 650; }
 .profile-short { margin: .15rem 0 .1rem; color: var(--muted); font-size: .88rem; }
 .profile-what { margin: .15rem 0 0; font-size: .88rem; }

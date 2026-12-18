@@ -49,7 +49,7 @@ The simulator has a cooled colour camera ("Simulated cooled colour camera (RGGB)
 
 ## Planet helper
 
-Under **What are you imaging?** the Camera tab has a **Planet helper...** button. On the **Planet** profile it opens a card on the picture; on the other profiles it stays where it is, greyed, with the reason written under it. The card works out four things and says why for each. **It never changes a setting by itself and never starts a recording**: you press **Apply**, and **Undo** puts back what Apply changed. It does not look at the seeing yet (choosing the exposure from the seeing is a later step of [issue 680](https://github.com/skyctl-space/skyctl/issues/680)).
+Beside **What are you imaging?** the Camera tab has a **Planet helper...** button. On the **Planet** profile it opens a card on the picture; on the other profiles it stays where it is, greyed, with the reason written under it. The card works out four things and says why for each. **It never changes a setting by itself and never starts a recording**: you press **Apply**, and **Undo** puts back what Apply changed. It does not look at the seeing yet (choosing the exposure from the seeing is a later step of [issue 680](https://github.com/skyctl-space/skyctl/issues/680)).
 
 Press **Measure** (or the key <kbd>M</kbd>, which works only while the card is open and is written on the button; <kbd>A</kbd> applies the same way). It takes about 40 seconds and cannot run during a recording. While it measures the card shrinks to a thin bar with a progress line and **Stop and put the settings back**, so the planet stays in view. The picture changes brightness meanwhile; the exposure and gain come back when it ends, whatever happens. Then the card shows:
 

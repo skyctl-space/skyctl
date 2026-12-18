@@ -4,7 +4,6 @@ import { profileOf } from '../profile'
 import { useCard } from '../pictureCard'
 import { ErrorLine, ToneIcon, useAction } from './ui'
 import { PictureCard } from './PictureCard'
-import { Term } from './Term'
 import { t, tr, rich } from '../i18n'
 
 /** A message the server sent with its key and parameters (ADR 0053): `tr` writes it in the language, else the English text. */
@@ -43,16 +42,15 @@ const inField = (e: EventTarget | null) => { const el = e as HTMLElement | null;
 export function PlanetHelperButton({ status }: { status: Status | null }) {
   const [open, openIt, closeIt] = useCard('planethelper')
   const planet = profileOf(status) === 'planet'
-  const why = planet ? null : t('planethelper.not_planet')
   return (
-    <div className="ph-entry" data-tour="planet-helper">
-      <div className="btnrow">
-        <button type="button" className="grow" data-testid="planet-helper-button" aria-pressed={planet && open} disabled={!planet} aria-describedby={why ? 'why-planet-helper' : undefined} onClick={() => (open ? closeIt() : openIt())}>{t('planethelper.open')}</button>
-        <Term id="planet-helper"><></></Term>
-      </div>
-      {why && <div className="gate-why hint-text" id="why-planet-helper" role="note">{why}</div>}
-    </div>
+    <button type="button" className="ph-open" data-tour="planet-helper" data-testid="planet-helper-button" aria-pressed={planet && open} disabled={!planet} aria-describedby={planet ? undefined : 'why-planet-helper'} onClick={() => (open ? closeIt() : openIt())}>{t('planethelper.open')}</button>
   )
+}
+
+/** The reason the button is greyed, written under the profile row (ADR 0021). */
+export function PlanetHelperWhy({ status }: { status: Status | null }) {
+  if (profileOf(status) === 'planet') return null
+  return <div className="gate-why hint-text" id="why-planet-helper" role="note">{t('planethelper.not_planet')}</div>
 }
 
 /**

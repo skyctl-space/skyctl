@@ -4399,7 +4399,7 @@
   "vocab.video_stack": "Video + stack",
   "planethelper.title": "Planet",
   "planethelper.intro": "It only proposes: nothing changes until you press Apply. Measuring takes about 40 seconds.",
-  "planethelper.not_planet": "The planet helper is for the Planet profile: choose Planet under What are you imaging, above. It stays here so you know it exists.",
+  "planethelper.not_planet": "Choose the Planet profile above to use the planet helper.",
   "planethelper.recording": "Not while a recording runs: the test frames and the new settings wait until it ends.",
   "planethelper.region": "Region",
   "planethelper.exposure_h": "Exposure and gain",

@@ -40,7 +40,7 @@ test('off the Planet profile the button is greyed with its reason written under 
   const b = page.getByTestId('planet-helper-button')
   await expect(b).toBeVisible()
   await expect(b).toBeDisabled()
-  await expect(page.getByText(/The planet helper is for the Planet profile/)).toBeVisible()
+  await expect(page.getByText(/Choose the Planet profile above/)).toBeVisible()
   expect(await b.getAttribute('aria-describedby')).toBe('why-planet-helper')
   const r = await (await page.request.get('/api/helper/planet')).json()
   expect(r.applies).toBe(false)
