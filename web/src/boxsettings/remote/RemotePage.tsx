@@ -262,9 +262,23 @@ export function RemotePage({ c, nav }: { c: Ctx; nav: Nav }) {
             <div className="needs" data-testid="remote-https-off">
               <p><b>{t('remote.https_off_title')}</b> {t('remote.https_off')}</p>
               <p className="hint-text">{t('remote.https_public_name')}</p>
-              <p className="hint-text">{t('remote.https_neutral_name')}</p>
+              {ts.dns_name && <p data-testid="remote-https-published">{t('remote.https_published_name', { name: ts.dns_name })}</p>}
+              <p className="hint-text" data-testid="remote-https-label">{t('remote.https_label_note')}</p>
+              {info.host_rename === false ? (
+                <div data-testid="remote-https-cannot-rename">
+                  <p className="hint-text">{t('remote.https_rename_cannot')}</p>
+                  <ul className="hint-text">
+                    <li>{t('remote.https_rename_console')}</li>
+                    <li>{t('remote.https_rename_computer')}</li>
+                  </ul>
+                </div>
+              ) : (
+                <p className="hint-text">{t('remote.https_neutral_name')}</p>
+              )}
               <div className="btnrow">
-                <button type="button" onClick={() => c.openSettings('box')}>{t('remote.https_rename')}</button>
+                {info.host_rename === false
+                  ? <a className="btn-link" href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" data-testid="remote-https-console">{t('remote.admin_console')}</a>
+                  : <button type="button" onClick={() => c.openSettings('box')}>{t('remote.https_rename')}</button>}
                 <button type="button" onClick={() => void load()}>{t('remote.check_again')}</button>
               </div>
             </div>
