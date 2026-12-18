@@ -23,6 +23,9 @@ async fn start() -> Rig {
     let dir = std::env::temp_dir().join(format!("skyctl-flipun-test-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    // a path under /Volumes is a drive on macOS, and a drive's folder must exist (tests only)
+    #[cfg(not(target_os = "linux"))]
+    if dir.starts_with("/Volumes") { let _ = std::fs::create_dir_all(dir.join("data")); }
     let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
     let sky = SimSky::new();
     let (h, _jh) = spawn_with_sky(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky.clone());

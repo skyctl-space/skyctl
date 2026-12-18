@@ -271,7 +271,7 @@
   "solve": null,
   "sun": {
     "fit_rms": null,
-    "partial": false,
+    "partial": true,
     "pos": {
       "x": "float",
       "y": "float"
