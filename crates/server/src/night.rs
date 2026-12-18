@@ -83,6 +83,9 @@ pub struct PlanStatus {
 pub struct Night {
     plan: Mutex<Option<PlanStatus>>,
     stop: AtomicBool,
+    /// The re-centre loop (`recentre.rs`): what the status shows, and its Stop.
+    pub(crate) recentre: Mutex<Option<crate::recentre::RecentreStatus>>,
+    pub(crate) recentre_stop: AtomicBool,
 }
 
 impl Night {
@@ -100,6 +103,7 @@ impl Night {
 /// Puts what the runners say into a status (the HTTP side's, like the access state).
 pub fn stamp(s: &mut crate::status::Status, n: &Night) {
     s.filter_plan = n.plan_status();
+    s.recentre = n.recentre.lock().unwrap_or_else(|e| e.into_inner()).clone();
 }
 
 fn unix_now() -> f64 {
