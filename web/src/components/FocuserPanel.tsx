@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { api, Autofocus, Status } from '../api'
 import { Disclosure, ErrorLine, Field, Segmented, Switch, useAction } from './ui'
-import { t, rich } from '../i18n'
+import { t, rich, tr } from '../i18n'
+import { StarCurve } from './StarCurve'
+import { hasStars } from './StarSize'
 
 interface Found { driver: string; id: string; name: string }
 
@@ -22,6 +24,7 @@ export function FocuserPanel({ status }: { status: Status | null }) {
   const [step, setStep] = useState<(typeof STEPS)[number]>('50')
   const [goto, setGoto] = useState('')
   const [range, setRange] = useState<(typeof RANGES)[number]>('400')
+  const [finer, setFiner] = useState(true)
   const [list, setList] = useState<Found[]>([])
   const [sel, setSel] = useState('')
   const [maxStep, setMaxStep] = useState('')
@@ -96,22 +99,38 @@ export function FocuserPanel({ status }: { status: Status | null }) {
       <div className="focuser-af">
         <h4>{t('focuserpanel.autofocus')}</h4>
         {(() => {
+          const stars = hasStars(status)
+          const sf = status?.star_focus ?? null
           const af = f.autofocus
-          const running = af?.state === 'running'
+          const running = stars ? sf?.phase === 'running' : af?.state === 'running'
           const camera = !!status?.camera
-          const why = recording ? t('focuserpanel.autofocus_does_not_run_while') : !camera ? t('focuserpanel.autofocus_judges_the_picture_open') : off
+          const still = !!status?.camera?.manual_exposure
+          const why = recording ? t('focuserpanel.autofocus_does_not_run_while') : !camera ? t('focuserpanel.autofocus_judges_the_picture_open') : stars && !still ? t('focuserpanel.star_autofocus_needs_still') : off
+          const start = () => stars
+            ? run(() => api('POST', '/night/autofocus', { span: 2 * parseInt(range, 10), then_finer: finer }))
+            : run(() => api('POST', '/focuser/autofocus', { span: parseInt(range, 10) }))
+          const stop = () => run(() => api('POST', stars ? '/night/autofocus/stop' : '/focuser/autofocus/stop'))
           return (
             <>
               <Segmented label={t('focuserpanel.look_this_far_either_side')} value={range} onChange={setRange} disabled={running} options={RANGES.map((s) => ({ id: s, label: `±${s}` }))} />
+              {stars && <Switch label={t('focuserpanel.then_a_finer_pass')} checked={finer} disabled={running} onChange={setFiner} hint={t('focuserpanel.then_a_finer_pass_hint')} />}
               <div className="btnrow tight">
                 {running
-                  ? <button type="button" className="danger grow" onClick={() => run(() => api('POST', '/focuser/autofocus/stop'))}>{t('focuserpanel.stop_autofocus')}</button>
-                  : <button type="button" className="grow" disabled={!!why} aria-describedby={why ? 'af-why' : undefined} onClick={() => run(() => api('POST', '/focuser/autofocus', { span: parseInt(range, 10) }))}>{t('focuserpanel.start_autofocus')}</button>}
+                  ? <button type="button" className="danger grow" onClick={stop}>{t('focuserpanel.stop_autofocus')}</button>
+                  : <button type="button" className="grow" data-testid="autofocus-start" disabled={!!why} aria-describedby={why ? 'af-why' : undefined} onClick={start}>{stars ? t('focuserpanel.start_autofocus_on_stars') : t('focuserpanel.start_autofocus')}</button>}
               </div>
               {why && !running && <p className="gate-why hint-text" id="af-why" role="note">{why}</p>}
-              {!why && !af && <p className="hint-text">{t('focuserpanel.it_moves_the_focuser_through')}</p>}
-              {af && <AutofocusResult af={af} />}
-              {af?.state === 'done' && !running && (
+              {!why && !(stars ? sf : af) && <p className="hint-text">{stars ? t('focuserpanel.star_autofocus_hint') : t('focuserpanel.it_moves_the_focuser_through')}</p>}
+              {stars && sf && (
+                <div role="status" aria-live="polite" data-testid="star-autofocus">
+                  {sf.phase === 'running'
+                    ? <p><b>{t('focuserpanel.star_autofocus_progress', { pass: sf.pass, passes: sf.passes, done: sf.points.length, total: sf.planned })}</b></p>
+                    : <p className={sf.phase === 'failed' ? 'solve-fail' : 'hint-text'} data-testid="star-autofocus-result">{tr(sf.message_key, sf.message_params, sf.message)}</p>}
+                  <StarCurve points={sf.points} best={sf.best} />
+                </div>
+              )}
+              {!stars && af && <AutofocusResult af={af} />}
+              {!stars && af?.state === 'done' && !running && (
                 <button type="button" className="wide" disabled={!!why} onClick={() => run(() => api('POST', '/focuser/autofocus', { span: 100, points: 9, bursts: 6 }))}>{t('focuserpanel.finer_pass_100_around_here')}</button>
               )}
             </>

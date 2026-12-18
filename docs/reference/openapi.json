@@ -4400,6 +4400,17 @@
               "null"
             ]
           },
+          "pass": {
+            "description": "Which sweep the points belong to (1, or 2 for the finer pass) and how many sweeps this run has.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "passes": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
           "phase": {
             "description": "\"running\", \"done\", \"stopped\" or \"failed\".",
             "type": "string"
@@ -4429,6 +4440,8 @@
         },
         "required": [
           "message",
+          "pass",
+          "passes",
           "phase",
           "planned",
           "points",
@@ -9554,6 +9567,39 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/focus/star-size": {
+      "get": {
+        "description": "Measures the engine's latest picture (a still's in Still mode, the live view's otherwise) off the engine's thread; moves and changes nothing, whatever the profile (the screen greys it where there are no stars). Answers `{measured: true, stars, clipped, hfr_px, fwhm_px, hfr_arcsec?, fwhm_arcsec?, picture_seq}` (the arcsecond values only when the optics give a scale), or `{measured: false, reason: no_stars|all_clipped, message, message_key}` with NO number when no trustworthy star is found (hot pixels, saturated stars and blends do not count; fewer than four isolated stars is none). A colour mosaic is binned 2x2 first. `400` before there is a picture.",
+        "operationId": "get_api_focus_star_size",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The size of the stars in the latest picture: half-flux radius and FWHM, median over the stars, with their count.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/focuser/autofocus": {
       "post": {
         "description": "Starts an autofocus sweep {span, points, bursts}; the status (focuser.autofocus) follows it.",
@@ -11358,7 +11404,7 @@
         "x-skyctl-role": "device"
       },
       "post": {
-        "description": "Body (all optional) `{span?, points?, exposure_s?}`: `span` focuser steps for the whole sweep (default a tenth of the range, at least 200; 50 to 200000), `points` an odd number from 5 to 15 (default 7), `exposure_s` of each picture. Needs an open focuser and the camera in Still mode. It MOVES the focuser: below the sweep first, then up through the positions (each one approached from below), a still exposure and the half-flux radius of the stars at each ((`starhfr.rs`): median of the isolated, unclipped stars of the picture), then to the minimum of a parabola through the lowest point and its neighbours, again from below. The picture of each position is saved as a FITS file (`exposure_...`) on the capture drive: a dozen small files, the record of the run. Answers at once; the progress is `status.star_focus` (`phase` running, done, stopped or failed; `points` as `[position, hfr_px, stars]`; `best`, `best_hfr_px`). Fails, with the focuser put back where it started, when no stars are found or when the smallest stars are at an end of the sweep. `409` while a recording runs. The engine's own autofocus (`POST /api/focuser/autofocus`) scores surface texture for the Sun and the Moon and means nothing on stars.",
+        "description": "Body (all optional) `{span?, points?, exposure_s?, then_finer?}`: `span` focuser steps for the whole sweep (default a tenth of the range, at least 200; 50 to 200000), `points` an odd number from 5 to 15 (default 7), `exposure_s` of each picture, `then_finer` (default true) a second sweep over a quarter of the span around the first minimum (skipped when that is under 50 steps; one that finds no stars leaves the first result; never beyond the focuser's range). Needs an open focuser and the camera in Still mode. It MOVES the focuser: below the sweep first, then up through the positions (each one approached from below), a still exposure and the half-flux radius of the stars at each ((`starhfr.rs`): median of the isolated, unclipped stars of the picture), then to the minimum of a parabola through the lowest point and its neighbours, again from below. The picture of each position is saved as a FITS file (`exposure_...`) on the capture drive: a dozen small files, the record of the run. Answers at once; the progress is `status.star_focus` (`phase` running, done, stopped or failed; `pass` and `passes`; `points` as `[position, hfr_px, stars]` of the sweep that is running or ran last; `best`, `best_hfr_px`). Fails, with the focuser put back where it started, when no stars are found or when the smallest stars are at an end of the sweep. `409` while a recording runs. The engine's own autofocus (`POST /api/focuser/autofocus`) scores surface texture for the Sun and the Moon and means nothing on stars.",
         "operationId": "post_api_night_autofocus",
         "requestBody": {
           "content": {

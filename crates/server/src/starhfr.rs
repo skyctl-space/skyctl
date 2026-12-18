@@ -10,8 +10,12 @@
 pub struct Hfr {
     /// Median half-flux radius in pixels of the stars that were measured.
     pub hfr_px: f64,
+    /// Median full width at half maximum in pixels, read off each star's radial profile (about 2.35 sigma for a Gaussian star, 1.88 times the HFR).
+    pub fwhm_px: f64,
     /// How many stars it is the median of.
     pub stars: usize,
+    /// How many candidate stars were left out because they are clipped (saturated): a count worth telling when it is most of them.
+    pub clipped: usize,
 }
 
 const MIN_STARS: usize = 4;
@@ -92,7 +96,49 @@ fn measure(px: &[f32], w: usize, h: usize, cx: f64, cy: f64, bg: f32, radius: f6
 /// The HFR of a picture: `px` row by row, `w` by `h`. `saturation` is the pixel value above which a star is clipped (None: the picture's own maximum
 /// when many pixels sit on it). None when fewer than four trustworthy stars are found.
 pub fn hfr(px: &[f32], w: usize, h: usize, saturation: Option<f32>) -> Option<Hfr> {
-    if w < 64 || h < 64 || px.len() < w * h { return None }
+    survey(px, w, h, saturation).0
+}
+
+/// Full width at half maximum of the star at `(cx, cy)`, from the mean of its pixels in rings half a pixel wide (background `bg` taken off): twice the
+/// radius where the profile falls to half of its centre, found by interpolating between the rings. None when the profile never falls that far inside
+/// `radius` (a blend, a nebula) or has no centre.
+fn fwhm_at(px: &[f32], w: usize, h: usize, cx: f64, cy: f64, bg: f32, radius: f64) -> Option<f64> {
+    let nb = (radius * 2.0).ceil() as usize;
+    let (mut sum, mut cnt) = (vec![0.0f64; nb], vec![0u32; nb]);
+    let (mut c_sum, mut c_n) = (0.0f64, 0u32);
+    let (x0, x1) = (((cx - radius).floor().max(0.0)) as usize, ((cx + radius).ceil() as usize).min(w - 1));
+    let (y0, y1) = (((cy - radius).floor().max(0.0)) as usize, ((cy + radius).ceil() as usize).min(h - 1));
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let r = ((x as f64 - cx).powi(2) + (y as f64 - cy).powi(2)).sqrt();
+            if r >= radius { continue }
+            let v = (px[y * w + x] - bg) as f64;
+            let b = ((r * 2.0) as usize).min(nb - 1);
+            sum[b] += v; cnt[b] += 1;
+            if r <= 0.75 { c_sum += v; c_n += 1 }
+        }
+    }
+    if c_n == 0 { return None }
+    let peak = c_sum / c_n as f64;
+    if peak <= 0.0 { return None }
+    let prof: Vec<Option<f64>> = (0..nb).map(|b| (cnt[b] > 0).then(|| sum[b] / cnt[b] as f64)).collect();
+    let mut prev = (0.0f64, peak);
+    for (b, p) in prof.iter().enumerate() {
+        let Some(p) = *p else { continue };
+        let r = (b as f64 + 0.5) / 2.0;
+        if r <= 0.75 { prev = (r, p.max(peak)); continue }
+        if p < peak / 2.0 {
+            let t = (prev.1 - peak / 2.0) / (prev.1 - p).max(1e-9);
+            return Some(2.0 * (prev.0 + t * (r - prev.0)));
+        }
+        prev = (r, p);
+    }
+    None
+}
+
+/// The same, with what was left out: (the HFR, if there are four trustworthy stars, and how many candidates were clipped).
+pub fn survey(px: &[f32], w: usize, h: usize, saturation: Option<f32>) -> (Option<Hfr>, usize) {
+    if w < 64 || h < 64 || px.len() < w * h { return (None, 0) }
     let mut sample: Vec<f32> = px.iter().step_by(((w * h) / 20_000).max(1)).copied().collect();
     let bg = median(&mut sample);
     let mut dev: Vec<f32> = sample.iter().map(|v| (v - bg).abs()).collect();
@@ -123,30 +169,37 @@ pub fn hfr(px: &[f32], w: usize, h: usize, saturation: Option<f32>) -> Option<Hf
     }
     peaks.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
     peaks.truncate(MAX_CANDIDATES);
-    let mut found: Vec<(f64, f64, f64)> = Vec::new();
+    let mut found: Vec<(f64, f64, f64, Option<f64>)> = Vec::new();
+    let mut clipped_n = 0usize;
     for &(x, y, _) in &peaks {
         // clipped: a flat top at the picture's maximum
         let mut clipped = false;
         for dy in -2isize..=2 { for dx in -2isize..=2 { if px[(y as isize + dy) as usize * w + (x as isize + dx) as usize] >= clip { clipped = true } } }
-        if clipped { continue }
+        if clipped { clipped_n += 1; continue }
         let Some((_, _, h1)) = measure(px, w, h, x as f64, y as f64, bg, 12.0) else { continue };
         let radius = (5.0 * h1).clamp(8.0, 40.0);
         let Some((cx, cy, h2)) = measure(px, w, h, x as f64, y as f64, bg, radius) else { continue };
         if h2 < MIN_HFR || cx < radius || cy < radius || cx > (w as f64 - radius) || cy > (h as f64 - radius) { continue }
-        found.push((cx, cy, h2));
+        found.push((cx, cy, h2, fwhm_at(px, w, h, cx, cy, bg, radius)));
     }
     // a star with another within twice its measuring radius is a blend: its HFR says nothing
     let all = found.clone();
-    let mut good: Vec<f64> = all.iter().filter(|(cx, cy, hr)| {
+    let kept: Vec<&(f64, f64, f64, Option<f64>)> = all.iter().filter(|(cx, cy, hr, _)| {
         let r = (5.0 * hr).clamp(8.0, 40.0) * 2.0;
-        all.iter().filter(|(ox, oy, _)| (ox - cx).powi(2) + (oy - cy).powi(2) < r * r).count() == 1
-    }).map(|s| s.2).collect();
-    if good.len() < MIN_STARS { return None }
-    good.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        all.iter().filter(|(ox, oy, _, _)| (ox - cx).powi(2) + (oy - cy).powi(2) < r * r).count() == 1
+    }).collect();
+    if kept.len() < MIN_STARS { return (None, clipped_n) }
     // the stars of a picture differ (colour, tilt): the median, not the mean
-    let m = good.len() / 2;
-    let med = if good.len() % 2 == 1 { good[m] } else { (good[m - 1] + good[m]) / 2.0 };
-    Some(Hfr { hfr_px: med, stars: good.len() })
+    fn med(mut v: Vec<f64>) -> f64 {
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let m = v.len() / 2;
+        if v.len() % 2 == 1 { v[m] } else { (v[m - 1] + v[m]) / 2.0 }
+    }
+    let hfr_px = med(kept.iter().map(|s| s.2).collect());
+    let widths: Vec<f64> = kept.iter().filter_map(|s| s.3).collect();
+    // a star whose profile never fell to half is skipped for the width; with none left the width follows the Gaussian rule
+    let fwhm_px = if widths.is_empty() { hfr_px * 1.8826 } else { med(widths) };
+    (Some(Hfr { hfr_px, fwhm_px, stars: kept.len(), clipped: clipped_n }), clipped_n)
 }
 
 #[cfg(test)]
@@ -187,6 +240,8 @@ mod tests {
             let want = 1.2533 * sigma;
             assert!((r.hfr_px - want).abs() / want < 0.1, "sigma {sigma}: HFR {} wanted about {want} ({} stars)", r.hfr_px, r.stars);
             assert!(r.stars >= 15, "{} stars", r.stars);
+            // the width read off the profile agrees with 2.355 sigma where the star is wide enough to be sampled
+            if sigma >= 2.5 { let fw = 2.3548 * sigma; assert!((r.fwhm_px - fw).abs() / fw < 0.15, "sigma {sigma}: FWHM {} wanted about {fw}", r.fwhm_px); }
         }
     }
 
@@ -217,6 +272,8 @@ mod tests {
         assert!((with.hfr_px - clean.hfr_px).abs() / clean.hfr_px < 0.05, "{} then {}", clean.hfr_px, with.hfr_px);
         // everything above the saturation level is ignored
         assert_eq!(hfr(&field(25, 3.0, 20.0, 9).0, w, h, Some(400.0)), None);
+        let (none, clipped) = survey(&field(25, 3.0, 20.0, 9).0, w, h, Some(400.0));
+        assert!(none.is_none() && clipped >= 15, "{clipped} clipped candidates are counted");
     }
 
     #[test]

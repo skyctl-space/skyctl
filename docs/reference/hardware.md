@@ -203,7 +203,7 @@ The Pi describes its own API (OpenAPI 3.1) and an MCP server lets an agent monit
 
 ## Simulators
 
-`simulator` camera and mount are always available. The simulated Sun drifts while nothing tracks it, responds to mount motion, starts at the frame centre when the simulated camera or mount is opened, and has a *Sim scene* control (0 = Sun, 1 = vignetted flat field for testing flats, 2 = Moon with a phase (*Sim Moon phase*, 0 new, 0.5 full), 3 = a 25 px planet with two small moons and *Sim seeing jitter*). Scenes 2 and 3 start at the frame centre and move with the mount like the Sun; on the colour simulator the Moon is nearly neutral and the planet orange.
+`simulator` camera and mount are always available. The simulated Sun drifts while nothing tracks it, responds to mount motion, starts at the frame centre when the simulated camera or mount is opened, and has a *Sim scene* control (0 = Sun, 1 = vignetted flat field for testing flats, 2 = Moon with a phase (*Sim Moon phase*, 0 new, 0.5 full), 3 = a 25 px planet with two small moons and *Sim seeing jitter*, 4 = a star field of 70 fixed Gaussian stars whose width follows the simulated focuser: HFR = 1.2533 sigma, sigma = hypot(1.8 px, 0.45 x defocus px), defocus 1/40 px per step from the best position 4300). Scenes 2 and 3 start at the frame centre and move with the mount like the Sun; on the colour simulator the Moon is nearly neutral and the planet orange.
 
 To add a driver for another camera or mount, see the [development guide](../project/development.md#adding-a-camera-or-mount).
 

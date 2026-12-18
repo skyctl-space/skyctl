@@ -167,6 +167,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/night/recentre/stop", post(crate::recentre::stop))
         .route("/api/night/autofocus", post(crate::starfocus::start).get(crate::starfocus::get))
         .route("/api/night/autofocus/stop", post(crate::starfocus::stop))
+        .route("/api/focus/star-size", get(crate::starsize::get))
         .route("/api/solve", post(plate_solve))
         .route("/api/solve/cancel", post(solve_cancel))
         .route("/api/solve/sync", post(solve_sync))

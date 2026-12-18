@@ -147,6 +147,9 @@ pub enum Command {
     CalibrationLibrary,
     /// Debugging: save the latest frame and a note now; returns the path under the storage folder.
     DebugSnapshot,
+    /// Hands a copy of the latest frame (a still's, in Still mode) to the sender, for a measurement made off the engine's thread (star size); the
+    /// reply is `{ "bayer": bool, "seq": n }`, or an error when there is no picture. Moves and changes nothing.
+    LastFrame(std::sync::mpsc::Sender<Frame>),
     /// Save the frame and a note whenever tracking is lost (debugging).
     SetLostFrames { enabled: bool },
     /// Keep the individual frames of a new dark or flat next to its master (debugging; off by default, ADR 0033).

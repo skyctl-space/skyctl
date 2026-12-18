@@ -104,7 +104,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   Cycling through several exposures in one session so the bright and the faint parts are each well exposed.
 
 **HFR and autofocus on stars**
-:   HFR is the half-flux radius of the stars: smaller is sharper. Autofocus moves the focuser through a short sweep, measures the stars at each position and goes to the smallest. It needs stars in the picture: with none it stops and says so, and puts the focuser back.
+:   HFR is the half-flux radius of the stars: smaller is sharper (FWHM, the full width at half maximum, is the other number stars are judged by). The Focus tab shows both as the median of the stars it can trust, with their count, on the Other profile. Autofocus moves the focuser through a short sweep, measures the stars at each position and goes to the smallest, then by default sweeps again, narrower, around it. It needs stars in the picture: with none it stops and says so, and puts the focuser back.
 
 **High conversion gain (HCG)**
 :   Above a certain gain setting some sensors switch to a mode with lower read noise. The gain slider marks the point.

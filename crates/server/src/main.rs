@@ -67,6 +67,7 @@ mod gotoapi;
 mod night;
 mod starhfr;
 mod starfocus;
+mod starsize;
 mod recentre;
 mod recommend;
 mod recommend_api;

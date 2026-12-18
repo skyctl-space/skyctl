@@ -37,6 +37,10 @@ export interface FlipStatus { phase: string; elapsed_s: number; detail: string; 
 export interface NightFlip { phase: 'armed' | 'not_armed' | 'running' | 'done' | 'failed'; stages: { at_unix: number; stage: string; message: string; message_key?: string; message_params?: Record<string, string> }[] }
 /** The dither so far: nudges made and skipped, where the mount was moved to from where the plan began (arcseconds of sky). */
 export interface NightDither { count: number; skipped: number; offset_ra_arcsec: number; offset_dec_arcsec: number; message: string; message_key?: string; message_params?: Record<string, string> }
+/** `GET /api/focus/star-size`: the size of the stars in the latest picture. No numbers when no star could be trusted. */
+export type StarSize =
+  | { measured: true; stars: number; clipped: number; hfr_px: number; fwhm_px: number; hfr_arcsec?: number; fwhm_arcsec?: number; picture_seq: number }
+  | { measured: false; stars: 0; clipped: number; reason: 'no_stars' | 'all_clipped'; message: string; message_key: string; picture_seq: number }
 
 export interface Status {
   /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */
@@ -141,7 +145,7 @@ export interface Status {
   /** The re-centre loop on a catalogue object: Go to, solve, sync, Go to again until the picture is centred. */
   recentre?: { phase: 'running' | 'done' | 'stopped' | 'failed'; stage: '' | 'goto' | 'exposing' | 'syncing'; message: string; message_key?: string; message_params?: Record<string, string>; object_id: string; round: number; max_rounds: number; tolerance_arcmin: number; offsets_arcmin: number[]; started_unix: number; ended_unix: number | null } | null
   /** The autofocus on stars: the half-flux radius at each position of the sweep, and where it went. */
-  star_focus?: { phase: 'running' | 'done' | 'stopped' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; points: [number, number, number][]; planned: number; best: number | null; best_hfr_px: number | null; started_unix: number; ended_unix: number | null } | null
+  star_focus?: { phase: 'running' | 'done' | 'stopped' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; points: [number, number, number][]; planned: number; pass: number; passes: number; best: number | null; best_hfr_px: number | null; started_unix: number; ended_unix: number | null } | null
   filter_plan?: { phase: 'running' | 'done' | 'stopped' | 'ended' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; steps_total: number; round: number; rounds: number; filter: string | null; frames_done: number; frames_total: number; started_unix: number; ended_unix: number | null; ends_at_unix?: number | null; flip?: NightFlip | null; dither?: NightDither | null } | null
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null
