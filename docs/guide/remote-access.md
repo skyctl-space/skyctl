@@ -31,7 +31,7 @@ Buttons, as the page names them: *Install Tailscale*, *Sign in* (it shows a link
 The address `https://<box-name>.<your-tailnet>.ts.net` is a **secure page**, and browsers keep some features for secure pages only:
 
 - **Location in place.** In the setup wizard and in Settings, Site, *Use this phone's location* asks the browser directly. On the plain `http://` address a phone is sent for a moment to a small page of the project and brought back; on the secure address there is no detour (the wizard says so), and the numbers are still shown for you to confirm before they are used.
-- **Copy buttons.** The *Copy* buttons (the remote address, a token, the commands of a failed install) work on the secure address; on a plain page the text is selected for you to copy by hand.
+- **Copy and share buttons.** *Copy link*, *Copy invitation* and the *Copy* buttons of a failed install work on both addresses; if a browser refuses, the text is selected for you to copy by hand. *Share* (the phone's share sheet) is offered only where the browser has it, which is on a secure page. A token's *Copy* button is on the secure address only.
 
 Nothing is cached on the phone and the page does not work without the box: if the box is unreachable, the browser says so as it always did. Other features that need a secure page (keeping the screen awake, notifications) are not used by the page yet.
 
@@ -40,6 +40,8 @@ On a device that is not an Admin, the Remote access page says that it is for the
 ## Letting a friend control your telescope
 
 Do not add a friend to your tailnet: they would see all your devices. **Share the machine** instead; they see only the box.
+
+**SkyCtl sends no email or message.** Adding a Tailscale login to the list on the page only says who may come in. You send your friend the sharing link and the address yourself. Next to the remote address, *Copy link* copies it, *Share* hands it to the phone's share sheet, and *Copy invitation* copies a short message with the address and your friend's steps (it has no password and no code in it).
 
 1. In the Tailscale admin console, open the Machines page, choose the box and use *Share*. It makes a link.
 2. Send the link to your friend. They accept it in their own Tailscale account (they need one, free).

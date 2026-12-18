@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { canCopy } from '../../access/auth'
+import { copyText } from '../../clipboard'
 import { QrCode } from '../../access/QrCode'
 import { Disclosure, ErrorLine } from '../../components/ui'
 import { rich, t } from '../../i18n'
@@ -13,14 +13,50 @@ const MANUAL_COMMANDS = ['curl -fsSL https://tailscale.com/install.sh | sh', 'su
 
 const fmtClock = (s: number): { minutes: number; seconds: string } => ({ minutes: Math.floor(s / 60), seconds: String(s % 60).padStart(2, '0') })
 
-/** A line of a command or an address with its Copy button (a plain page cannot copy: the text is then selected by a tap). */
-function CopyLine({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false)
+/** A line of a command or an address with its Copy button. When the browser refuses the copy, the text is selected and the page says so. */
+function CopyLine({ text, label, copyLabel }: { text: string; label: string; copyLabel?: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const input = useRef<HTMLInputElement>(null)
+  const copy = async (host: HTMLElement) => {
+    const ok = await copyText(text, host)
+    setState(ok ? 'copied' : 'failed')
+    if (!ok) { input.current?.focus(); input.current?.select() }
+  }
   return (
-    <div className="remote-copy">
-      <input readOnly className="token-text" aria-label={label} value={text} onFocus={(e) => e.currentTarget.select()} onClick={(e) => e.currentTarget.select()} />
-      {canCopy() && <button type="button" className="small" onClick={() => { void navigator.clipboard.writeText(text).then(() => setCopied(true)) }}>{copied ? t('access.copied') : t('access.copy')}</button>}
-    </div>
+    <>
+      <div className="remote-copy">
+        <input ref={input} readOnly className="token-text" aria-label={label} value={text} onFocus={(e) => e.currentTarget.select()} onClick={(e) => e.currentTarget.select()} />
+        <button type="button" className="small" onClick={(e) => void copy(e.currentTarget.parentElement ?? document.body)}>{state === 'copied' ? t('access.copied') : copyLabel ?? t('access.copy')}</button>
+      </div>
+      {state === 'failed' && <p className="hint-text" role="status">{t('remote.copy_failed')}</p>}
+    </>
+  )
+}
+
+/**
+ * What the owner sends to a friend, by their own means (SkyCtl sends nothing): the link through the phone's share sheet where the browser has one, or a
+ * short message with the address and the friend's steps. The message never carries a password or a pairing code.
+ */
+function Invite({ address }: { address: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const message = t('remote.invitation', { address })
+  const copy = async (host: HTMLElement) => setState((await copyText(message, host)) ? 'copied' : 'failed')
+  return (
+    <>
+      <div className="btnrow" data-testid="remote-invite">
+        {typeof navigator.share === 'function' && (
+          // a share sheet that is closed without a choice rejects: nothing to say
+          <button type="button" className="grow" onClick={() => { void navigator.share({ url: address }).catch(() => {}) }}>{t('remote.share_address')}</button>
+        )}
+        <button type="button" className="grow" onClick={(e) => void copy(e.currentTarget.parentElement ?? document.body)}>{state === 'copied' ? t('remote.invite_copied') : t('remote.copy_invite')}</button>
+      </div>
+      {state === 'failed' && (
+        <>
+          <p className="hint-text" role="status">{t('remote.copy_failed')}</p>
+          <textarea readOnly autoFocus className="token-text" rows={8} aria-label={t('remote.invitation_label')} value={message} onFocus={(e) => e.currentTarget.select()} />
+        </>
+      )}
+    </>
   )
 }
 
@@ -223,14 +259,15 @@ export function RemotePage({ c, nav }: { c: Ctx; nav: Nav }) {
             </>
           )}
           {ts.https && ts.serving === null && <p className="hint-text" role="note" data-testid="remote-serve-unknown">{t('remote.serve_unknown')}</p>}
-          {ts.serving && address && (
+          {ts.https && ts.serving !== false && address && (
             <div className="setup-result" data-testid="remote-serving">
-              <p><b>{t('remote.serving_title')}</b></p>
+              {ts.serving && <p><b>{t('remote.serving_title')}</b></p>}
               <p className="hint-text">{t('remote.serving_address')}</p>
-              <CopyLine text={address} label={t('remote.serving_address_label')} />
+              <CopyLine text={address} label={t('remote.serving_address_label')} copyLabel={t('remote.copy_link')} />
+              <Invite address={address} />
               <QrBlock text={address} label={t('remote.serving_qr_label')} id="remote-serving" />
               <p className="hint-text">{t('remote.serving_how')}</p>
-              <button type="button" className="wide" data-testid="remote-unserve" disabled={!admin || busy === 'unserve'} onClick={() => void run('unserve')}>{t('remote.unserve')}</button>
+              {ts.serving && <button type="button" className="wide" data-testid="remote-unserve" disabled={!admin || busy === 'unserve'} onClick={() => void run('unserve')}>{t('remote.unserve')}</button>}
             </div>
           )}
           {fail && !fail.install && fail.message && <p className="field-err" role="alert" data-testid="remote-action-failed">{fail.message}</p>}
@@ -315,6 +352,7 @@ function Identities({ info, admin, onSaved }: { info: RemoteInfo; admin: boolean
     <section aria-labelledby="rem-ids" data-testid="remote-identities">
       <h2 className="subhead" id="rem-ids">{t('remote.logins_title')}</h2>
       <p className="hint-text">{t('remote.logins_hint')}</p>
+      <p role="note" data-testid="remote-nothing-sent">{t('remote.nothing_sent')}</p>
       <fieldset className="settings-fieldset" disabled={!admin}>
         {rows.length === 0 && <p className="hint-text" data-testid="remote-logins-none">{t('remote.logins_none')}</p>}
         <ul className="dev-list">

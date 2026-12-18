@@ -13,6 +13,10 @@ import { openSettings } from './reset'
  */
 test.describe.configure({ mode: 'serial', retries: 0 })
 
+/** A name that is not this computer's own, so the page on it is a plain `http://` page like the box on a home network (127.0.0.1 counts as secure). */
+const PLAIN_HOST = 'plain.skyctl.test'
+test.use({ launchOptions: { args: [`--host-resolver-rules=MAP ${PLAIN_HOST} 127.0.0.1`] } })
+
 const PASSWORD = 'correct horse battery'
 const OWNER = 'owner@example.test'
 const NAME = 'box.example.ts.net'
@@ -227,6 +231,54 @@ test('Turn on remote access serves the address with its QR code; Turn off undoes
   await quiet.getByTestId('remote-unserve').click()
   await expect(remotePage(page)).toHaveAttribute('data-state', 'connected', { timeout: 15_000 })
   expect(f.calls()).toContain('serve --https=443 off')
+})
+
+test('on a plain http page the link and an invitation are copied, and the page says that nothing is sent', async ({ page }, info) => {
+  const f = fake(info.project.name)
+  f.put('status.json', statusJson({ state: 'Running', https: true }))
+  const origin = new URL(info.project.use.baseURL!)
+  origin.hostname = PLAIN_HOST
+  await page.goto(origin.href)
+  expect(await page.evaluate(() => [window.isSecureContext, !!navigator.clipboard, typeof navigator.share])).toEqual([false, false, 'undefined'])
+  expect((await call(page, 'POST', '/auth/login', { password: PASSWORD, remember: true, label: 'plain' })).status).toBe(200)
+  await page.goto(origin.href)
+  const pg = await openRemote(page, 'connected')
+  await pg.getByTestId('remote-serve').click()
+  const on = pg.getByTestId('remote-serving')
+  await expect(on).toBeVisible({ timeout: 15_000 })
+  await expect(on.getByRole('button', { name: 'Share' })).toHaveCount(0)
+  await expect(pg.getByTestId('remote-nothing-sent')).toContainText('SkyCtl sends no email or message')
+  // what reached the clipboard is read back by pasting it
+  const pasted = async () => {
+    await page.evaluate(() => {
+      const box = document.createElement('textarea')
+      box.id = 'paste-here'
+      document.querySelector('[data-testid="remote-page"]')!.appendChild(box)
+    })
+    const box = page.locator('#paste-here')
+    await box.press('ControlOrMeta+v')
+    const text = await box.inputValue()
+    await box.evaluate((e) => e.remove())
+    return text
+  }
+  await on.getByRole('button', { name: 'Copy link' }).click()
+  await expect(on.getByRole('button', { name: 'Copied' })).toBeVisible()
+  expect(await pasted()).toBe(`https://${NAME}`)
+  await on.getByRole('button', { name: 'Copy invitation' }).click()
+  await expect(on.getByRole('button', { name: 'Invitation copied' })).toBeVisible()
+  const message = await pasted()
+  expect(message).toContain(`Open https://${NAME}`)
+  expect(message).not.toContain(PASSWORD)
+  await shot(page, '10b-plain-http')
+  // a browser that refuses: the text is selected and the page says so
+  await page.evaluate(() => { document.execCommand = () => false })
+  await on.getByRole('button', { name: 'Copied' }).click()
+  await expect(on).toContainText('The text is selected: copy it by hand.')
+  expect(await on.getByLabel('Remote address').evaluate((e: HTMLInputElement) => e.value.slice(e.selectionStart!, e.selectionEnd!))).toBe(`https://${NAME}`)
+  await on.getByRole('button', { name: 'Invitation copied' }).click()
+  await expect(on.getByLabel('Invitation message')).toHaveValue(message)
+  await pg.getByTestId('remote-unserve').click()
+  await expect(remotePage(page)).toHaveAttribute('data-state', 'connected', { timeout: 15_000 })
 })
 
 test('the logins: the one that signed the box in is offered as Admin; two roles; saved on the box; sharing with a friend is explained', async ({ page }, info) => {
