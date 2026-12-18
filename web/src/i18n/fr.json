@@ -4700,7 +4700,7 @@
   "focuserpanel.set_zero_cancel": "Annuler",
   "focuserpanel.set_zero_ask_label": "Définir la position actuelle comme zéro",
   "recordtab.this_recording": "Cet enregistrement",
-  "recordtab.this_recording_paused_flip": "En pause : retournement",
+  "recordtab.this_recording_paused_flip": "En pause : retournement",
   "recordtab.this_recording_paused": "{reason}",
   "recordtab.this_recording_flip_gap": "rafale {burst} · pause du retournement {gap}",
   "recordtab.this_recording_burst": "rafale {burst}",
