@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Spike P: how long does a ZWO AM3 guide pulse really last, and how far does it move the mount? (stage 1 plan, Track D2; PR 22c waits for this.)
+"""Spike P: how long does a ZWO AM3 (or AM5) guide pulse really last, and how far does it move the mount? (stage 1 plan, Track D2; PR 22c waits for this.)
+
+Written for the AM3 (the only mount whose protocol was ever checked, firmware 1.8.8). The AM5 answers `:GVP#` as `AM5` and the app's driver treats it
+like the AM3, but nobody has run this script, or the app, on an AM5 with real pulses: the first read-only step prints the model; on an AM5 the
+numbers are the first ones ever taken, so read them as new data, not as a check of old ones.
 
     python3 scripts/probe-zwo-pulse.py --dry-run                    (a built-in fake mount: try it first, anywhere, moves nothing)
     python3 scripts/probe-zwo-pulse.py /dev/ttyACM0                 (USB serial, 9600 baud; macOS: /dev/cu.usbmodem...)
-    python3 scripts/probe-zwo-pulse.py tcp://192.168.x.y:4030       (the mount's Wi-Fi, ZWO text protocol over TCP; untested)
-    python3 scripts/probe-zwo-pulse.py ble://AM3_name               (Bluetooth; needs `pip install bleak`; untested, see docs/project/zwo-ble-protocol.md)
+    python3 scripts/probe-zwo-pulse.py tcp://192.168.x.y:4030       (the mount's Wi-Fi, ZWO text protocol over TCP; untested, and SkyCtl itself has NO Wi-Fi driver)
+    python3 scripts/probe-zwo-pulse.py ble://<mount's name>         (Bluetooth, the name the mount advertises, AM3_... or AM5_...; needs `pip install bleak`; untested, see docs/project/zwo-ble-protocol.md)
 
 THIS MOVES THE MOUNT. Run it only with the owner present, the mount tracking, the telescope clear of the pier and cables, a hand on the power switch.
 Close SkyCtl's mount connection first (stop the service on the Pi: only one client can talk to the mount, and the app would stop the moves it
@@ -103,7 +107,7 @@ def redact(text):
     t = re.sub(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b", "<address>", t)
     t = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b", "<host>", t)
     t = re.sub(r"(tcp|ble)://\S+", r"\1://<host>", t)
-    t = re.sub(r"\bAM3_\S+", "AM3_<name>", t)
+    t = re.sub(r"\bAM[35]\w*_\S+", "AM_<name>", t)
     t = re.sub(r"[+-]\d{1,3}\*\d{2}:\d{2}", "<coordinate>", t)
     t = re.sub(r"\b\d{2}/\d{2}/\d{2}&\d{2}:\d{2}:\d{2}&[+-]\d{2}:\d{2}", "<date and time>", t)
     return t
@@ -411,13 +415,15 @@ class Probe:
         flags = self.send(":GU#", 1).strip()
         pos = parse_gast(self.send(":GAST#", 3))
         if pos is None:
-            raise RuntimeError("the position reply could not be read; is this an AM3 (its :GAST# answers three parts)?")
+            raise RuntimeError("the position reply could not be read; is this a ZWO AM3 or AM5 (its :GAST# answers three parts)?")
         return flags, (pos[0], pos[1])
 
     def run(self):
         try:
             self.ok("Step 1, read-only: model, flags, position.", [":GVP#", ":GU#", ":GAST#"])
             model = self.send(":GVP#", 1).strip()
+            if not model.startswith("AM3"):
+                self.out(f"  NOTE: the model reads {model!r}; this script was written for the AM3. Carry on only if you accept that the numbers are new data.")
             flags, pos0 = self.read_state()
             self.out(f"  model {model}, flags {flags}, tracking {'on' if tracking_on(flags) else 'OFF'}")
             if not tracking_on(flags):
@@ -531,8 +537,8 @@ def write_outputs(rows, folder, stamp, note):
 
 
 def main(argv=None, transport=None, confirm=None):
-    ap = argparse.ArgumentParser(description="Spike P: real length and displacement of ZWO AM3 guide pulses. Moves the mount; see the top of the file.")
-    ap.add_argument("target", nargs="?", help="/dev/ttyACM0, COM3, tcp://host:4030 or ble://AM3_name (not needed with --dry-run)")
+    ap = argparse.ArgumentParser(description="Spike P: real length and displacement of ZWO AM3 (AM5 untested) guide pulses. Moves the mount; see the top of the file.")
+    ap.add_argument("target", nargs="?", help="/dev/ttyACM0, COM3, tcp://host:4030 or ble://<name the mount advertises> (not needed with --dry-run)")
     ap.add_argument("--dry-run", action="store_true", help="talk to a built-in fake mount; moves nothing")
     ap.add_argument("--fake-rounds-up-to", type=int, default=0, help="(dry run) the fake mount rounds a pulse up to this many ms")
     ap.add_argument("--auto-confirm-fake", action="store_true", help="(dry run only) answer the prompts with y, for the tests")
