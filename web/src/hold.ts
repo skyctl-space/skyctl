@@ -42,7 +42,7 @@ export function useHold(status: Status | null | undefined): Hold {
     else if (status?.tracking?.lost) { state = 'lost'; reason = t('hold.the_target_is_lost') }
     else if (g?.held) { state = 'paused'; reason = t('hold.guiding_is_paused_until_the') }
     else if (offLong) { state = 'off_target'; reason = t('hold.off_target_by_errorpx_px', { errorPx: errorPx?.toFixed(0), OFF_TARGET_S }) }
-    else { state = 'holding'; reason = t('hold.holding_the_target') }
+    else { state = 'holding'; reason = t('hold.guiding_on_target') }
   }
   return { state, guiding, errorPx, limitPx, ok: state === 'holding', warn: state === 'off_target' || state === 'dead_reckoning' || state === 'paused', bad: state === 'lost', reason }
 }

@@ -2143,3 +2143,15 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 @media (min-width: 700px) and (min-height: 521px) { .live .hud[data-testid='size-label'] { bottom: calc(36px + .3rem); } }
 .recbar .t2 { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; text-align: left; }
 .settings-rec .recbar.confirm, .ds-run .recbar.confirm { flex-wrap: nowrap; }
+/* Track tab (B3): the guiding block first, one-line rows after it */
+.guiding-block { display: grid; gap: .5rem; margin-bottom: 1rem; }
+.gb-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.gb-state { margin: 0; text-transform: none; letter-spacing: 0; font-size: 1.25rem; display: inline-flex; align-items: center; gap: .5rem; }
+.gb-err { font-size: 1rem; color: var(--muted); } .gb-err .bignum { font-size: 2rem; color: var(--fg); }
+.gb-hint { margin: 0; }
+.guiding-block .err { margin: 0; }
+.trk-lines { list-style: none; margin: .75rem 0 0; padding: 0; }
+.trk-line { display: flex; justify-content: space-between; gap: .75rem; min-height: 44px; align-items: center; border-top: 1px solid var(--line-soft); }
+.trk-line span { color: var(--muted); font-size: .9rem; text-align: right; }
+.trk-line.ok span { color: var(--ok); } .trk-line.warn span { color: var(--warn); }
+.steps .step-head { align-items: baseline; }

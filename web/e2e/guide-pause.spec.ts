@@ -11,7 +11,7 @@ async function openSettings(page: Page) {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Track/ }).click()
   const sect = page.locator("[data-tour='guiding-settings']")
-  if (!(await sect.evaluate((el) => (el as HTMLDetailsElement).open))) await sect.locator('summary').click()
+  if (!(await sect.evaluate((el) => (el as HTMLDetailsElement).open))) await sect.locator(':scope > summary').click()
   return sect
 }
 
