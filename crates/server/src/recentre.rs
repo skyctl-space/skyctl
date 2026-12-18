@@ -132,6 +132,55 @@ pub async fn run_loop<O: Ops>(ops: &O, tolerance: f64, max_rounds: u32) {
     }
 }
 
+/// The server's own Go to an object by id, and the wait until the mount is there (the Sun guard and the limits of ADR 0070 hold; a refusal is the error).
+/// `stop` is asked while waiting. On a stop or a timeout the caller stops the mount.
+pub(crate) async fn goto_and_wait(st: &AppState, object_id: &str, allow_unsynced_clock: bool, stop: &(dyn Fn() -> bool + Sync)) -> Result<(), String> {
+    let body = GotoBody { object_id: Some(object_id.to_string()), confirm: true, allow_unsynced_clock, ..Default::default() };
+    let r = crate::gotoapi::goto(State(st.clone()), Some(Json(body))).await;
+    if r.status() != StatusCode::OK {
+        let bytes = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap_or_default();
+        let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        return Err(v["error"].as_str().unwrap_or("the Go to was refused").to_string());
+    }
+    // the Go to is in the engine's hands once it answers; wait for it to start (a short one may be over before we look) and to end
+    let t0 = Instant::now();
+    let mut saw = false;
+    loop {
+        if stop() { return Err(crate::msg::keyed("night.recentre_stopped", &[])); }
+        let s = st.engine.status_now();
+        saw |= s.goto.is_some();
+        if s.goto.is_none() && (saw || t0.elapsed() > Duration::from_secs(3)) && s.mount.as_ref().is_none_or(|m| m.slewing != Some(true)) { return Ok(()); }
+        if t0.elapsed() > GOTO_LIMIT { return Err(crate::msg::keyed("night.recentre_timeout", &[("what", "goto".to_string())])); }
+        tokio::time::sleep(POLL).await;
+    }
+}
+
+/// The loop for the night's own use (after a meridian flip): the same as `POST /api/night/recentre`, run to its end here. `Ok` when centred; the reason
+/// when it was not (the picture could not be taken, the solve failed, the offset stayed over the tolerance).
+pub(crate) async fn run_for(st: &AppState, object_id: &str, allow_unsynced_clock: bool, exposure_s: f64) -> Result<(), String> {
+    let night = st.opts.night.clone();
+    {
+        let mut g = night.recentre.lock().unwrap_or_else(|e| e.into_inner());
+        if g.as_ref().is_some_and(|s| s.phase == "running") {
+            return Err(crate::msg::keyed("error.night.recentre_running", &[]));
+        }
+        if !st.engine.status_now().camera.as_ref().is_some_and(|c| c.manual_exposure) {
+            return Err(crate::msg::keyed("error.night.recentre_still", &[]));
+        }
+        let (message, message_key, message_params) = say("night.recentre_starting", &[]);
+        night.recentre_stop.store(false, Ordering::Relaxed);
+        *g = Some(RecentreStatus { phase: "running", stage: "goto", message, message_key, message_params, object_id: object_id.to_string(), round: 0, max_rounds: DEFAULT_ROUNDS, tolerance_arcmin: DEFAULT_TOLERANCE_ARCMIN, offsets_arcmin: vec![], started_unix: unix_now(), ended_unix: None });
+    }
+    let real = Real { st: st.clone(), seconds: Some(exposure_s), req: RecentreRequest { object_id: object_id.to_string(), confirm: true, tolerance_arcmin: None, max_rounds: None, exposure_s: Some(exposure_s), allow_unsynced_clock } };
+    run_loop(&real, DEFAULT_TOLERANCE_ARCMIN, DEFAULT_ROUNDS).await;
+    let s = night.recentre.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    match s {
+        Some(s) if s.phase == "done" => Ok(()),
+        Some(s) => Err(s.message),
+        None => Err("no answer".into()),
+    }
+}
+
 /// The real one: the server's Go to and the engine's commands.
 struct Real {
     st: AppState,
@@ -161,24 +210,8 @@ impl Real {
 
 impl Ops for Real {
     async fn goto(&self) -> Result<(), String> {
-        let body = GotoBody { object_id: Some(self.req.object_id.clone()), confirm: true, allow_unsynced_clock: self.req.allow_unsynced_clock, ..Default::default() };
-        let r = crate::gotoapi::goto(State(self.st.clone()), Some(Json(body))).await;
-        if r.status() != StatusCode::OK {
-            let bytes = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap_or_default();
-            let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
-            return Err(v["error"].as_str().unwrap_or("the Go to was refused").to_string());
-        }
-        // the Go to is in the engine's hands once it answers; wait for it to start (a short one may be over before we look) and to end
-        let t0 = Instant::now();
-        let mut saw = false;
-        self.until(GOTO_LIMIT, "goto", |s| {
-            saw |= s.goto.is_some();
-            let done = s.goto.is_none() && (saw || t0.elapsed() > Duration::from_secs(3)) && s.mount.as_ref().is_none_or(|m| m.slewing != Some(true));
-            done
-        })
-        .await
-        .inspect_err(|_| self.later(Command::MountStop))?;
-        Ok(())
+        goto_and_wait(&self.st, &self.req.object_id, self.req.allow_unsynced_clock, &|| self.stopped_flag()).await
+            .inspect_err(|_| self.later(Command::MountStop))
     }
 
     async fn look(&self) -> Result<f64, String> {

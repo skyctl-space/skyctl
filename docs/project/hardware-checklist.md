@@ -388,6 +388,16 @@ Run on the simulated mount and camera, with a simulated sky that points a little
 - [ ] *Park* after the end on the AM3 and the HAE69C (ADR 0074): tracking is off afterwards.
 - [ ] A mount that stops answering for some seconds in the middle of a run does not end it (the reading is simply missing).
 
+### 20. The night's flip, end time and dither (`flip_after_min`, `end_at_unix`, `cooler_off`, `dither`; ADR 0077; simulators only)
+
+- [ ] **Flip of a night target on the AM3 and the HAE69C:** start a plan on a target 3 to 5 minutes before the meridian with a flip at 2 minutes. At the flip the mount turns over (its own pier-side flags change), tracking is on afterwards, the target lands within the field, the solve centres it, and the frames after it are round. Note how long the whole flip took and how many frames were lost (one is expected).
+- [ ] The Go to for the flip goes the same way a hand Go to does past the meridian (the mount flips, not a long way round the other side).
+- [ ] A plan started when the mount is already past the flip point says "not armed" and makes no flip.
+- [ ] A hand controller or ASIAIR moving the mount at the time of the flip: the plan waits and then gives up with a message; it sends no stop of its own.
+- [ ] **Dither:** with a 10 arcsecond dither, a nudge at 2 times sidereal moves the stars by about the size asked (compare two consecutive frames' star positions); whether a pad move at a low multiple of sidereal ADDS to the tracking or REPLACES it (the stars should simply shift, the mount keeps tracking afterwards); the settle time is long enough that the next frame is round; the mount reports no slewing flag left over.
+- [ ] A dither with guiding on is skipped with its reason (it does not stop guiding).
+- [ ] *End at a time* ends the run within a few seconds of the time you chose; *Switch the cooler off when it ends by itself* really switches a cooled camera off at that end (warm-up is the camera's own).
+
 ### 15. Autofocus on stars (`/api/night/autofocus`; simulators only, no star in the simulated sky)
 
 The HFR arithmetic is tested on synthetic Gaussian star fields; nothing here has seen a real star.

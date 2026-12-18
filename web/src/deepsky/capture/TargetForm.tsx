@@ -9,7 +9,7 @@ import type { PanelCtx } from '../../shell/types'
 import { Centre } from './Centre'
 import { ExposureSelect } from './Exposure'
 import { NumberField } from './NumberField'
-import { exposureOf, span, usePlan, useStart, type ExtraStep } from './store'
+import { exposureOf, lastObjectOf, span, usePlan, useStart, type ExtraStep } from './store'
 
 /** One target by hand: its name, the exposure, how many frames, which files, and Start. The sequencer (dusk to dawn, filters, triggers) is not built. */
 export function TargetForm({ c }: { c: PanelCtx }) {
@@ -26,6 +26,9 @@ export function TargetForm({ c }: { c: PanelCtx }) {
   const allFrames = (plan.frames + plan.extra.reduce((a, x) => a + x.frames, 0)) * plan.rounds
   const allSeconds = (plan.frames * seconds + plan.extra.reduce((a, x) => a + x.frames * (x.seconds ?? seconds), 0)) * plan.rounds
   const parked = m?.park === 'parked' || m?.park === 'parking'
+  // a switch that does not apply is greyed with its reason written beside it, never hidden (ADR 0021)
+  const flipWhy = !m ? t('deepsky.flip_no_mount') : m.pointing?.minutes_to_meridian == null ? t('deepsky.flip_no_position') : !lastObjectOf() ? t('deepsky.flip_no_target') : null
+  const ditherWhy = !m ? t('deepsky.dither_no_mount') : status && status.profile !== 'other' ? t('deepsky.dither_profile') : null
   const setStep = (i: number, p: Partial<ExtraStep>) => set({ extra: plan.extra.map((x, j) => (j === i ? { ...x, ...p } : x)) })
   const setControl = (id: string, value: number) => void run(() => api('PUT', '/camera/control', { id, value }))
   return (
@@ -84,7 +87,30 @@ export function TargetForm({ c }: { c: PanelCtx }) {
             <Switch label={t('deepsky.end_dawn')} hint={status?.sky_sun ? t('deepsky.end_dawn_hint') : t('deepsky.end_dawn_no_site')} checked={plan.endDawn && !!status?.sky_sun} disabled={!idle || !status?.sky_sun} onChange={(endDawn) => set({ endDawn })} />
             <Switch label={t('deepsky.end_low')} hint={m?.pointing?.altitude_deg != null ? t('deepsky.end_low_hint') : t('deepsky.end_low_no_mount')} checked={plan.minAlt !== null && m?.pointing?.altitude_deg != null} disabled={!idle || m?.pointing?.altitude_deg == null} onChange={(on) => set({ minAlt: on ? 30 : null })} />
             {plan.minAlt !== null && m?.pointing?.altitude_deg != null && <NumberField label={t('deepsky.end_low_deg')} value={plan.minAlt} min={0} max={80} disabled={!idle} onSet={(v) => set({ minAlt: Math.round(v) })} />}
+            <Field label={t('deepsky.end_at')} hint={t('deepsky.end_at_hint')}>
+              {(id) => (
+                <span className="btnrow">
+                  <input id={id} type="time" data-testid="ds-end-at" value={plan.endAt ?? ''} disabled={!idle} onChange={(e) => set({ endAt: e.target.value || null })} />
+                  {plan.endAt && <button type="button" disabled={!idle} onClick={() => set({ endAt: null })}>{t('deepsky.end_at_clear')}</button>}
+                </span>
+              )}
+            </Field>
+            <Switch label={t('deepsky.cooler_off')} hint={t('deepsky.cooler_off_hint')} checked={plan.coolerOff} disabled={!idle || !cam?.cooler?.available} onChange={(coolerOff) => set({ coolerOff })} />
             <Segmented label={t('deepsky.then')} value={plan.then} options={[{ id: 'none', label: t('deepsky.then_none') }, { id: 'home', label: t('deepsky.then_home') }, { id: 'park', label: t('deepsky.then_park') }]} onChange={(v) => set({ then: v })} disabled={!idle || !m} />
+          </div>
+          <div className="tform-night" data-testid="ds-night-moves">
+            <p className="ds-facts"><Term id="night-flip" /></p>
+            <Switch label={t('deepsky.flip')} hint={flipWhy ?? t('deepsky.flip_hint')} checked={plan.flipMin !== null && !flipWhy} disabled={!idle || !!flipWhy} onChange={(on) => set({ flipMin: on ? 2 : null })} />
+            {plan.flipMin !== null && !flipWhy && <NumberField label={t('deepsky.flip_min')} value={plan.flipMin} min={0} max={15} disabled={!idle} onSet={(v) => set({ flipMin: Math.round(v) })} />}
+            <p className="ds-facts"><Term id="dither" /></p>
+            <Switch label={t('deepsky.dither')} hint={ditherWhy ?? t('deepsky.dither_hint')} checked={plan.dither !== null && !ditherWhy} disabled={!idle || !!ditherWhy} onChange={(on) => set({ dither: on ? { every: 1, arcsec: 10, settle: 5 } : null })} />
+            {plan.dither && !ditherWhy && (
+              <div className="tform-grid">
+                <NumberField label={t('deepsky.dither_every')} value={plan.dither.every} min={1} max={100} disabled={!idle} onSet={(v) => set({ dither: { ...plan.dither!, every: Math.round(v) } })} />
+                <NumberField label={t('deepsky.dither_arcsec')} value={plan.dither.arcsec} min={1} max={60} disabled={!idle} onSet={(v) => set({ dither: { ...plan.dither!, arcsec: Math.round(v) } })} />
+                <NumberField label={t('deepsky.dither_settle')} value={plan.dither.settle} min={0} max={120} disabled={!idle} onSet={(v) => set({ dither: { ...plan.dither!, settle: Math.round(v) } })} />
+              </div>
+            )}
           </div>
           <Segmented label={t('deepsky.files')} value={plan.format} options={[{ id: 'fits', label: t('deepsky.files_fits') }, { id: 'ser', label: t('deepsky.files_ser') }]} onChange={(format) => set({ format })} disabled={!idle} />
           <p className="hint-text">{t(plan.format === 'fits' ? 'deepsky.files_fits_note' : 'deepsky.files_ser_note')}</p>

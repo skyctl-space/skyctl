@@ -8,7 +8,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   How many brightness steps a pixel can record: 8-bit has 256, 16-bit has 65,536. 16-bit keeps faint detail for stacking and sharpening, at twice the file size.
 
 **A night that ends by itself**
-:   The run stops on its own at the end of astronomical twilight, or when the target sinks below the altitude you set, and can then send the mount home or park it. A limit that is already met when you press Start is refused, because the run would end at once.
+:   The run stops on its own at the end of astronomical twilight, when the target sinks below the altitude you set, or at a clock time you choose, and can then switch the cooler off and send the mount home or park it. A limit that is already met when you press Start is refused, because the run would end at once.
 
 **Admin and device**
 :   The two roles on the box. An admin signs in with the password and can change the security settings. A device (a paired phone or tablet, or a token for a script) can do everything else but cannot change security. While the box has no password, everyone is an admin.
@@ -57,6 +57,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Disc**
 :   The visible round face of the Sun or Moon.
+
+**Dither**
+:   A small move of the mount between frames, to a new place within a few arcseconds of where the plan began, so that hot pixels and noise do not fall on the same pixels in every frame. It waits for the mount to settle and never moves during a frame; the same seed gives the same moves.
 
 **Eclipse mode**
 :   Auto fits the Moon across the Sun and draws it once three fits agree; Off never does; Force draws from the first fit, for a filter, a partial Moon or a test.
@@ -132,6 +135,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Meridian flip**
 :   The mount turning over to the other side of its pier when the target crosses the meridian. The image rotates 180 degrees afterwards, so it must be recalibrated.
+
+**Meridian flip of a night target**
+:   Past its meridian a German equatorial mount has to turn over. The plan pauses between frames at the minutes you set, goes to the same target again (the mount turns over), waits for it to settle, centres it with a solve and carries on. If the mount was already past that point when the plan started, no flip is made, because which side of the pier it is on cannot be told.
 
 **Offset**
 :   A small constant added so the darkest pixels are not cut off at zero. It sets the black level.
