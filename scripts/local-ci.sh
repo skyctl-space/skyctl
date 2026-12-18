@@ -140,14 +140,13 @@ if [ "$LISTONLY" = 1 ]; then
   exit 0
 fi
 if [ "$RISKS" = 1 ]; then cat <<'RISKS'
-CI lanes that could run less often (proposals for the owner to decide; nothing here changes ci.yml):
-  slow (eclipse simulations, flip-search scenarios)  already main only.     Catches: tracking and guiding regressions over a simulated eclipse.
-  packages arm64 + amd64 build   could be main and tags only.               Catches: a Cargo, vendor or packaging change that breaks the .deb. A pull request that
-                                                                            touches none of those already skips them (ci-scope.sh `packaging`).
-  install tests (3 images)       could be main, tags and nightly.          Catches: postinst, polkit rules and a library that does not load on Debian 12 or Ubuntu.
-  browser tests, 4 shards        could be 2 shards on a pull request, 4 on main. Catches: UI regressions on phone and desktop; the shards are the longest jobs.
-  licences                       could be nightly.                         Catches: a dependency with a licence we may not ship; only a lockfile change can cause it.
-  quarantine                     could be nightly.                         Catches nothing that blocks; it only reports.
+CI lanes a pull request does NOT run (the owner's decision of 2026-12-18; they run on main, tags and nightly, see development.md):
+  slow (eclipse simulations, flip-search scenarios)  main (and nightly) only. Catches: tracking and guiding regressions over a simulated eclipse.
+  packages arm64 + amd64 build   main, tags and nightly.                   Catches: a Cargo, vendor or packaging change that breaks the .deb.
+  install tests (3 images)       main, tags and nightly.                   Catches: postinst, polkit rules and a library that does not load on Debian 12 or Ubuntu.
+  browser tests, 4 shards        2 shards on a pull request (+ the specs it changes), 4 on main. Catches: UI regressions in the specs of shards 3 and 4.
+  licences                       main, tags and nightly.                   Catches: a dependency with a licence we may not ship; only a lockfile change can cause it.
+  quarantine                     main and nightly.                         Catches nothing that blocks; it only reports.
   fmt, clippy                    not in CI; run here with --lint when the tree is clean.
 RISKS
 exit 0; fi
