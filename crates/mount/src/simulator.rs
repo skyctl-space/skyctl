@@ -1,5 +1,5 @@
 use skyctl_core::sim::SimSky;
-use skyctl_core::{Axis, Mount, MountSiteTime, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
+use skyctl_core::{Axis, Mount, MountSiteTime, MountState, NativePark, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
 
 /// Test hook: what the simulated mount should hold as its site and clock, applied by the next simulated mount that reads or is written to.
 /// (The engine owns the mount behind a trait object, so the hook is a process-wide value; only the simulator reads it.)
@@ -47,6 +47,14 @@ pub fn set_sim_goto_error(sky: &SimSky, dra_deg: f64, ddec_deg: f64, px_per_deg:
     l.push((sky.id(), (dra_deg, ddec_deg, px_per_deg)));
 }
 
+/// Test hook: the simulated mounts of these skies have no park of their own, so the box keeps it (the simulator has one by default, like a ZWO).
+static NO_NATIVE_PARK: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
+
+/// Makes the simulated mount of this `sky` one without a park of its own (call before it is connected).
+pub fn set_sim_no_native_park(sky: &SimSky) {
+    NO_NATIVE_PARK.lock().unwrap_or_else(|e| e.into_inner()).push(sky.id());
+}
+
 /// A simulated mount's own site and clock: `time_offset_s` is the mount's clock minus the real one.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct SimClock {
@@ -74,6 +82,8 @@ pub struct SimMount {
     at_home: bool,
     /// Where the Sun is on the sky (RA hours, Dec degrees) and the picture's pixels to the degree, once `set_sim_goto_error` was used.
     truth: Option<((f64, f64), f64)>,
+    /// The simulated park: parking until that moment, then parked.
+    parked_from: Option<std::time::Instant>,
 }
 
 impl SimMount {
@@ -81,7 +91,7 @@ impl SimMount {
         // a newly connected simulated mount finds the simulated Sun at the frame centre: the shared sky drifts 15 px/s while nothing tracks,
         // so after a slow stretch (a long wait, a loaded CI runner) the Sun would otherwise be out of the frame for whatever runs next
         sky.recentre();
-        SimMount { clock: SimClock::default(), sky, tracking: false, guide: [0.0; 2], slew: [0.0; 2], goto_until: None, pointing: (15.8, -19.9), at_home: false, truth: None }
+        SimMount { clock: SimClock::default(), sky, tracking: false, guide: [0.0; 2], slew: [0.0; 2], goto_until: None, pointing: (15.8, -19.9), at_home: false, truth: None, parked_from: None }
     }
     fn take_hook(&mut self) {
         if let Some(c) = PENDING_CLOCK.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -97,10 +107,28 @@ impl Mount for SimMount {
     fn info(&self) -> String { "Simulated mount".into() }
 
     fn state(&mut self) -> Result<MountState> {
-        Ok(MountState { tracking: Some(self.tracking), slewing: Some(self.goto_until.is_some_and(|t| std::time::Instant::now() < t)), at_home: Some(self.at_home && !self.goto_until.is_some_and(|t| std::time::Instant::now() < t)), park: Some(ParkState::Unparked), alt_az: Some(false) })
+        Ok(MountState { tracking: Some(self.tracking), slewing: Some(self.goto_until.is_some_and(|t| std::time::Instant::now() < t)), at_home: Some(self.at_home && !self.goto_until.is_some_and(|t| std::time::Instant::now() < t)), park: Some(match self.parked_from { None => ParkState::Unparked, Some(t) if std::time::Instant::now() < t => ParkState::Parking, Some(_) => ParkState::Parked }), alt_az: Some(false) })
     }
 
     fn can_set_site_time(&self) -> bool { true }
+
+    fn native_park(&self) -> Option<NativePark> {
+        (!NO_NATIVE_PARK.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.sky.id())).then_some(NativePark { starts_from_home: true })
+    }
+
+    fn park(&mut self) -> Result<()> {
+        self.stop()?;
+        self.set_tracking(false)?;
+        self.parked_from = Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
+        Ok(())
+    }
+
+    fn unpark(&mut self) -> Result<()> {
+        self.parked_from = None;
+        Ok(())
+    }
+
+    fn set_park_position(&mut self) -> Result<()> { Ok(()) }
 
     fn set_site_time(&mut self, st: &SiteTime) -> Result<()> {
         self.take_hook();
@@ -192,6 +220,7 @@ impl Mount for SimMount {
     fn slewing_speed_supported(&self, _speed: RadPerSec) -> bool { true }
 
     fn stop(&mut self) -> Result<()> {
+        if self.parked_from.is_some_and(|t| std::time::Instant::now() < t) { self.parked_from = None; } // a park under way is given up
         self.guide = [0.0; 2];
         self.slew = [0.0; 2];
         self.push();

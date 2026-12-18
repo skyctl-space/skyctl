@@ -276,7 +276,19 @@ function SiteNeeds({ status, openMore }: { status: Status; openMore?: (focus: st
   )
 }
 
-/** Send the mount to its home position, after an explicit confirmation. There is deliberately no park or unpark here. */
+/** Releases a parked mount (ADR 0074). Nothing moves. Park and Set park position are on the deep-sky Mount panel. */
+function Unpark() {
+  const { err, busy, run } = useAction()
+  return (
+    <div className="home">
+      <button type="button" className="wide" data-testid="unpark" disabled={busy} onClick={() => run(() => api('POST', '/mount/unpark', { confirm: true }))}>{t('aimtab.unpark')}</button>
+      <p className="hint-text">{t('aimtab.unpark_moves_nothing')}</p>
+      <ErrorLine error={err} />
+    </div>
+  )
+}
+
+/** Send the mount to its home position, after an explicit confirmation. */
 export function SendHome({ status, disabled, reason }: { status: Status; disabled: boolean; reason: string | null }) {
   const [ask, setAsk] = useState(false)
   const { err, busy, run } = useAction()
@@ -563,6 +575,7 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
   return (
     <>
       {parked && <div className="warn" role="alert">{m.park === 'parking' ? t('aimtab.the_mount_is_parking_motion') : t('aimtab.parked_on_the_mount_motion')}</div>}
+      {parked && <Unpark />}
       <MountHeader status={status} parked={parked} />
       <SiteNeeds status={status} openMore={openMore} />
       <GoToLauncher status={status} parked={parked} />

@@ -9,7 +9,7 @@
 //!   * `stop()` no longer disables tracking (matches the `Mount` trait contract);
 //!   * generic over the I/O object so the protocol is unit-testable.
 
-use skyctl_core::{Axis, Error, LinkInfo, Mount, MountNote, MountSiteTime, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
+use skyctl_core::{Axis, Error, LinkInfo, Mount, MountNote, MountSiteTime, MountState, NativePark, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -56,6 +56,8 @@ enum Reply {
     /// The reply has `n` segments, each ended by the terminator: read until the n-th (`:GAST#` answers `date#pointing#flags#`).
     Segments(u8, usize),
     Exactly(&'static str),
+    /// One character, or `e<code>#` (the park commands, protocol V2.1).
+    Status,
 }
 
 struct SlewRate { id: char, mult: f64 }
@@ -307,7 +309,8 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
     fn slew_speeds(&self) -> Vec<f64> { SLEW_RATES.iter().map(|r| r.mult).collect() }
 
     /// `:GU#` flags: `n` = tracking OFF, `N` = not slewing, `H` = at home, `Z` = alt-az mode; `:Gps#` = park state
-    /// (0 not parked, 1 parking, 2 parked; read-only here). A parked mount reports no `N`, which is not a slew.
+    /// (0 not parked, 1 parking, 2 parked, 3 park error: unknown to us, the engine sees a park that did not happen). A parked mount reports no `N`,
+    /// which is not a slew.
     fn state(&mut self) -> Result<MountState> {
         let flags = send(&mut self.port, ":GU#", Reply::EndsWith(END_CHAR))?;
         let has = |c: u8| flags.contains(&c);
@@ -404,6 +407,38 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
     /// Measured on a real AM3 across a flip (2026-12-12 calibrations before and after it, 2026-12-13 pulses after another): the right ascension
     /// direction reverses in the picture and the declination direction does not. The AM5 shares the protocol and is assumed the same (not measured).
     fn dec_guide_follows_pier(&self) -> bool { true }
+
+    /// The park commands of ZWO's Serial Communication Protocol V2.1 (`:hP#`, `:Sp01#`, `:Spu#`, `:Gps#`), used the way INDIGO's `mount_asi` driver
+    /// uses them: the park starts from home. None of them has been run on a real mount by us (docs/project/hardware-checklist.md). An unknown model
+    /// gets the box's park instead.
+    fn native_park(&self) -> Option<NativePark> {
+        matches!(self.model.as_str(), "AM3" | "AM5").then_some(NativePark { starts_from_home: true })
+    }
+
+    /// `:hP#` has no reply; `:Gps#` (read by `state`) tells what became of it.
+    fn park(&mut self) -> Result<()> {
+        self.cmd(":hP#")?;
+        self.begin_own_slew(OWN_SLEW_LIMIT);
+        self.tracking = false;
+        Ok(())
+    }
+
+    fn unpark(&mut self) -> Result<()> {
+        let r = send(&mut self.port, ":Spu#", Reply::Status)?;
+        match r.as_slice() {
+            b"1" => Ok(()),
+            other => Err(Error::Mount(format!("the mount would not unpark: {}", park_refusal(other)))),
+        }
+    }
+
+    /// `:Sp01#` stores the current position. 1 is success; 2 ("already set": the same position) is one too.
+    fn set_park_position(&mut self) -> Result<()> {
+        let r = send(&mut self.port, ":Sp01#", Reply::Status)?;
+        match r.as_slice() {
+            b"1" | b"2" => Ok(()),
+            other => Err(Error::Mount(format!("the mount would not set the park position: {}", park_refusal(other)))),
+        }
+    }
 
     fn go_home(&mut self) -> Result<()> {
         self.cmd(":hC#")?;
@@ -547,6 +582,19 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
     fn stop(&mut self) -> Result<()> {
         self.timed = None;
         self.cmd(":Q#")
+    }
+}
+
+/// Why a park command was refused (the "Park error codes" of the protocol, or an `e<code>`).
+fn park_refusal(reply: &[u8]) -> String {
+    match reply {
+        b"0" => "it answered no".into(),
+        b"3" => "it holds as many park positions as it can".into(),
+        b"4" => "it is not in equatorial mode".into(),
+        b"5" => "it has not been homed since it was switched on (Send home once, then try again)".into(),
+        b"8" => "invalid parameter".into(),
+        b"9" => "it is moving".into(),
+        other => format!("it answered {}", String::from_utf8_lossy(other).trim_end_matches('#')),
     }
 }
 
@@ -694,7 +742,7 @@ fn send_raw<T: Read + Write>(dev: &mut T, cmd: &str, reply: Reply) -> Result<Vec
     let expected_len = match &reply {
         Reply::None => return Ok(vec![]),
         Reply::Exactly(s) => Some(s.len()),
-        Reply::EndsWith(_) | Reply::Segments(..) => None,
+        Reply::EndsWith(_) | Reply::Segments(..) | Reply::Status => None,
     };
     let mut buf = Vec::new();
     loop {
@@ -708,6 +756,7 @@ fn send_raw<T: Read + Write>(dev: &mut T, cmd: &str, reply: Reply) -> Result<Vec
             Reply::EndsWith(c) if b[0] == *c => { buf.pop(); break; }
             Reply::Segments(c, n) if b[0] == *c && buf.iter().filter(|x| **x == *c).count() >= *n => break,
             Reply::Exactly(_) if Some(buf.len()) == expected_len => break,
+            Reply::Status if buf[0] != b'e' || b[0] == b'#' => break,
             _ => {}
         }
     }
@@ -1165,5 +1214,27 @@ mod tests {
         m.state().unwrap();
         assert!(!m.port.written.contains(":Mg") && !m.port.written.contains(":Q#"), "{}", m.port.written);
         assert!(m.pulse_watch(Instant::now()).is_empty());
+    }
+
+    #[test]
+    fn the_park_commands_are_the_protocol_v2_1_ones_and_their_replies_are_read() {
+        let mut m = mount("");
+        assert_eq!(m.native_park(), Some(NativePark { starts_from_home: true }));
+        m.port.written.clear();
+        m.park().unwrap();
+        assert_eq!(m.port.written, ":hP#");
+        for (reply, ok) in [("1", true), ("2", true), ("5", false), ("9", false), ("e3#", false)] {
+            let mut m = mount(reply);
+            m.port.written.clear();
+            assert_eq!(m.set_park_position().is_ok(), ok, "{reply}");
+            assert_eq!(m.port.written, ":Sp01#");
+            assert!(m.port.replies.is_empty(), "the whole reply is read: {reply}");
+        }
+        for (reply, ok) in [("1", true), ("0", false)] {
+            let mut m = mount(reply);
+            m.port.written.clear();
+            assert_eq!(m.unpark().is_ok(), ok, "{reply}");
+            assert_eq!(m.port.written, ":Spu#");
+        }
     }
 }

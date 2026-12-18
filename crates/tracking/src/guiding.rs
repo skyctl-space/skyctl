@@ -1020,6 +1020,8 @@ enum Phase {
 /// Moves each axis in turn and measures the image displacement to learn the axis directions, then moves back the same amount
 /// the opposite way so the target ends near where it began (it will not be exact: backlash, drift and the mount's start-up).
 pub struct Calibrator {
+    /// The target is the Moon: the failure text names it, and says which tracker to use (a crater), not the Sun's edge.
+    pub moon: bool,
     phase: Phase,
     /// Recent positions: the start and end of each move use their median, so one bad frame (shadow, cloud) cannot spoil it.
     recent: VecDeque<(Instant, Vec2)>,
@@ -1054,6 +1056,7 @@ pub struct Calibrator {
 impl Calibrator {
     pub fn new() -> Calibrator {
         Calibrator {
+            moon: false,
             phase: Phase::Init,
             recent: VecDeque::new(),
             init_since: None,
@@ -1211,7 +1214,7 @@ impl Calibrator {
             if let Some(f) = residual_fraction(self.motion, r).filter(|f| *f > CAL_MAX_RESIDUAL_FRACTION) {
                 self.result = None;
                 let moved = self.motion[0].unwrap().len().min(self.motion[1].unwrap().len());
-                return CalAction::Failed(format!("the picture was not steady enough while calibrating (the target came back {r:.0} px from where it started after moving {moved:.0} px, {:.0} percent; up to {:.0} percent is accepted): calibrate again in steadier light, with more of the Sun's edge in view. The calibration in use was kept", f * 100.0, CAL_MAX_RESIDUAL_FRACTION * 100.0));
+                return CalAction::Failed(format!("the picture was not steady enough while calibrating (the target came back {r:.0} px from where it started after moving {moved:.0} px, {:.0} percent; up to {:.0} percent is accepted): {}", f * 100.0, CAL_MAX_RESIDUAL_FRACTION * 100.0, if self.moon { "calibrate again in steadier air, with the tracker on a crater (Anchor, near the middle of the picture) instead of the Moon's edge, whose fit moves with the seeing and with what little of the edge is in view. The calibration in use was kept" } else { "calibrate again in steadier light, with more of the Sun's edge in view. The calibration in use was kept" }));
             }
         }
         match self.result.take() {
@@ -2212,6 +2215,16 @@ mod tests {
         assert!(why.contains("not steady enough") && why.contains("calibrate again"), "{why}");
         assert!(rep.residual_fraction.unwrap() > CAL_MAX_RESIDUAL_FRACTION, "{rep:?}");
         assert_eq!(rep.residual_limit, CAL_MAX_RESIDUAL_FRACTION);
+    }
+
+    #[test]
+    fn a_moon_calibration_that_did_not_come_back_names_the_moon_and_the_crater_tracker() {
+        let mut w = World::new(Vec2::new(1.2, 0.0), 0.5);
+        let mut c = Calibrator::new();
+        c.moon = true;
+        let (cal, _, _) = calibrate_with(&mut w, c);
+        let why = cal.expect_err("accepted");
+        assert!(why.contains("not steady enough") && why.contains("Moon") && why.contains("crater") && !why.contains("Sun"), "{why}");
     }
 
     #[test]

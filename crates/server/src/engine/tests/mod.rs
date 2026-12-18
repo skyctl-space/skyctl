@@ -43,3 +43,6 @@ mod publish_tests;
 mod camera_thread_tests;
 #[cfg(test)]
 mod still_mode_tests;
+/// Park, unpark and the park position (ADR 0074).
+#[cfg(test)]
+mod park_tests;

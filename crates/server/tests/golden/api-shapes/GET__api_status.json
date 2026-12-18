@@ -237,6 +237,11 @@
       "can_set_site_time": "bool",
       "can_sync": "bool",
       "park": "string",
+      "park_info": {
+        "kind": "string",
+        "position": "null",
+        "unavailable": "null"
+      },
       "pointing": {
         "altitude_deg": "null",
         "azimuth_deg": "null",

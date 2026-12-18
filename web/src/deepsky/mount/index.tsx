@@ -1,5 +1,7 @@
-import { api } from '../../api'
+import { useState } from 'react'
+import { api, type Status } from '../../api'
 import { MountConnect, MountHeader, PointingOffset, SendHome } from '../../components/AimTab'
+import { InlineConfirm } from '../../components/InlineConfirm'
 import { MountPosition } from '../../components/MountPosition'
 import { RotatorBody } from '../../components/RotatorCard'
 import { RotatorPanel } from '../../components/RotatorPanel'
@@ -10,7 +12,37 @@ import { t } from '../../i18n'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
 import { SkyEntry } from '../../sky/SkyEntry'
 
-/** The Mount and Rotator panels: the same controls as the solar screen, against the same routes. Park is not built (#718). */
+/** Park, Unpark and Set park position (ADR 0074). Park and Set ask first; Unpark moves nothing. */
+function Park({ status, recording }: { status: Status; recording: boolean }) {
+  const act = useAction()
+  const [ask, setAsk] = useState<'park' | 'set_park' | null>(null)
+  const m = status.mount!
+  const info = m.park_info
+  const parked = m.park === 'parked' || m.park === 'parking'
+  const moving = !!status.goto || !!m.slewing
+  const busyWhy = info?.unavailable === 'alt_az' ? t('deepsky.mount.alt_az_why') : parked ? t('deepsky.mount.parked_why') : recording ? t('deepsky.mount.recording_why') : moving ? t('deepsky.mount.moving_why') : null
+  const parkWhy = busyWhy ?? (info?.kind === 'box' && !info.position ? t('deepsky.mount.no_park_position_why') : null)
+  const where = info?.position
+    ? t('deepsky.mount.park_at', { ha: info.position.ha_hours.toFixed(2), dec: info.position.dec_deg.toFixed(1) })
+    : info?.kind === 'mount' ? t('deepsky.mount.park_mounts_own') : null
+  const send = (path: string, method: 'POST' | 'PUT' = 'POST') => { setAsk(null); void act.run(() => api(method, path, { confirm: true })) }
+  return (
+    <>
+      <div className="rescue-grid">
+        <button type="button" data-testid="ds-park" disabled={act.busy || !!parkWhy} aria-describedby={parkWhy ? 'ds-park-why' : undefined} onClick={() => setAsk('park')}>{t('deepsky.mount.park')}</button>
+        <button type="button" data-testid="ds-unpark" disabled={act.busy || !parked} onClick={() => send('/mount/unpark')}>{t('deepsky.mount.unpark')}</button>
+        <button type="button" data-testid="ds-set-park" disabled={act.busy || !!busyWhy} aria-describedby={busyWhy ? 'ds-park-why' : undefined} onClick={() => setAsk('set_park')}>{t('deepsky.mount.set_park')}</button>
+      </div>
+      {ask === 'park' && <InlineConfirm label={t('deepsky.mount.park')} text={t('deepsky.mount.park_ask')} action={t('deepsky.mount.park')} onCancel={() => setAsk(null)} onConfirm={() => send('/mount/park')} />}
+      {ask === 'set_park' && <InlineConfirm label={t('deepsky.mount.set_park')} text={t('deepsky.mount.set_park_ask')} action={t('deepsky.mount.set_park')} onCancel={() => setAsk(null)} onConfirm={() => send('/mount/park-position', 'PUT')} />}
+      {parkWhy && <p id="ds-park-why" className="hint-text" data-why="">{parkWhy}</p>}
+      {where && <p className="hint-text">{where}</p>}
+      <ErrorLine error={act.err} />
+    </>
+  )
+}
+
+/** The Mount and Rotator panels: the same controls as the solar screen, against the same routes. Park is not Home (ADR 0074). */
 function Mount({ c }: { c: PanelCtx }) {
   const act = useAction()
   const status = c.status
@@ -35,11 +67,7 @@ function Mount({ c }: { c: PanelCtx }) {
       </Disclosure>
       <PointingOffset status={status} />
       <SendHome status={status} disabled={parked || recording} reason={parked ? t('deepsky.mount.parked_why') : recording ? t('deepsky.mount.recording_why') : null} />
-      {/* home and park are two places (a mount may have both); park is not built */}
-      <div className="rescue-grid">
-        {(['park', 'unpark', 'set_park'] as const).map((k) => <button key={k} type="button" disabled aria-describedby="ds-park-why">{t(`deepsky.mount.${k}`)}</button>)}
-      </div>
-      <p id="ds-park-why" className="hint-text" data-why="">{t('deepsky.mount.park_soon')}</p>
+      <Park status={status} recording={recording} />
       <button type="button" className="quiet" onClick={() => { void act.run(() => api('POST', '/mount/disconnect')) }}>{t('deepsky.mount.disconnect')}</button>
       <ErrorLine error={act.err} />
     </>
@@ -56,11 +84,14 @@ export const mount: Partial<PanelSpec> = {
     { id: 'slew', route: 'POST /api/mount/slew', tag: 'moves', confirm: 'lease' },
     { id: 'home', route: 'POST /api/mount/home', tag: 'moves', confirm: 'inline' },
     { id: 'sync', route: 'POST /api/mount/sync', tag: 'moves', confirm: 'inline' },
+    { id: 'park', route: 'POST /api/mount/park', tag: 'moves', confirm: 'inline' },
+    { id: 'unpark', route: 'POST /api/mount/unpark', tag: 'moves', confirm: 'none' },
+    { id: 'set_park_position', route: 'PUT /api/mount/park-position', tag: 'moves', confirm: 'inline' },
     { id: 'offset', route: 'POST /api/mount/pointing-offset', tag: 'settings', confirm: 'none' },
   ],
   summary: (c) => {
     const m = c.status?.mount
-    return { text: { key: !m ? 'deepsky.mount.none' : m.park === 'parked' ? 'deepsky.mount.is_parked' : m.slewing ? 'deepsky.mount.slewing' : m.tracking ? 'deepsky.mount.tracking' : 'deepsky.mount.stopped' } }
+    return { text: { key: !m ? 'deepsky.mount.none' : m.park === 'parked' ? 'deepsky.mount.is_parked' : m.park === 'parking' ? 'deepsky.mount.parking' : m.slewing ? 'deepsky.mount.slewing' : m.tracking ? 'deepsky.mount.tracking' : 'deepsky.mount.stopped' } }
   },
   render: (c) => <Mount c={c} />,
 }

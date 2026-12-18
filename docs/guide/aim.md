@@ -69,6 +69,12 @@ The selector starts where your profile points (never at a target you used before
 
 The **Home** row (closed, with *Send home, Search home* as its summary) holds the two moves to the home position. **Send home** goes to the mount's home (zero) position, with confirmation. **A Sky-Watcher has no absolute encoders**: its zero is the position it was switched on at. When SkyCtl loses the link to it (the mount was switched off, or the cable came out) and finds it again, the mount may have been switched on again away from home, so Home would go to that other position and could drive the telescope into the pier. A notice says so, and until you act: a Go to and a flip are refused until you **sync** the mount on an object (Sync, or plate solve and sync: then the mount knows where it points again), and Send home asks for a second word, *It was switched on at home: send home*, which you press only if you did switch the mount on at its home position. The Home that follows a recording ("home when done") is skipped. Restarting SkyCtl, or connecting a mount for the first time, cannot tell: switch a Sky-Watcher on at its home position every time. Mounts whose driver can do it also show **Search home...** (the iOptron): the mount moves both axes until its home sensors find the mechanical zero and **makes that its new zero**. It is not the same as Send home; use it only when the zero is wrong, with someone at the mount.
 
+### Park
+
+**Park** is not Send home. Home is the mount's zero position. Park is the position you choose for your site (under the roof line, with the optics covered): the mount goes there, stops tracking and refuses every move until you **Unpark** it. A parked mount shows *Parked* on this tab, with an **Unpark** button; unparking moves nothing.
+
+*Park* and *Set park position* are on the deep-sky Mount panel and in the API. To set the position, point the telescope where it should rest and choose **Set park position**. A ZWO mount (AM3, AM5) keeps the position itself and goes Home on the way to it; for any other mount SkyCtl keeps it, moves the mount there with a Go to and switches tracking off. The forbidden positions of the optical setup and the distance from the Sun are checked first, and **STOP** gives a park up. Park has been tried on simulators only: the first time, stay at the mount with your hand on it.
+
 ## Go to top speed (Sky-Watcher)
 
 Open **Go to top speed** on the Aim tab to see and set how fast a Sky-Watcher mount turns during a Go to or Send home, as a

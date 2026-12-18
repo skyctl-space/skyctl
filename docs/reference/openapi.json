@@ -2389,6 +2389,14 @@
               }
             ]
           },
+          "park_info": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ParkStatus"
+              }
+            ],
+            "description": "What park is on this mount (ADR 0074): whose it is, the position the box knows and why it cannot park, if it cannot."
+          },
           "pointing": {
             "anyOf": [
               {
@@ -2491,6 +2499,7 @@
           "guide_pulses_stuck",
           "info",
           "link_up",
+          "park_info",
           "rate",
           "rate_source",
           "slew_speeds",
@@ -2721,14 +2730,63 @@
         ],
         "type": "object"
       },
+      "ParkPosition": {
+        "description": "Where the park position is: hour angle (hours, east negative) and declination (degrees).",
+        "properties": {
+          "dec_deg": {
+            "format": "double",
+            "type": "number"
+          },
+          "ha_hours": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "dec_deg",
+          "ha_hours"
+        ],
+        "type": "object"
+      },
       "ParkState": {
-        "description": "Park state as reported by the mount itself. Read-only information: SkyCtl does not park or unpark (on ZWO mounts that is a different thing from going home); it only knows that a parked mount refuses to move.",
+        "description": "Park state: as the mount reports it, or, for a mount with no park of its own, as the box keeps it (`status.mount.park_info.kind`). Park is not Home (ADR 0074): a parked mount does not track and refuses moves until it is unparked.",
         "enum": [
           "unparked",
           "parking",
           "parked"
         ],
         "type": "string"
+      },
+      "ParkStatus": {
+        "description": "Park on the connected mount.",
+        "properties": {
+          "kind": {
+            "description": "`mount`: the mount parks itself. `box`: the box keeps the position, goes there and switches tracking off (and remembers it is parked).",
+            "type": "string"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParkPosition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The park position the box knows: what was set here. None with `kind: \"mount\"` means the mount's own, unknown to the box; with `\"box\"`, none is set."
+          },
+          "unavailable": {
+            "description": "Why park cannot be used now: `alt_az` (the mount is in altazimuth mode). None: it can.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
       },
       "PerfStatus": {
         "description": "Where the engine thread spends its time (smoothed milliseconds per occurrence), for performance work.",
@@ -10057,6 +10115,94 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/mount/park": {
+      "post": {
+        "description": "Mount: park (ADR 0074; not Send home). Body: `{\"confirm\":true}`. A mount with its own park (`status.mount.park_info.kind` is `mount`, the ZWO mounts) is sent home and then told to park; any other mount (`box`) goes to the position set with `PUT /api/mount/park-position` and has its tracking switched off. Refused with a capture or another move running, when the position is in a forbidden zone of the optical setup or near the Sun, with `box` and no position set, or in altazimuth mode. `status.mount.park` goes `parking` then `parked` (back to `unparked` with `status.error` if it failed); `POST /api/mount/stop` gives it up. Already parked: `{\"already\":true}`",
+        "operationId": "post_api_mount_park",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Parks the mount (needs confirm): it goes to its park position and stops tracking.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/mount/park-position": {
+      "put": {
+        "description": "Mount: set the park position. Body: `{\"confirm\":true}`. Nothing moves. The mount's own park position where it has one (a ZWO mount keeps one and may refuse before it has been homed), and the box's record of it. Refused with no site, while parked or moving, or in a forbidden zone of the optical setup",
+        "operationId": "put_api_mount_park_position",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Makes where the mount points now the park position (needs confirm).",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/mount/pointing-offset": {
       "post": {
         "description": "Mount: pointing offset (ADR 0047). Body: `{\"learn\":true}` takes the object that is centred now (the Sun, Moon or planet the profile follows, within 8% of the sensor from its middle, the mount not moving) and keeps `mount position minus the object's true position` for the pier side the mount is on; `{\"clear\":true}` forgets what was learned (a Sync clears it too). The app also learns by itself when the object has been centred for 5 s. A Go to and a meridian flip add the offset to their target; `status.mount.pointing_offset` shows the offset in use (`side`, `dra_deg` times cos(dec) and `ddec_deg`, `age_s`, `derived` from the other side and the flip jump, `old`)",
@@ -10423,6 +10569,50 @@
           }
         },
         "summary": "Switches the mount's sky tracking on or off, or changes its rate (sidereal, solar, lunar).",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/mount/unpark": {
+      "post": {
+        "description": "Mount: unpark. Body: `{\"confirm\":true}`. Nothing moves and tracking stays off. While a park runs it is refused (stop it first). A mount parked by itself that SkyCtl has no unpark command for is unparked with its own app or hand controller",
+        "operationId": "post_api_mount_unpark",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Releases the parked state (needs confirm); nothing moves, moves are accepted again.",
         "tags": [
           "moves"
         ],

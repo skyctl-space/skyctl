@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/mount/park-position with a body of keys []",
+  "route": "PUT /api/mount/park-position",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

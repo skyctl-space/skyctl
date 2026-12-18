@@ -49,14 +49,21 @@ pub enum TrackingRate {
     Lunar,
 }
 
-/// Park state as reported by the mount itself. Read-only information: SkyCtl does not park or unpark (on ZWO
-/// mounts that is a different thing from going home); it only knows that a parked mount refuses to move.
+/// Park state: as the mount reports it, or, for a mount with no park of its own, as the box keeps it (`status.mount.park_info.kind`). Park is not
+/// Home (ADR 0074): a parked mount does not track and refuses moves until it is unparked.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ParkState {
     Unparked,
     Parking,
     Parked,
+}
+
+/// A mount's own park (`Mount::native_park`). A mount without one is parked by the box (a Go to the position it keeps, then tracking off).
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct NativePark {
+    /// The park is to be started from the home position: the engine sends Home first and `park` once the mount is there.
+    pub starts_from_home: bool,
 }
 
 /// The Go to speed setting of a mount (a multiple of sidereal, 0 is the board's own top speed).
@@ -178,6 +185,15 @@ pub trait Mount: Send {
     fn position_starts_at_power_on(&self) -> bool { false }
     /// Moves to the home (zero) position. Moves the mount.
     fn go_home(&mut self) -> Result<()> { Err(crate::Error::Unsupported("go home".into())) }
+
+    /// The mount's own park, if it has one. `None`: the box keeps the park position and parks by a Go to (ADR 0074).
+    fn native_park(&self) -> Option<NativePark> { None }
+    /// Moves to the mount's own park position, after which the mount reports itself parked (`state().park`). Moves the mount.
+    fn park(&mut self) -> Result<()> { Err(crate::Error::Unsupported("park".into())) }
+    /// Releases the mount's own parked state. Moves nothing.
+    fn unpark(&mut self) -> Result<()> { Err(crate::Error::Unsupported("unpark".into())) }
+    /// Makes where the mount points now its own park position. Moves nothing.
+    fn set_park_position(&mut self) -> Result<()> { Err(crate::Error::Unsupported("set park position".into())) }
 
     /// The manual slew speeds this mount offers, as multiples of the sidereal rate in ascending order; the UI builds its speed list from this
     /// (mounts differ: a speed one mount has another has not). Empty: the driver does not say.
