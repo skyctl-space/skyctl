@@ -1,7 +1,7 @@
 import { api } from '../../api'
 import { ModeSwitch } from '../../components/LongExposure'
 import { FilterPick } from '../../components/FilterPick'
-import { ErrorLine, Field, Segmented, useAction } from '../../components/ui'
+import { ErrorLine, Field, Segmented, Switch, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 import { openSky } from '../../sky/route'
 import type { PanelCtx } from '../../shell/types'
@@ -76,6 +76,12 @@ export function TargetForm({ c }: { c: PanelCtx }) {
             </div>
             {plan.extra.length > 0 && <NumberField label={t('deepsky.rounds')} value={plan.rounds} min={1} max={100} disabled={!idle} onSet={(v) => set({ rounds: Math.round(v) })} />}
             <p className="hint-text">{t(plan.extra.length > 0 ? 'deepsky.steps_note' : 'deepsky.steps_note_one')}</p>
+          </div>
+          <div className="tform-night" data-testid="ds-night-ends">
+            <Switch label={t('deepsky.end_dawn')} hint={status?.sky_sun ? t('deepsky.end_dawn_hint') : t('deepsky.end_dawn_no_site')} checked={plan.endDawn && !!status?.sky_sun} disabled={!idle || !status?.sky_sun} onChange={(endDawn) => set({ endDawn })} />
+            <Switch label={t('deepsky.end_low')} hint={m?.pointing?.altitude_deg != null ? t('deepsky.end_low_hint') : t('deepsky.end_low_no_mount')} checked={plan.minAlt !== null && m?.pointing?.altitude_deg != null} disabled={!idle || m?.pointing?.altitude_deg == null} onChange={(on) => set({ minAlt: on ? 30 : null })} />
+            {plan.minAlt !== null && m?.pointing?.altitude_deg != null && <NumberField label={t('deepsky.end_low_deg')} value={plan.minAlt} min={0} max={80} disabled={!idle} onSet={(v) => set({ minAlt: Math.round(v) })} />}
+            <Segmented label={t('deepsky.then')} value={plan.then} options={[{ id: 'none', label: t('deepsky.then_none') }, { id: 'home', label: t('deepsky.then_home') }, { id: 'park', label: t('deepsky.then_park') }]} onChange={(v) => set({ then: v })} disabled={!idle || !m} />
           </div>
           <Segmented label={t('deepsky.files')} value={plan.format} options={[{ id: 'fits', label: t('deepsky.files_fits') }, { id: 'ser', label: t('deepsky.files_ser') }]} onChange={(format) => set({ format })} disabled={!idle} />
           <p className="hint-text">{t(plan.format === 'fits' ? 'deepsky.files_fits_note' : 'deepsky.files_ser_note')}</p>
