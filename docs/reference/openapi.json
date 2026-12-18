@@ -1606,6 +1606,96 @@
         ],
         "type": "object"
       },
+      "FlipAskStatus": {
+        "properties": {
+          "allowed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "deadline_unix": {
+            "description": "Unix seconds when the flip goes on by itself (the deadline of the question).",
+            "format": "double",
+            "type": "number"
+          },
+          "dx": {
+            "description": "Across (right positive) and down (down positive) in picture pixels: where the target is relative to its framing.",
+            "format": "double",
+            "type": "number"
+          },
+          "dy": {
+            "format": "double",
+            "type": "number"
+          },
+          "px": {
+            "format": "double",
+            "type": "number"
+          },
+          "reason": {
+            "description": "Why the flip asks (`framing_not_reached`) and the answers `PUT /api/mount/flip/answer` takes.",
+            "type": "string"
+          },
+          "remaining_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "tolerance_px": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "allowed",
+          "deadline_unix",
+          "dx",
+          "dy",
+          "px",
+          "reason",
+          "remaining_s",
+          "tolerance_px"
+        ],
+        "type": "object"
+      },
+      "FlipJumpStatus": {
+        "properties": {
+          "age_s": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ddec_deg": {
+            "format": "double",
+            "type": "number"
+          },
+          "direction": {
+            "description": "Which way the numbers go: `east_to_west` is what a flip from the east side adds to the mount's position (the west side's offset minus the east's).",
+            "type": "string"
+          },
+          "dra_deg": {
+            "format": "double",
+            "type": "number"
+          },
+          "learned_unix": {
+            "description": "Unix seconds when it was last learned.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "n": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "age_s",
+          "ddec_deg",
+          "direction",
+          "dra_deg",
+          "learned_unix",
+          "n"
+        ],
+        "type": "object"
+      },
       "FlipRotationStatus": {
         "description": "Recording (and optionally live-view) frames turned 180 degrees after a meridian flip turned the mount over (issue #81): both options off by default, and both only take effect while `active` (a flip that turned the mount over happened in this run; a second one turns it back and clears `active`).",
         "properties": {
@@ -1748,6 +1838,13 @@
             "format": "double",
             "type": "number"
           },
+          "error_px": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "guiding_was_on": {
             "description": "Guiding was running when the flip started, so it is calibrated again afterwards.",
             "type": "boolean"
@@ -1765,6 +1862,30 @@
               }
             ],
             "description": "The search round the aim, present while the phase is \"searching\"."
+          },
+          "target_px": {
+            "description": "Where the target is to be framed (picture pixels) and how far it is now (pixels, None while it is not in view), once the flip knows.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlipWaitingStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the flip waits for the target without searching or moving the mount: why (`target_out_of_view`: the tracker has not had it for a while; `cloud`: the picture was dark when the flip began, so the search waits for the light) and the Unix second at which the wait ends and the flip asks for the person."
           }
         },
         "required": [
@@ -1818,6 +1939,22 @@
           "name",
           "ra_hours",
           "rate"
+        ],
+        "type": "object"
+      },
+      "FlipWaitingStatus": {
+        "properties": {
+          "deadline_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deadline_unix",
+          "reason"
         ],
         "type": "object"
       },
@@ -2516,6 +2653,17 @@
           "can_sync": {
             "description": "The driver can sync the mount's pointing model to a known object (the Aim tab's Sync).",
             "type": "boolean"
+          },
+          "flip_jump": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlipJumpStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How far this mount's pointing jumps between the two sides of the pier at this site (west minus east), once a flip has learned it (ADR 0079)."
           },
           "goto_speed": {
             "anyOf": [
@@ -4697,6 +4845,17 @@
                 "type": "null"
               }
             ]
+          },
+          "flip_ask": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlipAskStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the flip waits for the owner after a framing that was not reached (ADR 0079): how far off and which way, and the seconds left."
           },
           "flip_rotation": {
             "allOf": [
@@ -10683,6 +10842,39 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/mount/flip-jump": {
+      "delete": {
+        "description": "Mount: forget the flip jump kept for this mount model and site (what a flip adds to the recorded position when it has no offset of the new side; learned automatically after a flip that turned the mount over). `status.mount.flip_jump` shows it (`dra_deg` times cos(dec), `ddec_deg`, `n`, `age_s`, `direction`). The next flip then aims where the mount was and searches",
+        "operationId": "delete_api_mount_flip_jump",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Mount: forget the stored flip jump",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/mount/flip-rotation": {
       "put": {
         "description": "Mount: flip rotation. Body: `{\"rotate_recordings\"?,\"rotate_live\"?}`: after a meridian flip that turned the mount over, rotate recorded frames 180 degrees (and optionally the live view) so the session keeps one orientation; both off by default, a second turned-over flip turns it back. `status.flip_rotation` carries the options, `active`, `flip_unix` and `turned_over_from`. Rotated bursts say `details.flip_rotation` in their sidecar (flip time, how the turn-over was known); the SER colour id and the FITS `BAYERPAT` change with the turn",
@@ -10723,6 +10915,50 @@
           "settings"
         ],
         "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/mount/flip/answer": {
+      "put": {
+        "description": "Mount: answer the flip's question. Body: `{\"answer\":\"resume\"}` goes on now (guiding and the recording) at the best framing, `{\"answer\":\"recentre\"}` tries to bring the target back to its framing again. Refused while `status.flip_ask` is null. Without an answer the flip goes on by itself when `status.flip_ask.remaining_s` reaches 0 (60 s), with a warning notice that says how many pixels off and which way",
+        "operationId": "put_api_mount_flip_answer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Mount: answer the flip's question about a framing that was not reached",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

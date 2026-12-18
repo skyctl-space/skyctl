@@ -310,6 +310,7 @@ impl Engine {
     }
     pub(super) fn cmd_capture_resume(&mut self) -> Reply {
         let spec = self.plan.paused.take().ok_or("nothing is paused")?;
+        self.flip.paused_for_flip = false;
         let start = self.plan.paused_start.take();
         let cmd = Self::spec_command(spec.clone(), "");
         self.plan.resume_start = start.as_ref().map(|r| ResumeStart { burst_no: r.burst_no, lanes_dir: r.lanes_dir.clone(), after: r.after, gap_s: (unix_now() as f64 - r.gap_s).max(0.0), resumes: vec![], started_unix: None });
@@ -321,6 +322,8 @@ impl Engine {
     pub(super) fn cmd_capture_stop(&mut self) -> Reply {
         self.plan.paused = None;
         self.plan.paused_start = None;
+        self.flip.paused_for_flip = false;
+        self.flip.afterwards = None;
         // a stop by the user is final: nothing of the plan is kept or resumed, a pending resume included
         let was_pending = self.plan.seq_pending.take().is_some();
         self.clear_plan();

@@ -96,6 +96,7 @@
     "name": null
   },
   "flip": null,
+  "flip_ask": null,
   "flip_rotation": {
     "active": false,
     "rotate_live": false,

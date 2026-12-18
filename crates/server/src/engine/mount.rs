@@ -137,6 +137,7 @@ impl Engine {
         self.persist_mount_rate();
         self.maybe_learn_pointing();
         self.maybe_learn_after_flip();
+        self.maybe_learn_jump();
         self.maybe_restore_calibration();
         // a driver that confirms the end of its own pulses (ZWO) says what it found: `guide_pulse_stuck`, `mount_moving_not_ours`
         let notes = self.mnt.mount.port().map(|mut m| m.pulse_watch(Instant::now())).unwrap_or_default();

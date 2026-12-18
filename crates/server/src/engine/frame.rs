@@ -216,14 +216,19 @@ impl Engine {
                 // A planet is a few tens of pixels in a dark sky: the mean of the frame is the sky, not the planet, and does not follow the exposure
                 // (the black level and the noise do not scale with it), so the light-level test called a planet frame dark whenever the exposure
                 // had changed (the 2026-12-06 Saturn session). The locator's own gate (8 sigma above the sky) is the judge there.
+                // How much of the frame the target's disc covers now against when the reference light was learned: with only a limb arc in view (the
+                // flip's framing of a Sun larger than the frame, centre outside the picture) the frame is dim without being dark (2026-12-18).
+                let cov = disc_coverage(self.out.status.sun.map(|s| (s.pos.x, s.pos.y, s.radius)), frame.width as f64, frame.height as f64);
+                let cov_ratio = if self.sun.bright_cov > 0.0 { (cov / self.sun.bright_cov).clamp(0.02, 1.0) } else { 1.0 };
                 let dark = self.profile != Profile::Planet
-                    && (picture_is_dark_at(settled, light_expected(self.sun.bright_ref, sens), mean, self.sun.dark_now, self.profile.dark_shares()) || hold_dark(self.sun.dark_now, sens, self.sun.dark_sens));
+                    && (picture_is_dark_at(settled, light_expected(self.sun.bright_ref, sens) * cov_ratio, mean, self.sun.dark_now, self.profile.dark_shares()) || hold_dark(self.sun.dark_now, sens, self.sun.dark_sens));
                 if dark && !self.sun.dark_now { self.sun.dark_sens = sens; }
                 self.sun.dark_now = dark;
                 if settled && !dark {
                     // analysis runs at 10 Hz: 0.998 per analysis is about a minute; held per unit of sensitivity
                     let per = mean / sens;
                     self.sun.bright_ref = if self.sun.bright_ref == 0.0 { per } else { 0.998 * self.sun.bright_ref + 0.002 * per };
+                    self.sun.bright_cov = if self.sun.bright_cov == 0.0 { cov } else { 0.998 * self.sun.bright_cov + 0.002 * cov };
                 }
                 let t_tr = self.now();
                 self.step_tracking(&frame, now, if tracker_on { None } else { sun }, hint, dark);

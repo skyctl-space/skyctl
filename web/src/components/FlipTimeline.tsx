@@ -66,6 +66,12 @@ export function FlipOverlay({ status, w, api }: { status: Status | null; w: Retu
           <span className="fdots" aria-hidden="true">{tl.steps.map((st) => <i key={st.id} className={st.state} />)}</span>
           <span className="fwords">{tl.head}</span>
           {tl.elapsed_s != null && <span className="ftimer">{mmss(tl.elapsed_s)}</span>}
+          {tl.view !== 'running' && (
+            <button type="button" className="fclose" data-nodrag="1" data-testid="flip-strip-close" aria-label={tx('fliptimeline.close_the_timeline')} title={tx('fliptimeline.close_the_timeline')}
+              onClick={(e) => { e.stopPropagation(); dismiss(); closeCard('flip') }}>
+              <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+            </button>
+          )}
           <svg className={`fchev${open ? ' up' : ''}`} viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </>} />
       {open && <FlipCard status={status} tl={tl} ring={!!marker} onClose={back} dismiss={() => { dismiss(); closeCard('flip') }} />}
@@ -112,6 +118,8 @@ function Link({ href, children, external }: { href: string; children: React.Reac
   )
 }
 
+const signed = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}`
+
 function FlipCard({ status, tl, ring, onClose, dismiss }: { status: Status; tl: Timeline; ring: boolean; onClose: () => void; dismiss: () => void }) {
   const { err, run } = useAction()
   const body = noun(profileOf(status))
@@ -122,6 +130,16 @@ function FlipCard({ status, tl, ring, onClose, dismiss }: { status: Status; tl: 
         <div className="flast" role="note">
           {tl.result && <p><b>{tl.result}</b></p>}
           <p>{ring ? tx('fliptimeline.put_the_body_where_the', { body }) : tx('fliptimeline.put_the_body_back_as', { body })}</p>
+        </div>
+      )}
+      {status.flip_ask && (
+        <div className="flast" role="alert" data-testid="flip-ask">
+          <p><b>{tx('fliptimeline.ask_text', { body, px: Math.round(status.flip_ask.px), dx: signed(status.flip_ask.dx), dy: signed(status.flip_ask.dy), tolerance: Math.round(status.flip_ask.tolerance_px) })}</b></p>
+          <p className="hint-text">{tx('fliptimeline.ask_timeout', { seconds: Math.ceil(status.flip_ask.remaining_s) })}</p>
+          <div className="btnrow tight">
+            <button type="button" className="grow" data-testid="flip-ask-resume" onClick={() => void run(() => api('PUT', '/mount/flip/answer', { answer: 'resume' }))}>{tx('fliptimeline.ask_resume')}</button>
+            <button type="button" className="grow" data-testid="flip-ask-recentre" onClick={() => void run(() => api('PUT', '/mount/flip/answer', { answer: 'recentre' }))}>{tx('fliptimeline.ask_recentre')}</button>
+          </div>
         </div>
       )}
       <ol className="ftl" aria-label={tx('fliptimeline.meridian_flip_steps')}>

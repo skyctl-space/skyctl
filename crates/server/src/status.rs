@@ -103,6 +103,18 @@ pub struct CoolerView {
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct FlipJumpStatus {
+    pub dra_deg: f64,
+    pub ddec_deg: f64,
+    pub n: u32,
+    pub age_s: i64,
+    /// Unix seconds when it was last learned.
+    pub learned_unix: i64,
+    /// Which way the numbers go: `east_to_west` is what a flip from the east side adds to the mount's position (the west side's offset minus the east's).
+    pub direction: &'static str,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct PointingOffsetStatus {
     pub side: String,
     pub dra_deg: f64,
@@ -149,6 +161,8 @@ pub struct MountStatus {
     /// The learned pointing offset for the pier side the mount is on (ADR 0047): mount minus the sky, in degrees on the sky. A Go to and a flip add it to
     /// their target. `derived`: worked out from the other side and the flip jump; `old`: learned more than 12 hours ago.
     pub pointing_offset: Option<PointingOffsetStatus>,
+    /// How far this mount's pointing jumps between the two sides of the pier at this site (west minus east), once a flip has learned it (ADR 0079).
+    pub flip_jump: Option<FlipJumpStatus>,
     /// The object (`sun`, `moon` or a planet's id) the screen asks the owner to centre and say so, after a Go to or a flip, so that the offset can be learned
     /// (`POST /api/mount/pointing-offset {"learn":true}`); None when nothing is asked.
     pub pointing_prompt: Option<String>,
@@ -709,6 +723,21 @@ pub struct ClockStatus {
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct FlipAskStatus {
+    pub px: f64,
+    /// Across (right positive) and down (down positive) in picture pixels: where the target is relative to its framing.
+    pub dx: f64,
+    pub dy: f64,
+    pub tolerance_px: f64,
+    pub remaining_s: f64,
+    /// Unix seconds when the flip goes on by itself (the deadline of the question).
+    pub deadline_unix: f64,
+    /// Why the flip asks (`framing_not_reached`) and the answers `PUT /api/mount/flip/answer` takes.
+    pub reason: &'static str,
+    pub allowed: Vec<&'static str>,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct FlipStatus {
     pub phase: &'static str,
     pub elapsed_s: f64,
@@ -720,6 +749,19 @@ pub struct FlipStatus {
     pub guiding_was_on: bool,
     /// The search round the aim, present while the phase is "searching".
     pub search: Option<FlipSearchStatus>,
+    /// Where the target is to be framed (picture pixels) and how far it is now (pixels, None while it is not in view), once the flip knows.
+    pub target_px: Option<[f64; 2]>,
+    pub error_px: Option<f64>,
+    /// Set while the flip waits for the target without searching or moving the mount: why (`target_out_of_view`: the tracker has not had it for a
+    /// while; `cloud`: the picture was dark when the flip began, so the search waits for the light) and the Unix second at which the wait ends and the
+    /// flip asks for the person.
+    pub waiting: Option<FlipWaitingStatus>,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct FlipWaitingStatus {
+    pub reason: &'static str,
+    pub deadline_unix: f64,
 }
 
 /// Where the search after a flip stands (ADR 0047, point 6): the grid of looks, the one the mount is at, and the numbers that make the grid.
@@ -1035,6 +1077,8 @@ pub struct Status {
     pub solver: SolverStatus,
     pub solve: Option<SolveStatus>,
     pub flip: Option<FlipStatus>,
+    /// Set while the flip waits for the owner after a framing that was not reached (ADR 0079): how far off and which way, and the seconds left.
+    pub flip_ask: Option<FlipAskStatus>,
     pub auto_flip: AutoFlipStatus,
     /// Turning the picture over after a meridian flip (issue #81), its options and whether it is in effect now.
     pub flip_rotation: FlipRotationStatus,
@@ -1151,6 +1195,7 @@ impl Default for Status {
             solver: SolverStatus { program: false, settings: Default::default(), plan: crate::solverdata::plan(13.9, 0), installed: vec![], field_arcmin: None, ready: false, reason: None, download: Default::default(), dir: String::new() },
             solve: None,
             flip: None,
+            flip_ask: None,
             auto_flip: AutoFlipStatus { enabled: false, record_min: 5.0, flip_min: 1.0, stage: "off", message: String::new(), clock: "sun", sun_min: None, mount_min: None, resume_pending: false },
             flip_rotation: FlipRotationStatus { rotate_recordings: false, rotate_live: false, active: false, flip_unix: None, turned_over_from: None },
             last_flip: None,

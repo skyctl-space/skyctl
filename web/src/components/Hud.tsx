@@ -121,6 +121,7 @@ export function Widget({ id, label, w, api, mini, children, onTap, testId, ariaL
   const setVars = (fx: number, fy: number) => { ref.current?.style.setProperty('--fx', String(fx)); ref.current?.style.setProperty('--fy', String(fy)) }
   const down = (e: PointerEvent) => {
     e.stopPropagation()
+    if ((e.target as Element).closest?.('[data-nodrag]')) return // a button inside the widget (the flip's close) is not the widget
     const el = ref.current!, layer = el.parentElement!.getBoundingClientRect(), r = el.getBoundingClientRect()
     drag.current = { sx: e.clientX, sy: e.clientY, left: r.left - layer.left, top: r.top - layer.top, rx: layer.width - r.width, ry: layer.height - r.height, moved: false, fx: w.fx, fy: w.fy }
     try { el.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ }
@@ -153,6 +154,7 @@ export function Widget({ id, label, w, api, mini, children, onTap, testId, ariaL
   }
   const cancel = () => { drag.current = null; delete ref.current!.dataset.drag; setVars(w.fx, w.fy) }
   const key = (e: KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return // a key on a button inside it is that button's
     const step = 0.05
     const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (onTap) onTap(); else api.setMin(id, !w.min) }

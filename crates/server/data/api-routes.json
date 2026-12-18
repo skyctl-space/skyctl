@@ -842,6 +842,20 @@
  },
  {
   "method": "PUT",
+  "path": "/api/mount/flip/answer",
+  "tag": "moves",
+  "summary": "Mount: answer the flip's question about a framing that was not reached",
+  "description": "Mount: answer the flip's question. Body: `{\"answer\":\"resume\"}` goes on now (guiding and the recording) at the best framing, `{\"answer\":\"recentre\"}` tries to bring the target back to its framing again. Refused while `status.flip_ask` is null. Without an answer the flip goes on by itself when `status.flip_ask.remaining_s` reaches 0 (60 s), with a warning notice that says how many pixels off and which way"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/mount/flip-jump",
+  "tag": "settings",
+  "summary": "Mount: forget the stored flip jump",
+  "description": "Mount: forget the flip jump kept for this mount model and site (what a flip adds to the recorded position when it has no offset of the new side; learned automatically after a flip that turned the mount over). `status.mount.flip_jump` shows it (`dra_deg` times cos(dec), `ddec_deg`, `n`, `age_s`, `direction`). The next flip then aims where the mount was and searches"
+ },
+ {
+  "method": "PUT",
   "path": "/api/mount/flip-rotation",
   "tag": "settings",
   "summary": "Mount: flip rotation",

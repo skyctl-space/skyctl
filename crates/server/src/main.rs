@@ -21,6 +21,7 @@ mod calmaster;
 mod calstore;
 mod pointing;
 mod flipsearch;
+mod flipjump;
 mod guidediag;
 mod catalog;
 mod asynclog;
@@ -32,6 +33,8 @@ mod journal;
 mod occluder;
 #[cfg(test)]
 mod eclipse_tests;
+#[cfg(test)]
+mod flip_unattended_tests;
 mod browse;
 mod downloads;
 mod dayfolders;

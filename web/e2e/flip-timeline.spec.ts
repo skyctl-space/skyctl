@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import type { Status } from '../src/api'
-import { flipTimeline, newMemory, remember, stripLabel, searchText, framingMarker, DONE_SHOW_MS, MARKER_SHOW_MS, FlipMemory } from '../src/flipTimeline'
+import { flipTimeline, newMemory, remember, stripLabel, searchText, framingMarker, DONE_SHOW_MS, FAILED_AUTOHIDE_MS, MARKER_SHOW_MS, FlipMemory } from '../src/flipTimeline'
 import { resetSimulators, stopCapture } from './reset'
 import { formatTime } from '../src/timeofday'
 
@@ -131,18 +131,37 @@ test.describe('the milestones of a flip, from the status', () => {
     expect(d.elapsed_s).toBe(80)
     expect(flipTimeline(resumed, m, NOW + DONE_SHOW_MS + 1000)).toBeNull()
     const bad = status({ last_flip: { result: 'the Sun was not found within 1.8 degrees of where the flip aimed (90 looks)', ended_in: 'searching', finished_unix: NOW / 1000, total_s: 300 } })
-    const fail = flipTimeline(bad, { ...newMemory(), finishedAt: NOW }, NOW + 3 * 3600_000)!
+    const fail = flipTimeline(bad, { ...newMemory(), finishedAt: NOW }, NOW + 60_000)!
     expect(fail.view).toBe('failed')
     expect(fail.tone).toBe('bad')
     expect(states(fail)).toBe('done,done,done,failed,todo,todo')
     expect(fail.result).toMatch(/^The Sun was not found within 1.8 degrees/)
   })
 
-  test('a page that loads after an old flip does not show it, but shows a failed one from the last half hour', () => {
+  test('a pill that says the flip did not finish does not stay for ever: it clears when the target is held, and after two minutes unless it needs the person', () => {
+    const bad = { result: 'the Sun is not in view any more', ended_in: 'centring', finished_unix: NOW / 1000, total_s: 600 }
+    const m = { ...newMemory(), finishedAt: NOW, recording: true }
+    const held = status({ last_flip: bad, guiding: { state: 'guiding', error_px: 21.8 }, capture: { state: 'bursts', paused: false } })
+    expect(flipTimeline(status({ last_flip: bad }), m, NOW + 10_000)?.view).toBe('failed')
+    // guiding holds it (21.8 px) and the recording runs again, whatever started them: the pill goes
+    expect(flipTimeline(held, m, NOW + 10_000)?.view).not.toBe('failed')
+    // guiding holds it but the recording that was running has not come back: it stays
+    expect(flipTimeline(status({ last_flip: bad, guiding: { state: 'guiding', error_px: 21.8 }, capture: { state: 'idle' } }), m, NOW + 10_000)?.view).toBe('failed')
+    // guiding far from the framing is not holding it
+    expect(flipTimeline(status({ last_flip: bad, guiding: { state: 'guiding', error_px: 300 }, capture: { state: 'bursts' } }), m, NOW + 10_000)?.view).toBe('failed')
+    // two minutes later it is gone, but not while a recording is paused for the flip or the flip asks something
+    expect(flipTimeline(status({ last_flip: bad }), m, NOW + FAILED_AUTOHIDE_MS + 1000)?.view).not.toBe('failed')
+    expect(flipTimeline(status({ last_flip: bad, capture: { state: 'idle', paused: true, paused_reason: 'paused for the meridian flip' } }), m, NOW + 3600_000)?.view).toBe('failed')
+    expect(flipTimeline(status({ last_flip: bad, flip_ask: { px: 80, dx: 60, dy: -50, tolerance_px: 30, remaining_s: 40 } }), m, NOW + 3600_000)?.view).toBe('failed')
+  })
+
+  test('a page that loads after an old flip does not show it, and a failed one is shown for two minutes, longer only when it needs the person', () => {
     const old = status({ last_flip: { result: 'done: centred', finished_unix: NOW / 1000 - 3600, total_s: 80 }, auto_flip: afterwards })
     expect(flipTimeline(old, remember(newMemory(), old, NOW, true), NOW)).toBeNull()
     const bad = status({ last_flip: { result: 'the mount disconnected', ended_in: 'slewing', finished_unix: NOW / 1000 - 600, total_s: 20 }, auto_flip: afterwards })
-    expect(flipTimeline(bad, remember(newMemory(), bad, NOW, true), NOW)?.view).toBe('failed')
+    expect(flipTimeline(bad, remember(newMemory(), bad, NOW, true), NOW)).toBeNull() // ten minutes ago and nothing waits for the person: gone
+    const recent = status({ last_flip: { result: 'the mount disconnected', ended_in: 'slewing', finished_unix: NOW / 1000 - 60, total_s: 20 }, auto_flip: afterwards })
+    expect(flipTimeline(recent, remember(newMemory(), recent, NOW, true), NOW)?.view).toBe('failed')
     const ancient = status({ last_flip: { result: 'the mount disconnected', ended_in: 'slewing', finished_unix: NOW / 1000 - 5 * 3600, total_s: 20 }, auto_flip: afterwards })
     expect(flipTimeline(ancient, remember(newMemory(), ancient, NOW, true), NOW)).toBeNull()
   })
@@ -425,6 +444,45 @@ test.describe('the flip timeline on the screen', () => {
     await expect(page.getByTestId('flip-card').getByRole('note')).toContainText('Put the Sun where the ring is, then press Start guiding.')
     await page.getByTestId('flip-card').getByRole('button', { name: 'Hide this timeline' }).click()
     await expect(ring).toHaveCount(0)
+  })
+
+  const gaveUp = (over: Record<string, unknown> = {}): Patch => (s) => {
+    s.flip = null
+    s.flip_target = { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: 0.2, minutes_to_meridian: -12, rate: 'solar' }
+    s.auto_flip = { enabled: true, record_min: 5, flip_min: 1, stage: 'done', message: '', resume_pending: false }
+    s.last_flip = { result: 'the Sun is not in view any more: put it back in its framing by hand', ended_in: 'centring', finished_unix: Date.now() / 1000 - 20, total_s: 600 }
+    Object.assign(s, over)
+  }
+
+  test('the pill of a flip that did not finish has a close button of its own, on the pill, and the card opens on a tap', async ({ page }) => {
+    await patchStatusLive(page, { fn: gaveUp() })
+    await page.goto('/')
+    const strip = page.getByTestId('flip-strip')
+    await expect(strip).toHaveAttribute('data-view', 'failed')
+    await strip.click()
+    await expect(page.getByTestId('flip-card')).toBeVisible()
+    await page.getByTestId('flip-card').getByRole('button', { name: 'Close', exact: true }).first().click()
+    await expect(strip).toBeVisible() // closing the card leaves the pill
+    const close = page.getByTestId('flip-strip-close')
+    await expect(close).toBeVisible()
+    expect((await close.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+    await close.click()
+    await expect(strip).toHaveCount(0)
+  })
+
+  test('the pill clears itself once the Sun is held by guiding and the recording runs, whatever started them', async ({ page }) => {
+    const patch = { fn: gaveUp({ capture: { state: 'idle' } }) }
+    await patchStatusLive(page, patch)
+    await page.goto('/')
+    await expect(page.getByTestId('flip-strip')).toHaveAttribute('data-view', 'failed')
+    patch.fn = (s) => { gaveUp()(s); s.guiding.state = 'guiding'; s.guiding.error_px = 21.8; s.capture.state = 'bursts'; s.capture.paused = false }
+    await expect(page.getByTestId('flip-strip')).toHaveCount(0, { timeout: 10_000 })
+  })
+
+  test('a finished flip leaves by itself after a short time', async ({ page }) => {
+    await patchStatusLive(page, { fn: gaveUp({ last_flip: { result: 'the Sun is not in view any more', ended_in: 'centring', finished_unix: Date.now() / 1000 - 3600, total_s: 600 } }) })
+    await page.goto('/')
+    await expect(page.getByTestId('flip-strip')).toHaveCount(0)
   })
 
   test('a flip started here on the simulator shows the milestones, and STOP ends it', async ({ page }) => {

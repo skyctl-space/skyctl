@@ -47,6 +47,18 @@ pub fn set_sim_goto_error(sky: &SimSky, dra_deg: f64, ddec_deg: f64, px_per_deg:
     l.push((sky.id(), (dra_deg, ddec_deg, px_per_deg)));
 }
 
+/// As `set_sim_goto_error`, but the image of the Sun follows the picture's own axes (the simulated guide axes, `axis_dirs`), as a real mount's does: the
+/// Sun `east` degrees east of where the mount points shows `-k * east` pixels along the primary axis, and the mount tells the app so
+/// (`guide_sky_signs`), so a correction worked out from the guiding calibration lands the Sun where it should.
+static ORIENTED: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
+
+/// See `ORIENTED`.
+pub fn set_sim_goto_error_oriented(sky: &SimSky, dra_deg: f64, ddec_deg: f64, px_per_deg: f64) {
+    set_sim_goto_error(sky, dra_deg, ddec_deg, px_per_deg);
+    let mut l = ORIENTED.lock().unwrap_or_else(|e| e.into_inner());
+    if !l.contains(&sky.id()) { l.push(sky.id()); }
+}
+
 /// Test hook: the simulated mounts of these skies have no park of their own, so the box keeps it (the simulator has one by default, like a ZWO).
 static NO_NATIVE_PARK: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
 
@@ -154,6 +166,8 @@ impl Mount for SimMount {
 
     fn can_sync(&self) -> bool { true }
 
+    fn guide_sky_signs(&self) -> Option<(f64, f64)> { ORIENTED.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.sky.id()).then_some((1.0, 1.0)) }
+
     fn goto_equatorial(&mut self, ra: f64, dec: f64) -> Result<()> {
         let (sr, sd) = take_pending(&PENDING_SHORTFALL, &self.sky).unwrap_or((0.0, 0.0));
         self.pointing = (ra + sr, dec + sd);
@@ -163,7 +177,11 @@ impl Mount for SimMount {
         if let Some(((tra, tdec), k)) = self.truth {
             // the image of the Sun: its distance from where the mount points, east and north on the sky, as x and y
             let (px, py) = (self.pointing.0, self.pointing.1);
-            let (dx, dy) = ((tra - px) * 15.0 * tdec.to_radians().cos() * k, (tdec - py) * k);
+            let (e, n) = ((tra - px) * 15.0 * tdec.to_radians().cos(), tdec - py);
+            let (dx, dy) = if ORIENTED.lock().unwrap_or_else(|x| x.into_inner()).contains(&self.sky.id()) {
+                let (p, q) = skyctl_core::sim::axis_dirs();
+                (-k * (e * p.x + n * q.x), -k * (e * p.y + n * q.y))
+            } else { (e * k, n * k) };
             self.sky.recentre();
             self.sky.nudge(skyctl_core::Vec2::new(dx, dy));
         }

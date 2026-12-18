@@ -431,6 +431,15 @@ export function PointingOffset({ status }: { status: Status }) {
             {o.old && <> <ToneIcon tone="warn" size={12} />{' '}{t('aimtab.it_is_old_frame_the')}</>}
           </p>
         )}
+        {(() => {
+          const j = status.mount?.flip_jump
+          return (
+            <p className="hint-text" role="note" data-testid="flip-jump">
+              {j ? t('aimtab.flip_jump_learned', { dra: deg(j.dra_deg), ddec: deg(j.ddec_deg), n: j.n, age: age(j.age_s) }) : t('aimtab.flip_jump_none')}
+              {j && <> <button type="button" className="tag linkish" disabled={busy} onClick={() => run(() => api('DELETE', '/mount/flip-jump'))}>{t('aimtab.forget_flip_jump')}</button></>}
+            </p>
+          )
+        })()}
         <div className="btnrow tight">
           <button type="button" className="grow" disabled={busy} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>{t('aimtab.remember_where_it_is_now')}</button>
           <button type="button" className="grow" disabled={busy || !o} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>{t('aimtab.forget_it')}</button>

@@ -176,6 +176,7 @@ impl Engine {
             self.step_solve();
             self.step_solver_data();
             self.step_flip();
+            self.step_flip_afterwards();
             self.step_auto_flip();
             self.step_resume();
             self.step_resume_after_drop();
@@ -554,11 +555,13 @@ impl Engine {
             Command::TestFlipSearch { total_s, dark_s, settle_light_reference } => {
                 if let Some(t) = total_s { self.flip.search_limits.0 = Duration::from_secs_f64(t); }
                 if let Some(d) = dark_s { self.flip.search_limits.1 = Duration::from_secs_f64(d); }
-                if settle_light_reference { self.sun.bright_ref = self.cam.last_mean / self.sensitivity(); }
+                if settle_light_reference { self.flip.cloud_gate = false; self.sun.bright_ref = self.cam.last_mean / self.sensitivity(); self.sun.bright_cov = 0.0; }
                 Ok(json!({ "bright_ref": self.sun.bright_ref, "dark": self.sun.dark_now }))
             }
             #[cfg(test)]
             Command::TestFlipLevel { level } => { self.flip.test_level = level; Ok(json!({})) }
+            #[cfg(test)]
+            Command::TestFlipFraming { limit_s, ask_s, tolerance_px, cloud_patience_s } => { self.flip.cloud_gate = true; self.flip.cloud_patience = Duration::from_secs_f64(cloud_patience_s); self.flip.framing_limits = (Duration::from_secs_f64(limit_s), Duration::from_secs_f64(ask_s), tolerance_px); Ok(json!({})) }
             #[cfg(test)]
             Command::TestFlipHoldUntilSighted => { self.flip.test_hold_until_sighted = true; Ok(json!({})) }
             #[cfg(test)]
@@ -595,6 +598,8 @@ impl Engine {
             Command::SetBinning { bin } => self.cmd_set_binning(bin),
             Command::SetReadMode { index } => self.cmd_set_read_mode(index),
             Command::StartFlip { record_only, restore } => self.cmd_start_flip(record_only, restore),
+            Command::FlipAnswer { answer } => self.cmd_flip_answer(answer),
+            Command::ClearFlipJump => self.cmd_clear_flip_jump(),
             Command::SetFlipRotation { rotate_recordings, rotate_live } => self.cmd_set_flip_rotation(rotate_recordings, rotate_live),
             Command::SetAutoFlip { enabled, record_min, flip_min } => self.cmd_set_auto_flip(enabled, record_min, flip_min),
             Command::SetSite { latitude, longitude } => self.cmd_set_site(latitude, longitude),

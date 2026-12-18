@@ -96,6 +96,7 @@
     "name": null
   },
   "flip": null,
+  "flip_ask": null,
   "flip_rotation": {
     "active": false,
     "rotate_live": false,
@@ -148,6 +149,7 @@
     "can_search_home": false,
     "can_set_site_time": false,
     "can_sync": false,
+    "flip_jump": null,
     "park": null,
     "park_info": {
       "kind": "box",

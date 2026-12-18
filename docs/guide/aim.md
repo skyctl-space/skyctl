@@ -113,6 +113,8 @@ Aim tab > Meridian flip. The closed row says in one line whether the automatic f
 
 **Switch it on before the meridian.** It only acts when it recorded the position beforehand. If you switch it on after the Sun has crossed (more than the flip delay past the meridian), it says so and does nothing until the next crossing, because the mount cannot tell which side of the pier it is on: a mount you already flipped by hand would be turned back, and the Sun lost.
 
+After the first flip that turns the mount over, SkyCtl **learns the jump** between the two sides of the pier for this mount and site (Aim tab > Pointing offset shows it, with *Forget the flip jump*) and aims the next flip with it, so the search starts close. The search looks only on the flip's side of the meridian. Centring starts with a Go to when the Sun is far from its framing, then guiding brings it within 30 pixels; if that is not reached the flip asks you (*Resume now* or *Re-centre*) and, with no answer in 60 seconds, goes on at the best framing and says so. When the Sun is back, guiding and the recording go on by themselves with the same names and numbering; if the flip could not finish, the recording stays paused and *Resume* continues it. The flip's strip has its own close button and goes away by itself once the Sun is held and the recording runs.
+
 1. **pauses a running recording** (it resumes by itself after a clean flip),
 2. sends the mount to the recorded pointing, which turns it over,
 3. switches solar tracking on and brings the Sun back to its recorded place, allowing for the image turning 180 degrees,
