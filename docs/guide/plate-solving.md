@@ -37,6 +37,8 @@ The numbers are for the whole sky; you cannot see the part below your horizon, s
 
 ## What to expect at a long focal length
 
+**A picture under about 10 arcminutes** (4125 mm on an ASI533 is 9.4′) rarely solves, because so few stars fit: the card says so before you press Solve (take the multiplier off, or use a longer still exposure). When a solve fails for lack of stars, the message says how many stars were detected and that about 10 are needed, and the search over the whole sky (which can take up to 120 s) is skipped when that cannot work: fewer than 5 stars, or a small field with fewer than 10. With a small field and enough stars it is shortened to 30 s.
+
 The limit is the **stars in the picture**, not the program. Tested on the Pi with synthetic pictures made from real Gaia star positions (a 5 to 30 second exposure, with and without Moon glow), each solve took about 2 seconds and landed within an arcsecond:
 
 - **2800 mm (14′):** solved everything, including a sparse patch of sky away from the Milky Way with only 18 stars detected.
