@@ -28,7 +28,7 @@ test('the logs workspace shows what happened, the security log and the diagnosti
   // either the file can be made (after the question) or the box says why not
   const d = panel(page, 'diagnostics')
   const make = d.getByRole('button', { name: 'Make the diagnostic file' })
-  await expect(make.or(d.locator('.hint-text').first())).toBeVisible()
+  await expect(make.or(d.locator('.hint-text')).first()).toBeVisible()
   if (await make.isVisible()) {
     await make.click()
     await expect(d.getByRole('alertdialog')).toBeVisible()
