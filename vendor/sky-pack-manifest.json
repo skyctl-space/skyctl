@@ -7,8 +7,8 @@
  "archive": {
   "path": "skyview-pack-0.1.0-beta.4.tgz",
   "top_dir": "skyview-pack-0.1.0-beta.4",
-  "bytes": 0,
-  "sha256": "UNPUBLISHED"
+  "bytes": 9785202,
+  "sha256": "09ec4aedf9ef6d12630296c28d29bd0ddaefd4759816c45d8bcba8b5a0fec455"
  },
  "repo": "skyctl-space/skyview",
  "file_note": "The pack's own manifest.json is pinned too, so a pack whose manifest differs is refused.",
@@ -16,8 +16,8 @@
   {
    "path": "manifest.json",
    "role": "manifest",
-   "bytes": 0,
-   "sha256": "UNPUBLISHED"
+   "bytes": 13858,
+   "sha256": "a33785cca0e9df32c760a95c0688d69f592cfae8a760cd6a63075f99db09f044"
   },
   {
    "path": "stars-L1.svs",
@@ -156,5 +156,5 @@
    "count": null
   }
  ],
- "_unpublished": "NOT PINNED YET: the release v0.1.0-beta.4 of skyctl-space/skyview does not exist (the owner publishes it). The archive and the pack's own manifest.json are UNPUBLISHED placeholders; every other file below is the sha256 of the local build of skyview's branch ldn-rcw-caldwell, and the release's own build must give the same bytes (check, then fill in the archive and manifest.json and delete this key). Until then fetch-sky-pack.sh cannot download the archive and exits 3: a pull request builds without the pack (SKYCTL_SKY_PACK_OPTIONAL), main and tags do not. This commit must not merge before the release asset exists."
+ "_unpublished": "PROVISIONAL, NOT PUBLISHED: the release v0.1.0-beta.4 of skyctl-space/skyview does not exist, so base_url does not work yet (the fetch script exits 3 and a pull request builds without the pack; main and tags must not merge this before the asset exists). Every file below is from a full local build of skyview's branch ldn-rcw-caldwell (with the tiles, built twice with identical bytes; the tile, star, name, line and licence files are byte for byte the ones pinned for v0.1.0-beta.3). The archive is the deterministic tar.gz of that build (sorted names, root owner, fixed times, gzip mtime 0). The archive's sha256 holds only if THIS file is what gets published; a release built by skyview's CI will have another tar and gzip, so after publishing compare skyview-pack-0.1.0-beta.4.tgz with these two values and, if they differ, re-pin archive.bytes, archive.sha256 and manifest.json from the release (the per-file pins stay). Delete this key then."
 }
