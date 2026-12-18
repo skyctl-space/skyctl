@@ -184,6 +184,7 @@ async fn run() -> std::io::Result<()> {
     opts.sky = std::sync::Arc::new(skyapi::Sky::new(skyapi::Sky::default_dirs(&state_dir)).with_store(skystore::SkyStore::open(&state_dir.join("sky"))));
     opts.sky.preload();
     opts.skyview_dirs = skyview::default_dirs(&state_dir);
+    opts.colour_dirs = skyview::colour_dirs(&state_dir);
     let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts, access }, args.web_dir);
     let shutdown = async {
         let _ = tokio::signal::ctrl_c().await;

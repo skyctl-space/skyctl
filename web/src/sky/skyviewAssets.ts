@@ -40,3 +40,19 @@ export function loadSkyview(): Promise<Located> {
   })().catch((e) => { loading = null; throw e })
   return loading
 }
+
+/** The DSS2 colour tiles' folder of this version (`/sky/colour/<version>/`), the survey's id and what its manifest says; null when the box has none (a package built without them, a 404). */
+export interface ColourTiles { base: string; order_min: number; order_max: number; tile_w: number }
+export async function colourTiles(at: Located, signal?: AbortSignal): Promise<ColourTiles | null> {
+  const base = `/sky/colour/${at.version}/`
+  const r = await fetch(`${base}manifest.json`, { signal })
+  if (!r.ok) return null
+  const m = await r.json() as { order_min?: unknown; order_max?: unknown; tile_w?: unknown; tile_format?: unknown }
+  const n = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : null)
+  const [lo, hi, w] = [n(m.order_min, 0, 12), n(m.order_max, 0, 12), n(m.tile_w, 64, 2048)]
+  if (lo == null || hi == null || w == null || m.tile_format !== 'webp') return null
+  return { base, order_min: lo, order_max: hi, tile_w: w }
+}
+
+/** The path of one tile, in the HiPS layout the pack uses (`Dir` is the tile number rounded down to 10000). */
+export const tilePath = (order: number, npix: number): string => `Norder${order}/Dir${Math.floor(npix / 10000) * 10000}/Npix${npix}.webp`
