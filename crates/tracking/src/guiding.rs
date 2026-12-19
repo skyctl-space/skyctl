@@ -963,6 +963,54 @@ pub enum CalEvent {
     Returning { moved_px: f64, secs: [f64; 2], speed: f64 },
     /// A move was stopped early because the target came near the edge of the frame.
     CutShort { axis: usize, moved_px: f64, secs: f64, planned_secs: f64, margin_px: f64 },
+    /// The calibration failed because the picture moved too little against the noise, the target is back, and the whole calibration starts
+    /// again with a longer move: `attempt` is the number of the attempt that starts (2 or 3), `secs` its move time, `predicted_px` the
+    /// displacement expected from what the last attempt measured, and `moved` / `recovered` its pixels out and back per axis (a mount with play comes back short on the axis that reverses)
+    /// (the displacement expected from what the last attempt measured (`previous_moved_px`, its biggest move), `of` the most attempts there will be.
+    Retry { attempt: u8, of: u8, secs: f64, predicted_px: f64, previous_moved_px: f64, reason: CalRetryReason, moved: [f64; 2], recovered: [Option<f64>; 2] },
+}
+
+/// Why a calibration is tried again with a longer move.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum CalRetryReason {
+    /// The target came back too far from where it began for the size of the moves (`CAL_MAX_RESIDUAL_FRACTION`).
+    Residual,
+    /// The picture moved less than `min_move_px` on an axis.
+    TooLittle,
+}
+
+impl CalRetryReason {
+    pub fn as_str(self) -> &'static str {
+        match self { CalRetryReason::Residual => "residual", CalRetryReason::TooLittle => "moved_too_little" }
+    }
+}
+
+/// How many times a calibration is repeated with a longer move, at most: twice the move time, then four times.
+pub const CAL_MAX_RETRIES: u8 = 2;
+
+/// Why a failed calibration was not tried again with a longer move (the failure says so).
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum CalNoRetry {
+    /// A move was stopped at the frame edge: a longer one would be too.
+    CutShort,
+    /// The picture already moved as far as a calibration may take it (`move_limit_px`): no room for a longer move.
+    NoRoom { moved_px: f64, limit_px: f64 },
+}
+
+impl CalFailure {
+    /// How many attempts were made.
+    pub fn attempts(&self) -> u8 {
+        match self { CalFailure::Residual { attempts, .. } | CalFailure::TooLittle { attempts, .. } => *attempts }
+    }
+}
+
+/// The numbers of a calibration that failed for a small or unsteady move, for a message that names them.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum CalFailure {
+    /// The target came back `back_px` from where it began after the smaller move of `moved_px`.
+    Residual { moved_px: f64, back_px: f64, percent: f64, limit_percent: f64, attempts: u8, no_retry: Option<CalNoRetry>, moved: [f64; 2], recovered: [Option<f64>; 2] },
+    /// The picture moved only `moved_px` on `axis` (1 or 2); `cut` says the move was stopped at the frame edge.
+    TooLittle { axis: usize, moved_px: f64, attempts: u8, cut: bool, no_retry: Option<CalNoRetry> },
 }
 
 /// A calibration is refused when the target came back further than this fraction of the smaller of the two moves from where it began.
@@ -997,6 +1045,8 @@ pub struct CalReport {
     pub residual_fraction: Option<f64>,
     /// The fraction above which the calibration is refused (`CAL_MAX_RESIDUAL_FRACTION`).
     pub residual_limit: f64,
+    /// Pixels each axis was brought back by the return move (None when it was not measured): a mount with play in its gears recovers less than it moved.
+    pub recovered_px: [Option<f64>; 2],
 }
 
 #[derive(Copy, Clone)]
@@ -1044,6 +1094,14 @@ pub struct Calibrator {
     result: Option<Calibration>,
     /// a failure to report once the target is back
     abort: Option<String>,
+    /// what the abort is, when it is one a longer move may cure: (axis, px moved)
+    abort_small: Option<(usize, f64)>,
+    /// pixels each axis came back on its return move
+    recovered: [Option<f64>; 2],
+    /// how many times the whole calibration may be repeated with a longer move (0: never; `for_field` sets `CAL_MAX_RETRIES`)
+    pub max_retries: u8,
+    attempt: u8,
+    failure: Option<CalFailure>,
     /// moves still to do on the way back: (axis, sign, duration)
     back: VecDeque<(usize, f64, Duration)>,
     returning: bool,
@@ -1076,6 +1134,11 @@ impl Calibrator {
             cut: false,
             result: None,
             abort: None,
+            abort_small: None,
+            recovered: [None; 2],
+            max_retries: 0,
+            attempt: 1,
+            failure: None,
             back: VecDeque::new(),
             returning: false,
             residual: None,
@@ -1092,7 +1155,23 @@ impl Calibrator {
         c.move_time = time;
         c.predicted_px = predicted;
         c.field = Some(field);
+        c.max_retries = CAL_MAX_RETRIES;
         c
+    }
+
+    /// The number of the attempt in progress (1 is the first).
+    pub fn attempt(&self) -> u8 {
+        self.attempt
+    }
+
+    /// The numbers of the failure that ended the calibration, when it was a small or unsteady move.
+    pub fn failure(&self) -> Option<CalFailure> {
+        self.failure
+    }
+
+    /// The most guide time one attempt may command (the default move needs 16 s of the 20; a longer one, on a retry, needs its own four moves).
+    fn hard_cap(&self) -> Duration {
+        if self.attempt > 1 { HARD_CAP.max(self.move_time * 4) } else { HARD_CAP }
     }
 
     /// Length of the guide pulse the last `CalAction::Guide` started (`None` for a stop).
@@ -1117,6 +1196,7 @@ impl Calibrator {
             cut_short: self.cut,
             residual_fraction: self.residual.and_then(|r| residual_fraction(self.motion, r)),
             residual_limit: CAL_MAX_RESIDUAL_FRACTION,
+            recovered_px: self.recovered,
         }
     }
 
@@ -1151,9 +1231,9 @@ impl Calibrator {
     /// Sends the next pulse (at most 2.5 s) of a move; fails when the total would pass the hard cap.
     fn issue(&mut self, mv: &mut Move) -> CalAction {
         let chunk = (mv.planned - mv.issued).min(MAX_PULSE_CHUNK);
-        if self.total_issued + chunk > HARD_CAP {
+        if self.total_issued + chunk > self.hard_cap() {
             self.pulse = None;
-            return CalAction::Failed(format!("calibration stopped: it would have moved the mount for more than {} s in all", HARD_CAP.as_secs()));
+            return CalAction::Failed(format!("calibration stopped: it would have moved the mount for more than {} s in all", self.hard_cap().as_secs()));
         }
         self.total_issued += chunk;
         mv.issued += chunk;
@@ -1195,7 +1275,8 @@ impl Calibrator {
     fn next_back(&mut self, now: Instant) -> CalAction {
         match self.back.pop_front() {
             Some((axis, sign, dur)) => {
-                let from = self.recent.back().map_or(Vec2::default(), |(_, p)| *p);
+                let last = self.recent.back().map_or(Vec2::default(), |(_, p)| *p);
+                let from = self.median(now, Duration::from_millis(500)).unwrap_or(last);
                 self.begin(now, axis, sign, dur, from, true)
             }
             None => self.finish(now),
@@ -1207,6 +1288,11 @@ impl Calibrator {
         self.phase = Phase::Init;
         self.residual = match (self.start_pos, self.median(now, self.settle_time)) { (Some(s), Some(e)) if self.returning => Some((e - s).len()), _ => None };
         if let Some(msg) = self.abort.take() {
+            if let Some((axis, moved)) = self.abort_small.take() {
+                let (retry, no_retry) = self.plan_retry(moved.max(self.motion.iter().flatten().map(|m| m.len()).fold(0.0, f64::max)));
+                if let Some((secs, predicted, prev)) = retry { return self.retry(CalRetryReason::TooLittle, secs, predicted, prev); }
+                self.failure = Some(CalFailure::TooLittle { axis: axis + 1, moved_px: moved, attempts: self.attempt, cut: self.cut, no_retry });
+            }
             let tail = match self.residual { Some(r) => format!(" The target was moved back to within {r:.0} px of where it started."), None => String::new() };
             return CalAction::Failed(format!("{msg}{tail}"));
         }
@@ -1214,6 +1300,10 @@ impl Calibrator {
             if let Some(f) = residual_fraction(self.motion, r).filter(|f| *f > CAL_MAX_RESIDUAL_FRACTION) {
                 self.result = None;
                 let moved = self.motion[0].unwrap().len().min(self.motion[1].unwrap().len());
+                let biggest = self.motion[0].unwrap().len().max(self.motion[1].unwrap().len());
+                let (retry, no_retry) = self.plan_retry(biggest);
+                if let Some((secs, predicted, prev)) = retry { return self.retry(CalRetryReason::Residual, secs, predicted, prev); }
+                self.failure = Some(CalFailure::Residual { moved_px: moved, back_px: r, percent: f * 100.0, limit_percent: CAL_MAX_RESIDUAL_FRACTION * 100.0, attempts: self.attempt, no_retry, moved: self.moved_lens(), recovered: self.recovered });
                 return CalAction::Failed(format!("the picture was not steady enough while calibrating (the target came back {r:.0} px from where it started after moving {moved:.0} px, {:.0} percent; up to {:.0} percent is accepted): {}", f * 100.0, CAL_MAX_RESIDUAL_FRACTION * 100.0, if self.moon { "calibrate again in steadier air, with the tracker on a crater (Anchor, near the middle of the picture) instead of the Moon's edge, whose fit moves with the seeing and with what little of the edge is in view. The calibration in use was kept" } else { "calibrate again in steadier light, with more of the Sun's edge in view. The calibration in use was kept" }));
             }
         }
@@ -1221,6 +1311,55 @@ impl Calibrator {
             Some(c) => CalAction::Done(c),
             None => CalAction::Failed("calibration ended without a result".into()),
         }
+    }
+
+    /// Decides whether the calibration is repeated with a longer move: twice the time of the attempt just made, then four times, never more
+    /// than `max_retries`, never after a move was cut short at the frame edge, and never where the picture already moved as far as
+    /// `move_limit_px` allows (the displacement is proportional to the time, so the biggest move measured says what a longer one would do;
+    /// the optics' prediction is not trusted here, the measurement is). Returns the next move time and its predicted displacement, or the reason not to.
+    fn plan_retry(&self, biggest_px: f64) -> (Option<(Duration, f64, f64)>, Option<CalNoRetry>) {
+        if self.max_retries == 0 || self.attempt > self.max_retries { return (None, None); }
+        if self.cut { return (None, Some(CalNoRetry::CutShort)); }
+        let Some(limit) = self.field.filter(|f| f.min_dim() > 0.0).map(|f| move_limit_px(&f)) else { return (None, None) };
+        let want: f64 = 2.0;
+        // the displacement a longer move would give, from what this one gave; the factor is cut to stay inside the limit
+        let factor = if biggest_px > 0.5 { want.min(limit / biggest_px) } else { want };
+        if factor < 1.25 { return (None, Some(CalNoRetry::NoRoom { moved_px: biggest_px, limit_px: limit })); }
+        let secs = self.move_time.mul_f64(factor);
+        (Some((secs, biggest_px * factor, biggest_px)), None)
+    }
+
+    /// Starts the whole calibration over with the move time `secs` (the target is back from the last attempt; the mount is stopped).
+    fn moved_lens(&self) -> [f64; 2] {
+        [self.motion[0].map_or(0.0, |m| m.len()), self.motion[1].map_or(0.0, |m| m.len())]
+    }
+
+    fn retry(&mut self, reason: CalRetryReason, secs: Duration, predicted_px: f64, previous_moved_px: f64) -> CalAction {
+        let (moved, recovered) = (self.moved_lens(), self.recovered);
+        self.attempt += 1;
+        self.move_time = secs;
+        self.predicted_px = Some(predicted_px);
+        self.phase = Phase::Init;
+        self.recent.clear();
+        self.init_since = None;
+        self.motion = [None; 2];
+        self.started = None;
+        self.last_step = None;
+        self.start_pos = None;
+        self.executed = [Duration::ZERO; 2];
+        self.total_issued = Duration::ZERO;
+        self.edge_hits = 0;
+        self.cut = false;
+        self.result = None;
+        self.abort = None;
+        self.abort_small = None;
+        self.recovered = [None; 2];
+        self.back.clear();
+        self.returning = false;
+        self.residual = None;
+        self.pulse = None;
+        self.events.push(CalEvent::Retry { attempt: self.attempt, of: self.max_retries + 1, secs: secs.as_secs_f64(), predicted_px, previous_moved_px, reason, moved, recovered });
+        CalAction::None
     }
 
     pub fn step(&mut self, now: Instant, pos: Vec2) -> CalAction {
@@ -1290,6 +1429,8 @@ impl Calibrator {
                 }
                 self.pulse = None;
                 if mv.ret {
+                    let end = self.median(now, wait.max(Duration::from_millis(500))).unwrap_or(pos);
+                    self.recovered[mv.axis] = Some((end - mv.from).len());
                     return self.next_back(now);
                 }
                 let axis = mv.axis;
@@ -1298,6 +1439,7 @@ impl Calibrator {
                 self.executed[axis] = executed;
                 if d.len() < self.min_move_px {
                     let why = if self.cut { "the field is too tight for the default move: the target came near the edge of the frame before the image had moved enough to measure" } else { "is sky tracking on and the guide rate adequate?" };
+                    self.abort_small = Some((axis, d.len()));
                     return self.abort_with(now, format!("image moved only {:.1}px on axis {} ({why})", d.len(), axis + 1));
                 }
                 self.motion[axis] = Some(d);
@@ -1337,11 +1479,22 @@ mod tests {
 
     /// Fake world: the true image position integrates drift + commanded guide motion in 100 ms steps;
     /// measurements add seeing jitter (deterministic pseudo-random, uniform within +-`jitter` px).
-    struct World { t0: Instant, now: Instant, pos: Vec2, cmd: GuideCommand, cmd_age: f64, drift: Vec2, jitter: f64, rng: u64, axes: Option<(Vec2, Vec2)>, wander: Option<(Vec2, f64, f64)>, pulse_limit: Option<f64>, pps: f64, dec_fault: Option<(f64, f64)>, sec_run: f64, sec_nom: f64, tail: Option<(f64, f64)>, tail_vel: Vec2, tail_left: f64 }
+    struct World { t0: Instant, now: Instant, pos: Vec2, cmd: GuideCommand, cmd_age: f64, drift: Vec2, jitter: f64, rng: u64, axes: Option<(Vec2, Vec2)>, wander: Option<(Vec2, f64, f64)>, pulse_limit: Option<f64>, pps: f64, dec_fault: Option<(f64, f64)>, sec_run: f64, sec_nom: f64, tail: Option<(f64, f64)>, tail_vel: Vec2, tail_left: f64, backlash: f64, backlash_axis: Option<usize>, dir_last: [f64; 2], slack: [f64; 2] }
     impl World {
         fn new(drift: Vec2, jitter: f64) -> World {
             let t = Instant::now();
-            World { t0: t, now: t, pos: Vec2::new(640.0, 480.0), cmd: GuideCommand::STOP, cmd_age: 0.0, drift, jitter, rng: 0x2545F4914F6CDD1D, axes: None, wander: None, pulse_limit: None, pps: PX_PER_SIDEREAL, dec_fault: None, sec_run: 0.0, sec_nom: 0.0, tail: None, tail_vel: Vec2::default(), tail_left: 0.0 }
+            World { t0: t, now: t, pos: Vec2::new(640.0, 480.0), cmd: GuideCommand::STOP, cmd_age: 0.0, drift, jitter, rng: 0x2545F4914F6CDD1D, axes: None, wander: None, pulse_limit: None, pps: PX_PER_SIDEREAL, dec_fault: None, sec_run: 0.0, sec_nom: 0.0, tail: None, tail_vel: Vec2::default(), tail_left: 0.0, backlash: 0.0, backlash_axis: None, dir_last: [0.0; 2], slack: [0.0; 2] }
+        }
+        /// A mount with backlash: the first `backlash` px of a move that reverses the last direction of an axis are lost (the first move is not).
+        fn through_backlash(&mut self, i: usize, v: f64) -> f64 {
+            if self.backlash <= 0.0 || v == 0.0 || self.backlash_axis.is_some_and(|a| a != i) { return v; }
+            let s = v.signum();
+            if self.dir_last[i] != 0.0 && s != self.dir_last[i] { self.slack[i] = self.backlash; }
+            self.dir_last[i] = s;
+            let mv = v.abs() * self.pps * 0.1;
+            let eaten = self.slack[i].min(mv);
+            self.slack[i] -= eaten;
+            v * (mv - eaten) / mv
         }
         fn noise(&mut self) -> f64 {
             self.rng ^= self.rng << 13; self.rng ^= self.rng >> 7; self.rng ^= self.rng << 17;
@@ -1362,7 +1515,8 @@ mod tests {
                 let w = std::f64::consts::TAU / period;
                 self.pos = self.pos + dir * (amp * w * (w * self.elapsed()).cos() * 0.1);
             }
-            self.pos = self.pos + (self.drift + p * (c.primary * self.pps) + q * (c.secondary * self.pps)) * 0.1;
+            let (cp, cs) = (self.through_backlash(0, c.primary), self.through_backlash(1, c.secondary));
+            self.pos = self.pos + (self.drift + p * (cp * self.pps) + q * (cs * self.pps)) * 0.1;
             if self.tail_left > 0.0 { self.pos = self.pos + self.tail_vel * 0.1; self.tail_left -= 0.1; }
             // a mount whose declination pulse motion keeps arriving after the pulse: `fraction` of it again, spread over the next `secs`
             if let Some((fraction, secs)) = self.tail {
@@ -2153,7 +2307,7 @@ mod tests {
     /// calibrator (for its report and events) and the smallest distance of a measured position from the top or left edge.
     fn calibrate_with(w: &mut World, mut c: Calibrator) -> (Result<Calibration, String>, Calibrator, f64) {
         let mut worst_edge = f64::MAX;
-        for _ in 0..3000 {
+        for _ in 0..8000 {
             let m = w.measured();
             worst_edge = worst_edge.min(m.x.min(m.y));
             match c.step(w.now, m) {
@@ -2397,6 +2551,176 @@ mod tests {
         while k < 40 { a = c.step(t + Duration::from_millis(100 * k), p); if matches!(a, CalAction::Guide(_)) { break; } k += 1; }
         assert!(matches!(a, CalAction::Guide(_)));
         assert!(matches!(c.step(t + Duration::from_millis(100 * k + 9000), p), CalAction::Failed(_)));
+    }
+
+    // ---- a calibration that moved too little is repeated once or twice with a longer move (the Moon session of 2026-12-18)
+
+    fn wide_field() -> CalField {
+        CalField { width: 1280.0, height: 960.0, radius: None, px_per_sec_1x: None, edge_margin: 0.0 }
+    }
+
+    /// A mount that moves the picture 80 px per 4 s move and loses 35 px of each axis on the way back (backlash): the first attempt came
+    /// back about 62 percent of the smaller move from where it began and failed, as five Moon calibrations did. Twice the move passes.
+    fn backlash_world() -> World {
+        let mut w = World::new(Vec2::default(), 0.5);
+        w.pps = 40.0;
+        w.backlash = 35.0;
+        w
+    }
+
+    #[test]
+    fn a_small_move_that_failed_is_tried_again_with_twice_the_time_and_passes() {
+        // without the retry it fails, as it did
+        let (cal, c, _) = calibrate_with(&mut backlash_world(), { let mut c = Calibrator::for_field(wide_field()); c.max_retries = 0; c });
+        let why = cal.expect_err("it should have failed with no retry");
+        assert!(why.contains("not steady enough"), "{why}");
+        assert!(matches!(c.failure(), Some(CalFailure::Residual { attempts: 1, no_retry: None, .. })), "{:?}", c.failure());
+        // with it: the second attempt, a move twice as long, is accepted
+        let mut w = backlash_world();
+        let (cal, mut c, _) = calibrate_with(&mut w, Calibrator::for_field(wide_field()));
+        let cal = cal.expect("the second attempt should have passed");
+        assert_eq!(c.attempt(), 2);
+        let ev = c.take_events();
+        let retries: Vec<_> = ev.iter().filter(|e| matches!(e, CalEvent::Retry { .. })).collect();
+        assert_eq!(retries.len(), 1, "{ev:?}");
+        match retries[0] {
+            CalEvent::Retry { attempt, secs, predicted_px, reason, .. } => {
+                assert_eq!(*attempt, 2);
+                assert!((secs - 8.0).abs() < 1e-9, "{secs}");
+                assert!(*predicted_px > 100.0 && *predicted_px <= move_limit_px(&wide_field()), "{predicted_px}");
+                assert_eq!(*reason, CalRetryReason::Residual);
+            }
+            _ => unreachable!(),
+        }
+        let rep = c.report();
+        assert!(rep.secs.iter().all(|s| (s - 8.0).abs() < 1e-9), "{rep:?}");
+        assert!(rep.residual_fraction.unwrap() < CAL_MAX_RESIDUAL_FRACTION, "{rep:?}");
+        assert!(cal.rate[0] > 0.0 && cal.rate[1] > 0.0);
+    }
+
+    #[test]
+    fn a_calibration_is_repeated_twice_at_most_with_twice_then_four_times_the_move() {
+        // the sky runs away at 1.2 px/s: no move size cures that, so it tries 4 s, 8 s, 16 s and gives up with all three counted
+        let mut w = World::new(Vec2::new(1.2, 0.0), 0.5);
+        w.pps = 20.0;
+        let field = CalField { width: 6000.0, height: 4000.0, radius: None, px_per_sec_1x: None, edge_margin: 0.0 };
+        let mut c = Calibrator::for_field(field);
+        let mut secs = vec![];
+        let mut result = None;
+        let mut lens: Vec<f64> = vec![];
+        for _ in 0..12000 {
+            let m = w.measured();
+            let a = c.step(w.now, m);
+            for e in c.take_events() { if let CalEvent::Retry { secs: s, .. } = e { secs.push(s); } }
+            match a {
+                CalAction::Guide(g) => { if let Some(d) = c.pulse_for() { lens.push(d.as_secs_f64()); } w.issue_for(g, c.pulse_for()) }
+                CalAction::Failed(e) => { result = Some(e); break; }
+                CalAction::Done(_) => panic!("accepted"),
+                CalAction::None => {}
+            }
+            w.tick();
+        }
+        assert!(result.expect("it never gave up").contains("not steady enough"));
+        assert_eq!(secs, vec![8.0, 16.0]);
+        assert!(lens.iter().all(|l| *l <= MAX_PULSE_CHUNK.as_secs_f64() + 1e-9), "a pulse over the 2.5 s chunk: {lens:?}");
+        assert!(matches!(c.failure(), Some(CalFailure::Residual { attempts: 3, no_retry: None, .. })), "{:?}", c.failure());
+    }
+
+    #[test]
+    fn no_retry_when_there_is_no_room_for_a_longer_move_or_the_move_was_cut_short() {
+        // the frame is small: a calibration may take the target 40 px at most and the first attempt already moved 80 (the limit floor is 40
+        // px); a longer move would go further than the limit, so the failure says there was no room
+        let small = CalField { width: 200.0, height: 200.0, radius: None, px_per_sec_1x: None, edge_margin: 0.0 };
+        assert_eq!(move_limit_px(&small), 40.0);
+        let mut w = backlash_world();
+        w.pos = Vec2::new(100.0, 100.0);
+        let (cal, mut c, _) = calibrate_with(&mut w, Calibrator::for_field(small));
+        assert!(cal.is_err());
+        assert!(matches!(c.failure(), Some(CalFailure::Residual { attempts: 1, no_retry: Some(CalNoRetry::NoRoom { limit_px, .. }), .. }) if limit_px == 40.0), "{:?}", c.failure());
+        assert!(c.take_events().iter().all(|e| !matches!(e, CalEvent::Retry { .. })));
+        // a move stopped at the frame edge is not repeated longer
+        let (p, q) = axis_dirs();
+        let field = CalField { width: 100.0, height: 100.0, radius: Some(10.0), px_per_sec_1x: None, edge_margin: 40.0 };
+        let mut w = World::new(Vec2::default(), 0.0);
+        w.axes = Some((p * 0.4, q * 0.4));
+        w.pos = Vec2::new(70.0, 50.0);
+        let (cal, mut c, _) = calibrate_with(&mut w, Calibrator::for_field(field));
+        assert!(cal.is_err());
+        assert!(c.take_events().iter().all(|e| !matches!(e, CalEvent::Retry { .. })));
+        assert_eq!(c.attempt(), 1);
+        assert!(matches!(c.failure(), Some(CalFailure::TooLittle { cut: true, no_retry: Some(CalNoRetry::CutShort), .. })), "{:?}", c.failure());
+        // a calibrator that is not told to retry (no field, or max_retries 0) never does
+        let mut c = Calibrator::new();
+        c.max_retries = 2;
+        let (cal, c, _) = calibrate_with(&mut backlash_world(), c);
+        assert!(cal.is_err() && c.attempt() == 1, "no field, so no limit to keep inside, so no retry");
+    }
+
+    #[test]
+    fn a_second_axis_with_play_comes_back_short_and_a_longer_move_passes() {
+        // the Moon session of 2026-12-18 with the anchor on a crater: axis 2 moved 48 px and its equal and opposite return recovered only 24 (play of
+        // a fixed few arcseconds in its gears, about 24 px at the 0.33 arcsec per pixel of that setup). On a 3008 px frame a calibration may go 400 px, so 2x is allowed.
+        let field = CalField { width: 3008.0, height: 2000.0, radius: Some(2249.0), px_per_sec_1x: None, edge_margin: 0.0 };
+        assert!(move_limit_px(&field) >= 400.0);
+        let make = || { let mut w = World::new(Vec2::default(), 0.5); w.pps = 25.0; w.backlash = 28.0; w.backlash_axis = Some(1); w.pos = Vec2::new(1500.0, 1000.0); w };
+        let mut one = Calibrator::for_field(field);
+        one.max_retries = 0;
+        let (cal, c, _) = calibrate_with(&mut make(), one);
+        assert!(cal.is_err());
+        let rep = c.report();
+        assert!(rep.moved_px[1] > 45.0 && rep.moved_px[1] < 55.0, "{rep:?}");
+        assert!(rep.recovered_px[0].unwrap() > 0.85 * rep.moved_px[0], "axis 1 came back whole: {rep:?}");
+        assert!(rep.recovered_px[1].unwrap() < 0.6 * rep.moved_px[1], "axis 2 came back short: {rep:?}");
+        match c.failure() {
+            Some(CalFailure::Residual { moved, recovered, .. }) => assert!(recovered[1].unwrap() < 0.6 * moved[1]),
+            f => panic!("{f:?}"),
+        }
+        let (cal, mut c, _) = calibrate_with(&mut make(), Calibrator::for_field(field));
+        cal.expect("twice the move should have passed");
+        assert!(c.take_events().iter().any(|e| matches!(e, CalEvent::Retry { attempt: 2, recovered, .. } if recovered[1].unwrap() < 0.6 * 50.0)));
+    }
+
+    #[test]
+    fn a_picture_that_barely_moves_is_tried_again_with_a_longer_move() {
+        // 5 px per move is under min_move_px (5.0) by a hair on axis 1: the second attempt, twice as long, measures it
+        let mut w = World::new(Vec2::default(), 0.2);
+        w.pps = 2.4; // 4 s at 0.5x: 4.8 px
+        let (cal, mut c, _) = calibrate_with(&mut w, Calibrator::for_field(wide_field()));
+        cal.expect("the longer move should have been measurable");
+        let ev = c.take_events();
+        assert!(ev.iter().any(|e| matches!(e, CalEvent::Retry { reason: CalRetryReason::TooLittle, attempt: 2, .. })), "{ev:?}");
+    }
+
+    #[test]
+    fn a_sun_calibration_is_unchanged_on_the_first_attempt() {
+        // the same world with the retry on (a field) and off: the pulses, the report and the calibration match exactly, and nothing is retried
+        let run = |retries: u8| {
+            let mut w = World::new(TRACKING_DRIFT, 0.5);
+            let sun = CalField { width: 1936.0, height: 1096.0, radius: Some(420.0), px_per_sec_1x: Some(14.0), edge_margin: 0.0 };
+            let mut c = Calibrator::for_field(sun);
+            c.max_retries = retries;
+            let mut sent = vec![];
+            let mut done = None;
+            for _ in 0..3000 {
+                let m = w.measured();
+                match c.step(w.now, m) {
+                    CalAction::Guide(g) => { sent.push(format!("{:?} {:?}", g, c.pulse_for())); w.issue_for(g, c.pulse_for()); }
+                    CalAction::Done(cal) => { done = Some(cal); break; }
+                    CalAction::Failed(e) => panic!("{e}"),
+                    CalAction::None => {}
+                }
+                w.tick();
+            }
+            let retried = c.take_events().iter().any(|e| matches!(e, CalEvent::Retry { .. }));
+            (sent, format!("{:?}", done.expect("done")), format!("{:?}", c.report()), retried, c.attempt())
+        };
+        let (a, b) = (run(0), run(CAL_MAX_RETRIES));
+        assert_eq!(a, b);
+        assert!(!b.3);
+        assert_eq!(b.4, 1);
+        // out on axis 1 then 2, back on axis 2 then 1: 2.5 s and 1.5 s pulses of the 4 s move at 0.5x, each ended by a stop
+        assert_eq!(b.0.len(), 12, "{:?}", b.0);
+        assert!(b.0[0].ends_with("Some(2.5s)") && b.0[1].ends_with("Some(1.5s)") && b.0[2].ends_with("None"), "{:?}", b.0);
     }
 
     #[test]

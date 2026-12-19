@@ -177,7 +177,7 @@ test.describe('P2c: failures say what to do', () => {
     // the bar says it in full when opened, and its closed form wraps (two lines) instead of cutting after a few words
     const bar = page.locator('.sbar-btn')
     await bar.click()
-    await expect(page.locator('.sbar-pop')).toContainText('Check that the Sun is in view and the mount is tracking, then Calibrate again.')
+    await expect(page.locator('.sbar-pop')).toContainText('Check that the target is in view and the mount is tracking, then Calibrate again.')
     const pop = (await page.locator('.sbar-pop').boundingBox())!
     expect(pop.width).toBeGreaterThan(300)
   })

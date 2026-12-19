@@ -15,5 +15,5 @@ pub mod lunar;
 pub mod solar;
 pub mod tracker;
 
-pub use guiding::{plan_move, move_limit_px, CalAction, CalEvent, CalField, CalReport, Calibration, Calibrator, DeadReckoning, DriftModel, GuideBoost, GuideCommand, GuideParams, Guider};
+pub use guiding::{plan_move, move_limit_px, CalAction, CalEvent, CalFailure, CalNoRetry, CalRetryReason, CalField, CalReport, Calibration, Calibrator, DeadReckoning, DriftModel, GuideBoost, GuideCommand, GuideParams, Guider};
 pub use tracker::{fit_limb_auto, limb_fits, whole_disc_radius, locate_planet, locate_sun, LimbFit, Position, SunLocation, TrackError, Tracker};
