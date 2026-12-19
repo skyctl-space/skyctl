@@ -22,6 +22,16 @@ One module (`web/src/shell/sizeClass.ts`) reads them; a panel writes no media qu
 
 The cap counts open panels, not strips. Five on a landscape tablet is the owner's decision of 2026-12-17, as `DN-B-Tiered-Main` draws.
 
+## The sky map's minimums (2026-12-19)
+
+From [sky-map.md](sky-map.md); the workspace is the width right of the rail (1108 on the iPad landscape, 1368 on the laptop).
+
+| Placement | Tablet landscape | Tablet portrait | Laptop | Phone |
+|---|---|---|---|---|
+| Plan, Frame (`ds.framing`) | 560 x 420 | the full width, the column under it (at least 60 percent of the height) | 560 x 420 | the screen, read only |
+| Sequence (`ds.framing`, layout A) | at least **60 percent of the workspace's width** (665 px) x 420: the right column 300 to 420 px, 384 by default | as Plan | at least 60 percent (821 px): the column 300 to 520 px, 372 by default | not shown |
+| Sky sheet (solar) | the whole screen | the whole screen | the whole screen | the whole screen |
+
 ## Density tokens (option B)
 
 Set only in `web/src/shell/shell.css`, chosen by `data-density`. Density never changes what is on screen. Text is **12 px at least** everywhere.
