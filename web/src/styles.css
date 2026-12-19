@@ -2241,3 +2241,4 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 @media (min-width: 700px) and (min-height: 521px) { .vitals { grid-template-rows: 36px; } .vitals .vt { height: 36px; } }
 /* the page's own .warn (a warning paragraph: a .6rem margin, a size) must not reach a cell that has the tone class .warn: it pushed the Flip cell down */
 .vitals .vt { margin: 0; font-size: inherit; }
+@media (max-width: 340px) { .vitals .vt { column-gap: 1px; padding-left: 0; padding-right: 0; } .vitals .vl { font-size: 10px; letter-spacing: -.01em; } }
