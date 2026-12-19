@@ -2563,7 +2563,7 @@
   "srv.notice.direct_writes_are_switched_on_but": "Les écritures directes sont activées mais ce disque ne les permet pas ({p}) : enregistrement de la manière normale, par le cache de pages.",
   "srv.notice.dry_run_the_computer_would_be": "Simulation : l'ordinateur serait éteint maintenant (la batterie est presque vide).",
   "srv.notice.dry_run_the_pi_would_be": "Simulation : le Pi serait éteint maintenant.",
-  "srv.notice.tracking_stopped_for_goto": "Suivi arrêté ({name}) : aller à {target}.",
+  "srv.notice.tracking_stopped_for_goto": "Suivi arrêté ({name}) : aller à {target}.",
   "srv.notice.guiding_stopped_after_repeated_divergences": "Le guidage s'est arrêté : l'erreur a continué de grandir après les corrections {count} fois en {minutes} minutes, donc la monture ne bouge pas comme le dit la calibration (un retournement du pied, ou une calibration faite sur une mauvaise mesure). Calibrez à nouveau, puis maintenez la position.",
   "srv.notice.flip_jump_learned": "Retournement au méridien : on a appris de combien cette monture saute entre les deux côtés ({dra} degrés en ascension droite, {ddec} en déclinaison) : le prochain retournement vise avec cette valeur.",
   "srv.notice.flip_aborted": "Le retournement au méridien a été abandonné : plus rien ne bouge, et il ne recommence pas pour ce passage.",
