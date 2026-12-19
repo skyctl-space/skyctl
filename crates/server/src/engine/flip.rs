@@ -906,7 +906,7 @@ impl Engine {
         use crate::calstore::Side;
         let Some(cur) = self.pointing_side() else { return (base, None) };
         let new = match cur { Side::East => Side::West, Side::West => Side::East };
-        match self.pointing.store.offset_for(new, now_unix as i64) {
+        match self.pointing.store.offset_for(new, chrono::Utc::now().timestamp()) { // the age of what was learned is the real clock's
             Some(u) => {
                 self.pointing.used = Some(u);
                 (crate::pointing::apply(truth_now, u.dra_deg, u.ddec_deg), Some(u))
@@ -1103,7 +1103,7 @@ impl Engine {
         let now_off = crate::pointing::measure((ra, dec), truth);
         let shift = (now_off.0 - jl.pre_offset.0, now_off.1 - jl.pre_offset.1);
         let obs = crate::flipjump::Jump::observed(jl.from, shift);
-        match crate::flipjump::Jump::learn(self.flip.jump, obs, unix as i64) {
+        match crate::flipjump::Jump::learn(self.flip.jump, obs, chrono::Utc::now().timestamp()) {
             Some(j) => {
                 crate::flipjump::save(self.storage.config_file(), &key, &j);
                 self.flip.jump = Some(j);
