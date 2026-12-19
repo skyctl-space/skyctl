@@ -265,3 +265,29 @@ async fn pictures_after_a_go_to_carry_the_target_and_the_stacking_cards() {
     let h = String::from_utf8_lossy(&std::fs::read(first).unwrap()[..2880]).to_string();
     assert!(h.contains("OBJECT  = 'Test point'") && h.contains("IMAGETYP= 'Light Frame'"), "{h}");
 }
+
+/// A Go to to something that is not the tracked body ends the picture tracker with a notice; the mount's own tracking is left alone. A Go to the
+/// same body leaves the tracker as it is.
+#[tokio::test]
+async fn a_go_to_elsewhere_stops_the_tracker_and_the_same_body_keeps_it() {
+    let s = started("goto-stops-tracker", 11.0).await;
+    s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim_cooled".into() }).await;
+    s.first_picture().await;
+    s.ok(Command::StartTracking { mode: "sun_disc".into(), x: None, y: None, radius: None }).await;
+    s.until(20.0, "the tracker runs", |st| st.tracking.is_some()).await;
+    let stops = |s: &Scn| s.mount.entries().iter().filter(|e| e.as_str() == "set_tracking false").count();
+    let before = stops(&s);
+    // the same body: the tracker stays
+    s.ok(Command::MountGotoSky(Box::new(req(GotoWhat::Body("sun".into()))))).await;
+    assert!(s.h.status.borrow().tracking.is_some(), "going to the Sun keeps the Sun's tracker");
+    assert!(s.h.status.borrow().notices.iter().all(|n| n.key.as_deref() != Some("notice.tracking_stopped_for_goto")));
+    s.until(40.0, "the Go to is done", |st| st.goto.is_none()).await;
+    // elsewhere: the tracker and guiding end, with a notice
+    s.ok(Command::MountGotoSky(Box::new(req(point(point_from_sun(40.0)))))).await;
+    s.until(10.0, "the tracker is off", |st| st.tracking.is_none() && st.guiding.state == "off").await;
+    let notice = s.h.status.borrow().notices.iter().find(|n| n.key.as_deref() == Some("notice.tracking_stopped_for_goto")).cloned();
+    assert!(notice.is_some_and(|n| n.text.contains("Tracking of the Sun stopped") && n.text.contains("Test point")), "the notice names both");
+    assert_eq!(stops(&s), before, "the mount's own tracking was not switched off by us");
+    s.until(40.0, "the Go to is done", |st| st.goto.is_none()).await;
+    s.discard();
+}

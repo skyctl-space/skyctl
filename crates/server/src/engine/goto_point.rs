@@ -220,6 +220,7 @@ impl Engine {
         }
         self.limits_guard(j.ra, j.dec, j.now)?;
         self.stop_guiding_quietly();
+        self.stop_tracker_for_goto(None, name.as_deref());
         let ((ra, dec), pointing_used) = self.with_pointing_offset((j.ra, j.dec), j.now);
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: j.now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
         let mut m = self.mnt.mount.port().ok_or("no mount connected")?;

@@ -4154,6 +4154,7 @@
   "srv.notice.flip_needs_you": "Meridian flip: it needs you ({reason}). The recording is paused and guiding is off. Open the flip card to resume, search again, keep waiting or abort.",
   "srv.notice.flip_offset_learned": "Meridian flip: learned the offset of this side: the next Go to uses it.",
   "srv.notice.goto_interrupted_rate_not_set": "SkyCtl restarted during a Go to. Nothing was sent to the mount: the move finishes by itself, and the tracking rate for the new target was not set. Check the rate on the Aim tab, or do the Go to again.",
+  "srv.notice.tracking_stopped_for_goto": "Tracking of {name_the} stopped: Go to {target}.",
   "srv.notice.guiding_stopped_after_repeated_divergences": "Guiding stopped: the error kept growing after the corrections {count} times within {minutes} minutes, so the mount is not moving the way the calibration says (a pier flip, or a calibration made on a bad measurement). Calibrate again, then press Start guiding.",
   "srv.notice.interrupted_run_master": "The {what} run was stopped after {n} frames: a master {what} was made from them (marked as interrupted).",
   "srv.notice.interrupted_run_master_frames_deleted": "The {what} run was stopped after {n} frames: a master {what} was made from them (marked as interrupted), and the individual frames were deleted.",

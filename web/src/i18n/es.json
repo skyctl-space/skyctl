@@ -2558,6 +2558,7 @@
   "srv.notice.direct_writes_are_switched_on_but": "La escritura directa está activada pero esta unidad no la permite ({p}): se graba de la forma normal, a través de la caché de páginas.",
   "srv.notice.dry_run_the_computer_would_be": "Simulacro: el equipo se apagaría ahora (la batería está casi vacía).",
   "srv.notice.dry_run_the_pi_would_be": "Simulacro: el Pi se apagaría ahora.",
+  "srv.notice.tracking_stopped_for_goto": "Seguimiento detenido ({name}): Ir a {target}.",
   "srv.notice.guiding_stopped_after_repeated_divergences": "El guiado se ha detenido: el error siguió creciendo tras las correcciones {count} veces en {minutes} minutos, así que la montura no se mueve como indica la calibración (un cambio de lado del pie o una calibración hecha con una mala medida). Calibra de nuevo y luego mantén la posición.",
   "srv.notice.flip_jump_learned": "Giro de meridiano: se aprendió cuánto salta esta montura entre los dos lados ({dra} grados en ascensión recta, {ddec} en declinación): el próximo giro apunta con ello.",
   "srv.notice.flip_aborted": "El giro de meridiano se abortó: nada se mueve ya y no vuelve a empezar en este paso.",

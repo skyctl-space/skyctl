@@ -27,6 +27,24 @@ pub(super) const GOTO_MAX_RESENDS: u8 = 2;
 pub(super) const GOTO_RESIDUAL_LIMIT_ARCSEC: f64 = 7200.0;
 
 impl Engine {
+    /// A Go to to something that is not the body the tracker follows ends that tracking (and guiding) now, with a notice: the picture will not
+    /// hold it, and a tracker left "lost" kept the Still button away. `body`: the id of a Sun, Moon or planet target; `None`: a point, with its name.
+    /// The mount's own tracking is not touched. Going to the same body keeps the tracker. A meridian flip does not come through here.
+    pub(super) fn stop_tracker_for_goto(&mut self, body: Option<&str>, point_name: Option<&str>) {
+        if self.sun.tracker.is_none() { return; }
+        let followed: Option<String> = match self.profile {
+            Profile::SunWhite | Profile::SunHa => Some("sun".into()),
+            Profile::Moon => Some("moon".into()),
+            Profile::Planet => self.goto.planet_target.map(|b| b.id().to_string()),
+            Profile::Other => None,
+        };
+        if body.is_some() && body == followed.as_deref() { return; }
+        self.cmd_stop_tracking().ok();
+        let tracked = crate::msg::term_word(followed.as_deref().unwrap_or("target"));
+        let target = body.map(crate::msg::term_word).unwrap_or_else(|| point_name.unwrap_or("the target").to_string());
+        self.notice_key("info", "notice.tracking_stopped_for_goto", &[("name", tracked), ("target", target)]);
+    }
+
     /// Follows a GoTo: once the mount has slewed and stopped, switch solar tracking on (the point of "Go to Sun").
     pub(super) fn step_goto(&mut self) {
         let (started, moved, rate, target) = match self.goto.state.as_mut() {
