@@ -103,6 +103,31 @@ test.describe('Sky sheet: Go to', () => {
     expect(sent.filter((b) => b.confirm)).toEqual([])
   })
 
+  test('a question left alone closes after 30 s with the reason and Ask again; a hidden page does not burn the time; nothing is sent', async ({ page }) => {
+    const sent = await mockGoto(page, () => ({ status: 200, body: { ...ok, kind: 'leave' } }))
+    await page.addInitScript(() => { (window as any).__hid = false; Object.defineProperty(document, 'hidden', { configurable: true, get: () => (window as any).__hid }) }) // eslint-disable-line @typescript-eslint/no-explicit-any
+    await page.clock.install()
+    await openCard(page)
+    await page.getByTestId('sky-goto').click()
+    await expect(page.getByTestId('sky-ask-head')).toHaveText('Go to M 33? Tracking stops.')
+    await expect(page.getByTestId('sky-ask-safe')).toBeVisible()
+    await expect(page.getByTestId('sky-ask-confirm')).toHaveText('Go to M 33')
+    await expect(page.getByTestId('sky-ask-confirm')).not.toHaveClass(/danger/)
+    await page.evaluate(() => { (window as any).__hid = true }) // eslint-disable-line @typescript-eslint/no-explicit-any
+    await page.clock.runFor(70_000)
+    await expect(page.getByTestId('sky-ask-confirm')).toBeVisible()
+    await page.evaluate(() => { (window as any).__hid = false }) // eslint-disable-line @typescript-eslint/no-explicit-any
+    await page.clock.runFor(22_000)
+    await expect(page.getByTestId('sky-ask-ready')).toContainText('closes in')
+    await page.clock.runFor(10_000)
+    const gone = page.getByTestId('sky-ask-timeout')
+    await expect(gone).toContainText('Go to M 33 was not started: the question closed after 30 s without an answer. Nothing was sent to the mount.')
+    expect(sent.filter((b) => b.confirm)).toEqual([])
+    await page.getByTestId('sky-ask-again').click()
+    await expect(page.getByTestId('sky-ask-confirm')).toBeVisible()
+    await expect(gone).toHaveCount(0)
+  })
+
   test('an unusual move says so on its button and arms for longer, and an early tap sends nothing', async ({ page }) => {
     const sent = await mockGoto(page, () => ({ status: 200, body: { ...ok, kind: 'user' } }))
     await openCard(page)

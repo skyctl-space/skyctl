@@ -50,6 +50,7 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: 
   const [asking, setAsking] = useState(false) // the tick asked the server for a ticket
   const [expired, setExpired] = useState(false)
   const [left, setLeft] = useState(0)
+  const [idleLeft, setIdleLeft] = useState(Math.round(IDLE_CLOSE_MS / 1000))
   const [armed, setArmed] = useState(false)
   const [early, setEarly] = useState(0)
   const cancel = useRef<HTMLButtonElement>(null)
@@ -101,11 +102,19 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: 
     return () => window.clearInterval(h)
   }, [ticket])
 
-  // the box does not close while it is being read: 30 s without a touch, a scroll or a key, and not at all near the Sun (the ticket decides there)
+  // the box does not close while it is being read: 30 s without a touch, a scroll or a key, and not at all near the Sun (the ticket decides there).
+  // A page that is hidden (another window, another tab) does not burn the time: the count starts again when it is shown.
   useEffect(() => {
     if (phase.s !== 'ask' || sunKind) return
-    const h = window.setInterval(() => { if (Date.now() - touched.current > IDLE_CLOSE_MS) { reset(); setPhase({ s: 'timed_out' }) } }, 1000)
-    return () => window.clearInterval(h)
+    const onVis = () => { touched.current = Date.now() }
+    document.addEventListener('visibilitychange', onVis)
+    const h = window.setInterval(() => {
+      if (document.hidden) { touched.current = Date.now(); return }
+      const s = Math.ceil((IDLE_CLOSE_MS - (Date.now() - touched.current)) / 1000)
+      setIdleLeft(Math.max(s, 0))
+      if (s <= 0) { reset(); setPhase({ s: 'timed_out' }) }
+    }, 1000)
+    return () => { window.clearInterval(h); document.removeEventListener('visibilitychange', onVis); setIdleLeft(Math.round(IDLE_CLOSE_MS / 1000)) }
   }, [phase.s, sunKind, reset])
 
   const tickSun = async (on: boolean) => {
@@ -178,6 +187,7 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: 
       <div className="sky-foot asking" data-testid="sky-foot" role="alertdialog" aria-labelledby={labelled} aria-describedby="sky-ask-text" onPointerDown={touch} onKeyDown={touch} onScrollCapture={touch} onFocus={touch}>
         <div className="sky-ask-body" onScroll={touch} tabIndex={-1} ref={askRef}>
           <b id={labelled} className={sunKind ? 'sky-ask-head bad' : 'sky-ask-head'} data-testid="sky-ask-head">{head}</b>
+          {!refuse && <p className="hint-text sky-ask-safe" data-testid="sky-ask-safe">{t('sky.ask.nothing_moves')}</p>}
           <div id="sky-ask-text" data-testid="sky-ask-text">
             {/* near the Sun the heading already says how near and the warning says why: the server's refusal would only say both again */}
             {sunKind ? (
@@ -207,7 +217,7 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: 
             <p className="hint-text" role="status" data-testid="sky-ask-ticket">{ticket ? t('sky.ask.ticket_left', { seconds: left }) : expired ? t('sky.ask.ticket_expired') : asking ? t('sky.ask.asking') : t('sky.ask.tick_hint')}</p>
           </div>
         )}
-        <p className="hint-text sky-ready" role="status" key={early} data-testid="sky-ask-ready">{!refuse && !live && !sending && !(sunKind && !ticket) ? t('sky.ask.arming') : ''}</p>
+        <p className="hint-text sky-ready" role="status" key={early} data-testid="sky-ask-ready">{!refuse && !sunKind && idleLeft <= 10 ? t('sky.ask.closing', { seconds: idleLeft }) : !refuse && !live && !sending && !(sunKind && !ticket) ? t('sky.ask.arming') : ''}</p>
         <div className="sky-actions">
           {refuse && !sunKind ? (
             <>
@@ -218,7 +228,7 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: 
           ) : (
             <>
               <button type="button" className="wide sky-go" data-testid="sky-ask-cancel" onClick={reset} ref={cancel} disabled={false}>{t('sky.ask.cancel')}</button>
-              <button type="button" className={`danger wide sky-go-2 sky-confirm${live || sending ? '' : ' arming'}`} data-testid="sky-ask-confirm" data-armed={live ? '1' : '0'} aria-disabled={!live || sending ? 'true' : undefined}
+              <button type="button" className={`${sunKind || (vis != null && alt < vis.limit_deg) ? 'danger' : 'primary'} wide sky-go-2 sky-confirm${live || sending ? '' : ' arming'}`} data-testid="sky-ask-confirm" data-armed={live ? '1' : '0'} aria-disabled={!live || sending ? 'true' : undefined}
                 style={{ ['--arm-ms' as string]: `${unusual || sunKind ? ARM_MS_UNUSUAL : ARM_MS}ms` }}
                 onClick={() => { if (!live || sending) { if (!sending) early1(); return } void send() }}>
                 {sending ? t('sky.ask.asking') : btn}
@@ -239,7 +249,12 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: 
           <p>{phase.notFound ? (id.startsWith('user:') ? t('sky.notfound.user') : t('sky.notfound.text')) : phase.message || t('sky.ask.late_unknown')}</p>
         </div>
       )}
-      {phase.s === 'timed_out' && <p className="hint-text" role="status" data-testid="sky-ask-timeout">{t('sky.ask.timed_out', { name: nm })}</p>}
+      {phase.s === 'timed_out' && (
+        <div className="sky-note" role="status" data-testid="sky-ask-timeout">
+          <p className="hint-text">{t('sky.ask.timed_out', { name: nm, seconds: Math.round(IDLE_CLOSE_MS / 1000) })}</p>
+          <button type="button" data-testid="sky-ask-again" onClick={() => { void open() }}>{t('sky.ask.again')}</button>
+        </div>
+      )}
       <div className="sky-actions">
         {idleBtn}
         {why ? (
