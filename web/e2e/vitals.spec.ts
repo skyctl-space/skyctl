@@ -11,10 +11,10 @@ test('the vitals strip has five cells, a cell that does not apply says why, and 
   await expect(vitals).toBeVisible()
   await expect(vitals.locator('button')).toHaveCount(5)
   expect(await vitals.locator('button').evaluateAll((els) => els.map((e) => e.getAttribute('data-vital')))).toEqual(['guide', 'buffer', 'drops', 'free', 'flip'])
-  // it is fixed: docked to the bottom edge of the picture, inside it
+  // it is fixed: a row of its own right under the picture, never on it
   const live = (await page.locator('.live').boundingBox())!
   const v = (await vitals.boundingBox())!
-  expect(Math.abs(v.y + v.height - (live.y + live.height))).toBeLessThan(2)
+  expect(v.y).toBeGreaterThanOrEqual(live.y + live.height - 1) // below the picture (a picture that is narrower than its slot is centred in it, so there can be a gap)
   // no mount: Guide and Flip stay in place, greyed, and a tap says why
   await page.request.post('/api/mount/disconnect', { data: {} })
   const guide = vitals.locator('[data-vital="guide"]')
@@ -56,3 +56,39 @@ test('the strip under the picture is 58 px in every state and the picture keeps 
   await same('paused, reason open')
   await page.getByRole('button', { name: 'End recording' }).click()
 })
+
+// the picture of a square sensor is narrow: the vitals strip lies under it, across the whole picture column, and never on the picture
+for (const lang of ['en-US', 'fr-FR', 'es-ES']) {
+  test(`the vitals strip never covers the picture and its labels never overlap (${lang})`, async ({ page }) => {
+    test.slow()
+    await page.addInitScript((l) => { Object.defineProperty(navigator, 'language', { get: () => l }); Object.defineProperty(navigator, 'languages', { get: () => [l] }) }, lang)
+    await page.goto('/')
+    const vitals = page.getByTestId('vitals')
+    await expect(vitals).toBeVisible()
+    // one cell in the warning tone (the page's .warn paragraph rule once pushed it down by its margin)
+    await vitals.locator('[data-vital="flip"]').evaluate((e) => { e.classList.remove('off', 'info', 'ok'); e.classList.add('warn') })
+    for (const [w, h] of [[390, 844], [360, 740], [320, 640]]) {
+      await page.setViewportSize({ width: w, height: h })
+      await page.locator('.live-wrap').evaluate((e) => e.style.setProperty('--ar', '1')) // a square sensor: the narrowest picture
+      await expect.poll(async () => { const a = (await page.locator('.live').boundingBox())!; const b = (await vitals.boundingBox())!; return b.y - (a.y + a.height) }, { message: `${w}x${h}` }).toBeGreaterThanOrEqual(-0.5)
+      const live = (await page.locator('.live').boundingBox())!
+      const v = (await vitals.boundingBox())!
+      expect(v.x, `${w}: as wide as the screen's picture column`).toBeLessThan(live.x)
+      expect(v.width).toBeGreaterThanOrEqual(live.width)
+      const tops = await vitals.locator('.vt').evaluateAll((cells) => cells.map((c) => Math.round(c.getBoundingClientRect().y)))
+      expect(new Set(tops).size, `${w} ${lang}: the five cells sit on one line`).toBe(1)
+      const labels = await vitals.locator('.vt').evaluateAll((cells) => cells.map((c) => {
+        const l = c.querySelector('.vl')!.getBoundingClientRect(); const icon = c.querySelector('svg')?.getBoundingClientRect(); const cell = c.getBoundingClientRect()
+        return { x: l.x, r: l.right, cx: cell.x, cr: cell.right, icon: icon ? { x: icon.x, r: icon.right } : null, clipped: (c.querySelector('.vl') as HTMLElement).scrollWidth > (c.querySelector('.vl') as HTMLElement).clientWidth }
+      }))
+      for (let i = 0; i < labels.length; i++) {
+        const a = labels[i]
+        expect(a.x, `${w} ${lang} label ${i} inside its cell`).toBeGreaterThanOrEqual(a.cx - 0.5)
+        expect(a.r, `${w} ${lang} label ${i} inside its cell`).toBeLessThanOrEqual(a.cr + 0.5)
+        if (a.icon) expect(a.icon.r, `${w} ${lang} icon ${i} before its label`).toBeLessThanOrEqual(a.x + 0.5)
+        expect(a.clipped, `${w} ${lang} label ${i} is whole`).toBe(false)
+        if (i) expect(a.x, `${w} ${lang} label ${i} after the previous`).toBeGreaterThanOrEqual(labels[i - 1].r)
+      }
+    }
+  })
+}

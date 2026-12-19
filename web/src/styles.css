@@ -2226,3 +2226,18 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .sky-tool[aria-pressed='true'] { outline: 2px solid var(--accent, currentColor); }
 .sky-time > * { pointer-events: auto; }
 .sky-time-read { width: fit-content; }
+/* The vitals strip is a row of its own under the picture, as wide as the picture's column, never on the picture: the picture is as wide as its aspect ratio
+   allows (a square sensor makes it narrow), and inside it the five cells overprinted each other and hid the picture's bottom (ADR 0022). */
+.live-slot { display: flex; flex-direction: column; }
+.live-slot > .live-row { flex: 1 1 0; height: auto; }
+.live-slot > .vitals { position: relative; flex: none; left: auto; right: auto; bottom: auto; border-top: 1px solid var(--line); }
+.vitals .vt { overflow: hidden; }
+@media (max-width: 420px) {
+  .vitals .vt { column-gap: 2px; padding-left: 1px; padding-right: 1px; }
+  .vitals .vl { font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+.vitals { grid-template-rows: 44px; }
+.vitals .vt { height: 44px; align-self: stretch; box-sizing: border-box; align-content: center; }
+@media (min-width: 700px) and (min-height: 521px) { .vitals { grid-template-rows: 36px; } .vitals .vt { height: 36px; } }
+/* the page's own .warn (a warning paragraph: a .6rem margin, a size) must not reach a cell that has the tone class .warn: it pushed the Flip cell down */
+.vitals .vt { margin: 0; font-size: inherit; }

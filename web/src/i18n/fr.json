@@ -4693,7 +4693,7 @@
   "vitals.buffer": "Tampon",
   "vitals.drops": "Pertes",
   "vitals.free": "Libre",
-  "vitals.flip": "Retournement",
+  "vitals.flip": "Bascule",
   "vitals.px": "{value} px",
   "vitals.percent": "{value} %",
   "vitals.gb": "{value} GB",

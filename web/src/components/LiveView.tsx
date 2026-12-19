@@ -122,6 +122,7 @@ export function LiveView({ storage, goto, status, display, setDisplay, resetDisp
   const hint = d.zoom > 1 ? `${d.zoom.toFixed(1)}×` : ''
 
   return (
+    <>
     <div className="live-row">
     {!selecting && rail}
     <div className="live-main">
@@ -201,12 +202,13 @@ export function LiveView({ storage, goto, status, display, setDisplay, resetDisp
         </div>
       )}
       {!selecting && status && goto && <FlipPill status={status} goto={goto} />}
-      {!selecting && status && goto && <Vitals status={status} storage={storage} goto={goto} />}
       {anchorPick && <div className="hint" role="status">{tx('liveview.tap_a_feature_sunspot_filament')}</div>}
     </div>
     </div>
     {!selecting && cards}
     </div>
     </div>
+    {!selecting && status && goto && <Vitals status={status} storage={storage} goto={goto} />}
+    </>
   )
 }
