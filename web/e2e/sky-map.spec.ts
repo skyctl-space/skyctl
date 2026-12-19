@@ -72,7 +72,7 @@ test.describe('the map in the Sky sheet', () => {
     await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
     await expect.poll(() => el(page).evaluate((e: any) => e.getState().theme), { timeout: 30_000 }).toBe('night') // eslint-disable-line @typescript-eslint/no-explicit-any
     await page.evaluate(() => { document.documentElement.dataset.theme = 'day' })
-    await expect.poll(() => el(page).evaluate((e: any) => e.getState().theme), { timeout: 30_000 }).toBe('light') // eslint-disable-line @typescript-eslint/no-explicit-any
+    await expect.poll(() => el(page).evaluate((e: any) => e.getState().theme), { timeout: 30_000 }).toBe('default') // eslint-disable-line @typescript-eslint/no-explicit-any
     await put(page, '/ui', { key: 'ui.theme', value: 'night' })
   })
 

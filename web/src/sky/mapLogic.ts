@@ -9,7 +9,7 @@ import type { Status } from '../api'
 export type AppTheme = 'night' | 'day' | 'red'
 export type SkyTheme = 'default' | 'light' | 'night'
 export function skyTheme(app: string | null | undefined): SkyTheme {
-  return app === 'red' ? 'night' : app === 'day' ? 'light' : 'default'
+  return app === 'red' ? 'night' : 'default' // the day theme keeps the dark sky: skyview's light theme draws the colour tiles as ink on paper
 }
 
 export function julianDay(unixMs: number): number { return unixMs / 86400000 + 2440587.5 }

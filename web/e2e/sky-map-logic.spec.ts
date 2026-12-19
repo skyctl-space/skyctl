@@ -5,7 +5,7 @@ import { bodiesFrom, boxNow, centreAltAz, centreFor, julianDay, layerChanges, ls
 
 test('the app theme maps to the component theme; red is the built-in strict red', () => {
   expect(skyTheme('night')).toBe('default')
-  expect(skyTheme('day')).toBe('light')
+  expect(skyTheme('day')).toBe('default')
   expect(skyTheme('red')).toBe('night')
   expect(skyTheme(undefined)).toBe('default')
 })
