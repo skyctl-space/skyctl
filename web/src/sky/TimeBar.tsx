@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { t } from '../i18n'
+import { formatTime } from '../timeofday'
 
 /**
  * The time slider of the sky map: moves the MAP's time (the component draws the sky, the Sun, Moon and planets for it), never the mount's, and never the
@@ -10,7 +11,7 @@ export function TimeBar({ nowMs, offsetOf, onOffset }: { nowMs: number | undefin
   const [pos, setPos] = useState(0)
   const off = offsetOf(pos)
   const shown = typeof nowMs === 'number' && pos !== 0
-    ? new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(nowMs + off * 1000))
+    ? formatTime(new Date(nowMs + off * 1000), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
     : t('sky.time.now')
   const set = (p: number) => { setPos(p); onOffset(p === 0 ? 0 : offsetOf(p)) }
   return (
