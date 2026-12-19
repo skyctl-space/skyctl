@@ -733,7 +733,7 @@ mod tests {
     fn a_solve_far_from_the_mount_says_so_plainly() {
         let far = solved_message(5.4, Some(360.0));
         assert!(far.starts_with("Solved in 5 s: the mount is 6.0° from where it believes it points."), "{far}");
-        assert_eq!(solved_message(12.0, Some(3.5)), "Solved in 12 s: the mount is 3.5′ from where the picture points.");
+        assert_eq!(solved_message(12.0, Some(3.5)), "Solved in 12 s: the mount is 3.5′ from where the picture points. The mount was not corrected: press Sync to correct it.");
         assert_eq!(solved_message(2.0, None), "Solved in 2 s.");
         // the edge: an hour of arc (one degree) is already "far"
         assert!(solved_message(1.0, Some(FAR_FROM_MOUNT_ARCMIN)).contains("1.0° from where it believes"));

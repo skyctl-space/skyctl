@@ -403,7 +403,10 @@ impl Engine {
         let after = self.mnt.mount.equatorial_ok().map(|a| sep_arcmin(a, (ra, dec)));
         self.event("mount_sync", json!({ "source": "plate_solve", "before_arcmin": before_arcmin, "after_arcmin": after, "ra_hours": ra, "dec_deg": dec }));
         self.notice("info", format!("The mount is synced to the solved position{}.", before_arcmin.map_or(String::new(), |b| if b >= 120.0 { format!(" (it was {:.1} degrees off)", b / 60.0) } else { format!(" (it was {b:.1}′ off)") })));
-        if let Some(st) = self.out.status.solve.as_mut() { st.synced = true; }
+        if let Some(st) = self.out.status.solve.as_mut() {
+            st.synced = true;
+            st.message = crate::msg::keyed("solve.synced", &[("seconds", format!("{:.0}", st.seconds.unwrap_or(0.0)))]);
+        }
         self.solve.last = None; // the mount's position changed: another solve before another sync
         self.publish();
         let mut out = json!({ "before_arcmin": before_arcmin, "after_arcmin": after });
