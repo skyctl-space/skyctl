@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { bodiesFrom, boxNow, centreAltAz, centreFor, julianDay, layerChanges, lstDeg, mountPoint, offeredLayers, readLayerChoice, skyTheme, suggestion } from '../src/sky/mapLogic'
+import { bodiesFrom, boxNow, centreAltAz, centreFor, fieldRect, julianDay, layerChanges, lstDeg, mountPoint, offeredLayers, readLayerChoice, skyTheme, suggestion } from '../src/sky/mapLogic'
 
 // The pure part of the map's wrapper, without a browser.
 
@@ -100,4 +100,26 @@ test('layers: unknown, deprecated and the landscape are not offered; only change
   expect(readLayerChoice('{"stars":false,"x":1,"Bad Key":true}')).toEqual({ stars: false })
   expect(readLayerChoice('not json')).toEqual({})
   expect(readLayerChoice(null)).toEqual({})
+})
+
+test('the camera field is the sensor in degrees: a square sensor is a square, binning and the angle follow, missing optics give none', () => {
+  const st = (over: Record<string, unknown> = {}) => ({ camera: { width: 3008, height: 3008, binning: 1 }, optics: { effective_focal_mm: 1875, pixel_size_um: 3.76 }, ...over }) as never
+  const f = fieldRect(st())!
+  const expected = 2 * Math.atan(3008 * 3.76e-3 / 2 / 1875) * 180 / Math.PI // 0.3456 degrees
+  expect(f.w).toBeCloseTo(expected, 9); expect(f.h).toBeCloseTo(expected, 9); expect(f.rot).toBe(0)
+  expect(f.w).toBeLessThan(0.4)
+  // a 2x2 binned frame has half the pixels of twice the size: the same field
+  expect(fieldRect(st({ camera: { width: 1504, height: 1504, binning: 2 } }))!.w).toBeCloseTo(expected, 9)
+  // a region: the narrower side is narrower
+  const roi = fieldRect(st({ camera: { width: 3008, height: 1504, binning: 1 } }))!
+  expect(roi.h).toBeCloseTo(expected / 2, 3)
+  // the rotator's sky angle wins over the solve's rotation, and the angle is 0 to 360
+  expect(fieldRect(st({ rotator: { sky_pa_deg: -30 }, solve: { rotation_deg: 10 } }))!.rot).toBeCloseTo(330, 9)
+  expect(fieldRect(st({ solve: { rotation_deg: 10 } }))!.rot).toBe(10)
+  // nothing to draw without optics, a pixel size, a camera or its first frame
+  expect(fieldRect(st({ optics: { effective_focal_mm: null, pixel_size_um: 3.76 } }))).toBeNull()
+  expect(fieldRect(st({ optics: { effective_focal_mm: 1875, pixel_size_um: null } }))).toBeNull()
+  expect(fieldRect(st({ camera: null }))).toBeNull()
+  expect(fieldRect(st({ camera: { width: 0, height: 0, binning: 1 } }))).toBeNull()
+  expect(fieldRect(null)).toBeNull()
 })

@@ -1,7 +1,7 @@
 import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react'
 import type { Status } from '../api'
 import { t } from '../i18n'
-import { BodyLook, bodiesFrom, boxNow, centreAltAz, centreFor, Covered, LayerDef, lstDeg, julianDay, mountPoint, skyTheme, suggestion } from './mapLogic'
+import { BodyLook, bodiesFrom, boxNow, centreAltAz, centreFor, Covered, fieldRect, LayerDef, lstDeg, julianDay, mountPoint, skyTheme, suggestion } from './mapLogic'
 import { colourTiles, loadSkyview, Located, tilePath } from './skyviewAssets'
 
 /**
@@ -44,6 +44,9 @@ export interface MapApi {
 
 export type MapState = 'loading' | 'ready' | 'failed'
 const MIN_FOV = 0.5, MAX_FOV = 180
+
+/** Without a field (no optics, camera or frame) the component's own default box must not be drawn: the field layers go off. */
+const withField = (l: Record<string, boolean>, has: boolean) => (has ? l : { ...l, fov: false, fov_compass: false })
 
 const safe = <T,>(f: () => T): T | undefined => { try { return f() } catch (e) { console.warn('sky map:', (e as Error)?.message ?? e); return undefined } }
 
@@ -137,7 +140,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
       elRef.current = el
       await Promise.race([Promise.all([el.ready, packed]), new Promise((_, no) => window.setTimeout(() => no(new Error('timeout')), 20000))])
       if (dead) return
-      safe(() => { el.layers = latest.current.layers })
+      safe(() => { el.layers = withField(latest.current.layers, !!fieldRect(latest.current.status)) })
       // the DSS2 colour tiles the package carries (read from the box, never from the internet); a box without them keeps the pack's own all-sky picture
       void colourTiles(at).then((c) => {
         if (!c || dead) return
@@ -223,6 +226,18 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
     })
   }, [state, mp?.ra, mp?.dec]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // the camera's field around the crosshair, from the optics and the frame (never the component's default box)
+  const fr = fieldRect(status)
+  const frKey = fr ? `${fr.w.toFixed(5)},${fr.h.toFixed(5)},${fr.rot.toFixed(2)}` : ''
+  useEffect(() => {
+    const el = elRef.current
+    if (state !== 'ready' || !el) return
+    safe(() => {
+      if (frKey) el.setAttribute('fov-rect', frKey)
+      el.layers = withField(latest.current.layers, !!frKey)
+    })
+  }, [state, frKey])
+
   // the selection: the same id the card shows
   useEffect(() => { if (state === 'ready') centreOn(selectedId) }, [state, selectedId, centreOn])
 
@@ -231,7 +246,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
 
   // the person's layer changes
   const layersKey = JSON.stringify(layers)
-  useEffect(() => { const el = elRef.current; if (state === 'ready' && el) safe(() => { el.layers = layers }) }, [state, layersKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const el = elRef.current; if (state === 'ready' && el) safe(() => { el.layers = withField(layers, !!fieldRect(latest.current.status)) }) }, [state, layersKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="sky-map" data-testid="sky-map" data-state={state}>
