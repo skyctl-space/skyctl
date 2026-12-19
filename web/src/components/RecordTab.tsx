@@ -17,6 +17,7 @@ import { rowValue } from '../calline'
 import { profileOf, why } from '../profile'
 import { setPlanProblem } from '../messages'
 import { bufferFrames } from '../buffer'
+import { FlipMark } from './FlipTimeline'
 import { t as tx, rich } from '../i18n'
 
 const gb = (b: number) => (b >= 1e9 ? tx('recordtab.b_gb', { b: (b / 1e9).toFixed(1) }) : tx('recordtab.b_mb', { b: (b / 1e6).toFixed(0) }))
@@ -149,6 +150,7 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
         {cell('free', tx('recordtab.cell_free'), drive?.free != null ? `${(drive.free / 1e9).toFixed(0)} GB` : '—', burstsLeft != null ? tx('recordtab.cell_bursts_left', { n: burstsLeft }) : '', null)}
         {cell('burst', tx('recordtab.cell_each_burst'), nFrames > 0 ? gb(burstBytes) : '—', burstSecs ? tx('recordtab.cell_burst_secs', { s: burstSecs.toFixed(1) }) : '', null)}
       </div>
+      <FlipMark status={status} />
       {shownFile && <p className="file"><span className="muted">{tx('recordtab.cell_file')}</span> <code>{shownFile}</code></p>}
     </section>
   )

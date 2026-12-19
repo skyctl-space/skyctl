@@ -172,7 +172,12 @@
   {
     "id": "meridian-flip",
     "term": "Meridian flip",
-    "short": "The mount turning over to the other side of its pier when the target crosses the meridian. The image rotates 180 degrees afterwards, so it must be recalibrated."
+    "short": "The mount turning over to the other side of its pier when the target crosses the meridian. The image rotates 180 degrees afterwards. With Flip automatically SkyCtl records the framing, turns the mount over, finds the target, centres it again and starts guiding and the recording by itself."
+  },
+  {
+    "id": "flip-jump",
+    "term": "Flip jump",
+    "short": "How far the picture moves between the two sides of the mount. After a flip the mount aims at the same place in the sky, but the target lands somewhere else in the picture, because no telescope sits perfectly square on its mount. SkyCtl measures that distance at each flip that ends well and adds it to the next flip, so the target is in view at once and no search is needed. Forget it (Aim, Pointing offset) after you change how the telescope or camera is mounted."
   },
   {
     "id": "flip-rotation",

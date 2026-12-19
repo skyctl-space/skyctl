@@ -3,7 +3,8 @@ import { explainStatus, Status, StorageInfo } from './api'
 import { Saved, sizeText } from './saved'
 import { t as tx } from './i18n'
 import { listText, wordText } from './calline'
-import { profileOf } from './profile'
+import { noun, profileOf } from './profile'
+import { offFraming } from './flipTimeline'
 import { formatTime } from './timeofday'
 
 /**
@@ -77,6 +78,8 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     out.push({ id: `sdk.${p.driver}`, sig: `${p.kind}|${p.product}`, severity: 'bad', text: p.kind === 'missing' ? tx('messages.vendor_what_found_its_sdk', { vendor: p.vendor, what }) : tx('messages.vendor_what_found_its_sdk_2', { vendor: p.vendor, what }), detail: p.detail, action: { label: tx('messages.camera'), go: 'camera' } })
   }
   if (status.auto_flip?.message && (status.auto_flip.stage === 'flipping' || status.auto_flip.stage === 'done')) out.push({ id: 'flip', sig: status.auto_flip.stage, severity: 'warn', text: status.auto_flip.message }) // an active flip explains everything else
+  const off = offFraming(status)
+  if (off) out.push({ id: 'flip.off_framing', sig: String(off.finished), severity: 'warn', text: tx('messages.flip_off_framing', { px: off.px }), detail: tx('messages.flip_off_framing_detail', { body: noun(profileOf(status)) }) })
   if (c.stopped_early) out.push({ id: 'recording.early', sig: c.stopped_early, severity: 'bad', text: c.stopped_early })
   if (c.frames_lost) out.push({ id: 'frames.lost', sig: c.frames_lost, severity: 'bad', text: c.frames_lost })
   const p = profileOf(status)

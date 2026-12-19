@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { api, FlipSearch, Status } from '../api'
-import { useCard, closeCard } from '../pictureCard'
-import { flipTimeline, FlipMemory, newMemory, remember, stripLabel, searchText, mmss, framingMarker, setFramingMarker, Timeline, Step } from '../flipTimeline'
+import { offFraming, flipTimeline, FlipMemory, newMemory, remember, stripLabel, searchText, mmss, clock, framingMarker, setFramingMarker, Timeline, Step } from '../flipTimeline'
 import { noun, profileOf } from '../profile'
-import { ErrorLine, useAction } from './ui'
-import { PictureCard } from './PictureCard'
-import { Widget, HudApi } from './Hud'
+import { Disclosure, ErrorLine, useAction } from './ui'
+import { MeridianFlip, flipSummary } from './MeridianFlip'
 import { t as tx } from '../i18n'
+import { loadDeviceSettings, useDeviceSetting } from '../shell/device'
+import type { TabId } from './StatusStrip'
 
 /** The manual's section on the flip, and a web search for a person with a connection: the Pi may have none in the field, so the sentences in the list come first. */
 export const MANUAL_URL = 'https://github.com/skyctl-space/skyctl/blob/main/docs/guide/aim.md#meridian-flip'
@@ -39,43 +39,45 @@ export function useFlipTimeline(status: Status | null) {
     else if (dismissedKey === 'live' && !tl) { dismissedKey = null; force((n) => n + 1) }
   }, [tl?.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const shown = tl && tl.key !== dismissedKey ? tl : null
-  return { tl: shown, dismiss: () => { if (tl) { dismissedKey = tl.key; force((n) => n + 1) } }, memory }
+  return { tl: shown, raw: tl, dismiss: () => { if (tl) { dismissedKey = tl.key; force((n) => n + 1) } }, memory, now: at }
 }
 
+// the abort question is asked on the Aim tab; the pill's own Abort flip (wide screens) opens it there
+let abortOpen = false
+const abortListeners = new Set<() => void>()
+const setAbortOpen = (v: boolean) => { if (abortOpen !== v) { abortOpen = v; abortListeners.forEach((l) => l()) } }
+const useAbortOpen = () => useSyncExternalStore((l) => { abortListeners.add(l); return () => { abortListeners.delete(l) } }, () => abortOpen)
+
+const answer = (a: string, extra: Record<string, unknown> = {}) => api('PUT', '/mount/flip/answer', { answer: a, ...extra })
+
 /**
- * The one Meridian flip overlay over the picture: a draggable widget (the same one the recording, guiding and mount overlays are, so its place is
- * kept with theirs) whose one line names the flip first and says the next step with the dots as the progress; a tap opens the six steps in a card.
- * Absent when there is no flip to show. The card's close button and Escape put the card away and leave the overlay; "Hide this timeline" hides the
- * overlay for this flip (a new flip shows it again).
+ * The flip pill (ADR 0078): fixed at the top of the picture, not a widget. One line that names the stage first with the dots as the progress; a tap opens the
+ * Aim tab at the six steps. It has its own close button, hides itself when no flip is running, two minutes after a flip that did not finish (a flip that needs
+ * the person stays until answered or closed), and carries Abort flip on a wide screen. Absent when there is no flip to show.
  */
-export function FlipOverlay({ status, w, api }: { status: Status | null; w: ReturnType<HudApi['get']>; api: HudApi }) {
+export function FlipPill({ status, goto }: { status: Status | null; goto: (t: TabId) => void }) {
   const { tl, dismiss, memory } = useFlipTimeline(status)
-  const marker = tl && tl.view === 'failed' ? framingMarker(status, memory.finishedAt, Date.now()) : null
+  const marker = tl && (tl.view === 'failed' || tl.view === 'needs') ? framingMarker(status, memory.finishedAt ?? Date.now(), Date.now()) : null
   const markerKey = JSON.stringify(marker)
   useEffect(() => { setFramingMarker(marker) }, [markerKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => setFramingMarker(null), [])
-  const [open, openIt, closeIt] = useCard('flip')
-  useEffect(() => { if (open && !tl) closeIt() }, [open, !!tl]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!tl || !status) return null
-  const back = () => { closeIt(); (document.querySelector('[data-testid="flip-strip"]') as HTMLElement | null)?.focus() }
+  const toSteps = () => goto('aim')
   return (
-    <>
-      <Widget id="flipbar" label={tx('hud.meridian_flip')} w={{ ...w, min: true }} api={api} onTap={() => (open ? back() : openIt())} testId="flip-strip" expanded={open} ariaLabel={stripLabel(tl, open)}
-        className={`flipw ${tl.tone}`} attrs={{ 'data-view': tl.view, 'data-step': tl.current + 1, 'aria-haspopup': 'dialog', title: tx('fliptimeline.meridian_flip_the_steps') }}
-        mini={<>
-          <span className="fdots" aria-hidden="true">{tl.steps.map((st) => <i key={st.id} className={st.state} />)}</span>
-          <span className="fwords">{tl.head}</span>
-          {tl.elapsed_s != null && <span className="ftimer">{mmss(tl.elapsed_s)}</span>}
-          {tl.view !== 'running' && (
-            <button type="button" className="fclose" data-nodrag="1" data-testid="flip-strip-close" aria-label={tx('fliptimeline.close_the_timeline')} title={tx('fliptimeline.close_the_timeline')}
-              onClick={(e) => { e.stopPropagation(); dismiss(); closeCard('flip') }}>
-              <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-            </button>
-          )}
-          <svg className={`fchev${open ? ' up' : ''}`} viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </>} />
-      {open && <FlipCard status={status} tl={tl} ring={!!marker} onClose={back} dismiss={() => { dismiss(); closeCard('flip') }} />}
-    </>
+    <div className={`fpill ${tl.tone}`} data-testid="flip-strip" data-view={tl.view} data-step={tl.current + 1} role="group" aria-label={tx('fliptimeline.meridian_flip')}
+      onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <button type="button" className="fp-main" data-testid="flip-strip-open" aria-label={stripLabel(tl)} title={tx('fliptimeline.meridian_flip_the_steps')} onClick={toSteps}>
+        <span className="fdots" aria-hidden="true">{tl.steps.map((st) => <i key={st.id} className={st.state} />)}</span>
+        <b className="fp-head">{tl.head}</b>
+        {tl.aside && <span className="fp-aside">{tl.aside}</span>}
+      </button>
+      {status.flip_abortable && (
+        <button type="button" className="fp-abort" data-testid="flip-pill-abort" onClick={() => { setAbortOpen(true); toSteps() }}>{tx('fliptimeline.abort_flip')}</button>
+      )}
+      <button type="button" className="fclose" data-testid="flip-strip-close" aria-label={tx('fliptimeline.close_the_timeline')} title={tx('fliptimeline.close_the_timeline')} onClick={dismiss}>
+        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+      </button>
+    </div>
   )
 }
 
@@ -88,7 +90,7 @@ const Mark = ({ state }: { state: Step['state'] }) => (
   </svg>
 )
 
-const STATE_WORD: Record<Step['state'], string> = { get done() { return tx('fliptimeline.done') }, now: 'Now', get todo() { return tx('fliptimeline.not_yet') }, get failed() { return tx('fliptimeline.did_not_finish') } }
+const STATE_WORD: Record<Step['state'], string> = { get done() { return tx('fliptimeline.done') }, get now() { return tx('fliptimeline.now') }, get todo() { return tx('fliptimeline.not_yet') }, get failed() { return tx('fliptimeline.did_not_finish') } }
 
 /**
  * The search that D draws: the grid of looks round the aim (a diamond), the looks made so far in grey, the one the mount is at in the accent colour
@@ -120,28 +122,118 @@ function Link({ href, children, external }: { href: string; children: React.Reac
 
 const signed = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}`
 
-function FlipCard({ status, tl, ring, onClose, dismiss }: { status: Status; tl: Timeline; ring: boolean; onClose: () => void; dismiss: () => void }) {
-  const { err, run } = useAction()
+/** What the person has to do, in one line (the "You:" line of the Aim tab), and how loud it is. */
+function youOf(status: Status, tl: Timeline): { tone: 'ok' | 'warn' | 'bad'; text: string } | null {
   const body = noun(profileOf(status))
-  const running = tl.view === 'running'
+  const help = status.flip_help
+  if (tl.view === 'needs' && help) {
+    const reason = help.reason === 'not_turned_over' ? 'not_turned_over' : help.reason
+    return { tone: 'bad', text: `${tx(`fliptimeline.needs_${reason}`, { body })} ${help.recording_paused ? tx('fliptimeline.needs_state_paused') : tx('fliptimeline.needs_state_off')}` }
+  }
+  if (status.flip_ask) return null // the question has its own box
+  if (tl.view === 'armed') {
+    if (tl.current >= 1) return { tone: 'warn', text: tx('fliptimeline.you_cables') }
+    return { tone: 'ok', text: status.mount?.flip_jump ? tx('fliptimeline.you_nothing_clock') : tx('fliptimeline.you_first_flip', { body }) }
+  }
+  if (tl.view === 'running') {
+    const f = status.flip
+    if (f?.waiting?.reason === 'cloud') return { tone: 'warn', text: tx('fliptimeline.you_cloud', { body }) }
+    if (f?.phase === 'searching' || f?.phase === 'settling') return { tone: 'ok', text: tx('fliptimeline.you_finding') }
+    if (f?.phase === 'centring' || f?.phase === 're-centring' || f?.phase === 'nudging' || f?.phase === 'recalibrating') return { tone: 'ok', text: tx('fliptimeline.you_nothing') }
+    return { tone: 'ok', text: tx('fliptimeline.you_turning') }
+  }
+  if (tl.view === 'done') {
+    const lr = status.capture.last_resume
+    const fr = (status.last_flip as { framing?: { error_px?: number | null; tolerance_px?: number; asked?: boolean } | null } | null | undefined)?.framing
+    const off = fr?.asked && fr.error_px != null && fr.error_px > (fr.tolerance_px ?? 30)
+    if (lr && lr.after === 'flip') {
+      const gap = lr.gap_s >= 60 ? tx('recordtab.dur_min_s', { m: Math.floor(lr.gap_s / 60), s: Math.round(lr.gap_s % 60) }) : tx('recordtab.dur_s', { s: Math.round(lr.gap_s) })
+      return { tone: off ? 'warn' : 'ok', text: tx(off ? 'fliptimeline.you_done_off' : 'fliptimeline.you_done_resumed', { burst: lr.burst, gap, px: Math.round(fr?.error_px ?? 0) }) }
+    }
+    return { tone: off ? 'warn' : 'ok', text: off ? tx('fliptimeline.you_done_off_norec', { body, px: Math.round(fr?.error_px ?? 0) }) : tx('fliptimeline.you_nothing') }
+  }
+  return null
+}
+
+const HELP_ORDER = ['flip_again', 'resume', 'search_again', 'keep_waiting']
+const HELP_LABEL: Record<string, () => string> = {
+  flip_again: () => tx('fliptimeline.act_flip_again'), resume: () => tx('fliptimeline.act_resume'), search_again: () => tx('fliptimeline.act_search_again'), keep_waiting: () => tx('fliptimeline.act_keep_waiting'),
+}
+
+/**
+ * The six steps with what you have to do first, on the Aim tab while a flip is armed, runs, ended badly or needs you (decision 15): the "You:" line, the
+ * question (with its countdown) or the needs-you buttons, Abort flip with its one question, then the steps. Shown from the flip's own timeline, so a pill that
+ * was closed does not take the buttons away.
+ */
+export function FlipSteps({ status }: { status: Status }) {
+  const { raw: tl, now, memory } = useFlipTimeline(status)
+  const { err, run, busy } = useAction()
+  const asking = useAbortOpen()
+  const body = noun(profileOf(status))
+  useEffect(() => { if (!tl && abortOpen) setAbortOpen(false) }, [!!tl]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!tl) return null
+  const help = status.flip_help
+  const ask = status.flip_ask
+  const you = youOf(status, tl)
+  const marker = tl.view === 'failed' ? framingMarker(status, memory.finishedAt, Date.now()) : null
+  const recPaused = !!status.capture.paused
+  const abortable = !!status.flip_abortable || !!help
+  const left = help?.deadline_unix != null ? Math.max(0, help.deadline_unix - now / 1000) : null
+  const acts = (help?.actions ?? []).filter((a) => HELP_LABEL[a]).sort((a, b) => HELP_ORDER.indexOf(a) - HELP_ORDER.indexOf(b))
+  const abort = (recording?: 'leave_paused' | 'end') => run(async () => { await answer('abort', recording ? { recording } : {}); setAbortOpen(false) })
   return (
-    <PictureCard id="flip" home="left" title={tx('fliptimeline.flip')} label={tx('fliptimeline.meridian_flip_steps')} testId="flip-card" onClose={onClose}>
+    <section className="flipaim" data-testid="flip-card" aria-label={tx('fliptimeline.meridian_flip_steps')}>
+      <div className="bh"><h2>{tx('aimtab.meridian_flip')}</h2><span className="muted rs" data-testid="flip-words">{tl.words}</span></div>
       {tl.view === 'failed' && (
         <div className="flast" role="note">
           {tl.result && <p><b>{tl.result}</b></p>}
-          <p>{ring ? tx('fliptimeline.put_the_body_where_the', { body }) : tx('fliptimeline.put_the_body_back_as', { body })}</p>
+          <p>{marker ? tx('fliptimeline.put_the_body_where_the', { body }) : tx('fliptimeline.put_the_body_back_as', { body })}</p>
         </div>
       )}
-      {status.flip_help && (
-        <div className="flast" role="alert" data-testid="flip-help"><p><b>{tx(`fliptimeline.help_${status.flip_help.reason}`)}</b></p></div>
+      {you && (
+        <div className={`you ${you.tone}`} role={tl.view === 'needs' ? 'alert' : 'status'} data-testid={tl.view === 'needs' ? 'flip-help' : 'flip-you'}>
+          {tl.view !== 'needs' && <b>{tx('fliptimeline.you')}</b>}{tl.view !== 'needs' && ' '}{you.text}
+          {tl.view === 'needs' && left != null && help && (
+            <span className="dl warn" data-testid="flip-deadline">{tx('fliptimeline.tracking_ends_in', { time: mmss(left), clock: clock((help.deadline_unix ?? 0) * 1000) })}</span>
+          )}
+        </div>
       )}
-      {status.flip_ask && (
-        <div className="flast" role="alert" data-testid="flip-ask">
-          <p><b>{tx('fliptimeline.ask_text', { body, px: Math.round(status.flip_ask.px), dx: signed(status.flip_ask.dx), dy: signed(status.flip_ask.dy), tolerance: Math.round(status.flip_ask.tolerance_px) })}</b></p>
-          <p className="hint-text">{tx('fliptimeline.ask_timeout', { seconds: Math.ceil(status.flip_ask.remaining_s) })}</p>
+      {ask && (
+        <div className="you warn" role="alert" data-testid="flip-ask">
+          <p>{tx('fliptimeline.ask_text', { body, px: Math.round(ask.px), dx: signed(ask.dx), dy: signed(ask.dy), tolerance: Math.round(ask.tolerance_px) })}</p>
+          <p className="hint-text">{tx('fliptimeline.ask_timeout', { seconds: Math.ceil(ask.remaining_s) })}</p>
+          <span className="cd" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, (ask.remaining_s / 60) * 100))}%` }} /></span>
           <div className="btnrow tight">
-            <button type="button" className="grow" data-testid="flip-ask-resume" onClick={() => void run(() => api('PUT', '/mount/flip/answer', { answer: 'resume' }))}>{tx('fliptimeline.ask_resume')}</button>
-            <button type="button" className="grow" data-testid="flip-ask-recentre" onClick={() => void run(() => api('PUT', '/mount/flip/answer', { answer: 'recentre' }))}>{tx('fliptimeline.ask_recentre')}</button>
+            <button type="button" className="grow" data-testid="flip-ask-recentre" onClick={() => void run(() => answer('recentre'))}>{tx('fliptimeline.ask_recentre')}</button>
+            <button type="button" className="grow primary" data-testid="flip-ask-resume" onClick={() => void run(() => answer('resume'))}>{tx('fliptimeline.ask_resume')}</button>
+          </div>
+        </div>
+      )}
+      {tl.view === 'needs' && acts.length > 0 && (
+        <div className="grid4" data-testid="flip-help-actions">
+          {acts.map((a) => (
+            <button key={a} type="button" disabled={busy} data-testid={`flip-act-${a}`} className={a === 'resume' || a === 'flip_again' ? 'primary' : undefined}
+              onClick={() => void run(() => answer(a))}>{a === 'resume' && help?.reason === 'not_turned_over' ? tx('fliptimeline.act_i_flipped_it') : HELP_LABEL[a]()}</button>
+          ))}
+        </div>
+      )}
+      {tl.view === 'running' && status.flip?.can_pause_search && (
+        <button type="button" className="wide" data-testid="flip-pause-search" disabled={busy} onClick={() => void run(() => answer('pause_search'))}>{tx('fliptimeline.pause_search')}</button>
+      )}
+      {abortable && !asking && (
+        <button type="button" className="wide dangero" data-testid="flip-abort" onClick={() => setAbortOpen(true)}>{help ? tx('fliptimeline.act_abort') : tx('fliptimeline.abort_flip')}</button>
+      )}
+      {abortable && asking && (
+        <div className="you bad" role="alertdialog" aria-label={tx('fliptimeline.abort_question')} data-testid="flip-abort-ask">
+          <p><b>{tx('fliptimeline.abort_question')}</b> {tx('fliptimeline.abort_stays')}</p>
+          <div className="btnrow tight wrap">
+            <button type="button" className="grow" data-testid="flip-abort-back" onClick={() => setAbortOpen(false)}>{tx('fliptimeline.abort_back')}</button>
+            {recPaused
+              ? <>
+                  <button type="button" className="grow danger" disabled={busy} data-testid="flip-abort-leave" onClick={() => void abort('leave_paused')}>{tx('fliptimeline.abort_leave_paused')}</button>
+                  <button type="button" className="grow danger" disabled={busy} data-testid="flip-abort-end" onClick={() => void abort('end')}>{tx('fliptimeline.abort_end_recording')}</button>
+                </>
+              : <button type="button" className="grow danger" disabled={busy} data-testid="flip-abort-yes" onClick={() => void abort()}>{tx('fliptimeline.abort_yes')}</button>}
           </div>
         </div>
       )}
@@ -159,6 +251,7 @@ function FlipCard({ status, tl, ring, onClose, dismiss }: { status: Status; tl: 
                 <span className="sr-only">{STATE_WORD[st.state]}. </span>
                 <p className="hint-text fwhy">{st.why}</p>
                 {st.note && <p className="hint-text fwhy" data-testid="flip-clock-note">{st.note}</p>}
+                {st.extra && <p className="hint-text fwhy" data-testid="flip-jump-note">{st.extra}</p>}
                 {here && st.sub && <p className="hint-text fwhy">{st.sub}</p>}
                 {here && st.id === 'find' && tl.search && (
                   <div className="fsearch">
@@ -177,12 +270,44 @@ function FlipCard({ status, tl, ring, onClose, dismiss }: { status: Status; tl: 
           )
         })}
       </ol>
-      {tl.view === 'armed' && <p className="hint-text">{tx('fliptimeline.nothing_moves_yet_switch_off')}</p>}
-      <div className="btnrow tight">
-        {running && <button type="button" className="danger grow" onClick={() => void run(() => api('POST', '/mount/stop'))}>{tx('fliptimeline.stop')}</button>}
-        <button type="button" className="grow" onClick={dismiss}>{tx('fliptimeline.hide_this_timeline')}</button>
-      </div>
+      {tl.view === 'running' && (
+        <div className="btnrow tight"><button type="button" className="danger grow stopb" data-testid="flip-stop" onClick={() => void run(() => api('POST', '/mount/stop'))}>{tx('fliptimeline.stop')}</button></div>
+      )}
       <ErrorLine error={err} />
-    </PictureCard>
+    </section>
+  )
+}
+
+/** Is there a flip for the Aim tab to show (the same one the pill follows, whether or not the pill was closed)? */
+export function useFlipShown(status: Status | null): boolean {
+  return !!useFlipTimeline(status).raw
+}
+
+/** The Aim tab while a flip runs (decision 15): the steps first, and the flip's own settings under them. */
+export function FlipAim({ status }: { status: Status }) {
+  return (
+    <>
+      <FlipSteps status={status} />
+      <Disclosure tour="flip" title={tx('aimtab.meridian_flip')} summary={flipSummary(status)}>
+        <MeridianFlip status={status} />
+      </Disclosure>
+    </>
+  )
+}
+
+const MARK_KEY = 'rf.flipMarkGone'
+void loadDeviceSettings([MARK_KEY])
+/** The mark on the recording after a flip that went on off its framing (decision 23): stays until dismissed; the file notes keep the numbers. */
+export function FlipMark({ status }: { status: Status }) {
+  const off = offFraming(status)
+  const [gone, setGone] = useDeviceSetting<string>(MARK_KEY, '')
+  if (!off || gone === String(off.finished)) return null
+  const lr = status.capture.last_resume
+  const burst = lr && lr.after === 'flip' ? lr.burst : null
+  return (
+    <p className="flipmark" role="note" data-testid="flip-mark">
+      <span>{burst != null ? tx('fliptimeline.mark_off_burst', { px: off.px, burst }) : tx('fliptimeline.mark_off', { px: off.px })}</span>
+      <button type="button" className="quiet" onClick={() => setGone(String(off.finished))}>{tx('fliptimeline.mark_dismiss')}</button>
+    </p>
   )
 }

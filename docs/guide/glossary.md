@@ -85,6 +85,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Flat dark**
 :   A dark taken at the flat's own exposure, gain and offset. A flat is often a long exposure of a dim diffuser, so it carries dark current and hot pixels that the short Sun frames do not have; subtracting its flat dark first keeps them out of every image. 20 frames are plenty.
 
+**Flip jump**
+:   How far the picture moves between the two sides of the mount. After a flip the mount aims at the same place in the sky, but the target lands somewhere else in the picture, because no telescope sits perfectly square on its mount. SkyCtl measures that distance at each flip that ends well and adds it to the next flip, so the target is in view at once and no search is needed. Forget it (Aim, Pointing offset) after you change how the telescope or camera is mounted.
+
 **Focal length**
 :   The telescope's focal length in millimetres, with any Barlow or reducer. It sets how large things appear.
 
@@ -134,7 +137,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   The line across the sky running north to south through the point overhead. A German equatorial mount has to flip over when its target crosses it.
 
 **Meridian flip**
-:   The mount turning over to the other side of its pier when the target crosses the meridian. The image rotates 180 degrees afterwards, so it must be recalibrated.
+:   The mount turning over to the other side of its pier when the target crosses the meridian. The image rotates 180 degrees afterwards. With Flip automatically SkyCtl records the framing, turns the mount over, finds the target, centres it again and starts guiding and the recording by itself.
 
 **Meridian flip of a night target**
 :   Past its meridian a German equatorial mount has to turn over. The plan pauses between frames at the minutes you set, goes to the same target again (the mount turns over), waits for it to settle, centres it with a solve and carries on. If the mount was already past that point when the plan started, no flip is made, because which side of the pier it is on cannot be told.

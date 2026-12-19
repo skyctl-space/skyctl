@@ -9,7 +9,6 @@ import { useSetting } from '../settings'
 import { useHold } from '../hold'
 import { azDeg, dms, hms, meridianText, spanText } from './MountPosition'
 import { t as tx, rich } from '../i18n'
-import { FlipOverlay } from './FlipTimeline'
 
 /**
  * Overlay widgets on top of the live view: recording, RAM buffer, guiding (with an error sparkline), histogram, and a
@@ -270,7 +269,6 @@ export function HudLayer({ status, api }: { status: Status | null; api: HudApi; 
       </Widget>,
     )
   }
-  if (w('flipbar').on) out.push(<FlipOverlay key="flipbar" status={status} w={w('flipbar')} api={api} />)
   const corona = status.coronagraph
   if (w('mask').on && corona?.enabled) {
     const pct = Math.round(corona.scale * 100)

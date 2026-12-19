@@ -23,18 +23,21 @@ export interface Step {
   sub?: string
   /** A line that is always shown under the step (which meridian the flip follows, when the mount's and the Sun's differ). */
   note?: string
+  /** A second always-shown line (the flip jump the turn-over aims with, or that there is none yet). */
+  extra?: string
 }
-export type FlipView = 'armed' | 'running' | 'done' | 'failed'
+export type FlipView = 'armed' | 'running' | 'done' | 'failed' | 'needs'
 export type FlipTone = 'info' | 'warn' | 'ok' | 'bad'
 export interface Timeline {
   view: FlipView
   steps: Step[]
   /** The step in progress (0 to 5); on a finished flip the last one, or the one that failed. */
   current: number
-  /** The current step in words, for the strip ("Turning over"). */
+  /** The current step in words, for the screen reader ("Turning over"). */
   words: string
-  /** The same as one sentence that names the flip first, for the overlay's header ("Meridian flip: turning over"). */
+  /** The pill's bold words ("Flipping", "Flip in 12 min", "Flip needs you: Sun not found") and, after them in grey, `aside` ("0:24", "10:54", "84 px · 1:58"). */
   head: string
+  aside: string | null
   tone: FlipTone
   /** Seconds since the flip started (running) or how long it took (finished); null before it starts. */
   elapsed_s: number | null
@@ -133,6 +136,7 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
   let view: FlipView | null = null
   let ok = false
   if (f) view = 'running'
+  else if (s.flip_help) view = 'needs'
   else if (m.finishedAt != null && last?.result) {
     ok = last.result.startsWith('done')
     const age = now - m.finishedAt
@@ -153,6 +157,7 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
   if (view === 'armed') current = stage === 'waiting' && mins != null && mins > 0 ? 0 : mins != null && mins > 0 ? 1 : 2
   else if (view === 'running') current = stepOfPhase(f!.phase)
   else if (view === 'done') current = 5
+  else if (view === 'needs' && s.flip_help?.reason === 'not_turned_over') current = 2
   else current = Math.min(5, stepOfPhase(m.lastPhase ?? last?.ended_in))
 
   const planned = (offsetMin: number) => (meridianMs != null && a ? meridianMs + offsetMin * 60_000 : null)
@@ -166,16 +171,16 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
   const guiding = m.guiding || (view === 'armed' && s.guiding.state === 'guiding')
   const pending = !!a?.resume_pending
   const time = (ms: number | null) => (ms != null ? clock(ms) : null)
+  const jump = s.mount?.flip_jump
   const steps: Step[] = [
-    { id: 'saved', title: tx('fliptimeline.position_saved'), why: tx('fliptimeline.where_the_mount_points_and', { body }), state: 'todo', time: time(savedMs) },
-    { id: 'cross', title: tx('fliptimeline.the_body_crosses_the_meridian', { body }), why: tx('fliptimeline.the_mount_cannot_track_far'), state: 'todo', time: time(meridianMs),
-      note: apart > 1 && a?.clock ? tx(a.clock === 'mount' ? 'fliptimeline.clock_mount' : 'fliptimeline.clock_sun', { body, minutes: apart.toFixed(1) }) : undefined },
-    { id: 'start', title: tx('fliptimeline.flip_starts'), why: record ? tx('fliptimeline.the_recording_pauses_and_the') : tx('fliptimeline.the_mount_turns_over_to'), state: 'todo', time: time(startMs) },
-    { id: 'find', title: tx('fliptimeline.find_the_body', { body }), why: tx('fliptimeline.the_mount_aims_where_the', { body }), state: 'todo', time: null },
-    { id: 'centre', title: tx('fliptimeline.back_to_its_framing'), why: tx('fliptimeline.the_guider_brings_it_back'), state: 'todo', time: null, sub: guiding ? tx('fliptimeline.guiding_is_calibrated_again_if') : undefined },
-    record
-      ? { id: 'resume', title: tx('fliptimeline.recording_resumes'), why: tx('fliptimeline.a_few_seconds_after_the'), state: 'todo', time: null }
-      : { id: 'resume', title: tx('fliptimeline.flip_done'), why: tx('fliptimeline.the_mount_is_on_the', { body }), state: 'todo', time: null },
+    { id: 'saved', title: tx('fliptimeline.step_armed'), why: tx('fliptimeline.step_armed_why'), state: 'todo', time: null },
+    { id: 'cross', title: tx('fliptimeline.step_recorded'), why: tx('fliptimeline.where_the_mount_points_and', { body }), state: 'todo', time: time(savedMs) },
+    { id: 'start', title: tx('fliptimeline.step_turning'), why: record ? tx('fliptimeline.the_recording_pauses_and_the') : tx('fliptimeline.the_mount_turns_over_to'), state: 'todo', time: time(startMs),
+      note: apart > 1 && a?.clock ? tx(a.clock === 'mount' ? 'fliptimeline.clock_mount' : 'fliptimeline.clock_sun', { body, minutes: apart.toFixed(1) }) : undefined,
+      extra: view === 'armed' ? (jump ? tx('fliptimeline.aims_with_jump', { dra: jump.dra_deg.toFixed(2), ddec: jump.ddec_deg.toFixed(2) }) : tx('fliptimeline.aims_without_jump')) : undefined },
+    { id: 'find', title: tx('fliptimeline.step_finding', { body }), why: tx('fliptimeline.the_mount_aims_where_the', { body }), state: 'todo', time: null },
+    { id: 'centre', title: tx('fliptimeline.step_centring'), why: tx('fliptimeline.the_guider_brings_it_back'), state: 'todo', time: null, sub: guiding ? tx('fliptimeline.guiding_is_calibrated_again_if') : undefined },
+    { id: 'resume', title: tx('fliptimeline.step_done'), why: record ? tx('fliptimeline.a_few_seconds_after_the') : tx('fliptimeline.the_mount_is_on_the', { body }), state: 'todo', time: null },
   ]
   steps.forEach((st, i) => { st.state = i < current ? 'done' : i === current ? 'now' : 'todo' })
   const finishedMs = last?.finished_unix ? last.finished_unix * 1000 : m.finishedAt
@@ -184,36 +189,57 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
     steps.forEach((st, i) => { if (i < 5) st.state = 'done' })
     if (steps[5].state === 'done') steps[5].time = time(finishedMs)
   }
-  if (view === 'failed') steps[current].state = 'failed'
+  if (view === 'failed' || view === 'needs') steps[current].state = 'failed'
 
   const search = view === 'running' && f?.phase === 'searching' ? f.search ?? null : null
   const phase = f?.phase
+  const Body = cap(body)
   let words: string
   let head: string
+  let aside: string | null = null
   let tone: FlipTone = 'info'
+  const elapsedText = view === 'running' ? mmss(f!.elapsed_s) : null
   if (view === 'armed') {
-    if (current === 0) { const m0 = Math.ceil((mins ?? 0) - (a?.record_min ?? 0)); words = m0 > 0 ? tx('fliptimeline.saves_position_in_m0_min', { m0 }) : tx('fliptimeline.saving_the_position'); head = m0 > 0 ? tx('fliptimeline.head_saves_in', { m0 }) : tx('fliptimeline.head_saving') }
-    else if (current === 1) { const value = Math.max(1, Math.ceil(mins ?? 0)); words = tx('fliptimeline.body_crosses_in_value_min', { body, value }); head = tx('fliptimeline.head_crosses_in', { body, value }) }
-    else { const m2 = (mins ?? 0) + (a?.flip_min ?? 0); words = m2 > 0.5 ? tx('fliptimeline.flip_starts_in_m2_min', { m2: Math.ceil(m2) }) : tx('fliptimeline.flip_starts_any_moment'); head = m2 > 0.5 ? tx('fliptimeline.head_starts_in', { m2: Math.ceil(m2) }) : tx('fliptimeline.head_starts_now') }
+    const m2 = (mins ?? 0) + (a?.flip_min ?? 0)
+    aside = time(startMs)
+    if (current === 0) { const m0 = Math.ceil((mins ?? 0) - (a?.record_min ?? 0)); words = m0 > 0 ? tx('fliptimeline.saves_position_in_m0_min', { m0 }) : tx('fliptimeline.saving_the_position') }
+    else if (current === 1) { const value = Math.max(1, Math.ceil(mins ?? 0)); words = tx('fliptimeline.body_crosses_in_value_min', { body, value }) }
+    else words = m2 > 0.5 ? tx('fliptimeline.flip_starts_in_m2_min', { m2: Math.ceil(m2) }) : tx('fliptimeline.flip_starts_any_moment')
+    head = m2 > 0.5 ? tx('fliptimeline.pill_in', { value: Math.ceil(m2) }) : tx('fliptimeline.pill_starting')
+    if (m2 <= 0.5) aside = null
   } else if (view === 'running') {
-    if (phase === 'searching') { tone = 'warn'; const look = search?.look ?? 0; words = search && look > 0 ? tx('fliptimeline.searching_step_look_of_of', { look, of: search.of }) : tx('fliptimeline.searching'); head = search && look > 0 ? tx('fliptimeline.head_searching_step', { look, of: search.of }) : tx('fliptimeline.head_searching') }
-    else if (phase === 'settling') { words = tx('fliptimeline.finding_the_body', { body }); head = tx('fliptimeline.head_finding', { body }) }
-    else if (phase === 'centring' || phase === 're-centring') { words = 'Re-framing'; head = tx('fliptimeline.head_reframing') }
-    else if (phase === 'recalibrating') { words = tx('fliptimeline.calibrating_guiding'); head = tx('fliptimeline.head_calibrating') }
-    else { words = tx('fliptimeline.turning_over'); head = tx('fliptimeline.head_turning') }
-  } else if (view === 'done') { tone = 'ok'; const resuming = pending && record; words = resuming ? tx('fliptimeline.resuming_the_recording') : tx('fliptimeline.flip_done'); head = resuming ? tx('fliptimeline.head_resuming') : tx('fliptimeline.head_done') }
-  else { tone = 'bad'; const stopped = !!last?.result?.startsWith('cancelled'); words = stopped ? tx('fliptimeline.flip_stopped') : tx('fliptimeline.flip_did_not_finish'); head = stopped ? tx('fliptimeline.head_stopped') : tx('fliptimeline.head_failed') }
+    aside = elapsedText
+    const err = f!.error_px != null ? Math.round(f!.error_px) : null
+    if (phase === 'searching' && f!.waiting?.reason === 'cloud') {
+      tone = 'warn'; words = tx('fliptimeline.pill_cloud'); head = words
+      aside = tx('fliptimeline.pill_cloud_left', { time: mmss(Math.max(0, f!.waiting.deadline_unix - now / 1000)) })
+    }
+    else if (phase === 'searching') { const look = search?.look ?? 0; words = search && look > 0 ? tx('fliptimeline.searching_step_look_of_of', { look, of: search.of }) : tx('fliptimeline.searching'); head = tx('fliptimeline.pill_finding', { body: Body }) }
+    else if (phase === 'settling') { words = tx('fliptimeline.finding_the_body', { body }); head = tx('fliptimeline.pill_finding', { body: Body }) }
+    else if (phase === 'centring' || phase === 're-centring' || phase === 'nudging') { words = tx('fliptimeline.reframing'); head = tx('fliptimeline.pill_centring'); if (err != null) aside = tx('fliptimeline.px_and_time', { px: err, time: elapsedText ?? '' }) }
+    else if (phase === 'recalibrating') { words = tx('fliptimeline.calibrating_guiding'); head = words }
+    else { words = tx('fliptimeline.turning_over'); head = tx('fliptimeline.pill_flipping') }
+  } else if (view === 'done') {
+    tone = 'ok'; const resuming = pending && record; words = resuming ? tx('fliptimeline.resuming_the_recording') : tx('fliptimeline.flip_done'); head = tx('fliptimeline.pill_done')
+    const fr = (last as { framing?: { error_px?: number | null; tolerance_px?: number; asked?: boolean } | null } | null)?.framing
+    const off = fr?.asked && fr.error_px != null && fr.error_px > (fr.tolerance_px ?? HELD_PX / 2) ? Math.round(fr.error_px) : null
+    if (off != null) { tone = 'warn'; head = tx('fliptimeline.pill_done_off', { px: off }) }
+    else if (fr?.error_px != null) aside = tx('fliptimeline.px_off', { px: Math.round(fr.error_px) })
+  } else if (view === 'needs') {
+    tone = 'bad'; words = tx('fliptimeline.words_needs_you')
+    head = tx(`fliptimeline.pill_needs_${s.flip_help!.reason}`, { body: Body })
+  } else { tone = 'bad'; const stopped = !!last?.result?.startsWith('cancelled'); words = stopped ? tx('fliptimeline.flip_stopped') : tx('fliptimeline.flip_did_not_finish'); head = words }
 
-  if (view === 'running' && s.flip_ask) { tone = 'warn'; words = tx('fliptimeline.words_asks'); head = tx('fliptimeline.head_asks') }
+  if (view === 'running' && s.flip_ask) { tone = 'warn'; words = tx('fliptimeline.words_asks'); head = tx('fliptimeline.pill_asks', { px: Math.round(s.flip_ask.px) }); aside = tx('fliptimeline.pill_asks_in', { seconds: Math.ceil(s.flip_ask.remaining_s) }) }
 
   const raw = view === 'failed' ? last?.result ?? '' : ''
   const result = view === 'failed' ? (raw.startsWith('cancelled') ? tx('fliptimeline.you_stopped_the_flip_raw', { raw: raw.replace(/^cancelled:\s*/, '') }) : cap(raw.replace(/\s+/g, ' ').trim())) || null : null
   const elapsed = view === 'running' ? f!.elapsed_s : view === 'armed' ? null : last?.total_s ?? null
-  return { view, steps, current, words, head, tone, elapsed_s: elapsed, search, result, key: view === 'done' || view === 'failed' ? `fin:${m.finishedAt}` : 'live' }
+  return { view, steps, current, words, head, aside, tone, elapsed_s: elapsed, search, result, key: view === 'needs' ? `needs:${s.flip_help!.since_unix}` : view === 'done' || view === 'failed' ? `fin:${m.finishedAt}` : 'live' }
 }
 
 /** The label a screen reader gets for the strip: "Meridian flip, step 3 of 6, turning over, 0:42. Open the list". */
-export function stripLabel(t: Timeline, open: boolean): string {
+export function stripLabel(t: Timeline, open = false): string {
   const time = t.elapsed_s != null ? `, ${mmss(t.elapsed_s)}` : ''
   return tx('fliptimeline.meridian_flip_step_current_of', { current: t.current + 1, length: t.steps.length, words: lower(t.words), time, open: open ? tx('fliptimeline.close_the_list') : tx('fliptimeline.open_the_list') })
 }
@@ -260,3 +286,11 @@ export const setFramingMarker = (m: FramingMarker | null) => {
 }
 export const subscribeFramingMarker = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 export const getFramingMarker = () => current
+
+/** A flip that went on by itself at the best framing it had (the 60 s question was not answered, or Resume was pressed off the mark): pixels off, and which flip it was. */
+export function offFraming(s: Status | null): { px: number; finished: number } | null {
+  const l = s?.last_flip as { finished_unix?: number; framing?: { error_px?: number | null; tolerance_px?: number; asked?: boolean } | null } | null | undefined
+  const fr = l?.framing
+  if (!l?.finished_unix || !fr?.asked || fr.error_px == null || !(fr.error_px > (fr.tolerance_px ?? 30))) return null
+  return { px: Math.round(fr.error_px), finished: l.finished_unix }
+}
