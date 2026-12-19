@@ -7,10 +7,9 @@ test.beforeEach(async ({ page }) => { await resetSimulators(page) })
 test.afterEach(async ({ page }) => { await page.request.post('/api/tracking/stop'); await stopCapture(page) })
 
 test('Still is greyed with its reason while tracking, never leaves the strip without Snap or Expose', async ({ page }) => {
-  await page.request.put('/api/camera/manual-exposure', { data: { enabled: false } })
   await page.addInitScript(() => localStorage.setItem('rf.exposureMode', 'long')) // the page remembers Still from before
   await page.request.post('/api/tracking/start', { data: { mode: 'limb' } })
-  await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { tracking: unknown }).tracking !== null, { timeout: 15_000 }).toBe(true)
+  await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { tracking: unknown }).tracking != null, { timeout: 15_000 }).toBe(true)
   await page.goto('/')
   const still = page.getByRole('radio', { name: 'Still' })
   const snap = page.getByTestId('quick-snap')
