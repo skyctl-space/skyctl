@@ -3787,7 +3787,7 @@
   "srv.error.the_tracking_rate_of_this_mount_is_not_known": "no se conoce la velocidad de seguimiento de esta montura (ya estaba siguiendo cuando SkyCtl la encontró y no puede decir a qué velocidad): elige primero una velocidad (Solar, Lunar o Sidérea)",
   "sky.ask.arming": "Listo en un momento.",
   "sky.ask.asking": "Preguntando a la montura…",
-  "sky.ask.button_leave": "Dejar de seguir, ir a {name}",
+  "sky.ask.button_leave": "Ir a {name}",
   "sky.ask.button_limit": "Ir por debajo de mi límite de {limit}°",
   "sky.ask.button_ok": "Ir a {name}",
   "sky.ask.button_sun": "Ir a {name}, a {sep}° del Sol",
@@ -3800,7 +3800,7 @@
   "sky.ask.facts_sun_down": "A {alt}° de altura. El Sol está bajo el horizonte, a {sep}°.",
   "sky.ask.facts_sun_up": "A {alt}° de altura. El Sol está alto, a {sep}°.",
   "sky.ask.failed": "No se pudo preguntar por Ir a {name}.",
-  "sky.ask.head_leave": "¿Dejar de seguir e ir a {name}?",
+  "sky.ask.head_leave": "¿Ir a {name}? El seguimiento se detiene.",
   "sky.ask.head_limit": "¿Ir por debajo de tu límite de {limit}°?",
   "sky.ask.head_ok": "¿Ir a {name}?",
   "sky.ask.head_refuse": "Ir a {name} no es posible ahora",
@@ -3819,7 +3819,7 @@
   "sky.ask.tick_hint": "Marca la línea de arriba para activar el botón.",
   "sky.ask.ticket_expired": "El permiso terminó. Marca la línea otra vez para pedirlo de nuevo.",
   "sky.ask.ticket_left": "El permiso es para este único movimiento y termina en {seconds} s. Nunca se guarda.",
-  "sky.ask.timed_out": "Ir a {name} no se inició.",
+  "sky.ask.timed_out": "Ir a {name} no se inició: la pregunta se cerró tras {seconds} s sin respuesta. No se envió nada a la montura.",
   "sky.ask.trackoff": "El seguimiento está apagado. Este Ir a lo enciende.",
   "sky.ask.turn": "El telescopio girará {deg}° hasta {name}, en ascensión recta {ra}, declinación {dec}, y luego lo seguirá. Comprueba que el telescopio y los cables se mueven libremente.",
   "sky.ask.turn_unknown": "El telescopio girará hasta {name}, en ascensión recta {ra}, declinación {dec}, y luego lo seguirá. Comprueba que el telescopio y los cables se mueven libremente.",
@@ -4895,5 +4895,8 @@
   "focuserpanel.then_a_finer_pass": "Después, un barrido más fino",
   "focuserpanel.then_a_finer_pass_hint": "Un segundo barrido más estrecho (una cuarta parte del rango) alrededor de donde el primero encontró las estrellas más pequeñas. Nunca pasa del máximo del enfocador.",
   "focustab.star_size": "Tamaño de las estrellas",
-  "focustab.star_size_needs_stars": "requiere el perfil Otro"
+  "focustab.star_size_needs_stars": "requiere el perfil Otro",
+  "sky.ask.nothing_moves": "No se envía nada a la montura hasta que pulses el botón de abajo.",
+  "sky.ask.closing": "Esta pregunta se cierra en {seconds} s.",
+  "sky.ask.again": "Preguntar de nuevo"
 }
