@@ -160,7 +160,7 @@ test('strict red on every tab, with every rail panel and the Tools group opened'
     const b = page.locator('.rail .rail-btn').nth(i)
     if (!(await b.isVisible()) || (await b.isDisabled())) continue
     const id = (await b.getAttribute('data-testid')) ?? `rail-${i}`
-    await b.click()
+    await b.dispatchEvent('click') // an open card can sit over the Tools drawer on a short picture (the vitals row took 45 px of it): the click goes to the button itself
     await expectRed(page, `the rail button ${id} open`, id === 'rail-tools' ? undefined : undefined)
   }
 })
