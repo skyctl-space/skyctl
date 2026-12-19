@@ -27,9 +27,10 @@ test.afterEach(async ({ page }) => {
 })
 
 const still = async (page: Page) => {
-  await page.getByTestId('ds-nav-monitor').click()
-  await panel(page, 'live_view').getByRole('radio', { name: 'Still' }).click()
+  await page.getByTestId('ds-nav-sequence').click()
+  await panel(page, 'target_form').getByRole('radio', { name: 'Still' }).click()
   await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
+  await page.getByTestId('ds-nav-monitor').click()
   await panel(page, 'live_view').getByLabel('Long exposure time').selectOption('1')
   await expect.poll(async () => (await status(page)).camera.controls.find((c: { id: string }) => c.id === 'exposure_us').value).toBe(1_000_000)
 }

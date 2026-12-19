@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api'
 import { Histogram } from '../../components/Histogram'
-import { ExposureBar, ModeSwitch, useExposureProgress } from '../../components/LongExposure'
+import { ExposureBar, useExposureProgress } from '../../components/LongExposure'
 import { ErrorLine, useAction } from '../../components/ui'
-import { useExposureMode } from '../../exposureMode'
 import { t } from '../../i18n'
 import { useStretchMode, type StretchMode } from '../../stretch'
 import type { PanelCtx } from '../../shell/types'
 import { ExposureSelect } from './Exposure'
+import { exposureOf, span } from './store'
 
 const STRETCH: StretchMode[] = ['off', 'auto', 'faint']
 
@@ -15,17 +15,52 @@ function Picture() {
   return <img className="ds-picture" src="/stream.mjpg?fps=4" alt={t('deepsky.p_live_view')} draggable={false} />
 }
 
+
+/** The sequence's own clock: seconds into the exposure of the frame being taken (it starts again when a frame is finished), null when no sequence runs. */
+function useFollow(status: PanelCtx['status']): { frame: number; total: number | null; into: number; each: number; paused: boolean } | null {
+  const cap = status?.capture
+  const exp = exposureOf(status)
+  const running = !!cap && cap.state === 'sequence'
+  const done = cap?.done ?? 0
+  const since = useRef(Date.now())
+  const at = useRef(-1)
+  const [, tick] = useState(0)
+  if (running && at.current !== done) { at.current = done; since.current = Date.now() }
+  if (!running) at.current = -1
+  const paused = !!cap?.paused
+  useEffect(() => { if (!running || paused) return; const i = setInterval(() => tick((n) => n + 1), 250); return () => clearInterval(i) }, [running, paused])
+  if (!running || !exp) return null
+  const each = exp.value / 1e6
+  return { frame: done + 1, total: cap.total, into: Math.min(each, (Date.now() - since.current) / 1000), each, paused }
+}
+
+/** The one view follows the sequence: the frame being exposed (or the last finished one, which the stream keeps showing), and the bar to the next frame. */
+function FollowBar({ status }: { status: PanelCtx['status'] }) {
+  const f = useFollow(status)
+  if (!f) return null
+  const sentence = f.paused ? t('deepsky.follow_paused', { done: f.frame - 1 })
+    : f.into >= f.each ? t('deepsky.follow_waiting', { frame: f.frame })
+    : f.total ? t('deepsky.follow_exposing', { frame: f.frame, total: f.total, into: Math.round(f.into), each: span(f.each) })
+    : t('deepsky.follow_exposing_open', { frame: f.frame, into: Math.round(f.into), each: span(f.each) })
+  return (
+    <div className="exp-progress-body" role="progressbar" aria-label={t('deepsky.follow_label')} aria-valuemin={0} aria-valuemax={Math.round(f.each * 10) / 10} aria-valuenow={Math.round(f.into * 10) / 10} data-testid="ds-follow">
+      <div className="exp-bar"><div style={{ width: `${(100 * f.into) / f.each}%` }} /></div>
+      <span>{sentence}</span>
+    </div>
+  )
+}
+
 /** The picture with what is needed to judge it: a test exposure, the stretch of the screen (the files stay raw) and the histogram of the raw frame. */
 function Tools({ c }: { c: PanelCtx }) {
   const status = c.status
   const cam = status?.camera
-  const [mode] = useExposureMode()
   const [stretch, setStretch] = useStretchMode()
   const [histogram, setHistogram] = useState(false)
   const progress = useExposureProgress(status)
   const { err, busy, run } = useAction()
   const idle = !status || status.capture.state === 'idle'
-  const still = mode === 'long' && !!cam?.manual_exposure
+  // the Monitor has no Video: the camera is in Still (set in the Sequence's Target form) or the screen says why a test exposure is not possible
+  const still = !!cam?.manual_exposure
   return (
     <>
       <div className="lv-stage">
@@ -35,12 +70,12 @@ function Tools({ c }: { c: PanelCtx }) {
           <div className="lv-top">
             {still && idle && !cam?.picture_ready && !progress && <span className="lv-chip">{t('deepsky.no_picture_yet')}</span>}
             {progress && <ExposureBar p={progress} />}
+            {!progress && <FollowBar status={status} />}
           </div>
           {cam && histogram && cam.histogram.length > 0 && <div className="lv-hist" data-testid="ds-histogram"><Histogram bins={cam.histogram} saturated={cam.saturated} rgb={cam.histogram_rgb} saturatedRgb={cam.saturated_rgb} /></div>}
         </div>
       </div>
       <div className="lv-tools">
-        <ModeSwitch status={status} />
         <ExposureSelect status={status} disabled={!idle} run={(f) => void run(f)} />
         <button type="button" data-testid="ds-expose" disabled={!still || !idle || busy || !!progress} aria-describedby={still ? undefined : 'ds-expose-why'} onClick={() => void run(() => api('POST', '/camera/expose'))}>{t('deepsky.test_exposure')}</button>
         <div className="seg" role="radiogroup" aria-label={t('deepsky.stretch')}>
