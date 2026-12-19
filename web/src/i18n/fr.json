@@ -220,7 +220,7 @@
   "aimtab.worked_out_from_the_other": "déduite de l'autre côté de la pile",
   "aimtab.you_are_on_the": "Vous êtes sur le profil",
   "aimtab.zwo_usb_cable": "ZWO · câble USB",
-  "api.calibration_failed": "Échec de la calibration : l'image ne s'est pas déplacée selon deux directions différentes. Vérifiez que le Soleil est dans le champ et que la monture suit, puis calibrez à nouveau.",
+  "api.calibration_failed": "Échec de la calibration : l'image ne s'est pas déplacée selon deux directions différentes. Vérifiez que la cible est dans le champ et que la monture suit, puis calibrez à nouveau.",
   "api.no_answer": "La Pi n'a pas répondu. Vérifiez la connexion et l'état : la commande a peut-être été exécutée.",
   "api.read_timed_out": "La Pi n'a pas répondu en {seconds} secondes. Vérifiez la connexion et réessayez.",
   "api.timed_out": "Pas encore de réponse après {seconds} secondes : la commande est peut-être encore en cours. Vérifiez l'état.",
@@ -4851,5 +4851,11 @@
   "cameratab.setup": "Réglages",
   "cameratab.readout_fps": "{fps} fps",
   "cameratab.readout_sensor": "capteur {temp} °C",
-  "profile.imaging": "Imagerie"
+  "profile.imaging": "Imagerie",
+  "srv.error.calibration_failed_unsteady": "échec de la calibration : l'image n'était pas assez stable pendant la calibration (l'objet ({noun}) est revenu à {back} px de son point de départ après un déplacement de {moved} px, {percent} pour cent ; jusqu'à {limit} pour cent sont acceptés ; essais : {tries}). Axe 1 : déplacement de {moved1} px, retour de {back1} px ; axe 2 : déplacement de {moved2} px, retour de {back2} px (une monture avec du jeu dans ses engrenages revient moins sur l'axe qui s'inverse, et un déplacement plus long rend ce jeu moins important). Cadrez davantage le limbe ou un cratère, ou réessayez avec un air ou une lumière plus stables. La calibration en service, s'il y en avait une, a été conservée.",
+  "srv.error.calibration_failed_unsteady_moon": "échec de la calibration : l'image n'était pas assez stable pendant la calibration (l'objet ({noun}) est revenu à {back} px de son point de départ après un déplacement de {moved} px, {percent} pour cent ; jusqu'à {limit} pour cent sont acceptés ; essais : {tries}). Axe 1 : déplacement de {moved1} px, retour de {back1} px ; axe 2 : déplacement de {moved2} px, retour de {back2} px (une monture avec du jeu dans ses engrenages revient moins sur l'axe qui s'inverse, et un déplacement plus long rend ce jeu moins important). Placez le suivi sur un cratère (Ancre, près du milieu de l'image) plutôt que sur le bord, dont l'ajustement varie avec la turbulence et avec le peu de limbe visible, ou réessayez avec un air plus stable. La calibration en service, s'il y en avait une, a été conservée.",
+  "srv.error.calibration_failed_small_move": "échec de la calibration : l'image ne s'est déplacée que de {moved} px sur l'axe {axis} pendant le guidage de la monture (essais : {tries}). Vérifiez que la monture suit, puis cadrez davantage le limbe ou un cratère, ou réessayez. La calibration en service, s'il y en avait une, a été conservée.",
+  "srv.error.calibration_failed_small_move_cut": "échec de la calibration : l'objet ({noun}) s'est approché du bord du champ avant que l'image ne se soit assez déplacée pour être mesurée ({moved} px sur l'axe {axis} ; essais : {tries}). Le champ est trop étroit pour ce déplacement : recentrez l'objet ou utilisez un champ plus large, puis réessayez. La calibration en service, s'il y en avait une, a été conservée.",
+  "srv.notice.calibration_retry": "L'image s'est trop peu déplacée pour une calibration sûre : nouvel essai avec un déplacement plus long ({secs} s par axe, environ {predicted} px ; essai {attempt} sur {total}).",
+  "srv.notice.calibration_no_longer_move": "Le déplacement de calibration n'est pas allongé : l'image s'est déjà déplacée de {moved} px et une calibration ne peut pas dépasser {limit} px pour l'objet ({noun}). Cadrez plutôt davantage le limbe ou un cratère."
 }

@@ -239,7 +239,8 @@ export const calibrationFailed = () => t('api.calibration_failed')
 export const isCalibrationFailure = (e: string | null | undefined) => !!e && /^calibration failed/i.test(e)
 /** Engine messages in the status bar, with what to do where the engine only says what happened. */
 export function explainStatus(text: string, key?: string | null, params?: Params | null): string {
-  return isCalibrationFailure(text) ? calibrationFailed() : tr(key, params, text)
+  // a failure with its numbers and its advice (a key of its own) is shown as it is; the generic text is for the ones that have only a log line
+  return isCalibrationFailure(text) && !key?.startsWith('error.calibration_failed_') ? calibrationFailed() : tr(key, params, text)
 }
 
 /** How long a call may take when nothing says otherwise: the settings and switches that the engine answers in one turn. */

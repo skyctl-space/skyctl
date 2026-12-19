@@ -220,7 +220,7 @@
   "aimtab.worked_out_from_the_other": "calculado a partir del otro lado del pilar",
   "aimtab.you_are_on_the": "Estás en el perfil",
   "aimtab.zwo_usb_cable": "ZWO · cable USB",
-  "api.calibration_failed": "Falló la calibración: la imagen no se movió en dos direcciones distintas. Comprueba que el Sol está a la vista y que la montura sigue, y vuelve a calibrar.",
+  "api.calibration_failed": "Falló la calibración: la imagen no se movió en dos direcciones distintas. Comprueba que el objetivo está a la vista y que la montura sigue, y vuelve a calibrar.",
   "api.no_answer": "La Pi no respondió. Comprueba la conexión y el estado: puede que la orden se haya ejecutado.",
   "api.read_timed_out": "La Pi no respondió en {seconds} segundos. Comprueba la conexión e inténtalo de nuevo.",
   "api.timed_out": "Aún sin respuesta tras {seconds} segundos: puede que la orden siga en curso. Comprueba el estado.",
@@ -4851,5 +4851,11 @@
   "cameratab.setup": "Ajustes",
   "cameratab.readout_fps": "{fps} fps",
   "cameratab.readout_sensor": "sensor {temp} °C",
-  "profile.imaging": "Captura"
+  "profile.imaging": "Captura",
+  "srv.error.calibration_failed_unsteady": "falló la calibración: la imagen no fue lo bastante estable mientras se calibraba ({noun_The} volvió a {back} px de donde empezó tras moverse {moved} px, {percent} por ciento; se acepta hasta {limit} por ciento; intentos: {tries}). Eje 1: se movió {moved1} px y volvió {back1} px; eje 2: se movió {moved2} px y volvió {back2} px (una montura con holgura en los engranajes vuelve menos en el eje que invierte el sentido, y un movimiento más largo hace pesar menos esa holgura). Encuadra más del limbo o un cráter, o vuelve a intentarlo con el aire o la luz más estables. Se conservó la calibración en uso, si la había.",
+  "srv.error.calibration_failed_unsteady_moon": "falló la calibración: la imagen no fue lo bastante estable mientras se calibraba ({noun_The} volvió a {back} px de donde empezó tras moverse {moved} px, {percent} por ciento; se acepta hasta {limit} por ciento; intentos: {tries}). Eje 1: se movió {moved1} px y volvió {back1} px; eje 2: se movió {moved2} px y volvió {back2} px (una montura con holgura en los engranajes vuelve menos en el eje que invierte el sentido, y un movimiento más largo hace pesar menos esa holgura). Pon el seguidor en un cráter (Ancla, cerca del centro de la imagen) en lugar del borde de {noun_the}, cuyo ajuste cambia con la turbulencia y con lo poco que se ve del limbo, o vuelve a intentarlo con el aire más estable. Se conservó la calibración en uso, si la había.",
+  "srv.error.calibration_failed_small_move": "falló la calibración: la imagen solo se movió {moved} px en el eje {axis} mientras se guiaba la montura (intentos: {tries}). Comprueba que la montura sigue, y luego encuadra más del limbo o un cráter, o vuelve a intentarlo. Se conservó la calibración en uso, si la había.",
+  "srv.error.calibration_failed_small_move_cut": "falló la calibración: {noun_The} se acercó al borde del encuadre antes de que la imagen se moviera lo bastante para medirla ({moved} px en el eje {axis}; intentos: {tries}). El campo es demasiado estrecho para el movimiento: centra {noun_the} o usa un campo más amplio, y vuelve a intentarlo. Se conservó la calibración en uso, si la había.",
+  "srv.notice.calibration_retry": "La imagen se movió demasiado poco para una calibración segura: se vuelve a intentar con un movimiento más largo ({secs} s por eje, unos {predicted} px; intento {attempt} de {total}).",
+  "srv.notice.calibration_no_longer_move": "No se alarga el movimiento de la calibración: la imagen ya se movió {moved} px y una calibración puede llevar {noun_the} {limit} px como máximo. Encuadra más del limbo o un cráter en su lugar."
 }
