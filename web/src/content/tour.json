@@ -317,7 +317,7 @@
         {
           "id": "flip",
           "title": "Meridian flip",
-          "text": "At the mount's limit the app can flip it, recalibrate and carry on. The [[meridian]] is where the target crosses from east to west.",
+          "text": "Switch on Flip automatically and the app turns the mount over at the [[meridian]] by itself: a pill at the top of the picture counts down, the six steps are here, and the recording and guiding carry on. If it cannot finish, it stops and tells you what to do.",
           "target": "[data-tour='flip']",
           "tab": "aim",
           "needs": "a mount is connected"

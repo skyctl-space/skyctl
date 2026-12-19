@@ -116,6 +116,10 @@ function AutoFlip({ status, off }: { status: Status; off: boolean }) {
           <RangeField label={t('meridianflip.record_before_the_meridian')} value={a.record_min} min={1} max={30} step={1} show={t('meridianflip.record_min_min', { record_min: a.record_min })} onChange={(v) => { setRecord(v); put(true, v, a.flip_min) }} />
           <RangeField label={t('meridianflip.flip_after_the_meridian')} value={a.flip_min} min={0} max={20} step={0.5} show={t('meridianflip.flip_min_min', { flip_min: a.flip_min })} onChange={(v) => { setAfter(v); put(true, a.record_min, v) }} />
           <p className="hint-text">{t('meridianflip.set_the_mount_s_own')}</p>
+          <div className="patience" data-testid="flip-patience" role="group" aria-label={t('meridianflip.patience_title')}>
+            <div className="frow"><b>{t('meridianflip.patience_title')}</b><span className="ftime">{t('meridianflip.patience_value', { minutes: 15 })}</span></div>
+            <p className="hint-text">{t('meridianflip.patience_hint')}</p>
+          </div>
         </>
       )}
       <ErrorLine error={err} />

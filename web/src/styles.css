@@ -2143,3 +2143,43 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .steps .step-head { align-items: baseline; }
 /* More: the closing hint that points at Settings */
 .more-box-hint { margin: .9rem 0 .25rem; }
+
+/* The meridian flip UI (UI revamp, PR C): the pill fixed at the top of the picture, and the six steps with the "You:" line on the Aim tab */
+.fpill { position: absolute; left: 6px; right: 6px; margin: 0 auto; width: fit-content; top: 6px; z-index: 5; display: flex; align-items: center; gap: .15rem; max-width: calc(100% - 12px); min-height: 44px; padding: 0 0 0 .2rem; border-radius: 22px; background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1.5px solid var(--info); font-size: .88rem; font-weight: 600; }
+.fpill.ok { border-color: var(--ok); } .fpill.warn { border-color: var(--warn); } .fpill.bad { border-color: var(--bad); border-width: 2.5px; }
+.fpill .fp-main { min-width: 0; flex: 1 1 auto; display: flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 .4rem 0 .6rem; background: none; border: 0; color: var(--fg); font: inherit; cursor: pointer; text-align: left; }
+.fpill .fp-main:focus-visible, .fpill .fclose:focus-visible, .fpill .fp-abort:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 22px; }
+.fpill .fp-head { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fpill .fp-aside { color: var(--muted); white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; }
+.fpill .fclose { margin: 0 .1rem 0 0; min-width: 40px; min-height: 40px; color: var(--fg); }
+.fpill .fp-abort { display: none; min-height: 32px; padding: 0 .65rem; font-size: .82rem; flex: none; }
+@media (min-width: 900px) { .fpill .fp-abort { display: inline-flex; align-items: center; } }
+.fpill .fdots { gap: 3px; }
+.fpill .fdots i { width: 8px; height: 8px; }
+.fpill .fdots i.now { width: 12px; border-radius: 4px; margin: 0; box-shadow: none; background: var(--info); }
+@media (max-width: 440px) { .live:has(.fpill) [data-testid='size-label'] { display: none; } }
+@media (max-width: 340px) { .fpill .fdots { display: none; } }
+:root[data-theme='red'] .fpill.bad { border-style: double; border-width: 4px; }
+.flipaim { margin: 0 0 .75rem; }
+.flipaim .bh { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }
+.flipaim .bh h2 { margin: 0; font-size: 1.1rem; }
+.flipaim .rs { font-size: .85rem; text-align: right; }
+.flipaim .you { color: var(--fg); margin: .45rem 0 .5rem; padding: .5rem .65rem; border: 1.5px solid var(--line); border-radius: 8px; font-size: .95rem; line-height: 1.35; }
+.flipaim .you p { margin: .2rem 0; }
+.flipaim .you.warn { border-color: var(--warn); } .flipaim .you.bad { border-color: var(--bad); border-width: 2.5px; }
+:root[data-theme='red'] .flipaim .you.warn { border-style: dashed; border-color: var(--fg); } :root[data-theme='red'] .flipaim .you.bad { border: 4px double var(--fg); }
+.flipaim .you .cd { display: block; height: 6px; margin: .45rem 0; border-radius: 3px; background: var(--line); overflow: hidden; } .flipaim .you .cd i { display: block; height: 100%; background: var(--warn); }
+:root[data-theme='red'] .flipaim .you .cd i { background: var(--fg); }
+.flipaim .you .dl { display: block; margin-top: .4rem; font-size: .9rem; color: var(--muted); } .flipaim .you .dl.warn { color: var(--warn); font-weight: 700; }
+.flipaim .grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: 0 0 .5rem; } .flipaim .grid4 button { min-height: 46px; font-size: .92rem; padding: 0 .4rem; white-space: normal; }
+.flipaim button.dangero { margin: 0 0 .6rem; min-height: 48px; border: 4px double var(--bad); color: var(--bad); background: none; font-weight: 700; }
+:root[data-theme='red'] .flipaim button.dangero { border-color: var(--fg); color: var(--fg); }
+.flipaim .wide { margin: 0 0 .5rem; }
+.flipaim button.stopb { min-height: 50px; font-size: 1.1rem; letter-spacing: .04em; }
+.flipaim .fstep:not(.here) .fwhy { font-size: .78rem; }
+.patience { margin: .5rem 0; } .patience .frow b { font-size: .92rem; }
+.flipmark { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .5rem 0; padding: .4rem .6rem; border: 1.5px solid var(--warn); border-radius: 8px; font-size: .9rem; }
+.flipmark span { min-width: 0; } .flipmark button { flex: none; min-height: 44px; }
+.recbar.flip-ask { border-color: var(--fg); border-width: 3px; }
+.flipaim .you .btnrow.wrap { flex-direction: column; align-items: stretch; margin-top: .5rem; } .flipaim .you .btnrow.wrap button { min-height: 44px; }
+@media (min-width: 900px) { .fpill { left: 8px; right: auto; margin: 0; } } /* clear of the Mount position widget at the top right */

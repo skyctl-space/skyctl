@@ -565,6 +565,7 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
 }
 
 import { MeridianFlip, flipSummary } from './MeridianFlip'
+import { FlipAim, useFlipShown } from './FlipTimeline'
 import { SkyEntry } from '../sky/SkyEntry'
 import { t, rich } from '../i18n'
 import { formatTime } from '../timeofday'
@@ -577,11 +578,13 @@ export function AimTab({ status, next, openMore, focus, onClockOpen }: { status:
   const { err, run } = useAction()
   const m = status?.mount
   const sheet = useDatasheet('mount', status, m ? shortInfo(m.info) : null)
+  const flipShown = useFlipShown(status)
   if (!status) return <MountConnect />
   // no mount: the connect form first, then the controls that need one, greyed with their reason (ADR 0021)
   if (!m) return <MountConnect />
   const parked = m.park === 'parked' || m.park === 'parking'
   const homeOff = parked || status.capture.state !== 'idle'
+  if (flipShown) return <FlipAim status={status} /> // a flip that runs, ended badly or needs you: the six steps first
   return (
     <>
       {parked && <div className="warn" role="alert">{m.park === 'parking' ? t('aimtab.the_mount_is_parking_motion') : t('aimtab.parked_on_the_mount_motion')}</div>}

@@ -20,7 +20,7 @@ export function SequenceSettings({ status }: { status: Status | null }) {
           onBlur={(e) => { const n = parseInt(e.target.value, 10); if (n >= 1 && n <= 240 && n !== a?.window_min) run(async () => { await api('PUT', '/capture/auto-resume', { window_min: n }) }) }} />}
       </Field>
       <p className="hint-text">{t('sequencesettings.at_most_6_resumes_an')}</p>
-      {last && <p className="hint-text" role="status">{t('sequencesettings.last_resume_burst_burst_after', { burst: last.burst })}{' '}{last.after === 'camera_drop' ? t('sequencesettings.a_camera_drop') : t('sequencesettings.a_restart')}{' '}{t('sequencesettings.gap_s_s_gap', { gap_s: Math.round(last.gap_s) })}</p>}
+      {last && <p className="hint-text" role="status">{t('sequencesettings.last_resume_burst_burst_after', { burst: last.burst })}{' '}{last.after === 'camera_drop' ? t('sequencesettings.a_camera_drop') : last.after === 'flip' ? t('sequencesettings.a_meridian_flip') : t('sequencesettings.a_restart')}{' '}{t('sequencesettings.gap_s_s_gap', { gap_s: Math.round(last.gap_s) })}</p>}
       <ErrorLine error={err} />
     </div>
   )

@@ -61,7 +61,7 @@ Calibrate, guiding, meridian flips and what happens when the target is lost. Nee
 2. **Calibrate.** The mount nudges the picture so the app learns which way each axis moves. Do it once per session and after a meridian flip.
 3. **Guiding.** Press Start guiding and the app corrects slow drift only. It averages out the seeing and does not chase it (guiding). In wind, slide Aggressiveness towards Gentle.
 4. **Guiding settings.** The dead band and the strength of the pulses are here. The defaults suit most nights.
-5. **Meridian flip.** At the mount's limit the app can flip it, recalibrate and carry on. The meridian is where the target crosses from east to west.
+5. **Meridian flip.** Switch on Flip automatically and the app turns the mount over at the meridian by itself: a pill at the top of the picture counts down, the six steps are here, and the recording and guiding carry on. If it cannot finish, it stops and tells you what to do.
 6. **When the target is lost.** Cloud or darkness is called lost within seconds, guiding pauses and the status bar says so. It resumes when the target returns.
 
 ## 5. Many recordings

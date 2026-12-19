@@ -22,6 +22,7 @@ import { PlanetHelperCard } from './PlanetHelperCard'
 import { FlatCoverCard } from './FlatCoverCard'
 import { Rail } from './Rail'
 import { Vitals } from './Vitals'
+import { FlipPill } from './FlipTimeline'
 import type { StorageInfo } from '../api'
 import type { TabId } from './StatusStrip'
 import { Stage } from './Stage'
@@ -199,6 +200,7 @@ export function LiveView({ storage, goto, status, display, setDisplay, resetDisp
           <span>{cam.exposing ? tx('liveview.the_picture_appears_here_when') : tx('liveview.the_camera_rests_until_you')}</span>
         </div>
       )}
+      {!selecting && status && goto && <FlipPill status={status} goto={goto} />}
       {!selecting && status && goto && <Vitals status={status} storage={storage} goto={goto} />}
       {anchorPick && <div className="hint" role="status">{tx('liveview.tap_a_feature_sunspot_filament')}</div>}
     </div>

@@ -241,7 +241,8 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
           {longExpose && <button type="button" disabled={exposing || pictureSaved} title={tx('statusstrip.save_the_picture_of_the')} aria-describedby={pictureSaved ? 'save-why' : undefined} onClick={savePicture}>{tx('statusstrip.save')}{pictureSaved && <span className="qr-keep gate-why" id="save-why">{tx('statusstrip.this_picture_is_saved_expose')}</span>}</button>}
         </div>
       )}
-      {c && <RecBar status={status!} onStop={onStop} />}
+      {status?.flip_ask && <FlipAskBar status={status} />}
+      {c && !status?.flip_ask && <RecBar status={status!} onStop={onStop} />}
     </div>
   )
 }
@@ -360,6 +361,23 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   )
 }
 
+/** The flip's question in the strip, on every tab (decision 17): how far off, the countdown to the flip going on by itself, and the two answers. Full text on Aim. */
+function FlipAskBar({ status }: { status: Status }) {
+  const ask = status.flip_ask!
+  const answer = (a: string) => api('PUT', '/mount/flip/answer', { answer: a }).catch((e) => reportError(e, tx('statusstrip.flip_question')))
+  return (
+    <div className="recbar paused flip-ask" role="alert" data-testid="strip-flip-ask">
+      <span className="t2">
+        <b>{tx('statusstrip.flip_off_framing', { px: Math.round(ask.px) })}</b>
+        <small data-testid="strip-flip-countdown">{tx('statusstrip.flip_resumes_in', { seconds: Math.ceil(ask.remaining_s) })}</small>
+      </span>
+      <progress className="rec-prog" max={60} value={Math.max(0, 60 - ask.remaining_s)} aria-label={tx('statusstrip.flip_countdown')} />
+      <button type="button" data-testid="strip-flip-recentre" onClick={() => void answer('recentre')}>{tx('fliptimeline.ask_recentre')}</button>
+      <button type="button" className="quick-rec" data-testid="strip-flip-resume" onClick={() => void answer('resume')}>{tx('statusstrip.resume')}</button>
+    </div>
+  )
+}
+
 /** A recording that is paused (by you, or for the meridian flip): the strip keeps its height; why it is paused is behind a tap on the text (ADR 0078, section 3). */
 function PausedBar({ status, onStop }: { status: Status; onStop: () => void }) {
   const c = status.capture
@@ -367,8 +385,9 @@ function PausedBar({ status, onStop }: { status: Status; onStop: () => void }) {
   const byYou = c.paused_reason === 'paused by you'
   const forFlip = c.paused_reason === 'paused for the meridian flip'
   const burst = c.burst != null ? (c.bursts_total ? `${c.burst}/${c.bursts_total}` : String(c.burst)) : ''
-  const title = forFlip ? tx('statusstrip.paused_flip_title') : burst ? tx('statusstrip.paused_burst', { burst }) : tx('statusstrip.paused')
-  const sub = forFlip ? (burst ? tx('statusstrip.paused_flip_sub', { burst }) : tx('statusstrip.paused_flip_sub_nb')) : byYou ? tx('statusstrip.paused_by_you_sub') : (c.paused_reason ?? '')
+  const needs = forFlip && !!status.flip_help
+  const title = needs ? tx('statusstrip.paused_flip_needs_title') : forFlip ? tx('statusstrip.paused_flip_title') : burst ? tx('statusstrip.paused_burst', { burst }) : tx('statusstrip.paused')
+  const sub = needs ? (burst ? tx('statusstrip.paused_flip_needs_sub', { burst }) : tx('statusstrip.paused_flip_needs_sub_nb')) : forFlip ? (burst ? tx('statusstrip.paused_flip_sub', { burst }) : tx('statusstrip.paused_flip_sub_nb')) : byYou ? tx('statusstrip.paused_by_you_sub') : (c.paused_reason ?? '')
   const reason = forFlip ? tx('statusstrip.paused_flip_why') : byYou ? tx('statusstrip.paused_by_you_why') : (c.paused_reason ?? '')
   return (
     <div className="recbar paused" role="status">
