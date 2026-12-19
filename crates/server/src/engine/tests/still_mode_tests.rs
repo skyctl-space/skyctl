@@ -53,3 +53,32 @@ async fn a_job_started_after_an_idle_still_mode_is_not_a_dead_camera() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// The owner's report (2026-12-18): a switch Video -> Still -> Video made while the camera streams or an exposure is in flight is a plain switch:
+/// no notice, the old work abandoned, the new mode running. With tracking on it is refused with one honest sentence and the mode stays what it was.
+#[tokio::test]
+async fn switching_mode_abandons_the_running_work_and_raises_no_notice() {
+    let (h, dir) = still_camera("switch").await;
+    h.call(Command::SetManualExposure { enabled: false }).await.unwrap(); // back to the stream
+    until(&h, 15.0, "the stream is back", |s| s.camera.as_ref().is_some_and(|c| !c.manual_exposure && c.frames > 0)).await;
+    h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
+    h.call(Command::Expose).await.unwrap();
+    until(&h, 10.0, "an exposure in flight", |s| s.camera.as_ref().is_some_and(|c| c.exposing)).await;
+    h.call(Command::SetManualExposure { enabled: false }).await.unwrap();
+    let frames = |h: &Handle| h.status.borrow().camera.as_ref().map_or(0, |c| c.frames);
+    let n = frames(&h);
+    until(&h, 15.0, "video running again", |s| s.camera.as_ref().is_some_and(|c| !c.manual_exposure && !c.exposing && c.frames > n)).await;
+    {
+        let s = h.status.borrow();
+        assert!(s.error.is_none() && s.notices.is_empty(), "no notice for a switch the user asked for: {:?} {:?}", s.error, s.notices.len());
+    }
+    // with the tracker on, Still is refused in one sentence and nothing changes
+    h.call(Command::StartTracking { mode: "anchor".into(), x: Some(200.0), y: Some(200.0), radius: None }).await.unwrap();
+    let e = h.call(Command::SetManualExposure { enabled: true }).await.unwrap_err();
+    assert!(e.contains("Stop tracking first"), "{e}");
+    assert!(!h.status.borrow().camera.as_ref().unwrap().manual_exposure);
+    h.call(Command::StopTracking).await.unwrap();
+    h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
+    assert!(h.status.borrow().camera.as_ref().unwrap().manual_exposure);
+    let _ = std::fs::remove_dir_all(&dir);
+}

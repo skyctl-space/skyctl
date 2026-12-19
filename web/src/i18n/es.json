@@ -1361,7 +1361,7 @@
   "longexposure.seconds_ms": "{seconds} ms",
   "longexposure.short_exposures_many_pictures_a": "Exposiciones cortas, muchas imágenes por segundo: para el Sol, la Luna y los planetas. Elige <b>Fija</b> junto al botón de grabar para las estrellas.",
   "longexposure.still": "Fija",
-  "longexposure.switching_to_still_the_camera": "Cambiando a Fija (la cámara estaba ocupada; se queda en Fija y lo intenta de nuevo)",
+  "longexposure.switching_to_still_the_camera": "Cambiando a Fija",
   "longexposure.switching_to_video": "Cambiando a Vídeo",
   "longexposure.video": "Vídeo",
   "longexposure.waiting_for_the_picture": "Esperando la imagen…",
@@ -2528,7 +2528,7 @@
   "srv.error.this_mount_s_driver_cannot_sync": "el controlador de esta montura aún no puede sincronizar",
   "srv.error.this_saves_the_picture_of_the": "esto guarda la imagen de la última exposición: elige el modo Larga y pulsa Exponer primero",
   "srv.error.this_wheel_cannot_be_set_to": "esta rueda no se puede configurar con {n} posiciones",
-  "srv.error.tracking_and_guiding_need_the_live": "el seguimiento y el guiado necesitan la imagen en directo: detén primero el seguimiento y luego usa exposiciones largas",
+  "srv.error.tracking_and_guiding_need_the_live": "el seguimiento y el guiado necesitan la imagen en directo. Detén primero el seguimiento.",
   "srv.error.tracking_lost": "seguimiento perdido: {why}",
   "srv.error.tracking_lost_for_too_long_guiding": "seguimiento perdido durante demasiado tiempo: el guiado se pausa hasta que vuelva {noun_the}",
   "srv.error.tracking_lost_guiding_goes_on_from": "seguimiento perdido: {why}. El guiado continúa con la deriva medida",
@@ -4908,5 +4908,7 @@
   "sky.time.note": "Cambia solo el mapa, nunca la montura.",
   "sky.map.frame": "Encuadrar el campo en el objeto",
   "sky.map.frame_back": "Volver a poner el campo en la montura",
-  "sky.map.frame_needs": "El campo de la cámara necesita la cámara y la óptica"
+  "sky.map.frame_needs": "El campo de la cámara necesita la cámara y la óptica",
+  "longexposure.stop_tracking_and_switch": "Detener el seguimiento y pasar a Fija",
+  "longexposure.still_needs_live_picture": "Fija no está disponible mientras el seguimiento o el guiado funcionan: necesitan la imagen en directo."
 }
