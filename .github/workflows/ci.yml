@@ -456,6 +456,9 @@ jobs:
           SKYCTL_SKY_PACK_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
           # the same for the skyview component when its release cannot be reached (exit 3); main and tags need it
           SKYCTL_SKYVIEW_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # main and tags also verify skyview's build provenance (gh attestation verify) when the archive is downloaded, not only the sha256 (issue #657)
+          SKYCTL_SKYVIEW_ATTEST: ${{ github.event_name != 'pull_request' && '1' || '' }}
+          GH_TOKEN: ${{ github.token }}
           # and the colour tiles (an 86 MB asset)
           SKYCTL_SKY_COLOUR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh
@@ -532,6 +535,9 @@ jobs:
           SKYCTL_SKY_PACK_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
           # the same for the skyview component when its release cannot be reached (exit 3); main and tags need it
           SKYCTL_SKYVIEW_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # main and tags also verify skyview's build provenance (gh attestation verify) when the archive is downloaded, not only the sha256 (issue #657)
+          SKYCTL_SKYVIEW_ATTEST: ${{ github.event_name != 'pull_request' && '1' || '' }}
+          GH_TOKEN: ${{ github.token }}
           # and the colour tiles (an 86 MB asset)
           SKYCTL_SKY_COLOUR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh --arch amd64

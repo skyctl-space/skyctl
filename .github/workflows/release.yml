@@ -39,8 +39,16 @@ jobs:
           tool: cargo-zigbuild,cargo-deb
       - run: sudo scripts/ci/apt-retry.sh update && sudo scripts/ci/apt-retry.sh install -y libclang-dev
       - name: Build the Raspberry Pi package (arm64)
+        env:
+          # a release also verifies skyview's build provenance, not only the pinned sha256 (issue #657)
+          SKYCTL_SKYVIEW_ATTEST: '1'
+          GH_TOKEN: ${{ github.token }}
         run: scripts/build-deb.sh --arch arm64 --version "${{ steps.ver.outputs.version }}-1"
       - name: Build the x86-64 Linux package (amd64)
+        env:
+          # a release also verifies skyview's build provenance, not only the pinned sha256 (issue #657)
+          SKYCTL_SKYVIEW_ATTEST: '1'
+          GH_TOKEN: ${{ github.token }}
         run: scripts/build-deb.sh --arch amd64 --skip-web --version "${{ steps.ver.outputs.version }}-1"
       - name: Publish release
         env:
