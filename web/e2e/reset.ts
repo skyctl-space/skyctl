@@ -38,6 +38,7 @@ export async function resetSimulators(page: Page) {
   await put('/ui', { key: 'calibration.ready', value: {} })
   // and the plan a test made with Choose or Skip (kept per camera and profile on the box): back to the profile's default
   for (const kind of ['dark', 'flat', 'flat_dark']) await put('/calibration/plan', { kind, choice: 'default' })
+  await put('/ui', { key: 'ui.more_open', value: '' }) // More remembers the row that was open: a test that opened one would make the next test's first tap close it
   await post('/notices/ack')
 }
 
