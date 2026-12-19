@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, ReactNode } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, ReactNode } from 'react'
+import { countRender } from './renderCount'
 import { api, reportError, Status } from '../api'
 import { t } from '../i18n'
 import { ErrorLine, ToneIcon } from '../components/ui'
@@ -80,6 +81,49 @@ function useSearch(query: string): Search {
   }, [query])
   return state
 }
+
+/**
+ * The map's width in degrees changes on every frame of a pinch: it goes to the one small label that shows it (a subscription), never through the sheet's
+ * state, so a zoom does not render the whole sheet.
+ */
+function makeWidthBus() {
+  let value: number | null = null
+  const subs = new Set<() => void>()
+  let raf = 0
+  return {
+    get: () => value,
+    emit: (deg: number) => {
+      value = deg
+      if (raf) return
+      raf = requestAnimationFrame(() => { raf = 0; subs.forEach((f) => f()) })
+    },
+    sub: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } },
+  }
+}
+type WidthBus = ReturnType<typeof makeWidthBus>
+function SkyWidth({ bus }: { bus: WidthBus }) {
+  const [fov, setFov] = useState<number | null>(bus.get())
+  useEffect(() => { setFov(bus.get()); return bus.sub(() => setFov(bus.get())) }, [bus])
+  if (fov == null) return null
+  return <span className="sky-width" data-testid="sky-width" aria-live="off">{t('sky.map.width', { deg: fov < 10 ? fov.toFixed(1) : String(Math.round(fov)) })}</span>
+}
+
+/** The search results: rendered again only when the answer changes, not on a status update or a keystroke that has no new answer yet. */
+const ResultsList = memo(function ResultsList({ objects, onPick }: { objects: SkyObject[]; onPick: (id: string) => void }) {
+  countRender('SkyResults')
+  return (
+    <ul className="sky-results" data-testid="sky-results" aria-label={t('sky.results')}>
+      {objects.map((o) => (
+        <li key={o.id}>
+          <button type="button" className="sky-row" onClick={() => onPick(o.id)} data-testid="sky-result">
+            <span className="sky-row-name">{o.name}</span>
+            <ul className="sky-dots sky-row-meta">{[o.names.find((n) => n !== o.name) ?? null, kindWord(o.kind), o.mag != null ? t('sky.card.mag', { mag: num(o.mag, 1) }) : null].filter((x): x is string => !!x).map((x) => <li key={x}>{x}</li>)}</ul>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+})
 
 type Card = { s: 'loading' } | { s: 'ok'; a: ObjectAnswer } | { s: 'problem'; problem: Problem }
 function useCard(id: string | null): Card | null {
@@ -250,7 +294,8 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
   const behind = route.behindSettings
   const [mapState, setMapState] = useState<MapState>('loading')
   const [covered, setCovered] = useState<Covered>(NOTHING)
-  const [fov, setFov] = useState<number | null>(null)
+  const [widthBus] = useState(makeWidthBus)
+  countRender('SkySheet')
   const [level, setLevel] = useState<Level>(readLevel)
   const mapApi = useRef<MapApi | null>(null)
   const [layersOpen, setLayersOpen] = useState(false)
@@ -335,22 +380,14 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
     window.addEventListener('resize', measure)
     return () => { ro.disconnect(); window.removeEventListener('resize', measure) }
   }, [measure, mode, level, !!status?.goto, recording])
-  const pick = (id: string) => { setQuery(''); selectSky(id) }
+  const pick = useCallback((id: string) => { setQuery(''); selectSky(id) }, [])
+  const suggest = useCallback((id: string) => { setQuery(''); selectSky(id) }, [])
 
   let body: ReactNode
   if (typing) {
     if (search.s === 'ok' && search.objects.length) {
       body = (
-        <ul className="sky-results" data-testid="sky-results" aria-label={t('sky.results')}>
-          {search.objects.map((o) => (
-            <li key={o.id}>
-              <button type="button" className="sky-row" onClick={() => pick(o.id)} data-testid="sky-result">
-                <span className="sky-row-name">{o.name}</span>
-                <ul className="sky-dots sky-row-meta">{[o.names.find((n) => n !== o.name) ?? null, kindWord(o.kind), o.mag != null ? t('sky.card.mag', { mag: num(o.mag, 1) }) : null].filter((x): x is string => !!x).map((x) => <li key={x}>{x}</li>)}</ul>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <ResultsList objects={search.objects} onPick={pick} />
       )
     } else if (search.s === 'ok') {
       body = <div className="sky-empty" role="status" data-testid="sky-none"><b>{t('sky.none.title', { text: search.q })}</b><p>{t('sky.none.text')}</p></div>
@@ -392,7 +429,7 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
       </header>
       {recording && status && <RecBar status={status} />}
       <div className="sky-mapwrap" ref={mapWrap} data-hidden={typing ? '1' : undefined} style={{ ['--sky-cov-t' as string]: `${covered.top}px`, ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: `${covered.right}px` }}>
-        <SkyMap status={status} theme={appTheme} selectedId={route.id} covered={covered} layers={choice} apiRef={mapApi} onSuggest={(id) => { setQuery(''); selectSky(id) }} onState={setMapState} onWidth={setFov} />
+        <SkyMap status={status} theme={appTheme} selectedId={route.id} covered={covered} layers={choice} apiRef={mapApi} onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} />
         {!typing && (
           <div className="sky-tools" data-testid="sky-tools">
             <div className="sky-tools-left">
@@ -403,7 +440,7 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
             </div>
             {mapState === 'ready' && (
             <div className="sky-tools-right">
-              {fov != null && <span className="sky-width" data-testid="sky-width" aria-live="off">{t('sky.map.width', { deg: fov < 10 ? fov.toFixed(1) : String(Math.round(fov)) })}</span>}
+              <SkyWidth bus={widthBus} />
               <button type="button" className="sky-tool" onClick={() => mapApi.current?.zoom(1 / 1.6)} aria-label={t('sky.map.zoom_in')} data-testid="sky-zoom-in"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
               <button type="button" className="sky-tool" onClick={() => mapApi.current?.zoom(1.6)} aria-label={t('sky.map.zoom_out')} data-testid="sky-zoom-out"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
               <button type="button" className="sky-tool" onClick={() => mapApi.current?.recentre()} aria-label={t('sky.map.recentre')} data-testid="sky-recentre"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M8 1v3M8 12v3M1 8h3M12 8h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>
