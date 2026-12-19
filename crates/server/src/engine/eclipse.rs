@@ -47,7 +47,7 @@ impl Engine {
             let ratio = if self.out.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") {
                 self.sim_moon_ratio()
             } else {
-                let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+                let unix = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
                 let day = chrono::Utc::now().format("%j").to_string().parse::<u32>().unwrap_or(1);
                 // the Moon as the observer sees it (up to 1.7 percent larger than from the Earth's centre when it is high), when the site is known
                 let moon = match self.site_time.site {
@@ -91,7 +91,7 @@ impl Engine {
         }
         let sun_profile = self.profile.is_sun();
         let fc = if sun_profile {
-            let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            let unix = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             self.site_time.site.map(|s| skyctl_tracking::eclipse::forecast(unix, s.latitude, s.longitude))
         } else { None };
         let seen = self.out.status.occluder.zip(self.out.status.sun);

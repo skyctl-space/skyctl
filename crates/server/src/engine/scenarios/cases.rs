@@ -7,9 +7,11 @@ use super::harness::*;
 use super::super::*;
 
 /// The site where the Sun crossed the meridian ten minutes ago, WHATEVER the time of day (the flip judges what it did by the hour angle: with a
-/// fixed longitude a golden recorded in the morning is another run in the afternoon).
+/// fixed longitude a golden recorded in the morning is another run in the afternoon). The scenario starts with `Scn::start_at_the_fixed_sky`: the
+/// engine, the simulated mount and the scenario read the sky's clock at one fixed instant (`fix_the_sky_clock`), so the date and the hour do not matter.
 pub(super) async fn set_site_with_the_sun_past_the_meridian(s: &Scn) {
-    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+    assert!(skyctl_core::clock::thread_offset_s() != 0.0, "a scenario that sets its site by the Sun starts with Scn::start_at_the_fixed_sky");
+    let now = || skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
     let (sra, _) = skyctl_tracking::solar::sun_equatorial(now());
     let lst0 = skyctl_tracking::solar::local_sidereal_hours(now(), 0.0);
     let lon = ((sra + 10.0 / 60.0 - lst0) * 15.0 + 180.0).rem_euclid(360.0) - 180.0;
@@ -97,7 +99,7 @@ async fn scenarios_bursts() {
 /// mirrors the Sun during the slew as a real mount would): the flip turns the recording rotation on, a second flip turns it back.
 #[tokio::test]
 async fn scenarios_flip_finds_the_sun() {
-    let mut s = Scn::start("flip-finds-the-sun").await;
+    let mut s = Scn::start_at_the_fixed_sky("flip-finds-the-sun").await;
     set_site_with_the_sun_past_the_meridian(&s).await;
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
     s.ok(Command::SetProfile { id: "sun_ha".into() }).await;
@@ -236,7 +238,7 @@ async fn scenarios_guiding_gives_up() {
 /// The flip scenarios of the search (#473): a tracked Sun, a flip under way, the light reference settled as after a minute of running (so the pushed-out
 /// Sun is judged DARK), the Sun pushed out of the frame. `limits` are the search's own (whole search, dark without a break), shortened for the test.
 pub(super) async fn flip_with_the_sun_out_of_frame(name: &'static str, limits: (Option<f64>, Option<f64>)) -> Scn {
-    let s = Scn::start(name).await;
+    let s = Scn::start_at_the_fixed_sky(name).await;
     set_site_with_the_sun_past_the_meridian(&s).await;
     s.sun_session_up_to_tracking().await;
     s.ok(Command::TestFlipSearch { total_s: limits.0, dark_s: limits.1, settle_light_reference: true }).await;
@@ -295,7 +297,7 @@ async fn scenarios_flip_search_forgets_the_radius_its_looks_learned() {
 /// Not pinned by a golden (the learning waits for the Sun to be steady, which takes the machine's time).
 #[tokio::test]
 async fn scenarios_flip_search_finds_an_error_of_1_1_degrees_and_learns_the_side() {
-    let s = Scn::start("flip-search-error").await;
+    let s = Scn::start_at_the_fixed_sky("flip-search-error").await;
     set_site_with_the_sun_past_the_meridian(&s).await;
     s.sun_session_up_to_tracking().await;
     s.ok(Command::Calibrate).await;
@@ -303,7 +305,7 @@ async fn scenarios_flip_search_finds_an_error_of_1_1_degrees_and_learns_the_side
     s.ok(Command::TestFlipSearch { total_s: None, dark_s: None, settle_light_reference: true }).await;
     let (scale, disc_arcsec) = { let st = s.h.status.borrow(); (st.optics.scale_arcsec_per_px.expect("the optics give a scale"), st.optics.target_radius_arcsec.expect("the disc's radius")) };
     // the simulated mount points where the Sun is (its default is elsewhere in the sky, and an offset of 25 degrees is not an offset)
-    let (sra, sdec) = skyctl_tracking::solar::sun_equatorial(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
+    let (sra, sdec) = skyctl_tracking::solar::sun_equatorial(skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64());
     skyctl_mount::simulator::set_sim_pointing(&s.sky, sra, sdec);
     s.until(30.0, "the mount reports it points at the Sun", |st| st.mount.as_ref().and_then(|m| m.pointing.as_ref()).is_some_and(|p| (p.ra_hours - sra).abs() < 0.01 && p.age_s < 5.0)).await;
     // the Sun is 1.1 degrees south of where the flip sends the mount (and the picture shows it that far out of the frame)
@@ -351,10 +353,10 @@ async fn scenarios_flip_search_finds_an_error_of_1_1_degrees_and_learns_the_side
 /// and the mount's differ (the Sun here is 10 minutes past its meridian, the mount is placed on its own).
 #[tokio::test]
 async fn scenarios_the_auto_flip_message_is_never_empty() {
-    let s = Scn::start("auto-flip-message").await;
+    let s = Scn::start_at_the_fixed_sky("auto-flip-message").await;
     set_site_with_the_sun_past_the_meridian(&s).await; // the Sun is 10 minutes of time past its meridian
     s.sun_session_up_to_tracking().await;
-    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+    let now = || skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
     let (sra, sdec) = skyctl_tracking::solar::sun_equatorial(now());
     let mount_at = |mins_to_meridian: f64| skyctl_mount::simulator::set_sim_pointing(&s.sky, sra + (10.0 + mins_to_meridian) / 60.0, sdec);
     // phase 1: the mount is a few seconds past ITS meridian and does not track, so nothing is recorded and the flip does not start yet

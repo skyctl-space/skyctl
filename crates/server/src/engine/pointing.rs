@@ -144,7 +144,7 @@ impl Engine {
     pub(super) fn learn_pointing(&mut self, force: bool, now: Instant) -> Result<Learned, String> {
         let ready = self.pointing_ready(force, now)?;
         let target = self.target_body().ok_or("no target")?;
-        let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let unix = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let truth = self.target_equatorial(Some(target), unix).ok_or("the target's position is not known")?;
         let ((ra, dec), _) = self.mnt.pointing.ok_or("the mount's position is not known")?;
         let side = self.pointing_side().ok_or("which side of the pier the mount is on is not known yet (not within 3 minutes of the meridian, and send it somewhere first)")?;

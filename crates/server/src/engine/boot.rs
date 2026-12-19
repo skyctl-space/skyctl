@@ -48,6 +48,7 @@ pub(super) fn camera_path(threaded: bool) -> &'static str {
 
 /// As `spawn_with_sky`, with the camera thread chosen by the caller instead of by the environment (the tests that run both ways).
 pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::atomic::AtomicBool>, demand: Arc<preview::Demand>, sky: SimSky, camera_thread: bool) -> (Handle, std::thread::JoinHandle<()>) {
+    let clock_offset_s = sky.clock_offset_s(); // 0 outside the tests that fix their sky's clock
     let heartbeat = Arc::new(crate::heartbeat::Heartbeat::default());
     // the box's id is made once and kept in the settings file (ADR 0054); it is random, never a serial number or the host name
     let box_id = match crate::config::read(storage.config_file()).get("box_id").and_then(|v| v.as_str()) {
@@ -436,7 +437,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             no_library_noted: false,
         },
     };
-    let jh = std::thread::Builder::new().name("engine".into()).spawn(move || { crate::threadprio::raise_guiding_thread(crate::threadprio::Which::Engine); engine.run(rx) }).expect("spawn engine");
+    let jh = std::thread::Builder::new().name("engine".into()).spawn(move || { skyctl_core::clock::set_thread_offset_s(clock_offset_s); crate::threadprio::raise_guiding_thread(crate::threadprio::Which::Engine); engine.run(rx) }).expect("spawn engine");
     (Handle { tx, _alive: alive, status: status_rx, preview: jpeg_rx, heartbeat, journal }, jh)
 }
 

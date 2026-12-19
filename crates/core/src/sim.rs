@@ -43,6 +43,8 @@ struct State {
     tracking: bool,
     /// Commanded motion on [primary, secondary] in multiples of sidereal (signed).
     axis_rate: [f64; 2],
+    /// How far the sky's clock is from the system clock (tests only, see `crate::clock`); the simulated mount reads it too.
+    clock_offset_s: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -52,6 +54,12 @@ impl SimSky {
     /// A number no other simulated sky has: test hooks of the simulated mount are kept per sky, so tests that run side by side cannot take each other's.
     pub fn id(&self) -> u64 { self.1 }
 
+    /// Tests only: the sky of this test is computed at the system clock moved by this many seconds (`crate::clock`). Set it before the engine starts.
+    pub fn set_clock_offset_s(&self, offset_s: f64) { self.0.lock().unwrap().clock_offset_s = offset_s; }
+
+    /// How far this sky's clock is from the system clock (0 outside tests).
+    pub fn clock_offset_s(&self) -> f64 { self.0.lock().unwrap().clock_offset_s }
+
     pub fn new() -> SimSky {
         static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         SimSky(Arc::new(Mutex::new(State {
@@ -59,6 +67,7 @@ impl SimSky {
             last: Instant::now(),
             tracking: false,
             axis_rate: [0.0; 2],
+            clock_offset_s: 0.0,
         })), NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 

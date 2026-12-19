@@ -213,7 +213,7 @@ impl Engine {
         self.out.status.clock = ClockStatus { ntp_synchronized: self.site_time.ntp_sync };
         self.out.status.site = self.site_time.site.map(|s| SiteStatus { latitude: s.latitude, longitude: s.longitude });
         self.out.status.sky_sun = self.site_time.site.map(|s| {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let (ra, dec) = skyctl_tracking::solar::sun_equatorial(now);
             let (alt, az) = skyctl_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
             let (ha, mins) = skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, s.longitude));
@@ -222,7 +222,7 @@ impl Engine {
         let target = self.target_body();
         self.out.status.target = target.map(|t| match t { None => TargetStatus { id: "sun", name: "Sun" }, Some(b) => TargetStatus { id: b.id(), name: b.name() } });
         self.out.status.flip_target = self.site_time.site.zip(target).map(|(st, t)| {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let (ra, dec) = self.target_equatorial(Some(t), now).unwrap_or((0.0, 0.0));
             let lst = skyctl_tracking::solar::local_sidereal_hours(now, st.longitude);
             match t {
@@ -235,7 +235,7 @@ impl Engine {
             }
         });
         self.out.status.sky_targets = self.site_time.site.map(|st| {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             skyctl_tracking::bodies::Body::ALL.iter().map(|&b| {
                 let (ra, dec, alt, az) = skyctl_tracking::bodies::altitude_azimuth(b, now, st.latitude, st.longitude);
                 SkyTarget { id: b.id(), name: b.name(), altitude_deg: alt, azimuth_deg: az, ra_hours: ra, dec_deg: dec }
@@ -345,7 +345,7 @@ impl Engine {
     fn publish_mount(&mut self) {
         let ms = self.mnt.state;
         self.out.status.mount = self.mnt.mount.reader().map(|m| MountStatus { auto_sync_site_time: self.site_time.auto_sync_pref, info: m.info(), tracking: self.mnt.tracking, slewing: ms.slewing, at_home: ms.at_home, park: ms.park, park_info: self.park_status(), alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), guide_pulses_stuck: m.pulses_stuck(), power_on_doubt: match self.mnt.power_on_doubt { PowerOnDoubt::None => None, PowerOnDoubt::Position => Some("position"), PowerOnDoubt::HomeOnly => Some("home") }, rate: self.mnt.rate, rate_source: self.mnt.rate_source.word(), rate_record_unix: self.mnt.rate_record.map(|(_, at)| at), pointing_offset: self.pointing_status(), flip_jump: self.flip_jump_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), goto_speed: m.goto_speed(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), site_time_sent_unix: self.site_time.sent, site_time: self.site_time.mount.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site_time.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mnt.pointing.map(|((ra, dec), at)| {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let sky = self.site_time.site.map(|s| {
                 let (alt, az) = skyctl_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);
                 let (ha, mins) = skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, s.longitude));

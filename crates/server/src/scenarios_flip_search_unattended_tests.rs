@@ -28,11 +28,12 @@ async fn start() -> Rig {
     if dir.starts_with("/Volumes") { let _ = std::fs::create_dir_all(dir.join("data")); }
     let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
     let sky = SimSky::new();
+    crate::engine::fix_the_sky_clock(&sky); // the Sun's place and the sidereal time do not depend on the date and the hour the test runs at
     let (h, _jh) = spawn_with_sky(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky.clone());
     Rig { h, sky, dir, _turn }
 }
 
-fn now() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() }
+fn now() -> f64 { skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() }
 
 impl Rig {
     async fn until(&self, secs: f64, what: &str, f: impl Fn(&Status) -> bool) {

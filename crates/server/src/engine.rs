@@ -309,7 +309,7 @@ impl Engine {
         let bin = self.cam.camera.binning().filter(|_| self.cam.camera.binning_modes().len() > 1).unwrap_or(self.cam.optics.binning).max(1);
         let effective = self.cam.optics.focal_length_mm.map(|f| f * self.cam.optics.focal_multiplier);
         let scale = effective.zip(pixel).map(|(f, p)| solar::plate_scale_arcsec_per_px(f, p, bin));
-        let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let now_unix = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         // the radius of what the profile says is imaged, in arcseconds: the Sun's of the day, the Moon's from its distance, a planet's globe
         let target_arcsec = match self.target_body() {
             Some(None) => Some(solar::angular_radius_arcsec(day)),
@@ -1213,7 +1213,7 @@ fn auto_send_why(compared: Option<crate::sitetime::SiteTimeStatus>) -> Option<St
 
 
 fn unix_now_f64() -> f64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+    skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
 /// The Pi's local time minus UTC in minutes: what the mount is told as its time zone.
@@ -1241,6 +1241,23 @@ pub(crate) fn test_slack() -> f64 {
 /// The tests that play on the wall clock (a calibration, a flip, a recording, a rehearsal) take their turn: at most two at a time, whatever the
 /// number of test threads, so that on a small runner each one gets the CPU its simulated camera needs (about 25 frames a second). Hold the permit
 /// for the whole test: `let _turn = crate::engine::real_time_turn().await;`.
+/// The instant a scenario that depends on the Sun's place plays at: 2026-12-19 05:00 UTC, whatever the date and the time of day it is run (the Sun's
+/// declination changes with the date and the sidereal time at the longitude with the hour, and a scenario that sets its site from the real clock met a
+/// different sky each time it ran). `SKYCTL_TEST_SKY_SHIFT_H` moves it by that many hours (to prove the scenario does not depend on it).
+#[cfg(test)]
+pub(crate) const FIXED_SKY_UNIX: f64 = 1_797_656_400.0;
+
+/// Gives the sky of a test (`SimSky`), its engine thread and the calling thread the clock of `FIXED_SKY_UNIX` (time then runs on from it). Call it before
+/// the engine starts, on the thread of the test.
+#[cfg(test)]
+pub(crate) fn fix_the_sky_clock(sky: &SimSky) {
+    let shift_h = std::env::var("SKYCTL_TEST_SKY_SHIFT_H").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+    let real = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+    let offset = FIXED_SKY_UNIX + shift_h * 3600.0 - real;
+    sky.set_clock_offset_s(offset);
+    skyctl_core::clock::set_thread_offset_s(offset);
+}
+
 #[cfg(test)]
 pub(crate) async fn real_time_turn() -> tokio::sync::SemaphorePermit<'static> {
     static TURNS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);

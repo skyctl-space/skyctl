@@ -76,7 +76,7 @@ const SOLUTION_VALID: Duration = Duration::from_secs(900);
 const MOUNT_MOVED_ARCMIN: f64 = 3.0;
 
 fn unix_now() -> f64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+    skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
 fn sep_arcmin(a: (f64, f64), b: (f64, f64)) -> f64 {

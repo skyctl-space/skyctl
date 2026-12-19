@@ -68,7 +68,7 @@ impl Engine {
         let ((ra, _), at) = self.mnt.pointing?;
         let st = self.site_time.site?;
         if at.elapsed() > Duration::from_secs(60) { return None; }
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         Some(skyctl_tracking::flip::meridian_timing(ra, skyctl_tracking::solar::local_sidereal_hours(now, st.longitude)))
     }
 

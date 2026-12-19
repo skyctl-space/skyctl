@@ -99,6 +99,9 @@ pub struct SimMount {
 }
 
 impl SimMount {
+    /// The sky's clock in whole seconds: the system clock, or in a test that fixed its sky's clock (`SimSky::set_clock_offset_s`) the instant it chose.
+    fn sky_unix(&self) -> i64 { now_unix() + self.sky.clock_offset_s().round() as i64 }
+
     pub fn new(sky: SimSky) -> Self {
         // a newly connected simulated mount finds the simulated Sun at the frame centre: the shared sky drifts 15 px/s while nothing tracks,
         // so after a slow stretch (a long wait, a loaded CI runner) the Sun would otherwise be out of the frame for whatever runs next
@@ -144,13 +147,13 @@ impl Mount for SimMount {
 
     fn set_site_time(&mut self, st: &SiteTime) -> Result<()> {
         self.take_hook();
-        self.clock = SimClock { time_offset_s: st.unix_secs - now_unix(), latitude_deg: Some(st.latitude_deg), longitude_east_deg: Some(st.longitude_east_deg) };
+        self.clock = SimClock { time_offset_s: st.unix_secs - self.sky_unix(), latitude_deg: Some(st.latitude_deg), longitude_east_deg: Some(st.longitude_east_deg) };
         Ok(())
     }
 
     fn read_site_time(&mut self) -> Result<Option<MountSiteTime>> {
         self.take_hook();
-        Ok(Some(MountSiteTime { latitude_deg: self.clock.latitude_deg, longitude_east_deg: self.clock.longitude_east_deg, unix_secs: Some(now_unix() + self.clock.time_offset_s), utc_offset_minutes: Some(0) }))
+        Ok(Some(MountSiteTime { latitude_deg: self.clock.latitude_deg, longitude_east_deg: self.clock.longitude_east_deg, unix_secs: Some(self.sky_unix() + self.clock.time_offset_s), utc_offset_minutes: Some(0) }))
     }
 
     fn equatorial(&mut self) -> Result<Option<(f64, f64)>> {
