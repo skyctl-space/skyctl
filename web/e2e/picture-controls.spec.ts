@@ -75,21 +75,19 @@ test.describe('Controls on the picture', () => {
     await expect.poll(async () => (await status(page)).goto, { timeout: 10_000 }).toBeNull()
   })
 
-  test('the Aim tab offers to remember where the object is (the pointing offset) in one row that opens, and says plainly when it cannot; the card does not repeat it', async ({ page }) => {
+  test('the Aim tab offers to learn where the object is (the pointing offset) in an open block, and says plainly when it cannot; the card does not repeat it', async ({ page }) => {
     expect((await page.request.put('/api/site', { data: noonSite() })).ok()).toBe(true)
     await page.goto('/')
     await page.getByRole('tab', { name: /^Aim/ }).click()
-    const row = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: 'Pointing offset' }) })
-    await expect(row.locator('.disc-sum')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Remember where it is now' })).toBeHidden() // closed: one row
-    await row.locator('summary').click()
-    await page.getByRole('button', { name: 'Remember where it is now' }).click()
-    // either it learned (the summary shows the numbers, Forget it is enabled) or it says why not, in words: never silent
-    await expect(page.getByRole('button', { name: 'Forget it', disabled: false }).or(page.locator('.error, .err, [role=alert]').first())).toBeVisible({ timeout: 25_000 })
-    if (await page.getByRole('button', { name: 'Forget it' }).isEnabled()) await page.getByRole('button', { name: 'Forget it' }).click()
+    const block = page.locator('.offset-block')
+    await expect(block).toBeVisible()
+    await block.getByRole('button', { name: 'Learn now' }).click()
+    // either it learned (the tag shows the side, Forget is enabled) or it says why not, in words: never silent
+    await expect(block.getByRole('button', { name: 'Forget', disabled: false }).or(page.locator('.error, .err, [role=alert]').first())).toBeVisible({ timeout: 25_000 })
+    if (await block.getByRole('button', { name: 'Forget' }).isEnabled()) await block.getByRole('button', { name: 'Forget' }).click()
     await page.getByTestId('goto-launch-btn').click()
     await expect(page.getByRole('dialog', { name: 'Go to' })).toBeVisible()
-    await expect(page.getByRole('dialog', { name: 'Go to' }).getByRole('button', { name: 'Remember where it is now' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Go to' }).getByRole('button', { name: 'Learn now' })).toHaveCount(0)
   })
 
   test('the Aim tab Go to section is a launcher: its button opens the card over the picture, with no Go to button of its own; the rail icon is greyed without a mount', async ({ page }) => {

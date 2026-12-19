@@ -258,7 +258,7 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 
 ## A learned pointing offset is forgotten by a plate-solve Sync and by a reconnection (#612)
 
-Tested on simulators only. On a real mount: learn an offset (a Go to, centre the object, **Remember where it is now**; More, Debug, events: `pointing_offset_learned`), then (1) plate solve and Sync: the `pointing_offset_cleared` event says `plate_solve_sync` and `/api/status` has no `pointing_offset`; (2) learn it again, power-cycle the mount: after the automatic reconnection the event says `mount_reconnected_after_link_loss`. The reporter's next clear night is the check.
+Tested on simulators only. On a real mount: learn an offset (a Go to, centre the object, **Learn now**; More, Debug, events: `pointing_offset_learned`), then (1) plate solve and Sync: the `pointing_offset_cleared` event says `plate_solve_sync` and `/api/status` has no `pointing_offset`; (2) learn it again, power-cycle the mount: after the automatic reconnection the event says `mount_reconnected_after_link_loss`. The reporter's next clear night is the check.
 
 ## Plate-solve failure message after a Sync, and tracking after a reconnection (#613, items 1 and 2)
 
