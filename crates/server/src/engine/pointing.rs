@@ -66,7 +66,7 @@ impl Engine {
         let Some(site) = self.site_time.site else { return (pos, None) };
         let ha = hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, site.longitude), pos.0);
         let Some(side) = Side::from_hour_angle_checked(ha) else { return (pos, None) };
-        match self.pointing.store.offset_for(side, now_unix as i64) {
+        match self.pointing.store.offset_for(side, chrono::Utc::now().timestamp()) { // the age of what was learned is the real clock's
             Some(u) => {
                 self.pointing.used = Some(u);
                 (crate::pointing::apply(pos, u.dra_deg, u.ddec_deg), Some(u))
@@ -145,6 +145,8 @@ impl Engine {
         let ready = self.pointing_ready(force, now)?;
         let target = self.target_body().ok_or("no target")?;
         let unix = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        // what is stored is stamped with the real clock (its age is judged with it); only the sky is computed at the sky's clock
+        let stamp = chrono::Utc::now().timestamp();
         let truth = self.target_equatorial(Some(target), unix).ok_or("the target's position is not known")?;
         let ((ra, dec), _) = self.mnt.pointing.ok_or("the mount's position is not known")?;
         let side = self.pointing_side().ok_or("which side of the pier the mount is on is not known yet (not within 3 minutes of the meridian, and send it somewhere first)")?;
@@ -154,7 +156,7 @@ impl Engine {
             let (e, n) = self.off_centre_correction(d_frame, off_px, side, "centre the object (within 8 percent of the sensor from its middle) and press it again")?;
             let (cra, cdec) = crate::pointing::corrected_offset((dra, ddec), (e, n));
             // the safety net against a wrong sign: a value learned with the object centred, on this side, in the last 12 hours must agree
-            if let Some(r) = self.pointing.store.centred_reference(side, unix as i64) {
+            if let Some(r) = self.pointing.store.centred_reference(side, stamp) {
                 if !crate::pointing::agree((cra, cdec), r, crate::pointing::REFERENCE_AGREE_DEG) {
                     return Err(format!("the object is {off_px:.0} px from the middle of the sensor; corrected for that the offset is {cra:+.2} and {cdec:+.2} degrees, but with the object centred it was {:+.2} and {:+.2} (more than {} degrees apart): not saved, the picture's orientation may not be what the guiding calibration says; centre the object and press it again", r.0, r.1, crate::pointing::REFERENCE_AGREE_DEG));
                 }
@@ -165,13 +167,13 @@ impl Engine {
         }
         // a planet's centroid is rougher than the Sun's or the Moon's limb
         let weight = match target { Some(b) if b != skyctl_tracking::bodies::Body::Moon => 0.4, _ => 1.0 };
-        if !self.pointing.store.learn_as(side, dra, ddec, weight, unix as i64, off_centre.is_none()) {
+        if !self.pointing.store.learn_as(side, dra, ddec, weight, stamp, off_centre.is_none()) {
             return Err(format!("an offset of {dra:+.2} and {ddec:+.2} degrees is too large to be the mount's: the wrong thing is centred"));
         }
         self.save_pointing();
         self.pointing.last_learn = Some(now);
         self.pointing.prompt_after = None;
-        let used = self.pointing.store.offset_for(side, unix as i64).ok_or("not stored")?;
+        let used = self.pointing.store.offset_for(side, stamp).ok_or("not stored")?;
         let (off_px, corrected) = off_centre.map(|(p, (e, n))| (Some(p), Some((e * e + n * n).sqrt()))).unwrap_or((None, None));
         self.event("pointing_offset_learned", json!({ "side": side.word(), "mount_minus_truth_dra_deg": dra, "mount_minus_truth_ddec_deg": ddec, "weight": weight, "smoothed": used, "n": match side { crate::calstore::Side::East => self.pointing.store.east, crate::calstore::Side::West => self.pointing.store.west }.map(|o| o.n),
             "off_centre_px": off_px, "corrected_deg": corrected, "correction_east_north_deg": off_centre.map(|(_, (e, n))| [e, n]) }));
