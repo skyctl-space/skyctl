@@ -206,6 +206,11 @@ test.describe('Sky sheet', () => {
       await page.goto('/#sky/dso%3AM%2033')
       await expect(page.getByTestId('settings-rec')).toBeVisible()
       await expect(page.getByTestId('sky-goto-why')).toContainText('A recording is running')
+      // the recording bar lies over the top of the map: the Layers button is below it, the element at its own centre, and it opens the layers sheet
+      const hit = () => page.getByTestId('sky-layers-open').evaluate((b) => { const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return e ? (b.contains(e) ? true : e.className + '|' + e.parentElement?.className) : null })
+      await expect.poll(hit).toBe(true)
+      await page.getByTestId('sky-layers-open').click()
+      await expect(page.getByTestId('sky-layers-close')).toBeVisible()
     } finally {
       await page.request.post('/api/capture/stop', { data: {} })
     }

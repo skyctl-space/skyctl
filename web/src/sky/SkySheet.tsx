@@ -391,7 +391,7 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
         <button type="button" className="sky-help" onClick={openGuides} aria-label={t('sky.guides')}>?</button>
       </header>
       {recording && status && <RecBar status={status} />}
-      <div className="sky-mapwrap" ref={mapWrap} data-hidden={typing ? '1' : undefined} style={{ ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: `${covered.right}px` }}>
+      <div className="sky-mapwrap" ref={mapWrap} data-hidden={typing ? '1' : undefined} style={{ ['--sky-cov-t' as string]: `${covered.top}px`, ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: `${covered.right}px` }}>
         <SkyMap status={status} theme={appTheme} selectedId={route.id} covered={covered} layers={choice} apiRef={mapApi} onSuggest={(id) => { setQuery(''); selectSky(id) }} onState={setMapState} onWidth={setFov} />
         {!typing && (
           <div className="sky-tools" data-testid="sky-tools">
