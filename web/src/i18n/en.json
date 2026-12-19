@@ -3862,7 +3862,7 @@
   "srv.flip.status_clock_differs": "{noun_The} is {sun_min} min from the meridian and the mount {mount_min} min: the flip follows the mount's own clock.",
   "srv.flip.status_past_meridian": "{noun_The} is past the meridian; the mount flips when it reaches its own (about {minutes} min).",
   "srv.flip.status_past_meridian_now": "{noun_The} is past the meridian; the mount flips when it reaches its own, now.",
-  "srv.flip.waiting_for_target": "{noun_The} has not been in view for {seconds} seconds after the flip: guiding and the recording go on by themselves, at its framing, when it is back in view (up to {minutes} minutes), or put it back by hand and press Hold position (the recording stays paused: Resume continues it)",
+  "srv.flip.waiting_for_target": "{noun_The} has not been in view for {seconds} seconds after the flip: guiding and the recording go on by themselves, at its framing, when it is back in view (up to {minutes} minutes), or put it back by hand and press Start guiding (the recording stays paused: Resume continues it)",
   "srv.night.focus_at_an_end": "The smallest stars are at an end of the sweep, so the focus is outside it: start nearer the focus or widen the span. The focuser was put back where it started",
   "srv.night.focus_done": "Focused: the focuser is at {pos}, where the stars measure {hfr} pixels (half-flux radius)",
   "srv.night.focus_done_first_kept": "Focused: the focuser is at {pos}, where the stars measure {hfr} pixels (half-flux radius). The finer pass found no usable stars, so this is the first sweep's result",

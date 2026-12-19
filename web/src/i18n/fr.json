@@ -4806,6 +4806,6 @@
   "tracktab.guiding": "Guidage",
   "moretab.setup_group": "Préparation",
   "moretab.box_settings_hint": "Le lieu, le stockage, l'alimentation, la langue, l'aide et la version sont dans les Réglages : l'engrenage de l'en-tête.",
-  "srv.flip.waiting_for_target": "{noun_The} n'est plus en vue depuis {seconds} secondes après le retournement : le guidage et l'enregistrement reprennent d'eux-mêmes, à son cadrage, dès qu'il est de nouveau en vue (jusqu'à {minutes} minutes), ou remettez-le à la main et appuyez sur Hold position (l'enregistrement reste en pause : Reprendre le continue)",
+  "srv.flip.waiting_for_target": "{noun_The} n'est plus en vue depuis {seconds} secondes après le retournement : le guidage et l'enregistrement reprennent d'eux-mêmes, à son cadrage, dès qu'il est de nouveau en vue (jusqu'à {minutes} minutes), ou remettez-le à la main et appuyez sur Démarrer le guidage (l'enregistrement reste en pause : Reprendre le continue)",
   "srv.tracking.lost_arc_only": "seul un petit arc du bord de {noun_the} est dans l'image (son centre est à {px} px hors du cadre) : pas assez pour l'ajuster"
 }

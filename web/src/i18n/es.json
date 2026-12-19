@@ -4806,6 +4806,6 @@
   "tracktab.guiding": "Guiado",
   "moretab.setup_group": "Preparación",
   "moretab.box_settings_hint": "La ubicación, el almacenamiento, la alimentación, el idioma, la ayuda y la versión están en Ajustes: el engranaje de la cabecera.",
-  "srv.flip.waiting_for_target": "{noun_The} no ha estado a la vista durante {seconds} segundos tras el giro: el guiado y la grabación continúan solos, en su encuadre, cuando vuelva a verse (hasta {minutes} minutos), o ponlo de nuevo a mano y pulsa Hold position (la grabación sigue en pausa: Reanudar la continúa)",
+  "srv.flip.waiting_for_target": "{noun_The} no ha estado a la vista durante {seconds} segundos tras el giro: el guiado y la grabación continúan solos, en su encuadre, cuando vuelva a verse (hasta {minutes} minutos), o ponlo de nuevo a mano y pulsa Iniciar el guiado (la grabación sigue en pausa: Reanudar la continúa)",
   "srv.tracking.lost_arc_only": "solo se ve un pequeño arco del borde de {noun_the} (su centro está {px} px fuera del encuadre): no basta para ajustarlo"
 }
